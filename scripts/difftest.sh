@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Differential random-program testing of qbooster against qb64pe
-# (tools/difftest/README.md, docs/adr/0009-*.md).
+# (tools/difftest/README.md, docs/adr/0010-*.md).
 #
 #   scripts/difftest.sh [-n PROGRAMS] [-p PROBES] [-s SEED] [-m MASK] [-r MAXREDUCE]
 #   scripts/difftest.sh --reduce SEED PROBE [-m MASK]
@@ -93,11 +93,11 @@ qbooster_build() {
 }
 
 # c_label CFILE LINE: the probe a line of generated C belongs to. Statements
-# are separated by qbrt_tmp_cleanup() calls; the probe's label is the first
+# are separated by qbrt_tmp_cleanup() or qbrt_tmp_free_to() calls; the label is the first
 # "pN:" literal after the last separator before LINE.
 c_label() {
     local c
-    c=$(awk -v L="$2" 'NR < L && /qbrt_tmp_cleanup\(\)/ { c = NR } END { print c + 0 }' "$1")
+    c=$(awk -v L="$2" 'NR < L && /qbrt_tmp_(cleanup\(\)|free_to\()/ { c = NR } END { print c + 0 }' "$1")
     awk -v c="$c" 'NR > c && match($0, /"p[0-9]+:"/) { print substr($0, RSTART + 1, RLENGTH - 3); exit }' "$1"
 }
 
@@ -233,7 +233,7 @@ reduce() {
     fi
     if cmp -s "$dir/final.qb64pe.txt" "$dir/final.qbooster.txt"; then status="$status,final-same"; fi
     local probe_line
-    probe_line=$(grep -v -e "^'" -e '^\$' -e '^DIM ' -e '^SYSTEM' -e '^[a-z][0-9] = ' "$dir/final.bas" | head -n 1)
+    probe_line=$(grep -v -e "^'" -e '^\$' -e '^ON ERROR' -e '^DIM ' -e '^SYSTEM' -e '^[a-z][0-9] = ' "$dir/final.bas" | head -n 1)
     printf '%s\t%s\t%s\t%s\t%s\n' "$seed" "$probe" "$round" "$status" "$probe_line" >>"$OUT/reduced.tsv"
     echo "  s$seed p$probe: $status after $round round(s): $probe_line"
     echo "    qb64pe:   $(head -c 200 "$dir/final.qb64pe.txt" 2>/dev/null | tr '\n' '|')"

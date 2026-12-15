@@ -1,5 +1,5 @@
 /* difftest: random program generator, reducer and output comparer for
- * differential testing of qbooster against qb64pe (docs/adr/0009-*.md).
+ * differential testing of qbooster against qb64pe (docs/adr/0010-*.md).
  *
  *   difftest gen SEED [-m MASK] [-n PROBES] [-x P,P,...]
  *   difftest reduce SEED PROBE [-m MASK] [-p PATH] [-f]
@@ -27,7 +27,7 @@ enum {
     A_STR = 1 << 5,    /* concatenation, LEN, STR$, string comparison */
     A_STRFN = 1 << 6,  /* LEFT$ RIGHT$ MID$ ... (needs the M2 string library) */
     A_ONERR = 1 << 7,  /* ON ERROR handler; error-raising arguments allowed */
-    A_MATHFN = 1 << 8, /* ABS SGN SQR ... */
+    A_MATHFN = 1 << 8, /* ABS SGN */
     A_POW = 1 << 9,    /* ^ with small integer exponents */
 };
 
@@ -42,14 +42,14 @@ static const struct {
     {"mix", A_MIX, "mixed-type operands (promotion)"},
     {"logic", A_LOGIC, "relational operators, NOT AND OR XOR EQV IMP"},
     {"str", A_STR, "string concatenation, LEN, STR$, string comparison"},
-    {"strfn", A_STRFN, "LEFT$ RIGHT$ MID$ LTRIM$ RTRIM$ UCASE$ LCASE$ SPACE$ STRING$ CHR$ ASC INSTR VAL"},
+    {"strfn", A_STRFN, "LEFT$ RIGHT$ MID$ LTRIM$ RTRIM$ UCASE$ LCASE$ SPACE$ STRING$ CHR$ INSTR VAL"},
     {"onerr", A_ONERR, "ON ERROR handler; arguments that raise runtime errors"},
-    {"mathfn", A_MATHFN, "ABS SGN SQR"},
+    {"mathfn", A_MATHFN, "ABS SGN"},
     {"pow", A_POW, "^ with small integer exponents"},
 };
 #define NAREAS ((int)(sizeof areas / sizeof areas[0]))
 /* What qbooster compiles today; extend as areas land. */
-#define DEFAULT_MASK (A_FMT | A_INT | A_DIV | A_MIX | A_LOGIC | A_STR | A_POW)
+#define DEFAULT_MASK (A_FMT | A_INT | A_DIV | A_MIX | A_LOGIC | A_STR | A_STRFN | A_ONERR | A_MATHFN | A_POW)
 
 /* ---- deterministic PRNG (splitmix64) ------------------------------------ */
 
@@ -261,7 +261,16 @@ static void gen_float_lit(Rng *r, char *out, int allow_suffix) {
     }
 }
 
-static void gen_role_lit(Rng *r, char *out, int role) {
+static void gen_role_lit(Rng *r, char *out, int role, int onerr) {
+    if (onerr && chance(r, 20)) {
+        /* small out-of-range values: illegal function call, caught by the handler */
+        static const char *bad[] = {"-1", "0", "256", "-2"};
+        if (role == R_COUNT || role == R_START || role == R_CODE) {
+            strcpy(out, bad[rint_(r, 4)]);
+            if (role == R_COUNT && !strcmp(out, "0")) strcpy(out, "-1");
+            return;
+        }
+    }
     switch (role) {
     case R_DIVISOR:
         if (chance(r, 70)) {
@@ -320,10 +329,14 @@ static Node *gen_leaf_num(Rng *r, Ctx *cx) {
 
 static Node *gen_role(Rng *r, Ctx *cx, int role, int depth) {
     int onerr = (cx->mask & A_ONERR) != 0;
-    if (role == R_ANY || (onerr && chance(r, 60)))
+    /* counts, positions and character codes stay small literals even with the
+     * handler: an arbitrary count can ask for gigabytes (SPACE$); divisors
+     * too: a qb64pe program that divides by zero hangs even under ON ERROR */
+    int free_arg = role == R_EXPONENT || role == R_CINT || role == R_CLNG;
+    if (role == R_ANY || (onerr && free_arg && chance(r, 60)))
         return gen_num(r, cx, depth);
     Node *n = node_new(K_LIT);
-    gen_role_lit(r, n->lit, role);
+    gen_role_lit(r, n->lit, role, onerr);
     n->role = role;
     return n;
 }
