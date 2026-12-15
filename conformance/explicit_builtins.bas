@@ -1,0 +1,15 @@
+' OPTION _EXPLICIT: builtin functions used without arguments (DATE$, TIME$, TIMER, COMMAND$, RND, _OS$, _STARTDIR$, ERR) are not undeclared variables
+OPTION _EXPLICIT
+$CONSOLE:ONLY
+DIM r AS LONG, s AS STRING, t AS SINGLE
+r = VAL(RIGHT$(DATE$, 4)) * 372 + VAL(LEFT$(DATE$, 2)) * 31 + VAL(MID$(DATE$, 4, 2))
+PRINT r > 0
+s = TIME$
+PRINT LEN(s); LEN(DATE$)
+t = TIMER
+PRINT t >= 0; t < 86400.5
+PRINT LEN(COMMAND$); LEN(_OS$) > 0; LEN(_STARTDIR$) > 0
+PRINT RND >= 0; RND < 1
+PRINT ERR
+PRINT LEN(ENVIRON$("QBTEST_UNSET_VAR"))
+SYSTEM

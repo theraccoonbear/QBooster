@@ -172,6 +172,8 @@ int qbrt_gosub_pop(uint32_t *point); /* 0 when the stack is empty */
 float qbrt_rnd(float n, int32_t passed);          /* func_rnd */
 void qbrt_randomize(double seed, int32_t passed);  /* sub_randomize; passed 3 = USING */
 double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
+qbrt_str *qbrt_date(void);                         /* DATE$: MM-DD-YYYY */
+qbrt_str *qbrt_time(void);                         /* TIME$: HH:MM:SS */
 
 /* ---- files, environment --------------------------------------------------- */
 
