@@ -23,3 +23,4 @@ Start from [template.md](template.md).
 | [0015](0015-embed-paths-and-embedded-data.md) | $EMBED paths with `./` are source-relative, others working-directory-relative; embedded bytes are C arrays in the generated program |
 | [0016](0016-compile-only-stubs-and-fail-fast.md) | Forms the headless runtime cannot reproduce fail fast with a message; forms with a headless answer are blessed |
 | [1036](1036-x86-64-output-is-the-spec-and-requires-headers.md) | x86-64 qb64pe output is the spec on every platform; the runtime formats inf/NaN itself; `' requires:` marks only host-dependent cases; every CI job gates |
+| [1113](1113-changed-only-oracle-check-and-parallel-conformance.md) | The oracle check on a pull request re-checks only cases whose inputs changed (weekly: every case); each blessed case runs in a fresh directory; conformance cases run in parallel with fixed output order |

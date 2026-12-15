@@ -55,12 +55,15 @@ For any discrete task: a plan first, shared before code is written, with relativ
 
 ```sh
 make                     # build/qbooster, build/libqbrt.a
-make test                # scripts/conformance.sh: every case, then qbooster error-message cases
-scripts/conformance.sh NAME...   # selected cases
+make test                # script tests, then scripts/conformance.sh: every case of every kind, N at a time
+make test JOBS=N                 # same with N cases at once (default: the number of CPUs; or QBOOSTER_JOBS)
+scripts/conformance.sh [-j N] NAME...   # selected cases; output and exit status are the same for any N
 scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
 scripts/bless.sh --pending NAME... # same for conformance/pending/
 make rt-test                     # runtime C drivers vs blessed output
-scripts/bless.sh --check         # diff qb64pe output against expected/, changing nothing
+scripts/bless.sh --check         # diff qb64pe output against expected/, changing nothing: only cases whose
+                                 # inputs changed since the merge base with origin/main (ADR-1113)
+scripts/bless.sh --check --all   # the same for every case (the weekly oracle run)
 scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local make/test/rt-test of its exact head; never admin/auto/squash/rebase
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
 ```

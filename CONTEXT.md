@@ -50,7 +50,7 @@ conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qboo
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
-scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh, probe-platform.c (host properties for requires headers), ci-gate.sh (CI "All checks pass"), rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
+scripts/         bless.sh (--check: changed cases only, --all: every case; ADR-1113), bless-test.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh (-j N: cases in parallel, output in a fixed order), probe-platform.c (host properties for requires headers), ci-gate.sh (CI "All checks pass"), rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
 docs/adr/        decisions
 ```
 
@@ -61,7 +61,8 @@ docs/adr/        decisions
 ## Vocabulary
 
 - **oracle**: qb64pe (and, for later milestones, SSS's tests and goldens). Source of truth for behaviour.
-- **bless**: produce `conformance/expected/NAME.txt` by compiling NAME.bas with qb64pe and running it (`scripts/bless.sh`). The only way expected output is made.
+- **bless**: produce `conformance/expected/NAME.txt` by compiling NAME.bas with qb64pe and running it (`scripts/bless.sh`). The only way expected output is made. Each case runs in its own fresh directory, since a qb64pe-built program makes its executable's directory current.
+- **changed-only check**: `scripts/bless.sh --check` with no NAMEs re-checks only the cases whose inputs (.bas, `$INCLUDE` closure, `$EMBED` files, expected file) changed since the merge base with origin/main; changes to the qb64pe pin or the checker select every case (ADR-1113).
 - **pending case / driver**: a blessed case in `conformance/pending/` tested against the runtime through a C driver in `runtime/tests/` until qbooster compiles it, then it graduates to `conformance/` and the driver is deleted (ADR-0004).
 - **conformance case**: a small `$CONSOLE:ONLY` program probing one area; passes when qbooster's build prints exactly the blessed bytes.
 - **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING, _BYTE, the _UNSIGNED _BYTE/INTEGER/LONG/_INTEGER64 types, _OFFSET and _UNSIGNED _OFFSET. Chooses the formatter and the store conversion.

@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/cache@v4
         with:
           path: qb64pe-bin
@@ -27,4 +29,5 @@ jobs:
       - run: scripts/install-qb64pe.sh "$QB64PE_VERSION"
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: QB64PE="$PWD/qb64pe-bin/qb64pe" scripts/bless.sh --check
+      # Pull requests check the cases whose inputs changed; scheduled and manual runs check every case.
+      - run: QB64PE="$PWD/qb64pe-bin/qb64pe" scripts/bless.sh --check ${{ github.event_name != 'pull_request' && '--all' || '' }}
