@@ -118,6 +118,15 @@ void ex_as(StrBuf *b, Expr *e, char kind);
 void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed);
 /* The C lvalue of a variable (numeric: the value; string: the qbrt_str *). */
 void ex_lvalue(StrBuf *b, Expr *var);
+/* The char * to the bytes of a STRING * n target (Expr.fixlen). */
+void ex_fixstr_ptr(StrBuf *b, Expr *e);
+/* A qbrt_str * a runtime call writes a string target through: the variable,
+ * or for STRING * n a temporary taken back when the statement ends. */
+void ex_string_target(StrBuf *b, Expr *e);
+/* Stores the C expression value into a numeric target in qb64pe's order: an
+ * array element's offset first, the value only if no error is pending; a
+ * TYPE element's value first, then its subscript checks. */
+void ex_num_store(StrBuf *b, Expr *e, const char *value);
 /* A qbrt_array * to an array variable's descriptor. */
 void ex_array(StrBuf *b, Var *arr);
 #if defined(__GNUC__)

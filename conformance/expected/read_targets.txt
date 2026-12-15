@@ -1,0 +1,22 @@
+ 1  2  4 
+ 18446744073709551615  16 [a, b][xy ][too] 3 
+ .5  2  3  5.25 
+ 8  .1 [text][ab  ] 0 -9 [][q  ] 65535 [xy]
+ 0 -3 [abcd] 2147483647 [z ]
+SUB
+ 41  43  44 [four]
+ 5 [6 ]
+out of range
+error 9 
+ 9 100
+error 9 
+200
+error 9 
+300[xy ]
+error 9 
+500 400 
+error 9 
+1[]
+error 9 
+ 2  2 3
+END

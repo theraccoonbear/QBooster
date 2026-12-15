@@ -195,12 +195,16 @@ enum { UDT_INIT, UDT_FREE, UDT_COPY };
 /* One element of a TYPE value: what init, free or copy does to it. A
  * nested TYPE without strings is plain memory. */
 static void udt_field_code(FILE *out, Field *f, int what) {
-    int str = f->type == QT_STRING;
+    int str = f->type == QT_STRING && !f->fixlen;
     int nested = f->type == QT_UDT && f->udt->has_strings;
     const char *idx = f->ndims ? "[i]" : "";
     if (what != UDT_COPY && !str && !nested)
         return;
     fprintf(out, "    ");
+    if (f->fixlen) {
+        fprintf(out, "memcpy(d->%s, s->%s, sizeof d->%s);\n", f->cname, f->cname, f->cname);
+        return;
+    }
     if (f->ndims)
         fprintf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
     if (what == UDT_INIT) {
@@ -232,9 +236,14 @@ static void emit_udts(FILE *out, Program *prog) {
         fprintf(out, "typedef struct %s {\n", u->cname);
         for (int i = 0; i < u->nfields; i++) {
             Field *f = &u->fields[i];
-            fprintf(out, "    %s%s%s", ctype_of(f->type, f->udt), f->type == QT_STRING ? "" : " ", f->cname);
+            if (f->fixlen)
+                fprintf(out, "    char %s", f->cname);
+            else
+                fprintf(out, "    %s%s%s", ctype_of(f->type, f->udt), f->type == QT_STRING ? "" : " ", f->cname);
             if (f->ndims)
                 fprintf(out, "[%" PRId64 "]", f->count);
+            if (f->fixlen)
+                fprintf(out, "[%d]", f->fixlen);
             fprintf(out, ";\n");
         }
         fprintf(out, "} %s;\n", u->cname);
@@ -299,7 +308,14 @@ static void emit_offset(StrBuf *b, Expr *e) {
     }
 }
 
+/* An element of an array; of a STRING * n array, a char * to its bytes */
 static void emit_element(StrBuf *b, Var *a, const char *offset) {
+    if (a->fixlen) {
+        sb_puts(b, "((char *)");
+        ex_array(b, a);
+        sb_printf(b, "->data + (int64_t)(%s) * %d)", offset, a->fixlen);
+        return;
+    }
     sb_printf(b, "((%s *)", ctype_of(a->type, a->udt));
     ex_array(b, a);
     sb_printf(b, "->data)[%s]", offset);
@@ -338,6 +354,8 @@ static char *array_setup(Var *a) {
     if (a->type == QT_UDT)
         sb_printf(&b, RT("arr_init_udt") "(&%s, %d, (int32_t)sizeof(%s), &%s_ops);", a->cname, a->ndims,
                   a->udt->cname, a->udt->cname);
+    else if (a->fixlen)
+        sb_printf(&b, RT("arr_init") "(&%s, %d, %d, 0);", a->cname, a->ndims, a->fixlen);
     else
         sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims, c_type(a->type),
                   a->type == QT_STRING);
@@ -384,6 +402,49 @@ void ex_lvalue(StrBuf *b, Expr *var) {
     emit_lvalue(b, var);
 }
 
+/* The bytes of a STRING * n variable, array element or element */
+void ex_fixstr_ptr(StrBuf *b, Expr *e) {
+    if (e->kind == EX_VAR)
+        sb_puts(b, e->var->cname);
+    else
+        emit_lvalue(b, e);
+}
+
+/* A string target written by a runtime call: a STRING * n one is a
+ * temporary copy that it takes back, truncated or padded, when the statement
+ * ends (qbrt_fixstr_ref). */
+void ex_string_target(StrBuf *b, Expr *e) {
+    if (e->fixlen) {
+        sb_puts(b, RT("fixstr_ref") "(");
+        ex_fixstr_ptr(b, e);
+        sb_printf(b, ", %d)", e->fixlen);
+    } else {
+        emit_lvalue(b, e);
+    }
+}
+
+/* A numeric target stored as qb64pe's C++17 stores it (conformance/read_targets,
+ * input_more_targets): an array element gets its offset first and the value
+ * only if no error is pending, so a failed check reads nothing; a TYPE
+ * element gets the value first, then its subscript checks (a failed one
+ * stores into element 0). */
+void ex_num_store(StrBuf *b, Expr *e, const char *value) {
+    if (e->kind == EX_INDEX) {
+        sb_puts(b, "{ int64_t qbi = ");
+        emit_offset(b, e);
+        sb_puts(b, "; if (!" RT("new_error") ") ");
+        emit_element(b, e->var, "qbi");
+        sb_printf(b, " = %s; }", value);
+    } else if (e->kind == EX_FIELD) {
+        sb_printf(b, "{ %s qbv = %s; ", qt_ctype(e->qt), value);
+        emit_field(b, e);
+        sb_puts(b, " = qbv; }");
+    } else {
+        emit_lvalue(b, e);
+        sb_printf(b, " = %s;", value);
+    }
+}
+
 /* Arguments of a SUB or FUNCTION call. */
 static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs) {
     for (int i = 0; i < nargs; i++) {
@@ -393,6 +454,9 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             sb_puts(b, ", ");
         if (pr->params[i].is_array) {
             ex_array(b, a->var);
+        } else if (pt == QT_STRING && a->fixlen) {
+            /* a STRING * n value: the callee gets a copy, taken back after the statement */
+            ex_string_target(b, a);
         } else if (a->kind == EX_FIELD && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a STRING element even in parentheses */
             if (pt != QT_STRING)
@@ -403,9 +467,6 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             if (pt != QT_STRING)
                 sb_putc(b, '&');
             emit_index(b, a);
-        } else if (pt == QT_STRING && a->kind == EX_VAR && a->var->fixlen) {
-            /* a STRING * n variable: the callee gets a copy, taken back after the statement */
-            sb_printf(b, RT("fixstr_ref") "(%s, %d)", a->var->cname, a->var->fixlen);
         } else if (refs[i] || (pt == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
             /* a string variable is passed by reference even in parentheses */
             Var *v = a->var;
@@ -620,10 +681,14 @@ static void emit_expr(StrBuf *b, Expr *e) {
         emit_call(b, e);
         return;
     case EX_INDEX:
-        emit_index(b, e);
-        return;
     case EX_FIELD:
-        emit_field(b, e);
+        if (e->fixlen) {
+            sb_puts(b, RT("fixstr_get") "(");
+            emit_lvalue(b, e);
+            sb_printf(b, ", %d)", e->fixlen);
+        } else {
+            emit_lvalue(b, e);
+        }
         return;
     case EX_BINARY:
         break;
@@ -1015,6 +1080,8 @@ static void emit_stmt(Emitter *E, Stmt *s) {
             char *t = sb_take(&tb);
             if (s->target->qt == QT_UDT)
                 emit_udt_assign(E, s->target->udt, t, v);
+            else if (s->target->fixlen)
+                ex_line(E, RT("fixstr_set") "(%s, %d, %s);", t, s->target->fixlen, v);
             else if (s->target->qt == QT_STRING)
                 ex_line(E, RT("str_copy") "(%s, %s);", t, v);
             else if (qt_is_int(s->target->qt) && s->value->kind == EX_NUM && s->value->is_int)
@@ -1035,7 +1102,10 @@ static void emit_stmt(Emitter *E, Stmt *s) {
             sb_init(&tb);
             emit_element(&tb, s->target->var, "qbi");
             char *t = sb_take(&tb);
-            if (s->target->qt == QT_STRING)
+            if (s->target->fixlen)
+                ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") " RT("fixstr_set") "(%s, %d, %s); }", off, t,
+                        s->target->fixlen, v);
+            else if (s->target->qt == QT_STRING)
                 ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") " RT("str_set") "(%s, %s); }", off, t, v);
             else
                 ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") %s = %s; }", off, t, v);
@@ -1049,8 +1119,8 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         sb_init(&tb);
         ex_lvalue(&tb, s->target);
         char *t = sb_take(&tb);
-        if (s->target->var->fixlen)
-            ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->var->fixlen, v);
+        if (s->target->fixlen)
+            ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->fixlen, v);
         else if (s->target->qt == QT_STRING)
             ex_line(E, RT("str_set") "(%s, %s);", t, v);
         else if (qt_is_int(s->target->qt) &&

@@ -3,7 +3,7 @@
  * Error numbers and line handling follow QB64-PE 4.5.0's libqb on Linux:
  * sub_open(), gfs_open() (GFS_C), sub_close(), sub_file_print(),
  * sub_file_line_input_string(), sub_file_input_string(), func_file_input_float(),
- * func_file_input_int64(), n_inputnumberfromfile(), func_eof(), func_lof(), sub_put(),
+ * func_file_input_int64(), func_file_input_uint64(), n_inputnumberfromfile(), func_eof(), func_lof(), sub_put(),
  * func_freefile() in internal/c/libqb.cpp and libqb/src/gfs.cpp;
  * sub_kill(), sub_mkdir(), func__fileexists(), func__direxists(),
  * func__files(), func__startdir() in libqb/src/filesystem.cpp;
@@ -613,6 +613,19 @@ int64_t qbrt_file_input_int64(int32_t fileno) {
     if (input_number_checked(fileno, &n) != NUM_OK)
         return 0;
     if (qbrt_num_to_int64(&n, &v))
+        return v;
+    qbrt_error(6);
+    return 0;
+}
+
+uint64_t qbrt_file_input_uint64(int32_t fileno) {
+    Number n;
+    uint64_t v;
+    if (qbrt_new_error)
+        return 0;
+    if (input_number_checked(fileno, &n) != NUM_OK)
+        return 0;
+    if (qbrt_num_to_uint64(&n, &v))
         return v;
     qbrt_error(6);
     return 0;
