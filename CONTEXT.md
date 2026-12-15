@@ -19,7 +19,7 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
   platform.h     the platform interface
@@ -32,10 +32,12 @@ runtime/
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
   core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
+  core/qbrt_gosub.c   the GOSUB return stack (ADR-0012)
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD
-  core/qbrt_fixstr.c  STRING * n storage helpers
+  core/qbrt_fixstr.c  STRING * n storage helpers and the write-back of a fixed string passed to a SUB
+  core/qbrt_data.c    READ from the DATA stream (ports of libqb's readers; ADR-0013)
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
-  core/qbrt_array.c   placeholder
+  core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
   gfx/qbrt_image.c    image store and handles, blend tables, COLOR/_PRINTMODE/_FONT, _RGB/_RGBA
   gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style)
@@ -62,13 +64,15 @@ docs/adr/        decisions
 - **conformance case**: a small `$CONSOLE:ONLY` program probing one area; passes when qbooster's build prints exactly the blessed bytes.
 - **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING, _BYTE, the _UNSIGNED _BYTE/INTEGER/LONG/_INTEGER64 types, _OFFSET and _UNSIGNED _OFFSET. Chooses the formatter and the store conversion.
 - **C type** (`CType`): the type the emitted C expression has after C promotions (int, unsigned int, long long, unsigned long long, float, double, long double). Chooses libm variants (floorf/floor/floorl) and decides signed versus unsigned arithmetic. May differ from the QB type (`a! * 1.1` is QB SINGLE, C double).
-- **markup**: qb64pe's QB type for an integer operator's result: _INTEGER64, or _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are unsigned (ADR-0011).
+- **markup**: qb64pe's QB type for an integer operator's result: _INTEGER64, or _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are unsigned (ADR-0014).
 - **qbr**: qb64pe's float-to-integer rounding, nearest with ties to even (x87 FISTP). Variants: `qbr` (to int64), `qbr_float_to_long` (through float), `qbr_double_to_long`.
 - **formatter**: `qbrt_str_single/double/float/i64/u64`, used by STR$ and PRINT.
 - **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
 - **image handle**: a negated index into the image store; >= 0 names a SCREEN page.
 - **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0008).
 - **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0007).
+- **static / dynamic array**: an array DIMmed with constant bounds (literals and CONSTs), allocated once when its scope starts; any other array, allocated by the DIM or REDIM statement (ADR-0011).
+- **array descriptor**: `qbrt_array`, an array's data pointer and per-dimension lower bound, count and stride.
 - **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
 - **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention). The gfx API keeps it (runtime/gfx/README.md).
 - **probe**: one labelled line of a generated difftest program (`PRINT "p17:"; expr`, or a store and its PRINT); probes only read shared variables, so each can be compared, regenerated and reduced alone (ADR-0010).
@@ -91,8 +95,10 @@ Each item is pinned by the named conformance case.
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
 - MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`).
-- `STRING * n` starts as n NULs, assignment truncates or pads with spaces, reads give all n bytes, and comparison uses the full padded text (`fixstr`).
-- With no sound device `_SNDRATE` is 48000 and `_SNDRAWLEN` is queued frames / 48000 in seconds (DOUBLE); mono and stereo `_SNDRAW` each add one frame (`snd_raw`, `snd_raw_drain`). Headless decision: ADR-0005.
+- `STRING * n` starts as n NULs, assignment truncates or pads with spaces, reads give all n bytes, and comparison uses the full padded text (`fixstr`). Passed to a SUB it is a copy the callee can lengthen; the variable takes back its first n bytes after the statement (`fixstr_forms`).
+- With no sound device `_SNDRATE` is 48000 and `_SNDRAWLEN` is queued frames / 48000 in seconds (DOUBLE); mono and stereo `_SNDRAW` each add one frame (`snd_raw`, pending `snd_raw_drain`). Headless decision: ADR-0005.
+- DATA is one byte stream in source order, SUBs included. A DATA line ends at the end of the line or at a `:` outside a quoted item; an apostrophe is text, not a comment; items are trimmed; a quote opens a quoted item only at its start; `DATA` alone is one empty item. RESTORE takes a label of any scope, or none (`data_forms`).
+- READ: integer targets of 32 bits or fewer and floats round half to even, `_INTEGER64` rounds half away from zero; `&H`/`&O`/`&B` items work; a failed READ (error 4 out of data, 2 not a number, 6 overflow) keeps the read position, numeric targets get 0, and the rest of that statement's targets are not read (`data_read`, `data_forms`, `data_targets`; ADR-0013).
 - END writes `\nPress enter to continue` and reads a line of input; falling off the end of the program does the same; SYSTEM exits silently (`end_prompt`, `end_implicit`).
 - SUB/FUNCTION arguments are by reference: a same-type variable without parentheses is passed itself, other numeric arguments as converted copies; string variables are passed by reference even in parentheses (`sub_byref`). DIM in a SUB is local and re-initialised on each call; module variables are visible only when DIM SHARED (`sub_scope`).
 - An integer CONST is _INTEGER64 and a float CONST DOUBLE unless it has a suffix (`const_types`).
@@ -106,7 +112,12 @@ Each item is pinned by the named conformance case.
 - `-i%` and NOT of an integer are _INTEGER64 (_UNSIGNED _INTEGER64 for a 64-bit unsigned operand), so `SIN(-i%)` is _FLOAT; an integer CONST with an unsigned value is _UNSIGNED _INTEGER64 (`int_funcs`).
 - HEX$/OCT$ of a negative value keep the type's width, except a 64-bit non-variable (`HEX$(-1&&)` is empty, `HEX$(v&&)` is not) (`hex_oct_widths`). CINT/CLNG of a too-large unsigned value, CSNG/CDBL of a too-large float, and HEX$/OCT$ of a float beyond ±9.22E18 raise error 6 (`int_funcs`, `csng_cdbl`, `hex_oct_widths`).
 - An _OFFSET operand makes the result _OFFSET (unsigned unless a signed _OFFSET took part) and rounds float operands; `5%&` is a compile error (`int_offset`).
+- GOSUB return points are one stack for the whole program; a RETURN in a SUB pops the caller's point and fails with error 3, as does RETURN on an empty stack; `RETURN label` is a compile error in a SUB; a handler's GOSUB/RETURN pair is balanced on the same stack (`gosub_basic`, `gosub_forms`, `gosub_errors`; ADR-0012).
 - `_STARTDIR$` ends with `/`; COMMAND$(0) is the absolute executable path; `ENVIRON "X="` unsets X; `_OS$` is `[LINUX][64BIT]` (`environ`).
+- Arrays start zeroed (empty strings); the default lower bound is 0. Every subscript is checked against its own dimension and raises error 9; float subscripts, bounds and LBOUND/UBOUND dimension arguments are rounded to even (`arr_bounds`, `arr_oob`, `arr_index`, `arr_bound_err`).
+- DIM with constant bounds makes a static array, allocated once; any other DIM, and REDIM, makes a dynamic one. ERASE zeroes a static array and deallocates a dynamic one, after which LBOUND, UBOUND and subscripts raise error 9. REDIM of a static array and DIM of an allocated dynamic one raise error 10; REDIM resets the contents; an empty range raises error 5 (`arr_erase`, `arr_erase_error`, `arr_dup`, `arr_redim`, `arr_dynamic`).
+- Arrays in a SUB or FUNCTION are local and fresh on each call. `name()` passes a whole array by reference, so REDIM and ERASE in the callee change the caller's array. Elements are passed by reference like variables; a STRING element is passed by reference even in parentheses (`arr_param`, `arr_param_more`, `arr_byref`, `arr_shared`).
+- LBOUND and UBOUND are _INTEGER64 (`func_lbound`/`func_ubound`).
 
 Graphics (pending cases in `conformance/pending/`, run through runtime drivers until qbooster compiles them):
 
@@ -119,7 +130,7 @@ Graphics (pending cases in `conformance/pending/`, run through runtime drivers u
 
 ## Language surface SSS needs (from an earlier survey of SSS)
 
-Used by audio_rate_test: DATA/READ and fixed-length strings (`String * 16` in a TYPE). Not used: DEF FN, line numbers, PRINT USING, PAINT/DRAW. Rare: ON ERROR GOTO/RESUME (5), GOSUB (1), _MEM (5 SUBs), DECLARE LIBRARY (curl, 1), arrays inside TYPEs, about 59 local GOTOs. Common: OPTION _EXPLICIT everywhere, SINGLE as the main float type, STR$ (366 uses), INSTR, MID$, LTRIM$, `\`, MOD, _UNSIGNED, $IF/$LET, '$INCLUDE.
+Used by audio_rate_test: DATA/READ (supported) and fixed-length strings (`String * 16` as a field of a TYPE: the TYPE part waits for issue #9; DIM'd `STRING * n` variables are supported). Not used: DEF FN, line numbers, PRINT USING, PAINT/DRAW. Rare: ON ERROR GOTO/RESUME (5), GOSUB (1), _MEM (5 SUBs), DECLARE LIBRARY (curl, 1), arrays inside TYPEs, about 59 local GOTOs. Common: OPTION _EXPLICIT everywhere, SINGLE as the main float type, STR$ (366 uses), INSTR, MID$, LTRIM$, `\`, MOD, _UNSIGNED, $IF/$LET, '$INCLUDE.
 
 ## QB64 notes that matter for translation
 

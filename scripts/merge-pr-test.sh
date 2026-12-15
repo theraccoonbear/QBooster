@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests of scripts/merge-pr.sh with a stand-in gh on PATH: argument validation
 # and the precondition checks that stop before any check-wait, local build or
-# merge. The stand-in refuses every gh call other than "pr view".
+# merge, and the behind-main decision (git ancestry, in a scratch repo). The
+# stand-in refuses every gh call other than "pr view".
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,6 +16,10 @@ echo "$*" >>"$STUB_LOG"
 if [ "$1 $2" = "pr view" ]; then
     cat "$STUB_JSON"
     exit 0
+fi
+if [ "$1 $2" = "pr checks" ] && [ -n "${STUB_CHECKS_OUT:-}" ]; then
+    echo "$STUB_CHECKS_OUT"
+    exit 1
 fi
 echo "stub gh: unexpected call: $*" >&2
 exit 99
@@ -50,5 +55,45 @@ pr OPEN false dev MERGEABLE
 pr OPEN false main CONFLICTING
 [ "$(status 7)" = 1 ] && grep -q "conflicts" "$T/out"; check "conflicting PR is refused" $?
 ! grep -qv '^pr view' "$T/log"; check "refusals make only pr view calls" $?
+
+# Behind decision from git ancestry: a scratch repo with an origin whose main
+# has a commit the PR head lacks. mergeStateStatus is UNSTABLE, as GitHub
+# reports while a non-required check fails. The stand-in refuses update-branch
+# and pr checks, so the log shows which one the script reached first.
+G="$T/repo"
+git init -q --bare "$T/origin.git"
+git init -q "$G"
+git -C "$G" config user.email t@example.invalid
+git -C "$G" config user.name t
+git -C "$G" remote add origin "$T/origin.git"
+git -C "$G" commit -q --allow-empty -m base
+git -C "$G" branch -M main
+git -C "$G" push -q origin main
+git -C "$G" commit -q --allow-empty -m pr-work
+git -C "$G" push -q origin HEAD:refs/pull/7/head
+git -C "$G" checkout -q -B main HEAD~1
+git -C "$G" commit -q --allow-empty -m main-moved
+git -C "$G" push -q -f origin main
+unstable() {
+    printf '{"baseRefName":"main","headRefName":"x","headRefOid":"abc","isDraft":false,"mergeStateStatus":"UNSTABLE","mergeable":"MERGEABLE","state":"OPEN"}\n' >"$T/json"
+}
+runin() { (cd "$G" && "$SCRIPT" "$@" </dev/null >"$T/out" 2>&1; echo $?); }
+
+unstable
+: >"$T/log"
+[ "$(runin 7)" = 1 ] && grep -q "update-branch failed" "$T/out" && grep -q '^pr update-branch 7' "$T/log"
+check "behind head is updated although mergeStateStatus is UNSTABLE" $?
+
+git -C "$G" push -q -f origin main~0:refs/pull/7/head
+: >"$T/log"
+[ "$(runin 7)" = 1 ] && grep -q "required checks did not pass" "$T/out" && ! grep -q 'update-branch' "$T/log"
+check "up-to-date head is not updated" $?
+
+: >"$T/log"
+STUB_CHECKS_OUT="no checks reported on the 'x' branch" MERGE_PR_REGISTER_TRIES=3 MERGE_PR_REGISTER_SECS=0 \
+    runin 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "no required checks registered" "$T/out" &&
+    [ "$(grep -c '^pr checks' "$T/log")" = 3 ] && ! grep -q -e --watch "$T/log"
+check "checks not yet registered are retried a bounded number of times" $?
 
 [ "$fail" -eq 0 ]

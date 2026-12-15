@@ -1,0 +1,36 @@
+line numbers
+  at 100
+  at 100
+after 150
+one-line IF
+  n = 13 
+  pos
+  n = 14 
+SELECT CASE
+  i 1 n 15 
+  i 2 n 25 
+  i 3 n 36 
+loops
+  do n = 39 
+  while n = 69 
+  tell 1 
+  tell 2 
+label sharing a line
+  in shared
+  after shared
+RETURN to a line number
+  in retnum
+  landed at 200
+sub with its own gosub while main has one open
+  main open
+  Inner 3 
+    tick 1 
+    tick 2 
+    tick 3 
+  main open done
+main continues
+sub called from a gosub
+  Inner 2 
+    tick 1 
+    tick 2 
+end

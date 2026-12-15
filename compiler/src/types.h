@@ -18,7 +18,7 @@ typedef enum {
     QT_UINTEGER,/* _UNSIGNED INTEGER, suffix ~% */
     QT_ULONG,   /* _UNSIGNED LONG, suffix ~& */
     QT_UINT64,  /* _UNSIGNED _INTEGER64, suffix ~&& */
-    QT_OFFSET,  /* _OFFSET, suffix %& (64-bit: ADR-0011) */
+    QT_OFFSET,  /* _OFFSET, suffix %& (64-bit: ADR-0014) */
     QT_UOFFSET  /* _UNSIGNED _OFFSET, suffix ~%& */
 } QType;
 

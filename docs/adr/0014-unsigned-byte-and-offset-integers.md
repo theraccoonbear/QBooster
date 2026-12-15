@@ -1,4 +1,4 @@
-# ADR-0011: Unsigned, _BYTE and _OFFSET integers are C integer types with qb64pe's markup
+# ADR-0014: Unsigned, _BYTE and _OFFSET integers are C integer types with qb64pe's markup
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
@@ -32,7 +32,8 @@ qb64pe stores `_BYTE`, `_UNSIGNED _BYTE/INTEGER/LONG/_INTEGER64` and `_OFFSET` v
 - An unsigned comparison or wrap matches qb64pe because the same C conversions run, not because qbooster models them; a change that adds a cast to an operand changes the result.
 - `-i%` and the other negations of narrow integers are `_INTEGER64` now, which changes the result type of functions such as SIN on them (`int_funcs.bas`).
 - `_BIT` and `_UNSIGNED _BIT` are not supported. `DEFtype` statements are outside this change.
+- READ into _BYTE, unsigned and _OFFSET targets is a compile error (`READ into ... is not supported yet`, `conformance/errors/read_unsigned`) until libqb's unsigned readers are ported (#84).
 
 ## Evidence
 
-`conformance/int_decl_forms.bas`, `int_wraparound.bas`, `int_shifts.bas`, `int_mixed_compare.bas`, `int_funcs.bas`, `int_procs.bas`, `int_markup.bas`, `int_offset.bas`, `int_shift_args.bas`, `hex_oct_widths.bas`, `csng_cdbl.bas`; `conformance/errors/offset_literal.bas`; libqb `bitops.h`, `rounding.h`, `hexoctbin.cpp`, `qbs_str.cpp`.
+`conformance/int_decl_forms.bas`, `int_wraparound.bas`, `int_shifts.bas`, `int_mixed_compare.bas`, `int_funcs.bas`, `int_procs.bas`, `int_markup.bas`, `int_offset.bas`, `int_shift_args.bas`, `int_rng_pattern.bas`, `hex_oct_widths.bas`, `csng_cdbl.bas`; `conformance/errors/offset_literal.bas`; libqb `bitops.h`, `rounding.h`, `hexoctbin.cpp`, `qbs_str.cpp`.

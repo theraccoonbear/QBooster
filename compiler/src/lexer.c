@@ -2,7 +2,8 @@
  * the metacommands that act on the source text itself: '$INCLUDE (spliced
  * in place, the path taken relative to the including file and its case
  * kept), $IF/$ELSEIF/$ELSE/$END IF and $LET (conformance/include_meta.bas).
- * Other metacommands reach the parser as TK_META tokens.
+ * Other metacommands reach the parser as TK_META tokens. The rest of a DATA
+ * statement is one TK_DATA token (lex_data).
  *
  * Literal types follow what qb64pe 4.5.0 generates (conformance/literals.bas):
  *   integer literal: INTEGER if it fits 16 bits, else LONG, else _INTEGER64
@@ -135,6 +136,92 @@ static char *trim_dup(const char *s, size_t n) {
 static void skip_to_eol(Lexer *L) {
     while (L->pos < L->len && L->s[L->pos] != '\n')
         L->pos++;
+}
+
+/* ---- DATA ------------------------------------------------------------------ */
+
+/* A statement starts after the end of a line, a ':' or a line number. */
+static int statement_start(TokenList tl) {
+    if (tl.n == 0)
+        return 1;
+    const Token *p = &tl.toks[tl.n - 1];
+    return p->kind == TK_EOL || p->kind == TK_COLON || (p->kind == TK_NUMBER && p->line_start);
+}
+
+/* The rest of a DATA statement, after the keyword, as one TK_DATA token. The
+ * items are cut as qb64pe cuts them (the DATA branch of the line scanner in
+ * source/qb64pe.bas, checked in conformance/data_forms.bas): the statement
+ * runs to the end of the line or to a ':' outside a quoted item, an item is
+ * trimmed of surrounding blanks, a quote opens a quoted item only at its
+ * start, an apostrophe is ordinary text, and a missing closing quote is
+ * supplied. The text is the items, each followed by a comma. */
+static void lex_data(Lexer *L) {
+    size_t i = L->pos, lim = L->pos, k = L->pos;
+    while (k < L->len && (L->s[k] == ' ' || L->s[k] == '\t'))
+        k++;
+    if (k < L->len && L->s[k] == '=')
+        return; /* a variable that happens to be called data */
+    while (lim < L->len && L->s[lim] != '\n')
+        lim++;
+    if (lim > i && L->s[lim - 1] == '\r')
+        lim--;
+    StrBuf x;
+    sb_init(&x);
+    size_t n = 0, p1 = 0, p2 = 0;
+    int have = 0, scan = 0, speech = 0, commanext = 0;
+    for (;;) {
+        int final = 0;
+        if (i < lim) {
+            int c = (unsigned char)L->s[i];
+            int white = c == 9 || c == 32;
+            if (white && !scan) {
+                i++;
+                continue;
+            }
+            if (c == ':' && !speech) {
+                final = 1;
+            } else if (!(c == ',' && !speech)) {
+                if (commanext && !white)
+                    fatal_at(LOC(L->file, L->line), "Expected , after quoted string in DATA statement");
+                if (c == '"') {
+                    if (speech) {
+                        commanext = 1;
+                        speech = 0;
+                    }
+                    if (!scan)
+                        speech = 1;
+                }
+                scan = 1;
+                if (!have) {
+                    p1 = p2 = i;
+                    have = 1;
+                }
+                if (!white)
+                    p2 = i;
+                i++;
+                continue;
+            }
+        } else {
+            final = 1;
+        }
+        if (have)
+            for (size_t j = p1; j <= p2; j++, n++)
+                sb_putc(&x, L->s[j]);
+        if (speech) {
+            sb_putc(&x, '"');
+            n++;
+        }
+        sb_putc(&x, ',');
+        n++;
+        if (final)
+            break;
+        have = scan = speech = commanext = 0;
+        i++;
+    }
+    L->pos = i;
+    Token *t = push(L, TK_DATA);
+    t->len = n;
+    t->text = sb_take(&x);
 }
 
 /* ---- metacommands ------------------------------------------------------- */
@@ -623,9 +710,12 @@ static void lex_file(const char *path, const char *name, int main_line) {
                     skip_to_eol(&L);
                 continue;
             }
+            int data_ok = !strcmp(nm, "DATA") && statement_start(out);
             Token *t = push(&L, TK_IDENT);
             t->text = nm;
             read_suffix(&L, t->suffix);
+            if (data_ok && !t->suffix[0])
+                lex_data(&L);
             continue;
         }
         if (isdigit(c) || (c == '.' && isdigit(peekc(&L, 1)))) {

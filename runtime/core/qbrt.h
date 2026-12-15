@@ -96,10 +96,28 @@ double qbrt_cvd(qbrt_str *s);
 
 /* A STRING * n variable is n bytes of storage. It starts as n NULs, an
  * assignment copies at most n bytes and pads with spaces, and reading it
- * gives the full n bytes (conformance/pending/fixstr). */
+ * gives the full n bytes (conformance/fixstr). */
 void qbrt_fixstr_init(char *buf, int32_t n);
 void qbrt_fixstr_set(char *buf, int32_t n, qbrt_str *src);
 qbrt_str *qbrt_fixstr_get(const char *buf, int32_t n); /* temporary copy */
+/* An argument for a STRING parameter: a temporary copy that the variable takes
+ * back (truncated or padded) when the statement ends. */
+qbrt_str *qbrt_fixstr_ref(char *buf, int32_t n);
+void qbrt_fixstr_flush(size_t mark); /* qbrt_tmp_free_to(): the write-backs above mark */
+
+/* ---- READ from DATA (libqb: sub_read_string, func_read_float, ...) --------- */
+
+/* The program's DATA is one byte stream (items with their quotes, each ended
+ * by a comma); the generated code keeps the read offset. A failed read
+ * leaves the offset where it was and raises error 4 (out of data), 2 (not a
+ * number) or 6 (overflow); numeric reads then give 0, and nothing is read
+ * while an error is pending. bits is the type's width; integer types up to
+ * 32 bits and floats go through qbrt_read_float, _INTEGER64 through
+ * qbrt_read_int64 (libqb picks them the same way). */
+long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t is_float);
+int64_t qbrt_read_int64(const uint8_t *data, int64_t *off, int64_t size);
+void qbrt_read_string(const uint8_t *data, int64_t *off, int64_t size, qbrt_str *dst);
+void qbrt_read_fixstr(const uint8_t *data, int64_t *off, int64_t size, char *buf, int32_t n);
 
 /* ---- audio: _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE ------------------- */
 
@@ -142,6 +160,12 @@ int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
 void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
+
+/* GOSUB/RETURN: one stack of return point numbers for the whole program, as
+ * libqb keeps it (return_point[]). The generated code of each function maps
+ * a popped number to its own labels; a number it does not know is error 3. */
+void qbrt_gosub_push(uint32_t point);
+int qbrt_gosub_pop(uint32_t *point); /* 0 when the stack is empty */
 
 /* ---- numeric functions --------------------------------------------------- */
 
@@ -325,6 +349,53 @@ static inline double qbrt_pi(double mult, int32_t passed) {
     if (passed)
         return 3.14159265358979323846264338327950288419716939937510582 * mult;
     return 3.14159265358979323846264338327950288419716939937510582;
+}
+
+/* ---- arrays ---------------------------------------------------------------- */
+
+/* An array descriptor (docs/adr/0011-arrays.md). Dimension d is the d-th
+ * subscript as written; the first subscript varies fastest, as in qb64pe.
+ * Elements are zeroed on allocation; a STRING array holds one qbrt_str * per
+ * element. An array that is not allocated (dynamic, before REDIM or after
+ * ERASE) has every count 0 and data pointing at a zeroed dummy element, so
+ * a failed subscript check reads zero, as qb64pe's nothingvalue does. */
+#define QBRT_ARR_MAXDIMS 8
+#define QBRT_ARR_ALLOC 1  /* allocated */
+#define QBRT_ARR_STATIC 2 /* static: constant bounds, allocated once; ERASE zeroes it */
+#define QBRT_ARR_STR 4    /* elements are qbrt_str * */
+
+typedef struct qbrt_array {
+    void *data;
+    int64_t lb[QBRT_ARR_MAXDIMS];
+    int64_t n[QBRT_ARR_MAXDIMS];
+    int64_t st[QBRT_ARR_MAXDIMS];
+    int32_t ndims;
+    int32_t elsize;
+    int32_t flags;
+} qbrt_array;
+
+/* The unallocated state. */
+void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str);
+/* DIM: bounds are (lower, upper) pairs in subscript order. Error 10 if the
+ * array is already allocated. */
+void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds);
+/* REDIM: error 10 for a static array; otherwise the old elements are freed
+ * and new zeroed ones allocated. */
+void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds);
+void qbrt_arr_erase(qbrt_array *a);
+void qbrt_arr_free(qbrt_array *a); /* a local array at the end of its SUB/FUNCTION */
+/* func_lbound / func_ubound: error 9 for a dimension out of range or an
+ * array that is not allocated. */
+int64_t qbrt_lbound(qbrt_array *a, int32_t dim);
+int64_t qbrt_ubound(qbrt_array *a, int32_t dim);
+
+/* array_check in qb64pe's generated code: the offset of a subscript from the
+ * lower bound, error 9 (and 0) when it is outside the dimension. */
+static inline int64_t qbrt_arr_check(int64_t off, int64_t n) {
+    if ((uint64_t)off < (uint64_t)n)
+        return off;
+    qbrt_error(9);
+    return 0;
 }
 
 #include "../gfx/qbrt_gfx.h"
