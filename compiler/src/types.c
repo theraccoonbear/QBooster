@@ -69,6 +69,7 @@ const char *qt_name(QType t) {
     case QT_UINT64: return "_UNSIGNED _INTEGER64";
     case QT_OFFSET: return "_OFFSET";
     case QT_UOFFSET: return "_UNSIGNED _OFFSET";
+    case QT_UDT: return "a TYPE";
     default: return "?";
     }
 }
@@ -108,6 +109,7 @@ char qt_code(QType t) {
     case QT_UINT64: return 'U';
     case QT_OFFSET: return 'O';
     case QT_UOFFSET: return 'P';
+    case QT_UDT: return 'R';
     default: return 'X';
     }
 }

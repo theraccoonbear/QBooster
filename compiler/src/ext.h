@@ -106,6 +106,9 @@ Var *sx_array(Sema *s, Expr *e, const char *what);
 /* The same, but a name that is no array yet becomes an implicit one
  * (LBOUND, UBOUND; not under OPTION _EXPLICIT). */
 Var *sx_array_implicit(Sema *s, Expr *e, const char *what);
+/* Resolves an array element of a TYPE written without parentheses
+ * (UBOUND(p.coords)): types the TYPE value and sets e->field. */
+Field *sx_field_array(Sema *s, Expr *e, const char *what);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 

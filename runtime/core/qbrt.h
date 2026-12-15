@@ -28,6 +28,7 @@ qbrt_str *qbrt_str_tmp_copy(qbrt_str *s);            /* temporary copy (a value 
 qbrt_str *qbrt_str_ret(qbrt_str *var);               /* turns a FUNCTION's result variable into a temporary */
 qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b);    /* temporary a + b */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src);     /* dst = src (copy) */
+void qbrt_str_copy(qbrt_str *dst, qbrt_str *src);    /* dst = src even with an error pending (TYPE elements) */
 int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b);       /* -1 true, 0 false */
 int32_t qbrt_str_ne(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_lt(qbrt_str *a, qbrt_str *b);
@@ -201,6 +202,13 @@ void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file 
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
 void qbrt_file_line_input(int32_t fileno, qbrt_str *dst);
 void qbrt_put_str(int32_t fileno, int64_t pos, qbrt_str *s, int32_t passed);
+/* WRITE [#n,] item: is_str quotes the item, else it is a number as STR$ gave it; last ends the line */
+void qbrt_file_write(int32_t fileno, qbrt_str *item, int32_t is_str, int32_t last);
+void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last);
+/* INPUT #n, targets: one call per target; a failed numeric read gives 0 and the rest are skipped */
+long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags); /* flags: 1 float, 2 unsigned */
+int64_t qbrt_file_input_int64(int32_t fileno);
+void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
 int32_t qbrt_freefile(void);
@@ -395,6 +403,18 @@ static inline double qbrt_pi(double mult, int32_t passed) {
 #define QBRT_ARR_STATIC 2 /* static: constant bounds, allocated once; ERASE zeroes it */
 #define QBRT_ARR_STR 4    /* elements are qbrt_str * */
 
+/* How the generated code sets up, frees and copies one value of a TYPE (its
+ * STRING elements are qbrt_str *); copy is NULL for a TYPE without strings,
+ * which is copied as plain memory. dummy is the zero element of every
+ * unallocated array of the TYPE, made on first use
+ * (docs/adr/0017-types-and-static.md). */
+typedef struct qbrt_udt_ops {
+    void (*init)(void *value);
+    void (*free)(void *value);
+    void (*copy)(void *dst, const void *src);
+    void *dummy;
+} qbrt_udt_ops;
+
 typedef struct qbrt_array {
     void *data;
     int64_t lb[QBRT_ARR_MAXDIMS];
@@ -403,10 +423,12 @@ typedef struct qbrt_array {
     int32_t ndims;
     int32_t elsize;
     int32_t flags;
+    qbrt_udt_ops *ops; /* an array of a TYPE; NULL otherwise */
 } qbrt_array;
 
 /* The unallocated state. */
 void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str);
+void qbrt_arr_init_udt(qbrt_array *a, int32_t ndims, int32_t elsize, qbrt_udt_ops *ops);
 /* DIM: bounds are (lower, upper) pairs in subscript order. Error 10 if the
  * array is already allocated. */
 void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds);
@@ -428,6 +450,16 @@ int64_t qbrt_ubound(qbrt_array *a, int32_t dim);
 static inline int64_t qbrt_arr_check(int64_t off, int64_t n) {
     if ((uint64_t)off < (uint64_t)n)
         return off;
+    qbrt_error(9);
+    return 0;
+}
+
+/* LBOUND/UBOUND of an array element of a TYPE: bound[dim - 1], or error 9
+ * and 0 for a dimension it does not have (udt_array_bound_N in qb64pe's
+ * generated code). */
+static inline int64_t qbrt_udt_bound(int64_t dim, int32_t ndims, const int64_t *bound) {
+    if (dim >= 1 && dim <= ndims)
+        return bound[dim - 1];
     qbrt_error(9);
     return 0;
 }

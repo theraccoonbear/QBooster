@@ -36,6 +36,18 @@ static void *dummy_for(int32_t elsize, int is_str) {
     return dummy;
 }
 
+/* The zero value of a TYPE, shared by its unallocated arrays and never freed. */
+static void *udt_dummy(qbrt_array *a) {
+    if (!a->ops->dummy) {
+        void *p = calloc(1, (size_t)a->elsize);
+        if (!p)
+            abort();
+        a->ops->init(p);
+        a->ops->dummy = p;
+    }
+    return a->ops->dummy;
+}
+
 static void set_unallocated(qbrt_array *a) {
     for (int d = 0; d < a->ndims; d++) {
         a->lb[d] = 2147483647;
@@ -43,7 +55,7 @@ static void set_unallocated(qbrt_array *a) {
         a->st[d] = 0;
     }
     a->flags &= QBRT_ARR_STR;
-    a->data = dummy_for(a->elsize, a->flags & QBRT_ARR_STR);
+    a->data = a->ops ? udt_dummy(a) : dummy_for(a->elsize, a->flags & QBRT_ARR_STR);
 }
 
 void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str) {
@@ -52,6 +64,21 @@ void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str)
     a->elsize = elsize;
     a->flags = is_str ? QBRT_ARR_STR : 0;
     set_unallocated(a);
+}
+
+void qbrt_arr_init_udt(qbrt_array *a, int32_t ndims, int32_t elsize, qbrt_udt_ops *ops) {
+    memset(a, 0, sizeof *a);
+    a->ndims = ndims;
+    a->elsize = elsize;
+    a->ops = ops;
+    set_unallocated(a);
+}
+
+/* Each value of an array of a TYPE, for its init or free. */
+static void each_udt(qbrt_array *a, int64_t count, void (*fn)(void *)) {
+    char *p = a->data;
+    for (int64_t i = 0; i < count; i++)
+        fn(p + i * (int64_t)a->elsize);
 }
 
 /* Elements allocated: a zero count does not multiply (see allocate()). */
@@ -71,6 +98,8 @@ static void release(qbrt_array *a) {
         for (int64_t i = 0, t = total(a); i < t; i++)
             qbrt_str_free(s[i]);
     }
+    if (a->ops)
+        each_udt(a, total(a), a->ops->free);
     free(a->data);
     set_unallocated(a);
 }
@@ -117,6 +146,8 @@ static void allocate(qbrt_array *a, const int64_t *bounds) {
     }
     a->data = p;
     a->flags |= QBRT_ARR_ALLOC;
+    if (a->ops)
+        each_udt(a, (int64_t)elems, a->ops->init);
 }
 
 void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds) {
@@ -181,7 +212,10 @@ void qbrt_arr_erase(qbrt_array *a) {
         return;
     }
     int64_t t = total(a);
-    if (a->flags & QBRT_ARR_STR) {
+    if (a->ops) {
+        each_udt(a, t, a->ops->free);
+        each_udt(a, t, a->ops->init);
+    } else if (a->flags & QBRT_ARR_STR) {
         qbrt_str **s = a->data;
         for (int64_t i = 0; i < t; i++)
             s[i]->len = 0;

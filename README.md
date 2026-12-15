@@ -20,11 +20,13 @@ Milestone 2 core is in. It covers:
 - ON ERROR GOTO and RESUME;
 - _BYTE, _INTEGER64, _OFFSET and the _UNSIGNED integer types with their suffixes, `_SHL`/`_SHR`;
 - arrays: DIM/REDIM [SHARED] with explicit bounds and up to 8 dimensions, LBOUND/UBOUND, ERASE, array parameters, subscript checking (error 9);
+- TYPE ... END TYPE with numeric, STRING, nested TYPE and constant-bound array elements; TYPE variables, arrays and parameters; whole-value assignment;
+- STATIC variables and arrays, and SUB/FUNCTION ... STATIC;
 - the string library and numeric functions, RND/RANDOMIZE;
 - DATA/READ/RESTORE, `STRING * n` variables, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - sequential and binary file I/O, and the process environment.
 
-Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Six SSS console tests pass (`conformance/sss-passing.txt`). TYPEs, STATIC, INPUT, PRINT USING and REDIM _PRESERVE are not supported yet.
+Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Eight SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard, PRINT USING and REDIM _PRESERVE are not supported yet.
 
 | Milestone | Scope |
 |---|---|
