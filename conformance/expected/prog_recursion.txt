@@ -1,0 +1,39 @@
+Fibonacci:
+ 0  1  1  2  3  5  8  13  21  34  55  89  144  233  377  610  987  1597  2584  4181  6765 
+Towers of Hanoi, 3 disks:
+move disk 1 from A to C
+move disk 2 from A to B
+move disk 1 from C to B
+move disk 3 from A to C
+move disk 1 from B to A
+move disk 2 from B to C
+move disk 1 from A to C
+moves = 7 
+moves for 10 disks = 1023 
+GCD / LCM:
+ 6  1  21  9 
+ 144 
+Factorials:
+ 0 ! = 1 
+ 1 ! = 1 
+ 2 ! = 2 
+ 3 ! = 6 
+ 4 ! = 24 
+ 5 ! = 120 
+ 6 ! = 720 
+ 7 ! = 5040 
+ 8 ! = 40320 
+ 9 ! = 362880 
+ 10 ! = 3628800 
+ 11 ! = 39916800 
+ 12 ! = 479001600 
+Powers:
+ 1024  243  .25  1 
+Binary:
+ 0 =0
+ 5 =101
+ 10 =1010
+ 15 =1111
+ 20 =10100
+11111111
+Ackermann(2,3) = 9 

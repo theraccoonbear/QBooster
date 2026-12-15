@@ -1,5 +1,5 @@
 /* DATA, READ and RESTORE (runtime/core/qbrt_data.c, ported from libqb;
- * conformance/data_read.bas, data_forms.bas, ADR-0011).
+ * conformance/data_read.bas, data_forms.bas, ADR-0012).
  *
  * The lexer turns the rest of a DATA line into one TK_DATA token holding the
  * items as qb64pe stores them; the DATA statement appends them to the

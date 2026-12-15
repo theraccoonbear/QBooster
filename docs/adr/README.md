@@ -15,5 +15,6 @@ Start from [template.md](template.md).
 | [0007](0007-builtin-tables-per-feature-group.md) | Builtin functions and statements are declared in per-group tables with optional hooks |
 | [0008](0008-string-temporaries-and-by-reference-arguments.md) | String temporaries are freed to a per-function mark; arguments are passed by reference as qb64pe passes them |
 | [0009](0009-files-and-environment-through-the-platform.md) | Files and the process environment are reached through platform.h |
-| [0010](0010-gosub-return-points-on-one-stack.md) | GOSUB return points live on one program-wide stack; RETURN dispatches over its own function's GOSUBs |
-| [0011](0011-data-stream-fixed-strings-and-raw-sound-statements.md) | DATA is one byte stream built by the lexer; STRING * n is a char array; raw sound statements use the default queue |
+| [0010](0010-differential-random-program-testing.md) | Seeded random programs are compared probe by probe against qb64pe and reduced in batches; findings become blessed cases |
+| [0011](0011-gosub-return-points-on-one-stack.md) | GOSUB return points live on one program-wide stack; RETURN dispatches over its own function's GOSUBs |
+| [0012](0012-data-stream-fixed-strings-and-raw-sound-statements.md) | DATA is one byte stream built by the lexer; STRING * n is a char array; raw sound statements use the default queue |

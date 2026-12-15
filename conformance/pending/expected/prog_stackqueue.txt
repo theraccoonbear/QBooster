@@ -1,0 +1,19 @@
+Stack:
+depth = 5 
+ 25  16  9  4  1 
+pop on empty ->-999 
+Queue:
+in 10 in 20 in 30 in 40 in 50 in 60 in 70 in 80 full at 90 full at 100 
+out 10 out 20 out 30 
+in 1 in 2 in 3 
+count = 8 head = 3 tail = 3 
+ 40  50  60  70  80  1  2  3 
+empty dequeue -> 0 
+Brackets:
+-1  0  0 -1 -1 
+Postfix:
+ 7 
+ 14 
+ 14 
+ 2.5 
+ 5 

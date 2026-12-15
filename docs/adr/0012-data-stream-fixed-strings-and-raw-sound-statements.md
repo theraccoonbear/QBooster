@@ -1,8 +1,8 @@
-# ADR-0011: DATA is one byte stream built by the lexer; STRING * n is a char array
+# ADR-0012: DATA is one byte stream built by the lexer; STRING * n is a char array
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
-- **Related:** issue #14, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0010
+- **Related:** issue #14, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0011
 
 ## Context
 

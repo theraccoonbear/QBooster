@@ -39,11 +39,14 @@ int32_t qbrt_sndrate(void) {
 
 void qbrt_sndraw(float left, float right) {
     if (stage_frames == stage_cap) {
-        stage_cap = stage_cap ? stage_cap * 2 : STAGE_BLOCK;
-        float *p = realloc(stage, stage_cap * 2 * sizeof *stage);
-        if (!p)
-            qbrt_error(7);
+        size_t cap = stage_cap ? stage_cap * 2 : STAGE_BLOCK;
+        float *p = realloc(stage, cap * 2 * sizeof *stage);
+        if (!p) {
+            qbrt_error(7); /* returns: drop the sample rather than write through NULL */
+            return;
+        }
         stage = p;
+        stage_cap = cap;
     }
     stage[stage_frames * 2] = left;
     stage[stage_frames * 2 + 1] = right;
