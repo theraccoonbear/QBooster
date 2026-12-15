@@ -294,10 +294,12 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
         return;
     int ca = is_const_expr(e->a), cb = is_const_expr(e->b);
     if (e->op >= OP_EQ && e->op <= OP_GE) {
-        if (is_int_ct(e->a) && is_int_ct(e->b) && ca != cb) {
+        if (is_int_ct(e->a) && is_int_ct(e->b) && (ca || cb)) {
+            /* both constant: a side holding a wrapped constant is no longer
+             * constant to the C compiler, so neither may be either */
             if (ca)
                 *wb = WRAP_WIDEN;
-            else
+            if (cb)
                 *wa = WRAP_WIDEN;
             return;
         }
