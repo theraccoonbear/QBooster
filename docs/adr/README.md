@@ -10,3 +10,7 @@ Start from [template.md](template.md).
 | [0002](0002-reproduce-qb64pe-c-expression-types.md) | Generated expressions reproduce the C types of qb64pe's generated C++ |
 | [0003](0003-sss-ratchet-and-pinned-ref.md) | SSS tests are gated by a ratchet list against a pinned SSS commit |
 | [0004](0004-pending-cases-and-runtime-drivers.md) | Pending conformance cases are tested through temporary runtime C drivers until qbooster compiles them |
+| [0005](0005-runtime-errors-reenter-module-code.md) | ON ERROR re-enters the module-level code as qb64pe does; unhandled errors exit with a message instead of prompting |
+| [0006](0006-builtin-tables-per-feature-group.md) | Builtin functions and statements are declared in per-group tables with optional hooks |
+| [0007](0007-string-temporaries-and-by-reference-arguments.md) | String temporaries are freed to a per-function mark; arguments are passed by reference as qb64pe passes them |
+| [0008](0008-files-and-environment-through-the-platform.md) | Files and the process environment are reached through platform.h |

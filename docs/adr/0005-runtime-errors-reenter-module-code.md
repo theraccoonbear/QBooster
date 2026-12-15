@@ -1,0 +1,37 @@
+# ADR-0005: Runtime errors re-enter the module code; unhandled errors fail fast
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Related:** issue #5, ADR-0001
+
+## Context
+
+qb64pe's generated C++ handles runtime errors like this (libqb `error_handle.cpp` and the `-z` output of `conformance/on_error.bas`):
+
+- A failing libqb call sets `new_error` and returns, and calls with side effects do nothing while an error is pending.
+- After every statement the code checks for a pending error. With an ON ERROR handler, `fix_error()` re-enters `QBMAIN` with a jump index that selects the handler label.
+- RESUME NEXT returns from that nested call to the statement after the failing one; RESUME label jumps within it.
+- An error inside a SUB or FUNCTION reaches the same module-level handler.
+- Conditions are tested as `cond || is_error_pending()`, so an IF whose condition fails with an error still enters its block before the error is handled.
+
+Without a handler, a console program prints the error, asks `Continue? y/n` and, at end of input, loops forever.
+
+## Decision
+
+- The generated module-level code is the C function `qb_main()`. `qbrt_program()` registers it with `qbrt_set_error_entry()` and calls it.
+- Each ON ERROR GOTO label gets a handler number. `qb_main()` starts with a switch on `qbrt_err_dispatch` that jumps to the handler's label.
+- After each statement: `if (qbrt_new_error) qbrt_check(line, incl_line, incl_file);`. With a handler set and not already running, `qbrt_check()` records ERR and the lines and calls the entry (re-entry). Otherwise the error is unhandled.
+- RESUME NEXT is `if (qbrt_resume()) return;`. RESUME label is `if (qbrt_resume()) goto LBL_label;`. RESUME outside a handler raises error 20, as in qb64pe.
+- Conditions go through `qbrt_cond(mark, value, line, ...)`, which handles a pending error and then reports true, matching `cond || is_error_pending()`.
+- An unhandled error prints `Unhandled Error #N`, the line and the message on stderr and exits with status 1. It never prompts.
+- RESUME is accepted only at module level, and labels are local to the module or to one SUB/FUNCTION (qbooster diagnostics).
+
+## Consequences
+
+- The fail-fast exit is a deliberate deviation from qb64pe. A conformance case cannot pin the `Continue?` loop, and a hang is worse than an exit for tests and CI.
+- Programs whose output depends on what happens after an unhandled error do not match. No SSS console test relies on that.
+- Re-entry nests one C call per handled error until RESUME NEXT returns; a handler that loops back with GOTO instead of RESUME keeps nesting, as in qb64pe.
+
+## Evidence
+
+`conformance/on_error.bas`, `file_errors.bas`, `math_funcs.bas`, `str_funcs.bas`; `runtime/core/qbrt_error.c`; `conformance/errors/resume_in_sub.bas`.

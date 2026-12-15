@@ -13,21 +13,26 @@ compiler/src/
   names.h        every product name the transpiler writes (tool name, runtime prefix)
   util.[ch]      allocation, StrBuf, diagnostics (file:line: error: message)
   types.[ch]     QType (QB types) and CType (C types of emitted expressions)
-  lexer.[ch]     tokens; literal typing; metacommands; REM/' comments
+  lexer.[ch]     tokens; literal typing; '$INCLUDE, $IF/$ELSE/$LET; REM/' comments; _ continuation
   ast.h          Expr / Stmt / Block / Program; Conv (operand conversions)
   parser.[ch]    recursive descent, qb64pe precedence
-  sema.[ch]      symbols, QB and C types, conversions (the qb64pe typing rules)
-  emit.[ch]      C99 output
+  sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
+  emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
+  ext.h          how a feature group declares builtins and statements (ADR-0006)
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
   platform.h     the platform interface
   core/qbrt.h    API used by generated code; inline numeric helpers (qbr, pow2, CINT...)
   core/qbrt_numfmt.c  STR$/PRINT number formatting (port of libqb qbs_str)
-  core/qbrt_string.c  strings and statement temporaries
+  core/qbrt_string.c  strings, temporaries (marks), the string functions (libqb ports)
+  core/qbrt_val.c     VAL, HEX$
+  core/qbrt_numfn.c   RND, RANDOMIZE, TIMER
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
-  core/qbrt_error.c   runtime errors (fail-fast stub)
-  core/qbrt_array.c, qbrt_file.c  placeholders
+  core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0005)
+  core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0008)
+  core/qbrt_array.c   placeholder
   backends/headless/  console text, time, storage; frames/audio dropped (M3: PNG/WAV)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
@@ -38,7 +43,7 @@ docs/adr/        decisions
 
 ## Pipeline
 
-`.bas` -> lexer -> parser (AST) -> sema (resolve names, type every node, record conversions) -> emitter (C99 with `void qbrt_program(void)`) -> `cc` with the project flags + `build/libqbrt.a` -> executable. `main()` lives in the runtime and calls `qbrt_program()`, then an implicit END.
+`.bas` -> lexer -> parser (AST) -> sema (resolve names, type every node, record conversions) -> emitter (C99 with `void qbrt_program(void)`) -> `cc` with the project flags + `build/libqbrt.a` -> executable. `main()` lives in the runtime and calls `qbrt_program()`, which sets up strings and CONSTs and calls `qb_main()`, the module-level code; at its end comes the implicit END. After each statement the generated code frees the statement's temporaries and, if an error is pending, calls `qbrt_check()` with the statement's line, which runs the ON ERROR handler by re-entering `qb_main()` (ADR-0005).
 
 ## Vocabulary
 
@@ -51,7 +56,10 @@ docs/adr/        decisions
 - **qbr**: qb64pe's float-to-integer rounding, nearest with ties to even (x87 FISTP). Variants: `qbr` (to int64), `qbr_float_to_long` (through float), `qbr_double_to_long`.
 - **formatter**: `qbrt_str_single/double/float/i64`, used by STR$ and PRINT.
 - **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
-- **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_cleanup()` after it.
+- **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0007).
+- **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0006).
+- **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0007).
+- **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention).
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)
 
@@ -70,6 +78,14 @@ Each item is pinned by the named conformance case.
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
 - END writes `\nPress enter to continue` and reads a line of input; falling off the end of the program does the same; SYSTEM exits silently (`end_prompt`, `end_implicit`).
+- SUB/FUNCTION arguments are by reference: a same-type variable without parentheses is passed itself, other numeric arguments as converted copies; string variables are passed by reference even in parentheses (`sub_byref`). DIM in a SUB is local and re-initialised on each call; module variables are visible only when DIM SHARED (`sub_scope`).
+- An integer CONST is _INTEGER64 and a float CONST DOUBLE unless it has a suffix (`const_types`).
+- SELECT CASE evaluates its selector once into a temporary of its type; CASE values are cast to a float selector's type (`select_case`).
+- SIN/COS/TAN/ATN/SQR keep a float argument's type; an integer argument gives SINGLE up to 16 bits, DOUBLE up to 32, _FLOAT above. ABS keeps the argument's type (`ABS(-32768%)` = -32768); `_ATAN2`/`_ASIN` are _FLOAT; `HEX$(-1&&)` is empty (`math_funcs`, `str_funcs`).
+- RND and RANDOMIZE [USING] reproduce libqb's sequence from seed 327680 (`rnd`).
+- After an error handled by ON ERROR, RESUME NEXT continues after the failing statement; an IF whose condition failed enters its block; PRINT stops at the failing item without a newline (`on_error`).
+- OPEN errors: INPUT of a missing file 53, modes that create on a bad path 64, file number in use 55, bad file number 52; reading past the end 62; KILL of a missing file 53; MKDIR of an existing directory 75 (`file_errors`). PRINT # writes CRLF and pads `,` to 14-column zones (`file_io`).
+- `_STARTDIR$` ends with `/`; COMMAND$(0) is the absolute executable path; `ENVIRON "X="` unsets X; `_OS$` is `[LINUX][64BIT]` (`environ`).
 
 ## Language surface SSS needs (from an earlier survey of SSS)
 
