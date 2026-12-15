@@ -1,3 +1,179 @@
-/* Arrays: not implemented yet (milestone 2: DIM with bounds, REDIM,
- * _PRESERVE, LBOUND/UBOUND, arrays inside TYPEs). */
+/* Arrays: DIM, REDIM, ERASE, LBOUND/UBOUND (docs/adr/0011-arrays.md).
+ *
+ * Mirrors the descriptor code qb64pe 4.5.0 generates (the REDIM and ERASE
+ * blocks of its C++ output, func_lbound/func_ubound in libqb.cpp): a count
+ * of zero or less raises error 5, an allocated array given to DIM or a
+ * static array given to REDIM raises error 10 and is left as it is, and
+ * ERASE zeroes a static array but deallocates a dynamic one
+ * (conformance/arr_erase, arr_dup, arr_bound_err). */
 #include "qbrt.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static void *dummy;
+static size_t dummy_size;
+static qbrt_str *str_dummy[1];
+
+/* A zeroed element for an unallocated array to point at. Buffers are never
+ * freed: arrays may still point at a smaller one. */
+static void *dummy_for(int32_t elsize, int is_str) {
+    if (is_str) {
+        if (!str_dummy[0])
+            str_dummy[0] = qbrt_str_new_var();
+        return str_dummy;
+    }
+    if ((size_t)elsize > dummy_size) {
+        size_t n = dummy_size ? dummy_size : 64;
+        while (n < (size_t)elsize)
+            n *= 2;
+        void *p = calloc(1, n);
+        if (!p)
+            abort();
+        dummy = p;
+        dummy_size = n;
+    }
+    return dummy;
+}
+
+static void set_unallocated(qbrt_array *a) {
+    for (int d = 0; d < a->ndims; d++) {
+        a->lb[d] = 2147483647;
+        a->n[d] = 0;
+        a->st[d] = 0;
+    }
+    a->flags &= QBRT_ARR_STR;
+    a->data = dummy_for(a->elsize, a->flags & QBRT_ARR_STR);
+}
+
+void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str) {
+    memset(a, 0, sizeof *a);
+    a->ndims = ndims;
+    a->elsize = elsize;
+    a->flags = is_str ? QBRT_ARR_STR : 0;
+    set_unallocated(a);
+}
+
+/* Elements allocated: a zero count does not multiply (see allocate()). */
+static int64_t total(const qbrt_array *a) {
+    int64_t t = 1;
+    for (int d = 0; d < a->ndims; d++)
+        if (a->n[d])
+            t *= a->n[d];
+    return t;
+}
+
+static void release(qbrt_array *a) {
+    if (!(a->flags & QBRT_ARR_ALLOC))
+        return;
+    if (a->flags & QBRT_ARR_STR) {
+        qbrt_str **s = a->data;
+        for (int64_t i = 0, t = total(a); i < t; i++)
+            qbrt_str_free(s[i]);
+    }
+    free(a->data);
+    set_unallocated(a);
+}
+
+/* Sets the bounds and allocates zeroed elements. A count of zero raises
+ * error 5 and still allocates (one element, which no subscript reaches),
+ * as the generated code does; a negative count is an error 5 that leaves
+ * the array unallocated (qb64pe goes on to fail with "Out of memory"). */
+static void allocate(qbrt_array *a, const int64_t *bounds) {
+    uint64_t elems = 1;
+    for (int d = 0; d < a->ndims; d++) {
+        int64_t lo = bounds[2 * d], n = bounds[2 * d + 1] - lo + 1;
+        if (n <= 0) {
+            qbrt_error(5);
+            if (n < 0)
+                return;
+        }
+        a->lb[d] = lo;
+        a->n[d] = n;
+        a->st[d] = (int64_t)elems;
+        if (n && elems > UINT64_MAX / (uint64_t)n) {
+            qbrt_error(7);
+            set_unallocated(a);
+            return;
+        }
+        if (n)
+            elems *= (uint64_t)n;
+    }
+    if (elems > SIZE_MAX / (size_t)a->elsize) {
+        qbrt_error(7);
+        set_unallocated(a);
+        return;
+    }
+    void *p = calloc((size_t)elems, (size_t)a->elsize);
+    if (!p) {
+        qbrt_error(7);
+        set_unallocated(a);
+        return;
+    }
+    if (a->flags & QBRT_ARR_STR) {
+        qbrt_str **s = p;
+        for (uint64_t i = 0; i < elems; i++)
+            s[i] = qbrt_str_new_var();
+    }
+    a->data = p;
+    a->flags |= QBRT_ARR_ALLOC;
+}
+
+void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds) {
+    if (a->flags & QBRT_ARR_ALLOC) {
+        qbrt_error(10);
+        return;
+    }
+    allocate(a, bounds);
+    if (is_static && (a->flags & QBRT_ARR_ALLOC))
+        a->flags |= QBRT_ARR_STATIC;
+}
+
+void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds) {
+    if (a->flags & QBRT_ARR_STATIC) {
+        qbrt_error(10);
+        return;
+    }
+    release(a);
+    allocate(a, bounds);
+}
+
+void qbrt_arr_erase(qbrt_array *a) {
+    if (!(a->flags & QBRT_ARR_ALLOC))
+        return;
+    if (!(a->flags & QBRT_ARR_STATIC)) {
+        release(a);
+        return;
+    }
+    int64_t t = total(a);
+    if (a->flags & QBRT_ARR_STR) {
+        qbrt_str **s = a->data;
+        for (int64_t i = 0; i < t; i++)
+            s[i]->len = 0;
+    } else {
+        memset(a->data, 0, (size_t)t * (size_t)a->elsize);
+    }
+}
+
+void qbrt_arr_free(qbrt_array *a) {
+    a->flags &= ~QBRT_ARR_STATIC;
+    release(a);
+}
+
+static int bound_dim(qbrt_array *a, int32_t dim) {
+    if (dim < 1 || dim > a->ndims || !(a->flags & QBRT_ARR_ALLOC)) {
+        qbrt_error(9);
+        return -1;
+    }
+    return dim - 1;
+}
+
+int64_t qbrt_lbound(qbrt_array *a, int32_t dim) {
+    int d = bound_dim(a, dim);
+    return d < 0 ? 0 : a->lb[d];
+}
+
+int64_t qbrt_ubound(qbrt_array *a, int32_t dim) {
+    int d = bound_dim(a, dim);
+    return d < 0 ? 0 : a->lb[d] + a->n[d] - 1;
+}
