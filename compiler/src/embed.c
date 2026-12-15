@@ -1,6 +1,6 @@
 /* $EMBED registry. The checks and their messages follow qb64pe's
  * source/qb64pe.bas ($EMBED branch of the metacommand handler, and the
- * "_EMBEDDED" special case of evaluatefunc); path resolution is ADR-0012. */
+ * "_EMBEDDED" special case of evaluatefunc); path resolution is ADR-0015. */
 #include "embed.h"
 #include "util.h"
 
@@ -81,7 +81,7 @@ void embed_add(int loc, const char *raw, const char *source_dir) {
 
     /* "./x" is relative to the main source file; anything else is used as
      * written, so it is relative to the working directory (qb64pe: to its
-     * own directory; ADR-0012). */
+     * own directory; ADR-0015). */
     StrBuf b;
     sb_init(&b);
     if (file[0] == '.' && file[1] == '/')

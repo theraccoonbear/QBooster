@@ -112,7 +112,14 @@ void ex_str_of(StrBuf *b, Expr *x) {
     case QT_SINGLE: sb_puts(b, RT("str_single") "((float)("); break;
     case QT_DOUBLE: sb_puts(b, RT("str_double") "((double)("); break;
     case QT_FLOAT: sb_puts(b, RT("str_float") "((long double)("); break;
-    default: sb_puts(b, RT("str_i64") "((int64_t)("); break;
+    case QT_UINT64:
+    case QT_UOFFSET: sb_puts(b, RT("str_u64") "((uint64_t)("); break;
+    default:
+        /* qb64pe casts to the QB type first: qbs_str((uint32)(x)) */
+        sb_printf(b, RT("str_i64") "((int64_t)(%s)(", qt_ctype(x->qt));
+        emit_expr(b, x);
+        sb_puts(b, "))");
+        return;
     }
     emit_expr(b, x);
     sb_puts(b, "))");
@@ -356,12 +363,113 @@ static void emit_call(StrBuf *b, Expr *e) {
     ex_rt_call(b, bi->rt, e->args, e->nargs, bi->args, e->passed);
 }
 
+/* Operands the C compiler would diagnose. The BASIC program may legitimately
+ * write constant arithmetic that wraps, an out-of-range comparison or a value
+ * compared with itself; the generated C must still compile without warnings
+ * (conformance/cwarn_const.bas), so such an operand goes through an identity
+ * function (runtime/core/qbrt.h), which hides it from the front end's
+ * constant diagnostics and changes neither its value nor its type (the
+ * widening one aside). */
+enum { WRAP_NONE, WRAP_SAME, WRAP_WIDEN };
+
+/* A variable anywhere in the expression; without one the C compiler can fold
+ * it (a call such as FIX(-125) with constant arguments included). */
+static int has_var(Expr *e) {
+    switch (e->kind) {
+    case EX_NUM:
+    case EX_STR: return 0;
+    case EX_VAR:
+    case EX_INDEX: return 1;
+    case EX_UNARY: return has_var(e->a);
+    case EX_BINARY: return has_var(e->a) || has_var(e->b);
+    case EX_CALL:
+        for (int i = 0; i < e->nargs; i++)
+            if (e->args[i] && has_var(e->args[i]))
+                return 1;
+        return 0;
+    }
+    return 1;
+}
+
+static int is_const_expr(Expr *e) {
+    return !has_var(e);
+}
+
+static int is_int_ct(Expr *e) {
+    return e->qt != QT_STRING && (e->ct == CT_INT || e->ct == CT_LLONG);
+}
+
+static void emit_wrapped(StrBuf *b, Conv c, Expr *x, int wrap) {
+    const char *fn = NULL;
+    if (wrap == WRAP_WIDEN) {
+        fn = RT("opq_ll");
+    } else if (wrap == WRAP_SAME) {
+        switch (x->ct) {
+        case CT_INT: fn = RT("opq_int"); break;
+        case CT_LLONG: fn = RT("opq_ll"); break;
+        case CT_UINT: fn = RT("opq_uint"); break;
+        case CT_ULLONG: fn = RT("opq_ull"); break;
+        case CT_FLOAT: fn = RT("opq_float"); break;
+        case CT_DOUBLE: fn = RT("opq_double"); break;
+        case CT_LDOUBLE: fn = RT("opq_ldouble"); break;
+        default: break;
+        }
+    }
+    if (!fn) {
+        emit_conv(b, c, x);
+        return;
+    }
+    sb_printf(b, "%s(", fn);
+    emit_conv(b, c, x);
+    sb_putc(b, ')');
+}
+
+static char *expr_str(Expr *e);
+
+/* How to wrap the operands of a binary operator that is not a string or POW. */
+static void operand_wraps(Expr *e, int *wa, int *wb) {
+    *wa = *wb = WRAP_NONE;
+    if (e->conv_a != CV_NONE || e->conv_b != CV_NONE)
+        return;
+    int ca = is_const_expr(e->a), cb = is_const_expr(e->b);
+    if (e->op >= OP_EQ && e->op <= OP_GE) {
+        /* only where C compares in a signed type: widening to long long
+         * when the comparison is unsigned would change it (u~&& < 0 with
+         * u = 2^63); an unsigned int against a long long constant is a
+         * signed comparison and widens safely (conformance/cwarn_unsigned) */
+        CType common = e->a->ct > e->b->ct ? e->a->ct : e->b->ct;
+        if (e->a->qt != QT_STRING && e->b->qt != QT_STRING && ct_is_int(e->a->ct) && ct_is_int(e->b->ct) &&
+            (common == CT_INT || common == CT_LLONG) && (ca || cb)) {
+            /* both constant: a side holding a wrapped constant is no longer
+             * constant to the C compiler, so neither may be either */
+            if (ca)
+                *wb = WRAP_WIDEN;
+            if (cb)
+                *wa = WRAP_WIDEN;
+            return;
+        }
+        if (!ca && !cb) {
+            char *x = expr_str(e->a), *y = expr_str(e->b);
+            if (!strcmp(x, y))
+                *wb = WRAP_SAME;
+            free(x);
+            free(y);
+        }
+        return;
+    }
+    if ((e->op == OP_ADD || e->op == OP_SUB || e->op == OP_MUL) && ca && cb &&
+        is_int_ct(e->a) && is_int_ct(e->b))
+        *wa = WRAP_SAME;
+}
+
 static void emit_expr(StrBuf *b, Expr *e) {
     switch (e->kind) {
     case EX_NUM:
         if (e->is_int) {
             const char *suf = e->ct == CT_LLONG ? "LL" : "";
-            if (e->ival < 0)
+            if (e->ct == CT_ULLONG)
+                sb_printf(b, "%" PRIu64 "ULL", (uint64_t)e->ival);
+            else if (e->ival < 0)
                 sb_printf(b, "(%" PRId64 "%s)", e->ival, suf);
             else
                 sb_printf(b, "%" PRId64 "%s", e->ival, suf);
@@ -411,14 +519,61 @@ static void emit_expr(StrBuf *b, Expr *e) {
     }
     int rel = e->op >= OP_EQ && e->op <= OP_GE;
     int notl = e->op == OP_EQV || e->op == OP_IMP;
+    if (e->round_result) {
+        sb_puts(b, RT("qbr") "(");
+        e->round_result = 0;
+        emit_expr(b, e);
+        e->round_result = 1;
+        sb_putc(b, ')');
+        return;
+    }
+    /* Integers compare as C converts them, signed against unsigned included.
+     * When that comparison is unsigned, both operands go through an
+     * identity function of the common type, which performs the same
+     * conversion and keeps -Wsign-compare and -Wtype-limits (u < 0) quiet. */
+    const char *ida = NULL, *idb = NULL;
+    if (rel && ct_is_int(e->a->ct) && ct_is_int(e->b->ct)) {
+        int lit = e->a->kind == EX_NUM || e->b->kind == EX_NUM;
+        CType common = e->a->ct > e->b->ct ? e->a->ct : e->b->ct;
+        if (e->a->ct != e->b->ct || lit) {
+            if (common == CT_UINT)
+                ida = idb = RT("opq_uint");
+            else if (common == CT_ULLONG)
+                ida = idb = RT("opq_ull");
+        }
+        /* a value narrower than int against a literal outside its range
+         * (ubyte > -1): the same, for -Wtype-limits */
+        if (!ida && lit && common == CT_INT) {
+            if (e->a->kind != EX_NUM && qt_bits(e->a->qt) < 32)
+                ida = RT("opq_int");
+            if (e->b->kind != EX_NUM && qt_bits(e->b->qt) < 32)
+                idb = RT("opq_int");
+        }
+    }
     sb_puts(b, rel ? "(-(" : "(");
+    int wa, wb;
+    operand_wraps(e, &wa, &wb);
     if (notl)
         sb_puts(b, "(~");
-    emit_conv(b, e->conv_a, e->a);
+    /* the comparison's own identity function, where it has one, takes the
+     * place of the constant wrap */
+    if (ida) {
+        sb_printf(b, "%s(", ida);
+        emit_conv(b, e->conv_a, e->a);
+        sb_putc(b, ')');
+    } else {
+        emit_wrapped(b, e->conv_a, e->a, wa);
+    }
     if (notl)
         sb_putc(b, ')');
     sb_printf(b, " %s ", c_binop(e->op));
-    emit_conv(b, e->conv_b, e->b);
+    if (idb) {
+        sb_printf(b, "%s(", idb);
+        emit_conv(b, e->conv_b, e->b);
+        sb_putc(b, ')');
+    } else {
+        emit_wrapped(b, e->conv_b, e->b, wb);
+    }
     sb_puts(b, rel ? "))" : ")");
 }
 
@@ -519,14 +674,14 @@ static void emit_file_print(Emitter *E, Stmt *s) {
     free(fno);
 }
 
+/* qb64pe's FOR temporaries: one size up, signed (an _UNSIGNED LONG counter
+ * runs in int64, _UNSIGNED _INTEGER64 too). */
 static const char *for_temp_ctype(QType t) {
-    switch (t) {
-    case QT_INTEGER: return "int32_t";
-    case QT_LONG:
-    case QT_INT64: return "int64_t";
-    case QT_SINGLE: return "double";
-    default: return "long double";
+    if (qt_is_int(t)) {
+        int bits = qt_bits(t);
+        return bits == 8 ? "int16_t" : bits == 16 ? "int32_t" : "int64_t";
     }
+    return t == QT_SINGLE ? "double" : "long double";
 }
 
 static void add_decl(Emitter *E, const char *text) {
@@ -748,6 +903,13 @@ static void emit_stmt(Emitter *E, Stmt *s) {
             ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->var->fixlen, v);
         else if (s->target->qt == QT_STRING)
             ex_line(E, RT("str_set") "(%s, %s);", t, v);
+        else if (qt_is_int(s->target->qt) &&
+                 ((s->value->kind == EX_NUM && s->value->is_int) ||
+                  (s->conv_value == CV_NONE && is_int_ct(s->value) && !has_var(s->value))))
+            /* a constant that does not fit the variable wraps (d~%% = 256 is
+             * 0); the explicit cast keeps the C compiler's -Woverflow quiet
+             * about it (also for a constant argument of a function such as FIX) */
+            ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
         else
             ex_line(E, "%s = %s;", t, v);
         free(t);

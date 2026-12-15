@@ -1,5 +1,5 @@
 /* _EMBEDDED$("HANDLE"): the bytes of a file named by a $EMBED line
- * (compiler/src/embed.c, ADR-0012; conformance/embed_basic.bas,
+ * (compiler/src/embed.c, ADR-0015; conformance/embed_basic.bas,
  * conformance/errors/embed_*.bas). qb64pe requires the handle to be a string
  * literal and matches it case-sensitively against the $EMBED handles at
  * compile time (source/qb64pe.bas, the "_EMBEDDED" special case). The bytes

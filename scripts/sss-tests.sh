@@ -9,7 +9,7 @@
 #   pass
 # Outputs go under build/sss-tests/; the SSS tree is never written to. qbooster
 # runs with the SSS root as its working directory, because $EMBED paths without
-# "./" are relative to it (ADR-0014).
+# "./" are relative to it (ADR-0015).
 # Results: build/sss-tests/results.tsv (name, status, detail).
 #
 # Ratchet: conformance/sss-passing.txt lists tests that must pass. The exit
@@ -54,7 +54,7 @@ for entry in "${names[@]}"; do
         record "$name" transpile-fail "no such file tests/$name.bas"
         continue
     fi
-    # run from the SSS root: its $EMBED paths ('assets/...') are relative to the working directory (ADR-0012)
+    # run from the SSS root: its $EMBED paths ('assets/...') are relative to the working directory (ADR-0015)
     if ! (cd "$SSS" && timeout 60 "$ROOT/build/qbooster" "$src" -o "$OUT/$flat.c") </dev/null 2>"$OUT/$flat.qbooster.log" >/dev/null; then
         record "$name" transpile-fail "$(head -n 1 "$OUT/$flat.qbooster.log" | sed "s|^[^:]*:[0-9]*: ||" | tr '\t' ' ')"
         continue

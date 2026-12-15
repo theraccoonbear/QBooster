@@ -1,5 +1,5 @@
 /* $EMBED:'file':'HANDLE' and _EMBEDDED$("HANDLE"): the registry of embedded
- * files (ADR-0012). The lexer registers each $EMBED line as it meets it;
+ * files (ADR-0015). The lexer registers each $EMBED line as it meets it;
  * sema looks handles up and marks the used ones; the emitter writes the bytes
  * of the used ones into the generated C. */
 #ifndef QBOOSTER_EMBED_H

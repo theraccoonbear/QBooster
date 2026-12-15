@@ -1,4 +1,4 @@
-# ADR-0014: $EMBED paths are source-relative with `./`, otherwise relative to the working directory; embedded bytes are C arrays
+# ADR-0015: $EMBED paths are source-relative with `./`, otherwise relative to the working directory; embedded bytes are C arrays
 
 - **Status:** Accepted
 - **Date:** 2026-12-15

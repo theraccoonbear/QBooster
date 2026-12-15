@@ -5,26 +5,33 @@
  * source/qb64pe.bas, checked against its output in conformance/):
  *
  *  + - *     no conversion. QB type: the widest float operand, else
- *            _INTEGER64. The arithmetic itself happens in C types
- *            (INTEGER * INTEGER is a C int multiply).
+ *            _INTEGER64 (_UNSIGNED _INTEGER64 when the wider operand is
+ *            64-bit and both are unsigned: "the markup"). The arithmetic
+ *            itself happens in C types, unsigned ones included, with C's
+ *            usual conversions (INTEGER * INTEGER is a C int multiply,
+ *            _UNSIGNED LONG + LONG a C unsigned add; ADR-0014).
  *  /         if the left operand is an integer and the right is too, the
  *            right is cast to long double. QB type: widest float.
  *  ^         qbrt_pow2(long double, long double). QB type: SINGLE, or
  *            DOUBLE if an operand is DOUBLE or LONG, _FLOAT if _FLOAT or
  *            _INTEGER64.
  *  \ MOD AND OR XOR EQV IMP NOT
- *            float operands rounded with qbr(); QB type _INTEGER64.
+ *            float operands rounded with qbr(); QB type: the markup.
  *  = <> < > <= >=
  *            when both sides are floats, both are cast to the narrower
- *            of SINGLE/DOUBLE; result -1/0 as LONG.
- *  unary -   type of the operand.
+ *            of SINGLE/DOUBLE; result -1/0 as LONG. Signed and unsigned
+ *            integers compare as C compares them (conformance/
+ *            int_mixed_compare.bas).
+ *  unary -   a float keeps its type; an integer gets the markup.
+ *  _OFFSET   see type_offset_op().
  *
  * Scopes (conformance/sub_scope.bas, sub_byref.bas, const_types.bas):
  * module variables are visible in SUBs and FUNCTIONs only when DIM SHARED;
  * names a SUB or FUNCTION uses without declaring them are its own locals;
  * CONSTs of the module are visible everywhere, a SUB's CONSTs only in it.
- * An integer CONST is _INTEGER64 and a float CONST DOUBLE unless it has a
- * type suffix. Parameters are passed by reference when the argument is a
+ * An integer CONST is _INTEGER64 (_UNSIGNED _INTEGER64 when its value is
+ * unsigned) and a float CONST DOUBLE unless it has a type suffix.
+ * Parameters are passed by reference when the argument is a
  * variable of the parameter's type written without parentheses; any other
  * argument is converted to the parameter's type as a store would be and
  * passed as a copy. */
@@ -155,6 +162,11 @@ static QType name_type(Sema *s, const char *name, const char *suffix, int line) 
 /* A declared or already used variable (or CONST), or NULL. */
 static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) {
     Var *c = find_const(s, name);
+    /* a parameter shadows a module CONST (conformance/shadow_param) */
+    if (c && !c->owner && s->proc)
+        for (Var *v = s->proc->locals; v; v = v->next)
+            if (v->kind == VK_PARAM && !strcmp(v->name, name))
+                c = NULL;
     if (c && (!suffix[0] || qt_from_suffix(suffix) == c->type))
         return c;
     return find_typed(s, name, name_type(s, name, suffix, line));
@@ -383,6 +395,47 @@ static int pow_bits(QType t) {
     return 32;
 }
 
+/* QB type of an integer operation (qb64pe's "markup"): _INTEGER64, or
+ * _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are
+ * unsigned. A float operand rounded with qbr() counts as _INTEGER64. */
+static QType int_markup(QType a, Conv ca, QType b, Conv cb) {
+    if (ca == CV_QBR) a = QT_INT64;
+    if (cb == CV_QBR) b = QT_INT64;
+    int bits = qt_bits(a) > qt_bits(b) ? qt_bits(a) : qt_bits(b);
+    return bits == 64 && qt_is_unsigned(a) && qt_is_unsigned(b) ? QT_UINT64 : QT_INT64;
+}
+
+/* qb64pe's "offset protection": when an operand is an _OFFSET, float
+ * operands are rounded with qbr() (except for * with a float, / and ^,
+ * which compute in long double and round the result) and the result is an
+ * _OFFSET, unsigned unless a signed _OFFSET took part. Comparisons keep
+ * their -1/0 LONG result. Returns 1 if it applied. */
+static int type_offset_op(Expr *e, int is_rel) {
+    Expr *a = e->a, *b = e->b;
+    if (!qt_is_offset(a->qt) && !qt_is_offset(b->qt))
+        return 0;
+    if (e->op == OP_POW)
+        fatal_at(e->line, "operator '^' cannot be used with an _OFFSET");
+    int fa = qt_is_float(a->qt), fb = qt_is_float(b->qt);
+    if (e->op == OP_DIV || (e->op == OP_MUL && (fa || fb))) {
+        if (!fa) e->conv_a = CV_LDOUBLE;
+        if (!fb) e->conv_b = CV_LDOUBLE;
+        e->round_result = 1;
+    } else {
+        e->conv_a = to_int(a);
+        e->conv_b = to_int(b);
+    }
+    if (is_rel) {
+        e->qt = QT_LONG;
+        e->ct = CT_INT;
+        return 1;
+    }
+    int is_signed = a->qt == QT_OFFSET || b->qt == QT_OFFSET;
+    e->qt = is_signed ? QT_OFFSET : QT_UOFFSET;
+    e->ct = e->round_result ? CT_LLONG : ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
+    return 1;
+}
+
 static void type_binary_typed(Expr *e) {
     Expr *a = e->a, *b = e->b;
     int is_rel = e->op >= OP_EQ && e->op <= OP_GE;
@@ -401,11 +454,14 @@ static void type_binary_typed(Expr *e) {
         }
         fatal_at(e->line, "type mismatch: '%s' is not defined for strings", op_name(e->op));
     }
+    if (type_offset_op(e, is_rel))
+        return;
     switch (e->op) {
     case OP_ADD:
     case OP_SUB:
     case OP_MUL:
-        e->qt = (qt_is_float(a->qt) || qt_is_float(b->qt)) ? widest_float(a->qt, b->qt) : QT_INT64;
+        e->qt = (qt_is_float(a->qt) || qt_is_float(b->qt)) ? widest_float(a->qt, b->qt)
+                                                            : int_markup(a->qt, CV_NONE, b->qt, CV_NONE);
         e->ct = ct_max(a->ct, b->ct);
         return;
     case OP_DIV: {
@@ -435,7 +491,7 @@ static void type_binary_typed(Expr *e) {
     case OP_IMP:
         e->conv_a = to_int(a);
         e->conv_b = to_int(b);
-        e->qt = QT_INT64;
+        e->qt = int_markup(a->qt, e->conv_a, b->qt, e->conv_b);
         e->ct = ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
         return;
     case OP_EQ:
@@ -630,8 +686,12 @@ static void type_expr(Sema *s, Expr *e) {
     switch (e->kind) {
     case EX_NUM:
         e->qt = e->lit_type;
-        if (e->is_int)
-            e->ct = e->lit_type == QT_INT64 ? CT_LLONG : CT_INT;
+        /* qb64pe writes ll/ull after a literal of a 64-bit type and nothing
+         * after the others, so a 32-bit one above INT_MAX is a C long */
+        if (e->is_int && qt_bits(e->lit_type) == 64)
+            e->ct = qt_is_unsigned(e->lit_type) ? CT_ULLONG : CT_LLONG;
+        else if (e->is_int)
+            e->ct = e->ival >= INT32_MIN && e->ival <= INT32_MAX ? CT_INT : CT_LLONG;
         else
             e->ct = e->lit_type == QT_FLOAT ? CT_LDOUBLE : CT_DOUBLE;
         return;
@@ -645,12 +705,16 @@ static void type_expr(Sema *s, Expr *e) {
     case EX_UNARY:
         type_expr(s, e->a);
         sx_need_num(e->a, op_name(e->op));
-        if (e->op == OP_NEG) {
+        /* the result type is qb64pe's markup of the operand alone */
+        if (qt_is_offset(e->a->qt)) {
             e->qt = e->a->qt;
+            e->ct = e->a->ct;
+        } else if (e->op == OP_NEG) {
+            e->qt = qt_is_float(e->a->qt) ? e->a->qt : int_markup(e->a->qt, CV_NONE, e->a->qt, CV_NONE);
             e->ct = e->a->ct;
         } else {
             e->conv_a = to_int(e->a);
-            e->qt = QT_INT64;
+            e->qt = int_markup(e->a->qt, e->conv_a, e->a->qt, e->conv_a);
             e->ct = conv_ct(e->conv_a, e->a->ct);
         }
         return;
@@ -809,7 +873,7 @@ static void sema_const(Sema *s, Stmt *st) {
         else if (v->qt == QT_STRING)
             t = QT_STRING;
         else
-            t = qt_is_int(v->qt) ? QT_INT64 : QT_DOUBLE;
+            t = qt_is_int(v->qt) ? (qt_is_unsigned(v->qt) ? QT_UINT64 : QT_INT64) : QT_DOUBLE;
         Var *c = new_var(s, d->name, t, VK_CONST);
         c->init = v;
         st->arg_conv = xrealloc(st->arg_conv, (size_t)(i + 1) * sizeof *st->arg_conv);

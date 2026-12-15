@@ -1,0 +1,21 @@
+ INF
+ INF
+ INF
+-INF
+ INF
+ INF
+ INF 1 
+ INF  1 
+ 1  INF
+ INF INF
+-INF 2 
+ INFx
+ INF
+ INF
+ INF INF
+ INF INF
+-INF 3 
+-INF 3 
+ INF 5 
+ INF 6 
+ INF 7 

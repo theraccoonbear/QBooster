@@ -1,4 +1,4 @@
-' Probes: the type of literals with an E exponent by significant digits (7, 8, more), against a D exponent and no exponent (pending: #30)
+' Probes: the type of literals with an E exponent by significant digits (7, 8, more), against a D exponent and no exponent
 $CONSOLE:ONLY
 PRINT 2901.8118E+23
 PRINT .30346939E+21
@@ -12,4 +12,8 @@ PRINT 123.45678
 PRINT 12345678E+0
 PRINT 1.2345678E+2 * 10
 PRINT STR$(1.2345678E+2)
+PRINT 12345678.9E-3
+PRINT 1E+30
+PRINT 1.23456789E+2 + 1
+PRINT 1.23456789E+2 + 1D0
 SYSTEM

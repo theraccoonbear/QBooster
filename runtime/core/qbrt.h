@@ -74,6 +74,8 @@ qbrt_str *qbrt_string_s(int32_t n, qbrt_str *s);
 long double qbrt_val(qbrt_str *s);
 qbrt_str *qbrt_hex(int64_t v, int32_t neg_size);
 qbrt_str *qbrt_hex_float(long double v);
+qbrt_str *qbrt_oct(int64_t v, int32_t neg_bits);
+qbrt_str *qbrt_oct_float(long double v);
 
 /* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
 
@@ -202,6 +204,17 @@ qbrt_str *qbrt_os(void);
 
 /* ---- numeric helpers ----------------------------------------------------- */
 
+/* Identity functions. The generated code wraps an operand in one where the C
+ * compiler would otherwise diagnose a constant or self-referencing expression
+ * that the BASIC program legitimately wrote (-Woverflow, -Wtype-limits,
+ * -Wtautological-compare: conformance/cwarn_const.bas). The value and the
+ * type of the operand are unchanged, except that qbrt_opq_ll widens.
+ * qbrt_opq_int, _uint and _ull below also serve integer comparisons. */
+static inline long long qbrt_opq_ll(long long v) { return v; }
+static inline float qbrt_opq_float(float v) { return v; }
+static inline double qbrt_opq_double(double v) { return v; }
+static inline long double qbrt_opq_ldouble(long double v) { return v; }
+
 /* Round to nearest, ties to even, as the x87 FISTP in libqb/include/rounding.h
  * does under the default control word. */
 static inline int64_t qbrt_qbr(long double f) {
@@ -272,6 +285,47 @@ static inline int32_t qbrt_clng_i64(int64_t v) {
     qbrt_error(6);
     return 0;
 }
+/* func_cint_uint64, func_clng_uint64 */
+static inline int16_t qbrt_cint_u64(uint64_t v) {
+    if (v <= 32767)
+        return (int16_t)v;
+    qbrt_error(6);
+    return 0;
+}
+static inline int32_t qbrt_clng_u64(uint64_t v) {
+    if (v <= 2147483647)
+        return (int32_t)v;
+    qbrt_error(6);
+    return 0;
+}
+
+/* CSNG / CDBL of a wider float (func_csng_double, func_csng_float,
+ * func_cdbl_float: a range check, the value returned as a double) */
+static inline double qbrt_csng_double(double v) {
+    if (v <= 3.402823466E38 && v >= -3.402823466E38)
+        return v;
+    qbrt_error(6);
+    return 0;
+}
+static inline double qbrt_csng_float(long double v) {
+    if (v <= 3.402823466E38L && v >= -3.402823466E38L)
+        return (double)v;
+    qbrt_error(6);
+    return 0;
+}
+static inline double qbrt_cdbl_float(long double v) {
+    if (v <= 1.7976931348623157E308L && v >= -1.7976931348623157E308L)
+        return (double)v;
+    qbrt_error(6);
+    return 0;
+}
+
+/* _SHL / _SHR (func__shl, func__shr in libqb bitops.h: a 64-bit shift by
+ * an int). The count is masked to 6 bits, which is what the x86-64 shift
+ * instructions do with the count qb64pe's C++ leaves unchecked: _SHL(1, 64)
+ * is 1 (conformance/int_shifts.bas). */
+static inline uint64_t qbrt_shl(uint64_t v, int32_t n) { return v << (n & 63); }
+static inline uint64_t qbrt_shr(uint64_t v, int32_t n) { return v >> (n & 63); }
 
 /* FIX (func_fix_double: truncation toward zero, in the operand's C type) */
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
@@ -288,15 +342,24 @@ static inline double qbrt_sqr(double v) {
 }
 
 /* ABS (func_abs: the argument's own type; INTEGER wraps, ABS(-32768) = -32768) */
+static inline int8_t qbrt_abs_i8(int8_t v) { return (int8_t)(v < 0 ? -v : v); }
 static inline int16_t qbrt_abs_i16(int16_t v) { return (int16_t)(v < 0 ? -v : v); }
 static inline int32_t qbrt_abs_i32(int32_t v) { return v < 0 ? (int32_t)(0u - (uint32_t)v) : v; }
 static inline int64_t qbrt_abs_i64(int64_t v) { return v < 0 ? (int64_t)(0u - (uint64_t)v) : v; }
 
 /* SGN (func_sgn) */
 static inline int32_t qbrt_sgn_i64(int64_t v) { return (v > 0) - (v < 0); }
+static inline int32_t qbrt_sgn_u64(uint64_t v) { return v != 0; }
 static inline int32_t qbrt_sgn_f(float v) { return (v > 0) - (v < 0); }
 static inline int32_t qbrt_sgn_d(double v) { return (v > 0) - (v < 0); }
 static inline int32_t qbrt_sgn_ld(long double v) { return (v > 0) - (v < 0); }
+
+/* Identity functions for an integer comparison: the operand converted to
+ * the comparison's common type, as C would convert it, without the
+ * -Wsign-compare / -Wtype-limits diagnostics of the direct form. */
+static inline int qbrt_opq_int(int v) { return v; }
+static inline unsigned int qbrt_opq_uint(unsigned int v) { return v; }
+static inline unsigned long long qbrt_opq_ull(unsigned long long v) { return v; }
 
 /* _PI (func_pi in libqb/include/extended_math.h) */
 static inline double qbrt_pi(double mult, int32_t passed) {
