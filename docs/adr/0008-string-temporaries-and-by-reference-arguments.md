@@ -1,0 +1,28 @@
+# ADR-0008: String temporaries are freed to a mark; arguments are passed as qb64pe passes them
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Related:** issue #3, ADR-0002
+
+## Context
+
+String expressions create temporaries. With SUBs and FUNCTIONs, a statement can call a FUNCTION whose own statements must free their temporaries without freeing the caller's, and a string FUNCTION's result must survive its own cleanup.
+
+qb64pe passes every SUB/FUNCTION argument by reference. A numeric variable of the parameter's type, written without parentheses, is passed as itself; any other numeric argument is converted to a copy (`&(passN = value)` in the generated C++). A string argument is the `qbs *` the expression evaluates to, with no copy (`conformance/sub_byref.bas`):
+
+- a string variable in parentheses is still passed by reference;
+- libqb functions "pass on" their argument when the result is the whole of it (`qbs_add` with an empty operand, `qbs_left`/`qbs_right`/`func_mid` of the full length, `qbs_ltrim`/`qbs_rtrim` with nothing to trim, `qbs_ucase`/`qbs_lcase` of an empty string), so `Bump t + ""` changes `t`.
+
+## Decision
+
+- Every generated function takes `size_t qbm = qbrt_tmp_mark()` on entry and calls `qbrt_tmp_free_to(qbm)` after each statement. A string FUNCTION returns `qbrt_str_ret(RES)`, which turns its result variable into a temporary of the caller.
+- Numeric parameters are C pointers. A same-type unparenthesised variable is passed as its address; any other argument as a C99 compound literal `&(T){converted value}`, converted as a store would be.
+- A string variable argument, in parentheses or not, is passed as itself. Other string expressions are passed as they evaluate. The runtime string functions pass on their argument in the same cases as libqb.
+
+## Consequences
+
+Assigning to a string parameter can change a caller's variable through an expression such as `t + ""`, as in qb64pe. Temporaries live until the end of the statement that made them, so a loop of many statements does not grow the stack.
+
+## Evidence
+
+`conformance/sub_byref.bas`, `func_return.bas`, `sub_scope.bas`; `runtime/core/qbrt_string.c`; libqb `qbs.cpp` and `string_functions.cpp`.

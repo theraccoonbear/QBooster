@@ -1,0 +1,6 @@
+/* Feature groups: each defines <name>_funcs[] and <name>_stmts[] in bi_<name>.c (ext.h). */
+GROUP(str)
+GROUP(math)
+GROUP(err)
+GROUP(file)
+GROUP(env)

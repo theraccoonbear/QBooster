@@ -1,0 +1,30 @@
+freefile 1 
+freefile while open 2 
+_READFILE$:
+line one
+ 42 -3.5 x
+ab            c             d
+
+ 1             2 
+appended
+LOF 84 
+ 1 [line one]
+ 2 [ 42 -3.5 x]
+ 3 [ab            c             d]
+ 4 []
+ 5 [ 1             2 ]
+ 6 [appended]
+LOF binary 16 
+[One] 3 
+[two] 3 
+[] 0 
+[last] 4 
+empty: EOF-1 LOF 0 
+two open, freefile 3 
+-1  0 -1  0  0 
+-1  0 
+[only.dat][]
+[]
+ 0 
+ 0  0 
+end

@@ -3,3 +3,7 @@
 # fails if a listed test does not pass; tests that pass but are not listed are
 # reported so they can be added here. Only ever add names, never remove one
 # unless the pinned SSS commit dropped the test.
+cli_telem_test
+marquee_test
+textedit_test
+tty_probe_test
