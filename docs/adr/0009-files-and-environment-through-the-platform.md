@@ -1,4 +1,4 @@
-# ADR-0008: Files and the process environment go through platform.h
+# ADR-0009: Files and the process environment go through platform.h
 
 - **Status:** Accepted
 - **Date:** 2026-12-15

@@ -18,7 +18,7 @@ compiler/src/
   parser.[ch]    recursive descent, qb64pe precedence
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
-  ext.h          how a feature group declares builtins and statements (ADR-0006)
+  ext.h          how a feature group declares builtins and statements (ADR-0007)
   registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
@@ -30,8 +30,8 @@ runtime/
   core/qbrt_numfn.c   RND, RANDOMIZE, TIMER
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
-  core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0005)
-  core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0008)
+  core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006)
+  core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD
   core/qbrt_fixstr.c  STRING * n storage helpers
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
@@ -46,7 +46,7 @@ docs/adr/        decisions
 
 ## Pipeline
 
-`.bas` -> lexer -> parser (AST) -> sema (resolve names, type every node, record conversions) -> emitter (C99 with `void qbrt_program(void)`) -> `cc` with the project flags + `build/libqbrt.a` -> executable. `main()` lives in the runtime and calls `qbrt_program()`, which sets up strings and CONSTs and calls `qb_main()`, the module-level code; at its end comes the implicit END. After each statement the generated code frees the statement's temporaries and, if an error is pending, calls `qbrt_check()` with the statement's line, which runs the ON ERROR handler by re-entering `qb_main()` (ADR-0005).
+`.bas` -> lexer -> parser (AST) -> sema (resolve names, type every node, record conversions) -> emitter (C99 with `void qbrt_program(void)`) -> `cc` with the project flags + `build/libqbrt.a` -> executable. `main()` lives in the runtime and calls `qbrt_program()`, which sets up strings and CONSTs and calls `qb_main()`, the module-level code; at its end comes the implicit END. After each statement the generated code frees the statement's temporaries and, if an error is pending, calls `qbrt_check()` with the statement's line, which runs the ON ERROR handler by re-entering `qb_main()` (ADR-0006).
 
 ## Vocabulary
 
@@ -59,9 +59,9 @@ docs/adr/        decisions
 - **qbr**: qb64pe's float-to-integer rounding, nearest with ties to even (x87 FISTP). Variants: `qbr` (to int64), `qbr_float_to_long` (through float), `qbr_double_to_long`.
 - **formatter**: `qbrt_str_single/double/float/i64`, used by STR$ and PRINT.
 - **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
-- **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0007).
-- **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0006).
-- **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0007).
+- **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0008).
+- **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0007).
+- **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
 - **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention).
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)

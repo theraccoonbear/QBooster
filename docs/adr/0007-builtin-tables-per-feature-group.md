@@ -1,4 +1,4 @@
-# ADR-0006: Builtin functions and statements come from per-group tables
+# ADR-0007: Builtin functions and statements come from per-group tables
 
 - **Status:** Accepted
 - **Date:** 2026-12-15

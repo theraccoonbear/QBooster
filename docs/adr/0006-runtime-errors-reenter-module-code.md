@@ -1,4 +1,4 @@
-# ADR-0005: Runtime errors re-enter the module code; unhandled errors fail fast
+# ADR-0006: Runtime errors re-enter the module code; unhandled errors fail fast
 
 - **Status:** Accepted
 - **Date:** 2026-12-15

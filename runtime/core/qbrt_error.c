@@ -11,7 +11,7 @@
  *
  * Without a handler qb64pe shows "Continue?" and, in a console program at
  * end of input, loops forever. This runtime prints the error on stderr and
- * exits with status 1 instead (docs/adr/0005-*.md). */
+ * exits with status 1 instead (docs/adr/0006-runtime-errors-reenter-module-code.md). */
 #include "qbrt.h"
 #include "../platform.h"
 
