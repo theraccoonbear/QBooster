@@ -4,7 +4,7 @@
  * Port of sub__putimage from QB64-PE 4.5.0 internal/c/libqb.cpp: the
  * software path for distinct 32-bit source and destination images, without
  * hardware images, text sources, palette images, VIEW and WINDOW. Pinned by
- * conformance/pending/gfx_putimage.bas.
+ * conformance/gfx_putimage.bas.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:

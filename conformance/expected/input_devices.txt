@@ -1,0 +1,6 @@
+devices 2 
+ 1 [KEYBOARD][BUTTON] 512  0  0 
+ 2 [MOUSE][BUTTON][AXIS][WHEEL] 3  2  3 
+deviceinput 0 
+keyhit 0 
+keydown 0  0  0 

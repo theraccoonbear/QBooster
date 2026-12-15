@@ -4,7 +4,7 @@
  * Port of sub_pset, func_point, sub_line, qb32_line, qb32_boxfill and
  * lineclip from QB64-PE 4.5.0 internal/c/libqb.cpp, without the VIEW and
  * WINDOW branches (not implemented). Pinned by
- * conformance/pending/gfx_pset.bas and gfx_line.bas.
+ * conformance/gfx_pset.bas and gfx_line.bas.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:

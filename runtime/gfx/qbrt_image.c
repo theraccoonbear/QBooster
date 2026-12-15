@@ -367,6 +367,22 @@ int32_t qbrt_source_get(void) {
     return -qbrt_gfx_read_index;
 }
 
+int qbrt_gfx_print_to_console(void) {
+    if (!initialised)
+        return 1;
+    const qbrt_img *w = qbrt_gfx_wp();
+    if (w->console)
+        return 1;
+    if (w->text)
+        return 0;
+    qbrt_unimplemented("PRINT to a graphics image");
+    return 0;
+}
+
+void qbrt_console_show(int32_t on) {
+    (void)on;
+}
+
 int32_t qbrt_console(void) {
     qbrt_gfx_init();
     return -console_index;
