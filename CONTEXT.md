@@ -45,7 +45,7 @@ runtime/
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
-scripts/         bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh
+scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh
 docs/adr/        decisions
 ```
 
