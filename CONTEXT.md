@@ -19,7 +19,7 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed, gfx, input
   embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
@@ -33,6 +33,7 @@ runtime/
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
   core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
+  core/qbrt_input.c   _DEVICES, _DEVICE$, _DEVICEINPUT, _LAST*, _BUTTON, _AXIS, _KEYDOWN, _KEYHIT (ADR-0016)
   core/qbrt_gosub.c   the GOSUB return stack (ADR-0012)
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$, CVI/CVL/CVS/CVD and the _INTEGER64 and _FLOAT forms of _MK$/_CV
   core/qbrt_fixstr.c  STRING * n storage helpers and the write-back of a fixed string passed to a SUB
@@ -45,11 +46,11 @@ runtime/
   gfx/qbrt_putimage.c _PUTIMAGE
   gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
   backends/headless/  console text, time, storage; frames dropped (M3: PNG), audio a discarding 48000 Hz device (ADR-0005)
-conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
+conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0016)
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
-scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
+scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh, probe-platform.c (host properties for requires headers), ci-gate.sh (CI "All checks pass"), rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
 docs/adr/        decisions
 ```
 
@@ -79,6 +80,7 @@ docs/adr/        decisions
 - **STATIC local**: a SUB/FUNCTION variable kept across calls (`Var.persist`), emitted with C static storage (ADR-0017).
 - **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
 - **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention). The gfx API keeps it (runtime/gfx/README.md).
+- **requires header**: `' requires: NAME` in the first lines of a conformance case: it depends on a host property (`x87-long-double`, `x86-default-nan`, `glibc-libm`, reported by `scripts/probe-platform.c`) and is skipped where that is missing, never on x86-64 (ADR-1036).
 - **probe**: one labelled line of a generated difftest program (`PRINT "p17:"; expr`, or a store and its PRINT); probes only read shared variables, so each can be compared, regenerated and reduced alone (ADR-0010).
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)
@@ -98,7 +100,7 @@ Each item is pinned by the named conformance case.
 - CINT/CLNG and stores into integer variables round half to even (`CINT(2.5)` = 2, `CINT(3.5)` = 4); INT floors, FIX truncates (`rounding`).
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
-- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`). `_MK$(type, v)` and `_CV(type, s)` take a type name (not an expression): INTEGER, LONG, _INTEGER64 (8 bytes), SINGLE, DOUBLE and _FLOAT (32 bytes, the 10-byte x87 value then zeros; x86-64 only); the value converts as an assignment to that type would (`mk_typed`, `cv_typed`, `cv_typed_short`). The _BYTE, unsigned, _OFFSET and _BIT type names wait for the unsigned types (#81, #93).
+- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`). `_MK$(type, v)` and `_CV(type, s)` take a type name (not an expression): INTEGER, LONG, _INTEGER64 (8 bytes), SINGLE, DOUBLE and _FLOAT (32 bytes, the 10-byte x87 value then zeros; x86-64 only: `mk_float`, `cv_float`); the value converts as an assignment to that type would (`mk_typed`, `cv_typed`, `cv_typed_short`). The NaN of INF - INF has its sign bit set on x86-64, which MKD$/MKS$ and PRINT show (`mk_nan`). The _BYTE, unsigned, _OFFSET and _BIT type names wait for the unsigned types (#81, #93).
 - `$EMBED:'file':'HANDLE'` with `./` resolves from the main source file's directory; a path without `./` is relative to qb64pe's install directory (qbooster: the working directory, ADR-0015). `_EMBEDDED$("HANDLE")` needs a string literal naming a handle exactly as written (case-sensitive); an undefined handle is a compile error, and an unused embed is not included. Binary bytes and empty files are kept as they are (`embed_basic`, `embed_forms`, `errors/embed_*`).
 - `STRING * n` starts as n NULs, assignment truncates or pads with spaces, reads give all n bytes, and comparison uses the full padded text (`fixstr`). Passed to a SUB it is a copy the callee can lengthen; the variable takes back its first n bytes after the statement (`fixstr_forms`).
 - With no sound device `_SNDRATE` is 48000 and `_SNDRAWLEN` is queued frames / 48000 in seconds (DOUBLE); mono and stereo `_SNDRAW` each add one frame (`snd_raw`, pending `snd_raw_drain`). Headless decision: ADR-0005.
@@ -128,13 +130,15 @@ Each item is pinned by the named conformance case.
 - A TYPE variable, array element or element is passed by reference; one in parentheses is rejected by qb64pe. TYPE elements follow the variable rules: same type without parentheses by reference, otherwise a copy, and a STRING element by reference even in parentheses (`type_byref`, `type_args`).
 - STATIC variables and arrays in a SUB or FUNCTION keep their values across calls, one set per procedure; in `SUB ... STATIC` every local does, including implicit ones, `STRING * n` and REDIMmed arrays (`static_locals`, `static_sub`, `static_array`, `static_forms`, `static_fixstr`).
 
-Graphics (pending cases in `conformance/pending/`, run through runtime drivers until qbooster compiles them):
+Graphics:
 
 - At startup `_DEST`, `_SOURCE` and `_CONSOLE` are -10 and the display page is -2; `_NEWIMAGE` handles count down from -11 and reuse the most recently freed one first; freeing the current `_DEST`/`_SOURCE` moves it to -2 (`gfx_image`).
 - `_RGB32`/`_RGBA32` clamp each component to 0-255; `_RGB`/`_RGBA` on a text destination return the nearest of the 16 palette entries (sum of channel differences, first on a tie) (`gfx_rgb`).
 - Blending uses lookup tables rounded to even, with alpha 127/128 averaging the channels; `_DONTBLEND` writes the colour as is; PSET rounds coordinates to even and POINT returns -1 off the image (`gfx_pset`).
 - LINE B draws four lines, so semi-transparent corners blend twice; the style pattern keeps its phase across clipped starts (`gfx_line`).
 - `_PUTIMAGE` stretches by nearest pixel with corners pulled in by 0.499999; it copies unblended when either image is `_DONTBLEND` (`gfx_putimage`).
+- With no window `_DEVICES` is 2 (`[KEYBOARD][BUTTON]`, `[MOUSE][BUTTON][AXIS][WHEEL]`), `_DEVICEINPUT` and `_KEYHIT` are 0, `_KEYDOWN(n)` is 0 for n > 0 and error 5 for n <= 0; `_BUTTON`, `_AXIS` and `_WHEEL` raise error 5 (no device selected); `_LASTBUTTON`/`_LASTAXIS`/`_LASTWHEEL` of device 1 are 512/0/0, of device 2 3/2/3; a device number outside 1 to 2 is error 5 (`input_devices`, `input_range`).
+- `_CONSOLE ON` and `OFF` do not change what PRINT writes; PRINT while `_DEST` is a text page (`_DEST 0`) writes nothing (`console_state`).
 - `_PRINTSTRING` draws 8-pixel cells at the SINGLE position plus the column, truncated, so fractional negative positions repeat a column; font 14 is rows 1-14 of the 8x16 font; an image argument draws with that image's colours and restores `_DEST` (`gfx_printstring`).
 
 ## Language surface SSS needs (from an earlier survey of SSS)
