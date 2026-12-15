@@ -56,6 +56,8 @@ make                     # build/qbooster, build/libqbrt.a
 make test                # scripts/conformance.sh: every case, then qbooster error-message cases
 scripts/conformance.sh NAME...   # selected cases
 scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
+scripts/bless.sh --pending NAME... # same for conformance/pending/
+make rt-test                     # runtime C drivers vs blessed output
 scripts/bless.sh --check         # diff qb64pe output against expected/, changing nothing
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
 ```
@@ -63,6 +65,8 @@ make sss-test                    # SSS console tests against the ratchet (confor
 Every change: `make` with no warnings and `make test` passing before each push.
 
 **Testing discipline.** A feature with several operators, keywords or forms needs a qb64pe-blessed case for every one of them, not one representative: a formatter branch, an operator or a statement form that no case exercises is untested. A new diagnostic gets a `conformance/errors/` case whose first line is `' expect: <exact message>`.
+
+**Pending cases and runtime drivers** (ADR-0004). When qbooster cannot compile a case yet, put it in `conformance/pending/NAME.bas`, bless it with `scripts/bless.sh --pending NAME`, and test the runtime against it with a C driver `runtime/tests/NAME.c` (defines `qbrt_program()`, calls the `qbrt_*` API) via `make rt-test`. `make test` skips pending cases. Graduation: once qbooster compiles the case, `git mv conformance/pending/NAME.bas conformance/`, `git mv conformance/pending/expected/NAME.txt conformance/expected/`, delete the driver. The driver is temporary; the `.bas` through qbooster is the real test.
 
 **Adding a conformance case:** write `conformance/NAME.bas` (`$CONSOLE:ONLY`, a first-line comment saying what it probes, ending with `SYSTEM` unless it tests END), run `scripts/bless.sh NAME`, read the blessed output, then make `scripts/conformance.sh NAME` pass.
 

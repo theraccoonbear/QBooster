@@ -2,6 +2,7 @@
 #
 #   make                build build/qbooster and build/libqbrt.a
 #   make test           scripts/conformance.sh (qbooster -> C -> cc -> run -> diff)
+#   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -28,10 +29,10 @@ LDLIBS = -lm
 BUILD = build
 QBOOSTER_SRC = $(wildcard compiler/src/*.c)
 QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_SRC))
-RT_SRC = $(wildcard runtime/core/*.c) runtime/backends/headless/headless.c
+RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) runtime/backends/headless/headless.c
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
-.PHONY: all test sss-test bless clean print-cflags
+.PHONY: all test rt-test sss-test bless clean print-cflags
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
 
@@ -45,7 +46,7 @@ $(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h)
 $(BUILD)/libqbrt.a: $(RT_OBJ)
 	$(AR) rcs $@ $^
 
-$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/core/*.h)
+$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
@@ -55,6 +56,9 @@ print-cflags:
 
 test: all
 	scripts/conformance.sh
+
+rt-test: all
+	scripts/rt-test.sh
 
 sss-test: all
 	scripts/sss-tests.sh

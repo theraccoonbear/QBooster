@@ -102,6 +102,10 @@ if [ $# -eq 0 ]; then
     done
 fi
 
+if [ $# -eq 0 ]; then
+    pending=$(find conformance/pending -maxdepth 1 -name '*.bas' 2>/dev/null | wc -l)
+    echo "conformance: $pending pending case(s) not run (make rt-test runs their runtime drivers)"
+fi
 echo "conformance: $pass passed, $fail failed"
 if [ "$fail" -gt 0 ]; then
     echo "failed: ${failed_names[*]}"
