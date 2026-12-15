@@ -17,4 +17,7 @@ Start from [template.md](template.md).
 | [0009](0009-files-and-environment-through-the-platform.md) | Files and the process environment are reached through platform.h |
 | [0010](0010-differential-random-program-testing.md) | Seeded random programs are compared probe by probe against qb64pe and reduced in batches; findings become blessed cases |
 | [0011](0011-arrays.md) | Arrays are runtime descriptors, allocated, checked and laid out as qb64pe's generated code does |
-| [0012](0012-types-and-static.md) | TYPEs are C structs with generated init, free and copy; STATIC locals use C static storage |
+| [0012](0012-gosub-return-points-on-one-stack.md) | GOSUB return points live on one program-wide stack; RETURN dispatches over its own function's GOSUBs |
+| [0013](0013-data-stream-fixed-strings-and-raw-sound-statements.md) | DATA is one byte stream built by the lexer; STRING * n is a char array; raw sound statements use the default queue |
+| [0014](0014-unsigned-byte-and-offset-integers.md) | Unsigned, _BYTE and _OFFSET integers are C integer types with qb64pe's markup |
+| [0015](0015-types-and-static.md) | TYPEs are C structs with generated init, free and copy; STATIC locals use C static storage |

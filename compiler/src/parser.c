@@ -8,9 +8,10 @@
  *
  * Statements that belong to a feature group (file I/O, errors, ...) are
  * found in the groups' tables (ext.h); this file parses the language core:
- * PRINT, assignment, DIM, REDIM and STATIC, CONST, TYPE, IF, FOR, DO/WHILE, SELECT CASE,
- * GOTO and labels, EXIT, SUB/FUNCTION definitions and calls, ON ERROR and RESUME.
- * A '.' after a name or ')' selects a TYPE element (name.element(i).x). */
+ * PRINT, assignment, DIM, REDIM and STATIC, CONST, TYPE, IF, FOR, DO/WHILE,
+ * SELECT CASE, GOTO and labels, GOSUB/RETURN, EXIT, SUB/FUNCTION definitions
+ * and calls, ON ERROR and RESUME. A '.' after a name or ')' selects a TYPE
+ * element (name.element(i).x). */
 #include "parser.h"
 #include "ext.h"
 #include "util.h"
@@ -77,6 +78,7 @@ const char *px_tok_desc(Token *t) {
     case TK_DOT: return "'.'";
     case TK_STRING: return "string literal";
     case TK_META: return "metacommand";
+    case TK_DATA: return "DATA items";
     default:
         snprintf(buf, sizeof buf, "'%.40s%s'", t->text, t->suffix);
         return buf;
@@ -408,6 +410,16 @@ static int at_stmt_end(Parser *p) {
 
 int px_at_end(Parser *p) { return at_stmt_end(p); }
 
+void px_data_add(Parser *p, const char *bytes, size_t n) {
+    Program *prog = p->prog;
+    if (prog->ndata + n > prog->data_cap) {
+        prog->data_cap = (prog->ndata + n) * 2;
+        prog->data = xrealloc(prog->data, prog->data_cap);
+    }
+    memcpy(prog->data + prog->ndata, bytes, n);
+    prog->ndata += n;
+}
+
 static void expect_stmt_end(Parser *p) {
     if (!at_stmt_end(p))
         fatal_at(cur(p)->line, "unexpected %s", tok_desc(cur(p)));
@@ -471,14 +483,23 @@ static Stmt *parse_print(Parser *p, int line) {
     return s;
 }
 
-/* The type after AS; a name that is not a QB type is a TYPE, returned in
- * *udt_name (sema checks that it is defined). */
-static QType parse_as_type(Parser *p, char **udt_name) {
+/* The type after AS. STRING * n (a number or a CONST name) sets *fixlen or
+ * *fixname; fixlen is NULL where a fixed-length string is not allowed. A
+ * name that is not a QB type is a TYPE, returned in *udt_name (sema checks
+ * that it is defined). */
+static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_name) {
     Token *ty = cur(p);
     if (ty->kind != TK_IDENT)
         fatal_at(ty->line, "expected a type after AS, found %s", tok_desc(ty));
-    if (!strcmp(ty->text, "_UNSIGNED"))
-        fatal_at(ty->line, "_UNSIGNED types are not supported yet");
+    if (!strcmp(ty->text, "_UNSIGNED") && !ty->suffix[0]) {
+        advance(p);
+        Token *base = cur(p);
+        QType u = base->kind == TK_IDENT && !base->suffix[0] ? qt_unsigned_of(qt_from_name(base->text)) : QT_NONE;
+        if (u == QT_NONE)
+            fatal_at(base->line, "unsupported type '_UNSIGNED %s'", base->kind == TK_IDENT ? base->text : "");
+        advance(p);
+        return u;
+    }
     QType qt = qt_from_name(ty->text);
     if (qt == QT_NONE && !ty->suffix[0] && udt_name && ty->text[0] != '_') {
         advance(p);
@@ -488,8 +509,20 @@ static QType parse_as_type(Parser *p, char **udt_name) {
     if (qt == QT_NONE || ty->suffix[0])
         fatal_at(ty->line, "unsupported type '%s%s'", ty->text, ty->suffix);
     advance(p);
-    if (qt == QT_STRING && is_op(cur(p), "*"))
-        fatal_at(ty->line, "fixed-length strings are not supported yet");
+    if (qt == QT_STRING && is_op(cur(p), "*")) {
+        if (!fixlen)
+            fatal_at(ty->line, "STRING * n is not allowed here");
+        advance(p);
+        Token *n = cur(p);
+        if (n->kind == TK_NUMBER && n->is_int && n->ival > 0 && n->ival < 1000000000) {
+            *fixlen = (int)n->ival;
+        } else if (n->kind == TK_IDENT && !n->suffix[0]) {
+            *fixname = n->text;
+        } else {
+            fatal_at(n->line, "expected a length after STRING *, found %s", tok_desc(n));
+        }
+        advance(p);
+    }
     return qt;
 }
 
@@ -536,6 +569,8 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         d->name = t->text;
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
         d->as_type = QT_NONE;
+        d->fixlen = 0;
+        d->fixname = NULL;
         d->line = t->line;
         if (cur(p)->kind == TK_LPAREN)
             parse_bounds(p, d);
@@ -544,7 +579,7 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         if (px_accept_kw(p, "AS")) {
             if (d->suffix[0])
                 fatal_at(d->line, "'%s%s' has a type suffix and an AS clause", d->name, d->suffix);
-            d->as_type = parse_as_type(p, &d->udt_name);
+            d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
         }
         if (cur(p)->kind != TK_COMMA)
             break;
@@ -592,7 +627,11 @@ static Stmt *parse_type(Parser *p, int line) {
             parse_bounds(p, d);
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
-        d->as_type = parse_as_type(p, &d->udt_name);
+        int fixlen = 0;
+        char *fixname = NULL;
+        d->as_type = parse_as_type(p, &fixlen, &fixname, &d->udt_name);
+        if (fixlen || fixname)
+            fatal_at(t->line, "STRING * n elements in a TYPE are not supported yet ('%s')", t->text);
         expect_stmt_end(p);
     }
     if (u->ndecls == 0)
@@ -1003,7 +1042,7 @@ static void parse_proc(Parser *p, int is_func, int line) {
             if (px_accept_kw(p, "AS")) {
                 if (a->suffix[0])
                     fatal_at(a->line, "'%s%s' has a type suffix and an AS clause", a->text, a->suffix);
-                pa->type = parse_as_type(p, &pa->udt_name);
+                pa->type = parse_as_type(p, NULL, NULL, &pa->udt_name);
                 pa->suffix[0] = 0;
                 pa->suffix[1] = 1; /* marks an AS declaration */
             }
@@ -1099,6 +1138,7 @@ static Stmt *parse_statement(Parser *p) {
         advance(p);
         Stmt *s = new_stmt(ST_LABEL, line);
         s->label = t->text;
+        s->mode = (int)p->prog->ndata; /* RESTORE here reads from this DATA offset */
         px_accept(p, TK_COLON);
         return s;
     }
@@ -1112,6 +1152,7 @@ static Stmt *parse_statement(Parser *p) {
         advance(p);
         Stmt *s = new_stmt(ST_LABEL, line);
         s->label = t->text;
+        s->mode = (int)p->prog->ndata;
         /* the ':' stays: it separates the label from what follows */
         return s;
     }
@@ -1175,6 +1216,18 @@ static Stmt *parse_statement(Parser *p) {
             advance(p);
             Stmt *s = new_stmt(ST_GOTO, line);
             s->label = label_name(p);
+            return s;
+        }
+        if (!strcmp(k, "GOSUB")) {
+            advance(p);
+            Stmt *s = new_stmt(ST_GOSUB, line);
+            s->label = label_name(p);
+            return s;
+        }
+        if (!strcmp(k, "RETURN")) {
+            advance(p);
+            Stmt *s = new_stmt(ST_RETURN, line);
+            s->label = at_stmt_end(p) ? NULL : label_name(p);
             return s;
         }
         if (!strcmp(k, "EXIT")) {
@@ -1298,7 +1351,9 @@ static void parse_block(Parser *p, Block *b, StopSet stops) {
         Stmt *s = parse_statement(p);
         if (s)
             block_push(b, s);
-        expect_stmt_end(p);
+        /* a line number may be followed directly by a statement */
+        if (!(s && s->kind == ST_LABEL))
+            expect_stmt_end(p);
     }
 }
 

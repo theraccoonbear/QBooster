@@ -2,12 +2,15 @@
  * the metacommands that act on the source text itself: '$INCLUDE (spliced
  * in place, the path taken relative to the including file and its case
  * kept), $IF/$ELSEIF/$ELSE/$END IF and $LET (conformance/include_meta.bas).
- * Other metacommands reach the parser as TK_META tokens.
+ * Other metacommands reach the parser as TK_META tokens. The rest of a DATA
+ * statement is one TK_DATA token (lex_data).
  *
  * Literal types follow what qb64pe 4.5.0 generates (conformance/literals.bas):
  *   integer literal: INTEGER if it fits 16 bits, else LONG, else _INTEGER64
  *   with '.' or exponent: SINGLE with at most 7 significant digits, DOUBLE
- *   with more, DOUBLE with a D exponent; suffixes ! # ## % & && override.
+ *   with more, DOUBLE with a D exponent; suffixes ! # ## % & && override,
+ *   and so do %% %& and the unsigned ~% ~& ~%% ~&& ~%& (a ~&& literal may
+ *   go up to 18446744073709551615; conformance/int_decl_forms.bas).
  * A non-integer literal is emitted as a C double constant whatever its QB
  * type, as qb64pe does (so 0.1 in a SINGLE expression is the double 0.1).
  * &H/&O/&B literals without a suffix are INTEGER up to 16 bits, LONG up to
@@ -133,6 +136,92 @@ static char *trim_dup(const char *s, size_t n) {
 static void skip_to_eol(Lexer *L) {
     while (L->pos < L->len && L->s[L->pos] != '\n')
         L->pos++;
+}
+
+/* ---- DATA ------------------------------------------------------------------ */
+
+/* A statement starts after the end of a line, a ':' or a line number. */
+static int statement_start(TokenList tl) {
+    if (tl.n == 0)
+        return 1;
+    const Token *p = &tl.toks[tl.n - 1];
+    return p->kind == TK_EOL || p->kind == TK_COLON || (p->kind == TK_NUMBER && p->line_start);
+}
+
+/* The rest of a DATA statement, after the keyword, as one TK_DATA token. The
+ * items are cut as qb64pe cuts them (the DATA branch of the line scanner in
+ * source/qb64pe.bas, checked in conformance/data_forms.bas): the statement
+ * runs to the end of the line or to a ':' outside a quoted item, an item is
+ * trimmed of surrounding blanks, a quote opens a quoted item only at its
+ * start, an apostrophe is ordinary text, and a missing closing quote is
+ * supplied. The text is the items, each followed by a comma. */
+static void lex_data(Lexer *L) {
+    size_t i = L->pos, lim = L->pos, k = L->pos;
+    while (k < L->len && (L->s[k] == ' ' || L->s[k] == '\t'))
+        k++;
+    if (k < L->len && L->s[k] == '=')
+        return; /* a variable that happens to be called data */
+    while (lim < L->len && L->s[lim] != '\n')
+        lim++;
+    if (lim > i && L->s[lim - 1] == '\r')
+        lim--;
+    StrBuf x;
+    sb_init(&x);
+    size_t n = 0, p1 = 0, p2 = 0;
+    int have = 0, scan = 0, speech = 0, commanext = 0;
+    for (;;) {
+        int final = 0;
+        if (i < lim) {
+            int c = (unsigned char)L->s[i];
+            int white = c == 9 || c == 32;
+            if (white && !scan) {
+                i++;
+                continue;
+            }
+            if (c == ':' && !speech) {
+                final = 1;
+            } else if (!(c == ',' && !speech)) {
+                if (commanext && !white)
+                    fatal_at(LOC(L->file, L->line), "Expected , after quoted string in DATA statement");
+                if (c == '"') {
+                    if (speech) {
+                        commanext = 1;
+                        speech = 0;
+                    }
+                    if (!scan)
+                        speech = 1;
+                }
+                scan = 1;
+                if (!have) {
+                    p1 = p2 = i;
+                    have = 1;
+                }
+                if (!white)
+                    p2 = i;
+                i++;
+                continue;
+            }
+        } else {
+            final = 1;
+        }
+        if (have)
+            for (size_t j = p1; j <= p2; j++, n++)
+                sb_putc(&x, L->s[j]);
+        if (speech) {
+            sb_putc(&x, '"');
+            n++;
+        }
+        sb_putc(&x, ',');
+        n++;
+        if (final)
+            break;
+        have = scan = speech = commanext = 0;
+        i++;
+    }
+    L->pos = i;
+    Token *t = push(L, TK_DATA);
+    t->len = n;
+    t->text = sb_take(&x);
 }
 
 /* ---- metacommands ------------------------------------------------------- */
@@ -331,10 +420,34 @@ static void skip_inactive_line(Lexer *L) {
 
 /* ---- literals ------------------------------------------------------------ */
 
+static int is_radix_letter(int c) {
+    return c == 'H' || c == 'h' || c == 'O' || c == 'o' || c == 'B' || c == 'b';
+}
+
+/* Type suffixes: % & ! # $ %% && ## %& and the unsigned ~% ~& ~%% ~&& ~%&. */
 static void read_suffix(Lexer *L, char *suffix) {
     int c = peekc(L, 0), c2 = peekc(L, 1);
     suffix[0] = 0;
-    if ((c == '&' && c2 == '&') || (c == '#' && c2 == '#') || (c == '%' && c2 == '%')) {
+    if (c == '~') {
+        int c3 = peekc(L, 2);
+        int n = 0;
+        if ((c2 == '%' && (c3 == '%' || c3 == '&')) || (c2 == '&' && c3 == '&'))
+            n = 3;
+        else if (c2 == '%' || (c2 == '&' && !is_radix_letter(c3)))
+            n = 2;
+        if (n) {
+            memcpy(suffix, L->s + L->pos, (size_t)n);
+            suffix[n] = 0;
+            L->pos += (size_t)n;
+        }
+        return;
+    }
+    if (c == '%' && c2 == '&' && !is_radix_letter(peekc(L, 2))) {
+        suffix[0] = '%';
+        suffix[1] = '&';
+        suffix[2] = 0;
+        L->pos += 2;
+    } else if ((c == '&' && c2 == '&') || (c == '#' && c2 == '#') || (c == '%' && c2 == '%')) {
         suffix[0] = (char)c;
         suffix[1] = (char)c2;
         suffix[2] = 0;
@@ -345,6 +458,18 @@ static void read_suffix(Lexer *L, char *suffix) {
         suffix[0] = (char)c;
         suffix[1] = 0;
         L->pos++;
+    }
+}
+
+/* The value of an integer literal with a _BYTE or unsigned suffix,
+ * converted to the type as C converts it; a ~&& one keeps its bits in ival. */
+static int64_t typed_ival(QType st, uint64_t v) {
+    switch (st) {
+    case QT_BYTE: return (int8_t)(uint8_t)v;
+    case QT_UBYTE: return (uint8_t)v;
+    case QT_UINTEGER: return (uint16_t)v;
+    case QT_ULONG: return (uint32_t)v;
+    default: return (int64_t)v;
     }
 }
 
@@ -378,10 +503,15 @@ static void lex_radix(Lexer *L) {
     read_suffix(L, t->suffix);
     t->text = xstrndup(L->s + start, L->pos - start);
     QType st = qt_from_suffix(t->suffix);
+    if (qt_is_offset(st))
+        fatal_at(t->line, "cannot use _OFFSET symbols after numbers");
     if (st != QT_NONE && !qt_is_int(st))
         fatal_at(t->line, "&%c literal with suffix '%s' is not supported", r, t->suffix);
     t->is_int = 1;
-    if (st == QT_INTEGER || (st == QT_NONE && v <= 0xFFFFu)) {
+    if (st != QT_NONE && st != QT_INTEGER && st != QT_LONG && st != QT_INT64) {
+        t->lit_type = st;
+        t->ival = typed_ival(st, v);
+    } else if (st == QT_INTEGER || (st == QT_NONE && v <= 0xFFFFu)) {
         t->lit_type = QT_INTEGER;
         t->ival = (int16_t)(uint16_t)v;
     } else if (st == QT_LONG || (st == QT_NONE && v <= 0xFFFFFFFFu)) {
@@ -427,22 +557,24 @@ static void lex_number(Lexer *L) {
     }
     Token *t = push(L, TK_NUMBER);
     read_suffix(L, t->suffix);
-    if (t->suffix[0] == '$' || !strcmp(t->suffix, "%%"))
+    if (t->suffix[0] == '$')
         fatal_at(t->line, "unsupported literal suffix '%s'", t->suffix);
     QType st = qt_from_suffix(t->suffix);
+    if (qt_is_offset(st))
+        fatal_at(t->line, "cannot use _OFFSET symbols after numbers");
     t->text = xstrndup(L->s + start, L->pos - start);
 
     if (!saw_dot && !saw_exp) {
         errno = 0;
         char *mant = xstrndup(L->s + start, mant_end - start);
         unsigned long long v = strtoull(mant, NULL, 10);
-        int overflow = errno == ERANGE || v > 9223372036854775807ULL;
+        int overflow = errno == ERANGE || (st != QT_UINT64 && v > 9223372036854775807ULL);
         free(mant);
         if (st == QT_NONE || qt_is_int(st)) {
             if (overflow)
                 fatal_at(t->line, "integer literal %s is out of range (not supported yet)", t->text);
             t->is_int = 1;
-            t->ival = (int64_t)v;
+            t->ival = typed_ival(st, v);
             if (st != QT_NONE)
                 t->lit_type = st;
             else if (v <= 32767)
@@ -454,7 +586,7 @@ static void lex_number(Lexer *L) {
             return;
         }
     }
-    if (st == QT_INTEGER || st == QT_LONG || st == QT_INT64)
+    if (qt_is_int(st))
         fatal_at(t->line, "literal %s with an integer suffix is not supported yet", t->text);
     if (st != QT_NONE)
         t->lit_type = st;
@@ -578,11 +710,12 @@ static void lex_file(const char *path, const char *name, int main_line) {
                     skip_to_eol(&L);
                 continue;
             }
+            int data_ok = !strcmp(nm, "DATA") && statement_start(out);
             Token *t = push(&L, TK_IDENT);
             t->text = nm;
             read_suffix(&L, t->suffix);
-            if (!strcmp(t->suffix, "%%"))
-                fatal_at(t->line, "_BYTE variables (suffix %%%%) are not supported yet");
+            if (data_ok && !t->suffix[0])
+                lex_data(&L);
             continue;
         }
         if (c == '.' && L.pos > 0 && (isalpha(peekc(&L, 1)) || peekc(&L, 1) == '_') &&

@@ -1,0 +1,30 @@
+declared
+ 6  3  4 
+in sub 3 
+in sub after 11 
+by reference [abc]
+a initial: 6 [ 0  0  0  0  0  0 ]
+a xyz: 6 [ 120  121  122  32  32  32 ]
+shared in sub [hi  ] 4 
+shared set [tool]
+after sub [tool]
+local 3  0 []
+local after[q  ]
+local 3  0 []
+local after[q  ]
+READ into fixed
+[abcdef][hel][ p q]
+[ten   ]
+[twelve]
+uses
+padded equals padded
+unreachable
+case padded
+[mid   |]
+ 3  6  3 MID   |
+mi|id|d   |
+ 6 0 
+ 12  6 
+[x  ]
+[x  ]
+[x  ]
