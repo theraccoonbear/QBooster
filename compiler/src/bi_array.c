@@ -10,7 +10,7 @@
 static void type_bound(Sema *s, Expr *e) {
     if (e->nargs < 1 || e->nargs > 2 || !e->args[0] || (e->nargs == 2 && !e->args[1]))
         fatal_at(e->line, "%s takes an array name and an optional dimension", e->bi->name);
-    sx_array(s, e->args[0], e->bi->name);
+    sx_array_implicit(s, e->args[0], e->bi->name);
     if (e->nargs == 2) {
         sx_expr(s, e->args[1]);
         sx_need_num(e->args[1], e->bi->name);

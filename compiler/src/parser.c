@@ -27,6 +27,8 @@ struct Parser {
     Proc *proc;          /* SUB/FUNCTION being parsed */
     Stmt *loops[256];    /* enclosing DO and FOR statements */
     int nloops;
+    int dyn;             /* $DYNAMIC in effect: DIM with constant bounds makes a dynamic array */
+    int base;            /* OPTION BASE: the default lower bound, 0 or 1 */
 };
 
 void block_push(Block *b, Stmt *s) {
@@ -496,16 +498,27 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname) {
     return qt;
 }
 
-/* (lo TO hi, hi, ...) of an array declaration */
-static void parse_bounds(Parser *p, DimDecl *d) {
+/* (lo TO hi, hi, ...) of an array declaration. DIM name() with empty
+ * parentheses declares a plain variable (conformance/arr_dim_nobounds). */
+static void parse_bounds(Parser *p, DimDecl *d, int redim) {
     advance(p); /* ( */
-    if (cur(p)->kind == TK_RPAREN)
-        fatal_at(d->line, "arrays declared without bounds ('%s()') are not supported yet", d->name);
+    if (cur(p)->kind == TK_RPAREN) {
+        if (redim)
+            fatal_at(d->line, "REDIM needs array bounds ('%s')", d->name);
+        advance(p);
+        return;
+    }
     for (;;) {
         Expr *lo = NULL, *hi = parse_expr(p);
         if (px_accept_kw(p, "TO")) {
             lo = hi;
             hi = parse_expr(p);
+        } else if (p->base && !(hi->kind == EX_NUM && hi->is_int && hi->ival == 0 && !hi->paren)) {
+            /* qb64pe keeps a bare 0 as 0 TO 0 under OPTION BASE 1 */
+            lo = new_expr(EX_NUM, hi->line);
+            lo->is_int = 1;
+            lo->ival = p->base;
+            lo->lit_type = QT_INTEGER;
         }
         d->bounds = xrealloc(d->bounds, (size_t)(d->ndims + 1) * 2 * sizeof *d->bounds);
         d->bounds[2 * d->ndims] = lo;
@@ -522,8 +535,8 @@ static void parse_bounds(Parser *p, DimDecl *d) {
 static Stmt *parse_dim(Parser *p, int line, int redim) {
     Stmt *s = new_stmt(ST_DIM, line);
     s->mode = redim;
-    if (redim && is_kw(cur(p), "_PRESERVE"))
-        fatal_at(line, "REDIM _PRESERVE is not supported yet");
+    if (redim && px_accept_kw(p, "_PRESERVE"))
+        s->preserve = 1;
     if (px_accept_kw(p, "SHARED"))
         s->shared = 1;
     for (;;) {
@@ -541,7 +554,7 @@ static Stmt *parse_dim(Parser *p, int line, int redim) {
         d->fixname = NULL;
         d->line = t->line;
         if (cur(p)->kind == TK_LPAREN)
-            parse_bounds(p, d);
+            parse_bounds(p, d, redim);
         else if (redim)
             fatal_at(t->line, "REDIM needs array bounds ('%s')", t->text);
         if (px_accept_kw(p, "AS")) {
@@ -1022,7 +1035,20 @@ static Stmt *parse_ext(Parser *p, const StmtDef *d, Token *t) {
     return s;
 }
 
+static Stmt *parse_statement_raw(Parser *p);
+
+/* A statement carries the $DYNAMIC and OPTION BASE state it was written under. */
 static Stmt *parse_statement(Parser *p) {
+    int dyn = p->dyn, base = p->base;
+    Stmt *s = parse_statement_raw(p);
+    if (s) {
+        s->dyn = dyn;
+        s->base = base;
+    }
+    return s;
+}
+
+static Stmt *parse_statement_raw(Parser *p) {
     Token *t = cur(p);
     int line = t->line;
     if (t->kind == TK_META) {
@@ -1033,6 +1059,10 @@ static Stmt *parse_statement(Parser *p) {
         }
         if (!strcmp(t->text, "$CHECKING:ON") || !strcmp(t->text, "$CHECKING:OFF"))
             return NULL;
+        if (!strcmp(t->text, "$DYNAMIC") || !strcmp(t->text, "$STATIC")) {
+            p->dyn = t->text[1] == 'D';
+            return NULL;
+        }
         fatal_at(line, "unsupported metacommand %s", t->raw ? t->raw : t->text);
     }
     if (t->kind == TK_NUMBER && t->line_start && t->is_int) {
@@ -1168,6 +1198,16 @@ static Stmt *parse_statement(Parser *p) {
             if (is_kw(cur(p), "_EXPLICIT")) {
                 advance(p);
                 p->prog->option_explicit = 1;
+                expect_stmt_end(p);
+                return NULL;
+            }
+            if (is_kw(cur(p), "BASE")) {
+                advance(p);
+                Token *n = cur(p);
+                if (n->kind != TK_NUMBER || !n->is_int || n->ival < 0 || n->ival > 1)
+                    fatal_at(line, "expected OPTION BASE 0 or 1, found %s", tok_desc(n));
+                advance(p);
+                p->base = (int)n->ival;
                 expect_stmt_end(p);
                 return NULL;
             }

@@ -103,6 +103,9 @@ void sx_uses_data(Sema *s);
 /* Resolves an array name written without parentheses (UBOUND(a), ERASE a)
  * and sets e->var to the array. */
 Var *sx_array(Sema *s, Expr *e, const char *what);
+/* The same, but a name that is no array yet becomes an implicit one
+ * (LBOUND, UBOUND; not under OPTION _EXPLICIT). */
+Var *sx_array_implicit(Sema *s, Expr *e, const char *what);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 
