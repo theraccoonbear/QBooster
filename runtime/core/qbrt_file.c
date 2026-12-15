@@ -2,12 +2,13 @@
  *
  * Error numbers and line handling follow QB64-PE 4.5.0's libqb on Linux:
  * sub_open(), gfs_open() (GFS_C), sub_close(), sub_file_print(),
- * sub_file_line_input_string(), func_eof(), func_lof(), sub_put(),
+ * sub_file_line_input_string(), sub_file_input_string(), func_file_input_float(),
+ * func_file_input_int64(), n_inputnumberfromfile(), func_eof(), func_lof(), sub_put(),
  * func_freefile() in internal/c/libqb.cpp and libqb/src/gfs.cpp;
  * sub_kill(), sub_mkdir(), func__fileexists(), func__direxists(),
  * func__files(), func__startdir() in libqb/src/filesystem.cpp;
  * func_command(), func_environ(), sub_environ(), func__os().
- * Pinned by conformance/file_io.bas, file_errors.bas and environ.bas.
+ * Pinned by conformance/file_io.bas, file_errors.bas, environ.bas, write_*.bas and input_*.bas.
  * The host is reached only through platform.h. */
 #include "qbrt.h"
 #include "../platform.h"
@@ -571,7 +572,8 @@ static int input_number_checked(int32_t fileno, Number *n) {
     return r;
 }
 
-long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t is_float) {
+long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags) {
+    int is_float = flags & 1, is_unsigned = flags & 2;
     Number n;
     long double v;
     if (qbrt_new_error)
@@ -594,8 +596,8 @@ long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t is_float
         return 0;
     }
     int64_t value = qbrt_qbr(v);
-    int64_t maxval = ((int64_t)1 << (bits - 1)) - 1;
-    int64_t minval = -((int64_t)1 << (bits - 1));
+    int64_t maxval = is_unsigned ? ((int64_t)1 << bits) - 1 : ((int64_t)1 << (bits - 1)) - 1;
+    int64_t minval = is_unsigned ? 0 : -((int64_t)1 << (bits - 1));
     if (value > maxval || value < minval) {
         qbrt_error(6);
         return 0;

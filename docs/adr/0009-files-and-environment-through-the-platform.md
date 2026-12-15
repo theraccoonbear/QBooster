@@ -20,6 +20,7 @@ SSS's console tests open, write, read and delete files, create directories, and 
   - OPEN in a mode that creates of a bad path: 64;
   - reading past the end: 62;
   - MKDIR of an existing directory: 75.
+- WRITE and INPUT # are ports of libqb's field code over the same file table: each INPUT # target is one runtime call, skipped once an error is pending; the digits of a number are shared with READ (`qbrt_number.h`).
 - The headless backend implements the API with C stdio and POSIX calls.
 
 ## Consequences
@@ -28,4 +29,4 @@ A backend without a file system can return "not found" or "access" and programs 
 
 ## Evidence
 
-`conformance/file_io.bas`, `file_errors.bas`, `environ.bas`; `runtime/platform.h`; `runtime/backends/headless/headless.c`; `conformance/errors/open_mode.bas`.
+`conformance/file_io.bas`, `file_errors.bas`, `environ.bas`; `runtime/platform.h`; `runtime/backends/headless/headless.c`; `conformance/errors/open_mode.bas`; `write_file.bas`, `write_console.bas`, `input_strings.bas`, `input_numbers.bas`, `input_junk.bas`, `input_overflow.bas`, `input_eof.bas`, `input_errors.bas`, `input_int_types.bas`, `input_targets.bas`, `prog_ledger.bas`.

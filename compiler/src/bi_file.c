@@ -1,4 +1,4 @@
-/* File I/O: OPEN, CLOSE, LINE INPUT #, PUT #, KILL, MKDIR and the file
+/* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, PUT #, KILL, MKDIR and the file
  * functions (runtime/core/qbrt_file.c, ported from libqb's file.cpp;
  * conformance/file_io.bas, file_errors.bas). PRINT # is part of PRINT
  * (emit.c). */
@@ -152,8 +152,12 @@ static Stmt *parse_input(Parser *p, const StmtDef *d, int line) {
 static void sema_input(Sema *s, Stmt *st) {
     sx_expr(s, st->a);
     sx_need_num(st->a, "INPUT #");
-    for (int i = 0; i < st->nargs; i++)
-        sx_target(s, st->args[i]);
+    for (int i = 0; i < st->nargs; i++) {
+        Expr *t = st->args[i];
+        sx_target(s, t);
+        if (t->qt == QT_UINT64 || t->qt == QT_UOFFSET)
+            fatal_at(st->line, "INPUT # into %s is not supported yet", qt_name(t->qt));
+    }
 }
 
 /* One read per target, each skipped once an earlier one has raised an error
@@ -177,11 +181,11 @@ static void emit_input(Emitter *E, Stmt *st) {
             sb_puts(&b, ");");
         } else {
             ex_lvalue(&b, t);
-            if (t->qt == QT_INT64)
+            if (t->qt == QT_INT64 || t->qt == QT_OFFSET)
                 sb_puts(&b, " = " RT("file_input_int64") "(qbf);");
             else
                 sb_printf(&b, " = (%s)" RT("file_input_float") "(qbf, %d, %d);", qt_ctype(t->qt),
-                          qt_bits(t->qt), qt_is_float(t->qt));
+                          qt_bits(t->qt), qt_is_float(t->qt) | (qt_is_unsigned(t->qt) ? 2 : 0));
         }
         emit_stmt_text(E, &b);
     }
