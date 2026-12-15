@@ -141,6 +141,12 @@ qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
 void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
 
+/* GOSUB/RETURN: one stack of return point numbers for the whole program, as
+ * libqb keeps it (return_point[]). The generated code of each function maps
+ * a popped number to its own labels; a number it does not know is error 3. */
+void qbrt_gosub_push(uint32_t point);
+int qbrt_gosub_pop(uint32_t *point); /* 0 when the stack is empty */
+
 /* ---- numeric functions --------------------------------------------------- */
 
 float qbrt_rnd(float n, int32_t passed);          /* func_rnd */

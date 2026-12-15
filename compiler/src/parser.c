@@ -9,7 +9,8 @@
  * Statements that belong to a feature group (file I/O, errors, ...) are
  * found in the groups' tables (ext.h); this file parses the language core:
  * PRINT, assignment, DIM and REDIM, CONST, IF, FOR, DO/WHILE, SELECT CASE, GOTO and
- * labels, EXIT, SUB/FUNCTION definitions and calls, ON ERROR and RESUME. */
+ * labels, GOSUB/RETURN, EXIT, SUB/FUNCTION definitions and calls, ON ERROR
+ * and RESUME. */
 #include "parser.h"
 #include "ext.h"
 #include "util.h"
@@ -1070,6 +1071,18 @@ static Stmt *parse_statement(Parser *p) {
             s->label = label_name(p);
             return s;
         }
+        if (!strcmp(k, "GOSUB")) {
+            advance(p);
+            Stmt *s = new_stmt(ST_GOSUB, line);
+            s->label = label_name(p);
+            return s;
+        }
+        if (!strcmp(k, "RETURN")) {
+            advance(p);
+            Stmt *s = new_stmt(ST_RETURN, line);
+            s->label = at_stmt_end(p) ? NULL : label_name(p);
+            return s;
+        }
         if (!strcmp(k, "EXIT")) {
             advance(p);
             return parse_exit(p, line);
@@ -1191,7 +1204,9 @@ static void parse_block(Parser *p, Block *b, StopSet stops) {
         Stmt *s = parse_statement(p);
         if (s)
             block_push(b, s);
-        expect_stmt_end(p);
+        /* a line number may be followed directly by a statement */
+        if (!(s && s->kind == ST_LABEL))
+            expect_stmt_end(p);
     }
 }
 

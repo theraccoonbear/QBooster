@@ -842,7 +842,7 @@ static void sema_select(Sema *s, Stmt *st) {
 /* Keywords of statements that are not implemented yet. */
 static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
-        "GOSUB", "RETURN", "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
+        "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
         "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "TYPE", "WRITE", "GET",
         "SEEK", "NAME", "CHDIR", "RMDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
@@ -935,6 +935,25 @@ static void sema_stmt(Sema *s, Stmt *st) {
         return;
     case ST_GOTO:
         st->lab = use_label(*label_list(s), st->label, st->line, s->proc ? " in this SUB or FUNCTION" : "");
+        return;
+    case ST_GOSUB:
+        st->lab = use_label(*label_list(s), st->label, st->line, s->proc ? " in this SUB or FUNCTION" : "");
+        st->proc = s->proc;
+        st->uid = ++s->prog->ngosubs;
+        s->prog->gosubs = xrealloc(s->prog->gosubs, (size_t)s->prog->ngosubs * sizeof *s->prog->gosubs);
+        s->prog->gosubs[s->prog->ngosubs - 1] = st;
+        return;
+    case ST_RETURN:
+        if (st->label) {
+            if (s->proc)
+                fatal_at(st->line, "RETURN with a label is not allowed inside a SUB or FUNCTION");
+            st->lab = use_label(s->prog->labels, st->label, st->line, "");
+        } else if (s->proc) {
+            s->proc->has_return = 1;
+        } else {
+            s->prog->main_has_return = 1;
+        }
+        st->proc = s->proc;
         return;
     case ST_EXIT:
         return;

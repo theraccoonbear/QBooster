@@ -148,6 +148,8 @@ typedef enum {
     ST_EXIT,     /* EXIT DO/FOR/SUB/FUNCTION */
     ST_CONST,
     ST_ONERROR, ST_RESUME,
+    ST_GOSUB,    /* label in st->label; st->uid is the return point number */
+    ST_RETURN,   /* RETURN [label] */
     ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
@@ -229,6 +231,7 @@ typedef struct Proc {
     Var *result;     /* FUNCTION result variable */
     Label *labels;
     int exit_used;
+    int has_return;  /* a RETURN in it: its GOSUB return points are emitted */
     struct Proc *next;
 } Proc;
 
@@ -241,6 +244,9 @@ typedef struct {
     Var *globals;    /* module variables and every CONST, in order */
     Label *labels;   /* module-level labels */
     int nhandlers;   /* labels used by ON ERROR GOTO */
+    Stmt **gosubs;   /* every GOSUB; its uid is the return point number, 1.. */
+    int ngosubs;
+    int main_has_return;
 } Program;
 
 void block_push(Block *b, Stmt *s);
