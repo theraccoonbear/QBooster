@@ -6,6 +6,7 @@
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
+#   make difftest       build/difftest (random-program generator; run with scripts/difftest.sh)
 #   make clean
 #
 # Floating point: -ffp-contract=off (no fused multiply-add), never
@@ -32,7 +33,7 @@ QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_
 RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) runtime/backends/headless/headless.c
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
-.PHONY: all test rt-test sss-test bless clean print-cflags
+.PHONY: all test rt-test sss-test bless clean print-cflags difftest
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
 
@@ -42,6 +43,12 @@ $(BUILD)/qbooster: $(QBOOSTER_OBJ)
 $(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
+
+difftest: $(BUILD)/difftest
+
+$(BUILD)/difftest: tools/difftest/difftest.c
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) -o $@ $<
 
 $(BUILD)/libqbrt.a: $(RT_OBJ)
 	$(AR) rcs $@ $^
