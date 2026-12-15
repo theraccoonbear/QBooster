@@ -1,0 +1,13 @@
+err 9 
+lbound 0: 0 
+err 9 
+ubound 3: 0 
+err 9 
+ubound -1: 0 
+ 7  3 
+ 7  3 
+ 2  7 
+single: 2  2  0 
+err 5 
+empty: 3  2 
+done

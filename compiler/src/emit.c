@@ -146,12 +146,114 @@ static void var_ref(StrBuf *b, Var *v) {
         sb_puts(b, v->cname);
 }
 
-void ex_lvalue(StrBuf *b, Expr *var) {
-    var_ref(b, var->var);
-}
-
 static const char *c_type(QType t) {
     return t == QT_STRING ? RT("str") " *" : qt_ctype(t);
+}
+
+/* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
+
+void ex_array(StrBuf *b, Var *a) {
+    if (a->kind == VK_PARAM)
+        sb_puts(b, a->cname);
+    else
+        sb_printf(b, "(&%s)", a->cname);
+}
+
+/* The element offset, as qb64pe computes it: array_check(subscript - lower
+ * bound, count) per dimension, times the dimension's stride. */
+static void emit_offset(StrBuf *b, Expr *e) {
+    for (int d = 0; d < e->nargs; d++) {
+        Expr *x = e->args[d];
+        if (d)
+            sb_puts(b, " + ");
+        sb_puts(b, RT("arr_check") "((int64_t)(");
+        emit_conv(b, qt_is_float(x->qt) ? CV_QBR : CV_NONE, x);
+        sb_puts(b, ") - ");
+        ex_array(b, e->var);
+        sb_printf(b, "->lb[%d], ", d);
+        ex_array(b, e->var);
+        sb_printf(b, "->n[%d])", d);
+        if (d) {
+            sb_puts(b, " * ");
+            ex_array(b, e->var);
+            sb_printf(b, "->st[%d]", d);
+        }
+    }
+}
+
+static void emit_element(StrBuf *b, Var *a, const char *offset) {
+    sb_printf(b, "((%s *)", c_type(a->type));
+    ex_array(b, a);
+    sb_printf(b, "->data)[%s]", offset);
+}
+
+static void emit_index(StrBuf *b, Expr *e) {
+    StrBuf ob;
+    sb_init(&ob);
+    emit_offset(&ob, e);
+    char *off = sb_take(&ob);
+    emit_element(b, e->var, off);
+    free(off);
+}
+
+/* (const int64_t[]){lower, upper, ...}: bounds converted as subscripts are */
+static void emit_bounds(StrBuf *b, Expr **bounds, int ndims) {
+    sb_puts(b, "(const int64_t[]){");
+    for (int i = 0; i < 2 * ndims; i++) {
+        if (i)
+            sb_puts(b, ", ");
+        if (!bounds[i]) {
+            sb_putc(b, '0');
+            continue;
+        }
+        sb_puts(b, "(int64_t)(");
+        emit_conv(b, qt_is_float(bounds[i]->qt) ? CV_QBR : CV_NONE, bounds[i]);
+        sb_putc(b, ')');
+    }
+    sb_putc(b, '}');
+}
+
+/* Sets up an array: unallocated, then allocated if it is static. */
+static char *array_setup(Var *a) {
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims, c_type(a->type),
+              a->type == QT_STRING);
+    if (a->is_static) {
+        sb_printf(&b, " " RT("arr_dim") "(&%s, 1, ", a->cname);
+        emit_bounds(&b, a->bounds, a->ndims);
+        sb_puts(&b, ");");
+    }
+    return sb_take(&b);
+}
+
+/* DIM or REDIM of the dynamic arrays of a statement; 0 if there are none */
+static int emit_dim(Emitter *E, Stmt *s) {
+    int any = 0;
+    for (int i = 0; i < s->ndecls; i++) {
+        Var *a = s->decls[i].var;
+        if (!a || (a->is_static && !s->mode))
+            continue;
+        StrBuf b;
+        sb_init(&b);
+        sb_puts(&b, s->mode ? RT("arr_redim") "(" : RT("arr_dim") "(");
+        ex_array(&b, a);
+        sb_puts(&b, s->mode ? ", " : ", 0, ");
+        emit_bounds(&b, s->decls[i].bounds, s->decls[i].ndims);
+        sb_puts(&b, ");");
+        char *t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+        any = 1;
+    }
+    return any;
+}
+
+void ex_lvalue(StrBuf *b, Expr *var) {
+    if (var->kind == EX_INDEX)
+        emit_index(b, var);
+    else
+        var_ref(b, var->var);
 }
 
 /* Arguments of a SUB or FUNCTION call. */
@@ -161,7 +263,14 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
         QType pt = pr->params[i].type;
         if (i)
             sb_puts(b, ", ");
-        if (pt == QT_STRING && a->kind == EX_VAR && a->var->fixlen) {
+        if (pr->params[i].is_array) {
+            ex_array(b, a->var);
+        } else if (a->kind == EX_INDEX && (refs[i] || pt == QT_STRING)) {
+            /* the element itself; a string element even in parentheses (conformance/arr_param_more) */
+            if (pt != QT_STRING)
+                sb_putc(b, '&');
+            emit_index(b, a);
+        } else if (pt == QT_STRING && a->kind == EX_VAR && a->var->fixlen) {
             /* a STRING * n variable: the callee gets a copy, taken back after the statement */
             sb_printf(b, RT("fixstr_ref") "(%s, %d)", a->var->cname, a->var->fixlen);
         } else if (refs[i] || (pt == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
@@ -274,6 +383,9 @@ static void emit_expr(StrBuf *b, Expr *e) {
         return;
     case EX_CALL:
         emit_call(b, e);
+        return;
+    case EX_INDEX:
+        emit_index(b, e);
         return;
     case EX_BINARY:
         break;
@@ -594,6 +706,9 @@ static void emit_return(Emitter *E, Stmt *s) {
 static void emit_stmt(Emitter *E, Stmt *s) {
     switch (s->kind) {
     case ST_DIM:
+        if (emit_dim(E, s))
+            stmt_end(E, s->line);
+        return;
     case ST_CONST:
         return;
     case ST_PRINT:
@@ -605,6 +720,25 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         return;
     case ST_ASSIGN: {
         char *v = conv_str(s->conv_value, s->value);
+        if (s->target->kind == EX_INDEX) {
+            /* qb64pe: the offset first; the store only if no error is pending */
+            StrBuf ob, tb;
+            sb_init(&ob);
+            emit_offset(&ob, s->target);
+            char *off = sb_take(&ob);
+            sb_init(&tb);
+            emit_element(&tb, s->target->var, "qbi");
+            char *t = sb_take(&tb);
+            if (s->target->qt == QT_STRING)
+                ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") " RT("str_set") "(%s, %s); }", off, t, v);
+            else
+                ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") %s = %s; }", off, t, v);
+            free(off);
+            free(t);
+            free(v);
+            stmt_end(E, s->line);
+            return;
+        }
         StrBuf tb;
         sb_init(&tb);
         ex_lvalue(&tb, s->target);
@@ -742,7 +876,9 @@ static void proc_signature(StrBuf *b, Proc *pr) {
         Param *pa = &pr->params[i];
         if (i)
             sb_puts(b, ", ");
-        if (pa->type == QT_STRING)
+        if (pa->is_array)
+            sb_printf(b, RT("array") " *%s", pa->var->cname);
+        else if (pa->type == QT_STRING)
             sb_printf(b, RT("str") " *%s", pa->var->cname);
         else
             sb_printf(b, "%s *%s", qt_ctype(pa->type), pa->var->cname);
@@ -779,6 +915,12 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     for (Var *v = pr->locals; v; v = v->next) {
         if (v->kind != VK_LOCAL)
             continue;
+        if (v->ndims) {
+            char *setup = array_setup(v);
+            fprintf(out, "    " RT("array") " %s;\n    %s\n", v->cname, setup);
+            free(setup);
+            continue;
+        }
         if (v->fixlen)
             fprintf(out, "    char %s[%d];\n    " RT("fixstr_init") "(%s, %d);\n", v->cname, v->fixlen, v->cname,
                     v->fixlen);
@@ -797,7 +939,9 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
         fprintf(out, "proc_exit:\n");
     fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
     for (Var *v = pr->locals; v; v = v->next)
-        if (v->kind == VK_LOCAL && v->type == QT_STRING && !v->fixlen)
+        if (v->kind == VK_LOCAL && v->ndims)
+            fprintf(out, "    " RT("arr_free") "(&%s);\n", v->cname);
+        else if (v->kind == VK_LOCAL && v->type == QT_STRING && !v->fixlen)
             fprintf(out, "    " RT("str_free") "(%s);\n", v->cname);
     if (pr->is_func)
         fprintf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
@@ -831,7 +975,9 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     fprintf(out, "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n\n#include \"" QBOOSTER_RT_HEADER
                  "\"\n\n");
     for (Var *v = prog->globals; v; v = v->next) {
-        if (v->fixlen)
+        if (v->ndims)
+            fprintf(out, "static " RT("array") " %s;\n", v->cname);
+        else if (v->fixlen)
             fprintf(out, "char %s[%d];\n", v->cname, v->fixlen);
         else
             fprintf(out, "%s%s%s;\n", c_type(v->type), v->type == QT_STRING ? "" : " ", v->cname);
@@ -873,7 +1019,7 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
 
     fprintf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     for (Var *v = prog->globals; v; v = v->next)
-        if (v->type == QT_STRING && !v->fixlen)
+        if (v->type == QT_STRING && !v->fixlen && !v->ndims)
             fprintf(out, "    %s = " RT("str_new_var") "();\n", v->cname);
     for (Var *v = prog->globals; v; v = v->next) {
         if (v->kind != VK_CONST)
@@ -891,6 +1037,13 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
         }
         free(val);
         fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
+    }
+    for (Var *v = prog->globals; v; v = v->next) {
+        if (!v->ndims)
+            continue;
+        char *setup = array_setup(v);
+        fprintf(out, "    %s\n", setup);
+        free(setup);
     }
     fprintf(out, "    " RT("set_error_entry") "(qb_main);\n    qb_main();\n}\n");
     sb_free(&body);

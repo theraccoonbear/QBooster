@@ -100,6 +100,9 @@ int sx_in_proc(Sema *s);
  * of any scope), and a note that the program reads DATA (so it is emitted). */
 size_t sx_data_label(Sema *s, const char *name, int line);
 void sx_uses_data(Sema *s);
+/* Resolves an array name written without parentheses (UBOUND(a), ERASE a)
+ * and sets e->var to the array. */
+Var *sx_array(Sema *s, Expr *e, const char *what);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 
@@ -112,6 +115,8 @@ void ex_as(StrBuf *b, Expr *e, char kind);
 void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed);
 /* The C lvalue of a variable (numeric: the value; string: the qbrt_str *). */
 void ex_lvalue(StrBuf *b, Expr *var);
+/* A qbrt_array * to an array variable's descriptor. */
+void ex_array(StrBuf *b, Var *arr);
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))
 #endif

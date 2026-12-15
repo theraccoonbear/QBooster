@@ -16,7 +16,10 @@ typedef enum {
     OP_NOT, OP_NEG
 } Op;
 
-typedef enum { EX_NUM, EX_STR, EX_VAR, EX_UNARY, EX_BINARY, EX_CALL } ExprKind;
+typedef enum {
+    EX_NUM, EX_STR, EX_VAR, EX_UNARY, EX_BINARY, EX_CALL,
+    EX_INDEX  /* array element: var, args (sema turns an EX_CALL into one) */
+} ExprKind;
 
 /* Conversion sema asks the emitter to wrap around an operand. */
 typedef enum {
@@ -49,6 +52,9 @@ typedef struct Var {
     int fixlen;   /* STRING * n: n bytes of storage (a char array); 0 for other variables */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
+    int ndims;           /* array: number of dimensions (-1: a parameter's, set by its first use); 0 scalar */
+    int is_static;       /* array with constant bounds, allocated once (docs/adr/0011-arrays.md) */
+    struct Expr **bounds; /* static array: lower (NULL: 0) and upper bound per dimension */
     struct Proc *owner;  /* SUB/FUNCTION of a local, parameter, result or local CONST */
     struct Var *next;
 } Var;
@@ -115,6 +121,9 @@ typedef struct {
     int fixlen;    /* STRING * n: n (literal), else 0 */
     char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */
     int line;
+    int ndims;     /* array: number of dimensions; 0 scalar */
+    Expr **bounds; /* array: lower (NULL: 0) and upper bound per dimension */
+    struct Var *var; /* sema: the array */
 } DimDecl;
 
 /* One CASE clause item: a value, a range (TO) or a comparison (IS op). */
@@ -158,7 +167,7 @@ struct Stmt {
     int nitems;
     /* ST_ASSIGN: target is an EX_VAR */
     Expr *target, *value;
-    /* ST_DIM, ST_CONST (value per decl in args) */
+    /* ST_DIM (REDIM: mode 1), ST_CONST (value per decl in args) */
     DimDecl *decls;
     int ndecls;
     int shared;
@@ -208,6 +217,7 @@ typedef struct {
     char suffix[3];
     QType type;
     int line;
+    int is_array;    /* name() */
     Var *var;
 } Param;
 

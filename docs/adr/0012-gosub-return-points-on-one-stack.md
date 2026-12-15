@@ -1,4 +1,4 @@
-# ADR-0011: GOSUB return points live on one program-wide stack
+# ADR-0012: GOSUB return points live on one program-wide stack
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
@@ -35,4 +35,4 @@ A RETURN in a SUB that is reached with the caller's GOSUB open silently consumes
 
 ## Evidence
 
-`conformance/gosub_basic.bas`, `gosub_forms.bas`, `gosub_errors.bas`; `conformance/errors/return_label_in_sub.bas`, `gosub_undefined.bas`; `runtime/core/qbrt_gosub.c`. The pending `gosub_arrays.bas` is the original settings-probe case with arrays (arrays: issue #6).
+`conformance/gosub_basic.bas`, `gosub_forms.bas`, `gosub_errors.bas`; `conformance/errors/return_label_in_sub.bas`, `gosub_undefined.bas`; `runtime/core/qbrt_gosub.c`. `conformance/gosub_arrays.bas` is the original settings-probe case with arrays.

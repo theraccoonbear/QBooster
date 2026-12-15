@@ -99,27 +99,38 @@ static Var *find_const(Sema *s, const char *name) {
     return NULL;
 }
 
-/* A variable declared AS in a visible scope (locals first). */
-static Var *find_as(Sema *s, const char *name) {
+/* A variable (arrays: an array) declared AS in a visible scope (locals first).
+ * Arrays and scalars have separate names. */
+static Var *find_as_of(Sema *s, const char *name, int arrays) {
     if (s->proc)
         for (Var *v = s->proc->locals; v; v = v->next)
-            if (v->as_decl && !strcmp(v->name, name))
+            if (v->as_decl && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->as_decl && v->kind == VK_GLOBAL && visible_global(s, v) && !strcmp(v->name, name))
+        if (v->as_decl && v->kind == VK_GLOBAL && !v->ndims == !arrays && visible_global(s, v) &&
+            !strcmp(v->name, name))
             return v;
     return NULL;
 }
 
-static Var *find_typed(Sema *s, const char *name, QType t) {
+static Var *find_typed_of(Sema *s, const char *name, QType t, int arrays) {
     if (s->proc)
         for (Var *v = s->proc->locals; v; v = v->next)
-            if (v->type == t && !strcmp(v->name, name))
+            if (v->type == t && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->kind == VK_GLOBAL && v->type == t && visible_global(s, v) && !strcmp(v->name, name))
+        if (v->kind == VK_GLOBAL && v->type == t && !v->ndims == !arrays && visible_global(s, v) &&
+            !strcmp(v->name, name))
             return v;
     return NULL;
+}
+
+static Var *find_as(Sema *s, const char *name) {
+    return find_as_of(s, name, 0);
+}
+
+static Var *find_typed(Sema *s, const char *name, QType t) {
+    return find_typed_of(s, name, t, 0);
 }
 
 static Proc *find_proc(Sema *s, const char *name) {
@@ -181,6 +192,131 @@ static void declare(Sema *s, DimDecl *d, int shared) {
     v->shared = shared;
     v->as_decl = d->as_type != QT_NONE;
     v->fixlen = fixlen;
+}
+
+/* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
+
+#define MAX_ARRAY_DIMS 8 /* QBRT_ARR_MAXDIMS */
+
+/* The type an array name refers to: its suffix, else the type of an array
+ * of that name declared AS, else SINGLE. */
+static QType array_type(Sema *s, const char *name, const char *suffix, int line) {
+    Var *a = find_as_of(s, name, 1);
+    if (suffix[0]) {
+        QType t = qt_from_suffix(suffix);
+        if (a && a->type != t)
+            fatal_at(line, "array '%s' was declared AS %s; '%s%s' has a different type", name, qt_name(a->type),
+                     name, suffix);
+        return t;
+    }
+    return a ? a->type : QT_SINGLE;
+}
+
+static Var *find_array(Sema *s, const char *name, const char *suffix, int line) {
+    return find_typed_of(s, name, array_type(s, name, suffix, line), 1);
+}
+
+static Var *new_array(Sema *s, const char *name, QType t, VarKind kind, int ndims) {
+    Var *v = new_var(s, name, t, kind);
+    v->ndims = ndims;
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, "A%s", v->cname); /* AV_, AL_, AP_: apart from the scalars */
+    free(v->cname);
+    v->cname = sb_take(&b);
+    return v;
+}
+
+/* Literals and CONSTs combined by operators: the bounds of a static array. */
+static int const_expr(Expr *e) {
+    switch (e->kind) {
+    case EX_NUM: return 1;
+    case EX_VAR: return e->var && e->var->kind == VK_CONST;
+    case EX_UNARY: return const_expr(e->a);
+    case EX_BINARY: return const_expr(e->a) && const_expr(e->b);
+    default: return 0;
+    }
+}
+
+/* DIM or REDIM of an array. REDIM of a visible array of the same type
+ * reallocates it; otherwise both declare an array in the current scope. */
+static void declare_array(Sema *s, DimDecl *d, int shared, int redim) {
+    if (shared && s->proc)
+        fatal_at(d->line, "%s SHARED is only allowed at module level", redim ? "REDIM" : "DIM");
+    if (d->ndims > MAX_ARRAY_DIMS)
+        fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
+    if (d->fixlen || d->fixname)
+        fatal_at(d->line, "arrays of STRING * n are not supported yet ('%s')", d->name);
+    int is_const = !redim;
+    for (int i = 0; i < 2 * d->ndims; i++) {
+        Expr *b = d->bounds[i];
+        if (!b)
+            continue;
+        type_expr(s, b);
+        sx_need_num(b, "an array bound");
+        is_const = is_const && const_expr(b);
+    }
+    QType t = d->as_type != QT_NONE ? d->as_type : array_type(s, d->name, d->suffix, d->line);
+    Var *a = find_as_of(s, d->name, 1);
+    if (d->as_type != QT_NONE && a && a->type != t && (a->owner == s->proc || !s->proc))
+        fatal_at(d->line, "array '%s' was declared AS %s", d->name, qt_name(a->type));
+    Var *v = find_typed_of(s, d->name, t, 1);
+    /* a second DIM of a dynamic array allocates it again, or raises error 10
+     * at run time if it is allocated (conformance/arr_dup) */
+    int same_scope = v && (v->owner == s->proc || !s->proc);
+    if (v && (redim || (same_scope && !v->is_static && !is_const))) {
+        if (v->ndims < 0)
+            v->ndims = d->ndims;
+        if (v->ndims != d->ndims)
+            fatal_at(d->line, "%s %s with %d dimension%s; it has %d", redim ? "REDIM" : "DIM", d->name, d->ndims,
+                     d->ndims == 1 ? "" : "s", v->ndims);
+        if (shared)
+            v->shared = 1;
+        d->var = v;
+        return;
+    }
+    if (same_scope)
+        fatal_at(d->line, "array '%s%s' is already defined", d->name, d->suffix);
+    v = new_array(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL, d->ndims);
+    v->shared = shared;
+    v->as_decl = d->as_type != QT_NONE;
+    v->is_static = is_const;
+    if (is_const)
+        v->bounds = d->bounds;
+    d->var = v;
+}
+
+/* name(subscripts): an element of the array v */
+static void type_index(Sema *s, Expr *e, Var *v) {
+    if (e->nargs == 0)
+        fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", e->text);
+    if (v->ndims < 0)
+        v->ndims = e->nargs;
+    if (e->nargs != v->ndims)
+        fatal_at(e->line, "array '%s' has %d dimension%s, got %d subscript%s", v->name, v->ndims,
+                 v->ndims == 1 ? "" : "s", e->nargs, e->nargs == 1 ? "" : "s");
+    for (int i = 0; i < e->nargs; i++) {
+        if (!e->args[i])
+            fatal_at(e->line, "subscript %d of '%s' is missing", i + 1, v->name);
+        type_expr(s, e->args[i]);
+        sx_need_num(e->args[i], "an array subscript");
+    }
+    e->kind = EX_INDEX;
+    e->var = v;
+    e->qt = v->type;
+    e->ct = qt_value_ctype(e->qt);
+}
+
+Var *sx_array(Sema *s, Expr *e, const char *what) {
+    if (e->kind != EX_VAR)
+        fatal_at(e->line, "%s needs an array name", what);
+    Var *v = find_array(s, e->text, e->suffix, e->line);
+    if (!v)
+        fatal_at(e->line, "array '%s%s' is not declared", e->text, e->suffix);
+    e->var = v;
+    e->qt = v->type;
+    e->ct = qt_value_ctype(e->qt);
+    return v;
 }
 
 /* ---- expressions ------------------------------------------------------------- */
@@ -353,9 +489,22 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
         Expr *a = args[i];
         if (!a)
             fatal_at(line, "argument %d of %s is missing", i + 1, pr->name);
-        type_expr(s, a);
         QType pt = pr->params[i].type;
-        if (a->kind == EX_VAR && !a->paren && a->var && a->var->kind != VK_CONST && a->var->type == pt)
+        if (pr->params[i].is_array) {
+            Var *v = a->kind == EX_CALL && a->nargs == 0 ? find_array(s, a->text, a->suffix, a->line) : NULL;
+            if (!v)
+                fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
+            if (v->type != pt)
+                fatal_at(a->line, "type mismatch: argument %d of %s needs an array of %s", i + 1, pr->name,
+                         qt_name(pt));
+            a->var = v;
+            a->qt = v->type;
+            (*refs)[i] = 1;
+            continue;
+        }
+        type_expr(s, a);
+        if ((a->kind == EX_VAR || a->kind == EX_INDEX) && !a->paren && a->var && a->var->kind != VK_CONST &&
+            a->var->type == pt)
             (*refs)[i] = 1;
         else
             (*convs)[i] = store_conv(pt, a, a->line);
@@ -459,6 +608,11 @@ static void type_name(Sema *s, Expr *e) {
 }
 
 static void type_call(Sema *s, Expr *e) {
+    Var *arr = find_array(s, e->text, e->suffix, e->line);
+    if (arr) {
+        type_index(s, e, arr);
+        return;
+    }
     Proc *pr = find_proc(s, e->text);
     if (pr) {
         call_proc(s, e, pr);
@@ -469,7 +623,7 @@ static void type_call(Sema *s, Expr *e) {
         call_builtin(s, e, b);
         return;
     }
-    fatal_at(e->line, "unknown function '%s%s' (arrays are not supported yet)", e->text, e->suffix);
+    fatal_at(e->line, "unknown function or array '%s%s'", e->text, e->suffix);
 }
 
 static void type_expr(Sema *s, Expr *e) {
@@ -508,6 +662,8 @@ static void type_expr(Sema *s, Expr *e) {
     case EX_CALL:
         type_call(s, e);
         return;
+    case EX_INDEX:
+        return;
     }
 }
 
@@ -522,6 +678,13 @@ int sx_in_proc(Sema *s) {
 /* A variable that is assigned to: a FUNCTION's own name inside it is its
  * result variable. */
 void sx_target(Sema *s, Expr *t) {
+    if (t->kind == EX_CALL) {
+        Var *v = find_array(s, t->text, t->suffix, t->line);
+        if (!v)
+            fatal_at(t->line, "array '%s%s' is not declared", t->text, t->suffix);
+        type_index(s, t, v);
+        return;
+    }
     if (t->kind != EX_VAR)
         fatal_at(t->line, "expected a variable");
     Proc *pr = s->proc;
@@ -713,7 +876,7 @@ static void sema_select(Sema *s, Stmt *st) {
 static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
-        "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "REDIM", "ERASE", "TYPE", "WRITE", "GET",
+        "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "TYPE", "WRITE", "GET",
         "SEEK", "NAME", "CHDIR", "RMDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
         NULL};
@@ -727,8 +890,12 @@ static void sema_stmt(Sema *s, Stmt *st) {
     st->in_proc = s->proc != NULL;
     switch (st->kind) {
     case ST_DIM:
-        for (int i = 0; i < st->ndecls; i++)
-            declare(s, &st->decls[i], st->shared);
+        for (int i = 0; i < st->ndecls; i++) {
+            if (st->decls[i].ndims)
+                declare_array(s, &st->decls[i], st->shared, st->mode);
+            else
+                declare(s, &st->decls[i], st->shared);
+        }
         return;
     case ST_CONST:
         sema_const(s, st);
@@ -758,6 +925,8 @@ static void sema_stmt(Sema *s, Stmt *st) {
         return;
     case ST_FOR:
         sx_target(s, st->var);
+        if (st->var->kind == EX_INDEX)
+            fatal_at(st->line, "a FOR counter cannot be an array element");
         if (st->var->qt == QT_STRING)
             fatal_at(st->line, "FOR needs a numeric variable");
         if (st->var->var->kind == VK_RESULT)
@@ -867,7 +1036,7 @@ static void sema_proc(Sema *s, Proc *pr) {
         for (int j = 0; j < i; j++)
             if (!strcmp(pr->params[j].name, pa->name))
                 fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
-        Var *v = new_var(s, pa->name, pa->type, VK_PARAM);
+        Var *v = pa->is_array ? new_array(s, pa->name, pa->type, VK_PARAM, -1) : new_var(s, pa->name, pa->type, VK_PARAM);
         v->as_decl = as;
         pa->var = v;
     }
