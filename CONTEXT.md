@@ -45,7 +45,8 @@ runtime/
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
-scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh
+tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
+scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
 docs/adr/        decisions
 ```
 
@@ -70,6 +71,7 @@ docs/adr/        decisions
 - **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0007).
 - **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
 - **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention). The gfx API keeps it (runtime/gfx/README.md).
+- **probe**: one labelled line of a generated difftest program (`PRINT "p17:"; expr`, or a store and its PRINT); probes only read shared variables, so each can be compared, regenerated and reduced alone (ADR-0010).
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)
 
@@ -80,7 +82,8 @@ Each item is pinned by the named conformance case.
 - SINGLE prints up to 7 significant digits, DOUBLE up to 16, no leading zero (`.5`, `-.5`). Scientific form: SINGLE when the exponent is above 6 or the number is too small for 8 decimals (`1E+07`, `1.234567E-08`), DOUBLE above 15 (`1D+16`) with a `D` (`str_single`, `str_double`).
 - DOUBLE: when the 16th significant digit is 9 the value is printed with 15 digits, which can print `1.0` for 0.9999999999999999 (`str_double`, `if_for`).
 - Infinity prints as `inf`/`INF` with spacing that depends on earlier formatter calls (shared static buffers); `-0` prints ` 0` (`special_values`).
-- Literal types: integers INTEGER/LONG/_INTEGER64 by magnitude; with `.` or `E`: SINGLE up to 7 significant digits, otherwise DOUBLE; `D` exponent DOUBLE (`literals`).
+- Literal types: integers INTEGER/LONG/_INTEGER64 by magnitude; with `.` or `E`: SINGLE up to 7 significant digits, otherwise DOUBLE; `D` exponent DOUBLE (`literals`). Exception: with an `E` exponent the literal is SINGLE at any number of digits (`1.23456789012E+2` prints `123.4568`; `pending/lit_exp_digits`, #30).
+- `+ - *` with an _INTEGER64 operand (literal or variable) compute in 64 bits: `(-2147483647) + (-10&&)` is -2147483657 (`int64_mixed_add`). `-(-1.5)` is 1.5 (`neg_neg_literal`).
 - `1 / 3` (integer operands) is computed in long double and printed as DOUBLE; `1! / 3` as SINGLE (`literals`).
 - `\` truncates toward zero; MOD takes the sign of the dividend; both round float operands to even first (`7.5 MOD 2` = 0, `2.5 \ 1` = 2) (`arith_int`, `arith_float`).
 - `^` is left-associative (`2 ^ 3 ^ 2` = 64) and binds tighter than unary minus (`-2 ^ 2` = -4) (`arith_int`).
@@ -124,3 +127,7 @@ Used by audio_rate_test: DATA/READ and fixed-length strings (`String * 16` in a 
 - `DIM` inside a SUB/FUNCTION is local; module-level `DIM` without SHARED is invisible to SUBs.
 - Without OPTION _EXPLICIT an undefined name silently becomes a 0-valued variable (or an implicit array read). SSS uses OPTION _EXPLICIT everywhere.
 - **ratchet**: `conformance/sss-passing.txt`, the SSS console tests that must pass; `scripts/sss-tests.sh` fails only if one of them does not. `sss.ref` pins the SSS commit.
+
+## Differential testing
+
+`scripts/difftest.sh` generates seeded random programs (`build/difftest gen`), runs each under qb64pe and qbooster, compares them probe by probe, and reduces each differing probe to a minimal program. It is not part of `make test`; each finding becomes a blessed conformance case (in `conformance/pending/` with its bug issue until fixed). Usage, areas and the feature mask: [tools/difftest/README.md](tools/difftest/README.md); design: ADR-0010.

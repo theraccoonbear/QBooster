@@ -42,6 +42,11 @@ void qbrt_plat_console_write(const char *data, size_t len) {
     fwrite(data, 1, len, stdout);
 }
 
+void qbrt_plat_error_write(const char *data, size_t len) {
+    fwrite(data, 1, len, stderr);
+    fflush(stderr);
+}
+
 long qbrt_plat_console_read_line(char *buf, size_t cap) {
     fflush(stdout);
     if (cap == 0 || !fgets(buf, (int)cap, stdin))
