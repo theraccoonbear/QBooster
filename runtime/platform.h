@@ -93,4 +93,60 @@ uint64_t qbrt_plat_time_ns(void);
 void qbrt_plat_local_time(int *year, int *month, int *day,
                           int *hour, int *minute, int *second);
 
+/* Milliseconds since local midnight (TIMER). */
+uint32_t qbrt_plat_millis_since_midnight(void);
+
+/* --- 7. files (OPEN and the file statements) ------------------------------ */
+
+/* Open flags. A file opened with QBRT_FILE_APPEND writes at its end. */
+enum {
+    QBRT_FILE_READ = 1,
+    QBRT_FILE_WRITE = 2,
+    QBRT_FILE_CREATE = 4,   /* create it if it does not exist */
+    QBRT_FILE_TRUNCATE = 8,
+    QBRT_FILE_APPEND = 16
+};
+
+/* Errors returned by the calls below (negative). */
+enum {
+    QBRT_PE_NOT_FOUND = -1,
+    QBRT_PE_EXISTS = -2,
+    QBRT_PE_ACCESS = -3,
+    QBRT_PE_OTHER = -4
+};
+
+/* Returns a handle >= 0, or a QBRT_PE_* error. */
+int qbrt_plat_file_open(const char *path, int flags);
+void qbrt_plat_file_close(int handle);
+/* Read up to len bytes at byte offset pos (pos < 0: the current position).
+ * Returns the number of bytes read, or a QBRT_PE_* error. */
+long qbrt_plat_file_read(int handle, int64_t pos, void *buf, size_t len);
+/* Write len bytes at pos (pos < 0: the current position). 0 or an error. */
+int qbrt_plat_file_write(int handle, int64_t pos, const void *buf, size_t len);
+/* Size in bytes, or a QBRT_PE_* error. */
+int64_t qbrt_plat_file_size(int handle);
+
+/* 0 nothing there, 1 a regular file, 2 a directory, 3 something else. */
+int qbrt_plat_path_kind(const char *path);
+/* Delete a file: 0 or a QBRT_PE_* error. */
+int qbrt_plat_remove(const char *path);
+/* Create a directory: 0 or a QBRT_PE_* error (QBRT_PE_EXISTS if it exists). */
+int qbrt_plat_mkdir(const char *path);
+/* Directory listing: open returns NULL if dir cannot be read; next returns
+ * the next entry name (no "." or ".."), or NULL at the end. */
+void *qbrt_plat_dir_open(const char *dir);
+const char *qbrt_plat_dir_next(void *dir);
+void qbrt_plat_dir_close(void *dir);
+
+/* --- 8. process environment ------------------------------------------------ */
+
+/* Command-line arguments; argument 0 is the program's absolute path. */
+int qbrt_plat_argc(void);
+const char *qbrt_plat_argv(int i);
+/* Environment variables: NULL if unset; value NULL removes the variable. */
+const char *qbrt_plat_getenv(const char *name);
+int qbrt_plat_setenv(const char *name, const char *value);
+/* Current directory into buf (NUL-terminated); 0 on success. */
+int qbrt_plat_getcwd(char *buf, size_t cap);
+
 #endif
