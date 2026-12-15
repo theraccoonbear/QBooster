@@ -42,3 +42,7 @@ What qb64pe 4.5.0 generates (`qb64pe -z`, then `internal/temp/main*.txt`, `maind
 ## Addendum: element types from #7 and #14
 
 With the unsigned, _BYTE and _OFFSET types (ADR-0014) on main, arrays of those types work like any numeric array (`conformance/int_rng_pattern`, graduated). Arrays of `STRING * n` are rejected with `arrays of STRING * n are not supported yet` (`conformance/errors/fixstr_array`) until #84; `conformance/pending/arr_init` waits for them.
+
+## Addendum: arrays of TYPEs and STATIC arrays
+
+STATIC arrays, arrays of TYPEs and array elements of TYPEs are covered by ADR-0017. Stores into an element of an array of a TYPE are not guarded by the pending-error check, as qb64pe's are not (`conformance/type_oob`).
