@@ -139,6 +139,7 @@ int32_t qbrt_errorline(void);             /* _ERRORLINE */
 int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
+void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
 
 /* ---- numeric functions --------------------------------------------------- */
 
@@ -273,5 +274,7 @@ static inline double qbrt_pi(double mult, int32_t passed) {
         return 3.14159265358979323846264338327950288419716939937510582 * mult;
     return 3.14159265358979323846264338327950288419716939937510582;
 }
+
+#include "../gfx/qbrt_gfx.h"
 
 #endif
