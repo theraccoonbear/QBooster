@@ -110,6 +110,7 @@ size_t qbrt_tmp_mark(void) {
 }
 
 void qbrt_tmp_free_to(size_t mark) {
+    qbrt_fixstr_flush(mark);
     while (tmp_count > mark) {
         qbrt_str *s = tmp_list[--tmp_count];
         free(s->chr);

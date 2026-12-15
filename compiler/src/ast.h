@@ -46,6 +46,7 @@ typedef struct Var {
     VarKind kind;
     int shared;   /* DIM SHARED: visible in every SUB and FUNCTION */
     int as_decl;  /* declared with AS (the name has no other type in its scope) */
+    int fixlen;   /* STRING * n: n bytes of storage (a char array); 0 for other variables */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
     struct Proc *owner;  /* SUB/FUNCTION of a local, parameter, result or local CONST */
@@ -58,6 +59,7 @@ typedef struct Label {
     int line;
     int used;      /* a GOTO or RESUME jumps to it */
     int handler;   /* ON ERROR GOTO number (1-based), 0 if none */
+    size_t data_pos; /* offset in the DATA stream where RESTORE to it reads */
     struct Label *next;
 } Label;
 
@@ -110,6 +112,8 @@ typedef struct {
     char *name;
     char suffix[3];
     QType as_type; /* QT_NONE without AS */
+    int fixlen;    /* STRING * n: n (literal), else 0 */
+    char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */
     int line;
 } DimDecl;
 
@@ -237,6 +241,10 @@ typedef struct {
     Stmt **gosubs;   /* every GOSUB; its uid is the return point number, 1.. */
     int ngosubs;
     int main_has_return;
+    /* DATA: the program's data stream in source order (lexer.c lex_data) */
+    char *data;
+    size_t ndata, data_cap;
+    int uses_data;   /* sema: a READ or RESTORE exists, so the emitter writes the stream */
 } Program;
 
 void block_push(Block *b, Stmt *s);

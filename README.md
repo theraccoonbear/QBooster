@@ -19,6 +19,7 @@ Milestone 2 core is in. It covers:
 - DO/LOOP, WHILE/WEND, SELECT CASE, GOTO, GOSUB/RETURN and labels, EXIT;
 - ON ERROR GOTO and RESUME;
 - the string library and numeric functions, RND/RANDOMIZE;
+- DATA/READ/RESTORE, `STRING * n` variables, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - sequential and binary file I/O, and the process environment.
 
 Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Four SSS console tests pass (`conformance/sss-passing.txt`). Arrays, TYPEs, INPUT and PRINT USING are not supported yet.

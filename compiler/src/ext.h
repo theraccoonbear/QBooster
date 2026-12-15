@@ -79,6 +79,8 @@ Expr *px_variable(Parser *p);             /* a variable name (EX_VAR) */
 const char *px_tok_desc(Token *t);
 Stmt *px_new_stmt(StmtKind k, int line);
 void px_add_arg(Stmt *s, Expr *e);
+/* Appends to the program's DATA stream (the stream is in source order). */
+void px_data_add(Parser *p, const char *bytes, size_t n);
 /* Arguments separated by commas up to the end of the statement; an empty
  * position (",,") is a NULL argument. */
 void px_args(Parser *p, Stmt *s);
@@ -94,6 +96,10 @@ int sx_args(Sema *s, Expr ***args, int *nargs, const char *kinds, const char *wh
 /* Resolves a variable that is written to (LINE INPUT #, MID$ statement). */
 void sx_target(Sema *s, Expr *e);
 int sx_in_proc(Sema *s);
+/* DATA: the offset in the data stream where a RESTORE label reads (labels
+ * of any scope), and a note that the program reads DATA (so it is emitted). */
+size_t sx_data_label(Sema *s, const char *name, int line);
+void sx_uses_data(Sema *s);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 

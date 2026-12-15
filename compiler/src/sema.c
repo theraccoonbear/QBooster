@@ -169,9 +169,18 @@ static void declare(Sema *s, DimDecl *d, int shared) {
     Var *v = find_typed(s, d->name, t);
     if (v && (v->owner == s->proc || !s->proc))
         fatal_at(d->line, "name '%s%s' is already defined", d->name, d->suffix);
+    int fixlen = d->fixlen;
+    if (d->fixname) {
+        Var *c = find_const(s, d->fixname);
+        if (!c || !c->init || c->init->kind != EX_NUM || !c->init->is_int || c->init->ival <= 0 ||
+            c->init->ival >= 1000000000)
+            fatal_at(d->line, "STRING * %s: '%s' is not a positive integer CONST", d->fixname, d->fixname);
+        fixlen = (int)c->init->ival;
+    }
     v = new_var(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
     v->shared = shared;
     v->as_decl = d->as_type != QT_NONE;
+    v->fixlen = fixlen;
 }
 
 /* ---- expressions ------------------------------------------------------------- */
@@ -538,6 +547,27 @@ void sx_target(Sema *s, Expr *t) {
 
 /* ---- labels ------------------------------------------------------------------- */
 
+static Label *find_label(Label *l, const char *name);
+
+/* The DATA offset a RESTORE label stands for. A RESTORE label has no scope:
+ * the current SUB's labels, then the module's, then any SUB's. */
+size_t sx_data_label(Sema *s, const char *name, int line) {
+    Label *l = NULL;
+    if (s->proc)
+        l = find_label(s->proc->labels, name);
+    if (!l)
+        l = find_label(s->prog->labels, name);
+    for (Proc *p = s->prog->procs; !l && p; p = p->next)
+        l = find_label(p->labels, name);
+    if (!l)
+        fatal_at(line, "label '%s' is not defined", name);
+    return l->data_pos;
+}
+
+void sx_uses_data(Sema *s) {
+    s->prog->uses_data = 1;
+}
+
 static Label **label_list(Sema *s) {
     return s->proc ? &s->proc->labels : &s->prog->labels;
 }
@@ -560,6 +590,7 @@ static void collect_stmt_labels(Sema *s, Stmt *st) {
         Label *l = xcalloc(1, sizeof *l);
         l->name = st->label;
         l->line = st->line;
+        l->data_pos = (size_t)st->mode;
         l->next = *list;
         *list = l;
         st->lab = l;
@@ -849,7 +880,6 @@ static void sema_proc(Sema *s, Proc *pr) {
         r->cname = xstrdup("RES");
         pr->result = r;
     }
-    collect_labels(s, &pr->body);
     sema_block(s, &pr->body);
     s->proc = NULL;
 }
@@ -869,6 +899,12 @@ SemaResult sema_program(Program *prog) {
                 p->params[i].type = QT_SINGLE;
     }
     collect_labels(&s, &prog->main);
+    /* every label up front: RESTORE may name a label of another scope */
+    for (Proc *p = prog->procs; p; p = p->next) {
+        s.proc = p;
+        collect_labels(&s, &p->body);
+    }
+    s.proc = NULL;
     sema_block(&s, &prog->main);
     for (Proc *p = prog->procs; p; p = p->next)
         sema_proc(&s, p);

@@ -2,7 +2,7 @@
  *
  * Samples are staged here and handed to the backend in blocks. The length
  * is what the backend still holds plus what is staged, in seconds, as
- * qb64pe's console-only build reports it (conformance/pending/snd_raw).
+ * qb64pe's console-only build reports it (conformance/snd_raw).
  * What drains the backend queue is the backend's business
  * (docs/adr/0005-headless-audio-queue.md). */
 #include "../core/qbrt.h"
