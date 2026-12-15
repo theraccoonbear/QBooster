@@ -1,0 +1,26 @@
+ 1.5  2.5  3.5 
+al|bob|carol
+[toolo][xy ] 5  3 
+[whole li] 8 
+[short   ] 8 
+[x    ]
+  error 62 
+[     ]
+[name] 4.25 
+[abc  ]
+  error 62 
+[     ]
+  error 62 
+[        ]
+MID$ on STRING * n
+[aXYde]
+[12345]
+[123z5]
+[123zA]
+[Q23zA]
+[Q23zA]
+[Q23zA]
+[xyp] 3 
+[Q2p]
+[QQ23A]
+[Zame]
