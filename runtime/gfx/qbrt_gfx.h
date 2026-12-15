@@ -25,9 +25,13 @@ void qbrt_source(int32_t i);
 int32_t qbrt_dest_get(void);   /* _DEST */
 int32_t qbrt_source_get(void); /* _SOURCE */
 int32_t qbrt_console(void);    /* _CONSOLE */
+void qbrt_console_show(int32_t on); /* _CONSOLE ON / OFF: console output is unaffected (conformance/console_state.bas) */
 int32_t qbrt_display_get(void);  /* _DISPLAY (the function) */
 int32_t qbrt_width(int32_t i, int32_t passed);
 int32_t qbrt_height(int32_t i, int32_t passed);
+/* PRINT: 1 when the destination is the console, 0 when it is a text page
+ * (the text is dropped: conformance/console_state.bas); a 32-bit image fails fast. */
+int qbrt_gfx_print_to_console(void);
 void qbrt_blend(int32_t i, int32_t passed);       /* _BLEND statement */
 void qbrt_dontblend(int32_t i, int32_t passed);   /* _DONTBLEND statement */
 int32_t qbrt_blend_get(int32_t i, int32_t passed); /* _BLEND function */

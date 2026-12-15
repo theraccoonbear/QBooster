@@ -147,6 +147,20 @@ float qbrt_rnd(float n, int32_t passed);          /* func_rnd */
 void qbrt_randomize(double seed, int32_t passed);  /* sub_randomize; passed 3 = USING */
 double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
 
+/* ---- input devices and keys (qbrt_input.c) ----------------------------------- */
+
+int32_t qbrt_devices(void);
+qbrt_str *qbrt_device(int32_t d);
+int32_t qbrt_deviceinput(int32_t d, int32_t passed); /* passed: 1 = device given */
+int32_t qbrt_lastbutton(int32_t d);
+int32_t qbrt_lastaxis(int32_t d);
+int32_t qbrt_lastwheel(int32_t d);
+int32_t qbrt_button(int32_t n);
+float qbrt_axis(int32_t n);
+float qbrt_wheel(int32_t n);
+int32_t qbrt_keydown(int32_t code);
+int32_t qbrt_keyhit(void);
+
 /* ---- files, environment --------------------------------------------------- */
 
 /* OPEN modes as libqb numbers them: 2 BINARY, 3 INPUT, 4 OUTPUT, 5 APPEND */
