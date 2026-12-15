@@ -1,5 +1,6 @@
 ' _SNDRAWLEN drains in real time at the device rate once samples were queued (qb64pe console-only build: 48000 Hz).
 ' Only coarse, timing-robust checks are printed.
+' env: QBRT_AUDIO_DRAIN=realtime
 $CONSOLE:ONLY
 Dim i As Long
 For i = 1 To 4800

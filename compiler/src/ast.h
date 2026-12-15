@@ -64,6 +64,7 @@ typedef struct Label {
     char *name;
     int line;
     int used;      /* a GOTO or RESUME jumps to it */
+    int ret_target; /* a RETURN label jumps to it: a pending error is handled there (ADR-0087) */
     int handler;   /* ON ERROR GOTO number (1-based), 0 if none */
     size_t data_pos; /* offset in the DATA stream where RESTORE to it reads */
     struct Label *next;
@@ -155,7 +156,8 @@ typedef enum {
     ST_ONERROR, ST_RESUME,
     ST_GOSUB,    /* label in st->label; st->uid is the return point number */
     ST_RETURN,   /* RETURN [label] */
-    ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
+    ST_ON,       /* ON value GOTO/GOSUB labels: one ST_GOTO/ST_GOSUB per label in targets */
+    ST_EXT      /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
 enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION };
@@ -195,7 +197,9 @@ struct Stmt {
     /* ST_LABEL / ST_GOTO / ST_ONERROR / ST_RESUME: label name ("" for none) */
     char *label;
     int resume_next;
-    Label *lab;      /* sema: the label */
+    Stmt **targets; /* ST_ON; mode 1 for GOSUB */
+    int ntargets;
+    Label *lab;     /* sema: the label */
     int in_proc;     /* the statement is inside a SUB/FUNCTION */
     /* ST_SELECT */
     Expr *sel;

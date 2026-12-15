@@ -19,7 +19,7 @@ SSS calls `_SNDRAWLEN` only in `MUS_Fill`, to top the buffer up to `AUDIO_BUFFER
 
 - `platform.h` gains `qbrt_plat_audio_rate()` (0 means no device) and `qbrt_plat_audio_queued()` (frames pushed and not yet played). The runtime stages `_SNDRAW` samples and pushes them with `qbrt_plat_push_audio`; `_SNDRAWLEN` is (backend queue + staged) / rate.
 - The headless backend reports 48000 Hz and discards samples. By default it never plays anything: the queue only grows. This is deterministic, and a program that tops the buffer up to a target (`MUS_Fill`) writes it once and then idles, like a stalled device.
-- With `QBRT_AUDIO_DRAIN=realtime` in the environment, the headless device plays at 48000 frames per second against the monotonic clock, as qb64pe does. `runtime/tests/snd_raw_drain.c` uses it.
+- With `QBRT_AUDIO_DRAIN=realtime` in the environment, the headless device plays at 48000 frames per second against the monotonic clock, as qb64pe does. `conformance/snd_raw_drain.bas` uses it.
 
 ## Consequences
 
@@ -29,4 +29,4 @@ SSS calls `_SNDRAWLEN` only in `MUS_Fill`, to top the buffer up to `AUDIO_BUFFER
 
 ## Evidence
 
-`conformance/snd_raw.bas` (graduated: qbooster compiles `_SNDRATE`, `_SNDRAW`, `_SNDRAWLEN`, `_SNDRAWDONE`); `conformance/pending/snd_raw_drain.bas` stays pending with its driver in `runtime/tests/` because it needs `_DELAY` and the `QBRT_AUDIO_DRAIN` environment variable; `make rt-test`.
+`conformance/snd_raw.bas` (graduated: qbooster compiles `_SNDRATE`, `_SNDRAW`, `_SNDRAWLEN`, `_SNDRAWDONE`); `conformance/snd_raw_drain.bas` (graduated with `_DELAY`, ADR-0087; its first lines carry `' env: QBRT_AUDIO_DRAIN=realtime`, which `scripts/conformance.sh` sets for the run).

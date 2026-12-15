@@ -1,0 +1,10 @@
+  trap 5 
+negative, e = 5 
+  trap 5 
+small negative, e = 5 
+  trap 5 
+too long, e = 5 
+  trap 5 
+huge, e = 5 
+zero, e = 0 
+no wait-1 

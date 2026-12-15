@@ -1,0 +1,3 @@
+before
+trap 3 
+at target, e = 3 

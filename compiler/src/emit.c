@@ -834,13 +834,18 @@ static void emit_label(Emitter *E, Label *l) {
 /* RETURN: pop the return point and jump to its label, as libqb's generated
  * switch does (conformance/gosub_errors.bas): a point that belongs to
  * another function, or an empty stack, is error 3. RETURN label discards
- * the point and jumps to the label. */
+ * the point and jumps to the label; on an empty stack it raises error 3 and
+ * still jumps, leaving the stack empty (ADR-0087). */
 static void emit_return(Emitter *E, Stmt *s) {
     ex_line(E, "{");
     E->indent++;
     ex_line(E, "uint32_t rp;");
     if (s->lab) {
-        ex_line(E, "if (" RT("gosub_pop") "(&rp)) goto LBL_%s;", s->lab->name);
+        ex_line(E, "if (!" RT("gosub_pop") "(&rp)) " RT("error") "(3);");
+        ex_line(E, "goto LBL_%s;", s->lab->name);
+        E->indent--;
+        ex_line(E, "}");
+        return;
     } else {
         ex_line(E, "if (" RT("gosub_pop") "(&rp)) {");
         ex_line(E, "    switch (rp) {");
@@ -858,8 +863,57 @@ static void emit_return(Emitter *E, Stmt *s) {
     ex_line(E, "}");
 }
 
+/* ON value GOTO/GOSUB: the selector is converted as qb64pe does (a float
+ * through qbr_float_to_long, an integer by plain C conversion to int32); 1..n
+ * jumps or calls, any other value falls through, and a negative one is error
+ * 5 (conformance/on_goto.bas, on_gosub.bas). */
+static void emit_on(Emitter *E, Stmt *s) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, "int32_t sel = ");
+    if (qt_is_float(s->value->qt)) {
+        emit_conv(&b, CV_QBR_F2L, s->value);
+    } else {
+        sb_puts(&b, "(int32_t)(");
+        emit_expr(&b, s->value);
+        sb_putc(&b, ')');
+    }
+    sb_putc(&b, ';');
+    char *t = sb_take(&b);
+    ex_line(E, "{");
+    E->indent++;
+    ex_line(E, "%s", t);
+    free(t);
+    int skip = s->mode && E->has_return;
+    for (int i = 0; i < s->ntargets; i++) {
+        Stmt *g = s->targets[i];
+        ex_line(E, "if (sel == %d) {", i + 1);
+        E->indent++;
+        if (s->mode)
+            ex_line(E, RT("gosub_push") "(%d);", g->uid);
+        ex_line(E, "goto LBL_%s;", g->lab->name);
+        if (skip) {
+            E->indent--;
+            ex_line(E, "RET_%d:;", g->uid);
+            E->indent++;
+            ex_line(E, "goto on_end%d;", s->targets[0]->uid);
+        }
+        E->indent--;
+        ex_line(E, "}");
+    }
+    ex_line(E, "if (sel < 0) " RT("error") "(5);");
+    if (skip)
+        ex_line(E, "on_end%d:;", s->targets[0]->uid);
+    E->indent--;
+    ex_line(E, "}");
+}
+
 static void emit_stmt(Emitter *E, Stmt *s) {
     switch (s->kind) {
+    case ST_ON:
+        emit_on(E, s);
+        stmt_end(E, s->line);
+        return;
     case ST_DIM:
         if (emit_dim(E, s))
             stmt_end(E, s->line);
@@ -957,6 +1011,11 @@ static void emit_stmt(Emitter *E, Stmt *s) {
     case ST_LABEL:
         if (s->lab->used || s->lab->handler)
             emit_label(E, s->lab);
+        if (s->lab->ret_target) {
+            char *l = loc_args(s->line);
+            ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+            free(l);
+        }
         return;
     case ST_GOTO:
         ex_line(E, "goto LBL_%s;", s->lab->name);

@@ -310,5 +310,6 @@ static void emit_randomize(Emitter *E, Stmt *st) {
 
 const StmtDef math_stmts[] = {
     {"RANDOMIZE", NULL, NULL, NULL, parse_randomize, sema_randomize, emit_randomize},
+    {"_DELAY", NULL, "delay", "D", NULL, NULL, NULL},
     {0},
 };

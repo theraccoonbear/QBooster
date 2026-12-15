@@ -169,6 +169,17 @@ uint64_t qbrt_plat_time_ns(void) {
     return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 }
 
+void qbrt_plat_sleep_ns(uint64_t ns) {
+    uint64_t end = qbrt_plat_time_ns() + ns;
+    for (uint64_t now = qbrt_plat_time_ns(); now < end; now = qbrt_plat_time_ns()) {
+        uint64_t left = end - now;
+        struct timespec ts;
+        ts.tv_sec = (time_t)(left / 1000000000u);
+        ts.tv_nsec = (long)(left % 1000000000u);
+        nanosleep(&ts, NULL);
+    }
+}
+
 void qbrt_plat_local_time(int *year, int *month, int *day,
                           int *hour, int *minute, int *second) {
     time_t t = time(NULL);

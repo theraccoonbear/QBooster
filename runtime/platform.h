@@ -102,6 +102,9 @@ int qbrt_plat_http_poll(int handle, int *status, void **body, size_t *body_len);
 /* Monotonic time in nanoseconds since an arbitrary origin. */
 uint64_t qbrt_plat_time_ns(void);
 
+/* Block for at least ns nanoseconds of the monotonic clock (_DELAY). */
+void qbrt_plat_sleep_ns(uint64_t ns);
+
 /* Wall-clock local time, broken down (for TIME$/DATE$). */
 void qbrt_plat_local_time(int *year, int *month, int *day,
                           int *hour, int *minute, int *second);
