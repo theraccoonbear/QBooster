@@ -16,7 +16,10 @@ typedef enum {
     OP_NOT, OP_NEG
 } Op;
 
-typedef enum { EX_NUM, EX_STR, EX_VAR, EX_UNARY, EX_BINARY, EX_CALL } ExprKind;
+typedef enum {
+    EX_NUM, EX_STR, EX_VAR, EX_UNARY, EX_BINARY, EX_CALL,
+    EX_INDEX  /* array element: var, args (sema turns an EX_CALL into one) */
+} ExprKind;
 
 /* Conversion sema asks the emitter to wrap around an operand. */
 typedef enum {
@@ -46,8 +49,12 @@ typedef struct Var {
     VarKind kind;
     int shared;   /* DIM SHARED: visible in every SUB and FUNCTION */
     int as_decl;  /* declared with AS (the name has no other type in its scope) */
+    int fixlen;   /* STRING * n: n bytes of storage (a char array); 0 for other variables */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
+    int ndims;           /* array: number of dimensions (-1: a parameter's, set by its first use); 0 scalar */
+    int is_static;       /* array with constant bounds, allocated once (docs/adr/0011-arrays.md) */
+    struct Expr **bounds; /* static array: lower (NULL: 0) and upper bound per dimension */
     struct Proc *owner;  /* SUB/FUNCTION of a local, parameter, result or local CONST */
     struct Var *next;
 } Var;
@@ -58,6 +65,7 @@ typedef struct Label {
     int line;
     int used;      /* a GOTO or RESUME jumps to it */
     int handler;   /* ON ERROR GOTO number (1-based), 0 if none */
+    size_t data_pos; /* offset in the DATA stream where RESTORE to it reads */
     struct Label *next;
 } Label;
 
@@ -75,7 +83,7 @@ typedef struct Expr {
     char *ctext;      /* non-integer literal, C spelling */
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
-    char suffix[3];
+    char suffix[4];
     /* EX_UNARY / EX_BINARY */
     Op op;
     struct Expr *a, *b;
@@ -89,6 +97,7 @@ typedef struct Expr {
     QType qt;
     CType ct;
     Conv conv_a, conv_b;
+    int round_result;          /* EX_BINARY: qbr() of the result (_OFFSET * float, _OFFSET /) */
     Conv *arg_conv;            /* per-argument conversions (user FUNCTION calls) */
     int *arg_ref;              /* per-argument: passed by reference */
     int passed;                /* builtin: bit mask of the optional arguments given */
@@ -108,9 +117,14 @@ typedef struct {
 
 typedef struct {
     char *name;
-    char suffix[3];
+    char suffix[4];
     QType as_type; /* QT_NONE without AS */
+    int fixlen;    /* STRING * n: n (literal), else 0 */
+    char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */
     int line;
+    int ndims;     /* array: number of dimensions; 0 scalar */
+    Expr **bounds; /* array: lower (NULL: 0) and upper bound per dimension */
+    struct Var *var; /* sema: the array */
 } DimDecl;
 
 /* One CASE clause item: a value, a range (TO) or a comparison (IS op). */
@@ -139,6 +153,8 @@ typedef enum {
     ST_EXIT,     /* EXIT DO/FOR/SUB/FUNCTION */
     ST_CONST,
     ST_ONERROR, ST_RESUME,
+    ST_GOSUB,    /* label in st->label; st->uid is the return point number */
+    ST_RETURN,   /* RETURN [label] */
     ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
@@ -152,7 +168,7 @@ struct Stmt {
     int nitems;
     /* ST_ASSIGN: target is an EX_VAR */
     Expr *target, *value;
-    /* ST_DIM, ST_CONST (value per decl in args) */
+    /* ST_DIM (REDIM: mode 1), ST_CONST (value per decl in args) */
     DimDecl *decls;
     int ndecls;
     int shared;
@@ -199,9 +215,10 @@ struct Stmt {
 
 typedef struct {
     char *name;
-    char suffix[3];
+    char suffix[4];
     QType type;
     int line;
+    int is_array;    /* name() */
     Var *var;
 } Param;
 
@@ -219,6 +236,7 @@ typedef struct Proc {
     Var *result;     /* FUNCTION result variable */
     Label *labels;
     int exit_used;
+    int has_return;  /* a RETURN in it: its GOSUB return points are emitted */
     struct Proc *next;
 } Proc;
 
@@ -231,6 +249,13 @@ typedef struct {
     Var *globals;    /* module variables and every CONST, in order */
     Label *labels;   /* module-level labels */
     int nhandlers;   /* labels used by ON ERROR GOTO */
+    Stmt **gosubs;   /* every GOSUB; its uid is the return point number, 1.. */
+    int ngosubs;
+    int main_has_return;
+    /* DATA: the program's data stream in source order (lexer.c lex_data) */
+    char *data;
+    size_t ndata, data_cap;
+    int uses_data;   /* sema: a READ or RESTORE exists, so the emitter writes the stream */
 } Program;
 
 void block_push(Block *b, Stmt *s);

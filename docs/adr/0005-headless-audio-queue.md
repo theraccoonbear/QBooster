@@ -6,7 +6,7 @@
 
 ## Context
 
-qb64pe's console-only build links a stub audio device. Observed with `conformance/pending/snd_raw.bas` and `snd_raw_drain.bas` (qb64pe 4.5.0, Linux):
+qb64pe's console-only build links a stub audio device. Observed with `conformance/snd_raw.bas` and `conformance/pending/snd_raw_drain.bas` (qb64pe 4.5.0, Linux):
 
 - `_SNDRATE` is 48000.
 - `_SNDRAWLEN` is a DOUBLE in seconds: queued frames / 48000 (`_SNDRAW` x1 gives `2.083333333333333D-05`; 4800 mono calls give 4800 frames).
@@ -29,4 +29,4 @@ SSS calls `_SNDRAWLEN` only in `MUS_Fill`, to top the buffer up to `AUDIO_BUFFER
 
 ## Evidence
 
-`conformance/pending/snd_raw.bas`, `snd_raw_drain.bas` with drivers in `runtime/tests/`; `make rt-test`.
+`conformance/snd_raw.bas` (graduated: qbooster compiles `_SNDRATE`, `_SNDRAW`, `_SNDRAWLEN`, `_SNDRAWDONE`); `conformance/pending/snd_raw_drain.bas` stays pending with its driver in `runtime/tests/` because it needs `_DELAY` and the `QBRT_AUDIO_DRAIN` environment variable; `make rt-test`.
