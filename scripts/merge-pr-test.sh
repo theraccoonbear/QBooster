@@ -17,6 +17,10 @@ if [ "$1 $2" = "pr view" ]; then
     cat "$STUB_JSON"
     exit 0
 fi
+if [ "$1 $2" = "pr checks" ] && [ -n "${STUB_CHECKS_OUT:-}" ]; then
+    echo "$STUB_CHECKS_OUT"
+    exit 1
+fi
 echo "stub gh: unexpected call: $*" >&2
 exit 99
 STUB
@@ -84,5 +88,12 @@ git -C "$G" push -q -f origin main~0:refs/pull/7/head
 : >"$T/log"
 [ "$(runin 7)" = 1 ] && grep -q "required checks did not pass" "$T/out" && ! grep -q 'update-branch' "$T/log"
 check "up-to-date head is not updated" $?
+
+: >"$T/log"
+STUB_CHECKS_OUT="no checks reported on the 'x' branch" MERGE_PR_REGISTER_TRIES=3 MERGE_PR_REGISTER_SECS=0 \
+    runin 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "no required checks registered" "$T/out" &&
+    [ "$(grep -c '^pr checks' "$T/log")" = 3 ] && ! grep -q -e --watch "$T/log"
+check "checks not yet registered are retried a bounded number of times" $?
 
 [ "$fail" -eq 0 ]

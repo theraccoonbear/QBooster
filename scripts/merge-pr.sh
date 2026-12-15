@@ -13,7 +13,9 @@
 #      not mergeStateStatus, which reads UNSTABLE instead of BEHIND while a
 #      non-required check fails). If behind: gh pr update-branch (merge
 #      commit), then wait for the new head and recompute
-#   4. wait for the required checks (timeout 1800); non-required checks are
+#   4. wait for the required checks to register on the head (every 15s, 20
+#      tries, then fail; MERGE_PR_REGISTER_SECS/_TRIES override), then wait
+#      for them to pass (timeout 1800); non-required checks are
 #      printed but never block
 #   5. verify that exact head SHA in a throwaway worktree under build/merge-pr/N:
 #      make (any "warning:" fails), make test, make rt-test, each under
@@ -103,6 +105,20 @@ update_branch() {
     [ "$sha" != "$old" ] || die "head did not change after update-branch"
 }
 
+reg_tries=${MERGE_PR_REGISTER_TRIES:-20}
+reg_secs=${MERGE_PR_REGISTER_SECS:-15}
+wait_registered() { # a fresh head has no checks until GitHub registers them
+    i=0
+    while :; do
+        out=$(timeout 60 gh pr checks "$n" --required </dev/null 2>&1 || true)
+        case $out in *"no checks reported"*) ;; *) return 0 ;; esac
+        i=$((i + 1))
+        [ "$i" -lt "$reg_tries" ] || die "no required checks registered on the head after $reg_tries tries of ${reg_secs}s"
+        echo "merge-pr: no checks reported yet; waiting ${reg_secs}s ($i of $reg_tries)"
+        sleep "$reg_secs"
+    done
+}
+
 wt=
 cleanup() {
     if [ -n "$wt" ] && [ -d "$wt" ]; then
@@ -137,6 +153,7 @@ while :; do
     if is_behind; then update_branch; fi
     echo "merge-pr: PR #$n head $sha"
 
+    wait_registered
     echo "merge-pr: waiting for required checks"
     timeout 1800 gh pr checks "$n" --required --watch </dev/null || die "required checks did not pass"
     echo "merge-pr: all checks (non-required ones do not block):"
