@@ -1,0 +1,372 @@
+/* Graphics: image handles, _DEST/_SOURCE/_CONSOLE, COLOR, PSET, POINT, LINE,
+ * _PUTIMAGE, _PRINTSTRING and the colour functions (runtime/gfx/,
+ * runtime/gfx/README.md). Behaviour is pinned by conformance/gfx_*.bas and
+ * console_state.bas. Statements with coordinate pairs parse here; the others
+ * are table lines. The calls and their "passed" masks are those of libqb. */
+#include "ext.h"
+#include "names.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* qb64pe types the colour functions _UNSIGNED LONG; the type does not exist yet. */
+#define COLOUR_QT QT_LONG
+
+static int is_minus(Token *t) {
+    return t->kind == TK_OP && !strcmp(t->text, "-");
+}
+
+/* [STEP] ( x , y ): the two expressions go to args[xi] and args[yi]; returns 1 for STEP. */
+static int parse_point(Parser *p, Stmt *st, int xi, int yi) {
+    int step = px_accept_kw(p, "STEP");
+    px_expect(p, TK_LPAREN, "'('");
+    st->args[xi] = px_expr(p);
+    px_expect(p, TK_COMMA, "','");
+    st->args[yi] = px_expr(p);
+    px_expect(p, TK_RPAREN, "')'");
+    return step;
+}
+
+static int at_point(Parser *p) {
+    return px_cur(p)->kind == TK_LPAREN || px_is_kw(px_cur(p), "STEP");
+}
+
+static Stmt *new_gfx_stmt(const StmtDef *d, int line, int nargs) {
+    Stmt *st = px_new_stmt(ST_EXT, line);
+    st->def = d;
+    st->args = xcalloc((size_t)nargs, sizeof *st->args);
+    st->nargs = nargs;
+    return st;
+}
+
+/* The argument kinds are fixed per statement; sema types every given argument. */
+static void sema_given(Sema *s, Stmt *st, int string_arg) {
+    for (int i = 0; i < st->nargs; i++) {
+        if (!st->args[i])
+            continue;
+        sx_expr(s, st->args[i]);
+        if (i == string_arg)
+            sx_need_str(st->args[i], st->def->kw);
+        else
+            sx_need_num(st->args[i], st->def->kw);
+    }
+}
+
+/* A colour argument: the 32-bit pattern of its value. */
+static void put_colour(StrBuf *b, Expr *e) {
+    sb_puts(b, "(uint32_t)");
+    ex_as(b, e, 'Q');
+}
+
+static void put_arg(StrBuf *b, Expr *e, char kind) {
+    if (!e)
+        sb_putc(b, '0');
+    else if (kind == 'U')
+        put_colour(b, e);
+    else
+        ex_as(b, e, kind);
+}
+
+/* Emits RT(fn)(args converted to kinds..., extra) as a statement. */
+static void emit_call_kinds(Emitter *E, Stmt *st, const char *fn, const char *kinds, const char *tail_fmt, int tail) {
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, QBOOSTER_RT_PREFIX "%s(", fn);
+    for (int i = 0; kinds[i]; i++) {
+        if (i)
+            sb_puts(&b, ", ");
+        put_arg(&b, st->args[i], kinds[i]);
+    }
+    sb_puts(&b, ", ");
+    sb_printf(&b, tail_fmt, tail);
+    sb_puts(&b, ");");
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
+/* PSET [STEP](x, y) [, colour] */
+static Stmt *parse_pset(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 3);
+    if (parse_point(p, st, 0, 1))
+        st->mode |= 1;
+    if (px_accept(p, TK_COMMA)) {
+        st->args[2] = px_expr(p);
+        st->mode |= 2;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_pset(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_pset(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "pset", "RRU", "%d", st->mode); }
+
+/* LINE [[STEP](x1, y1)] - [STEP](x2, y2) [, [colour] [, [B | BF] [, style]]] */
+static Stmt *parse_line(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 6);
+    int passed = 0, bf = 0;
+    if (!is_minus(px_cur(p))) {
+        passed |= 1;
+        if (parse_point(p, st, 0, 1))
+            passed |= 4;
+    }
+    if (!is_minus(px_cur(p)))
+        fatal_at(line, "LINE needs -(x, y), found %s", px_tok_desc(px_cur(p)));
+    px_advance(p);
+    if (parse_point(p, st, 2, 3))
+        passed |= 2;
+    if (px_accept(p, TK_COMMA)) {
+        if (px_cur(p)->kind != TK_COMMA && !px_at_end(p)) {
+            st->args[4] = px_expr(p);
+            passed |= 8;
+        }
+        if (px_accept(p, TK_COMMA)) {
+            if (px_accept_kw(p, "BF"))
+                bf = 2;
+            else if (px_accept_kw(p, "B"))
+                bf = 1;
+            if (px_accept(p, TK_COMMA)) {
+                st->args[5] = px_expr(p);
+                passed |= 16;
+            }
+        }
+    }
+    px_expect_end(p);
+    st->mode = passed | bf << 16;
+    return st;
+}
+
+static void sema_line(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_line(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, RT("line") "(");
+    const char *kinds = "RRRRUU";
+    for (int i = 0; i < 6; i++) {
+        if (i == 5)
+            sb_printf(&b, ", %d, ", st->mode >> 16);
+        else if (i)
+            sb_puts(&b, ", ");
+        put_arg(&b, st->args[i], kinds[i]);
+    }
+    sb_printf(&b, ", %d);", st->mode & 0xFFFF);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
+/* COLOR [foreground] [, [background] [, border]] */
+static Stmt *parse_color(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 3);
+    for (int i = 0; i < 3; i++) {
+        if (px_cur(p)->kind != TK_COMMA && !px_at_end(p)) {
+            st->args[i] = px_expr(p);
+            st->mode |= 1 << i;
+        }
+        if (!px_accept(p, TK_COMMA))
+            break;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_color(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_color(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, RT("color") "(");
+    for (int i = 0; i < 3; i++) {
+        put_arg(&b, st->args[i], 'U');
+        sb_puts(&b, ", ");
+    }
+    sb_printf(&b, "0, %d);", st->mode);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
+/* _PRINTSTRING [STEP](x, y), text$ [, image] */
+static Stmt *parse_printstring(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 4);
+    if (parse_point(p, st, 0, 1))
+        st->mode |= 1;
+    px_expect(p, TK_COMMA, "',' after the position");
+    st->args[2] = px_expr(p);
+    if (px_accept(p, TK_COMMA)) {
+        st->args[3] = px_expr(p);
+        st->mode |= 2;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_printstring(Sema *s, Stmt *st) { sema_given(s, st, 2); }
+
+static void emit_printstring(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, RT("printstring") "(");
+    ex_as(&b, st->args[0], 'R');
+    sb_puts(&b, ", ");
+    ex_as(&b, st->args[1], 'R');
+    sb_puts(&b, ", ");
+    ex_expr(&b, st->args[2]);
+    sb_puts(&b, ", ");
+    put_arg(&b, st->args[3], 'L');
+    sb_printf(&b, ", %d);", st->mode);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
+/* _PUTIMAGE [[STEP](dx1, dy1)[-[STEP](dx2, dy2)]] [, [source] [, [destination]
+ * [, [[STEP](sx1, sy1)[-[STEP](sx2, sy2)]] [, _SMOOTH]]]]
+ * args: dx1 dy1 dx2 dy2 source destination sx1 sy1 sx2 sy2. Bits of the mask as in qbrt_gfx.h. */
+static void parse_rect(Parser *p, Stmt *st, int xi, int bits[4]) {
+    if (parse_point(p, st, xi, xi + 1))
+        st->mode |= bits[1];
+    st->mode |= bits[0];
+    if (is_minus(px_cur(p))) {
+        px_advance(p);
+        if (parse_point(p, st, xi + 2, xi + 3))
+            st->mode |= bits[3];
+        st->mode |= bits[2];
+    }
+}
+
+static Stmt *parse_putimage(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 10);
+    int dst_bits[4] = {1, 2, 4, 16}, src_bits[4] = {64, 256, 512, 1024};
+    if (at_point(p))
+        parse_rect(p, st, 0, dst_bits);
+    if (px_accept(p, TK_COMMA)) {
+        if (px_cur(p)->kind != TK_COMMA && !px_at_end(p)) {
+            st->args[4] = px_expr(p);
+            st->mode |= 8;
+        }
+        if (px_accept(p, TK_COMMA)) {
+            if (px_cur(p)->kind != TK_COMMA && !px_at_end(p)) {
+                st->args[5] = px_expr(p);
+                st->mode |= 32;
+            }
+            if (px_accept(p, TK_COMMA)) {
+                if (at_point(p))
+                    parse_rect(p, st, 6, src_bits);
+                if (px_accept(p, TK_COMMA)) {
+                    if (!px_accept_kw(p, "_SMOOTH"))
+                        fatal_at(line, "_PUTIMAGE expects _SMOOTH, found %s", px_tok_desc(px_cur(p)));
+                    st->mode |= 128;
+                }
+            }
+        }
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_putimage(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_putimage(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, RT("putimage") "(");
+    static const char kinds[] = "DDDDLLDDDD";
+    for (int i = 0; i < 10; i++) {
+        if (i)
+            sb_puts(&b, ", ");
+        put_arg(&b, st->args[i], kinds[i]);
+    }
+    sb_printf(&b, ", %d);", st->mode);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
+/* _CONSOLE ON | OFF */
+static Stmt *parse_console(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = px_new_stmt(ST_EXT, line);
+    st->def = d;
+    if (px_accept_kw(p, "ON"))
+        st->mode = 1;
+    else if (!px_accept_kw(p, "OFF"))
+        fatal_at(line, "_CONSOLE needs ON or OFF, found %s", px_tok_desc(px_cur(p)));
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_console(Sema *s, Stmt *st) { (void)s, (void)st; }
+
+static void emit_console(Emitter *E, Stmt *st) { ex_line(E, RT("console_show") "(%d);", st->mode); }
+
+/* _RGB32(red, green, blue [, alpha]) and _RGB32(intensity [, alpha]) */
+static void type_rgb32(Sema *s, Expr *e) {
+    if (e->nargs < 1 || e->nargs > 4)
+        fatal_at(e->line, "_RGB32 takes 1 to 4 arguments, got %d", e->nargs);
+    for (int i = 0; i < e->nargs; i++) {
+        if (!e->args[i])
+            fatal_at(e->line, "argument %d of _RGB32 is missing", i + 1);
+        sx_expr(s, e->args[i]);
+        sx_need_num(e->args[i], "_RGB32");
+    }
+    e->qt = COLOUR_QT;
+    e->ct = CT_INT;
+}
+
+static void emit_rgb32(StrBuf *b, Expr *e) {
+    sb_printf(b, QBOOSTER_RT_PREFIX "rgb32_%d(", e->nargs);
+    for (int i = 0; i < e->nargs; i++) {
+        if (i)
+            sb_puts(b, ", ");
+        ex_as(b, e->args[i], 'L');
+    }
+    sb_putc(b, ')');
+}
+
+/* _FILLBACKGROUND, _KEEPBACKGROUND, _ONLYBACKGROUND: the mode numbers of qbrt_printmode */
+static void emit_fillbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '1'); }
+static void emit_keepbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '2'); }
+static void emit_onlybackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '3'); }
+
+const Builtin gfx_funcs[] = {
+    {"_NEWIMAGE", "newimage", "LLl", QT_LONG, 0, NULL, NULL, 0},
+    {"_DEST", "dest_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_SOURCE", "source_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_CONSOLE", "console", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_WIDTH", "width", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_HEIGHT", "height", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_BLEND", "blend_get", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_FONT", "font_get", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_FILLBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_fillbackground, 0},
+    {"_KEEPBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_keepbackground, 0},
+    {"_ONLYBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_onlybackground, 0},
+    {"POINT", "point", "RR", QT_DOUBLE, 0, NULL, NULL, 0},
+    {"_RGB", "rgb", "LLLl", COLOUR_QT, 0, NULL, NULL, 0},
+    {"_RGBA", "rgba", "LLLLl", COLOUR_QT, 0, NULL, NULL, 0},
+    {"_RGB32", NULL, "", COLOUR_QT, 0, type_rgb32, emit_rgb32, 0},
+    {"_RGBA32", "rgba32", "LLLL", COLOUR_QT, 0, NULL, NULL, 0},
+    {"_RED32", "red32", "Q", QT_LONG, 0, NULL, NULL, 0},
+    {"_GREEN32", "green32", "Q", QT_LONG, 0, NULL, NULL, 0},
+    {"_BLUE32", "blue32", "Q", QT_LONG, 0, NULL, NULL, 0},
+    {"_ALPHA32", "alpha32", "Q", QT_LONG, 0, NULL, NULL, 0},
+    {0},
+};
+
+const StmtDef gfx_stmts[] = {
+    {"_DEST", NULL, "dest", "L", NULL, NULL, NULL},
+    {"_SOURCE", NULL, "source", "L", NULL, NULL, NULL},
+    {"_FREEIMAGE", NULL, "freeimage", "l", NULL, NULL, NULL},
+    {"_BLEND", NULL, "blend", "l", NULL, NULL, NULL},
+    {"_DONTBLEND", NULL, "dontblend", "l", NULL, NULL, NULL},
+    {"_FONT", NULL, "font_set", "Ll", NULL, NULL, NULL},
+    {"_PRINTMODE", NULL, "printmode", "Ll", NULL, NULL, NULL},
+    {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
+    {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
+    {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
+    {"COLOR", NULL, NULL, NULL, parse_color, sema_color, emit_color},
+    {"_PRINTSTRING", NULL, NULL, NULL, parse_printstring, sema_printstring, emit_printstring},
+    {"_PUTIMAGE", NULL, NULL, NULL, parse_putimage, sema_putimage, emit_putimage},
+    {0},
+};

@@ -11,6 +11,10 @@
 # the "file:line: error: ..." message given on its first line after
 # "' expect: ".
 #
+# And for each conformance/failfast/NAME.bas, a program qbooster accepts but the
+# runtime does not implement (ADR-0016): it must exit with status 1 and write
+# the message after "' expect: " as the first line of stderr.
+#
 # A case whose header (first five lines) has "' requires: NAME..." runs only
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
 # "skip NAME (requires ...)". On an x86-64 host a case that would be skipped
@@ -130,6 +134,38 @@ if [ $# -eq 0 ]; then
             pass=$((pass + 1))
         else
             report_fail "$name" "expected '$want', got '$got'"
+        fi
+    done
+fi
+
+if [ $# -eq 0 ]; then
+    for src in conformance/failfast/*.bas; do
+        [ -f "$src" ] || continue
+        base=$(basename "$src" .bas)
+        name="failfast/$base"
+        want=$(sed -n "1s/^' expect: //p" "$src")
+        if [ -z "$want" ]; then
+            report_fail "$name" "first line must be ' expect: <message>"
+            continue
+        fi
+        if ! timeout 30 build/qbooster "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
+            report_fail "$name" "qbooster: $(head -n 3 "$OUT/ff_$base.qbooster.log")"
+            continue
+        fi
+        # shellcheck disable=SC2086
+        if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" build/libqbrt.a -lm \
+            >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
+            report_fail "$name" "C compile failed or warned (build/conformance/ff_$base.cc.log)"
+            continue
+        fi
+        (cd "$OUT" && timeout "$RUN_TIMEOUT" "./ff_$base" </dev/null) 2>"$OUT/ff_$base.stderr" | head -c "$MAX_OUTPUT" >/dev/null
+        status=${PIPESTATUS[0]}
+        got=$(head -n 1 "$OUT/ff_$base.stderr")
+        if [ "$status" -eq 1 ] && [ "$got" = "$want" ]; then
+            echo "pass $name"
+            pass=$((pass + 1))
+        else
+            report_fail "$name" "expected exit 1 and '$want', got exit $status and '$got'"
         fi
     done
 fi

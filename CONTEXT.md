@@ -19,7 +19,7 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed, gfx, input
   embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
@@ -33,6 +33,7 @@ runtime/
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
   core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
+  core/qbrt_input.c   _DEVICES, _DEVICE$, _DEVICEINPUT, _LAST*, _BUTTON, _AXIS, _KEYDOWN, _KEYHIT (ADR-0016)
   core/qbrt_gosub.c   the GOSUB return stack (ADR-0012)
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$, CVI/CVL/CVS/CVD and the _INTEGER64 and _FLOAT forms of _MK$/_CV
   core/qbrt_fixstr.c  STRING * n storage helpers and the write-back of a fixed string passed to a SUB
@@ -45,7 +46,7 @@ runtime/
   gfx/qbrt_putimage.c _PUTIMAGE
   gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
   backends/headless/  console text, time, storage; frames dropped (M3: PNG), audio a discarding 48000 Hz device (ADR-0005)
-conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
+conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0016)
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
@@ -123,13 +124,15 @@ Each item is pinned by the named conformance case.
 - Arrays in a SUB or FUNCTION are local and fresh on each call. `name()` passes a whole array by reference, so REDIM and ERASE in the callee change the caller's array. Elements are passed by reference like variables; a STRING element is passed by reference even in parentheses (`arr_param`, `arr_param_more`, `arr_byref`, `arr_shared`).
 - LBOUND and UBOUND are _INTEGER64 (`func_lbound`/`func_ubound`).
 
-Graphics (pending cases in `conformance/pending/`, run through runtime drivers until qbooster compiles them):
+Graphics:
 
 - At startup `_DEST`, `_SOURCE` and `_CONSOLE` are -10 and the display page is -2; `_NEWIMAGE` handles count down from -11 and reuse the most recently freed one first; freeing the current `_DEST`/`_SOURCE` moves it to -2 (`gfx_image`).
 - `_RGB32`/`_RGBA32` clamp each component to 0-255; `_RGB`/`_RGBA` on a text destination return the nearest of the 16 palette entries (sum of channel differences, first on a tie) (`gfx_rgb`).
 - Blending uses lookup tables rounded to even, with alpha 127/128 averaging the channels; `_DONTBLEND` writes the colour as is; PSET rounds coordinates to even and POINT returns -1 off the image (`gfx_pset`).
 - LINE B draws four lines, so semi-transparent corners blend twice; the style pattern keeps its phase across clipped starts (`gfx_line`).
 - `_PUTIMAGE` stretches by nearest pixel with corners pulled in by 0.499999; it copies unblended when either image is `_DONTBLEND` (`gfx_putimage`).
+- With no window `_DEVICES` is 2 (`[KEYBOARD][BUTTON]`, `[MOUSE][BUTTON][AXIS][WHEEL]`), `_DEVICEINPUT` and `_KEYHIT` are 0, `_KEYDOWN(n)` is 0 for n > 0 and error 5 for n <= 0; `_BUTTON`, `_AXIS` and `_WHEEL` raise error 5 (no device selected); `_LASTBUTTON`/`_LASTAXIS`/`_LASTWHEEL` of device 1 are 512/0/0, of device 2 3/2/3; a device number outside 1 to 2 is error 5 (`input_devices`, `input_range`).
+- `_CONSOLE ON` and `OFF` do not change what PRINT writes; PRINT while `_DEST` is a text page (`_DEST 0`) writes nothing (`console_state`).
 - `_PRINTSTRING` draws 8-pixel cells at the SINGLE position plus the column, truncated, so fractional negative positions repeat a column; font 14 is rows 1-14 of the 8x16 font; an image argument draws with that image's colours and restores `_DEST` (`gfx_printstring`).
 
 ## Language surface SSS needs (from an earlier survey of SSS)
