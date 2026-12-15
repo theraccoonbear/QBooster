@@ -19,7 +19,8 @@ typedef enum {
     TK_LPAREN,
     TK_RPAREN,
     TK_META,    /* $METACOMMAND (also '$ in a comment): text upper case, raw as written */
-    TK_HASH     /* '#' before a file number */
+    TK_HASH,    /* '#' before a file number */
+    TK_DATA     /* the rest of a DATA statement: text/len are its data stream (qb64pe's layout) */
 } TokKind;
 
 typedef struct {
@@ -29,7 +30,7 @@ typedef struct {
     char *text;     /* identifier (upper case), operator, string bytes, meta */
     char *raw;      /* metacommand text as written */
     size_t len;     /* string literal length */
-    char suffix[3]; /* identifier/number type suffix, "" if none */
+    char suffix[4]; /* identifier/number type suffix, "" if none */
     /* numbers */
     int is_int;     /* written without '.' or exponent */
     int64_t ival;   /* value of an integer literal */

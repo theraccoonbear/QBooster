@@ -1,4 +1,4 @@
-# ADR-0011: A pinned Ubuntu 24.04 container image is the reproducible build and test environment
+# ADR-0015: A pinned Ubuntu 24.04 container image is the reproducible build and test environment
 
 - **Status:** Accepted
 - **Date:** 2026-12-15

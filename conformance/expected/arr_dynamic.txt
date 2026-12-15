@@ -1,0 +1,10 @@
+ 1  3  8  3  3 w
+ubound after erase:err 9 
+ 1  0 
+call 1  0 [] 0  1  2  1 
+ 11 set 1.5 
+call 2  0 [] 0  2  3  2 
+ 11 set 1.5 
+ 1  4  20  40 
+ubound after wipe:err 9 
+done

@@ -1,9 +1,10 @@
 /*
- * VAL and HEX$.
+ * VAL, HEX$ and OCT$.
  *
  * qbrt_val is a port of qbs_val<long double>() in QB64-PE's
- * internal/c/libqb/src/qbs_val.cpp; qbrt_hex and qbrt_hex_float port
- * func_hex() and func_hex_float() in libqb/src/hexoctbin.cpp (QB64-PE 4.5.0).
+ * internal/c/libqb/src/qbs_val.cpp; qbrt_hex, qbrt_hex_float, qbrt_oct and
+ * qbrt_oct_float port func_hex(), func_hex_float(), func_oct() and
+ * func_oct_float() in libqb/src/hexoctbin.cpp (QB64-PE 4.5.0).
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License (see
@@ -225,6 +226,67 @@ qbrt_str *qbrt_hex(int64_t value, int32_t neg_size) {
         }
     }
     return qbrt_str_lit(buf + (16 - i2), i2);
+}
+
+qbrt_str *qbrt_oct(int64_t value, int32_t neg_bits) {
+    char buf[22];
+    int32_t i, i2 = 0, i3, x, x2;
+    int neg = (int)(((uint64_t)value >> 63) & 1);
+    uint64_t v = (uint64_t)value, v2 = v;
+    if (neg) {
+        for (i = 1; i <= 64; i++) {
+            if (!(v2 & 1))
+                i2 = i;
+            v2 >>= 1;
+        }
+        if (i2 >= neg_bits) {
+            i3 = 64;
+            if (i2 < 32)
+                i3 = 32;
+            if (i2 < 16)
+                i3 = 16;
+            i2 = i3;
+        } else {
+            i2 = neg_bits;
+        }
+    } else {
+        for (i = 1; i <= 64; i++) {
+            if (v2 & 1)
+                i2 = i;
+            v2 >>= 1;
+        }
+    }
+    if (!i2)
+        return qbrt_str_lit("0", 1);
+    i3 = i2 / 3;
+    if (i3 * 3 != i2)
+        i3++;
+    int32_t len = i3;
+    i3--;
+    x = 0;
+    x2 = 0;
+    for (i = 1; i <= i2; i++) {
+        if (v & 1)
+            x2 |= 1 << x;
+        v >>= 1;
+        x++;
+        if (x == 3) {
+            buf[i3--] = (char)(x2 + 48);
+            x2 = 0;
+            x = 0;
+        }
+    }
+    if (x)
+        buf[i3] = (char)(x2 + 48);
+    return qbrt_str_lit(buf, len);
+}
+
+qbrt_str *qbrt_oct_float(long double value) {
+    if (value >= 9.223372036854776E18L || value <= -9.223372036854776E18L) {
+        qbrt_error(6);
+        return qbrt_str_lit("", 0);
+    }
+    return qbrt_oct(qbrt_qbr(value), 32);
 }
 
 qbrt_str *qbrt_hex_float(long double value) {

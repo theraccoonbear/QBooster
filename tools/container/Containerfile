@@ -1,4 +1,4 @@
-# The reproducible development and test toolchain (docs/adr/0011-*.md).
+# The reproducible development and test toolchain (docs/adr/0015-*.md).
 # Built and run by scripts/dev.sh, never by hand: the build context is a
 # temporary directory holding only the files listed in INPUTS in scripts/dev.sh,
 # and the image tag is a hash of exactly those files. The worktree is

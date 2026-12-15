@@ -59,10 +59,11 @@ scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
 scripts/bless.sh --pending NAME... # same for conformance/pending/
 make rt-test                     # runtime C drivers vs blessed output
 scripts/bless.sh --check         # diff qb64pe output against expected/, changing nothing
+scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local make/test/rt-test of its exact head; never admin/auto/squash/rebase
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
 ```
 
-The same commands run unchanged in the reproducible container (ADR-0011), which is what CI's Linux jobs use and holds qb64pe, Xvfb, SDL2 and libcurl headers:
+The same commands run unchanged in the reproducible container (ADR-0015), which is what CI's Linux jobs use and holds qb64pe, Xvfb, SDL2 and libcurl headers:
 
 ```sh
 scripts/dev.sh make test                  # any command: builds the image if its inputs changed, then runs it

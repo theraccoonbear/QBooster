@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-# The Linux jobs run every step inside the dev image (scripts/dev.sh, docs/adr/0011-*.md).
+# The Linux jobs run every step inside the dev image (scripts/dev.sh, docs/adr/0015-*.md).
 env:
   QBOOSTER_ENGINE: docker
 

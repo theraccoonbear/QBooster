@@ -1,0 +1,26 @@
+return without gosub
+  trap 3 
+  after return, e = 3 
+return in a sub without gosub
+  trap 3 
+  sub after return
+  e = 3 
+error inside a gosub block
+  risky start
+  trap 9 
+  risky end
+  back, e = 9 
+return to the wrong function
+  callsub
+  WrongReturn
+  trap 3 
+  WrongReturn after
+  callsub end
+  trap 3 
+gosub inside the handler
+  trap 5 
+  count 1 
+  after handler, e = 5 hits = 1 
+balanced
+  trap 3 
+  e = 3 

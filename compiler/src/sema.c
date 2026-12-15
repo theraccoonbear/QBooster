@@ -5,26 +5,33 @@
  * source/qb64pe.bas, checked against its output in conformance/):
  *
  *  + - *     no conversion. QB type: the widest float operand, else
- *            _INTEGER64. The arithmetic itself happens in C types
- *            (INTEGER * INTEGER is a C int multiply).
+ *            _INTEGER64 (_UNSIGNED _INTEGER64 when the wider operand is
+ *            64-bit and both are unsigned: "the markup"). The arithmetic
+ *            itself happens in C types, unsigned ones included, with C's
+ *            usual conversions (INTEGER * INTEGER is a C int multiply,
+ *            _UNSIGNED LONG + LONG a C unsigned add; ADR-0014).
  *  /         if the left operand is an integer and the right is too, the
  *            right is cast to long double. QB type: widest float.
  *  ^         qbrt_pow2(long double, long double). QB type: SINGLE, or
  *            DOUBLE if an operand is DOUBLE or LONG, _FLOAT if _FLOAT or
  *            _INTEGER64.
  *  \ MOD AND OR XOR EQV IMP NOT
- *            float operands rounded with qbr(); QB type _INTEGER64.
+ *            float operands rounded with qbr(); QB type: the markup.
  *  = <> < > <= >=
  *            when both sides are floats, both are cast to the narrower
- *            of SINGLE/DOUBLE; result -1/0 as LONG.
- *  unary -   type of the operand.
+ *            of SINGLE/DOUBLE; result -1/0 as LONG. Signed and unsigned
+ *            integers compare as C compares them (conformance/
+ *            int_mixed_compare.bas).
+ *  unary -   a float keeps its type; an integer gets the markup.
+ *  _OFFSET   see type_offset_op().
  *
  * Scopes (conformance/sub_scope.bas, sub_byref.bas, const_types.bas):
  * module variables are visible in SUBs and FUNCTIONs only when DIM SHARED;
  * names a SUB or FUNCTION uses without declaring them are its own locals;
  * CONSTs of the module are visible everywhere, a SUB's CONSTs only in it.
- * An integer CONST is _INTEGER64 and a float CONST DOUBLE unless it has a
- * type suffix. Parameters are passed by reference when the argument is a
+ * An integer CONST is _INTEGER64 (_UNSIGNED _INTEGER64 when its value is
+ * unsigned) and a float CONST DOUBLE unless it has a type suffix.
+ * Parameters are passed by reference when the argument is a
  * variable of the parameter's type written without parentheses; any other
  * argument is converted to the parameter's type as a store would be and
  * passed as a copy. */
@@ -99,27 +106,38 @@ static Var *find_const(Sema *s, const char *name) {
     return NULL;
 }
 
-/* A variable declared AS in a visible scope (locals first). */
-static Var *find_as(Sema *s, const char *name) {
+/* A variable (arrays: an array) declared AS in a visible scope (locals first).
+ * Arrays and scalars have separate names. */
+static Var *find_as_of(Sema *s, const char *name, int arrays) {
     if (s->proc)
         for (Var *v = s->proc->locals; v; v = v->next)
-            if (v->as_decl && !strcmp(v->name, name))
+            if (v->as_decl && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->as_decl && v->kind == VK_GLOBAL && visible_global(s, v) && !strcmp(v->name, name))
+        if (v->as_decl && v->kind == VK_GLOBAL && !v->ndims == !arrays && visible_global(s, v) &&
+            !strcmp(v->name, name))
             return v;
     return NULL;
 }
 
-static Var *find_typed(Sema *s, const char *name, QType t) {
+static Var *find_typed_of(Sema *s, const char *name, QType t, int arrays) {
     if (s->proc)
         for (Var *v = s->proc->locals; v; v = v->next)
-            if (v->type == t && !strcmp(v->name, name))
+            if (v->type == t && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->kind == VK_GLOBAL && v->type == t && visible_global(s, v) && !strcmp(v->name, name))
+        if (v->kind == VK_GLOBAL && v->type == t && !v->ndims == !arrays && visible_global(s, v) &&
+            !strcmp(v->name, name))
             return v;
     return NULL;
+}
+
+static Var *find_as(Sema *s, const char *name) {
+    return find_as_of(s, name, 0);
+}
+
+static Var *find_typed(Sema *s, const char *name, QType t) {
+    return find_typed_of(s, name, t, 0);
 }
 
 static Proc *find_proc(Sema *s, const char *name) {
@@ -169,9 +187,143 @@ static void declare(Sema *s, DimDecl *d, int shared) {
     Var *v = find_typed(s, d->name, t);
     if (v && (v->owner == s->proc || !s->proc))
         fatal_at(d->line, "name '%s%s' is already defined", d->name, d->suffix);
+    int fixlen = d->fixlen;
+    if (d->fixname) {
+        Var *c = find_const(s, d->fixname);
+        if (!c || !c->init || c->init->kind != EX_NUM || !c->init->is_int || c->init->ival <= 0 ||
+            c->init->ival >= 1000000000)
+            fatal_at(d->line, "STRING * %s: '%s' is not a positive integer CONST", d->fixname, d->fixname);
+        fixlen = (int)c->init->ival;
+    }
     v = new_var(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
     v->shared = shared;
     v->as_decl = d->as_type != QT_NONE;
+    v->fixlen = fixlen;
+}
+
+/* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
+
+#define MAX_ARRAY_DIMS 8 /* QBRT_ARR_MAXDIMS */
+
+/* The type an array name refers to: its suffix, else the type of an array
+ * of that name declared AS, else SINGLE. */
+static QType array_type(Sema *s, const char *name, const char *suffix, int line) {
+    Var *a = find_as_of(s, name, 1);
+    if (suffix[0]) {
+        QType t = qt_from_suffix(suffix);
+        if (a && a->type != t)
+            fatal_at(line, "array '%s' was declared AS %s; '%s%s' has a different type", name, qt_name(a->type),
+                     name, suffix);
+        return t;
+    }
+    return a ? a->type : QT_SINGLE;
+}
+
+static Var *find_array(Sema *s, const char *name, const char *suffix, int line) {
+    return find_typed_of(s, name, array_type(s, name, suffix, line), 1);
+}
+
+static Var *new_array(Sema *s, const char *name, QType t, VarKind kind, int ndims) {
+    Var *v = new_var(s, name, t, kind);
+    v->ndims = ndims;
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, "A%s", v->cname); /* AV_, AL_, AP_: apart from the scalars */
+    free(v->cname);
+    v->cname = sb_take(&b);
+    return v;
+}
+
+/* Literals and CONSTs combined by operators: the bounds of a static array. */
+static int const_expr(Expr *e) {
+    switch (e->kind) {
+    case EX_NUM: return 1;
+    case EX_VAR: return e->var && e->var->kind == VK_CONST;
+    case EX_UNARY: return const_expr(e->a);
+    case EX_BINARY: return const_expr(e->a) && const_expr(e->b);
+    default: return 0;
+    }
+}
+
+/* DIM or REDIM of an array. REDIM of a visible array of the same type
+ * reallocates it; otherwise both declare an array in the current scope. */
+static void declare_array(Sema *s, DimDecl *d, int shared, int redim) {
+    if (shared && s->proc)
+        fatal_at(d->line, "%s SHARED is only allowed at module level", redim ? "REDIM" : "DIM");
+    if (d->ndims > MAX_ARRAY_DIMS)
+        fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
+    if (d->fixlen || d->fixname)
+        fatal_at(d->line, "arrays of STRING * n are not supported yet ('%s')", d->name);
+    int is_const = !redim;
+    for (int i = 0; i < 2 * d->ndims; i++) {
+        Expr *b = d->bounds[i];
+        if (!b)
+            continue;
+        type_expr(s, b);
+        sx_need_num(b, "an array bound");
+        is_const = is_const && const_expr(b);
+    }
+    QType t = d->as_type != QT_NONE ? d->as_type : array_type(s, d->name, d->suffix, d->line);
+    Var *a = find_as_of(s, d->name, 1);
+    if (d->as_type != QT_NONE && a && a->type != t && (a->owner == s->proc || !s->proc))
+        fatal_at(d->line, "array '%s' was declared AS %s", d->name, qt_name(a->type));
+    Var *v = find_typed_of(s, d->name, t, 1);
+    /* a second DIM of a dynamic array allocates it again, or raises error 10
+     * at run time if it is allocated (conformance/arr_dup) */
+    int same_scope = v && (v->owner == s->proc || !s->proc);
+    if (v && (redim || (same_scope && !v->is_static && !is_const))) {
+        if (v->ndims < 0)
+            v->ndims = d->ndims;
+        if (v->ndims != d->ndims)
+            fatal_at(d->line, "%s %s with %d dimension%s; it has %d", redim ? "REDIM" : "DIM", d->name, d->ndims,
+                     d->ndims == 1 ? "" : "s", v->ndims);
+        if (shared)
+            v->shared = 1;
+        d->var = v;
+        return;
+    }
+    if (same_scope)
+        fatal_at(d->line, "array '%s%s' is already defined", d->name, d->suffix);
+    v = new_array(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL, d->ndims);
+    v->shared = shared;
+    v->as_decl = d->as_type != QT_NONE;
+    v->is_static = is_const;
+    if (is_const)
+        v->bounds = d->bounds;
+    d->var = v;
+}
+
+/* name(subscripts): an element of the array v */
+static void type_index(Sema *s, Expr *e, Var *v) {
+    if (e->nargs == 0)
+        fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", e->text);
+    if (v->ndims < 0)
+        v->ndims = e->nargs;
+    if (e->nargs != v->ndims)
+        fatal_at(e->line, "array '%s' has %d dimension%s, got %d subscript%s", v->name, v->ndims,
+                 v->ndims == 1 ? "" : "s", e->nargs, e->nargs == 1 ? "" : "s");
+    for (int i = 0; i < e->nargs; i++) {
+        if (!e->args[i])
+            fatal_at(e->line, "subscript %d of '%s' is missing", i + 1, v->name);
+        type_expr(s, e->args[i]);
+        sx_need_num(e->args[i], "an array subscript");
+    }
+    e->kind = EX_INDEX;
+    e->var = v;
+    e->qt = v->type;
+    e->ct = qt_value_ctype(e->qt);
+}
+
+Var *sx_array(Sema *s, Expr *e, const char *what) {
+    if (e->kind != EX_VAR)
+        fatal_at(e->line, "%s needs an array name", what);
+    Var *v = find_array(s, e->text, e->suffix, e->line);
+    if (!v)
+        fatal_at(e->line, "array '%s%s' is not declared", e->text, e->suffix);
+    e->var = v;
+    e->qt = v->type;
+    e->ct = qt_value_ctype(e->qt);
+    return v;
 }
 
 /* ---- expressions ------------------------------------------------------------- */
@@ -238,6 +390,47 @@ static int pow_bits(QType t) {
     return 32;
 }
 
+/* QB type of an integer operation (qb64pe's "markup"): _INTEGER64, or
+ * _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are
+ * unsigned. A float operand rounded with qbr() counts as _INTEGER64. */
+static QType int_markup(QType a, Conv ca, QType b, Conv cb) {
+    if (ca == CV_QBR) a = QT_INT64;
+    if (cb == CV_QBR) b = QT_INT64;
+    int bits = qt_bits(a) > qt_bits(b) ? qt_bits(a) : qt_bits(b);
+    return bits == 64 && qt_is_unsigned(a) && qt_is_unsigned(b) ? QT_UINT64 : QT_INT64;
+}
+
+/* qb64pe's "offset protection": when an operand is an _OFFSET, float
+ * operands are rounded with qbr() (except for * with a float, / and ^,
+ * which compute in long double and round the result) and the result is an
+ * _OFFSET, unsigned unless a signed _OFFSET took part. Comparisons keep
+ * their -1/0 LONG result. Returns 1 if it applied. */
+static int type_offset_op(Expr *e, int is_rel) {
+    Expr *a = e->a, *b = e->b;
+    if (!qt_is_offset(a->qt) && !qt_is_offset(b->qt))
+        return 0;
+    if (e->op == OP_POW)
+        fatal_at(e->line, "operator '^' cannot be used with an _OFFSET");
+    int fa = qt_is_float(a->qt), fb = qt_is_float(b->qt);
+    if (e->op == OP_DIV || (e->op == OP_MUL && (fa || fb))) {
+        if (!fa) e->conv_a = CV_LDOUBLE;
+        if (!fb) e->conv_b = CV_LDOUBLE;
+        e->round_result = 1;
+    } else {
+        e->conv_a = to_int(a);
+        e->conv_b = to_int(b);
+    }
+    if (is_rel) {
+        e->qt = QT_LONG;
+        e->ct = CT_INT;
+        return 1;
+    }
+    int is_signed = a->qt == QT_OFFSET || b->qt == QT_OFFSET;
+    e->qt = is_signed ? QT_OFFSET : QT_UOFFSET;
+    e->ct = e->round_result ? CT_LLONG : ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
+    return 1;
+}
+
 static void type_binary_typed(Expr *e) {
     Expr *a = e->a, *b = e->b;
     int is_rel = e->op >= OP_EQ && e->op <= OP_GE;
@@ -256,11 +449,14 @@ static void type_binary_typed(Expr *e) {
         }
         fatal_at(e->line, "type mismatch: '%s' is not defined for strings", op_name(e->op));
     }
+    if (type_offset_op(e, is_rel))
+        return;
     switch (e->op) {
     case OP_ADD:
     case OP_SUB:
     case OP_MUL:
-        e->qt = (qt_is_float(a->qt) || qt_is_float(b->qt)) ? widest_float(a->qt, b->qt) : QT_INT64;
+        e->qt = (qt_is_float(a->qt) || qt_is_float(b->qt)) ? widest_float(a->qt, b->qt)
+                                                            : int_markup(a->qt, CV_NONE, b->qt, CV_NONE);
         e->ct = ct_max(a->ct, b->ct);
         return;
     case OP_DIV: {
@@ -290,7 +486,7 @@ static void type_binary_typed(Expr *e) {
     case OP_IMP:
         e->conv_a = to_int(a);
         e->conv_b = to_int(b);
-        e->qt = QT_INT64;
+        e->qt = int_markup(a->qt, e->conv_a, b->qt, e->conv_b);
         e->ct = ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
         return;
     case OP_EQ:
@@ -344,9 +540,22 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
         Expr *a = args[i];
         if (!a)
             fatal_at(line, "argument %d of %s is missing", i + 1, pr->name);
-        type_expr(s, a);
         QType pt = pr->params[i].type;
-        if (a->kind == EX_VAR && !a->paren && a->var && a->var->kind != VK_CONST && a->var->type == pt)
+        if (pr->params[i].is_array) {
+            Var *v = a->kind == EX_CALL && a->nargs == 0 ? find_array(s, a->text, a->suffix, a->line) : NULL;
+            if (!v)
+                fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
+            if (v->type != pt)
+                fatal_at(a->line, "type mismatch: argument %d of %s needs an array of %s", i + 1, pr->name,
+                         qt_name(pt));
+            a->var = v;
+            a->qt = v->type;
+            (*refs)[i] = 1;
+            continue;
+        }
+        type_expr(s, a);
+        if ((a->kind == EX_VAR || a->kind == EX_INDEX) && !a->paren && a->var && a->var->kind != VK_CONST &&
+            a->var->type == pt)
             (*refs)[i] = 1;
         else
             (*convs)[i] = store_conv(pt, a, a->line);
@@ -450,6 +659,11 @@ static void type_name(Sema *s, Expr *e) {
 }
 
 static void type_call(Sema *s, Expr *e) {
+    Var *arr = find_array(s, e->text, e->suffix, e->line);
+    if (arr) {
+        type_index(s, e, arr);
+        return;
+    }
     Proc *pr = find_proc(s, e->text);
     if (pr) {
         call_proc(s, e, pr);
@@ -460,15 +674,19 @@ static void type_call(Sema *s, Expr *e) {
         call_builtin(s, e, b);
         return;
     }
-    fatal_at(e->line, "unknown function '%s%s' (arrays are not supported yet)", e->text, e->suffix);
+    fatal_at(e->line, "unknown function or array '%s%s'", e->text, e->suffix);
 }
 
 static void type_expr(Sema *s, Expr *e) {
     switch (e->kind) {
     case EX_NUM:
         e->qt = e->lit_type;
-        if (e->is_int)
-            e->ct = e->lit_type == QT_INT64 ? CT_LLONG : CT_INT;
+        /* qb64pe writes ll/ull after a literal of a 64-bit type and nothing
+         * after the others, so a 32-bit one above INT_MAX is a C long */
+        if (e->is_int && qt_bits(e->lit_type) == 64)
+            e->ct = qt_is_unsigned(e->lit_type) ? CT_ULLONG : CT_LLONG;
+        else if (e->is_int)
+            e->ct = e->ival >= INT32_MIN && e->ival <= INT32_MAX ? CT_INT : CT_LLONG;
         else
             e->ct = e->lit_type == QT_FLOAT ? CT_LDOUBLE : CT_DOUBLE;
         return;
@@ -482,12 +700,16 @@ static void type_expr(Sema *s, Expr *e) {
     case EX_UNARY:
         type_expr(s, e->a);
         sx_need_num(e->a, op_name(e->op));
-        if (e->op == OP_NEG) {
+        /* the result type is qb64pe's markup of the operand alone */
+        if (qt_is_offset(e->a->qt)) {
             e->qt = e->a->qt;
+            e->ct = e->a->ct;
+        } else if (e->op == OP_NEG) {
+            e->qt = qt_is_float(e->a->qt) ? e->a->qt : int_markup(e->a->qt, CV_NONE, e->a->qt, CV_NONE);
             e->ct = e->a->ct;
         } else {
             e->conv_a = to_int(e->a);
-            e->qt = QT_INT64;
+            e->qt = int_markup(e->a->qt, e->conv_a, e->a->qt, e->conv_a);
             e->ct = conv_ct(e->conv_a, e->a->ct);
         }
         return;
@@ -498,6 +720,8 @@ static void type_expr(Sema *s, Expr *e) {
         return;
     case EX_CALL:
         type_call(s, e);
+        return;
+    case EX_INDEX:
         return;
     }
 }
@@ -513,6 +737,13 @@ int sx_in_proc(Sema *s) {
 /* A variable that is assigned to: a FUNCTION's own name inside it is its
  * result variable. */
 void sx_target(Sema *s, Expr *t) {
+    if (t->kind == EX_CALL) {
+        Var *v = find_array(s, t->text, t->suffix, t->line);
+        if (!v)
+            fatal_at(t->line, "array '%s%s' is not declared", t->text, t->suffix);
+        type_index(s, t, v);
+        return;
+    }
     if (t->kind != EX_VAR)
         fatal_at(t->line, "expected a variable");
     Proc *pr = s->proc;
@@ -538,6 +769,27 @@ void sx_target(Sema *s, Expr *t) {
 
 /* ---- labels ------------------------------------------------------------------- */
 
+static Label *find_label(Label *l, const char *name);
+
+/* The DATA offset a RESTORE label stands for. A RESTORE label has no scope:
+ * the current SUB's labels, then the module's, then any SUB's. */
+size_t sx_data_label(Sema *s, const char *name, int line) {
+    Label *l = NULL;
+    if (s->proc)
+        l = find_label(s->proc->labels, name);
+    if (!l)
+        l = find_label(s->prog->labels, name);
+    for (Proc *p = s->prog->procs; !l && p; p = p->next)
+        l = find_label(p->labels, name);
+    if (!l)
+        fatal_at(line, "label '%s' is not defined", name);
+    return l->data_pos;
+}
+
+void sx_uses_data(Sema *s) {
+    s->prog->uses_data = 1;
+}
+
 static Label **label_list(Sema *s) {
     return s->proc ? &s->proc->labels : &s->prog->labels;
 }
@@ -560,6 +812,7 @@ static void collect_stmt_labels(Sema *s, Stmt *st) {
         Label *l = xcalloc(1, sizeof *l);
         l->name = st->label;
         l->line = st->line;
+        l->data_pos = (size_t)st->mode;
         l->next = *list;
         *list = l;
         st->lab = l;
@@ -615,7 +868,7 @@ static void sema_const(Sema *s, Stmt *st) {
         else if (v->qt == QT_STRING)
             t = QT_STRING;
         else
-            t = qt_is_int(v->qt) ? QT_INT64 : QT_DOUBLE;
+            t = qt_is_int(v->qt) ? (qt_is_unsigned(v->qt) ? QT_UINT64 : QT_INT64) : QT_DOUBLE;
         Var *c = new_var(s, d->name, t, VK_CONST);
         c->init = v;
         st->arg_conv = xrealloc(st->arg_conv, (size_t)(i + 1) * sizeof *st->arg_conv);
@@ -681,8 +934,8 @@ static void sema_select(Sema *s, Stmt *st) {
 /* Keywords of statements that are not implemented yet. */
 static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
-        "GOSUB", "RETURN", "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
-        "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "REDIM", "ERASE", "TYPE", "WRITE", "GET",
+        "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
+        "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "TYPE", "WRITE", "GET",
         "SEEK", "NAME", "CHDIR", "RMDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
         NULL};
@@ -696,8 +949,12 @@ static void sema_stmt(Sema *s, Stmt *st) {
     st->in_proc = s->proc != NULL;
     switch (st->kind) {
     case ST_DIM:
-        for (int i = 0; i < st->ndecls; i++)
-            declare(s, &st->decls[i], st->shared);
+        for (int i = 0; i < st->ndecls; i++) {
+            if (st->decls[i].ndims)
+                declare_array(s, &st->decls[i], st->shared, st->mode);
+            else
+                declare(s, &st->decls[i], st->shared);
+        }
         return;
     case ST_CONST:
         sema_const(s, st);
@@ -727,6 +984,8 @@ static void sema_stmt(Sema *s, Stmt *st) {
         return;
     case ST_FOR:
         sx_target(s, st->var);
+        if (st->var->kind == EX_INDEX)
+            fatal_at(st->line, "a FOR counter cannot be an array element");
         if (st->var->qt == QT_STRING)
             fatal_at(st->line, "FOR needs a numeric variable");
         if (st->var->var->kind == VK_RESULT)
@@ -768,6 +1027,25 @@ static void sema_stmt(Sema *s, Stmt *st) {
         return;
     case ST_GOTO:
         st->lab = use_label(*label_list(s), st->label, st->line, s->proc ? " in this SUB or FUNCTION" : "");
+        return;
+    case ST_GOSUB:
+        st->lab = use_label(*label_list(s), st->label, st->line, s->proc ? " in this SUB or FUNCTION" : "");
+        st->proc = s->proc;
+        st->uid = ++s->prog->ngosubs;
+        s->prog->gosubs = xrealloc(s->prog->gosubs, (size_t)s->prog->ngosubs * sizeof *s->prog->gosubs);
+        s->prog->gosubs[s->prog->ngosubs - 1] = st;
+        return;
+    case ST_RETURN:
+        if (st->label) {
+            if (s->proc)
+                fatal_at(st->line, "RETURN with a label is not allowed inside a SUB or FUNCTION");
+            st->lab = use_label(s->prog->labels, st->label, st->line, "");
+        } else if (s->proc) {
+            s->proc->has_return = 1;
+        } else {
+            s->prog->main_has_return = 1;
+        }
+        st->proc = s->proc;
         return;
     case ST_EXIT:
         return;
@@ -817,7 +1095,7 @@ static void sema_proc(Sema *s, Proc *pr) {
         for (int j = 0; j < i; j++)
             if (!strcmp(pr->params[j].name, pa->name))
                 fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
-        Var *v = new_var(s, pa->name, pa->type, VK_PARAM);
+        Var *v = pa->is_array ? new_array(s, pa->name, pa->type, VK_PARAM, -1) : new_var(s, pa->name, pa->type, VK_PARAM);
         v->as_decl = as;
         pa->var = v;
     }
@@ -830,7 +1108,6 @@ static void sema_proc(Sema *s, Proc *pr) {
         r->cname = xstrdup("RES");
         pr->result = r;
     }
-    collect_labels(s, &pr->body);
     sema_block(s, &pr->body);
     s->proc = NULL;
 }
@@ -850,6 +1127,12 @@ SemaResult sema_program(Program *prog) {
                 p->params[i].type = QT_SINGLE;
     }
     collect_labels(&s, &prog->main);
+    /* every label up front: RESTORE may name a label of another scope */
+    for (Proc *p = prog->procs; p; p = p->next) {
+        s.proc = p;
+        collect_labels(&s, &p->body);
+    }
+    s.proc = NULL;
     sema_block(&s, &prog->main);
     for (Proc *p = prog->procs; p; p = p->next)
         sema_proc(&s, p);

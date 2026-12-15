@@ -1,3 +1,4 @@
-' expect: conformance/errors/arrays.bas:3: error: arrays are not supported yet ('A')
+' expect: conformance/errors/arrays.bas:4: error: array 'A' has 1 dimension, got 2 subscripts
 $CONSOLE:ONLY
 DIM a(10) AS INTEGER
+a(1, 2) = 3

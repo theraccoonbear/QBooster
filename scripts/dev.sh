@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a command in the reproducible dev container (docs/adr/0011-*.md).
+# Run a command in the reproducible dev container (docs/adr/0015-*.md).
 #
 # usage: scripts/dev.sh CMD [ARGS...]   build the image if needed, run CMD in it
 #        scripts/dev.sh --build         build the image if needed, run nothing
