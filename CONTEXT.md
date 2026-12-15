@@ -45,6 +45,8 @@ runtime/
   gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style)
   gfx/qbrt_putimage.c _PUTIMAGE
   gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
+  gfx/qbrt_imagefile.c _LOADIMAGE and _SAVEIMAGE (PNG, 32-bit images; ADR-1042)
+  gfx/qbrt_stb.c, gfx/stb/  qb64pe's PNG codec, stb_image and stb_image_write, vendored unchanged
   backends/headless/  console text, time, storage; frames dropped (M3: PNG), audio a discarding 48000 Hz device (ADR-0005)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0016)
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
@@ -141,6 +143,9 @@ Graphics:
 - With no window `_DEVICES` is 2 (`[KEYBOARD][BUTTON]`, `[MOUSE][BUTTON][AXIS][WHEEL]`), `_DEVICEINPUT` and `_KEYHIT` are 0, `_KEYDOWN(n)` is 0 for n > 0 and error 5 for n <= 0; `_BUTTON`, `_AXIS` and `_WHEEL` raise error 5 (no device selected); `_LASTBUTTON`/`_LASTAXIS`/`_LASTWHEEL` of device 1 are 512/0/0, of device 2 3/2/3; a device number outside 1 to 2 is error 5 (`input_devices`, `input_range`).
 - `_CONSOLE ON` and `OFF` do not change what PRINT writes; PRINT while `_DEST` is a text page (`_DEST 0`) writes nothing (`console_state`).
 - `_PRINTSTRING` draws 8-pixel cells at the SINGLE position plus the column, truncated, so fractional negative positions repeat a column; font 14 is rows 1-14 of the 8x16 font; an image argument draws with that image's colours and restores `_DEST` (`gfx_printstring`).
+- A qb64pe program runs in its executable's directory, not the caller's: blessed cases that write files share `build/bless/`, so they use names of their own and remove what they recreate (`img_png_load`, `img_save`).
+- `_LOADIMAGE` decodes PNG with stb_image: every colour type and bit depth, `tRNS`, Adam7; 16-bit samples keep their high byte; a wrong CRC is accepted. A missing or empty file, an empty name, a truncated PNG, one without IEND, non-image data, and PNG bytes without `"memory"` (or a file name with it) all give -1 with no error; mode 16 is error 5 and -1. Requirements are matched case-insensitively anywhere in the string; `\` in a path becomes `/`. Loaded images take handles as `_NEWIMAGE` does (`img_png_forms`, `img_png_load`, `img_png_sss`).
+- `_SAVEIMAGE` writes PNG with stb_image_write at compression level 100, byte for byte the same file as qb64pe; alpha is kept, also the colour of alpha-0 pixels. A name whose last four characters are not a known extension (case-insensitive: `.png .qoi .bmp .tga .jpg .hdr .gif .ico`), or that has four characters or fewer, gets `.png` appended (`.png` becomes `.png.png`, `x.jpeg` becomes `x.jpeg.png`). An empty name is error 64, an invalid handle 258, a file that cannot be written 5 (`img_save`).
 
 ## Language surface SSS needs (from an earlier survey of SSS)
 

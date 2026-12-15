@@ -10,6 +10,10 @@ Software rendering into 32-bit images (`0xAARRGGBB` per pixel), ported from QB64
 | `qbrt_putimage.c` | `_PUTIMAGE`, every coordinate form, stretching, mirroring, clipping | `sub__putimage` (software 32-bit path) |
 | `qbrt_printstring.c` | `_PRINTSTRING` with the built-in fonts 8, 14 and 16 | `sub__printstring` |
 | `qbrt_font_data.c` | the 8x8 and 8x16 glyphs, one byte per row | `file_charset8_raw`, `file_chrset16_raw` |
+| `qbrt_imagefile.c` | `_LOADIMAGE` (file and `"memory"` forms, mode 32) and `_SAVEIMAGE` of 32-bit images, PNG only | `func__loadimage`, `sub__saveimage` in `parts/video/image/image.cpp` |
+| `qbrt_stb.c`, `stb/` | the PNG codec: stb_image v2.30 (PNG decoder) and stb_image_write v1.16 (PNG encoder), the files qb64pe 4.5.0 links, vendored unchanged (MIT or public domain, notice at the end of each file) | `parts/video/image/stb/` |
+
+PNG decoding and encoding are qb64pe's own code (ADR-1042), so loaded pixels match qb64pe for every PNG stb_image accepts (any colour type and bit depth, `tRNS`, Adam7; CRCs are not checked, ancillary chunks such as `gAMA` and `sRGB` are ignored, 16-bit samples keep their high byte), and `_SAVEIMAGE` writes the same file bytes as qb64pe (compression level 100).
 
 Alpha blending uses libqb's lookup tables (`cblend`, `ablend`), built with the same float and double arithmetic when the first 32-bit image is created, and its fast paths: alpha 255 overwrites, 0 does nothing, 127 and 128 average the channels. `_DONTBLEND` on either image of a `_PUTIMAGE` copies pixels unblended.
 
@@ -27,6 +31,8 @@ These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error
 - `COLOR` on a text or console destination, `_PRINTSTRING` on a text image, `_FONT` on a text image
 - `_PUTIMAGE` with the same image as source and destination
 - PRINT while `_DEST` is a 32-bit image (PRINT with `_DEST` on a text page writes nothing, as in qb64pe)
+- `_LOADIMAGE` with mode 33, 256 or 257, or without a mode while `_DEST` is not a 32-bit image; with a `HARDWARE` or pixel-scaler requirement; of data that stb_image's PNG path rejects but whose signature belongs to a format another qb64pe loader reads (JPEG, BMP, GIF, PSD, PIC, PNM, HDR, QOI, WebP, PCX, ICO/CUR, SVG). Headerless TGA data cannot be recognised and returns -1, as unreadable data does
+- `_SAVEIMAGE` to a format other than PNG (by extension or requirement), and of a text image (the SCREEN 0 pages and the console, so also `_SAVEIMAGE` without a handle until `SCREEN` exists)
 
 `conformance/failfast/` has a case for each message (ADR-0016).
 

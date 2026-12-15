@@ -325,6 +325,50 @@ static void emit_rgb32(StrBuf *b, Expr *e) {
     sb_putc(b, ')');
 }
 
+/* Arguments matched to parameters by position (the optional ones are trailing,
+ * not skipped from the left as sx_args does): normalises *args to one entry
+ * per parameter and returns the passed mask. */
+static int positional_args(Sema *s, Expr ***pargs, int *pn, const char *kinds, const char *what, int line) {
+    int n = *pn, max = kinds_max(kinds), passed = 0, bit = 0;
+    if (n > max)
+        fatal_at(line, "%s takes at most %d arguments, got %d", what, max, n);
+    Expr **out = xcalloc((size_t)max, sizeof *out);
+    for (int k = 0; k < max; k++) {
+        int opt = kinds[k] >= 'a' && kinds[k] <= 'z';
+        Expr *a = k < n ? (*pargs)[k] : NULL;
+        if (a) {
+            sx_expr(s, a);
+            if (kinds[k] == 'S' || kinds[k] == 's')
+                sx_need_str(a, what);
+            else
+                sx_need_num(a, what);
+        } else if (!opt) {
+            fatal_at(line, "argument %d of %s is missing", k + 1, what);
+        }
+        if (opt) {
+            if (a)
+                passed |= 1 << bit;
+            bit++;
+        }
+        out[k] = a;
+    }
+    *pargs = out;
+    *pn = max;
+    return passed;
+}
+
+/* _LOADIMAGE(file$ [, mode [, requirements$]]) */
+static void type_loadimage(Sema *s, Expr *e) {
+    e->passed = positional_args(s, &e->args, &e->nargs, "Sls", "_LOADIMAGE", e->line);
+    e->qt = QT_LONG;
+    e->ct = CT_INT;
+}
+
+/* _SAVEIMAGE file$ [, image [, requirements$]] */
+static void sema_saveimage(Sema *s, Stmt *st) {
+    st->mode = positional_args(s, &st->args, &st->nargs, "Sls", "_SAVEIMAGE", st->line);
+}
+
 /* _FILLBACKGROUND, _KEEPBACKGROUND, _ONLYBACKGROUND: the mode numbers of qbrt_printmode */
 static void emit_fillbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '1'); }
 static void emit_keepbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '2'); }
@@ -343,6 +387,7 @@ const Builtin gfx_funcs[] = {
     {"_KEEPBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_keepbackground, 0},
     {"_ONLYBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_onlybackground, 0},
     {"POINT", "point", "RR", QT_DOUBLE, 0, NULL, NULL, 0},
+    {"_LOADIMAGE", "loadimage", "Sls", QT_LONG, 0, type_loadimage, NULL, 0},
     {"_RGB", "rgb", "LLLl", COLOUR_QT, 0, NULL, NULL, 0},
     {"_RGBA", "rgba", "LLLLl", COLOUR_QT, 0, NULL, NULL, 0},
     {"_RGB32", NULL, "", COLOUR_QT, 0, type_rgb32, emit_rgb32, 0},
@@ -363,6 +408,7 @@ const StmtDef gfx_stmts[] = {
     {"_FONT", NULL, "font_set", "Ll", NULL, NULL, NULL},
     {"_PRINTMODE", NULL, "printmode", "Ll", NULL, NULL, NULL},
     {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
+    {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
     {"COLOR", NULL, NULL, NULL, parse_color, sema_color, emit_color},

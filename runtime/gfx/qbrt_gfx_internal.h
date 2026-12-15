@@ -99,6 +99,13 @@ static inline int32_t qbrt_gfx_trunc(double v) {
     return (int32_t)v;
 }
 
+/* PNG codec (qbrt_stb.c): decode to w*h RGBA bytes, encode RGBA bytes to a
+ * PNG file image of *len bytes; NULL on failure. Free results with
+ * qbrt_png_free(). */
+unsigned char *qbrt_png_decode(const unsigned char *data, int len, int *w, int *h);
+unsigned char *qbrt_png_encode(const unsigned char *rgba, int w, int h, int *len);
+void qbrt_png_free(void *p);
+
 extern const uint8_t qbrt_font8[256][8];
 extern const uint8_t qbrt_font16[256][16];
 
