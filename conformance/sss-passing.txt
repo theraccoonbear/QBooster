@@ -10,3 +10,4 @@ spore_test
 textedit_test
 tty_probe_test
 rng_test
+tutorial_script_test

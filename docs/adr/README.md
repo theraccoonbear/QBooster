@@ -20,3 +20,4 @@ Start from [template.md](template.md).
 | [0012](0012-gosub-return-points-on-one-stack.md) | GOSUB return points live on one program-wide stack; RETURN dispatches over its own function's GOSUBs |
 | [0013](0013-data-stream-fixed-strings-and-raw-sound-statements.md) | DATA is one byte stream built by the lexer; STRING * n is a char array; raw sound statements use the default queue |
 | [0014](0014-unsigned-byte-and-offset-integers.md) | Unsigned, _BYTE and _OFFSET integers are C integer types with qb64pe's markup |
+| [0015](0015-embed-paths-and-embedded-data.md) | $EMBED paths with `./` are source-relative, others working-directory-relative; embedded bytes are C arrays in the generated program |

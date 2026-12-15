@@ -19,7 +19,8 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed
+  embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
   platform.h     the platform interface
@@ -33,7 +34,7 @@ runtime/
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
   core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
   core/qbrt_gosub.c   the GOSUB return stack (ADR-0012)
-  core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD
+  core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$, CVI/CVL/CVS/CVD and the _INTEGER64 and _FLOAT forms of _MK$/_CV
   core/qbrt_fixstr.c  STRING * n storage helpers and the write-back of a fixed string passed to a SUB
   core/qbrt_data.c    READ from the DATA stream (ports of libqb's readers; ADR-0013)
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
@@ -95,7 +96,8 @@ Each item is pinned by the named conformance case.
 - CINT/CLNG and stores into integer variables round half to even (`CINT(2.5)` = 2, `CINT(3.5)` = 4); INT floors, FIX truncates (`rounding`).
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
-- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`).
+- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`). `_MK$(type, v)` and `_CV(type, s)` take a type name (not an expression): INTEGER, LONG, _INTEGER64 (8 bytes), SINGLE, DOUBLE and _FLOAT (32 bytes, the 10-byte x87 value then zeros; x86-64 only); the value converts as an assignment to that type would (`mk_typed`, `cv_typed`, `cv_typed_short`). The _BYTE, unsigned, _OFFSET and _BIT type names wait for the unsigned types (#81, #93).
+- `$EMBED:'file':'HANDLE'` with `./` resolves from the main source file's directory; a path without `./` is relative to qb64pe's install directory (qbooster: the working directory, ADR-0015). `_EMBEDDED$("HANDLE")` needs a string literal naming a handle exactly as written (case-sensitive); an undefined handle is a compile error, and an unused embed is not included. Binary bytes and empty files are kept as they are (`embed_basic`, `embed_forms`, `errors/embed_*`).
 - `STRING * n` starts as n NULs, assignment truncates or pads with spaces, reads give all n bytes, and comparison uses the full padded text (`fixstr`). Passed to a SUB it is a copy the callee can lengthen; the variable takes back its first n bytes after the statement (`fixstr_forms`).
 - With no sound device `_SNDRATE` is 48000 and `_SNDRAWLEN` is queued frames / 48000 in seconds (DOUBLE); mono and stereo `_SNDRAW` each add one frame (`snd_raw`, pending `snd_raw_drain`). Headless decision: ADR-0005.
 - DATA is one byte stream in source order, SUBs included. A DATA line ends at the end of the line or at a `:` outside a quoted item; an apostrophe is text, not a comment; items are trimmed; a quote opens a quoted item only at its start; `DATA` alone is one empty item. RESTORE takes a label of any scope, or none (`data_forms`).
