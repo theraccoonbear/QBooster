@@ -33,6 +33,12 @@ void qbrt_plat_shutdown(void);
 /* Write len bytes of program text output. */
 void qbrt_plat_console_write(const char *data, size_t len);
 
+/* Write len bytes of error report text (an unhandled runtime error, a form
+ * not implemented), apart from program output: the headless backend writes
+ * to stderr, which conformance runs do not compare. Called after
+ * qbrt_plat_shutdown(), just before the process exits. */
+void qbrt_plat_error_write(const char *data, size_t len);
+
 /* Read up to cap-1 bytes of one input line into buf (NUL-terminated).
  * Returns the number of bytes read, or -1 at end of input. */
 long qbrt_plat_console_read_line(char *buf, size_t cap);
