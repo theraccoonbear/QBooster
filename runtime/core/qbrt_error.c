@@ -16,3 +16,11 @@ void qbrt_error(int code) {
     fprintf(stderr, "Runtime error %d\n", code);
     exit(1);
 }
+
+/* A form the runtime does not implement yet: fail fast rather than behave
+ * differently from qb64pe. */
+void qbrt_unimplemented(const char *what) {
+    qbrt_plat_shutdown();
+    fprintf(stderr, "qbrt: not implemented: %s\n", what);
+    exit(1);
+}

@@ -54,6 +54,7 @@ void qbrt_program(void);   /* defined by the generated code */
 void qbrt_end(void);       /* END */
 void qbrt_system(int code); /* SYSTEM */
 void qbrt_error(int code);  /* runtime error (stub: reports and exits 1) */
+void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
 
 /* ---- numeric helpers ----------------------------------------------------- */
 
@@ -132,5 +133,7 @@ static inline int32_t qbrt_clng_i64(int64_t v) {
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
 static inline double qbrt_fix(double v) { return v < 0 ? ceil(v) : floor(v); }
 static inline long double qbrt_fixl(long double v) { return v < 0 ? ceill(v) : floorl(v); }
+
+#include "../gfx/qbrt_gfx.h"
 
 #endif

@@ -26,8 +26,13 @@ runtime/
   core/qbrt_string.c  strings and statement temporaries
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
-  core/qbrt_error.c   runtime errors (fail-fast stub)
+  core/qbrt_error.c   runtime errors (fail-fast stub); qbrt_unimplemented()
   core/qbrt_array.c, qbrt_file.c  placeholders
+  gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
+  gfx/qbrt_image.c    image store and handles, blend tables, COLOR/_PRINTMODE/_FONT, _RGB/_RGBA
+  gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style)
+  gfx/qbrt_putimage.c _PUTIMAGE
+  gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
   backends/headless/  console text, time, storage; frames/audio dropped (M3: PNG/WAV)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
@@ -51,6 +56,7 @@ docs/adr/        decisions
 - **qbr**: qb64pe's float-to-integer rounding, nearest with ties to even (x87 FISTP). Variants: `qbr` (to int64), `qbr_float_to_long` (through float), `qbr_double_to_long`.
 - **formatter**: `qbrt_str_single/double/float/i64`, used by STR$ and PRINT.
 - **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
+- **image handle**: a negated index into the image store; >= 0 names a SCREEN page. **passed**: the bit mask libqb functions take for optional arguments; the gfx API keeps it (runtime/gfx/README.md).
 - **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_cleanup()` after it.
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)
@@ -70,6 +76,15 @@ Each item is pinned by the named conformance case.
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
 - END writes `\nPress enter to continue` and reads a line of input; falling off the end of the program does the same; SYSTEM exits silently (`end_prompt`, `end_implicit`).
+
+Graphics (pending cases in `conformance/pending/`, run through runtime drivers until qbooster compiles them):
+
+- At startup `_DEST`, `_SOURCE` and `_CONSOLE` are -10 and the display page is -2; `_NEWIMAGE` handles count down from -11 and reuse the most recently freed one first; freeing the current `_DEST`/`_SOURCE` moves it to -2 (`gfx_image`).
+- `_RGB32`/`_RGBA32` clamp each component to 0-255; `_RGB`/`_RGBA` on a text destination return the nearest of the 16 palette entries (sum of channel differences, first on a tie) (`gfx_rgb`).
+- Blending uses lookup tables rounded to even, with alpha 127/128 averaging the channels; `_DONTBLEND` writes the colour as is; PSET rounds coordinates to even and POINT returns -1 off the image (`gfx_pset`).
+- LINE B draws four lines, so semi-transparent corners blend twice; the style pattern keeps its phase across clipped starts (`gfx_line`).
+- `_PUTIMAGE` stretches by nearest pixel with corners pulled in by 0.499999; it copies unblended when either image is `_DONTBLEND` (`gfx_putimage`).
+- `_PRINTSTRING` draws 8-pixel cells at the SINGLE position plus the column, truncated, so fractional negative positions repeat a column; font 14 is rows 1-14 of the 8x16 font; an image argument draws with that image's colours and restores `_DEST` (`gfx_printstring`).
 
 ## Language surface SSS needs (from an earlier survey of SSS)
 
