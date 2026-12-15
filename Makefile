@@ -63,6 +63,7 @@ print-cflags:
 
 test: all
 	scripts/lock-test.sh
+	scripts/merge-pr-test.sh
 	scripts/conformance.sh
 
 rt-test: all
