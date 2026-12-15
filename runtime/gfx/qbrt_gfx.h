@@ -32,6 +32,11 @@ void qbrt_blend(int32_t i, int32_t passed);       /* _BLEND statement */
 void qbrt_dontblend(int32_t i, int32_t passed);   /* _DONTBLEND statement */
 int32_t qbrt_blend_get(int32_t i, int32_t passed); /* _BLEND function */
 
+/* _MEMIMAGE (func__memimage): the pixels of an image as a _MEM block; passed:
+ * 1 = handle (else the _DEST image). The block lives until the image is freed.
+ * Error 258 for an invalid handle (an invalid block). */
+struct qbrt_mem qbrt_memimage(int32_t i, int32_t passed);
+
 /* ---- drawing state (qbg_sub_color, sub__printmode, sub__font, func__font) */
 
 /* passed: 1 = foreground, 2 = background, 4 = border, 8 = image */

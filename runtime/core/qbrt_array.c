@@ -125,6 +125,7 @@ void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds) {
         return;
     }
     allocate(a, bounds);
+    qbrt_mem_lock_renew(a->lock);
     if (is_static && (a->flags & QBRT_ARR_ALLOC))
         a->flags |= QBRT_ARR_STATIC;
 }
@@ -136,6 +137,7 @@ void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds) {
     }
     release(a);
     allocate(a, bounds);
+    qbrt_mem_lock_renew(a->lock);
 }
 
 void qbrt_arr_erase(qbrt_array *a) {
@@ -158,6 +160,15 @@ void qbrt_arr_erase(qbrt_array *a) {
 void qbrt_arr_free(qbrt_array *a) {
     a->flags &= ~QBRT_ARR_STATIC;
     release(a);
+    qbrt_mem_lock_free(a->lock);
+    a->lock = NULL;
+}
+
+qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t type) {
+    if (!a->lock)
+        a->lock = qbrt_mem_lock_new(QBRT_MEM_LOCK_ARRAY);
+    int64_t size = (a->flags & QBRT_ARR_ALLOC) ? (total(a) - first) * a->elsize : 0;
+    return qbrt_mem_of((char *)a->data + first * a->elsize, size, type | QBRT_MEMT_ARRAY, a->elsize, a->lock);
 }
 
 static int bound_dim(qbrt_array *a, int32_t dim) {
