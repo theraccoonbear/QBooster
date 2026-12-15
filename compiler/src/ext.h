@@ -13,13 +13,15 @@
  *
  * Parameter kinds (Builtin.args, StmtDef.args), one letter per parameter:
  *   S  string             L  LONG (int32_t)        Q  _INTEGER64 (int64_t)
- *   D  DOUBLE (double)    F  _FLOAT (long double)  N  any number, as is
+ *   R  SINGLE (float)     D  DOUBLE (double)       F  _FLOAT (long double)
+ *   N  any number, as is
+ * A float converted to L or Q is rounded with qbr() first, as qb64pe does.
  * A lower-case letter marks an optional parameter. When a call gives fewer
  * arguments than there are parameters, optional parameters are skipped
  * from the left (INSTR([start,] s, find) and MID$(s, start[, len]) both
- * work). An omitted argument is passed as 0, and a final int32_t argument
- * carries a bit per optional parameter (in order) that was given: the
- * "passed" convention of libqb. */
+ * work). An omitted argument is passed as 0 (or ""), and a final int32_t
+ * argument carries a bit per optional parameter (in order) that was given:
+ * the "passed" convention of libqb. */
 #ifndef QBOOSTER_EXT_H
 #define QBOOSTER_EXT_H
 
@@ -39,6 +41,7 @@ typedef struct Builtin {
     int bare;          /* may be used without an argument list (RND, TIMER, ERR) */
     void (*type)(Sema *s, Expr *e);    /* replaces the generic typing */
     void (*emit)(StrBuf *b, Expr *e);  /* replaces the generic call */
+    CType ct;          /* C type of the result when it is not the QB type's (0: the QB type's) */
 } Builtin;
 
 typedef struct StmtDef {
@@ -85,28 +88,27 @@ void px_args(Parser *p, Stmt *s);
 void sx_expr(Sema *s, Expr *e);
 void sx_need_num(Expr *e, const char *what);
 void sx_need_str(Expr *e, const char *what);
-/* Types the arguments of a builtin call or statement against kinds; NULL
- * arguments are allowed only for optional parameters. */
-void sx_args(Sema *s, Expr **args, int nargs, const char *kinds, const char *what, int line);
+/* Types the arguments against kinds and normalises them to one entry per
+ * parameter (NULL for an omitted optional one). Returns the passed mask. */
+int sx_args(Sema *s, Expr ***args, int *nargs, const char *kinds, const char *what, int line);
 /* Resolves a variable that is written to (LINE INPUT #, MID$ statement). */
 void sx_target(Sema *s, Expr *e);
 int sx_in_proc(Sema *s);
-void sx_use_errors(Sema *s);              /* the program needs error checks */
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 
 void ex_expr(StrBuf *b, Expr *e);
-/* The expression converted to a parameter kind (S L Q D F N). */
+/* STR$ of a numeric expression (the formatter of its QB type). */
+void ex_str_of(StrBuf *b, Expr *x);
+/* The expression converted to a parameter kind (S L Q R D F N). */
 void ex_as(StrBuf *b, Expr *e, char kind);
 /* qbrt_<fn>(args converted to kinds, passed-mask if kinds has optionals) */
-void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds);
+void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed);
 /* The C lvalue of a variable (numeric: the value; string: the qbrt_str *). */
 void ex_lvalue(StrBuf *b, Expr *var);
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))
 #endif
 void ex_line(Emitter *E, const char *fmt, ...);
-/* Frees the statement's temporary strings (the current function's mark). */
-void ex_cleanup(Emitter *E);
 
 #endif

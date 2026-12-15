@@ -33,17 +33,33 @@ typedef enum {
     VK_GLOBAL,  /* module-level variable (C file-scope) */
     VK_LOCAL,   /* SUB/FUNCTION local (C automatic) */
     VK_PARAM,   /* SUB/FUNCTION parameter: a pointer (by reference) */
-    VK_RESULT   /* a FUNCTION's result variable */
+    VK_RESULT,  /* a FUNCTION's result variable */
+    VK_CONST    /* CONST: a file-scope variable set once at program start */
 } VarKind;
+
+struct Expr;
+struct Proc;
 
 typedef struct Var {
     char *name;   /* upper case, no suffix */
     QType type;
     VarKind kind;
     int shared;   /* DIM SHARED: visible in every SUB and FUNCTION */
+    int as_decl;  /* declared with AS (the name has no other type in its scope) */
     char *cname;  /* C identifier */
+    struct Expr *init;   /* VK_CONST: the value */
+    struct Proc *owner;  /* SUB/FUNCTION of a local, parameter, result or local CONST */
     struct Var *next;
 } Var;
+
+/* A label (or line number) in the module or in one SUB/FUNCTION. */
+typedef struct Label {
+    char *name;
+    int line;
+    int used;      /* a GOTO or RESUME jumps to it */
+    int handler;   /* ON ERROR GOTO number (1-based), 0 if none */
+    struct Label *next;
+} Label;
 
 struct Proc;
 struct Builtin;
@@ -74,6 +90,8 @@ typedef struct Expr {
     CType ct;
     Conv conv_a, conv_b;
     Conv *arg_conv;            /* per-argument conversions (user FUNCTION calls) */
+    int *arg_ref;              /* per-argument: passed by reference */
+    int passed;                /* builtin: bit mask of the optional arguments given */
 } Expr;
 
 typedef struct Stmt Stmt;
@@ -100,6 +118,7 @@ typedef struct {
     int kind;   /* 0 value, 1 range, 2 IS */
     Op op;      /* for IS */
     Expr *a, *b;
+    Expr *c1, *c2;  /* sema: the comparisons with the selector */
 } CaseItem;
 
 typedef struct {
@@ -156,11 +175,15 @@ struct Stmt {
     int nargs;
     struct Proc *proc;
     Conv *arg_conv;
+    int *arg_ref;
     /* ST_LABEL / ST_GOTO / ST_ONERROR / ST_RESUME: label name ("" for none) */
     char *label;
     int resume_next;
+    Label *lab;      /* sema: the label */
+    int in_proc;     /* the statement is inside a SUB/FUNCTION */
     /* ST_SELECT */
     Expr *sel;
+    Var *sel_var;    /* sema: the selector's temporary */
     CaseClause *cases;
     int ncases;
     /* ST_EXIT: EXIT_*; target loop */
@@ -193,6 +216,8 @@ typedef struct Proc {
     char *cname;
     /* sema */
     Var *locals;     /* parameters, result and locals, in order */
+    Var *result;     /* FUNCTION result variable */
+    Label *labels;
     int exit_used;
     struct Proc *next;
 } Proc;
@@ -202,6 +227,10 @@ typedef struct {
     Proc *procs;
     int option_explicit;
     int console_only;
+    /* sema */
+    Var *globals;    /* module variables and every CONST, in order */
+    Label *labels;   /* module-level labels */
+    int nhandlers;   /* labels used by ON ERROR GOTO */
 } Program;
 
 void block_push(Block *b, Stmt *s);

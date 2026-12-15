@@ -170,6 +170,7 @@ static Expr *parse_atom(Parser *p) {
         e->ival = t->ival;
         e->lit_type = t->lit_type;
         e->ctext = t->ctext;
+        memcpy(e->suffix, t->suffix, sizeof e->suffix);
         return e;
     }
     if (t->kind == TK_STRING) {
@@ -201,14 +202,15 @@ static Expr *parse_atom(Parser *p) {
 }
 
 /* Negating a numeric literal makes a negative literal, typed by its value
- * (qb64pe emits -32768 as an INTEGER constant). */
+ * when it has no suffix (qb64pe emits -32768 as an INTEGER constant;
+ * HEX$(-1&) is LONG: conformance/str_funcs.bas). */
 static Expr *negate(Expr *x, int line) {
     if (x->kind == EX_NUM && !x->paren) {
         if (x->is_int) {
             x->ival = -x->ival;
-            if (x->lit_type == QT_LONG && x->ival >= -32768)
+            if (!x->suffix[0] && x->lit_type == QT_LONG && x->ival >= -32768)
                 x->lit_type = QT_INTEGER;
-            else if (x->lit_type == QT_INT64 && x->ival >= -2147483648LL)
+            else if (!x->suffix[0] && x->lit_type == QT_INT64 && x->ival >= -2147483648LL)
                 x->lit_type = x->ival >= -32768 ? QT_INTEGER : QT_LONG;
         } else {
             size_t n = strlen(x->ctext);
