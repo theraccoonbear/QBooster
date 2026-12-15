@@ -33,6 +33,20 @@ static unsigned char fmt_buf[32];
 static unsigned char fmt_buf2[32];
 static char fmt_spec[8];
 
+/* The C library's text for infinities and NaN differs between hosts (macOS
+ * prints a NaN without the sign or space flag), so non-finite values are
+ * written here as glibc on x86-64 writes them, the library qb64pe's blessed
+ * output comes from: sign or space, then inf/nan in the conversion's case,
+ * then the terminating NUL. Finite values go to the C library. */
+static int fmt_num(char *buf, size_t size, const char *spec, int upper, double v) {
+    if (isfinite(v))
+        return snprintf(buf, size, spec, v);
+    const char *t = isnan(v) ? (upper ? "NAN" : "nan") : (upper ? "INF" : "inf");
+    buf[0] = signbit(v) ? '-' : ' ';
+    memcpy(buf + 1, t, 4);
+    return 4;
+}
+
 qbrt_str *qbrt_str_i64(int64_t v) {
     char b[24];
     int n = snprintf(b, sizeof b, "% " PRId64, v);
@@ -48,7 +62,7 @@ qbrt_str *qbrt_str_u64(uint64_t v) {
 qbrt_str *qbrt_str_single(float value) {
     char out[64];
     int l, i, i2, i3, digits, exponent;
-    l = sprintf((char *)fmt_buf, "% .6E", value);
+    l = fmt_num((char *)fmt_buf, sizeof fmt_buf, "% .6E", 1, value);
     if (l == 13) { /* two-digit exponent: widen to three */
         memmove(&fmt_buf[12], &fmt_buf[11], 2);
         fmt_buf[11] = '0';
@@ -94,7 +108,7 @@ asdecimal:
     fmt_spec[3] = (char)(i + 48);
     fmt_spec[4] = 'f';
     fmt_spec[5] = 0;
-    l = snprintf(out, sizeof out, fmt_spec, value);
+    l = fmt_num(out, sizeof out, fmt_spec, 0, value);
     if (out[1] == '0') { /* drop the leading zero of "0.xxx" */
         memmove(out + 1, out + 2, (size_t)(l - 2));
         l--;
@@ -105,14 +119,14 @@ asdecimal:
 qbrt_str *qbrt_str_double(double value) {
     char out[400];
     int l, i, i2, i3, digits, exponent;
-    l = sprintf((char *)fmt_buf, "% .15E", value);
+    l = fmt_num((char *)fmt_buf, sizeof fmt_buf, "% .15E", 1, value);
     if (l == 22) {
         memmove(&fmt_buf[21], &fmt_buf[20], 2);
         fmt_buf[20] = '0';
     }
     /* a 16th significant digit of 9 means: round to 15 significant digits */
     if (fmt_buf[17] == '9') {
-        sprintf((char *)fmt_buf2, "% .14E", value);
+        fmt_num((char *)fmt_buf2, sizeof fmt_buf2, "% .14E", 1, value);
         memmove(fmt_buf, fmt_buf2, 17);
         fmt_buf[17] = '0';
     }
@@ -163,7 +177,7 @@ asdecimal:
     }
     fmt_spec[5] = 'f';
     fmt_spec[6] = 0;
-    l = snprintf(out, sizeof out, fmt_spec, value);
+    l = fmt_num(out, sizeof out, fmt_spec, 0, value);
     if (out[1] == '0') {
         memmove(out + 1, out + 2, (size_t)(l - 2));
         l--;

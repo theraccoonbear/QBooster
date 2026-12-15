@@ -32,10 +32,9 @@ jobs:
           name: sss-test-results
           path: build/sss-tests/results.tsv
 
-  # Generated code relies on long double (docs/adr/0002), which differs across ABIs: this job tracks divergence.
+  # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   portability:
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -44,5 +43,19 @@ jobs:
       - uses: actions/checkout@v4
       - if: runner.os == 'macOS'
         run: brew install coreutils && echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+      - run: uname -m
       - run: make
       - run: make test
+
+  gate:
+    name: All checks pass
+    needs: [build-test, sss-tests, portability]
+    runs-on: ubuntu-24.04
+    if: always()
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          scripts/ci-gate.sh
+          build-test=${{ needs.build-test.result }}
+          sss-tests=${{ needs.sss-tests.result }}
+          portability=${{ needs.portability.result }}

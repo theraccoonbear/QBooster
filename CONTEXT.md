@@ -50,7 +50,7 @@ conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qboo
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
-scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
+scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh, probe-platform.c (host properties for requires headers), ci-gate.sh (CI "All checks pass"), rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
 docs/adr/        decisions
 ```
 
@@ -78,6 +78,7 @@ docs/adr/        decisions
 - **array descriptor**: `qbrt_array`, an array's data pointer and per-dimension lower bound, count and stride.
 - **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
 - **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention). The gfx API keeps it (runtime/gfx/README.md).
+- **requires header**: `' requires: NAME` in the first lines of a conformance case: it depends on a host property (`x87-long-double`, `x86-default-nan`, `glibc-libm`, reported by `scripts/probe-platform.c`) and is skipped where that is missing, never on x86-64 (ADR-1036).
 - **probe**: one labelled line of a generated difftest program (`PRINT "p17:"; expr`, or a store and its PRINT); probes only read shared variables, so each can be compared, regenerated and reduced alone (ADR-0010).
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)
@@ -97,7 +98,7 @@ Each item is pinned by the named conformance case.
 - CINT/CLNG and stores into integer variables round half to even (`CINT(2.5)` = 2, `CINT(3.5)` = 4); INT floors, FIX truncates (`rounding`).
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
-- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`). `_MK$(type, v)` and `_CV(type, s)` take a type name (not an expression): INTEGER, LONG, _INTEGER64 (8 bytes), SINGLE, DOUBLE and _FLOAT (32 bytes, the 10-byte x87 value then zeros; x86-64 only); the value converts as an assignment to that type would (`mk_typed`, `cv_typed`, `cv_typed_short`). The _BYTE, unsigned, _OFFSET and _BIT type names wait for the unsigned types (#81, #93).
+- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`). `_MK$(type, v)` and `_CV(type, s)` take a type name (not an expression): INTEGER, LONG, _INTEGER64 (8 bytes), SINGLE, DOUBLE and _FLOAT (32 bytes, the 10-byte x87 value then zeros; x86-64 only: `mk_float`, `cv_float`); the value converts as an assignment to that type would (`mk_typed`, `cv_typed`, `cv_typed_short`). The NaN of INF - INF has its sign bit set on x86-64, which MKD$/MKS$ and PRINT show (`mk_nan`). The _BYTE, unsigned, _OFFSET and _BIT type names wait for the unsigned types (#81, #93).
 - `$EMBED:'file':'HANDLE'` with `./` resolves from the main source file's directory; a path without `./` is relative to qb64pe's install directory (qbooster: the working directory, ADR-0015). `_EMBEDDED$("HANDLE")` needs a string literal naming a handle exactly as written (case-sensitive); an undefined handle is a compile error, and an unused embed is not included. Binary bytes and empty files are kept as they are (`embed_basic`, `embed_forms`, `errors/embed_*`).
 - `STRING * n` starts as n NULs, assignment truncates or pads with spaces, reads give all n bytes, and comparison uses the full padded text (`fixstr`). Passed to a SUB it is a copy the callee can lengthen; the variable takes back its first n bytes after the statement (`fixstr_forms`).
 - With no sound device `_SNDRATE` is 48000 and `_SNDRAWLEN` is queued frames / 48000 in seconds (DOUBLE); mono and stereo `_SNDRAW` each add one frame (`snd_raw`, pending `snd_raw_drain`). Headless decision: ADR-0005.
