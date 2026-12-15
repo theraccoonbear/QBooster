@@ -1,0 +1,36 @@
+Adventure
+> look
+You are in the hall.
+You see a lamp.
+> take lamp
+Taken: lamp
+> take sword
+There is no sword here.
+> go north
+You walk to the library.
+> look
+You are in the library.
+You see a book.
+> take book
+Taken: book
+> dance
+I don't understand 'dance'.
+> go up
+Which way is up?
+> go south
+You walk to the hall.
+> go east
+You walk to the kitchen.
+> go south
+You walk to the cellar.
+> take key
+Taken: key
+> inv
+ -lamp
+ -book
+ -key
+> go west
+You can't go that way.
+> look
+You are in the cellar.
+Moves: 14 Items: 3 Final room: cellar

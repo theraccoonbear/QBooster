@@ -1,0 +1,6 @@
+source check = 643891 first 3391  6483  1878 
+shell      185713  35570 -1 
+quick      185713  18174 -1 
+counting   185713 -1 
+min 2 median 5096 max 9995 
+sum 10110655 mean 5055.3275 

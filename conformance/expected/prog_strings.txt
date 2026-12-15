@@ -1,0 +1,23 @@
+The quick brown fox jumps over the lazy dog. A man, a plan, a canal: Panama!
+length = 76 
+words = 16 
+upper: THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. A MAN, A PLAN, A CANAL: PANAMA!
+lower: the quick brown fox jumps over the lazy dog. a man, a plan, a canal: panama!
+reversed: !amanaP :lanac a ,nalp a ,nam A .god yzal eht revo spmuj xof nworb kciuq ehT
+words reversed: four three two one
+Khoor, Zruog!
+Hello, World!
+cde CDE
+Uryyb, Jbeyq!
+Hello, World!
+"racecar" is a palindrome
+"A man, a plan, a canal: Panama" is a palindrome
+"hello" is not a palindrome
+"Was it a car or a cat I saw?" is a palindrome
+"" is a palindrome
+vowels= 21 consonants= 35 uppercase= 3 
+first 'the' at 32 ; case-insensitive 1 
+[padded  ][   padded]
+The quick|Panama!|quick
+ 65  122 Hi
+-----   |
