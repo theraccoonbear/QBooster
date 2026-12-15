@@ -363,6 +363,29 @@ static inline double qbrt_sqr(double v) {
     return sqrt(v);
 }
 
+/* LOG (func_log: zero and negative values are error 5) */
+static inline double qbrt_log(double v) {
+    if (v <= 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return log(v);
+}
+
+/* EXP (func_exp_single, func_exp_float: above the limit is error 6) */
+static inline double qbrt_exp_single(double v) {
+    if (v <= 88.02969)
+        return exp(v);
+    qbrt_error(6);
+    return 0;
+}
+static inline long double qbrt_exp_float(long double v) {
+    if (v <= 709.782712893)
+        return expl(v);
+    qbrt_error(6);
+    return 0;
+}
+
 /* ABS (func_abs: the argument's own type; INTEGER wraps, ABS(-32768) = -32768) */
 static inline int8_t qbrt_abs_i8(int8_t v) { return (int8_t)(v < 0 ? -v : v); }
 static inline int16_t qbrt_abs_i16(int16_t v) { return (int16_t)(v < 0 ? -v : v); }

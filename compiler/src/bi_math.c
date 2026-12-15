@@ -3,11 +3,11 @@
  * function table in source/subs_functions/subs_functions.bas), pinned by
  * conformance/math_funcs.bas, rounding.bas and rnd.bas:
  *
- *  SIN COS TAN ATN SQR  a float argument keeps its type; an integer one
+ *  SIN COS TAN ATN SQR LOG  a float argument keeps its type; an integer one
  *        gives SINGLE up to 16 bits, DOUBLE up to 32, _FLOAT above. The C
  *        call is std::sin & co. on the argument as it is, so an integer
  *        argument is computed in double (Y# = SIN(1) has double precision)
- *        and a SINGLE one in float. SQR is func_sqr(double).
+ *        and a SINGLE one in float. SQR and LOG are func_sqr / func_log(double). EXP: see type_exp.
  *  ABS SGN INT FIX  the argument is first cast to its own QB type
  *        (ABS(-32768) is -32768); ABS, INT and FIX return that type, SGN LONG.
  *  _ATAN2 _ASIN  std::atan2/std::asin on the arguments as they are; QB
@@ -45,6 +45,11 @@ static const char *libm(const char *base, CType ct) {
     return buf;
 }
 
+/* SQR and LOG are func_sqr(double) / func_log(double): computed in double */
+static int is_dbl_fn(const Expr *e) {
+    return !strcmp(e->bi->name, "SQR") || !strcmp(e->bi->name, "LOG");
+}
+
 static void type_trig(Sema *s, Expr *e) {
     one_num(s, e);
     Expr *x = e->args[0];
@@ -54,13 +59,13 @@ static void type_trig(Sema *s, Expr *e) {
         int b = qt_bits(x->qt);
         e->qt = b <= 16 ? QT_SINGLE : b <= 32 ? QT_DOUBLE : QT_FLOAT;
     }
-    e->ct = strcmp(e->bi->name, "SQR") ? float_ct(x->ct) : CT_DOUBLE;
+    e->ct = is_dbl_fn(e) ? CT_DOUBLE : float_ct(x->ct);
 }
 
 static void emit_trig(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
-    if (!strcmp(e->bi->name, "SQR")) {
-        sb_puts(b, RT("sqr") "((double)(");
+    if (is_dbl_fn(e)) {
+        sb_printf(b, QBOOSTER_RT_PREFIX "%s((double)(", e->bi->rt);
         ex_expr(b, x);
         sb_puts(b, "))");
         return;
@@ -73,6 +78,24 @@ static void emit_trig(StrBuf *b, Expr *e) {
     } else {
         ex_expr(b, x);
     }
+    sb_putc(b, ')');
+}
+
+/* EXP (qb64pe evaluatefunc "special case"): SINGLE for a SINGLE or an
+ * integer argument up to 16 bits (func_exp_single(double), a C double);
+ * _FLOAT for a DOUBLE, _FLOAT, 32- and 64-bit integer or _OFFSET argument
+ * (func_exp_float(long double)). */
+static void type_exp(Sema *s, Expr *e) {
+    one_num(s, e);
+    Expr *x = e->args[0];
+    int single = qt_is_float(x->qt) ? x->qt == QT_SINGLE : qt_bits(x->qt) <= 16;
+    e->qt = single ? QT_SINGLE : QT_FLOAT;
+    e->ct = single ? CT_DOUBLE : CT_LDOUBLE;
+}
+
+static void emit_exp(StrBuf *b, Expr *e) {
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s%s(", e->bi->rt, e->qt == QT_SINGLE ? "_single" : "_float");
+    ex_expr(b, e->args[0]);
     sb_putc(b, ')');
 }
 
@@ -262,6 +285,8 @@ const Builtin math_funcs[] = {
     {"TAN", "tan", "N", QT_SINGLE, 0, type_trig, emit_trig, 0},
     {"ATN", "atan", "N", QT_SINGLE, 0, type_trig, emit_trig, 0},
     {"SQR", "sqr", "N", QT_SINGLE, 0, type_trig, emit_trig, 0},
+    {"LOG", "log", "N", QT_SINGLE, 0, type_trig, emit_trig, 0},
+    {"EXP", "exp", "N", QT_SINGLE, 0, type_exp, emit_exp, 0},
     {"ABS", "abs", "N", QT_SINGLE, 0, type_same, emit_abs, 0},
     {"SGN", "sgn", "N", QT_LONG, 0, type_sgn, emit_sgn, 0},
     {"INT", "int", "N", QT_SINGLE, 0, type_same, emit_int_fix, 0},
