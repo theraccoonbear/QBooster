@@ -32,6 +32,7 @@ runtime/
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
   core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
+  core/qbrt_gosub.c   the GOSUB return stack (ADR-0010)
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD
   core/qbrt_fixstr.c  STRING * n storage helpers
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
@@ -97,6 +98,7 @@ Each item is pinned by the named conformance case.
 - RND and RANDOMIZE [USING] reproduce libqb's sequence from seed 327680 (`rnd`).
 - After an error handled by ON ERROR, RESUME NEXT continues after the failing statement; an IF whose condition failed enters its block; PRINT stops at the failing item without a newline (`on_error`).
 - OPEN errors: INPUT of a missing file 53, modes that create on a bad path 64, file number in use 55, bad file number 52; reading past the end 62; KILL of a missing file 53; MKDIR of an existing directory 75 (`file_errors`). PRINT # writes CRLF and pads `,` to 14-column zones (`file_io`).
+- GOSUB return points are one stack for the whole program; a RETURN in a SUB pops the caller's point and fails with error 3, as does RETURN on an empty stack; `RETURN label` is a compile error in a SUB; a handler's GOSUB/RETURN pair is balanced on the same stack (`gosub_basic`, `gosub_forms`, `gosub_errors`; ADR-0010).
 - `_STARTDIR$` ends with `/`; COMMAND$(0) is the absolute executable path; `ENVIRON "X="` unsets X; `_OS$` is `[LINUX][64BIT]` (`environ`).
 
 Graphics (pending cases in `conformance/pending/`, run through runtime drivers until qbooster compiles them):

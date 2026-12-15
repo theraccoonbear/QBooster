@@ -1,0 +1,29 @@
+main start
+  in hello
+back in main
+  outer begin
+    middle begin
+      inner
+    middle end
+  outer end
+after outer
+total = 36 
+  depth 1 
+  depth 2 
+  depth 3 
+  depth 4 
+  unwind 4 
+  unwind 3 
+  unwind 2 
+  unwind 1 
+recursion done, depth = 0 
+sub acc = 20 
+func = 9 
+label return test
+  in skipper
+landed via RETURN landed
+settings probe pattern
+settingsDir = '/tmp'
+settingsDir = '/tmp'
+settingsDir = '/ok'
+done
