@@ -1,6 +1,7 @@
 /* MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD: values as little-endian bytes. */
 #include "qbrt.h"
 
+#include <float.h>
 #include <string.h>
 
 static qbrt_str *pack(uint64_t bits, int32_t width) {
@@ -12,7 +13,7 @@ static qbrt_str *pack(uint64_t bits, int32_t width) {
 
 static uint64_t unpack(qbrt_str *s, int32_t width) {
     if (s->len < width) {
-        qbrt_error(5); /* illegal function call (conformance/pending/cv_short) */
+        qbrt_error(5); /* illegal function call (conformance/cv_short) */
         return 0;
     }
     uint64_t bits = 0;
@@ -21,7 +22,8 @@ static uint64_t unpack(qbrt_str *s, int32_t width) {
     return bits;
 }
 
-qbrt_str *qbrt_mki(int16_t v) { return pack((uint16_t)v, 2); }
+/* int32_t so that a LONG argument wraps to 16 bits here (MKI$(70000)) */
+qbrt_str *qbrt_mki(int32_t v) { return pack((uint16_t)v, 2); }
 qbrt_str *qbrt_mkl(int32_t v) { return pack((uint32_t)v, 4); }
 
 qbrt_str *qbrt_mks(float v) {
@@ -34,6 +36,32 @@ qbrt_str *qbrt_mkd(double v) {
     uint64_t u;
     memcpy(&u, &v, sizeof u);
     return pack(u, 8);
+}
+
+qbrt_str *qbrt_mki64(int64_t v) { return pack((uint64_t)v, 8); }
+
+/* _FLOAT: 32 bytes, the long double's bytes first, the rest zero (f2string) */
+qbrt_str *qbrt_mkf(long double v) {
+    char b[32];
+    memset(b, 0, sizeof b);
+#if LDBL_MANT_DIG == 64
+    memcpy(b, &v, 10); /* x87 extended: the padding after its 10 bytes is not written */
+#else
+    memcpy(b, &v, sizeof v < sizeof b ? sizeof v : sizeof b);
+#endif
+    return qbrt_str_lit(b, 32);
+}
+
+int64_t qbrt_cvi64(qbrt_str *s) { return (int64_t)unpack(s, 8); }
+
+long double qbrt_cvf(qbrt_str *s) {
+    if (s->len < 32) {
+        qbrt_error(5);
+        return 0;
+    }
+    long double v;
+    memcpy(&v, s->chr, sizeof v);
+    return v;
 }
 
 int16_t qbrt_cvi(qbrt_str *s) { return (int16_t)(uint16_t)unpack(s, 2); }
