@@ -16,13 +16,15 @@ Milestone 2 core is in. It covers:
 
 - `'$INCLUDE`, `$IF`/`$ELSE`/`$LET`, and `_` continuation;
 - SUB and FUNCTION with by-reference parameters, CONST, DIM SHARED and OPTION _EXPLICIT;
-- DO/LOOP, WHILE/WEND, SELECT CASE, GOTO and labels, EXIT;
+- DO/LOOP, WHILE/WEND, SELECT CASE, GOTO, GOSUB/RETURN and labels, EXIT;
 - ON ERROR GOTO and RESUME;
+- _BYTE, _INTEGER64, _OFFSET and the _UNSIGNED integer types with their suffixes, `_SHL`/`_SHR`;
 - arrays: DIM/REDIM [SHARED] with explicit bounds and up to 8 dimensions, LBOUND/UBOUND, ERASE, array parameters, subscript checking (error 9);
 - the string library and numeric functions, RND/RANDOMIZE;
+- DATA/READ/RESTORE, `STRING * n` variables, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - sequential and binary file I/O, and the process environment.
 
-Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Six SSS console tests pass (`conformance/sss-passing.txt`). TYPEs, STATIC, GOSUB, INPUT, PRINT USING and REDIM _PRESERVE are not supported yet.
+Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Six SSS console tests pass (`conformance/sss-passing.txt`). TYPEs, STATIC, INPUT, PRINT USING and REDIM _PRESERVE are not supported yet.
 
 | Milestone | Scope |
 |---|---|

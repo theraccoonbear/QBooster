@@ -40,7 +40,7 @@ Print "padding is spaces, content kept"
 f = "xy" + Chr$(0)
 s = f
 Dump s
-f = MKI$(258)
+f = Chr$(2) + Chr$(1)
 s = f
 Dump s
 Print "from variable"
