@@ -1,0 +1,5 @@
+# SSS console tests that must pass (the M2 ratchet), one name per line as in
+# tests/list.txt of the SSS checkout pinned by sss.ref. scripts/sss-tests.sh
+# fails if a listed test does not pass; tests that pass but are not listed are
+# reported so they can be added here. Only ever add names, never remove one
+# unless the pinned SSS commit dropped the test.

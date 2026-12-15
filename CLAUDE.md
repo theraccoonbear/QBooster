@@ -56,6 +56,8 @@ make                     # build/qbooster, build/libqbrt.a
 make test                # scripts/conformance.sh: every case, then qbooster error-message cases
 scripts/conformance.sh NAME...   # selected cases
 scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
+scripts/bless.sh --check         # diff qb64pe output against expected/, changing nothing
+make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
 ```
 
 Every change: `make` with no warnings and `make test` passing before each push.

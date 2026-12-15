@@ -26,6 +26,9 @@ Milestone 1: console programs (`$CONSOLE:ONLY`) with PRINT, numeric and string e
 make                      # build/qbooster and build/libqbrt.a
 make test                 # scripts/conformance.sh: qbooster -> C -> cc -> run -> diff
 scripts/bless.sh          # regenerate conformance/expected/ from qb64pe (needs qb64pe)
+scripts/bless.sh --check  # re-run qb64pe and diff against conformance/expected/ (changes nothing)
+make sss-test             # SSS console tests (M2); fetches SSS at the commit in sss.ref into build/sss
+make WERROR=1             # warnings as errors (CI)
 ```
 
 Translating a program by hand:
@@ -34,6 +37,8 @@ Translating a program by hand:
 build/qbooster prog.bas -o prog.c
 cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a -lm -o prog
 ```
+
+CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test` and the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`), and tracks macOS arm64 and Linux arm64 without gating. `oracle.yml` installs qb64pe 4.5.0 and runs `scripts/bless.sh --check` weekly, on demand and when conformance files change. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md).
 
 ## Layout
 
@@ -45,7 +50,7 @@ runtime/gfx/ snd/     graphics and sound (later milestones)
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics
-scripts/              bless.sh, conformance.sh
+scripts/              bless.sh, conformance.sh, sss-tests.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh
 docs/adr/             architecture decision records
 ```
 

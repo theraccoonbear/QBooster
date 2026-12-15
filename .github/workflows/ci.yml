@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make WERROR=1
+      - run: make test
+
+  sss-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make WERROR=1
+      - run: scripts/fetch-sss.sh
+      - run: make sss-test
+      - name: Summary
+        if: always()
+        run: scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sss-test-results
+          path: build/sss-tests/results.tsv
+
+  # Generated code relies on long double (docs/adr/0002), which differs across ABIs: this job tracks divergence.
+  portability:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - run: make
+      - run: make test
