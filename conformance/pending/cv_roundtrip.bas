@@ -14,7 +14,7 @@ Print "specials"
 z = 0
 v = 1E308
 v = v * 10
-Print CVD(MKD$(v)); CVD(MKD$(-v)); CVS(MKS$(v)); CVS(MKS$(-v))
+Print CVD(MKD$(v)) = v; CVD(MKD$(-v)) = -v; CVS(MKS$(v)) = v; CVS(MKS$(-v)) = -v
 Print CVD(MKD$(v - v)) = CVD(MKD$(v - v)); CVD(MKD$(-z))
 
 Print "raw byte strings"
