@@ -7,10 +7,12 @@
  *
  * Literal types follow what qb64pe 4.5.0 generates (conformance/literals.bas):
  *   integer literal: INTEGER if it fits 16 bits, else LONG, else _INTEGER64
- *   with '.' or exponent: SINGLE with at most 7 significant digits, DOUBLE
- *   with more, DOUBLE with a D exponent; suffixes ! # ## % & && override,
- *   and so do %% %& and the unsigned ~% ~& ~%% ~&& ~%& (a ~&& literal may
- *   go up to 18446744073709551615; conformance/int_decl_forms.bas).
+ *   with '.' and no exponent: SINGLE with at most 7 significant digits,
+ *   DOUBLE with more; with an E exponent: SINGLE whatever the digits
+ *   (conformance/lit_exp_digits.bas); DOUBLE with a D exponent; suffixes
+ *   ! # ## % & && override, and so do %% %& and the unsigned ~% ~& ~%% ~&&
+ *   ~%& (a ~&& literal may go up to 18446744073709551615;
+ *   conformance/int_decl_forms.bas).
  * A non-integer literal is emitted as a C double constant whatever its QB
  * type, as qb64pe does (so 0.1 in a SINGLE expression is the double 0.1).
  * &H/&O/&B literals without a suffix are INTEGER up to 16 bits, LONG up to
@@ -590,7 +592,7 @@ static void lex_number(Lexer *L) {
         fatal_at(t->line, "literal %s with an integer suffix is not supported yet", t->text);
     if (st != QT_NONE)
         t->lit_type = st;
-    else if (d_exp || sig > 7)
+    else if (d_exp || (sig > 7 && !saw_exp))
         t->lit_type = QT_DOUBLE;
     else
         t->lit_type = QT_SINGLE;
