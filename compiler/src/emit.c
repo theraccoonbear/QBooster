@@ -249,13 +249,26 @@ static void emit_call(StrBuf *b, Expr *e) {
  * widening one aside). */
 enum { WRAP_NONE, WRAP_SAME, WRAP_WIDEN };
 
-static int is_const_expr(Expr *e) {
+/* A variable anywhere in the expression; without one the C compiler can fold
+ * it (a call such as FIX(-125) with constant arguments included). */
+static int has_var(Expr *e) {
     switch (e->kind) {
-    case EX_NUM: return 1;
-    case EX_UNARY: return is_const_expr(e->a);
-    case EX_BINARY: return e->a->qt != QT_STRING && is_const_expr(e->a) && is_const_expr(e->b);
-    default: return 0;
+    case EX_NUM:
+    case EX_STR: return 0;
+    case EX_VAR: return 1;
+    case EX_UNARY: return has_var(e->a);
+    case EX_BINARY: return has_var(e->a) || has_var(e->b);
+    case EX_CALL:
+        for (int i = 0; i < e->nargs; i++)
+            if (e->args[i] && has_var(e->args[i]))
+                return 1;
+        return 0;
     }
+    return 1;
+}
+
+static int is_const_expr(Expr *e) {
+    return !has_var(e);
 }
 
 static int is_int_ct(Expr *e) {
@@ -658,9 +671,10 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         if (s->target->qt == QT_STRING)
             ex_line(E, RT("str_set") "(%s, %s);", t, v);
         else if (s->conv_value == CV_NONE && qt_is_int(s->target->qt) &&
-                 is_int_ct(s->value) && is_const_expr(s->value))
+                 is_int_ct(s->value) && !has_var(s->value))
             /* a constant that does not fit the variable wraps; the explicit
-             * cast keeps the C compiler's -Woverflow quiet about it */
+             * cast keeps the C compiler's -Woverflow quiet about it (also for
+             * a constant argument of a function such as FIX) */
             ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
         else
             ex_line(E, "%s = %s;", t, v);
