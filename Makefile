@@ -26,6 +26,9 @@ WARN += -Werror
 endif
 ALL_CFLAGS = $(CSTD) $(WARN) $(FPFLAGS) $(CFLAGS)
 LDLIBS = -lm
+# build/ is shared by native and scripts/dev.sh container builds: objects depend
+# on $(BUILD)/cc-id, which changes (and so rebuilds them) when the compiler does.
+CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1)
 
 BUILD = build
 QBOOSTER_SRC = $(wildcard compiler/src/*.c)
@@ -33,27 +36,31 @@ QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_
 RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) runtime/backends/headless/headless.c
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
-.PHONY: all test rt-test sss-test bless clean print-cflags difftest
+.PHONY: all test rt-test sss-test bless clean print-cflags difftest FORCE
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
+
+$(BUILD)/cc-id: FORCE
+	@mkdir -p $(BUILD)
+	@printf '%s\n' '$(CC_ID)' | cmp -s - $@ || printf '%s\n' '$(CC_ID)' >$@
 
 $(BUILD)/qbooster: $(QBOOSTER_OBJ)
 	$(CC) $(ALL_CFLAGS) -o $@ $^
 
-$(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h compiler/src/*.def)
+$(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h compiler/src/*.def) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
 difftest: $(BUILD)/difftest
 
-$(BUILD)/difftest: tools/difftest/difftest.c
+$(BUILD)/difftest: tools/difftest/difftest.c $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -o $@ $<
 
 $(BUILD)/libqbrt.a: $(RT_OBJ)
 	$(AR) rcs $@ $^
 
-$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h)
+$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 

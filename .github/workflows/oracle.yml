@@ -9,22 +9,20 @@ on:
       - "conformance/**"
       - "scripts/bless*.sh"
       - "scripts/install-qb64pe.sh"
+      - "scripts/dev.sh"
+      - "scripts/ci-image.sh"
+      - "tools/container/**"
+      - ".github/actions/dev-image/**"
       - ".github/workflows/oracle.yml"
 
+# qb64pe (the version pinned in tools/container/Containerfile) comes from the dev image.
 env:
-  QB64PE_VERSION: v4.5.0
+  QBOOSTER_ENGINE: docker
 
 jobs:
   bless-check:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: qb64pe-bin
-          key: qb64pe-${{ env.QB64PE_VERSION }}-${{ runner.os }}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libpng-dev libcurl4-openssl-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev
-      - run: scripts/install-qb64pe.sh "$QB64PE_VERSION"
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: QB64PE="$PWD/qb64pe-bin/qb64pe" scripts/bless.sh --check
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh scripts/bless.sh --check

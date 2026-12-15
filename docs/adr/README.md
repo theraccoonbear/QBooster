@@ -16,3 +16,4 @@ Start from [template.md](template.md).
 | [0008](0008-string-temporaries-and-by-reference-arguments.md) | String temporaries are freed to a per-function mark; arguments are passed by reference as qb64pe passes them |
 | [0009](0009-files-and-environment-through-the-platform.md) | Files and the process environment are reached through platform.h |
 | [0010](0010-differential-random-program-testing.md) | Seeded random programs are compared probe by probe against qb64pe and reduced in batches; findings become blessed cases |
+| [0011](0011-reproducible-container-toolchain.md) | A pinned Ubuntu 24.04 container image (`scripts/dev.sh`) is the reproducible build and test environment; CI's Linux jobs use it |

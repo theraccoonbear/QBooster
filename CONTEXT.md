@@ -46,7 +46,9 @@ conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qboo
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
+tools/container/ Containerfile of the dev image; pinned-packages.txt, install-qb64pe-image.sh, warm.bas (ADR-0011)
 scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
+                 dev.sh (run a command in the dev image), ci-image.sh (CI: build or load it)
 docs/adr/        decisions
 ```
 
@@ -70,6 +72,7 @@ docs/adr/        decisions
 - **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0007).
 - **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
 - **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention). The gfx API keeps it (runtime/gfx/README.md).
+- **dev image / dev container**: the image built from `tools/container/Containerfile` (Ubuntu 24.04 pinned by digest, libc and compilers at the versions in `tools/container/pinned-packages.txt`, qb64pe in `/opt/qb64pe`) and a container run from it by `scripts/dev.sh CMD...`. The reproducible environment for builds, tests and blessing; CI's Linux jobs use it. Each container has its own copy of the qb64pe install and its own install lock (ADR-0011).
 - **probe**: one labelled line of a generated difftest program (`PRINT "p17:"; expr`, or a store and its PRINT); probes only read shared variables, so each can be compared, regenerated and reduced alone (ADR-0010).
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)

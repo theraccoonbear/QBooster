@@ -6,26 +6,32 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The Linux jobs run every step inside the dev image (scripts/dev.sh, docs/adr/0011-*.md).
+env:
+  QBOOSTER_ENGINE: docker
+
 jobs:
   build-test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: make WERROR=1
-      - run: make WERROR=1 difftest
-      - run: make test
-      - run: make rt-test
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: scripts/dev.sh make WERROR=1 difftest
+      - run: scripts/dev.sh make test
+      - run: scripts/dev.sh make rt-test
 
   sss-tests:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: make WERROR=1
-      - run: scripts/fetch-sss.sh
-      - run: make sss-test
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make sss-test
       - name: Summary
         if: always()
-        run: scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
+        run: scripts/dev.sh scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -33,6 +39,7 @@ jobs:
           path: build/sss-tests/results.tsv
 
   # Generated code relies on long double (docs/adr/0002), which differs across ABIs: this job tracks divergence.
+  # It stays native: the dev image is the x86-64 reference environment.
   portability:
     runs-on: ${{ matrix.os }}
     continue-on-error: true

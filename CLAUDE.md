@@ -62,6 +62,16 @@ scripts/bless.sh --check         # diff qb64pe output against expected/, changin
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
 ```
 
+The same commands run unchanged in the reproducible container (ADR-0011), which is what CI's Linux jobs use and holds qb64pe, Xvfb, SDL2 and libcurl headers:
+
+```sh
+scripts/dev.sh make test                  # any command: builds the image if its inputs changed, then runs it
+scripts/dev.sh scripts/bless.sh --check   # qb64pe from the image (/opt/qb64pe), its own copy per container
+QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh   # the container has no network unless asked
+```
+
+If native and container results differ, stop and report the difference: which environment is the oracle is a decision for a person, and nothing is re-blessed to make one match the other.
+
 Every change: `make` with no warnings and `make test` passing before each push.
 
 **Testing discipline.** A feature with several operators, keywords or forms needs a qb64pe-blessed case for every one of them, not one representative: a formatter branch, an operator or a statement form that no case exercises is untested. A new diagnostic gets a `conformance/errors/` case whose first line is `' expect: <exact message>`.
