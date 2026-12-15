@@ -14,6 +14,11 @@
 # the "file:line: error: ..." message given on its first line after
 # "' expect: ".
 #
+# A case whose header (first five lines) has "' requires: NAME..." runs only
+# where scripts/probe-platform.c reports every NAME; elsewhere it prints
+# "skip NAME (requires ...)". On an x86-64 host a case that would be skipped
+# fails instead: there every case must run (docs/adr/1036-*.md).
+#
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
 set -uo pipefail
 
@@ -28,6 +33,17 @@ cd "$ROOT" || exit 2
 timeout 300 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
 
+# shellcheck disable=SC2086
+if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c -lm >"$OUT/probe.log" 2>&1 ||
+    [ -s "$OUT/probe.log" ]; then
+    cat "$OUT/probe.log" | head -n 20
+    echo "conformance: platform probe failed to build"
+    exit 2
+fi
+have=$(timeout 10 "$OUT/probe-platform" </dev/null | head -n 20)
+arch=$(uname -m)
+echo "conformance: host $arch, platform properties: $(echo $have)"
+
 if [ $# -gt 0 ]; then
     names=("$@")
 else
@@ -39,7 +55,9 @@ fi
 
 pass=0
 fail=0
+skip=0
 failed_names=()
+skipped_names=()
 
 report_fail() {
     echo "FAIL $1: $2"
@@ -52,6 +70,20 @@ for name in "${names[@]}"; do
     expected="conformance/expected/$name.txt"
     if [ ! -f "$expected" ]; then
         report_fail "$name" "no expected output (run scripts/bless.sh $name)"
+        continue
+    fi
+    missing=
+    for r in $(sed -n "1,5s/^' requires: //p" "$src"); do
+        printf '%s\n' "$have" | grep -qx -- "$r" || missing="$missing $r"
+    done
+    if [ -n "$missing" ]; then
+        if [ "$arch" = x86_64 ]; then
+            report_fail "$name" "requires$missing, which this x86-64 host lacks; every case must run on x86-64"
+        else
+            echo "skip $name (requires$missing)"
+            skip=$((skip + 1))
+            skipped_names+=("$name")
+        fi
         continue
     fi
     if ! timeout 30 build/qbooster "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
@@ -116,7 +148,8 @@ if [ $# -eq 0 ]; then
     pending=$(find conformance/pending -maxdepth 1 -name '*.bas' 2>/dev/null | wc -l)
     echo "conformance: $pending pending case(s) not run (make rt-test runs their runtime drivers)"
 fi
-echo "conformance: $pass passed, $fail failed"
+echo "conformance: $pass passed, $fail failed, $skip skipped"
+[ "$skip" -eq 0 ] || echo "skipped: ${skipped_names[*]}"
 if [ "$fail" -gt 0 ]; then
     echo "failed: ${failed_names[*]}"
     exit 1

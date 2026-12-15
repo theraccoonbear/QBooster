@@ -1,4 +1,4 @@
-' MKI$/MKL$/MKS$/MKD$ byte layouts: length and every byte via ASC, little-endian, IEEE for floats, special values.
+' MKI$/MKL$/MKS$/MKD$ byte layouts: length and every byte via ASC, little-endian, IEEE for floats, special values (NaN: mk_nan).
 $CONSOLE:ONLY
 Dim v As Double, z As Double, n As Single
 
@@ -61,12 +61,9 @@ v = 1E308
 v = v * 10
 Dump MKD$(v)
 Dump MKD$(-v)
-Dump MKD$(v - v)
 Dump MKD$(-z)
 n = v
 Dump MKS$(n)
 Dump MKS$(-n)
 Dump MKS$(-z)
-n = v - v
-Dump MKS$(n)
 SYSTEM

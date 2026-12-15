@@ -10,13 +10,15 @@
 #   2. the PR is OPEN, not a draft, based on main, and not CONFLICTING
 #   3. fetch origin main and refs/pull/N/head; the branch is behind main when
 #      "git merge-base --is-ancestor origin/main HEAD" fails (git ancestry,
-#      not mergeStateStatus, which reads UNSTABLE instead of BEHIND while a
-#      non-required check fails). If behind: gh pr update-branch (merge
+#      not mergeStateStatus, which reads UNSTABLE instead of BEHIND while any
+#      check fails). If behind: gh pr update-branch (merge
 #      commit), then wait for the new head and recompute
 #   4. wait for the required checks to register on the head (every 15s, 20
 #      tries, then fail; MERGE_PR_REGISTER_SECS/_TRIES override), then wait
-#      for them to pass (timeout 1800); non-required checks are
-#      printed but never block
+#      for them to pass (timeout 1800); then wait for every check on the
+#      head (gh pr checks --watch, timeout 1800, MERGE_PR_ALL_CHECKS_SECS
+#      overrides): any check that failed, was cancelled or is still pending
+#      blocks the merge, and its name is printed
 #   5. verify that exact head SHA in a throwaway worktree under build/merge-pr/N:
 #      make (any "warning:" fails), make test, make rt-test, each under
 #      timeout 900 with stdin from /dev/null; the worktree is always removed
@@ -119,6 +121,19 @@ wait_registered() { # a fresh head has no checks until GitHub registers them
     done
 }
 
+all_secs=${MERGE_PR_ALL_CHECKS_SECS:-1800}
+wait_all_checks() { # every check on the head, required or not, must pass
+    echo "merge-pr: waiting for all checks"
+    timeout "$all_secs" gh pr checks "$n" --watch </dev/null >/dev/null 2>&1 || true
+    out=$(timeout 60 gh pr checks "$n" </dev/null 2>&1 || true)
+    printf '%s\n' "$out"
+    bad=$(printf '%s\n' "$out" | awk -F '\t' 'NF >= 2 && $2 != "pass" && $2 != "skipping" { print "  " $1 " (" $2 ")" }')
+    if [ -n "$bad" ] || ! printf '%s\n' "$out" | grep -q "$(printf '\tpass\t')"; then
+        [ -z "$bad" ] || printf 'merge-pr: checks not passing:\n%s\n' "$bad" >&2
+        die "not every check passed"
+    fi
+}
+
 wt=
 cleanup() {
     if [ -n "$wt" ] && [ -d "$wt" ]; then
@@ -156,8 +171,7 @@ while :; do
     wait_registered
     echo "merge-pr: waiting for required checks"
     timeout 1800 gh pr checks "$n" --required --watch </dev/null || die "required checks did not pass"
-    echo "merge-pr: all checks (non-required ones do not block):"
-    timeout 60 gh pr checks "$n" </dev/null || true
+    wait_all_checks
 
     if [ "$local_check" -eq 1 ]; then verify_local; fi
 
