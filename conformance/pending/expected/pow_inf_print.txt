@@ -1,0 +1,7 @@
+ INF
+ INF
+ INF
+-INF
+ INF
+ INF
+ INF 1 
