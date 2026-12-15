@@ -1,1 +1,1 @@
-Sound (_SNDRAW, _SNDRATE and friends): milestone 3/4. Mixes into float samples handed to `qbrt_plat_push_audio`.
+Sound. `qbrt_snd.c` implements the default raw queue (`_SNDRATE`, `_SNDRAW`, `_SNDRAWLEN`, `_SNDRAWDONE`) on top of `qbrt_plat_push_audio`, `qbrt_plat_audio_rate` and `qbrt_plat_audio_queued`; see ADR-0005. Mixing for `_SNDPLAY` and friends: later.

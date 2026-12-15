@@ -1,0 +1,11 @@
+rate 48000 
+-1 
+empty 0  0 
+mono 4800 4800 -1 -1 
+-1 
+after done 4800 
+stereo 100 4900 
+out of range sample 4901 
+zero 4902 
+one more 4903 
+rate again 48000 

@@ -52,6 +52,13 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h);
  * its queue is full). */
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate);
 
+/* The device's sample rate in Hz, or 0 when there is no audio device
+ * (_SNDRATE reports it; _SNDRAW then discards its samples). */
+int qbrt_plat_audio_rate(void);
+
+/* Frames pushed and not yet played (_SNDRAWLEN reports it in seconds). */
+size_t qbrt_plat_audio_queued(void);
+
 /* --- 3. input ------------------------------------------------------------ */
 
 typedef struct qbrt_input_event {
