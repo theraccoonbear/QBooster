@@ -12,7 +12,8 @@ typedef enum {
     QT_SINGLE,  /* suffix !, the default */
     QT_DOUBLE,  /* suffix #  */
     QT_FLOAT,   /* _FLOAT (long double), suffix ## */
-    QT_STRING   /* suffix $  */
+    QT_STRING,  /* suffix $  */
+    QT_UDT      /* a TYPE; which one is in the Var's or Expr's udt */
 } QType;
 
 /* C type of an emitted expression after C's usual promotions. qb64pe emits

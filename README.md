@@ -19,10 +19,12 @@ Milestone 2 core is in. It covers:
 - DO/LOOP, WHILE/WEND, SELECT CASE, GOTO and labels, EXIT;
 - ON ERROR GOTO and RESUME;
 - arrays: DIM/REDIM [SHARED] with explicit bounds and up to 8 dimensions, LBOUND/UBOUND, ERASE, array parameters, subscript checking (error 9);
+- TYPE ... END TYPE with numeric, STRING, nested TYPE and constant-bound array elements; TYPE variables, arrays and parameters; whole-value assignment;
+- STATIC variables and arrays, and SUB/FUNCTION ... STATIC;
 - the string library and numeric functions, RND/RANDOMIZE;
 - sequential and binary file I/O, and the process environment.
 
-Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Six SSS console tests pass (`conformance/sss-passing.txt`). TYPEs, STATIC, GOSUB, INPUT, PRINT USING and REDIM _PRESERVE are not supported yet.
+Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Six SSS console tests pass (`conformance/sss-passing.txt`). GOSUB, INPUT, PRINT USING and REDIM _PRESERVE are not supported yet.
 
 | Milestone | Scope |
 |---|---|

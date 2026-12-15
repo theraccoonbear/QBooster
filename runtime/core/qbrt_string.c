@@ -79,7 +79,16 @@ qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b) {
 
 /* qbs_set: an assignment is skipped while an error is pending. */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src) {
-    if (qbrt_new_error || dst == src)
+    if (qbrt_new_error)
+        return;
+    qbrt_str_copy(dst, src);
+}
+
+/* A STRING element of a TYPE is written even with an error pending: after
+ * a failed subscript check qb64pe stores into element 0
+ * (conformance/type_oob). */
+void qbrt_str_copy(qbrt_str *dst, qbrt_str *src) {
+    if (dst == src)
         return;
     if (src->len > dst->cap) {
         dst->chr = xrealloc(dst->chr, (size_t)src->len);

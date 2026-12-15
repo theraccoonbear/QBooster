@@ -585,6 +585,12 @@ static void lex_file(const char *path, const char *name, int main_line) {
                 fatal_at(t->line, "_BYTE variables (suffix %%%%) are not supported yet");
             continue;
         }
+        if (c == '.' && L.pos > 0 && (isalpha(peekc(&L, 1)) || peekc(&L, 1) == '_') &&
+            (isalnum((unsigned char)L.s[L.pos - 1]) || L.s[L.pos - 1] == '_' || L.s[L.pos - 1] == ')')) {
+            push(&L, TK_DOT);
+            L.pos++;
+            continue;
+        }
         if (isdigit(c) || (c == '.' && isdigit(peekc(&L, 1)))) {
             lex_number(&L);
             continue;

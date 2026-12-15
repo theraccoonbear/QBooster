@@ -31,6 +31,7 @@ const char *qt_name(QType t) {
     case QT_DOUBLE: return "DOUBLE";
     case QT_FLOAT: return "_FLOAT";
     case QT_STRING: return "STRING";
+    case QT_UDT: return "a TYPE";
     default: return "?";
     }
 }
@@ -56,6 +57,7 @@ char qt_code(QType t) {
     case QT_DOUBLE: return 'D';
     case QT_FLOAT: return 'F';
     case QT_STRING: return 'T';
+    case QT_UDT: return 'U';
     default: return 'X';
     }
 }

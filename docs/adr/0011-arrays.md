@@ -38,3 +38,7 @@ What qb64pe 4.5.0 generates (`qb64pe -z`, then `internal/temp/main*.txt`, `maind
 ## Evidence
 
 `conformance/arr_bounds`, `arr_byref`, `arr_erase`, `arr_erase_error`, `arr_oob`, `arr_param`, `arr_redim`, `arr_shared` (graduated from `conformance/pending/`), `arr_index`, `arr_types`, `arr_dynamic`, `arr_dup`, `arr_bound_err`, `arr_param_more`, `arr_targets`; `runtime/core/qbrt_array.c`; qb64pe 4.5.0 `-z` output for a probe program; `func_lbound`/`func_ubound` in `internal/c/libqb.cpp`; `array_check` in `internal/c/qbx.cpp`.
+
+## Addendum: arrays of TYPEs and STATIC arrays
+
+STATIC arrays, arrays of TYPEs and array elements of TYPEs are covered by ADR-0012. Stores into an element of an array of a TYPE are not guarded by the pending-error check, as qb64pe's are not (`conformance/type_oob`).

@@ -19,7 +19,8 @@ typedef enum {
     TK_LPAREN,
     TK_RPAREN,
     TK_META,    /* $METACOMMAND (also '$ in a comment): text upper case, raw as written */
-    TK_HASH     /* '#' before a file number */
+    TK_HASH,    /* '#' before a file number */
+    TK_DOT      /* '.' between a name (or ')') and a TYPE element's name */
 } TokKind;
 
 typedef struct {
