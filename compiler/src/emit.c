@@ -111,7 +111,14 @@ void ex_str_of(StrBuf *b, Expr *x) {
     case QT_SINGLE: sb_puts(b, RT("str_single") "((float)("); break;
     case QT_DOUBLE: sb_puts(b, RT("str_double") "((double)("); break;
     case QT_FLOAT: sb_puts(b, RT("str_float") "((long double)("); break;
-    default: sb_puts(b, RT("str_i64") "((int64_t)("); break;
+    case QT_UINT64:
+    case QT_UOFFSET: sb_puts(b, RT("str_u64") "((uint64_t)("); break;
+    default:
+        /* qb64pe casts to the QB type first: qbs_str((uint32)(x)) */
+        sb_printf(b, RT("str_i64") "((int64_t)(%s)(", qt_ctype(x->qt));
+        emit_expr(b, x);
+        sb_puts(b, "))");
+        return;
     }
     emit_expr(b, x);
     sb_puts(b, "))");
@@ -360,7 +367,9 @@ static void emit_expr(StrBuf *b, Expr *e) {
     case EX_NUM:
         if (e->is_int) {
             const char *suf = e->ct == CT_LLONG ? "LL" : "";
-            if (e->ival < 0)
+            if (e->ct == CT_ULLONG)
+                sb_printf(b, "%" PRIu64 "ULL", (uint64_t)e->ival);
+            else if (e->ival < 0)
                 sb_printf(b, "(%" PRId64 "%s)", e->ival, suf);
             else
                 sb_printf(b, "%" PRId64 "%s", e->ival, suf);
@@ -410,14 +419,53 @@ static void emit_expr(StrBuf *b, Expr *e) {
     }
     int rel = e->op >= OP_EQ && e->op <= OP_GE;
     int notl = e->op == OP_EQV || e->op == OP_IMP;
+    if (e->round_result) {
+        sb_puts(b, RT("qbr") "(");
+        e->round_result = 0;
+        emit_expr(b, e);
+        e->round_result = 1;
+        sb_putc(b, ')');
+        return;
+    }
+    /* Integers compare as C converts them, signed against unsigned included.
+     * When that comparison is unsigned, both operands go through an
+     * identity function of the common type, which performs the same
+     * conversion and keeps -Wsign-compare and -Wtype-limits (u < 0) quiet. */
+    const char *ida = NULL, *idb = NULL;
+    if (rel && ct_is_int(e->a->ct) && ct_is_int(e->b->ct)) {
+        int lit = e->a->kind == EX_NUM || e->b->kind == EX_NUM;
+        CType common = e->a->ct > e->b->ct ? e->a->ct : e->b->ct;
+        if (e->a->ct != e->b->ct || lit) {
+            if (common == CT_UINT)
+                ida = idb = RT("opq_uint");
+            else if (common == CT_ULLONG)
+                ida = idb = RT("opq_ull");
+        }
+        /* a value narrower than int against a literal outside its range
+         * (ubyte > -1): the same, for -Wtype-limits */
+        if (!ida && lit && common == CT_INT) {
+            if (e->a->kind != EX_NUM && qt_bits(e->a->qt) < 32)
+                ida = RT("opq_int");
+            if (e->b->kind != EX_NUM && qt_bits(e->b->qt) < 32)
+                idb = RT("opq_int");
+        }
+    }
     sb_puts(b, rel ? "(-(" : "(");
     if (notl)
         sb_puts(b, "(~");
+    if (ida)
+        sb_printf(b, "%s(", ida);
     emit_conv(b, e->conv_a, e->a);
+    if (ida)
+        sb_putc(b, ')');
     if (notl)
         sb_putc(b, ')');
     sb_printf(b, " %s ", c_binop(e->op));
+    if (idb)
+        sb_printf(b, "%s(", idb);
     emit_conv(b, e->conv_b, e->b);
+    if (idb)
+        sb_putc(b, ')');
     sb_puts(b, rel ? "))" : ")");
 }
 
@@ -518,14 +566,14 @@ static void emit_file_print(Emitter *E, Stmt *s) {
     free(fno);
 }
 
+/* qb64pe's FOR temporaries: one size up, signed (an _UNSIGNED LONG counter
+ * runs in int64, _UNSIGNED _INTEGER64 too). */
 static const char *for_temp_ctype(QType t) {
-    switch (t) {
-    case QT_INTEGER: return "int32_t";
-    case QT_LONG:
-    case QT_INT64: return "int64_t";
-    case QT_SINGLE: return "double";
-    default: return "long double";
+    if (qt_is_int(t)) {
+        int bits = qt_bits(t);
+        return bits == 8 ? "int16_t" : bits == 16 ? "int32_t" : "int64_t";
     }
+    return t == QT_SINGLE ? "double" : "long double";
 }
 
 static void add_decl(Emitter *E, const char *text) {
@@ -747,6 +795,10 @@ static void emit_stmt(Emitter *E, Stmt *s) {
             ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->var->fixlen, v);
         else if (s->target->qt == QT_STRING)
             ex_line(E, RT("str_set") "(%s, %s);", t, v);
+        else if (qt_is_int(s->target->qt) && s->value->kind == EX_NUM && s->value->is_int)
+            /* a literal that does not fit wraps (d~%% = 256 is 0); the cast
+             * keeps -Woverflow quiet */
+            ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
         else
             ex_line(E, "%s = %s;", t, v);
         free(t);

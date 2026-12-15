@@ -18,6 +18,7 @@ Milestone 2 core is in. It covers:
 - SUB and FUNCTION with by-reference parameters, CONST, DIM SHARED and OPTION _EXPLICIT;
 - DO/LOOP, WHILE/WEND, SELECT CASE, GOTO, GOSUB/RETURN and labels, EXIT;
 - ON ERROR GOTO and RESUME;
+- _BYTE, _INTEGER64, _OFFSET and the _UNSIGNED integer types with their suffixes, `_SHL`/`_SHR`;
 - arrays: DIM/REDIM [SHARED] with explicit bounds and up to 8 dimensions, LBOUND/UBOUND, ERASE, array parameters, subscript checking (error 9);
 - the string library and numeric functions, RND/RANDOMIZE;
 - DATA/READ/RESTORE, `STRING * n` variables, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);

@@ -466,8 +466,15 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname) {
     Token *ty = cur(p);
     if (ty->kind != TK_IDENT)
         fatal_at(ty->line, "expected a type after AS, found %s", tok_desc(ty));
-    if (!strcmp(ty->text, "_UNSIGNED"))
-        fatal_at(ty->line, "_UNSIGNED types are not supported yet");
+    if (!strcmp(ty->text, "_UNSIGNED") && !ty->suffix[0]) {
+        advance(p);
+        Token *base = cur(p);
+        QType u = base->kind == TK_IDENT && !base->suffix[0] ? qt_unsigned_of(qt_from_name(base->text)) : QT_NONE;
+        if (u == QT_NONE)
+            fatal_at(base->line, "unsupported type '_UNSIGNED %s'", base->kind == TK_IDENT ? base->text : "");
+        advance(p);
+        return u;
+    }
     QType qt = qt_from_name(ty->text);
     if (qt == QT_NONE || ty->suffix[0])
         fatal_at(ty->line, "unsupported type '%s%s'", ty->text, ty->suffix);
