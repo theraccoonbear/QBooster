@@ -5,7 +5,7 @@
  * internal/c/libqb.cpp. Pixels go through pset_and_clip at (x + column,
  * y + row), where x and y are the SINGLE arguments: the sum is truncated
  * toward zero, so fractional and negative positions can repeat a column
- * (conformance/pending/gfx_printstring.bas, "fractional negative
+ * (conformance/gfx_printstring.bas, "fractional negative
  * positions").
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,

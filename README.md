@@ -20,11 +20,13 @@ Milestone 2 core is in. It covers:
 - ON ERROR GOTO and RESUME;
 - _BYTE, _INTEGER64, _OFFSET and the _UNSIGNED integer types with their suffixes, `_SHL`/`_SHR`;
 - arrays: DIM/REDIM [SHARED] with explicit bounds and up to 8 dimensions, LBOUND/UBOUND, ERASE, array parameters, subscript checking (error 9);
+- TYPE ... END TYPE with numeric, STRING, nested TYPE and constant-bound array elements; TYPE variables, arrays and parameters; whole-value assignment;
+- STATIC variables and arrays, and SUB/FUNCTION ... STATIC;
 - the string library and numeric functions, RND/RANDOMIZE;
 - DATA/READ/RESTORE, `STRING * n` variables, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - sequential and binary file I/O, and the process environment.
 
-Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Six SSS console tests pass (`conformance/sss-passing.txt`). TYPEs, STATIC, INPUT, PRINT USING and REDIM _PRESERVE are not supported yet.
+Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Eight SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard, PRINT USING and REDIM _PRESERVE are not supported yet.
 
 | Milestone | Scope |
 |---|---|
@@ -61,13 +63,13 @@ CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make t
 ```
 compiler/src/              transpiler: lexer, parser (AST), sema (types), emitter (C99)
 runtime/platform.h    the platform interface (the only way out to the host)
-runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays
+runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays, input devices and keys
 runtime/tests/        C drivers for pending cases (make rt-test)
 runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE, _PUTIMAGE, _PRINTSTRING, colour functions (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
-conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics
+conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
 scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh
 docs/adr/             architecture decision records
 ```
