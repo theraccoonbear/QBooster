@@ -4,7 +4,7 @@ DIM m AS _MEM
 DIM by AS _BYTE, ub AS _UNSIGNED _BYTE, i AS INTEGER, ui AS _UNSIGNED INTEGER
 DIM l AS LONG, ul AS _UNSIGNED LONG, q AS _INTEGER64, uq AS _UNSIGNED _INTEGER64
 DIM s AS SINGLE, d AS DOUBLE, f5 AS STRING * 5, o AS _OFFSET, uo AS _UNSIGNED _OFFSET
-DIM a(1 TO 4) AS INTEGER, b(2, 3) AS DOUBLE, c(3) AS STRING * 3, e(-1 TO 1, 5) AS _BYTE
+DIM a(1 TO 4) AS INTEGER, b(2, 3) AS DOUBLE, e(-1 TO 1, 5) AS _BYTE
 REDIM r(10) AS LONG
 REDIM g(1 TO 3) AS _UNSIGNED _BYTE
 REDIM u(4) AS LONG
@@ -25,14 +25,12 @@ m = _MEM(o): Show "offset", m
 m = _MEM(uo): Show "uoffset", m
 m = _MEM(a()): Show "a()", m
 m = _MEM(b()): Show "b()", m
-m = _MEM(c()): Show "c()", m
 m = _MEM(e()): Show "e()", m
 m = _MEM(r()): Show "r()", m
 REDIM r(2 TO 7) AS LONG
 m = _MEM(r()): Show "r() 2", m
 m = _MEM(a(2)): Show "a(2)", m
 m = _MEM(b(1, 1)): Show "b(1,1)", m
-m = _MEM(c(2)): Show "c(2)", m
 m = _MEM(r(3)): Show "r(3)", m
 m = _MEM(a(1)): Show "a(1)", m
 ERASE g

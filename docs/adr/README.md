@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-One file per decision: what was found, what was decided, why, and what follows from it. Numbers are sequential and never reused. When a later decision replaces an earlier one, add a new ADR and mark the old one "Superseded by ADR-NNNN" in its Status line; do not rewrite history in the old file. Addenda that refine a decision without reversing it go at the end of that ADR under "Addendum: ...".
+One file per decision: what was found, what was decided, why, and what follows from it. Numbers are sequential and never reused; the ADR of an issue is numbered 1000 plus the issue number (ADR-1015 for issue #15). When a later decision replaces an earlier one, add a new ADR and mark the old one "Superseded by ADR-NNNN" in its Status line; do not rewrite history in the old file. Addenda that refine a decision without reversing it go at the end of that ADR under "Addendum: ...".
 
 Start from [template.md](template.md).
 
@@ -22,3 +22,4 @@ Start from [template.md](template.md).
 | [0014](0014-unsigned-byte-and-offset-integers.md) | Unsigned, _BYTE and _OFFSET integers are C integer types with qb64pe's markup |
 | [0015](0015-embed-paths-and-embedded-data.md) | $EMBED paths with `./` are source-relative, others working-directory-relative; embedded bytes are C arrays in the generated program |
 | [0017](0017-types-and-static.md) | TYPEs are C structs with generated init, free and copy; STATIC locals use C static storage |
+| [1015](1015-mem.md) | _MEM is a runtime struct over libqb's memory blocks and locks; fatal errors are blessed by their message |

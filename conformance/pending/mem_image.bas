@@ -1,4 +1,4 @@
-' _MEMIMAGE of a 32-bit image: field values, pixel bytes (little-endian BGRA), edits through _MEMPUT visible to POINT and _PUTIMAGE, lifetime tied to the image
+' (byte layouts: assumes a little-endian host, as every CI platform is) _MEMIMAGE of a 32-bit image: field values, pixel bytes (little-endian BGRA), edits through _MEMPUT visible to POINT and _PUTIMAGE, lifetime tied to the image
 $CONSOLE:ONLY
 DIM p1 AS LONG, p2 AS LONG, p3 AS LONG, img AS LONG, img2 AS LONG, m AS _MEM, m2 AS _MEM, k AS LONG, o AS _OFFSET, e AS _OFFSET, a AS _UNSIGNED _BYTE, v AS LONG
 img = _NEWIMAGE(3, 2, 32)

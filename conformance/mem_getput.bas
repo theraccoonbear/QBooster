@@ -1,4 +1,4 @@
-' _MEMGET and _MEMPUT: statement and function forms for every element type, offsets, PUT with AS type and with expressions, conversions
+' (byte layouts: assumes a little-endian host, as every CI platform is) _MEMGET and _MEMPUT: statement and function forms for every element type, offsets, PUT with AS type and with expressions, conversions
 $CONSOLE:ONLY
 DIM m AS _MEM
 DIM by AS _BYTE, ub AS _UNSIGNED _BYTE, i AS INTEGER, ui AS _UNSIGNED INTEGER
