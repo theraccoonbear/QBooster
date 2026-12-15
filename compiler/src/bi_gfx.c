@@ -325,6 +325,11 @@ static void emit_rgb32(StrBuf *b, Expr *e) {
     sb_putc(b, ')');
 }
 
+/* _FILLBACKGROUND, _KEEPBACKGROUND, _ONLYBACKGROUND: the mode numbers of qbrt_printmode */
+static void emit_fillbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '1'); }
+static void emit_keepbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '2'); }
+static void emit_onlybackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '3'); }
+
 const Builtin gfx_funcs[] = {
     {"_NEWIMAGE", "newimage", "LLl", QT_LONG, 0, NULL, NULL, 0},
     {"_DEST", "dest_get", "", QT_LONG, 1, NULL, NULL, 0},
@@ -333,6 +338,10 @@ const Builtin gfx_funcs[] = {
     {"_WIDTH", "width", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_HEIGHT", "height", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_BLEND", "blend_get", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_FONT", "font_get", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_FILLBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_fillbackground, 0},
+    {"_KEEPBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_keepbackground, 0},
+    {"_ONLYBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_onlybackground, 0},
     {"POINT", "point", "RR", QT_DOUBLE, 0, NULL, NULL, 0},
     {"_RGB", "rgb", "LLLl", COLOUR_QT, 0, NULL, NULL, 0},
     {"_RGBA", "rgba", "LLLLl", COLOUR_QT, 0, NULL, NULL, 0},
@@ -351,6 +360,8 @@ const StmtDef gfx_stmts[] = {
     {"_FREEIMAGE", NULL, "freeimage", "l", NULL, NULL, NULL},
     {"_BLEND", NULL, "blend", "l", NULL, NULL, NULL},
     {"_DONTBLEND", NULL, "dontblend", "l", NULL, NULL, NULL},
+    {"_FONT", NULL, "font_set", "Ll", NULL, NULL, NULL},
+    {"_PRINTMODE", NULL, "printmode", "Ll", NULL, NULL, NULL},
     {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},

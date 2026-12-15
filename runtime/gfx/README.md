@@ -26,9 +26,12 @@ These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error
 - `_NEWIMAGE` with a mode other than 32 (palette images), and `_PUTIMAGE` from a text image
 - `COLOR` on a text or console destination, `_PRINTSTRING` on a text image, `_FONT` on a text image
 - `_PUTIMAGE` with the same image as source and destination
+- PRINT while `_DEST` is a 32-bit image (PRINT with `_DEST` on a text page writes nothing, as in qb64pe)
+
+`conformance/failfast/` has a case for each message (ADR-0012).
 
 Also absent: `POINT(n)` (the graphics cursor form), `VIEW`, `WINDOW`, `_LOADFONT` fonts, hardware images, `_DISPLAY` presentation (frames to `qbrt_plat_present_frame`).
 
 ## Tests
 
-`conformance/pending/gfx_*.bas`, blessed from qb64pe, pin every implemented form; until qbooster compiles them, `runtime/tests/gfx_*.c` drive the same calls (`make rt-test`, ADR-0004).
+`conformance/gfx_*.bas` and `conformance/pending/gfx_*.bas`, blessed from qb64pe, pin every implemented form; `compiler/src/bi_gfx.c` compiles them. A case that needs a compiler feature not yet merged stays in `pending/`, driven by `runtime/tests/gfx_*.c` (`make rt-test`, ADR-0004).

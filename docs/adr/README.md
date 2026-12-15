@@ -17,3 +17,4 @@ Start from [template.md](template.md).
 | [0009](0009-files-and-environment-through-the-platform.md) | Files and the process environment are reached through platform.h |
 | [0010](0010-differential-random-program-testing.md) | Seeded random programs are compared probe by probe against qb64pe and reduced in batches; findings become blessed cases |
 | [0011](0011-arrays.md) | Arrays are runtime descriptors, allocated, checked and laid out as qb64pe's generated code does |
+| [0012](0012-compile-only-stubs-and-fail-fast.md) | Forms the headless runtime cannot reproduce fail fast with a message; forms with a headless answer are blessed |
