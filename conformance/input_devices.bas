@@ -1,0 +1,12 @@
+' Device and key functions with no window: _DEVICES, _DEVICE$, _DEVICEINPUT, _LASTBUTTON, _LASTAXIS, _LASTWHEEL, _KEYDOWN, _KEYHIT
+$CONSOLE:ONLY
+DIM n AS LONG, i AS LONG
+n = _DEVICES
+PRINT "devices"; n
+FOR i = 1 TO n
+    PRINT i; _DEVICE$(i); _LASTBUTTON(i); _LASTAXIS(i); _LASTWHEEL(i)
+NEXT i
+PRINT "deviceinput"; _DEVICEINPUT
+PRINT "keyhit"; _KEYHIT
+PRINT "keydown"; _KEYDOWN(65); _KEYDOWN(27); _KEYDOWN(19200)
+SYSTEM

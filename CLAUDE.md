@@ -14,6 +14,8 @@ Never push, merge or publish without showing the exact change first and getting 
 
 "Show" means the target and the actual diff or command, then waiting. A broad instruction ("go", "ship it", "close this out") is a request to work out what is needed and report back, never by itself authorisation for an irreversible or outward-facing step. Approval covers the single action it was given for. Green CI is not evidence that a person has tried a change; ask.
 
+A PR merges only when every CI job is green, the portability jobs included. No job may be `continue-on-error`. A known or pre-existing failure is fixed first, or, when it comes from the host (ADR-1036), the affected lines move into a case marked `' requires:`; it is never waved through.
+
 Commits and pushes to a feature branch and opening a PR need no confirmation.
 
 ## Branches, issues, PRs
@@ -69,7 +71,7 @@ Every change: `make` with no warnings and `make test` passing before each push.
 
 **Pending cases and runtime drivers** (ADR-0004). When qbooster cannot compile a case yet, put it in `conformance/pending/NAME.bas`, bless it with `scripts/bless.sh --pending NAME`, and test the runtime against it with a C driver `runtime/tests/NAME.c` (defines `qbrt_program()`, calls the `qbrt_*` API) via `make rt-test`. `make test` skips pending cases. Graduation: once qbooster compiles the case, `git mv conformance/pending/NAME.bas conformance/`, `git mv conformance/pending/expected/NAME.txt conformance/expected/`, delete the driver. The driver is temporary; the `.bas` through qbooster is the real test.
 
-**Adding a conformance case:** write `conformance/NAME.bas` (`$CONSOLE:ONLY`, a first-line comment saying what it probes, ending with `SYSTEM` unless it tests END), run `scripts/bless.sh NAME`, read the blessed output, then make `scripts/conformance.sh NAME` pass.
+**Adding a conformance case:** write `conformance/NAME.bas` (`$CONSOLE:ONLY`, a first-line comment saying what it probes, ending with `SYSTEM` unless it tests END), run `scripts/bless.sh NAME`, read the blessed output, then make `scripts/conformance.sh NAME` pass. Lines whose result comes from the host (x87 `long double`, the CPU's NaN sign, libm's last bit) go in a separate case with `' requires: NAME` on its second line (ADR-1036).
 
 ## Running programs safely
 
@@ -86,7 +88,7 @@ A qb64pe-compiled console program that hits an unhandled runtime error prints `C
 2. Behaviour changes have qb64pe-blessed conformance cases.
 3. Docs that state the changed behaviour (README, CONTEXT.md, ADRs, script headers) are updated in the same change.
 4. Committed and pushed to the PR branch; PR open with `Closes #N` and marked ready.
-5. CI green, once CI exists.
+5. Every CI job green, the portability jobs included (see Change control).
 
 Do not report a task as done before all of these hold.
 
