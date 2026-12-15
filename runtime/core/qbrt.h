@@ -94,10 +94,28 @@ double qbrt_cvd(qbrt_str *s);
 
 /* A STRING * n variable is n bytes of storage. It starts as n NULs, an
  * assignment copies at most n bytes and pads with spaces, and reading it
- * gives the full n bytes (conformance/pending/fixstr). */
+ * gives the full n bytes (conformance/fixstr). */
 void qbrt_fixstr_init(char *buf, int32_t n);
 void qbrt_fixstr_set(char *buf, int32_t n, qbrt_str *src);
 qbrt_str *qbrt_fixstr_get(const char *buf, int32_t n); /* temporary copy */
+/* An argument for a STRING parameter: a temporary copy that the variable takes
+ * back (truncated or padded) when the statement ends. */
+qbrt_str *qbrt_fixstr_ref(char *buf, int32_t n);
+void qbrt_fixstr_flush(size_t mark); /* qbrt_tmp_free_to(): the write-backs above mark */
+
+/* ---- READ from DATA (libqb: sub_read_string, func_read_float, ...) --------- */
+
+/* The program's DATA is one byte stream (items with their quotes, each ended
+ * by a comma); the generated code keeps the read offset. A failed read
+ * leaves the offset where it was and raises error 4 (out of data), 2 (not a
+ * number) or 6 (overflow); numeric reads then give 0, and nothing is read
+ * while an error is pending. bits is the type's width; integer types up to
+ * 32 bits and floats go through qbrt_read_float, _INTEGER64 through
+ * qbrt_read_int64 (libqb picks them the same way). */
+long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t is_float);
+int64_t qbrt_read_int64(const uint8_t *data, int64_t *off, int64_t size);
+void qbrt_read_string(const uint8_t *data, int64_t *off, int64_t size, qbrt_str *dst);
+void qbrt_read_fixstr(const uint8_t *data, int64_t *off, int64_t size, char *buf, int32_t n);
 
 /* ---- audio: _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE ------------------- */
 
@@ -140,6 +158,12 @@ int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
 void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
+
+/* GOSUB/RETURN: one stack of return point numbers for the whole program, as
+ * libqb keeps it (return_point[]). The generated code of each function maps
+ * a popped number to its own labels; a number it does not know is error 3. */
+void qbrt_gosub_push(uint32_t point);
+int qbrt_gosub_pop(uint32_t *point); /* 0 when the stack is empty */
 
 /* ---- numeric functions --------------------------------------------------- */
 

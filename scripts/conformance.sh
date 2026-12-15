@@ -12,7 +12,7 @@
 # "' expect: ".
 #
 # And for each conformance/failfast/NAME.bas, a program qbooster accepts but the
-# runtime does not implement (ADR-0012): it must exit with status 1 and write
+# runtime does not implement (ADR-0014): it must exit with status 1 and write
 # the message after "' expect: " as the first line of stderr.
 #
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).

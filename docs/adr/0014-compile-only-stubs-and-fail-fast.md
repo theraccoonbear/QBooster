@@ -1,4 +1,4 @@
-# ADR-0012: Forms the headless runtime cannot reproduce fail fast; forms with a headless answer are blessed
+# ADR-0014: Forms the headless runtime cannot reproduce fail fast; forms with a headless answer are blessed
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
