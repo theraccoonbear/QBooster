@@ -1,0 +1,34 @@
+open missing for input
+ -> 53 File not found
+open in missing dir
+ -> 64 Bad file name
+open empty name
+ -> 64 Bad file name
+open bad number
+ -> 52 Bad file name or number
+open twice
+ -> 55 File already open
+line input on output
+ -> 75 Path/File access error
+print to closed
+ -> 52 Bad file name or number
+close unopened
+eof unopened
+ -> 52 Bad file name or number
+lof unopened
+ -> 52 Bad file name or number
+print to input
+ -> 54 Bad file mode
+read past end
+ -> 62 Input past end of file
+kill missing
+ -> 53 File not found
+kill dir
+ -> 53 File not found
+mkdir existing
+ -> 75 Path/File access error
+mkdir in missing
+ -> 76 Path not found
+readfile missing
+ -> 53 File not found
+end
