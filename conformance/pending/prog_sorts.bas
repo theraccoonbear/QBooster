@@ -1,4 +1,5 @@
 ' Program: bubble, insertion and selection sort on the same data, with comparison and swap counts and a checksum
+' Pending: waits on #3 (SUB/FUNCTION, CONST) and #6 (arrays)
 $CONSOLE:ONLY
 CONST N = 40
 DIM src(1 TO N) AS INTEGER

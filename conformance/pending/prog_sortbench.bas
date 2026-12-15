@@ -1,4 +1,5 @@
 ' Program: sort benchmark on 2000 pseudo-random numbers, printing only checksums (RANDOMIZE with fixed seed, RND, shell sort, quicksort, counting sort)
+' Pending: waits on #3, #4 (RANDOMIZE/RND) and #6 (arrays)
 $CONSOLE:ONLY
 CONST N = 2000
 DIM src(1 TO N) AS LONG

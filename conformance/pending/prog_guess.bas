@@ -1,4 +1,5 @@
 ' Program: number-guessing game: a binary-search bot plays against a seeded RNG for 25 rounds (RANDOMIZE, RND, SUB, loops)
+' Pending: waits on #3 (FUNCTION, CONST), #4 (RANDOMIZE/RND) and #6 (arrays)
 $CONSOLE:ONLY
 CONST ROUNDS = 25, TOP = 1000
 DIM r AS INTEGER, secret AS INTEGER, tries AS INTEGER

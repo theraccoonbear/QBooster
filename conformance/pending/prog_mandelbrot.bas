@@ -1,4 +1,5 @@
 ' Program: ASCII Mandelbrot set rendered with escape-time iteration in DOUBLE
+' Pending: waits on #3 (CONST) and #6 (arrays)
 $CONSOLE:ONLY
 CONST W = 64, H = 24, MAXIT = 60
 DIM shades AS STRING

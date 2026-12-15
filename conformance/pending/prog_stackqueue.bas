@@ -1,4 +1,5 @@
 ' Program: stack and circular queue built on arrays; balanced-bracket checker and postfix evaluator
+' Pending: waits on #3 (SUB/FUNCTION, CONST) and #6 (arrays)
 $CONSOLE:ONLY
 CONST CAP = 8
 DIM SHARED stk(1 TO 32) AS DOUBLE

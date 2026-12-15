@@ -1,4 +1,5 @@
 ' Program: string processing: word count, Caesar and ROT13, palindromes, reversing words, case counting
+' Pending: waits on #3 (FUNCTION), #4 (string library) and #6 (arrays)
 $CONSOLE:ONLY
 DIM text AS STRING
 text = "The quick brown fox jumps over the lazy dog. A man, a plan, a canal: Panama!"

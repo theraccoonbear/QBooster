@@ -1,4 +1,5 @@
 ' Program: Conway's Life on a wrapping text grid for 20 generations, with population and checksum per generation
+' Pending: waits on #3 (CONST) and #6 (2-D arrays)
 $CONSOLE:ONLY
 CONST W = 24, H = 12, GENS = 20
 DIM cur(0 TO H - 1, 0 TO W - 1) AS INTEGER

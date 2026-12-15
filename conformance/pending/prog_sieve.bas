@@ -1,4 +1,5 @@
 ' Program: prime sieve with a flag array, twin primes, prime gaps and a summary table
+' Pending: waits on #3 (CONST, DIM) and #6 (arrays)
 $CONSOLE:ONLY
 CONST LIMIT = 500
 DIM isComposite(LIMIT) AS INTEGER

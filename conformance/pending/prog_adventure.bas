@@ -1,4 +1,5 @@
 ' Program: text adventure command parser driven by DATA statements (verbs, rooms, scripted input)
+' Pending: waits on #14 (DATA/READ), #6 (arrays) and #3 (CONST, SELECT CASE)
 $CONSOLE:ONLY
 CONST ROOMS = 4
 DIM roomName(1 TO ROOMS) AS STRING
