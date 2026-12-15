@@ -6,9 +6,15 @@
 # limit, and save its stdout. This is the only way expected output is made;
 # never edit conformance/expected/ by hand.
 #
-# With --check as the first argument, nothing is written to conformance/expected/:
+# With --pending, work on conformance/pending/NAME.bas instead, writing
+# conformance/pending/expected/NAME.txt: cases the runtime is tested against
+# (scripts/rt-test.sh) before qbooster can compile them. With no NAMEs,
+# --pending covers every pending case.
+#
+# With --check as an argument, nothing is written to conformance/expected/:
 # each case is re-run and compared with the committed file, and the exit status
-# is non-zero if any differ (used by the oracle workflow).
+# is non-zero if any differ (used by the oracle workflow). --check with no
+# NAMEs and no --pending covers conformance/ and conformance/pending/.
 #
 # Environment:
 #   QB64PE               qb64pe binary (default: qb64pe on PATH)
@@ -21,10 +27,15 @@
 set -euo pipefail
 
 CHECK=0
-if [ "${1:-}" = "--check" ]; then
-    CHECK=1
+PENDING=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --check) CHECK=1 ;;
+    --pending) PENDING=1 ;;
+    *) break ;;
+    esac
     shift
-fi
+done
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 QB64PE=${QB64PE:-$(command -v qb64pe || true)}
@@ -33,68 +44,88 @@ RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 MAX_OUTPUT=1048576
 OUT="$ROOT/build/bless"
 [ "$CHECK" -eq 1 ] && OUT="$ROOT/build/bless-check"
-EXPECTED="$ROOT/conformance/expected"
 
 if [ -z "$QB64PE" ] || [ ! -x "$QB64PE" ]; then
     echo "bless: qb64pe not found; set QB64PE=/path/to/qb64pe" >&2
     exit 2
 fi
 mkdir -p "$OUT"
-[ "$CHECK" -eq 1 ] || mkdir -p "$EXPECTED"
 echo "bless: using $QB64PE ($(timeout 20 "$QB64PE" -v </dev/null 2>&1 | grep -m1 -i 'qb64' || echo 'version unknown'))"
 
+# Each entry is "DIR:NAME" where DIR is "." (conformance/) or "pending".
+entries=()
 if [ $# -gt 0 ]; then
-    names=("$@")
-else
-    names=()
-    for f in "$ROOT"/conformance/*.bas; do
-        names+=("$(basename "$f" .bas)")
+    for n in "$@"; do
+        if [ "$PENDING" -eq 1 ]; then entries+=("pending:$n"); else entries+=(".:$n"); fi
     done
+else
+    if [ "$PENDING" -eq 0 ]; then
+        for f in "$ROOT"/conformance/*.bas; do
+            entries+=(".:$(basename "$f" .bas)")
+        done
+    fi
+    if [ "$PENDING" -eq 1 ] || [ "$CHECK" -eq 1 ]; then
+        for f in "$ROOT"/conformance/pending/*.bas; do
+            [ -f "$f" ] && entries+=("pending:$(basename "$f" .bas)")
+        done
+    fi
 fi
 
 failed=0
-for name in "${names[@]}"; do
-    src="$ROOT/conformance/$name.bas"
-    exe="$OUT/$name"
+for entry in "${entries[@]}"; do
+    dir=${entry%%:*}
+    name=${entry#*:}
+    if [ "$dir" = "pending" ]; then
+        src="$ROOT/conformance/pending/$name.bas"
+        EXPECTED="$ROOT/conformance/pending/expected"
+        label="pending/$name"
+    else
+        src="$ROOT/conformance/$name.bas"
+        EXPECTED="$ROOT/conformance/expected"
+        label="$name"
+    fi
+    [ "$CHECK" -eq 1 ] || mkdir -p "$EXPECTED"
+    tag=${label//\//_}
+    exe="$OUT/$tag"
     if [ ! -f "$src" ]; then
-        echo "FAIL $name: no such file $src"
+        echo "FAIL $label: no such file $src"
         failed=$((failed + 1))
         continue
     fi
     rm -f "$exe"
     if ! flock "$OUT/qb64pe.lock" timeout "$COMPILE_TIMEOUT" \
-        "$QB64PE" -x -q -m "$src" -o "$exe" </dev/null >"$OUT/$name.compile.log" 2>&1 || [ ! -x "$exe" ]; then
-        echo "FAIL $name: qb64pe compile failed (log: build/bless/$name.compile.log)"
-        tail -n 5 "$OUT/$name.compile.log"
+        "$QB64PE" -x -q -m "$src" -o "$exe" </dev/null >"$OUT/$tag.compile.log" 2>&1 || [ ! -x "$exe" ]; then
+        echo "FAIL $label: qb64pe compile failed (log: build/bless/$tag.compile.log)"
+        tail -n 5 "$OUT/$tag.compile.log"
         failed=$((failed + 1))
         continue
     fi
     set +e
-    timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
     if [ "$status" -eq 124 ]; then
-        echo "FAIL $name: timed out after ${RUN_TIMEOUT}s"
+        echo "FAIL $label: timed out after ${RUN_TIMEOUT}s"
         failed=$((failed + 1))
         continue
     fi
-    if grep -q -e 'Continue?' -e 'y/n' "$OUT/$name.txt" "$OUT/$name.stderr"; then
-        echo "FAIL $name: runtime error prompt in output"
+    if grep -q -e 'Continue?' -e 'y/n' "$OUT/$tag.txt" "$OUT/$tag.stderr"; then
+        echo "FAIL $label: runtime error prompt in output"
         failed=$((failed + 1))
         continue
     fi
     if [ "$CHECK" -eq 1 ]; then
-        if cmp -s "$EXPECTED/$name.txt" "$OUT/$name.txt"; then
-            echo "same $name"
+        if cmp -s "$EXPECTED/$name.txt" "$OUT/$tag.txt"; then
+            echo "same $label"
         else
-            echo "DIFF $name: qb64pe output differs from conformance/expected/$name.txt"
-            diff -u "$EXPECTED/$name.txt" "$OUT/$name.txt" | head -n 20 || true
+            echo "DIFF $label: qb64pe output differs from ${EXPECTED#"$ROOT"/}/$name.txt"
+            diff -u "$EXPECTED/$name.txt" "$OUT/$tag.txt" | head -n 20 || true
             failed=$((failed + 1))
         fi
         continue
     fi
-    mv "$OUT/$name.txt" "$EXPECTED/$name.txt"
-    echo "blessed $name (exit $status)"
+    mv "$OUT/$tag.txt" "$EXPECTED/$name.txt"
+    echo "blessed $label (exit $status)"
 done
 
 if [ "$failed" -gt 0 ]; then

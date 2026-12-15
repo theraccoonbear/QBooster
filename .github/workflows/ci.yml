@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: make WERROR=1
       - run: make test
+      - run: make rt-test
 
   sss-tests:
     runs-on: ubuntu-24.04

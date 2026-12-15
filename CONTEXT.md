@@ -30,7 +30,9 @@ runtime/
   core/qbrt_array.c, qbrt_file.c  placeholders
   backends/headless/  console text, time, storage; frames/audio dropped (M3: PNG/WAV)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
-scripts/         bless.sh, conformance.sh, sss-tests.sh, fetch-sss.sh
+  pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
+runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
+scripts/         bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh
 docs/adr/        decisions
 ```
 
@@ -42,6 +44,7 @@ docs/adr/        decisions
 
 - **oracle**: qb64pe (and, for later milestones, SSS's tests and goldens). Source of truth for behaviour.
 - **bless**: produce `conformance/expected/NAME.txt` by compiling NAME.bas with qb64pe and running it (`scripts/bless.sh`). The only way expected output is made.
+- **pending case / driver**: a blessed case in `conformance/pending/` tested against the runtime through a C driver in `runtime/tests/` until qbooster compiles it, then it graduates to `conformance/` and the driver is deleted (ADR-0004).
 - **conformance case**: a small `$CONSOLE:ONLY` program probing one area; passes when qbooster's build prints exactly the blessed bytes.
 - **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING. Chooses the formatter and the store conversion.
 - **C type** (`CType`): the type the emitted C expression has after C promotions. Chooses libm variants (floorf/floor/floorl). May differ from the QB type (`a! * 1.1` is QB SINGLE, C double).
