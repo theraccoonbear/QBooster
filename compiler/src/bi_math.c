@@ -13,7 +13,11 @@
  *  _ATAN2 _ASIN  std::atan2/std::asin on the arguments as they are; QB
  *        type _FLOAT.
  *  _PI   func_pi(double), DOUBLE. RND SINGLE (float). TIMER SINGLE, but its
- *        C value is a double. */
+ *        C value is a double.
+ *  ABS SGN CINT CLNG on unsigned values: libqb's unsigned overloads (ABS
+ *        returns the value, CINT/CLNG of _UNSIGNED _INTEGER64 check the
+ *        upper bound only; conformance/int_funcs.bas).
+ *  CSNG CDBL _SHL _SHR  see type_cfloat() and type_shift(). */
 #include "ext.h"
 #include "names.h"
 
@@ -28,7 +32,7 @@ static void one_num(Sema *s, Expr *e) {
 }
 
 static CType float_ct(CType ct) {
-    return ct == CT_INT || ct == CT_LLONG ? CT_DOUBLE : ct;
+    return ct_is_int(ct) ? CT_DOUBLE : ct;
 }
 
 static const char *libm(const char *base, CType ct) {
@@ -62,7 +66,7 @@ static void emit_trig(StrBuf *b, Expr *e) {
         return;
     }
     sb_printf(b, "%s(", libm(e->bi->rt, e->ct));
-    if (x->ct == CT_INT || x->ct == CT_LLONG) {
+    if (ct_is_int(x->ct)) {
         sb_puts(b, "(double)(");
         ex_expr(b, x);
         sb_putc(b, ')');
@@ -87,10 +91,16 @@ static void type_same(Sema *s, Expr *e) {
 
 static void emit_abs(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
+    if (qt_is_unsigned(x->qt)) {
+        cast_to_qt(b, x);
+        return;
+    }
     switch (x->qt) {
+    case QT_BYTE: sb_puts(b, RT("abs_i8") "("); break;
     case QT_INTEGER: sb_puts(b, RT("abs_i16") "("); break;
     case QT_LONG: sb_puts(b, RT("abs_i32") "("); break;
-    case QT_INT64: sb_puts(b, RT("abs_i64") "("); break;
+    case QT_INT64:
+    case QT_OFFSET: sb_puts(b, RT("abs_i64") "("); break;
     case QT_SINGLE: sb_puts(b, "fabsf("); break;
     case QT_DOUBLE: sb_puts(b, "fabs("); break;
     default: sb_puts(b, "fabsl("); break;
@@ -111,6 +121,8 @@ static void emit_sgn(StrBuf *b, Expr *e) {
     case QT_SINGLE: sb_puts(b, RT("sgn_f") "("); break;
     case QT_DOUBLE: sb_puts(b, RT("sgn_d") "("); break;
     case QT_FLOAT: sb_puts(b, RT("sgn_ld") "("); break;
+    case QT_UINT64:
+    case QT_UOFFSET: sb_puts(b, RT("sgn_u64") "("); break;
     default: sb_puts(b, RT("sgn_i64") "("); break;
     }
     cast_to_qt(b, x);
@@ -148,6 +160,8 @@ static void emit_cint(StrBuf *b, Expr *e) {
     int is_cint = !strcmp(e->bi->name, "CINT");
     if (qt_is_float(x->qt))
         sb_puts(b, is_cint ? RT("cint_double") "(" : RT("clng_double") "(");
+    else if (qt_is_unsigned(x->qt) && qt_bits(x->qt) == 64)
+        sb_puts(b, is_cint ? RT("cint_u64") "(" : RT("clng_u64") "(");
     else
         sb_puts(b, is_cint ? RT("cint_i64") "(" : RT("clng_i64") "(");
     ex_expr(b, x);
@@ -176,7 +190,7 @@ static void emit_atan2(StrBuf *b, Expr *e) {
         if (i)
             sb_puts(b, ", ");
         Expr *x = e->args[i];
-        if (x->ct == CT_INT || x->ct == CT_LLONG) {
+        if (ct_is_int(x->ct)) {
             sb_puts(b, "(double)(");
             ex_expr(b, x);
             sb_putc(b, ')');
@@ -184,6 +198,61 @@ static void emit_atan2(StrBuf *b, Expr *e) {
             ex_expr(b, x);
         }
     }
+    sb_putc(b, ')');
+}
+
+/* _SHL/_SHR(value, count): func__shl(uint64_t, int) in libqb bitops.h, so
+ * the value is widened to 64 bits (a negative one sign-extended) and the
+ * result is _UNSIGNED _INTEGER64. Float arguments are rounded with qbr(). */
+static void type_shift(Sema *s, Expr *e) {
+    if (e->nargs != 2 || !e->args[0] || !e->args[1])
+        fatal_at(e->line, "%s takes two arguments", e->bi->name);
+    for (int i = 0; i < 2; i++) {
+        sx_expr(s, e->args[i]);
+        sx_need_num(e->args[i], e->bi->name);
+    }
+    e->qt = QT_UINT64;
+    e->ct = CT_ULLONG;
+}
+
+static void emit_shift(StrBuf *b, Expr *e) {
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s((uint64_t)(", e->bi->rt);
+    ex_as(b, e->args[0], qt_is_float(e->args[0]->qt) ? 'Q' : 'N');
+    sb_puts(b, "), ");
+    ex_as(b, e->args[1], 'L');
+    sb_putc(b, ')');
+}
+
+/* CSNG/CDBL (qb64pe evaluatefunc): an integer argument becomes
+ * (double)(x); CSNG of a DOUBLE and CSNG/CDBL of a _FLOAT check the range
+ * (error 6) and return a C double; otherwise the argument is unchanged. */
+static void type_cfloat(Sema *s, Expr *e) {
+    one_num(s, e);
+    Expr *x = e->args[0];
+    int sng = !strcmp(e->bi->name, "CSNG");
+    e->qt = sng ? QT_SINGLE : QT_DOUBLE;
+    if (!qt_is_float(x->qt) || x->qt == QT_FLOAT || (sng && x->qt == QT_DOUBLE))
+        e->ct = CT_DOUBLE;
+    else
+        e->ct = x->ct;
+}
+
+static void emit_cfloat(StrBuf *b, Expr *e) {
+    Expr *x = e->args[0];
+    int sng = !strcmp(e->bi->name, "CSNG");
+    if (!qt_is_float(x->qt)) {
+        sb_puts(b, "((double)(");
+        ex_expr(b, x);
+        sb_puts(b, "))");
+        return;
+    }
+    if (x->qt == QT_FLOAT)
+        sb_puts(b, sng ? RT("csng_float") "(" : RT("cdbl_float") "(");
+    else if (sng && x->qt == QT_DOUBLE)
+        sb_puts(b, RT("csng_double") "(");
+    else
+        sb_putc(b, '(');
+    ex_expr(b, x);
     sb_putc(b, ')');
 }
 
@@ -199,6 +268,10 @@ const Builtin math_funcs[] = {
     {"FIX", "fix", "N", QT_SINGLE, 0, type_same, emit_int_fix, 0},
     {"CINT", "cint", "N", QT_INTEGER, 0, type_cint, emit_cint, 0},
     {"CLNG", "clng", "N", QT_LONG, 0, type_cint, emit_cint, 0},
+    {"CSNG", "csng", "N", QT_SINGLE, 0, type_cfloat, emit_cfloat, 0},
+    {"CDBL", "cdbl", "N", QT_DOUBLE, 0, type_cfloat, emit_cfloat, 0},
+    {"_SHL", "shl", "NN", QT_UINT64, 0, type_shift, emit_shift, 0},
+    {"_SHR", "shr", "NN", QT_UINT64, 0, type_shift, emit_shift, 0},
     {"_ATAN2", "atan2", "NN", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
     {"_ASIN", "asin", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
     {"_PI", "pi", "d", QT_DOUBLE, 1, NULL, NULL, 0},

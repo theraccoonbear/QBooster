@@ -61,29 +61,36 @@ static void emit_string(StrBuf *b, Expr *e) {
     ex_rt_call(b, e->args[1]->qt == QT_STRING ? "string_s" : "string_n", e->args, 2, kinds, 0);
 }
 
-/* HEX$: integers keep their width for negative values (func_hex's
- * neg_size: INTEGER 4, LONG 8, _INTEGER64 0); floats go through
- * func_hex_float. */
+/* HEX$ and OCT$: integers keep their width for negative values (func_hex's
+ * neg_size in digits, func_oct's neg_bits). qb64pe's evaluatefunc passes the
+ * type's width, except that a 64-bit value passes 0 unless it is a variable
+ * (HEX$(-1&&) is empty, HEX$(v&&) is not). Floats go through
+ * func_hex_float / func_oct_float. */
 static void type_hex(Sema *s, Expr *e) {
     if (e->nargs != 1 || !e->args[0])
-        fatal_at(e->line, "HEX$ takes one argument");
+        fatal_at(e->line, "%s takes one argument", e->bi->name);
     sx_expr(s, e->args[0]);
-    sx_need_num(e->args[0], "HEX$");
+    sx_need_num(e->args[0], e->bi->name);
     e->qt = QT_STRING;
     e->ct = CT_STR;
 }
 
 static void emit_hex(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
+    int hex = !strcmp(e->bi->name, "HEX$");
     if (qt_is_float(x->qt)) {
-        sb_printf(b, RT("hex_float") "((%s)(", qt_ctype(x->qt));
+        sb_printf(b, QBOOSTER_RT_PREFIX "%s_float((%s)(", e->bi->rt, qt_ctype(x->qt));
         ex_expr(b, x);
         sb_puts(b, "))");
         return;
     }
-    sb_printf(b, RT("hex") "((int64_t)(%s)(", qt_ctype(x->qt));
+    int bits = qt_bits(x->qt);
+    int is_ref = x->kind == EX_VAR && x->var && x->var->kind != VK_CONST;
+    if (bits == 64 && !is_ref)
+        bits = 0;
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s((int64_t)(%s)(", e->bi->rt, qt_ctype(x->qt));
     ex_expr(b, x);
-    sb_printf(b, "), %d)", x->qt == QT_INTEGER ? 4 : x->qt == QT_LONG ? 8 : 0);
+    sb_printf(b, "), %d)", hex ? bits / 4 : bits);
 }
 
 const Builtin str_funcs[] = {
@@ -104,6 +111,7 @@ const Builtin str_funcs[] = {
     {"STRING$", "string", "LN", QT_STRING, 0, type_string, emit_string, 0},
     {"VAL", "val", "S", QT_FLOAT, 0, NULL, NULL, 0},
     {"HEX$", "hex", "N", QT_STRING, 0, type_hex, emit_hex, 0},
+    {"OCT$", "oct", "N", QT_STRING, 0, type_hex, emit_hex, 0},
     {0},
 };
 
