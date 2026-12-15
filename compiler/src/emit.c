@@ -138,7 +138,9 @@ static const char *str_cmp_fn(Op op) {
 }
 
 static void var_ref(StrBuf *b, Var *v) {
-    if (v->kind == VK_PARAM && v->type != QT_STRING)
+    if (v->fixlen)
+        sb_printf(b, RT("fixstr_get") "(%s, %d)", v->cname, v->fixlen);
+    else if (v->kind == VK_PARAM && v->type != QT_STRING)
         sb_printf(b, "(*%s)", v->cname);
     else
         sb_puts(b, v->cname);
@@ -268,6 +270,9 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             if (pt != QT_STRING)
                 sb_putc(b, '&');
             emit_index(b, a);
+        } else if (pt == QT_STRING && a->kind == EX_VAR && a->var->fixlen) {
+            /* a STRING * n variable: the callee gets a copy, taken back after the statement */
+            sb_printf(b, RT("fixstr_ref") "(%s, %d)", a->var->cname, a->var->fixlen);
         } else if (refs[i] || (pt == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
             /* a string variable is passed by reference even in parentheses */
             Var *v = a->var;
@@ -738,7 +743,9 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         sb_init(&tb);
         ex_lvalue(&tb, s->target);
         char *t = sb_take(&tb);
-        if (s->target->qt == QT_STRING)
+        if (s->target->var->fixlen)
+            ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->var->fixlen, v);
+        else if (s->target->qt == QT_STRING)
             ex_line(E, RT("str_set") "(%s, %s);", t, v);
         else
             ex_line(E, "%s = %s;", t, v);
@@ -861,7 +868,8 @@ static void emit_block(Emitter *E, Block *b) {
 /* ---- procedures and the program ------------------------------------------------ */
 
 static void proc_signature(StrBuf *b, Proc *pr) {
-    sb_printf(b, "static %s %s(", pr->is_func ? c_type(pr->ret) : "void", pr->cname);
+    /* external linkage: a SUB that nothing calls is legal QB and must not warn */
+    sb_printf(b, "%s %s(", pr->is_func ? c_type(pr->ret) : "void", pr->cname);
     if (!pr->nparams)
         sb_puts(b, "void");
     for (int i = 0; i < pr->nparams; i++) {
@@ -913,7 +921,10 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
             free(setup);
             continue;
         }
-        if (v->type == QT_STRING)
+        if (v->fixlen)
+            fprintf(out, "    char %s[%d];\n    " RT("fixstr_init") "(%s, %d);\n", v->cname, v->fixlen, v->cname,
+                    v->fixlen);
+        else if (v->type == QT_STRING)
             fprintf(out, "    " RT("str") " *%s = " RT("str_new_var") "();\n", v->cname);
         else
             fprintf(out, "    %s %s = 0;\n", qt_ctype(v->type), v->cname);
@@ -930,7 +941,7 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     for (Var *v = pr->locals; v; v = v->next)
         if (v->kind == VK_LOCAL && v->ndims)
             fprintf(out, "    " RT("arr_free") "(&%s);\n", v->cname);
-        else if (v->kind == VK_LOCAL && v->type == QT_STRING)
+        else if (v->kind == VK_LOCAL && v->type == QT_STRING && !v->fixlen)
             fprintf(out, "    " RT("str_free") "(%s);\n", v->cname);
     if (pr->is_func)
         fprintf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
@@ -966,8 +977,19 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     for (Var *v = prog->globals; v; v = v->next) {
         if (v->ndims)
             fprintf(out, "static " RT("array") " %s;\n", v->cname);
+        else if (v->fixlen)
+            fprintf(out, "char %s[%d];\n", v->cname, v->fixlen);
         else
             fprintf(out, "%s%s%s;\n", c_type(v->type), v->type == QT_STRING ? "" : " ", v->cname);
+    }
+    if (prog->uses_data) {
+        /* external linkage, so a program that only uses part of it draws no unused warning */
+        fprintf(out, "const uint8_t qb_data[%zu] = {", prog->ndata ? prog->ndata : 1);
+        for (size_t i = 0; i < prog->ndata; i++)
+            fprintf(out, "%s%u,", i % 24 ? "" : "\n    ", (unsigned char)prog->data[i]);
+        if (!prog->ndata)
+            fprintf(out, "0");
+        fprintf(out, "\n};\nconst int64_t qb_data_size = %zu;\nint64_t qb_data_off;\n", prog->ndata);
     }
     if (decls.s)
         fputs(decls.s, out);
@@ -997,7 +1019,7 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
 
     fprintf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     for (Var *v = prog->globals; v; v = v->next)
-        if (v->type == QT_STRING && !v->ndims)
+        if (v->type == QT_STRING && !v->fixlen && !v->ndims)
             fprintf(out, "    %s = " RT("str_new_var") "();\n", v->cname);
     for (Var *v = prog->globals; v; v = v->next) {
         if (v->kind != VK_CONST)
