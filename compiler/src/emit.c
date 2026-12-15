@@ -876,6 +876,12 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         return;
     case ST_ASSIGN: {
         char *v = conv_str(s->conv_value, s->value);
+        /* a constant that does not fit the target wraps (d~%% = 256 is 0); the
+         * explicit cast keeps the C compiler's -Woverflow quiet about it (also
+         * for a constant argument of a function such as FIX) */
+        int wrap_const = qt_is_int(s->target->qt) &&
+                         ((s->value->kind == EX_NUM && s->value->is_int) ||
+                          (s->conv_value == CV_NONE && is_int_ct(s->value) && !has_var(s->value)));
         if (s->target->kind == EX_INDEX) {
             /* qb64pe: the offset first; the store only if no error is pending */
             StrBuf ob, tb;
@@ -887,6 +893,9 @@ static void emit_stmt(Emitter *E, Stmt *s) {
             char *t = sb_take(&tb);
             if (s->target->qt == QT_STRING)
                 ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") " RT("str_set") "(%s, %s); }", off, t, v);
+            else if (wrap_const)
+                ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") %s = (%s)%s; }", off, t,
+                        qt_ctype(s->target->qt), v);
             else
                 ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") %s = %s; }", off, t, v);
             free(off);
@@ -903,12 +912,7 @@ static void emit_stmt(Emitter *E, Stmt *s) {
             ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->var->fixlen, v);
         else if (s->target->qt == QT_STRING)
             ex_line(E, RT("str_set") "(%s, %s);", t, v);
-        else if (qt_is_int(s->target->qt) &&
-                 ((s->value->kind == EX_NUM && s->value->is_int) ||
-                  (s->conv_value == CV_NONE && is_int_ct(s->value) && !has_var(s->value))))
-            /* a constant that does not fit the variable wraps (d~%% = 256 is
-             * 0); the explicit cast keeps the C compiler's -Woverflow quiet
-             * about it (also for a constant argument of a function such as FIX) */
+        else if (wrap_const)
             ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
         else
             ex_line(E, "%s = %s;", t, v);
@@ -1096,10 +1100,13 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     }
     if (decls.s)
         fputs(decls.s, out);
+    /* qb64pe starts every SUB and FUNCTION with "if (is_error_pending())
+     * goto exit_subfunc;" (err_pending_call): the body is skipped and a
+     * FUNCTION returns its zero result */
+    fprintf(out, "    if (" RT("new_error") ") goto proc_exit;\n");
     if (body.s)
         fputs(body.s, out);
-    if (pr->exit_used)
-        fprintf(out, "proc_exit:\n");
+    fprintf(out, "proc_exit:\n");
     fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
     for (Var *v = pr->locals; v; v = v->next)
         if (v->kind == VK_LOCAL && v->ndims)

@@ -565,6 +565,8 @@ static void lex_number(Lexer *L) {
     }
     Token *t = push(L, TK_NUMBER);
     read_suffix(L, t->suffix);
+    if (saw_exp && t->suffix[0])
+        fatal_at(t->line, "a literal with an exponent cannot have a type suffix ('%s')", t->suffix);
     if (t->suffix[0] == '$')
         fatal_at(t->line, "unsupported literal suffix '%s'", t->suffix);
     QType st = qt_from_suffix(t->suffix);

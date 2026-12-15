@@ -123,6 +123,8 @@ Each item is pinned by the named conformance case.
 - DIM with constant bounds makes a static array, allocated once; any other DIM, and REDIM, makes a dynamic one. ERASE zeroes a static array and deallocates a dynamic one, after which LBOUND, UBOUND and subscripts raise error 9. REDIM of a static array and DIM of an allocated dynamic one raise error 10; REDIM resets the contents; an empty range raises error 5 (`arr_erase`, `arr_erase_error`, `arr_dup`, `arr_redim`, `arr_dynamic`).
 - Arrays in a SUB or FUNCTION are local and fresh on each call. `name()` passes a whole array by reference, so REDIM and ERASE in the callee change the caller's array. Elements are passed by reference like variables; a STRING element is passed by reference even in parentheses (`arr_param`, `arr_param_more`, `arr_byref`, `arr_shared`).
 - LBOUND and UBOUND are _INTEGER64 (`func_lbound`/`func_ubound`).
+- A SUB or FUNCTION called while an error is pending returns at once without running its body (a FUNCTION gives 0 or an empty string), as each qb64pe procedure begins with `if (is_error_pending()) goto exit_subfunc;`; an argument that raised the error (array subscript, CVI of a short string) therefore skips the call (`err_pending_call`). An integer literal stored into an array element wraps like one stored into a variable (`arr_store_wrap`).
+- A literal with an `E` or `D` exponent cannot carry a type suffix (`1E+2#`, `1E+2!`, `1D+2#`, `1.5E+2%`): qb64pe rejects all of them (`errors/exp_suffix_*`). Reading a FUNCTION's own name on the right-hand side is a recursive call, so `F$ = F$ + "x"` is a compile error ("Incorrect number of arguments") unless the call has its arguments (`errors/func_own_name_read`).
 
 Graphics:
 
