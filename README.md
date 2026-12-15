@@ -18,6 +18,7 @@ Milestone 2 core is in. It covers:
 - SUB and FUNCTION with by-reference parameters, CONST, DIM SHARED and OPTION _EXPLICIT;
 - DO/LOOP, WHILE/WEND, SELECT CASE, GOTO and labels, EXIT;
 - ON ERROR GOTO and RESUME;
+- _BYTE, _INTEGER64, _OFFSET and the _UNSIGNED integer types with their suffixes, `_SHL`/`_SHR`;
 - the string library and numeric functions, RND/RANDOMIZE;
 - sequential and binary file I/O, and the process environment.
 

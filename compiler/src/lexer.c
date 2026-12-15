@@ -374,9 +374,8 @@ static void read_suffix(Lexer *L, char *suffix) {
     }
 }
 
-/* The value of an integer literal with a _BYTE, unsigned or _OFFSET suffix,
- * converted to the type as C converts it; the 64-bit unsigned ones keep
- * their bits in ival. */
+/* The value of an integer literal with a _BYTE or unsigned suffix,
+ * converted to the type as C converts it; a ~&& one keeps its bits in ival. */
 static int64_t typed_ival(QType st, uint64_t v) {
     switch (st) {
     case QT_BYTE: return (int8_t)(uint8_t)v;
@@ -417,6 +416,8 @@ static void lex_radix(Lexer *L) {
     read_suffix(L, t->suffix);
     t->text = xstrndup(L->s + start, L->pos - start);
     QType st = qt_from_suffix(t->suffix);
+    if (qt_is_offset(st))
+        fatal_at(t->line, "cannot use _OFFSET symbols after numbers");
     if (st != QT_NONE && !qt_is_int(st))
         fatal_at(t->line, "&%c literal with suffix '%s' is not supported", r, t->suffix);
     t->is_int = 1;
@@ -472,14 +473,15 @@ static void lex_number(Lexer *L) {
     if (t->suffix[0] == '$')
         fatal_at(t->line, "unsupported literal suffix '%s'", t->suffix);
     QType st = qt_from_suffix(t->suffix);
+    if (qt_is_offset(st))
+        fatal_at(t->line, "cannot use _OFFSET symbols after numbers");
     t->text = xstrndup(L->s + start, L->pos - start);
 
     if (!saw_dot && !saw_exp) {
         errno = 0;
         char *mant = xstrndup(L->s + start, mant_end - start);
         unsigned long long v = strtoull(mant, NULL, 10);
-        int u64 = st == QT_UINT64 || st == QT_UOFFSET;
-        int overflow = errno == ERANGE || (!u64 && v > 9223372036854775807ULL);
+        int overflow = errno == ERANGE || (st != QT_UINT64 && v > 9223372036854775807ULL);
         free(mant);
         if (st == QT_NONE || qt_is_int(st)) {
             if (overflow)

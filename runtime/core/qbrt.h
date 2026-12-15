@@ -309,15 +309,16 @@ static inline int64_t qbrt_abs_i64(int64_t v) { return v < 0 ? (int64_t)(0u - (u
 /* SGN (func_sgn) */
 static inline int32_t qbrt_sgn_i64(int64_t v) { return (v > 0) - (v < 0); }
 static inline int32_t qbrt_sgn_u64(uint64_t v) { return v != 0; }
-
-/* Identity functions for an unsigned comparison: the operand converted to
- * the comparison's common type, as C would convert it, without the
- * -Wsign-compare / -Wtype-limits diagnostics of the direct form. */
-static inline unsigned int qbrt_opq_uint(unsigned int v) { return v; }
-static inline unsigned long long qbrt_opq_ull(unsigned long long v) { return v; }
 static inline int32_t qbrt_sgn_f(float v) { return (v > 0) - (v < 0); }
 static inline int32_t qbrt_sgn_d(double v) { return (v > 0) - (v < 0); }
 static inline int32_t qbrt_sgn_ld(long double v) { return (v > 0) - (v < 0); }
+
+/* Identity functions for an integer comparison: the operand converted to
+ * the comparison's common type, as C would convert it, without the
+ * -Wsign-compare / -Wtype-limits diagnostics of the direct form. */
+static inline int qbrt_opq_int(int v) { return v; }
+static inline unsigned int qbrt_opq_uint(unsigned int v) { return v; }
+static inline unsigned long long qbrt_opq_ull(unsigned long long v) { return v; }
 
 /* _PI (func_pi in libqb/include/extended_math.h) */
 static inline double qbrt_pi(double mult, int32_t passed) {

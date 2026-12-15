@@ -313,30 +313,40 @@ static void emit_expr(StrBuf *b, Expr *e) {
      * When that comparison is unsigned, both operands go through an
      * identity function of the common type, which performs the same
      * conversion and keeps -Wsign-compare and -Wtype-limits (u < 0) quiet. */
-    const char *uid = NULL;
-    if (rel && ct_is_int(e->a->ct) && ct_is_int(e->b->ct) &&
-        (e->a->ct != e->b->ct || e->a->kind == EX_NUM || e->b->kind == EX_NUM)) {
+    const char *ida = NULL, *idb = NULL;
+    if (rel && ct_is_int(e->a->ct) && ct_is_int(e->b->ct)) {
+        int lit = e->a->kind == EX_NUM || e->b->kind == EX_NUM;
         CType common = e->a->ct > e->b->ct ? e->a->ct : e->b->ct;
-        if (common == CT_UINT)
-            uid = RT("opq_uint");
-        else if (common == CT_ULLONG)
-            uid = RT("opq_ull");
+        if (e->a->ct != e->b->ct || lit) {
+            if (common == CT_UINT)
+                ida = idb = RT("opq_uint");
+            else if (common == CT_ULLONG)
+                ida = idb = RT("opq_ull");
+        }
+        /* a value narrower than int against a literal outside its range
+         * (ubyte > -1): the same, for -Wtype-limits */
+        if (!ida && lit && common == CT_INT) {
+            if (e->a->kind != EX_NUM && qt_bits(e->a->qt) < 32)
+                ida = RT("opq_int");
+            if (e->b->kind != EX_NUM && qt_bits(e->b->qt) < 32)
+                idb = RT("opq_int");
+        }
     }
     sb_puts(b, rel ? "(-(" : "(");
     if (notl)
         sb_puts(b, "(~");
-    if (uid)
-        sb_printf(b, "%s(", uid);
+    if (ida)
+        sb_printf(b, "%s(", ida);
     emit_conv(b, e->conv_a, e->a);
-    if (uid)
+    if (ida)
         sb_putc(b, ')');
     if (notl)
         sb_putc(b, ')');
     sb_printf(b, " %s ", c_binop(e->op));
-    if (uid)
-        sb_printf(b, "%s(", uid);
+    if (idb)
+        sb_printf(b, "%s(", idb);
     emit_conv(b, e->conv_b, e->b);
-    if (uid)
+    if (idb)
         sb_putc(b, ')');
     sb_puts(b, rel ? "))" : ")");
 }

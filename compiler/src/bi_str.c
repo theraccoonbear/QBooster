@@ -79,9 +79,10 @@ static void emit_hex(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
     int hex = !strcmp(e->bi->name, "HEX$");
     if (qt_is_float(x->qt)) {
-        sb_printf(b, QBOOSTER_RT_PREFIX "%s_float((%s)(", e->bi->rt, qt_ctype(x->qt));
+        /* the C value as it is: OCT$(1E+18) passes the double 1E+18 */
+        sb_printf(b, QBOOSTER_RT_PREFIX "%s_float(", e->bi->rt);
         ex_expr(b, x);
-        sb_puts(b, "))");
+        sb_putc(b, ')');
         return;
     }
     int bits = qt_bits(x->qt);
