@@ -27,8 +27,11 @@ runtime/
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors (fail-fast stub)
+  core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD
+  core/qbrt_fixstr.c  STRING * n storage helpers
+  snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
   core/qbrt_array.c, qbrt_file.c  placeholders
-  backends/headless/  console text, time, storage; frames/audio dropped (M3: PNG/WAV)
+  backends/headless/  console text, time, storage; frames dropped (M3: PNG), audio a discarding 48000 Hz device (ADR-0005)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
@@ -69,11 +72,14 @@ Each item is pinned by the named conformance case.
 - CINT/CLNG and stores into integer variables round half to even (`CINT(2.5)` = 2, `CINT(3.5)` = 4); INT floors, FIX truncates (`rounding`).
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
+- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`).
+- `STRING * n` starts as n NULs, assignment truncates or pads with spaces, reads give all n bytes, and comparison uses the full padded text (`fixstr`).
+- With no sound device `_SNDRATE` is 48000 and `_SNDRAWLEN` is queued frames / 48000 in seconds (DOUBLE); mono and stereo `_SNDRAW` each add one frame (`snd_raw`, `snd_raw_drain`). Headless decision: ADR-0005.
 - END writes `\nPress enter to continue` and reads a line of input; falling off the end of the program does the same; SYSTEM exits silently (`end_prompt`, `end_implicit`).
 
 ## Language surface SSS needs (from an earlier survey of SSS)
 
-Not used: DATA/READ, DEF FN, line numbers, PRINT USING, fixed-length strings, PAINT/DRAW. Rare: ON ERROR GOTO/RESUME (5), GOSUB (1), _MEM (5 SUBs), DECLARE LIBRARY (curl, 1), arrays inside TYPEs, about 59 local GOTOs. Common: OPTION _EXPLICIT everywhere, SINGLE as the main float type, STR$ (366 uses), INSTR, MID$, LTRIM$, `\`, MOD, _UNSIGNED, $IF/$LET, '$INCLUDE.
+Used by audio_rate_test: DATA/READ and fixed-length strings (`String * 16` in a TYPE). Not used: DEF FN, line numbers, PRINT USING, PAINT/DRAW. Rare: ON ERROR GOTO/RESUME (5), GOSUB (1), _MEM (5 SUBs), DECLARE LIBRARY (curl, 1), arrays inside TYPEs, about 59 local GOTOs. Common: OPTION _EXPLICIT everywhere, SINGLE as the main float type, STR$ (366 uses), INSTR, MID$, LTRIM$, `\`, MOD, _UNSIGNED, $IF/$LET, '$INCLUDE.
 
 ## QB64 notes that matter for translation
 
