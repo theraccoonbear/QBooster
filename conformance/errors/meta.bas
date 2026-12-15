@@ -1,3 +1,4 @@
-' expect: conformance/errors/meta.bas:3: error: unsupported metacommand $INCLUDE:'FOO.BI'
+' expect: conformance/errors/meta.bas:3: error: unsupported metacommand $RESIZE:ON
 $CONSOLE:ONLY
-'$INCLUDE:'foo.bi'
+$RESIZE:ON
+PRINT 1

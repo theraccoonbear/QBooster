@@ -18,94 +18,163 @@
  *            when both sides are floats, both are cast to the narrower
  *            of SINGLE/DOUBLE; result -1/0 as LONG.
  *  unary -   type of the operand.
- */
+ *
+ * Scopes (conformance/sub_scope.bas, sub_byref.bas, const_types.bas):
+ * module variables are visible in SUBs and FUNCTIONs only when DIM SHARED;
+ * names a SUB or FUNCTION uses without declaring them are its own locals;
+ * CONSTs of the module are visible everywhere, a SUB's CONSTs only in it.
+ * An integer CONST is _INTEGER64 and a float CONST DOUBLE unless it has a
+ * type suffix. Parameters are passed by reference when the argument is a
+ * variable of the parameter's type written without parentheses; any other
+ * argument is converted to the parameter's type as a store would be and
+ * passed as a copy. */
 #include "sema.h"
+#include "ext.h"
 #include "names.h"
 #include "util.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct AsDecl {
-    char *name;
-    QType type;
-    struct AsDecl *next;
-} AsDecl;
-
-typedef struct {
+struct Sema {
     Program *prog;
-    Var *vars, *vars_tail;
-    AsDecl *as_decls;
-} Sema;
+    Proc *proc; /* SUB/FUNCTION being checked, NULL at module level */
+    Var *gtail;
+    Var *ltail;
+    int uid;
+};
 
-static QType as_type_of(Sema *s, const char *name) {
-    for (AsDecl *a = s->as_decls; a; a = a->next)
-        if (!strcmp(a->name, name))
-            return a->type;
-    return QT_NONE;
+static void type_expr(Sema *s, Expr *e);
+
+/* ---- symbols ----------------------------------------------------------------- */
+
+static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
+    Var *v = xcalloc(1, sizeof *v);
+    v->name = xstrdup(name);
+    v->type = t;
+    v->kind = kind;
+    StrBuf b;
+    sb_init(&b);
+    if (kind == VK_CONST && s->proc)
+        sb_printf(&b, "K_%s_%s_%c", s->proc->name, name, qt_code(t));
+    else
+        sb_printf(&b, "%c_%s_%c", kind == VK_GLOBAL ? 'V' : kind == VK_CONST ? 'K' : kind == VK_PARAM ? 'P' : 'L',
+                  name, qt_code(t));
+    v->cname = sb_take(&b);
+    /* proc-local CONSTs are file-scope in C, so they go on the global list */
+    if (s->proc && kind != VK_GLOBAL && kind != VK_CONST) {
+        v->owner = s->proc;
+        if (s->ltail)
+            s->ltail->next = v;
+        else
+            s->proc->locals = v;
+        s->ltail = v;
+    } else {
+        v->owner = kind == VK_CONST ? s->proc : NULL;
+        if (s->gtail)
+            s->gtail->next = v;
+        else
+            s->prog->globals = v;
+        s->gtail = v;
+    }
+    return v;
 }
 
-static Var *find_var(Sema *s, const char *name, QType t) {
-    for (Var *v = s->vars; v; v = v->next)
-        if (v->type == t && !strcmp(v->name, name))
+static int visible_global(Sema *s, Var *v) {
+    if (v->kind == VK_CONST)
+        return v->owner == NULL || v->owner == s->proc;
+    return v->kind == VK_GLOBAL && (!s->proc || v->shared);
+}
+
+static Var *find_const(Sema *s, const char *name) {
+    if (s->proc)
+        for (Var *v = s->prog->globals; v; v = v->next)
+            if (v->kind == VK_CONST && v->owner == s->proc && !strcmp(v->name, name))
+                return v;
+    for (Var *v = s->prog->globals; v; v = v->next)
+        if (v->kind == VK_CONST && !v->owner && !strcmp(v->name, name))
             return v;
     return NULL;
 }
 
-static Var *add_var(Sema *s, const char *name, QType t) {
-    Var *v = xcalloc(1, sizeof *v);
-    v->name = xstrdup(name);
-    v->type = t;
-    StrBuf b;
-    sb_init(&b);
-    sb_printf(&b, "V_%s_%c", name, qt_code(t));
-    v->cname = sb_take(&b);
-    if (s->vars_tail)
-        s->vars_tail->next = v;
-    else
-        s->vars = v;
-    s->vars_tail = v;
-    return v;
+/* A variable declared AS in a visible scope (locals first). */
+static Var *find_as(Sema *s, const char *name) {
+    if (s->proc)
+        for (Var *v = s->proc->locals; v; v = v->next)
+            if (v->as_decl && !strcmp(v->name, name))
+                return v;
+    for (Var *v = s->prog->globals; v; v = v->next)
+        if (v->as_decl && v->kind == VK_GLOBAL && visible_global(s, v) && !strcmp(v->name, name))
+            return v;
+    return NULL;
 }
 
-static void declare(Sema *s, DimDecl *d) {
+static Var *find_typed(Sema *s, const char *name, QType t) {
+    if (s->proc)
+        for (Var *v = s->proc->locals; v; v = v->next)
+            if (v->type == t && !strcmp(v->name, name))
+                return v;
+    for (Var *v = s->prog->globals; v; v = v->next)
+        if (v->kind == VK_GLOBAL && v->type == t && visible_global(s, v) && !strcmp(v->name, name))
+            return v;
+    return NULL;
+}
+
+static Proc *find_proc(Sema *s, const char *name) {
+    for (Proc *p = s->prog->procs; p; p = p->next)
+        if (!strcmp(p->name, name))
+            return p;
+    return NULL;
+}
+
+static QType name_type(Sema *s, const char *name, const char *suffix, int line) {
+    Var *a = find_as(s, name);
+    if (suffix[0]) {
+        QType t = qt_from_suffix(suffix);
+        if (a && a->type != t)
+            fatal_at(line, "'%s' was declared AS %s; '%s%s' has a different type", name, qt_name(a->type), name,
+                     suffix);
+        return t;
+    }
+    return a ? a->type : QT_SINGLE;
+}
+
+/* A declared or already used variable (or CONST), or NULL. */
+static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) {
+    Var *c = find_const(s, name);
+    if (c && (!suffix[0] || qt_from_suffix(suffix) == c->type))
+        return c;
+    return find_typed(s, name, name_type(s, name, suffix, line));
+}
+
+static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
+    if (s->prog->option_explicit)
+        fatal_at(line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", name, suffix);
+    return new_var(s, name, name_type(s, name, suffix, line), s->proc ? VK_LOCAL : VK_GLOBAL);
+}
+
+static void declare(Sema *s, DimDecl *d, int shared) {
+    if (shared && s->proc)
+        fatal_at(d->line, "DIM SHARED is only allowed at module level");
+    if (find_const(s, d->name))
+        fatal_at(d->line, "name '%s' is already a CONST", d->name);
+    QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : QT_SINGLE;
     if (d->as_type != QT_NONE) {
-        if (as_type_of(s, d->name) != QT_NONE || find_var(s, d->name, d->as_type))
+        Var *a = find_as(s, d->name);
+        if (a && (a->owner == s->proc || !s->proc))
             fatal_at(d->line, "name '%s' is already defined", d->name);
-        AsDecl *a = xcalloc(1, sizeof *a);
-        a->name = d->name;
-        a->type = d->as_type;
-        a->next = s->as_decls;
-        s->as_decls = a;
-        add_var(s, d->name, d->as_type);
-        return;
     }
-    QType t = d->suffix[0] ? qt_from_suffix(d->suffix) : QT_SINGLE;
-    if (find_var(s, d->name, t))
+    Var *v = find_typed(s, d->name, t);
+    if (v && (v->owner == s->proc || !s->proc))
         fatal_at(d->line, "name '%s%s' is already defined", d->name, d->suffix);
-    add_var(s, d->name, t);
+    v = new_var(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
+    v->shared = shared;
+    v->as_decl = d->as_type != QT_NONE;
 }
 
-static Var *resolve_var(Sema *s, Expr *e) {
-    QType t;
-    QType as = as_type_of(s, e->text);
-    if (e->suffix[0]) {
-        t = qt_from_suffix(e->suffix);
-        if (as != QT_NONE && as != t)
-            fatal_at(e->line, "'%s' was declared AS %s; '%s%s' has a different type",
-                     e->text, qt_name(as), e->text, e->suffix);
-    } else {
-        t = as != QT_NONE ? as : QT_SINGLE;
-    }
-    Var *v = find_var(s, e->text, t);
-    if (!v) {
-        if (s->prog->option_explicit)
-            fatal_at(e->line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", e->text, e->suffix);
-        v = add_var(s, e->text, t);
-    }
-    return v;
-}
+/* ---- expressions ------------------------------------------------------------- */
 
 static CType ct_max(CType a, CType b) {
     return a > b ? a : b;
@@ -123,11 +192,14 @@ static QType widest_float(QType a, QType b) {
     return float_of_bits(bits);
 }
 
-static void type_expr(Sema *s, Expr *e);
-
-static void need_numeric(Expr *e, const char *what) {
+void sx_need_num(Expr *e, const char *what) {
     if (e->qt == QT_STRING)
         fatal_at(e->line, "type mismatch: %s needs a number, got a string", what);
+}
+
+void sx_need_str(Expr *e, const char *what) {
+    if (e->qt != QT_STRING)
+        fatal_at(e->line, "type mismatch: %s needs a string, got a number", what);
 }
 
 /* round a float operand to an integer with qbr() */
@@ -166,9 +238,7 @@ static int pow_bits(QType t) {
     return 32;
 }
 
-static void type_binary(Sema *s, Expr *e) {
-    type_expr(s, e->a);
-    type_expr(s, e->b);
+static void type_binary_typed(Expr *e) {
     Expr *a = e->a, *b = e->b;
     int is_rel = e->op >= OP_EQ && e->op <= OP_GE;
     if (a->qt == QT_STRING || b->qt == QT_STRING) {
@@ -244,78 +314,6 @@ static void type_binary(Sema *s, Expr *e) {
     }
 }
 
-static void type_call(Sema *s, Expr *e) {
-    for (int i = 0; i < e->nargs; i++)
-        type_expr(s, e->args[i]);
-    if (e->nargs != 1)
-        fatal_at(e->line, "%s takes one argument, got %d", e->text, e->nargs);
-    Expr *x = e->args[0];
-    const char *f = e->text;
-    if (!strcmp(f, "STR$")) {
-        need_numeric(x, "STR$");
-        e->qt = QT_STRING;
-        e->ct = CT_STR;
-    } else if (!strcmp(f, "LEN")) {
-        if (x->qt != QT_STRING && x->kind != EX_VAR)
-            fatal_at(e->line, "LEN of a numeric expression: use a string or a variable");
-        e->qt = QT_LONG;
-        e->ct = CT_INT;
-    } else if (!strcmp(f, "CINT")) {
-        need_numeric(x, "CINT");
-        e->qt = QT_INTEGER;
-        e->ct = CT_INT;
-    } else if (!strcmp(f, "CLNG")) {
-        need_numeric(x, "CLNG");
-        e->qt = QT_LONG;
-        e->ct = CT_INT;
-    } else if (!strcmp(f, "INT") || !strcmp(f, "FIX")) {
-        need_numeric(x, f);
-        e->qt = x->qt;
-        e->ct = x->ct;
-    } else {
-        fatal_at(e->line, "unsupported function '%s'", f);
-    }
-}
-
-static void type_expr(Sema *s, Expr *e) {
-    switch (e->kind) {
-    case EX_NUM:
-        e->qt = e->lit_type;
-        if (e->is_int)
-            e->ct = e->lit_type == QT_INT64 ? CT_LLONG : CT_INT;
-        else
-            e->ct = e->lit_type == QT_FLOAT ? CT_LDOUBLE : CT_DOUBLE;
-        return;
-    case EX_STR:
-        e->qt = QT_STRING;
-        e->ct = CT_STR;
-        return;
-    case EX_VAR:
-        e->var = resolve_var(s, e);
-        e->qt = e->var->type;
-        e->ct = qt_value_ctype(e->qt);
-        return;
-    case EX_UNARY:
-        type_expr(s, e->a);
-        need_numeric(e->a, op_name(e->op));
-        if (e->op == OP_NEG) {
-            e->qt = e->a->qt;
-            e->ct = e->a->ct;
-        } else {
-            e->conv_a = to_int(e->a);
-            e->qt = QT_INT64;
-            e->ct = conv_ct(e->conv_a, e->a->ct);
-        }
-        return;
-    case EX_BINARY:
-        type_binary(s, e);
-        return;
-    case EX_CALL:
-        type_call(s, e);
-        return;
-    }
-}
-
 /* Conversion when storing a value into a variable of type t (qb64pe:
  * qbr_float_to_long for targets up to 16 bits, qbr_double_to_long up to
  * 31, qbr from 32 bits up). */
@@ -336,49 +334,471 @@ static Conv store_conv(QType t, Expr *v, int line) {
     return CV_NONE;
 }
 
+static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv **convs, int **refs, int line) {
+    if (nargs != pr->nparams)
+        fatal_at(line, "%s %s takes %d argument%s, got %d", pr->is_func ? "FUNCTION" : "SUB", pr->name,
+                 pr->nparams, pr->nparams == 1 ? "" : "s", nargs);
+    *convs = xcalloc((size_t)(nargs ? nargs : 1), sizeof **convs);
+    *refs = xcalloc((size_t)(nargs ? nargs : 1), sizeof **refs);
+    for (int i = 0; i < nargs; i++) {
+        Expr *a = args[i];
+        if (!a)
+            fatal_at(line, "argument %d of %s is missing", i + 1, pr->name);
+        type_expr(s, a);
+        QType pt = pr->params[i].type;
+        if (a->kind == EX_VAR && !a->paren && a->var && a->var->kind != VK_CONST && a->var->type == pt)
+            (*refs)[i] = 1;
+        else
+            (*convs)[i] = store_conv(pt, a, a->line);
+    }
+}
+
+static void call_proc(Sema *s, Expr *e, Proc *pr) {
+    if (!pr->is_func)
+        fatal_at(e->line, "SUB %s used as a function", pr->name);
+    if (e->suffix[0] && qt_from_suffix(e->suffix) != pr->ret)
+        fatal_at(e->line, "FUNCTION %s returns %s; '%s%s' has a different type", pr->name, qt_name(pr->ret),
+                 e->text, e->suffix);
+    e->kind = EX_CALL;
+    e->proc = pr;
+    type_args_for_proc(s, pr, e->args, e->nargs, &e->arg_conv, &e->arg_ref, e->line);
+    e->qt = pr->ret;
+    e->ct = qt_value_ctype(pr->ret);
+}
+
+int sx_args(Sema *s, Expr ***pargs, int *pn, const char *kinds, const char *what, int line) {
+    int n = *pn, max = kinds_max(kinds), min = kinds_min(kinds);
+    if (n > max)
+        fatal_at(line, "%s takes at most %d argument%s, got %d", what, max, max == 1 ? "" : "s", n);
+    if (n < min)
+        fatal_at(line, "%s takes at least %d argument%s, got %d", what, min, min == 1 ? "" : "s", n);
+    int skip = max - n, passed = 0, bit = 0, ai = 0;
+    Expr **out = xcalloc((size_t)(max ? max : 1), sizeof *out);
+    for (int k = 0; k < max; k++) {
+        int opt = islower((unsigned char)kinds[k]);
+        Expr *a = NULL;
+        if (opt && skip > 0)
+            skip--;
+        else
+            a = (*pargs)[ai++];
+        if (a) {
+            type_expr(s, a);
+            if (toupper((unsigned char)kinds[k]) == 'S') {
+                if (a->qt != QT_STRING)
+                    fatal_at(a->line, "type mismatch: argument %d of %s needs a string", k + 1, what);
+            } else if (a->qt == QT_STRING) {
+                fatal_at(a->line, "type mismatch: argument %d of %s needs a number", k + 1, what);
+            }
+        } else if (!opt) {
+            fatal_at(line, "argument %d of %s is missing", k + 1, what);
+        }
+        if (opt) {
+            if (a)
+                passed |= 1 << bit;
+            bit++;
+        }
+        out[k] = a;
+    }
+    *pargs = out;
+    *pn = max;
+    return passed;
+}
+
+static void call_builtin(Sema *s, Expr *e, const Builtin *b) {
+    e->kind = EX_CALL;
+    e->bi = b;
+    if (b->type) {
+        b->type(s, e);
+        return;
+    }
+    e->passed = sx_args(s, &e->args, &e->nargs, b->args, b->name, e->line);
+    e->qt = b->ret;
+    e->ct = b->ct ? b->ct : qt_value_ctype(b->ret);
+}
+
+static const Builtin *builtin_named(const char *text, const char *suffix) {
+    char full[96];
+    snprintf(full, sizeof full, "%s%s", text, suffix);
+    return bi_lookup(full);
+}
+
+static void type_name(Sema *s, Expr *e) {
+    if (e->var) { /* preset (SELECT CASE temporaries) */
+        e->qt = e->var->type;
+        e->ct = qt_value_ctype(e->qt);
+        return;
+    }
+    Var *v = lookup_var(s, e->text, e->suffix, e->line);
+    if (!v) {
+        Proc *pr = find_proc(s, e->text);
+        if (pr && pr->is_func) {
+            call_proc(s, e, pr);
+            return;
+        }
+        const Builtin *b = builtin_named(e->text, e->suffix);
+        if (b) {
+            if (!b->bare)
+                fatal_at(e->line, "%s needs arguments", b->name);
+            call_builtin(s, e, b);
+            return;
+        }
+        v = implicit_var(s, e->text, e->suffix, e->line);
+    }
+    e->var = v;
+    e->qt = v->type;
+    e->ct = qt_value_ctype(e->qt);
+}
+
+static void type_call(Sema *s, Expr *e) {
+    Proc *pr = find_proc(s, e->text);
+    if (pr) {
+        call_proc(s, e, pr);
+        return;
+    }
+    const Builtin *b = builtin_named(e->text, e->suffix);
+    if (b) {
+        call_builtin(s, e, b);
+        return;
+    }
+    fatal_at(e->line, "unknown function '%s%s' (arrays are not supported yet)", e->text, e->suffix);
+}
+
+static void type_expr(Sema *s, Expr *e) {
+    switch (e->kind) {
+    case EX_NUM:
+        e->qt = e->lit_type;
+        if (e->is_int)
+            e->ct = e->lit_type == QT_INT64 ? CT_LLONG : CT_INT;
+        else
+            e->ct = e->lit_type == QT_FLOAT ? CT_LDOUBLE : CT_DOUBLE;
+        return;
+    case EX_STR:
+        e->qt = QT_STRING;
+        e->ct = CT_STR;
+        return;
+    case EX_VAR:
+        type_name(s, e);
+        return;
+    case EX_UNARY:
+        type_expr(s, e->a);
+        sx_need_num(e->a, op_name(e->op));
+        if (e->op == OP_NEG) {
+            e->qt = e->a->qt;
+            e->ct = e->a->ct;
+        } else {
+            e->conv_a = to_int(e->a);
+            e->qt = QT_INT64;
+            e->ct = conv_ct(e->conv_a, e->a->ct);
+        }
+        return;
+    case EX_BINARY:
+        type_expr(s, e->a);
+        type_expr(s, e->b);
+        type_binary_typed(e);
+        return;
+    case EX_CALL:
+        type_call(s, e);
+        return;
+    }
+}
+
+void sx_expr(Sema *s, Expr *e) {
+    type_expr(s, e);
+}
+
+int sx_in_proc(Sema *s) {
+    return s->proc != NULL;
+}
+
+/* A variable that is assigned to: a FUNCTION's own name inside it is its
+ * result variable. */
+void sx_target(Sema *s, Expr *t) {
+    if (t->kind != EX_VAR)
+        fatal_at(t->line, "expected a variable");
+    Proc *pr = s->proc;
+    if (pr && pr->is_func && !strcmp(t->text, pr->name) &&
+        (!t->suffix[0] || qt_from_suffix(t->suffix) == pr->ret)) {
+        t->var = pr->result;
+    } else {
+        Var *v = lookup_var(s, t->text, t->suffix, t->line);
+        if (v && v->kind == VK_CONST)
+            fatal_at(t->line, "cannot assign to CONST '%s'", t->text);
+        if (!v) {
+            Proc *other = find_proc(s, t->text);
+            if (other)
+                fatal_at(t->line, "cannot assign to %s %s outside it", other->is_func ? "FUNCTION" : "SUB",
+                         other->name);
+            v = implicit_var(s, t->text, t->suffix, t->line);
+        }
+        t->var = v;
+    }
+    t->qt = t->var->type;
+    t->ct = qt_value_ctype(t->qt);
+}
+
+/* ---- labels ------------------------------------------------------------------- */
+
+static Label **label_list(Sema *s) {
+    return s->proc ? &s->proc->labels : &s->prog->labels;
+}
+
+static Label *find_label(Label *l, const char *name) {
+    for (; l; l = l->next)
+        if (!strcmp(l->name, name))
+            return l;
+    return NULL;
+}
+
+static void collect_labels(Sema *s, Block *b);
+
+static void collect_stmt_labels(Sema *s, Stmt *st) {
+    switch (st->kind) {
+    case ST_LABEL: {
+        Label **list = label_list(s);
+        if (find_label(*list, st->label))
+            fatal_at(st->line, "duplicate label '%s'", st->label);
+        Label *l = xcalloc(1, sizeof *l);
+        l->name = st->label;
+        l->line = st->line;
+        l->next = *list;
+        *list = l;
+        st->lab = l;
+        return;
+    }
+    case ST_IF:
+        for (int i = 0; i < st->nconds; i++)
+            collect_labels(s, &st->blocks[i]);
+        if (st->else_block)
+            collect_labels(s, st->else_block);
+        return;
+    case ST_FOR:
+    case ST_DO:
+        collect_labels(s, st->body);
+        return;
+    case ST_SELECT:
+        for (int i = 0; i < st->ncases; i++)
+            collect_labels(s, &st->cases[i].body);
+        return;
+    default:
+        return;
+    }
+}
+
+static void collect_labels(Sema *s, Block *b) {
+    for (int i = 0; i < b->n; i++)
+        collect_stmt_labels(s, b->v[i]);
+}
+
+static Label *use_label(Label *list, const char *name, int line, const char *where) {
+    Label *l = find_label(list, name);
+    if (!l)
+        fatal_at(line, "label '%s' is not defined%s", name, where);
+    l->used = 1;
+    return l;
+}
+
+/* ---- statements ----------------------------------------------------------------- */
+
 static void sema_block(Sema *s, Block *b);
 
+static void sema_const(Sema *s, Stmt *st) {
+    for (int i = 0; i < st->ndecls; i++) {
+        DimDecl *d = &st->decls[i];
+        Expr *v = st->args[i];
+        type_expr(s, v);
+        Var *old = find_const(s, d->name);
+        if (old && (old->owner == s->proc))
+            fatal_at(d->line, "CONST '%s' is already defined", d->name);
+        QType t;
+        if (d->suffix[0])
+            t = qt_from_suffix(d->suffix);
+        else if (v->qt == QT_STRING)
+            t = QT_STRING;
+        else
+            t = qt_is_int(v->qt) ? QT_INT64 : QT_DOUBLE;
+        Var *c = new_var(s, d->name, t, VK_CONST);
+        c->init = v;
+        st->arg_conv = xrealloc(st->arg_conv, (size_t)(i + 1) * sizeof *st->arg_conv);
+        st->arg_conv[i] = store_conv(t, v, d->line);
+    }
+}
+
+static Expr *sel_ref(Stmt *st) {
+    Expr *e = xcalloc(1, sizeof *e);
+    e->kind = EX_VAR;
+    e->line = st->line;
+    e->var = st->sel_var;
+    e->text = st->sel_var->name;
+    return e;
+}
+
+static Expr *case_cmp(Sema *s, Stmt *st, Op op, Expr *value, int line) {
+    Expr *e = xcalloc(1, sizeof *e);
+    e->kind = EX_BINARY;
+    e->line = line;
+    e->op = op;
+    e->a = sel_ref(st);
+    e->b = value;
+    type_expr(s, e->a);
+    type_expr(s, value);
+    type_binary_typed(e);
+    QType t = st->sel_var->type;
+    if (qt_is_float(t)) {
+        /* qb64pe casts each CASE value to the selector's type */
+        e->conv_a = CV_NONE;
+        e->conv_b = t == QT_SINGLE ? CV_FLOAT : t == QT_DOUBLE ? CV_DOUBLE : CV_LDOUBLE;
+    }
+    return e;
+}
+
+static void sema_select(Sema *s, Stmt *st) {
+    type_expr(s, st->sel);
+    char name[32];
+    snprintf(name, sizeof name, "$SEL%d", ++s->uid);
+    QType t = st->sel->qt;
+    Var *v = new_var(s, name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
+    snprintf(name, sizeof name, "SEL%d", s->uid);
+    v->cname = xstrdup(name);
+    st->sel_var = v;
+    st->conv_value = store_conv(t, st->sel, st->line);
+    for (int i = 0; i < st->ncases; i++) {
+        CaseClause *c = &st->cases[i];
+        for (int j = 0; j < c->nitems; j++) {
+            CaseItem *it = &c->items[j];
+            if (it->kind == 0) {
+                it->c1 = case_cmp(s, st, OP_EQ, it->a, c->line);
+            } else if (it->kind == 1) {
+                it->c1 = case_cmp(s, st, OP_GE, it->a, c->line);
+                it->c2 = case_cmp(s, st, OP_LE, it->b, c->line);
+            } else {
+                it->c1 = case_cmp(s, st, it->op, it->a, c->line);
+            }
+        }
+        sema_block(s, &c->body);
+    }
+}
+
+/* Keywords of statements that are not implemented yet. */
+static int unsupported_keyword(const char *w) {
+    static const char *const words[] = {
+        "GOSUB", "RETURN", "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
+        "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "REDIM", "ERASE", "TYPE", "WRITE", "GET",
+        "SEEK", "NAME", "CHDIR", "RMDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
+        "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
+        NULL};
+    for (int i = 0; words[i]; i++)
+        if (!strcmp(words[i], w))
+            return 1;
+    return 0;
+}
+
 static void sema_stmt(Sema *s, Stmt *st) {
+    st->in_proc = s->proc != NULL;
     switch (st->kind) {
     case ST_DIM:
         for (int i = 0; i < st->ndecls; i++)
-            declare(s, &st->decls[i]);
+            declare(s, &st->decls[i], st->shared);
+        return;
+    case ST_CONST:
+        sema_const(s, st);
         return;
     case ST_PRINT:
+        if (st->a) {
+            type_expr(s, st->a);
+            sx_need_num(st->a, "PRINT #");
+        }
         for (int i = 0; i < st->nitems; i++)
             if (st->items[i].e)
                 type_expr(s, st->items[i].e);
         return;
     case ST_ASSIGN:
-        type_expr(s, st->target);
+        sx_target(s, st->target);
         type_expr(s, st->value);
         st->conv_value = store_conv(st->target->qt, st->value, st->line);
         return;
     case ST_IF:
         for (int i = 0; i < st->nconds; i++) {
             type_expr(s, st->conds[i]);
-            need_numeric(st->conds[i], "IF");
+            sx_need_num(st->conds[i], "IF");
             sema_block(s, &st->blocks[i]);
         }
         if (st->else_block)
             sema_block(s, st->else_block);
         return;
     case ST_FOR:
-        type_expr(s, st->var);
+        sx_target(s, st->var);
         if (st->var->qt == QT_STRING)
             fatal_at(st->line, "FOR needs a numeric variable");
+        if (st->var->var->kind == VK_RESULT)
+            fatal_at(st->line, "a FUNCTION's result cannot be a FOR counter");
         type_expr(s, st->start);
         type_expr(s, st->limit);
-        need_numeric(st->start, "FOR");
-        need_numeric(st->limit, "FOR");
+        sx_need_num(st->start, "FOR");
+        sx_need_num(st->limit, "FOR");
         if (st->step) {
             type_expr(s, st->step);
-            need_numeric(st->step, "STEP");
+            sx_need_num(st->step, "STEP");
         }
         sema_block(s, st->body);
         return;
+    case ST_DO:
+        if (st->cond) {
+            type_expr(s, st->cond);
+            sx_need_num(st->cond, st->until ? "UNTIL" : "WHILE");
+        }
+        sema_block(s, st->body);
+        return;
+    case ST_SELECT:
+        sema_select(s, st);
+        return;
+    case ST_CALL: {
+        Proc *pr = find_proc(s, st->name);
+        if (!pr) {
+            if (unsupported_keyword(st->name))
+                fatal_at(st->line, "unsupported statement '%s'", st->name);
+            fatal_at(st->line, "SUB '%s' is not defined", st->name);
+        }
+        if (pr->is_func)
+            fatal_at(st->line, "FUNCTION %s called as a SUB", pr->name);
+        st->proc = pr;
+        type_args_for_proc(s, pr, st->args, st->nargs, &st->arg_conv, &st->arg_ref, st->line);
+        return;
+    }
+    case ST_LABEL:
+        return;
+    case ST_GOTO:
+        st->lab = use_label(*label_list(s), st->label, st->line, s->proc ? " in this SUB or FUNCTION" : "");
+        return;
+    case ST_EXIT:
+        return;
+    case ST_ONERROR:
+        if (st->label[0]) {
+            Label *l = use_label(s->prog->labels, st->label, st->line, " at module level");
+            if (!l->handler)
+                l->handler = ++s->prog->nhandlers;
+            st->lab = l;
+        }
+        return;
+    case ST_RESUME:
+        if (s->proc)
+            fatal_at(st->line, "RESUME is only supported at module level (in the error handler)");
+        if (!st->resume_next)
+            st->lab = use_label(s->prog->labels, st->label, st->line, "");
+        return;
     case ST_END:
+        return;
     case ST_SYSTEM:
+        if (st->value) {
+            type_expr(s, st->value);
+            sx_need_num(st->value, "SYSTEM");
+        }
+        return;
+    case ST_EXT:
+        if (st->def->sema) {
+            st->def->sema(s, st);
+        } else {
+            st->mode = sx_args(s, &st->args, &st->nargs, st->def->args, st->def->kw, st->line);
+        }
         return;
     }
 }
@@ -388,14 +808,52 @@ static void sema_block(Sema *s, Block *b) {
         sema_stmt(s, b->v[i]);
 }
 
+static void sema_proc(Sema *s, Proc *pr) {
+    s->proc = pr;
+    s->ltail = NULL;
+    for (int i = 0; i < pr->nparams; i++) {
+        Param *pa = &pr->params[i];
+        int as = pa->suffix[1] == 1;
+        for (int j = 0; j < i; j++)
+            if (!strcmp(pr->params[j].name, pa->name))
+                fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
+        Var *v = new_var(s, pa->name, pa->type, VK_PARAM);
+        v->as_decl = as;
+        pa->var = v;
+    }
+    if (pr->is_func) {
+        Var *r = xcalloc(1, sizeof *r);
+        r->name = pr->name;
+        r->type = pr->ret;
+        r->kind = VK_RESULT;
+        r->owner = pr;
+        r->cname = xstrdup("RES");
+        pr->result = r;
+    }
+    collect_labels(s, &pr->body);
+    sema_block(s, &pr->body);
+    s->proc = NULL;
+}
+
 SemaResult sema_program(Program *prog) {
     Sema s;
     memset(&s, 0, sizeof s);
     s.prog = prog;
     if (!prog->console_only)
         fatal_at(1, "only $CONSOLE:ONLY programs are supported yet (add $CONSOLE:ONLY)");
+    for (Proc *p = prog->procs; p; p = p->next) {
+        for (Proc *q = p->next; q; q = q->next)
+            if (!strcmp(p->name, q->name))
+                fatal_at(q->line, "%s is already defined", q->name);
+        for (int i = 0; i < p->nparams; i++)
+            if (p->params[i].type == QT_NONE)
+                p->params[i].type = QT_SINGLE;
+    }
+    collect_labels(&s, &prog->main);
     sema_block(&s, &prog->main);
+    for (Proc *p = prog->procs; p; p = p->next)
+        sema_proc(&s, p);
     SemaResult r;
-    r.vars = s.vars;
+    r.vars = prog->globals;
     return r;
 }

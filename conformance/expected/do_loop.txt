@@ -1,0 +1,28 @@
+while 0 
+while 1 
+while 2 
+until 3 
+until 2 
+until 1 
+loop while 0 
+loop while 1 
+loop until 2 
+loop until 3 
+body runs once 4 
+plain 1 
+plain 2 
+after exit do 3 
+wend 0 
+wend 1 
+for 1 
+for 2 
+for 3 
+after exit for 4 
+ 1  1  1 
+ 2  1  1 
+ 2  2  1 
+ 3  1  1 
+ 3  2  1 
+ 3  3  1 
+ 21 
+ 0 

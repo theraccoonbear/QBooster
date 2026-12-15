@@ -1,5 +1,6 @@
 /* Strings: variables own their buffer; expression results are temporaries
- * collected in a list and freed after each statement (qbrt_tmp_cleanup). */
+ * kept on a stack and freed back to a mark after each statement
+ * (qbrt_tmp_free_to). */
 #include "qbrt.h"
 
 #include <stdlib.h>
@@ -11,8 +12,17 @@ static size_t tmp_count, tmp_cap;
 static void *xrealloc(void *p, size_t n) {
     void *q = realloc(p, n ? n : 1);
     if (!q)
-        qbrt_error(7); /* out of memory */
+        abort(); /* out of memory: qb64pe treats this as a critical error */
     return q;
+}
+
+static void tmp_push(qbrt_str *s) {
+    if (tmp_count == tmp_cap) {
+        tmp_cap = tmp_cap ? tmp_cap * 2 : 64;
+        tmp_list = xrealloc(tmp_list, tmp_cap * sizeof *tmp_list);
+    }
+    tmp_list[tmp_count++] = s;
+    s->tmp = 1;
 }
 
 static qbrt_str *str_alloc(int32_t len, int tmp) {
@@ -20,19 +30,21 @@ static qbrt_str *str_alloc(int32_t len, int tmp) {
     s->cap = len > 0 ? len : 1;
     s->chr = xrealloc(NULL, (size_t)s->cap);
     s->len = len;
-    s->tmp = (uint8_t)tmp;
-    if (tmp) {
-        if (tmp_count == tmp_cap) {
-            tmp_cap = tmp_cap ? tmp_cap * 2 : 64;
-            tmp_list = xrealloc(tmp_list, tmp_cap * sizeof *tmp_list);
-        }
-        tmp_list[tmp_count++] = s;
-    }
+    s->tmp = 0;
+    if (tmp)
+        tmp_push(s);
     return s;
 }
 
 qbrt_str *qbrt_str_new_var(void) {
     return str_alloc(0, 0);
+}
+
+void qbrt_str_free(qbrt_str *var) {
+    if (!var)
+        return;
+    free(var->chr);
+    free(var);
 }
 
 qbrt_str *qbrt_str_lit(const char *s, int32_t len) {
@@ -42,7 +54,21 @@ qbrt_str *qbrt_str_lit(const char *s, int32_t len) {
     return r;
 }
 
+qbrt_str *qbrt_str_tmp_copy(qbrt_str *s) {
+    return qbrt_str_lit(s->chr, s->len);
+}
+
+qbrt_str *qbrt_str_ret(qbrt_str *var) {
+    tmp_push(var);
+    return var;
+}
+
+/* qbs_add: an empty operand passes the other one on, itself */
 qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b) {
+    if (!b->len)
+        return a;
+    if (!a->len)
+        return b;
     qbrt_str *r = str_alloc(a->len + b->len, 1);
     if (a->len)
         memcpy(r->chr, a->chr, (size_t)a->len);
@@ -51,8 +77,9 @@ qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b) {
     return r;
 }
 
+/* qbs_set: an assignment is skipped while an error is pending. */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src) {
-    if (dst == src)
+    if (qbrt_new_error || dst == src)
         return;
     if (src->len > dst->cap) {
         dst->chr = xrealloc(dst->chr, (size_t)src->len);
@@ -78,15 +105,252 @@ int32_t qbrt_str_gt(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) > 0); }
 int32_t qbrt_str_le(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) <= 0); }
 int32_t qbrt_str_ge(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) >= 0); }
 
-int qbrt_tmp_cleanup_cond(long double v) {
-    qbrt_tmp_cleanup();
-    return v != 0;
+size_t qbrt_tmp_mark(void) {
+    return tmp_count;
+}
+
+void qbrt_tmp_free_to(size_t mark) {
+    while (tmp_count > mark) {
+        qbrt_str *s = tmp_list[--tmp_count];
+        free(s->chr);
+        free(s);
+    }
 }
 
 void qbrt_tmp_cleanup(void) {
-    for (size_t i = 0; i < tmp_count; i++) {
-        free(tmp_list[i]->chr);
-        free(tmp_list[i]);
+    qbrt_tmp_free_to(0);
+}
+
+int qbrt_cond(size_t mark, long double v, int line, int incl_line, const char *incl_file) {
+    int r = v != 0;
+    qbrt_tmp_free_to(mark);
+    if (qbrt_new_error) {
+        qbrt_check(line, incl_line, incl_file);
+        r = 1;
     }
-    tmp_count = 0;
+    return r;
+}
+
+/* ---- string functions ---------------------------------------------------- */
+
+static qbrt_str *copy_of(qbrt_str *s, int32_t start0, int32_t n) {
+    qbrt_str *r = str_alloc(n, 1);
+    if (n)
+        memcpy(r->chr, s->chr + start0, (size_t)n);
+    return r;
+}
+
+/* A part of s. The whole of s is s itself, as libqb's qbs_left, qbs_right,
+ * func_mid, qbs_ltrim and qbs_rtrim "pass on" their argument: a SUB that
+ * receives LEFT$(v$, LEN(v$)) gets v$ by reference
+ * (conformance/sub_byref.bas). */
+static qbrt_str *sub_copy(qbrt_str *s, int32_t start0, int32_t n) {
+    if (start0 == 0 && n == s->len)
+        return s;
+    return copy_of(s, start0, n);
+}
+
+/* qbs_left */
+qbrt_str *qbrt_left(qbrt_str *s, int32_t n) {
+    if (n > s->len)
+        n = s->len;
+    if (n < 0)
+        n = 0;
+    return sub_copy(s, 0, n);
+}
+
+/* qbs_right */
+qbrt_str *qbrt_right(qbrt_str *s, int32_t n) {
+    if (n > s->len)
+        n = s->len;
+    if (n < 0)
+        n = 0;
+    return sub_copy(s, s->len - n, n);
+}
+
+/* func_mid */
+qbrt_str *qbrt_mid(qbrt_str *s, int32_t start, int32_t l, int32_t passed) {
+    if (passed) {
+        if (start < 1) {
+            l = l - 1 + start;
+            start = 1;
+        }
+        if (l >= 1 && start <= s->len) {
+            if (start + l > s->len)
+                l = s->len - start + 1;
+        } else {
+            l = 0;
+            start = 1;
+        }
+    } else {
+        if (start < 1)
+            start = 1;
+        l = s->len - start + 1;
+        if (l < 1) {
+            l = 0;
+            start = 1;
+        }
+    }
+    return sub_copy(s, start - 1, l);
+}
+
+/* sub_mid: the MID$ statement */
+void qbrt_mid_set(qbrt_str *dest, int32_t start, int32_t l, qbrt_str *src, int32_t passed) {
+    int32_t src_offset = 0;
+    if (qbrt_new_error)
+        return;
+    if (!passed)
+        l = src->len;
+    if (start < 1) {
+        l = l + start - 1;
+        src_offset = -start + 1;
+        start = 1;
+    }
+    if (l <= 0 || start > dest->len)
+        return;
+    if (start + l - 1 > dest->len)
+        l = dest->len - start + 1;
+    if (src_offset >= src->len)
+        return;
+    if (l > src->len - src_offset)
+        l = src->len - src_offset;
+    memmove(dest->chr + start - 1, src->chr + src_offset, (size_t)l);
+}
+
+/* qbs_ltrim / qbs_rtrim: spaces only */
+qbrt_str *qbrt_ltrim(qbrt_str *s) {
+    int32_t i = 0;
+    while (i < s->len && s->chr[i] == ' ')
+        i++;
+    return sub_copy(s, i, s->len - i);
+}
+
+qbrt_str *qbrt_rtrim(qbrt_str *s) {
+    int32_t n = s->len;
+    while (n > 0 && s->chr[n - 1] == ' ')
+        n--;
+    return sub_copy(s, 0, n);
+}
+
+/* qbs_ucase / qbs_lcase: ASCII letters only */
+qbrt_str *qbrt_ucase(qbrt_str *s) {
+    if (!s->len)
+        return s;
+    qbrt_str *r = copy_of(s, 0, s->len);
+    for (int32_t i = 0; i < r->len; i++)
+        if (r->chr[i] >= 'a' && r->chr[i] <= 'z')
+            r->chr[i] = (char)(r->chr[i] & ~32);
+    return r;
+}
+
+qbrt_str *qbrt_lcase(qbrt_str *s) {
+    if (!s->len)
+        return s;
+    qbrt_str *r = copy_of(s, 0, s->len);
+    for (int32_t i = 0; i < r->len; i++)
+        if (r->chr[i] >= 'A' && r->chr[i] <= 'Z')
+            r->chr[i] = (char)(r->chr[i] | 32);
+    return r;
+}
+
+/* func_chr */
+qbrt_str *qbrt_chr(int32_t code) {
+    if (code < 0 || code > 255) {
+        qbrt_error(5);
+        return str_alloc(0, 1);
+    }
+    qbrt_str *r = str_alloc(1, 1);
+    r->chr[0] = (char)code;
+    return r;
+}
+
+/* qbs_asc (both overloads) */
+int32_t qbrt_asc(qbrt_str *s, int32_t pos, int32_t passed) {
+    uint32_t i = passed ? (uint32_t)pos - 1u : 0u;
+    if (i < (uint32_t)s->len)
+        return (unsigned char)s->chr[i];
+    qbrt_error(5);
+    return 0;
+}
+
+/* func_instr */
+int32_t qbrt_instr(int32_t start, qbrt_str *str, qbrt_str *sub, int32_t passed) {
+    if (!passed)
+        start = 1;
+    if (!str->len)
+        return 0;
+    if (start < 1) {
+        start = 1;
+        if (!sub->len)
+            return 0;
+    }
+    if (start > str->len)
+        return 0;
+    if (!sub->len)
+        return start;
+    if (start + sub->len - 1 > str->len)
+        return 0;
+    for (int32_t p = start - 1; p + sub->len <= str->len; p++)
+        if (!memcmp(str->chr + p, sub->chr, (size_t)sub->len))
+            return p + 1;
+    return 0;
+}
+
+/* func__instrrev */
+int32_t qbrt_instrrev(int32_t start, qbrt_str *str, qbrt_str *sub, int32_t passed) {
+    if (!str->len)
+        return 0;
+    if (sub->len > str->len)
+        return 0;
+    if (!passed) {
+        if (sub->len == str->len && !memcmp(str->chr, sub->chr, (size_t)str->len))
+            return 1;
+        start = str->len - sub->len + 1;
+    }
+    if (start < 1)
+        start = str->len - sub->len + 1;
+    if (start > str->len)
+        start = str->len - sub->len + 1;
+    if (!sub->len)
+        return start - 1;
+    if (start + sub->len - 1 > str->len)
+        start = str->len - sub->len + 1;
+    int32_t fwd = 0, found = 0, result = 0;
+    do {
+        fwd = qbrt_instr(fwd + 1, str, sub, 1);
+        if (fwd > 0) {
+            found = fwd;
+            if (found <= start)
+                result = found;
+            if (found > start)
+                break;
+        }
+    } while (fwd > 0);
+    return result;
+}
+
+/* func_space */
+qbrt_str *qbrt_space(int32_t n) {
+    if (n < 0)
+        n = 0;
+    qbrt_str *r = str_alloc(n, 1);
+    if (n)
+        memset(r->chr, ' ', (size_t)n);
+    return r;
+}
+
+/* func_string */
+qbrt_str *qbrt_string_n(int32_t n, int32_t code) {
+    if (n < 0)
+        n = 0;
+    qbrt_str *r = str_alloc(n, 1);
+    if (n)
+        memset(r->chr, code & 0xFF, (size_t)n);
+    return r;
+}
+
+/* STRING$(n, s$): qb64pe passes s$'s first byte (s->chr[0]) without a
+ * length check; for an empty s$ that byte is the NUL after the literal. */
+qbrt_str *qbrt_string_s(int32_t n, qbrt_str *s) {
+    return qbrt_string_n(n, s->len ? (unsigned char)s->chr[0] : 0);
 }

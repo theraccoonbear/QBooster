@@ -1,0 +1,20 @@
+i = 3 
+after skip
+a
+b
+c
+d
+ 10 
+truthy
+ten
+one
+two
+three (same line)
+else 4 
+block with comment
+continued!
+ 3 
+ 5 
+colons
+five
+done
