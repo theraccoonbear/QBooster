@@ -14,7 +14,7 @@ M2 adds about sixty builtin functions and a dozen statements, and later mileston
 - An entry gives the runtime function name, parameter kinds (`S L Q R D F N`, lower case for optional) and result type. With no hooks, typing, argument conversion and the libqb "passed" mask of optional arguments are generic.
 - Hooks (`type`, `emit` for functions; `parse`, `sema`, `emit` for statements) override any step. They are used where qb64pe's typing is irregular (SIN and the other float functions, ABS, HEX$, STRING$) or the syntax is not a plain argument list (OPEN, LINE INPUT #, MID$ statement, RANDOMIZE USING).
 - Core control flow (IF, FOR, DO, SELECT, GOTO, EXIT, SUB/FUNCTION, ON ERROR, RESUME, PRINT) stays in parser.c, sema.c and emit.c, because it needs labels, scopes and the statement layout.
-- Name resolution order in an expression: CONST, variable, user FUNCTION, builtin, then an implicit variable.
+- Name resolution order in an expression: a parameter of the current SUB or FUNCTION, CONST, variable, user FUNCTION, builtin, then an implicit variable. A parameter shadows a module CONST of the same name (`shadow_param`); a DIM of a CONST name is an error.
 
 ## Consequences
 

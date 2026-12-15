@@ -83,7 +83,7 @@ typedef struct Expr {
     char *ctext;      /* non-integer literal, C spelling */
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
-    char suffix[3];
+    char suffix[4];
     /* EX_UNARY / EX_BINARY */
     Op op;
     struct Expr *a, *b;
@@ -97,6 +97,7 @@ typedef struct Expr {
     QType qt;
     CType ct;
     Conv conv_a, conv_b;
+    int round_result;          /* EX_BINARY: qbr() of the result (_OFFSET * float, _OFFSET /) */
     Conv *arg_conv;            /* per-argument conversions (user FUNCTION calls) */
     int *arg_ref;              /* per-argument: passed by reference */
     int passed;                /* builtin: bit mask of the optional arguments given */
@@ -116,7 +117,7 @@ typedef struct {
 
 typedef struct {
     char *name;
-    char suffix[3];
+    char suffix[4];
     QType as_type; /* QT_NONE without AS */
     int fixlen;    /* STRING * n: n (literal), else 0 */
     char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */
@@ -214,7 +215,7 @@ struct Stmt {
 
 typedef struct {
     char *name;
-    char suffix[3];
+    char suffix[4];
     QType type;
     int line;
     int is_array;    /* name() */

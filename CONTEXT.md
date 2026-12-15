@@ -19,22 +19,23 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, gfx, input
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed, gfx, input
+  embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
   platform.h     the platform interface
   core/qbrt.h    API used by generated code; inline numeric helpers (qbr, pow2, CINT...)
   core/qbrt_numfmt.c  STR$/PRINT number formatting (port of libqb qbs_str)
   core/qbrt_string.c  strings, temporaries (marks), the string functions (libqb ports)
-  core/qbrt_val.c     VAL, HEX$
+  core/qbrt_val.c     VAL, HEX$, OCT$
   core/qbrt_numfn.c   RND, RANDOMIZE, TIMER
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
   core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
-  core/qbrt_input.c   _DEVICES, _DEVICE$, _DEVICEINPUT, _LAST*, _BUTTON, _AXIS, _KEYDOWN, _KEYHIT (ADR-0014)
+  core/qbrt_input.c   _DEVICES, _DEVICE$, _DEVICEINPUT, _LAST*, _BUTTON, _AXIS, _KEYDOWN, _KEYHIT (ADR-0016)
   core/qbrt_gosub.c   the GOSUB return stack (ADR-0012)
-  core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD
+  core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$, CVI/CVL/CVS/CVD and the _INTEGER64 and _FLOAT forms of _MK$/_CV
   core/qbrt_fixstr.c  STRING * n storage helpers and the write-back of a fixed string passed to a SUB
   core/qbrt_data.c    READ from the DATA stream (ports of libqb's readers; ADR-0013)
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
@@ -45,7 +46,7 @@ runtime/
   gfx/qbrt_putimage.c _PUTIMAGE
   gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
   backends/headless/  console text, time, storage; frames dropped (M3: PNG), audio a discarding 48000 Hz device (ADR-0005)
-conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0014)
+conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0016)
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
@@ -63,12 +64,14 @@ docs/adr/        decisions
 - **bless**: produce `conformance/expected/NAME.txt` by compiling NAME.bas with qb64pe and running it (`scripts/bless.sh`). The only way expected output is made.
 - **pending case / driver**: a blessed case in `conformance/pending/` tested against the runtime through a C driver in `runtime/tests/` until qbooster compiles it, then it graduates to `conformance/` and the driver is deleted (ADR-0004).
 - **conformance case**: a small `$CONSOLE:ONLY` program probing one area; passes when qbooster's build prints exactly the blessed bytes.
-- **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING. Chooses the formatter and the store conversion.
-- **C type** (`CType`): the type the emitted C expression has after C promotions. Chooses libm variants (floorf/floor/floorl). May differ from the QB type (`a! * 1.1` is QB SINGLE, C double).
+- **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING, _BYTE, the _UNSIGNED _BYTE/INTEGER/LONG/_INTEGER64 types, _OFFSET and _UNSIGNED _OFFSET. Chooses the formatter and the store conversion.
+- **C type** (`CType`): the type the emitted C expression has after C promotions (int, unsigned int, long long, unsigned long long, float, double, long double). Chooses libm variants (floorf/floor/floorl) and decides signed versus unsigned arithmetic. May differ from the QB type (`a! * 1.1` is QB SINGLE, C double).
+- **markup**: qb64pe's QB type for an integer operator's result: _INTEGER64, or _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are unsigned (ADR-0014).
 - **qbr**: qb64pe's float-to-integer rounding, nearest with ties to even (x87 FISTP). Variants: `qbr` (to int64), `qbr_float_to_long` (through float), `qbr_double_to_long`.
-- **formatter**: `qbrt_str_single/double/float/i64`, used by STR$ and PRINT.
+- **formatter**: `qbrt_str_single/double/float/i64/u64`, used by STR$ and PRINT.
 - **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
 - **image handle**: a negated index into the image store; >= 0 names a SCREEN page.
+- **opaque operand**: an operand the emitter wraps in an identity function (`qbrt_opq_*`, `runtime/core/qbrt.h`) so the C compiler cannot fold it and warn: constant integer `+ - *`, a comparison of an integer expression with a constant, a comparison of an expression with itself. A comparison with a constant is widened to `long long` only when C compares in a signed type; an unsigned comparison keeps its unsigned identity function (`qbrt_opq_uint`/`_ull`), so `u~&& < 0` stays false. Constant integer stores into integer variables carry an explicit cast for the same reason (`cwarn_const`, `cwarn_forms`, `cwarn_unsigned`).
 - **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0008).
 - **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0007).
 - **static / dynamic array**: an array DIMmed with constant bounds (literals and CONSTs), allocated once when its scope starts; any other array, allocated by the DIM or REDIM statement (ADR-0011).
@@ -85,8 +88,8 @@ Each item is pinned by the named conformance case.
 - In a `$CONSOLE:ONLY` program the `,` separator writes exactly one space (no 14-column zones) and lines are never wrapped at 80 columns (`print_separators`).
 - SINGLE prints up to 7 significant digits, DOUBLE up to 16, no leading zero (`.5`, `-.5`). Scientific form: SINGLE when the exponent is above 6 or the number is too small for 8 decimals (`1E+07`, `1.234567E-08`), DOUBLE above 15 (`1D+16`) with a `D` (`str_single`, `str_double`).
 - DOUBLE: when the 16th significant digit is 9 the value is printed with 15 digits, which can print `1.0` for 0.9999999999999999 (`str_double`, `if_for`).
-- Infinity prints as `inf`/`INF` with spacing that depends on earlier formatter calls (shared static buffers); `-0` prints ` 0` (`special_values`).
-- Literal types: integers INTEGER/LONG/_INTEGER64 by magnitude; with `.` or `E`: SINGLE up to 7 significant digits, otherwise DOUBLE; `D` exponent DOUBLE (`literals`). Exception: with an `E` exponent the literal is SINGLE at any number of digits (`1.23456789012E+2` prints `123.4568`; `pending/lit_exp_digits`, #30).
+- Infinity prints as `inf`/`INF` with spacing that depends on earlier formatter calls (shared static buffers); `-0` prints ` 0` (`special_values`). The formatted text can then contain NULs, and PRINT writes `STR$(x) + " "` as one string cut at its first NUL, so the trailing space is lost with it: `PRINT 10 ^ 400; 1` prints ` INF 1 ` (`pow_inf_print`).
+- Literal types: integers INTEGER/LONG/_INTEGER64 by magnitude; with `.` and no exponent: SINGLE up to 7 significant digits, otherwise DOUBLE; with an `E` exponent: SINGLE whatever the digits (`2901.8118E+23` prints ` 2.901812E+26`); `D` exponent DOUBLE (`literals`, `lit_exp_digits`). Exception: with an `E` exponent the literal is SINGLE at any number of digits (`1.23456789012E+2` prints `123.4568`; `pending/lit_exp_digits`, #30).
 - `+ - *` with an _INTEGER64 operand (literal or variable) compute in 64 bits: `(-2147483647) + (-10&&)` is -2147483657 (`int64_mixed_add`). `-(-1.5)` is 1.5 (`neg_neg_literal`).
 - `1 / 3` (integer operands) is computed in long double and printed as DOUBLE; `1! / 3` as SINGLE (`literals`).
 - `\` truncates toward zero; MOD takes the sign of the dividend; both round float operands to even first (`7.5 MOD 2` = 0, `2.5 \ 1` = 2) (`arith_int`, `arith_float`).
@@ -94,7 +97,8 @@ Each item is pinned by the named conformance case.
 - CINT/CLNG and stores into integer variables round half to even (`CINT(2.5)` = 2, `CINT(3.5)` = 4); INT floors, FIX truncates (`rounding`).
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).
-- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`).
+- MKI$/MKL$/MKS$/MKD$ give 2/4/4/8 little-endian bytes (IEEE for floats); float arguments to MKI$/MKL$ round to even and MKI$(70000) wraps. CVI/CVL/CVS/CVD read the first 2/4/4/8 bytes, ignore the rest, and raise error 5 on a shorter string (`mk_layout`, `cv_roundtrip`, `cv_short`). `_MK$(type, v)` and `_CV(type, s)` take a type name (not an expression): INTEGER, LONG, _INTEGER64 (8 bytes), SINGLE, DOUBLE and _FLOAT (32 bytes, the 10-byte x87 value then zeros; x86-64 only); the value converts as an assignment to that type would (`mk_typed`, `cv_typed`, `cv_typed_short`). The _BYTE, unsigned, _OFFSET and _BIT type names wait for the unsigned types (#81, #93).
+- `$EMBED:'file':'HANDLE'` with `./` resolves from the main source file's directory; a path without `./` is relative to qb64pe's install directory (qbooster: the working directory, ADR-0015). `_EMBEDDED$("HANDLE")` needs a string literal naming a handle exactly as written (case-sensitive); an undefined handle is a compile error, and an unused embed is not included. Binary bytes and empty files are kept as they are (`embed_basic`, `embed_forms`, `errors/embed_*`).
 - `STRING * n` starts as n NULs, assignment truncates or pads with spaces, reads give all n bytes, and comparison uses the full padded text (`fixstr`). Passed to a SUB it is a copy the callee can lengthen; the variable takes back its first n bytes after the statement (`fixstr_forms`).
 - With no sound device `_SNDRATE` is 48000 and `_SNDRAWLEN` is queued frames / 48000 in seconds (DOUBLE); mono and stereo `_SNDRAW` each add one frame (`snd_raw`, pending `snd_raw_drain`). Headless decision: ADR-0005.
 - DATA is one byte stream in source order, SUBs included. A DATA line ends at the end of the line or at a `:` outside a quoted item; an apostrophe is text, not a comment; items are trimmed; a quote opens a quoted item only at its start; `DATA` alone is one empty item. RESTORE takes a label of any scope, or none (`data_forms`).
@@ -107,6 +111,11 @@ Each item is pinned by the named conformance case.
 - RND and RANDOMIZE [USING] reproduce libqb's sequence from seed 327680 (`rnd`).
 - After an error handled by ON ERROR, RESUME NEXT continues after the failing statement; an IF whose condition failed enters its block; PRINT stops at the failing item without a newline (`on_error`).
 - OPEN errors: INPUT of a missing file 53, modes that create on a bad path 64, file number in use 55, bad file number 52; reading past the end 62; KILL of a missing file 53; MKDIR of an existing directory 75 (`file_errors`). PRINT # writes CRLF and pads `,` to 14-column zones (`file_io`).
+- Unsigned and _BYTE values wrap on store and on overflow, with no error 6; arithmetic and comparisons follow C's conversions, so `ulong > long -1` is false and `uinteger > integer -1` true; `-ulong` and `0 - ulong` wrap at 2^32 (`int_wraparound`, `int_mixed_compare`, `int_markup`).
+- `_SHL`/`_SHR` widen to 64 bits (a negative value sign-extended), give _UNSIGNED _INTEGER64, and shift by the count modulo 64 (`_SHL(1, 64)` = 1) (`int_shifts`, `int_shift_args`).
+- `-i%` and NOT of an integer are _INTEGER64 (_UNSIGNED _INTEGER64 for a 64-bit unsigned operand), so `SIN(-i%)` is _FLOAT; an integer CONST with an unsigned value is _UNSIGNED _INTEGER64 (`int_funcs`).
+- HEX$/OCT$ of a negative value keep the type's width, except a 64-bit non-variable (`HEX$(-1&&)` is empty, `HEX$(v&&)` is not) (`hex_oct_widths`). CINT/CLNG of a too-large unsigned value, CSNG/CDBL of a too-large float, and HEX$/OCT$ of a float beyond ±9.22E18 raise error 6 (`int_funcs`, `csng_cdbl`, `hex_oct_widths`).
+- An _OFFSET operand makes the result _OFFSET (unsigned unless a signed _OFFSET took part) and rounds float operands; `5%&` is a compile error (`int_offset`).
 - GOSUB return points are one stack for the whole program; a RETURN in a SUB pops the caller's point and fails with error 3, as does RETURN on an empty stack; `RETURN label` is a compile error in a SUB; a handler's GOSUB/RETURN pair is balanced on the same stack (`gosub_basic`, `gosub_forms`, `gosub_errors`; ADR-0012).
 - `_STARTDIR$` ends with `/`; COMMAND$(0) is the absolute executable path; `ENVIRON "X="` unsets X; `_OS$` is `[LINUX][64BIT]` (`environ`).
 - Arrays start zeroed (empty strings); the default lower bound is 0. Every subscript is checked against its own dimension and raises error 9; float subscripts, bounds and LBOUND/UBOUND dimension arguments are rounded to even (`arr_bounds`, `arr_oob`, `arr_index`, `arr_bound_err`).
@@ -114,7 +123,7 @@ Each item is pinned by the named conformance case.
 - Arrays in a SUB or FUNCTION are local and fresh on each call. `name()` passes a whole array by reference, so REDIM and ERASE in the callee change the caller's array. Elements are passed by reference like variables; a STRING element is passed by reference even in parentheses (`arr_param`, `arr_param_more`, `arr_byref`, `arr_shared`).
 - LBOUND and UBOUND are _INTEGER64 (`func_lbound`/`func_ubound`).
 
-Graphics (pending cases in `conformance/pending/`, run through runtime drivers until qbooster compiles them):
+Graphics:
 
 - At startup `_DEST`, `_SOURCE` and `_CONSOLE` are -10 and the display page is -2; `_NEWIMAGE` handles count down from -11 and reuse the most recently freed one first; freeing the current `_DEST`/`_SOURCE` moves it to -2 (`gfx_image`).
 - `_RGB32`/`_RGBA32` clamp each component to 0-255; `_RGB`/`_RGBA` on a text destination return the nearest of the 16 palette entries (sum of channel differences, first on a tie) (`gfx_rgb`).

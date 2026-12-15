@@ -22,7 +22,11 @@ void qbrt_print_num(qbrt_str *s) {
     if (qbrt_new_error || !qbrt_gfx_print_to_console())
         return;
     qbrt_print(s);
-    qbrt_plat_console_write(" ", 1);
+    /* qb64pe prints qbs_str(x) + " " as one string: a NUL inside the number
+     * text (infinities and NaN, whose formatter output carries NULs from its
+     * work buffer) hides the space too (conformance/pow_inf_print.bas). */
+    if (!memchr(s->chr, 0, (size_t)s->len))
+        qbrt_plat_console_write(" ", 1);
 }
 
 void qbrt_print_tab(void) {
