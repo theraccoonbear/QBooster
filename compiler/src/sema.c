@@ -34,13 +34,19 @@
  * Parameters are passed by reference when the argument is a
  * variable of the parameter's type written without parentheses; any other
  * argument is converted to the parameter's type as a store would be and
- * passed as a copy. */
+ * passed as a copy.
+ *
+ * TYPEs and STATIC (docs/adr/0017-types-and-static.md): a TYPE is resolved
+ * where its TYPE statement stands; its elements are typed like variables;
+ * TYPE values are passed by reference only. STATIC, and every local of a
+ * SUB ... STATIC, marks a local as kept across calls (Var.persist). */
 #include "sema.h"
 #include "ext.h"
 #include "names.h"
 #include "util.h"
 
 #include <ctype.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -175,14 +181,194 @@ static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) 
 static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
     if (s->prog->option_explicit)
         fatal_at(line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", name, suffix);
-    return new_var(s, name, name_type(s, name, suffix, line), s->proc ? VK_LOCAL : VK_GLOBAL);
+    QType t = name_type(s, name, suffix, line);
+    Var *v = new_var(s, name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
+    v->persist = s->proc && s->proc->all_static;
+    return v;
 }
 
-static void declare(Sema *s, DimDecl *d, int shared) {
+static void set_from_var(Expr *e, Var *v) {
+    e->var = v;
+    e->qt = v->type;
+    e->ct = qt_value_ctype(e->qt);
+    e->udt = v->udt;
+}
+
+/* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
+
+static Udt *need_udt(Sema *s, const char *name, int line) {
+    for (Udt *u = s->prog->udts; u; u = u->next)
+        if (!strcmp(u->name, name)) {
+            if (!u->resolved)
+                fatal_at(line, "TYPE %s is used before its definition", name);
+            return u;
+        }
+    fatal_at(line, "TYPE %s is not defined", name);
+}
+
+/* The value of a constant integer expression (literals and CONSTs combined
+ * by + - * \ and negation); 0 if it is not one. */
+static int const_int(Expr *e, int64_t *out) {
+    int64_t a, b;
+    switch (e->kind) {
+    case EX_NUM:
+        if (!e->is_int)
+            return 0;
+        *out = e->ival;
+        return 1;
+    case EX_VAR:
+        return e->var && e->var->kind == VK_CONST && e->var->init && const_int(e->var->init, out);
+    case EX_UNARY:
+        if (e->op != OP_NEG || !const_int(e->a, &a))
+            return 0;
+        *out = -a;
+        return 1;
+    case EX_BINARY:
+        if (!const_int(e->a, &a) || !const_int(e->b, &b))
+            return 0;
+        switch (e->op) {
+        case OP_ADD: *out = a + b; return 1;
+        case OP_SUB: *out = a - b; return 1;
+        case OP_MUL: *out = a * b; return 1;
+        case OP_IDIV:
+            if (!b)
+                return 0;
+            *out = a / b;
+            return 1;
+        default: return 0;
+        }
+    default:
+        return 0;
+    }
+}
+
+static void sema_type(Sema *s, Udt *u) {
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, "U_%s", u->name);
+    u->cname = sb_take(&b);
+    u->fields = xcalloc((size_t)u->ndecls, sizeof *u->fields);
+    for (int i = 0; i < u->ndecls; i++) {
+        DimDecl *d = &u->decls[i];
+        Field *f = &u->fields[i];
+        for (int j = 0; j < i; j++)
+            if (!strcmp(u->fields[j].name, d->name))
+                fatal_at(d->line, "TYPE %s has two elements named '%s'", u->name, d->name);
+        f->name = d->name;
+        f->type = d->as_type;
+        if (f->type == QT_UDT) {
+            if (!strcmp(d->udt_name, u->name))
+                fatal_at(d->line, "TYPE %s cannot contain itself", u->name);
+            f->udt = need_udt(s, d->udt_name, d->line);
+            if (f->udt->has_strings)
+                u->has_strings = 1;
+        } else if (f->type == QT_STRING) {
+            u->has_strings = 1;
+        }
+        if (d->ndims > AST_MAX_DIMS)
+            fatal_at(d->line, "element '%s' has more than %d dimensions", d->name, AST_MAX_DIMS);
+        f->ndims = d->ndims;
+        f->count = 1;
+        for (int k = 0; k < d->ndims; k++) {
+            int64_t lo = 0, hi = 0;
+            for (int j = 0; j < 2; j++) {
+                Expr *x = d->bounds[2 * k + j];
+                if (!x)
+                    continue;
+                type_expr(s, x);
+                sx_need_num(x, "an array bound");
+                if (!const_int(x, j ? &hi : &lo))
+                    fatal_at(d->line, "the bounds of element '%s' must be constant integers", d->name);
+            }
+            if (hi < lo || hi - lo >= 0x7fffffff / f->count)
+                fatal_at(d->line, "element '%s' has bounds %" PRId64 " TO %" PRId64, d->name, lo, hi);
+            f->lb[k] = lo;
+            f->n[k] = hi - lo + 1;
+            f->count *= f->n[k];
+        }
+        sb_printf(&b, "F_%s", d->name);
+        f->cname = sb_take(&b);
+    }
+    u->nfields = u->ndecls;
+    u->resolved = 1;
+}
+
+static Field *find_field(Udt *u, const char *name) {
+    for (int i = 0; i < u->nfields; i++)
+        if (!strcmp(u->fields[i].name, name))
+            return &u->fields[i];
+    return NULL;
+}
+
+/* base.element: types the base and finds the element */
+static Field *field_of(Sema *s, Expr *e) {
+    type_expr(s, e->a);
+    if (e->a->qt != QT_UDT)
+        fatal_at(e->line, "'.%s' needs a TYPE variable on its left", e->text);
+    Udt *u = e->a->udt;
+    Field *f = find_field(u, e->text);
+    if (!f)
+        fatal_at(e->line, "TYPE %s has no element '%s'", u->name, e->text);
+    if (e->suffix[0] && (f->type == QT_UDT || qt_from_suffix(e->suffix) != f->type))
+        fatal_at(e->line, "element '%s' of TYPE %s is %s; '%s%s' has a different type", f->name, u->name,
+                 f->type == QT_UDT ? f->udt->name : qt_name(f->type), e->text, e->suffix);
+    e->field = f;
+    e->qt = f->type;
+    e->ct = qt_value_ctype(f->type);
+    e->udt = f->udt;
+    return f;
+}
+
+static void type_field(Sema *s, Expr *e) {
+    Field *f = field_of(s, e);
+    if (!f->ndims) {
+        if (e->has_args)
+            fatal_at(e->line, "element '%s' is not an array", f->name);
+        return;
+    }
+    if (!e->has_args)
+        fatal_at(e->line, "element '%s' is an array: it needs subscripts", f->name);
+    if (e->nargs != f->ndims)
+        fatal_at(e->line, "element '%s' has %d dimension%s, got %d subscript%s", f->name, f->ndims,
+                 f->ndims == 1 ? "" : "s", e->nargs, e->nargs == 1 ? "" : "s");
+    for (int i = 0; i < e->nargs; i++) {
+        if (!e->args[i])
+            fatal_at(e->line, "subscript %d of '%s' is missing", i + 1, f->name);
+        type_expr(s, e->args[i]);
+        sx_need_num(e->args[i], "an array subscript");
+    }
+}
+
+Field *sx_field_array(Sema *s, Expr *e, const char *what) {
+    Field *f = field_of(s, e);
+    if (!f->ndims || e->has_args)
+        fatal_at(e->line, "%s needs an array; element '%s' is not one", what, f->name);
+    return f;
+}
+
+/* a variable, array element or element that can be passed by reference */
+static int is_lvalue(Expr *e) {
+    return (e->kind == EX_VAR && e->var && e->var->kind != VK_CONST) || e->kind == EX_INDEX ||
+           e->kind == EX_FIELD;
+}
+
+static const char *type_desc(QType t, Udt *u) {
+    static char buf[2][96];
+    static int k;
+    if (t != QT_UDT)
+        return qt_name(t);
+    k ^= 1;
+    snprintf(buf[k], sizeof buf[k], "TYPE %s", u ? u->name : "?");
+    return buf[k];
+}
+
+static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     if (shared && s->proc)
         fatal_at(d->line, "DIM SHARED is only allowed at module level");
     if (find_const(s, d->name))
         fatal_at(d->line, "name '%s' is already a CONST", d->name);
+    if (d->as_type == QT_UDT)
+        d->udt = need_udt(s, d->udt_name, d->line);
     QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : QT_SINGLE;
     if (d->as_type != QT_NONE) {
         Var *a = find_as(s, d->name);
@@ -203,6 +389,8 @@ static void declare(Sema *s, DimDecl *d, int shared) {
     v = new_var(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
     v->shared = shared;
     v->as_decl = d->as_type != QT_NONE;
+    v->udt = d->udt;
+    v->persist = persist;
     v->fixlen = fixlen;
 }
 
@@ -252,7 +440,7 @@ static int const_expr(Expr *e) {
 
 /* DIM or REDIM of an array. REDIM of a visible array of the same type
  * reallocates it; otherwise both declare an array in the current scope. */
-static void declare_array(Sema *s, DimDecl *d, int shared, int redim) {
+static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persist) {
     if (shared && s->proc)
         fatal_at(d->line, "%s SHARED is only allowed at module level", redim ? "REDIM" : "DIM");
     if (d->ndims > MAX_ARRAY_DIMS)
@@ -268,10 +456,16 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim) {
         sx_need_num(b, "an array bound");
         is_const = is_const && const_expr(b);
     }
+    if (persist && !redim && !is_const)
+        fatal_at(d->line, "a STATIC array with bounds that are not constant is not supported yet ('%s')", d->name);
+    if (d->as_type == QT_UDT)
+        d->udt = need_udt(s, d->udt_name, d->line);
     QType t = d->as_type != QT_NONE ? d->as_type : array_type(s, d->name, d->suffix, d->line);
     Var *a = find_as_of(s, d->name, 1);
-    if (d->as_type != QT_NONE && a && a->type != t && (a->owner == s->proc || !s->proc))
-        fatal_at(d->line, "array '%s' was declared AS %s", d->name, qt_name(a->type));
+    if (d->as_type != QT_NONE && a && (a->type != t || a->udt != d->udt) && (a->owner == s->proc || !s->proc))
+        fatal_at(d->line, "array '%s' was declared AS %s", d->name, type_desc(a->type, a->udt));
+    if (t == QT_UDT && !d->udt)
+        d->udt = a->udt;
     Var *v = find_typed_of(s, d->name, t, 1);
     /* a second DIM of a dynamic array allocates it again, or raises error 10
      * at run time if it is allocated (conformance/arr_dup) */
@@ -292,6 +486,8 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim) {
     v = new_array(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL, d->ndims);
     v->shared = shared;
     v->as_decl = d->as_type != QT_NONE;
+    v->udt = d->udt;
+    v->persist = persist;
     v->is_static = is_const;
     if (is_const)
         v->bounds = d->bounds;
@@ -314,9 +510,7 @@ static void type_index(Sema *s, Expr *e, Var *v) {
         sx_need_num(e->args[i], "an array subscript");
     }
     e->kind = EX_INDEX;
-    e->var = v;
-    e->qt = v->type;
-    e->ct = qt_value_ctype(e->qt);
+    set_from_var(e, v);
 }
 
 Var *sx_array(Sema *s, Expr *e, const char *what) {
@@ -325,9 +519,7 @@ Var *sx_array(Sema *s, Expr *e, const char *what) {
     Var *v = find_array(s, e->text, e->suffix, e->line);
     if (!v)
         fatal_at(e->line, "array '%s%s' is not declared", e->text, e->suffix);
-    e->var = v;
-    e->qt = v->type;
-    e->ct = qt_value_ctype(e->qt);
+    set_from_var(e, v);
     return v;
 }
 
@@ -350,13 +542,15 @@ static QType widest_float(QType a, QType b) {
 }
 
 void sx_need_num(Expr *e, const char *what) {
-    if (e->qt == QT_STRING)
-        fatal_at(e->line, "type mismatch: %s needs a number, got a string", what);
+    if (e->qt == QT_STRING || e->qt == QT_UDT)
+        fatal_at(e->line, "type mismatch: %s needs a number, got %s", what,
+                 e->qt == QT_UDT ? "a TYPE value" : "a string");
 }
 
 void sx_need_str(Expr *e, const char *what) {
     if (e->qt != QT_STRING)
-        fatal_at(e->line, "type mismatch: %s needs a string, got a number", what);
+        fatal_at(e->line, "type mismatch: %s needs a string, got %s", what,
+                 e->qt == QT_UDT ? "a TYPE value" : "a number");
 }
 
 /* round a float operand to an integer with qbr() */
@@ -439,6 +633,8 @@ static int type_offset_op(Expr *e, int is_rel) {
 static void type_binary_typed(Expr *e) {
     Expr *a = e->a, *b = e->b;
     int is_rel = e->op >= OP_EQ && e->op <= OP_GE;
+    if (a->qt == QT_UDT || b->qt == QT_UDT)
+        fatal_at(e->line, "type mismatch: '%s' is not defined for TYPE values", op_name(e->op));
     if (a->qt == QT_STRING || b->qt == QT_STRING) {
         if (a->qt != QT_STRING || b->qt != QT_STRING)
             fatal_at(e->line, "type mismatch: '%s' between a string and a number", op_name(e->op));
@@ -519,6 +715,12 @@ static void type_binary_typed(Expr *e) {
  * qbr_float_to_long for targets up to 16 bits, qbr_double_to_long up to
  * 31, qbr from 32 bits up). */
 static Conv store_conv(QType t, Expr *v, int line) {
+    if (t == QT_UDT || v->qt == QT_UDT) {
+        if (t != v->qt)
+            fatal_at(line, "type mismatch: assigning %s to %s", v->qt == QT_UDT ? "a TYPE value" : "a value",
+                     t == QT_UDT ? "a TYPE variable" : qt_name(t));
+        return CV_NONE;
+    }
     if (t == QT_STRING) {
         if (v->qt != QT_STRING)
             fatal_at(line, "type mismatch: assigning a number to a string");
@@ -550,17 +752,25 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
             Var *v = a->kind == EX_CALL && a->nargs == 0 ? find_array(s, a->text, a->suffix, a->line) : NULL;
             if (!v)
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
-            if (v->type != pt)
+            if (v->type != pt || v->udt != pr->params[i].udt)
                 fatal_at(a->line, "type mismatch: argument %d of %s needs an array of %s", i + 1, pr->name,
-                         qt_name(pt));
-            a->var = v;
-            a->qt = v->type;
+                         type_desc(pt, pr->params[i].udt));
+            set_from_var(a, v);
             (*refs)[i] = 1;
             continue;
         }
         type_expr(s, a);
-        if ((a->kind == EX_VAR || a->kind == EX_INDEX) && !a->paren && a->var && a->var->kind != VK_CONST &&
-            a->var->type == pt)
+        if (pt == QT_UDT || a->qt == QT_UDT) {
+            /* a TYPE is passed by reference only (qb64pe rejects one in parentheses) */
+            if (a->qt != pt || a->udt != pr->params[i].udt || !is_lvalue(a))
+                fatal_at(a->line, "type mismatch: argument %d of %s needs %s", i + 1, pr->name,
+                         type_desc(pt, pr->params[i].udt));
+            if (a->paren)
+                fatal_at(a->line, "argument %d of %s: a TYPE argument cannot be in parentheses", i + 1, pr->name);
+            (*refs)[i] = 1;
+            continue;
+        }
+        if (is_lvalue(a) && !a->paren && a->qt == pt)
             (*refs)[i] = 1;
         else
             (*convs)[i] = store_conv(pt, a, a->line);
@@ -600,7 +810,7 @@ int sx_args(Sema *s, Expr ***pargs, int *pn, const char *kinds, const char *what
             if (toupper((unsigned char)kinds[k]) == 'S') {
                 if (a->qt != QT_STRING)
                     fatal_at(a->line, "type mismatch: argument %d of %s needs a string", k + 1, what);
-            } else if (a->qt == QT_STRING) {
+            } else if (a->qt == QT_STRING || a->qt == QT_UDT) {
                 fatal_at(a->line, "type mismatch: argument %d of %s needs a number", k + 1, what);
             }
         } else if (!opt) {
@@ -658,9 +868,7 @@ static void type_name(Sema *s, Expr *e) {
         }
         v = implicit_var(s, e->text, e->suffix, e->line);
     }
-    e->var = v;
-    e->qt = v->type;
-    e->ct = qt_value_ctype(e->qt);
+    set_from_var(e, v);
 }
 
 static void type_call(Sema *s, Expr *e) {
@@ -728,6 +936,9 @@ static void type_expr(Sema *s, Expr *e) {
         return;
     case EX_INDEX:
         return;
+    case EX_FIELD:
+        type_field(s, e);
+        return;
     }
 }
 
@@ -749,6 +960,10 @@ void sx_target(Sema *s, Expr *t) {
         type_index(s, t, v);
         return;
     }
+    if (t->kind == EX_FIELD) {
+        type_field(s, t);
+        return;
+    }
     if (t->kind != EX_VAR)
         fatal_at(t->line, "expected a variable");
     Proc *pr = s->proc;
@@ -768,8 +983,7 @@ void sx_target(Sema *s, Expr *t) {
         }
         t->var = v;
     }
-    t->qt = t->var->type;
-    t->ct = qt_value_ctype(t->qt);
+    set_from_var(t, t->var);
 }
 
 /* ---- labels ------------------------------------------------------------------- */
@@ -911,6 +1125,8 @@ static Expr *case_cmp(Sema *s, Stmt *st, Op op, Expr *value, int line) {
 
 static void sema_select(Sema *s, Stmt *st) {
     type_expr(s, st->sel);
+    if (st->sel->qt == QT_UDT)
+        fatal_at(st->line, "type mismatch: SELECT CASE of a TYPE value");
     char name[32];
     snprintf(name, sizeof name, "$SEL%d", ++s->uid);
     QType t = st->sel->qt;
@@ -940,7 +1156,7 @@ static void sema_select(Sema *s, Stmt *st) {
 static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
-        "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "TYPE", "WRITE", "GET",
+        "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
         "SEEK", "NAME", "CHDIR", "RMDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
         NULL};
@@ -953,13 +1169,19 @@ static int unsupported_keyword(const char *w) {
 static void sema_stmt(Sema *s, Stmt *st) {
     st->in_proc = s->proc != NULL;
     switch (st->kind) {
-    case ST_DIM:
+    case ST_DIM: {
+        /* STATIC, and every DIM of a SUB ... STATIC, keeps its variables across calls */
+        int persist = st->static_decl || (s->proc && s->proc->all_static);
         for (int i = 0; i < st->ndecls; i++) {
             if (st->decls[i].ndims)
-                declare_array(s, &st->decls[i], st->shared, st->mode);
+                declare_array(s, &st->decls[i], st->shared, st->mode, persist);
             else
-                declare(s, &st->decls[i], st->shared);
+                declare(s, &st->decls[i], st->shared, persist);
         }
+        return;
+    }
+    case ST_TYPE:
+        sema_type(s, st->udt);
         return;
     case ST_CONST:
         sema_const(s, st);
@@ -970,12 +1192,19 @@ static void sema_stmt(Sema *s, Stmt *st) {
             sx_need_num(st->a, "PRINT #");
         }
         for (int i = 0; i < st->nitems; i++)
-            if (st->items[i].e)
+            if (st->items[i].e) {
                 type_expr(s, st->items[i].e);
+                if (st->items[i].e->qt == QT_UDT)
+                    fatal_at(st->line, "type mismatch: PRINT of a TYPE value");
+            }
         return;
     case ST_ASSIGN:
         sx_target(s, st->target);
         type_expr(s, st->value);
+        if ((st->target->qt == QT_UDT || st->value->qt == QT_UDT) &&
+            (st->target->qt != st->value->qt || st->target->udt != st->value->udt))
+            fatal_at(st->line, "type mismatch: assigning %s to %s", type_desc(st->value->qt, st->value->udt),
+                     type_desc(st->target->qt, st->target->udt));
         st->conv_value = store_conv(st->target->qt, st->value, st->line);
         return;
     case ST_IF:
@@ -989,9 +1218,9 @@ static void sema_stmt(Sema *s, Stmt *st) {
         return;
     case ST_FOR:
         sx_target(s, st->var);
-        if (st->var->kind == EX_INDEX)
-            fatal_at(st->line, "a FOR counter cannot be an array element");
-        if (st->var->qt == QT_STRING)
+        if (st->var->kind == EX_INDEX || st->var->kind == EX_FIELD)
+            fatal_at(st->line, "a FOR counter cannot be an array element or a TYPE element");
+        if (st->var->qt == QT_STRING || st->var->qt == QT_UDT)
             fatal_at(st->line, "FOR needs a numeric variable");
         if (st->var->var->kind == VK_RESULT)
             fatal_at(st->line, "a FUNCTION's result cannot be a FOR counter");
@@ -1109,6 +1338,7 @@ static void sema_proc(Sema *s, Proc *pr) {
                 fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
         Var *v = pa->is_array ? new_array(s, pa->name, pa->type, VK_PARAM, -1) : new_var(s, pa->name, pa->type, VK_PARAM);
         v->as_decl = as;
+        v->udt = pa->udt;
         pa->var = v;
     }
     if (pr->is_func) {
@@ -1134,9 +1364,18 @@ SemaResult sema_program(Program *prog) {
         for (Proc *q = p->next; q; q = q->next)
             if (!strcmp(p->name, q->name))
                 fatal_at(q->line, "%s is already defined", q->name);
-        for (int i = 0; i < p->nparams; i++)
-            if (p->params[i].type == QT_NONE)
-                p->params[i].type = QT_SINGLE;
+        for (int i = 0; i < p->nparams; i++) {
+            Param *pa = &p->params[i];
+            if (pa->type == QT_NONE)
+                pa->type = QT_SINGLE;
+            if (pa->type == QT_UDT) {
+                for (Udt *u = prog->udts; u; u = u->next)
+                    if (!strcmp(u->name, pa->udt_name))
+                        pa->udt = u;
+                if (!pa->udt)
+                    fatal_at(pa->line, "TYPE %s is not defined", pa->udt_name);
+            }
+        }
     }
     collect_labels(&s, &prog->main);
     /* every label up front: RESTORE may name a label of another scope */

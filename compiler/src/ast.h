@@ -18,8 +18,11 @@ typedef enum {
 
 typedef enum {
     EX_NUM, EX_STR, EX_VAR, EX_UNARY, EX_BINARY, EX_CALL,
-    EX_INDEX  /* array element: var, args (sema turns an EX_CALL into one) */
+    EX_INDEX, /* array element: var, args (sema turns an EX_CALL into one) */
+    EX_FIELD  /* a.text, an element of a TYPE value; args: subscripts of an array element */
 } ExprKind;
+
+#define AST_MAX_DIMS 8 /* QBRT_ARR_MAXDIMS */
 
 /* Conversion sema asks the emitter to wrap around an operand. */
 typedef enum {
@@ -42,6 +45,7 @@ typedef enum {
 
 struct Expr;
 struct Proc;
+struct Udt;
 
 typedef struct Var {
     char *name;   /* upper case, no suffix */
@@ -55,6 +59,8 @@ typedef struct Var {
     int ndims;           /* array: number of dimensions (-1: a parameter's, set by its first use); 0 scalar */
     int is_static;       /* array with constant bounds, allocated once (docs/adr/0011-arrays.md) */
     struct Expr **bounds; /* static array: lower (NULL: 0) and upper bound per dimension */
+    struct Udt *udt;     /* QT_UDT: the TYPE */
+    int persist;         /* STATIC local: kept across calls (C static storage) */
     struct Proc *owner;  /* SUB/FUNCTION of a local, parameter, result or local CONST */
     struct Var *next;
 } Var;
@@ -102,6 +108,10 @@ typedef struct Expr {
     Conv *arg_conv;            /* per-argument conversions (user FUNCTION calls) */
     int *arg_ref;              /* per-argument: passed by reference */
     int passed;                /* builtin: bit mask of the optional arguments given */
+    /* EX_FIELD */
+    int has_args;              /* written with parentheses */
+    struct Field *field;       /* sema: the element */
+    struct Udt *udt;           /* sema: the TYPE of a QT_UDT value */
 } Expr;
 
 typedef struct Stmt Stmt;
@@ -122,11 +132,40 @@ typedef struct {
     QType as_type; /* QT_NONE without AS */
     int fixlen;    /* STRING * n: n (literal), else 0 */
     char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */
+    char *udt_name; /* AS a TYPE (as_type QT_UDT) */
+    struct Udt *udt; /* sema */
     int line;
     int ndims;     /* array: number of dimensions; 0 scalar */
     Expr **bounds; /* array: lower (NULL: 0) and upper bound per dimension */
     struct Var *var; /* sema: the array */
 } DimDecl;
+
+/* An element of a TYPE. Array elements have constant bounds; the first
+ * subscript varies fastest, as in arrays. */
+typedef struct Field {
+    char *name;
+    QType type;
+    struct Udt *udt;              /* QT_UDT: the nested TYPE */
+    int ndims;                    /* 0 for a scalar */
+    int64_t lb[AST_MAX_DIMS], n[AST_MAX_DIMS];
+    int64_t count;                /* number of values (1 for a scalar) */
+    char *cname;
+} Field;
+
+/* TYPE ... END TYPE (docs/adr/0017-types-and-static.md) */
+typedef struct Udt {
+    char *name;      /* upper case */
+    int line;
+    DimDecl *decls;  /* the elements as written */
+    int ndecls;
+    /* sema */
+    Field *fields;
+    int nfields;
+    int resolved;
+    int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
+    char *cname;
+    struct Udt *next;
+} Udt;
 
 /* One CASE clause item: a value, a range (TO) or a comparison (IS op). */
 typedef struct {
@@ -157,7 +196,8 @@ typedef enum {
     ST_GOSUB,    /* label in st->label; st->uid is the return point number */
     ST_RETURN,   /* RETURN [label] */
     ST_ON,       /* ON value GOTO/GOSUB labels: one ST_GOTO/ST_GOSUB per label in targets */
-    ST_EXT      /* a statement from a group's StmtDef table (ext.h) */
+    ST_TYPE,     /* TYPE ... END TYPE: udt */
+    ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
 enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION };
@@ -170,10 +210,12 @@ struct Stmt {
     int nitems;
     /* ST_ASSIGN: target is an EX_VAR */
     Expr *target, *value;
-    /* ST_DIM (REDIM: mode 1), ST_CONST (value per decl in args) */
+    /* ST_DIM (REDIM: mode 1; STATIC: static_decl), ST_CONST (value per decl in args) */
     DimDecl *decls;
     int ndecls;
     int shared;
+    int static_decl;
+    Udt *udt;        /* ST_TYPE */
     /* ST_IF: nconds condition/block pairs, then an optional else block */
     Expr **conds;
     Block *blocks;
@@ -223,12 +265,15 @@ typedef struct {
     QType type;
     int line;
     int is_array;    /* name() */
+    char *udt_name;  /* AS a TYPE (type QT_UDT) */
+    Udt *udt;        /* sema */
     Var *var;
 } Param;
 
 typedef struct Proc {
     char *name;      /* upper case, no suffix */
     int is_func;
+    int all_static;  /* SUB ... STATIC: every local is kept across calls */
     QType ret;       /* FUNCTION result type */
     Param *params;
     int nparams;
@@ -247,6 +292,7 @@ typedef struct Proc {
 typedef struct {
     Block main;
     Proc *procs;
+    Udt *udts;       /* TYPEs, in order of definition */
     int option_explicit;
     int console_only;
     /* sema */

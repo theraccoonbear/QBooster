@@ -110,6 +110,19 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     return 0;
 }
 
+int qbrt_plat_key_down(int32_t code) {
+    (void)code;
+    return 0;
+}
+
+int32_t qbrt_plat_key_hit(void) {
+    return 0;
+}
+
+int qbrt_plat_joystick_count(void) {
+    return 0;
+}
+
 void *qbrt_plat_storage_read(const char *name, size_t *len) {
     FILE *f = fopen(name, "rb");
     if (!f)
