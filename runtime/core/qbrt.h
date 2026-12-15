@@ -199,6 +199,17 @@ qbrt_str *qbrt_os(void);
 
 /* ---- numeric helpers ----------------------------------------------------- */
 
+/* Identity functions. The generated code wraps an operand in one where the C
+ * compiler would otherwise diagnose a constant or self-referencing expression
+ * that the BASIC program legitimately wrote (-Woverflow, -Wtype-limits,
+ * -Wtautological-compare: conformance/cwarn_const.bas). The value and the
+ * type of the operand are unchanged, except that qbrt_opq_ll widens.
+ * qbrt_opq_int, _uint and _ull below also serve integer comparisons. */
+static inline long long qbrt_opq_ll(long long v) { return v; }
+static inline float qbrt_opq_float(float v) { return v; }
+static inline double qbrt_opq_double(double v) { return v; }
+static inline long double qbrt_opq_ldouble(long double v) { return v; }
+
 /* Round to nearest, ties to even, as the x87 FISTP in libqb/include/rounding.h
  * does under the default control word. */
 static inline int64_t qbrt_qbr(long double f) {
