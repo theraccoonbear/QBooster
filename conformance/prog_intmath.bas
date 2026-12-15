@@ -1,5 +1,5 @@
 ' Program: integer math: factorials in DOUBLE, bit tricks with AND/OR/XOR/NOT, Collatz, digit sums, perfect numbers
-' Pending: waits on #3 (FUNCTION, CONST) and #4 (numeric functions)
+' Exercises: #3 (FUNCTION, CONST) and #4 (numeric functions)
 $CONSOLE:ONLY
 DIM i AS INTEGER, n AS LONG, f AS DOUBLE, x AS LONG, c AS INTEGER
 

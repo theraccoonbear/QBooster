@@ -1,5 +1,5 @@
 ' Program: recursive FUNCTIONs and SUBs: Fibonacci, Towers of Hanoi, GCD, factorial, power, binary digits
-' Pending: waits on #3 (SUB/FUNCTION, DIM SHARED)
+' Exercises: #3 (SUB/FUNCTION, DIM SHARED)
 $CONSOLE:ONLY
 DIM moves AS LONG, i AS INTEGER
 DIM SHARED hanoiCount AS LONG, hanoiVerbose AS INTEGER

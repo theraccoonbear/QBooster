@@ -1,5 +1,5 @@
 ' Program: bank ledger writing and reading a sequential file, with ON ERROR / RESUME for a missing file
-' Pending: waits on #5 (file I/O, ON ERROR/RESUME)
+' Pending: waits on #34 (WRITE #, INPUT #)
 $CONSOLE:ONLY
 DIM SHARED errCount AS INTEGER
 DIM SHARED lastErr AS INTEGER

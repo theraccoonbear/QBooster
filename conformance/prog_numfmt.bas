@@ -1,5 +1,5 @@
 ' Program: number formatting table: PRINT with ; and , separators, STR$, LTRIM$, negatives, SINGLE and DOUBLE edge values
-' Pending: waits on #4 (string library: LTRIM$, STR$, SQR, CINT)
+' Exercises: #4 (string library: LTRIM$, STR$, SQR, CINT)
 $CONSOLE:ONLY
 DIM i AS INTEGER
 DIM s AS SINGLE, d AS DOUBLE
