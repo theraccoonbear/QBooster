@@ -7,7 +7,9 @@
 #   cc-fail         the generated C did not compile
 #   run-fail        nonzero exit, or timeout
 #   pass
-# Outputs go under build/sss-tests/; the SSS tree is never written to.
+# Outputs go under build/sss-tests/; the SSS tree is never written to. qbooster
+# runs with the SSS root as its working directory, because $EMBED paths without
+# "./" are relative to it (ADR-0015).
 # Results: build/sss-tests/results.tsv (name, status, detail).
 #
 # Ratchet: conformance/sss-passing.txt lists tests that must pass. The exit
@@ -28,6 +30,7 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -d "$SSS/tests" ] || { echo "sss-tests: no tests/ in $SSS" >&2; exit 2; }
+SSS=$(cd "$SSS" && pwd)
 timeout 300 make -s all >/dev/null 2>&1 || { echo "sss-tests: build failed" >&2; exit 2; }
 CFLAGS=$(make -s print-cflags)
 
@@ -51,7 +54,8 @@ for entry in "${names[@]}"; do
         record "$name" transpile-fail "no such file tests/$name.bas"
         continue
     fi
-    if ! timeout 60 build/qbooster "$src" -o "$OUT/$flat.c" </dev/null 2>"$OUT/$flat.qbooster.log" >/dev/null; then
+    # run from the SSS root: its $EMBED paths ('assets/...') are relative to the working directory (ADR-0015)
+    if ! (cd "$SSS" && timeout 60 "$ROOT/build/qbooster" "$src" -o "$OUT/$flat.c") </dev/null 2>"$OUT/$flat.qbooster.log" >/dev/null; then
         record "$name" transpile-fail "$(head -n 1 "$OUT/$flat.qbooster.log" | sed "s|^[^:]*:[0-9]*: ||" | tr '\t' ' ')"
         continue
     fi

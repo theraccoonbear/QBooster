@@ -19,6 +19,7 @@
  * 32 and _INTEGER64 above, wrapping into the type (&HFFFF is -1;
  * conformance/str_funcs.bas). */
 #include "lexer.h"
+#include "embed.h"
 #include "util.h"
 
 #include <ctype.h>
@@ -328,6 +329,11 @@ static int do_meta(Lexer *L, const char *raw, int in_comment) {
     }
     if (in_comment)
         return 1; /* other metacommands in comments ($DYNAMIC...) are ignored */
+    if (!strncmp(up, "$EMBED", 6) && !isalnum((unsigned char)up[6])) {
+        if (cond_active())
+            embed_add(loc, raw + 6, dir_of(src_get(0)->path));
+        return 1;
+    }
     if (!strncmp(up, "$IF ", 4)) {
         if (nconds == (int)(sizeof conds / sizeof conds[0]))
             fatal_at(loc, "$IF nested too deeply");

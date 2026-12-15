@@ -1,4 +1,4 @@
-# ADR-0015: TYPEs are C structs with generated init, free and copy; STATIC locals use C static storage
+# ADR-0017: TYPEs are C structs with generated init, free and copy; STATIC locals use C static storage
 
 - **Status:** Accepted
 - **Date:** 2026-12-15

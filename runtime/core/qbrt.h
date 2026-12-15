@@ -83,11 +83,17 @@ qbrt_str *qbrt_oct_float(long double v);
 /* Little-endian byte layout on every host (qb64pe copies the C value's bytes
  * on x86-64; the _MKSMBF forms in libqb/src/qbs_mk_cv.cpp are not covered). The CV
  * functions raise error 5 when the string is shorter than the width and
- * ignore any bytes past it (conformance/pending/cv_short, cv_roundtrip). */
-qbrt_str *qbrt_mki(int16_t v);
+ * ignore any bytes past it (conformance/cv_short, cv_roundtrip). */
+qbrt_str *qbrt_mki(int32_t v); /* the low 16 bits */
 qbrt_str *qbrt_mkl(int32_t v);
 qbrt_str *qbrt_mks(float v);
 qbrt_str *qbrt_mkd(double v);
+/* _MK$/_CV with _INTEGER64 (8 bytes) and _FLOAT (32 bytes: the long double's
+ * bytes, then zeros; conformance/mk_typed, cv_typed). */
+qbrt_str *qbrt_mki64(int64_t v);
+qbrt_str *qbrt_mkf(long double v);
+int64_t qbrt_cvi64(qbrt_str *s);
+long double qbrt_cvf(qbrt_str *s);
 int16_t qbrt_cvi(qbrt_str *s);
 int32_t qbrt_cvl(qbrt_str *s);
 float qbrt_cvs(qbrt_str *s);
@@ -380,7 +386,7 @@ static inline double qbrt_pi(double mult, int32_t passed) {
  * STRING elements are qbrt_str *); copy is NULL for a TYPE without strings,
  * which is copied as plain memory. dummy is the zero element of every
  * unallocated array of the TYPE, made on first use
- * (docs/adr/0015-types-and-static.md). */
+ * (docs/adr/0017-types-and-static.md). */
 typedef struct qbrt_udt_ops {
     void (*init)(void *value);
     void (*free)(void *value);

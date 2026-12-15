@@ -45,4 +45,4 @@ With the unsigned, _BYTE and _OFFSET types (ADR-0014) on main, arrays of those t
 
 ## Addendum: arrays of TYPEs and STATIC arrays
 
-STATIC arrays, arrays of TYPEs and array elements of TYPEs are covered by ADR-0015. Stores into an element of an array of a TYPE are not guarded by the pending-error check, as qb64pe's are not (`conformance/type_oob`).
+STATIC arrays, arrays of TYPEs and array elements of TYPEs are covered by ADR-0017. Stores into an element of an array of a TYPE are not guarded by the pending-error check, as qb64pe's are not (`conformance/type_oob`).

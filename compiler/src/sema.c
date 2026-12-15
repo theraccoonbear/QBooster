@@ -36,7 +36,7 @@
  * argument is converted to the parameter's type as a store would be and
  * passed as a copy.
  *
- * TYPEs and STATIC (docs/adr/0015-types-and-static.md): a TYPE is resolved
+ * TYPEs and STATIC (docs/adr/0017-types-and-static.md): a TYPE is resolved
  * where its TYPE statement stands; its elements are typed like variables;
  * TYPE values are passed by reference only. STATIC, and every local of a
  * SUB ... STATIC, marks a local as kept across calls (Var.persist). */
@@ -168,6 +168,11 @@ static QType name_type(Sema *s, const char *name, const char *suffix, int line) 
 /* A declared or already used variable (or CONST), or NULL. */
 static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) {
     Var *c = find_const(s, name);
+    /* a parameter shadows a module CONST (conformance/shadow_param) */
+    if (c && !c->owner && s->proc)
+        for (Var *v = s->proc->locals; v; v = v->next)
+            if (v->kind == VK_PARAM && !strcmp(v->name, name))
+                c = NULL;
     if (c && (!suffix[0] || qt_from_suffix(suffix) == c->type))
         return c;
     return find_typed(s, name, name_type(s, name, suffix, line));
@@ -189,7 +194,7 @@ static void set_from_var(Expr *e, Var *v) {
     e->udt = v->udt;
 }
 
-/* ---- TYPEs (docs/adr/0015-types-and-static.md) --------------------------------- */
+/* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
 
 static Udt *need_udt(Sema *s, const char *name, int line) {
     for (Udt *u = s->prog->udts; u; u = u->next)

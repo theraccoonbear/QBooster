@@ -151,7 +151,7 @@ typedef struct Field {
     char *cname;
 } Field;
 
-/* TYPE ... END TYPE (docs/adr/0015-types-and-static.md) */
+/* TYPE ... END TYPE (docs/adr/0017-types-and-static.md) */
 typedef struct Udt {
     char *name;      /* upper case */
     int line;

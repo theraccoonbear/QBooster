@@ -10,6 +10,7 @@
  * frees the statement's temporaries and checks for a pending runtime error
  * with the statement's location. */
 #include "emit.h"
+#include "embed.h"
 #include "ext.h"
 #include "names.h"
 #include "util.h"
@@ -162,7 +163,7 @@ static const char *ctype_of(QType t, Udt *u) {
     return t == QT_UDT ? u->cname : c_type(t);
 }
 
-/* ---- TYPEs (docs/adr/0015-types-and-static.md) --------------------------------- */
+/* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
 
 static void emit_lvalue(StrBuf *b, Expr *e);
 
@@ -1322,6 +1323,15 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     fprintf(out, "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n\n#include \"" QBOOSTER_RT_HEADER
                  "\"\n\n");
     emit_udts(out, prog);
+    for (int i = 0; i < embed_count(); i++) {
+        const Embed *em = embed_at(i);
+        if (!em->used)
+            continue;
+        fprintf(out, "static const unsigned char qb_embed_%d[] = {", i);
+        for (size_t k = 0; k < em->len; k++)
+            fprintf(out, "%s%u,", k % 24 ? "" : "\n", em->data[k]);
+        fprintf(out, "%s0};\n\n", em->len ? "\n" : "");
+    }
     for (Var *v = prog->globals; v; v = v->next) {
         if (v->ndims)
             fprintf(out, "static " RT("array") " %s;\n", v->cname);

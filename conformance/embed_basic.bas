@@ -1,4 +1,4 @@
-' Probes: $EMBED:'path':'NAME' and _EMBEDDED$("NAME"): LEN and byte values of a text file, a binary file holding bytes 0, 13, 10, 255, an empty file, and several embeds in one program. A path starting with ./ resolves relative to this source file's directory (qb64pe.bas, the $EMBED branch: path.source$ in non-IDE mode); a path with a slash but no ./ prefix is not source-relative (it failed from both the repo root and the source dir when blessed), so the cases use ./.
+' Probes: $EMBED:'path':'NAME' and _EMBEDDED$("NAME"): LEN and byte values of a text file, a binary file holding bytes 0, 13, 10, 255, an empty file, and several embeds in one program. A path starting with ./ resolves relative to this source file's directory (qb64pe.bas, the $EMBED branch: path.source$ in non-IDE mode); any other path is relative to qb64pe's own directory, not blessable here, so the cases use ./ (ADR-0015).
 $CONSOLE:ONLY
 $EMBED:'./assets/embed_text.txt':'TXT'
 $EMBED:'./assets/embed_bin.dat':'BIN'
