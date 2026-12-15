@@ -7,6 +7,9 @@
 # stdin from /dev/null under a time limit, and diff its stdout against
 # conformance/expected/NAME.txt (made by scripts/bless.sh).
 #
+# A case whose second line is "' fatal: MESSAGE" must also exit with status 1
+# and end its stderr with MESSAGE (see scripts/bless.sh).
+#
 # Then, for each conformance/errors/NAME.bas, check that qbooster rejects it with
 # the "file:line: error: ..." message given on its first line after
 # "' expect: ".
@@ -70,6 +73,13 @@ for name in "${names[@]}"; do
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name"
     (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" "$OUT/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
+    fatal=$(sed -n "2s/^' fatal: //p" "$src")
+    if [ -n "$fatal" ]; then
+        if [ "$status" -ne 1 ] || [ "$(grep -v '^$' "$OUT/$name.stderr" | tail -n 1)" != "$fatal" ]; then
+            report_fail "$name" "expected the fatal error '$fatal' (exit 1), got exit $status: $(tail -n 2 "$OUT/$name.stderr" | tr '\n' '|')"
+            continue
+        fi
+    fi
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"
         continue

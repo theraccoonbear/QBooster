@@ -1,0 +1,66 @@
+' _MEMFILL with every value type and _MEMCOPY between blocks, overlapping copies and zero lengths. Assumes a little-endian host (byte dumps)
+$CONSOLE:ONLY
+DIM m AS _MEM, n AS _MEM
+DIM k AS LONG
+m = _MEMNEW(16)
+n = _MEMNEW(16)
+_MEMFILL m, m.OFFSET, 16, 0 AS _BYTE
+Dump m
+_MEMFILL m, m.OFFSET, 16, -1 AS _BYTE
+Dump m
+_MEMFILL m, m.OFFSET, 16, 65 AS _UNSIGNED _BYTE
+Dump m
+_MEMFILL m, m.OFFSET, 16, &H0102 AS INTEGER
+Dump m
+_MEMFILL m, m.OFFSET, 16, &HFEDC AS _UNSIGNED INTEGER
+Dump m
+_MEMFILL m, m.OFFSET, 16, &H01020304 AS LONG
+Dump m
+_MEMFILL m, m.OFFSET, 16, &HF0E0D0C0~& AS _UNSIGNED LONG
+Dump m
+_MEMFILL m, m.OFFSET, 16, &H0102030405060708 AS _INTEGER64
+Dump m
+_MEMFILL m, m.OFFSET, 16, 18446744073709551615~&& AS _UNSIGNED _INTEGER64
+Dump m
+_MEMFILL m, m.OFFSET, 16, 1.5 AS SINGLE
+Dump m
+_MEMFILL m, m.OFFSET, 16, -2.25 AS DOUBLE
+Dump m
+_MEMFILL m, m.OFFSET, 16, 7 AS LONG
+_MEMFILL m, m.OFFSET + 3, 5, 9 AS _BYTE
+Dump m
+_MEMFILL m, m.OFFSET + 1, 7, &H0A0B AS INTEGER
+Dump m
+_MEMFILL m, m.OFFSET, 0, 1 AS _BYTE
+Dump m
+_MEMFILL m, m.OFFSET + 16, 0, 1 AS _BYTE
+Dump m
+_MEMFILL m, m.OFFSET, 10, 3.9 AS LONG
+Dump m
+
+_MEMFILL n, n.OFFSET, 16, 0 AS _BYTE
+FOR k = 0 TO 15
+    _MEMPUT m, m.OFFSET + k, k AS _UNSIGNED _BYTE
+NEXT
+_MEMCOPY m, m.OFFSET, 16 TO n, n.OFFSET
+Dump n
+_MEMCOPY m, m.OFFSET + 4, 4 TO n, n.OFFSET + 10
+Dump n
+_MEMCOPY m, m.OFFSET, 10 TO m, m.OFFSET + 3
+Dump m
+_MEMCOPY m, m.OFFSET + 5, 10 TO m, m.OFFSET
+Dump m
+_MEMCOPY m, m.OFFSET, 0 TO n, n.OFFSET
+_MEMCOPY m, m.OFFSET + 16, 0 TO n, n.OFFSET + 16
+Dump n
+_MEMFREE m
+_MEMFREE n
+SYSTEM
+
+SUB Dump (k AS _MEM)
+    DIM j AS LONG
+    FOR j = 0 TO 15
+        PRINT RIGHT$("0" + HEX$(_MEMGET(k, k.OFFSET + j, _UNSIGNED _BYTE)), 2);
+    NEXT
+    PRINT
+END SUB
