@@ -1,0 +1,23 @@
+start 0 
+handler: err 5 line 5 incl 0 [] Illegal function call
+after resume next 0  5 
+after mid
+handler: err 53 line 9 incl 0 [] File not found
+after error 53
+handler: err 999 line 11 incl 0 [] Unprintable error
+handler: err 5 line 13 incl 0 [] Illegal function call
+resumed at label 0 
+in sub
+handler: err 7 line 42 incl 0 [] Out of memory
+in sub after error
+after sub
+funchandler: err 6 line 48 incl 0 [] Overflow
+ 6 
+in err_inc.bi
+handler: err 52 line 21 incl 2 [err_inc.bi] Bad file name or number
+after error in include
+after include
+File not found / No error / Unprintable error / Path not found / Bad file name
+second handler 62 
+after second
+end

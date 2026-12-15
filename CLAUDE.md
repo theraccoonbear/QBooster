@@ -77,7 +77,7 @@ A qb64pe-compiled console program that hits an unhandled runtime error prints `C
 - Every program, test and compile runs with a wall-clock limit (`timeout`), bounded output (`| head`, `| tail`, or a file), and stdin from `/dev/null`. The scripts already do this; scratch runs must too.
 - Treat `Continue?`, `y/n`, `Runtime error` or the same line repeating as a failure: stop the process at once, then fix the cause.
 - Never start a program in the background or without a limit.
-- Never run two qb64pe compiles at once on one install: it compiles inside its shared install directory without a lock, so concurrent builds can produce each other's binaries. `scripts/bless.sh` serialises its own compiles with `flock`; other tools driving the same install can still collide with it.
+- Never run two qb64pe compiles at once on one install: it compiles inside its shared install directory without a lock, so concurrent builds can produce each other's binaries. `scripts/bless.sh` runs each compile under `scripts/with-qb64pe-lock.sh`, whose lock file is keyed on the resolved qb64pe install (`${XDG_RUNTIME_DIR:-/tmp}/qbooster-qb64pe-<uid>-<hash>.lock`), so it holds across worktrees and checkouts. Any other tool that drives the install runs its compile through that helper too. `QBOOSTER_QB64PE_LOCK=<path>` picks another lock file, `QBOOSTER_QB64PE_LOCK=none` skips locking (use it inside an outer `flock` on the same file, which the helper cannot see). Nested helper calls do not deadlock.
 
 ## Definition of done
 

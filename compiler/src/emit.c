@@ -1,42 +1,80 @@
 /* C99 emitter. Expressions keep the structure (and so the C arithmetic
- * types) of the C++ that qb64pe generates; see sema.c for the rules. */
+ * types) of the C++ that qb64pe generates; see sema.c for the rules.
+ *
+ * Layout of the generated file: module variables and CONSTs at file scope;
+ * one C function per SUB (S_NAME) and FUNCTION (F_NAME), parameters as
+ * pointers; the module-level code in qb_main(), which the runtime re-enters
+ * to run an ON ERROR handler (runtime/core/qbrt_error.c); qbrt_program()
+ * sets up strings and CONSTs and calls qb_main(). Every function takes a
+ * temporary-string mark (qbm) on entry. After each statement the emitter
+ * frees the statement's temporaries and checks for a pending runtime error
+ * with the statement's location. */
 #include "emit.h"
+#include "ext.h"
 #include "names.h"
 #include "util.h"
 
+#include <ctype.h>
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-    StrBuf body;
-    StrBuf decls;
+struct Emitter {
+    StrBuf *body;   /* the current function's statements */
+    StrBuf *decls;  /* its local declarations (module level: file-scope statics) */
     int indent;
-} Emitter;
+    Proc *proc;     /* NULL for the module-level code */
+    Program *prog;
+};
 
 static void ind(Emitter *E) {
     for (int i = 0; i < E->indent; i++)
-        sb_puts(&E->body, "    ");
+        sb_puts(E->body, "    ");
 }
 
-#if defined(__GNUC__)
-__attribute__((format(printf, 2, 3)))
-#endif
-static void line(Emitter *E, const char *fmt, ...);
-
-static void line(Emitter *E, const char *fmt, ...) {
-    char buf[4096];
-    va_list ap;
+void ex_line(Emitter *E, const char *fmt, ...) {
+    va_list ap, ap2;
     va_start(ap, fmt);
-    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_copy(ap2, ap);
+    int n = vsnprintf(NULL, 0, fmt, ap);
     va_end(ap);
+    char *buf = xmalloc((size_t)n + 1);
+    vsnprintf(buf, (size_t)n + 1, fmt, ap2);
+    va_end(ap2);
     ind(E);
-    sb_puts(&E->body, buf);
-    sb_putc(&E->body, '\n');
+    sb_puts(E->body, buf);
+    sb_putc(E->body, '\n');
+    free(buf);
 }
+
+/* "line, incl_line, file" of a source location for the runtime */
+static char *loc_args(int loc) {
+    StrBuf b;
+    sb_init(&b);
+    int f = LOC_FILE(loc);
+    if (f == 0) {
+        sb_printf(&b, "%d, 0, 0", LOC_LINE(loc));
+    } else {
+        const SrcFile *sf = src_get(f);
+        sb_printf(&b, "%d, %d, \"", sf->main_line, LOC_LINE(loc));
+        for (const char *c = sf->name; *c; c++) {
+            if (*c == '"' || *c == '\\')
+                sb_putc(&b, '\\');
+            sb_putc(&b, *c);
+        }
+        sb_putc(&b, '"');
+    }
+    return sb_take(&b);
+}
+
+/* ---- expressions ------------------------------------------------------------ */
 
 static void emit_expr(StrBuf *b, Expr *e);
+
+void ex_expr(StrBuf *b, Expr *e) {
+    emit_expr(b, e);
+}
 
 static void emit_conv(StrBuf *b, Conv c, Expr *x) {
     switch (c) {
@@ -67,7 +105,7 @@ static void emit_string_literal(StrBuf *b, const char *s, size_t n) {
 }
 
 /* STR$ of a numeric expression: the formatter is chosen by QB type */
-static void emit_str_of(StrBuf *b, Expr *x) {
+void ex_str_of(StrBuf *b, Expr *x) {
     switch (x->qt) {
     case QT_SINGLE: sb_puts(b, RT("str_single") "((float)("); break;
     case QT_DOUBLE: sb_puts(b, RT("str_double") "((double)("); break;
@@ -98,44 +136,108 @@ static const char *str_cmp_fn(Op op) {
     }
 }
 
-static void emit_call(StrBuf *b, Expr *e) {
-    Expr *x = e->args[0];
-    const char *f = e->text;
-    if (!strcmp(f, "STR$")) {
-        emit_str_of(b, x);
-    } else if (!strcmp(f, "LEN")) {
-        if (x->qt == QT_STRING) {
-            sb_puts(b, "((int32_t)(");
-            emit_expr(b, x);
-            sb_puts(b, ")->len)");
+static void var_ref(StrBuf *b, Var *v) {
+    if (v->kind == VK_PARAM && v->type != QT_STRING)
+        sb_printf(b, "(*%s)", v->cname);
+    else
+        sb_puts(b, v->cname);
+}
+
+void ex_lvalue(StrBuf *b, Expr *var) {
+    var_ref(b, var->var);
+}
+
+static const char *c_type(QType t) {
+    return t == QT_STRING ? RT("str") " *" : qt_ctype(t);
+}
+
+/* Arguments of a SUB or FUNCTION call. */
+static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs) {
+    for (int i = 0; i < nargs; i++) {
+        Expr *a = args[i];
+        QType pt = pr->params[i].type;
+        if (i)
+            sb_puts(b, ", ");
+        if (refs[i] || (pt == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
+            /* a string variable is passed by reference even in parentheses */
+            Var *v = a->var;
+            if (pt == QT_STRING || v->kind == VK_PARAM)
+                sb_puts(b, v->cname);
+            else
+                sb_printf(b, "&%s", v->cname);
+        } else if (pt == QT_STRING) {
+            if (a->kind == EX_VAR) {
+                sb_puts(b, RT("str_tmp_copy") "(");
+                emit_expr(b, a);
+                sb_putc(b, ')');
+            } else {
+                emit_expr(b, a);
+            }
         } else {
-            sb_printf(b, "((int32_t)%d)", x->qt == QT_FLOAT ? 32 : qt_bits(x->qt) / 8);
+            sb_printf(b, "&(%s){", qt_ctype(pt));
+            emit_conv(b, convs[i], a);
+            sb_putc(b, '}');
         }
-    } else if (!strcmp(f, "CINT") || !strcmp(f, "CLNG")) {
-        int is_cint = !strcmp(f, "CINT");
-        if (qt_is_float(x->qt))
-            sb_puts(b, is_cint ? RT("cint_double") "(" : RT("clng_double") "(");
-        else
-            sb_puts(b, is_cint ? RT("cint_i64") "(" : RT("clng_i64") "(");
-        emit_expr(b, x);
-        sb_putc(b, ')');
-    } else if (!strcmp(f, "INT") || !strcmp(f, "FIX")) {
-        if (!qt_is_float(x->qt)) {
-            emit_expr(b, x);
-            return;
-        }
-        int is_int = !strcmp(f, "INT");
-        const char *fn;
-        if (x->ct == CT_FLOAT)
-            fn = is_int ? "floorf" : RT("fixf");
-        else if (x->ct == CT_LDOUBLE)
-            fn = is_int ? "floorl" : RT("fixl");
-        else
-            fn = is_int ? "floor" : RT("fix");
-        sb_printf(b, "%s(", fn);
-        emit_expr(b, x);
-        sb_putc(b, ')');
     }
+}
+
+void ex_as(StrBuf *b, Expr *e, char kind) {
+    switch (kind) {
+    case 'S':
+    case 'N':
+        emit_expr(b, e);
+        return;
+    case 'L':
+        sb_puts(b, "(int32_t)(");
+        emit_conv(b, qt_is_float(e->qt) ? CV_QBR : CV_NONE, e);
+        sb_putc(b, ')');
+        return;
+    case 'Q':
+        sb_puts(b, "(int64_t)(");
+        emit_conv(b, qt_is_float(e->qt) ? CV_QBR : CV_NONE, e);
+        sb_putc(b, ')');
+        return;
+    case 'R': sb_puts(b, "(float)("); break;
+    case 'D': sb_puts(b, "(double)("); break;
+    case 'F': sb_puts(b, "(long double)("); break;
+    default: fatal("internal error: bad argument kind '%c'", kind);
+    }
+    emit_expr(b, e);
+    sb_putc(b, ')');
+}
+
+void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed) {
+    int optional = 0;
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s(", fn);
+    for (int i = 0; i < nargs; i++) {
+        char k = kinds[i];
+        if (islower((unsigned char)k))
+            optional = 1;
+        if (i)
+            sb_puts(b, ", ");
+        if (!args[i])
+            sb_puts(b, toupper((unsigned char)k) == 'S' ? RT("str_lit") "(\"\", 0)" : "0");
+        else
+            ex_as(b, args[i], (char)toupper((unsigned char)k));
+    }
+    if (optional)
+        sb_printf(b, "%s%d", nargs ? ", " : "", passed);
+    sb_putc(b, ')');
+}
+
+static void emit_call(StrBuf *b, Expr *e) {
+    if (e->proc) {
+        sb_printf(b, "%s(", e->proc->cname);
+        emit_proc_args(b, e->proc, e->args, e->nargs, e->arg_conv, e->arg_ref);
+        sb_putc(b, ')');
+        return;
+    }
+    const Builtin *bi = e->bi;
+    if (bi->emit) {
+        bi->emit(b, e);
+        return;
+    }
+    ex_rt_call(b, bi->rt, e->args, e->nargs, bi->args, e->passed);
 }
 
 static void emit_expr(StrBuf *b, Expr *e) {
@@ -157,7 +259,7 @@ static void emit_expr(StrBuf *b, Expr *e) {
         emit_string_literal(b, e->text, e->len);
         return;
     case EX_VAR:
-        sb_puts(b, e->var->cname);
+        var_ref(b, e->var);
         return;
     case EX_UNARY:
         sb_puts(b, e->op == OP_NEG ? "(-(" : "(~(");
@@ -215,7 +317,28 @@ static char *conv_str(Conv c, Expr *e) {
     return sb_take(&b);
 }
 
+/* ---- statements -------------------------------------------------------------- */
+
 static void emit_block(Emitter *E, Block *b);
+
+/* End of a statement: free its temporaries, handle a pending error. */
+static void stmt_end(Emitter *E, int loc) {
+    char *l = loc_args(loc);
+    ex_line(E, RT("tmp_free_to") "(qbm);");
+    ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+    free(l);
+}
+
+static char *cond_str(Expr *c, int loc) {
+    StrBuf b;
+    sb_init(&b);
+    char *l = loc_args(loc);
+    sb_puts(&b, RT("cond") "(qbm, ");
+    emit_expr(&b, c);
+    sb_printf(&b, ", %s)", l);
+    free(l);
+    return sb_take(&b);
+}
 
 static void emit_print(Emitter *E, Stmt *s) {
     int newline = 1;
@@ -229,20 +352,52 @@ static void emit_print(Emitter *E, Stmt *s) {
                 emit_expr(&b, it->e);
             } else {
                 sb_puts(&b, RT("print_num") "(");
-                emit_str_of(&b, it->e);
+                ex_str_of(&b, it->e);
             }
             sb_puts(&b, ");");
             char *t = sb_take(&b);
-            line(E, "%s", t);
+            ex_line(E, "%s", t);
             free(t);
         }
         if (it->sep == ',')
-            line(E, RT("print_tab") "();");
+            ex_line(E, RT("print_tab") "();");
         newline = it->sep == 0;
     }
     if (newline)
-        line(E, RT("print_newline") "();");
-    line(E, RT("tmp_cleanup") "();");
+        ex_line(E, RT("print_newline") "();");
+}
+
+/* PRINT #n: sub_file_print(n, text, extraspace, tab, newline) per item */
+static void emit_file_print(Emitter *E, Stmt *s) {
+    StrBuf fb;
+    sb_init(&fb);
+    ex_as(&fb, s->a, 'L');
+    char *fno = sb_take(&fb);
+    if (s->nitems == 0)
+        ex_line(E, RT("file_print") "(%s, " RT("str_lit") "(\"\", 0), 0, 0, 1);", fno);
+    for (int i = 0; i < s->nitems; i++) {
+        PrintItem *it = &s->items[i];
+        int last = i == s->nitems - 1;
+        int tab = it->sep == ',';
+        int nl = last && it->sep == 0;
+        StrBuf b;
+        sb_init(&b);
+        sb_printf(&b, RT("file_print") "(%s, ", fno);
+        int extra = 0;
+        if (!it->e) {
+            sb_puts(&b, RT("str_lit") "(\"\", 0)");
+        } else if (it->e->qt == QT_STRING) {
+            emit_expr(&b, it->e);
+        } else {
+            ex_str_of(&b, it->e);
+            extra = 1;
+        }
+        sb_printf(&b, ", %d, %d, %d);", extra, tab, nl);
+        char *t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+    }
+    free(fno);
 }
 
 static const char *for_temp_ctype(QType t) {
@@ -255,6 +410,15 @@ static const char *for_temp_ctype(QType t) {
     }
 }
 
+static void add_decl(Emitter *E, const char *text) {
+    if (!E->proc)
+        sb_puts(E->decls, "static ");
+    else
+        sb_puts(E->decls, "    ");
+    sb_puts(E->decls, text);
+    sb_putc(E->decls, '\n');
+}
+
 /* FOR, laid out as qb64pe lays it out: the counter is stored from a wider
  * temporary, the step is added to the counter's current value, and the
  * exit test compares the temporary with the limit. */
@@ -263,93 +427,253 @@ static void emit_for(Emitter *E, Stmt *s) {
     const char *tt = for_temp_ctype(vt);
     int u = s->uid;
     int int_temp = qt_is_int(vt);
-    sb_printf(&E->decls, "static %s for_value%d, for_limit%d, for_step%d;\nstatic int for_neg%d;\n",
-              tt, u, u, u, u);
-    char *v = s->var->var->cname;
+    {
+        StrBuf d;
+        sb_init(&d);
+        sb_printf(&d, "%s for_value%d, for_limit%d, for_step%d;", tt, u, u, u);
+        char *t = sb_take(&d);
+        add_decl(E, t);
+        free(t);
+        sb_printf(&d, "int for_neg%d;", u);
+        t = sb_take(&d);
+        add_decl(E, t);
+        free(t);
+    }
+    StrBuf vb;
+    sb_init(&vb);
+    ex_lvalue(&vb, s->var);
+    char *v = sb_take(&vb);
     char *start = conv_str(int_temp && qt_is_float(s->start->qt) ? CV_QBR : CV_NONE, s->start);
     char *limit = conv_str(int_temp && qt_is_float(s->limit->qt) ? CV_QBR : CV_NONE, s->limit);
     char *step = s->step ? conv_str(int_temp && qt_is_float(s->step->qt) ? CV_QBR : CV_NONE, s->step)
                          : xstrdup("1");
-    line(E, "for_value%d = %s;", u, start);
-    line(E, "for_limit%d = %s;", u, limit);
-    line(E, "for_step%d = %s;", u, step);
-    line(E, "for_neg%d = for_step%d < 0;", u, u);
-    line(E, RT("tmp_cleanup") "();");
-    line(E, "goto for_entry%d;", u);
-    line(E, "for (;;) {");
+    ex_line(E, "for_value%d = %s;", u, start);
+    ex_line(E, "for_limit%d = %s;", u, limit);
+    ex_line(E, "for_step%d = %s;", u, step);
+    ex_line(E, "for_neg%d = for_step%d < 0;", u, u);
+    stmt_end(E, s->line);
+    ex_line(E, "goto for_entry%d;", u);
+    ex_line(E, "for (;;) {");
     E->indent++;
-    line(E, "for_value%d = for_step%d + (%s);", u, u, v);
+    ex_line(E, "for_value%d = for_step%d + (%s);", u, u, v);
     E->indent--;
-    line(E, "for_entry%d:", u);
+    ex_line(E, "for_entry%d:", u);
     E->indent++;
-    line(E, "%s = for_value%d;", v, u);
-    line(E, "if (for_neg%d) {", u);
-    line(E, "    if (for_value%d < for_limit%d) break;", u, u);
-    line(E, "} else {");
-    line(E, "    if (for_value%d > for_limit%d) break;", u, u);
-    line(E, "}");
+    ex_line(E, "%s = for_value%d;", v, u);
+    ex_line(E, "if (for_neg%d) {", u);
+    ex_line(E, "    if (for_value%d < for_limit%d) break;", u, u);
+    ex_line(E, "} else {");
+    ex_line(E, "    if (for_value%d > for_limit%d) break;", u, u);
+    ex_line(E, "}");
     emit_block(E, s->body);
     E->indent--;
-    line(E, "}");
+    ex_line(E, "}");
+    if (s->exit_used)
+        ex_line(E, "loop_exit%d:;", u);
+    free(v);
     free(start);
     free(limit);
     free(step);
 }
 
-static void emit_cond(Emitter *E, const char *kw, Expr *c) {
-    char *t = expr_str(c);
-    line(E, "%s (" RT("tmp_cleanup_cond") "(%s)) {", kw, t);
+static void emit_do(Emitter *E, Stmt *s) {
+    ex_line(E, "for (;;) {");
+    E->indent++;
+    if (s->cond_pos == 1) {
+        char *c = cond_str(s->cond, s->line);
+        ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
+        free(c);
+    }
+    emit_block(E, s->body);
+    if (s->cond_pos == 2) {
+        char *c = cond_str(s->cond, s->line);
+        ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
+        free(c);
+    }
+    E->indent--;
+    ex_line(E, "}");
+    if (s->exit_used)
+        ex_line(E, "loop_exit%d:;", s->uid);
+}
+
+static void emit_select(Emitter *E, Stmt *s) {
+    StrBuf b;
+    sb_init(&b);
+    Var *v = s->sel_var;
+    if (v->type == QT_STRING) {
+        sb_printf(&b, RT("str_set") "(%s, ", v->cname);
+        emit_expr(&b, s->sel);
+        sb_puts(&b, ");");
+    } else {
+        sb_printf(&b, "%s = ", v->cname);
+        emit_conv(&b, s->conv_value, s->sel);
+        sb_putc(&b, ';');
+    }
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
     free(t);
+    stmt_end(E, s->line);
+    int first = 1;
+    for (int i = 0; i < s->ncases; i++) {
+        CaseClause *c = &s->cases[i];
+        if (c->nitems == 0) {
+            if (first) {
+                ex_line(E, "{");
+            } else {
+                ex_line(E, "} else {");
+            }
+        } else {
+            StrBuf cb;
+            sb_init(&cb);
+            for (int j = 0; j < c->nitems; j++) {
+                CaseItem *it = &c->items[j];
+                if (j)
+                    sb_puts(&cb, " || ");
+                sb_putc(&cb, '(');
+                emit_expr(&cb, it->c1);
+                if (it->c2) {
+                    sb_puts(&cb, " && ");
+                    emit_expr(&cb, it->c2);
+                }
+                sb_putc(&cb, ')');
+            }
+            char *conds = sb_take(&cb);
+            char *l = loc_args(c->line);
+            ex_line(E, "%sif (" RT("cond") "(qbm, %s, %s)) {", first ? "" : "} else ", conds, l);
+            free(l);
+            free(conds);
+        }
+        first = 0;
+        E->indent++;
+        emit_block(E, &c->body);
+        E->indent--;
+    }
+    if (!first)
+        ex_line(E, "}");
+}
+
+static void emit_label(Emitter *E, Label *l) {
+    E->indent--;
+    ex_line(E, "LBL_%s:;", l->name);
+    E->indent++;
 }
 
 static void emit_stmt(Emitter *E, Stmt *s) {
     switch (s->kind) {
     case ST_DIM:
+    case ST_CONST:
         return;
     case ST_PRINT:
-        emit_print(E, s);
+        if (s->a)
+            emit_file_print(E, s);
+        else
+            emit_print(E, s);
+        stmt_end(E, s->line);
         return;
     case ST_ASSIGN: {
         char *v = conv_str(s->conv_value, s->value);
+        StrBuf tb;
+        sb_init(&tb);
+        ex_lvalue(&tb, s->target);
+        char *t = sb_take(&tb);
         if (s->target->qt == QT_STRING)
-            line(E, RT("str_set") "(%s, %s);", s->target->var->cname, v);
+            ex_line(E, RT("str_set") "(%s, %s);", t, v);
         else
-            line(E, "%s = %s;", s->target->var->cname, v);
-        line(E, RT("tmp_cleanup") "();");
+            ex_line(E, "%s = %s;", t, v);
+        free(t);
         free(v);
+        stmt_end(E, s->line);
         return;
     }
     case ST_IF:
         for (int i = 0; i < s->nconds; i++) {
-            if (i == 0) {
-                emit_cond(E, "if", s->conds[i]);
-            } else {
-                ind(E);
-                sb_puts(&E->body, "} else ");
-                char *t = expr_str(s->conds[i]);
-                sb_printf(&E->body, "if (" RT("tmp_cleanup_cond") "(%s)) {\n", t);
-                free(t);
-            }
+            char *c = cond_str(s->conds[i], s->line);
+            ex_line(E, "%sif (%s) {", i ? "} else " : "", c);
+            free(c);
             E->indent++;
             emit_block(E, &s->blocks[i]);
             E->indent--;
         }
         if (s->else_block) {
-            line(E, "} else {");
+            ex_line(E, "} else {");
             E->indent++;
             emit_block(E, s->else_block);
             E->indent--;
         }
-        line(E, "}");
+        ex_line(E, "}");
         return;
     case ST_FOR:
         emit_for(E, s);
         return;
+    case ST_DO:
+        emit_do(E, s);
+        return;
+    case ST_SELECT:
+        emit_select(E, s);
+        return;
+    case ST_CALL: {
+        StrBuf b;
+        sb_init(&b);
+        sb_printf(&b, "%s(", s->proc->cname);
+        emit_proc_args(&b, s->proc, s->args, s->nargs, s->arg_conv, s->arg_ref);
+        sb_puts(&b, ");");
+        char *t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+        stmt_end(E, s->line);
+        return;
+    }
+    case ST_LABEL:
+        if (s->lab->used || s->lab->handler)
+            emit_label(E, s->lab);
+        return;
+    case ST_GOTO:
+        ex_line(E, "goto LBL_%s;", s->lab->name);
+        return;
+    case ST_EXIT:
+        if (s->exit_kind == EXIT_DO || s->exit_kind == EXIT_FOR)
+            ex_line(E, "goto loop_exit%d;", s->target_loop->uid);
+        else
+            ex_line(E, "goto proc_exit;");
+        return;
+    case ST_ONERROR:
+        ex_line(E, RT("on_error_goto") "(%d);", s->lab ? s->lab->handler : 0);
+        return;
+    case ST_RESUME:
+        if (s->resume_next)
+            ex_line(E, "if (" RT("resume") "()) return;");
+        else
+            ex_line(E, "if (" RT("resume") "()) goto LBL_%s;", s->lab->name);
+        stmt_end(E, s->line);
+        return;
     case ST_END:
-        line(E, RT("end") "();");
+        ex_line(E, RT("end") "();");
         return;
     case ST_SYSTEM:
-        line(E, RT("system") "(0);");
+        if (s->value) {
+            StrBuf b;
+            sb_init(&b);
+            ex_as(&b, s->value, 'L');
+            char *t = sb_take(&b);
+            ex_line(E, RT("system") "(%s);", t);
+            free(t);
+        } else {
+            ex_line(E, RT("system") "(0);");
+        }
+        return;
+    case ST_EXT:
+        if (s->def->emit) {
+            s->def->emit(E, s);
+        } else {
+            StrBuf b;
+            sb_init(&b);
+            ex_rt_call(&b, s->def->rt, s->args, s->nargs, s->def->args, s->mode);
+            sb_putc(&b, ';');
+            char *t = sb_take(&b);
+            ex_line(E, "%s", t);
+            free(t);
+        }
+        stmt_end(E, s->line);
         return;
     }
 }
@@ -359,28 +683,149 @@ static void emit_block(Emitter *E, Block *b) {
         emit_stmt(E, b->v[i]);
 }
 
-void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name) {
+/* ---- procedures and the program ------------------------------------------------ */
+
+static void proc_signature(StrBuf *b, Proc *pr) {
+    sb_printf(b, "static %s %s(", pr->is_func ? c_type(pr->ret) : "void", pr->cname);
+    if (!pr->nparams)
+        sb_puts(b, "void");
+    for (int i = 0; i < pr->nparams; i++) {
+        Param *pa = &pr->params[i];
+        if (i)
+            sb_puts(b, ", ");
+        if (pa->type == QT_STRING)
+            sb_printf(b, RT("str") " *%s", pa->var->cname);
+        else
+            sb_printf(b, "%s *%s", qt_ctype(pa->type), pa->var->cname);
+    }
+    sb_putc(b, ')');
+}
+
+static void emit_proc(FILE *out, Program *prog, Proc *pr) {
+    StrBuf body, decls;
+    sb_init(&body);
+    sb_init(&decls);
     Emitter E;
     memset(&E, 0, sizeof E);
-    sb_init(&E.body);
-    sb_init(&E.decls);
+    E.body = &body;
+    E.decls = &decls;
     E.indent = 1;
-    for (Var *v = sr->vars; v; v = v->next)
+    E.proc = pr;
+    E.prog = prog;
+    emit_block(&E, &pr->body);
+
+    StrBuf sig;
+    sb_init(&sig);
+    proc_signature(&sig, pr);
+    fprintf(out, "\n%s {\n", sig.s);
+    sb_free(&sig);
+    fprintf(out, "    size_t qbm = " RT("tmp_mark") "();\n");
+    if (pr->is_func) {
+        if (pr->ret == QT_STRING)
+            fprintf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
+        else
+            fprintf(out, "    %s RES = 0;\n", qt_ctype(pr->ret));
+    }
+    for (Var *v = pr->locals; v; v = v->next) {
+        if (v->kind != VK_LOCAL)
+            continue;
         if (v->type == QT_STRING)
-            line(&E, "%s = " RT("str_new_var") "();", v->cname);
+            fprintf(out, "    " RT("str") " *%s = " RT("str_new_var") "();\n", v->cname);
+        else
+            fprintf(out, "    %s %s = 0;\n", qt_ctype(v->type), v->cname);
+        /* a QB local may be written and never read */
+        fprintf(out, "    (void)%s;\n", v->cname);
+    }
+    if (decls.s)
+        fputs(decls.s, out);
+    if (body.s)
+        fputs(body.s, out);
+    if (pr->exit_used)
+        fprintf(out, "proc_exit:\n");
+    fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
+    for (Var *v = pr->locals; v; v = v->next)
+        if (v->kind == VK_LOCAL && v->type == QT_STRING)
+            fprintf(out, "    " RT("str_free") "(%s);\n", v->cname);
+    if (pr->is_func)
+        fprintf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
+    fprintf(out, "}\n");
+    sb_free(&body);
+    sb_free(&decls);
+}
+
+void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name) {
+    (void)sr;
+    for (Proc *pr = prog->procs; pr; pr = pr->next) {
+        StrBuf b;
+        sb_init(&b);
+        sb_printf(&b, "%s_%s", pr->is_func ? "F" : "S", pr->name);
+        pr->cname = sb_take(&b);
+    }
+
+    StrBuf body, decls;
+    sb_init(&body);
+    sb_init(&decls);
+    Emitter E;
+    memset(&E, 0, sizeof E);
+    E.body = &body;
+    E.decls = &decls;
+    E.indent = 1;
+    E.prog = prog;
     emit_block(&E, &prog->main);
 
     fprintf(out, "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n", src_name);
-    fprintf(out, "#include <math.h>\n#include <stdint.h>\n\n#include \"" QBOOSTER_RT_HEADER "\"\n\n");
-    for (Var *v = sr->vars; v; v = v->next) {
-        if (v->type == QT_STRING)
-            fprintf(out, RT("str") " *%s;\n", v->cname);
-        else
-            fprintf(out, "%s %s;\n", qt_ctype(v->type), v->cname);
+    fprintf(out, "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n\n#include \"" QBOOSTER_RT_HEADER
+                 "\"\n\n");
+    for (Var *v = prog->globals; v; v = v->next)
+        fprintf(out, "%s%s%s;\n", c_type(v->type), v->type == QT_STRING ? "" : " ", v->cname);
+    if (decls.s)
+        fputs(decls.s, out);
+    for (Proc *pr = prog->procs; pr; pr = pr->next) {
+        StrBuf sig;
+        sb_init(&sig);
+        proc_signature(&sig, pr);
+        fprintf(out, "%s;\n", sig.s);
+        sb_free(&sig);
     }
-    if (E.decls.s)
-        fputs(E.decls.s, out);
-    fprintf(out, "\nvoid " RT("program") "(void) {\n%s}\n", E.body.s ? E.body.s : "");
-    sb_free(&E.body);
-    sb_free(&E.decls);
+    fprintf(out, "static void qb_main(void);\n");
+    for (Proc *pr = prog->procs; pr; pr = pr->next)
+        emit_proc(out, prog, pr);
+
+    fprintf(out, "\nstatic void qb_main(void) {\n    size_t qbm = " RT("tmp_mark") "();\n");
+    if (prog->nhandlers) {
+        fprintf(out, "    if (" RT("err_dispatch") ") {\n        int h = " RT("err_dispatch") ";\n        " RT(
+                         "err_dispatch") " = 0;\n        switch (h) {\n");
+        for (Label *l = prog->labels; l; l = l->next)
+            if (l->handler)
+                fprintf(out, "        case %d: goto LBL_%s;\n", l->handler, l->name);
+        fprintf(out, "        default: break;\n        }\n    }\n");
+    }
+    if (body.s)
+        fputs(body.s, out);
+    fprintf(out, "    (void)qbm;\n    " RT("end") "();\n}\n");
+
+    fprintf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
+    for (Var *v = prog->globals; v; v = v->next)
+        if (v->type == QT_STRING)
+            fprintf(out, "    %s = " RT("str_new_var") "();\n", v->cname);
+    for (Var *v = prog->globals; v; v = v->next) {
+        if (v->kind != VK_CONST)
+            continue;
+        char *val = expr_str(v->init);
+        if (v->type == QT_STRING) {
+            fprintf(out, "    " RT("str_set") "(%s, %s);\n", v->cname, val);
+        } else {
+            Conv c = CV_NONE;
+            if (qt_is_int(v->type) && qt_is_float(v->init->qt))
+                c = qt_bits(v->type) <= 16 ? CV_QBR_F2L : CV_QBR;
+            char *cv = conv_str(c, v->init);
+            fprintf(out, "    %s = %s;\n", v->cname, cv);
+            free(cv);
+        }
+        free(val);
+        fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
+    }
+    fprintf(out, "    " RT("set_error_entry") "(qb_main);\n    qb_main();\n}\n");
+    sb_free(&body);
+    sb_free(&decls);
 }

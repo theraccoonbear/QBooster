@@ -12,22 +12,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static char *read_file(const char *path, size_t *len) {
-    FILE *f = fopen(path, "rb");
-    if (!f)
-        fatal("cannot open %s", path);
-    StrBuf b;
-    sb_init(&b);
-    char buf[65536];
-    size_t n;
-    while ((n = fread(buf, 1, sizeof buf, f)) > 0)
-        for (size_t i = 0; i < n; i++)
-            sb_putc(&b, buf[i]);
-    fclose(f);
-    *len = b.len;
-    return sb_take(&b);
-}
-
 static void usage(void) {
     fprintf(stderr, "usage: " QBOOSTER_TOOL_NAME " INPUT.bas [-o OUTPUT.c]\n");
     exit(2);
@@ -50,10 +34,7 @@ int main(int argc, char **argv) {
     }
     if (!in)
         usage();
-    diag_set_file(in);
-    size_t len;
-    char *src = read_file(in, &len);
-    TokenList toks = lex_source(src, len);
+    TokenList toks = lex_program(in);
     Program *prog = parse_program(&toks);
     SemaResult sr = sema_program(prog);
     FILE *f = stdout;

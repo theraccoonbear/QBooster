@@ -1,0 +1,29 @@
+start-10 -10 -10 
+text sizes 80  25  80  25  80  25 
+new-11 -12 -13  10  5  3  4  1  1 
+reuse-12  2  7 
+lifo-13 -11 -14 
+dest-13  2 
+dest after free-2 
+source-11 
+source after free-2 
+dest 0-2  80 
+source 0-2 -10 
+640x480 640  480 
+blend-1 
+ 0 
+-1 
+ 0  0 
+-1 -1  0  0 
+fresh after freeing a dontblend image-14 -1 
+initial pixels 0  0  0 
+-21  3  3 
+-13  2  3 
+-19  3  3 
+-16  4  7 
+-17  3  3 
+-18  6  11 
+-15  3  3 
+-20  8  15 
+-11  3  3 
+-22  10  19 

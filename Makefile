@@ -39,7 +39,7 @@ all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
 $(BUILD)/qbooster: $(QBOOSTER_OBJ)
 	$(CC) $(ALL_CFLAGS) -o $@ $^
 
-$(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h)
+$(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h compiler/src/*.def)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
@@ -55,6 +55,7 @@ print-cflags:
 	@echo $(ALL_CFLAGS)
 
 test: all
+	scripts/lock-test.sh
 	scripts/conformance.sh
 
 rt-test: all

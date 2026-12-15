@@ -2,7 +2,8 @@
 # Conformance suite: qbooster output must match qb64pe output byte for byte.
 #
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
-# translate with qbooster, compile the C with the project CFLAGS, run it with
+# translate with qbooster, compile the C with the project CFLAGS, run it in an
+# empty directory (build/conformance/run/NAME) with
 # stdin from /dev/null under a time limit, and diff its stdout against
 # conformance/expected/NAME.txt (made by scripts/bless.sh).
 #
@@ -66,7 +67,8 @@ for name in "${names[@]}"; do
         head -n 10 "$OUT/$name.cc.log"
         continue
     fi
-    timeout "$RUN_TIMEOUT" "$OUT/$name" </dev/null 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name"
+    (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" "$OUT/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"

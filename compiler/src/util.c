@@ -5,7 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char *diag_file = "<input>";
+static SrcFile *files;
+static int nfiles;
 
 void *xmalloc(size_t n) {
     void *p = malloc(n ? n : 1);
@@ -39,13 +40,26 @@ char *xstrndup(const char *s, size_t n) {
     return r;
 }
 
-void diag_set_file(const char *path) {
-    diag_file = path;
+int src_add(const char *path, const char *name, int main_line) {
+    files = xrealloc(files, (size_t)(nfiles + 1) * sizeof *files);
+    files[nfiles].path = xstrdup(path);
+    files[nfiles].name = xstrdup(name);
+    files[nfiles].main_line = main_line;
+    return nfiles++;
 }
 
-void fatal_at(int line, const char *fmt, ...) {
+const SrcFile *src_get(int index) {
+    return &files[index];
+}
+
+int src_count(void) {
+    return nfiles;
+}
+
+void fatal_at(int loc, const char *fmt, ...) {
     va_list ap;
-    fprintf(stderr, "%s:%d: error: ", diag_file, line);
+    int f = LOC_FILE(loc);
+    fprintf(stderr, "%s:%d: error: ", f < nfiles ? files[f].path : "<input>", LOC_LINE(loc));
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);

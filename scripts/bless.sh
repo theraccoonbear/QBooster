@@ -2,7 +2,8 @@
 # Regenerate conformance/expected/NAME.txt from qb64pe.
 #
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
-# compile it with qb64pe, run it with stdin from /dev/null under a time
+# compile it with qb64pe, run it in an empty directory (build/bless/run/NAME,
+# so file I/O cases use relative paths) with stdin from /dev/null under a time
 # limit, and save its stdout. This is the only way expected output is made;
 # never edit conformance/expected/ by hand.
 #
@@ -22,8 +23,11 @@
 #   QBOOSTER_RUN_TIMEOUT      seconds per program run (default 10)
 #
 # qb64pe compiles inside its own install directory, so two compiles on one
-# install must not overlap. This script holds a lock for each compile; other
-# tools that drive the same install may still collide with it.
+# install must not overlap, from any worktree or checkout. Each compile runs
+# under scripts/with-qb64pe-lock.sh, whose lock is keyed on the resolved qb64pe
+# install (see that script for QBOOSTER_QB64PE_LOCK, nesting and how outside
+# callers share or skip the lock). Other tools that drive the same install
+# should use that helper too.
 set -euo pipefail
 
 CHECK=0
@@ -93,7 +97,7 @@ for entry in "${entries[@]}"; do
         continue
     fi
     rm -f "$exe"
-    if ! flock "$OUT/qb64pe.lock" timeout "$COMPILE_TIMEOUT" \
+    if ! QB64PE="$QB64PE" "$ROOT/scripts/with-qb64pe-lock.sh" timeout "$COMPILE_TIMEOUT" \
         "$QB64PE" -x -q -m "$src" -o "$exe" </dev/null >"$OUT/$tag.compile.log" 2>&1 || [ ! -x "$exe" ]; then
         echo "FAIL $label: qb64pe compile failed (log: build/bless/$tag.compile.log)"
         tail -n 5 "$OUT/$tag.compile.log"
@@ -101,7 +105,8 @@ for entry in "${entries[@]}"; do
         continue
     fi
     set +e
-    timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
+    rm -rf "$OUT/run/$tag" && mkdir -p "$OUT/run/$tag"
+    (cd "$OUT/run/$tag" && timeout "$RUN_TIMEOUT" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
     if [ "$status" -eq 124 ]; then
