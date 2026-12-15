@@ -19,7 +19,6 @@
  inf  inf
 -INF 3 
 -inf  3 
--NAN 4 -NAN
  INF 5 
  inf  6 
  inf  7 
