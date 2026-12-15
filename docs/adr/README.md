@@ -8,3 +8,4 @@ Start from [template.md](template.md).
 |---|---|
 | [0001](0001-transpile-to-c99-with-qb64pe-as-oracle.md) | Transpile to C99 with a transpiler written in C; qb64pe is the oracle; SSS is read-only |
 | [0002](0002-reproduce-qb64pe-c-expression-types.md) | Generated expressions reproduce the C types of qb64pe's generated C++ |
+| [0003](0003-sss-ratchet-and-pinned-ref.md) | SSS tests are gated by a ratchet list against a pinned SSS commit |

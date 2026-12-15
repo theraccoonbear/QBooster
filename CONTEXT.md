@@ -30,7 +30,7 @@ runtime/
   core/qbrt_array.c, qbrt_file.c  placeholders
   backends/headless/  console text, time, storage; frames/audio dropped (M3: PNG/WAV)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics
-scripts/         bless.sh, conformance.sh
+scripts/         bless.sh, conformance.sh, sss-tests.sh, fetch-sss.sh
 docs/adr/        decisions
 ```
 
@@ -77,3 +77,4 @@ Not used: DATA/READ, DEF FN, line numbers, PRINT USING, fixed-length strings, PA
 - `NOT` is bitwise: `NOT 1` = -2, which is truthy.
 - `DIM` inside a SUB/FUNCTION is local; module-level `DIM` without SHARED is invisible to SUBs.
 - Without OPTION _EXPLICIT an undefined name silently becomes a 0-valued variable (or an implicit array read). SSS uses OPTION _EXPLICIT everywhere.
+- **ratchet**: `conformance/sss-passing.txt`, the SSS console tests that must pass; `scripts/sss-tests.sh` fails only if one of them does not. `sss.ref` pins the SSS commit.

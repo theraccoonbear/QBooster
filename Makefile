@@ -2,6 +2,8 @@
 #
 #   make                build build/qbooster and build/libqbrt.a
 #   make test           scripts/conformance.sh (qbooster -> C -> cc -> run -> diff)
+#   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
+#   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
 #   make clean
 #
@@ -17,6 +19,9 @@ WARN = -Wall -Wextra
 FPFLAGS = -ffp-contract=off -fno-fast-math -fwrapv
 OPT ?= -O2
 CFLAGS ?= $(OPT)
+ifdef WERROR
+WARN += -Werror
+endif
 ALL_CFLAGS = $(CSTD) $(WARN) $(FPFLAGS) $(CFLAGS)
 LDLIBS = -lm
 
@@ -26,7 +31,7 @@ QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_
 RT_SRC = $(wildcard runtime/core/*.c) runtime/backends/headless/headless.c
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
-.PHONY: all test bless clean print-cflags
+.PHONY: all test sss-test bless clean print-cflags
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
 
@@ -50,6 +55,9 @@ print-cflags:
 
 test: all
 	scripts/conformance.sh
+
+sss-test: all
+	scripts/sss-tests.sh
 
 bless:
 	scripts/bless.sh

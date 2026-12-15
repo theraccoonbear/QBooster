@@ -1,0 +1,23 @@
+# ADR-0003: SSS tests are gated by a ratchet list against a pinned SSS commit
+
+- **Status:** Accepted
+- **Date:** 2026-12-15
+- **Related:** issue #1, ADR-0001
+
+## Context
+
+Milestone M2 is the SSS console unit tests passing. Most of them cannot pass yet, so a CI job that requires all of them would be red until the milestone is complete, and a job that ignores them would not protect progress. SSS changes independently of this repository, so an unpinned checkout would make results drift.
+
+## Decision
+
+- `sss.ref` holds the SSS commit used; `scripts/fetch-sss.sh` clones exactly that commit into `build/sss`.
+- `conformance/sss-passing.txt` lists the tests that must pass. `scripts/sss-tests.sh` exits non-zero only when a listed test does not pass, and reports passing tests that are not yet listed.
+- Entries are only added; moving `sss.ref` is a separate, deliberate change.
+
+## Consequences
+
+CI gates on SSS from the first commit and tightens as features land. Bumping `sss.ref` can add or remove tests and is reviewed as such.
+
+## Evidence
+
+`scripts/sss-tests.sh` output and `build/sss-tests/results.tsv`.
