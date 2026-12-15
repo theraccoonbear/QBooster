@@ -342,7 +342,8 @@ static char *array_setup(Var *a) {
         sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims, c_type(a->type),
                   a->type == QT_STRING);
     if (a->is_static) {
-        sb_printf(&b, " " RT("arr_dim") "(&%s, 1, ", a->cname);
+        /* allocated on entry, but a local array of a SUB is not flagged static (conformance/arr_sub_local) */
+        sb_printf(&b, " " RT("arr_dim") "(&%s, %d, ", a->cname, a->kind == VK_LOCAL && !a->persist ? 0 : 1);
         emit_bounds(&b, a->bounds, a->ndims);
         sb_puts(&b, ");");
     }

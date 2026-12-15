@@ -528,13 +528,14 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_na
     return qt;
 }
 
-/* (lo TO hi, hi, ...) of an array declaration. DIM name() with empty
- * parentheses declares a plain variable (conformance/arr_dim_nobounds). */
-static void parse_bounds(Parser *p, DimDecl *d, int redim) {
+/* (lo TO hi, hi, ...) of an array declaration. DIM or REDIM name() with
+ * empty parentheses declares a plain variable (conformance/arr_dim_nobounds);
+ * a TYPE element needs bounds. */
+static void parse_bounds(Parser *p, DimDecl *d, int empty_ok) {
     advance(p); /* ( */
     if (cur(p)->kind == TK_RPAREN) {
-        if (redim)
-            fatal_at(d->line, "REDIM needs array bounds ('%s')", d->name);
+        if (!empty_ok)
+            fatal_at(d->line, "an array needs bounds ('%s')", d->name);
         advance(p);
         return;
     }
@@ -586,7 +587,7 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         d->fixname = NULL;
         d->line = t->line;
         if (cur(p)->kind == TK_LPAREN)
-            parse_bounds(p, d, redim);
+            parse_bounds(p, d, 1);
         else if (redim)
             fatal_at(t->line, "REDIM needs array bounds ('%s')", t->text);
         if (px_accept_kw(p, "AS")) {
@@ -637,7 +638,7 @@ static Stmt *parse_type(Parser *p, int line) {
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
         d->line = t->line;
         if (cur(p)->kind == TK_LPAREN)
-            parse_bounds(p, d, 1);
+            parse_bounds(p, d, 0);
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
         int fixlen = 0;

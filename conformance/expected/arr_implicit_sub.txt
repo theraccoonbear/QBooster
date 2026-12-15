@@ -1,0 +1,17 @@
+ 10 
+a
+err 9 
+err 9 
+b
+err 9 
+err 9 
+a
+err 9 
+err 9 
+b
+err 9 
+err 9 
+ 3  2 
+err 9 
+ 5  3 
+ 1.5 
