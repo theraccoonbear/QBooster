@@ -1,0 +1,7 @@
+direct:  26  11 
+sub len = 26  first byte = 72 
+bin len = 11  first byte = 0 
+function: 22  52 
+equal:-1  0 
+concat: 37 
+left: Hell
