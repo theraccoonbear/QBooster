@@ -155,6 +155,11 @@ static QType name_type(Sema *s, const char *name, const char *suffix, int line) 
 /* A declared or already used variable (or CONST), or NULL. */
 static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) {
     Var *c = find_const(s, name);
+    /* a parameter shadows a module CONST (conformance/shadow_param) */
+    if (c && !c->owner && s->proc)
+        for (Var *v = s->proc->locals; v; v = v->next)
+            if (v->kind == VK_PARAM && !strcmp(v->name, name))
+                c = NULL;
     if (c && (!suffix[0] || qt_from_suffix(suffix) == c->type))
         return c;
     return find_typed(s, name, name_type(s, name, suffix, line));
