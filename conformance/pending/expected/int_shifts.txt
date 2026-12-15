@@ -1,0 +1,70 @@
+ubyte 129: shl1 258 shr1 64 shl7 16512 shr7 1 
+byte -127: shl1 18446744073709551362 shr1 9223372036854775744 shr7 144115188075855871 
+uint 40961: shl1 81922 shr1 20480 shr15 1 
+int -24575: shl1 18446744073709502466 shr1 9223372036854763520 shr15 562949953421311 
+ulong 3000000001: shl1 6000000002 shr1 1500000000 shl13 24576000008192 shr17 22888 shr31 1 
+long -1294967295: shl1 18446744071119617026 shr1 9223372036207292160 shr31 8589934591 
+long -1: shr1 9223372036854775807 shr16 281474976710655 shr31 8589934591 
+u64 2^63+1: shl1 2 shr1 4611686018427387904 shr63 1 shl32 4294967296 
+i64 -(2^63-1): shl1 2 shr1 4611686018427387904 shr63 1 
+i64 -1: shr1 9223372036854775807 shr32 4294967295 
+u64 1: shl63 9223372036854775808 shl62 4611686018427387904 
+u64 max: shr32 4294967295 shl32 18446744069414584320 shr1 9223372036854775807 
+count 0: 3000000001  3000000001  18446744073709551615  18446744073709551615 
+ulong 1 shl 0 = 1  ulong 1 shl 1 = 2  
+ulong 1 shl 2 = 4  ulong 1 shl 3 = 8  
+ulong 1 shl 4 = 16  ulong 1 shl 5 = 32  
+ulong 1 shl 6 = 64  ulong 1 shl 7 = 128  
+ulong 1 shl 8 = 256  ulong 1 shl 9 = 512  
+ulong 1 shl 10 = 1024  ulong 1 shl 11 = 2048  
+ulong 1 shl 12 = 4096  ulong 1 shl 13 = 8192  
+ulong 1 shl 14 = 16384  ulong 1 shl 15 = 32768  
+ulong 1 shl 16 = 65536  ulong 1 shl 17 = 131072  
+ulong 1 shl 18 = 262144  ulong 1 shl 19 = 524288  
+ulong 1 shl 20 = 1048576  ulong 1 shl 21 = 2097152  
+ulong 1 shl 22 = 4194304  ulong 1 shl 23 = 8388608  
+ulong 1 shl 24 = 16777216  ulong 1 shl 25 = 33554432  
+ulong 1 shl 26 = 67108864  ulong 1 shl 27 = 134217728  
+ulong 1 shl 28 = 268435456  ulong 1 shl 29 = 536870912  
+ulong 1 shl 30 = 1073741824  ulong 1 shl 31 = 2147483648  
+ulong 1 shl 32 = 4294967296  ulong 1 shl 33 = 8589934592  
+ulong max shr 28 = 15 
+ulong max shr 29 = 7 
+ulong max shr 30 = 3 
+ulong max shr 31 = 1 
+ulong max shr 32 = 0 
+ulong max shr 33 = 0 
+ulong max shr 34 = 0 
+long 1 shl 30 = 1073741824 
+long 1 shl 31 = 2147483648 
+long 1 shl 32 = 4294967296 
+long 1 shl 33 = 8589934592 
+long -1 shr 31 = 8589934591 
+long -1 shr 32 = 4294967295 
+long -1 shr 33 = 2147483647 
+u64 1 shl 62 = 4611686018427387904 
+u64 1 shl 63 = 9223372036854775808 
+u64 1 shl 64 = 1 
+u64 1 shl 65 = 2 
+u64 max shr 62 = 3 
+u64 max shr 63 = 1 
+u64 max shr 64 = 18446744073709551615 
+u64 max shr 65 = 9223372036854775807 
+ubyte 1 shl 6 = 64 
+ubyte 1 shl 7 = 128 
+ubyte 1 shl 8 = 256 
+ubyte 1 shl 9 = 512 
+ubyte 255 shr 6 = 3 
+ubyte 255 shr 7 = 1 
+ubyte 255 shr 8 = 0 
+ubyte 255 shr 9 = 0 
+int -1 shr 14 = 1125899906842623 
+int -1 shr 15 = 562949953421311 
+int -1 shr 16 = 281474976710655 
+int -1 shr 17 = 140737488355327 
+result type of _SHL on ulong 1:  0 
+ulong 1 shl40 into u64: 1099511627776 
+unsuffixed-count literal shl: 2147483648 
+u64 literal shl40: 1099511627776 
+const exprs: 16  16  4080  4611686018427387900 
+negative count: 0 

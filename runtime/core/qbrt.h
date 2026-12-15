@@ -75,6 +75,41 @@ long double qbrt_val(qbrt_str *s);
 qbrt_str *qbrt_hex(int64_t v, int32_t neg_size);
 qbrt_str *qbrt_hex_float(long double v);
 
+/* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
+
+/* Little-endian byte layout on every host (qb64pe copies the C value's bytes
+ * on x86-64; the _MKSMBF forms in libqb/src/qbs_mk_cv.cpp are not covered). The CV
+ * functions raise error 5 when the string is shorter than the width and
+ * ignore any bytes past it (conformance/pending/cv_short, cv_roundtrip). */
+qbrt_str *qbrt_mki(int16_t v);
+qbrt_str *qbrt_mkl(int32_t v);
+qbrt_str *qbrt_mks(float v);
+qbrt_str *qbrt_mkd(double v);
+int16_t qbrt_cvi(qbrt_str *s);
+int32_t qbrt_cvl(qbrt_str *s);
+float qbrt_cvs(qbrt_str *s);
+double qbrt_cvd(qbrt_str *s);
+
+/* ---- fixed-length strings (STRING * n) ----------------------------------- */
+
+/* A STRING * n variable is n bytes of storage. It starts as n NULs, an
+ * assignment copies at most n bytes and pads with spaces, and reading it
+ * gives the full n bytes (conformance/pending/fixstr). */
+void qbrt_fixstr_init(char *buf, int32_t n);
+void qbrt_fixstr_set(char *buf, int32_t n, qbrt_str *src);
+qbrt_str *qbrt_fixstr_get(const char *buf, int32_t n); /* temporary copy */
+
+/* ---- audio: _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE ------------------- */
+
+/* The default raw sound queue only (no handle from _SNDOPENRAW). Samples
+ * are SINGLE; the mono form duplicates the value into both channels.
+ * Headless semantics: docs/adr/0005-headless-audio-queue.md. */
+int32_t qbrt_sndrate(void);
+void qbrt_sndraw(float left, float right);
+void qbrt_sndraw_mono(float v);
+double qbrt_sndrawlen(void); /* seconds of audio queued and not yet played */
+void qbrt_sndrawdone(void);
+
 /* ---- console PRINT ------------------------------------------------------ */
 
 void qbrt_print(qbrt_str *s);     /* the text as is */

@@ -1,0 +1,48 @@
+cmp ulong 3e9 > 1:-1  3e9 > long -1: 0  -1 < 3e9: 0 
+ulong 3e9 > 2147483647:-1  = 3000000000:-1 
+u64 max > 1:-1  u64 max > i64 -1: 0  u64 max = i64 -1:-1 
+u64 2^63 > i64 max:-1  u64 2^63 < 0: 0 
+uint 40000 > int -1:-1  uint 40000 > 30000:-1 
+ubyte 200 > byte -56:-1  ubyte 200 = byte -56: 0 
+mixed add ulong+long: 2999999999  ulong+(-4e9):-1000000000 
+mixed sub 0-ulong: 1294967296 
+mixed mul ulong*-2: 2589934592 
+uint + int: 39999  ubyte + byte: 144 
+ulong max to SINGLE: 4.294967E+09  to DOUBLE: 4294967295 
+u64 max to SINGLE: 1.844674E+19  to DOUBLE: 1.844674407370955D+19 
+u64 2^63 to DOUBLE: 9.223372036854776D+18 
+u64 12345678901234567890 to DOUBLE: 1.234567890123457D+19 
+i64 min to DOUBLE:-9.223372036854776D+18  SINGLE:-9.223372E+18 
+ubyte 255 to SINGLE: 255 
+DOUBLE 4294967295.9 to ulong: 0 
+DOUBLE 3000000000.5 to ulong: 3000000000 
+DOUBLE 255.5 to ubyte: 0 
+DOUBLE 2.5 to u64: 2  3.5: 4 
+DOUBLE 9.3E18 to u64: 9300000000000000000 
+ulong \ 3: 1333333333  MOD 3: 1  \ 1000: 4000000  MOD 7: 3 
+u64 \ 10: 1844674407370955161  MOD 10: 5  \ 7: 2635249153387078802  MOD 1000: 615 
+ulong / 3: 1333333333.333333  ulong / 8: 500000000 
+uint \ 7: 9285  MOD 7: 5 
+ubyte \ 7: 35  MOD 7: 5 
+long -7 MOD ulong 7: 4  -7 \ 2:-3 
+ulong = long -7: 4294967289 
+u64 = i64 min: 9223372036854775808 
+long = ulong max:-1 
+long = ulong 3e9:-1294967296 
+int = uint 50000:-15536 
+byte = ubyte 200:-56 
+AND: 255  AND &HF0F0F0F0: 4042322160 
+OR: 4351  XOR: 65535 
+NOT ulong 0:-1  NOT a: 4294967295 
+u64 AND: 4294967296  XOR:-2  OR:-9223372036854775807 
+u64 NOT 0: 18446744073709551615 
+ubyte NOT 5:-6 
+uint NOT 5:-6 
+HEX$ ulong max:FFFFFFFF ulong 3e9:B2D05E00
+HEX$ u64 max: i64 min:8000000000000000
+HEX$ -1 long:FFFFFFFF -1 int:FFFF -1 byte:FF -1 i64:
+HEX$ ubyte 255:FF uint 65535:FFFF 0:0
+HEX$ vars u64 max:FFFFFFFFFFFFFFFF ulong max:FFFFFFFF i64 min:8000000000000000
+OCT$ vars u64 max:1777777777777777777777 ulong max:37777777777 255~%%:377
+&H consts:-1  -1  -32768   65535 
+&HFFFFFFFF~&: 4294967295  &H80000000~&: 2147483648 

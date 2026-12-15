@@ -1,0 +1,10 @@
+ubound:
+err 9 
+after ubound 0 
+lbound:
+err 9 
+after lbound 0 
+element:
+err 9 
+after element 0 
+done

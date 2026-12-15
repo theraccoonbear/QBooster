@@ -55,10 +55,49 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     (void)h;
 }
 
+/* Audio: a 48000 Hz device that discards its samples. By default it never
+ * plays anything, so the queue only grows; with QBRT_AUDIO_DRAIN=realtime
+ * it plays at the device rate against the monotonic clock, as qb64pe's
+ * console build does (docs/adr/0005-headless-audio-queue.md). */
+#define AUDIO_RATE 48000
+
+static uint64_t audio_queued;  /* frames pushed and not yet played */
+static uint64_t audio_t0;      /* ns: when the frame at the head started playing */
+static int audio_realtime = -1;
+
+static void audio_drain(void) {
+    if (audio_realtime < 0) {
+        const char *v = getenv("QBRT_AUDIO_DRAIN");
+        audio_realtime = v && strcmp(v, "realtime") == 0;
+    }
+    if (!audio_realtime)
+        return;
+    uint64_t now = qbrt_plat_time_ns();
+    uint64_t played = (now - audio_t0) * AUDIO_RATE / 1000000000u;
+    if (played >= audio_queued) {
+        audio_queued = 0;
+        audio_t0 = now;
+    } else {
+        audio_queued -= played;
+        audio_t0 += played * 1000000000u / AUDIO_RATE;
+    }
+}
+
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
     (void)samples;
     (void)rate;
+    audio_drain();
+    audio_queued += frames;
     return frames;
+}
+
+int qbrt_plat_audio_rate(void) {
+    return AUDIO_RATE;
+}
+
+size_t qbrt_plat_audio_queued(void) {
+    audio_drain();
+    return (size_t)audio_queued;
 }
 
 int qbrt_plat_poll_input(qbrt_input_event *ev) {
