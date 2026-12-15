@@ -1,0 +1,45 @@
+i =-2  trap 5  fell through e = 5 
+i =-1  trap 5  fell through e = 5 
+i = 0  fell through e = 0 
+i = 1  one e = 0 
+i = 2  two e = 0 
+i = 3  three e = 0 
+i = 4  fell through e = 0 
+i = 5  fell through e = 0 
+float selectors
+ .25 none
+ .5 none
+ .75 one
+ 1 one
+ 1.25 one
+ 1.5 two
+ 1.75 two
+ 2 two
+ 2.25 two
+ 2.5 two
+ 2.75 three
+ 3 three
+ 3.25 three
+ 3.5 none
+ 3.75 none
+ 4 none
+double -0.5 and 2.5, 3.5
+-.5 none, e = 0 
+two
+none
+other types
+two
+ trap 5 u max: none, e = 5 
+two
+two
+two
+one
+single label
+single label, selector 2: none
+after IF
+two
+in a sub
+  sub one
+  sub two
+  sub none
+ trap 5   sub none
