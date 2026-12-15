@@ -19,7 +19,8 @@ typedef enum {
     QT_ULONG,   /* _UNSIGNED LONG, suffix ~& */
     QT_UINT64,  /* _UNSIGNED _INTEGER64, suffix ~&& */
     QT_OFFSET,  /* _OFFSET, suffix %& (64-bit: ADR-0014) */
-    QT_UOFFSET  /* _UNSIGNED _OFFSET, suffix ~%& */
+    QT_UOFFSET, /* _UNSIGNED _OFFSET, suffix ~%& */
+    QT_UDT      /* a TYPE; which one is in the Var's or Expr's udt */
 } QType;
 
 /* C type of an emitted expression after C's usual promotions. qb64pe emits
