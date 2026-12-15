@@ -133,6 +133,8 @@ static Stmt *parse_mid_stmt(Parser *p, const StmtDef *d, int line) {
 static void sema_mid_stmt(Sema *s, Stmt *st) {
     sx_target(s, st->target);
     sx_need_str(st->target, "MID$");
+    if (st->target->var->fixlen)
+        fatal_at(st->line, "MID$ on a STRING * n variable is not supported yet");
     st->nargs = st->args[1] ? 2 : 1;
     st->mode = sx_args(s, &st->args, &st->nargs, "Ll", "MID$", st->line);
     sx_expr(s, st->value);

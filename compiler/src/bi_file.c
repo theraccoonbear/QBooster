@@ -112,6 +112,8 @@ static void sema_line_input(Sema *s, Stmt *st) {
     sx_need_num(st->a, "LINE INPUT #");
     sx_target(s, st->target);
     sx_need_str(st->target, "LINE INPUT #");
+    if (st->target->var->fixlen)
+        fatal_at(st->line, "LINE INPUT # into a STRING * n variable is not supported yet");
 }
 
 static void emit_line_input(Emitter *E, Stmt *st) {
