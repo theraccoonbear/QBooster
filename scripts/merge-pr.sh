@@ -8,13 +8,20 @@
 # Steps, stopping at the first failure with a non-zero exit:
 #   1. one argument N, a positive integer
 #   2. the PR is OPEN, not a draft, based on main, and not CONFLICTING
-#   3. if the branch is behind main: gh pr update-branch (merge commit), then
-#      the head SHA is read again
-#   4. wait for the required checks (timeout 1800); non-required checks are
+#   3. fetch origin main and refs/pull/N/head; the branch is behind main when
+#      "git merge-base --is-ancestor origin/main HEAD" fails (git ancestry,
+#      not mergeStateStatus, which reads UNSTABLE instead of BEHIND while a
+#      non-required check fails). If behind: gh pr update-branch (merge
+#      commit), then wait for the new head and recompute
+#   4. wait for the required checks to register on the head (every 15s, 20
+#      tries, then fail; MERGE_PR_REGISTER_SECS/_TRIES override), then wait
+#      for them to pass (timeout 1800); non-required checks are
 #      printed but never block
 #   5. verify that exact head SHA in a throwaway worktree under build/merge-pr/N:
 #      make (any "warning:" fails), make test, make rt-test, each under
 #      timeout 900 with stdin from /dev/null; the worktree is always removed
+#   5b. fetch again: if main moved meanwhile, go back to step 3 (at most 3
+#      updates in all, then fail)
 #   6. gh pr merge --merge --match-head-commit SHA: a push after verification
 #      makes the merge fail instead of merging unverified code
 #   7. confirm the PR state and print the merge commit
@@ -72,28 +79,45 @@ read_info
 [ "$(field baseRefName)" = main ] || die "PR #$n is based on $(field baseRefName), not main"
 [ "$(field mergeable)" != CONFLICTING ] || die "PR #$n has merge conflicts"
 branch=$(field headRefName)
-sha=$(field headRefOid)
 
-if [ "$(field mergeStateStatus)" = BEHIND ]; then
-    echo "merge-pr: branch is behind main; updating with a merge commit"
+max_updates=3
+updates=0
+sha=
+fetch_head() { # fetch origin main and the PR head; set sha to the PR head
+    git_ fetch origin main </dev/null >/dev/null 2>&1 || die "cannot fetch origin main"
+    git_ fetch origin "refs/pull/$n/head" </dev/null >/dev/null 2>&1 || die "cannot fetch refs/pull/$n/head"
+    sha=$(git_ rev-parse FETCH_HEAD)
+}
+is_behind() { ! git_ merge-base --is-ancestor origin/main "$sha"; }
+update_branch() {
+    [ "$updates" -lt "$max_updates" ] || die "branch still behind main after $max_updates updates"
+    updates=$((updates + 1))
+    echo "merge-pr: branch is behind main; updating with a merge commit (update $updates of $max_updates)"
     old=$sha
     timeout 120 gh pr update-branch "$n" </dev/null || die "update-branch failed"
     i=0
     while [ "$i" -lt 30 ]; do
-        read_info
-        sha=$(field headRefOid)
+        fetch_head
         [ "$sha" != "$old" ] && break
         i=$((i + 1))
         sleep 2
     done
     [ "$sha" != "$old" ] || die "head did not change after update-branch"
-fi
-echo "merge-pr: PR #$n head $sha"
+}
 
-echo "merge-pr: waiting for required checks"
-timeout 1800 gh pr checks "$n" --required --watch </dev/null || die "required checks did not pass"
-echo "merge-pr: all checks (non-required ones do not block):"
-timeout 60 gh pr checks "$n" </dev/null || true
+reg_tries=${MERGE_PR_REGISTER_TRIES:-20}
+reg_secs=${MERGE_PR_REGISTER_SECS:-15}
+wait_registered() { # a fresh head has no checks until GitHub registers them
+    i=0
+    while :; do
+        out=$(timeout 60 gh pr checks "$n" --required </dev/null 2>&1 || true)
+        case $out in *"no checks reported"*) ;; *) return 0 ;; esac
+        i=$((i + 1))
+        [ "$i" -lt "$reg_tries" ] || die "no required checks registered on the head after $reg_tries tries of ${reg_secs}s"
+        echo "merge-pr: no checks reported yet; waiting ${reg_secs}s ($i of $reg_tries)"
+        sleep "$reg_secs"
+    done
+}
 
 wt=
 cleanup() {
@@ -103,9 +127,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [ "$local_check" -eq 1 ]; then
-    git_ fetch origin "refs/pull/$n/head" </dev/null || die "cannot fetch refs/pull/$n/head"
-    [ "$(git_ rev-parse FETCH_HEAD)" = "$sha" ] || die "fetched head does not match $sha"
+verify_local() {
     wt="$root/build/merge-pr/$n"
     mkdir -p "$root/build/merge-pr"
     [ ! -e "$wt" ] || die "$wt already exists"
@@ -120,7 +142,31 @@ if [ "$local_check" -eq 1 ]; then
         (timeout 900 make -C "$wt" "$t" </dev/null >"$log" 2>&1) || { tail -n 30 "$log"; die "make $t failed"; }
         tail -n 3 "$log"
     done
-fi
+    cleanup
+    wt=
+}
+
+# Bring the head up to date, check it, and re-check just before merging: if
+# main moved while waiting, update again (bounded by max_updates).
+while :; do
+    fetch_head
+    if is_behind; then update_branch; fi
+    echo "merge-pr: PR #$n head $sha"
+
+    wait_registered
+    echo "merge-pr: waiting for required checks"
+    timeout 1800 gh pr checks "$n" --required --watch </dev/null || die "required checks did not pass"
+    echo "merge-pr: all checks (non-required ones do not block):"
+    timeout 60 gh pr checks "$n" </dev/null || true
+
+    if [ "$local_check" -eq 1 ]; then verify_local; fi
+
+    checked=$sha
+    fetch_head
+    [ "$sha" = "$checked" ] || die "head changed from $checked to $sha during verification"
+    is_behind || break
+    echo "merge-pr: main moved while waiting; updating again"
+done
 
 echo "merge-pr: merging #$n at $sha"
 timeout 120 gh pr merge "$n" --merge --match-head-commit "$sha" </dev/null || die "merge failed"
