@@ -222,7 +222,8 @@ static void udt_field_code(FILE *out, Field *f, int what) {
 }
 
 /* The C struct of each TYPE, with _init and _free (used through _ops by
- * arrays) and, when it holds strings, _copy for whole-value assignment. */
+ * arrays) and, when it holds strings, _copy for whole-value assignment.
+ * Each is referenced from _ops, so an unused one draws no warning. */
 static void emit_udts(FILE *out, Program *prog) {
     for (Udt *u = prog->udts; u; u = u->next) {
         if (!u->resolved)
@@ -245,12 +246,16 @@ static void emit_udts(FILE *out, Program *prog) {
             udt_field_code(out, &u->fields[i], UDT_FREE);
         fprintf(out, "}\n");
         if (u->has_strings) {
-            fprintf(out, "static inline void %s_copy(%s *d, const %s *s) {\n", u->cname, u->cname, u->cname);
+            fprintf(out, "static void %s_copy(void *dp, const void *sp) {\n    %s *d = dp;\n    const %s *s = sp;\n",
+                    u->cname, u->cname, u->cname);
             for (int i = 0; i < u->nfields; i++)
                 udt_field_code(out, &u->fields[i], UDT_COPY);
             fprintf(out, "}\n");
+            fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, 0};\n\n", u->cname, u->cname,
+                    u->cname, u->cname);
+        } else {
+            fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0};\n\n", u->cname, u->cname, u->cname);
         }
-        fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0};\n\n", u->cname, u->cname, u->cname);
     }
 }
 
@@ -498,7 +503,8 @@ static int has_var(Expr *e) {
     case EX_NUM:
     case EX_STR: return 0;
     case EX_VAR:
-    case EX_INDEX: return 1;
+    case EX_INDEX:
+    case EX_FIELD: return 1;
     case EX_UNARY: return has_var(e->a);
     case EX_BINARY: return has_var(e->a) || has_var(e->b);
     case EX_CALL:

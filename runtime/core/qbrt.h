@@ -376,12 +376,15 @@ static inline double qbrt_pi(double mult, int32_t passed) {
 #define QBRT_ARR_STATIC 2 /* static: constant bounds, allocated once; ERASE zeroes it */
 #define QBRT_ARR_STR 4    /* elements are qbrt_str * */
 
-/* How the generated code sets up and frees one value of a TYPE (its STRING
- * elements are qbrt_str *). dummy is the zero element of every unallocated
- * array of the TYPE, made on first use (docs/adr/0015-types-and-static.md). */
+/* How the generated code sets up, frees and copies one value of a TYPE (its
+ * STRING elements are qbrt_str *); copy is NULL for a TYPE without strings,
+ * which is copied as plain memory. dummy is the zero element of every
+ * unallocated array of the TYPE, made on first use
+ * (docs/adr/0015-types-and-static.md). */
 typedef struct qbrt_udt_ops {
     void (*init)(void *value);
     void (*free)(void *value);
+    void (*copy)(void *dst, const void *src);
     void *dummy;
 } qbrt_udt_ops;
 
