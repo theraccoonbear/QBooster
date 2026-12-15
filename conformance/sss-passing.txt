@@ -11,3 +11,5 @@ spore_test
 textedit_test
 tty_probe_test
 tutorial_script_test
+pad_map_test
+lbrd_test

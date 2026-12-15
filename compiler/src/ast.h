@@ -189,7 +189,7 @@ typedef enum {
     ST_LABEL, ST_GOTO,
     ST_DO,       /* DO/LOOP and WHILE/WEND */
     ST_SELECT,
-    ST_EXIT,     /* EXIT DO/FOR/SUB/FUNCTION */
+    ST_EXIT,     /* EXIT DO/FOR/SUB/FUNCTION, and _CONTINUE (EXIT_CONTINUE) */
     ST_CONST,
     ST_ONERROR, ST_RESUME,
     ST_GOSUB,    /* label in st->label; st->uid is the return point number */
@@ -198,7 +198,7 @@ typedef enum {
     ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
-enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION };
+enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION, EXIT_CONTINUE };
 
 struct Stmt {
     StmtKind kind;
@@ -224,6 +224,7 @@ struct Stmt {
     Block *body;
     int uid;
     int exit_used;   /* an EXIT jumps to this loop's end */
+    int continue_used; /* a _CONTINUE jumps to this loop's next iteration */
     /* ST_DO: cond_pos 0 none, 1 at DO, 2 at LOOP; until: UNTIL instead of WHILE */
     Expr *cond;
     int cond_pos, until;

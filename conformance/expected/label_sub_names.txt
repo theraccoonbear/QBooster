@@ -1,0 +1,29 @@
+1
+plain
+2
+plain
+plain
+3
+plain
+4
+plain
+5
+plain
+plain
+plain
+parens
+stat
+later
+6
+jumped
+target 1 
+target sub
+target 2 
+target sub
+gosub label
+back
+data 42 
+arg label
+witharg 7 
+7
+func label

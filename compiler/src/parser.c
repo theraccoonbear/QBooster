@@ -28,6 +28,10 @@ struct Parser {
     Proc *proc;          /* SUB/FUNCTION being parsed */
     Stmt *loops[256];    /* enclosing DO and FOR statements */
     int nloops;
+    char **sub_names;    /* SUBs callable without arguments: `name:` is a call of one (qb64pe) */
+    int nsub_names;
+    char **label_refs;   /* names given to GOTO, GOSUB, RESTORE and RESUME anywhere */
+    int nlabel_refs;
 };
 
 void block_push(Block *b, Stmt *s) {
@@ -932,6 +936,18 @@ static Stmt *parse_exit(Parser *p, int line) {
     fatal_at(line, "expected DO, FOR, SUB or FUNCTION after EXIT, found %s", tok_desc(t));
 }
 
+static Stmt *parse_continue(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_EXIT, line);
+    s->exit_kind = EXIT_CONTINUE;
+    if (!at_stmt_end(p))
+        fatal_at(line, "_CONTINUE takes no arguments");
+    if (!p->nloops)
+        fatal_at(line, "_CONTINUE outside DO..LOOP/FOR..NEXT/WHILE..WEND block");
+    s->target_loop = p->loops[p->nloops - 1];
+    s->target_loop->continue_used = 1;
+    return s;
+}
+
 static char *label_name(Parser *p) {
     Token *t = cur(p);
     if (t->kind == TK_NUMBER && t->is_int) {
@@ -1072,6 +1088,48 @@ static void parse_proc(Parser *p, int is_func, int line) {
     *tail = pr;
 }
 
+static void name_list_add(char ***v, int *n, const char *name) {
+    *v = xrealloc(*v, (size_t)(*n + 1) * sizeof **v);
+    (*v)[(*n)++] = xstrdup(name);
+}
+
+static int name_listed(char **v, int n, const char *name) {
+    for (int i = 0; i < n; i++)
+        if (!strcmp(v[i], name))
+            return 1;
+    return 0;
+}
+
+/* qb64pe reads a line-initial `name:` as a call when name is a SUB that takes
+ * no arguments, unless a GOTO, GOSUB, RESTORE or RESUME anywhere names it
+ * (conformance case label_sub_names). Both sets are collected before parsing,
+ * because the SUB may follow the line. */
+static void scan_sub_labels(Parser *p) {
+    Token *t = p->tl->toks;
+    int n = p->tl->n;
+    for (int i = 0; i < n; i++) {
+        if (t[i].kind != TK_IDENT || t[i].suffix[0])
+            continue;
+        if (t[i].line_start && !strcmp(t[i].text, "SUB") && i + 1 < n && t[i + 1].kind == TK_IDENT) {
+            Token *a = &t[i + 2 < n ? i + 2 : n - 1];
+            int noargs = a->kind != TK_LPAREN || (i + 3 < n && t[i + 3].kind == TK_RPAREN);
+            if (noargs)
+                name_list_add(&p->sub_names, &p->nsub_names, t[i + 1].text);
+        } else if (!strcmp(t[i].text, "GOTO") || !strcmp(t[i].text, "GOSUB") || !strcmp(t[i].text, "RESTORE") ||
+                   !strcmp(t[i].text, "RESUME")) {
+            for (int j = i + 1; j < n && t[j].kind == TK_IDENT && !t[j].suffix[0]; j += 2) {
+                name_list_add(&p->label_refs, &p->nlabel_refs, t[j].text);
+                if (j + 1 >= n || t[j + 1].kind != TK_COMMA)
+                    break;
+            }
+        }
+    }
+}
+
+static int is_sub_call_label(Parser *p, const char *name) {
+    return name_listed(p->sub_names, p->nsub_names, name) && !name_listed(p->label_refs, p->nlabel_refs, name);
+}
+
 /* Words that start a statement or close a block: never a label. */
 static int reserved_word(const char *w) {
     static const char *const words[] = {
@@ -1148,7 +1206,7 @@ static Stmt *parse_statement(Parser *p) {
         fatal_at(line, "unexpected %s at start of statement", tok_desc(t));
     }
     if (t->line_start && !t->suffix[0] && peek_at(p, 1)->kind == TK_COLON && !reserved_word(t->text) &&
-        !stmt_lookup(t->text, NULL)) {
+        !stmt_lookup(t->text, NULL) && !is_sub_call_label(p, t->text)) {
         advance(p);
         Stmt *s = new_stmt(ST_LABEL, line);
         s->label = t->text;
@@ -1229,6 +1287,10 @@ static Stmt *parse_statement(Parser *p) {
             Stmt *s = new_stmt(ST_RETURN, line);
             s->label = at_stmt_end(p) ? NULL : label_name(p);
             return s;
+        }
+        if (!strcmp(k, "_CONTINUE")) {
+            advance(p);
+            return parse_continue(p, line);
         }
         if (!strcmp(k, "EXIT")) {
             advance(p);
@@ -1363,6 +1425,7 @@ Program *parse_program(TokenList *toks) {
     p.tl = toks;
     Program *prog = xcalloc(1, sizeof *prog);
     p.prog = prog;
+    scan_sub_labels(&p);
     parse_block(&p, &prog->main, STOP_NONE);
     return prog;
 }
