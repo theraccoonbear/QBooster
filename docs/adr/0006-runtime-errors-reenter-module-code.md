@@ -23,7 +23,8 @@ Without a handler, a console program prints the error, asks `Continue? y/n` and,
 - After each statement: `if (qbrt_new_error) qbrt_check(line, incl_line, incl_file);`. With a handler set and not already running, `qbrt_check()` records ERR and the lines and calls the entry (re-entry). Otherwise the error is unhandled.
 - RESUME NEXT is `if (qbrt_resume()) return;`. RESUME label is `if (qbrt_resume()) goto LBL_label;`. RESUME outside a handler raises error 20, as in qb64pe.
 - Conditions go through `qbrt_cond(mark, value, line, ...)`, which handles a pending error and then reports true, matching `cond || is_error_pending()`.
-- An unhandled error prints `Unhandled Error #N`, the line and the message on stderr and exits with status 1. It never prompts.
+- An unhandled error prints `Unhandled Error #N`, the line and the message through `qbrt_plat_error_write()` (platform.h; the headless backend writes it to stderr) and exits with status 1. It never prompts.
+- Out of memory is error 7. Where the runtime allocates for a statement (image table, pages, blend tables, `_SNDRAW` staging) it raises 7 with `qbrt_error()`, which returns, so the allocator's caller checks for NULL and unwinds without using it; the error then reaches `qbrt_check()`. Allocation that has nothing to unwind to (string buffers, graphics start-up, the file table) is a critical error and calls `abort()`, as qb64pe does.
 - RESUME is accepted only at module level, and labels are local to the module or to one SUB/FUNCTION (qbooster diagnostics).
 
 ## Consequences

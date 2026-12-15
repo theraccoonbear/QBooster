@@ -1,0 +1,51 @@
+  guess 500 too high
+  guess 250 too low
+  guess 375 too low
+  guess 437 too low
+  guess 468 too high
+  guess 452 too high
+  guess 444 too low
+  guess 448 too low
+  guess 450 too low
+  guess 451 correct
+round 1 secret 451 tries 10 
+  guess 500 too low
+  guess 750 too low
+  guess 875 too low
+  guess 938 too low
+  guess 969 too low
+  guess 985 too low
+  guess 993 too high
+  guess 989 too high
+  guess 987 correct
+round 2 secret 987 tries 9 
+round 3 secret 158 tries 10 
+round 4 secret 743 tries 10 
+round 5 secret 382 tries 7 
+round 6 secret 223 tries 10 
+round 7 secret 607 tries 9 
+round 8 secret 170 tries 10 
+round 9 secret 27 tries 8 
+round 10 secret 762 tries 10 
+round 11 secret 825 tries 9 
+round 12 secret 264 tries 10 
+round 13 secret 753 tries 8 
+round 14 secret 808 tries 8 
+round 15 secret 262 tries 10 
+round 16 secret 486 tries 9 
+round 17 secret 738 tries 8 
+round 18 secret 147 tries 10 
+round 19 secret 618 tries 10 
+round 20 secret 548 tries 9 
+round 21 secret 414 tries 10 
+round 22 secret 790 tries 9 
+round 23 secret 924 tries 9 
+round 24 secret 170 tries 10 
+round 25 secret 177 tries 9 
+total tries = 231 
+average = 9.24 
+best = 7 worst = 10 
+ 7  1 #
+ 8  4 ####
+ 9  8 ########
+ 10  12 ############

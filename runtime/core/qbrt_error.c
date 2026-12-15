@@ -10,13 +10,14 @@
  * the same handler (conformance/on_error.bas).
  *
  * Without a handler qb64pe shows "Continue?" and, in a console program at
- * end of input, loops forever. This runtime prints the error on stderr and
+ * end of input, loops forever. This runtime writes the error through qbrt_plat_error_write() and
  * exits with status 1 instead (docs/adr/0006-runtime-errors-reenter-module-code.md). */
 #include "qbrt.h"
 #include "../platform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int32_t qbrt_new_error;
 int qbrt_err_dispatch;
@@ -106,6 +107,12 @@ static const char *message(int32_t code) {
     }
 }
 
+/* The error report goes out through the platform (stderr on the headless
+ * backend), apart from program output. */
+static void error_text(const char *s) {
+    qbrt_plat_error_write(s, strlen(s));
+}
+
 void qbrt_error(int code) {
     if (!qbrt_new_error)
         qbrt_new_error = code;
@@ -129,8 +136,18 @@ void qbrt_check(int line, int incl_line, const char *incl_file) {
     err_incl_file = incl_file ? incl_file : "";
     if (!handler || handling || !error_entry || (code >= 300 && code <= 315)) {
         qbrt_plat_shutdown();
-        fprintf(stderr, "Unhandled Error #%d\nLine: %d (in %s)\n%s\n", (int)code,
-                incl_line ? incl_line : line, incl_line ? err_incl_file : "main module", message(code));
+        char num[16];
+        snprintf(num, sizeof num, "%d", (int)code);
+        error_text("Unhandled Error #");
+        error_text(num);
+        error_text("\nLine: ");
+        snprintf(num, sizeof num, "%d", incl_line ? incl_line : line);
+        error_text(num);
+        error_text(" (in ");
+        error_text(incl_line ? err_incl_file : "main module");
+        error_text(")\n");
+        error_text(message(code));
+        error_text("\n");
         exit(1);
     }
     err_num = (uint32_t)code;
@@ -183,6 +200,8 @@ qbrt_str *qbrt_errormessage(int32_t code, int32_t passed) {
  * differently from qb64pe. */
 void qbrt_unimplemented(const char *what) {
     qbrt_plat_shutdown();
-    fprintf(stderr, "qbrt: not implemented: %s\n", what);
+    error_text("qbrt: not implemented: ");
+    error_text(what);
+    error_text("\n");
     exit(1);
 }

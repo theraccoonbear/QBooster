@@ -21,7 +21,7 @@ Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT
 
 ## Not implemented
 
-These fail fast through `qbrt_unimplemented()` (message on stderr, exit status 1) instead of behaving differently from qb64pe:
+These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error_write()`, stderr on the headless backend, exit status 1) instead of behaving differently from qb64pe:
 
 - `_NEWIMAGE` with a mode other than 32 (palette images), and `_PUTIMAGE` from a text image
 - `COLOR` on a text or console destination, `_PRINTSTRING` on a text image, `_FONT` on a text image

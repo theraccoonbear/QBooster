@@ -1,4 +1,4 @@
-# ADR-0010: GOSUB return points live on one program-wide stack
+# ADR-0011: GOSUB return points live on one program-wide stack
 
 - **Status:** Accepted
 - **Date:** 2026-12-15

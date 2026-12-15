@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make WERROR=1
+      - run: make WERROR=1 difftest
       - run: make test
       - run: make rt-test
 
