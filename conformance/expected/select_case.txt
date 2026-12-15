@@ -1,0 +1,28 @@
+ 0 below one
+ 1 odd small
+ 2 two to four
+ 3 odd small
+ 4 two to four
+ 5 odd small
+ 6 ten up or six
+ 7 else
+ 8 else
+ 9 else
+ 10 ten up or six
+ 11 ten up or six
+ 12 ten up or six
+fruit a
+below a
+other
+a to m
+a to m
+below a
+after no match
+Side called
+three
+f is 2.1
+IF f = 2.1 true
+f*2 is 4.2
+2.5 in 2 TO 3
+nested seven
+first match wins

@@ -1,0 +1,20 @@
+TXT len = 26 
+TXT first 5: Hello
+TXT ascii of byte 14 (LF): 10 
+TXT line1: Hello, embed!
+BIN len = 11 
+BIN byte 1 = 0 
+BIN byte 2 = 13 
+BIN byte 3 = 10 
+BIN byte 4 = 255 
+BIN byte 5 = 1 
+BIN byte 6 = 128 
+BIN byte 7 = 10 
+BIN byte 8 = 13 
+BIN byte 9 = 0 
+BIN byte 10 = 26 
+BIN byte 11 = 65 
+BIN has CR LF at 2:-1 
+BIN INSTR chr0: 1 chr255: 4 chr26: 10 
+EMPTY len = 0 
+TXT again len = 26  BIN again len = 11 

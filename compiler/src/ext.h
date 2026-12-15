@@ -1,0 +1,114 @@
+/* ext.h - how a feature group adds builtin functions and statements.
+ *
+ * A group lives in its own file (bi_<group>.c) and defines two tables,
+ * <group>_funcs[] and <group>_stmts[], each ended by an all-zero entry. The
+ * group is listed once in groups.def. Nothing else needs editing: the
+ * parser, sema and emitter look builtins and statement keywords up in the
+ * tables (registry.c) and call back into the group through the hooks below.
+ *
+ * Simple entries need no code at all: a function described by its runtime
+ * name, parameter kinds and result type is typed and emitted generically,
+ * and so is a statement that is a runtime call with comma-separated
+ * arguments. Hooks override any step.
+ *
+ * Parameter kinds (Builtin.args, StmtDef.args), one letter per parameter:
+ *   S  string             L  LONG (int32_t)        Q  _INTEGER64 (int64_t)
+ *   R  SINGLE (float)     D  DOUBLE (double)       F  _FLOAT (long double)
+ *   N  any number, as is
+ * A float converted to L or Q is rounded with qbr() first, as qb64pe does.
+ * A lower-case letter marks an optional parameter. When a call gives fewer
+ * arguments than there are parameters, optional parameters are skipped
+ * from the left (INSTR([start,] s, find) and MID$(s, start[, len]) both
+ * work). An omitted argument is passed as 0 (or ""), and a final int32_t
+ * argument carries a bit per optional parameter (in order) that was given:
+ * the "passed" convention of libqb. */
+#ifndef QBOOSTER_EXT_H
+#define QBOOSTER_EXT_H
+
+#include "ast.h"
+#include "lexer.h"
+#include "util.h"
+
+typedef struct Parser Parser;
+typedef struct Sema Sema;
+typedef struct Emitter Emitter;
+
+typedef struct Builtin {
+    const char *name;  /* upper case, with its $ if it has one: "LEFT$" */
+    const char *rt;    /* runtime function, without the runtime prefix */
+    const char *args;  /* parameter kinds */
+    QType ret;         /* QB type of the result */
+    int bare;          /* may be used without an argument list (RND, TIMER, ERR) */
+    void (*type)(Sema *s, Expr *e);    /* replaces the generic typing */
+    void (*emit)(StrBuf *b, Expr *e);  /* replaces the generic call */
+    CType ct;          /* C type of the result when it is not the QB type's (0: the QB type's) */
+} Builtin;
+
+typedef struct StmtDef {
+    const char *kw;    /* first keyword, with its $ if it has one */
+    const char *kw2;   /* second keyword ("LINE" "INPUT"), or NULL */
+    const char *rt;    /* generic: runtime function called with the arguments */
+    const char *args;  /* generic: parameter kinds */
+    Stmt *(*parse)(Parser *p, const struct StmtDef *d, int line);
+    void (*sema)(Sema *s, Stmt *st);
+    void (*emit)(Emitter *E, Stmt *st);
+} StmtDef;
+
+/* ---- registry (registry.c) ---------------------------------------------- */
+
+const Builtin *bi_lookup(const char *name);
+const StmtDef *stmt_lookup(const char *kw, const char *next_kw);
+/* Parameter count limits of a kinds string. */
+int kinds_min(const char *kinds);
+int kinds_max(const char *kinds);
+
+/* ---- parser hooks (parser.c) ---------------------------------------------- */
+
+Token *px_cur(Parser *p);
+Token *px_peek(Parser *p, int off);
+Token *px_advance(Parser *p);
+int px_is_kw(Token *t, const char *kw);
+int px_accept_kw(Parser *p, const char *kw);
+void px_expect_kw(Parser *p, const char *kw);
+int px_accept(Parser *p, TokKind k);
+void px_expect(Parser *p, TokKind k, const char *what);
+int px_at_end(Parser *p);                 /* end of the statement */
+void px_expect_end(Parser *p);
+Expr *px_expr(Parser *p);
+Expr *px_variable(Parser *p);             /* a variable name (EX_VAR) */
+const char *px_tok_desc(Token *t);
+Stmt *px_new_stmt(StmtKind k, int line);
+void px_add_arg(Stmt *s, Expr *e);
+/* Arguments separated by commas up to the end of the statement; an empty
+ * position (",,") is a NULL argument. */
+void px_args(Parser *p, Stmt *s);
+
+/* ---- sema hooks (sema.c) --------------------------------------------------- */
+
+void sx_expr(Sema *s, Expr *e);
+void sx_need_num(Expr *e, const char *what);
+void sx_need_str(Expr *e, const char *what);
+/* Types the arguments against kinds and normalises them to one entry per
+ * parameter (NULL for an omitted optional one). Returns the passed mask. */
+int sx_args(Sema *s, Expr ***args, int *nargs, const char *kinds, const char *what, int line);
+/* Resolves a variable that is written to (LINE INPUT #, MID$ statement). */
+void sx_target(Sema *s, Expr *e);
+int sx_in_proc(Sema *s);
+
+/* ---- emit hooks (emit.c) ------------------------------------------------------ */
+
+void ex_expr(StrBuf *b, Expr *e);
+/* STR$ of a numeric expression (the formatter of its QB type). */
+void ex_str_of(StrBuf *b, Expr *x);
+/* The expression converted to a parameter kind (S L Q R D F N). */
+void ex_as(StrBuf *b, Expr *e, char kind);
+/* qbrt_<fn>(args converted to kinds, passed-mask if kinds has optionals) */
+void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed);
+/* The C lvalue of a variable (numeric: the value; string: the qbrt_str *). */
+void ex_lvalue(StrBuf *b, Expr *var);
+#if defined(__GNUC__)
+__attribute__((format(printf, 2, 3)))
+#endif
+void ex_line(Emitter *E, const char *fmt, ...);
+
+#endif

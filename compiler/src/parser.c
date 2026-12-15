@@ -4,19 +4,29 @@
  *   IMP, EQV, XOR, OR, AND, NOT, relational (= <> < > <= >=), + -,
  *   MOD, \, * /, unary minus, ^
  * All binary operators are left-associative (2 ^ 3 ^ 2 = 64), and unary
- * minus binds looser than ^ (-2 ^ 2 = -4). */
+ * minus binds looser than ^ (-2 ^ 2 = -4).
+ *
+ * Statements that belong to a feature group (file I/O, errors, ...) are
+ * found in the groups' tables (ext.h); this file parses the language core:
+ * PRINT, assignment, DIM, CONST, IF, FOR, DO/WHILE, SELECT CASE, GOTO and
+ * labels, EXIT, SUB/FUNCTION definitions and calls, ON ERROR and RESUME. */
 #include "parser.h"
+#include "ext.h"
 #include "util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
+struct Parser {
     TokenList *tl;
     int pos;
-    int for_uid;
-} Parser;
+    int uid;
+    Program *prog;
+    Proc *proc;          /* SUB/FUNCTION being parsed */
+    Stmt *loops[256];    /* enclosing DO and FOR statements */
+    int nloops;
+};
 
 void block_push(Block *b, Stmt *s) {
     if (b->n == b->cap) {
@@ -26,28 +36,33 @@ void block_push(Block *b, Stmt *s) {
     b->v[b->n++] = s;
 }
 
-static Token *cur(Parser *p) { return &p->tl->toks[p->pos]; }
-static Token *peek_at(Parser *p, int off) {
+Token *px_cur(Parser *p) { return &p->tl->toks[p->pos]; }
+Token *px_peek(Parser *p, int off) {
     int i = p->pos + off;
     if (i >= p->tl->n)
         i = p->tl->n - 1;
     return &p->tl->toks[i];
 }
-static Token *advance(Parser *p) {
-    Token *t = cur(p);
+Token *px_advance(Parser *p) {
+    Token *t = px_cur(p);
     if (t->kind != TK_EOF)
         p->pos++;
     return t;
 }
 
-static int is_kw(Token *t, const char *kw) {
+int px_is_kw(Token *t, const char *kw) {
     return t->kind == TK_IDENT && !t->suffix[0] && !strcmp(t->text, kw);
 }
 static int is_op(Token *t, const char *op) {
     return t->kind == TK_OP && !strcmp(t->text, op);
 }
 
-static const char *tok_desc(Token *t) {
+#define cur px_cur
+#define peek_at px_peek
+#define advance px_advance
+#define is_kw px_is_kw
+
+const char *px_tok_desc(Token *t) {
     static char buf[64];
     switch (t->kind) {
     case TK_EOF: return "end of file";
@@ -57,6 +72,7 @@ static const char *tok_desc(Token *t) {
     case TK_SEMI: return "';'";
     case TK_LPAREN: return "'('";
     case TK_RPAREN: return "')'";
+    case TK_HASH: return "'#'";
     case TK_STRING: return "string literal";
     case TK_META: return "metacommand";
     default:
@@ -64,10 +80,32 @@ static const char *tok_desc(Token *t) {
         return buf;
     }
 }
+#define tok_desc px_tok_desc
 
-static void expect_kw(Parser *p, const char *kw) {
+int px_accept_kw(Parser *p, const char *kw) {
+    if (!is_kw(cur(p), kw))
+        return 0;
+    advance(p);
+    return 1;
+}
+
+void px_expect_kw(Parser *p, const char *kw) {
     if (!is_kw(cur(p), kw))
         fatal_at(cur(p)->line, "expected %s, found %s", kw, tok_desc(cur(p)));
+    advance(p);
+}
+#define expect_kw px_expect_kw
+
+int px_accept(Parser *p, TokKind k) {
+    if (cur(p)->kind != k)
+        return 0;
+    advance(p);
+    return 1;
+}
+
+void px_expect(Parser *p, TokKind k, const char *what) {
+    if (cur(p)->kind != k)
+        fatal_at(cur(p)->line, "expected %s, found %s", what, tok_desc(cur(p)));
     advance(p);
 }
 
@@ -78,16 +116,23 @@ static Expr *new_expr(ExprKind k, int line) {
     return e;
 }
 
-static Stmt *new_stmt(StmtKind k, int line) {
+Stmt *px_new_stmt(StmtKind k, int line) {
     Stmt *s = xcalloc(1, sizeof *s);
     s->kind = k;
     s->line = line;
     return s;
 }
+#define new_stmt px_new_stmt
+
+void px_add_arg(Stmt *s, Expr *e) {
+    s->args = xrealloc(s->args, (size_t)(s->nargs + 1) * sizeof *s->args);
+    s->args[s->nargs++] = e;
+}
 
 /* ---- expressions ---------------------------------------------------------- */
 
 static Expr *parse_expr(Parser *p);
+Expr *px_expr(Parser *p) { return parse_expr(p); }
 
 static Expr *binary(Op op, Expr *a, Expr *b, int line) {
     Expr *e = new_expr(EX_BINARY, line);
@@ -97,7 +142,24 @@ static Expr *binary(Op op, Expr *a, Expr *b, int line) {
     return e;
 }
 
-static const char *builtin_funcs[] = {"STR$", "LEN", "CINT", "CLNG", "INT", "FIX", NULL};
+static void call_args(Parser *p, Expr *e) {
+    advance(p); /* ( */
+    if (cur(p)->kind != TK_RPAREN) {
+        for (;;) {
+            e->args = xrealloc(e->args, (size_t)(e->nargs + 1) * sizeof *e->args);
+            if (cur(p)->kind == TK_COMMA)
+                e->args[e->nargs++] = NULL; /* omitted argument */
+            else
+                e->args[e->nargs++] = parse_expr(p);
+            if (cur(p)->kind != TK_COMMA)
+                break;
+            advance(p);
+        }
+    }
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of %s, found %s", e->text, tok_desc(cur(p)));
+    advance(p);
+}
 
 static Expr *parse_atom(Parser *p) {
     Token *t = cur(p);
@@ -108,6 +170,7 @@ static Expr *parse_atom(Parser *p) {
         e->ival = t->ival;
         e->lit_type = t->lit_type;
         e->ctext = t->ctext;
+        memcpy(e->suffix, t->suffix, sizeof e->suffix);
         return e;
     }
     if (t->kind == TK_STRING) {
@@ -123,53 +186,31 @@ static Expr *parse_atom(Parser *p) {
         if (cur(p)->kind != TK_RPAREN)
             fatal_at(cur(p)->line, "expected ')', found %s", tok_desc(cur(p)));
         advance(p);
+        e->paren = 1;
         return e;
     }
     if (t->kind == TK_IDENT) {
         advance(p);
-        if (cur(p)->kind == TK_LPAREN) {
-            char full[80];
-            snprintf(full, sizeof full, "%s%s", t->text, t->suffix);
-            int known = 0;
-            for (int i = 0; builtin_funcs[i]; i++)
-                if (!strcmp(builtin_funcs[i], full))
-                    known = 1;
-            if (!known)
-                fatal_at(t->line, "unsupported function or array '%s'", full);
-            advance(p);
-            Expr *e = new_expr(EX_CALL, t->line);
-            e->text = xstrdup(full);
-            if (cur(p)->kind != TK_RPAREN) {
-                for (;;) {
-                    e->args = xrealloc(e->args, (size_t)(e->nargs + 1) * sizeof *e->args);
-                    e->args[e->nargs++] = parse_expr(p);
-                    if (cur(p)->kind != TK_COMMA)
-                        break;
-                    advance(p);
-                }
-            }
-            if (cur(p)->kind != TK_RPAREN)
-                fatal_at(cur(p)->line, "expected ')' after arguments of %s, found %s", full, tok_desc(cur(p)));
-            advance(p);
-            return e;
-        }
-        Expr *e = new_expr(EX_VAR, t->line);
+        Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
         e->text = t->text;
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
+        if (e->kind == EX_CALL)
+            call_args(p, e);
         return e;
     }
     fatal_at(t->line, "expected an expression, found %s", tok_desc(t));
 }
 
 /* Negating a numeric literal makes a negative literal, typed by its value
- * (qb64pe emits -32768 as an INTEGER constant). */
+ * when it has no suffix (qb64pe emits -32768 as an INTEGER constant;
+ * HEX$(-1&) is LONG: conformance/str_funcs.bas). */
 static Expr *negate(Expr *x, int line) {
-    if (x->kind == EX_NUM) {
+    if (x->kind == EX_NUM && !x->paren) {
         if (x->is_int) {
             x->ival = -x->ival;
-            if (x->lit_type == QT_LONG && x->ival >= -32768)
+            if (!x->suffix[0] && x->lit_type == QT_LONG && x->ival >= -32768)
                 x->lit_type = QT_INTEGER;
-            else if (x->lit_type == QT_INT64 && x->ival >= -2147483648LL)
+            else if (!x->suffix[0] && x->lit_type == QT_INT64 && x->ival >= -2147483648LL)
                 x->lit_type = x->ival >= -32768 ? QT_INTEGER : QT_LONG;
         } else {
             size_t n = strlen(x->ctext);
@@ -185,8 +226,6 @@ static Expr *negate(Expr *x, int line) {
     e->a = x;
     return e;
 }
-
-static Expr *parse_pow(Parser *p);
 
 static Expr *parse_pow_operand(Parser *p) {
     if (is_op(cur(p), "-")) {
@@ -265,19 +304,23 @@ static Expr *parse_add(Parser *p) {
     }
 }
 
+static Op rel_op(Token *t) {
+    if (t->kind != TK_OP)
+        return OP_NONE;
+    if (!strcmp(t->text, "=")) return OP_EQ;
+    if (!strcmp(t->text, "<>")) return OP_NE;
+    if (!strcmp(t->text, "<")) return OP_LT;
+    if (!strcmp(t->text, ">")) return OP_GT;
+    if (!strcmp(t->text, "<=")) return OP_LE;
+    if (!strcmp(t->text, ">=")) return OP_GE;
+    return OP_NONE;
+}
+
 static Expr *parse_rel(Parser *p) {
     Expr *e = parse_add(p);
     for (;;) {
         Token *t = cur(p);
-        Op op = OP_NONE;
-        if (t->kind == TK_OP) {
-            if (!strcmp(t->text, "=")) op = OP_EQ;
-            else if (!strcmp(t->text, "<>")) op = OP_NE;
-            else if (!strcmp(t->text, "<")) op = OP_LT;
-            else if (!strcmp(t->text, ">")) op = OP_GT;
-            else if (!strcmp(t->text, "<=")) op = OP_LE;
-            else if (!strcmp(t->text, ">=")) op = OP_GE;
-        }
+        Op op = rel_op(t);
         if (op == OP_NONE)
             return e;
         advance(p);
@@ -313,27 +356,69 @@ static Expr *parse_xor(Parser *p) { return parse_left(p, parse_or, "XOR", OP_XOR
 static Expr *parse_eqv(Parser *p) { return parse_left(p, parse_xor, "EQV", OP_EQV); }
 static Expr *parse_expr(Parser *p) { return parse_left(p, parse_eqv, "IMP", OP_IMP); }
 
-/* ---- statements ------------------------------------------------------------ */
-
-typedef enum { STOP_NONE = 0, STOP_IF = 1, STOP_NEXT = 2 } StopSet;
-
-static int at_stmt_end(Parser *p, int inline_if) {
+Expr *px_variable(Parser *p) {
     Token *t = cur(p);
-    return t->kind == TK_EOL || t->kind == TK_COLON || t->kind == TK_EOF ||
-           (inline_if && is_kw(t, "ELSE"));
+    if (t->kind != TK_IDENT)
+        fatal_at(t->line, "expected a variable, found %s", tok_desc(t));
+    advance(p);
+    if (cur(p)->kind == TK_LPAREN)
+        fatal_at(t->line, "arrays are not supported yet ('%s%s')", t->text, t->suffix);
+    Expr *e = new_expr(EX_VAR, t->line);
+    e->text = t->text;
+    memcpy(e->suffix, t->suffix, sizeof e->suffix);
+    return e;
 }
 
-static void expect_stmt_end(Parser *p, int inline_if) {
-    if (!at_stmt_end(p, inline_if))
+/* ---- statements ------------------------------------------------------------ */
+
+typedef enum {
+    STOP_NONE = 0, STOP_IF, STOP_NEXT, STOP_LOOP, STOP_WEND, STOP_CASE, STOP_PROC
+} StopSet;
+
+static int inline_if_depth;
+
+static int at_stmt_end(Parser *p) {
+    Token *t = cur(p);
+    return t->kind == TK_EOL || t->kind == TK_COLON || t->kind == TK_EOF ||
+           (inline_if_depth && is_kw(t, "ELSE"));
+}
+
+int px_at_end(Parser *p) { return at_stmt_end(p); }
+
+static void expect_stmt_end(Parser *p) {
+    if (!at_stmt_end(p))
         fatal_at(cur(p)->line, "unexpected %s", tok_desc(cur(p)));
 }
 
-static Stmt *parse_statement(Parser *p, Program *prog, int inline_if);
-static void parse_block(Parser *p, Program *prog, Block *b, StopSet stops);
+void px_expect_end(Parser *p) { expect_stmt_end(p); }
 
-static Stmt *parse_print(Parser *p, int line, int inline_if) {
+void px_args(Parser *p, Stmt *s) {
+    if (at_stmt_end(p))
+        return;
+    for (;;) {
+        if (cur(p)->kind == TK_COMMA)
+            px_add_arg(s, NULL);
+        else
+            px_add_arg(s, parse_expr(p));
+        if (cur(p)->kind != TK_COMMA)
+            break;
+        advance(p);
+    }
+    expect_stmt_end(p);
+}
+
+static Stmt *parse_statement(Parser *p);
+static void parse_block(Parser *p, Block *b, StopSet stops);
+
+static Stmt *parse_print(Parser *p, int line) {
     Stmt *s = new_stmt(ST_PRINT, line);
-    while (!at_stmt_end(p, inline_if)) {
+    if (cur(p)->kind == TK_HASH) {
+        advance(p);
+        s->a = parse_expr(p);
+        if (!at_stmt_end(p))
+            px_expect(p, TK_COMMA, "',' after the file number");
+    }
+    while (!at_stmt_end(p)) {
         Token *t = cur(p);
         if (t->kind == TK_SEMI || t->kind == TK_COMMA) {
             /* separator with no item before it */
@@ -356,17 +441,32 @@ static Stmt *parse_print(Parser *p, int line, int inline_if) {
         } else if (cur(p)->kind == TK_COMMA) {
             it->sep = ',';
             advance(p);
-        } else if (!at_stmt_end(p, inline_if)) {
+        } else if (!at_stmt_end(p)) {
             fatal_at(cur(p)->line, "expected ';', ',' or end of PRINT, found %s", tok_desc(cur(p)));
         }
     }
     return s;
 }
 
+static QType parse_as_type(Parser *p) {
+    Token *ty = cur(p);
+    if (ty->kind != TK_IDENT)
+        fatal_at(ty->line, "expected a type after AS, found %s", tok_desc(ty));
+    if (!strcmp(ty->text, "_UNSIGNED"))
+        fatal_at(ty->line, "_UNSIGNED types are not supported yet");
+    QType qt = qt_from_name(ty->text);
+    if (qt == QT_NONE || ty->suffix[0])
+        fatal_at(ty->line, "unsupported type '%s%s'", ty->text, ty->suffix);
+    advance(p);
+    if (qt == QT_STRING && is_op(cur(p), "*"))
+        fatal_at(ty->line, "fixed-length strings are not supported yet");
+    return qt;
+}
+
 static Stmt *parse_dim(Parser *p, int line) {
     Stmt *s = new_stmt(ST_DIM, line);
-    if (is_kw(cur(p), "SHARED"))
-        advance(p);
+    if (px_accept_kw(p, "SHARED"))
+        s->shared = 1;
     for (;;) {
         Token *t = cur(p);
         if (t->kind != TK_IDENT)
@@ -380,22 +480,10 @@ static Stmt *parse_dim(Parser *p, int line) {
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
         d->as_type = QT_NONE;
         d->line = t->line;
-        if (is_kw(cur(p), "AS")) {
-            advance(p);
-            Token *ty = cur(p);
-            if (ty->kind != TK_IDENT)
-                fatal_at(ty->line, "expected a type after AS, found %s", tok_desc(ty));
-            if (!strcmp(ty->text, "_UNSIGNED"))
-                fatal_at(ty->line, "_UNSIGNED types are not supported yet");
-            QType qt = qt_from_name(ty->text);
-            if (qt == QT_NONE || ty->suffix[0])
-                fatal_at(ty->line, "unsupported type '%s%s'", ty->text, ty->suffix);
-            advance(p);
-            if (qt == QT_STRING && is_op(cur(p), "*"))
-                fatal_at(ty->line, "fixed-length strings are not supported yet");
+        if (px_accept_kw(p, "AS")) {
             if (d->suffix[0])
                 fatal_at(d->line, "'%s%s' has a type suffix and an AS clause", d->name, d->suffix);
-            d->as_type = qt;
+            d->as_type = parse_as_type(p);
         }
         if (cur(p)->kind != TK_COMMA)
             break;
@@ -404,46 +492,84 @@ static Stmt *parse_dim(Parser *p, int line) {
     return s;
 }
 
-static Stmt *parse_if(Parser *p, Program *prog, int line) {
+static Stmt *parse_const(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_CONST, line);
+    for (;;) {
+        Token *t = cur(p);
+        if (t->kind != TK_IDENT)
+            fatal_at(t->line, "expected a name in CONST, found %s", tok_desc(t));
+        advance(p);
+        s->decls = xrealloc(s->decls, (size_t)(s->ndecls + 1) * sizeof *s->decls);
+        DimDecl *d = &s->decls[s->ndecls++];
+        d->name = t->text;
+        memcpy(d->suffix, t->suffix, sizeof d->suffix);
+        d->as_type = QT_NONE;
+        d->line = t->line;
+        if (!is_op(cur(p), "="))
+            fatal_at(cur(p)->line, "expected '=' in CONST, found %s", tok_desc(cur(p)));
+        advance(p);
+        px_add_arg(s, parse_expr(p));
+        if (cur(p)->kind != TK_COMMA)
+            break;
+        advance(p);
+    }
+    expect_stmt_end(p);
+    return s;
+}
+
+static Stmt *goto_stmt(int line, const char *label) {
+    Stmt *g = new_stmt(ST_GOTO, line);
+    g->label = xstrdup(label);
+    return g;
+}
+
+/* After THEN/ELSE on one line: statements separated by ':'; a line number
+ * alone is a GOTO. */
+static void parse_inline(Parser *p, Block *b) {
+    if (cur(p)->kind == TK_NUMBER && cur(p)->is_int) {
+        Token *n = advance(p);
+        block_push(b, goto_stmt(n->line, n->text));
+        return;
+    }
+    for (;;) {
+        Stmt *st = parse_statement(p);
+        if (st)
+            block_push(b, st);
+        if (cur(p)->kind == TK_COLON) {
+            advance(p);
+            continue;
+        }
+        break;
+    }
+}
+
+static Stmt *parse_if(Parser *p, int line) {
     Stmt *s = new_stmt(ST_IF, line);
     Expr *cond = parse_expr(p);
-    expect_kw(p, "THEN");
+    if (!px_accept_kw(p, "THEN")) {
+        if (is_kw(cur(p), "GOTO"))
+            fatal_at(line, "IF ... GOTO without THEN is not supported yet");
+        expect_kw(p, "THEN");
+    }
     s->conds = xmalloc(sizeof *s->conds);
     s->blocks = xcalloc(1, sizeof *s->blocks);
     s->conds[0] = cond;
     s->nconds = 1;
     if (cur(p)->kind != TK_EOL && cur(p)->kind != TK_EOF) {
         /* single-line IF */
-        if (cur(p)->kind == TK_NUMBER)
-            fatal_at(cur(p)->line, "IF ... THEN <line number> is not supported");
-        for (;;) {
-            Stmt *st = parse_statement(p, prog, 1);
-            if (st)
-                block_push(&s->blocks[0], st);
-            if (cur(p)->kind == TK_COLON) {
-                advance(p);
-                continue;
-            }
-            break;
-        }
-        if (is_kw(cur(p), "ELSE")) {
-            advance(p);
+        inline_if_depth++;
+        parse_inline(p, &s->blocks[0]);
+        if (px_accept_kw(p, "ELSE")) {
             s->else_block = xcalloc(1, sizeof *s->else_block);
-            for (;;) {
-                Stmt *st = parse_statement(p, prog, 1);
-                if (st)
-                    block_push(s->else_block, st);
-                if (cur(p)->kind == TK_COLON) {
-                    advance(p);
-                    continue;
-                }
-                break;
-            }
+            parse_inline(p, s->else_block);
         }
+        inline_if_depth--;
         return s;
     }
     /* block IF */
-    parse_block(p, prog, &s->blocks[0], STOP_IF);
+    int saved = inline_if_depth;
+    inline_if_depth = 0;
+    parse_block(p, &s->blocks[0], STOP_IF);
     for (;;) {
         Token *t = cur(p);
         if (is_kw(t, "ELSEIF")) {
@@ -454,51 +580,59 @@ static Stmt *parse_if(Parser *p, Program *prog, int line) {
             s->blocks = xrealloc(s->blocks, (size_t)(s->nconds + 1) * sizeof *s->blocks);
             s->conds[s->nconds] = c;
             memset(&s->blocks[s->nconds], 0, sizeof(Block));
-            parse_block(p, prog, &s->blocks[s->nconds], STOP_IF);
+            parse_block(p, &s->blocks[s->nconds], STOP_IF);
             s->nconds++;
             continue;
         }
         if (is_kw(t, "ELSE")) {
             advance(p);
             s->else_block = xcalloc(1, sizeof *s->else_block);
-            parse_block(p, prog, s->else_block, STOP_IF);
+            parse_block(p, s->else_block, STOP_IF);
             continue;
         }
         if (is_kw(t, "END") && is_kw(peek_at(p, 1), "IF")) {
             advance(p);
             advance(p);
-            return s;
+            break;
         }
         if (is_kw(t, "ENDIF")) {
             advance(p);
-            return s;
+            break;
         }
         fatal_at(line, "IF block without END IF");
     }
+    inline_if_depth = saved;
+    return s;
 }
 
-static Stmt *parse_for(Parser *p, Program *prog, int line) {
+static void push_loop(Parser *p, Stmt *s) {
+    if (p->nloops == (int)(sizeof p->loops / sizeof p->loops[0]))
+        fatal_at(s->line, "loops nested too deeply");
+    p->loops[p->nloops++] = s;
+}
+
+static Stmt *parse_for(Parser *p, int line) {
     Stmt *s = new_stmt(ST_FOR, line);
     Token *v = cur(p);
     if (v->kind != TK_IDENT)
         fatal_at(v->line, "expected a variable after FOR, found %s", tok_desc(v));
-    advance(p);
-    s->var = new_expr(EX_VAR, v->line);
-    s->var->text = v->text;
-    memcpy(s->var->suffix, v->suffix, sizeof v->suffix);
+    s->var = px_variable(p);
     if (!is_op(cur(p), "="))
         fatal_at(cur(p)->line, "expected '=' in FOR, found %s", tok_desc(cur(p)));
     advance(p);
     s->start = parse_expr(p);
     expect_kw(p, "TO");
     s->limit = parse_expr(p);
-    if (is_kw(cur(p), "STEP")) {
-        advance(p);
+    if (px_accept_kw(p, "STEP"))
         s->step = parse_expr(p);
-    }
-    s->uid = ++p->for_uid;
+    s->uid = ++p->uid;
     s->body = xcalloc(1, sizeof *s->body);
-    parse_block(p, prog, s->body, STOP_NEXT);
+    int saved = inline_if_depth;
+    inline_if_depth = 0;
+    push_loop(p, s);
+    parse_block(p, s->body, STOP_NEXT);
+    p->nloops--;
+    inline_if_depth = saved;
     if (!is_kw(cur(p), "NEXT"))
         fatal_at(line, "FOR without NEXT");
     advance(p);
@@ -512,63 +646,433 @@ static Stmt *parse_for(Parser *p, Program *prog, int line) {
     return s;
 }
 
-static Stmt *parse_statement(Parser *p, Program *prog, int inline_if) {
+static void parse_do_cond(Parser *p, Stmt *s, int pos) {
+    if (is_kw(cur(p), "WHILE") || is_kw(cur(p), "UNTIL")) {
+        if (s->cond_pos)
+            fatal_at(cur(p)->line, "DO with a condition at both ends");
+        s->until = is_kw(cur(p), "UNTIL");
+        advance(p);
+        s->cond = parse_expr(p);
+        s->cond_pos = pos;
+    }
+}
+
+static Stmt *parse_do(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_DO, line);
+    s->uid = ++p->uid;
+    parse_do_cond(p, s, 1);
+    s->body = xcalloc(1, sizeof *s->body);
+    int saved = inline_if_depth;
+    inline_if_depth = 0;
+    push_loop(p, s);
+    parse_block(p, s->body, STOP_LOOP);
+    p->nloops--;
+    inline_if_depth = saved;
+    if (!is_kw(cur(p), "LOOP"))
+        fatal_at(line, "DO without LOOP");
+    advance(p);
+    parse_do_cond(p, s, 2);
+    return s;
+}
+
+static Stmt *parse_while(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_DO, line);
+    s->uid = ++p->uid;
+    s->cond = parse_expr(p);
+    s->cond_pos = 1;
+    s->body = xcalloc(1, sizeof *s->body);
+    int saved = inline_if_depth;
+    inline_if_depth = 0;
+    push_loop(p, s);
+    parse_block(p, s->body, STOP_WEND);
+    p->nloops--;
+    inline_if_depth = saved;
+    if (!is_kw(cur(p), "WEND"))
+        fatal_at(line, "WHILE without WEND");
+    advance(p);
+    return s;
+}
+
+static Stmt *parse_select(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_SELECT, line);
+    expect_kw(p, "CASE");
+    s->sel = parse_expr(p);
+    s->uid = ++p->uid;
+    int saved = inline_if_depth;
+    inline_if_depth = 0;
+    for (;;) {
+        while (cur(p)->kind == TK_EOL || cur(p)->kind == TK_COLON)
+            advance(p);
+        Token *t = cur(p);
+        if (is_kw(t, "END") && is_kw(peek_at(p, 1), "SELECT")) {
+            advance(p);
+            advance(p);
+            break;
+        }
+        if (is_kw(t, "ENDSELECT")) {
+            advance(p);
+            break;
+        }
+        if (!is_kw(t, "CASE"))
+            fatal_at(t->line, "expected CASE or END SELECT, found %s", tok_desc(t));
+        advance(p);
+        s->cases = xrealloc(s->cases, (size_t)(s->ncases + 1) * sizeof *s->cases);
+        CaseClause *c = &s->cases[s->ncases++];
+        memset(c, 0, sizeof *c);
+        c->line = t->line;
+        if (!px_accept_kw(p, "ELSE")) {
+            for (;;) {
+                c->items = xrealloc(c->items, (size_t)(c->nitems + 1) * sizeof *c->items);
+                CaseItem *it = &c->items[c->nitems++];
+                memset(it, 0, sizeof *it);
+                if (px_accept_kw(p, "IS")) {
+                    it->kind = 2;
+                    it->op = rel_op(cur(p));
+                    if (it->op == OP_NONE)
+                        fatal_at(cur(p)->line, "expected a comparison after CASE IS, found %s", tok_desc(cur(p)));
+                    advance(p);
+                    it->a = parse_expr(p);
+                } else {
+                    it->a = parse_expr(p);
+                    if (px_accept_kw(p, "TO")) {
+                        it->kind = 1;
+                        it->b = parse_expr(p);
+                    }
+                }
+                if (cur(p)->kind != TK_COMMA)
+                    break;
+                advance(p);
+            }
+        }
+        parse_block(p, &c->body, STOP_CASE);
+    }
+    inline_if_depth = saved;
+    return s;
+}
+
+static Stmt *parse_exit(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_EXIT, line);
+    Token *t = cur(p);
+    if (is_kw(t, "DO") || is_kw(t, "FOR") || is_kw(t, "WHILE")) {
+        s->exit_kind = is_kw(t, "FOR") ? EXIT_FOR : EXIT_DO;
+        advance(p);
+        for (int i = p->nloops - 1; i >= 0; i--) {
+            Stmt *l = p->loops[i];
+            if ((s->exit_kind == EXIT_FOR) == (l->kind == ST_FOR)) {
+                s->target_loop = l;
+                l->exit_used = 1;
+                break;
+            }
+        }
+        if (!s->target_loop)
+            fatal_at(line, "EXIT %s outside a %s loop", t->text, t->text);
+        return s;
+    }
+    if (is_kw(t, "SUB") || is_kw(t, "FUNCTION")) {
+        s->exit_kind = is_kw(t, "SUB") ? EXIT_SUB : EXIT_FUNCTION;
+        advance(p);
+        if (!p->proc || p->proc->is_func != (s->exit_kind == EXIT_FUNCTION))
+            fatal_at(line, "EXIT %s outside a %s", t->text, t->text);
+        p->proc->exit_used = 1;
+        return s;
+    }
+    fatal_at(line, "expected DO, FOR, SUB or FUNCTION after EXIT, found %s", tok_desc(t));
+}
+
+static char *label_name(Parser *p) {
+    Token *t = cur(p);
+    if (t->kind == TK_NUMBER && t->is_int) {
+        advance(p);
+        return t->text;
+    }
+    if (t->kind == TK_IDENT && !t->suffix[0]) {
+        advance(p);
+        return t->text;
+    }
+    fatal_at(t->line, "expected a label, found %s", tok_desc(t));
+}
+
+static Stmt *parse_on(Parser *p, int line) {
+    if (!px_accept_kw(p, "ERROR"))
+        fatal_at(line, "ON %s is not supported yet", tok_desc(cur(p)));
+    expect_kw(p, "GOTO");
+    Stmt *s = new_stmt(ST_ONERROR, line);
+    if (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0) {
+        advance(p);
+        s->label = xstrdup("");
+    } else {
+        s->label = label_name(p);
+    }
+    return s;
+}
+
+static Stmt *parse_resume(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_RESUME, line);
+    if (px_accept_kw(p, "NEXT")) {
+        s->resume_next = 1;
+        return s;
+    }
+    if (at_stmt_end(p) || (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0))
+        fatal_at(line, "RESUME without a label or NEXT is not supported yet");
+    s->label = label_name(p);
+    return s;
+}
+
+/* name [args] / CALL name[(args)] */
+static Stmt *parse_call(Parser *p, Token *name, int with_call) {
+    Stmt *s = new_stmt(ST_CALL, name->line);
+    s->name = name->text;
+    if (name->suffix[0])
+        fatal_at(name->line, "a SUB name cannot have a type suffix ('%s%s')", name->text, name->suffix);
+    if (with_call) {
+        if (cur(p)->kind == TK_LPAREN) {
+            advance(p);
+            if (cur(p)->kind == TK_RPAREN)
+                fatal_at(name->line, "CALL %s() with empty parentheses: leave them out", name->text);
+            for (;;) {
+                px_add_arg(s, parse_expr(p));
+                if (cur(p)->kind != TK_COMMA)
+                    break;
+                advance(p);
+            }
+            px_expect(p, TK_RPAREN, "')'");
+        }
+        expect_stmt_end(p);
+        return s;
+    }
+    if (at_stmt_end(p))
+        return s;
+    for (;;) {
+        px_add_arg(s, parse_expr(p));
+        if (cur(p)->kind != TK_COMMA)
+            break;
+        advance(p);
+    }
+    expect_stmt_end(p);
+    return s;
+}
+
+static void parse_proc(Parser *p, int is_func, int line) {
+    if (p->proc)
+        fatal_at(line, "SUB and FUNCTION cannot be nested");
+    Token *n = cur(p);
+    if (n->kind != TK_IDENT)
+        fatal_at(n->line, "expected a name after %s, found %s", is_func ? "FUNCTION" : "SUB", tok_desc(n));
+    advance(p);
+    Proc *pr = xcalloc(1, sizeof *pr);
+    pr->name = n->text;
+    pr->is_func = is_func;
+    pr->line = line;
+    if (is_func)
+        pr->ret = n->suffix[0] ? qt_from_suffix(n->suffix) : QT_SINGLE;
+    else if (n->suffix[0])
+        fatal_at(n->line, "a SUB name cannot have a type suffix");
+    if (px_accept(p, TK_LPAREN) && !px_accept(p, TK_RPAREN)) {
+        for (;;) {
+            if (is_kw(cur(p), "BYVAL"))
+                fatal_at(cur(p)->line, "BYVAL parameters are not supported yet");
+            Token *a = cur(p);
+            if (a->kind != TK_IDENT)
+                fatal_at(a->line, "expected a parameter name, found %s", tok_desc(a));
+            advance(p);
+            if (cur(p)->kind == TK_LPAREN)
+                fatal_at(a->line, "array parameters are not supported yet ('%s')", a->text);
+            pr->params = xrealloc(pr->params, (size_t)(pr->nparams + 1) * sizeof *pr->params);
+            Param *pa = &pr->params[pr->nparams++];
+            memset(pa, 0, sizeof *pa);
+            pa->name = a->text;
+            memcpy(pa->suffix, a->suffix, sizeof pa->suffix);
+            pa->line = a->line;
+            pa->type = a->suffix[0] ? qt_from_suffix(a->suffix) : QT_NONE;
+            if (px_accept_kw(p, "AS")) {
+                if (a->suffix[0])
+                    fatal_at(a->line, "'%s%s' has a type suffix and an AS clause", a->text, a->suffix);
+                pa->type = parse_as_type(p);
+                pa->suffix[0] = 0;
+                pa->suffix[1] = 1; /* marks an AS declaration */
+            }
+            if (cur(p)->kind != TK_COMMA)
+                break;
+            advance(p);
+        }
+        px_expect(p, TK_RPAREN, "')' after the parameters");
+    }
+    px_accept_kw(p, "STATIC") ? fatal_at(line, "STATIC procedures are not supported yet") : (void)0;
+    expect_stmt_end(p);
+    p->proc = pr;
+    int saved = p->nloops;
+    p->nloops = 0;
+    parse_block(p, &pr->body, STOP_PROC);
+    p->nloops = saved;
+    p->proc = NULL;
+    Token *e = cur(p);
+    if (!(is_kw(e, "END") && is_kw(peek_at(p, 1), is_func ? "FUNCTION" : "SUB")))
+        fatal_at(line, "%s without END %s", is_func ? "FUNCTION" : "SUB", is_func ? "FUNCTION" : "SUB");
+    advance(p);
+    advance(p);
+    pr->next = NULL;
+    Proc **tail = &p->prog->procs;
+    while (*tail)
+        tail = &(*tail)->next;
+    *tail = pr;
+}
+
+/* Words that start a statement or close a block: never a label. */
+static int reserved_word(const char *w) {
+    static const char *const words[] = {
+        "PRINT", "END", "ELSE", "ELSEIF", "LOOP", "WEND", "NEXT", "SYSTEM", "RETURN", "CLS",
+        "DO", "CASE", "RESUME", "STOP", "BEEP", "THEN", "REM", NULL};
+    for (int i = 0; words[i]; i++)
+        if (!strcmp(words[i], w))
+            return 1;
+    return 0;
+}
+
+static Stmt *parse_ext(Parser *p, const StmtDef *d, Token *t) {
+    advance(p);
+    if (d->kw2)
+        advance(p);
+    if (d->parse)
+        return d->parse(p, d, t->line);
+    Stmt *s = new_stmt(ST_EXT, t->line);
+    s->def = d;
+    px_args(p, s);
+    return s;
+}
+
+static Stmt *parse_statement(Parser *p) {
     Token *t = cur(p);
     int line = t->line;
     if (t->kind == TK_META) {
         advance(p);
         if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE")) {
-            prog->console_only = 1;
+            p->prog->console_only = 1;
             return NULL;
         }
-        fatal_at(line, "unsupported metacommand %s", t->text);
+        if (!strcmp(t->text, "$CHECKING:ON") || !strcmp(t->text, "$CHECKING:OFF"))
+            return NULL;
+        fatal_at(line, "unsupported metacommand %s", t->raw ? t->raw : t->text);
+    }
+    if (t->kind == TK_NUMBER && t->line_start && t->is_int) {
+        advance(p);
+        Stmt *s = new_stmt(ST_LABEL, line);
+        s->label = t->text;
+        px_accept(p, TK_COLON);
+        return s;
     }
     if (t->kind != TK_IDENT) {
         if (t->kind == TK_EOL || t->kind == TK_COLON || t->kind == TK_EOF)
             return NULL;
-        if (t->kind == TK_NUMBER)
-            fatal_at(line, "line numbers and labels are not supported yet");
         fatal_at(line, "unexpected %s at start of statement", tok_desc(t));
+    }
+    if (t->line_start && !t->suffix[0] && peek_at(p, 1)->kind == TK_COLON && !reserved_word(t->text) &&
+        !stmt_lookup(t->text, NULL)) {
+        advance(p);
+        Stmt *s = new_stmt(ST_LABEL, line);
+        s->label = t->text;
+        /* the ':' stays: it separates the label from what follows */
+        return s;
+    }
+    char full[80];
+    snprintf(full, sizeof full, "%s%s", t->text, t->suffix);
+    {
+        Token *n = peek_at(p, 1);
+        const StmtDef *d = stmt_lookup(full, n->kind == TK_IDENT && !n->suffix[0] ? n->text : NULL);
+        if (d && !(peek_at(p, 1)->kind == TK_OP && !strcmp(peek_at(p, 1)->text, "=")))
+            return parse_ext(p, d, t);
     }
     if (!t->suffix[0]) {
         const char *k = t->text;
         if (!strcmp(k, "PRINT")) {
             advance(p);
-            return parse_print(p, line, inline_if);
+            return parse_print(p, line);
         }
         if (!strcmp(k, "DIM")) {
             advance(p);
             Stmt *s = parse_dim(p, line);
-            expect_stmt_end(p, inline_if);
+            expect_stmt_end(p);
             return s;
+        }
+        if (!strcmp(k, "CONST")) {
+            advance(p);
+            return parse_const(p, line);
         }
         if (!strcmp(k, "IF")) {
             advance(p);
-            return parse_if(p, prog, line);
+            return parse_if(p, line);
         }
         if (!strcmp(k, "FOR")) {
             advance(p);
-            return parse_for(p, prog, line);
+            return parse_for(p, line);
+        }
+        if (!strcmp(k, "DO")) {
+            advance(p);
+            return parse_do(p, line);
+        }
+        if (!strcmp(k, "WHILE")) {
+            advance(p);
+            return parse_while(p, line);
+        }
+        if (!strcmp(k, "SELECT")) {
+            advance(p);
+            return parse_select(p, line);
+        }
+        if (!strcmp(k, "GOTO")) {
+            advance(p);
+            Stmt *s = new_stmt(ST_GOTO, line);
+            s->label = label_name(p);
+            return s;
+        }
+        if (!strcmp(k, "EXIT")) {
+            advance(p);
+            return parse_exit(p, line);
+        }
+        if (!strcmp(k, "ON")) {
+            advance(p);
+            return parse_on(p, line);
+        }
+        if (!strcmp(k, "RESUME")) {
+            advance(p);
+            return parse_resume(p, line);
+        }
+        if (!strcmp(k, "CALL")) {
+            advance(p);
+            Token *n = cur(p);
+            if (n->kind != TK_IDENT)
+                fatal_at(line, "expected a SUB name after CALL, found %s", tok_desc(n));
+            advance(p);
+            return parse_call(p, n, 1);
+        }
+        if (!strcmp(k, "SUB") || !strcmp(k, "FUNCTION")) {
+            advance(p);
+            parse_proc(p, k[0] == 'F', line);
+            return NULL;
+        }
+        if (!strcmp(k, "DECLARE")) {
+            while (!at_stmt_end(p))
+                advance(p);
+            return NULL;
         }
         if (!strcmp(k, "END")) {
             advance(p);
             if (cur(p)->kind == TK_IDENT && !is_kw(cur(p), "ELSE"))
                 fatal_at(line, "END %s without a matching block", cur(p)->text);
-            expect_stmt_end(p, inline_if);
+            expect_stmt_end(p);
             return new_stmt(ST_END, line);
         }
         if (!strcmp(k, "SYSTEM")) {
             advance(p);
-            if (!at_stmt_end(p, inline_if))
-                fatal_at(line, "SYSTEM with an exit code is not supported yet");
-            return new_stmt(ST_SYSTEM, line);
+            Stmt *s = new_stmt(ST_SYSTEM, line);
+            if (!at_stmt_end(p))
+                s->value = parse_expr(p);
+            return s;
         }
         if (!strcmp(k, "OPTION")) {
             advance(p);
             if (is_kw(cur(p), "_EXPLICIT")) {
                 advance(p);
-                prog->option_explicit = 1;
-                expect_stmt_end(p, inline_if);
+                p->prog->option_explicit = 1;
+                expect_stmt_end(p);
                 return NULL;
             }
             fatal_at(line, "unsupported OPTION %s", tok_desc(cur(p)));
@@ -578,59 +1082,74 @@ static Stmt *parse_statement(Parser *p, Program *prog, int inline_if) {
             t = cur(p);
             if (t->kind != TK_IDENT)
                 fatal_at(line, "expected a variable after LET");
-        } else if (!is_op(peek_at(p, 1), "=")) {
-            if (peek_at(p, 1)->kind == TK_LPAREN)
-                fatal_at(line, "arrays and SUB calls are not supported yet ('%s')", k);
-            fatal_at(line, "unsupported statement '%s'", k);
         }
     }
     /* assignment */
-    if (!is_op(peek_at(p, 1), "=")) {
-        if (peek_at(p, 1)->kind == TK_LPAREN)
-            fatal_at(line, "arrays are not supported yet ('%s%s')", t->text, t->suffix);
-        fatal_at(line, "unsupported statement '%s%s'", t->text, t->suffix);
+    if (is_op(peek_at(p, 1), "=")) {
+        advance(p);
+        advance(p);
+        Stmt *s = new_stmt(ST_ASSIGN, line);
+        s->target = new_expr(EX_VAR, line);
+        s->target->text = t->text;
+        memcpy(s->target->suffix, t->suffix, sizeof t->suffix);
+        s->value = parse_expr(p);
+        expect_stmt_end(p);
+        return s;
     }
+    if (peek_at(p, 1)->kind == TK_LPAREN && t->suffix[0])
+        fatal_at(line, "arrays are not supported yet ('%s%s')", t->text, t->suffix);
     advance(p);
-    advance(p);
-    Stmt *s = new_stmt(ST_ASSIGN, line);
-    s->target = new_expr(EX_VAR, line);
-    s->target->text = t->text;
-    memcpy(s->target->suffix, t->suffix, sizeof t->suffix);
-    s->value = parse_expr(p);
-    expect_stmt_end(p, inline_if);
-    return s;
+    return parse_call(p, t, 0);
 }
 
 static int at_stop(Parser *p, StopSet stops) {
     Token *t = cur(p);
     if (t->kind == TK_EOF)
         return 1;
-    if (stops == STOP_IF)
+    switch (stops) {
+    case STOP_IF:
         return is_kw(t, "ELSE") || is_kw(t, "ELSEIF") || is_kw(t, "ENDIF") ||
                (is_kw(t, "END") && is_kw(peek_at(p, 1), "IF"));
-    if (stops == STOP_NEXT)
-        return is_kw(t, "NEXT");
-    return 0;
+    case STOP_NEXT: return is_kw(t, "NEXT");
+    case STOP_LOOP: return is_kw(t, "LOOP");
+    case STOP_WEND: return is_kw(t, "WEND");
+    case STOP_CASE:
+        return is_kw(t, "CASE") || is_kw(t, "ENDSELECT") || (is_kw(t, "END") && is_kw(peek_at(p, 1), "SELECT"));
+    case STOP_PROC:
+        return is_kw(t, "END") && (is_kw(peek_at(p, 1), "SUB") || is_kw(peek_at(p, 1), "FUNCTION"));
+    default:
+        return 0;
+    }
 }
 
-static void parse_block(Parser *p, Program *prog, Block *b, StopSet stops) {
+static void parse_block(Parser *p, Block *b, StopSet stops) {
     for (;;) {
         while (cur(p)->kind == TK_EOL || cur(p)->kind == TK_COLON)
             advance(p);
         if (at_stop(p, stops))
             return;
-        if (stops == STOP_NONE) {
-            Token *t = cur(p);
-            if (is_kw(t, "NEXT"))
-                fatal_at(t->line, "NEXT without FOR");
-            if (is_kw(t, "ELSE") || is_kw(t, "ELSEIF") || is_kw(t, "ENDIF") ||
-                (is_kw(t, "END") && is_kw(peek_at(p, 1), "IF")))
-                fatal_at(t->line, "%s without IF", t->text);
-        }
-        Stmt *s = parse_statement(p, prog, 0);
+        Token *t = cur(p);
+        if (is_kw(t, "NEXT"))
+            fatal_at(t->line, "NEXT without FOR");
+        if (is_kw(t, "LOOP"))
+            fatal_at(t->line, "LOOP without DO");
+        if (is_kw(t, "WEND"))
+            fatal_at(t->line, "WEND without WHILE");
+        if (is_kw(t, "CASE"))
+            fatal_at(t->line, "CASE without SELECT CASE");
+        if (is_kw(t, "ELSE") || is_kw(t, "ELSEIF") || is_kw(t, "ENDIF") ||
+            (is_kw(t, "END") && is_kw(peek_at(p, 1), "IF")))
+            fatal_at(t->line, "%s without IF", t->text);
+        if (is_kw(t, "END") && (is_kw(peek_at(p, 1), "SUB") || is_kw(peek_at(p, 1), "FUNCTION")))
+            fatal_at(t->line, "END %s without %s", peek_at(p, 1)->text, peek_at(p, 1)->text);
+        if (is_kw(t, "END") && is_kw(peek_at(p, 1), "SELECT"))
+            fatal_at(t->line, "END SELECT without SELECT CASE");
+        if (stops == STOP_NONE && stops != STOP_PROC && t->kind == TK_EOF)
+            return;
+        Stmt *s = parse_statement(p);
         if (s)
             block_push(b, s);
-        expect_stmt_end(p, 0);
+        expect_stmt_end(p);
     }
 }
 
@@ -639,6 +1158,7 @@ Program *parse_program(TokenList *toks) {
     memset(&p, 0, sizeof p);
     p.tl = toks;
     Program *prog = xcalloc(1, sizeof *prog);
-    parse_block(&p, prog, &prog->main, STOP_NONE);
+    p.prog = prog;
+    parse_block(&p, &prog->main, STOP_NONE);
     return prog;
 }

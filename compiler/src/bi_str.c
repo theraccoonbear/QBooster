@@ -1,0 +1,165 @@
+/* String builtins and the MID$ statement. The runtime functions port
+ * libqb's (runtime/core/qbrt_string.c, qbrt_val.c); argument kinds follow
+ * the function table in qb64pe's source/subs_functions/subs_functions.bas.
+ * Pinned by conformance/str_funcs.bas, str_mid_instr.bas, str_val.bas and
+ * strings.bas. */
+#include "ext.h"
+#include "names.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static void type_str(Sema *s, Expr *e) {
+    if (e->nargs != 1 || !e->args[0])
+        fatal_at(e->line, "STR$ takes one argument");
+    sx_expr(s, e->args[0]);
+    sx_need_num(e->args[0], "STR$");
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+static void emit_str(StrBuf *b, Expr *e) {
+    ex_str_of(b, e->args[0]);
+}
+
+/* LEN of a string, or of a numeric variable (its size in bytes) */
+static void type_len(Sema *s, Expr *e) {
+    if (e->nargs != 1 || !e->args[0])
+        fatal_at(e->line, "LEN takes one argument");
+    Expr *x = e->args[0];
+    sx_expr(s, x);
+    if (x->qt != QT_STRING && x->kind != EX_VAR)
+        fatal_at(e->line, "LEN of a numeric expression: use a string or a variable");
+    e->qt = QT_LONG;
+    e->ct = CT_INT;
+}
+
+static void emit_len(StrBuf *b, Expr *e) {
+    Expr *x = e->args[0];
+    if (x->qt == QT_STRING) {
+        sb_puts(b, "((int32_t)(");
+        ex_expr(b, x);
+        sb_puts(b, ")->len)");
+    } else {
+        sb_printf(b, "((int32_t)%d)", x->qt == QT_FLOAT ? 32 : qt_bits(x->qt) / 8);
+    }
+}
+
+/* STRING$(n, code) or STRING$(n, text$) */
+static void type_string(Sema *s, Expr *e) {
+    if (e->nargs != 2 || !e->args[0] || !e->args[1])
+        fatal_at(e->line, "STRING$ takes two arguments");
+    sx_expr(s, e->args[0]);
+    sx_need_num(e->args[0], "STRING$");
+    sx_expr(s, e->args[1]);
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+static void emit_string(StrBuf *b, Expr *e) {
+    const char *kinds = e->args[1]->qt == QT_STRING ? "LS" : "LL";
+    ex_rt_call(b, e->args[1]->qt == QT_STRING ? "string_s" : "string_n", e->args, 2, kinds, 0);
+}
+
+/* HEX$: integers keep their width for negative values (func_hex's
+ * neg_size: INTEGER 4, LONG 8, _INTEGER64 0); floats go through
+ * func_hex_float. */
+static void type_hex(Sema *s, Expr *e) {
+    if (e->nargs != 1 || !e->args[0])
+        fatal_at(e->line, "HEX$ takes one argument");
+    sx_expr(s, e->args[0]);
+    sx_need_num(e->args[0], "HEX$");
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+static void emit_hex(StrBuf *b, Expr *e) {
+    Expr *x = e->args[0];
+    if (qt_is_float(x->qt)) {
+        sb_printf(b, RT("hex_float") "((%s)(", qt_ctype(x->qt));
+        ex_expr(b, x);
+        sb_puts(b, "))");
+        return;
+    }
+    sb_printf(b, RT("hex") "((int64_t)(%s)(", qt_ctype(x->qt));
+    ex_expr(b, x);
+    sb_printf(b, "), %d)", x->qt == QT_INTEGER ? 4 : x->qt == QT_LONG ? 8 : 0);
+}
+
+const Builtin str_funcs[] = {
+    {"STR$", "str", "N", QT_STRING, 0, type_str, emit_str, 0},
+    {"LEN", "len", "N", QT_LONG, 0, type_len, emit_len, 0},
+    {"LEFT$", "left", "SL", QT_STRING, 0, NULL, NULL, 0},
+    {"RIGHT$", "right", "SL", QT_STRING, 0, NULL, NULL, 0},
+    {"MID$", "mid", "SLl", QT_STRING, 0, NULL, NULL, 0},
+    {"LTRIM$", "ltrim", "S", QT_STRING, 0, NULL, NULL, 0},
+    {"RTRIM$", "rtrim", "S", QT_STRING, 0, NULL, NULL, 0},
+    {"UCASE$", "ucase", "S", QT_STRING, 0, NULL, NULL, 0},
+    {"LCASE$", "lcase", "S", QT_STRING, 0, NULL, NULL, 0},
+    {"CHR$", "chr", "L", QT_STRING, 0, NULL, NULL, 0},
+    {"ASC", "asc", "Sl", QT_LONG, 0, NULL, NULL, 0},
+    {"INSTR", "instr", "lSS", QT_LONG, 0, NULL, NULL, 0},
+    {"_INSTRREV", "instrrev", "lSS", QT_LONG, 0, NULL, NULL, 0},
+    {"SPACE$", "space", "L", QT_STRING, 0, NULL, NULL, 0},
+    {"STRING$", "string", "LN", QT_STRING, 0, type_string, emit_string, 0},
+    {"VAL", "val", "S", QT_FLOAT, 0, NULL, NULL, 0},
+    {"HEX$", "hex", "N", QT_STRING, 0, type_hex, emit_hex, 0},
+    {0},
+};
+
+/* MID$(var$, start[, length]) = text$ (sub_mid) */
+static Stmt *parse_mid_stmt(Parser *p, const StmtDef *d, int line) {
+    (void)d;
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    px_expect(p, TK_LPAREN, "'(' after MID$");
+    s->target = px_variable(p);
+    px_expect(p, TK_COMMA, "','");
+    px_add_arg(s, px_expr(p));
+    if (px_accept(p, TK_COMMA))
+        px_add_arg(s, px_expr(p));
+    else
+        px_add_arg(s, NULL);
+    px_expect(p, TK_RPAREN, "')'");
+    Token *t = px_cur(p);
+    if (t->kind != TK_OP || strcmp(t->text, "="))
+        fatal_at(t->line, "expected '=' after MID$(...), found %s", px_tok_desc(t));
+    px_advance(p);
+    s->value = px_expr(p);
+    px_expect_end(p);
+    return s;
+}
+
+static void sema_mid_stmt(Sema *s, Stmt *st) {
+    sx_target(s, st->target);
+    sx_need_str(st->target, "MID$");
+    st->nargs = st->args[1] ? 2 : 1;
+    st->mode = sx_args(s, &st->args, &st->nargs, "Ll", "MID$", st->line);
+    sx_expr(s, st->value);
+    sx_need_str(st->value, "MID$");
+}
+
+static void emit_mid_stmt(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, RT("mid_set") "(");
+    ex_lvalue(&b, st->target);
+    sb_puts(&b, ", ");
+    ex_as(&b, st->args[0], 'L');
+    sb_puts(&b, ", ");
+    if (st->args[1])
+        ex_as(&b, st->args[1], 'L');
+    else
+        sb_putc(&b, '0');
+    sb_puts(&b, ", ");
+    ex_expr(&b, st->value);
+    sb_printf(&b, ", %d);", st->mode);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
+const StmtDef str_stmts[] = {
+    {"MID$", NULL, NULL, NULL, parse_mid_stmt, sema_mid_stmt, emit_mid_stmt},
+    {0},
+};

@@ -1,0 +1,24 @@
+[][abc][abcdef][abcdef][ab][abcd]
+[][def][abcdef][abcdef][]
+[]
+[]
+[a b  ][  a b][][][	x][x	]
+HELLO, WORLD 123 ~{} hello, world 123 @[] ÈZ
+ 65  97  98  99  255  0 
+error 5 
+error 5 
+error 5 
+ 1  3  0  3 
+[Hi]
+[error 5 
+[error 5 
+[   ][]
+[]
+[AAA][xx][][BB]
+[]
+[]
+FF 0 FFFF FFFFFFFF  FFFF 2 4 FFFFFFFE
+FFFE FFFFFFFE FFFE 10000
+ 255  32767 -32768 -1  65536  2147483647 -2147483648 -1  4294967296  255  65535  65535  255 
+ 15  5 
+end

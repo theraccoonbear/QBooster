@@ -1,0 +1,32 @@
+sequential
+alpha 11  2.5 
+ 7  1.5  123456789012 
+restore label
+beta 22 
+gamma 33 
+restore no label
+alpha 11  2.5 
+restore first label
+alpha
+conversion
+ 13 
+-8 
+ .1 
+ .1 
+ 4000000000 
+42
+1e3
+abc
+ 100 
+quoted and empty
+[a,b]
+[]
+[  pad  ]
+[plain text]
+type mismatch
+error 2 
+err 2  0 
+out of data
+end
+error 4 
+err 4 

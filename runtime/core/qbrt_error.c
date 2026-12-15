@@ -1,20 +1,182 @@
-/* Runtime errors.
+/* Runtime errors, ON ERROR GOTO and RESUME, after libqb's error_handle.cpp.
  *
- * Stub: qb64pe reports an unhandled error and, in a console program, asks
- * "Continue? y/n" on stdin, which loops forever at end of input. This
- * runtime fails fast instead (message on stderr, exit status 1) until
- * ON ERROR / RESUME are implemented and the exact qb64pe behaviour is
- * captured by conformance cases. */
+ * A failing call records the error in qbrt_new_error and returns; calls
+ * with side effects do nothing while an error is pending. After each
+ * statement the generated code calls qbrt_check(). With an ON ERROR
+ * handler set, qbrt_check() re-enters the module-level code with
+ * qbrt_err_dispatch naming the handler, as fix_error() re-enters QBMAIN:
+ * RESUME NEXT returns from that call to the statement after the failing
+ * one, RESUME label jumps within it. Errors inside SUBs and FUNCTIONs reach
+ * the same handler (conformance/on_error.bas).
+ *
+ * Without a handler qb64pe shows "Continue?" and, in a console program at
+ * end of input, loops forever. This runtime prints the error on stderr and
+ * exits with status 1 instead (docs/adr/0006-runtime-errors-reenter-module-code.md). */
 #include "qbrt.h"
 #include "../platform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
+int32_t qbrt_new_error;
+int qbrt_err_dispatch;
+
+static void (*error_entry)(void);
+static int handler;      /* ON ERROR GOTO target, 0 none */
+static int handling;     /* inside the handler, before RESUME */
+static uint32_t err_num; /* ERR */
+static int32_t err_line, err_incl_line;
+static const char *err_incl_file = "";
+
+/* human_error() in error_handle.cpp */
+static const char *message(int32_t code) {
+    switch (code) {
+    case 0: return "No error";
+    case 1: return "NEXT without FOR";
+    case 2: return "Syntax error";
+    case 3: return "RETURN without GOSUB";
+    case 4: return "Out of DATA";
+    case 5: return "Illegal function call";
+    case 6: return "Overflow";
+    case 7: return "Out of memory";
+    case 8: return "Label not defined";
+    case 9: return "Subscript out of range";
+    case 10: return "Duplicate definition";
+    case 12: return "Illegal in direct mode";
+    case 13: return "Type mismatch";
+    case 14: return "Out of string space";
+    case 16: return "String formula too complex";
+    case 17: return "Cannot continue";
+    case 18: return "Function not defined";
+    case 19: return "No RESUME";
+    case 20: return "RESUME without error";
+    case 24: return "Device timeout";
+    case 25: return "Device fault";
+    case 26: return "FOR without NEXT";
+    case 27: return "Out of paper";
+    case 29: return "WHILE without WEND";
+    case 30: return "WEND without WHILE";
+    case 33: return "Duplicate label";
+    case 35: return "Subprogram not defined";
+    case 37: return "Argument-count mismatch";
+    case 38: return "Array not defined";
+    case 40: return "Variable required";
+    case 50: return "FIELD overflow";
+    case 51: return "Internal error";
+    case 52: return "Bad file name or number";
+    case 53: return "File not found";
+    case 54: return "Bad file mode";
+    case 55: return "File already open";
+    case 56: return "FIELD statement active";
+    case 57: return "Device I/O error";
+    case 58: return "File already exists";
+    case 59: return "Bad record length";
+    case 61: return "Disk full";
+    case 62: return "Input past end of file";
+    case 63: return "Bad record number";
+    case 64: return "Bad file name";
+    case 67: return "Too many files";
+    case 68: return "Device unavailable";
+    case 69: return "Communication-buffer overflow";
+    case 70: return "Permission denied";
+    case 71: return "Disk not ready";
+    case 72: return "Disk-media error";
+    case 73: return "Feature unavailable";
+    case 74: return "Rename across disks";
+    case 75: return "Path/File access error";
+    case 76: return "Path not found";
+    case 258: return "Invalid handle";
+    case 300: return "Memory region out of range";
+    case 301: return "Invalid size";
+    case 302: return "Source memory region out of range";
+    case 303: return "Destination memory region out of range";
+    case 304: return "Source and destination memory regions out of range";
+    case 305: return "Source memory has been freed";
+    case 306: return "Destination memory has been freed";
+    case 307: return "Memory already freed";
+    case 308: return "Memory has been freed";
+    case 309: return "Memory not initialized";
+    case 310: return "Source memory not initialized";
+    case 311: return "Destination memory not initialized";
+    case 312: return "Source and destination memory not initialized";
+    case 313: return "Source and destination memory have been freed";
+    case 314: return "_ASSERT failed";
+    case 315: return "_ASSERT failed (check console for description)";
+    default: return "Unprintable error";
+    }
+}
+
 void qbrt_error(int code) {
-    qbrt_plat_shutdown();
-    fprintf(stderr, "Runtime error %d\n", code);
-    exit(1);
+    if (!qbrt_new_error)
+        qbrt_new_error = code;
+}
+
+void qbrt_set_error_entry(void (*entry)(void)) {
+    error_entry = entry;
+}
+
+void qbrt_on_error_goto(int h) {
+    handler = h;
+}
+
+void qbrt_check(int line, int incl_line, const char *incl_file) {
+    int32_t code = qbrt_new_error;
+    if (!code)
+        return;
+    qbrt_new_error = 0;
+    err_line = line;
+    err_incl_line = incl_line;
+    err_incl_file = incl_file ? incl_file : "";
+    if (!handler || handling || !error_entry || (code >= 300 && code <= 315)) {
+        qbrt_plat_shutdown();
+        fprintf(stderr, "Unhandled Error #%d\nLine: %d (in %s)\n%s\n", (int)code,
+                incl_line ? incl_line : line, incl_line ? err_incl_file : "main module", message(code));
+        exit(1);
+    }
+    err_num = (uint32_t)code;
+    handling = 1;
+    qbrt_err_dispatch = handler;
+    error_entry();
+}
+
+int qbrt_resume(void) {
+    if (!handling) {
+        qbrt_error(20);
+        return 0;
+    }
+    handling = 0;
+    err_num = 0;
+    return 1;
+}
+
+uint32_t qbrt_err(void) {
+    return err_num;
+}
+
+int32_t qbrt_errorline(void) {
+    return err_line;
+}
+
+int32_t qbrt_inclerrorline(void) {
+    return err_incl_line;
+}
+
+qbrt_str *qbrt_inclerrorfile(void) {
+    const char *p = err_incl_file;
+    int32_t n = 0;
+    while (p[n])
+        n++;
+    return qbrt_str_lit(p, n);
+}
+
+qbrt_str *qbrt_errormessage(int32_t code, int32_t passed) {
+    if (!passed)
+        code = (int32_t)err_num;
+    const char *m = message(code);
+    int32_t n = 0;
+    while (m[n])
+        n++;
+    return qbrt_str_lit(m, n);
 }
 
 /* A form the runtime does not implement yet: fail fast rather than behave

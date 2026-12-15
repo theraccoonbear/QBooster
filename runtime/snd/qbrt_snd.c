@@ -1,0 +1,69 @@
+/* _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE on the default raw queue.
+ *
+ * Samples are staged here and handed to the backend in blocks. The length
+ * is what the backend still holds plus what is staged, in seconds, as
+ * qb64pe's console-only build reports it (conformance/pending/snd_raw).
+ * What drains the backend queue is the backend's business
+ * (docs/adr/0005-headless-audio-queue.md). */
+#include "../core/qbrt.h"
+#include "../platform.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define STAGE_BLOCK 1024 /* frames */
+
+static float *stage;        /* interleaved stereo */
+static size_t stage_frames, stage_cap;
+
+static void flush(void) {
+    int rate = qbrt_plat_audio_rate();
+    if (rate <= 0) {
+        stage_frames = 0; /* no device: samples are dropped */
+        return;
+    }
+    if (stage_frames == 0)
+        return;
+    size_t took = qbrt_plat_push_audio(stage, stage_frames, rate);
+    if (took > stage_frames)
+        took = stage_frames;
+    if (took < stage_frames)
+        memmove(stage, stage + took * 2, (stage_frames - took) * 2 * sizeof *stage);
+    stage_frames -= took;
+}
+
+int32_t qbrt_sndrate(void) {
+    int rate = qbrt_plat_audio_rate();
+    return rate > 0 ? rate : 0;
+}
+
+void qbrt_sndraw(float left, float right) {
+    if (stage_frames == stage_cap) {
+        stage_cap = stage_cap ? stage_cap * 2 : STAGE_BLOCK;
+        float *p = realloc(stage, stage_cap * 2 * sizeof *stage);
+        if (!p)
+            qbrt_error(7);
+        stage = p;
+    }
+    stage[stage_frames * 2] = left;
+    stage[stage_frames * 2 + 1] = right;
+    stage_frames++;
+    if (stage_frames >= STAGE_BLOCK)
+        flush();
+}
+
+void qbrt_sndraw_mono(float v) {
+    qbrt_sndraw(v, v);
+}
+
+double qbrt_sndrawlen(void) {
+    flush();
+    int rate = qbrt_plat_audio_rate();
+    if (rate <= 0)
+        return 0;
+    return (double)(qbrt_plat_audio_queued() + stage_frames) / (double)rate;
+}
+
+void qbrt_sndrawdone(void) {
+    flush();
+}

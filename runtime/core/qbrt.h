@@ -9,6 +9,7 @@
 #define QBRT_H
 
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* ---- strings ------------------------------------------------------------ */
@@ -17,11 +18,14 @@ typedef struct qbrt_str {
     char *chr;
     int32_t len;
     int32_t cap;
-    uint8_t tmp; /* 1 = statement temporary, freed by qbrt_tmp_cleanup() */
+    uint8_t tmp; /* 1 = statement temporary, freed by qbrt_tmp_free_to() */
 } qbrt_str;
 
 qbrt_str *qbrt_str_new_var(void);                    /* empty, owned by a variable */
+void qbrt_str_free(qbrt_str *var);                   /* frees a variable's string */
 qbrt_str *qbrt_str_lit(const char *s, int32_t len); /* temporary copy of a literal */
+qbrt_str *qbrt_str_tmp_copy(qbrt_str *s);            /* temporary copy (a value argument) */
+qbrt_str *qbrt_str_ret(qbrt_str *var);               /* turns a FUNCTION's result variable into a temporary */
 qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b);    /* temporary a + b */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src);     /* dst = src (copy) */
 int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b);       /* -1 true, 0 false */
@@ -30,9 +34,17 @@ int32_t qbrt_str_lt(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_gt(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_le(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_ge(qbrt_str *a, qbrt_str *b);
-void qbrt_tmp_cleanup(void); /* free every temporary string */
-/* Frees temporaries after a condition is evaluated; returns v != 0. */
-int qbrt_tmp_cleanup_cond(long double v);
+
+/* Statement temporaries. Each generated function takes a mark on entry and
+ * frees the temporaries above it after every statement, so a SUB called in
+ * the middle of an expression leaves its caller's temporaries alone. */
+size_t qbrt_tmp_mark(void);
+void qbrt_tmp_free_to(size_t mark);
+void qbrt_tmp_cleanup(void); /* free every temporary */
+/* A condition (IF, DO, CASE): frees the temporaries above mark and handles
+ * a pending error; returns v != 0, or 1 when an error was handled, which
+ * enters the block as qb64pe's "cond || is_error_pending()" does. */
+int qbrt_cond(size_t mark, long double v, int line, int incl_line, const char *incl_file);
 
 /* STR$ (mirrors qbs_str() overloads in libqb/src/qbs_str.cpp) */
 qbrt_str *qbrt_str_i64(int64_t v);
@@ -40,6 +52,63 @@ qbrt_str *qbrt_str_u64(uint64_t v);
 qbrt_str *qbrt_str_single(float v);
 qbrt_str *qbrt_str_double(double v);
 qbrt_str *qbrt_str_float(long double v);
+
+/* String functions (libqb qbs.cpp, string_functions.cpp, qbs_val.cpp,
+ * hexoctbin.cpp). Results are temporaries. "passed" is a bit mask of the
+ * optional arguments that were given. */
+qbrt_str *qbrt_left(qbrt_str *s, int32_t n);
+qbrt_str *qbrt_right(qbrt_str *s, int32_t n);
+qbrt_str *qbrt_mid(qbrt_str *s, int32_t start, int32_t n, int32_t passed);
+void qbrt_mid_set(qbrt_str *dst, int32_t start, int32_t n, qbrt_str *src, int32_t passed);
+qbrt_str *qbrt_ltrim(qbrt_str *s);
+qbrt_str *qbrt_rtrim(qbrt_str *s);
+qbrt_str *qbrt_ucase(qbrt_str *s);
+qbrt_str *qbrt_lcase(qbrt_str *s);
+qbrt_str *qbrt_chr(int32_t code);
+int32_t qbrt_asc(qbrt_str *s, int32_t pos, int32_t passed);
+int32_t qbrt_instr(int32_t start, qbrt_str *s, qbrt_str *find, int32_t passed);
+int32_t qbrt_instrrev(int32_t start, qbrt_str *s, qbrt_str *find, int32_t passed);
+qbrt_str *qbrt_space(int32_t n);
+qbrt_str *qbrt_string_n(int32_t n, int32_t code);
+qbrt_str *qbrt_string_s(int32_t n, qbrt_str *s);
+long double qbrt_val(qbrt_str *s);
+qbrt_str *qbrt_hex(int64_t v, int32_t neg_size);
+qbrt_str *qbrt_hex_float(long double v);
+
+/* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
+
+/* Little-endian byte layout on every host (qb64pe copies the C value's bytes
+ * on x86-64; the _MKSMBF forms in libqb/src/qbs_mk_cv.cpp are not covered). The CV
+ * functions raise error 5 when the string is shorter than the width and
+ * ignore any bytes past it (conformance/pending/cv_short, cv_roundtrip). */
+qbrt_str *qbrt_mki(int16_t v);
+qbrt_str *qbrt_mkl(int32_t v);
+qbrt_str *qbrt_mks(float v);
+qbrt_str *qbrt_mkd(double v);
+int16_t qbrt_cvi(qbrt_str *s);
+int32_t qbrt_cvl(qbrt_str *s);
+float qbrt_cvs(qbrt_str *s);
+double qbrt_cvd(qbrt_str *s);
+
+/* ---- fixed-length strings (STRING * n) ----------------------------------- */
+
+/* A STRING * n variable is n bytes of storage. It starts as n NULs, an
+ * assignment copies at most n bytes and pads with spaces, and reading it
+ * gives the full n bytes (conformance/pending/fixstr). */
+void qbrt_fixstr_init(char *buf, int32_t n);
+void qbrt_fixstr_set(char *buf, int32_t n, qbrt_str *src);
+qbrt_str *qbrt_fixstr_get(const char *buf, int32_t n); /* temporary copy */
+
+/* ---- audio: _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE ------------------- */
+
+/* The default raw sound queue only (no handle from _SNDOPENRAW). Samples
+ * are SINGLE; the mono form duplicates the value into both channels.
+ * Headless semantics: docs/adr/0005-headless-audio-queue.md. */
+int32_t qbrt_sndrate(void);
+void qbrt_sndraw(float left, float right);
+void qbrt_sndraw_mono(float v);
+double qbrt_sndrawlen(void); /* seconds of audio queued and not yet played */
+void qbrt_sndrawdone(void);
 
 /* ---- console PRINT ------------------------------------------------------ */
 
@@ -53,8 +122,53 @@ void qbrt_print_newline(void);
 void qbrt_program(void);   /* defined by the generated code */
 void qbrt_end(void);       /* END */
 void qbrt_system(int code); /* SYSTEM */
-void qbrt_error(int code);  /* runtime error (stub: reports and exits 1) */
+
+/* Runtime errors work as in qb64pe (libqb error_handle.cpp): a failing call
+ * records the error and returns; the generated code calls qbrt_check()
+ * after each statement, which runs the ON ERROR handler or ends the
+ * program. */
+extern int32_t qbrt_new_error;            /* pending error number, 0 if none */
+extern int qbrt_err_dispatch;             /* handler the program is entered for */
+void qbrt_error(int code);                /* raise an error (ERROR n) */
+void qbrt_check(int line, int incl_line, const char *incl_file);
+void qbrt_set_error_entry(void (*entry)(void)); /* the module-level code */
+void qbrt_on_error_goto(int handler);     /* 0 disables */
+int qbrt_resume(void);                    /* RESUME: 1 if an error was being handled */
+uint32_t qbrt_err(void);                  /* ERR */
+int32_t qbrt_errorline(void);             /* _ERRORLINE */
+int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
+qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
+qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
 void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
+
+/* ---- numeric functions --------------------------------------------------- */
+
+float qbrt_rnd(float n, int32_t passed);          /* func_rnd */
+void qbrt_randomize(double seed, int32_t passed);  /* sub_randomize; passed 3 = USING */
+double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
+
+/* ---- files, environment --------------------------------------------------- */
+
+/* OPEN modes as libqb numbers them: 2 BINARY, 3 INPUT, 4 OUTPUT, 5 APPEND */
+void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno);
+void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file */
+void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
+void qbrt_file_line_input(int32_t fileno, qbrt_str *dst);
+void qbrt_put_str(int32_t fileno, int64_t pos, qbrt_str *s, int32_t passed);
+int32_t qbrt_eof(int32_t fileno);
+int64_t qbrt_lof(int32_t fileno);
+int32_t qbrt_freefile(void);
+void qbrt_kill(qbrt_str *spec);
+void qbrt_mkdir(qbrt_str *path);
+int32_t qbrt_fileexists(qbrt_str *path);
+int32_t qbrt_direxists(qbrt_str *path);
+qbrt_str *qbrt_readfile(qbrt_str *path);
+qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed);
+qbrt_str *qbrt_startdir(void);
+qbrt_str *qbrt_command(int32_t index, int32_t passed);
+qbrt_str *qbrt_environ(qbrt_str *name);
+void qbrt_environ_set(qbrt_str *s);
+qbrt_str *qbrt_os(void);
 
 /* ---- numeric helpers ----------------------------------------------------- */
 
@@ -133,6 +247,33 @@ static inline int32_t qbrt_clng_i64(int64_t v) {
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
 static inline double qbrt_fix(double v) { return v < 0 ? ceil(v) : floor(v); }
 static inline long double qbrt_fixl(long double v) { return v < 0 ? ceill(v) : floorl(v); }
+
+/* SQR (func_sqr in libqb/include/qbmath.h: computed in double) */
+static inline double qbrt_sqr(double v) {
+    if (v < 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return sqrt(v);
+}
+
+/* ABS (func_abs: the argument's own type; INTEGER wraps, ABS(-32768) = -32768) */
+static inline int16_t qbrt_abs_i16(int16_t v) { return (int16_t)(v < 0 ? -v : v); }
+static inline int32_t qbrt_abs_i32(int32_t v) { return v < 0 ? (int32_t)(0u - (uint32_t)v) : v; }
+static inline int64_t qbrt_abs_i64(int64_t v) { return v < 0 ? (int64_t)(0u - (uint64_t)v) : v; }
+
+/* SGN (func_sgn) */
+static inline int32_t qbrt_sgn_i64(int64_t v) { return (v > 0) - (v < 0); }
+static inline int32_t qbrt_sgn_f(float v) { return (v > 0) - (v < 0); }
+static inline int32_t qbrt_sgn_d(double v) { return (v > 0) - (v < 0); }
+static inline int32_t qbrt_sgn_ld(long double v) { return (v > 0) - (v < 0); }
+
+/* _PI (func_pi in libqb/include/extended_math.h) */
+static inline double qbrt_pi(double mult, int32_t passed) {
+    if (passed)
+        return 3.14159265358979323846264338327950288419716939937510582 * mult;
+    return 3.14159265358979323846264338327950288419716939937510582;
+}
 
 #include "../gfx/qbrt_gfx.h"
 
