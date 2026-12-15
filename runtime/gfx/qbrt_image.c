@@ -1,0 +1,480 @@
+/*
+ * Image store and handles, blend tables, COLOR/_PRINTMODE/_FONT state and
+ * the colour functions.
+ *
+ * Port of the corresponding parts of QB64-PE 4.5.0 internal/c/libqb.cpp:
+ * newimg/freeimg, imgframe/imgnew, validatepage, init_blend,
+ * func__newimage, sub__freeimage, func__copyimage, sub__dest/sub__source,
+ * func__width/func__height, sub__blend/sub__dontblend/func__blend,
+ * qbg_sub_color, sub__printmode, sub__font/func__font, matchcol,
+ * func__rgb/func__rgba.
+ *
+ * Startup state of a $CONSOLE:ONLY program (conformance/pending/gfx_image):
+ * indexes 0 and 1 are reserved, SCREEN 0 pages 0-7 are text images 2-9
+ * (the display page is 2), and the console is image 10, which is also the
+ * initial _DEST and _SOURCE. New images take a freed index, most recently
+ * freed first, else the next unused one.
+ *
+ * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
+ * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the
+ * "Software"), to deal in the Software without restriction, including
+ * without limitation the rights to use, copy, modify, merge, publish,
+ * distribute, sublicense, and/or sell copies of the Software, and to permit
+ * persons to whom the Software is furnished to do so, subject to the
+ * following conditions: The above copyright notice and this permission
+ * notice shall be included in all copies or substantial portions of the
+ * Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+ */
+#include "qbrt_gfx_internal.h"
+#include "../core/qbrt.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+qbrt_img *qbrt_gfx_imgs;
+int32_t qbrt_gfx_write_index, qbrt_gfx_read_index, qbrt_gfx_display_index;
+uint8_t *qbrt_gfx_cblend;
+uint8_t *qbrt_gfx_ablend;
+
+static int32_t nimg, nextimg;
+static int32_t *freed;
+static int32_t nfreed, freed_cap;
+static int32_t *page;
+static int32_t pages;
+static int32_t console_index;
+static int initialised;
+
+/* The first 16 entries of file_qb64_pal (palette_256), with alpha set. */
+static const uint32_t palette16[16] = {
+    0xFF000000u, 0xFF0000AAu, 0xFF00AA00u, 0xFF00AAAAu, 0xFFAA0000u, 0xFFAA00AAu, 0xFFAA5500u, 0xFFAAAAAAu,
+    0xFF555555u, 0xFF5555FFu, 0xFF55FF55u, 0xFF55FFFFu, 0xFFFF5555u, 0xFFFF55FFu, 0xFFFFFF55u, 0xFFFFFFFFu,
+};
+
+static void *xrealloc(void *p, size_t n) {
+    void *q = realloc(p, n ? n : 1);
+    if (!q)
+        qbrt_error(7);
+    return q;
+}
+
+int32_t qbrt_gfx_newimg(void) {
+    int32_t i;
+    if (nfreed > 0) {
+        i = freed[--nfreed];
+    } else {
+        if (nextimg >= nimg) {
+            int32_t grow = nimg ? nimg : 64;
+            qbrt_gfx_imgs = xrealloc(qbrt_gfx_imgs, (size_t)(nimg + grow) * sizeof *qbrt_gfx_imgs);
+            memset(qbrt_gfx_imgs + nimg, 0, (size_t)grow * sizeof *qbrt_gfx_imgs);
+            nimg += grow;
+        }
+        i = nextimg++;
+    }
+    memset(&qbrt_gfx_imgs[i], 0, sizeof qbrt_gfx_imgs[i]);
+    qbrt_gfx_imgs[i].valid = 1;
+    return i;
+}
+
+void qbrt_gfx_freeimg(int32_t i) {
+    qbrt_img *im = &qbrt_gfx_imgs[i];
+    free(im->px);
+    memset(im, 0, sizeof *im);
+    if (nfreed >= freed_cap) {
+        freed_cap = freed_cap ? freed_cap * 2 : 64;
+        freed = xrealloc(freed, (size_t)freed_cap * sizeof *freed);
+    }
+    freed[nfreed++] = i;
+}
+
+/* init_blend: cblend[a][src][dst] and ablend[a1][a2], computed with the
+ * same float/double mix as libqb. */
+static void init_blend(void) {
+    uint8_t *cp;
+    int32_t i, x2, x3, i2;
+    float f, f2, f3;
+    qbrt_gfx_cblend = xrealloc(NULL, 16777216);
+    cp = qbrt_gfx_cblend;
+    for (i = 0; i < 256; i++) {
+        for (x2 = 0; x2 < 256; x2++) {
+            for (x3 = 0; x3 < 256; x3++) {
+                f = (float)i;
+                f2 = (float)x2;
+                f3 = (float)x3;
+                f /= 255.0;
+                *cp++ = (uint8_t)qbrt_qbr_float_to_long((float)((f * f2) + ((1.0 - f) * f3)));
+            }
+        }
+    }
+    qbrt_gfx_ablend = xrealloc(NULL, 65536);
+    cp = qbrt_gfx_ablend;
+    for (i = 0; i < 256; i++) {
+        for (i2 = 0; i2 < 256; i2++) {
+            f = (float)i;
+            f2 = (float)i2;
+            f /= 255.0;
+            f2 /= 255.0;
+            f = 1.0f - f;
+            f2 = 1.0f - f2;
+            f3 = f * f2;
+            *cp++ = (uint8_t)qbrt_qbr_float_to_long((float)((1.0 - f3) * 255.0));
+        }
+    }
+}
+
+/* imgnew(w, h, 0): a text surface. Characters are not stored: nothing
+ * implemented reads or writes them. */
+static int32_t new_text_image(int32_t w, int32_t h) {
+    int32_t i = qbrt_gfx_newimg();
+    qbrt_img *im = &qbrt_gfx_imgs[i];
+    im->width = w;
+    im->height = h;
+    im->text = 1;
+    im->compatible_mode = 0;
+    im->font = 16;
+    im->color = 7;
+    im->draw_color = 7;
+    im->print_mode = 3;
+    im->transparent_color = -1;
+    memcpy(im->pal, palette16, sizeof palette16);
+    return i;
+}
+
+/* imgnew(w, h, 32); 0 if the pixels cannot be allocated. */
+static int32_t new_image32(int32_t w, int32_t h) {
+    int32_t i;
+    uint32_t *px;
+    qbrt_img *im;
+    if (!qbrt_gfx_cblend)
+        init_blend();
+    i = qbrt_gfx_newimg();
+    px = calloc((size_t)w * (size_t)h, 4);
+    if (!px) {
+        qbrt_gfx_freeimg(i);
+        return 0;
+    }
+    im = &qbrt_gfx_imgs[i];
+    im->px = px;
+    im->width = w;
+    im->height = h;
+    im->compatible_mode = 32;
+    im->font = 16;
+    im->color = 0xFFFFFFFFu;
+    im->background_color = 0xFF000000u;
+    im->draw_color = im->color;
+    im->print_mode = 3;
+    im->x = (float)((double)w / 2.0);
+    im->y = (float)((double)h / 2.0);
+    return i;
+}
+
+void qbrt_gfx_init(void) {
+    int32_t n;
+    if (initialised)
+        return;
+    initialised = 1;
+    nextimg = 2;
+    pages = 8;
+    page = xrealloc(NULL, (size_t)pages * sizeof *page);
+    for (n = 0; n < pages; n++) {
+        page[n] = new_text_image(80, 25);
+        qbrt_gfx_imgs[page[n]].screen = 1;
+    }
+    qbrt_gfx_display_index = page[0];
+    console_index = new_text_image(80, 25);
+    qbrt_gfx_imgs[console_index].console = 1;
+    qbrt_gfx_write_index = console_index;
+    qbrt_gfx_read_index = console_index;
+}
+
+/* validatepage: SCREEN page n, created on first use. */
+static int32_t validatepage(int32_t n) {
+    if (n >= pages) {
+        page = xrealloc(page, (size_t)(n + 1) * sizeof *page);
+        memset(page + pages, 0, (size_t)(n + 1 - pages) * sizeof *page);
+        pages = n + 1;
+    }
+    if (!page[n]) {
+        qbrt_img *p0 = &qbrt_gfx_imgs[page[0]];
+        int32_t w = p0->width, h = p0->height, font = (int32_t)p0->font;
+        int32_t i = new_text_image(w, h);
+        qbrt_gfx_imgs[i].screen = 1;
+        qbrt_gfx_imgs[i].font = (uint32_t)font;
+        page[n] = i;
+    }
+    return page[n];
+}
+
+int32_t qbrt_gfx_resolve(int32_t handle) {
+    int32_t i;
+    qbrt_gfx_init();
+    if (handle >= 0)
+        return validatepage(handle);
+    if (handle == INT32_MIN) {
+        qbrt_error(258);
+        return -1;
+    }
+    i = -handle;
+    if (i >= nextimg || !qbrt_gfx_imgs[i].valid) {
+        qbrt_error(258);
+        return -1;
+    }
+    return i;
+}
+
+static int32_t resolve_opt(int32_t handle, int32_t passed) {
+    qbrt_gfx_init();
+    return passed ? qbrt_gfx_resolve(handle) : qbrt_gfx_write_index;
+}
+
+int32_t qbrt_newimage(int32_t w, int32_t h, int32_t bpp, int32_t passed) {
+    int32_t i;
+    qbrt_gfx_init();
+    if (w <= 0 || h <= 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    if (!passed)
+        bpp = qbrt_gfx_wp()->compatible_mode;
+    else if (!((bpp >= 0 && bpp <= 2) || (bpp >= 7 && bpp <= 13) || bpp == 256 || bpp == 32)) {
+        qbrt_error(5);
+        return 0;
+    }
+    if (bpp != 32) {
+        qbrt_unimplemented("_NEWIMAGE with a mode other than 32");
+        return 0;
+    }
+    i = new_image32(w, h);
+    if (!i)
+        return -1;
+    if (!passed) {
+        qbrt_img *wp = qbrt_gfx_wp(), *im = &qbrt_gfx_imgs[i];
+        im->font = wp->font;
+        im->color = wp->color;
+        im->background_color = wp->background_color;
+        im->transparent_color = wp->transparent_color;
+        im->alpha_disabled = wp->alpha_disabled;
+        im->print_mode = wp->print_mode;
+    }
+    return -i;
+}
+
+void qbrt_dest(int32_t i) {
+    int32_t k = qbrt_gfx_resolve(i);
+    if (k >= 0)
+        qbrt_gfx_write_index = k;
+}
+
+void qbrt_source(int32_t i) {
+    int32_t k = qbrt_gfx_resolve(i);
+    if (k >= 0)
+        qbrt_gfx_read_index = k;
+}
+
+int32_t qbrt_dest_get(void) {
+    qbrt_gfx_init();
+    return -qbrt_gfx_write_index;
+}
+
+int32_t qbrt_source_get(void) {
+    qbrt_gfx_init();
+    return -qbrt_gfx_read_index;
+}
+
+int32_t qbrt_console(void) {
+    qbrt_gfx_init();
+    return -console_index;
+}
+
+int32_t qbrt_display_get(void) {
+    qbrt_gfx_init();
+    return -qbrt_gfx_display_index;
+}
+
+void qbrt_freeimage(int32_t i, int32_t passed) {
+    int32_t k;
+    qbrt_gfx_init();
+    if (passed) {
+        if (i >= 0) {
+            qbrt_error(5);
+            return;
+        }
+        k = qbrt_gfx_resolve(i);
+        if (k < 0)
+            return;
+    } else {
+        k = qbrt_gfx_write_index;
+    }
+    if (qbrt_gfx_imgs[k].screen) {
+        qbrt_error(5);
+        return;
+    }
+    if (qbrt_gfx_write_index == k)
+        qbrt_dest(-qbrt_gfx_display_index);
+    if (qbrt_gfx_read_index == k)
+        qbrt_source(-qbrt_gfx_display_index);
+    qbrt_gfx_freeimg(k);
+}
+
+int32_t qbrt_width(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : qbrt_gfx_imgs[k].width;
+}
+
+int32_t qbrt_height(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : qbrt_gfx_imgs[k].height;
+}
+
+void qbrt_blend(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    if (k < 0)
+        return;
+    if (qbrt_gfx_imgs[k].compatible_mode != 32) {
+        qbrt_error(5);
+        return;
+    }
+    qbrt_gfx_imgs[k].alpha_disabled = 0;
+}
+
+void qbrt_dontblend(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    if (k < 0)
+        return;
+    if (qbrt_gfx_imgs[k].compatible_mode != 32)
+        return;
+    qbrt_gfx_imgs[k].alpha_disabled = 1;
+}
+
+int32_t qbrt_blend_get(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    if (k < 0)
+        return 0;
+    if (qbrt_gfx_imgs[k].compatible_mode == 32 && !qbrt_gfx_imgs[k].alpha_disabled)
+        return -1;
+    return 0;
+}
+
+void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed) {
+    int32_t sod = 0;
+    qbrt_img *wp;
+    (void)border;
+    qbrt_gfx_init();
+    if (!passed)
+        return;
+    if (passed & 8) {
+        if (qbrt_gfx_resolve(i) < 0)
+            return;
+        sod = qbrt_dest_get();
+        qbrt_dest(i);
+    }
+    wp = qbrt_gfx_wp();
+    if (wp->compatible_mode != 32) {
+        qbrt_unimplemented("COLOR on a text or console destination");
+        return;
+    }
+    if (passed & 4) {
+        qbrt_error(5);
+        return;
+    }
+    if (passed & 1)
+        wp->color = fg;
+    if (passed & 2)
+        wp->background_color = bg;
+    if (passed & 8)
+        qbrt_dest(sod);
+}
+
+void qbrt_printmode(int32_t mode, int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    if (k < 0)
+        return;
+    if (qbrt_gfx_imgs[k].text && mode != 1) {
+        qbrt_error(5);
+        return;
+    }
+    if (mode == 1)
+        qbrt_gfx_imgs[k].print_mode = 3;
+    if (mode == 2)
+        qbrt_gfx_imgs[k].print_mode = 1;
+    if (mode == 3)
+        qbrt_gfx_imgs[k].print_mode = 2;
+}
+
+void qbrt_font_set(int32_t f, int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed & 1);
+    qbrt_img *im;
+    if (k < 0)
+        return;
+    im = &qbrt_gfx_imgs[k];
+    if ((f == 9 || f == 15 || f == 17) && !im->text) {
+        qbrt_error(5);
+        return;
+    }
+    if (!(f == 8 || f == 9 || (f > 13 && f < 18))) {
+        qbrt_error(258);
+        return;
+    }
+    if (im->text) {
+        qbrt_unimplemented("_FONT on a text image");
+        return;
+    }
+    im->font = (uint32_t)f;
+}
+
+int32_t qbrt_font_get(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : (int32_t)qbrt_gfx_imgs[k].font;
+}
+
+/* matchcol: the nearest of the image's palette entries by the sum of
+ * channel differences, the first on a tie. */
+static uint32_t matchcol(int32_t r, int32_t g, int32_t b, const qbrt_img *im) {
+    int32_t v = 1000, v2, n, best = 0;
+    for (n = 0; n < 16; n++) {
+        int32_t c = (int32_t)im->pal[n];
+        v2 = abs(b - (c & 0xFF)) + abs(g - (c >> 8 & 0xFF)) + abs(r - (c >> 16 & 0xFF));
+        if (v2 < v) {
+            if (!v2)
+                return (uint32_t)n;
+            v = v2;
+            best = n;
+        }
+    }
+    return (uint32_t)best;
+}
+
+uint32_t qbrt_rgb(int32_t r, int32_t g, int32_t b, int32_t i, int32_t passed) {
+    int32_t k;
+    const qbrt_img *im;
+    r = (int32_t)qbrt_clamp_component(r);
+    g = (int32_t)qbrt_clamp_component(g);
+    b = (int32_t)qbrt_clamp_component(b);
+    k = resolve_opt(i, passed);
+    if (k < 0)
+        return 0;
+    im = &qbrt_gfx_imgs[k];
+    if (im->compatible_mode == 32)
+        return (((uint32_t)r << 16) + ((uint32_t)g << 8) + (uint32_t)b) | 0xFF000000u;
+    return matchcol(r, g, b, im);
+}
+
+uint32_t qbrt_rgba(int32_t r, int32_t g, int32_t b, int32_t a, int32_t i, int32_t passed) {
+    int32_t k;
+    const qbrt_img *im;
+    r = (int32_t)qbrt_clamp_component(r);
+    g = (int32_t)qbrt_clamp_component(g);
+    b = (int32_t)qbrt_clamp_component(b);
+    a = (int32_t)qbrt_clamp_component(a);
+    k = resolve_opt(i, passed);
+    if (k < 0)
+        return 0;
+    im = &qbrt_gfx_imgs[k];
+    if (im->compatible_mode == 32)
+        return ((uint32_t)a << 24) + ((uint32_t)r << 16) + ((uint32_t)g << 8) + (uint32_t)b;
+    if (!a && im->transparent_color != -1)
+        return (uint32_t)im->transparent_color;
+    return matchcol(r, g, b, im);
+}

@@ -1,0 +1,97 @@
+/*
+ * qbrt_gfx.h - graphics API used by generated code: image handles, colour
+ * functions, PSET/POINT, LINE, _PUTIMAGE, _PRINTSTRING.
+ *
+ * Each call mirrors the libqb function named in its comment (QB64-PE 4.5.0,
+ * internal/c/libqb.cpp), including the `passed` bit mask that tells which
+ * optional arguments the program gave. Behaviour is pinned by the cases in
+ * conformance/pending/gfx_*.bas. Only 32-bit images are drawn on; the text
+ * images that exist at startup (SCREEN 0 pages and the console) answer the
+ * handle, size and colour queries.
+ */
+#ifndef QBRT_GFX_H
+#define QBRT_GFX_H
+
+#include <stdint.h>
+
+struct qbrt_str;
+
+/* ---- image handles (func__newimage, sub__freeimage, sub__dest, ...) ---- */
+
+int32_t qbrt_newimage(int32_t w, int32_t h, int32_t bpp, int32_t passed); /* passed: 1 = bpp */
+void qbrt_freeimage(int32_t i, int32_t passed);                          /* passed: 1 = handle */
+void qbrt_dest(int32_t i);
+void qbrt_source(int32_t i);
+int32_t qbrt_dest_get(void);   /* _DEST */
+int32_t qbrt_source_get(void); /* _SOURCE */
+int32_t qbrt_console(void);    /* _CONSOLE */
+int32_t qbrt_display_get(void);  /* _DISPLAY (the function) */
+int32_t qbrt_width(int32_t i, int32_t passed);
+int32_t qbrt_height(int32_t i, int32_t passed);
+void qbrt_blend(int32_t i, int32_t passed);       /* _BLEND statement */
+void qbrt_dontblend(int32_t i, int32_t passed);   /* _DONTBLEND statement */
+int32_t qbrt_blend_get(int32_t i, int32_t passed); /* _BLEND function */
+
+/* ---- drawing state (qbg_sub_color, sub__printmode, sub__font, func__font) */
+
+/* passed: 1 = foreground, 2 = background, 4 = border, 8 = image */
+void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed);
+/* mode: 1 = _FILLBACKGROUND, 2 = _KEEPBACKGROUND, 3 = _ONLYBACKGROUND; passed: 1 = image */
+void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
+void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */
+int32_t qbrt_font_get(int32_t i, int32_t passed);
+
+/* ---- colour functions --------------------------------------------------- */
+
+/* _RGB / _RGBA (func__rgb, func__rgba): nearest palette entry on a palette
+ * image, packed colour on a 32-bit one. passed: 1 = image */
+uint32_t qbrt_rgb(int32_t r, int32_t g, int32_t b, int32_t i, int32_t passed);
+uint32_t qbrt_rgba(int32_t r, int32_t g, int32_t b, int32_t a, int32_t i, int32_t passed);
+
+/* _RGB32 / _RGBA32 / _RED32 ... (func__rgb32 overloads in libqb/include/graphics.h) */
+static inline uint32_t qbrt_clamp_component(int32_t v) {
+    return v < 0 ? 0u : v > 255 ? 255u : (uint32_t)v;
+}
+static inline uint32_t qbrt_rgb32_4(int32_t r, int32_t g, int32_t b, int32_t a) {
+    return (qbrt_clamp_component(a) << 24) | (qbrt_clamp_component(r) << 16) | (qbrt_clamp_component(g) << 8) |
+           qbrt_clamp_component(b);
+}
+static inline uint32_t qbrt_rgb32_3(int32_t r, int32_t g, int32_t b) {
+    return 0xFF000000u | (qbrt_clamp_component(r) << 16) | (qbrt_clamp_component(g) << 8) | qbrt_clamp_component(b);
+}
+static inline uint32_t qbrt_rgb32_2(int32_t i, int32_t a) {
+    uint32_t c = qbrt_clamp_component(i);
+    return (qbrt_clamp_component(a) << 24) | (c << 16) | (c << 8) | c;
+}
+static inline uint32_t qbrt_rgb32_1(int32_t i) {
+    uint32_t c = qbrt_clamp_component(i);
+    return 0xFF000000u | (c << 16) | (c << 8) | c;
+}
+static inline uint32_t qbrt_rgba32(int32_t r, int32_t g, int32_t b, int32_t a) {
+    return qbrt_rgb32_4(r, g, b, a);
+}
+static inline int32_t qbrt_alpha32(uint32_t c) { return (int32_t)(c >> 24); }
+static inline int32_t qbrt_red32(uint32_t c) { return (int32_t)((c >> 16) & 0xFF); }
+static inline int32_t qbrt_green32(uint32_t c) { return (int32_t)((c >> 8) & 0xFF); }
+static inline int32_t qbrt_blue32(uint32_t c) { return (int32_t)(c & 0xFF); }
+
+/* ---- drawing ------------------------------------------------------------ */
+
+/* PSET (sub_pset). passed: 1 = STEP, 2 = colour */
+void qbrt_pset(float x, float y, uint32_t col, int32_t passed);
+/* POINT(x, y) (func_point with passed = 1): the pixel, or -1 off the image */
+double qbrt_point(float x, float y);
+/* LINE (sub_line). bf: 0 line, 1 B, 2 BF. passed: 1 = first point,
+ * 4 = STEP on the first point, 2 = STEP on the second, 8 = colour, 16 = style */
+void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf, uint32_t style, int32_t passed);
+/* _PUTIMAGE (sub__putimage). passed: 1 = (dx1,dy1), 2 = STEP on it,
+ * 4 = (dx2,dy2), 16 = STEP on it, 8 = source, 32 = destination,
+ * 64 = (sx1,sy1), 256 = STEP on it, 512 = (sx2,sy2), 1024 = STEP on it,
+ * 128 = _SMOOTH (ignored by software images, as in libqb) */
+void qbrt_putimage(double dx1, double dy1, double dx2, double dy2, int32_t src, int32_t dst, double sx1, double sy1,
+                   double sx2, double sy2, int32_t passed);
+/* _PRINTSTRING (sub__printstring) with the built-in fonts 8, 14 and 16.
+ * passed: 1 = STEP, 2 = image */
+void qbrt_printstring(float x, float y, struct qbrt_str *text, int32_t i, int32_t passed);
+
+#endif

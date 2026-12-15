@@ -178,3 +178,11 @@ qbrt_str *qbrt_errormessage(int32_t code, int32_t passed) {
         n++;
     return qbrt_str_lit(m, n);
 }
+
+/* A form the runtime does not implement yet: fail fast rather than behave
+ * differently from qb64pe. */
+void qbrt_unimplemented(const char *what) {
+    qbrt_plat_shutdown();
+    fprintf(stderr, "qbrt: not implemented: %s\n", what);
+    exit(1);
+}

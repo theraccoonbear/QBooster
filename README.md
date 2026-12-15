@@ -59,7 +59,9 @@ CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make t
 compiler/src/              transpiler: lexer, parser (AST), sema (types), emitter (C99)
 runtime/platform.h    the platform interface (the only way out to the host)
 runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays (stub)
-runtime/gfx/ snd/     graphics and sound (later milestones)
+runtime/tests/        C drivers for pending cases (make rt-test)
+runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE, _PUTIMAGE, _PRINTSTRING, colour functions (runtime/gfx/README.md)
+runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics
