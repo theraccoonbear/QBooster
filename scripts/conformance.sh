@@ -107,6 +107,7 @@ for name in "${names[@]}"; do
     status=${PIPESTATUS[0]}
     fatal=$(sed -n "2s/^' fatal: //p" "$src")
     if [ -n "$fatal" ]; then
+        sed '/^$/,$d' "$OUT/$name.txt" >"$OUT/$name.cut" && mv "$OUT/$name.cut" "$OUT/$name.txt"
         if [ "$status" -ne 1 ] || [ "$(grep -v '^$' "$OUT/$name.stderr" | tail -n 1)" != "$fatal" ]; then
             report_fail "$name" "expected the fatal error '$fatal' (exit 1), got exit $status: $(tail -n 2 "$OUT/$name.stderr" | tr '\n' '|')"
             continue

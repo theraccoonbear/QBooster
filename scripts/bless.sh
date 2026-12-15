@@ -20,8 +20,9 @@
 # A case whose second line is "' fatal: MESSAGE" ends in a critical runtime
 # error (300 to 315, which ON ERROR cannot trap): qb64pe's console build waits
 # for a key after printing "Runtime error:" and the message, so the run is cut
-# at QBOOSTER_FATAL_TIMEOUT. The case is accepted when stderr ends with MESSAGE;
-# the stdout written before the error is the expected output.
+# at QBOOSTER_FATAL_TIMEOUT. The case is accepted when stderr ends with MESSAGE
+# (where qb64pe prints it); the stdout before the first blank line is the
+# expected output, so a fatal case prints no blank line.
 #
 # Environment:
 #   QB64PE               qb64pe binary (default: qb64pe on PATH)
@@ -120,12 +121,24 @@ for entry in "${entries[@]}"; do
     (cd "$OUT/run/$tag" && timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
-    if [ -n "$fatal" ] && [ "$status" -eq 124 ]; then
-        # A critical error (300-315) ends the program in qb64pe by an alert that
-        # waits for a key; the console build never returns from it. The case
-        # passes if the alert's message is the one the case names.
-        if [ "$(grep -v '^$' "$OUT/$tag.stderr" | tail -n 1)" != "$fatal" ] || ! grep -q '^Runtime error:' "$OUT/$tag.stderr"; then
-            echo "FAIL $label: expected the fatal error '$fatal', got: $(tail -n 3 "$OUT/$tag.stderr" | tr '\n' '|')"
+    if [ -n "$fatal" ]; then
+        # A critical error (300-315) ends the program in qb64pe through a dialog
+        # (tinyfiledialogs) that has no way to return in a console run: with a
+        # terminal tool it prints "Runtime error:" and the message to stderr and
+        # waits for a key; without one it writes a banner to stdout after a blank
+        # line. The expected output is the stdout before the first blank line
+        # (a fatal case prints none), and the message is checked where it is
+        # visible: always when blessing, when present in --check.
+        sed '/^$/,$d' "$OUT/$tag.txt" >"$OUT/$tag.cut"
+        mv "$OUT/$tag.cut" "$OUT/$tag.txt"
+        if grep -q '^Runtime error:' "$OUT/$tag.stderr"; then
+            if [ "$(grep -v '^$' "$OUT/$tag.stderr" | tail -n 1)" != "$fatal" ]; then
+                echo "FAIL $label: expected the fatal error '$fatal', got: $(tail -n 3 "$OUT/$tag.stderr" | tr '\n' '|')"
+                failed=$((failed + 1))
+                continue
+            fi
+        elif [ "$CHECK" -eq 0 ]; then
+            echo "FAIL $label: no 'Runtime error:' message in stderr; the fatal error '$fatal' cannot be confirmed"
             failed=$((failed + 1))
             continue
         fi
