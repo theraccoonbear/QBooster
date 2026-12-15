@@ -1,0 +1,20 @@
+Opening missing file:
+  handler: error 53 
+errors so far: 1 last code: 53 
+Writing ledger:
+Reading ledger:
+ 1 alice deposit 100.5 -> total 100.5 
+ 2 bob deposit 250 -> total 350.5 
+ 3 alice withdraw 30.25 -> total 320.25 
+ 4 carol deposit 75 -> total 395.25 
+ 5 bob withdraw 400 -> total-4.75 
+ 6 alice deposit 10 -> total 5.25 
+records = 6 
+Appending:
+ 5 : "bob","withdraw",400
+ 6 : "alice","deposit",10
+ 7 : "dave","deposit",5
+lines = 7 
+Opening deleted file:
+  handler: error 53 
+errors: 2 last code: 53 
