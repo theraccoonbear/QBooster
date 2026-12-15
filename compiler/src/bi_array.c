@@ -1,0 +1,66 @@
+/* Arrays: LBOUND, UBOUND and ERASE (runtime/core/qbrt_array.c;
+ * docs/adr/0011-arrays.md). DIM, REDIM, subscripts and array arguments are
+ * core (parser.c, sema.c, emit.c). */
+#include "ext.h"
+#include "names.h"
+
+#include <stdlib.h>
+
+/* LBOUND(array[, dimension]): _INTEGER64, as qb64pe types func_lbound */
+static void type_bound(Sema *s, Expr *e) {
+    if (e->nargs < 1 || e->nargs > 2 || !e->args[0] || (e->nargs == 2 && !e->args[1]))
+        fatal_at(e->line, "%s takes an array name and an optional dimension", e->bi->name);
+    sx_array(s, e->args[0], e->bi->name);
+    if (e->nargs == 2) {
+        sx_expr(s, e->args[1]);
+        sx_need_num(e->args[1], e->bi->name);
+    }
+    e->qt = QT_INT64;
+    e->ct = CT_LLONG;
+}
+
+static void emit_bound(StrBuf *b, Expr *e) {
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s(", e->bi->rt);
+    ex_array(b, e->args[0]->var);
+    sb_puts(b, ", ");
+    if (e->nargs == 2)
+        ex_as(b, e->args[1], 'L');
+    else
+        sb_putc(b, '1');
+    sb_putc(b, ')');
+}
+
+const Builtin array_funcs[] = {
+    {"LBOUND", "lbound", "", QT_INT64, 0, type_bound, emit_bound, 0},
+    {"UBOUND", "ubound", "", QT_INT64, 0, type_bound, emit_bound, 0},
+    {0},
+};
+
+/* ERASE name[, name ...] */
+static void sema_erase(Sema *s, Stmt *st) {
+    if (st->nargs == 0)
+        fatal_at(st->line, "ERASE needs an array name");
+    for (int i = 0; i < st->nargs; i++) {
+        if (!st->args[i])
+            fatal_at(st->line, "ERASE needs an array name");
+        sx_array(s, st->args[i], "ERASE");
+    }
+}
+
+static void emit_erase(Emitter *E, Stmt *st) {
+    for (int i = 0; i < st->nargs; i++) {
+        StrBuf b;
+        sb_init(&b);
+        sb_puts(&b, RT("arr_erase") "(");
+        ex_array(&b, st->args[i]->var);
+        sb_puts(&b, ");");
+        char *t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+    }
+}
+
+const StmtDef array_stmts[] = {
+    {"ERASE", NULL, NULL, NULL, NULL, sema_erase, emit_erase},
+    {0},
+};
