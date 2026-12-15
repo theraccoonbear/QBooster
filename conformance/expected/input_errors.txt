@@ -1,0 +1,35 @@
+write to closed
+ -> 52 Bad file name or number
+input from closed
+ -> 52 Bad file name or number
+input string from closed
+ -> 52 Bad file name or number
+write file 0
+ -> 52 Bad file name or number
+input file 0
+ -> 52 Bad file name or number
+write file 300
+ -> 52 Bad file name or number
+input from output
+ -> 54 Bad file mode
+input string from output
+ -> 54 Bad file mode
+write one
+write to input
+ -> 54 Bad file mode
+read ok
+a 1 
+write to binary
+ -> 54 Bad file mode
+input from binary
+ -> 54 Bad file mode
+input string from binary
+ -> 54 Bad file mode
+write to append
+input from append
+ -> 54 Bad file mode
+file number is an expression
+a 1 
+2
+ 18 
+end

@@ -1,0 +1,38 @@
+empty file
+eof=-1 
+  error 62 
+ 0 
+  error 62 
+[]
+two items, three targets
+  error 62 
+ 1 [two][]
+eof=-1 
+  error 62 
+ 0 
+number then number past the end
+  error 62 
+ 10  20  0 eof=-1 
+blank lines at the end
+eof= 0 
+ 1 eof= 0 
+ 0 eof= 0 
+ 0 eof=-1 
+  error 62 
+ 0 eof=-1 
+CHR$(26) ends the file
+ 5  6 eof=-1 
+  error 62 
+ 0 
+string at the end
+[x] 0 
+[y]-1 
+  error 62 
+[]-1 
+only spaces left
+ 9  0  0 
+  error 62 
+ 0 
+LINE INPUT after INPUT
+ 1  2 [rest of line]
+[next line]-1 

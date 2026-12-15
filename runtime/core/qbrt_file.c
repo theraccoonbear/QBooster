@@ -11,6 +11,7 @@
  * The host is reached only through platform.h. */
 #include "qbrt.h"
 #include "../platform.h"
+#include "qbrt_number.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -327,6 +328,359 @@ void qbrt_put_str(int32_t fileno, int64_t pos, qbrt_str *s, int32_t passed) {
         f->pos = pos - 1;
     }
     write_bytes(f, s->chr, (size_t)s->len);
+}
+
+/* ---- WRITE # and INPUT # (libqb: the code xfilewrite and xwrite generate,
+ * file_input_skip1310(), file_input_nextitem(), n_inputnumberfromfile(),
+ * sub_file_input_string(), func_file_input_float(), func_file_input_int64()) */
+
+/* One WRITE item: a number is LTRIM$(STR$(x)), a string is in quotes (inner
+ * quotes are not escaped); a comma follows unless it is the last item, which
+ * ends the line. */
+static qbrt_str *write_text(qbrt_str *item, int32_t is_str, int32_t last) {
+    qbrt_str *quote = qbrt_str_lit("\"", 1);
+    qbrt_str *r;
+    if (is_str) {
+        r = qbrt_str_add(qbrt_str_add(quote, item), qbrt_str_lit("\"", 1));
+    } else {
+        int32_t skip = 0;
+        while (skip < item->len && item->chr[skip] == ' ')
+            skip++;
+        r = qbrt_str_lit(item->chr + skip, item->len - skip);
+    }
+    return last ? r : qbrt_str_add(r, qbrt_str_lit(",", 1));
+}
+
+void qbrt_file_write(int32_t fileno, qbrt_str *item, int32_t is_str, int32_t last) {
+    qbrt_file_print(fileno, write_text(item, is_str, last), 0, 0, last);
+}
+
+void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last) {
+    if (qbrt_new_error)
+        return;
+    qbrt_print(write_text(item, is_str, last));
+    if (last)
+        qbrt_print_newline();
+}
+
+/* file_input_skip1310: a CR or LF was just read; skip its LF or CR partner. */
+static void input_skip1310(File *f, int c) {
+    int next = input_chr(f);
+    if (next < 0)
+        return;
+    if ((c == 10 && next != 13) || (c == 13 && next != 10)) {
+        f->pos--;
+    } else {
+        next = input_chr(f);
+        if (next < 0)
+            return;
+        f->pos--;
+    }
+}
+
+/* file_input_nextitem: after an item, skip spaces up to and including the
+ * next comma or line end. */
+static void input_nextitem(File *f, int c) {
+    for (;;) {
+        if (c == -1)
+            return;
+        if (c == 32) {
+            int next = input_chr(f);
+            if (next < 0)
+                return;
+            if (next != 32 && next != 44 && next != 10 && next != 13) {
+                f->pos--;
+                return;
+            }
+            c = next;
+            continue;
+        }
+        if (c == 44)
+            return;
+        if (c == 10 || c == 13) {
+            input_skip1310(f, c);
+            return;
+        }
+        c = input_chr(f);
+        if (c == -2)
+            return;
+    }
+}
+
+/* The checks every INPUT # item makes first. */
+static File *input_file(int32_t fileno) {
+    File *f = file_get(fileno);
+    if (!f) {
+        qbrt_error(52);
+        return NULL;
+    }
+    if (f->type != T_INPUT) {
+        qbrt_error(54);
+        return NULL;
+    }
+    if (!f->can_read) {
+        qbrt_error(75);
+        return NULL;
+    }
+    return f;
+}
+
+enum { NUM_OK = 0, NUM_OVERFLOW = 1, NUM_EOF = 2, NUM_FAILED = 3 };
+
+/* n_inputnumberfromfile: the digits of the next item; text that is not a
+ * number gives 0. */
+static int input_number(File *f, Number *n) {
+    int step = 0, c, exponent_digits = 0, negate_exponent = 0, ret = NUM_OVERFLOW;
+    int64_t exponent_value = 0;
+
+    memset(n, 0, sizeof *n);
+    do {
+        c = input_chr(f);
+        if (c == -2)
+            return NUM_FAILED;
+        if (c == -1) {
+            ret = NUM_EOF;
+            goto error;
+        }
+    } while (c == 32);
+
+    if (c == 38) { /* & */
+        c = input_chr(f);
+        if (c == -2)
+            return NUM_FAILED;
+        if (c == -1)
+            goto got;
+        int radix = 0;
+        if (c == 'H' || c == 'h')
+            radix = 1;
+        else if (c == 'O' || c == 'o')
+            radix = 2;
+        else if (c == 'B' || c == 'b')
+            radix = 3;
+        if (!radix)
+            goto got;
+        for (;;) {
+            c = input_chr(f);
+            if (c == -2)
+                return NUM_FAILED;
+            int digit;
+            if (radix == 1)
+                digit = (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+            else if (radix == 2)
+                digit = c >= 48 && c <= 55;
+            else
+                digit = c == 48 || c == 49;
+            if (!digit)
+                goto got;
+            if (n->ndigits == 256)
+                goto error;
+            n->digit[n->ndigits++] = (uint8_t)c;
+            n->radix = radix;
+        }
+    }
+
+    for (;;) {
+        if (c == -1)
+            break;
+        if (c == 45) { /* - */
+            if (step == 0) {
+                n->neg = 1;
+                step = 1;
+            } else if (step == 3) {
+                negate_exponent = 1;
+                step = 4;
+            } else {
+                break;
+            }
+        } else if (c == 43) { /* + */
+            if (step == 0)
+                step = 1;
+            else if (step == 3)
+                step = 4;
+            else
+                break;
+        } else if (c >= 48 && c <= 57) {
+            if (step <= 1) {
+                step = 1;
+                if (n->ndigits || c > 48) {
+                    if (n->ndigits)
+                        n->exp++;
+                    if (n->ndigits == 256)
+                        goto error;
+                    n->digit[n->ndigits++] = (uint8_t)c;
+                }
+            }
+            if (step == 2) {
+                if (n->ndigits == 0 && c == 48)
+                    n->exp--;
+                if (n->ndigits || c > 48) {
+                    if (n->ndigits == 256)
+                        goto error;
+                    n->digit[n->ndigits++] = (uint8_t)c;
+                }
+            }
+            if (step >= 3) {
+                step = 4;
+                if (exponent_digits || c > 48) {
+                    if (exponent_digits == 18)
+                        goto error;
+                    exponent_value = exponent_value * 10 + (c - 48);
+                    exponent_digits++;
+                }
+            }
+        } else if (c == 46) { /* . */
+            if (step > 1)
+                break;
+            if (n->ndigits == 0)
+                n->exp = -1;
+            step = 2;
+        } else if (c == 'D' || c == 'E' || c == 'F' || c == 'd' || c == 'e' || c == 'f') {
+            if (step > 2)
+                break;
+            step = 3;
+        } else {
+            break;
+        }
+        c = input_chr(f);
+        if (c == -2)
+            return NUM_FAILED;
+    }
+
+got:
+    n->exp += negate_exponent ? -exponent_value : exponent_value;
+    if (n->ndigits == 0) {
+        n->exp = 0;
+        n->neg = 0;
+    }
+    input_nextitem(f, c);
+    return NUM_OK;
+error:
+    input_nextitem(f, c);
+    return ret;
+}
+
+static int input_number_checked(int32_t fileno, Number *n) {
+    File *f = input_file(fileno);
+    if (!f)
+        return NUM_FAILED;
+    int r = input_number(f, n);
+    if (r == NUM_OVERFLOW)
+        qbrt_error(6);
+    else if (r == NUM_EOF)
+        qbrt_error(62);
+    return r;
+}
+
+long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t is_float) {
+    Number n;
+    long double v;
+    if (qbrt_new_error)
+        return 0;
+    if (input_number_checked(fileno, &n) != NUM_OK)
+        return 0;
+    if (!qbrt_num_to_float(&n, &v)) {
+        qbrt_error(6);
+        return 0;
+    }
+    if (is_float) {
+        if (bits < 64 && v > 3.402823466E+38) {
+            qbrt_error(6);
+            return 0;
+        }
+        return v;
+    }
+    if (v < -9.2233720368547758E+18 || v > 9.2233720368547758E+18) {
+        qbrt_error(6);
+        return 0;
+    }
+    int64_t value = qbrt_qbr(v);
+    int64_t maxval = ((int64_t)1 << (bits - 1)) - 1;
+    int64_t minval = -((int64_t)1 << (bits - 1));
+    if (value > maxval || value < minval) {
+        qbrt_error(6);
+        return 0;
+    }
+    return (long double)value;
+}
+
+int64_t qbrt_file_input_int64(int32_t fileno) {
+    Number n;
+    int64_t v;
+    if (qbrt_new_error)
+        return 0;
+    if (input_number_checked(fileno, &n) != NUM_OK)
+        return 0;
+    if (qbrt_num_to_int64(&n, &v))
+        return v;
+    qbrt_error(6);
+    return 0;
+}
+
+/* sub_file_input_string: leading spaces and tabs are skipped; an item that
+ * starts with a quote ends at the closing quote, any other at a comma or
+ * line end, without its trailing spaces and tabs. */
+void qbrt_file_input_string(int32_t fileno, qbrt_str *dst) {
+    if (qbrt_new_error)
+        return;
+    File *f = input_file(fileno);
+    if (!f)
+        return;
+    int c;
+    do {
+        c = input_chr(f);
+        if (c == -2)
+            return;
+        if (c == -1) {
+            qbrt_str_set(dst, qbrt_str_lit("", 0));
+            qbrt_error(62);
+            return;
+        }
+    } while (c == 32 || c == 9);
+    int quoted = 0;
+    if (c == 34) {
+        quoted = 1;
+        c = input_chr(f);
+    }
+    size_t cap = 64, n = 0;
+    char *buf = malloc(cap);
+    if (!buf)
+        abort();
+    for (;;) {
+        if (c == -2) {
+            free(buf);
+            return;
+        }
+        if (c == -1)
+            break;
+        if (quoted ? c == 34 : (c == 44 || c == 10 || c == 13))
+            break;
+        if (n == cap) {
+            cap *= 2;
+            buf = realloc(buf, cap);
+            if (!buf)
+                abort();
+        }
+        buf[n++] = (char)c;
+        c = input_chr(f);
+    }
+    if (!quoted)
+        while (n && (buf[n - 1] == 32 || buf[n - 1] == 9))
+            n--;
+    for (;;) {
+        if (c == -2) {
+            free(buf);
+            return;
+        }
+        if (c == -1 || c == 44)
+            break;
+        if (c == 10 || c == 13) {
+            input_skip1310(f, c);
+            break;
+        }
+        c = input_chr(f);
+    }
+    qbrt_str_set(dst, qbrt_str_lit(buf, (int32_t)n));
+    free(buf);
 }
 
 int32_t qbrt_eof(int32_t fileno) {
