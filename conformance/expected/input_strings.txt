@@ -1,0 +1,54 @@
+-- is1.tmp:
+ 1 [a][b][c] eof= 0 
+ 2 [d][e][f] eof=-1 
+-- is2.tmp:
+ 1 [x][y][z] eof= 0 
+ 2 [lead][trail][both] eof= 0 
+ 3 [tab][t2][t3] eof=-1 
+-- is3.tmp:
+ 1 [a,b][c][ sp ] eof= 0 
+  error 62 
+ 2 [][x,y,z][] eof=-1 
+-- is4.tmp:
+ 1 [][][] eof= 0 
+ 2 [][x][] eof= 0 
+ 3 [a][][] eof=-1 
+-- is5.tmp:
+ 1 [abc][ghi][?] eof= 0 
+ 2 [q1][q2][?] eof= 0 
+  error 62 
+ 3 [after][][?] eof=-1 
+-- is6.tmp:
+ 1 [a][?][?] eof= 0 
+ 2 [b][?][?] eof= 0 
+ 3 [c][?][?] eof= 0 
+ 4 [d][?][?] eof= 0 
+ 5 [e][?][?] eof= 0 
+ 6 [f][?][?] eof= 0 
+ 7 [g][?][?] eof=-1 
+-- is7.tmp:
+ 1 [a][?][?] eof= 0 
+ 2 [][?][?] eof= 0 
+ 3 [b][?][?] eof= 0 
+ 4 [][?][?] eof= 0 
+ 5 [][?][?] eof= 0 
+ 6 [c][?][?] eof=-1 
+-- is8.tmp:
+ 1 [open quote runs to the end
+next, line][?][?] eof=-1 
+-- is9.tmp:
+ 1 [one][][?] eof= 0 
+ 2 [two][three][?] eof= 0 
+ 3 [four][five][?] eof= 0 
+  error 62 
+ 4 [six][][?] eof=-1 
+-- is10.tmp:
+ 1 [12][1e3][?] eof= 0 
+ 2 [&HFF][-.5][?] eof= 0 
+ 3 [7][8][?] eof=-1 
+-- is11.tmp:
+ 1 [no newline at all][?][?] eof=-1 
+-- is12.tmp:
+ 1 [last item][?][?] eof= 0 
+ 2 [x][?][?] eof= 0 
+ 3 [tail][?][?] eof=-1 

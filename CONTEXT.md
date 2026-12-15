@@ -32,7 +32,7 @@ runtime/
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
-  core/qbrt_file.c    OPEN and the file statements, COMMAND$, ENVIRON$ (ADR-0009)
+  core/qbrt_file.c    OPEN, the file statements, WRITE # and INPUT # (the field readers), COMMAND$, ENVIRON$ (ADR-0009)
   core/qbrt_input.c   _DEVICES, _DEVICE$, _DEVICEINPUT, _LAST*, _BUTTON, _AXIS, _KEYDOWN, _KEYHIT (ADR-0016)
   core/qbrt_gosub.c   the GOSUB return stack (ADR-0012)
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$, CVI/CVL/CVS/CVD and the _INTEGER64 and _FLOAT forms of _MK$/_CV
@@ -115,6 +115,7 @@ Each item is pinned by the named conformance case.
 - RND and RANDOMIZE [USING] reproduce libqb's sequence from seed 327680 (`rnd`).
 - After an error handled by ON ERROR, RESUME NEXT continues after the failing statement; an IF whose condition failed enters its block; PRINT stops at the failing item without a newline (`on_error`).
 - OPEN errors: INPUT of a missing file 53, modes that create on a bad path 64, file number in use 55, bad file number 52; reading past the end 62; KILL of a missing file 53; MKDIR of an existing directory 75 (`file_errors`). PRINT # writes CRLF and pads `,` to 14-column zones (`file_io`).
+- WRITE (to a file or the console) writes numbers as LTRIM$(STR$(x)) and strings in quotes with no escaping of inner quotes, items separated by `,` with no space, the last one followed by CRLF (a file) or a newline; `WRITE #n,` alone writes an empty line (`write_file`, `write_console`). INPUT # splits on commas and line ends (CR, LF, CRLF or LFCR); a string field trims spaces and tabs unless quoted, and after a closing quote the rest up to the comma is dropped; a number field that is not a number reads as 0 with no error, text after the digits is skipped to the next comma; `&H`, `&O`, `&B` and `1e3`/`1d2` forms read; a failed read gives 0 (or leaves a string alone), later targets of the statement are not read, errors are 62 past the end, 6 for a value outside the target type (hex values are not sign-extended: `&HFFFF` into INTEGER is 6), 54 on a file not open for INPUT, 52 for a bad file number (`input_strings`, `input_numbers`, `input_junk`, `input_overflow`, `input_eof`, `input_errors`, `input_int_types`, `input_targets`). `INPUT #` into _UNSIGNED _INTEGER64 and _UNSIGNED _OFFSET is not supported yet.
 - Unsigned and _BYTE values wrap on store and on overflow, with no error 6; arithmetic and comparisons follow C's conversions, so `ulong > long -1` is false and `uinteger > integer -1` true; `-ulong` and `0 - ulong` wrap at 2^32 (`int_wraparound`, `int_mixed_compare`, `int_markup`).
 - `_SHL`/`_SHR` widen to 64 bits (a negative value sign-extended), give _UNSIGNED _INTEGER64, and shift by the count modulo 64 (`_SHL(1, 64)` = 1) (`int_shifts`, `int_shift_args`).
 - `-i%` and NOT of an integer are _INTEGER64 (_UNSIGNED _INTEGER64 for a 64-bit unsigned operand), so `SIN(-i%)` is _FLOAT; an integer CONST with an unsigned value is _UNSIGNED _INTEGER64 (`int_funcs`).

@@ -17,18 +17,11 @@
  * qbrt_numfmt.c for the full notice).
  */
 #include "qbrt.h"
+#include "qbrt_number.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-typedef struct {
-    int ndigits;
-    uint8_t digit[256];
-    int64_t exp;  /* 0: one digit in front of the decimal point */
-    int neg;
-    int radix;    /* 0 decimal, 1 hex, 2 octal, 3 binary: digits are as written */
-} Number;
 
 #define OK 0
 #define OVERFLOW_ 1
@@ -220,7 +213,7 @@ static int round_increment(const Number *n) {
     return 0;
 }
 
-static int to_float(const Number *n, long double *out) {
+int qbrt_num_to_float(const Number *n, long double *out) {
     static const char max[] = "17976931348623157";
     *out = 0;
     if (n->ndigits == 0)
@@ -264,7 +257,7 @@ static int to_float(const Number *n, long double *out) {
     return 1;
 }
 
-static int to_int64(const Number *n, int64_t *out) {
+int qbrt_num_to_int64(const Number *n, int64_t *out) {
     static const char max[] = "9223372036854775807";
     static const char neg_max[] = "9223372036854775808";
     *out = 0;
@@ -325,7 +318,7 @@ long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int
         return 0;
     default: break;
     }
-    if (!to_float(&n, &v))
+    if (!qbrt_num_to_float(&n, &v))
         goto overflow;
     if (is_float) {
         if (bits >= 64)
@@ -375,7 +368,7 @@ int64_t qbrt_read_int64(const uint8_t *data, int64_t *off, int64_t size) {
         return 0;
     default: break;
     }
-    if (to_int64(&n, &v))
+    if (qbrt_num_to_int64(&n, &v))
         return v;
 overflow:
     *off = old;
