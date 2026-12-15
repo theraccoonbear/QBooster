@@ -1,4 +1,4 @@
-' Probes: constant expressions whose generated C draws compiler warnings: out-of-range comparisons, self-comparison, wrapping constant arithmetic and stores of out-of-range constants (pending: #32)
+' Probes: constant expressions whose generated C draws compiler warnings: out-of-range comparisons, self-comparison, wrapping constant arithmetic and stores of out-of-range constants
 $CONSOLE:ONLY
 DIM i AS INTEGER, l AS LONG, ri AS INTEGER, rl AS LONG
 i = 5: l = 7
