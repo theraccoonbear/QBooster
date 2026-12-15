@@ -8,7 +8,7 @@
  *
  * Statements that belong to a feature group (file I/O, errors, ...) are
  * found in the groups' tables (ext.h); this file parses the language core:
- * PRINT, assignment, DIM, CONST, IF, FOR, DO/WHILE, SELECT CASE, GOTO and
+ * PRINT, assignment, DIM and REDIM, CONST, IF, FOR, DO/WHILE, SELECT CASE, GOTO and
  * labels, GOSUB/RETURN, EXIT, SUB/FUNCTION definitions and calls, ON ERROR
  * and RESUME. */
 #include "parser.h"
@@ -362,11 +362,11 @@ Expr *px_variable(Parser *p) {
     if (t->kind != TK_IDENT)
         fatal_at(t->line, "expected a variable, found %s", tok_desc(t));
     advance(p);
-    if (cur(p)->kind == TK_LPAREN)
-        fatal_at(t->line, "arrays are not supported yet ('%s%s')", t->text, t->suffix);
-    Expr *e = new_expr(EX_VAR, t->line);
+    Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
     e->text = t->text;
     memcpy(e->suffix, t->suffix, sizeof e->suffix);
+    if (e->kind == EX_CALL)
+        call_args(p, e); /* an array element */
     return e;
 }
 
@@ -464,23 +464,52 @@ static QType parse_as_type(Parser *p) {
     return qt;
 }
 
-static Stmt *parse_dim(Parser *p, int line) {
+/* (lo TO hi, hi, ...) of an array declaration */
+static void parse_bounds(Parser *p, DimDecl *d) {
+    advance(p); /* ( */
+    if (cur(p)->kind == TK_RPAREN)
+        fatal_at(d->line, "arrays declared without bounds ('%s()') are not supported yet", d->name);
+    for (;;) {
+        Expr *lo = NULL, *hi = parse_expr(p);
+        if (px_accept_kw(p, "TO")) {
+            lo = hi;
+            hi = parse_expr(p);
+        }
+        d->bounds = xrealloc(d->bounds, (size_t)(d->ndims + 1) * 2 * sizeof *d->bounds);
+        d->bounds[2 * d->ndims] = lo;
+        d->bounds[2 * d->ndims + 1] = hi;
+        d->ndims++;
+        if (cur(p)->kind != TK_COMMA)
+            break;
+        advance(p);
+    }
+    px_expect(p, TK_RPAREN, "')' after the array bounds");
+}
+
+/* DIM, or REDIM when redim is set */
+static Stmt *parse_dim(Parser *p, int line, int redim) {
     Stmt *s = new_stmt(ST_DIM, line);
+    s->mode = redim;
+    if (redim && is_kw(cur(p), "_PRESERVE"))
+        fatal_at(line, "REDIM _PRESERVE is not supported yet");
     if (px_accept_kw(p, "SHARED"))
         s->shared = 1;
     for (;;) {
         Token *t = cur(p);
         if (t->kind != TK_IDENT)
-            fatal_at(t->line, "expected a variable name in DIM, found %s", tok_desc(t));
+            fatal_at(t->line, "expected a variable name in %s, found %s", redim ? "REDIM" : "DIM", tok_desc(t));
         advance(p);
-        if (cur(p)->kind == TK_LPAREN)
-            fatal_at(t->line, "arrays are not supported yet ('%s')", t->text);
         s->decls = xrealloc(s->decls, (size_t)(s->ndecls + 1) * sizeof *s->decls);
         DimDecl *d = &s->decls[s->ndecls++];
+        memset(d, 0, sizeof *d);
         d->name = t->text;
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
         d->as_type = QT_NONE;
         d->line = t->line;
+        if (cur(p)->kind == TK_LPAREN)
+            parse_bounds(p, d);
+        else if (redim)
+            fatal_at(t->line, "REDIM needs array bounds ('%s')", t->text);
         if (px_accept_kw(p, "AS")) {
             if (d->suffix[0])
                 fatal_at(d->line, "'%s%s' has a type suffix and an AS clause", d->name, d->suffix);
@@ -876,11 +905,13 @@ static void parse_proc(Parser *p, int is_func, int line) {
             if (a->kind != TK_IDENT)
                 fatal_at(a->line, "expected a parameter name, found %s", tok_desc(a));
             advance(p);
-            if (cur(p)->kind == TK_LPAREN)
-                fatal_at(a->line, "array parameters are not supported yet ('%s')", a->text);
             pr->params = xrealloc(pr->params, (size_t)(pr->nparams + 1) * sizeof *pr->params);
             Param *pa = &pr->params[pr->nparams++];
             memset(pa, 0, sizeof *pa);
+            if (px_accept(p, TK_LPAREN)) {
+                px_expect(p, TK_RPAREN, "')' after an array parameter's name");
+                pa->is_array = 1;
+            }
             pa->name = a->text;
             memcpy(pa->suffix, a->suffix, sizeof pa->suffix);
             pa->line = a->line;
@@ -927,6 +958,22 @@ static int reserved_word(const char *w) {
         if (!strcmp(words[i], w))
             return 1;
     return 0;
+}
+
+/* name(...) = : an assignment to an array element */
+static int element_assignment(Parser *p) {
+    if (peek_at(p, 1)->kind != TK_LPAREN)
+        return 0;
+    int depth = 0;
+    for (int i = 1;; i++) {
+        Token *t = peek_at(p, i);
+        if (t->kind == TK_EOL || t->kind == TK_EOF)
+            return 0;
+        if (t->kind == TK_LPAREN)
+            depth++;
+        else if (t->kind == TK_RPAREN && --depth == 0)
+            return is_op(peek_at(p, i + 1), "=");
+    }
 }
 
 static Stmt *parse_ext(Parser *p, const StmtDef *d, Token *t) {
@@ -988,9 +1035,9 @@ static Stmt *parse_statement(Parser *p) {
             advance(p);
             return parse_print(p, line);
         }
-        if (!strcmp(k, "DIM")) {
+        if (!strcmp(k, "DIM") || !strcmp(k, "REDIM")) {
             advance(p);
-            Stmt *s = parse_dim(p, line);
+            Stmt *s = parse_dim(p, line, k[0] == 'R');
             expect_stmt_end(p);
             return s;
         }
@@ -1097,20 +1144,15 @@ static Stmt *parse_statement(Parser *p) {
                 fatal_at(line, "expected a variable after LET");
         }
     }
-    /* assignment */
-    if (is_op(peek_at(p, 1), "=")) {
-        advance(p);
-        advance(p);
+    /* assignment, to a variable or an array element */
+    if (is_op(peek_at(p, 1), "=") || element_assignment(p)) {
         Stmt *s = new_stmt(ST_ASSIGN, line);
-        s->target = new_expr(EX_VAR, line);
-        s->target->text = t->text;
-        memcpy(s->target->suffix, t->suffix, sizeof t->suffix);
+        s->target = px_variable(p);
+        advance(p); /* = */
         s->value = parse_expr(p);
         expect_stmt_end(p);
         return s;
     }
-    if (peek_at(p, 1)->kind == TK_LPAREN && t->suffix[0])
-        fatal_at(line, "arrays are not supported yet ('%s%s')", t->text, t->suffix);
     advance(p);
     return parse_call(p, t, 0);
 }

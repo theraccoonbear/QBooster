@@ -281,6 +281,53 @@ static inline double qbrt_pi(double mult, int32_t passed) {
     return 3.14159265358979323846264338327950288419716939937510582;
 }
 
+/* ---- arrays ---------------------------------------------------------------- */
+
+/* An array descriptor (docs/adr/0011-arrays.md). Dimension d is the d-th
+ * subscript as written; the first subscript varies fastest, as in qb64pe.
+ * Elements are zeroed on allocation; a STRING array holds one qbrt_str * per
+ * element. An array that is not allocated (dynamic, before REDIM or after
+ * ERASE) has every count 0 and data pointing at a zeroed dummy element, so
+ * a failed subscript check reads zero, as qb64pe's nothingvalue does. */
+#define QBRT_ARR_MAXDIMS 8
+#define QBRT_ARR_ALLOC 1  /* allocated */
+#define QBRT_ARR_STATIC 2 /* static: constant bounds, allocated once; ERASE zeroes it */
+#define QBRT_ARR_STR 4    /* elements are qbrt_str * */
+
+typedef struct qbrt_array {
+    void *data;
+    int64_t lb[QBRT_ARR_MAXDIMS];
+    int64_t n[QBRT_ARR_MAXDIMS];
+    int64_t st[QBRT_ARR_MAXDIMS];
+    int32_t ndims;
+    int32_t elsize;
+    int32_t flags;
+} qbrt_array;
+
+/* The unallocated state. */
+void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str);
+/* DIM: bounds are (lower, upper) pairs in subscript order. Error 10 if the
+ * array is already allocated. */
+void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds);
+/* REDIM: error 10 for a static array; otherwise the old elements are freed
+ * and new zeroed ones allocated. */
+void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds);
+void qbrt_arr_erase(qbrt_array *a);
+void qbrt_arr_free(qbrt_array *a); /* a local array at the end of its SUB/FUNCTION */
+/* func_lbound / func_ubound: error 9 for a dimension out of range or an
+ * array that is not allocated. */
+int64_t qbrt_lbound(qbrt_array *a, int32_t dim);
+int64_t qbrt_ubound(qbrt_array *a, int32_t dim);
+
+/* array_check in qb64pe's generated code: the offset of a subscript from the
+ * lower bound, error 9 (and 0) when it is outside the dimension. */
+static inline int64_t qbrt_arr_check(int64_t off, int64_t n) {
+    if ((uint64_t)off < (uint64_t)n)
+        return off;
+    qbrt_error(9);
+    return 0;
+}
+
 #include "../gfx/qbrt_gfx.h"
 
 #endif
