@@ -12,22 +12,35 @@ typedef enum {
     QT_SINGLE,  /* suffix !, the default */
     QT_DOUBLE,  /* suffix #  */
     QT_FLOAT,   /* _FLOAT (long double), suffix ## */
-    QT_STRING   /* suffix $  */
+    QT_STRING,  /* suffix $  */
+    QT_BYTE,    /* _BYTE, suffix %% */
+    QT_UBYTE,   /* _UNSIGNED _BYTE, suffix ~%% */
+    QT_UINTEGER,/* _UNSIGNED INTEGER, suffix ~% */
+    QT_ULONG,   /* _UNSIGNED LONG, suffix ~& */
+    QT_UINT64,  /* _UNSIGNED _INTEGER64, suffix ~&& */
+    QT_OFFSET,  /* _OFFSET, suffix %& (64-bit: ADR-0014) */
+    QT_UOFFSET  /* _UNSIGNED _OFFSET, suffix ~%& */
 } QType;
 
 /* C type of an emitted expression after C's usual promotions. qb64pe emits
  * C++ whose arithmetic happens in these types, so qbooster tracks them to pick
- * the same library calls (floorf vs floor vs floorl, ...). Ordered by rank. */
-typedef enum { CT_INT = 1, CT_LLONG, CT_FLOAT, CT_DOUBLE, CT_LDOUBLE, CT_STR } CType;
+ * the same library calls (floorf vs floor vs floorl, ...). Ordered by rank:
+ * the larger of two integer C types is the one C's usual arithmetic
+ * conversions give (int, unsigned int, long long, unsigned long long). */
+typedef enum { CT_INT = 1, CT_UINT, CT_LLONG, CT_ULLONG, CT_FLOAT, CT_DOUBLE, CT_LDOUBLE, CT_STR } CType;
 
 int qt_is_float(QType t);
 int qt_is_int(QType t);
-int qt_bits(QType t);           /* 16, 32, 64, 32, 64, 256 as qb64pe counts */
+int qt_is_unsigned(QType t);
+int qt_is_offset(QType t);
+int ct_is_int(CType t);
+int qt_bits(QType t);           /* 16, 32, 64, 32, 64, 256 as qb64pe counts; _BYTE 8 */
 const char *qt_name(QType t);   /* "INTEGER", ... */
 const char *qt_ctype(QType t);  /* C storage type of a variable */
 char qt_code(QType t);          /* one letter used in mangled names */
 CType qt_value_ctype(QType t);  /* C type of a variable's value in an expression */
 QType qt_from_suffix(const char *suffix); /* "" -> QT_NONE */
 QType qt_from_name(const char *upper);    /* "INTEGER" -> QT_INTEGER, else QT_NONE */
+QType qt_unsigned_of(QType t);            /* _UNSIGNED t, or QT_NONE */
 
 #endif

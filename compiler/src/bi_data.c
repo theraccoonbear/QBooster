@@ -40,6 +40,8 @@ static void sema_read(Sema *s, Stmt *st) {
         if (!e || e->kind != EX_VAR)
             fatal_at(st->line, "READ needs a variable");
         sx_target(s, e);
+        if (e->qt == QT_BYTE || qt_is_unsigned(e->qt) || qt_is_offset(e->qt))
+            fatal_at(st->line, "READ into %s is not supported yet", qt_name(e->qt));
     }
     sx_uses_data(s);
 }

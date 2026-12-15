@@ -26,7 +26,7 @@ runtime/
   core/qbrt.h    API used by generated code; inline numeric helpers (qbr, pow2, CINT...)
   core/qbrt_numfmt.c  STR$/PRINT number formatting (port of libqb qbs_str)
   core/qbrt_string.c  strings, temporaries (marks), the string functions (libqb ports)
-  core/qbrt_val.c     VAL, HEX$
+  core/qbrt_val.c     VAL, HEX$, OCT$
   core/qbrt_numfn.c   RND, RANDOMIZE, TIMER
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
@@ -62,10 +62,11 @@ docs/adr/        decisions
 - **bless**: produce `conformance/expected/NAME.txt` by compiling NAME.bas with qb64pe and running it (`scripts/bless.sh`). The only way expected output is made.
 - **pending case / driver**: a blessed case in `conformance/pending/` tested against the runtime through a C driver in `runtime/tests/` until qbooster compiles it, then it graduates to `conformance/` and the driver is deleted (ADR-0004).
 - **conformance case**: a small `$CONSOLE:ONLY` program probing one area; passes when qbooster's build prints exactly the blessed bytes.
-- **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING. Chooses the formatter and the store conversion.
-- **C type** (`CType`): the type the emitted C expression has after C promotions. Chooses libm variants (floorf/floor/floorl). May differ from the QB type (`a! * 1.1` is QB SINGLE, C double).
+- **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING, _BYTE, the _UNSIGNED _BYTE/INTEGER/LONG/_INTEGER64 types, _OFFSET and _UNSIGNED _OFFSET. Chooses the formatter and the store conversion.
+- **C type** (`CType`): the type the emitted C expression has after C promotions (int, unsigned int, long long, unsigned long long, float, double, long double). Chooses libm variants (floorf/floor/floorl) and decides signed versus unsigned arithmetic. May differ from the QB type (`a! * 1.1` is QB SINGLE, C double).
+- **markup**: qb64pe's QB type for an integer operator's result: _INTEGER64, or _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are unsigned (ADR-0014).
 - **qbr**: qb64pe's float-to-integer rounding, nearest with ties to even (x87 FISTP). Variants: `qbr` (to int64), `qbr_float_to_long` (through float), `qbr_double_to_long`.
-- **formatter**: `qbrt_str_single/double/float/i64`, used by STR$ and PRINT.
+- **formatter**: `qbrt_str_single/double/float/i64/u64`, used by STR$ and PRINT.
 - **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
 - **image handle**: a negated index into the image store; >= 0 names a SCREEN page.
 - **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0008).
@@ -106,6 +107,11 @@ Each item is pinned by the named conformance case.
 - RND and RANDOMIZE [USING] reproduce libqb's sequence from seed 327680 (`rnd`).
 - After an error handled by ON ERROR, RESUME NEXT continues after the failing statement; an IF whose condition failed enters its block; PRINT stops at the failing item without a newline (`on_error`).
 - OPEN errors: INPUT of a missing file 53, modes that create on a bad path 64, file number in use 55, bad file number 52; reading past the end 62; KILL of a missing file 53; MKDIR of an existing directory 75 (`file_errors`). PRINT # writes CRLF and pads `,` to 14-column zones (`file_io`).
+- Unsigned and _BYTE values wrap on store and on overflow, with no error 6; arithmetic and comparisons follow C's conversions, so `ulong > long -1` is false and `uinteger > integer -1` true; `-ulong` and `0 - ulong` wrap at 2^32 (`int_wraparound`, `int_mixed_compare`, `int_markup`).
+- `_SHL`/`_SHR` widen to 64 bits (a negative value sign-extended), give _UNSIGNED _INTEGER64, and shift by the count modulo 64 (`_SHL(1, 64)` = 1) (`int_shifts`, `int_shift_args`).
+- `-i%` and NOT of an integer are _INTEGER64 (_UNSIGNED _INTEGER64 for a 64-bit unsigned operand), so `SIN(-i%)` is _FLOAT; an integer CONST with an unsigned value is _UNSIGNED _INTEGER64 (`int_funcs`).
+- HEX$/OCT$ of a negative value keep the type's width, except a 64-bit non-variable (`HEX$(-1&&)` is empty, `HEX$(v&&)` is not) (`hex_oct_widths`). CINT/CLNG of a too-large unsigned value, CSNG/CDBL of a too-large float, and HEX$/OCT$ of a float beyond ±9.22E18 raise error 6 (`int_funcs`, `csng_cdbl`, `hex_oct_widths`).
+- An _OFFSET operand makes the result _OFFSET (unsigned unless a signed _OFFSET took part) and rounds float operands; `5%&` is a compile error (`int_offset`).
 - GOSUB return points are one stack for the whole program; a RETURN in a SUB pops the caller's point and fails with error 3, as does RETURN on an empty stack; `RETURN label` is a compile error in a SUB; a handler's GOSUB/RETURN pair is balanced on the same stack (`gosub_basic`, `gosub_forms`, `gosub_errors`; ADR-0012).
 - `_STARTDIR$` ends with `/`; COMMAND$(0) is the absolute executable path; `ENVIRON "X="` unsets X; `_OS$` is `[LINUX][64BIT]` (`environ`).
 - Arrays start zeroed (empty strings); the default lower bound is 0. Every subscript is checked against its own dimension and raises error 9; float subscripts, bounds and LBOUND/UBOUND dimension arguments are rounded to even (`arr_bounds`, `arr_oob`, `arr_index`, `arr_bound_err`).
