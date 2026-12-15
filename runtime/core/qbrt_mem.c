@@ -289,3 +289,14 @@ void qbrt_memcopy(const qbrt_mem *s, int64_t soff, int64_t bytes, const qbrt_mem
     }
     memmove((void *)(uintptr_t)doff, (const void *)(uintptr_t)soff, (size_t)bytes);
 }
+
+/* A _MEM variable of generated code: zero, which is not a block (error 309). */
+void qbrt_mem_init(void *p) {
+    memset(p, 0, sizeof(qbrt_mem));
+}
+
+void qbrt_mem_free(void *p) {
+    (void)p;
+}
+
+qbrt_udt_ops qbrt_mem_ops = {qbrt_mem_init, qbrt_mem_free, NULL, NULL};

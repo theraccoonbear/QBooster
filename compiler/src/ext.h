@@ -76,6 +76,7 @@ int px_at_end(Parser *p);                 /* end of the statement */
 void px_expect_end(Parser *p);
 Expr *px_expr(Parser *p);
 Expr *px_variable(Parser *p);             /* a variable name (EX_VAR) */
+QType px_as_type(Parser *p);              /* the type after AS: BYTE, _UNSIGNED LONG, ... (not STRING * n, not a TYPE) */
 const char *px_tok_desc(Token *t);
 Stmt *px_new_stmt(StmtKind k, int line);
 void px_add_arg(Stmt *s, Expr *e);
@@ -103,6 +104,10 @@ void sx_uses_data(Sema *s);
 /* Resolves an array name written without parentheses (UBOUND(a), ERASE a)
  * and sets e->var to the array. */
 Var *sx_array(Sema *s, Expr *e, const char *what);
+/* The predefined TYPE _MEM (runtime/core/qbrt_mem.h), and a note that the
+ * SUB or FUNCTION being typed needs its scope lock (sf_mem_lock in qb64pe). */
+Udt *sx_mem_udt(Sema *s);
+void sx_use_mem_lock(Sema *s);
 /* Resolves an array element of a TYPE written without parentheses
  * (UBOUND(p.coords)): types the TYPE value and sets e->field. */
 Field *sx_field_array(Sema *s, Expr *e, const char *what);
@@ -120,6 +125,8 @@ void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *k
 void ex_lvalue(StrBuf *b, Expr *var);
 /* A qbrt_array * to an array variable's descriptor. */
 void ex_array(StrBuf *b, Var *arr);
+/* The element number (0-based, storage order, subscripts checked) of an array element expression. */
+void ex_arr_offset(StrBuf *b, Expr *elem);
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))
 #endif

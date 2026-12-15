@@ -111,6 +111,7 @@ typedef struct Expr {
     int has_args;              /* written with parentheses */
     struct Field *field;       /* sema: the element */
     struct Udt *udt;           /* sema: the TYPE of a QT_UDT value */
+    QType as_type;             /* _MEMGET(m, off, type): the type named last */
 } Expr;
 
 typedef struct Stmt Stmt;
@@ -162,6 +163,7 @@ typedef struct Udt {
     int nfields;
     int resolved;
     int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
+    int builtin;     /* _MEM: defined by the runtime (qbrt_mem), no C struct is emitted */
     char *cname;
     struct Udt *next;
 } Udt;
@@ -213,6 +215,7 @@ struct Stmt {
     int ndecls;
     int shared;
     int static_decl;
+    QType as_type;   /* ST_EXT: the type after AS (_MEMPUT, _MEMFILL) */
     Udt *udt;        /* ST_TYPE */
     /* ST_IF: nconds condition/block pairs, then an optional else block */
     Expr **conds;
@@ -282,6 +285,7 @@ typedef struct Proc {
     Label *labels;
     int exit_used;
     int has_return;  /* a RETURN in it: its GOSUB return points are emitted */
+    int uses_mem_lock; /* _MEM(variable) in it: it has a scope lock (sf_mem_lock) */
     struct Proc *next;
 } Proc;
 

@@ -19,7 +19,7 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed, mem
   embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
@@ -37,6 +37,7 @@ runtime/
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$, CVI/CVL/CVS/CVD and the _INTEGER64 and _FLOAT forms of _MK$/_CV
   core/qbrt_fixstr.c  STRING * n storage helpers and the write-back of a fixed string passed to a SUB
   core/qbrt_data.c    READ from the DATA stream (ports of libqb's readers; ADR-0013)
+  core/qbrt_mem.[ch]  _MEM blocks and locks, _MEMNEW/_MEMFREE/_MEMGET/_MEMFILL/_MEMCOPY (port of libqb memblock.cpp; ADR-1015)
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
   core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011); arrays of a TYPE (ADR-0017)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
@@ -63,6 +64,7 @@ docs/adr/        decisions
 - **bless**: produce `conformance/expected/NAME.txt` by compiling NAME.bas with qb64pe and running it (`scripts/bless.sh`). The only way expected output is made.
 - **pending case / driver**: a blessed case in `conformance/pending/` tested against the runtime through a C driver in `runtime/tests/` until qbooster compiles it, then it graduates to `conformance/` and the driver is deleted (ADR-0004).
 - **conformance case**: a small `$CONSOLE:ONLY` program probing one area; passes when qbooster's build prints exactly the blessed bytes.
+- **fatal case**: a case whose second line is `' fatal: MESSAGE` ends in a critical runtime error (300 to 315), which qb64pe's console build never returns from; bless.sh cuts the run and checks MESSAGE, conformance.sh requires exit 1 and MESSAGE (ADR-1015).
 - **QB type** (`QType`): INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE, _FLOAT, STRING, _BYTE, the _UNSIGNED _BYTE/INTEGER/LONG/_INTEGER64 types, _OFFSET and _UNSIGNED _OFFSET, and a TYPE. Chooses the formatter and the store conversion.
 - **C type** (`CType`): the type the emitted C expression has after C promotions (int, unsigned int, long long, unsigned long long, float, double, long double). Chooses libm variants (floorf/floor/floorl) and decides signed versus unsigned arithmetic. May differ from the QB type (`a! * 1.1` is QB SINGLE, C double).
 - **markup**: qb64pe's QB type for an integer operator's result: _INTEGER64, or _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are unsigned (ADR-0014).

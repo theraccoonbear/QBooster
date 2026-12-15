@@ -165,6 +165,27 @@ static void call_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_name);
+
+/* _MEMGET(mem, offset, type): the last argument names a type */
+static void memget_args(Parser *p, Expr *e) {
+    advance(p); /* ( */
+    e->args = xrealloc(e->args, 2 * sizeof *e->args);
+    e->args[0] = parse_expr(p);
+    if (cur(p)->kind != TK_COMMA)
+        fatal_at(cur(p)->line, "_MEMGET needs a block, an offset and a type");
+    advance(p);
+    e->args[1] = parse_expr(p);
+    e->nargs = 2;
+    if (cur(p)->kind != TK_COMMA)
+        fatal_at(cur(p)->line, "_MEMGET needs a block, an offset and a type");
+    advance(p);
+    e->as_type = parse_as_type(p, NULL, NULL, NULL);
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of _MEMGET, found %s", tok_desc(cur(p)));
+    advance(p);
+}
+
 /* .element[(subscripts)] ... after a name or an array element */
 static Expr *field_chain(Parser *p, Expr *e) {
     while (cur(p)->kind == TK_DOT) {
@@ -219,7 +240,9 @@ static Expr *parse_atom(Parser *p) {
         Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
         e->text = t->text;
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
-        if (e->kind == EX_CALL)
+        if (e->kind == EX_CALL && !strcmp(e->text, "_MEMGET") && !e->suffix[0])
+            memget_args(p, e);
+        else if (e->kind == EX_CALL)
             call_args(p, e);
         return field_chain(p, e);
     }
@@ -381,6 +404,10 @@ static Expr *parse_xor(Parser *p) { return parse_left(p, parse_or, "XOR", OP_XOR
 static Expr *parse_eqv(Parser *p) { return parse_left(p, parse_xor, "EQV", OP_EQV); }
 static Expr *parse_expr(Parser *p) { return parse_left(p, parse_eqv, "IMP", OP_IMP); }
 
+QType px_as_type(Parser *p) {
+    return parse_as_type(p, NULL, NULL, NULL);
+}
+
 Expr *px_variable(Parser *p) {
     Token *t = cur(p);
     if (t->kind != TK_IDENT)
@@ -501,7 +528,7 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_na
         return u;
     }
     QType qt = qt_from_name(ty->text);
-    if (qt == QT_NONE && !ty->suffix[0] && udt_name && ty->text[0] != '_') {
+    if (qt == QT_NONE && !ty->suffix[0] && udt_name && (ty->text[0] != '_' || !strcmp(ty->text, "_MEM"))) {
         advance(p);
         *udt_name = ty->text;
         return QT_UDT;

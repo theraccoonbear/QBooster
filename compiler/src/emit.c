@@ -227,7 +227,7 @@ static void udt_field_code(FILE *out, Field *f, int what) {
  * Each is referenced from _ops, so an unused one draws no warning. */
 static void emit_udts(FILE *out, Program *prog) {
     for (Udt *u = prog->udts; u; u = u->next) {
-        if (!u->resolved)
+        if (!u->resolved || u->builtin)
             continue;
         fprintf(out, "typedef struct %s {\n", u->cname);
         for (int i = 0; i < u->nfields; i++) {
@@ -297,6 +297,10 @@ static void emit_offset(StrBuf *b, Expr *e) {
             sb_printf(b, "->st[%d]", d);
         }
     }
+}
+
+void ex_arr_offset(StrBuf *b, Expr *elem) {
+    emit_offset(b, elem);
 }
 
 static void emit_element(StrBuf *b, Var *a, const char *offset) {
@@ -1221,6 +1225,8 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     fprintf(out, "\n%s {\n", sig.s);
     sb_free(&sig);
     fprintf(out, "    size_t qbm = " RT("tmp_mark") "();\n");
+    if (pr->uses_mem_lock)
+        fprintf(out, "    " RT("mem_lock") " *sf_mem_lock = " RT("mem_lock_new") "(QBRT_MEM_LOCK_SUBFUNC);\n");
     if (pr->is_func) {
         if (pr->ret == QT_STRING)
             fprintf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
@@ -1282,6 +1288,8 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     if (pr->exit_used)
         fprintf(out, "proc_exit:\n");
     fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
+    if (pr->uses_mem_lock)
+        fprintf(out, "    " RT("mem_lock_free") "(sf_mem_lock);\n");
     for (Var *v = pr->locals; v; v = v->next)
         if (v->kind != VK_LOCAL || v->persist)
             continue;

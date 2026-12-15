@@ -1347,12 +1347,53 @@ static void sema_proc(Sema *s, Proc *pr) {
     s->proc = NULL;
 }
 
+/* _MEM is a TYPE the runtime defines (qbrt_mem; docs/adr/1015-mem.md): its
+ * elements are the members of libqb's mem_block that a program may read. */
+static void install_mem_udt(Program *prog) {
+    static const struct {
+        const char *name, *cname;
+        QType type;
+    } elements[] = {{"OFFSET", "offset", QT_OFFSET},
+                    {"SIZE", "size", QT_OFFSET},
+                    {"TYPE", "type", QT_OFFSET},
+                    {"ELEMENTSIZE", "elementsize", QT_OFFSET},
+                    {"IMAGE", "image", QT_LONG},
+                    {"SOUND", "sound", QT_LONG}};
+    int n = (int)(sizeof elements / sizeof *elements);
+    Udt *u = xcalloc(1, sizeof *u);
+    u->name = xstrdup("_MEM");
+    u->cname = xstrdup(QBOOSTER_RT_PREFIX "mem");
+    u->fields = xcalloc((size_t)n, sizeof *u->fields);
+    for (int i = 0; i < n; i++) {
+        Field *f = &u->fields[i];
+        f->name = xstrdup(elements[i].name);
+        f->cname = xstrdup(elements[i].cname);
+        f->type = elements[i].type;
+        f->count = 1;
+    }
+    u->nfields = n;
+    u->resolved = 1;
+    u->builtin = 1;
+    u->next = prog->udts;
+    prog->udts = u;
+}
+
+Udt *sx_mem_udt(Sema *s) {
+    return need_udt(s, "_MEM", 0);
+}
+
+void sx_use_mem_lock(Sema *s) {
+    if (s->proc)
+        s->proc->uses_mem_lock = 1;
+}
+
 SemaResult sema_program(Program *prog) {
     Sema s;
     memset(&s, 0, sizeof s);
     s.prog = prog;
     if (!prog->console_only)
         fatal_at(1, "only $CONSOLE:ONLY programs are supported yet (add $CONSOLE:ONLY)");
+    install_mem_udt(prog);
     for (Proc *p = prog->procs; p; p = p->next) {
         for (Proc *q = p->next; q; q = q->next)
             if (!strcmp(p->name, q->name))

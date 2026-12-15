@@ -100,4 +100,9 @@ void qbrt_memfill(const qbrt_mem *m, int64_t doff, int64_t dbytes, const void *s
 /* sub__memcopy (memmove): errors 310 to 313, 301 to 306. */
 void qbrt_memcopy(const qbrt_mem *s, int64_t soff, int64_t bytes, const qbrt_mem *d, int64_t doff);
 
+/* The TYPE _MEM in generated code: its _init, _free and _ops, as for a TYPE. */
+void qbrt_mem_init(void *value);
+void qbrt_mem_free(void *value);
+extern struct qbrt_udt_ops qbrt_mem_ops;
+
 #endif
