@@ -59,6 +59,7 @@ scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
 scripts/bless.sh --pending NAME... # same for conformance/pending/
 make rt-test                     # runtime C drivers vs blessed output
 scripts/bless.sh --check         # diff qb64pe output against expected/, changing nothing
+scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local make/test/rt-test of its exact head; never admin/auto/squash/rebase
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
 ```
 

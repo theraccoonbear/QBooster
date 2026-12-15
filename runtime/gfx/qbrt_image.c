@@ -53,6 +53,8 @@ static const uint32_t palette16[16] = {
     0xFF555555u, 0xFF5555FFu, 0xFF55FF55u, 0xFF55FFFFu, 0xFFFF5555u, 0xFFFF55FFu, 0xFFFFFF55u, 0xFFFFFFFFu,
 };
 
+/* Out of memory raises error 7 and returns NULL, leaving p allocated: qbrt_error()
+ * returns, so every caller checks for NULL and unwinds without using it. */
 static void *xrealloc(void *p, size_t n) {
     void *q = realloc(p, n ? n : 1);
     if (!q)
@@ -60,6 +62,16 @@ static void *xrealloc(void *p, size_t n) {
     return q;
 }
 
+/* Allocation during qbrt_gfx_init, where there is nothing to unwind to: a
+ * critical error, as in qbrt_string.c. */
+static void *init_alloc(size_t n) {
+    void *q = malloc(n);
+    if (!q)
+        abort();
+    return q;
+}
+
+/* A free slot in the image table, or -1 with error 7 pending. */
 int32_t qbrt_gfx_newimg(void) {
     int32_t i;
     if (nfreed > 0) {
@@ -67,7 +79,10 @@ int32_t qbrt_gfx_newimg(void) {
     } else {
         if (nextimg >= nimg) {
             int32_t grow = nimg ? nimg : 64;
-            qbrt_gfx_imgs = xrealloc(qbrt_gfx_imgs, (size_t)(nimg + grow) * sizeof *qbrt_gfx_imgs);
+            qbrt_img *t = xrealloc(qbrt_gfx_imgs, (size_t)(nimg + grow) * sizeof *qbrt_gfx_imgs);
+            if (!t)
+                return -1;
+            qbrt_gfx_imgs = t;
             memset(qbrt_gfx_imgs + nimg, 0, (size_t)grow * sizeof *qbrt_gfx_imgs);
             nimg += grow;
         }
@@ -83,19 +98,25 @@ void qbrt_gfx_freeimg(int32_t i) {
     free(im->px);
     memset(im, 0, sizeof *im);
     if (nfreed >= freed_cap) {
-        freed_cap = freed_cap ? freed_cap * 2 : 64;
-        freed = xrealloc(freed, (size_t)freed_cap * sizeof *freed);
+        int32_t cap = freed_cap ? freed_cap * 2 : 64;
+        int32_t *t = xrealloc(freed, (size_t)cap * sizeof *freed);
+        if (!t)
+            return; /* the slot is not reused */
+        freed = t;
+        freed_cap = cap;
     }
     freed[nfreed++] = i;
 }
 
 /* init_blend: cblend[a][src][dst] and ablend[a1][a2], computed with the
  * same float/double mix as libqb. */
-static void init_blend(void) {
+static int init_blend(void) {
     uint8_t *cp;
     int32_t i, x2, x3, i2;
     float f, f2, f3;
     qbrt_gfx_cblend = xrealloc(NULL, 16777216);
+    if (!qbrt_gfx_cblend)
+        return 0;
     cp = qbrt_gfx_cblend;
     for (i = 0; i < 256; i++) {
         for (x2 = 0; x2 < 256; x2++) {
@@ -109,6 +130,11 @@ static void init_blend(void) {
         }
     }
     qbrt_gfx_ablend = xrealloc(NULL, 65536);
+    if (!qbrt_gfx_ablend) {
+        free(qbrt_gfx_cblend);
+        qbrt_gfx_cblend = NULL;
+        return 0;
+    }
     cp = qbrt_gfx_ablend;
     for (i = 0; i < 256; i++) {
         for (i2 = 0; i2 < 256; i2++) {
@@ -122,13 +148,17 @@ static void init_blend(void) {
             *cp++ = (uint8_t)qbrt_qbr_float_to_long((float)((1.0 - f3) * 255.0));
         }
     }
+    return 1;
 }
 
 /* imgnew(w, h, 0): a text surface. Characters are not stored: nothing
- * implemented reads or writes them. */
+ * implemented reads or writes them. -1 if the image table cannot grow. */
 static int32_t new_text_image(int32_t w, int32_t h) {
     int32_t i = qbrt_gfx_newimg();
-    qbrt_img *im = &qbrt_gfx_imgs[i];
+    qbrt_img *im;
+    if (i < 0)
+        return -1;
+    im = &qbrt_gfx_imgs[i];
     im->width = w;
     im->height = h;
     im->text = 1;
@@ -147,9 +177,11 @@ static int32_t new_image32(int32_t w, int32_t h) {
     int32_t i;
     uint32_t *px;
     qbrt_img *im;
-    if (!qbrt_gfx_cblend)
-        init_blend();
+    if (!qbrt_gfx_cblend && !init_blend())
+        return 0;
     i = qbrt_gfx_newimg();
+    if (i < 0)
+        return 0;
     px = calloc((size_t)w * (size_t)h, 4);
     if (!px) {
         qbrt_gfx_freeimg(i);
@@ -177,13 +209,17 @@ void qbrt_gfx_init(void) {
     initialised = 1;
     nextimg = 2;
     pages = 8;
-    page = xrealloc(NULL, (size_t)pages * sizeof *page);
+    page = init_alloc((size_t)pages * sizeof *page);
     for (n = 0; n < pages; n++) {
         page[n] = new_text_image(80, 25);
+        if (page[n] < 0)
+            abort();
         qbrt_gfx_imgs[page[n]].screen = 1;
     }
     qbrt_gfx_display_index = page[0];
     console_index = new_text_image(80, 25);
+    if (console_index < 0)
+        abort();
     qbrt_gfx_imgs[console_index].console = 1;
     qbrt_gfx_write_index = console_index;
     qbrt_gfx_read_index = console_index;
@@ -192,7 +228,10 @@ void qbrt_gfx_init(void) {
 /* validatepage: SCREEN page n, created on first use. */
 static int32_t validatepage(int32_t n) {
     if (n >= pages) {
-        page = xrealloc(page, (size_t)(n + 1) * sizeof *page);
+        int32_t *t = xrealloc(page, (size_t)(n + 1) * sizeof *page);
+        if (!t)
+            return -1;
+        page = t;
         memset(page + pages, 0, (size_t)(n + 1 - pages) * sizeof *page);
         pages = n + 1;
     }
@@ -200,6 +239,8 @@ static int32_t validatepage(int32_t n) {
         qbrt_img *p0 = &qbrt_gfx_imgs[page[0]];
         int32_t w = p0->width, h = p0->height, font = (int32_t)p0->font;
         int32_t i = new_text_image(w, h);
+        if (i < 0)
+            return -1;
         qbrt_gfx_imgs[i].screen = 1;
         qbrt_gfx_imgs[i].font = (uint32_t)font;
         page[n] = i;

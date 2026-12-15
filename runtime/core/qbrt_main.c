@@ -2,7 +2,6 @@
 #include "qbrt.h"
 #include "../platform.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 
 static void finish(int code) {
