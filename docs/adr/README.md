@@ -18,3 +18,4 @@ Start from [template.md](template.md).
 | [0010](0010-differential-random-program-testing.md) | Seeded random programs are compared probe by probe against qb64pe and reduced in batches; findings become blessed cases |
 | [0011](0011-arrays.md) | Arrays are runtime descriptors, allocated, checked and laid out as qb64pe's generated code does |
 | [0012](0012-gosub-return-points-on-one-stack.md) | GOSUB return points live on one program-wide stack; RETURN dispatches over its own function's GOSUBs |
+| [0014](0014-embed-paths-and-embedded-data.md) | $EMBED paths with `./` are source-relative, others working-directory-relative; embedded bytes are C arrays in the generated program |

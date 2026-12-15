@@ -7,7 +7,9 @@
 #   cc-fail         the generated C did not compile
 #   run-fail        nonzero exit, or timeout
 #   pass
-# Outputs go under build/sss-tests/; the SSS tree is never written to.
+# Outputs go under build/sss-tests/; the SSS tree is never written to. qbooster
+# runs with the SSS root as its working directory, because $EMBED paths without
+# "./" are relative to it (ADR-0014).
 # Results: build/sss-tests/results.tsv (name, status, detail).
 #
 # Ratchet: conformance/sss-passing.txt lists tests that must pass. The exit
