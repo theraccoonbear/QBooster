@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests of scripts/merge-pr.sh with a stand-in gh on PATH: argument validation
 # and the precondition checks that stop before any check-wait, local build or
-# merge, and the behind-main decision (git ancestry, in a scratch repo). The
-# stand-in refuses every gh call other than "pr view".
+# merge, the behind-main decision (git ancestry, in a scratch repo), and that
+# any check that is not passing blocks the merge. The stand-in refuses every
+# gh call other than "pr view" and, when a test sets them up, "pr checks".
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,6 +17,13 @@ echo "$*" >>"$STUB_LOG"
 if [ "$1 $2" = "pr view" ]; then
     cat "$STUB_JSON"
     exit 0
+fi
+if [ "$1 $2" = "pr checks" ] && [ -n "${STUB_ALL_CHECKS:-}" ]; then
+    case "$*" in
+        *--required*) printf 'build-test\tpass\t1m\turl\t\n'; exit 0 ;;
+    esac
+    cat "$STUB_ALL_CHECKS"
+    exit 1
 fi
 if [ "$1 $2" = "pr checks" ] && [ -n "${STUB_CHECKS_OUT:-}" ]; then
     echo "$STUB_CHECKS_OUT"
@@ -95,5 +103,18 @@ STUB_CHECKS_OUT="no checks reported on the 'x' branch" MERGE_PR_REGISTER_TRIES=3
 [ "$(cat "$T/rc")" = 1 ] && grep -q "no required checks registered" "$T/out" &&
     [ "$(grep -c '^pr checks' "$T/log")" = 3 ] && ! grep -q -e --watch "$T/log"
 check "checks not yet registered are retried a bounded number of times" $?
+
+printf 'build-test\tpass\t1m\turl\t\nportability (macos-latest)\tfail\t1m\turl\t\n' >"$T/checks"
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" runin --no-local 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "not every check passed" "$T/out" &&
+    grep -q "portability (macos-latest) (fail)" "$T/out" && ! grep -q '^pr merge' "$T/log"
+check "a failing non-required check blocks the merge" $?
+
+printf 'build-test\tpass\t1m\turl\t\nportability (macos-latest)\tpending\t0\turl\t\n' >"$T/checks"
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" MERGE_PR_ALL_CHECKS_SECS=1 runin --no-local 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "portability (macos-latest) (pending)" "$T/out" && ! grep -q '^pr merge' "$T/log"
+check "a check still pending at the timeout blocks the merge" $?
 
 [ "$fail" -eq 0 ]

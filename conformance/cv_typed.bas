@@ -1,4 +1,4 @@
-' _CV(type, string) for INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE and _FLOAT: round trips through _MK$, raw byte strings, bytes beyond the width ignored, the result type.
+' _CV(type, string) for INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE and _FLOAT: round trips through _MK$, raw byte strings, bytes beyond the width ignored, the result type. _FLOAT precision: cv_float.
 $CONSOLE:ONLY
 Dim t As String, q As _Integer64, f As _Float
 
@@ -9,7 +9,6 @@ Print _CV(_INTEGER64, _MK$(_INTEGER64, 0)); _CV(_INTEGER64, _MK$(_INTEGER64, -50
 Print _CV(SINGLE, _MK$(SINGLE, 3.25)); _CV(SINGLE, _MK$(SINGLE, -0.5)); _CV(SINGLE, _MK$(SINGLE, 0.1)); _CV(SINGLE, _MK$(SINGLE, 16777217))
 Print _CV(DOUBLE, _MK$(DOUBLE, -2.5)); _CV(DOUBLE, _MK$(DOUBLE, 0.1)); _CV(DOUBLE, _MK$(DOUBLE, 3.14159265358979)); _CV(DOUBLE, _MK$(DOUBLE, 1E-310))
 Print _CV(_FLOAT, _MK$(_FLOAT, 0)); _CV(_FLOAT, _MK$(_FLOAT, -1.5)); _CV(_FLOAT, _MK$(_FLOAT, 0.1)); _CV(_FLOAT, _MK$(_FLOAT, 3.14159265358979323846##))
-Print _CV(_FLOAT, _MK$(_FLOAT, 0.1)) = 0.1##; _CV(_FLOAT, _MK$(_FLOAT, 0.1)) = 0.1
 
 Print "raw byte strings"
 Print _CV(INTEGER, "AB"); _CV(INTEGER, Chr$(255) + Chr$(255)); _CV(INTEGER, Chr$(0) + Chr$(128))
