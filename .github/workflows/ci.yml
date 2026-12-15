@@ -40,5 +40,7 @@ jobs:
         os: [macos-latest, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@v4
+      - if: runner.os == 'macOS'
+        run: brew install coreutils && echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - run: make
       - run: make test
