@@ -19,7 +19,7 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
   platform.h     the platform interface
@@ -35,7 +35,7 @@ runtime/
   core/qbrt_mkcv.c    MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD
   core/qbrt_fixstr.c  STRING * n storage helpers
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
-  core/qbrt_array.c   placeholder
+  core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
   gfx/qbrt_image.c    image store and handles, blend tables, COLOR/_PRINTMODE/_FONT, _RGB/_RGBA
   gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style)
@@ -68,6 +68,8 @@ docs/adr/        decisions
 - **image handle**: a negated index into the image store; >= 0 names a SCREEN page.
 - **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0008).
 - **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0007).
+- **static / dynamic array**: an array DIMmed with constant bounds (literals and CONSTs), allocated once when its scope starts; any other array, allocated by the DIM or REDIM statement (ADR-0011).
+- **array descriptor**: `qbrt_array`, an array's data pointer and per-dimension lower bound, count and stride.
 - **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
 - **passed mask**: the last argument of a runtime call with optional parameters, one bit per optional argument given (libqb's convention). The gfx API keeps it (runtime/gfx/README.md).
 - **probe**: one labelled line of a generated difftest program (`PRINT "p17:"; expr`, or a store and its PRINT); probes only read shared variables, so each can be compared, regenerated and reduced alone (ADR-0010).
@@ -101,6 +103,10 @@ Each item is pinned by the named conformance case.
 - After an error handled by ON ERROR, RESUME NEXT continues after the failing statement; an IF whose condition failed enters its block; PRINT stops at the failing item without a newline (`on_error`).
 - OPEN errors: INPUT of a missing file 53, modes that create on a bad path 64, file number in use 55, bad file number 52; reading past the end 62; KILL of a missing file 53; MKDIR of an existing directory 75 (`file_errors`). PRINT # writes CRLF and pads `,` to 14-column zones (`file_io`).
 - `_STARTDIR$` ends with `/`; COMMAND$(0) is the absolute executable path; `ENVIRON "X="` unsets X; `_OS$` is `[LINUX][64BIT]` (`environ`).
+- Arrays start zeroed (empty strings); the default lower bound is 0. Every subscript is checked against its own dimension and raises error 9; float subscripts, bounds and LBOUND/UBOUND dimension arguments are rounded to even (`arr_bounds`, `arr_oob`, `arr_index`, `arr_bound_err`).
+- DIM with constant bounds makes a static array, allocated once; any other DIM, and REDIM, makes a dynamic one. ERASE zeroes a static array and deallocates a dynamic one, after which LBOUND, UBOUND and subscripts raise error 9. REDIM of a static array and DIM of an allocated dynamic one raise error 10; REDIM resets the contents; an empty range raises error 5 (`arr_erase`, `arr_erase_error`, `arr_dup`, `arr_redim`, `arr_dynamic`).
+- Arrays in a SUB or FUNCTION are local and fresh on each call. `name()` passes a whole array by reference, so REDIM and ERASE in the callee change the caller's array. Elements are passed by reference like variables; a STRING element is passed by reference even in parentheses (`arr_param`, `arr_param_more`, `arr_byref`, `arr_shared`).
+- LBOUND and UBOUND are _INTEGER64 (`func_lbound`/`func_ubound`).
 
 Graphics (pending cases in `conformance/pending/`, run through runtime drivers until qbooster compiles them):
 
