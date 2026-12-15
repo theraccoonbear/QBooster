@@ -1,0 +1,48 @@
+  error 6 
+i= 0 
+i= 99 
+  error 6 
+l= 0 
+i= 98 
+  error 6 
+s= 0 
+i= 97 
+  error 6 
+d= 0 
+i= 96 
+  error 6 
+q= 0 
+i= 95 
+  error 6 
+q= 0 
+i= 94 
+  error 6 
+l= 0 
+i= 93 
+  error 6 
+i= 0 
+i= 92 
+  error 6 
+i= 0 
+i= 91 
+  error 6 
+l= 0 
+i= 90 
+l= 2147483647 
+i= 89 
+several targets
+  error 6 
+ 0  7  7 
+  error 6 
+ 99  0 [keep]
+  error 6 
+ 1  0 
+ 2  2 
+ 3  3 
+ 4  4 
+ 5  5 
+ 6  6 
+  error 6 
+ 7  0 
+ 8  8 
+ 9  9 

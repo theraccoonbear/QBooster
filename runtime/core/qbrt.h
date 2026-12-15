@@ -202,6 +202,13 @@ void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file 
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
 void qbrt_file_line_input(int32_t fileno, qbrt_str *dst);
 void qbrt_put_str(int32_t fileno, int64_t pos, qbrt_str *s, int32_t passed);
+/* WRITE [#n,] item: is_str quotes the item, else it is a number as STR$ gave it; last ends the line */
+void qbrt_file_write(int32_t fileno, qbrt_str *item, int32_t is_str, int32_t last);
+void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last);
+/* INPUT #n, targets: one call per target; a failed numeric read gives 0 and the rest are skipped */
+long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags); /* flags: 1 float, 2 unsigned */
+int64_t qbrt_file_input_int64(int32_t fileno);
+void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
 int32_t qbrt_freefile(void);
