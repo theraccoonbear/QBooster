@@ -1,0 +1,4 @@
+ 0  0 
+ inf  inf  inf
+-inf 
+ inf  inf

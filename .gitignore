@@ -1,0 +1,18 @@
+# Build output (make, scripts/bless.sh, scripts/conformance.sh)
+build/
+
+# Stray compiler output outside build/
+*.o
+*.a
+/*.c
+
+# Env / secrets
+.env
+.env.*
+
+# OS / editor cruft
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/

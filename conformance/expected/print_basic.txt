@@ -1,0 +1,9 @@
+hello
+abc
+ 1  2  3 
+n= 5 x
+-7 neg
+
+no newline continued
+ 1  2 
+xy z

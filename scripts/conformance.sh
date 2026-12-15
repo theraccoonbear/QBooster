@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Conformance suite: qbooster output must match qb64pe output byte for byte.
+#
+# For each conformance/NAME.bas (or only the NAMEs given as arguments):
+# translate with qbooster, compile the C with the project CFLAGS, run it with
+# stdin from /dev/null under a time limit, and diff its stdout against
+# conformance/expected/NAME.txt (made by scripts/bless.sh).
+#
+# Then, for each conformance/errors/NAME.bas, check that qbooster rejects it with
+# the "file:line: error: ..." message given on its first line after
+# "' expect: ".
+#
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+CC=${CC:-cc}
+RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
+MAX_OUTPUT=1048576
+OUT="$ROOT/build/conformance"
+mkdir -p "$OUT"
+
+cd "$ROOT" || exit 2
+timeout 300 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
+CFLAGS=$(make -s print-cflags)
+
+if [ $# -gt 0 ]; then
+    names=("$@")
+else
+    names=()
+    for f in conformance/*.bas; do
+        names+=("$(basename "$f" .bas)")
+    done
+fi
+
+pass=0
+fail=0
+failed_names=()
+
+report_fail() {
+    echo "FAIL $1: $2"
+    fail=$((fail + 1))
+    failed_names+=("$1")
+}
+
+for name in "${names[@]}"; do
+    src="conformance/$name.bas"
+    expected="conformance/expected/$name.txt"
+    if [ ! -f "$expected" ]; then
+        report_fail "$name" "no expected output (run scripts/bless.sh $name)"
+        continue
+    fi
+    if ! timeout 30 build/qbooster "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
+        report_fail "$name" "qbooster: $(head -n 3 "$OUT/$name.qbooster.log")"
+        continue
+    fi
+    # shellcheck disable=SC2086
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/$name" "$OUT/$name.c" build/libqbrt.a -lm \
+        >"$OUT/$name.cc.log" 2>&1; then
+        report_fail "$name" "C compile failed (build/conformance/$name.cc.log)"
+        head -n 10 "$OUT/$name.cc.log"
+        continue
+    fi
+    if [ -s "$OUT/$name.cc.log" ]; then
+        report_fail "$name" "C compiler warnings (build/conformance/$name.cc.log)"
+        head -n 10 "$OUT/$name.cc.log"
+        continue
+    fi
+    timeout "$RUN_TIMEOUT" "$OUT/$name" </dev/null 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    status=${PIPESTATUS[0]}
+    if [ "$status" -eq 124 ]; then
+        report_fail "$name" "timed out after ${RUN_TIMEOUT}s"
+        continue
+    fi
+    if cmp -s "$expected" "$OUT/$name.txt"; then
+        echo "pass $name"
+        pass=$((pass + 1))
+    else
+        report_fail "$name" "output differs (exit $status)"
+        diff -u "$expected" "$OUT/$name.txt" | head -n 20
+    fi
+done
+
+if [ $# -eq 0 ]; then
+    for src in conformance/errors/*.bas; do
+        [ -f "$src" ] || continue
+        name="errors/$(basename "$src" .bas)"
+        want=$(sed -n "1s/^' expect: //p" "$src")
+        if [ -z "$want" ]; then
+            report_fail "$name" "first line must be ' expect: <message>"
+            continue
+        fi
+        got=$(timeout 30 build/qbooster "$src" -o /dev/null 2>&1 >/dev/null | head -n 1)
+        if [ "$got" = "$want" ]; then
+            echo "pass $name"
+            pass=$((pass + 1))
+        else
+            report_fail "$name" "expected '$want', got '$got'"
+        fi
+    done
+fi
+
+echo "conformance: $pass passed, $fail failed"
+if [ "$fail" -gt 0 ]; then
+    echo "failed: ${failed_names[*]}"
+    exit 1
+fi

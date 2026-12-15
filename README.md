@@ -1,0 +1,58 @@
+# qbooster
+
+A transpiler from the QB64 (QB64-PE) dialect of BASIC to C99, plus a small C runtime that talks to the host only through a narrow platform interface.
+
+QBooster is the project name, `qbooster` the command-line tool, and `qbrt_` the prefix of runtime symbols (QBooster runtime). The tool name is spelled in one place, `compiler/src/names.h`, for everything the transpiler writes.
+
+## Why
+
+The first program it targets is Super-Spaceguy-Shooter (SSS), about 26k lines of QB64-PE BASIC. The goal is to build SSS, unchanged, for targets QB64-PE does not reach: old desktop machines, mobile, the web (Emscripten), libretro and consoles. The only build dependency is a C compiler.
+
+## Status
+
+Milestone 1: console programs (`$CONSOLE:ONLY`) with PRINT, numeric and string expressions, DIM and type suffixes, assignment, STR$, LEN, CINT/CLNG/INT/FIX, IF/ELSEIF/ELSE and FOR/NEXT. Output matches qb64pe 4.5.0 byte for byte on the conformance suite.
+
+| Milestone | Scope |
+|---|---|
+| M1 | diff harness against qb64pe; the PRINT path |
+| M2 | SSS's console unit tests (`tests/list.txt` in SSS) pass |
+| M3 | headless graphics; SSS render scenes match its golden images |
+| M4 | SDL2 backend; SSS playable; playthrough milestones match |
+| M5 | the program yields at `_DISPLAY`; then Emscripten, libretro, mobile |
+
+## Build and test
+
+```sh
+make                      # build/qbooster and build/libqbrt.a
+make test                 # scripts/conformance.sh: qbooster -> C -> cc -> run -> diff
+scripts/bless.sh          # regenerate conformance/expected/ from qb64pe (needs qb64pe)
+```
+
+Translating a program by hand:
+
+```sh
+build/qbooster prog.bas -o prog.c
+cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a -lm -o prog
+```
+
+## Layout
+
+```
+compiler/src/              transpiler: lexer, parser (AST), sema (types), emitter (C99)
+runtime/platform.h    the platform interface (the only way out to the host)
+runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors (stub), arrays/files (stubs)
+runtime/gfx/ snd/     graphics and sound (later milestones)
+runtime/math/         deterministic float32 math (planned)
+runtime/backends/     headless (console, tests); sdl2 later
+conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics
+scripts/              bless.sh, conformance.sh
+docs/adr/             architecture decision records
+```
+
+## Semantics and determinism
+
+Expected behaviour comes from running programs compiled by qb64pe, never from recollection of how QBasic behaves. The first goal is to match qb64pe on Linux x86-64 exactly, so SSS's existing pixel-exact golden images stay valid. Later, libm calls for transcendental functions will be replaced with deterministic float32 implementations and goldens re-blessed once. Code is compiled with `-ffp-contract=off` and never `-ffast-math`; on 32-bit x86, SSE2 rather than x87. See [docs/adr/](docs/adr/).
+
+## Licensing
+
+No project license has been chosen yet. `runtime/core/qbrt_numfmt.c` is a port of QB64-PE runtime code and carries its MIT notice.

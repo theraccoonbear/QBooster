@@ -1,0 +1,58 @@
+# Build the transpiler and the runtime library; run the conformance suite.
+#
+#   make                build build/qbooster and build/libqbrt.a
+#   make test           scripts/conformance.sh (qbooster -> C -> cc -> run -> diff)
+#   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
+#   make clean
+#
+# Floating point: -ffp-contract=off (no fused multiply-add), never
+# -ffast-math. -fwrapv makes signed overflow wrap, which is what the C++
+# qb64pe generates does in practice (LONG * LONG overflow, for example).
+# On 32-bit x86 add -msse2 -mfpmath=sse so float math is not done on x87.
+
+CC ?= cc
+AR ?= ar
+CSTD = -std=c99
+WARN = -Wall -Wextra
+FPFLAGS = -ffp-contract=off -fno-fast-math -fwrapv
+OPT ?= -O2
+CFLAGS ?= $(OPT)
+ALL_CFLAGS = $(CSTD) $(WARN) $(FPFLAGS) $(CFLAGS)
+LDLIBS = -lm
+
+BUILD = build
+QBOOSTER_SRC = $(wildcard compiler/src/*.c)
+QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_SRC))
+RT_SRC = $(wildcard runtime/core/*.c) runtime/backends/headless/headless.c
+RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
+
+.PHONY: all test bless clean print-cflags
+
+all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
+
+$(BUILD)/qbooster: $(QBOOSTER_OBJ)
+	$(CC) $(ALL_CFLAGS) -o $@ $^
+
+$(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) -c -o $@ $<
+
+$(BUILD)/libqbrt.a: $(RT_OBJ)
+	$(AR) rcs $@ $^
+
+$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/core/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) -c -o $@ $<
+
+# The flags scripts use to compile generated programs.
+print-cflags:
+	@echo $(ALL_CFLAGS)
+
+test: all
+	scripts/conformance.sh
+
+bless:
+	scripts/bless.sh
+
+clean:
+	rm -rf $(BUILD)

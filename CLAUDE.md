@@ -1,0 +1,96 @@
+# qbooster: development practices
+
+Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the map and the vocabulary. ADRs live in [docs/adr/](docs/adr/); read the ones that touch the area being changed, and say so when a change contradicts one.
+
+## Change control (read before any push)
+
+Never push, merge or publish without showing the exact change first and getting an explicit go-ahead in the same conversation turn. This covers, with no exceptions:
+
+- merging any pull request, however green its CI;
+- pushing to `main` or any protected/default branch, even a one-line fix;
+- tags, releases and anything that publishes;
+- repository settings (branch protection, secrets, webhooks, Pages);
+- force-pushing, deleting or renaming branches, rewriting or reverting history.
+
+"Show" means the target and the actual diff or command, then waiting. A broad instruction ("go", "ship it", "close this out") is a request to work out what is needed and report back, never by itself authorisation for an irreversible or outward-facing step. Approval covers the single action it was given for. Green CI is not evidence that a person has tried a change; ask.
+
+Commits and pushes to a feature branch and opening a PR need no confirmation.
+
+## Branches, issues, PRs
+
+- Start new work from `main`, never from a feature branch. Branch name: `type/short-description-ISSUENUMBER` (e.g. `feat/arrays-12`), issue number last. Before writing a plan or code, check that the current branch has one; if not, stop and raise it.
+- Before opening a PR: `git log --oneline origin/main..HEAD` shows only this branch's commits.
+- Stay on task. A bug or idea found along the way becomes an issue, not a change on the current branch, unless the current branch introduced it.
+- PR body: `Closes #N` for every issue it resolves. Push after every commit on a PR branch. Open the PR as a draft once `make test` passes; mark it ready when CI is green.
+- No AI attribution trailers in commits or PR bodies (`Co-Authored-By: ...` and similar).
+- Write commits, issues, PRs and docs in neutral, impersonal terms: state decisions and requirements, never who said what.
+
+## Planning
+
+For any discrete task: a plan first, shared before code is written, with relative effort (story points) and any concerns about the approach. Proceed once the plan is agreed.
+
+## Scope
+
+- Fix only what was asked. No drive-by refactors or clean-ups.
+- No comments unless the reason is not obvious from the code. Comments that cite qb64pe behaviour name the conformance case or the libqb/qb64pe.bas function they come from.
+- No new files unless the task needs them. No new dependencies: the toolchain needs only a C compiler. A backend may depend on its platform library (SDL2 for the sdl2 backend), behind `runtime/platform.h`.
+
+## The oracle (project-specific)
+
+- **Expected QB semantics come from qb64pe output, not recollection.** Before implementing or changing any behaviour, write a conformance case and bless it. Reading QB64-PE sources (`internal/c/libqb*`, `source/qb64pe.bas`) and the C++ qb64pe generates (`internal/temp/` in its install after `qb64pe -z` or `-x`) is the way to find what to test, never a replacement for running it.
+- **`conformance/expected/` is only ever written by `scripts/bless.sh`** from qb64pe. Never hand-edit an expected file, and never re-bless to make a failing case pass: a failing case means qbooster or the runtime is wrong. A re-bless is legitimate only when the case itself changed or the qb64pe version changed, and the PR says which.
+- **Super-Spaceguy-Shooter (SSS) is a read-only oracle.** Never edit its sources, tests or golden images, and never re-bless SSS goldens from this project. Use them as they are, from a separate checkout.
+- **Verify with the project's own stack.** QB semantics are checked by compiling a `.bas` with qb64pe; C is checked by compiling and running C. Do not re-derive QB or libqb arithmetic in another language (Python, JS) to "check" a result: a second transcription drifts. If a question genuinely cannot be answered this way, stop and explain why before doing anything else.
+
+## C and floating point (project-specific)
+
+- C99, compiled with `-Wall -Wextra`; fix every warning, in qbooster, the runtime and generated code (the conformance runner fails a case whose C compile prints anything).
+- `-ffp-contract=off` always; never `-ffast-math` or any flag that relaxes IEEE semantics. `-fwrapv` (see ADR-0002). On 32-bit x86, `-msse2 -mfpmath=sse`, not x87.
+- Runtime code reaches the host only through `runtime/platform.h`. No OS or library headers for I/O, windowing, audio or time in `runtime/core`, `gfx`, `snd` or `math`.
+- Names: the tool is `qbooster` and runtime symbols start with `qbrt_`. qbooster writes them only via `compiler/src/names.h`; runtime symbols all start with `qbrt_`. Do not spell the name anywhere else in code.
+
+## Build and test
+
+```sh
+make                     # build/qbooster, build/libqbrt.a
+make test                # scripts/conformance.sh: every case, then qbooster error-message cases
+scripts/conformance.sh NAME...   # selected cases
+scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
+```
+
+Every change: `make` with no warnings and `make test` passing before each push.
+
+**Testing discipline.** A feature with several operators, keywords or forms needs a qb64pe-blessed case for every one of them, not one representative: a formatter branch, an operator or a statement form that no case exercises is untested. A new diagnostic gets a `conformance/errors/` case whose first line is `' expect: <exact message>`.
+
+**Adding a conformance case:** write `conformance/NAME.bas` (`$CONSOLE:ONLY`, a first-line comment saying what it probes, ending with `SYSTEM` unless it tests END), run `scripts/bless.sh NAME`, read the blessed output, then make `scripts/conformance.sh NAME` pass.
+
+## Running programs safely
+
+A qb64pe-compiled console program that hits an unhandled runtime error prints `Continue? y/n` and re-reads stdin; at end of input that loops forever.
+
+- Every program, test and compile runs with a wall-clock limit (`timeout`), bounded output (`| head`, `| tail`, or a file), and stdin from `/dev/null`. The scripts already do this; scratch runs must too.
+- Treat `Continue?`, `y/n`, `Runtime error` or the same line repeating as a failure: stop the process at once, then fix the cause.
+- Never start a program in the background or without a limit.
+- Never run two qb64pe compiles at once on one install: it compiles inside its shared install directory without a lock, so concurrent builds can produce each other's binaries. `scripts/bless.sh` serialises its own compiles with `flock`; other tools driving the same install can still collide with it.
+
+## Definition of done
+
+1. `make` builds without warnings and `make test` passes.
+2. Behaviour changes have qb64pe-blessed conformance cases.
+3. Docs that state the changed behaviour (README, CONTEXT.md, ADRs, script headers) are updated in the same change.
+4. Committed and pushed to the PR branch; PR open with `Closes #N` and marked ready.
+5. CI green, once CI exists.
+
+Do not report a task as done before all of these hold.
+
+## Worktrees
+
+Agents reuse or remove the worktrees they create; do not leave finished ones behind.
+
+## Milestones
+
+- **M1** diff harness against qb64pe; the PRINT path (done: see conformance/).
+- **M2** SSS's console unit tests pass (the entries of `tests/list.txt` in SSS: 68 at the time of writing).
+- **M3** headless graphics; SSS render scenes match SSS goldens.
+- **M4** SDL2 backend; SSS playable; playthrough milestones match.
+- **M5** the program yields at `_DISPLAY`; then Emscripten, libretro, mobile.

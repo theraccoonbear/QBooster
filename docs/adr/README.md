@@ -1,0 +1,10 @@
+# Architecture Decision Records
+
+One file per decision: what was found, what was decided, why, and what follows from it. Numbers are sequential and never reused. When a later decision replaces an earlier one, add a new ADR and mark the old one "Superseded by ADR-NNNN" in its Status line; do not rewrite history in the old file. Addenda that refine a decision without reversing it go at the end of that ADR under "Addendum: ...".
+
+Start from [template.md](template.md).
+
+| ADR | Decision |
+|---|---|
+| [0001](0001-transpile-to-c99-with-qb64pe-as-oracle.md) | Transpile to C99 with a transpiler written in C; qb64pe is the oracle; SSS is read-only |
+| [0002](0002-reproduce-qb64pe-c-expression-types.md) | Generated expressions reproduce the C types of qb64pe's generated C++ |
