@@ -10,8 +10,27 @@ void *xrealloc(void *p, size_t n);
 char *xstrdup(const char *s);
 char *xstrndup(const char *s, size_t n);
 
+/* Source locations. Every "line" in tokens and the AST is a location: the
+ * file's index times LOC_FILE_MUL plus the line in that file. File 0 is the
+ * main program, so for it the location is the line number itself. */
+#define LOC_FILE_MUL 1000000
+#define LOC(file, line) ((file) * LOC_FILE_MUL + (line))
+#define LOC_FILE(loc) ((loc) / LOC_FILE_MUL)
+#define LOC_LINE(loc) ((loc) % LOC_FILE_MUL)
+
+typedef struct {
+    char *path;      /* as opened */
+    char *name;      /* as written in the $INCLUDE metacommand */
+    int main_line;   /* line of the main program's $INCLUDE that brought it in */
+} SrcFile;
+
+/* Registers a source file; returns its index (the first call registers the
+ * main program, index 0). */
+int src_add(const char *path, const char *name, int main_line);
+const SrcFile *src_get(int index);
+int src_count(void);
+
 /* Diagnostics: "file:line: error: message", then exit status 1. */
-void diag_set_file(const char *path);
 #if defined(__GNUC__)
 __attribute__((noreturn, format(printf, 2, 3)))
 #endif

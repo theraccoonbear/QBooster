@@ -1,0 +1,15 @@
+in Inc_Mixed.bi
+in Sub_Dir/Nested_Inc.bi
+back in Inc_Mixed.bi
+main after first include 7 
+in inc_rem.bi
+not win
+linux
+rb is 1
+not release
+other is abc
+elseif rb 1
+nested not win rb
+64bit
+checking off
+end

@@ -18,13 +18,16 @@ typedef enum {
     TK_SEMI,
     TK_LPAREN,
     TK_RPAREN,
-    TK_META     /* $METACOMMAND (also '$ in a comment): text is upper case */
+    TK_META,    /* $METACOMMAND (also '$ in a comment): text upper case, raw as written */
+    TK_HASH     /* '#' before a file number */
 } TokKind;
 
 typedef struct {
     TokKind kind;
-    int line;
+    int line;       /* location: see LOC() in util.h */
+    int line_start; /* first token of a source line (labels) */
     char *text;     /* identifier (upper case), operator, string bytes, meta */
+    char *raw;      /* metacommand text as written */
     size_t len;     /* string literal length */
     char suffix[3]; /* identifier/number type suffix, "" if none */
     /* numbers */
@@ -39,6 +42,8 @@ typedef struct {
     int n;
 } TokenList;
 
-TokenList lex_source(const char *src, size_t len);
+/* Lexes the program in path (source file 0), splicing in '$INCLUDE files
+ * and applying $IF/$ELSEIF/$ELSE/$END IF and $LET. */
+TokenList lex_program(const char *path);
 
 #endif

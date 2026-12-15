@@ -1,18 +1,10 @@
-/* Driver for conformance/pending/cv_short.bas. ON ERROR GOTO / RESUME NEXT
- * are not in the runtime yet, so the driver replaces qbrt_error with one
- * that jumps back to its own handler; the real one stops the program. */
+/* Driver for conformance/pending/cv_short.bas. A failing call records the
+ * error in qbrt_new_error and returns; the driver stands in for qbrt_check()
+ * and the ON ERROR handler by printing the code, clearing it and going on
+ * to the next statement (RESUME NEXT). */
 #include "qbrt.h"
 
-#include <setjmp.h>
 #include <string.h>
-
-static jmp_buf handler;
-static int err_code;
-
-void qbrt_error(int code) {
-    err_code = code;
-    longjmp(handler, 1);
-}
 
 static qbrt_str *lit(const char *x) { return qbrt_str_lit(x, (int32_t)strlen(x)); }
 static void text(const char *x) { qbrt_print(lit(x)); }
@@ -25,18 +17,21 @@ static void nl(void) { qbrt_print_newline(); qbrt_tmp_cleanup(); }
     do {                                  \
         text(label);                      \
         qbrt_tmp_cleanup();               \
-        if (setjmp(handler) == 0) {       \
-            r = (call);                   \
-        } else {                          \
+        double v_ = (call);               \
+        if (qbrt_new_error) {             \
+            int32_t code_ = qbrt_new_error; \
+            qbrt_new_error = 0;           \
             text(" err");                 \
-            num(err_code);                \
+            num(code_);                   \
             nl();                         \
+        } else {                          \
+            r = v_;                       \
         }                                 \
         qbrt_tmp_cleanup();               \
     } while (0)
 
 void qbrt_program(void) {
-    volatile double r = 0;
+    double r = 0;
 
     TRY("a", qbrt_cvi(lit("A")));
     TRY("b", qbrt_cvi(lit("")));
