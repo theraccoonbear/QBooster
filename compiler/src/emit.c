@@ -240,6 +240,81 @@ static void emit_call(StrBuf *b, Expr *e) {
     ex_rt_call(b, bi->rt, e->args, e->nargs, bi->args, e->passed);
 }
 
+/* Operands the C compiler would diagnose. The BASIC program may legitimately
+ * write constant arithmetic that wraps, an out-of-range comparison or a value
+ * compared with itself; the generated C must still compile without warnings
+ * (conformance/cwarn_const.bas), so such an operand goes through an identity
+ * function (runtime/core/qbrt.h), which hides it from the front end's
+ * constant diagnostics and changes neither its value nor its type (the
+ * widening one aside). */
+enum { WRAP_NONE, WRAP_SAME, WRAP_WIDEN };
+
+static int is_const_expr(Expr *e) {
+    switch (e->kind) {
+    case EX_NUM: return 1;
+    case EX_UNARY: return is_const_expr(e->a);
+    case EX_BINARY: return e->a->qt != QT_STRING && is_const_expr(e->a) && is_const_expr(e->b);
+    default: return 0;
+    }
+}
+
+static int is_int_ct(Expr *e) {
+    return e->qt != QT_STRING && (e->ct == CT_INT || e->ct == CT_LLONG);
+}
+
+static void emit_wrapped(StrBuf *b, Conv c, Expr *x, int wrap) {
+    const char *fn = NULL;
+    if (wrap == WRAP_WIDEN) {
+        fn = RT("opq_ll");
+    } else if (wrap == WRAP_SAME) {
+        switch (x->ct) {
+        case CT_INT: fn = RT("opq_int"); break;
+        case CT_LLONG: fn = RT("opq_ll"); break;
+        case CT_FLOAT: fn = RT("opq_float"); break;
+        case CT_DOUBLE: fn = RT("opq_double"); break;
+        case CT_LDOUBLE: fn = RT("opq_ldouble"); break;
+        default: break;
+        }
+    }
+    if (!fn) {
+        emit_conv(b, c, x);
+        return;
+    }
+    sb_printf(b, "%s(", fn);
+    emit_conv(b, c, x);
+    sb_putc(b, ')');
+}
+
+static char *expr_str(Expr *e);
+
+/* How to wrap the operands of a binary operator that is not a string or POW. */
+static void operand_wraps(Expr *e, int *wa, int *wb) {
+    *wa = *wb = WRAP_NONE;
+    if (e->conv_a != CV_NONE || e->conv_b != CV_NONE)
+        return;
+    int ca = is_const_expr(e->a), cb = is_const_expr(e->b);
+    if (e->op >= OP_EQ && e->op <= OP_GE) {
+        if (is_int_ct(e->a) && is_int_ct(e->b) && ca != cb) {
+            if (ca)
+                *wb = WRAP_WIDEN;
+            else
+                *wa = WRAP_WIDEN;
+            return;
+        }
+        if (!ca && !cb) {
+            char *x = expr_str(e->a), *y = expr_str(e->b);
+            if (!strcmp(x, y))
+                *wb = WRAP_SAME;
+            free(x);
+            free(y);
+        }
+        return;
+    }
+    if ((e->op == OP_ADD || e->op == OP_SUB || e->op == OP_MUL) && ca && cb &&
+        is_int_ct(e->a) && is_int_ct(e->b))
+        *wa = WRAP_SAME;
+}
+
 static void emit_expr(StrBuf *b, Expr *e) {
     switch (e->kind) {
     case EX_NUM:
@@ -293,13 +368,15 @@ static void emit_expr(StrBuf *b, Expr *e) {
     int rel = e->op >= OP_EQ && e->op <= OP_GE;
     int notl = e->op == OP_EQV || e->op == OP_IMP;
     sb_puts(b, rel ? "(-(" : "(");
+    int wa, wb;
+    operand_wraps(e, &wa, &wb);
     if (notl)
         sb_puts(b, "(~");
-    emit_conv(b, e->conv_a, e->a);
+    emit_wrapped(b, e->conv_a, e->a, wa);
     if (notl)
         sb_putc(b, ')');
     sb_printf(b, " %s ", c_binop(e->op));
-    emit_conv(b, e->conv_b, e->b);
+    emit_wrapped(b, e->conv_b, e->b, wb);
     sb_puts(b, rel ? "))" : ")");
 }
 
@@ -578,6 +655,11 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         char *t = sb_take(&tb);
         if (s->target->qt == QT_STRING)
             ex_line(E, RT("str_set") "(%s, %s);", t, v);
+        else if (s->conv_value == CV_NONE && qt_is_int(s->target->qt) &&
+                 is_int_ct(s->value) && is_const_expr(s->value))
+            /* a constant that does not fit the variable wraps; the explicit
+             * cast keeps the C compiler's -Woverflow quiet about it */
+            ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
         else
             ex_line(E, "%s = %s;", t, v);
         free(t);

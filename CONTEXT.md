@@ -66,6 +66,7 @@ docs/adr/        decisions
 - **formatter**: `qbrt_str_single/double/float/i64`, used by STR$ and PRINT.
 - **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
 - **image handle**: a negated index into the image store; >= 0 names a SCREEN page.
+- **opaque operand**: an operand the emitter wraps in an identity function (`qbrt_opq_*`, `runtime/core/qbrt.h`) so the C compiler cannot fold it and warn: constant integer `+ - *`, a comparison of an integer expression with a constant, a comparison of an expression with itself. Constant integer stores into integer variables carry an explicit cast for the same reason (`cwarn_const`, `cwarn_forms`).
 - **statement temporaries**: strings created while evaluating a statement, freed by `qbrt_tmp_free_to(qbm)` after it; `qbm` is the mark the function took on entry (ADR-0008).
 - **feature group**: a `bi_<group>.c` file with a builtin table and a statement table (ADR-0007).
 - **pass on**: a libqb string function returning its argument itself when the result is all of it; visible through by-reference string parameters (ADR-0008).
