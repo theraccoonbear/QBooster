@@ -46,7 +46,7 @@ conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qboo
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
-scripts/         bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
+scripts/         bless.sh, with-qb64pe-lock.sh, lock-test.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, difftest.sh
 docs/adr/        decisions
 ```
 

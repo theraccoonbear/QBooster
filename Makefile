@@ -62,6 +62,7 @@ print-cflags:
 	@echo $(ALL_CFLAGS)
 
 test: all
+	scripts/lock-test.sh
 	scripts/conformance.sh
 
 rt-test: all
