@@ -2,6 +2,8 @@
 
 One file per decision: what was found, what was decided, why, and what follows from it. Numbers are sequential and never reused. When a later decision replaces an earlier one, add a new ADR and mark the old one "Superseded by ADR-NNNN" in its Status line; do not rewrite history in the old file. Addenda that refine a decision without reversing it go at the end of that ADR under "Addendum: ...".
 
+New ADRs are numbered 1000 plus the number of the issue they belong to (ADR-1087 for issue #87).
+
 Start from [template.md](template.md).
 
 | ADR | Decision |
@@ -20,4 +22,4 @@ Start from [template.md](template.md).
 | [0012](0012-gosub-return-points-on-one-stack.md) | GOSUB return points live on one program-wide stack; RETURN dispatches over its own function's GOSUBs |
 | [0013](0013-data-stream-fixed-strings-and-raw-sound-statements.md) | DATA is one byte stream built by the lexer; STRING * n is a char array; raw sound statements use the default queue |
 | [0014](0014-unsigned-byte-and-offset-integers.md) | Unsigned, _BYTE and _OFFSET integers are C integer types with qb64pe's markup |
-| [0087](0087-on-goto-gosub-delay-and-return-label-on-an-empty-stack.md) | ON expr GOTO/GOSUB, _DELAY through the platform, RETURN label on an empty stack raises error 3 and keeps the stack empty |
+| [1087](1087-on-goto-gosub-delay-and-return-label-on-an-empty-stack.md) | ON expr GOTO/GOSUB, _DELAY through the platform, RETURN label on an empty stack raises error 3 and keeps the stack empty |

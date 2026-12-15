@@ -835,7 +835,7 @@ static void emit_label(Emitter *E, Label *l) {
  * switch does (conformance/gosub_errors.bas): a point that belongs to
  * another function, or an empty stack, is error 3. RETURN label discards
  * the point and jumps to the label; on an empty stack it raises error 3 and
- * still jumps, leaving the stack empty (ADR-0087). */
+ * still jumps, leaving the stack empty (ADR-1087). */
 static void emit_return(Emitter *E, Stmt *s) {
     ex_line(E, "{");
     E->indent++;

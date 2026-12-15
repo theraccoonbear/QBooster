@@ -29,4 +29,4 @@ SSS calls `_SNDRAWLEN` only in `MUS_Fill`, to top the buffer up to `AUDIO_BUFFER
 
 ## Evidence
 
-`conformance/snd_raw.bas` (graduated: qbooster compiles `_SNDRATE`, `_SNDRAW`, `_SNDRAWLEN`, `_SNDRAWDONE`); `conformance/snd_raw_drain.bas` (graduated with `_DELAY`, ADR-0087; its first lines carry `' env: QBRT_AUDIO_DRAIN=realtime`, which `scripts/conformance.sh` sets for the run).
+`conformance/snd_raw.bas` (graduated: qbooster compiles `_SNDRATE`, `_SNDRAW`, `_SNDRAWLEN`, `_SNDRAWDONE`); `conformance/snd_raw_drain.bas` (graduated with `_DELAY`, ADR-1087; its first lines carry `' env: QBRT_AUDIO_DRAIN=realtime`, which `scripts/conformance.sh` sets for the run).

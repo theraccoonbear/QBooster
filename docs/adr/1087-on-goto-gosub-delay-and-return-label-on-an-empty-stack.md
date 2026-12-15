@@ -1,9 +1,8 @@
-# ADR-0087: ON expr GOTO/GOSUB, _DELAY, and RETURN label on an empty stack
+# ADR-1087: ON expr GOTO/GOSUB, _DELAY, and RETURN label on an empty stack
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
-- **Related:** issues #86, #87, #16; ADR-0005, ADR-0012 (numbered by its issue, as ADRs are from here on)
-
+- **Related:** issues #86, #87, #16; ADR-0005, ADR-0012
 ## Context
 
 Findings from qb64pe 4.5.0 (`xongotogosub` in `source/qb64pe.bas`, `sub__delay` in `internal/c/libqb/src/datetime.cpp`), each pinned by a blessed case:

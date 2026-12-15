@@ -27,7 +27,7 @@ Findings, each pinned by a blessed case:
 - `RETURN` emits `qbrt_gosub_pop(&rp)` and a switch over the GOSUBs of the same function, falling through to `qbrt_error(3)`, so the usual statement-end check handles the error. `RETURN label` pops and jumps to `LBL_label`, or raises error 3 on an empty stack.
 - The stack is a growing array in `runtime/core/qbrt_gosub.c`, shared by every function, as in libqb.
 - The `RET_N` labels of a function are emitted only when it contains a plain `RETURN`, so the generated C has no unused label.
-- `ON expr GOSUB` and `RETURN label` on an empty stack: see ADR-0087 (`ON expr GOSUB` was not supported when this was written; `RETURN label` then continued after the statement).
+- `ON expr GOSUB` and `RETURN label` on an empty stack: see ADR-1087 (`ON expr GOSUB` was not supported when this was written; `RETURN label` then continued after the statement).
 
 ## Consequences
 
