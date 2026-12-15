@@ -5,6 +5,7 @@
 # unless the pinned SSS commit dropped the test.
 attack_test
 cli_telem_test
+font_render_test
 marquee_test
 spore_test
 textedit_test

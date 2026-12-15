@@ -1,0 +1,17 @@
+-128,255,65535,4294967295,-5,4294967296
+
+-128  255  65535  4294967295 -5 
+byte: 127   error 6 
+ 0 
+ubyte: 127  128   error 6 
+ 0   error 6 
+ 0  0 
+uinteger: 65535   error 6 
+ 0 
+ulong: 4294967295   error 6 
+ 0 
+round: 2  4  0   error 6 
+ 0 
+hex: 255   error 6 
+ 0  65535   error 6 
+ 0  300 

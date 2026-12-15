@@ -1,0 +1,58 @@
+i =-1 
+ trap 5 
+  back, e = 5 
+i = 0 
+  back, e = 0 
+i = 1 
+  one
+  back, e = 0 
+i = 2 
+  two
+  back, e = 0 
+i = 3 
+  three
+  back, e = 0 
+i = 4 
+  back, e = 0 
+float selectors
+ .25   back
+ .75   one
+  back
+ 1.25   one
+  back
+ 1.75   two
+  back
+ 2.25   two
+  back
+ 2.75   three
+  back
+ 3.25   three
+  back
+ 3.75   back
+repeated and single labels
+  one
+  two
+  done
+nesting
+  nest2
+  two
+  nest2 end
+  back from nesting
+stack stays balanced after a failed selector
+ trap 5 
+ trap 3 
+  e = 3 
+in a sub
+  sub one
+  sub back
+  sub two
+  sub back
+  sub back
+as the body of IF
+  three
+  back
+RETURN label out of an ON GOSUB
+  leave
+  left, then balanced
+ trap 3 
+  e = 3 

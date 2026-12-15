@@ -52,6 +52,16 @@ float qbrt_rnd(float n, int32_t passed) {
     return (float)((double)rnd_seed / 0x1000000);
 }
 
+void qbrt_delay(double seconds) {
+    if (qbrt_new_error)
+        return;
+    if (seconds < 0 || seconds > 2147483.647) {
+        qbrt_error(5);
+        return;
+    }
+    qbrt_plat_sleep_ns((uint64_t)(seconds * 1e9));
+}
+
 double qbrt_timer(double accuracy, int32_t passed) {
     if (qbrt_new_error)
         return 0;

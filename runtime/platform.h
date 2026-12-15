@@ -78,6 +78,17 @@ enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_CHAR, QBRT_EV_MOUSE, QBRT_EV_PAD, 
 /* Fetch the next pending input event; returns 0 when there is none. */
 int qbrt_plat_poll_input(qbrt_input_event *ev);
 
+/* Live input state for _KEYDOWN, _KEYHIT and the device functions. The
+ * headless backend reports no input: nothing is held, no key was hit, no
+ * joystick is attached (conformance/input_devices.bas, input_range.bas). */
+
+/* 1 if the key with this _KEYDOWN code is held, else 0. */
+int qbrt_plat_key_down(int32_t code);
+/* The next _KEYHIT code (negative on release), or 0 when none is pending. */
+int32_t qbrt_plat_key_hit(void);
+/* Game controllers attached, beyond the keyboard and the mouse. */
+int qbrt_plat_joystick_count(void);
+
 /* --- 4. storage (settings files and similar small files) ---------------- */
 
 /* Read a whole named file into a malloc'd buffer; returns NULL if absent.
@@ -101,6 +112,9 @@ int qbrt_plat_http_poll(int handle, int *status, void **body, size_t *body_len);
 
 /* Monotonic time in nanoseconds since an arbitrary origin. */
 uint64_t qbrt_plat_time_ns(void);
+
+/* Block for at least ns nanoseconds of the monotonic clock (_DELAY). */
+void qbrt_plat_sleep_ns(uint64_t ns);
 
 /* Wall-clock local time, broken down (for TIME$/DATE$). */
 void qbrt_plat_local_time(int *year, int *month, int *day,

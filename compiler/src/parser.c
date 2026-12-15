@@ -8,9 +8,10 @@
  *
  * Statements that belong to a feature group (file I/O, errors, ...) are
  * found in the groups' tables (ext.h); this file parses the language core:
- * PRINT, assignment, DIM and REDIM, CONST, IF, FOR, DO/WHILE, SELECT CASE, GOTO and
- * labels, GOSUB/RETURN, EXIT, SUB/FUNCTION definitions and calls, ON ERROR
- * and RESUME. */
+ * PRINT, assignment, DIM, REDIM and STATIC, CONST, TYPE, IF, FOR, DO/WHILE,
+ * SELECT CASE, GOTO and labels, GOSUB/RETURN, EXIT, SUB/FUNCTION definitions
+ * and calls, ON ERROR and RESUME. A '.' after a name or ')' selects a TYPE
+ * element (name.element(i).x). */
 #include "parser.h"
 #include "ext.h"
 #include "util.h"
@@ -74,6 +75,7 @@ const char *px_tok_desc(Token *t) {
     case TK_LPAREN: return "'('";
     case TK_RPAREN: return "')'";
     case TK_HASH: return "'#'";
+    case TK_DOT: return "'.'";
     case TK_STRING: return "string literal";
     case TK_META: return "metacommand";
     case TK_DATA: return "DATA items";
@@ -163,6 +165,27 @@ static void call_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+/* .element[(subscripts)] ... after a name or an array element */
+static Expr *field_chain(Parser *p, Expr *e) {
+    while (cur(p)->kind == TK_DOT) {
+        advance(p);
+        Token *f = cur(p);
+        if (f->kind != TK_IDENT)
+            fatal_at(f->line, "expected an element name after '.', found %s", tok_desc(f));
+        advance(p);
+        Expr *x = new_expr(EX_FIELD, f->line);
+        x->a = e;
+        x->text = f->text;
+        memcpy(x->suffix, f->suffix, sizeof x->suffix);
+        if (cur(p)->kind == TK_LPAREN) {
+            x->has_args = 1;
+            call_args(p, x);
+        }
+        e = x;
+    }
+    return e;
+}
+
 static Expr *parse_atom(Parser *p) {
     Token *t = cur(p);
     if (t->kind == TK_NUMBER) {
@@ -198,7 +221,7 @@ static Expr *parse_atom(Parser *p) {
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
         if (e->kind == EX_CALL)
             call_args(p, e);
-        return e;
+        return field_chain(p, e);
     }
     fatal_at(t->line, "expected an expression, found %s", tok_desc(t));
 }
@@ -368,7 +391,7 @@ Expr *px_variable(Parser *p) {
     memcpy(e->suffix, t->suffix, sizeof e->suffix);
     if (e->kind == EX_CALL)
         call_args(p, e); /* an array element */
-    return e;
+    return field_chain(p, e);
 }
 
 /* ---- statements ------------------------------------------------------------ */
@@ -461,8 +484,10 @@ static Stmt *parse_print(Parser *p, int line) {
 }
 
 /* The type after AS. STRING * n (a number or a CONST name) sets *fixlen or
- * *fixname; fixlen is NULL where a fixed-length string is not allowed. */
-static QType parse_as_type(Parser *p, int *fixlen, char **fixname) {
+ * *fixname; fixlen is NULL where a fixed-length string is not allowed. A
+ * name that is not a QB type is a TYPE, returned in *udt_name (sema checks
+ * that it is defined). */
+static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_name) {
     Token *ty = cur(p);
     if (ty->kind != TK_IDENT)
         fatal_at(ty->line, "expected a type after AS, found %s", tok_desc(ty));
@@ -476,6 +501,11 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname) {
         return u;
     }
     QType qt = qt_from_name(ty->text);
+    if (qt == QT_NONE && !ty->suffix[0] && udt_name && ty->text[0] != '_') {
+        advance(p);
+        *udt_name = ty->text;
+        return QT_UDT;
+    }
     if (qt == QT_NONE || ty->suffix[0])
         fatal_at(ty->line, "unsupported type '%s%s'", ty->text, ty->suffix);
     advance(p);
@@ -518,18 +548,20 @@ static void parse_bounds(Parser *p, DimDecl *d) {
     px_expect(p, TK_RPAREN, "')' after the array bounds");
 }
 
-/* DIM, or REDIM when redim is set */
-static Stmt *parse_dim(Parser *p, int line, int redim) {
+/* DIM, REDIM when redim is set, STATIC when is_static is set */
+static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
     Stmt *s = new_stmt(ST_DIM, line);
     s->mode = redim;
+    s->static_decl = is_static;
+    const char *kw = redim ? "REDIM" : is_static ? "STATIC" : "DIM";
     if (redim && is_kw(cur(p), "_PRESERVE"))
         fatal_at(line, "REDIM _PRESERVE is not supported yet");
-    if (px_accept_kw(p, "SHARED"))
+    if (!is_static && px_accept_kw(p, "SHARED"))
         s->shared = 1;
     for (;;) {
         Token *t = cur(p);
         if (t->kind != TK_IDENT)
-            fatal_at(t->line, "expected a variable name in %s, found %s", redim ? "REDIM" : "DIM", tok_desc(t));
+            fatal_at(t->line, "expected a variable name in %s, found %s", kw, tok_desc(t));
         advance(p);
         s->decls = xrealloc(s->decls, (size_t)(s->ndecls + 1) * sizeof *s->decls);
         DimDecl *d = &s->decls[s->ndecls++];
@@ -547,12 +579,69 @@ static Stmt *parse_dim(Parser *p, int line, int redim) {
         if (px_accept_kw(p, "AS")) {
             if (d->suffix[0])
                 fatal_at(d->line, "'%s%s' has a type suffix and an AS clause", d->name, d->suffix);
-            d->as_type = parse_as_type(p, &d->fixlen, &d->fixname);
+            d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
         }
         if (cur(p)->kind != TK_COMMA)
             break;
         advance(p);
     }
+    return s;
+}
+
+/* TYPE name, then one "element[(bounds)] AS type" per statement, END TYPE */
+static Stmt *parse_type(Parser *p, int line) {
+    if (p->proc)
+        fatal_at(line, "TYPE is not allowed in a SUB or FUNCTION");
+    Token *n = cur(p);
+    if (n->kind != TK_IDENT || n->suffix[0])
+        fatal_at(n->line, "expected a TYPE name, found %s", tok_desc(n));
+    advance(p);
+    expect_stmt_end(p);
+    Udt *u = xcalloc(1, sizeof *u);
+    u->name = n->text;
+    u->line = line;
+    for (Udt *o = p->prog->udts; o; o = o->next)
+        if (!strcmp(o->name, u->name))
+            fatal_at(line, "TYPE %s is already defined", u->name);
+    for (;;) {
+        while (cur(p)->kind == TK_EOL || cur(p)->kind == TK_COLON)
+            advance(p);
+        Token *t = cur(p);
+        if (t->kind == TK_EOF)
+            fatal_at(line, "TYPE without END TYPE");
+        if (is_kw(t, "END") && is_kw(peek_at(p, 1), "TYPE")) {
+            advance(p);
+            advance(p);
+            break;
+        }
+        if (t->kind != TK_IDENT)
+            fatal_at(t->line, "expected an element name in TYPE %s, found %s", u->name, tok_desc(t));
+        advance(p);
+        u->decls = xrealloc(u->decls, (size_t)(u->ndecls + 1) * sizeof *u->decls);
+        DimDecl *d = &u->decls[u->ndecls++];
+        memset(d, 0, sizeof *d);
+        d->name = t->text;
+        memcpy(d->suffix, t->suffix, sizeof d->suffix);
+        d->line = t->line;
+        if (cur(p)->kind == TK_LPAREN)
+            parse_bounds(p, d);
+        if (d->suffix[0] || !px_accept_kw(p, "AS"))
+            fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
+        int fixlen = 0;
+        char *fixname = NULL;
+        d->as_type = parse_as_type(p, &fixlen, &fixname, &d->udt_name);
+        if (fixlen || fixname)
+            fatal_at(t->line, "STRING * n elements in a TYPE are not supported yet ('%s')", t->text);
+        expect_stmt_end(p);
+    }
+    if (u->ndecls == 0)
+        fatal_at(line, "TYPE %s has no elements", u->name);
+    Udt **tail = &p->prog->udts;
+    while (*tail)
+        tail = &(*tail)->next;
+    *tail = u;
+    Stmt *s = new_stmt(ST_TYPE, line);
+    s->udt = u;
     return s;
 }
 
@@ -857,8 +946,22 @@ static char *label_name(Parser *p) {
 }
 
 static Stmt *parse_on(Parser *p, int line) {
-    if (!px_accept_kw(p, "ERROR"))
-        fatal_at(line, "ON %s is not supported yet", tok_desc(cur(p)));
+    if (!px_accept_kw(p, "ERROR")) {
+        Stmt *s = new_stmt(ST_ON, line);
+        s->value = parse_expr(p);
+        int gosub = is_kw(cur(p), "GOSUB");
+        if (!gosub && !is_kw(cur(p), "GOTO"))
+            fatal_at(line, "expected GOTO or GOSUB after ON, found %s", tok_desc(cur(p)));
+        advance(p);
+        s->mode = gosub;
+        do {
+            Stmt *t = new_stmt(gosub ? ST_GOSUB : ST_GOTO, line);
+            t->label = label_name(p);
+            s->targets = xrealloc(s->targets, (size_t)(s->ntargets + 1) * sizeof *s->targets);
+            s->targets[s->ntargets++] = t;
+        } while (px_accept(p, TK_COMMA));
+        return s;
+    }
     expect_kw(p, "GOTO");
     Stmt *s = new_stmt(ST_ONERROR, line);
     if (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0) {
@@ -953,7 +1056,7 @@ static void parse_proc(Parser *p, int is_func, int line) {
             if (px_accept_kw(p, "AS")) {
                 if (a->suffix[0])
                     fatal_at(a->line, "'%s%s' has a type suffix and an AS clause", a->text, a->suffix);
-                pa->type = parse_as_type(p, NULL, NULL);
+                pa->type = parse_as_type(p, NULL, NULL, &pa->udt_name);
                 pa->suffix[0] = 0;
                 pa->suffix[1] = 1; /* marks an AS declaration */
             }
@@ -963,7 +1066,7 @@ static void parse_proc(Parser *p, int is_func, int line) {
         }
         px_expect(p, TK_RPAREN, "')' after the parameters");
     }
-    px_accept_kw(p, "STATIC") ? fatal_at(line, "STATIC procedures are not supported yet") : (void)0;
+    pr->all_static = px_accept_kw(p, "STATIC");
     expect_stmt_end(p);
     p->proc = pr;
     int saved = p->nloops;
@@ -994,19 +1097,29 @@ static int reserved_word(const char *w) {
     return 0;
 }
 
-/* name(...) = : an assignment to an array element */
+/* name[(...)] {.element[(...)]} = : an assignment to an array element or
+ * a TYPE element */
 static int element_assignment(Parser *p) {
-    if (peek_at(p, 1)->kind != TK_LPAREN)
-        return 0;
-    int depth = 0;
-    for (int i = 1;; i++) {
-        Token *t = peek_at(p, i);
-        if (t->kind == TK_EOL || t->kind == TK_EOF)
+    int i = 1;
+    for (;;) {
+        if (peek_at(p, i)->kind == TK_LPAREN) {
+            int depth = 0;
+            for (;; i++) {
+                Token *t = peek_at(p, i);
+                if (t->kind == TK_EOL || t->kind == TK_EOF)
+                    return 0;
+                if (t->kind == TK_LPAREN)
+                    depth++;
+                else if (t->kind == TK_RPAREN && --depth == 0)
+                    break;
+            }
+            i++;
+        }
+        if (peek_at(p, i)->kind != TK_DOT)
+            return i > 1 && is_op(peek_at(p, i), "=");
+        if (peek_at(p, i + 1)->kind != TK_IDENT)
             return 0;
-        if (t->kind == TK_LPAREN)
-            depth++;
-        else if (t->kind == TK_RPAREN && --depth == 0)
-            return is_op(peek_at(p, i + 1), "=");
+        i += 2;
     }
 }
 
@@ -1073,9 +1186,21 @@ static Stmt *parse_statement(Parser *p) {
         }
         if (!strcmp(k, "DIM") || !strcmp(k, "REDIM")) {
             advance(p);
-            Stmt *s = parse_dim(p, line, k[0] == 'R');
+            Stmt *s = parse_dim(p, line, k[0] == 'R', 0);
             expect_stmt_end(p);
             return s;
+        }
+        if (!strcmp(k, "STATIC")) {
+            advance(p);
+            if (!p->proc)
+                fatal_at(line, "STATIC is only allowed in a SUB or FUNCTION");
+            Stmt *s = parse_dim(p, line, 0, 1);
+            expect_stmt_end(p);
+            return s;
+        }
+        if (!strcmp(k, "TYPE")) {
+            advance(p);
+            return parse_type(p, line);
         }
         if (!strcmp(k, "CONST")) {
             advance(p);

@@ -158,6 +158,116 @@ static const char *c_type(QType t) {
     return t == QT_STRING ? RT("str") " *" : qt_ctype(t);
 }
 
+/* C type of a value of a variable, array element or TYPE element */
+static const char *ctype_of(QType t, Udt *u) {
+    return t == QT_UDT ? u->cname : c_type(t);
+}
+
+/* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
+
+static void emit_lvalue(StrBuf *b, Expr *e);
+
+/* base.element, and [offset] for an array element: array_check per
+ * dimension times the constant stride, as qb64pe computes it. */
+static void emit_field(StrBuf *b, Expr *e) {
+    Field *f = e->field;
+    emit_lvalue(b, e->a);
+    sb_printf(b, ".%s", f->cname);
+    if (!f->ndims)
+        return;
+    sb_putc(b, '[');
+    int64_t stride = 1;
+    for (int d = 0; d < f->ndims; d++) {
+        if (d)
+            sb_puts(b, " + ");
+        sb_puts(b, RT("arr_check") "((int64_t)(");
+        emit_conv(b, qt_is_float(e->args[d]->qt) ? CV_QBR : CV_NONE, e->args[d]);
+        sb_printf(b, ") - (%" PRId64 "LL), %" PRId64 "LL)", f->lb[d], f->n[d]);
+        if (stride != 1)
+            sb_printf(b, " * %" PRId64 "LL", stride);
+        stride *= f->n[d];
+    }
+    sb_putc(b, ']');
+}
+
+enum { UDT_INIT, UDT_FREE, UDT_COPY };
+
+/* One element of a TYPE value: what init, free or copy does to it. A
+ * nested TYPE without strings is plain memory. */
+static void udt_field_code(FILE *out, Field *f, int what) {
+    int str = f->type == QT_STRING;
+    int nested = f->type == QT_UDT && f->udt->has_strings;
+    const char *idx = f->ndims ? "[i]" : "";
+    if (what != UDT_COPY && !str && !nested)
+        return;
+    fprintf(out, "    ");
+    if (f->ndims)
+        fprintf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
+    if (what == UDT_INIT) {
+        if (str)
+            fprintf(out, "u->%s%s = " RT("str_new_var") "();\n", f->cname, idx);
+        else
+            fprintf(out, "%s_init(&u->%s%s);\n", f->udt->cname, f->cname, idx);
+    } else if (what == UDT_FREE) {
+        if (str)
+            fprintf(out, RT("str_free") "(u->%s%s);\n", f->cname, idx);
+        else
+            fprintf(out, "%s_free(&u->%s%s);\n", f->udt->cname, f->cname, idx);
+    } else if (str) {
+        fprintf(out, RT("str_copy") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
+    } else if (nested) {
+        fprintf(out, "%s_copy(&d->%s%s, &s->%s%s);\n", f->udt->cname, f->cname, idx, f->cname, idx);
+    } else {
+        fprintf(out, "d->%s%s = s->%s%s;\n", f->cname, idx, f->cname, idx);
+    }
+}
+
+/* The C struct of each TYPE, with _init and _free (used through _ops by
+ * arrays) and, when it holds strings, _copy for whole-value assignment.
+ * Each is referenced from _ops, so an unused one draws no warning. */
+static void emit_udts(FILE *out, Program *prog) {
+    for (Udt *u = prog->udts; u; u = u->next) {
+        if (!u->resolved)
+            continue;
+        fprintf(out, "typedef struct %s {\n", u->cname);
+        for (int i = 0; i < u->nfields; i++) {
+            Field *f = &u->fields[i];
+            fprintf(out, "    %s%s%s", ctype_of(f->type, f->udt), f->type == QT_STRING ? "" : " ", f->cname);
+            if (f->ndims)
+                fprintf(out, "[%" PRId64 "]", f->count);
+            fprintf(out, ";\n");
+        }
+        fprintf(out, "} %s;\n", u->cname);
+        fprintf(out, "static void %s_init(void *p) {\n    %s *u = p;\n    memset(u, 0, sizeof *u);\n", u->cname,
+                u->cname);
+        for (int i = 0; i < u->nfields; i++)
+            udt_field_code(out, &u->fields[i], UDT_INIT);
+        fprintf(out, "}\nstatic void %s_free(void *p) {\n    %s *u = p;\n    (void)u;\n", u->cname, u->cname);
+        for (int i = 0; i < u->nfields; i++)
+            udt_field_code(out, &u->fields[i], UDT_FREE);
+        fprintf(out, "}\n");
+        if (u->has_strings) {
+            fprintf(out, "static void %s_copy(void *dp, const void *sp) {\n    %s *d = dp;\n    const %s *s = sp;\n",
+                    u->cname, u->cname, u->cname);
+            for (int i = 0; i < u->nfields; i++)
+                udt_field_code(out, &u->fields[i], UDT_COPY);
+            fprintf(out, "}\n");
+            fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, 0};\n\n", u->cname, u->cname,
+                    u->cname, u->cname);
+        } else {
+            fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0};\n\n", u->cname, u->cname, u->cname);
+        }
+    }
+}
+
+/* A whole TYPE value assigned: memory, plus the strings copied */
+static void emit_udt_assign(Emitter *E, Udt *u, const char *dst, const char *src) {
+    if (u->has_strings)
+        ex_line(E, "%s_copy(&(%s), &(%s));", u->cname, dst, src);
+    else
+        ex_line(E, "%s = %s;", dst, src);
+}
+
 /* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
 
 void ex_array(StrBuf *b, Var *a) {
@@ -190,7 +300,7 @@ static void emit_offset(StrBuf *b, Expr *e) {
 }
 
 static void emit_element(StrBuf *b, Var *a, const char *offset) {
-    sb_printf(b, "((%s *)", c_type(a->type));
+    sb_printf(b, "((%s *)", ctype_of(a->type, a->udt));
     ex_array(b, a);
     sb_printf(b, "->data)[%s]", offset);
 }
@@ -225,8 +335,12 @@ static void emit_bounds(StrBuf *b, Expr **bounds, int ndims) {
 static char *array_setup(Var *a) {
     StrBuf b;
     sb_init(&b);
-    sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims, c_type(a->type),
-              a->type == QT_STRING);
+    if (a->type == QT_UDT)
+        sb_printf(&b, RT("arr_init_udt") "(&%s, %d, (int32_t)sizeof(%s), &%s_ops);", a->cname, a->ndims,
+                  a->udt->cname, a->udt->cname);
+    else
+        sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims, c_type(a->type),
+                  a->type == QT_STRING);
     if (a->is_static) {
         sb_printf(&b, " " RT("arr_dim") "(&%s, 1, ", a->cname);
         emit_bounds(&b, a->bounds, a->ndims);
@@ -257,11 +371,17 @@ static int emit_dim(Emitter *E, Stmt *s) {
     return any;
 }
 
-void ex_lvalue(StrBuf *b, Expr *var) {
+static void emit_lvalue(StrBuf *b, Expr *var) {
     if (var->kind == EX_INDEX)
         emit_index(b, var);
+    else if (var->kind == EX_FIELD)
+        emit_field(b, var);
     else
         var_ref(b, var->var);
+}
+
+void ex_lvalue(StrBuf *b, Expr *var) {
+    emit_lvalue(b, var);
 }
 
 /* Arguments of a SUB or FUNCTION call. */
@@ -273,6 +393,11 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             sb_puts(b, ", ");
         if (pr->params[i].is_array) {
             ex_array(b, a->var);
+        } else if (a->kind == EX_FIELD && (refs[i] || pt == QT_STRING)) {
+            /* the element itself; a STRING element even in parentheses */
+            if (pt != QT_STRING)
+                sb_putc(b, '&');
+            emit_field(b, a);
         } else if (a->kind == EX_INDEX && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a string element even in parentheses (conformance/arr_param_more) */
             if (pt != QT_STRING)
@@ -379,7 +504,8 @@ static int has_var(Expr *e) {
     case EX_NUM:
     case EX_STR: return 0;
     case EX_VAR:
-    case EX_INDEX: return 1;
+    case EX_INDEX:
+    case EX_FIELD: return 1;
     case EX_UNARY: return has_var(e->a);
     case EX_BINARY: return has_var(e->a) || has_var(e->b);
     case EX_CALL:
@@ -495,6 +621,9 @@ static void emit_expr(StrBuf *b, Expr *e) {
         return;
     case EX_INDEX:
         emit_index(b, e);
+        return;
+    case EX_FIELD:
+        emit_field(b, e);
         return;
     case EX_BINARY:
         break;
@@ -835,13 +964,18 @@ static void emit_label(Emitter *E, Label *l) {
 /* RETURN: pop the return point and jump to its label, as libqb's generated
  * switch does (conformance/gosub_errors.bas): a point that belongs to
  * another function, or an empty stack, is error 3. RETURN label discards
- * the point and jumps to the label. */
+ * the point and jumps to the label; on an empty stack it raises error 3 and
+ * still jumps, leaving the stack empty (ADR-1087). */
 static void emit_return(Emitter *E, Stmt *s) {
     ex_line(E, "{");
     E->indent++;
     ex_line(E, "uint32_t rp;");
     if (s->lab) {
-        ex_line(E, "if (" RT("gosub_pop") "(&rp)) goto LBL_%s;", s->lab->name);
+        ex_line(E, "if (!" RT("gosub_pop") "(&rp)) " RT("error") "(3);");
+        ex_line(E, "goto LBL_%s;", s->lab->name);
+        E->indent--;
+        ex_line(E, "}");
+        return;
     } else {
         ex_line(E, "if (" RT("gosub_pop") "(&rp)) {");
         ex_line(E, "    switch (rp) {");
@@ -859,13 +993,63 @@ static void emit_return(Emitter *E, Stmt *s) {
     ex_line(E, "}");
 }
 
+/* ON value GOTO/GOSUB: the selector is converted as qb64pe does (a float
+ * through qbr_float_to_long, an integer by plain C conversion to int32); 1..n
+ * jumps or calls, any other value falls through, and a negative one is error
+ * 5 (conformance/on_goto.bas, on_gosub.bas). */
+static void emit_on(Emitter *E, Stmt *s) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, "int32_t sel = ");
+    if (qt_is_float(s->value->qt)) {
+        emit_conv(&b, CV_QBR_F2L, s->value);
+    } else {
+        sb_puts(&b, "(int32_t)(");
+        emit_expr(&b, s->value);
+        sb_putc(&b, ')');
+    }
+    sb_putc(&b, ';');
+    char *t = sb_take(&b);
+    ex_line(E, "{");
+    E->indent++;
+    ex_line(E, "%s", t);
+    free(t);
+    int skip = s->mode && E->has_return;
+    for (int i = 0; i < s->ntargets; i++) {
+        Stmt *g = s->targets[i];
+        ex_line(E, "if (sel == %d) {", i + 1);
+        E->indent++;
+        if (s->mode)
+            ex_line(E, RT("gosub_push") "(%d);", g->uid);
+        ex_line(E, "goto LBL_%s;", g->lab->name);
+        if (skip) {
+            E->indent--;
+            ex_line(E, "RET_%d:;", g->uid);
+            E->indent++;
+            ex_line(E, "goto on_end%d;", s->targets[0]->uid);
+        }
+        E->indent--;
+        ex_line(E, "}");
+    }
+    ex_line(E, "if (sel < 0) " RT("error") "(5);");
+    if (skip)
+        ex_line(E, "on_end%d:;", s->targets[0]->uid);
+    E->indent--;
+    ex_line(E, "}");
+}
+
 static void emit_stmt(Emitter *E, Stmt *s) {
     switch (s->kind) {
+    case ST_ON:
+        emit_on(E, s);
+        stmt_end(E, s->line);
+        return;
     case ST_DIM:
         if (emit_dim(E, s))
             stmt_end(E, s->line);
         return;
     case ST_CONST:
+    case ST_TYPE:
         return;
     case ST_PRINT:
         if (s->a)
@@ -876,6 +1060,26 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         return;
     case ST_ASSIGN: {
         char *v = conv_str(s->conv_value, s->value);
+        if (s->target->qt == QT_UDT || s->target->kind == EX_FIELD) {
+            /* qb64pe stores a TYPE value or element even after a failed
+             * subscript check, into element 0 (conformance/type_oob) */
+            StrBuf tb;
+            sb_init(&tb);
+            emit_lvalue(&tb, s->target);
+            char *t = sb_take(&tb);
+            if (s->target->qt == QT_UDT)
+                emit_udt_assign(E, s->target->udt, t, v);
+            else if (s->target->qt == QT_STRING)
+                ex_line(E, RT("str_copy") "(%s, %s);", t, v);
+            else if (qt_is_int(s->target->qt) && s->value->kind == EX_NUM && s->value->is_int)
+                ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
+            else
+                ex_line(E, "%s = %s;", t, v);
+            free(t);
+            free(v);
+            stmt_end(E, s->line);
+            return;
+        }
         if (s->target->kind == EX_INDEX) {
             /* qb64pe: the offset first; the store only if no error is pending */
             StrBuf ob, tb;
@@ -958,6 +1162,11 @@ static void emit_stmt(Emitter *E, Stmt *s) {
     case ST_LABEL:
         if (s->lab->used || s->lab->handler)
             emit_label(E, s->lab);
+        if (s->lab->ret_target) {
+            char *l = loc_args(s->line);
+            ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+            free(l);
+        }
         return;
     case ST_GOTO:
         ex_line(E, "goto LBL_%s;", s->lab->name);
@@ -1043,6 +1252,8 @@ static void proc_signature(StrBuf *b, Proc *pr) {
             sb_printf(b, RT("array") " *%s", pa->var->cname);
         else if (pa->type == QT_STRING)
             sb_printf(b, RT("str") " *%s", pa->var->cname);
+        else if (pa->type == QT_UDT)
+            sb_printf(b, "%s *%s", pa->udt->cname, pa->var->cname);
         else
             sb_printf(b, "%s *%s", qt_ctype(pa->type), pa->var->cname);
     }
@@ -1078,13 +1289,42 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     for (Var *v = pr->locals; v; v = v->next) {
         if (v->kind != VK_LOCAL)
             continue;
+        if (v->persist) {
+            /* STATIC: C static storage, set up on the first call */
+            if (v->ndims) {
+                char *setup = array_setup(v);
+                fprintf(out, "    static " RT("array") " %s;\n    static int %s_ready;\n", v->cname, v->cname);
+                fprintf(out, "    if (!%s_ready) {\n        %s\n        %s_ready = 1;\n    }\n", v->cname, setup,
+                        v->cname);
+                free(setup);
+                continue;
+            }
+            if (v->type == QT_UDT) {
+                fprintf(out, "    static %s %s;\n    static int %s_ready;\n", v->udt->cname, v->cname, v->cname);
+                fprintf(out, "    if (!%s_ready) {\n        %s_init(&%s);\n        %s_ready = 1;\n    }\n",
+                        v->cname, v->udt->cname, v->cname, v->cname);
+            } else if (v->fixlen) {
+                fprintf(out, "    static char %s[%d];\n    static int %s_ready;\n", v->cname, v->fixlen, v->cname);
+                fprintf(out, "    if (!%s_ready) {\n        " RT("fixstr_init") "(%s, %d);\n        %s_ready = 1;\n    }\n",
+                        v->cname, v->cname, v->fixlen, v->cname);
+            } else if (v->type == QT_STRING) {
+                fprintf(out, "    static " RT("str") " *%s;\n    if (!%s)\n        %s = " RT("str_new_var") "();\n",
+                        v->cname, v->cname, v->cname);
+            } else {
+                fprintf(out, "    static %s %s = 0;\n", qt_ctype(v->type), v->cname);
+            }
+            fprintf(out, "    (void)%s;\n", v->cname);
+            continue;
+        }
         if (v->ndims) {
             char *setup = array_setup(v);
             fprintf(out, "    " RT("array") " %s;\n    %s\n", v->cname, setup);
             free(setup);
             continue;
         }
-        if (v->fixlen)
+        if (v->type == QT_UDT)
+            fprintf(out, "    %s %s;\n    %s_init(&%s);\n", v->udt->cname, v->cname, v->udt->cname, v->cname);
+        else if (v->fixlen)
             fprintf(out, "    char %s[%d];\n    " RT("fixstr_init") "(%s, %d);\n", v->cname, v->fixlen, v->cname,
                     v->fixlen);
         else if (v->type == QT_STRING)
@@ -1102,10 +1342,14 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
         fprintf(out, "proc_exit:\n");
     fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
     for (Var *v = pr->locals; v; v = v->next)
-        if (v->kind == VK_LOCAL && v->ndims)
+        if (v->kind != VK_LOCAL || v->persist)
+            continue;
+        else if (v->ndims)
             fprintf(out, "    " RT("arr_free") "(&%s);\n", v->cname);
-        else if (v->kind == VK_LOCAL && v->type == QT_STRING && !v->fixlen)
+        else if (v->type == QT_STRING && !v->fixlen)
             fprintf(out, "    " RT("str_free") "(%s);\n", v->cname);
+        else if (v->type == QT_UDT)
+            fprintf(out, "    %s_free(&%s);\n", v->udt->cname, v->cname);
     if (pr->is_func)
         fprintf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
     fprintf(out, "}\n");
@@ -1135,8 +1379,9 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     emit_block(&E, &prog->main);
 
     fprintf(out, "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n", src_name);
-    fprintf(out, "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n\n#include \"" QBOOSTER_RT_HEADER
+    fprintf(out, "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n\n#include \"" QBOOSTER_RT_HEADER
                  "\"\n\n");
+    emit_udts(out, prog);
     for (int i = 0; i < embed_count(); i++) {
         const Embed *em = embed_at(i);
         if (!em->used)
@@ -1152,7 +1397,7 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
         else if (v->fixlen)
             fprintf(out, "char %s[%d];\n", v->cname, v->fixlen);
         else
-            fprintf(out, "%s%s%s;\n", c_type(v->type), v->type == QT_STRING ? "" : " ", v->cname);
+            fprintf(out, "%s%s%s;\n", ctype_of(v->type, v->udt), v->type == QT_STRING ? "" : " ", v->cname);
     }
     if (prog->uses_data) {
         /* external linkage, so a program that only uses part of it draws no unused warning */
@@ -1193,6 +1438,8 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     for (Var *v = prog->globals; v; v = v->next)
         if (v->type == QT_STRING && !v->fixlen && !v->ndims)
             fprintf(out, "    %s = " RT("str_new_var") "();\n", v->cname);
+        else if (v->type == QT_UDT && !v->ndims)
+            fprintf(out, "    %s_init(&%s);\n", v->udt->cname, v->cname);
     for (Var *v = prog->globals; v; v = v->next) {
         if (v->kind != VK_CONST)
             continue;
