@@ -36,7 +36,7 @@ Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Four SSS con
 With podman or docker installed, nothing else is needed:
 
 ```sh
-scripts/dev.sh make test                   # builds the dev image on first use (several minutes), then runs the suite
+scripts/dev.sh make test                   # builds the dev image on first use (about 190 MB of downloads), then runs the suite
 scripts/dev.sh make rt-test
 scripts/dev.sh scripts/bless.sh --check    # qb64pe 4.5.0 is in the image
 QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh && scripts/dev.sh make sss-test

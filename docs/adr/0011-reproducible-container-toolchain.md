@@ -67,16 +67,25 @@ Installing everything from `snapshot.ubuntu.com` at a fixed timestamp would pin 
 
 - Results from developers, agents and CI come from one libm and one compiler. A host-only difference (Fedora's glibc 2.43 against 2.39) shows up as a native-only failure in a known environment, not as an unexplained one.
 - If `bless.sh --check` ever reports a difference in the image, that is a question of which environment is the oracle, and needs a person's decision. Expected files are never re-blessed just to make one environment match.
-- The first image build downloads about 400 packages and compiles qb64pe: about 7 minutes on the development host. Later runs start in about a second. CI pays the build only when an input changes.
+- The first image build downloads about 190 MB of packages and compiles qb64pe; the image is about 915 MB. On the development host that took 22 minutes, almost all of it download time. Later runs start in about a second. CI pays the build only when an input changes.
 - `fetch-sss.sh` needs the network: run it natively or with `QBOOSTER_DEV_NET=1`. `make sss-test` itself runs offline once `build/sss` is present.
 - Windowed qb64pe programs (#41) can use `xvfb-run` inside the image; no host install is needed.
 - An Ubuntu update to a pinned package makes a fresh image build fail until someone bumps `pinned-packages.txt` and re-checks the oracle. This is deliberate: a libm change is visible, not silent.
 
 ## Evidence
 
-Measured on the development host (podman 5.8.9, rootless, SELinux enforcing), image `localhost/qbooster-dev`:
+Measured on the development host (podman 5.8.9, rootless, SELinux enforcing), image `localhost/qbooster-dev`. The image reports `ldd (Ubuntu GLIBC 2.39-0ubuntu8.13) 2.39`, `cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0` and `QB64-PE Compiler V4.5.0`.
 
-- `scripts/dev.sh scripts/bless.sh --check`, `scripts/dev.sh scripts/bless.sh --check --pending`: every case `same`.
-- `scripts/dev.sh make test`, `make rt-test`, `make sss-test`: pass.
-- Two concurrent `scripts/dev.sh scripts/bless.sh --check` runs in separate containers: both report every case `same`.
+- **Oracle checks:**
+  - `scripts/dev.sh scripts/bless.sh --check`: 90 of 90 `same` (39 cases and 51 pending).
+  - `scripts/dev.sh scripts/bless.sh --check --pending`: 51 of 51 `same`.
+- **Test suites:**
+  - `scripts/dev.sh make test`: 57 passed, 0 failed.
+  - `scripts/dev.sh make rt-test`: 13 passed, 0 failed.
+  - `scripts/dev.sh make sss-test`: 4 pass, which is the ratchet.
+- **Native build:** after these, `make test` and `make rt-test` passed again natively. The Makefile rebuilt every object for the host compiler.
+- **Concurrency:** two `scripts/dev.sh scripts/bless.sh --check` runs were started at the same time in separate containers, one from each of two worktrees. No compile failed or interfered with the other.
+  - With fresh output directories, both runs reported 90 of 90 `same` in two of three attempts.
+  - In the remaining attempt, both runs differed only on `pending/snd_raw_drain`, a real-time audio case that is sensitive to load (#104).
+  - Repeating a check in one checkout can also fail on file I/O cases, because of files left in `build/bless-check/` by the previous run (#103). This is independent of the container.
 - Issue #83 records the raw output.
