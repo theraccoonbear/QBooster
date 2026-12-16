@@ -1,0 +1,44 @@
+name: sanitize
+
+# SSS's playthrough and render scenes host-driven (docs/adr/1062-*.md) with the runtime, qbooster
+# and the generated C all built under AddressSanitizer and UBSan; any report fails the run.
+# About 7 minutes. Nightly and on demand; on a pull request only when host-driven execution changes.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * *"
+  pull_request:
+    paths:
+      - "runtime/core/qbrt_host.c"
+      - "runtime/core/qbrt_entry.c"
+      - "runtime/backends/thread/**"
+      - "runtime/platform.h"
+      - ".github/workflows/sanitize.yml"
+
+env:
+  QBOOSTER_ENGINE: docker
+
+# CFLAGS is added to the project flags (-ffp-contract=off -fwrapv stay), so make, the harnesses'
+# builds of the game and imgdiff, and their links all get the sanitizers.
+jobs:
+  sss-host-driven:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: >-
+          scripts/dev.sh env CFLAGS="-O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          ASAN_OPTIONS=detect_leaks=0 make WERROR=1 EXEC=host sss-playthrough
+      - if: ${{ !cancelled() }}
+        run: >-
+          scripts/dev.sh env CFLAGS="-O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          ASAN_OPTIONS=detect_leaks=0 make WERROR=1 EXEC=host sss-render JOBS="$(nproc)"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: sanitize
+          path: |
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-render/qbooster/log/
