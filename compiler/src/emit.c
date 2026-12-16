@@ -736,9 +736,9 @@ static char *cond_str(Expr *c, int loc) {
     StrBuf b;
     sb_init(&b);
     char *l = loc_args(loc);
-    sb_puts(&b, RT("cond") "(qbm, ");
+    sb_puts(&b, RT("cond") "(qbm, (");
     emit_expr(&b, c);
-    sb_printf(&b, ", %s)", l);
+    sb_printf(&b, ") != 0, %s)", l);
     free(l);
     return sb_take(&b);
 }
