@@ -34,7 +34,7 @@ The bits are cleared, in the generated C, wherever an address can go stale:
 - after a store to a variable used as a subscript (assignment, the FOR counter): that variable's elements; after a store through a parameter: all;
 - before any statement that is not a pure assignment, IF, FOR, DO, SELECT CASE, label, GOTO or EXIT (SUB calls, PRINT, READ, ERASE, GOSUB, RETURN, ...), and after a DIM or REDIM that allocates;
 - in a condition or a FOR or SELECT CASE expression that is not pure, before it is evaluated (each time, for a loop condition);
-- before `qbrt_check` runs a pending error's handler: at each statement end, in the FOR error path, at a RETURN target, and in conditions through `qbrt_cond_kept` and `qbrt_cond_err_kept` (`runtime/core/qbrt.h`), which clear `*kept` before calling `qbrt_check`.
+- before `qbrt_check` runs a pending error's handler: at each statement end, in the FOR error path, at a RETURN target, at the start of an ELSEIF block that handles an error left pending by its chain, with or without RESUME (retry) in the program (#282, `elseif_err_kept`, `elseif_err_kept_retry`), and in conditions through `qbrt_cond_kept` and `qbrt_cond_err_kept` (`runtime/core/qbrt.h`), which clear `*kept` before calling `qbrt_check`.
 
 A function with no element read in two pure statements is emitted as before.
 
@@ -64,6 +64,6 @@ Generated C: music_test 940818 to 965924 bytes (+2.7 %); the game (`sss.bas`) 16
 
 ## Evidence
 
-- `conformance/arr_kept_errors.bas`, `conformance/arr_kept_effects.bas` (blessed from qb64pe 4.5.0); with the clears removed from the emitter (each kind separately: statement clears, the handler's clear at a statement end, the clear in `qbrt_cond_err_kept`) `arr_kept_effects` fails, so the case covers each.
+- `conformance/arr_kept_errors.bas`, `conformance/arr_kept_effects.bas`, `conformance/elseif_err_kept.bas`, `conformance/elseif_err_kept_retry.bas` (blessed from qb64pe 4.5.0); with the clears removed from the emitter (each kind separately: statement clears, the handler's clear at a statement end, the clear in `qbrt_cond_err_kept`) `arr_kept_effects` fails, so the case covers each.
 - `make test`, `make rt-test`, `make sss-test`, `make sss-audio-test` (44 WAVs byte-identical).
 - The generated C of `tests/music_test.bas` (`build/qbooster tests/music_test.bas` from the SSS root).
