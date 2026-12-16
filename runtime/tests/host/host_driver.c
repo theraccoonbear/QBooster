@@ -5,13 +5,21 @@
  * per step to stdout, the stream the program's PRINT writes to, so the
  * output shows the order in which program and host ran.
  *
- * usage: host_driver [--budget NS] [--stop-after N]
+ * usage: host_driver [--budget NS] [--stop-after N] [--expect-window]
  *   --budget NS     the poll budget (default: the runtime's, one host frame)
  *   --stop-after N  call qbrt_host_stop() after N steps that did not finish
+ *   --expect-window with the sdl2 backend, the program shows a window
  *
  * Checks of its own, reported as "FAIL ..." lines and exit status 99: each
  * step reports a known kind, a wait's wait_ns, a step after the end reports
- * the end again, and qbrt_host_stop() returns the status the end reported. */
+ * the end again, and qbrt_host_stop() returns the status the end reported.
+ *
+ * Built with QBRT_HOST_TEST_SDL2 (scripts/host-test.sh --sdl2), against the
+ * sdl2 backend with its host side (sdl2.c, pads.c, the only objects that
+ * call SDL) compiled with -finstrument-functions: every function entry
+ * there must be on this, the host's, thread, and with --expect-window the
+ * host thread must have shown a frame (qbrt_sdl2_op_show) and read the
+ * window's events (qbrt_sdl2_op_input, _pump or _pad_poll) (docs/adr/1222-*.md). */
 #include "qbrt.h"
 #include "../../platform.h"
 
@@ -26,20 +34,66 @@ static void fail(const char *what) {
     failed = 1;
 }
 
+#ifdef QBRT_HOST_TEST_SDL2
+#include "../../backends/sdl2/layer.h"
+
+#include <pthread.h>
+
+static pthread_t host_thread;
+static long host_shows, host_pumps, off_host;
+
+/* Called at each function entry of the backend's host side. The program
+ * thread and the host thread alternate strictly, so the counts need no lock. */
+void __cyg_profile_func_enter(void *fn, void *site) {
+    (void)site;
+    if (!pthread_equal(pthread_self(), host_thread)) {
+        if (!off_host++)
+            fprintf(stderr, "host_driver: sdl2 host side entered on the program thread at %p\n", fn);
+        return;
+    }
+    if (fn == (void *)qbrt_sdl2_op_show)
+        host_shows++;
+    else if (fn == (void *)qbrt_sdl2_op_input || fn == (void *)qbrt_sdl2_op_pump || fn == (void *)qbrt_sdl2_op_pad_poll)
+        host_pumps++;
+}
+
+void __cyg_profile_func_exit(void *fn, void *site) {
+    (void)fn;
+    (void)site;
+}
+
+static void check_threads(int expect_window) {
+    fprintf(stderr, "host_driver: sdl2 host side: %ld frames shown and %ld event reads on the host thread, %ld entries on the program thread\n",
+            host_shows, host_pumps, off_host);
+    if (off_host)
+        fail("the sdl2 backend's host side runs only on the host thread");
+    if (expect_window && !host_shows)
+        fail("the host thread shows the frames");
+    if (expect_window && !host_pumps)
+        fail("the host thread reads the window's events");
+}
+#endif
+
 int main(int argc, char **argv) {
     long stop_after = -1, steps = 0;
     qbrt_host_step_info st;
-    int code = 0;
+    int code = 0, expect_window = 0;
+#ifdef QBRT_HOST_TEST_SDL2
+    host_thread = pthread_self();
+#endif
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--budget") && i + 1 < argc) {
             qbrt_host_set_poll_budget(strtoull(argv[++i], NULL, 10));
         } else if (!strcmp(argv[i], "--stop-after") && i + 1 < argc) {
             stop_after = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--expect-window")) {
+            expect_window = 1;
         } else {
-            fprintf(stderr, "usage: host_driver [--budget NS] [--stop-after N]\n");
+            fprintf(stderr, "usage: host_driver [--budget NS] [--stop-after N] [--expect-window]\n");
             return 2;
         }
     }
+    (void)expect_window;
     if (qbrt_host_start(argc, argv) != 0) {
         fail("qbrt_host_start");
         return 99;
@@ -85,6 +139,9 @@ int main(int argc, char **argv) {
             return 99;
         }
     }
+#ifdef QBRT_HOST_TEST_SDL2
+    check_threads(expect_window);
+#endif
     fflush(stdout);
     return failed ? 99 : code;
 }

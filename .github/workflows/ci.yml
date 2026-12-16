@@ -106,7 +106,8 @@ jobs:
 
   # SSS's game built with BACKEND=sdl2 (docs/adr/1054-*.md), run under SDL's dummy drivers: the render
   # ratchet and the playthrough give the results of the headless sss-game job, against the same
-  # goldens and milestone records. A job of its own, so the headless build's output is untouched.
+  # goldens and milestone records, straight through and host-driven. A job of its own, so the
+  # headless build's output is untouched.
   sss-game-sdl2:
     runs-on: ubuntu-24.04
     env:
@@ -121,6 +122,11 @@ jobs:
         run: scripts/dev.sh $SDL make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh $SDL make sss-playthrough
+      # host-driven: the window, its events and the audio device on the host thread (docs/adr/1222-*.md)
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh $SDL make sss-render EXEC=host JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh $SDL make sss-playthrough EXEC=host
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -169,6 +175,10 @@ jobs:
       - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined
       - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 test EXEC=host JOBS="$(nproc)"
+      # the sdl2 backend's SDL work only on the host thread (docs/adr/1222-*.md)
+      - run: scripts/dev.sh scripts/host-test.sh --sdl2
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize thread --sdl2
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined --sdl2
 
   # SSS in host-driven mode: the console tests (same ratchet), the audio oracle, and the game's
   # render scenes and playthrough, each against the same records as straight through.

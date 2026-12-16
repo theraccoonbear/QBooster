@@ -71,7 +71,11 @@ SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
 ifeq ($(SDL2_LIBS),)
 $(error BACKEND=sdl2 needs the SDL2 development files (pkg-config sdl2 found nothing); scripts/dev.sh has them)
 endif
-BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/headless.o
+# program.c is the program's side and is compiled without SDL's headers;
+# sdl2.c and pads.c, the host side, make every SDL call (docs/adr/1222-*.md).
+# SDL2_HOST_CFLAGS is added to the host side only (scripts/host-test.sh --sdl2
+# instruments it to check which thread runs it).
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/program.o $(BUILD)/obj/rt/backends/sdl2/headless.o
 else ifeq ($(BACKEND),libretro)
 # The libretro backend is the headless backend with a libretro core layered
 # over it, compiled position-independent for a shared library. Its archive is
@@ -158,11 +162,11 @@ $(BUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(BUILD)/cc-id
 
 $(BUILD)/obj/rt/backends/sdl2/sdl2.o: runtime/backends/sdl2/sdl2.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
-	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
 
 $(BUILD)/obj/rt/backends/sdl2/pads.o: runtime/backends/sdl2/pads.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
-	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
 
 $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)

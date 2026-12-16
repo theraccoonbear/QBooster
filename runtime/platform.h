@@ -294,6 +294,10 @@ int qbrt_plat_chdir(const char *path);
  *
  * Every platform call above is made by the program, on its own context,
  * including qbrt_plat_init() (at the first step) and qbrt_plat_shutdown().
+ * A backend whose work must run on the host's thread (the sdl2 backend's
+ * window, events, audio device and controllers) hands it over with a host
+ * call (qbrt_plat_ctx_call), which the host's step runs at once and which
+ * the host does not see (docs/adr/1222-*.md).
  *
  * Step results:
  *   QBRT_STEP_FRAME     _DISPLAY has presented a frame.
@@ -346,6 +350,10 @@ int qbrt_plat_ctx_start(void (*entry)(void), size_t stack_bytes);
 int qbrt_plat_ctx_resume(void);
 /* Program side: hand control to the host and wait for the next resume. */
 void qbrt_plat_ctx_yield(void);
+/* Program side: run fn(arg) on the host's context, inside the host's
+ * qbrt_plat_ctx_resume, and return once it has run; the program does not
+ * yield. Anywhere but on the program's context fn runs at once. */
+void qbrt_plat_ctx_call(void (*fn)(void *), void *arg);
 /* Program side: end the program now, from any depth; does not return. */
 void qbrt_plat_ctx_exit(void);
 /* Host side, after the program has ended: release its context. */

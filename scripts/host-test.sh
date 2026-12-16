@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The handshake of host-driven execution (platform.h section 9, docs/adr/1062-*.md).
 #
-# usage: scripts/host-test.sh [--sanitize LIST] [NAME...]
+# usage: scripts/host-test.sh [--sanitize LIST] [--sdl2] [NAME...]
 #
 # For each runtime/tests/host/NAME.bas (or only the NAMEs given): translate it
 # with qbooster (plus the flags on a "' qbooster: FLAGS" line among its first
@@ -23,6 +23,16 @@
 # (for example thread, or address,undefined) and links the tests with it;
 # a sanitizer report fails the test.
 #
+# --sdl2 builds the runtime with the sdl2 backend into build/host-sdl2 (with
+# --sanitize, build/san-LIST-sdl2), its host side (sdl2.c and pads.c)
+# compiled with -finstrument-functions, and runs every test under SDL's dummy
+# drivers with a window and an audio device required (docs/adr/1222-*.md).
+# It checks first that no other object of the runtime refers to an SDL
+# function; the driver, built with QBRT_HOST_TEST_SDL2, then checks that the
+# host side runs only on the host's thread and, for a test whose "' host:"
+# line has --expect-window, that the host thread showed frames and read
+# events. Needs SDL2's development files: run it in the dev container.
+#
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
 set -uo pipefail
 
@@ -30,28 +40,57 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 SAN=
-if [ "${1:-}" = --sanitize ]; then
-    [ $# -ge 2 ] || { echo "host-test: --sanitize needs a list" >&2; exit 2; }
-    SAN=$2
-    shift 2
-fi
+SDL2=
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --sanitize)
+        [ $# -ge 2 ] || { echo "host-test: --sanitize needs a list" >&2; exit 2; }
+        SAN=$2
+        shift 2
+        ;;
+    --sdl2)
+        SDL2=1
+        shift
+        ;;
+    *) break ;;
+    esac
+done
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 cd "$ROOT" || exit 2
 
 MAKEARGS=()
 SANFLAGS=()
+BUILDDIR=build
 if [ -n "$SAN" ]; then
     SANFLAGS=(-fsanitize="$SAN" -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
-    MAKEARGS=(BUILD="build/san-${SAN//,/-}" CFLAGS="-O1 ${SANFLAGS[*]}")
+    BUILDDIR="build/san-${SAN//,/-}"
+    MAKEARGS=(CFLAGS="-O1 ${SANFLAGS[*]}")
     export ASAN_OPTIONS=detect_leaks=0:abort_on_error=0
     export TSAN_OPTIONS=halt_on_error=1
 fi
+DRIVERFLAGS=()
+if [ -n "$SDL2" ]; then
+    if [ -n "$SAN" ]; then BUILDDIR="$BUILDDIR-sdl2"; else BUILDDIR=build/host-sdl2; fi
+    MAKEARGS+=(BACKEND=sdl2 SDL2_HOST_CFLAGS=-finstrument-functions)
+    DRIVERFLAGS=(-DQBRT_HOST_TEST_SDL2)
+    export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
+fi
+[ "$BUILDDIR" != build ] && MAKEARGS+=(BUILD="$BUILDDIR")
 timeout 900 make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "host-test: build failed"; exit 2; }
 CFLAGS="$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cflags)"
 LIBS=$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-libs)
-QB=build/qbooster
-[ -n "$SAN" ] && QB="build/san-${SAN//,/-}/qbooster"
+QB="$BUILDDIR/qbooster"
+if [ -n "$SDL2" ]; then
+    # nm -A prints "archive:member: ... U name" for each undefined symbol
+    nm -A "$BUILDDIR/libqbrt.a" >"$T/nm.txt" 2>/dev/null
+    others=$(grep -E ' U SDL_' "$T/nm.txt" | grep -vE ':(sdl2|pads)\.o:')
+    if [ -n "$others" ] || ! grep -qE 'sdl2\.o:.* U SDL_PollEvent' "$T/nm.txt"; then
+        echo "host-test: only sdl2.o and pads.o may call SDL:"
+        echo "$others" | head -n 10
+        exit 1
+    fi
+fi
 
 if [ $# -gt 0 ]; then
     names=("$@")
@@ -80,7 +119,7 @@ for name in "${names[@]}"; do
         continue
     fi
     # shellcheck disable=SC2086
-    timeout 120 "$CC" $CFLAGS -Iruntime -Iruntime/core -o "$T/$name.host" "$T/$name.c" runtime/tests/host/host_driver.c $LIBS >"$T/$name.cc.log" 2>&1
+    timeout 120 "$CC" $CFLAGS ${DRIVERFLAGS[@]+"${DRIVERFLAGS[@]}"} -Iruntime -Iruntime/core -o "$T/$name.host" "$T/$name.c" runtime/tests/host/host_driver.c $LIBS >"$T/$name.cc.log" 2>&1
     # shellcheck disable=SC2086
     timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$name.straight" "$T/$name.c" $LIBS >>"$T/$name.cc.log" 2>&1
     if [ ! -x "$T/$name.host" ] || [ ! -x "$T/$name.straight" ] || [ -s "$T/$name.cc.log" ]; then
@@ -135,5 +174,5 @@ for name in "${names[@]}"; do
     pass=$((pass + 1))
 done
 
-echo "host-test: $pass passed, $fail failed${SAN:+ (sanitize $SAN)}"
+echo "host-test: $pass passed, $fail failed${SAN:+ (sanitize $SAN)}${SDL2:+ (sdl2)}"
 [ "$fail" -eq 0 ]
