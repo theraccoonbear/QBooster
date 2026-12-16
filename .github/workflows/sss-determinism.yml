@@ -1,0 +1,38 @@
+name: sss-determinism
+
+# SSS's playthrough flat out versus --realtime with the qbooster build (#58).
+# Nightly and on demand, as SSS runs it; on a pull request only when the pacing code or this check changes.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * *"
+  pull_request:
+    paths:
+      - "runtime/core/qbrt_numfn.c"
+      - "runtime/backends/headless/**"
+      - "runtime/platform.h"
+      - "scripts/sss-determinism.sh"
+      - "sss.ref"
+      - ".github/workflows/sss-determinism.yml"
+
+env:
+  QBOOSTER_ENGINE: docker
+
+jobs:
+  determinism:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make sss-determinism
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: sss-determinism
+          path: |
+            build/sss-determinism/build.log
+            build/sss-determinism/playthrough-*/milestones.log
+            build/sss-determinism/playthrough-*/game.out
+            build/sss-determinism/playthrough-*/telemetry.normalized.csv

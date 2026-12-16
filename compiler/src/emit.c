@@ -17,7 +17,9 @@
 
 #include <ctype.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1172,6 +1174,64 @@ static void emit_binary(StrBuf *b, Expr *e) {
     sb_puts(b, rel ? "))" : ")");
 }
 
+/* The value of a folded numeric CONST as a C expression of its own type, spelt so that no C
+ * compiler warns whatever the value: integers wrapped to the type with an explicit cast, floats
+ * as the value qb64pe reads back from the text of its _FLOAT result (%.19LG): a hex literal, or
+ * an opaque division for infinity (a text beyond the type's range reads as INF, below it as 0:
+ * conformance/const_float_range.bas). */
+static char *const_literal(const Var *v) {
+    StrBuf b;
+    sb_init(&b);
+    const ConstVal *c = v->cv;
+    QType t = v->type;
+    if (qt_is_float(t)) {
+        long double x = c->cls == CK_FLT ? c->f : c->cls == CK_UINT ? (long double)c->u : (long double)c->i;
+        char text[64];
+        if (x == 0)
+            x = c->tiny < 0 ? -0.0L : 0.0L;
+        snprintf(text, sizeof text, "%.19Lg", x);
+        long double val = strtold(text, NULL);
+        if (t == QT_DOUBLE)
+            val = (double)val;
+        else if (t == QT_SINGLE)
+            val = (float)val;
+        const char *cast = t == QT_SINGLE ? "(float)" : t == QT_DOUBLE ? "(double)" : "";
+        if (isinf(val)) {
+            sb_printf(&b, "%s%s(" RT("opq_double") "(1.0) / " RT("opq_double") "(0.0))", val < 0 ? "-" : "", cast);
+        } else if (t == QT_FLOAT) {
+            sb_printf(&b, "%La", val);
+            sb_puts(&b, "L");
+        } else {
+            sb_printf(&b, "%a", (double)val);
+        }
+        if (t == QT_SINGLE && !isinf(val))
+            sb_puts(&b, "f");
+        if (val < 0 && !isinf(val)) {
+            char *s = sb_take(&b);
+            sb_init(&b);
+            sb_printf(&b, "(%s)", s);
+            free(s);
+        }
+        return sb_take(&b);
+    }
+    int bits = qt_bits(t);
+    uint64_t u = c->cls == CK_UINT ? c->u : (uint64_t)c->i;
+    if (bits < 64)
+        u &= ((uint64_t)1 << bits) - 1;
+    if (qt_is_unsigned(t)) {
+        sb_printf(&b, "(%s)%" PRIu64 "ULL", qt_ctype(t), u);
+    } else {
+        int64_t i = (int64_t)u;
+        if (bits < 64 && (u >> (bits - 1)) & 1)
+            i = (int64_t)(u | ~(((uint64_t)1 << bits) - 1));
+        if (i == INT64_MIN)
+            sb_printf(&b, "(%s)(-9223372036854775807LL - 1)", qt_ctype(t));
+        else
+            sb_printf(&b, "(%s)(%" PRId64 "LL)", qt_ctype(t), i);
+    }
+    return sb_take(&b);
+}
+
 static char *expr_str(Expr *e) {
     StrBuf b;
     sb_init(&b);
@@ -2160,6 +2220,12 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     for (Var *v = prog->globals; v; v = v->next) {
         if (v->kind != VK_CONST)
             continue;
+        if (v->cv && v->type != QT_STRING) {
+            char *lit = const_literal(v);
+            fprintf(out, "    %s = %s;\n", v->cname, lit);
+            free(lit);
+            continue;
+        }
         char *val = expr_str(v->init);
         if (v->type == QT_STRING) {
             fprintf(out, "    " RT("str_set") "(%s, %s);\n", v->cname, val);

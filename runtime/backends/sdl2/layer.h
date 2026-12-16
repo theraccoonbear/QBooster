@@ -5,8 +5,10 @@
  * QBRT_SDL2_LAYER defined, which renames the platform calls the window layer
  * replaces; sdl2.c defines those calls and reaches the headless versions
  * under the names below. Everything else (console text, files, time, frame
- * and audio output, the audio queue) is the headless code as is. Input is
- * the window's events, then the headless input script (QBRT_INPUT).
+ * and WAV output) is the headless code as is. Input is the window's events,
+ * then the headless input script (QBRT_INPUT, docs/adr/1055-*.md). The audio
+ * calls go to an SDL audio device, or to the headless queue when there is
+ * none (docs/adr/1057-*.md).
  *
  * In headless.c this file is included before any system header, so it
  * includes none itself.
@@ -25,12 +27,23 @@
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
 #define qbrt_plat_poll_input qbrt_headless_poll_input
+#define qbrt_plat_push_audio qbrt_headless_push_audio
+#define qbrt_plat_audio_rate qbrt_headless_audio_rate
+#define qbrt_plat_audio_queued qbrt_headless_audio_queued
 #else
 void qbrt_headless_shutdown(void);
 int qbrt_headless_poll_input(qbrt_input_event *ev);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);
+size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
+int qbrt_headless_audio_rate(void);
+size_t qbrt_headless_audio_queued(void);
 #endif
+/* QBRT_AUDIO_DRAIN as headless.c read it: 0 never, 1 realtime, -1 unset. */
+int qbrt_headless_audio_drain(void);
+/* Makes the headless queue drain in real time (the sdl2 backend's fallback
+ * when it has no audio device). */
+void qbrt_headless_audio_drain_realtime(void);
 
 #endif

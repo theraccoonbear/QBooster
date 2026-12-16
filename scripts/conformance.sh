@@ -13,6 +13,8 @@
 # A case can set environment variables for its run (not for qb64pe) with
 # "' env: NAME=VALUE" lines among its first comment lines, e.g.
 # "' env: QBRT_AUDIO_DRAIN=realtime" (docs/adr/0005-headless-audio-queue.md).
+# Every case runs with QBRT_AUDIO_DRAIN=never unless it sets it, so the audio
+# queue accumulates on every backend, the sdl2 one included (ADR-1057).
 #
 # A window case ("' window" among its first five lines; see scripts/bless.sh
 # and docs/adr/1041-*.md) was blessed under xvfb-run but runs here like any
@@ -24,9 +26,8 @@
 # input script: its run has QBRT_INPUT set to a copy of them. With
 # QBOOSTER_INPUT_INJECT set to a built scripts/xinject.c, the case runs under
 # it instead, in an X server of its own (xvfb-run), which types the script
-# into the program's X11 window: the
-# sdl2 CI job uses it, with QBOOSTER_WINDOW_DISPLAY=keep under xvfb-run, to
-# test the SDL2 key mapping against the same expected output.
+# into the program's X11 window (DISPLAY is then always kept): the sdl2 CI
+# job uses it to test the SDL2 key mapping against the same expected output.
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -136,8 +137,7 @@ case_main() { # NAME
         head -n 10 "$OUT/$name.cc.log"
         return 1
     fi
-    case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
-    [ "${QBOOSTER_WINDOW_DISPLAY:-}" = keep ] || { head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"; }
+    case_env="QBRT_AUDIO_DRAIN=never $(head -n 10 "$src" | sed -n "s/^' env: //p")"
     inject=()
     rundir="$OUT/run/$name"
     if grep -q "^'> " "$src"; then
@@ -150,6 +150,9 @@ case_main() { # NAME
         else
             case_env="$case_env QBRT_INPUT=$OUT/run/$name/input.txt"
         fi
+    fi
+    if [ "${QBOOSTER_WINDOW_DISPLAY:-}" != keep ] && [ ${#inject[@]} -eq 0 ]; then
+        head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
     fi
     # shellcheck disable=SC2086
     (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"

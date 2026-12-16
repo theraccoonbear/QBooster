@@ -11,6 +11,11 @@
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
+#   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
+#   make sss-game       scripts/sss-game.sh (SSS's game and imgdiff built with qbooster: build/sss-game/)
+#   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
+#                       conformance/sss-render-passing.txt), JOBS scenes at a time
+#   make sss-playthrough scripts/sss-playthrough.sh (SSS's playthrough and tutorial runs)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
 #   make difftest       build/difftest (random-program generator; run with scripts/difftest.sh)
@@ -78,7 +83,7 @@ else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test bless clean print-cflags print-libs difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough bless clean print-cflags print-libs difftest FORCE
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 
@@ -156,6 +161,18 @@ sss-test: all
 
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh
+
+sss-determinism: all
+	scripts/sss-determinism.sh
+
+sss-game: all
+	scripts/sss-game.sh
+
+sss-render: all
+	scripts/sss-render.sh $(if $(JOBS),-j $(JOBS))
+
+sss-playthrough: all
+	scripts/sss-playthrough.sh
 
 bless:
 	scripts/bless.sh

@@ -1,0 +1,3 @@
+first call at once-1 
+second call waits a period-1 -1 
+late frame re-seeds-1 -1 

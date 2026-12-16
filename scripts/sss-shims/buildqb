@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Stands in for SSS's tools/buildqb in the launch tree of scripts/sss-render.sh,
+# where tools/buildqb links here. SSS's tests/render/run.sh builds
+# tools/imgdiff.bas with it (and, without --no-build, sss.bas); here both were
+# built beforehand by scripts/sss-game.sh, with qbooster or qb64pe, and linked
+# into builds/, so this only checks that the executable is there.
+#
+# usage (from the launch tree's root, as run.sh calls it): tools/buildqb FILE.bas
+set -euo pipefail
+
+[ $# -ge 1 ] || { echo "buildqb (qbooster shim): usage: tools/buildqb FILE.bas" >&2; exit 2; }
+name=$(basename "$1" .bas)
+[ -x "builds/$name" ] || { echo "Error: builds/$name was not built by scripts/sss-game.sh" >&2; exit 1; }
+echo ">>> builds/$name: prebuilt by scripts/sss-game.sh"

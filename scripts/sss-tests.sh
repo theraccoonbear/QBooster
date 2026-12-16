@@ -38,6 +38,9 @@
 # (seconds) are written to build/sss-tests/phases.tsv: name, transpile, cc,
 # run (wall clock), run CPU.
 #
+# Tests run with QBRT_AUDIO_DRAIN=never: the audio queue accumulates on every
+# backend, so an sdl2 build gives the headless results (ADR-1057).
+#
 # Results: build/sss-tests/results.tsv (name, status, detail, run CPU seconds,
 # run wall-clock seconds; the times are empty when the test did not get to run).
 #
@@ -125,7 +128,7 @@ run_program() { # FLAT
         cd "$OUT/run/$flat/root" || exit 2
         ulimit -c 0
         ulimit -S -t $((RUN_TIMEOUT + 1))
-        timeout "$WALL_CAP" "$OUT/run/$flat/bin/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"
+        QBRT_AUDIO_DRAIN=never timeout "$WALL_CAP" "$OUT/run/$flat/bin/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"
         st=${PIPESTATUS[0]}
         times >"$OUT/$flat.times"
         exit "$st"

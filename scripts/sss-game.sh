@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Build SSS's game (sss.bas) and its image comparer (tools/imgdiff.bas) from the
+# SSS checkout pinned by sss.ref, with qbooster or, for the oracle, with qb64pe.
+#
+# usage: scripts/sss-game.sh [--qb64pe] [FILE.bas ...]   (default: sss.bas tools/imgdiff.bas)
+#
+#   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
+#                       The generated C must compile with no compiler output at all
+#                       (the project flags, -Wall -Wextra). The C compile is skipped
+#                       when the generated C, build/libqbrt.a and the flags are
+#                       unchanged since the last build. After building sss, its
+#                       --version and --help output (scripts/sss-cli.sh) must equal
+#                       the qb64pe build's, recorded in conformance/sss-game/cli.txt
+#                       by scripts/sss-game-oracle.sh --bless.
+#   --qb64pe            build/sss-game/qb64pe/NAME, built as SSS's tools/buildqb builds
+#                       it: qb64pe -w -x, on Linux with tools/curl-link-stub's linker
+#                       flag. Needs qb64pe and libcurl's development files: run it in
+#                       the dev container (scripts/dev.sh scripts/sss-game.sh --qb64pe).
+#
+# The SSS tree is never written. Both builds run from build/sss-game/root, a
+# directory of symlinks to the entries of the SSS root (but .git and builds/), in
+# which src/, src/sys/ and assets/ are real directories of symlinks, because SSS's
+# pre-build steps write there:
+#   - tools/make-version.sh writes src/sys/version.bas. It runs from root/ with
+#     GIT_DIR and GIT_WORK_TREE naming the checkout, so the version names the
+#     checkout's commit (0.1.0-dev+<sha>, "-dirty" if it has local changes) as a
+#     build inside the checkout does;
+#   - assets/.env is empty: no telemetry credentials ($EMBED needs the file).
+# tools/bake_speech_dict, tools/buildqb's other pre-build step, is not run: it
+# regenerates assets/speech_dict.txt, which SSS commits, so at a pinned commit it is
+# already current, and running it would write into the checkout.
+#
+# qbooster runs with root/ as its working directory ($EMBED paths without "./" are
+# relative to it, ADR-0015). qb64pe resolves them against its install directory,
+# so the qb64pe build links <install>/assets to root/assets under the install lock
+# (scripts/with-qb64pe-lock.sh) and removes the link afterwards; an install whose
+# assets entry points elsewhere is left alone and the build fails (use the dev
+# container, whose install is a private copy).
+#
+# Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE,
+# QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+CC=${CC:-cc}
+COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
+OUT="$ROOT/build/sss-game"
+SHADOW="$OUT/root"
+
+die() { echo "sss-game: $*" >&2; exit 2; }
+
+# Internal: --qb64pe-build SRC EXE [LINKFLAG], run by the qb64pe build under the install lock.
+if [ "${1:-}" = --qb64pe-build ]; then
+    src=$2 exe=$3 link=${4:-}
+    qdir=$(dirname "$(realpath "$QB64PE")")
+    made=
+    if [ -L "$qdir/assets" ] || [ -e "$qdir/assets" ]; then
+        [ "$(realpath "$qdir/assets" 2>/dev/null)" = "$(realpath "$SHADOW/assets")" ] ||
+            die "$qdir/assets exists and is not a link to $SHADOW/assets; run in the dev container (scripts/dev.sh $0 --qb64pe)"
+    else
+        ln -s "$SHADOW/assets" "$qdir/assets" || die "cannot link $qdir/assets"
+        made=1
+    fi
+    args=(-w -x "$SHADOW/$src" -o "$exe")
+    [ -z "$link" ] || args+=("-f:ExtraLinkerFlags=$link")
+    (cd "$SHADOW" && timeout "$COMPILE_TIMEOUT" "$QB64PE" "${args[@]}" </dev/null)
+    status=$?
+    [ -z "$made" ] || rm -f "$qdir/assets"
+    exit "$status"
+fi
+
+BUILDER=qbooster
+if [ "${1:-}" = --qb64pe ]; then
+    BUILDER=qb64pe
+    shift
+fi
+case "${1:-}" in -*) die "usage: $0 [--qb64pe] [FILE.bas ...]" ;; esac
+[ $# -gt 0 ] || set -- sss.bas tools/imgdiff.bas
+
+cd "$ROOT" || exit 2
+SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
+[ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
+[ -f "$SSS/sss.bas" ] || die "no sss.bas in $SSS"
+SSS=$(cd "$SSS" && pwd)
+
+# link every entry of directory $1 (dot files included) into directory $2, but the names $3...
+link_entries() {
+    local from=$1 to=$2 e name skip
+    shift 2
+    mkdir -p "$to"
+    for e in "$from"/* "$from"/.[!.]*; do
+        [ -e "$e" ] || [ -L "$e" ] || continue
+        name=${e##*/}
+        for skip in "$@"; do [ "$name" = "$skip" ] && continue 2; done
+        ln -s "$e" "$to/$name"
+    done
+}
+
+rm -rf "$SHADOW"
+link_entries "$SSS" "$SHADOW" .git builds src assets
+link_entries "$SSS/src" "$SHADOW/src" sys
+link_entries "$SSS/src/sys" "$SHADOW/src/sys" version.bas
+link_entries "$SSS/assets" "$SHADOW/assets" .env
+: >"$SHADOW/assets/.env"
+# tools/make-version.sh finds the repository root from its own path, here root/
+(cd "$SHADOW" && GIT_DIR="$SSS/.git" GIT_WORK_TREE="$SSS" timeout 60 tools/make-version.sh </dev/null) \
+    >"$OUT/version.log" 2>&1 || { cat "$OUT/version.log" >&2; die "tools/make-version.sh failed"; }
+[ -f "$SHADOW/src/sys/version.bas" ] && [ ! -L "$SHADOW/src/sys/version.bas" ] || die "make-version.sh wrote no root/src/sys/version.bas"
+
+if [ "$BUILDER" = qbooster ]; then
+    timeout 600 make -s all >/dev/null 2>&1 || die "make failed"
+    CFLAGS=$(make -s print-cflags)
+    BIN="$OUT"
+else
+    QB64PE=${QB64PE:-$(command -v qb64pe || true)}
+    [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; set QB64PE=/path/to/qb64pe"
+    export QB64PE
+    BIN="$OUT/qb64pe"
+fi
+mkdir -p "$BIN"
+
+failed=0
+for src in "$@"; do
+    [ -f "$SHADOW/$src" ] || die "no $src in $SSS"
+    name=$(basename "$src" .bas)
+    exe="$BIN/$name"
+    log="$BIN/$name.log"
+    start=$SECONDS
+    if [ "$BUILDER" = qbooster ]; then
+        if ! (cd "$SHADOW" && timeout 120 "$ROOT/build/qbooster" "$src" -o "$BIN/$name.c.new") </dev/null >"$log" 2>&1; then
+            head -n 5 "$log" >&2
+            echo "sss-game: qbooster rejected $src" >&2
+            failed=1
+            continue
+        fi
+        if [ -s "$log" ]; then
+            head -n 5 "$log" >&2
+            echo "sss-game: qbooster printed diagnostics for $src" >&2
+            failed=1
+            continue
+        fi
+        stamp="$CC $CFLAGS $(cksum <build/libqbrt.a)"
+        if [ -x "$exe" ] && cmp -s "$BIN/$name.c.new" "$BIN/$name.c" && [ "$(cat "$exe.stamp" 2>/dev/null)" = "$stamp" ]; then
+            rm -f "$BIN/$name.c.new"
+            echo "sss-game: $exe is current"
+            continue
+        fi
+        mv -f "$BIN/$name.c.new" "$BIN/$name.c"
+        rm -f "$exe" "$exe.stamp"
+        # shellcheck disable=SC2086
+        timeout "$COMPILE_TIMEOUT" "$CC" $CFLAGS -Iruntime/core -o "$exe" "$BIN/$name.c" build/libqbrt.a -lm \
+            </dev/null >"$log" 2>&1
+        status=$?
+        if [ "$status" -ne 0 ] || [ -s "$log" ] || [ ! -x "$exe" ]; then
+            head -n 20 "$log" >&2
+            echo "sss-game: the C compile of $src failed or printed warnings (status $status)" >&2
+            rm -f "$exe"
+            failed=1
+            continue
+        fi
+        printf '%s\n' "$stamp" >"$exe.stamp"
+    else
+        link=
+        if [ "$(uname -s)" = Linux ]; then
+            mkdir -p "$BIN/curl-stub"
+            link=$("$SSS/tools/curl-link-stub" "$BIN/curl-stub" 2>>"$log") || { tail -n 5 "$log" >&2; die "tools/curl-link-stub failed"; }
+        fi
+        rm -f "$exe"
+        "$ROOT/scripts/with-qb64pe-lock.sh" "$0" --qb64pe-build "$src" "$exe" "$link" >>"$log" 2>&1
+        if [ ! -x "$exe" ] || grep -Eiq 'error|fatal' "$log"; then
+            tail -n 20 "$log" >&2
+            echo "sss-game: qb64pe failed for $src" >&2
+            failed=1
+            continue
+        fi
+    fi
+    echo "sss-game: built $exe with $BUILDER in $((SECONDS - start)) s"
+done
+
+# The qbooster build's --version and --help against the qb64pe build's
+if [ "$BUILDER" = qbooster ] && [ -x "$BIN/sss" ] && printf '%s\n' "$@" | grep -qx sss.bas; then
+    CLI="$ROOT/conformance/sss-game/cli.txt"
+    if [ ! -f "$CLI" ]; then
+        echo "sss-game: no $CLI; record it with scripts/dev.sh scripts/sss-game-oracle.sh --bless" >&2
+        failed=1
+    elif scripts/sss-cli.sh "$BIN/sss" "$OUT/cli" >"$OUT/cli.txt" 2>&1 &&
+        diff <(grep -v '^#' "$CLI") "$OUT/cli.txt" >"$OUT/cli.diff"; then
+        echo "sss-game: sss --version and --help print what the qb64pe build prints"
+    else
+        echo "sss-game: sss --version or --help differs from the qb64pe build (< qb64pe, > qbooster):" >&2
+        head -n 20 "$OUT/cli.diff" >&2
+        failed=1
+    fi
+fi
+exit "$failed"
