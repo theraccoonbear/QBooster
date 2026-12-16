@@ -192,6 +192,60 @@ static void need_plain_name(const char *name, const char *suffix, int line) {
         fatal_at(line, "'%s%s' is not a valid variable name", name, suffix);
 }
 
+static const Builtin *builtin_named(const char *text, const char *suffix) {
+    char full[96];
+    snprintf(full, sizeof full, "%s%s", text, suffix);
+    return bi_lookup(full);
+}
+
+/* qb64pe 4.5.0 rejects a DIM, REDIM, STATIC, CONST or parameter that is spelled like a
+ * builtin function: "Name already in use (NAME)", the name without its suffix, or for a
+ * name that starts with one underscore underscore_msg ("Invalid variable name" in DIM,
+ * REDIM and STATIC, "Invalid name" in a CONST or parameter list)
+ * (conformance/errors/builtin_name_*; #274). */
+static void need_not_builtin(const char *name, const char *suffix, int line, const char *underscore_msg) {
+    if (!builtin_named(name, suffix))
+        return;
+    if (name[0] == '_' && name[1] != '_')
+        fatal_at(line, "%s", underscore_msg);
+    fatal_at(line, "Name already in use (%s)", name);
+}
+
+/* A builtin function's name written where a variable is stored to: qb64pe 4.5.0 reports
+ * the reference of one that needs arguments, else bare_msg, which depends on the statement
+ * (conformance/errors/builtin_name_*; #274). */
+static void need_not_builtin_target(const char *name, const char *suffix, int line, const char *bare_msg) {
+    const Builtin *b = builtin_named(name, suffix);
+    if (!b || !bare_msg)
+        return;
+    const char *ref = bi_reference(b->name);
+    if (ref)
+        fatal_at(line, "Incorrect number of arguments - Reference: %s", ref);
+    fatal_at(line, "%s", bare_msg);
+}
+
+/* qb64pe 4.5.0's message for "NAME = value" where NAME is a builtin function: MID$, ASC and
+ * _MEMGET start their statements; DATE$ and TIME$ (NULL) set the clock there, which qbooster
+ * does not do (#286) */
+static const char *assign_builtin_msg(const Expr *t) {
+    static const char *const msgs[][2] = {
+        {"MID$", "Expected ( after MID$"},
+        {"ASC", "Expected ( after ASC"},
+        {"_MEMGET", "Expected _MEMGET mem-reference, offset, variable"},
+        {"DATE$", NULL},
+        {"TIME$", NULL},
+    };
+    char full[96];
+    snprintf(full, sizeof full, "%s%s", t->text, t->suffix);
+    for (size_t i = 0; i < sizeof msgs / sizeof msgs[0]; i++)
+        if (!strcmp(full, msgs[i][0])) {
+            if (msgs[i][1])
+                fatal_at(t->line, "%s", msgs[i][1]);
+            return NULL;
+        }
+    return "Expected variable =, look for conflict with a CONST name";
+}
+
 static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
     need_plain_name(name, suffix, line);
     if (s->prog->option_explicit)
@@ -402,6 +456,7 @@ static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     if (shared && s->proc)
         fatal_at(d->line, "DIM SHARED is only allowed at module level");
     need_plain_name(d->name, d->suffix, d->line);
+    need_not_builtin(d->name, d->suffix, d->line, "Invalid variable name");
     if (find_const(s, d->name))
         fatal_at(d->line, "name '%s' is already a CONST", d->name);
     if (d->as_type == QT_UDT)
@@ -474,6 +529,7 @@ static int const_expr(Expr *e) {
 static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persist, int dyn) {
     if (shared && s->proc)
         fatal_at(d->line, "%s SHARED is only allowed at module level", redim ? "REDIM" : "DIM");
+    need_not_builtin(d->name, d->suffix, d->line, "Invalid variable name");
     if (d->ndims > MAX_ARRAY_DIMS)
         fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
     int fixlen = fixlen_of(s, d);
@@ -927,12 +983,6 @@ static void call_builtin(Sema *s, Expr *e, const Builtin *b) {
     e->ct = b->ct ? b->ct : qt_value_ctype(b->ret);
 }
 
-static const Builtin *builtin_named(const char *text, const char *suffix) {
-    char full[96];
-    snprintf(full, sizeof full, "%s%s", text, suffix);
-    return bi_lookup(full);
-}
-
 static void type_name(Sema *s, Expr *e) {
     if (e->var) { /* preset (SELECT CASE temporaries) */
         e->qt = e->var->type;
@@ -1051,6 +1101,10 @@ int sx_in_proc(Sema *s) {
 /* A variable that is assigned to: a FUNCTION's own name inside it is its
  * result variable. */
 void sx_target(Sema *s, Expr *t) {
+    sx_target_as(s, t, "Expected variable");
+}
+
+void sx_target_as(Sema *s, Expr *t, const char *bare_msg) {
     if (t->kind == EX_CALL) {
         Var *v = find_array(s, t->text, t->suffix, t->line);
         if (!v && t->nargs > 0)
@@ -1075,6 +1129,7 @@ void sx_target(Sema *s, Expr *t) {
         if (v && v->kind == VK_CONST)
             fatal_at(t->line, "cannot assign to CONST '%s'", t->text);
         if (!v) {
+            need_not_builtin_target(t->text, t->suffix, t->line, bare_msg);
             Proc *other = find_proc(s, t->text);
             if (other)
                 fatal_at(t->line, "cannot assign to %s %s outside it", other->is_func ? "FUNCTION" : "SUB",
@@ -1413,6 +1468,7 @@ static void sema_const(Sema *s, Stmt *st) {
     for (int i = 0; i < st->ndecls; i++) {
         DimDecl *d = &st->decls[i];
         Expr *v = st->args[i];
+        need_not_builtin(d->name, d->suffix, d->line, "Invalid name");
         type_expr(s, v);
         Var *old = find_const(s, d->name);
         if (old && (old->owner == s->proc)) {
@@ -1584,7 +1640,7 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
             }
         return;
     case ST_ASSIGN:
-        sx_target(s, st->target);
+        sx_target_as(s, st->target, st->target->kind == EX_VAR ? assign_builtin_msg(st->target) : NULL);
         type_expr(s, st->value);
         if ((st->target->qt == QT_UDT || st->value->qt == QT_UDT) &&
             (st->target->qt != st->value->qt || st->target->udt != st->value->udt))
@@ -1602,7 +1658,7 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
             sema_block(s, st->else_block);
         return;
     case ST_FOR:
-        sx_target(s, st->var);
+        sx_target_as(s, st->var, "Unsupported variable used in FOR statement");
         if (st->var->kind == EX_INDEX || st->var->kind == EX_FIELD)
             fatal_at(st->line, "a FOR counter cannot be an array element or a TYPE element");
         if (st->var->qt == QT_STRING || st->var->qt == QT_UDT)
@@ -1718,6 +1774,7 @@ static void sema_proc(Sema *s, Proc *pr) {
     for (int i = 0; i < pr->nparams; i++) {
         Param *pa = &pr->params[i];
         int as = pa->suffix[1] == 1;
+        need_not_builtin(pa->name, as ? "" : pa->suffix, pa->line, "Invalid name");
         for (int j = 0; j < i; j++)
             if (!strcmp(pr->params[j].name, pa->name))
                 fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
