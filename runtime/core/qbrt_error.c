@@ -6,8 +6,10 @@
  * handler set, qbrt_check() re-enters the module-level code with
  * qbrt_err_dispatch naming the handler, as fix_error() re-enters QBMAIN:
  * RESUME NEXT returns from that call to the statement after the failing
- * one, RESUME label jumps within it. Errors inside SUBs and FUNCTIONs reach
- * the same handler (conformance/on_error.bas).
+ * one, RESUME label jumps within it, and RESUME (retry) returns with
+ * qbrt_retry set, so the generated code jumps back to the start of the
+ * failing statement (libqb's error_retry). Errors inside SUBs and FUNCTIONs
+ * reach the same handler (conformance/on_error.bas).
  *
  * Without a handler qb64pe shows "Continue?" and, in a console program at
  * end of input, loops forever. This runtime writes the error through qbrt_plat_error_write() and
@@ -26,6 +28,8 @@ static void (*error_entry)(void);
 static int handler;      /* ON ERROR GOTO target, 0 none */
 static int handling;     /* inside the handler, before RESUME */
 static uint32_t err_num; /* ERR */
+double qbrt_last_line;   /* libqb's last_line */
+static double err_erl;   /* ERL: error_erl, kept after RESUME */
 static int32_t err_line, err_incl_line;
 static const char *err_incl_file = "";
 
@@ -152,6 +156,7 @@ void qbrt_check(int line, int incl_line, const char *incl_file) {
         qbrt_exit(1);
     }
     err_num = (uint32_t)code;
+    err_erl = qbrt_last_line;
     handling = 1;
     qbrt_err_dispatch = handler;
     error_entry();
@@ -167,8 +172,21 @@ int qbrt_resume(void) {
     return 1;
 }
 
+int qbrt_retry;
+
+int qbrt_resume_retry(void) {
+    if (!qbrt_resume())
+        return 0;
+    qbrt_retry = 1;
+    return 1;
+}
+
 uint32_t qbrt_err(void) {
     return err_num;
+}
+
+double qbrt_erl(void) {
+    return err_erl;
 }
 
 int32_t qbrt_errorline(void) {

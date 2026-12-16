@@ -397,9 +397,15 @@ static void key_event(const SDL_KeyboardEvent *k) {
  * direction after the server's key event, and a server release that SDL
  * will drop (the key is up as far as SDL knows) is passed on directly when
  * the program was told the key is down. The scancode for a server keycode
- * is the one SDL gave its last press. Text input is stopped, as freeglut
- * uses no input method: an input method can filter key events, and SDL then
- * makes key events with no server event before them. */
+ * is the one SDL gave its last press.
+ *
+ * Text input is stopped under every video driver, as freeglut uses no input
+ * method and the keys are read as key events only. Under X11 an input method
+ * can filter key events, and SDL then makes key events with no server event
+ * before them. Under Wayland, while text input is on, the compositor sends
+ * keys through its input method: KDE's plasma-keyboard holds back each key
+ * that has accented forms until it is released and then sends the press and
+ * the release together, so _KEYDOWN never saw the key down (#271). */
 static int raw_keys;      /* the server's key events arrive (SDL_SYSWMEVENT) */
 static int raw_dir;       /* 1 KeyPress, -1 KeyRelease not yet matched, 0 none */
 static unsigned raw_kc;   /* its keycode */
@@ -409,8 +415,10 @@ static unsigned char sdl_down[SDL_NUM_SCANCODES]; /* SDL's own key state */
 static void raw_keys_start(void) {
 #ifdef SDL_VIDEO_DRIVER_X11
     const char *d = SDL_GetCurrentVideoDriver();
+#endif
+    SDL_StopTextInput();
+#ifdef SDL_VIDEO_DRIVER_X11
     if (d && !strcmp(d, "x11")) {
-        SDL_StopTextInput();
         SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
         raw_keys = 1;
     }

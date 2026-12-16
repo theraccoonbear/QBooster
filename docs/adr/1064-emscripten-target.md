@@ -20,6 +20,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - **Emscripten names the `.wasm` file after the output, less its extension.** `-o T/x.host` and `-o T/x.straight` both write `T/x.wasm`, so the second link silently replaces the first's module.
 - **Sleeping busy-waits.** Without pthreads, `nanosleep` ends in `emscripten_thread_sleep`, a loop on `emscripten_get_now` (`system/lib/pthread/library_pthread_stub.c`).
 - **Streams on pipes look seekable.** Under `NODERAWFS`, a stream opened on a pipe (`OPEN "/dev/stdout"` with stdout piped) is marked seekable. Its first write then fails with ESPIPE.
+- **`select()` suspends.** Emscripten's `select()` is `poll()`, which goes through `__syscall_poll`, an import marked `__async: 'auto'` (`src/lib/libsyscall.js`); under Asyncify and JSPI it returns a Promise even for a zero timeout. Only `poll()` with a zero timeout takes `__syscall_poll_nonblocking`, a plain import (`system/lib/libc/musl/src/select/poll.c`).
 
 ## Decision
 
@@ -86,6 +87,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - Expected output is unchanged: every case that runs on wasm32 gives qb64pe's x86-64 bytes under node with both mechanisms. A difference is a bug or a declared host property, never a re-bless.
 - The Asyncify build costs one list per program. qbooster writes it, and the check keeps the runtime table honest. A runtime change that makes a function yield must update the table in `compiler/src/asyncify.c`.
 - A list that misses a function fails silently. Merging main's mouse and `INKEY$` input, which routed the key, mouse and device reads through `qbrt_input_pump`, left that path out of the table. `runtime/tests/host/order` then ended at its `_KEYHIT` with status 0 instead of continuing. `asyncify-check.sh` named every missing function, which is why it runs in CI. The same happened with `SLEEP`'s key check (`qbrt_sleep_break`, which also polls input). At poll budget 0, `win_sleep_key` printed ` 0` for "SLEEP 1 across a release" and exited 0. Built with the full list, it matched; built with the same list less `qbrt_sleep_break`, it failed again.
+- The console-line check of ADR-1223 called `select()` on descriptor 0 from inside the program's context. Under Asyncify the first check began Emscripten's own unwind through frames the list does not instrument: seven of the host handshake cases (`end` and the `input_*` cases) printed `step poll` and stopped with `Aborted(invalid state: 1)`, and `asyncify-check.sh` reported `select`, `emscripten_select`, `in_fill` and `qbrt_plat_console_line_ready`. Under `__EMSCRIPTEN__` the headless backend checks with `__syscall_poll_nonblocking` instead and does not keep the check's wait: under node a synchronous wait could only busy-wait, so a program waiting for a line at a terminal under the desktop host loop spins as its other waits do. Nothing that suspends may be called from the program's context; that is not a table entry to add, since Emscripten's unwind would not stop at the program's frames.
 - Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead (done: ADR-1066).
 - SSS is not built for wasm here: its game needs the window, input and audio of #66 and #67. ADR-1066 builds it for a web page.
 - `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66 (done for the page: HTTP through fetch, ADR-1067).
@@ -95,7 +97,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - Dev image `localhost/qbooster-dev:<tag>-emscripten`: `emcc --version` reports `7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4)` (the emsdk release build 0c579737e35d4ae5609d3984dbda51ac113f7dff), `node --version` reports `v26.15.0`.
 - `QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm WASM=jspi test JOBS=8` and the same with `WASM=asyncify`:
   - `headless-output-test`, `headless-input-test`, `pad-test` and `host-test` (8 of 8) pass;
-  - conformance: 504 passed, 0 failed, 9 skipped (the `requires` cases above);
+  - conformance: 627 passed, 0 failed, 9 skipped (the `requires` cases above);
   - `rt-test`: 1 passed;
   - in the stress setting (`QBRT_POLL_BUDGET_NS=0`, `WATCHDOG=1`) the same.
 - Before the fixes above, the build without a context mechanism ran straight through with 431 passed, 5 failed and 6 skipped:

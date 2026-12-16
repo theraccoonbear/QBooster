@@ -3,6 +3,9 @@
 #   make                build build/qbooster and build/libqbrt.a
 #   make BACKEND=sdl2   the same with the SDL2 backend (needs `pkg-config sdl2`; docs/adr/1054-*.md);
 #                       BACKEND=headless is the default and needs only a C compiler
+#   make BACKEND=libretro BUILD=build/libretro   the runtime for libretro cores, position-independent
+#                       (docs/adr/1069-*.md); a core is linked per program by scripts/libretro-core.sh
+#   make libretro-test  scripts/libretro-test.sh (a core in a test frontend against the headless backend)
 #   make HTTP=curl      also build build/libqbrt-curl.a (HTTP through libcurl; see HTTP below)
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
@@ -83,8 +86,14 @@ else ifeq ($(BACKEND),browser)
 ifneq ($(TARGET),wasm)
 $(error BACKEND=browser needs TARGET=wasm)
 endif
+else ifeq ($(BACKEND),libretro)
+# The libretro backend is the headless backend with a libretro core layered
+# over it, compiled position-independent for a shared library. Its archive is
+# for cores only (scripts/libretro-core.sh), not for executables.
+ALL_CFLAGS += -fPIC
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/libretro/libretro.o $(BUILD)/obj/rt/backends/libretro/headless.o
 else
-$(error BACKEND must be headless, sdl2 or browser, not $(BACKEND))
+$(error BACKEND must be headless, sdl2, libretro or browser, not $(BACKEND))
 endif
 
 # The execution mode of the programs the test targets run (docs/adr/1062-*.md).
@@ -189,7 +198,7 @@ export QBRT_EXEC := host
 endif
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 
 ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
@@ -252,6 +261,10 @@ $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
 
+$(BUILD)/obj/rt/backends/libretro/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) -DQBRT_LIBRETRO_LAYER -include runtime/backends/libretro/layer.h -c -o $@ $<
+
 # The flags scripts use to compile generated programs.
 print-cflags:
 	@echo $(ALL_CFLAGS)
@@ -288,7 +301,7 @@ $(WBUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(WBUILD)/emcc-id
 
 $(WBUILD)/obj/rt/backends/browser/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(WBUILD)/emcc-id
 	@mkdir -p $(dir $@)
-	$(EMCC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
+	$(EMCC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -DQBRT_BROWSER_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
 
 ifeq ($(TARGET),wasm)
 $(RT_LIB): $(WASM_RT_OBJ)
@@ -302,6 +315,7 @@ test: all
 ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
+	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
@@ -338,6 +352,9 @@ sss-playthrough: all
 
 sss-bench: all
 	scripts/sss-bench.sh $(if $(RUNS),--runs $(RUNS)) $(if $(CPU),--cpu $(CPU))
+
+libretro-test: all
+	scripts/libretro-test.sh
 
 # builds in the dev container, so it needs no SDL2 headers here
 sss-play:

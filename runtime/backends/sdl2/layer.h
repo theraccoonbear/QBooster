@@ -33,6 +33,11 @@
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
 #define qbrt_plat_audio_queued qbrt_headless_audio_queued
 #define qbrt_plat_pad_poll qbrt_headless_pad_poll
+#ifdef QBRT_BROWSER_LAYER
+/* a page has no console input: browser.c answers these itself */
+#define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
+#define qbrt_plat_console_read_line qbrt_headless_console_read_line
+#endif
 #else
 void qbrt_headless_shutdown(void);
 int qbrt_headless_poll_input(qbrt_input_event *ev);

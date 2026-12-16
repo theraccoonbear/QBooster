@@ -30,7 +30,7 @@ Facts established while building it (Emscripten 7.0.5, Chrome for Testing 159.0.
    - after a frame, the next step is at the next `requestAnimationFrame`;
    - after a wait, after `wait_ns` on a timer; the program's own sleep then only spins out what is left of the wait counted from the yield (`qbrt_plat_sleep_ns` in `browser.c`);
    - after a poll yield, at once, but after the page's own events (a `MessageChannel` message, which timer clamping does not delay);
-   - `QBRT_WAIT_INPUT` (the END prompt): the page has no console input; a read is at end of input at once.
+   - `QBRT_WAIT_INPUT` (the END prompt): the page has no console input. `browser.c` defines `qbrt_plat_console_line_ready` (always ready) and `qbrt_plat_console_read_line` (end of input), as the libretro backend does (ADR-1223), in place of the headless backend's reads of descriptor 0, which the layer renames under `QBRT_BROWSER_LAYER`. Both first hand any partial line of output to the page, so the prompt shows. `runtime/tests/browser/console_end.bas` checks in `web-test.sh` that END's prompt ends the program at once with both builds.
 6. **Frames.** The canvas has the screen's size; frames are converted from BGRA to opaque RGBA (`putImageData`). `_AUTODISPLAY` shows the display page at most every 16 ms when the program reads the clock or sleeps, as the sdl2 backend does. The canvas is placed in the page's stage (the whole viewport, or the full-screen element):
    - a window: the largest whole number of device pixels per screen pixel that fits (at least one), centred; `?scale=N` fixes it;
    - `$RESIZE:STRETCH`: as large as the stage allows with the screen's aspect ratio kept;

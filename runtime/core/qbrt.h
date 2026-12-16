@@ -164,7 +164,7 @@ void qbrt_system(int code); /* SYSTEM */
 enum { QBRT_YIELD_FRAME = 1, QBRT_YIELD_WAIT, QBRT_YIELD_POLL };
 void qbrt_yield(int kind);   /* POLL yields only once the poll budget has passed */
 void qbrt_wait_ns(uint64_t ns); /* every wait of the runtime: a wait yield, then the platform's sleep */
-void qbrt_wait_input(void);  /* before a blocking console read: a wait yield */
+void qbrt_wait_input(void);  /* before a console line read: wait yields until a line is there */
 #if defined(__GNUC__)
 __attribute__((noreturn))
 #endif
@@ -204,9 +204,21 @@ void qbrt_error(int code);                /* raise an error (ERROR n) */
 void qbrt_check(int line, int incl_line, const char *incl_file);
 void qbrt_set_error_entry(void (*entry)(void)); /* the module-level code */
 void qbrt_on_error_goto(int handler);     /* 0 disables */
-int qbrt_resume(void);                    /* RESUME: 1 if an error was being handled */
+int qbrt_resume(void);                    /* RESUME NEXT / label: 1 if an error was being handled */
+int qbrt_resume_retry(void);              /* RESUME (retry): qbrt_resume() that also sets qbrt_retry */
+extern int qbrt_retry;                    /* the handler ended with RESUME (retry) */
+/* After a check that may have run the handler: whether to run the statement
+ * again (libqb's error_retry, which evnt() turns into r). */
+static inline int qbrt_retried(void) {
+    if (!qbrt_retry)
+        return 0;
+    qbrt_retry = 0;
+    return 1;
+}
 uint32_t qbrt_err(void);                  /* ERR */
-int32_t qbrt_errorline(void);             /* _ERRORLINE */
+extern double qbrt_last_line;             /* the last line number passed (set at each numbered line) */
+double qbrt_erl(void);                    /* ERL: qbrt_last_line when the handled error was raised */
+int32_t qbrt_errorline(void);            /* _ERRORLINE */
 int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
@@ -233,6 +245,27 @@ static inline int qbrt_cond_free(size_t mark, int v) {
  * a condition that can raise no error either is a plain C test). */
 static inline int qbrt_cond_err(int v, int line, int incl_line, const char *incl_file) {
     if (qbrt_new_error) {
+        qbrt_check(line, incl_line, incl_file);
+        return 1;
+    }
+    return v;
+}
+/* qbrt_cond and qbrt_cond_err in a function that keeps array element
+ * addresses: the handler can change any array or variable, so *kept (the
+ * bits saying which addresses are current) is cleared before it runs
+ * (docs/adr/1220-kept-element-addresses.md). */
+static inline int qbrt_cond_kept(size_t mark, int v, uint64_t *kept, int line, int incl_line, const char *incl_file) {
+    qbrt_tmp_free_to(mark);
+    if (qbrt_new_error) {
+        *kept = 0;
+        qbrt_check(line, incl_line, incl_file);
+        return 1;
+    }
+    return v;
+}
+static inline int qbrt_cond_err_kept(int v, uint64_t *kept, int line, int incl_line, const char *incl_file) {
+    if (qbrt_new_error) {
+        *kept = 0;
         qbrt_check(line, incl_line, incl_file);
         return 1;
     }

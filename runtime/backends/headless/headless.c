@@ -33,10 +33,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/syscalls.h>
+#include <poll.h>
+#endif
 
 static int prog_argc;
 static char **prog_argv;
@@ -192,11 +198,104 @@ void qbrt_plat_error_write(const char *data, size_t len) {
     fflush(stderr);
 }
 
-long qbrt_plat_console_read_line(char *buf, size_t cap) {
+/* Console input: read from file descriptor 0 into a buffer of its own, so
+ * that qbrt_plat_console_line_ready can tell without blocking whether a whole
+ * line is there (docs/adr/1223-*.md). in_end: end of input or a read error. */
+static char in_buf[4096];
+static size_t in_len;
+static int in_end;
+
+static int in_has_line(void) {
+    return in_end || in_len == sizeof in_buf || memchr(in_buf, '\n', in_len) != NULL;
+}
+
+#ifdef __EMSCRIPTEN__
+/* Emscripten's select() and poll() go through __syscall_poll, an import that
+ * suspends under Asyncify and JSPI even for a zero timeout; under Asyncify that
+ * unwinds frames the program's ASYNCIFY_ONLY list does not instrument
+ * (docs/adr/1064-*.md). The probe that never suspends is used instead, and
+ * wait_ns is not kept: under node a synchronous wait could only busy-wait. */
+static int in_wait(uint64_t wait_ns) {
+    struct pollfd p;
+    (void)wait_ns;
+    p.fd = 0;
+    p.events = POLLIN;
+    p.revents = 0;
+    return __syscall_poll_nonblocking(&p, 1);
+}
+#else
+/* >0 when descriptor 0 has input (or its end) within wait_ns, 0 when not, <0 on an error. */
+static int in_wait(uint64_t wait_ns) {
+    fd_set fds;
+    struct timeval tv;
+    int r;
+    uint64_t s = wait_ns / 1000000000u;
+    tv.tv_sec = s > 100000000u ? 100000000 : (time_t)s;
+    tv.tv_usec = (suseconds_t)(wait_ns % 1000000000u / 1000u);
+    FD_ZERO(&fds);
+    FD_SET(0, &fds);
+    do
+        r = select(1, &fds, NULL, NULL, &tv);
+    while (r < 0 && errno == EINTR);
+    return r;
+}
+#endif
+
+/* One read() into the buffer, after waiting up to wait_ns for input (none:
+ * until there is some). Returns 0 when no input came in that time. */
+static int in_fill(const uint64_t *wait_ns) {
+    ssize_t n;
+    if (wait_ns) {
+        int r = in_wait(*wait_ns);
+        if (r == 0)
+            return 0;
+        if (r < 0) {
+            in_end = 1;
+            return 1;
+        }
+    }
+    do
+        n = read(0, in_buf + in_len, sizeof in_buf - in_len);
+    while (n < 0 && errno == EINTR);
+    if (n <= 0)
+        in_end = 1;
+    else
+        in_len += (size_t)n;
+    return 1;
+}
+
+int qbrt_plat_console_line_ready(uint64_t wait_ns) {
+    uint64_t zero = 0;
     fflush(stdout);
-    if (cap == 0 || !fgets(buf, (int)cap, stdin))
+    if (in_has_line())
+        return 1;
+    if (!in_fill(&wait_ns))
+        return 0;
+    while (!in_has_line())
+        if (!in_fill(&zero))
+            return 0;
+    return 1;
+}
+
+long qbrt_plat_console_read_line(char *buf, size_t cap) {
+    char *nl;
+    size_t k;
+    fflush(stdout);
+    if (cap == 0)
         return -1;
-    return (long)strlen(buf);
+    while (!in_has_line() && in_len < cap - 1)
+        in_fill(NULL);
+    if (in_len == 0 && in_end)
+        return -1;
+    nl = memchr(in_buf, '\n', in_len);
+    k = nl ? (size_t)(nl - in_buf) + 1 : in_len;
+    if (k > cap - 1)
+        k = cap - 1;
+    memcpy(buf, in_buf, k);
+    buf[k] = 0;
+    in_len -= k;
+    memmove(in_buf, in_buf + k, in_len);
+    return (long)k;
 }
 
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
@@ -356,14 +455,15 @@ static const struct {
     {"comma", 0x36}, {"period", 0x37}, {"slash", 0x38}, {"Caps_Lock", 0x39},
     {"F1", 0x3A}, {"F2", 0x3B}, {"F3", 0x3C}, {"F4", 0x3D}, {"F5", 0x3E}, {"F6", 0x3F},
     {"F7", 0x40}, {"F8", 0x41}, {"F9", 0x42}, {"F10", 0x43}, {"F11", 0x44}, {"F12", 0x45},
+    {"Print", 0x46}, {"Scroll_Lock", 0x47}, {"Pause", 0x48},
     {"Insert", 0x49}, {"Home", 0x4A}, {"Prior", 0x4B}, {"Delete", 0x4C}, {"End", 0x4D},
     {"Next", 0x4E}, {"Right", 0x4F}, {"Left", 0x50}, {"Down", 0x51}, {"Up", 0x52},
     {"Num_Lock", 0x53}, {"KP_Divide", 0x54}, {"KP_Multiply", 0x55}, {"KP_Subtract", 0x56},
     {"KP_Add", 0x57}, {"KP_Enter", 0x58}, {"KP_1", 0x59}, {"KP_2", 0x5A}, {"KP_3", 0x5B},
     {"KP_4", 0x5C}, {"KP_5", 0x5D}, {"KP_6", 0x5E}, {"KP_7", 0x5F}, {"KP_8", 0x60},
-    {"KP_9", 0x61}, {"KP_0", 0x62}, {"KP_Delete", 0x63},
-    {"Control_L", 0xE0}, {"Shift_L", 0xE1}, {"Alt_L", 0xE2},
-    {"Control_R", 0xE4}, {"Shift_R", 0xE5}, {"Alt_R", 0xE6},
+    {"KP_9", 0x61}, {"KP_0", 0x62}, {"KP_Delete", 0x63}, {"less", 0x64}, {"Menu", 0x65},
+    {"Control_L", 0xE0}, {"Shift_L", 0xE1}, {"Alt_L", 0xE2}, {"Super_L", 0xE3},
+    {"Control_R", 0xE4}, {"Shift_R", 0xE5}, {"Alt_R", 0xE6}, {"Super_R", 0xE7},
 };
 
 static int key_usage(const char *name) {

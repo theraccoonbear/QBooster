@@ -2,7 +2,7 @@
 # Milestone M4 playthrough (#52): SSS's scripted runs, by SSS's own runners, with
 # the game built by scripts/sss-game.sh.
 #
-# usage: scripts/sss-playthrough.sh [--qb64pe] [--no-build] [CASE ...]
+# usage: scripts/sss-playthrough.sh [--qb64pe | --libretro] [--no-build] [CASE ...]
 #
 #   CASE       playthrough  tests/playthrough/run.sh (the whole game, seeded, 13100 frames)
 #              tutorial     tests/tutorial/run.sh            (default case: full)
@@ -12,7 +12,14 @@
 #   --qb64pe   the qb64pe build, under the real xvfb-run (dev container only:
 #              scripts/dev.sh scripts/sss-playthrough.sh --qb64pe); reports, no
 #              comparison. scripts/sss-game-oracle.sh uses it to record the logs.
-#   --no-build use the build scripts/sss-game.sh already made
+#   --libretro the qbooster build as a libretro core (docs/adr/1069-*.md), built
+#              by scripts/libretro-core.sh from build/sss-game/sss.c, in the test
+#              frontend runtime/tests/libretro/frontend.c: SSS_BIN is
+#              scripts/libretro-sss.sh, which passes the runner's arguments to
+#              the core as content and runs one process per case (a core runs
+#              its program once per process); compared as the qbooster build is
+#   --no-build use the build scripts/sss-game.sh already made (the core and the
+#              frontend are built again)
 #
 # Each runner runs unchanged from the SSS checkout with SSS_BIN set to the build
 # and its launch folder (PLAYTHROUGH_OUT, TUTORIAL_OUT) at
@@ -24,10 +31,11 @@
 # The runners need an X display: with DISPLAY unset they start the game under
 # xvfb-run. The headless backend opens no window, so for the qbooster build
 # DISPLAY is unset and scripts/sss-shims/ is first on PATH, whose xvfb-run runs
-# the game directly; the result does not depend on the host having Xvfb.
+# the game directly; the result does not depend on the host having Xvfb. The
+# libretro core opens no window either.
 #
 # A case passes when its runner passes (its expected milestones, telemetry and
-# frame limits) and, for the qbooster build, its milestones.log (frame numbers
+# frame limits) and, for the qbooster and libretro builds, its milestones.log (frame numbers
 # and NARR lines included) is byte-identical to the qb64pe build's, recorded in
 # conformance/sss-game/milestones/CASE.log by scripts/sss-game-oracle.sh --bless.
 #
@@ -38,7 +46,7 @@
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 LOGS="$ROOT/conformance/sss-game/milestones"
 
 die() { echo "sss-playthrough: $*" >&2; exit 2; }
@@ -48,8 +56,9 @@ BUILD=1
 while [ $# -gt 0 ]; do
     case $1 in
     --qb64pe) BUILDER=qb64pe ;;
+    --libretro) BUILDER=libretro ;;
     --no-build) BUILD=0 ;;
-    -*) die "usage: $0 [--qb64pe] [--no-build] [CASE ...]" ;;
+    -*) die "usage: $0 [--qb64pe | --libretro] [--no-build] [CASE ...]" ;;
     *) break ;;
     esac
     shift
@@ -63,9 +72,9 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -x "$SSS/tests/playthrough/run.sh" ] || die "no tests/playthrough/run.sh in $SSS"
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 
-if [ "$BUILDER" = qbooster ]; then
+if [ "$BUILDER" != qb64pe ]; then
     [ "$BUILD" = 0 ] || scripts/sss-game.sh sss.bas || die "scripts/sss-game.sh failed"
     BIN="$ROOT/build/sss-game/sss"
     PATH="$ROOT/scripts/sss-shims:$PATH"
@@ -81,6 +90,18 @@ export PATH
 OUT="$ROOT/build/sss-playthrough/$BUILDER"
 rm -rf "$OUT"
 mkdir -p "$OUT"
+
+if [ "$BUILDER" = libretro ]; then
+    mkdir -p "$OUT/bin"
+    scripts/libretro-core.sh -o "$OUT/bin/sss_libretro.so" --name sss "$ROOT/build/sss-game/sss.c" >"$OUT/bin/core.log" 2>&1 ||
+        { tail -n 30 "$OUT/bin/core.log"; die "the SSS core does not build"; }
+    # shellcheck disable=SC2046 # the flags are a word list
+    timeout 300 "${CC:-cc}" $(make -s print-cflags) -o "$OUT/bin/retro-frontend" runtime/tests/libretro/frontend.c -ldl -lm \
+        </dev/null >"$OUT/bin/frontend.log" 2>&1 || { cat "$OUT/bin/frontend.log"; die "the frontend does not build"; }
+    [ ! -s "$OUT/bin/frontend.log" ] || { cat "$OUT/bin/frontend.log"; die "the frontend's compile printed diagnostics"; }
+    export QBOOSTER_RETRO_FRONTEND="$OUT/bin/retro-frontend" QBOOSTER_RETRO_CORE="$OUT/bin/sss_libretro.so"
+    BIN="$ROOT/scripts/libretro-sss.sh"
+fi
 
 run_case() { # CASE
     local c=$1 dir="$OUT/$1"
@@ -112,14 +133,14 @@ for c in "$@"; do
         tail -n 5 "$OUT/$c.log" | sed 's/^/    /'
         fail=1
     fi
-    [ "$BUILDER" = qbooster ] || continue
+    [ "$BUILDER" != qb64pe ] || continue
     if [ ! -f "$LOGS/$c.log" ]; then
         echo "    no $LOGS/$c.log; record it with scripts/dev.sh scripts/sss-game-oracle.sh --bless"
         fail=1
     elif cmp -s <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
         echo "    milestones.log identical to the qb64pe build's ($(grep -vc '^#' "$LOGS/$c.log") lines)"
     else
-        echo "    milestones.log differs from the qb64pe build's (< qb64pe, > qbooster):"
+        echo "    milestones.log differs from the qb64pe build's (< qb64pe, > $BUILDER):"
         diff <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
         fail=1
     fi

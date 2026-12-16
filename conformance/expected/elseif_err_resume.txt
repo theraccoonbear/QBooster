@@ -1,0 +1,18 @@
+error 9 at line 12 stage 1 
+back 1
+error 9 at line 25 stage 2 
+back 2
+error 9 at line 36 stage 3 
+back 3
+error 9 at line 44 stage 4 
+back 4
+error 9 at line 52 stage 5 
+back 5
+error 9 at line 63 stage 6 
+back 6
+error 9 at line 72 stage 7 
+back 7
+do body 1 
+error 9 at line 87 stage 8 
+back 8
+done

@@ -33,6 +33,7 @@
 
 #include <emscripten.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /* The interval between two automatically displayed frames, as sdl2.c's. */
@@ -51,6 +52,7 @@ int qbrt_browser_js_audio_rate(void);
 double qbrt_browser_js_audio_push(const float *samples, int frames);
 double qbrt_browser_js_audio_queued(void);
 void qbrt_browser_js_shutdown(void);
+void qbrt_browser_js_console_flush(void);
 
 static uint64_t last_show;
 
@@ -70,6 +72,29 @@ static void auto_display(uint64_t now) {
         return;
     if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp)
         show(px, w, h);
+}
+
+/* A page has no console input: the line read gives the end of input at once,
+ * so a wait for input (END's prompt) never holds the page, and descriptor 0
+ * is never read (docs/adr/1223-*.md), as in the libretro backend. Output is
+ * flushed first, so a prompt reaches the page. */
+static void console_flush(void) {
+    fflush(stdout);
+    fflush(stderr);
+    qbrt_browser_js_console_flush();
+}
+
+int qbrt_plat_console_line_ready(uint64_t wait_ns) {
+    (void)wait_ns;
+    console_flush();
+    return 1;
+}
+
+long qbrt_plat_console_read_line(char *buf, size_t cap) {
+    (void)buf;
+    (void)cap;
+    console_flush();
+    return -1;
 }
 
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
@@ -210,6 +235,7 @@ size_t qbrt_plat_audio_queued(void) {
 void qbrt_plat_shutdown(void) {
     qbrt_browser_js_shutdown();
     qbrt_headless_shutdown();
+    console_flush();
 }
 
 /* --- the host entry for browser.js --------------------------------------- */

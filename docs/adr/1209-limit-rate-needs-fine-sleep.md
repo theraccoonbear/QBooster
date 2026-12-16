@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-16
-- **Related:** #209, #189, #58, ADR-1036
+- **Related:** #209, #277, #189, #58, ADR-1036
 
 ## Context
 
@@ -35,3 +35,19 @@ During `make test` the case itself timed out in all three jobs. On Linux a 9 ms 
 
 - `conformance/limit_rate.bas`, `conformance/limit_rate_short.bas`, both blessed from qb64pe 4.5.0 in the dev container.
 - `scripts/probe-platform.c`; CI runs 49731603865 (attempt 1) and 49738271910 (branch `diag/limit-rate-209`).
+
+## Addendum: `win_limit_display` (#277)
+
+`conformance/win_limit_display` (120 frames of `_LIMIT 60`, each drawn and presented by `_DISPLAY`; accepts 1.9 to 4 s) failed on the `macos-latest` portability job: on main 39a8b41 (run 49808419094) and on PR #223 (run 49803212279), both in the host-driven step, with `d < 4` false. On that runner a window case runs on the headless backend, so the case times the same `_LIMIT` loop as `limit_rate`, with an upper bound of about 33.6 ms per frame.
+
+A diagnostic run on that runner (run 49810181871, branch `diag/win-limit-display-mac`: two macOS jobs, 3 CPUs each, the case's comparisons replaced by its value, each condition 4 times per job) measured:
+
+| condition | 9 ms sleep, mean | 9 ms sleep, max | 120 frames, straight | 120 frames, host-driven |
+|---|---|---|---|---|
+| idle | 31.9 to 32.6 ms | 47 to 50 ms | 2.10 to 2.31 s | 2.13 to 3.79 s |
+| during the whole suite, `-j 3` | 35.7 to 45.8 ms | 81 to 93 ms | 3.07 to 4.56 s | 3.33 to 4.71 s |
+
+In the same jobs the unchanged case failed in 13 of the 16 runs of the whole suite (8 per job, half of them host-driven, the timing variants running alongside), straight and host-driven alike. On Linux the loop takes 1.984 s in both modes. With the headless backend's `QBRT_SLEEP_GRAIN_MS` (every sleep rounded up to a multiple of N ms), Linux reproduces the failure: 120 frames take 2.0 s at 20 and 30 ms, 2.2 s at 35 ms, 2.9 s at 40 ms and 6.0 s at 50 ms, the same in both modes. The handoff of host-driven execution plays no part. The bound measures the host's sleep, as `limit_rate`'s does.
+
+- `win_limit_display` keeps its frames, bounds and blessed output and gains `' requires: fine-sleep`.
+- A new window case `win_limit_display_short` runs everywhere: 60 presented frames take at least 59 periods (accepts .96 s or more) and less than 8 s. On the runner above the 60 frames of `limit_rate_short` took at most 2.52 s under the suite's load. With `QBRT_SLEEP_GRAIN_MS=100` on Linux the new case passes, and `win_limit_display` times out.

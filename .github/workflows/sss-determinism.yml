@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh make sss-determinism
       - uses: actions/upload-artifact@v4
         if: failure()
