@@ -74,6 +74,7 @@ test: all
 	scripts/lock-test.sh
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
+	scripts/sss-tests-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS))
 
 rt-test: all

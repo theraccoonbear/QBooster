@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-15
-- **Related:** issue #1, ADR-0001
+- **Related:** issue #1, #131, #155, #166, ADR-0001
 
 ## Context
 
@@ -14,8 +14,9 @@ Milestone M2 is the SSS console unit tests passing. Most of them cannot pass yet
 - `conformance/sss-passing.txt` lists the tests that must pass. `scripts/sss-tests.sh` exits non-zero only when a listed test does not pass, and reports passing tests that are not yet listed.
 - Entries are only added; moving `sss.ref` is a separate, deliberate change.
 - Tests run N at a time (`-j N`, `QBOOSTER_JOBS`, default the number of CPUs; CI passes `$(nproc)`). The results table, the summary and the exit status do not depend on N. Each test has its own directory under `build/sss-tests/run/NAME`: `root/` (symlinks to the SSS root's entries, the launch directory, so files tests create at `_STARTDIR$` stay out of the SSS tree and out of each other's way) and `bin/` (the executable). The C compile is about 80 % of the time and every test is one self-contained translation unit, so there are no objects to share between tests.
-- The run limit applies to the program alone, not to queueing: a test that exceeds it while others are running is run again by itself after the rest, and that run decides.
-- Each test runs under a wall-clock limit (`QBOOSTER_RUN_TIMEOUT`, 20 s); a listed test that runs past it fails the ratchet. `results.tsv` records each test's run time, and a passing test over half the limit is reported as slow, so a slowdown is visible before it turns into a timeout (#131).
+- The run limit is the program's CPU time, user plus system (`QBOOSTER_RUN_TIMEOUT`, 20 s; #166), measured with bash's `times` and enforced with a soft `ulimit -t` one second above it. A wall-clock limit counted the time a busy host or CI runner made the program wait, so music_test and audio_rate_test failed under load without any regression. A wall-clock cap (`QBOOSTER_RUN_WALL_CAP`, 120 s) remains only as a guard against a program that hangs. A listed test over either fails the ratchet.
+- CPU time still grows under load, though far less than wall-clock time: on the 8-thread development host at load average 16, music_test took 26.5 s of CPU against 15.1 s on a quiet host (hyperthread sharing and clock scaling). A test over a limit while others are running is therefore still run again by itself after the rest, and that run decides.
+- `results.tsv` records each test's CPU and wall-clock run time, and a passing test over half the CPU limit is reported as slow, so a slowdown is visible before it turns into a failure (#131). `scripts/sss-tests-test.sh` (in `make test`) checks the limits and the ratchet report against a stand-in SSS checkout.
 
 ## Consequences
 
