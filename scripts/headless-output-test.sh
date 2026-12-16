@@ -10,6 +10,9 @@
 #     byte for byte the PNG _SAVEIMAGE wrote of _DISPLAY right after it;
 #   - the WAV holds exactly the _SNDRAW samples (as the case PUT them) behind
 #     a 44-byte float stereo 48000 Hz header;
+#     (the audio runs set QBRT_AUDIO_DRAIN=never, the headless default, so
+#     that a BACKEND=sdl2 build opens no device: with one, the rate is the
+#     device's, 44100 Hz under SDL3's dummy driver; docs/adr/1304-*.md);
 #   - nothing is written when the options are unset, and a bad
 #     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused.
 #
@@ -93,7 +96,7 @@ run win_display_frames "$d" QBRT_FRAME_DIR=frames QBRT_FRAME_EVERY=0
 
 # Audio.
 d=$T/wav
-run snd_raw_file "$d" QBRT_AUDIO_WAV=out.wav
+run snd_raw_file "$d" QBRT_AUDIO_WAV=out.wav QBRT_AUDIO_DRAIN=never
 w=$d/out.wav
 same_output "$d" snd_raw_file; check "wav: output unchanged" $?
 [ "$(wc -c <"$w" | tr -d ' ')" = 132 ]; check "wav: 44-byte header and 88 bytes of samples" $?
@@ -103,7 +106,7 @@ same_output "$d" snd_raw_file; check "wav: output unchanged" $?
 tail -c +45 "$w" | cmp -s - "$d/bin/sndraw.bin"; check "wav: samples equal the _SNDRAW values" $?
 
 d=$T/nowav
-run snd_raw_file "$d"
+run snd_raw_file "$d" QBRT_AUDIO_DRAIN=never
 same_output "$d" snd_raw_file; check "no wav: output unchanged" $?
 [ ! -e "$d/out.wav" ]; check "no wav: no file" $?
 

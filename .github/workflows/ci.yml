@@ -46,9 +46,8 @@ jobs:
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
   # a silent fallback; sdl2-audio-test checks what the device plays (docs/adr/1057-*.md). Last, the
   # key cases typed into the SDL2 window with XTest (scripts/xinject.c, docs/adr/1055-*.md) to test
-  # the SDL2 key mapping. Linux
-  # only: the dev image is where the SDL2 development files are; the portability jobs keep the
-  # C-compiler-only build.
+  # the SDL2 key mapping. The dev image holds the SDL2 development files; the portability jobs keep
+  # the C-compiler-only build, and sdl2-macos runs the backend on macOS.
   sdl2:
     runs-on: ubuntu-24.04
     env:
@@ -72,6 +71,35 @@ jobs:
           win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_alt_enter win_keydown win_sleep_key
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
+
+  # The SDL2 backend on macOS (docs/adr/1304-*.md), with SDL2 from Homebrew (sdl2-compat over SDL3;
+  # the versions go to the step summary): the suites, rt-test, live audio and SSS's game under SDL's
+  # dummy drivers, then the window cases with real Cocoa windows. One job per execution mode.
+  sdl2-macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        exec: [straight, host]
+    env:
+      SDL: env BACKEND=sdl2 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
+      EXEC: ${{ matrix.exec }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/macos-sdl2-deps.sh
+      - run: make BACKEND=sdl2 WERROR=1
+      - run: $SDL make test JOBS="$(nproc)"
+      - run: $SDL make rt-test
+      - if: matrix.exec == 'straight'
+        run: scripts/sdl2-audio-test.sh
+      - if: matrix.exec == 'straight'
+        run: scripts/cocoa-window-test.sh -j "$(nproc)"
+      - run: scripts/fetch-sss.sh
+      - run: $SDL make sss-game
+      - if: ${{ !cancelled() }}
+        run: $SDL make sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: $SDL make sss-playthrough
 
   # SSS's game built with qbooster: --version/--help, the render scenes against SSS's goldens
   # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,
@@ -249,7 +277,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, libretro, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, libretro, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -259,6 +287,7 @@ jobs:
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           sdl2=${{ needs.sdl2.result }}
+          sdl2-macos=${{ needs.sdl2-macos.result }}
           sss-game=${{ needs.sss-game.result }}
           sss-game-sdl2=${{ needs.sss-game-sdl2.result }}
           sss-http=${{ needs.sss-http.result }}
