@@ -1091,6 +1091,13 @@ void qbrt_environ_set(qbrt_str *s) {
     free(buf);
 }
 
+/* [32BIT] only for a 32-bit native build. A wasm32 program (make TARGET=wasm)
+ * is translated by qbooster on its 64-bit host, where $IF 64BIT holds and
+ * _OFFSET is 64 bits, so it reports [64BIT] as well (`environ`). */
 qbrt_str *qbrt_os(void) {
+#ifdef __wasm__
+    return lit("[LINUX][64BIT]");
+#else
     return lit(sizeof(void *) == 8 ? "[LINUX][64BIT]" : "[LINUX][32BIT]");
+#endif
 }

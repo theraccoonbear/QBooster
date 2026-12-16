@@ -143,7 +143,11 @@ static void pads_load(void);
 void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
-    ssize_t n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
+    ssize_t n = -1;
+#ifndef __EMSCRIPTEN__
+    /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file */
+    n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
+#endif
     if (n > 0) {
         exe_path[n] = 0;
     } else if (argc > 0 && !realpath(argv[0], exe_path)) {
@@ -408,11 +412,13 @@ static int input_mods(void) {
     return m;
 }
 
-#ifdef QBRT_SDL2_LAYER
+/* Defined in every build (layer.h declares it), so that audio_drain_mode is
+ * read even where no layer uses it: clang warns about a global only set. */
 int qbrt_headless_audio_drain(void) {
     return audio_drain_mode;
 }
 
+#ifdef QBRT_SDL2_LAYER
 void qbrt_headless_audio_drain_realtime(void) {
     audio_realtime = 1;
 }

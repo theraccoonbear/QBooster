@@ -38,7 +38,18 @@ ENV QB64PE=/opt/qb64pe/qb64pe \
     PATH=/opt/qb64pe:$PATH \
     HOME=/tmp/home
 
-# Later toolchains (Emscripten and node for M5, the Android and iOS SDKs) are
-# added as further stages, for example "FROM dev AS emscripten", and selected
-# with QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh ...; the default target is
-# this "dev" stage, so it does not grow with them.
+# Later toolchains (the Android and iOS SDKs) are added as further stages
+# built FROM dev and selected with QBOOSTER_DEV_TARGET=<stage> scripts/dev.sh
+# ...; the default target is this "dev" stage, so it does not grow with them.
+
+# Emscripten and node for make TARGET=wasm (#64): QBOOSTER_DEV_TARGET=emscripten.
+# Exact versions, each archive checked against its SHA-256, in
+# install-emscripten-image.sh; emcc needs python3.
+FROM dev AS emscripten
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends python3 \
+ && rm -rf /var/lib/apt/lists/*
+COPY install-emscripten-image.sh /tmp/
+RUN bash /tmp/install-emscripten-image.sh /opt/emsdk && rm -f /tmp/install-emscripten-image.sh
+ENV EM_CONFIG=/opt/emsdk/emscripten.cfg \
+    PATH=/opt/emsdk/install/emscripten:/opt/emsdk/node/bin:/opt/qb64pe:$PATH

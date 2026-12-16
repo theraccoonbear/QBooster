@@ -51,15 +51,30 @@
 # printed when it and every case before it have finished, so the output, the
 # summary and the exit status are the same for any N.
 #
+# Under make TARGET=wasm (make TARGET=wasm test, #64) every program, the probe
+# included, is built with emcc as NAME (JavaScript, with NAME.wasm beside it;
+# no .js suffix, so COMMAND$(0) ends in the name as natively) and run with node, in
+# build/conformance-wasm-<mode>/; there no host is x86-64, so a "requires" case
+# is skipped where wasm lacks the property.
+#
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10),
 # QBOOSTER_JOBS (cases run at once when -j is not given).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 MAX_OUTPUT=1048576
+cd "$ROOT" || exit 2
+# make TARGET=wasm (#64): programs are built with emcc and run with node, in
+# build/conformance-wasm-<mode>; the platform probe is built and run the same
+# way, so it reports wasm's properties, not the build host's
+target=$(make -s print-target) || exit 2
 OUT="$ROOT/build/conformance"
+RUN=()
+if [ "$target" != native ]; then
+    OUT="$ROOT/build/conformance-$target"
+    RUN=(node)
+fi
 
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 while [ $# -gt 0 ]; do
@@ -75,8 +90,8 @@ case $JOBS in
 esac
 mkdir -p "$OUT"
 
-cd "$ROOT" || exit 2
-timeout 300 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
+timeout 600 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
+CC=$(make -s print-cc)
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)
 
@@ -87,8 +102,9 @@ if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c
     echo "conformance: platform probe failed to build"
     exit 2
 fi
-have=$(timeout 10 "$OUT/probe-platform" </dev/null | head -n 20)
+have=$(timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null | head -n 20)
 arch=$(uname -m)
+[ "$target" = native ] || arch=wasm32
 echo "conformance: host $arch, platform properties: $(echo $have)"
 
 # Each case function prints its lines and returns 0 (pass), 1 (fail) or
@@ -128,12 +144,12 @@ case_main() { # NAME
     # shellcheck disable=SC2086
     if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
         >"$OUT/$name.cc.log" 2>&1; then
-        report_fail "$name" "C compile failed (build/conformance/$name.cc.log)"
+        report_fail "$name" "C compile failed (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
         return 1
     fi
     if [ -s "$OUT/$name.cc.log" ]; then
-        report_fail "$name" "C compiler warnings (build/conformance/$name.cc.log)"
+        report_fail "$name" "C compiler warnings (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
         return 1
     fi
@@ -155,7 +171,7 @@ case_main() { # NAME
         head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
     fi
     # shellcheck disable=SC2086
-    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     if grep -q '^xinject:' "$OUT/$name.stderr"; then
         report_fail "$name" "input injection failed: $(grep -m1 '^xinject:' "$OUT/$name.stderr")"
@@ -214,11 +230,11 @@ case_failfast() { # SRC
     # shellcheck disable=SC2086
     if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
         >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
-        report_fail "$name" "C compile failed or warned (build/conformance/ff_$base.cc.log)"
+        report_fail "$name" "C compile failed or warned (${OUT#"$ROOT"/}/ff_$base.cc.log)"
         return
     fi
     rm -rf "$OUT/run/ff_$base" && mkdir -p "$OUT/run/ff_$base"
-    (cd "$OUT/run/ff_$base" && timeout "$RUN_TIMEOUT" "$OUT/ff_$base" </dev/null) 2>"$OUT/ff_$base.stderr" | head -c "$MAX_OUTPUT" >/dev/null
+    (cd "$OUT/run/ff_$base" && timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$OUT/ff_$base" </dev/null) 2>"$OUT/ff_$base.stderr" | head -c "$MAX_OUTPUT" >/dev/null
     status=${PIPESTATUS[0]}
     got=$(head -n 1 "$OUT/ff_$base.stderr")
     if [ "$status" -eq 1 ] && [ "$got" = "$want" ]; then

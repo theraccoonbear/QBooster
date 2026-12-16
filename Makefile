@@ -87,9 +87,50 @@ else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play bless clean print-cflags print-libs difftest FORCE
+# The target the runtime and programs are built for (#64). TARGET=native, the
+# default, is the host's C compiler. TARGET=wasm builds the runtime with
+# Emscripten (emcc, in the dev image's emscripten stage) for wasm32, and
+# programs as JavaScript plus NAME.wasm that node runs: the headless backend over
+# node's own file system (NODERAWFS), environment and standard streams.
+# build/qbooster itself is always native. WASM picks how a program yields to
+# its host (docs/adr/1062-*.md): jspi (the default) or asyncify; the test
+# targets run programs host-driven unless EXEC=straight.
+TARGET ?= native
+ifeq ($(TARGET),wasm)
+WASM ?= jspi
+ifeq ($(filter $(WASM),jspi asyncify),)
+$(error WASM must be jspi or asyncify, not '$(WASM)')
+endif
+ifneq ($(BACKEND),headless)
+$(error TARGET=wasm has the headless backend only, not BACKEND=$(BACKEND))
+endif
+ifneq ($(HTTP),none)
+$(error TARGET=wasm has no HTTP yet (HTTP=$(HTTP)))
+endif
+EMCC ?= emcc
+EMAR ?= emar
+WBUILD = $(BUILD)/wasm
+EMCC_ID := $(shell $(EMCC) --version 2>/dev/null | head -n 1)
+ifeq ($(EMCC_ID),)
+$(error TARGET=wasm needs emcc; QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh has it)
+endif
+WASM_RT_OBJ = $(patsubst runtime/%.c,$(WBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c runtime/backends/http/qbrt_http_none.c)
+RT_LIB = $(WBUILD)/libqbrt-$(WASM).a
+# What every program links: node's file system, environment and exit status;
+# an 8 MiB stack, as a native main thread has (TYPE locals are large, ADR-0017).
+RT_LIBS = -lm -sNODERAWFS=1 -sNODE_HOST_ENV=1 -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 \
+	-sSTACK_SIZE=8388608 -sINITIAL_MEMORY=33554432 --pre-js runtime/backends/emscripten/pre.js
+endif
 
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play bless clean print-cflags print-libs print-cc print-target difftest FORCE
+
+ifeq ($(TARGET),wasm)
+all: $(BUILD)/qbooster $(RT_LIB)
+else ifeq ($(TARGET),native)
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
+else
+$(error TARGET must be native or wasm, not '$(TARGET)')
+endif
 
 $(BUILD)/cc-id: FORCE
 	@mkdir -p $(BUILD)
@@ -151,6 +192,36 @@ print-cflags:
 # What a generated program links: the runtime library and the libraries it needs.
 print-libs:
 	@echo $(RT_LIB) $(RT_LIBS)
+
+# The compiler for generated programs, and the target: native, wasm-jspi or
+# wasm-asyncify (a wasm program is JavaScript plus a .wasm file, run with node).
+ifeq ($(TARGET),wasm)
+print-cc:
+	@echo $(EMCC)
+
+print-target:
+	@echo wasm-$(WASM)
+else
+print-cc:
+	@echo $(CC)
+
+print-target:
+	@echo native
+endif
+
+# The runtime for wasm32 (TARGET=wasm): the same sources and flags, built by
+# emcc into build/wasm/.
+$(WBUILD)/emcc-id: FORCE
+	@mkdir -p $(WBUILD)
+	@printf '%s\n' '$(EMCC_ID)' | cmp -s - $@ || printf '%s\n' '$(EMCC_ID)' >$@
+
+$(WBUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(WBUILD)/emcc-id
+	@mkdir -p $(dir $@)
+	$(EMCC) $(ALL_CFLAGS) -c -o $@ $<
+
+$(WBUILD)/libqbrt-$(WASM).a: $(WASM_RT_OBJ)
+	@rm -f $@
+	$(EMAR) rcs $@ $(WASM_RT_OBJ)
 
 test: all
 	scripts/adr-index.sh --check
