@@ -1,0 +1,32 @@
+-- DO WHILE
+error 9 at line 11 
+after 1: 3 
+-- DO UNTIL
+error 9 at line 19 
+after 2: 0 
+-- LOOP WHILE
+error 9 at line 30 
+after 3: 3 
+-- CASE TO
+error 9 at line 36 
+case to
+-- CASE IS
+error 9 at line 43 
+case else
+-- CASE list
+error 9 at line 50 
+case list
+-- later CASE
+error 9 at line 58 
+case a(i)
+-- in a SUB
+error 9 at line 77 
+sub if
+error 9 at line 84 
+sub else 2
+error 9 at line 87 
+sub end
+-- in a FUNCTION
+error 9 at line 94 
+ 1 
+done

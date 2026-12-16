@@ -29,7 +29,7 @@
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), QB64PE.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 DATA="$ROOT/conformance/sss-game"
 
 die() { echo "sss-game-oracle: $*" >&2; exit 2; }
@@ -43,7 +43,7 @@ esac
 cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 SSS_SHA=$(git -C "$SSS" rev-parse HEAD 2>/dev/null || echo unknown)
 QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; run in the dev container (scripts/dev.sh $0 $1)"

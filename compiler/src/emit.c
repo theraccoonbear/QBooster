@@ -38,6 +38,11 @@ struct Emitter {
     int nkept;
     int kept_on;        /* writing a statement that reads kept addresses */
     uint64_t kept_used; /* the kept elements it reads */
+    /* RESUME (retry): an error check jumps back to label retryN of the statement it ends */
+    int retry;      /* the program has a RESUME (retry) */
+    int retry_id;   /* the current statement's label number, 0 at a label (no retry there) */
+    int retry_used; /* a jump to it was written */
+    int nretry;     /* retry, if_end and sel_end labels numbered so far */
 };
 
 static void ind(Emitter *E) {
@@ -1712,12 +1717,38 @@ static char *kept_cond_text(Expr *c, char *v) {
 /* The error check in front of a call of qbrt_check, which can run the
  * handler: "if (pending) qbrt_check(...)" with the bits cleared first. */
 static void emit_error_check(Emitter *E, const char *l, const char *after) {
+    /* qb64pe: evnt() sets r after RESUME (retry), and the statement's
+     * do{...}while(r) runs again; at a label r is cleared, so it goes on */
+    char retry[64] = "";
+    if (E->retry && E->retry_id) {
+        snprintf(retry, sizeof retry, " if (" RT("retried") "()) goto retry%d;", E->retry_id);
+        E->retry_used = 1;
+    } else if (E->retry) {
+        snprintf(retry, sizeof retry, " " RT("retry") " = 0;");
+    }
     if (E->nkept)
-        ex_line(E, "if (" RT("new_error") ") { qbkv = 0; " RT("check") "(%s);%s }", l, after);
-    else if (*after)
-        ex_line(E, "if (" RT("new_error") ") { " RT("check") "(%s);%s }", l, after);
+        ex_line(E, "if (" RT("new_error") ") { qbkv = 0; " RT("check") "(%s);%s%s }", l, retry, after);
+    else if (*after || *retry)
+        ex_line(E, "if (" RT("new_error") ") { " RT("check") "(%s);%s%s }", l, retry, after);
     else
         ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+}
+
+/* A condition that may have run the handler (cond_wrap wrote a check, fx
+ * after full_checks): RESUME (retry) jumps to label retryN, before it. */
+static void emit_cond_retry(Emitter *E, int fx, int id) {
+    if (!E->retry || !(fx || E->full_checks))
+        return;
+    ex_line(E, "if (" RT("retried") "()) goto retry%d;", id);
+    if (id == E->retry_id)
+        E->retry_used = 1;
+}
+
+/* A label "nameN:;" written one level out, as emit_label does */
+static void emit_c_label(Emitter *E, const char *name, int n) {
+    E->indent--;
+    ex_line(E, "%s%d:;", name, n);
+    E->indent++;
 }
 
 /* End of a statement: free its temporaries, handle a pending error; fx says
@@ -2048,16 +2079,25 @@ static void emit_do(Emitter *E, Stmt *s) {
         kept_validate(E);
         ex_line(E, "if (!%s) break;", c);
         free(c);
+        /* RESUME (retry): qb64pe's S_n is before the loop */
+        emit_cond_retry(E, expr_fx(s->cond), E->retry_id);
     }
     emit_block(E, s->body);
     if (s->continue_used)
         ex_line(E, "loop_cont%d:;", s->uid);
     if (s->cond_pos == 2) {
+        /* RESUME (retry) tests the condition again: qb64pe's S_n is at the end of the body */
+        int again = E->retry && (expr_fx(s->cond) || E->full_checks) ? ++E->nretry : 0;
+        if (again)
+            emit_c_label(E, "retry", again);
         /* an error in it is reported at the LOOP line (conformance/stmt_end_errors) */
         kept_begin(E, expr_pure(s->cond));
         char *c = cond_str_neg(s->cond, s->loop_line, !s->until);
         kept_validate(E);
-        ex_line(E, "if (%s) break;", c);
+        if (again)
+            ex_line(E, "if (%s) { if (" RT("retried") "()) goto retry%d; break; }", c, again);
+        else
+            ex_line(E, "if (%s) break;", c);
         free(c);
     }
     emit_watchdog(E);
@@ -2068,6 +2108,9 @@ static void emit_do(Emitter *E, Stmt *s) {
 }
 
 static void emit_select(Emitter *E, Stmt *s) {
+    /* With RESUME (retry) each CASE is its own test, as in qb64pe, so that a
+     * retry label sits in front of it; a matched CASE jumps to sel_endN */
+    int flat = E->retry, sel_end = 0;
     StrBuf b;
     sb_init(&b);
     Var *v = s->sel_var;
@@ -2096,11 +2139,19 @@ static void emit_select(Emitter *E, Stmt *s) {
     ex_line(E, "%s", t);
     free(t);
     stmt_end_fx(E, s->line, v->type == QT_STRING ? FX_ALL : expr_fx(s->sel));
+    if (s->body)
+        emit_block(E, s->body);
     int first = 1;
     for (int i = 0; i < s->ncases; i++) {
         CaseClause *c = &s->cases[i];
+        if (flat && !first) {
+            if (!sel_end)
+                sel_end = ++E->nretry;
+            ex_line(E, "    goto sel_end%d;", sel_end);
+            ex_line(E, "}");
+        }
         if (c->nitems == 0) {
-            if (first) {
+            if (first || flat) {
                 ex_line(E, "{");
             } else {
                 ex_line(E, "} else {");
@@ -2132,7 +2183,12 @@ static void emit_select(Emitter *E, Stmt *s) {
                 sb_putc(&cb, ')');
             char *conds = sb_take(&cb);
             char *w = cond_wrap(conds, fx, c->line);
-            ex_line(E, "%sif (%s) {", first ? "" : "} else ", w);
+            int again = flat && (fx || E->full_checks) ? ++E->nretry : 0;
+            if (again)
+                emit_c_label(E, "retry", again);
+            ex_line(E, "%sif (%s) {", first || flat ? "" : "} else ", w);
+            if (again)
+                ex_line(E, "    if (" RT("retried") "()) goto retry%d;", again);
             free(w);
             free(conds);
         }
@@ -2143,6 +2199,8 @@ static void emit_select(Emitter *E, Stmt *s) {
     }
     if (!first)
         ex_line(E, "}");
+    if (sel_end)
+        emit_c_label(E, "sel_end", sel_end);
 }
 
 static void emit_label(Emitter *E, Label *l) {
@@ -2278,7 +2336,29 @@ static void emit_stmt(Emitter *E, Stmt *s) {
     if (s->nimplicit || !stmt_keeps(s))
         kept_clear(E);
     emit_implicit_dims(E, s);
+    if (!E->retry) {
+        emit_stmt_inner(E, s);
+        return;
+    }
+    /* RESUME (retry) runs the statement again from label retryN, written
+     * in front of it only if one of its checks jumps there. A label is not
+     * run again: qb64pe clears r after the evnt() at a label. */
+    int saved_id = E->retry_id, saved_used = E->retry_used;
+    StrBuf *outer = E->body;
+    StrBuf inner;
+    sb_init(&inner);
+    E->body = &inner;
+    E->retry_id = s->kind == ST_LABEL ? 0 : ++E->nretry;
+    E->retry_used = 0;
     emit_stmt_inner(E, s);
+    E->body = outer;
+    if (E->retry_used)
+        emit_c_label(E, "retry", E->retry_id);
+    char *t = sb_take(&inner);
+    sb_puts(outer, t);
+    free(t);
+    E->retry_id = saved_id;
+    E->retry_used = saved_used;
 }
 
 static void emit_stmt_inner(Emitter *E, Stmt *s) {
@@ -2397,7 +2477,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         return;
     }
     case ST_IF: {
-        int deferred = 0;
+        int deferred = 0, if_end = 0;
         for (int i = 0; i < s->nconds; i++) {
             kept_begin(E, !i && expr_pure(s->conds[i]));
             char *c = i ? elseif_cond_str(s->conds[i]) : cond_str(s->conds[i], s->line);
@@ -2405,11 +2485,22 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             ex_line(E, "%sif (%s) {", i ? "} else " : "", c);
             free(c);
             E->indent++;
+            if (!i)
+                emit_cond_retry(E, expr_fx(s->conds[0]), E->retry_id);
             if (i)
                 deferred |= expr_fx(s->conds[i]) & FX_ERR;
             if (deferred) {
                 char *l = loc_args(s->cond_lines[i]);
-                ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+                /* RESUME (retry): an ELSEIF's S_n is at the end of the block
+                 * before it, so the IF ends (conformance/elseif_err_retry) */
+                if (E->retry) {
+                    if (!if_end)
+                        if_end = ++E->nretry;
+                    ex_line(E, "if (" RT("new_error") ") { " RT("check") "(%s); if (" RT("retried") "()) goto if_end%d; }",
+                            l, if_end);
+                } else {
+                    ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+                }
                 free(l);
             }
             emit_block(E, &s->blocks[i]);
@@ -2422,6 +2513,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             E->indent--;
         }
         ex_line(E, "}");
+        if (if_end)
+            emit_c_label(E, "if_end", if_end);
         return;
     }
     case ST_FOR:
@@ -2451,7 +2544,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
     case ST_LABEL:
         if (s->lab->used || s->lab->handler)
             emit_label(E, s->lab);
-        if (s->lab->ret_target) {
+        /* a line number is ERL's source: qb64pe writes last_line=N; after LABEL_N (conformance/erl) */
+        if (isdigit((unsigned char)s->lab->name[0]))
+            ex_line(E, RT("last_line") " = %s.0;", s->lab->name);
+        /* qb64pe handles a pending error at every label (evnt() after LABEL_N), after
+         * last_line is set: one an ELSEIF left pending, or RETURN label's (ADR-1087) */
+        if (s->lab->ret_target || E->full_checks) {
             char *l = loc_args(s->line);
             emit_error_check(E, l, "");
             free(l);
@@ -2489,6 +2587,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
     case ST_RESUME:
         if (s->resume_next)
             ex_line(E, "if (" RT("resume") "()) return;");
+        else if (s->resume_retry)
+            ex_line(E, "if (" RT("resume_retry") "()) return;");
         else
             ex_line(E, "if (" RT("resume") "()) goto LBL_%s;", s->lab->name);
         stmt_end(E, s->line);
@@ -2585,6 +2685,7 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     E.prog = prog;
     E.has_return = pr->has_return;
     E.full_checks = block_defers_error(&pr->body);
+    E.retry = prog->has_retry;
     cur_E = &E;
     kept_setup(&E, &pr->body);
     emit_block(&E, &pr->body);
@@ -2703,6 +2804,7 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     E.prog = prog;
     E.has_return = prog->main_has_return;
     E.full_checks = block_defers_error(&prog->main);
+    E.retry = prog->has_retry;
     cur_E = &E;
     emit_block(&E, &prog->main);
     cur_E = NULL;

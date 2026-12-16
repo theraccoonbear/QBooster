@@ -1148,6 +1148,8 @@ static void collect_stmt_labels(Sema *s, Stmt *st) {
         collect_labels(s, st->body);
         return;
     case ST_SELECT:
+        if (st->body)
+            collect_labels(s, st->body);
         for (int i = 0; i < st->ncases; i++)
             collect_labels(s, &st->cases[i].body);
         return;
@@ -1684,7 +1686,7 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
     case ST_RESUME:
         if (s->proc)
             fatal_at(st->line, "RESUME is only supported at module level (in the error handler)");
-        if (!st->resume_next)
+        if (!st->resume_next && !st->resume_retry)
             st->lab = use_label(s->prog->labels, st->label, st->line, "");
         return;
     case ST_END:

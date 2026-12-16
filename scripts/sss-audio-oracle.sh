@@ -39,7 +39,7 @@
 # QBOOSTER_RUN_TIMEOUT (seconds per render, default 120).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-120}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
@@ -82,7 +82,7 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -f "$SSS/tools/musrender.bas" ] || die "no tools/musrender.bas in $SSS"
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 SSS_SHA=$(git -C "$SSS" rev-parse HEAD 2>/dev/null || echo unknown)
 PIN=$(grep -v '^#' sss.ref | tr -d '[:space:]')
 

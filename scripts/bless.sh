@@ -98,7 +98,7 @@ if [ "$ALL" -eq 1 ] && [ "$CHECK" -eq 0 ]; then
     exit 2
 fi
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
