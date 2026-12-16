@@ -29,3 +29,4 @@ Start from [template.md](template.md).
 | [1077](1077-array-extras.md) | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including `DIM a()` declaring a plain variable |
 | [1084](1084-read-and-input-targets-and-fixed-strings-in-arrays-and-types.md) | READ and INPUT # take any target in qb64pe's store order; STRING * n is a char run in arrays and TYPEs |
 | [1087](1087-on-goto-gosub-delay-and-return-label-on-an-empty-stack.md) | ON expr GOTO/GOSUB, _DELAY through the platform, RETURN label on an empty stack raises error 3 and keeps the stack empty |
+| [1113](1113-changed-only-oracle-check-and-parallel-conformance.md) | The oracle check on a pull request re-checks only cases whose inputs changed (weekly: every case); each blessed case runs in a fresh directory; conformance cases run in parallel with fixed output order |

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Conformance suite: qbooster output must match qb64pe output byte for byte.
 #
+# usage: scripts/conformance.sh [-j N] [NAME...]
+#
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
 # translate with qbooster, compile the C with the project CFLAGS, run it in an
 # empty directory (build/conformance/run/NAME) with
@@ -20,14 +22,21 @@
 #
 # And for each conformance/failfast/NAME.bas, a program qbooster accepts but the
 # runtime does not implement (ADR-0016): it must exit with status 1 and write
-# the message after "' expect: " as the first line of stderr.
+# the message after "' expect: " as the first line of stderr. It runs in its
+# own empty directory, build/conformance/run/ff_NAME.
 #
 # A case whose header (first five lines) has "' requires: NAME..." runs only
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
 # "skip NAME (requires ...)". On an x86-64 host a case that would be skipped
 # fails instead: there every case must run (docs/adr/1036-*.md).
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+# Cases of every kind run N at a time (-j N; default QBOOSTER_JOBS, else the
+# number of CPUs). Each case writes only its own files, and its lines are
+# printed when it and every case before it have finished, so the output, the
+# summary and the exit status are the same for any N.
+#
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10),
+# QBOOSTER_JOBS (cases run at once when -j is not given).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -35,6 +44,19 @@ CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 MAX_OUTPUT=1048576
 OUT="$ROOT/build/conformance"
+
+JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+while [ $# -gt 0 ]; do
+    case $1 in
+    -j) [ $# -ge 2 ] || { echo "conformance: -j needs a number" >&2; exit 2; }; JOBS=$2; shift ;;
+    -j*) JOBS=${1#-j} ;;
+    *) break ;;
+    esac
+    shift
+done
+case $JOBS in
+'' | *[!0-9]* | 0*) echo "conformance: job count must be a positive integer, not '$JOBS'" >&2; exit 2 ;;
+esac
 mkdir -p "$OUT"
 
 cd "$ROOT" || exit 2
@@ -52,33 +74,20 @@ have=$(timeout 10 "$OUT/probe-platform" </dev/null | head -n 20)
 arch=$(uname -m)
 echo "conformance: host $arch, platform properties: $(echo $have)"
 
-if [ $# -gt 0 ]; then
-    names=("$@")
-else
-    names=()
-    for f in conformance/*.bas; do
-        names+=("$(basename "$f" .bas)")
-    done
-fi
-
-pass=0
-fail=0
-skip=0
-failed_names=()
-skipped_names=()
-
+# Each case function prints its lines and returns 0 (pass), 1 (fail) or
+# 3 (skip).
 report_fail() {
     echo "FAIL $1: $2"
-    fail=$((fail + 1))
-    failed_names+=("$1")
+    return 1
 }
 
-for name in "${names[@]}"; do
+case_main() { # NAME
+    local name=$1 src expected missing r status case_env fatal
     src="conformance/$name.bas"
     expected="conformance/expected/$name.txt"
     if [ ! -f "$expected" ]; then
         report_fail "$name" "no expected output (run scripts/bless.sh $name)"
-        continue
+        return
     fi
     missing=
     for r in $(sed -n "1,5s/^' requires: //p" "$src"); do
@@ -87,28 +96,26 @@ for name in "${names[@]}"; do
     if [ -n "$missing" ]; then
         if [ "$arch" = x86_64 ]; then
             report_fail "$name" "requires$missing, which this x86-64 host lacks; every case must run on x86-64"
-        else
-            echo "skip $name (requires$missing)"
-            skip=$((skip + 1))
-            skipped_names+=("$name")
+            return
         fi
-        continue
+        echo "skip $name (requires$missing)"
+        return 3
     fi
     if ! timeout 30 build/qbooster "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/$name.qbooster.log")"
-        continue
+        return
     fi
     # shellcheck disable=SC2086
     if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/$name" "$OUT/$name.c" build/libqbrt.a -lm \
         >"$OUT/$name.cc.log" 2>&1; then
         report_fail "$name" "C compile failed (build/conformance/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
-        continue
+        return 1
     fi
     if [ -s "$OUT/$name.cc.log" ]; then
         report_fail "$name" "C compiler warnings (build/conformance/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
-        continue
+        return 1
     fi
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name"
     case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
@@ -120,72 +127,133 @@ for name in "${names[@]}"; do
         sed '/^$/,$d' "$OUT/$name.txt" >"$OUT/$name.cut" && mv "$OUT/$name.cut" "$OUT/$name.txt"
         if [ "$status" -ne 1 ] || [ "$(grep -v '^$' "$OUT/$name.stderr" | tail -n 1)" != "$fatal" ]; then
             report_fail "$name" "expected the fatal error '$fatal' (exit 1), got exit $status: $(tail -n 2 "$OUT/$name.stderr" | tr '\n' '|')"
-            continue
+            return 1
         fi
     fi
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"
-        continue
+        return
     fi
     if cmp -s "$expected" "$OUT/$name.txt"; then
         echo "pass $name"
-        pass=$((pass + 1))
-    else
-        report_fail "$name" "output differs (exit $status)"
-        diff -u "$expected" "$OUT/$name.txt" | head -n 20
+        return 0
+    fi
+    report_fail "$name" "output differs (exit $status)"
+    diff -u "$expected" "$OUT/$name.txt" | head -n 20
+    return 1
+}
+
+case_error() { # SRC
+    local src=$1 name want got
+    name="errors/$(basename "$src" .bas)"
+    want=$(sed -n "1s/^' expect: //p" "$src")
+    if [ -z "$want" ]; then
+        report_fail "$name" "first line must be ' expect: <message>"
+        return
+    fi
+    got=$(timeout 30 build/qbooster "$src" -o /dev/null 2>&1 >/dev/null | head -n 1)
+    if [ "$got" = "$want" ]; then
+        echo "pass $name"
+        return 0
+    fi
+    report_fail "$name" "expected '$want', got '$got'"
+}
+
+case_failfast() { # SRC
+    local src=$1 base name want got status
+    base=$(basename "$src" .bas)
+    name="failfast/$base"
+    want=$(sed -n "1s/^' expect: //p" "$src")
+    if [ -z "$want" ]; then
+        report_fail "$name" "first line must be ' expect: <message>"
+        return
+    fi
+    if ! timeout 30 build/qbooster "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
+        report_fail "$name" "qbooster: $(head -n 3 "$OUT/ff_$base.qbooster.log")"
+        return
+    fi
+    # shellcheck disable=SC2086
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" build/libqbrt.a -lm \
+        >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
+        report_fail "$name" "C compile failed or warned (build/conformance/ff_$base.cc.log)"
+        return
+    fi
+    rm -rf "$OUT/run/ff_$base" && mkdir -p "$OUT/run/ff_$base"
+    (cd "$OUT/run/ff_$base" && timeout "$RUN_TIMEOUT" "$OUT/ff_$base" </dev/null) 2>"$OUT/ff_$base.stderr" | head -c "$MAX_OUTPUT" >/dev/null
+    status=${PIPESTATUS[0]}
+    got=$(head -n 1 "$OUT/ff_$base.stderr")
+    if [ "$status" -eq 1 ] && [ "$got" = "$want" ]; then
+        echo "pass $name"
+        return 0
+    fi
+    report_fail "$name" "expected exit 1 and '$want', got exit $status and '$got'"
+}
+
+# Tasks are "KIND NAME" with KIND main, error or failfast; NAME is what the
+# summary lists.
+tasks=()
+if [ $# -gt 0 ]; then
+    for name in "$@"; do tasks+=("main $name"); done
+else
+    for f in conformance/*.bas; do
+        [ -f "$f" ] && tasks+=("main $(basename "$f" .bas)")
+    done
+    for f in conformance/errors/*.bas; do
+        [ -f "$f" ] && tasks+=("error errors/$(basename "$f" .bas)")
+    done
+    for f in conformance/failfast/*.bas; do
+        [ -f "$f" ] && tasks+=("failfast failfast/$(basename "$f" .bas)")
+    done
+fi
+
+run_task() { # KIND NAME
+    case $1 in
+    main) case_main "$2" ;;
+    error) case_error "conformance/$2.bas" ;;
+    failfast) case_failfast "conformance/$2.bas" ;;
+    esac
+}
+
+RES="$OUT/results"
+rm -rf "$RES" && mkdir -p "$RES"
+trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
+
+pass=0
+fail=0
+skip=0
+failed_names=()
+skipped_names=()
+pids=()
+
+collect() { # INDEX: wait for task INDEX, print its lines and count its result
+    local i=$1 st
+    wait "${pids[$i]}"
+    cat "$RES/$i.out"
+    st=$(cat "$RES/$i.st" 2>/dev/null || echo 1)
+    case $st in
+    0) pass=$((pass + 1)) ;;
+    3) skip=$((skip + 1)); skipped_names+=("${tasks[$i]#* }") ;;
+    *) fail=$((fail + 1)); failed_names+=("${tasks[$i]#* }") ;;
+    esac
+}
+
+n=${#tasks[@]}
+next=0
+i=0
+while [ "$i" -lt "$n" ]; do
+    # shellcheck disable=SC2086
+    (run_task ${tasks[$i]} >"$RES/$i.out" 2>&1; echo $? >"$RES/$i.st") &
+    pids[$i]=$!
+    i=$((i + 1))
+    if [ $((i - next)) -ge "$JOBS" ]; then
+        collect "$next"
+        next=$((next + 1))
     fi
 done
-
-if [ $# -eq 0 ]; then
-    for src in conformance/errors/*.bas; do
-        [ -f "$src" ] || continue
-        name="errors/$(basename "$src" .bas)"
-        want=$(sed -n "1s/^' expect: //p" "$src")
-        if [ -z "$want" ]; then
-            report_fail "$name" "first line must be ' expect: <message>"
-            continue
-        fi
-        got=$(timeout 30 build/qbooster "$src" -o /dev/null 2>&1 >/dev/null | head -n 1)
-        if [ "$got" = "$want" ]; then
-            echo "pass $name"
-            pass=$((pass + 1))
-        else
-            report_fail "$name" "expected '$want', got '$got'"
-        fi
-    done
-fi
-
-if [ $# -eq 0 ]; then
-    for src in conformance/failfast/*.bas; do
-        [ -f "$src" ] || continue
-        base=$(basename "$src" .bas)
-        name="failfast/$base"
-        want=$(sed -n "1s/^' expect: //p" "$src")
-        if [ -z "$want" ]; then
-            report_fail "$name" "first line must be ' expect: <message>"
-            continue
-        fi
-        if ! timeout 30 build/qbooster "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
-            report_fail "$name" "qbooster: $(head -n 3 "$OUT/ff_$base.qbooster.log")"
-            continue
-        fi
-        # shellcheck disable=SC2086
-        if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" build/libqbrt.a -lm \
-            >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
-            report_fail "$name" "C compile failed or warned (build/conformance/ff_$base.cc.log)"
-            continue
-        fi
-        (cd "$OUT" && timeout "$RUN_TIMEOUT" "./ff_$base" </dev/null) 2>"$OUT/ff_$base.stderr" | head -c "$MAX_OUTPUT" >/dev/null
-        status=${PIPESTATUS[0]}
-        got=$(head -n 1 "$OUT/ff_$base.stderr")
-        if [ "$status" -eq 1 ] && [ "$got" = "$want" ]; then
-            echo "pass $name"
-            pass=$((pass + 1))
-        else
-            report_fail "$name" "expected exit 1 and '$want', got exit $status and '$got'"
-        fi
-    done
-fi
+while [ "$next" -lt "$n" ]; do
+    collect "$next"
+    next=$((next + 1))
+done
 
 if [ $# -eq 0 ]; then
     pending=$(find conformance/pending -maxdepth 1 -name '*.bas' 2>/dev/null | wc -l)
