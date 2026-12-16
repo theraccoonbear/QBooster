@@ -1006,6 +1006,19 @@ static Stmt *parse_select(Parser *p, int line) {
             advance(p);
             break;
         }
+        /* a label on the first CASE's line comes after the selector, before
+         * any CASE is tested (qb64pe; conformance/erl) */
+        if (!s->ncases && t->line_start &&
+            ((t->kind == TK_NUMBER && t->is_int) || (t->kind == TK_IDENT && peek_at(p, 1)->kind == TK_COLON))) {
+            Stmt *l = parse_statement(p);
+            if (l && l->kind == ST_LABEL) {
+                if (!s->body)
+                    s->body = xcalloc(1, sizeof *s->body);
+                block_push(s->body, l);
+                continue;
+            }
+            fatal_at(t->line, "expected CASE or END SELECT, found %s", tok_desc(t));
+        }
         if (!is_kw(t, "CASE"))
             fatal_at(t->line, "expected CASE or END SELECT, found %s", tok_desc(t));
         advance(p);

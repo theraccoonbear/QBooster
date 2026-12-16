@@ -2096,6 +2096,8 @@ static void emit_select(Emitter *E, Stmt *s) {
     ex_line(E, "%s", t);
     free(t);
     stmt_end_fx(E, s->line, v->type == QT_STRING ? FX_ALL : expr_fx(s->sel));
+    if (s->body)
+        emit_block(E, s->body);
     int first = 1;
     for (int i = 0; i < s->ncases; i++) {
         CaseClause *c = &s->cases[i];
@@ -2451,7 +2453,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
     case ST_LABEL:
         if (s->lab->used || s->lab->handler)
             emit_label(E, s->lab);
-        if (s->lab->ret_target) {
+        /* a line number is ERL's source: qb64pe writes last_line=N; after LABEL_N (conformance/erl) */
+        if (isdigit((unsigned char)s->lab->name[0]))
+            ex_line(E, RT("last_line") " = %s.0;", s->lab->name);
+        /* qb64pe handles a pending error at every label (evnt() after LABEL_N), after
+         * last_line is set: one an ELSEIF left pending, or RETURN label's (ADR-1087) */
+        if (s->lab->ret_target || E->full_checks) {
             char *l = loc_args(s->line);
             emit_error_check(E, l, "");
             free(l);

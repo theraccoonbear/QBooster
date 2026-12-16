@@ -1148,6 +1148,8 @@ static void collect_stmt_labels(Sema *s, Stmt *st) {
         collect_labels(s, st->body);
         return;
     case ST_SELECT:
+        if (st->body)
+            collect_labels(s, st->body);
         for (int i = 0; i < st->ncases; i++)
             collect_labels(s, &st->cases[i].body);
         return;

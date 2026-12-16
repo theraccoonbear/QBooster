@@ -206,7 +206,9 @@ void qbrt_set_error_entry(void (*entry)(void)); /* the module-level code */
 void qbrt_on_error_goto(int handler);     /* 0 disables */
 int qbrt_resume(void);                    /* RESUME: 1 if an error was being handled */
 uint32_t qbrt_err(void);                  /* ERR */
-int32_t qbrt_errorline(void);             /* _ERRORLINE */
+extern double qbrt_last_line;             /* the last line number passed (set at each numbered line) */
+double qbrt_erl(void);                    /* ERL: qbrt_last_line when the handled error was raised */
+int32_t qbrt_errorline(void);            /* _ERRORLINE */
 int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
