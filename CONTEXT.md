@@ -52,6 +52,7 @@ runtime/
   gfx/qbrt_stb.c, gfx/stb/  qb64pe's PNG codec, stb_image and stb_image_write, vendored unchanged
   lib/qbrt_lib.[ch]   DECLARE LIBRARY shims, qbrt_lib_<C name>: the declare_library case's library (ADR-1048); lib/qbrt_lib_curl.c is curl_qb64 over platform.h's HTTP calls (ADR-1059)
   backends/headless/  console text, time, storage; no window, mouse or close request; audio a 48000 Hz device that never drains by default (ADR-0005); presented frames to PNG and audio to WAV when QBRT_FRAME_DIR / QBRT_AUDIO_WAV are set (ADR-1047)
+  backends/sdl2/      `make BACKEND=sdl2`: headless.c compiled again with the calls in layer.h renamed, and sdl2.c putting an SDL2 window over them: frames, full screen, close → _EXIT; input and audio still headless (ADR-1054)
   backends/http/      HTTP for platform.h, chosen at build time: qbrt_http_none.c (default: none, so curl_qb64 reports no network) or qbrt_http_curl.c (make HTTP=curl, build/libqbrt-curl.a; ADR-1059)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0016); `' env: NAME=VALUE` among a case's first lines sets environment for its run (ADR-1087); `' window` marks a window case, blessed under xvfb-run (ADR-1041)
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
@@ -82,7 +83,7 @@ docs/adr/        decisions
 - **markup**: qb64pe's QB type for an integer operator's result: _INTEGER64, or _UNSIGNED _INTEGER64 when the wider operand has 64 bits and both are unsigned (ADR-0014).
 - **qbr**: qb64pe's float-to-integer rounding, nearest with ties to even (x87 FISTP). Variants: `qbr` (to int64), `qbr_float_to_long` (through float), `qbr_double_to_long`.
 - **formatter**: `qbrt_str_single/double/float/i64/u64`, used by STR$ and PRINT.
-- **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them.
+- **platform / backend**: `platform.h` declares the calls; a backend under `runtime/backends/` implements them. `make BACKEND=NAME` picks the one linked into the runtime archives (headless by default); programs link what `make -s print-libs` names, which adds `-lSDL2` for the sdl2 backend (ADR-1054).
 - **image handle**: a negated index into the image store; >= 0 names a SCREEN page.
 - **opaque operand**: an operand the emitter wraps in an identity function (`qbrt_opq_*`, `runtime/core/qbrt.h`) so the C compiler cannot fold it and warn: constant integer `+ - *`, a comparison of an integer expression with a constant, a comparison of an expression with itself. A comparison with a constant is widened to `long long` only when C compares in a signed type; an unsigned comparison keeps its unsigned identity function (`qbrt_opq_uint`/`_ull`), so `u~&& < 0` stays false. Constant integer stores into integer variables carry an explicit cast for the same reason (`cwarn_const`, `cwarn_forms`, `cwarn_unsigned`).
 - **evaluation temporary**: `qbtN`, a C variable the emitter stores an operand in, with the comma operator, so that it is evaluated before its siblings in qb64pe's order; used only where a FUNCTION or stateful builtin makes the order observable (ADR-1129).

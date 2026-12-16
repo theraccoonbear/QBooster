@@ -84,6 +84,7 @@ SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 SSS=$(cd "$SSS" && pwd)
 timeout 300 make -s all >/dev/null 2>&1 || { echo "sss-tests: build failed" >&2; exit 2; }
 CFLAGS=$(make -s print-cflags)
+LIBS=$(make -s print-libs)
 
 rm -rf "$OUT"
 mkdir -p "$OUT/res"
@@ -186,7 +187,7 @@ sss_test() { # IDX ENTRY
     t1=$(now)
     make_run_dir "$flat"
     # shellcheck disable=SC2086
-    if ! timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$flat/bin/$flat" "$OUT/$flat.c" build/libqbrt.a -lm \
+    if ! timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$flat/bin/$flat" "$OUT/$flat.c" $LIBS \
         >"$OUT/$flat.cc.log" 2>&1; then
         printf '%s\tcc-fail\t%s\t\n' "$name" "$(grep -m1 'error' "$OUT/$flat.cc.log" | tr '\t' ' ')" >"$OUT/res/$idx.tsv"
         return
