@@ -15,7 +15,10 @@
 #              build/sss-game/sss.c (make sss-game) built as an APK, run to its
 #              --frames limit, and its milestones.log compared byte for byte
 #              with the qb64pe build's, conformance/sss-game/milestones/playthrough.log
-#              without its '#' header, as scripts/sss-playthrough.sh compares
+#              without its '#' header, as scripts/sss-playthrough.sh compares.
+#              60 s into the run the app goes to the background (Home) for
+#              10 s and is brought back by the launcher's intent; the
+#              scripted run counts frames, so the log must not change
 #   --no-cases run no conformance case
 #
 # The emulator runs without a window, sound or network, with the guest's own
@@ -26,7 +29,7 @@
 #
 # Environment: ANDROID_HOME, SSS_DIR (default: scripts/fetch-sss.sh),
 # QBOOSTER_EMU_RUN_TIMEOUT (seconds per case, default 120),
-# QBOOSTER_EMU_SSS_TIMEOUT (seconds for the playthrough, default 1500).
+# QBOOSTER_EMU_SSS_TIMEOUT (seconds for the playthrough, default 2400).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -34,8 +37,10 @@ CASES="prog_adventure prog_intmath prog_ledger prog_life prog_mandelbrot prog_nu
     prog_sieve prog_sortbench prog_sorts prog_stackqueue prog_strings math_funcs str_double str_single
     str_val gfx_circle gfx_line gfx_putimage win_display_frames win_autodisplay win_display_saveimage"
 RUN_TIMEOUT=${QBOOSTER_EMU_RUN_TIMEOUT:-120}
-SSS_TIMEOUT=${QBOOSTER_EMU_SSS_TIMEOUT:-1500}
+SSS_TIMEOUT=${QBOOSTER_EMU_SSS_TIMEOUT:-2400}
 OUT=$ROOT/build/android/emu
+PAUSE_SECONDS=10
+pause_at=-1 # seconds into a run at which run() sends the app to the background
 
 die() { echo "android-emu-test: $*" >&2; exit 2; }
 
@@ -129,6 +134,15 @@ run() {
     for ((i = 0; i < limit; i++)); do
         sleep 1
         [ -n "$(timeout 10 "$ADB" shell pidof "$pkg" </dev/null | tr -d '\r')" ] || break
+        if [ "$i" = "$pause_at" ]; then
+            # to the background (Home) and back by the launcher's intent, as a person would
+            timeout 20 "$ADB" shell input keyevent KEYCODE_HOME </dev/null
+            sleep "$PAUSE_SECONDS"
+            [ -n "$(timeout 10 "$ADB" shell pidof "$pkg" </dev/null | tr -d '\r')" ] ||
+                { echo "paused-and-gone" ; return; }
+            timeout 60 "$ADB" shell am start -n "$pkg/qbrt.android.QbrtActivity" </dev/null >>"$OUT/$name.start.log" 2>&1
+            echo "paused at ${i}s for ${PAUSE_SECONDS}s, resumed" >>"$OUT/$name.start.log"
+        fi
     done
     timeout 20 "$ADB" logcat -d </dev/null >"$OUT/$name.logcat" 2>&1
     if [ "$i" -ge "$limit" ]; then
@@ -167,8 +181,17 @@ done
 if [ "$sss" = 1 ]; then
     want=conformance/sss-game/milestones/playthrough.log
     start=$SECONDS
+    pause_at=60
     status=$(run sss qbrt.app.sss "$SSS_TIMEOUT" --esa args --settings-dir,.,--input-script,playthrough.txt \
         --esa env SSS_MILESTONE_LOG=milestones.log)
+    pause_at=-1
+    if grep -q '^paused at' "$OUT/sss.start.log" && grep -q 'onPause()' "$OUT/sss.logcat" &&
+        [ "$(grep -c 'onResume()' "$OUT/sss.logcat")" -ge 2 ]; then
+        echo "android-emu-test: SSS was paused (onPause) and resumed (onResume) during the run"
+    else
+        echo "FAIL sss playthrough: no pause and resume seen during the run"
+        failed=1
+    fi
     pull qbrt.app.sss milestones.log "$OUT/sss-milestones.log"
     pull qbrt.app.sss stdout.txt "$OUT/sss-game.out"
     pull qbrt.app.sss stderr.txt "$OUT/sss-game.err"

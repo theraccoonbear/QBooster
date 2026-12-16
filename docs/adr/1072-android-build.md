@@ -21,13 +21,13 @@
 5. **Presentation and lifecycle** are SDL's: landscape (`sensorLandscape`), full screen, `SDLActivity`'s pause and resume (the event pump blocks while paused and audio is paused).
 6. **Tests in the emulator.** `scripts/android-emu-test.sh` (CI job `android`, after the KVM udev rule of `scripts/ci-kvm.sh`) boots the `android-34` x86_64 image in the `android-emu` stage with `/dev/kvm`, no window, no sound and no network, from a fresh AVD without snapshots, and with the guest's own software GL (`-gpu guest`: with `swiftshader_indirect` this emulator build crashed in its Vulkan path in the container). It builds x86_64 APKs and checks:
    - 22 conformance cases (the `prog_*` programs, float formatting and math, graphics and three window cases that open an SDL window on Android's surface): the app's `stdout.txt` must equal the blessed output and `SDL_main` must return 0;
-   - SSS's playthrough (`--sss`): `tests/playthrough/playthrough.txt` packed as an asset, `--settings-dir . --input-script playthrough.txt` and `SSS_MILESTONE_LOG=milestones.log` through the intent; the `milestones.log` it writes must equal the qb64pe build's (`conformance/sss-game/milestones/playthrough.log` without its header), as for the other targets (ADR-1049).
+   - SSS's playthrough (`--sss`): `tests/playthrough/playthrough.txt` packed as an asset, `--settings-dir . --input-script playthrough.txt` and `SSS_MILESTONE_LOG=milestones.log` through the intent; the `milestones.log` it writes must equal the qb64pe build's (`conformance/sss-game/milestones/playthrough.log` without its header), as for the other targets (ADR-1049). 60 s into the run the app is sent to the background with Home for 10 s and brought back by the launcher's intent; the log must show SDL's `onPause()` and a second `onResume()`. The scripted run counts frames, so a pause that lost or repeated program state would change the log.
 
 ## What is proven where
 
-- **CI, emulator (x86_64, Android 14, host-driven, real SDL window and GLES renderer):** the cases and SSS's playthrough above.
+- **CI, emulator (x86_64, Android 14, host-driven, real SDL window and GLES renderer):** the cases and SSS's playthrough above, with a pause and resume in the middle of the playthrough.
 - **CI, build only (arm64-v8a):** the runtime and SSS compile with the NDK with no warning and link; nothing runs on arm64 in CI. The arm64 code is the same C under the same flags (`-ffp-contract=off`), and SSS's gameplay was measured identical on arm64 Linux (ADR-1065), but Android arm64 itself is checked only on a device.
-- **Not in CI:** sound (the emulator runs with `-no-audio`), touch, game controllers, pause and resume, what the window shows. These are the device check on #72.
+- **Not in CI:** sound (the emulator runs with `-no-audio`), game controllers, what the window shows, and sound across a pause. These are the device check on #72.
 
 ## Consequences
 
@@ -37,5 +37,5 @@
 ## Evidence
 
 - In a container from the dev image with the pinned NDK, build-tools and platform: SDL2 2.32.10 builds for both ABIs; `make BACKEND=sdl2` with the NDK's clang for `aarch64-linux-android21` prints no warning; `scripts/android-build.sh conformance/win_display_frames.bas` gives an APK that `aapt2 dump badging` reads (minSdk 21, targetSdk 36).
-- In the same container with the pinned emulator and image and `/dev/kvm` (development host): the image boots in about 30 s; `scripts/android-emu-test.sh` passes 22 of 22 cases; `--sss` runs SSS's playthrough to its `--frames` limit in 267 s, exit status 0, with a `milestones.log` of 44 lines identical to the qb64pe build's.
+- In the same container with the pinned emulator and image and `/dev/kvm` (development host): the image boots in about 30 s; `scripts/android-emu-test.sh` passes 22 of 22 cases; `--sss` runs SSS's playthrough to its `--frames` limit in 267 s, exit status 0, with a `milestones.log` of 44 lines identical to the qb64pe build's; with the pause and resume, in 739 s (host load average about 23 on 8 CPUs), with the same log.
 - GitHub's changelog of 2024-04-02 ("Hardware accelerated Android virtualization now available") says 2-vCPU Linux runners support it and gives the udev rule in `scripts/ci-kvm.sh`; the CI job is what shows it works on the runner.
