@@ -1,0 +1,26 @@
+' _SCREENSHOW after $SCREENHIDE: _DISPLAY before it does nothing, after it turns _AUTODISPLAY off; _MOUSESHOW, _MOUSEINPUT, _MOUSEX, _MOUSEY and _EXIT before it, and after it once _MOUSEX leaves -1 (Xvfb maps the window asynchronously; polled with _DELAY, at most 5 s)
+' window
+$CONSOLE
+$SCREENHIDE
+DIM a0 AS LONG, a1 AS LONG, n0 AS LONG, n1 AS LONG, e0 AS LONG, e1 AS LONG, k AS INTEGER
+DIM x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE
+SCREEN _NEWIMAGE(64, 48, 32)
+_MOUSESHOW
+DO WHILE _MOUSEINPUT: n0 = n0 + 1: LOOP
+x0 = _MOUSEX: y0 = _MOUSEY: e0 = _EXIT
+_DISPLAY
+a0 = _AUTODISPLAY
+_SCREENSHOW
+_DISPLAY
+a1 = _AUTODISPLAY
+_MOUSESHOW
+DO WHILE _MOUSEX = -1 AND k < 500
+    _DELAY 0.01
+    k = k + 1
+LOOP
+DO WHILE _MOUSEINPUT: n1 = n1 + 1: LOOP
+x1 = _MOUSEX: y1 = _MOUSEY: e1 = _EXIT
+_DEST _CONSOLE
+PRINT "mapped"; k < 500
+PRINT a0; a1; n0; n1; x0; y0; x1; y1; e0; e1
+SYSTEM

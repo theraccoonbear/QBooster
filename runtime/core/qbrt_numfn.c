@@ -62,6 +62,52 @@ void qbrt_delay(double seconds) {
     qbrt_plat_sleep_ns((uint64_t)(seconds * 1e9));
 }
 
+/* sub__limit (libqb/src/datetime.cpp), without the event polling: sleeps
+ * of at most 9 ms until one frame period has passed since the previous
+ * frame's start (conformance/limit_basic.bas, limit_errors.bas). libqb
+ * marks "no call yet" with prev == 0, which its millisecond clock, started
+ * at program start, has long passed when the program's code runs; here a
+ * flag says it, as a program can reach _LIMIT within its first millisecond. */
+void qbrt_limit(double fps) {
+    static double prev;
+    static int called;
+    double ms, now, elapsed;
+    if (qbrt_new_error)
+        return;
+    if (fps <= 0.0) {
+        qbrt_error(5);
+        return;
+    }
+    ms = 1000.0 / fps;
+    if (ms > 60000.0) {
+        qbrt_error(5);
+        return;
+    }
+    for (;;) {
+        now = (double)(qbrt_plat_time_ns() / 1000000u);
+        if (!called || now < prev) {
+            called = 1;
+            prev = now;
+            return;
+        }
+        elapsed = now - prev;
+        if (elapsed == ms) {
+            prev = prev + ms;
+            return;
+        }
+        if (elapsed >= ms)
+            break;
+        int64_t wait = (int64_t)(ms - elapsed);
+        if (!wait)
+            wait = 1;
+        qbrt_plat_sleep_ns((uint64_t)(wait >= 10 ? 9 : wait) * 1000000u);
+    }
+    if (elapsed <= ms + 32.0)
+        prev = prev + ms;
+    else
+        prev = now;
+}
+
 double qbrt_timer(double accuracy, int32_t passed) {
     if (qbrt_new_error)
         return 0;

@@ -18,6 +18,11 @@
 #define qbrt_plat_present_frame qbrt_headless_present_frame
 #define qbrt_plat_time_ns qbrt_headless_time_ns
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
+#define qbrt_plat_window_show qbrt_headless_window_show
+#define qbrt_plat_window_resize_stretch qbrt_headless_window_resize_stretch
+#define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
+#define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
+#define qbrt_plat_exit_requests qbrt_headless_exit_requests
 #else
 void qbrt_headless_shutdown(void);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);

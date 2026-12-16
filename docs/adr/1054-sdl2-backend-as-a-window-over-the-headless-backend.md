@@ -33,8 +33,10 @@ M4 needs a window so that a person can play SSS. CLAUDE.md allows a backend to d
    - `layer.h` renames the platform calls that the window replaces to `qbrt_headless_*`.
    - `sdl2.c` defines those calls and passes on to the headless versions. Everything else is the headless code unchanged, frame and audio output included.
 3. **Window.**
-   - Video starts, and the window opens, at the first frame the runtime presents.
-   - So a `$CONSOLE:ONLY` program, a `$SCREENHIDE` program before `_SCREENSHOW`, and a program that never presents a 32-bit screen never touch the video system.
+   - Video starts, and the window opens, at the first frame shown.
+   - The backend asks the runtime through `qbrt_gfx_window_page()` whether the program has a shown window with a 32-bit display page. A `$CONSOLE:ONLY` program has no window even when it presents a 32-bit screen with `_DISPLAY`.
+   - So a `$CONSOLE:ONLY` program, a `$SCREENHIDE` program before `_SCREENSHOW`, and a program that never shows a 32-bit screen never touch the video system.
+   - `$RESIZE:STRETCH` reaches the backend through `qbrt_plat_window_resize_stretch()`. The generated code calls `qbrt_resize_stretch()` at startup.
    - The window title is the executable's file name. `_TITLE` is not implemented.
    - Placement and scaling follow libqb as listed above, with one deliberate difference: with `$RESIZE:STRETCH`, the window opens at the largest whole multiple of the screen that fits in three quarters of the desktop, not 1:1. SSS's 320x240 would otherwise open as a postage stamp. The size is not visible to the program.
 4. **Full screen.** A request is applied at the next presented frame, with SDL's desktop full-screen mode. `qbrt_plat_fullscreen_mode` reports the mode in effect, so the `_FULLSCREEN` function behaves as in libqb.

@@ -46,7 +46,8 @@
 # A window case (docs/adr/1041-*.md) has the line "' window" among its first
 # five lines. It is a $CONSOLE program (not $CONSOLE:ONLY) that opens a screen
 # (SCREEN _NEWIMAGE, _DISPLAY and the window statements), usually with
-# $SCREENHIDE, and prints its results on the console after _DEST _CONSOLE. It
+# $SCREENHIDE, and prints its results on the console after _DEST _CONSOLE; a
+# case without $CONSOLE (docs/adr/1169-*.md) writes them to /dev/stdout. It
 # runs under xvfb-run (a private X server per run, screen 1280x1024x24), with
 # the time limit applied to the program inside it. Blessing or checking a
 # window case needs xvfb-run; where it is missing, bless.sh refuses before

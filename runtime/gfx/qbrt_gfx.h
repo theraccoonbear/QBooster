@@ -33,10 +33,15 @@ int32_t qbrt_display_get(void);  /* _DISPLAY (the function) */
 
 /* ---- the screen (docs/adr/1041-*.md) ------------------------------------ */
 
-/* Called first by a $CONSOLE (windowed) or $SCREENHIDE program: a windowed
- * program starts with _DEST and _SOURCE on SCREEN 0 page 0, not the console
- * (conformance/win_screen_handles.bas). */
-void qbrt_gfx_startup(int32_t windowed, int32_t screen_hide);
+/* Called first by a $CONSOLE (windowed) or $SCREENHIDE program, and by a
+ * program without $CONSOLE (windowed, no console): a windowed program starts
+ * with _DEST and _SOURCE on SCREEN 0 page 0, not the console
+ * (conformance/win_screen_handles.bas); without a console there is no
+ * console image, _CONSOLE is -1 and the first _NEWIMAGE is -10
+ * (conformance/win_noconsole.bas). */
+void qbrt_gfx_startup(int32_t windowed, int32_t screen_hide, int32_t console);
+/* 0 in a program without $CONSOLE */
+int qbrt_gfx_has_console(void);
 /* SCREEN handle (qbg_screen, custom screen path): the image becomes the
  * screen, _DEST and _SOURCE; the previous pages are freed, a previous custom
  * screen is kept as an ordinary image. A mode number fails fast. */
@@ -47,6 +52,35 @@ void qbrt_screen(int32_t mode);
 void qbrt_display(void);
 void qbrt_autodisplay(void);         /* _AUTODISPLAY statement */
 int32_t qbrt_autodisplay_get(void);  /* _AUTODISPLAY function: -1 or 0 */
+/* _SCREENSHOW (sub__screenshow): ends $SCREENHIDE, so _DISPLAY presents. */
+void qbrt_screenshow(void);
+/* For a window backend: 1 when the program has a shown window whose display
+ * page is a 32-bit image, with its pixels and size; *autodisplay is 1 while
+ * automatic display is on. 0 otherwise ($CONSOLE:ONLY, $SCREENHIDE, a text
+ * display page). */
+int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisplay);
+
+/* ---- the window (qbrt_window.c) ------------------------------------------ */
+
+/* _FULLSCREEN statement (sub__fullscreen): method 0 none, 1 _OFF, 2 _STRETCH,
+ * 3 _SQUAREPIXELS, 4 OFF; passed 1 = _SMOOTH. A request the backend has not
+ * applied is what the function reads (conformance/win_fullscreen*.bas). */
+void qbrt_fullscreen(int32_t method, int32_t passed);
+int32_t qbrt_fullscreen_get(void); /* _FULLSCREEN function: 0, 1 or 2 */
+int32_t qbrt_smooth_get(void);     /* _SMOOTH function: -1 after _FULLSCREEN ..., _SMOOTH */
+int32_t qbrt_exit_get(void);       /* _EXIT (func__exit) */
+void qbrt_resize_stretch(void);    /* $RESIZE:STRETCH, at startup */
+void qbrt_mouseshow(void);         /* _MOUSESHOW: no cursor to show headless */
+int32_t qbrt_mouseinput(void);     /* _MOUSEINPUT: -1 when a mouse message was taken */
+float qbrt_mousex(void);           /* _MOUSEX */
+float qbrt_mousey(void);           /* _MOUSEY */
+
+/* The PNG file _SAVEIMAGE writes for w*h pixels 0xAARRGGBB (rows top to
+ * bottom), *len bytes; NULL on failure, else free it with qbrt_png_free().
+ * Backends use it to write presented frames (docs/adr/1047-*.md). */
+unsigned char *qbrt_png_encode_argb(const uint32_t *px, int w, int h, int *len);
+void qbrt_png_free(void *p);
+
 int32_t qbrt_width(int32_t i, int32_t passed);
 int32_t qbrt_height(int32_t i, int32_t passed);
 /* PRINT: 1 when the destination is the console, 0 when it is a text page

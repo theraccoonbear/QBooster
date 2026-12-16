@@ -49,7 +49,7 @@ static int32_t *page;
 static int32_t pages;
 static int32_t console_index;
 static int initialised;
-static int windowed, screen_hide, keep_page0;
+static int windowed, screen_hide, keep_page0, no_console;
 static int autodisplay = 1;
 
 /* The first 16 entries of file_qb64_pal (palette_256), with alpha set. */
@@ -224,21 +224,33 @@ void qbrt_gfx_init(void) {
         qbrt_gfx_imgs[page[n]].screen = 1;
     }
     qbrt_gfx_display_index = page[0];
-    console_index = new_text_image(80, 25);
-    if (console_index < 0)
-        abort();
-    qbrt_gfx_imgs[console_index].console = 1;
+    if (no_console) {
+        /* console_image stays -1 */
+        console_index = 1;
+    } else {
+        console_index = new_text_image(80, 25);
+        if (console_index < 0)
+            abort();
+        qbrt_gfx_imgs[console_index].console = 1;
+    }
     qbrt_gfx_write_index = windowed ? page[0] : console_index;
     qbrt_gfx_read_index = qbrt_gfx_write_index;
 }
 
-void qbrt_gfx_startup(int32_t win, int32_t hide) {
+void qbrt_gfx_startup(int32_t win, int32_t hide, int32_t console) {
     windowed = win != 0;
     screen_hide = hide != 0;
+    no_console = console == 0;
     if (initialised && windowed) {
         qbrt_gfx_write_index = page[0];
         qbrt_gfx_read_index = page[0];
     }
+    if (windowed)
+        qbrt_gfx_init();
+}
+
+int qbrt_gfx_has_console(void) {
+    return !no_console;
 }
 
 /* validatepage: SCREEN page n, created on first use. */
@@ -492,6 +504,29 @@ void qbrt_autodisplay(void) {
 
 int32_t qbrt_autodisplay_get(void) {
     return autodisplay ? -1 : 0;
+}
+
+void qbrt_screenshow(void) {
+    screen_hide = 0;
+    qbrt_plat_window_show();
+}
+
+int qbrt_gfx_screen_hidden(void) {
+    return screen_hide;
+}
+
+int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisp) {
+    qbrt_img *im;
+    if (!initialised || !windowed || screen_hide)
+        return 0;
+    im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    if (im->compatible_mode != 32)
+        return 0;
+    *px = im->px;
+    *w = im->width;
+    *h = im->height;
+    *autodisp = autodisplay;
+    return 1;
 }
 
 void qbrt_freeimage(int32_t i, int32_t passed) {

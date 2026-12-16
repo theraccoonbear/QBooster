@@ -26,10 +26,25 @@ static void tmp_push(qbrt_str *s) {
     s->tmp = 1;
 }
 
+/* Strings get a buffer of at least POOL_CAP bytes. Released temporaries and
+ * freed variables with exactly that buffer are kept for reuse, so a loop
+ * that makes short strings (MID$ of one character, MKS$, a SUB's local
+ * string) does not call malloc and free twice for each of them (#166). */
+#define POOL_MAX 64
+#define POOL_CAP 64
+static qbrt_str *pool[POOL_MAX];
+static int pool_n;
+
 static qbrt_str *str_alloc(int32_t len, int tmp) {
-    qbrt_str *s = xrealloc(NULL, sizeof *s);
-    s->cap = len > 0 ? len : 1;
-    s->chr = xrealloc(NULL, (size_t)s->cap);
+    int32_t cap = len > POOL_CAP ? len : POOL_CAP;
+    qbrt_str *s;
+    if (pool_n && cap == POOL_CAP) {
+        s = pool[--pool_n];
+    } else {
+        s = xrealloc(NULL, sizeof *s);
+        s->cap = cap;
+        s->chr = xrealloc(NULL, (size_t)cap);
+    }
     s->len = len;
     s->tmp = 0;
     if (tmp)
@@ -44,6 +59,10 @@ qbrt_str *qbrt_str_new_var(void) {
 void qbrt_str_free(qbrt_str *var) {
     if (!var)
         return;
+    if (pool_n < POOL_MAX && var->cap == POOL_CAP) {
+        pool[pool_n++] = var;
+        return;
+    }
     free(var->chr);
     free(var);
 }
@@ -113,6 +132,10 @@ void qbrt_tmp_release(size_t mark) {
     qbrt_fixstr_flush(mark);
     while (qbrt_tmp_count > mark) {
         qbrt_str *s = tmp_list[--qbrt_tmp_count];
+        if (pool_n < POOL_MAX && s->cap == POOL_CAP) {
+            pool[pool_n++] = s;
+            continue;
+        }
         free(s->chr);
         free(s);
     }

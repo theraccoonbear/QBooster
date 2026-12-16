@@ -2,11 +2,16 @@
  * sdl2 backend: the headless backend with an SDL2 window over it
  * (docs/adr/1054-*.md, layer.h).
  *
- * The window opens at the first presented frame, so a $CONSOLE:ONLY program,
- * a $SCREENHIDE program before _SCREENSHOW and a program that never presents
- * a 32-bit screen never touch the video system. Each frame is also handed to
- * the headless backend, so QBRT_FRAME_DIR and the rest of its options work
- * as they do there; program output never depends on the window.
+ * The window opens at the first frame it shows, so a $CONSOLE:ONLY program,
+ * a $SCREENHIDE program before _SCREENSHOW and a program that never shows a
+ * 32-bit screen never touch the video system. Frames come from _DISPLAY and,
+ * while _AUTODISPLAY is on, from the display page whenever events are read
+ * (at most every 16 ms). Each _DISPLAY frame is also handed to the headless
+ * backend, so QBRT_FRAME_DIR and the rest of its options work as they do
+ * there; program output never depends on the window.
+ *
+ * Events are read at each frame, at _EXIT, during sleeps (_DELAY, _LIMIT)
+ * and when the clock is read (TIMER) at least 4 ms after the last time.
  *
  * Scaling follows libqb's display code: a window shows the screen 1:1 at its
  * own size; with $RESIZE:STRETCH it opens at the largest whole multiple of the
@@ -40,6 +45,8 @@
 /* How often the window's events are read while the program runs without
  * presenting (TIMER, _DELAY, _LIMIT). */
 #define PUMP_NS 4000000u
+/* The shortest interval between two automatically displayed frames. */
+#define AUTO_NS 16000000u
 
 static int video;        /* 1 initialised, -1 failed, 0 not tried */
 static SDL_Window *win;
@@ -50,7 +57,7 @@ static int resize_stretch;
 static int fs_mode;      /* full-screen mode in effect: 0, 1 or 2 */
 static int fs_request = -1, fs_smooth;
 static int exit_blocked, exit_value;
-static uint64_t last_pump;
+static uint64_t last_pump, last_show;
 
 static void video_fail(const char *what) {
     const char *req = qbrt_plat_getenv("QBRT_WINDOW_REQUIRED");
@@ -211,12 +218,13 @@ static void close_request(void) {
     exit_value |= 1;
 }
 
+static void show(const uint32_t *bgra, int w, int h);
+
 /* Reads the window's events. Input events wait for #55 and #56. */
 static void pump(void) {
     SDL_Event e;
     if (video != 1)
         return;
-    last_pump = qbrt_headless_time_ns();
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
             close_request();
@@ -227,26 +235,52 @@ static void pump(void) {
     }
 }
 
-static void pump_if_due(uint64_t now) {
-    if (video == 1 && now - last_pump >= PUMP_NS)
-        pump();
+/* Automatic display: the display page, at most once every AUTO_NS, while
+ * _AUTODISPLAY is on and the program has a shown window. Only the window
+ * gets these frames, not the headless frame output. */
+static void auto_display(uint64_t now) {
+    const uint32_t *px;
+    int w, h, autodisp;
+    if (video < 0 || now - last_show < AUTO_NS)
+        return;
+    if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp)
+        show(px, w, h);
 }
 
-void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
-    qbrt_headless_present_frame(bgra, w, h);
+static void pump_if_due(uint64_t now) {
+    if (video < 0 || now - last_pump < PUMP_NS)
+        return;
+    last_pump = now;
+    auto_display(now);
+    pump();
+}
+
+static void show(const uint32_t *bgra, int w, int h) {
     if (w <= 0 || h <= 0 || !window_for(w, h))
         return;
     SDL_UpdateTexture(tex, NULL, bgra, w * 4);
     apply_fullscreen();
     render();
+    last_show = qbrt_headless_time_ns();
+}
+
+/* A $CONSOLE:ONLY program can present a 32-bit screen too, but it has no
+ * window to show it in. */
+void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
+    const uint32_t *px;
+    int pw, ph, autodisp;
+    qbrt_headless_present_frame(bgra, w, h);
+    if (!qbrt_gfx_window_page(&px, &pw, &ph, &autodisp))
+        return;
+    show(bgra, w, h);
     pump();
 }
 
 void qbrt_plat_window_show(void) {
 }
 
-void qbrt_plat_window_resize_stretch(int on) {
-    resize_stretch = on != 0;
+void qbrt_plat_window_resize_stretch(void) {
+    resize_stretch = 1;
 }
 
 void qbrt_plat_fullscreen_request(int mode, int smooth) {
@@ -275,12 +309,14 @@ uint64_t qbrt_plat_time_ns(void) {
 
 void qbrt_plat_sleep_ns(uint64_t ns) {
     uint64_t end, now;
-    if (video != 1) {
+    if (video < 0) {
         qbrt_headless_sleep_ns(ns);
         return;
     }
     end = qbrt_headless_time_ns() + ns;
     for (now = qbrt_headless_time_ns(); now < end; now = qbrt_headless_time_ns()) {
+        last_pump = now;
+        auto_display(now);
         pump();
         qbrt_headless_sleep_ns(end - now < PUMP_NS ? end - now : PUMP_NS);
     }

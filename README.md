@@ -71,10 +71,19 @@ Translating a program by hand:
 
 ```sh
 build/qbooster prog.bas -o prog.c
-cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a -lm -o prog
+cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a $(cat build/libqbrt.ldlibs) -o prog
 ```
 
-CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
+With a window (the SDL2 backend; SDL2's development files are in the dev image, [ADR-1054](docs/adr/1054-sdl2-backend-as-a-window-over-the-headless-backend.md)):
+
+```sh
+make BACKEND=sdl2                                        # build/libqbrt.a with the sdl2 backend; links -lSDL2
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy make BACKEND=sdl2 test   # the suite with no display, as CI runs it
+```
+
+The window opens at the first frame, scales as qb64pe's does (`$RESIZE:STRETCH`, `_FULLSCREEN`), and closing it ends the program unless it polls `_EXIT`. Keyboard, mouse, game controllers and sound are not wired to SDL yet (#55 to #57). `QBRT_WINDOW_REQUIRED=1` turns a window that cannot open into an error instead of a run without one.
+
+CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), builds with `BACKEND=sdl2` and runs `make test`, `make rt-test` and the SSS tests under SDL's dummy drivers and the conformance cases under Xvfb (ADR-1054), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
 
 ## Layout
 
@@ -83,12 +92,13 @@ compiler/src/              transpiler: lexer, parser (AST), sema (types), emitte
 runtime/platform.h    the platform interface (the only way out to the host)
 runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays, input devices and keys
 runtime/tests/        C drivers for pending cases (make rt-test)
-runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG (runtime/gfx/README.md)
+runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG, SCREEN/_DISPLAY and the window statements (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
+runtime/lib/          DECLARE LIBRARY shims (curl_qb64 without network; ADR-1048)
 runtime/math/         deterministic float32 math (planned)
-runtime/backends/     headless (console, tests); sdl2 later
+runtime/backends/     headless (console, tests; frames to PNG and audio to WAV on request, ADR-1047); sdl2 (a window over headless, make BACKEND=sdl2, ADR-1054)
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
-scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
+scripts/              bless.sh, conformance.sh, headless-output-test.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
 tools/container/      the dev image: Containerfile and the qb64pe install wrapper
 docs/adr/             architecture decision records
 ```

@@ -3,7 +3,7 @@
 #   make                build build/qbooster and build/libqbrt.a
 #   make BACKEND=sdl2   the same with the SDL2 backend (needs `pkg-config sdl2`; docs/adr/1054-*.md);
 #                       BACKEND=headless is the default and needs only a C compiler
-#   make test          script tests, then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
+#   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
@@ -37,7 +37,7 @@ CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1)
 BUILD = build
 QBOOSTER_SRC = $(wildcard compiler/src/*.c)
 QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_SRC))
-RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c)
+RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) $(wildcard runtime/lib/*.c)
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
 # The backend linked into build/libqbrt.a. Programs link the libraries listed
@@ -115,6 +115,8 @@ test: all
 	scripts/lock-test.sh
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
+	scripts/sss-tests-test.sh
+	scripts/headless-output-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS))
 
 rt-test: all
