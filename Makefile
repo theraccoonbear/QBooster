@@ -1,7 +1,7 @@
 # Build the transpiler and the runtime library; run the conformance suite.
 #
 #   make                build build/qbooster and build/libqbrt.a
-#   make test           script tests, then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
+#   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
@@ -76,6 +76,7 @@ test: all
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+	scripts/headless-output-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS))
 
 rt-test: all

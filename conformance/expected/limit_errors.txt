@@ -1,0 +1,7 @@
+  trap 5 
+zero, e = 5 
+  trap 5 
+negative, e = 5 
+  trap 5 
+slow, e = 5 
+no wait-1 

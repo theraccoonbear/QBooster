@@ -144,6 +144,7 @@ void qbrt_sndraw(float left, float right);
 void qbrt_sndraw_mono(float v);
 double qbrt_sndrawlen(void); /* seconds of audio queued and not yet played */
 void qbrt_sndrawdone(void);
+void qbrt_snd_finish(void); /* at END and SYSTEM: hands the staged samples to the backend */
 
 /* ---- console PRINT ------------------------------------------------------ */
 
@@ -217,6 +218,7 @@ double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
 qbrt_str *qbrt_date(void);                         /* DATE$: MM-DD-YYYY */
 qbrt_str *qbrt_time(void);                         /* TIME$: HH:MM:SS */
 void qbrt_delay(double seconds);                    /* sub__delay: error 5 below 0 or above 2147483.647 */
+void qbrt_limit(double fps);                        /* sub__limit: error 5 at or below 0 or under 1/60 per second */
 
 /* ---- input devices and keys (qbrt_input.c) ----------------------------------- */
 
