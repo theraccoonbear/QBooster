@@ -13,6 +13,8 @@
 # A case can set environment variables for its run (not for qb64pe) with
 # "' env: NAME=VALUE" lines among its first comment lines, e.g.
 # "' env: QBRT_AUDIO_DRAIN=realtime" (docs/adr/0005-headless-audio-queue.md).
+# Every case runs with QBRT_AUDIO_DRAIN=never unless it sets it, so the audio
+# queue accumulates on every backend, the sdl2 one included (ADR-1057).
 #
 # A window case ("' window" among its first five lines; see scripts/bless.sh
 # and docs/adr/1041-*.md) was blessed under xvfb-run but runs here like any
@@ -126,7 +128,7 @@ case_main() { # NAME
         head -n 10 "$OUT/$name.cc.log"
         return 1
     fi
-    case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
+    case_env="QBRT_AUDIO_DRAIN=never $(head -n 10 "$src" | sed -n "s/^' env: //p")"
     head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
     # shellcheck disable=SC2086
     (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"

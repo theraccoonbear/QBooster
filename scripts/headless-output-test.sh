@@ -11,7 +11,7 @@
 #   - the WAV holds exactly the _SNDRAW samples (as the case PUT them) behind
 #     a 44-byte float stereo 48000 Hz header;
 #   - nothing is written when the options are unset, and a bad
-#     QBRT_FRAME_EVERY is refused.
+#     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused.
 #
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
 set -uo pipefail
@@ -105,6 +105,10 @@ d=$T/nowav
 run snd_raw_file "$d"
 same_output "$d" snd_raw_file; check "no wav: output unchanged" $?
 [ ! -e "$d/out.wav" ]; check "no wav: no file" $?
+
+d=$T/baddrain
+run snd_raw_file "$d" QBRT_AUDIO_DRAIN=sometimes
+[ "$(cat "$d/status")" = 2 ] && grep -q QBRT_AUDIO_DRAIN "$d/err.txt"; check "QBRT_AUDIO_DRAIN=sometimes is refused" $?
 
 if [ "$fail" -ne 0 ]; then
     echo "headless-output-test: $fail failed"

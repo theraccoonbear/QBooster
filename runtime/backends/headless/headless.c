@@ -8,6 +8,9 @@
  *   QBRT_FRAME_DIR=DIR     write presented frames as DIR/frame-NNNNNN.png
  *   QBRT_FRAME_EVERY=N     only every Nth frame, counting from frame 0
  *   QBRT_AUDIO_WAV=FILE    write pushed audio to FILE (stereo 32-bit float WAV)
+ *   QBRT_AUDIO_DRAIN=MODE  never (the default: the audio queue only grows) or
+ *                          realtime (it plays at the device rate against the
+ *                          clock; docs/adr/0005-*.md)
  * A relative DIR or FILE is taken from the directory the program was
  * started in.
  */
@@ -37,6 +40,8 @@ static char *frame_dir;
 static unsigned long frame_every = 1, frame_count;
 static FILE *wav;
 static uint64_t wav_frames;
+static uint32_t wav_rate = AUDIO_RATE; /* the rate of the frames pushed */
+static int audio_realtime;             /* QBRT_AUDIO_DRAIN=realtime */
 
 /* An environment path made absolute against the start directory, or NULL. */
 static char *env_path(const char *name) {
@@ -75,8 +80,8 @@ static void wav_header(unsigned char *b, uint64_t frames) {
     put_le(b + 16, 16, 4);
     put_le(b + 20, 3, 2);
     put_le(b + 22, 2, 2);
-    put_le(b + 24, AUDIO_RATE, 4);
-    put_le(b + 28, AUDIO_RATE * 8, 4);
+    put_le(b + 24, wav_rate, 4);
+    put_le(b + 28, wav_rate * 8, 4);
     put_le(b + 32, 8, 2);
     put_le(b + 34, 32, 2);
     memcpy(b + 36, "data", 4);
@@ -102,6 +107,14 @@ static void output_init(void) {
             fprintf(stderr, "headless: QBRT_FRAME_EVERY must be a positive integer, not %s\n", every);
             exit(2);
         }
+    }
+    const char *drain = getenv("QBRT_AUDIO_DRAIN");
+    if (drain && *drain && strcmp(drain, "never") != 0) {
+        if (strcmp(drain, "realtime") != 0) {
+            fprintf(stderr, "headless: QBRT_AUDIO_DRAIN must be never or realtime, not %s\n", drain);
+            exit(2);
+        }
+        audio_realtime = 1;
     }
     frame_dir = env_path("QBRT_FRAME_DIR");
     if (frame_dir && mkdir(frame_dir, 0777) && errno != EEXIST)
@@ -205,13 +218,8 @@ int qbrt_plat_mouse_poll(int32_t *x, int32_t *y) {
  * (docs/adr/0005-headless-audio-queue.md). */
 static uint64_t audio_queued;  /* frames pushed and not yet played */
 static uint64_t audio_t0;      /* ns: when the frame at the head started playing */
-static int audio_realtime = -1;
 
 static void audio_drain(void) {
-    if (audio_realtime < 0) {
-        const char *v = getenv("QBRT_AUDIO_DRAIN");
-        audio_realtime = v && strcmp(v, "realtime") == 0;
-    }
     if (!audio_realtime)
         return;
     uint64_t now = qbrt_plat_time_ns();
@@ -226,8 +234,9 @@ static void audio_drain(void) {
 }
 
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
-    (void)rate;
     if (wav && frames) {
+        if (rate > 0)
+            wav_rate = (uint32_t)rate;
         unsigned char b[4096];
         size_t i, k = 0;
         for (i = 0; i < frames * 2; i++) {
