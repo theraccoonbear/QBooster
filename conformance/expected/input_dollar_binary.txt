@@ -1,0 +1,26 @@
+lof 11 eof 0 
+ 1 : 61
+ 2 : 62 D
+ 3 : A 63 A
+ 2 : D 1A
+eof 0 
+ 0 :
+ 0 :
+ 2 : 64 0
+eof 0 
+ 1 : 65
+eof-1 
+ 0 :
+eof-1 
+eof 0 
+ 2 : A 63
+ 1 : 65
+eof 0 
+ 0 :
+eof-1 
+ 8 : A 63 A D 7C 61 62 58
+d 2 -1 
+empty lof 0 eof 0 
+ 0 :
+eof-1 
+end

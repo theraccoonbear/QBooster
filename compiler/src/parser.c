@@ -161,6 +161,9 @@ static void call_args(Parser *p, Expr *e) {
     if (cur(p)->kind != TK_RPAREN) {
         for (;;) {
             e->args = xrealloc(e->args, (size_t)(e->nargs + 1) * sizeof *e->args);
+            /* INPUT$(n, #f): qb64pe's evaluatefunc drops a '#' before INPUT$'s second argument */
+            if (e->nargs == 1 && cur(p)->kind == TK_HASH && !strcmp(e->text, "INPUT") && !strcmp(e->suffix, "$"))
+                advance(p);
             if (cur(p)->kind == TK_COMMA)
                 e->args[e->nargs++] = NULL; /* omitted argument */
             else

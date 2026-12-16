@@ -30,4 +30,4 @@ A backend without a file system can return "not found" or "access" and programs 
 
 ## Evidence
 
-`conformance/file_io.bas`, `file_errors.bas`, `environ.bas`, `startdir_exe.bas`; `runtime/platform.h`; `runtime/backends/headless/headless.c`; `conformance/errors/open_mode.bas`; `write_file.bas`, `write_console.bas`, `input_strings.bas`, `input_numbers.bas`, `input_junk.bas`, `input_overflow.bas`, `input_eof.bas`, `input_errors.bas`, `input_int_types.bas`, `input_targets.bas`, `prog_ledger.bas`.
+`conformance/file_io.bas`, `file_errors.bas`, `environ.bas`, `startdir_exe.bas`; `runtime/platform.h`; `runtime/backends/headless/headless.c`; `conformance/errors/open_mode.bas`; `write_file.bas`, `write_console.bas`, `input_strings.bas`, `input_numbers.bas`, `input_junk.bas`, `input_overflow.bas`, `input_eof.bas`, `input_errors.bas`, `input_int_types.bas`, `input_targets.bas`, `prog_ledger.bas`; `INPUT$` of a file over the same table (libqb `func_input`): `input_dollar_binary.bas`, `input_dollar_text.bas`, `input_dollar_errors.bas`, and `pending/input_dollar_seek.bas` for RANDOM, SEEK and LOC (#232).
