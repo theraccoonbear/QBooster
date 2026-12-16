@@ -10,7 +10,8 @@
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
-#                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
+#                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs), then again with
+#                       --split (every program with a SUB or FUNCTION split into parts compiled apart; ADR-1309)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
@@ -192,6 +193,7 @@ test: all
 	scripts/pad-test.sh
 	scripts/host-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+	scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 
 rt-test: all
 	scripts/rt-test.sh

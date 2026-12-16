@@ -55,7 +55,7 @@ echo "sss-determinism: building sss.bas at $PIN with qbooster"
 (cd "$STAGE" && timeout 120 "$ROOT/build/qbooster" sss.bas -o "$OUT/sss.c") \
     </dev/null >>"$OUT/build.log" 2>&1 || { tail -n 5 "$OUT/build.log" >&2; die "qbooster rejected sss.bas"; }
 # shellcheck disable=SC2086
-timeout 900 "$CC" $CFLAGS -Iruntime/core -o "$OUT/sss" "$OUT/sss.c" build/libqbrt.a -lpthread -lm \
+timeout 900 scripts/cc-program.sh "$OUT/sss" "$OUT/sss.c" "$CC" $CFLAGS -Iruntime/core -- build/libqbrt.a -lpthread -lm \
     </dev/null >>"$OUT/build.log" 2>&1 || { tail -n 20 "$OUT/build.log" >&2; die "cc failed for sss.c"; }
 
 if [ -z "${DISPLAY:-}" ] && ! command -v xvfb-run >/dev/null; then
