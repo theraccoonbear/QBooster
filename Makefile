@@ -71,6 +71,7 @@ print-cflags:
 	@echo $(ALL_CFLAGS)
 
 test: all
+	scripts/adr-index.sh --check
 	scripts/lock-test.sh
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
@@ -80,7 +81,7 @@ rt-test: all
 	scripts/rt-test.sh
 
 sss-test: all
-	scripts/sss-tests.sh
+	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS))
 
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh

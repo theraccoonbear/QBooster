@@ -28,7 +28,7 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
-      - run: scripts/dev.sh make sss-test
+      - run: scripts/dev.sh make sss-test JOBS="$(nproc)"
       # SSS's musrender and voicerender built with qbooster against the qb64pe builds' WAV sums (#53)
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-audio-test
