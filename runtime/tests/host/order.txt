@@ -1,0 +1,14 @@
+a
+step frame
+b
+step wait 250000000
+c
+step poll
+d
+step poll
+e
+step poll
+f
+step poll
+g
+finished 3

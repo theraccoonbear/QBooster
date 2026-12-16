@@ -48,6 +48,7 @@ int32_t qbrt_smooth_get(void) {
 }
 
 int32_t qbrt_exit_get(void) {
+    qbrt_yield(QBRT_YIELD_POLL);
     return qbrt_plat_exit_requests();
 }
 
@@ -60,6 +61,7 @@ void qbrt_mouseshow(void) {
 
 int32_t qbrt_mouseinput(void) {
     int32_t x, y;
+    qbrt_yield(QBRT_YIELD_POLL);
     if (!qbrt_plat_mouse_poll(&x, &y))
         return 0;
     mouse_x = x;

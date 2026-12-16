@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Conformance suite: qbooster output must match qb64pe output byte for byte.
 #
-# usage: scripts/conformance.sh [-j N] [NAME...]
+# usage: scripts/conformance.sh [-j N] [--host-driven] [--watchdog] [NAME...]
+#
+# --host-driven runs every program host-driven (QBRT_EXEC=host: on a program
+# thread, stepped by the desktop host loop; docs/adr/1062-*.md); the expected
+# output is the same. QBRT_POLL_BUDGET_NS from the environment reaches the
+# programs (0: yield at every poll point). --watchdog translates with
+# qbooster --watchdog (a budget check on every loop back-edge).
 #
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
 # translate with qbooster, compile the C with the project CFLAGS into a fresh
@@ -77,14 +83,22 @@ if [ "$target" != native ]; then
 fi
 
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+QB_FLAGS=()
+MODE=${QBRT_EXEC:-straight}
 while [ $# -gt 0 ]; do
     case $1 in
     -j) [ $# -ge 2 ] || { echo "conformance: -j needs a number" >&2; exit 2; }; JOBS=$2; shift ;;
     -j*) JOBS=${1#-j} ;;
+    --host-driven) MODE=host ;;
+    --watchdog) QB_FLAGS=(--watchdog) ;;
     *) break ;;
     esac
     shift
 done
+case $MODE in
+straight | host) export QBRT_EXEC=$MODE ;;
+*) echo "conformance: QBRT_EXEC must be straight or host, not '$MODE'" >&2; exit 2 ;;
+esac
 case $JOBS in
 '' | *[!0-9]* | 0*) echo "conformance: job count must be a positive integer, not '$JOBS'" >&2; exit 2 ;;
 esac
@@ -106,6 +120,7 @@ have=$(timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null | head 
 arch=$(uname -m)
 [ "$target" = native ] || arch=wasm32
 echo "conformance: host $arch, platform properties: $(echo $have)"
+echo "conformance: execution $MODE${QB_FLAGS[*]:+, qbooster ${QB_FLAGS[*]}}${QBRT_POLL_BUDGET_NS:+, poll budget ${QBRT_POLL_BUDGET_NS} ns}"
 
 # Each case function prints its lines and returns 0 (pass), 1 (fail) or
 # 3 (skip).
@@ -134,7 +149,7 @@ case_main() { # NAME
         echo "skip $name (requires$missing)"
         return 3
     fi
-    if ! timeout 30 build/qbooster "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
+    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/$name.qbooster.log")"
         return
     fi
@@ -223,7 +238,7 @@ case_failfast() { # SRC
         report_fail "$name" "first line must be ' expect: <message>"
         return
     fi
-    if ! timeout 30 build/qbooster "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
+    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/ff_$base.qbooster.log")"
         return
     fi

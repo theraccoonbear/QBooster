@@ -542,6 +542,18 @@ static void add_decl(Emitter *E, const char *text);
 static Emitter *cur_E; /* the function being emitted: owner of the temporaries */
 static int n_evtmp;
 
+static int watchdog; /* qbooster --watchdog */
+
+void emit_set_watchdog(int on) {
+    watchdog = on;
+}
+
+/* The back-edge check of the watchdog (ADR-1062); nothing without --watchdog. */
+static void emit_watchdog(Emitter *E) {
+    if (watchdog)
+        ex_line(E, "if (--" RT("wd_left") " < 0) " RT("watchdog") "();");
+}
+
 /* Builtins whose call changes state another operand can read. */
 static int bi_has_effect(const Builtin *bi) {
     static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", NULL};
@@ -1534,6 +1546,7 @@ static void emit_for(Emitter *E, Stmt *s) {
     ex_line(E, "goto for_entry%d;", u);
     ex_line(E, "for (;;) {");
     E->indent++;
+    emit_watchdog(E);
     ex_line(E, "for_value%d = for_step%d + (%s);", u, u, v);
     E->indent--;
     ex_line(E, "for_entry%d:", u);
@@ -1584,6 +1597,7 @@ static void emit_do(Emitter *E, Stmt *s) {
         ex_line(E, "if (%s) break;", c);
         free(c);
     }
+    emit_watchdog(E);
     E->indent--;
     ex_line(E, "}");
     if (s->exit_used)
@@ -1650,6 +1664,7 @@ static void emit_select(Emitter *E, Stmt *s) {
 }
 
 static void emit_label(Emitter *E, Label *l) {
+    l->emitted = 1;
     E->indent--;
     ex_line(E, "LBL_%s:;", l->name);
     E->indent++;
@@ -1709,6 +1724,12 @@ static void emit_on(Emitter *E, Stmt *s) {
     ex_line(E, "%s", t);
     free(t);
     int skip = s->mode && E->has_return;
+    for (int i = 0; !s->mode && i < s->ntargets; i++) {
+        if (s->targets[i]->lab->emitted) {
+            emit_watchdog(E);
+            break;
+        }
+    }
     for (int i = 0; i < s->ntargets; i++) {
         Stmt *g = s->targets[i];
         ex_line(E, "if (sel == %d) {", i + 1);
@@ -1915,6 +1936,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         }
         return;
     case ST_GOTO:
+        if (s->lab->emitted)
+            emit_watchdog(E);
         ex_line(E, "goto LBL_%s;", s->lab->name);
         return;
     case ST_GOSUB:

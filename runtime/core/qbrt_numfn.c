@@ -59,7 +59,7 @@ void qbrt_delay(double seconds) {
         qbrt_error(5);
         return;
     }
-    qbrt_plat_sleep_ns((uint64_t)(seconds * 1e9));
+    qbrt_wait_ns((uint64_t)(seconds * 1e9));
 }
 
 /* sub__limit (libqb/src/datetime.cpp), without the event polling: sleeps
@@ -100,7 +100,7 @@ void qbrt_limit(double fps) {
         int64_t wait = (int64_t)(ms - elapsed);
         if (!wait)
             wait = 1;
-        qbrt_plat_sleep_ns((uint64_t)(wait >= 10 ? 9 : wait) * 1000000u);
+        qbrt_wait_ns((uint64_t)(wait >= 10 ? 9 : wait) * 1000000u);
     }
     if (elapsed <= ms + 32.0)
         prev = prev + ms;
@@ -121,7 +121,7 @@ void qbrt_sleep(int32_t seconds, int32_t passed) {
     ms = 1000.0 * (double)seconds;
     for (;;) {
         if (ms <= 0) {
-            qbrt_plat_sleep_ns(9000000u);
+            qbrt_wait_ns(9000000u);
             continue;
         }
         now = (double)(qbrt_plat_time_ns() / 1000000u);
@@ -134,16 +134,17 @@ void qbrt_sleep(int32_t seconds, int32_t passed) {
         if (!wait)
             wait = 1;
         if (wait < 10) {
-            qbrt_plat_sleep_ns((uint64_t)wait * 1000000u);
+            qbrt_wait_ns((uint64_t)wait * 1000000u);
             return;
         }
-        qbrt_plat_sleep_ns(9000000u);
+        qbrt_wait_ns(9000000u);
     }
 }
 
 double qbrt_timer(double accuracy, int32_t passed) {
     if (qbrt_new_error)
         return 0;
+    qbrt_yield(QBRT_YIELD_POLL);
     double result = (double)qbrt_plat_millis_since_midnight() / 1000;
     if (!passed) {
         accuracy = 18.2;
