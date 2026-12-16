@@ -698,8 +698,12 @@ static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *
         Param *pa = &pr->params[i];
         if (pa->is_array)
             continue;
-        if (pa->type == QT_STRING && a->fixlen)
-            continue; /* passed as a STRING * n copy (ex_string_target), not sequenced */
+        if (pa->type == QT_STRING && a->fixlen) {
+            /* a STRING * n element: its bytes' address, copied by fixstr_ref later */
+            if (a->kind == EX_INDEX || a->kind == EX_FIELD)
+                items[n++] = (SeqItem){a, "char *"};
+            continue;
+        }
         if (is_elem_ref(pr, a, i, refs)) {
             StrBuf tb;
             sb_init(&tb);
@@ -733,7 +737,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             ex_array(b, a->var);
         } else if (pt == QT_STRING && a->fixlen) {
             /* a STRING * n value: the callee gets a copy, taken back after the statement */
-            ex_string_target(b, a);
+            if (a->evtmp && overridden(a))
+                sb_printf(b, RT("fixstr_ref") "(%s, %d)", a->evtmp, a->fixlen);
+            else
+                ex_string_target(b, a);
         } else if (a->evtmp && overridden(a) && is_elem_ref(pr, a, i, refs)) {
             /* the element's address, taken earlier (seq_open_proc_args) */
             sb_puts(b, a->evtmp);
