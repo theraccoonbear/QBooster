@@ -395,6 +395,10 @@ static void bios_two_byte(uint32_t x, int insert_held) {
     bios_add(b1, b2);
 }
 
+/* libqb's sleep_break: set by every key press (keydown's key_handled), so
+ * that SLEEP ends (win_sleep_key). */
+static int sleep_break;
+
 static void keydown(uint32_t x) {
     int insert_held = 0;
     if (!x)
@@ -413,6 +417,16 @@ static void keydown(uint32_t x) {
         bios_ascii(x);
     else if (x <= 65535)
         bios_two_byte(x, insert_held);
+    sleep_break = 1;
+}
+
+void qbrt_sleep_break_clear(void) {
+    sleep_break = 0;
+}
+
+int qbrt_sleep_break(void) {
+    qbrt_input_pump();
+    return sleep_break;
 }
 
 static void keyup(uint32_t x) {
