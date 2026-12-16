@@ -60,15 +60,33 @@
 # printed when it and every case before it have finished, so the output, the
 # summary and the exit status are the same for any N.
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10),
+# Under make TARGET=wasm (make TARGET=wasm test, #64) every program, the probe
+# included, is built with emcc as NAME (JavaScript, with NAME.wasm beside it;
+# no .js suffix, so COMMAND$(0) ends in the name as natively) and run with node, in
+# build/conformance-wasm-<mode>/; there no host is x86-64, so a "requires" case
+# is skipped where wasm lacks the property.
+#
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm),
 # QBOOSTER_JOBS (cases run at once when -j is not given).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 MAX_OUTPUT=1048576
+cd "$ROOT" || exit 2
+# make TARGET=wasm (#64): programs are built with emcc and run with node, in
+# build/conformance-wasm-<mode>; the platform probe is built and run the same
+# way, so it reports wasm's properties, not the build host's
+target=$(make -s print-target) || exit 2
 OUT="$ROOT/build/conformance"
+RUN=()
+if [ "$target" != native ]; then
+    OUT="$ROOT/build/conformance-$target"
+    RUN=(node)
+    # node's start and compile, and wasm's own speed: gfx_pset takes 0.9 s
+    # native and 3.3 s under node, more with every CPU busy
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
+fi
 
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 QB_FLAGS=()
@@ -92,8 +110,8 @@ case $JOBS in
 esac
 mkdir -p "$OUT"
 
-cd "$ROOT" || exit 2
-timeout 300 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
+timeout 600 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
+CC=$(make -s print-cc)
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)
 
@@ -104,8 +122,9 @@ if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c
     echo "conformance: platform probe failed to build"
     exit 2
 fi
-have=$(timeout 10 "$OUT/probe-platform" </dev/null | head -n 20)
+have=$(timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null | head -n 20)
 arch=$(uname -m)
+[ "$target" = native ] || arch=wasm32
 echo "conformance: host $arch, platform properties: $(echo $have)"
 echo "conformance: execution $MODE${QB_FLAGS[*]:+, qbooster ${QB_FLAGS[*]}}${QBRT_POLL_BUDGET_NS:+, poll budget ${QBRT_POLL_BUDGET_NS} ns}"
 
@@ -114,6 +133,17 @@ echo "conformance: execution $MODE${QB_FLAGS[*]:+, qbooster ${QB_FLAGS[*]}}${QBR
 report_fail() {
     echo "FAIL $1: $2"
     return 1
+}
+
+# Under WASM=asyncify, qbooster writes each program's ASYNCIFY_ONLY list next
+# to its C (BASE.only) and scripts/asyncify-link.sh links with it.
+asyncify() { # BASE
+    LISTARG=()
+    LINK=()
+    if [ "$target" = wasm-asyncify ]; then
+        LISTARG=(--asyncify-list "$1.only")
+        LINK=(scripts/asyncify-link.sh "$1.only")
+    fi
 }
 
 case_main() { # NAME
@@ -136,7 +166,8 @@ case_main() { # NAME
         echo "skip $name (requires$missing)"
         return 3
     fi
-    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
+    asyncify "$OUT/$name"
+    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/$name.qbooster.log")"
         return
     fi
@@ -144,14 +175,14 @@ case_main() { # NAME
     # each executable gets a fresh directory, below the one it is launched from
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name/bin"
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
+    if ! timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
         >"$OUT/$name.cc.log" 2>&1; then
-        report_fail "$name" "C compile failed (build/conformance/$name.cc.log)"
+        report_fail "$name" "C compile failed (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
         return 1
     fi
     if [ -s "$OUT/$name.cc.log" ]; then
-        report_fail "$name" "C compiler warnings (build/conformance/$name.cc.log)"
+        report_fail "$name" "C compiler warnings (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
         return 1
     fi
@@ -176,7 +207,7 @@ case_main() { # NAME
         grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')" && case_env="-u DISPLAY $case_env"
     fi
     # shellcheck disable=SC2086
-    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     if grep -q '^xinject:' "$OUT/$name.stderr"; then
         report_fail "$name" "input injection failed: $(grep -m1 '^xinject:' "$OUT/$name.stderr")"
@@ -228,18 +259,19 @@ case_failfast() { # SRC
         report_fail "$name" "first line must be ' expect: <message>"
         return
     fi
-    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
+    asyncify "$OUT/ff_$base"
+    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/ff_$base.qbooster.log")"
         return
     fi
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
+    if ! timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
         >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
-        report_fail "$name" "C compile failed or warned (build/conformance/ff_$base.cc.log)"
+        report_fail "$name" "C compile failed or warned (${OUT#"$ROOT"/}/ff_$base.cc.log)"
         return
     fi
     rm -rf "$OUT/run/ff_$base" && mkdir -p "$OUT/run/ff_$base"
-    (cd "$OUT/run/ff_$base" && timeout "$RUN_TIMEOUT" "$OUT/ff_$base" </dev/null) 2>"$OUT/ff_$base.stderr" | head -c "$MAX_OUTPUT" >/dev/null
+    (cd "$OUT/run/ff_$base" && timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$OUT/ff_$base" </dev/null) 2>"$OUT/ff_$base.stderr" | head -c "$MAX_OUTPUT" >/dev/null
     status=${PIPESTATUS[0]}
     got=$(head -n 1 "$OUT/ff_$base.stderr")
     if [ "$status" -eq 1 ] && [ "$got" = "$want" ]; then

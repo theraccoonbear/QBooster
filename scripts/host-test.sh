@@ -22,13 +22,16 @@
 #
 # --sanitize LIST builds the runtime with -fsanitize=LIST into build/san-LIST
 # (for example thread, or address,undefined) and links the tests with it;
-# a sanitizer report fails the test.
+# a sanitizer report fails the test (native builds only).
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+# The compiler is make's (make -s print-cc). Under make TARGET=wasm the tests
+# are built with emcc and run with node, with the JSPI or Asyncify mechanism
+# of the build (docs/adr/1064-*.md).
+#
+# Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 SAN=
 if [ "${1:-}" = --sanitize ]; then
@@ -49,7 +52,17 @@ if [ -n "$SAN" ]; then
     export TSAN_OPTIONS=halt_on_error=1
 fi
 timeout 900 make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "host-test: build failed"; exit 2; }
+CC=$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cc)
 CFLAGS="$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cflags)"
+# make TARGET=wasm (#64): built with emcc, run with node; under WASM=asyncify
+# linked with the list qbooster writes (scripts/asyncify-link.sh). emcc names
+# the module after the output less its extension, so the two executables of a
+# test differ before any dot.
+target=$(make -s print-target)
+RUN=()
+[ "$target" = native ] || RUN=(node)
+[ "$target" = native ] || RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
+[ "$target" = native ] || [ -z "$SAN" ] || { echo "host-test: --sanitize is for native builds" >&2; exit 2; }
 LIBS=$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-libs)
 QB=build/qbooster
 [ -n "$SAN" ] && QB="build/san-${SAN//,/-}/qbooster"
@@ -76,22 +89,27 @@ for name in "${names[@]}"; do
     qflags=$(head -n 5 "$src" | sed -n "s/^' qbooster: //p")
     hargs=$(head -n 5 "$src" | sed -n "s/^' host: //p")
     # shellcheck disable=SC2086
+    LINK=()
+    if [ "$target" = wasm-asyncify ]; then
+        qflags="$qflags --asyncify-list $T/$name.only"
+        LINK=(scripts/asyncify-link.sh "$T/$name.only")
+    fi
     if ! timeout 30 "$QB" $qflags "$src" -o "$T/$name.c" 2>"$T/$name.qb.log" </dev/null; then
         report_fail "$name" "qbooster: $(head -n 3 "$T/$name.qb.log")"
         continue
     fi
     # shellcheck disable=SC2086
-    timeout 120 "$CC" $CFLAGS -Iruntime -Iruntime/core -o "$T/$name.host" "$T/$name.c" runtime/tests/host/host_driver.c $LIBS >"$T/$name.cc.log" 2>&1
+    timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime -Iruntime/core -o "$T/$name-host" "$T/$name.c" runtime/tests/host/host_driver.c $LIBS >"$T/$name.cc.log" 2>&1
     # shellcheck disable=SC2086
-    timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$name.straight" "$T/$name.c" $LIBS >>"$T/$name.cc.log" 2>&1
-    if [ ! -x "$T/$name.host" ] || [ ! -x "$T/$name.straight" ] || [ -s "$T/$name.cc.log" ]; then
+    timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$name-straight" "$T/$name.c" $LIBS >>"$T/$name.cc.log" 2>&1
+    if [ ! -f "$T/$name-host" ] || [ ! -f "$T/$name-straight" ] || [ -s "$T/$name.cc.log" ]; then
         report_fail "$name" "C compile failed or warned"
         head -n 10 "$T/$name.cc.log"
         continue
     fi
     mkdir -p "$T/run-$name"
     # shellcheck disable=SC2086
-    (cd "$T/run-$name" && timeout "$RUN_TIMEOUT" "$T/$name.host" $hargs </dev/null 2>"$T/$name.host.err" | head -c 65536 >"$T/$name.host.out"
+    (cd "$T/run-$name" && timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/$name-host" $hargs </dev/null 2>"$T/$name.host.err" | head -c 65536 >"$T/$name.host.out"
      exit "${PIPESTATUS[0]}")
     st=$?
     if [ "$st" -eq 124 ]; then
@@ -119,7 +137,7 @@ for name in "${names[@]}"; do
     *" --stop-after "*) ;;
     *)
         rm -rf "$T/run-$name" && mkdir -p "$T/run-$name"
-        (cd "$T/run-$name" && QBRT_EXEC=straight timeout "$RUN_TIMEOUT" "$T/$name.straight" </dev/null 2>"$T/$name.straight.err" | head -c 65536 >"$T/$name.straight.out"
+        (cd "$T/run-$name" && QBRT_EXEC=straight timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/$name-straight" </dev/null 2>"$T/$name.straight.err" | head -c 65536 >"$T/$name.straight.out"
          exit "${PIPESTATUS[0]}")
         sst=$?
         # a step line can follow output without a newline (the END prompt);
