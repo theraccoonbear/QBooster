@@ -1,0 +1,24 @@
+name: sss
+description: >-
+  Put SSS at the commit pinned in sss.ref into build/sss. The checkout is restored from the cache,
+  keyed by sss.ref (a pinned commit's content never changes); on a miss scripts/fetch-sss.sh
+  fetches it with the job's token and retries, and the result is saved at once. Either way
+  scripts/fetch-sss.sh checks that HEAD is the pinned commit.
+
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: build/sss
+        key: sss-${{ runner.os }}-${{ hashFiles('sss.ref') }}
+    - shell: bash
+      run: scripts/fetch-sss.sh
+      env:
+        SSS_TOKEN: ${{ github.token }}
+    - if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: build/sss
+        key: ${{ steps.restore.outputs.cache-primary-key }}
