@@ -87,7 +87,10 @@ mkdir -p "$OUT/res"
 if [ $# -gt 0 ]; then
     names=("$@")
 else
-    mapfile -t names < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$SSS/tests/list.txt" | tr -d '\r')
+    names=()
+    while IFS= read -r line; do
+        names+=("$line")
+    done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$SSS/tests/list.txt" | tr -d '\r')
 fi
 
 now() { echo "${EPOCHREALTIME:-$(date +%s.%N)}"; }
@@ -202,7 +205,8 @@ n=${#names[@]}
 i=0
 while [ "$i" -lt "$n" ]; do
     while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do
-        wait -n 2>/dev/null || true
+        # bash before 4.3 (macOS) has no wait -n
+        wait -n 2>/dev/null || sleep 0.2
     done
     sss_test "$i" "${names[$i]}" </dev/null >/dev/null 2>&1 &
     i=$((i + 1))
@@ -243,26 +247,22 @@ if [ -n "$slow" ]; then
 fi
 awk -F'\t' -v j="$JOBS" '{ t += $2; c += $3; r += $4; u += $5 } END { printf "summed phase times with -j %d: transpile %.0fs, cc %.0fs, run %.0fs (CPU %.0fs)\n", j, t, c, r, u }' "$OUT/phases.tsv"
 
-required=()
+: >"$OUT/required.txt"
 if [ -f "$RATCHET" ]; then
-    mapfile -t required < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$RATCHET" | tr -d '\r')
+    grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$RATCHET" | tr -d '\r' >"$OUT/required.txt"
 fi
 regressed=()
-for t in "${required[@]}"; do
+while IFS= read -r t; do
     st=$(awk -F'\t' -v t="$t" '$1==t {print $2}' "$OUT/results.tsv")
     if [ $# -gt 0 ] && [ -z "$st" ]; then continue; fi
     [ "$st" = pass ] || regressed+=("$t")
-done
-# membership without a pipe: under pipefail, grep -q leaving early could
-# kill printf with SIGPIPE and fail the test (#164)
-declare -A listed=()
-for t in "${required[@]}"; do
-    listed[$t]=1
-done
+done <"$OUT/required.txt"
+# membership is read from the file, not from a pipe: under pipefail, grep -q
+# leaving a pipe early could kill its writer with SIGPIPE (#164)
 newly=()
 while IFS=$'\t' read -r n st _; do
     [ "$st" = pass ] || continue
-    [ -n "${listed[$n]:-}" ] || newly+=("$n")
+    grep -qxF -- "$n" "$OUT/required.txt" || newly+=("$n")
 done <"$OUT/results.tsv"
 
 if [ "${#newly[@]}" -gt 0 ]; then
