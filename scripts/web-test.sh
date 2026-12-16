@@ -16,7 +16,10 @@
 #   - conformance/files_persist.bas, built with its directory under the kept
 #     $HOME and the argument "once", is loaded three times in one browser
 #     profile, the page reloaded in between: load N must print the "--- run N"
-#     section of its blessed output.
+#     section of its blessed output. A copy of the page in its pr-1/
+#     sub-directory (where GitHub Pages puts a preview under main's page) is
+#     loaded after the first load and must print run 1: it starts afresh, and
+#     the next load of the first page still prints run 2.
 #   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
 #     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
 #     18752) and the server forwards /mock/ to it, so the page reaches it as its
@@ -76,6 +79,9 @@ done
 # files kept across reloads: the program's directory under the kept $HOME
 scripts/web-build.sh --program /home/web_user/files_persist/files_persist --args once \
     conformance/files_persist.bas "$OUT/files_persist" >/dev/null || die "cannot build files_persist for the browser"
+# the same page in a sub-directory, as a pull request's preview lies under
+# main's page on GitHub Pages: one origin, its own files
+cp -r "$OUT/files_persist" "$OUT/files_persist.pr" && mv "$OUT/files_persist.pr" "$OUT/files_persist/pr-1" || exit 2
 
 server= mock= proxy=()
 trap 'kill $server $mock 2>/dev/null' EXIT
@@ -139,7 +145,8 @@ for mech in jspi asyncify; do
         fi
     done
     if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web-test/files_persist/" --wasm "$mech" \
-        --check persist --name files_persist --expected conformance/expected/files_persist.txt </dev/null; then
+        --check persist --name files_persist --expected conformance/expected/files_persist.txt \
+        --other "${base}web-test/files_persist/pr-1/" </dev/null; then
         passed=$((passed + 1))
     else
         failed=$((failed + 1))

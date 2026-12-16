@@ -3,7 +3,7 @@
 //
 // usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|sss|persist|run
 //            [--case conformance/NAME.bas] [--expected conformance/expected/NAME.txt] [--shot FILE]
-//            [--compare FILE [--ignore REGEX]] [--name NAME]
+//            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -108,23 +108,33 @@ async function persist(page) {
   }
   if (sections.length < 2)
     throw new Error(opt.expected + ' has no "--- run N" sections');
-  for (let i = 0; i < sections.length; i++) {
+  // the loads: [page, run]; with --other URL (the same build under another
+  // directory of the same origin), that page is loaded after the first run
+  // and must start afresh with run 1, and the first page then goes on with
+  // run 2: each page directory keeps its own files
+  const url = (u) => u + (u.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm;
+  const loads = sections.map((_, i) => [opt.url, i]);
+  if (opt.other)
+    loads.splice(1, 0, [opt.other, 0]);
+  for (let i = 0; i < loads.length; i++) {
+    const [at, n] = loads[i];
     if (i > 0) {
-      await page.send('Page.reload', { ignoreCache: true });
+      await page.send('Page.navigate', { url: url(at) });
       await begin(page);
     }
     const p = await ended(page);
+    const which = `load ${i + 1} (${new URL(at).pathname})`;
     if (p.storage?.state !== 'persistent')
-      fail(`load ${i + 1}: the files are not kept: ${JSON.stringify(p.storage)}`);
-    if (p.output !== sections[i]) {
-      fail(`load ${i + 1} printed other than run ${i + 1} of ${opt.expected}`);
-      console.log('--- page\n' + p.output + '--- blessed\n' + sections[i] + '---');
+      fail(`${which}: the files are not kept: ${JSON.stringify(p.storage)}`);
+    if (p.output !== sections[n]) {
+      fail(`${which} printed other than run ${n + 1} of ${opt.expected}`);
+      console.log('--- page\n' + p.output + '--- blessed\n' + sections[n] + '---');
     }
     if (p.exitCode !== 0 || p.errors)
-      fail(`load ${i + 1}: exit status ${p.exitCode}, stderr ${p.errors}`);
+      fail(`${which}: exit status ${p.exitCode}, stderr ${p.errors}`);
     await until('the files to be written back', () => page.eval('Module.qbrtStorageIdle()'), 30000);
   }
-  say(`${sections.length} loads, each printed its run`);
+  say(`${loads.length} loads, each printed its run` + (opt.other ? '; the other page directory started afresh' : ''));
 }
 
 // run: the program runs to its end with status 0 and nothing on stderr; with
