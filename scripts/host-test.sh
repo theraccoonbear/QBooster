@@ -25,7 +25,7 @@
 # a sanitizer report fails the test (native builds only).
 #
 # --sdl2 builds the runtime with the sdl2 backend into build/host-sdl2 (with
-# --sanitize, build/san-LIST-sdl2), its host side (sdl2.c and pads.c)
+# --sanitize, build/san-LIST-sdl2), its host side (sdl2.c, pads.c, touch.c)
 # compiled with -finstrument-functions, and runs every test under SDL's dummy
 # drivers with a window and an audio device required (docs/adr/1222-*.md).
 # It checks first that no other object of the runtime refers to an SDL
@@ -102,9 +102,9 @@ if [ -n "$SDL2" ]; then
     # nm -A prints "archive:member: ... U name" for each undefined symbol
     # (Mach-O names have a leading underscore)
     nm -A "$BUILDDIR/libqbrt.a" >"$T/nm.txt" 2>/dev/null
-    others=$(grep -E ' U _?SDL_' "$T/nm.txt" | grep -vE ':(sdl2|pads)\.o:')
+    others=$(grep -E ' U _?SDL_' "$T/nm.txt" | grep -vE ':(sdl2|pads|touch)\.o:')
     if [ -n "$others" ] || ! grep -qE 'sdl2\.o:.* U _?SDL_PollEvent' "$T/nm.txt"; then
-        echo "host-test: only sdl2.o and pads.o may call SDL:"
+        echo "host-test: only sdl2.o, pads.o and touch.o may call SDL:"
         echo "$others" | head -n 10
         exit 1
     fi

@@ -40,6 +40,7 @@
 #include "../../platform.h"
 #include "layer.h"
 #include "pads.h"
+#include "touch.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -418,8 +419,12 @@ static void pads_init(void) {
     SDL_SetHint(SDL_HINT_LINUX_HAT_DEADZONES, "0");
     SDL_SetHint(SDL_HINT_LINUX_JOYSTICK_DEADZONES, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    /* Android's accelerometer is no controller (docs/adr/1072-*.md) */
+    SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
     SDL_SetMainReady();
     state = SDL_InitSubSystem(SDL_INIT_JOYSTICK) == 0 ? 1 : -1;
+    /* the touch controls' pad, when they are on, before any SDL controller */
+    qbrt_sdl2_touch_attach(push);
 }
 
 /* The next controller event after the headless backend's (program.c,

@@ -47,6 +47,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1067](1067-browser-storage-and-http.md) | Accepted | The browser page keeps $HOME across visits in IndexedDB (IDBFS, written back at the program's yields) and makes HTTP requests with fetch |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1071](1071-touch-controls-as-a-virtual-xpad.md) | Proposed (the choices marked "for review" below are open) | Touch controls: an on-screen Xbox 360 pad beside the game, and a touch on the canvas as the left mouse button |
+| [1072](1072-android-build.md) | Proposed | The Android build: SDL2's SDLActivity over the sdl2 backend, host-driven, assembled without Gradle in a pinned container stage |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |
 | [1084](1084-read-and-input-targets-and-fixed-strings-in-arrays-and-types.md) | Accepted | READ and INPUT # take any target in qb64pe's store order; STRING * n is a char run in arrays and TYPEs |
