@@ -1028,6 +1028,13 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
 
 static void emit_binary(StrBuf *b, Expr *e);
 
+/* v converts to a C float (24-bit significand), and so to every wider float type, exactly. */
+static int float_exact(uint64_t v) {
+    while (v && !(v & 1))
+        v >>= 1;
+    return v < ((uint64_t)1 << 24);
+}
+
 static void emit_expr(StrBuf *b, Expr *e) {
     if (e->evtmp && overridden(e)) {
         sb_puts(b, e->evtmp);
@@ -1037,7 +1044,11 @@ static void emit_expr(StrBuf *b, Expr *e) {
     case EX_NUM:
         if (e->is_int) {
             const char *suf = e->ct == CT_LLONG ? "LL" : "";
-            if (e->ct == CT_ULLONG)
+            if (e->ct == CT_ULLONG && !float_exact((uint64_t)e->ival))
+                /* clang warns when such a constant is converted to a float type implicitly
+                 * (-Wimplicit-const-int-float-conversion: big_unsigned_literal) */
+                sb_printf(b, RT("opq_ull") "(%" PRIu64 "ULL)", (uint64_t)e->ival);
+            else if (e->ct == CT_ULLONG)
                 sb_printf(b, "%" PRIu64 "ULL", (uint64_t)e->ival);
             else if (e->ival == INT64_MIN)
                 sb_puts(b, "(-9223372036854775807LL - 1)");
