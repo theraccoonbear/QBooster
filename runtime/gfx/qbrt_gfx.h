@@ -1,6 +1,7 @@
 /*
  * qbrt_gfx.h - graphics API used by generated code: image handles, colour
- * functions, PSET/POINT, LINE, CIRCLE, _PUTIMAGE, _PRINTSTRING.
+ * functions, PSET/POINT, LINE, CIRCLE, _PUTIMAGE, _PRINTSTRING, CLS and
+ * LOCATE on the console.
  *
  * Each call mirrors the libqb function named in its comment (QB64-PE 4.5.0,
  * internal/c/libqb.cpp), including the `passed` bit mask that tells which
@@ -98,6 +99,12 @@ struct qbrt_mem qbrt_memimage(int32_t i, int32_t passed);
 
 /* passed: 1 = foreground, 2 = background, 4 = border, 8 = image */
 void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed);
+/* CLS (sub_clsDest, sub_cls); passed: 1 = method, 2 = background, 4 = dest.
+ * Implemented on the console only. */
+void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed);
+/* LOCATE (qbg_sub_locate); passed: 1 = row, 2 = column, 4 = cursor, 8 = start,
+ * 16 = stop. Implemented on the console only. */
+void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int32_t stop, int32_t passed);
 /* mode: 1 = _FILLBACKGROUND, 2 = _KEEPBACKGROUND, 3 = _ONLYBACKGROUND; passed: 1 = image */
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */

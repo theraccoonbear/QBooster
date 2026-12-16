@@ -120,7 +120,7 @@ runtime/lib/          DECLARE LIBRARY shims (ADR-1048); curl_qb64 over the platf
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests; frames to PNG and audio to WAV on request, ADR-1047); sdl2 (a window over headless, make BACKEND=sdl2, ADR-1054; audio on an SDL device, ADR-1057); http/: none (default) or libcurl (make HTTP=curl)
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
-scripts/              bless.sh, conformance.sh, headless-output-test.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-http-test.sh, sdl2-audio-test.sh, sss-game.sh, sss-play.sh, sss-render.sh, sss-playthrough.sh, sss-bench.sh, sss-game-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
+scripts/              bless.sh, conformance.sh, headless-output-test.sh, headless-input-test.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-http-test.sh, sdl2-audio-test.sh, sss-game.sh, sss-play.sh, sss-render.sh, sss-playthrough.sh, sss-bench.sh, sss-game-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
 tools/container/      the dev image: Containerfile and the qb64pe install wrapper
 docs/adr/             architecture decision records
 ```

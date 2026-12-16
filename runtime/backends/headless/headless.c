@@ -14,6 +14,9 @@
  *                          clock; docs/adr/0005-*.md)
  *   QBRT_PADS=FILE         game controllers and their input, from an event
  *                          script (qbrt_plat_pad_poll below)
+ *   QBRT_SLEEP_GRAIN_MS=N  every sleep is rounded up to the next whole
+ *                          multiple of N ms above it: a host whose sleep is
+ *                          coarse, for tests (docs/adr/1238-*.md)
  * A relative DIR or FILE is taken from the directory the program was
  * started in.
  *
@@ -49,6 +52,7 @@ static uint64_t wav_frames;
 static uint32_t wav_rate = AUDIO_RATE; /* the rate of the frames pushed */
 static int audio_realtime;             /* the queue drains against the clock */
 static int audio_drain_mode = -1;      /* QBRT_AUDIO_DRAIN: -1 unset, 0 never, 1 realtime */
+static uint64_t sleep_grain_ns;        /* QBRT_SLEEP_GRAIN_MS, in ns; 0: sleeps as asked */
 
 /* An environment path made absolute against the start directory, or NULL. */
 static char *env_path(const char *name) {
@@ -125,6 +129,18 @@ static void output_init(void) {
             fprintf(stderr, "headless: QBRT_AUDIO_DRAIN must be never or realtime, not %s\n", drain);
             exit(2);
         }
+    }
+    const char *grain = getenv("QBRT_SLEEP_GRAIN_MS");
+    if (grain && *grain) {
+        char *end;
+        unsigned long ms;
+        errno = 0;
+        ms = strtoul(grain, &end, 10);
+        if (errno || *end || ms == 0 || ms > 1000 || grain[0] == '-') {
+            fprintf(stderr, "headless: QBRT_SLEEP_GRAIN_MS must be an integer from 1 to 1000, not %s\n", grain);
+            exit(2);
+        }
+        sleep_grain_ns = (uint64_t)ms * 1000000u;
     }
     frame_dir = env_path("QBRT_FRAME_DIR");
     if (frame_dir && mkdir(frame_dir, 0777) && errno != EEXIST)
@@ -303,7 +319,10 @@ size_t qbrt_plat_audio_queued(void) {
  * come at most one per STEP_GAP_NS, the first one after a wait at once, as
  * xinject spaces its events: so a program that keeps reading sees keys one
  * at a time and INKEY$'s 15-key buffer fills only when it stops reading
- * (win_inkey, win_keypad, win_keyclear). */
+ * (win_inkey, win_keypad, win_keyclear). Until the last step, the program's
+ * sleeps are counted on the clock and not slept (qbrt_plat_sleep_ns), so
+ * the steps come per 10 ms the program waits, not per 10 ms the host takes
+ * to wake it (docs/adr/1238-*.md). */
 #define STEP_GAP_NS 10000000u
 enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP };
 typedef struct {
@@ -657,13 +676,28 @@ int qbrt_plat_storage_write(const char *name, const void *data, size_t len) {
     return (fclose(f) == 0 && w == len) ? 0 : -1;
 }
 
+/* While an input script has steps left, a sleep is not slept: it moves this
+ * clocks (this one, TIMER's and the date's) on by the time asked for, so
+ * the program and the script see the
+ * same time as on a host whose sleep is exact, however coarse the host's
+ * sleep is or however loaded it is (docs/adr/1238-*.md). */
+static uint64_t skipped_ns;
+
 uint64_t qbrt_plat_time_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec + skipped_ns;
 }
 
 void qbrt_plat_sleep_ns(uint64_t ns) {
+    if (!input_loaded)
+        input_load();
+    if (next_step < n_steps) {
+        skipped_ns += ns;
+        return;
+    }
+    if (sleep_grain_ns)
+        ns = (ns / sleep_grain_ns + 1) * sleep_grain_ns;
     uint64_t end = qbrt_plat_time_ns() + ns;
     for (uint64_t now = qbrt_plat_time_ns(); now < end; now = qbrt_plat_time_ns()) {
         uint64_t left = end - now;
@@ -674,9 +708,20 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
     }
 }
 
+/* The time of day, with the sleeps not slept counted as well. */
+static struct timespec wall_time(void) {
+    struct timespec ts;
+    uint64_t ns;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ns = (uint64_t)ts.tv_nsec + skipped_ns % 1000000000u;
+    ts.tv_sec += (time_t)(skipped_ns / 1000000000u + ns / 1000000000u);
+    ts.tv_nsec = (long)(ns % 1000000000u);
+    return ts;
+}
+
 void qbrt_plat_local_time(int *year, int *month, int *day,
                           int *hour, int *minute, int *second) {
-    time_t t = time(NULL);
+    time_t t = wall_time().tv_sec;
     struct tm tmv;
     localtime_r(&t, &tmv);
     *year = tmv.tm_year + 1900;
@@ -688,9 +733,8 @@ void qbrt_plat_local_time(int *year, int *month, int *day,
 }
 
 uint32_t qbrt_plat_millis_since_midnight(void) {
-    struct timespec ts;
+    struct timespec ts = wall_time();
     struct tm tmv;
-    clock_gettime(CLOCK_REALTIME, &ts);
     time_t t = ts.tv_sec;
     localtime_r(&t, &tmv);
     return (uint32_t)((tmv.tm_hour * 3600 + tmv.tm_min * 60 + tmv.tm_sec) * 1000 + ts.tv_nsec / 1000000);

@@ -1,4 +1,4 @@
-/* Graphics: image handles, _DEST/_SOURCE/_CONSOLE, COLOR, PSET, POINT, LINE, CIRCLE,
+/* Graphics: image handles, _DEST/_SOURCE/_CONSOLE, COLOR, CLS, LOCATE, PSET, POINT, LINE, CIRCLE,
  * _PUTIMAGE, _PRINTSTRING and the colour functions (runtime/gfx/,
  * runtime/gfx/README.md). Behaviour is pinned by conformance/gfx_*.bas and
  * console_state.bas. Statements with coordinate pairs parse here; the others
@@ -211,6 +211,38 @@ static void emit_color(Emitter *E, Stmt *st) {
     ex_line(E, "%s", t);
     free(t);
 }
+
+/* Up to n arguments, each of which may be left out: mode bit i is set for a
+ * given argument i. */
+static Stmt *parse_optional_args(Parser *p, const StmtDef *d, int line, int n) {
+    Stmt *st = new_gfx_stmt(d, line, n);
+    for (int i = 0;; i++) {
+        if (i == n)
+            fatal_at(line, "%s takes at most %d arguments", d->kw, n);
+        if (px_cur(p)->kind != TK_COMMA && !px_at_end(p)) {
+            st->args[i] = px_expr(p);
+            st->mode |= 1 << i;
+        }
+        if (!px_accept(p, TK_COMMA))
+            break;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+/* CLS [method] [, [background] [, dest]] (sub_clsDest) */
+static Stmt *parse_cls(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 3); }
+
+static void sema_cls(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_cls(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "cls", "LUL", "%d", st->mode); }
+
+/* LOCATE [row] [, [column] [, [cursor] [, [start] [, stop]]]] (qbg_sub_locate) */
+static Stmt *parse_locate(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 5); }
+
+static void sema_locate(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_locate(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "locate", "LLLLL", "%d", st->mode); }
 
 /* _PRINTSTRING [STEP](x, y), text$ [, image] */
 static Stmt *parse_printstring(Parser *p, const StmtDef *d, int line) {
@@ -510,6 +542,8 @@ const StmtDef gfx_stmts[] = {
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
     {"CIRCLE", NULL, NULL, NULL, parse_circle, sema_circle, emit_circle},
     {"COLOR", NULL, NULL, NULL, parse_color, sema_color, emit_color},
+    {"CLS", NULL, NULL, NULL, parse_cls, sema_cls, emit_cls},
+    {"LOCATE", NULL, NULL, NULL, parse_locate, sema_locate, emit_locate},
     {"_PRINTSTRING", NULL, NULL, NULL, parse_printstring, sema_printstring, emit_printstring},
     {"_PUTIMAGE", NULL, NULL, NULL, parse_putimage, sema_putimage, emit_putimage},
     {0},
