@@ -87,6 +87,12 @@ jobs:
       - run: uname -m
       - run: make
       - run: make test JOBS="$(nproc)"
+      - run: scripts/fetch-sss.sh
+      - run: make sss-game
+      - if: ${{ !cancelled() }}
+        run: make sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: make sss-playthrough
 
   gate:
     name: All checks pass
