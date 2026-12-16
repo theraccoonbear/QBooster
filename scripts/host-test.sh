@@ -26,7 +26,7 @@
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 SAN=

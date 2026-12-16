@@ -8,7 +8,7 @@
 # save it to ARCHIVE for the cache. Nothing is pushed to a registry.
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 ARCHIVE=${1:?usage: ci-image.sh ARCHIVE}
 ENGINE=${QBOOSTER_ENGINE:-docker}
 IMAGE=$("$ROOT/scripts/dev.sh" --tag)

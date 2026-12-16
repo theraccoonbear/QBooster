@@ -51,7 +51,7 @@
 # QBOOSTER_BENCH_TIMEOUT (seconds per run, default 600).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 RUN_TIMEOUT=${QBOOSTER_BENCH_TIMEOUT:-600}
 PHASES="sim backdrop scene_build raster particles overlay fx hud rest total"
 BUILDS="qbooster qb64pe qb64pe-o2"
@@ -80,7 +80,7 @@ done
 cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
-SSS=$(cd "$SSS" && pwd) || die "no SSS checkout"
+SSS=$(cd "$SSS" && pwd -P) || die "no SSS checkout"
 for s in "$@"; do
     [ -f "$SSS/tests/bench/$s.txt" ] || die "no tests/bench/$s.txt in $SSS"
 done
