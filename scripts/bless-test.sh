@@ -4,7 +4,9 @@
 # (a case's .bas, nested $INCLUDEs, $EMBED files, expected file, untracked and
 # committed changes, pending cases, files that select everything, a missing
 # base), that --all and NAMEs bypass the selection, and that each case runs in
-# a fresh directory, so a second --check sees no files from the first (#103).
+# a fresh directory, so a second --check sees no files from the first (#103);
+# and that a window case is refused where xvfb-run is missing and otherwise runs
+# under it (a stand-in xvfb-run), with the time limit inside (ADR-1041).
 #
 # The stand-in compiler writes an executable that, like a qb64pe-built program,
 # changes to its own directory, then prints the source's "' out: " lines; it
@@ -161,6 +163,38 @@ echo "$out" | grep -qx 'same plain'; check "second --check reports same" $?
 
 run --all
 [ "$rc" -eq 2 ]; check "--all without --check is a usage error" $?
+
+# Window cases (docs/adr/1041-*.md): run under xvfb-run, refused without it.
+cat >"$T/bin/xvfb-run" <<'STUB'
+#!/bin/sh
+echo "$*" >>"$XVFB_LOG"
+while [ $# -gt 0 ]; do
+    case $1 in
+    -a) ;;
+    -s) shift ;;
+    *) break ;;
+    esac
+    shift
+done
+exec "$@"
+STUB
+chmod +x "$T/bin/xvfb-run"
+export XVFB_LOG="$T/xvfb.log"
+mkcase win "' window"
+echo win >"$FX/conformance/expected/win.txt"
+
+: >"$XVFB_LOG"
+QBOOSTER_XVFB_RUN="$T/bin/no-xvfb-run" run --check win plain
+expect "window case without xvfb-run is refused before any compile" "" 2
+echo "$out" | grep -q 'need xvfb-run'; check "refusal names xvfb-run" $?
+echo "$out" | grep -qx 'bless: run them in the dev container, which has it: scripts/dev.sh scripts/bless.sh --check win plain'
+check "refusal names the dev container command" $?
+
+QBOOSTER_XVFB_RUN="$T/bin/xvfb-run" run --check win plain
+expect "window case runs with xvfb-run" "plain win "
+echo "$out" | grep -qx 'same win'; check "window case checks same" $?
+grep -q -- '^-a -s -screen 0 1280x1024x24 timeout 10 .*/win$' "$XVFB_LOG"; check "only the window case runs under xvfb-run, with the time limit inside" $?
+[ "$(wc -l <"$XVFB_LOG")" -eq 1 ]; check "plain case does not use xvfb-run" $?
 
 echo "bless-test: $fail failed"
 [ "$fail" -eq 0 ]
