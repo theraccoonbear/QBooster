@@ -1,0 +1,43 @@
+/* The process entry of an iOS app (make TARGET=ios, docs/adr/1073-*.md), in
+ * place of core/qbrt_entry.c: SDL2's UIKit main (libSDL2main) starts the
+ * application and calls SDL_main on the main thread once it has launched.
+ *
+ * An app has no launch folder. The start directory (_STARTDIR$, the folder a
+ * program's relative paths for its own files resolve against) is the app's
+ * Documents folder, the one directory of its data container a person can
+ * reach (Files app, Finder) and that is kept across launches and backed up;
+ * the current directory then becomes the bundle, the executable's directory,
+ * as on the desktop (qbrt_enter_exe_dir).
+ *
+ * QBRT_EXEC selects the execution mode as in core/qbrt_entry.c. An app gets
+ * no environment from a person; a test passes it through simctl
+ * (SIMCTL_CHILD_QBRT_EXEC). */
+#include "../../core/qbrt.h"
+#include "../../platform.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int SDL_main(int argc, char *argv[]);
+
+int SDL_main(int argc, char *argv[]) {
+    const char *home = qbrt_plat_getenv("HOME");
+    char docs[4096];
+    if (home && *home && snprintf(docs, sizeof docs, "%s/Documents", home) < (int)sizeof docs) {
+        qbrt_plat_mkdir(docs);
+        qbrt_plat_chdir(docs);
+    }
+    const char *mode = qbrt_plat_getenv("QBRT_EXEC");
+    if (mode && !strcmp(mode, "host"))
+        return qbrt_host_main(argc, argv);
+    if (mode && *mode && strcmp(mode, "straight")) {
+        static const char msg[] = "qbrt: QBRT_EXEC must be straight or host\n";
+        qbrt_plat_error_write(msg, sizeof msg - 1);
+        return 2;
+    }
+    qbrt_plat_init(argc, argv);
+    qbrt_enter_exe_dir();
+    qbrt_program();
+    qbrt_end(); /* falling off the end of the program is an implicit END */
+    return 0;
+}
