@@ -1,0 +1,34 @@
+# The controller events the browser's touch controls give for the touch
+# sequence scripts/web-test.mjs plays into runtime/tests/pads/touch.bas
+# (docs/adr/1071-*.md), as a QBRT_PADS script (headless.c). The pad is an
+# Xbox 360 pad under xpad (docs/adr/1069-*.md); a stick axis is xpad's raw
+# value scaled as libstem scales -32768 to 32767: raw 32767 is 1, raw 0
+# (the stick at rest) 1.52587891e-05, raw -32767 -0.999969482.
+add 0 11 8 1118 654 Microsoft X-Box 360 pad
+# A, B, X, Y and Back tapped
+button 0 1 1
+button 0 1 0
+button 0 2 1
+button 0 2 0
+button 0 3 1
+button 0 3 0
+button 0 4 1
+button 0 4 0
+button 0 7 1
+button 0 7 0
+# A and B held together, A let go first
+button 0 1 1
+button 0 2 1
+button 0 1 0
+button 0 2 0
+# the stick: touched (at rest), full right, full up, A tapped while it is
+# held up, let go
+axis 0 1 1
+axis 0 1 1.52587891e-05
+axis 0 2 -0.999969482
+button 0 1 1
+button 0 1 0
+axis 0 2 1.52587891e-05
+# Start tapped: the program ends
+button 0 8 1
+button 0 8 0
