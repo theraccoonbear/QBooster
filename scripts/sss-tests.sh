@@ -30,8 +30,10 @@
 # the times in the time column do.
 #
 # Time: every test takes a worker for its whole transpile, C compile and run.
-# The C compile is by far the longest phase, and every test is one self-contained
-# translation unit, so there are no shared objects to reuse. The run limit
+# The C compile is by far the longest phase, and every test is a program of its
+# own, so there are no shared objects to reuse; a test qbooster splits into
+# parts (ADR-1309) has them compiled one after another (scripts/cc-program.sh
+# -j 1), since N tests already run at once. The run limit
 # (QBOOSTER_RUN_TIMEOUT, default 20 s) is a limit on the program's CPU time
 # (user + system, from bash's times builtin), which waiting for a CPU does not
 # add to; ulimit -t ends a program one second past it. A wall-clock cap
@@ -216,7 +218,8 @@ sss_test() { # IDX ENTRY
     t1=$(now)
     make_run_dir "$flat"
     # shellcheck disable=SC2086
-    if ! timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$flat/bin/$flat" "$OUT/$flat.c" $LIBS \
+    # one compile at a time: JOBS tests already run at once (a split program's parts, ADR-1309)
+    if ! timeout 300 scripts/cc-program.sh -j 1 "$OUT/run/$flat/bin/$flat" "$OUT/$flat.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
         >"$OUT/$flat.cc.log" 2>&1; then
         printf '%s\tcc-fail\t%s\t\n' "$name" "$(grep -m1 'error' "$OUT/$flat.cc.log" | tr '\t' ' ')" >"$OUT/res/$idx.tsv"
         return
