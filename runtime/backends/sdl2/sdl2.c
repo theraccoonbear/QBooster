@@ -44,7 +44,6 @@
 #include <SDL_syswm.h>
 
 #include "../../platform.h"
-#include "../../core/qbrt.h"
 #include "layer.h"
 #include "pads.h"
 
