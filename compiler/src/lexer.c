@@ -585,9 +585,16 @@ static void lex_number(Lexer *L) {
         int overflow = errno == ERANGE || (st != QT_UINT64 && v > 9223372036854775807ULL);
         free(mant);
         if (st == QT_NONE || qt_is_int(st)) {
-            if (overflow)
+            if (overflow && st != QT_NONE)
                 fatal_at(t->line, "integer literal %s is out of range (not supported yet)", t->text);
             t->is_int = 1;
+            if (overflow) {
+                /* a CONST reads such a literal as INT64_MAX (conformance/const_saturate.bas) */
+                t->saturated = 1;
+                t->ival = INT64_MAX;
+                t->lit_type = QT_INT64;
+                return;
+            }
             t->ival = typed_ival(st, v);
             if (st != QT_NONE)
                 t->lit_type = st;

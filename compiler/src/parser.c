@@ -36,6 +36,7 @@ struct Parser {
     int nlabel_refs;
     int dyn;             /* $DYNAMIC in effect: DIM with constant bounds makes a dynamic array */
     int base;            /* OPTION BASE: the default lower bound, 0 or 1 */
+    int in_const;        /* parsing the value of a CONST */
 };
 
 void block_push(Block *b, Stmt *s) {
@@ -231,6 +232,8 @@ static Expr *parse_atom(Parser *p) {
     }
     if (t->kind == TK_NUMBER) {
         advance(p);
+        if (t->saturated && !p->in_const)
+            fatal_at(t->line, "integer literal %s is out of range (not supported yet)", t->text);
         Expr *e = new_expr(EX_NUM, t->line);
         e->is_int = t->is_int;
         e->ival = t->ival;
@@ -716,7 +719,9 @@ static Stmt *parse_const(Parser *p, int line) {
         if (!is_op(cur(p), "="))
             fatal_at(cur(p)->line, "expected '=' in CONST, found %s", tok_desc(cur(p)));
         advance(p);
+        p->in_const = 1;
         px_add_arg(s, parse_expr(p));
+        p->in_const = 0;
         if (cur(p)->kind != TK_COMMA)
             break;
         advance(p);

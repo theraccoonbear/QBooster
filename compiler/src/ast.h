@@ -49,6 +49,8 @@ struct Udt;
 
 /* A CONST's value as qb64pe's CONST prepass stores it: one slot of four is set, the rest stay 0 or
  * empty, so a redefinition compares against the slot of the new constant's kind (sema.c). */
+enum { CK_STR, CK_INT, CK_UINT, CK_FLT };
+
 typedef struct ConstVal {
     int cls;     /* the slot in use: 0 string, 1 signed, 2 unsigned, 3 float */
     int64_t i;
