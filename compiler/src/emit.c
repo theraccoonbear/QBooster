@@ -1284,6 +1284,8 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     fprintf(out, "\n%s {\n", sig.s);
     sb_free(&sig);
     fprintf(out, "    size_t qbm = " RT("tmp_mark") "();\n");
+    for (int i = 0; i < pr->nparams; i++)
+        fprintf(out, "    (void)%s;\n", pr->params[i].var->cname);
     if (pr->is_func) {
         if (pr->ret == QT_STRING)
             fprintf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
