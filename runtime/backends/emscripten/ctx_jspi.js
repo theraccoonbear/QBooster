@@ -1,5 +1,5 @@
 // The JSPI mechanism of host-driven execution (platform.h section 9,
-// docs/adr/1062-*.md; the C half is ctx.c). make TARGET=wasm WASM=jspi links it
+// docs/adr/1064-*.md; the C half is ctx.c). make TARGET=wasm WASM=jspi links it
 // with -sJSPI and main and qbrt_em_program as promising exports.
 //
 // The host (qbrt_host_step, under main or a JS caller) and the program run on

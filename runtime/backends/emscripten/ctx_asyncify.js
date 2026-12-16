@@ -1,5 +1,5 @@
 // The Asyncify mechanism of host-driven execution (platform.h section 9,
-// docs/adr/1062-*.md; the C half is ctx.c). make TARGET=wasm WASM=asyncify
+// docs/adr/1064-*.md; the C half is ctx.c). make TARGET=wasm WASM=asyncify
 // links it with -sASYNCIFY and the ASYNCIFY_ONLY list qbooster writes for the
 // program (qbooster --asyncify-list): only the functions that can be on the
 // program's stack at a yield are instrumented.

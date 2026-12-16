@@ -154,7 +154,7 @@ jobs:
         run: scripts/dev.sh make sss-playthrough EXEC=host
 
   # The Emscripten build (#64): the runtime and every conformance case built for wasm32 and run
-  # host-driven under node, once per yield mechanism (docs/adr/1062-*.md), in the dev image's
+  # host-driven under node, once per yield mechanism (docs/adr/1064-*.md), in the dev image's
   # emscripten stage (pinned emcc and node). Cases that need an x86-64 property are skipped as on
   # the portability jobs (docs/adr/1036-*.md).
   wasm:
@@ -171,6 +171,13 @@ jobs:
       - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} WERROR=1
       - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} test JOBS="$(nproc)"
       - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} rt-test
+      # the stress setting: a yield at every poll point, and back-edge checks
+      - run: scripts/dev.sh env QBRT_POLL_BUDGET_NS=0 make TARGET=wasm WASM=${{ matrix.wasm }} test JOBS="$(nproc)" WATCHDOG=1
+      # qbooster's ASYNCIFY_ONLY lists against Binaryen's own analysis (docs/adr/1064-*.md)
+      - if: matrix.wasm == 'asyncify'
+        run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)"
+      - if: matrix.wasm == 'asyncify'
+        run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
 
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.

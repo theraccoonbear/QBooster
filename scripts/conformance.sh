@@ -63,7 +63,7 @@
 # build/conformance-wasm-<mode>/; there no host is x86-64, so a "requires" case
 # is skipped where wasm lacks the property.
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10),
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm),
 # QBOOSTER_JOBS (cases run at once when -j is not given).
 set -uo pipefail
 
@@ -80,6 +80,9 @@ RUN=()
 if [ "$target" != native ]; then
     OUT="$ROOT/build/conformance-$target"
     RUN=(node)
+    # node's start and compile, and wasm's own speed: gfx_pset takes 0.9 s
+    # native and 3.3 s under node, more with every CPU busy
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
 fi
 
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
@@ -129,6 +132,17 @@ report_fail() {
     return 1
 }
 
+# Under WASM=asyncify, qbooster writes each program's ASYNCIFY_ONLY list next
+# to its C (BASE.only) and scripts/asyncify-link.sh links with it.
+asyncify() { # BASE
+    LISTARG=()
+    LINK=()
+    if [ "$target" = wasm-asyncify ]; then
+        LISTARG=(--asyncify-list "$1.only")
+        LINK=(scripts/asyncify-link.sh "$1.only")
+    fi
+}
+
 case_main() { # NAME
     local name=$1 src expected missing r status case_env fatal
     src="conformance/$name.bas"
@@ -149,7 +163,8 @@ case_main() { # NAME
         echo "skip $name (requires$missing)"
         return 3
     fi
-    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
+    asyncify "$OUT/$name"
+    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$OUT/$name.c" 2>"$OUT/$name.qbooster.log"; then
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/$name.qbooster.log")"
         return
     fi
@@ -157,7 +172,7 @@ case_main() { # NAME
     # each executable gets a fresh directory, below the one it is launched from
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name/bin"
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
+    if ! timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
         >"$OUT/$name.cc.log" 2>&1; then
         report_fail "$name" "C compile failed (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
@@ -238,12 +253,13 @@ case_failfast() { # SRC
         report_fail "$name" "first line must be ' expect: <message>"
         return
     fi
-    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
+    asyncify "$OUT/ff_$base"
+    if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/ff_$base.qbooster.log")"
         return
     fi
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
+    if ! timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
         >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
         report_fail "$name" "C compile failed or warned (${OUT#"$ROOT"/}/ff_$base.cc.log)"
         return

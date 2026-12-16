@@ -8,11 +8,13 @@
 # the dev image), and each names the libqb function it follows. Also checks
 # that an unreadable QBRT_PADS file or line is refused with status 2.
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+# The compiler is make's (make -s print-cc). Under make TARGET=wasm the driver
+# is built with emcc and run with node (docs/adr/1064-*.md).
+#
+# Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -20,6 +22,12 @@ cd "$ROOT" || exit 2
 timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "pad-test: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)
+CC=$(make -s print-cc)
+RUN=()
+if [ "$(make -s print-target)" != native ]; then
+    RUN=(node)
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
+fi
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
@@ -29,12 +37,12 @@ check() { # NAME CONDITION-EXIT-STATUS
 # run PADS-FILE: the driver's stdout to $T/out.txt, stderr to $T/err.txt;
 # returns its exit status.
 run() {
-    QBRT_PADS=$1 timeout "$RUN_TIMEOUT" "$T/pad_events" </dev/null 2>"$T/err.txt" | head -c 65536 >"$T/out.txt"
+    QBRT_PADS=$1 timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/pad_events" </dev/null 2>"$T/err.txt" | head -c 65536 >"$T/out.txt"
     return "${PIPESTATUS[0]}"
 }
 
 out=$(timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/pad_events" runtime/tests/pads/pad_events.c $LIBS 2>&1)
-[ -x "$T/pad_events" ] && [ -z "$out" ]; check "pad_events builds without warnings" $?
+[ -f "$T/pad_events" ] && [ -z "$out" ]; check "pad_events builds without warnings" $?
 [ -n "$out" ] && printf '%s\n' "$out" | head -n 20
 
 run runtime/tests/pads/pad_events.pads

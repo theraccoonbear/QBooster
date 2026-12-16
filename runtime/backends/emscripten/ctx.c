@@ -1,5 +1,5 @@
 /* The context of a host-driven program under Emscripten (platform.h section 9,
- * docs/adr/1062-*.md): the C half shared by the JSPI and Asyncify mechanisms
+ * docs/adr/1062-*.md, 1064-*.md): the C half shared by the JSPI and Asyncify mechanisms
  * (ctx_jspi.js, ctx_asyncify.js, linked with --js-library by make
  * TARGET=wasm WASM=jspi|asyncify).
  *

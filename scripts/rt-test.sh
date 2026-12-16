@@ -26,6 +26,7 @@ RUN=()
 if [ "$target" != native ]; then
     OUT="$ROOT/build/rt-test-$target"
     RUN=(node)
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
 fi
 mkdir -p "$OUT"
 
