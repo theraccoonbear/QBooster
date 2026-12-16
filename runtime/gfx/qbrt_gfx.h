@@ -54,6 +54,11 @@ void qbrt_autodisplay(void);         /* _AUTODISPLAY statement */
 int32_t qbrt_autodisplay_get(void);  /* _AUTODISPLAY function: -1 or 0 */
 /* _SCREENSHOW (sub__screenshow): ends $SCREENHIDE, so _DISPLAY presents. */
 void qbrt_screenshow(void);
+/* For a window backend: 1 when the program has a shown window whose display
+ * page is a 32-bit image, with its pixels and size; *autodisplay is 1 while
+ * automatic display is on. 0 otherwise ($CONSOLE:ONLY, $SCREENHIDE, a text
+ * display page). */
+int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisplay);
 
 /* ---- the window (qbrt_window.c) ------------------------------------------ */
 
@@ -64,6 +69,7 @@ void qbrt_fullscreen(int32_t method, int32_t passed);
 int32_t qbrt_fullscreen_get(void); /* _FULLSCREEN function: 0, 1 or 2 */
 int32_t qbrt_smooth_get(void);     /* _SMOOTH function: -1 after _FULLSCREEN ..., _SMOOTH */
 int32_t qbrt_exit_get(void);       /* _EXIT (func__exit) */
+void qbrt_resize_stretch(void);    /* $RESIZE:STRETCH, at startup */
 void qbrt_mouseshow(void);         /* _MOUSESHOW: no cursor to show headless */
 int32_t qbrt_mouseinput(void);     /* _MOUSEINPUT: -1 when a mouse message was taken */
 float qbrt_mousex(void);           /* _MOUSEX */

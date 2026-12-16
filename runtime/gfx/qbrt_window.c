@@ -51,6 +51,10 @@ int32_t qbrt_exit_get(void) {
     return qbrt_plat_exit_requests();
 }
 
+void qbrt_resize_stretch(void) {
+    qbrt_plat_window_resize_stretch();
+}
+
 void qbrt_mouseshow(void) {
 }
 

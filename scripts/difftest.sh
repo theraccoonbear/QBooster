@@ -71,6 +71,7 @@ cd "$ROOT" || exit 2
 mkdir -p "$OUT/run" "$OUT/reduce"
 timeout 300 make -s all difftest >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "difftest: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
+LIBS=$(make -s print-libs)
 
 # qb64pe_build SRC EXE LOG
 qb64pe_build() {
@@ -89,7 +90,7 @@ qb64pe_build() {
 qbooster_build() {
     timeout 30 build/qbooster "$1" -o "$2.c" >"$3" 2>&1 || return 1
     # shellcheck disable=SC2086
-    timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$2" "$2.c" build/libqbrt.a -lm >"$3.cc" 2>&1 || return 2
+    timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$2" "$2.c" $LIBS >"$3.cc" 2>&1 || return 2
 }
 
 # c_label CFILE LINE: the probe a line of generated C belongs to. Statements
