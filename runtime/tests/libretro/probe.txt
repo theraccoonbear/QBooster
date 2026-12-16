@@ -1,0 +1,47 @@
+key 97
+key-97
+key 100304
+key 65
+key-65
+key-100304
+key 18432
+key-18432
+key 13
+key-13
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  button 1-1
+  axes 0 0 0 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  button 1 0
+  axes 0 0 0 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  button 8-1
+  axes 0 0 0 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  button 8 0
+  axes 0 0 0 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  axes 1 0 0 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  axes 1.525879E-05 0 0 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  axes 1.525879E-05 0 0 0 0 0 0-1
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  axes 1.525879E-05 0 0 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  axes 1.525879E-05 0 1 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  axes 1.525879E-05 0-1 0 0 0 0 0
+mouse 99 74 0 0 0
+mouse 99 74 0 0 0
+mouse 99 74-1 0 0
+mouse 99 74 0 0 0
+mouse 99 74 0 0-1
+mouse 99 74 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  button 4-1
+  axes 1.525879E-05 0-1 0 0 0 0 0
+device 3 [CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS]
+  button 4 0
+  axes 1.525879E-05 0-1 0 0 0 0 0
+done
