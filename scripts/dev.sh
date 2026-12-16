@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Run a command in the reproducible dev container (docs/adr/1083-*.md).
+#
+# usage: scripts/dev.sh CMD [ARGS...]   build the image if needed, run CMD in it
+#        scripts/dev.sh --build         build the image if needed, run nothing
+#        scripts/dev.sh --tag           print the image tag (no engine needed)
+#
+# Examples: scripts/dev.sh make test; scripts/dev.sh scripts/bless.sh --check
+#
+# The image (tools/container/Containerfile) holds the C toolchain, qb64pe in
+# /opt/qb64pe (QB64PE is set), Xvfb, SDL2 and libcurl headers, git and gh. Its
+# tag is localhost/qbooster-dev:<hash> where the hash covers every file the
+# build reads, so the image is rebuilt exactly when one of them changes.
+#
+# CMD runs with the worktree mounted at its own path (and the git common
+# directory, so git works in linked worktrees), in the current directory, as
+# the caller's uid, with no network, stdin from /dev/null, no DISPLAY, and a
+# wall-clock limit. Each container has its own copy-on-write copy of the qb64pe
+# install and its own /tmp, so scripts/with-qb64pe-lock.sh serialises compiles
+# within one container and containers never collide with each other or with a
+# qb64pe on the host. build/ is shared with native builds; the Makefile rebuilds
+# objects when the compiler changes (build/cc-id).
+#
+# Environment:
+#   QBOOSTER_ENGINE        podman or docker (default: podman if found, else docker)
+#   QBOOSTER_DEV_NET=1     give the container network access (scripts/fetch-sss.sh, gh)
+#   QBOOSTER_DEV_STDIN=keep  pass stdin through (and a terminal, if there is one)
+#   QBOOSTER_DEV_TIMEOUT   seconds CMD may run (default 3600; 0 = no limit)
+#   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev)
+#   GH_TOKEN               used for the qb64pe download while building; passed
+#                          into the container only with QBOOSTER_DEV_NET=1
+# Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT,
+# QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+INPUTS=(tools/container/Containerfile tools/container/pinned-packages.txt scripts/install-qb64pe.sh
+    tools/container/install-qb64pe-image.sh tools/container/warm.bas)
+TARGET=${QBOOSTER_DEV_TARGET:-dev}
+
+image_tag() {
+    local f sum
+    sum=$(cd "$ROOT" && for f in "${INPUTS[@]}"; do printf '%s\n' "$f"; cat "$f"; done |
+        { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-16)
+    if [ "$TARGET" = dev ]; then
+        printf 'localhost/qbooster-dev:%s\n' "$sum"
+    else
+        printf 'localhost/qbooster-dev:%s-%s\n' "$sum" "$TARGET"
+    fi
+}
+IMAGE=$(image_tag)
+
+if [ "${1:-}" = --tag ]; then
+    echo "$IMAGE"
+    exit 0
+fi
+[ $# -gt 0 ] || { sed -n '3,6p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+if [ -n "${QBOOSTER_ENGINE:-}" ]; then
+    ENGINE=$QBOOSTER_ENGINE
+elif command -v podman >/dev/null 2>&1; then
+    ENGINE=podman
+elif command -v docker >/dev/null 2>&1; then
+    ENGINE=docker
+else
+    echo "dev.sh: no container engine (podman or docker) found" >&2
+    exit 2
+fi
+
+build_image() {
+    local ctx f status=0
+    ctx=$(mktemp -d)
+    for f in "${INPUTS[@]}"; do cp "$ROOT/$f" "$ctx/"; done
+    local args=(build -t "$IMAGE" -f "$ctx/Containerfile" --target "$TARGET")
+    [ -n "${GH_TOKEN:-}" ] && args+=(--secret id=gh_token,env=GH_TOKEN)
+    echo "dev.sh: building $IMAGE with $ENGINE" >&2
+    "$ENGINE" "${args[@]}" "$ctx" </dev/null >&2 || status=$?
+    rm -rf "$ctx"
+    return "$status"
+}
+"$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 || build_image
+
+[ "$1" = --build ] && exit 0
+
+args=(run --rm --init -e HOME=/tmp/home)
+[ "${QBOOSTER_DEV_NET:-}" = 1 ] || args+=(--network=none)
+if [ "$ENGINE" = podman ]; then
+    args+=(--userns=keep-id)
+elif ! "$ENGINE" info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+    args+=(--user "$(id -u):$(id -g)")
+fi
+args+=(-v "$ROOT:$ROOT:z")
+common=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+case "$common" in
+"" | "$ROOT"/*) ;;
+*) args+=(-v "$common:$common:z") ;;
+esac
+wd=$(pwd -P)
+case "$wd" in "$ROOT" | "$ROOT"/*) ;; *) wd=$ROOT ;; esac
+args+=(-w "$wd")
+for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT; do
+    [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
+done
+[ "${QBOOSTER_DEV_NET:-}" = 1 ] && [ -n "${GH_TOKEN:-}" ] && args+=(-e GH_TOKEN)
+
+limit=${QBOOSTER_DEV_TIMEOUT:-3600}
+cmd=("$@")
+[ "$limit" != 0 ] && cmd=(timeout "$limit" "$@")
+
+if [ "${QBOOSTER_DEV_STDIN:-}" = keep ]; then
+    args+=(-i)
+    [ -t 0 ] && [ -t 1 ] && args+=(-t)
+    exec "$ENGINE" "${args[@]}" "$IMAGE" "${cmd[@]}"
+fi
+exec "$ENGINE" "${args[@]}" "$IMAGE" "${cmd[@]}" </dev/null

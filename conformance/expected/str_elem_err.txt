@@ -1,0 +1,32 @@
+error 9 
+A[keep]
+error 9 
+B[ab  ]
+error 9 
+C[keepx]
+error 9 
+D[qkeep]
+error 9 
+E[abcd]
+error 9 
+F[ab  ]
+error 9 
+G[keep  ]
+error 9 
+H[ke]
+error 9 
+I[KEEP]
+error 9 
+J[keepkeep]
+error 9 
+K[ 4]
+error 9 
+L[]
+Merror 9 
+N[]
+error 9 
+O keep
+error 9 
+P[keep][init]
+error 9 
+Q[keep]

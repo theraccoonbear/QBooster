@@ -4,9 +4,9 @@ Software rendering into 32-bit images (`0xAARRGGBB` per pixel), ported from QB64
 
 | File | Contents | libqb origin |
 |---|---|---|
-| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `_PRINTMODE`, `_FONT`, `_RGB`/`_RGBA`, `_MEMIMAGE` (the pixels as a `_MEM` block, locked until the image is freed; ADR-1015), blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `func__newimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub__printmode`, `sub__font`, `matchcol`, `func__rgb`, `func__rgba`, `func__memimage` |
+| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_COPYIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `_PRINTMODE` (statement and function), `_FONT` (statement and function), `_RGB`/`_RGBA`, `_MEMIMAGE` (the pixels as a `_MEM` block, locked until the image is freed; ADR-1015), blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `func__newimage`, `func__copyimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub__printmode`, `func__printmode`, `sub__font`, `func__font`, `matchcol`, `func__rgb`, `func__rgba`, `func__memimage` |
 | `qbrt_gfx.h` | `_RGB32`/`_RGBA32`/`_RED32`/`_GREEN32`/`_BLUE32`/`_ALPHA32` (inline) | `func__rgb32` and friends in `libqb/include/graphics.h` |
-| `qbrt_draw.c` | `PSET`, `POINT`, `LINE` (plain, `B`, `BF`, style) | `sub_pset`, `func_point`, `sub_line`, `qb32_line`, `qb32_boxfill`, `lineclip` |
+| `qbrt_draw.c` | `PSET`, `POINT`, `LINE` (plain, `B`, `BF`, style), `CIRCLE` (full circles) | `sub_pset`, `func_point`, `sub_line`, `qb32_line`, `qb32_boxfill`, `lineclip`, `sub_circle` |
 | `qbrt_putimage.c` | `_PUTIMAGE`, every coordinate form, stretching, mirroring, clipping | `sub__putimage` (software 32-bit path) |
 | `qbrt_printstring.c` | `_PRINTSTRING` with the built-in fonts 8, 14 and 16 | `sub__printstring` |
 | `qbrt_font_data.c` | the 8x8 and 8x16 glyphs, one byte per row | `file_charset8_raw`, `file_chrset16_raw` |
@@ -19,9 +19,9 @@ Alpha blending uses libqb's lookup tables (`cblend`, `ablend`), built with the s
 
 ## Handles
 
-The runtime starts in the state of a `$CONSOLE:ONLY` program: indexes 0 and 1 are reserved, SCREEN 0 pages 0-7 are text images 2-9 (`_DISPLAY` = -2), and the console is image 10 (`_CONSOLE` = -10), which is also the first `_DEST` and `_SOURCE`. Handles are negated indexes; a handle >= 0 names a SCREEN page. `_NEWIMAGE` reuses the most recently freed index, else takes the next one. Freeing the current `_DEST` or `_SOURCE` moves it to the display page.
+The runtime starts in the state of a `$CONSOLE:ONLY` program: indexes 0 and 1 are reserved, SCREEN 0 pages 0-7 are text images 2-9 (`_DISPLAY` = -2), and the console is image 10 (`_CONSOLE` = -10), which is also the first `_DEST` and `_SOURCE`. Handles are negated indexes; a handle >= 0 names a SCREEN page. `_NEWIMAGE` and `_COPYIMAGE` reuse the most recently freed index, else take the next one. A copy duplicates the pixels and the whole drawing state (size, blend state, font, print mode, colours, graphics cursor, and the console mark of a copy of `_CONSOLE`); only the SCREEN-page mark is dropped, so a copy of a page can be freed. Freeing the current `_DEST` or `_SOURCE` moves it to the display page.
 
-Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT`, `_BLEND` and the palette lookup of `_RGB`/`_RGBA`, and drawing on them raises error 5 as in qb64pe.
+Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT`, `_PRINTMODE`, `_BLEND` and the palette lookup of `_RGB`/`_RGBA`, they can be copied with `_COPYIMAGE`, and drawing on them raises error 5 as in qb64pe.
 
 ## Not implemented
 
@@ -30,11 +30,14 @@ These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error
 - `_NEWIMAGE` with a mode other than 32 (palette images), and `_PUTIMAGE` from a text image
 - `COLOR` on a text or console destination, `_PRINTSTRING` on a text image, `_FONT` on a text image
 - `_PUTIMAGE` with the same image as source and destination
+- `_COPYIMAGE` with mode 33 (a hardware image)
 - PRINT while `_DEST` is a 32-bit image (PRINT with `_DEST` on a text page writes nothing, as in qb64pe)
 - `_LOADIMAGE` with mode 33, 256 or 257, or without a mode while `_DEST` is not a 32-bit image; with a `HARDWARE` or pixel-scaler requirement; of data that stb_image's PNG path rejects but whose signature belongs to a format another qb64pe loader reads (JPEG, BMP, GIF, PSD, PIC, PNM, HDR, QOI, WebP, PCX, ICO/CUR, SVG). Headerless TGA data cannot be recognised and returns -1, as unreadable data does
 - `_SAVEIMAGE` to a format other than PNG (by extension or requirement), and of a text image (the SCREEN 0 pages and the console, so also `_SAVEIMAGE` without a handle until `SCREEN` exists)
 
 `conformance/failfast/` has a case for each message (ADR-0016).
+
+qbooster rejects `CIRCLE` with `STEP`, start, end or aspect at compile time (`conformance/errors/gfx_circle_*`): only the full-circle path of `sub_circle` is ported.
 
 Also absent: `POINT(n)` (the graphics cursor form), `VIEW`, `WINDOW`, `_LOADFONT` fonts, hardware images, `_DISPLAY` presentation (frames to `qbrt_plat_present_frame`).
 

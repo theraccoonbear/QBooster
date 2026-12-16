@@ -13,6 +13,7 @@ Milestone M2 is the SSS console unit tests passing. Most of them cannot pass yet
 - `sss.ref` holds the SSS commit used; `scripts/fetch-sss.sh` clones exactly that commit into `build/sss`.
 - `conformance/sss-passing.txt` lists the tests that must pass. `scripts/sss-tests.sh` exits non-zero only when a listed test does not pass, and reports passing tests that are not yet listed.
 - Entries are only added; moving `sss.ref` is a separate, deliberate change.
+- Each test runs under a wall-clock limit (`QBOOSTER_RUN_TIMEOUT`, 20 s); a listed test that runs past it fails the ratchet. `results.tsv` records each test's run time, and a passing test over half the limit is reported as slow, so a slowdown is visible before it turns into a timeout (#131).
 
 ## Consequences
 

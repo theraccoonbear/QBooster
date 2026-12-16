@@ -13,10 +13,14 @@
 # SSS's own runner does, so _STARTDIR$ is the root; the program then makes its
 # executable's directory (build/sss-tests/, with tests/'s directories linked in)
 # current, so relative paths resolve as they do next to tests/NAME.
-# Results: build/sss-tests/results.tsv (name, status, detail).
+# Results: build/sss-tests/results.tsv (name, status, detail, run seconds; the
+# time is empty when the test did not get to run).
 #
 # Ratchet: conformance/sss-passing.txt lists tests that must pass. The exit
-# status is non-zero only if a listed test does not pass.
+# status is non-zero only if a listed test does not pass; a listed test that
+# runs past the run limit is a failure like any other. A passing test that
+# takes more than half the limit is reported as slow, so a slowdown shows up
+# before it becomes a timeout.
 #
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QBOOSTER_RUN_TIMEOUT
 # (seconds, default 20).
@@ -53,7 +57,7 @@ else
 fi
 
 : >"$OUT/results.tsv"
-record() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$OUT/results.tsv"; }
+record() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-}" >>"$OUT/results.tsv"; }
 
 for entry in "${names[@]}"; do
     name=${entry%.bas}
@@ -75,23 +79,29 @@ for entry in "${names[@]}"; do
         record "$name" cc-fail "$(grep -m1 'error' "$OUT/$flat.cc.log" | tr '\t' ' ')"
         continue
     fi
+    t0=${EPOCHREALTIME:-$(date +%s)}
     (cd "$SSS" && timeout "$RUN_TIMEOUT" "$OUT/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"; exit "${PIPESTATUS[0]}")
     status=$?
+    secs=$(awk -v a="$t0" -v b="${EPOCHREALTIME:-$(date +%s)}" 'BEGIN { printf "%.1f", b - a }')
     if [ "$status" -eq 0 ]; then
-        record "$name" pass ""
+        record "$name" pass "" "$secs"
     elif [ "$status" -eq 124 ]; then
-        record "$name" run-fail "timed out after ${RUN_TIMEOUT}s"
+        record "$name" run-fail "timed out after ${RUN_TIMEOUT}s" "$secs"
     else
-        record "$name" run-fail "exit $status"
+        record "$name" run-fail "exit $status" "$secs"
     fi
 done
 
 echo "SSS tests (pinned $(tr -d '[:space:]' <"$ROOT/sss.ref" | head -c 12))"
-column -t -s "$(printf '\t')" "$OUT/results.tsv" | cut -c1-160
+awk -F'\t' '{ printf "%-28s %-15s %6s  %s\n", $1, $2, ($4 == "" ? "-" : $4 "s"), $3 }' "$OUT/results.tsv" | cut -c1-160
 echo
 for st in pass run-fail cc-fail transpile-fail; do
     printf '%-15s %s\n' "$st" "$(awk -F'\t' -v s="$st" '$2==s' "$OUT/results.tsv" | wc -l)"
 done
+slow=$(awk -F'\t' -v lim="$RUN_TIMEOUT" '$2 == "pass" && $4 + 0 > lim / 2 { printf " %s (%ss)", $1, $4 }' "$OUT/results.tsv")
+if [ -n "$slow" ]; then
+    echo "slow: over half the ${RUN_TIMEOUT}s run limit:$slow"
+fi
 
 required=()
 if [ -f "$RATCHET" ]; then
