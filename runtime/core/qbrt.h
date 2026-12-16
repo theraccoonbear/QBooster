@@ -164,7 +164,7 @@ void qbrt_system(int code); /* SYSTEM */
 enum { QBRT_YIELD_FRAME = 1, QBRT_YIELD_WAIT, QBRT_YIELD_POLL };
 void qbrt_yield(int kind);   /* POLL yields only once the poll budget has passed */
 void qbrt_wait_ns(uint64_t ns); /* every wait of the runtime: a wait yield, then the platform's sleep */
-void qbrt_wait_input(void);  /* before a blocking console read: a wait yield */
+void qbrt_wait_input(void);  /* before a console line read: wait yields until a line is there */
 #if defined(__GNUC__)
 __attribute__((noreturn))
 #endif

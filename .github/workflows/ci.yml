@@ -260,7 +260,9 @@ jobs:
 
   # The libretro backend (docs/adr/1069-*.md): the runtime built with BACKEND=libretro, cores loaded
   # by the test frontend runtime/tests/libretro/frontend.c; the probe and SSS's render scenes must
-  # show the headless build's frames and screenshots and play its audio.
+  # show the headless build's frames and screenshots and play its audio, and SSS's playthrough and
+  # tutorial runs through the core (the libretro-playthrough job) must pass with the qb64pe build's
+  # milestone records.
   libretro:
     runs-on: ubuntu-24.04
     steps:
@@ -272,6 +274,30 @@ jobs:
       - run: scripts/dev.sh make BACKEND=libretro BUILD=build/libretro WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh scripts/libretro-test.sh --sss
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: report }
+
+  libretro-playthrough:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: restore }
+      - run: scripts/dev.sh make WERROR=1
+      - run: scripts/dev.sh make BACKEND=libretro BUILD=build/libretro WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh scripts/sss-playthrough.sh --libretro
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: libretro-results
+          path: |
+            build/sss-playthrough/libretro/*.log
+            build/sss-playthrough/libretro/*/milestones.log
+            build/sss-playthrough/libretro/*/game.out
+            build/sss-playthrough/libretro/*/sss_telemetry.csv
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/cc-cache
         with: { name: sss-game, mode: report }
@@ -317,6 +343,9 @@ jobs:
         run: make sss-render JOBS="$(nproc)"
       - if: ${{ matrix.part != 'cases' && !cancelled() }}
         run: make sss-playthrough
+      # the audio renders match x86-64's on glibc arm64, not on Apple's libm (docs/adr/1065-*.md)
+      - if: ${{ matrix.part != 'cases' && !cancelled() && runner.os == 'Linux' }}
+        run: make sss-audio-test
 
   gate:
     name: All checks pass
@@ -334,6 +363,7 @@ jobs:
       - host-driven-sss
       - host-driven-sss-game
       - libretro
+      - libretro-playthrough
       - portability
     runs-on: ubuntu-24.04
     if: always()
@@ -354,4 +384,5 @@ jobs:
           host-driven-sss=${{ needs.host-driven-sss.result }}
           host-driven-sss-game=${{ needs.host-driven-sss-game.result }}
           libretro=${{ needs.libretro.result }}
+          libretro-playthrough=${{ needs.libretro-playthrough.result }}
           portability=${{ needs.portability.result }}

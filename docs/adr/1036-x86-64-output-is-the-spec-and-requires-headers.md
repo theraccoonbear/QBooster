@@ -24,7 +24,7 @@ Expected output is blessed from qb64pe 4.5.0 on Linux x86-64 (glibc). The `porta
 ## Consequences
 
 - The portability jobs test qbooster itself on arm64; a new divergence there fails CI and is either fixed in the runtime or, if it is one of the host properties above, moved into a `requires` case. A new property name needs a line in `scripts/probe-platform.c` and in this ADR.
-- `requires` is not a way to accept a qbooster bug on another platform. Emulating 80-bit `_FLOAT` and shipping deterministic libm functions are out of scope here; both belong to #65 (cross-target float determinism, which decides whether `runtime/math/` replaces the host libm) and follow SSS#529's finding that SSS should not depend on qb64pe's 80-bit intermediates. When #65 lands deterministic functions, `glibc-libm` cases move back into ordinary cases.
+- `requires` is not a way to accept a qbooster bug on another platform. Emulating 80-bit `_FLOAT` and shipping deterministic libm functions are out of scope here; both belong to #65 (cross-target float determinism, which decides whether `runtime/math/` replaces the host libm) and follow SSS#529's finding that SSS should not depend on qb64pe's 80-bit intermediates. #65 decided to keep the host libm and the host `long double` (ADR-1065), so the `glibc-libm` and `x87-long-double` cases stay `requires` cases.
 - `ABS`, negation and other operations on a NaN keep the host's sign; only cases that observe that sign are marked.
 - Making `gate` a required check is a repository-settings decision, separate from this ADR.
 

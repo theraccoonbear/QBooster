@@ -6,7 +6,7 @@
 
 ## Context
 
-A pull request's `ci.yml` run took about 5 minutes of wall clock (run 49839076181 on `main` 5m24s; run 49855357786 on PR #303 5m12s). Three jobs set it, each running several long suites one after the other: `host-driven` (three `make test` variants of 66-72 s each, then the sanitizer runs), `sdl2` (`make test` 78 s, `make sss-test` 108 s, the Xvfb pass 44 s, the XTest cases 20 s) and `host-driven-sss` (`make sss-test` 141 s, `make sss-game` 56 s, then audio, render and playthrough). The arm portability job took about 4 minutes.
+A pull request's `ci.yml` run took about 5 minutes of wall clock (run 49839076181 on `main` 5m24s; run 49855357786 on PR #303 5m12s). Three jobs set it, each running several long suites one after the other: `host-driven` (three `make test` variants of 66-72 s each, then the sanitizer runs), `sdl2` (`make test` 78 s, `make sss-test` 108 s, the Xvfb pass 44 s, the XTest cases 20 s) and `host-driven-sss` (`make sss-test` 141 s, `make sss-game` 56 s, then audio, render and playthrough). The arm portability job took about 4 minutes. Once `libretro` also ran SSS's playthrough through the core, it took 4m50 (run 49860848476 on `main`: `libretro-test.sh --sss` 167 s, `sss-playthrough.sh --libretro` 75 s).
 
 Most of that time is C compiles of generated programs. SSS's game is one translation unit of about 16 MB, about 40 s at `-O2` on one core; it is compiled in up to six jobs per run. `scripts/sss-tests.sh` compiles each of SSS's 67 console tests in each of the three sss-test jobs; on an 8-core host the compiles summed to 1568 s of 1693 s of phase time, the runs to about 100 s. A compile's output is a function of the preprocessed translation unit, the command line and the toolchain, and most pull requests change neither the generated C of most programs nor the runtime headers.
 
@@ -18,6 +18,7 @@ GitHub's documented limit for standard hosted runners is 20 concurrent jobs per 
   - `host-driven` (`make test EXEC=host`, `rt-test`, the two sanitizer runs), `host-driven-watchdog` (zero poll budget and `--watchdog`), `host-driven-sdl2` (the SDL2 build's cases host-driven);
   - `sdl2` (cases, rt-test, audio, Xvfb, XTest) and `sdl2-sss` (the SSS console tests);
   - `host-driven-sss` (console tests and audio oracle) and `host-driven-sss-game` (game, render scenes, playthrough);
+  - `libretro` (`scripts/libretro-test.sh --sss`) and `libretro-playthrough` (`scripts/sss-playthrough.sh --libretro`, which builds its own core);
   - `portability` on arm as two matrix entries, part `cases` and part `sss`; macOS keeps one job for both parts, because macOS runners are limited to 5 at once per account.
 
   A job that runs a suite after another job's suite no longer depends on that suite passing, so a failure in one does not hide the other's result.
@@ -27,11 +28,12 @@ GitHub's documented limit for standard hosted runners is 20 concurrent jobs per 
 
 ## Consequences
 
-- Wall clock is set by the longest remaining job instead of the sum of suites; the run uses more jobs (17 per `ci.yml` run, gate included, against 12), each paying the dev image load (15-30 s). A run's 16 jobs before the gate fit the Free plan's 20 concurrent jobs; two pull requests pushed at once (or one with the path-filtered `oracle`, `sanitize` and `sss-determinism` workflows) queue some jobs until others finish. Whether the account is on Free (20) or Pro (40) is not visible to the API token CI uses.
+- Wall clock is set by the longest remaining job instead of the sum of suites; the run uses more jobs (18 per `ci.yml` run, gate included, against 12), each paying the dev image load (15-30 s). A run's 17 jobs before the gate fit the Free plan's 20 concurrent jobs; two pull requests pushed at once (or one with the path-filtered `oracle`, `sanitize` and `sss-determinism` workflows) queue some jobs until others finish. Whether the account is on Free (20) or Pro (40) is not visible to the API token CI uses.
 - A cache hit is byte-for-byte the object a compile writes (Evidence), so test results do not depend on it. The hit rate depends on the change: a change to a runtime header misses everything; a compiler change misses only the programs whose generated C it changes; changes elsewhere hit. Over the 200 `ci.yml` runs before this change, 84 (42 %) had runtime headers and the dev image unchanged from an earlier run their cache would have been visible to, an upper bound for the game; 53 (26 %) had the compiler unchanged as well, a lower bound.
 - A miss costs the key (about 0.3 s per test program: preprocessing, hashing) and the save: the compressed objects of one set, at most about 45 MB (sss-tests) and 8 MB (sss-game) per pull request run that stores.
 - `cc -o EXE SRC LIBS` becomes `cc -c` then `cc -o EXE OBJ LIBS` for everyone, cache or not; the executables are byte-identical to the one-step build's (Evidence).
-- The `libretro` job restores the `sss-game` set for its headless build of the game; the libretro cores themselves (`scripts/libretro-core.sh`, `-fPIC`) are not cached.
+- The `libretro` and `libretro-playthrough` jobs restore the `sss-game` set for their headless build of the game; the libretro cores themselves (`scripts/libretro-core.sh`, `-fPIC`) are not cached.
+- macOS stays one job of about 3 to 5 minutes; splitting it would take two of the account's 5 macOS runners per run.
 
 ## Evidence
 

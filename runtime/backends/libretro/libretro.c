@@ -202,6 +202,14 @@ const char *qbrt_plat_argv(int i) {
     return i == 0 ? exe_path : qbrt_headless_argv(i);
 }
 
+/* A core has no console input: the line read gives the end of input at once,
+ * so it is always ready and never reads the frontend's descriptor 0
+ * (docs/adr/1223-*.md). */
+int qbrt_plat_console_line_ready(uint64_t wait_ns) {
+    (void)wait_ns;
+    return 1;
+}
+
 long qbrt_plat_console_read_line(char *buf, size_t cap) {
     (void)buf;
     (void)cap;
