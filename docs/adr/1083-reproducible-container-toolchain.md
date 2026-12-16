@@ -68,7 +68,7 @@ Installing everything from `snapshot.ubuntu.com` at a fixed timestamp would pin 
 - Results from developers, agents and CI come from one libm and one compiler. A host-only difference (Fedora's glibc 2.43 against 2.39) shows up as a native-only failure in a known environment, not as an unexplained one.
 - If `bless.sh --check` ever reports a difference in the image, that is a question of which environment is the oracle, and needs a person's decision. Expected files are never re-blessed just to make one environment match.
 - The first image build downloads about 190 MB of packages and compiles qb64pe; the image is about 915 MB. On the development host that took 22 minutes, almost all of it download time. Later runs start in about a second. CI pays the build only when an input changes.
-- `fetch-sss.sh` needs the network: run it natively or with `QBOOSTER_DEV_NET=1`. `make sss-test` itself runs offline once `build/sss` is present.
+- `fetch-sss.sh` needs the network: run it natively or with `QBOOSTER_DEV_NET=1`. `make sss-test` itself runs offline once `build/sss` is present. CI runs it natively through `.github/actions/sss`, from a cache keyed by `sss.ref` (ADR-0003, addendum #314).
 - Windowed qb64pe programs (#41) can use `xvfb-run` inside the image; no host install is needed.
 - An Ubuntu update to a pinned package makes a fresh image build fail until someone bumps `pinned-packages.txt` and re-checks the oracle. This is deliberate: a libm change is visible, not silent.
 
