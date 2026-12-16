@@ -1,0 +1,29 @@
+default 258  3  4 
+ 1  2 
+no FOR 130  2  3 
+-1 130  2  3 
+2.5 6  3  4 
+3.5 10  3  4 
+n + 1 16  3  4 
+binary 4  4  5 
+input 4  0  1 
+append 4  0  5 
+output 0  0  1 
+len 0
+ -> 5 
+len -2
+ -> 5 
+binary len 0
+ -> 5 
+input len -5
+ -> 5 
+len 0, bad number
+ -> 5 
+still closed
+ -> 52 
+open twice
+ -> 5 
+open twice
+ -> 55 
+ 0  0  1 
+end
