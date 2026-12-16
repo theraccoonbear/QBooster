@@ -313,7 +313,7 @@ static void udt_parts(UdtParts *ps, Udt *u, const char *prefix) {
             if (str) {
                 StrBuf b;
                 sb_init(&b);
-                sb_printf(&b, RT("str_copy") "(d->%s%s%s, s->%s%s%s);", prefix, f->cname, idx, prefix, f->cname, idx);
+                sb_printf(&b, RT("str_set") "(d->%s%s%s, s->%s%s%s);", prefix, f->cname, idx, prefix, f->cname, idx);
                 part_add(ps, sb_take(&b));
             } else {
                 StrBuf np;
