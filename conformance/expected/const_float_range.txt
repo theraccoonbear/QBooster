@@ -1,0 +1,10 @@
+ INF INF-INF
+ 0  0  inf 
+ 0 -inf 
+ inf 
+ 1D+308  1.797693134862316D+308  INF 4.940656458412465D-324  0 
+ inf  0 -inf  0  inf 
+ inf -inf 
+ inf -inf  0  0 
+ 3.402823E+38  INF INF 1.401298E-45  0 
+ inf -inf 

@@ -30,7 +30,8 @@
  * names a SUB or FUNCTION uses without declaring them are its own locals;
  * CONSTs of the module are visible everywhere, a SUB's CONSTs only in it.
  * An integer CONST is _INTEGER64 (_UNSIGNED _INTEGER64 when its value is
- * unsigned) and a float CONST DOUBLE unless it has a type suffix.
+ * unsigned) and a float CONST DOUBLE unless it has a type suffix, or is a whole
+ * float, which is _INTEGER64 (const_float_whole).
  * Parameters are passed by reference when the argument is a
  * variable of the parameter's type written without parentheses; any other
  * argument is converted to the parameter's type as a store would be and
@@ -1169,18 +1170,26 @@ static void sema_block(Sema *s, Block *b);
  * one used another slot). A float is rounded to 19 digits and, if whole and below 1E19, held
  * as an integer (const_fold; conformance/const_redef*.bas, errors/const_redef_*.bas). */
 
-enum { CK_STR, CK_INT, CK_UINT, CK_FLT };
-
 typedef struct {
     int cls;
     int64_t i;
     long double f;
+    int tiny; /* f is 0 because a literal underflowed this host's long double: its sign, else 0 */
     const char *s;
     size_t len;
 } CEval;
 
+/* A float literal with a nonzero digit in its mantissa. */
+static int has_nonzero_digit(const char *t) {
+    for (; *t && *t != 'E' && *t != 'e' && *t != 'D' && *t != 'd'; t++)
+        if (*t >= '1' && *t <= '9')
+            return 1;
+    return 0;
+}
+
 static int ceval(Expr *e, CEval *r) {
     CEval a, b;
+    r->tiny = 0;
     switch (e->kind) {
     case EX_NUM:
         if (e->is_int) {
@@ -1189,6 +1198,11 @@ static int ceval(Expr *e, CEval *r) {
         } else {
             r->cls = CK_FLT;
             r->f = strtold(e->ctext, NULL);
+            /* x87 holds 1E-400 as a nonzero value that reads back as -0 or 0 as a double; a host
+             * whose long double is a double underflows it to zero, so the fold remembers the sign
+             * and that the value was not zero (const_float_range) */
+            if (r->f == 0 && has_nonzero_digit(e->ctext))
+                r->tiny = e->ctext[0] == '-' ? -1 : 1;
         }
         return 1;
     case EX_STR:
@@ -1203,6 +1217,7 @@ static int ceval(Expr *e, CEval *r) {
         r->cls = c->cls;
         r->i = c->cls == CK_UINT ? (int64_t)c->u : c->i;
         r->f = c->f;
+        r->tiny = c->cls == CK_FLT ? c->tiny : 0;
         r->s = c->s;
         r->len = c->len;
         return 1;
@@ -1212,9 +1227,10 @@ static int ceval(Expr *e, CEval *r) {
             return 0;
         if (e->op == OP_NEG) {
             *r = a;
-            if (a.cls == CK_FLT)
+            if (a.cls == CK_FLT) {
                 r->f = -a.f;
-            else
+                r->tiny = -a.tiny;
+            } else
                 r->i = (int64_t)(0 - (uint64_t)a.i);
             return 1;
         }
@@ -1314,7 +1330,7 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
         return NULL;
     if (r.cls == CK_FLT) {
         r.f = round19(r.f);
-        int whole = isfinite(r.f) && r.f > -1e19L && r.f < 1e19L &&
+        int whole = !r.tiny && isfinite(r.f) && r.f > -1e19L && r.f < 1e19L &&
                     (r.f >= 9223372036854775808.0L || r.f < -9223372036854775808.0L ||
                      (long double)(int64_t)r.f == r.f);
         if (whole) {
@@ -1344,8 +1360,10 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
     int64_t i = r.i;
     if (r.cls == CK_FLT)
         i = cqbr(f);
-    if (cls == CK_FLT)
+    if (cls == CK_FLT) {
         c->f = f;
+        c->tiny = r.cls == CK_FLT ? r.tiny : 0;
+    }
     else if (cls == CK_UINT)
         c->u = (uint64_t)i;
     else
@@ -1385,9 +1403,23 @@ static void sema_const(Sema *s, Stmt *st) {
             t = QT_STRING;
         else
             t = qt_is_int(v->qt) ? (qt_is_unsigned(v->qt) ? QT_UINT64 : QT_INT64) : QT_DOUBLE;
+        ConstVal *cv = const_fold(v, d->suffix[0] ? t : QT_NONE);
+        if (!d->suffix[0] && cv && cv->cls == CK_INT && t == QT_DOUBLE) {
+            /* a whole float reads back from qb64pe's text as an integer: _INTEGER64
+             * (conformance/const_float_whole.bas) */
+            Expr *lit = xcalloc(1, sizeof *lit);
+            lit->kind = EX_NUM;
+            lit->line = v->line;
+            lit->is_int = 1;
+            lit->ival = cv->i;
+            lit->lit_type = QT_INT64;
+            type_expr(s, lit);
+            v = st->args[i] = lit;
+            t = QT_INT64;
+        }
         Var *c = new_var(s, d->name, t, VK_CONST);
         c->init = v;
-        c->cv = const_fold(v, d->suffix[0] ? t : QT_NONE);
+        c->cv = cv;
         st->arg_conv = xrealloc(st->arg_conv, (size_t)(i + 1) * sizeof *st->arg_conv);
         st->arg_conv[i] = store_conv(t, v, d->line);
     }
