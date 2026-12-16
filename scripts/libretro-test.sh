@@ -38,7 +38,7 @@
 # QBRT_LIBRETRO_FRAME_EVERY.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-120}
 SCENE_TIMEOUT=${QBOOSTER_RENDER_TIMEOUT:-300}
@@ -102,7 +102,7 @@ head -c 65536 "$P/core/out.txt" | diff -u "$TESTS/probe.txt" - >"$P/out.diff" ||
 if [ "$SSS_MODE" = 1 ]; then
     SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
     [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
-    SSS=$(cd "$SSS" && pwd)
+    SSS=$(cd "$SSS" && pwd -P)
     scripts/sss-game.sh sss.bas tools/imgdiff.bas >"$OUT/sss-game.log" 2>&1 ||
         { tail -n 30 "$OUT/sss-game.log"; die "scripts/sss-game.sh failed"; }
     GAME=$ROOT/build/sss-game

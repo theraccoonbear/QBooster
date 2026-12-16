@@ -33,7 +33,7 @@
 set -uo pipefail
 unset DISPLAY WAYLAND_DISPLAY
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 CC=${CC:-cc}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}

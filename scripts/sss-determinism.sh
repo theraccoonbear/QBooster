@@ -27,7 +27,7 @@
 # (seconds per run, run.sh's default 900).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 OUT="$ROOT/build/sss-determinism"
 STAGE="$OUT/src"
@@ -37,7 +37,7 @@ die() { echo "sss-determinism: $*" >&2; exit 2; }
 cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
-SSS=$(cd "$SSS" && pwd) || die "no SSS checkout"
+SSS=$(cd "$SSS" && pwd -P) || die "no SSS checkout"
 PIN=$(grep -v '^#' sss.ref | tr -d '[:space:]')
 
 timeout 300 make -s all >/dev/null 2>&1 || die "build failed"

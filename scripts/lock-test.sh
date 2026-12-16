@@ -3,7 +3,7 @@
 # lock path derivation, mutual exclusion, nesting, and the mkdir fallback.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 HELPER="$ROOT/scripts/with-qb64pe-lock.sh"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT

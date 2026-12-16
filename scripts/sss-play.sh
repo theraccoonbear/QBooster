@@ -25,7 +25,7 @@
 # SSS_DIR (an SSS checkout instead of build/sss), QBOOSTER_ENGINE (see dev.sh).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 OUT="$ROOT/build/sss-play"
 LIMIT=${SSS_PLAY_TIMEOUT:-14400}
 
@@ -40,7 +40,7 @@ fi
 cd "$ROOT" || exit 2
 # fetched on this host: the container has no network
 SSS=$(scripts/fetch-sss.sh | tail -n 1) && [ -d "$SSS" ] || die "scripts/fetch-sss.sh failed"
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 case "$SSS" in "$ROOT"/*) ;; *) die "the SSS checkout must be inside $ROOT for the container to see it, not $SSS" ;; esac
 
 echo "sss-play: building sss.bas with BACKEND=sdl2 in the dev container" >&2
