@@ -1,0 +1,4 @@
+# No controller in port 1 (RETRO_DEVICE_NONE before the first retro_run), as
+# the headless build has none: SSS's screens show controller prompts when one
+# is attached. Used by scripts/libretro-test.sh --sss.
+0 device 0 0
