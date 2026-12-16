@@ -231,6 +231,9 @@ jobs:
         run: make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: make sss-playthrough
+      # the audio renders match x86-64's on glibc arm64, not on Apple's libm (docs/adr/1065-*.md)
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: make sss-audio-test
 
   gate:
     name: All checks pass
