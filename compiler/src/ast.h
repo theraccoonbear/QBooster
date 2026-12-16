@@ -103,6 +103,9 @@ typedef struct Expr {
     int64_t ival;
     QType lit_type;
     char *ctext;      /* non-integer literal, C spelling */
+    int big;          /* integer literal above INT64_MAX: 1, above UINT64_MAX: 2 (see parse_atom) */
+    int wide;         /* such a literal qbooster cannot type (qb64pe's C++ reads it as __int128): 1, negated: 2 */
+    const char *littext; /* such a literal as written */
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
     char suffix[4];

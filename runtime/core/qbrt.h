@@ -270,6 +270,10 @@ void qbrt_keyclear(int32_t buf, int32_t passed);   /* _KEYCLEAR: error 5 outside
 /* Fetches the platform's pending input events into the keyboard and mouse
  * state (qbrt_keys.c); every input function calls it. */
 void qbrt_input_pump(void);
+/* libqb's sleep_break: cleared when SLEEP starts, set by a key press; reading
+ * it fetches the pending input events first. */
+void qbrt_sleep_break_clear(void);
+int qbrt_sleep_break(void);
 
 /* ---- the mouse (qbrt_mouse.c) ----------------------------------------------- */
 

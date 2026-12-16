@@ -806,6 +806,9 @@ static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *
     return r;
 }
 
+static int has_var(Expr *e);
+static int is_int_ct(Expr *e);
+
 /* Arguments of a SUB or FUNCTION call. */
 static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs) {
     for (int i = 0; i < nargs; i++) {
@@ -851,6 +854,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             }
         } else {
             sb_printf(b, "&(%s){", qt_ctype(pt));
+            /* a constant that does not fit the parameter wraps, under a cast for -Woverflow (as ST_ASSIGN) */
+            if (qt_is_int(pt) && ((a->kind == EX_NUM && a->is_int) ||
+                                  (convs[i] == CV_NONE && is_int_ct(a) && !has_var(a))))
+                sb_printf(b, "(%s)", qt_ctype(pt));
             emit_conv(b, convs[i], a);
             sb_putc(b, '}');
         }
@@ -1021,6 +1028,13 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
 
 static void emit_binary(StrBuf *b, Expr *e);
 
+/* v converts to a C float (24-bit significand), and so to every wider float type, exactly. */
+static int float_exact(uint64_t v) {
+    while (v && !(v & 1))
+        v >>= 1;
+    return v < ((uint64_t)1 << 24);
+}
+
 static void emit_expr(StrBuf *b, Expr *e) {
     if (e->evtmp && overridden(e)) {
         sb_puts(b, e->evtmp);
@@ -1030,8 +1044,14 @@ static void emit_expr(StrBuf *b, Expr *e) {
     case EX_NUM:
         if (e->is_int) {
             const char *suf = e->ct == CT_LLONG ? "LL" : "";
-            if (e->ct == CT_ULLONG)
+            if (e->ct == CT_ULLONG && !float_exact((uint64_t)e->ival))
+                /* clang warns when such a constant is converted to a float type implicitly
+                 * (-Wimplicit-const-int-float-conversion: big_unsigned_literal) */
+                sb_printf(b, RT("opq_ull") "(%" PRIu64 "ULL)", (uint64_t)e->ival);
+            else if (e->ct == CT_ULLONG)
                 sb_printf(b, "%" PRIu64 "ULL", (uint64_t)e->ival);
+            else if (e->ival == INT64_MIN)
+                sb_puts(b, "(-9223372036854775807LL - 1)");
             else if (e->ival < 0)
                 sb_printf(b, "(%" PRId64 "%s)", e->ival, suf);
             else
