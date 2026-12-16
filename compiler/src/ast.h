@@ -295,6 +295,7 @@ typedef struct {
     char *udt_name;  /* AS a TYPE (type QT_UDT) */
     Udt *udt;        /* sema */
     Var *var;
+    int byval;       /* BYVAL (DECLARE LIBRARY only) */
 } Param;
 
 typedef struct Proc {
@@ -307,8 +308,13 @@ typedef struct Proc {
     Block body;
     int line;
     char *cname;
+    /* declared in DECLARE LIBRARY: no body; calls go to the runtime's shim (libshim.h) */
+    char *lib;       /* the library name, or NULL */
+    char *lib_cname; /* the C name: the ALIAS, else the SUB or FUNCTION name */
+    int lib_alias;   /* lib_cname came from ALIAS (matched exactly) */
+    char *lib_rt;    /* runtime function, without the runtime prefix and "lib_" */
     /* sema */
-    Var *locals;     /* parameters, result and locals, in order */
+    Var *locals;    /* parameters, result and locals, in order */
     Var *result;     /* FUNCTION result variable */
     Label *labels;
     int exit_used;
@@ -323,7 +329,7 @@ typedef struct {
     Udt *udts;       /* TYPEs, in order of definition */
     int option_explicit;
     int console_only; /* $CONSOLE:ONLY or $CONSOLE: the program has a console */
-    int windowed;     /* $CONSOLE: it also has a window (docs/adr/1041-*.md) */
+    int windowed;     /* $CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
     int screen_hide;  /* $SCREENHIDE */
     /* sema */
     Var *globals;    /* module variables and every CONST, in order */

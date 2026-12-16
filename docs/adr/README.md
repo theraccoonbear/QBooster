@@ -31,6 +31,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1041](1041-window-cases-under-xvfb.md) | Accepted | Window cases are blessed under xvfb-run in the dev image and run headless through qbooster |
 | [1042](1042-png-through-qb64pe-stb-codec.md) | Accepted | PNG goes through the stb_image and stb_image_write files qb64pe links |
 | [1047](1047-headless-frame-and-audio-output.md) | Accepted | The headless backend writes presented frames as PNG and audio as WAV on request |
+| [1048](1048-declare-library-through-runtime-shims.md) | Accepted | DECLARE LIBRARY names a runtime shim; curl_qb64 reports no network |
 | [1053](1053-sss-audio-oracle-by-recorded-sums.md) | Accepted | SSS's audio renderers are checked against SHA-256 sums recorded from the qb64pe builds, on x86-64 Linux only |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |
@@ -38,4 +39,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1087](1087-on-goto-gosub-delay-and-return-label-on-an-empty-stack.md) | Accepted | ON expr GOTO/GOSUB, _DELAY, and RETURN label on an empty stack |
 | [1113](1113-changed-only-oracle-check-and-parallel-conformance.md) | Accepted | The oracle check on a pull request re-checks only changed cases; conformance cases run in parallel |
 | [1129](1129-operand-evaluation-order.md) | Accepted | Operands are evaluated in the order g++ gives qb64pe's C++, forced with temporaries |
+| [1169](1169-programs-without-console.md) | Accepted | A program without $CONSOLE has a window and no console; its END fails fast headless |
 <!-- adr-index:end -->

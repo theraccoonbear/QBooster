@@ -1,6 +1,6 @@
-/* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, PUT #, KILL, MKDIR, RMDIR and the file
- * functions (runtime/core/qbrt_file.c, ported from libqb's file.cpp;
- * conformance/file_io.bas, file_errors.bas). PRINT # is part of PRINT
+/* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, PUT #, KILL, MKDIR, RMDIR, CHDIR, _WRITEFILE
+ * and the file functions (runtime/core/qbrt_file.c, ported from libqb's file.cpp;
+ * conformance/file_io.bas, file_errors.bas, cwd.bas, writefile.bas). PRINT # is part of PRINT
  * (emit.c). */
 #include "ext.h"
 #include "names.h"
@@ -294,6 +294,7 @@ const Builtin file_funcs[] = {
     {"_DIREXISTS", "direxists", "S", QT_LONG, 0, NULL, NULL, 0},
     {"_READFILE$", "readfile", "S", QT_STRING, 0, NULL, NULL, 0},
     {"_FILES$", "files", "s", QT_STRING, 1, NULL, NULL, 0},
+    {"_OPENCLIENT", "openclient", "S", QT_LONG, 0, NULL, NULL, 0},
     {0},
 };
 
@@ -307,5 +308,7 @@ const StmtDef file_stmts[] = {
     {"KILL", NULL, "kill", "S", NULL, NULL, NULL},
     {"MKDIR", NULL, "mkdir", "S", NULL, NULL, NULL},
     {"RMDIR", NULL, "rmdir", "S", NULL, NULL, NULL},
+    {"CHDIR", NULL, "chdir", "S", NULL, NULL, NULL},
+    {"_WRITEFILE", NULL, "writefile", "SS", NULL, NULL, NULL},
     {0},
 };

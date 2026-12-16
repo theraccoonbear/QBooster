@@ -16,6 +16,7 @@
  * element (name.element(i).x). */
 #include "parser.h"
 #include "ext.h"
+#include "libshim.h"
 #include "util.h"
 
 #include <stdio.h>
@@ -1086,9 +1087,9 @@ static Stmt *parse_call(Parser *p, Token *name, int with_call) {
     return s;
 }
 
-static void parse_proc(Parser *p, int is_func, int line) {
-    if (p->proc)
-        fatal_at(line, "SUB and FUNCTION cannot be nested");
+/* SUB or FUNCTION name and (parameters); BYVAL only in DECLARE LIBRARY.
+ * The current token is the name. */
+static Proc *parse_proc_head(Parser *p, int is_func, int line, int lib) {
     Token *n = cur(p);
     if (n->kind != TK_IDENT)
         fatal_at(n->line, "expected a name after %s, found %s", is_func ? "FUNCTION" : "SUB", tok_desc(n));
@@ -1101,10 +1102,27 @@ static void parse_proc(Parser *p, int is_func, int line) {
         pr->ret = n->suffix[0] ? qt_from_suffix(n->suffix) : QT_SINGLE;
     else if (n->suffix[0])
         fatal_at(n->line, "a SUB name cannot have a type suffix");
+    if (lib) {
+        if (px_accept_kw(p, "ALIAS")) {
+            Token *a = cur(p);
+            if (a->kind != TK_STRING || !a->len)
+                fatal_at(a->line, "expected a C name in quotes after ALIAS, found %s", tok_desc(a));
+            advance(p);
+            pr->lib_cname = xstrndup(a->text, a->len);
+            pr->lib_alias = 1;
+        } else {
+            pr->lib_cname = xstrdup(n->text);
+        }
+    }
     if (px_accept(p, TK_LPAREN) && !px_accept(p, TK_RPAREN)) {
         for (;;) {
-            if (is_kw(cur(p), "BYVAL"))
-                fatal_at(cur(p)->line, "BYVAL parameters are not supported yet");
+            int byval = 0;
+            if (is_kw(cur(p), "BYVAL")) {
+                if (!lib)
+                    fatal_at(cur(p)->line, "BYVAL parameters are not supported yet");
+                advance(p);
+                byval = 1;
+            }
             Token *a = cur(p);
             if (a->kind != TK_IDENT)
                 fatal_at(a->line, "expected a parameter name, found %s", tok_desc(a));
@@ -1112,6 +1130,7 @@ static void parse_proc(Parser *p, int is_func, int line) {
             pr->params = xrealloc(pr->params, (size_t)(pr->nparams + 1) * sizeof *pr->params);
             Param *pa = &pr->params[pr->nparams++];
             memset(pa, 0, sizeof *pa);
+            pa->byval = byval;
             if (px_accept(p, TK_LPAREN)) {
                 px_expect(p, TK_RPAREN, "')' after an array parameter's name");
                 pa->is_array = 1;
@@ -1133,6 +1152,21 @@ static void parse_proc(Parser *p, int is_func, int line) {
         }
         px_expect(p, TK_RPAREN, "')' after the parameters");
     }
+    return pr;
+}
+
+static void proc_append(Parser *p, Proc *pr) {
+    pr->next = NULL;
+    Proc **tail = &p->prog->procs;
+    while (*tail)
+        tail = &(*tail)->next;
+    *tail = pr;
+}
+
+static void parse_proc(Parser *p, int is_func, int line) {
+    if (p->proc)
+        fatal_at(line, "SUB and FUNCTION cannot be nested");
+    Proc *pr = parse_proc_head(p, is_func, line, 0);
     pr->all_static = px_accept_kw(p, "STATIC");
     expect_stmt_end(p);
     p->proc = pr;
@@ -1146,11 +1180,45 @@ static void parse_proc(Parser *p, int is_func, int line) {
         fatal_at(line, "%s without END %s", is_func ? "FUNCTION" : "SUB", is_func ? "FUNCTION" : "SUB");
     advance(p);
     advance(p);
-    pr->next = NULL;
-    Proc **tail = &p->prog->procs;
-    while (*tail)
-        tail = &(*tail)->next;
-    *tail = pr;
+    proc_append(p, pr);
+}
+
+/* DECLARE LIBRARY ["name"] ... END DECLARE; the current token follows DECLARE */
+static void parse_declare_library(Parser *p, int line) {
+    if (is_kw(cur(p), "DYNAMIC") || is_kw(cur(p), "CUSTOMTYPE") || is_kw(cur(p), "STATIC"))
+        fatal_at(line, "DECLARE %s LIBRARY is not supported", cur(p)->text);
+    expect_kw(p, "LIBRARY");
+    if (p->proc)
+        fatal_at(line, "DECLARE LIBRARY inside a SUB or FUNCTION is not supported");
+    char *lib = xstrdup("");
+    if (cur(p)->kind == TK_STRING) {
+        lib = xstrndup(cur(p)->text, cur(p)->len);
+        advance(p);
+    }
+    expect_stmt_end(p);
+    libshim_check_library(lib, line);
+    for (;;) {
+        while (cur(p)->kind == TK_EOL || cur(p)->kind == TK_COLON)
+            advance(p);
+        Token *t = cur(p);
+        if (t->kind == TK_EOF)
+            fatal_at(line, "DECLARE LIBRARY without END DECLARE");
+        if (is_kw(t, "END") && is_kw(peek_at(p, 1), "DECLARE")) {
+            advance(p);
+            advance(p);
+            expect_stmt_end(p);
+            return;
+        }
+        int is_func = is_kw(t, "FUNCTION");
+        if (!is_func && !is_kw(t, "SUB"))
+            fatal_at(t->line, "expected SUB, FUNCTION or END DECLARE in DECLARE LIBRARY, found %s", tok_desc(t));
+        advance(p);
+        Proc *pr = parse_proc_head(p, is_func, t->line, 1);
+        expect_stmt_end(p);
+        pr->lib = lib;
+        libshim_resolve(pr, t->line);
+        proc_append(p, pr);
+    }
 }
 
 static void name_list_add(char ***v, int *n, const char *name) {
@@ -1410,6 +1478,11 @@ static Stmt *parse_statement_raw(Parser *p) {
             return NULL;
         }
         if (!strcmp(k, "DECLARE")) {
+            advance(p);
+            if (is_kw(cur(p), "LIBRARY") || is_kw(peek_at(p, 1), "LIBRARY")) {
+                parse_declare_library(p, line);
+                return NULL;
+            }
             while (!at_stmt_end(p))
                 advance(p);
             return NULL;

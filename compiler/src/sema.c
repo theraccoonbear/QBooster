@@ -1455,7 +1455,7 @@ static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
         "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
-        "SEEK", "NAME", "CHDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
+        "SEEK", "NAME", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
         NULL};
     for (int i = 0; words[i]; i++)
@@ -1706,7 +1706,7 @@ SemaResult sema_program(Program *prog) {
     memset(&s, 0, sizeof s);
     s.prog = prog;
     if (!prog->console_only)
-        fatal_at(1, "only $CONSOLE:ONLY and $CONSOLE programs are supported yet (add $CONSOLE:ONLY)");
+        prog->windowed = 1; /* a window and no console (conformance/win_noconsole*.bas) */
     install_mem_udt(prog);
     for (Proc *p = prog->procs; p; p = p->next) {
         for (Proc *q = p->next; q; q = q->next)

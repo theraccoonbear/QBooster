@@ -17,6 +17,9 @@ static void finish(int code) {
 void qbrt_end(void) {
     static const char msg[] = "\nPress enter to continue";
     char line[256];
+    /* without a console, qb64pe's END waits for a key in the window */
+    if (!qbrt_gfx_has_console())
+        qbrt_unimplemented("END in a program without $CONSOLE (it waits for a key in the window)");
     qbrt_plat_console_write(msg, sizeof msg - 1);
     qbrt_plat_console_read_line(line, sizeof line);
     finish(0);
