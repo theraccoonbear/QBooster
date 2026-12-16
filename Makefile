@@ -16,6 +16,8 @@
 #   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
 #                       conformance/sss-render-passing.txt), JOBS scenes at a time
 #   make sss-playthrough scripts/sss-playthrough.sh (SSS's playthrough and tutorial runs)
+#   make sss-play       scripts/sss-play.sh (SSS built with BACKEND=sdl2 in the dev container,
+#                       then played in a window on this host: build/sss-play/)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
 #   make difftest       build/difftest (random-program generator; run with scripts/difftest.sh)
@@ -83,7 +85,7 @@ else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough bless clean print-cflags print-libs difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-play bless clean print-cflags print-libs difftest FORCE
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 
@@ -173,6 +175,10 @@ sss-render: all
 
 sss-playthrough: all
 	scripts/sss-playthrough.sh
+
+# builds in the dev container, so it needs no SDL2 headers here
+sss-play:
+	scripts/sss-play.sh
 
 bless:
 	scripts/bless.sh
