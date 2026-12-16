@@ -1,0 +1,4 @@
+# CPU limits (seconds) of SSS tests that the default limit of scripts/sss-tests.sh
+# (QBOOSTER_RUN_TIMEOUT, 20 s) does not fit: NAME SECONDS, one test per line.
+# Each limit is set from measurements of the test, stated in ADR-1210.
+music_test 40

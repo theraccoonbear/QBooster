@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of scripts/sss-tests.sh against a stand-in SSS checkout of four small
+# Tests of scripts/sss-tests.sh against a stand-in SSS checkout of small
 # programs: the run limit counts CPU time, not time spent waiting; a program
 # over the CPU limit or past the wall-clock cap fails; a test listed in
 # conformance/sss-passing.txt is never reported as newly passing (#164).
@@ -40,6 +40,18 @@ awk -F'\t' '$1 == "wait_probe" { exit !($5 >= 2 && $4 < 1) }' "$res"; check "wai
 check "busy loop fails the CPU limit" $?
 [ "$(status_of hang_probe)" = run-fail ] && [ "$(detail_of hang_probe)" = "past the 4s wall-clock cap" ]
 check "sleeping past the cap fails it" $?
+
+# a per-test CPU limit replaces the default for that test (ADR-1210)
+printf '$CONSOLE:ONLY\nDO\n    n# = n# + 1\nLOOP\n' >"$T/sss/tests/cpu_probe.bas"
+printf '# test\ncpu_probe 2\n' >"$T/limits.txt"
+SSS_DIR="$T/sss" QBOOSTER_SSS_OUT="$T/out-limit" QBOOSTER_RUN_TIMEOUT=1 QBOOSTER_SSS_CPU_LIMITS="$T/limits.txt" \
+    timeout 600 "$ROOT/scripts/sss-tests.sh" -j 1 cpu_probe </dev/null >/dev/null 2>&1
+awk -F'\t' '$1 == "cpu_probe" { f = 1; exit !($3 == "over the 2s CPU limit" && $4 > 2.5) } END { if (!f) exit 1 }' "$T/out-limit/results.tsv"
+check "a per-test limit sets the CPU limit and its report" $?
+printf 'cpu_probe two\n' >"$T/limits.txt"
+SSS_DIR="$T/sss" QBOOSTER_SSS_OUT="$T/out-limit" QBOOSTER_SSS_CPU_LIMITS="$T/limits.txt" \
+    timeout 600 "$ROOT/scripts/sss-tests.sh" cpu_probe </dev/null >/dev/null 2>&1
+[ $? -eq 2 ]; check "a malformed per-test limits file is refused" $?
 newly=$(printf '%s\n' "$out" | grep '^newly passing' || true)
 case " $newly " in *" wait_probe "*) true ;; *) false ;; esac; check "an unlisted passing test is reported" $?
 case " $newly " in *" $listed "*) false ;; *) true ;; esac; check "a listed passing test is not reported (#164)" $?

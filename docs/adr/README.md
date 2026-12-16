@@ -47,4 +47,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1113](1113-changed-only-oracle-check-and-parallel-conformance.md) | Accepted | The oracle check on a pull request re-checks only changed cases; conformance cases run in parallel |
 | [1129](1129-operand-evaluation-order.md) | Accepted | Operands are evaluated in the order g++ gives qb64pe's C++, forced with temporaries |
 | [1169](1169-programs-without-console.md) | Accepted | A program without $CONSOLE has a window and no console; its END fails fast headless |
+| [1210](1210-per-test-cpu-limits-for-sss-tests.md) | Accepted | SSS tests that the default CPU limit does not fit get a limit of their own |
 <!-- adr-index:end -->

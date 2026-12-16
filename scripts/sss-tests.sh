@@ -32,7 +32,9 @@
 # (user + system, from bash's times builtin), which waiting for a CPU does not
 # add to; ulimit -t ends a program one second past it. A wall-clock cap
 # (QBOOSTER_RUN_WALL_CAP, default 120 s) only guards against a program that
-# hangs. CPU time still grows when other tests share a core (SMT) or the clock
+# hangs. A test whose CPU time the default does not fit has a limit of its own
+# in conformance/sss-cpu-limits.txt (ADR-1210), which replaces the default for
+# that test only. CPU time still grows when other tests share a core (SMT) or the clock
 # drops, so a test over the CPU limit while other tests were running is run
 # again alone, after all the others, and that run decides. Per-phase times
 # (seconds) are written to build/sss-tests/phases.tsv: name, transpile, cc,
@@ -47,11 +49,12 @@
 # Ratchet: conformance/sss-passing.txt lists tests that must pass. The exit
 # status is non-zero only if a listed test does not pass; a listed test that
 # runs past the CPU limit or the wall-clock cap is a failure like any other. A
-# passing test that takes more than half the CPU limit is reported as slow, so a
+# passing test that takes more than half its CPU limit is reported as slow, so a
 # slowdown shows up before it becomes a failure.
 #
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QBOOSTER_RUN_TIMEOUT
-# (CPU seconds, default 20), QBOOSTER_RUN_WALL_CAP (seconds, default 120),
+# (CPU seconds, default 20), QBOOSTER_SSS_CPU_LIMITS (the per-test limits file
+# instead of conformance/sss-cpu-limits.txt), QBOOSTER_RUN_WALL_CAP (seconds, default 120),
 # QBOOSTER_JOBS (tests at once when -j is not given), QBOOSTER_SSS_OUT (the
 # output directory instead of build/sss-tests; scripts/sss-tests-test.sh).
 set -uo pipefail
@@ -59,6 +62,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-20}
+CPU_LIMITS=${QBOOSTER_SSS_CPU_LIMITS:-$ROOT/conformance/sss-cpu-limits.txt}
 WALL_CAP=${QBOOSTER_RUN_WALL_CAP:-120}
 MAX_OUTPUT=1048576
 OUT=${QBOOSTER_SSS_OUT:-$ROOT/build/sss-tests}
@@ -97,6 +101,18 @@ else
     done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$SSS/tests/list.txt" | tr -d '\r')
 fi
 
+if [ -f "$CPU_LIMITS" ] &&
+    awk '!/^[[:space:]]*(#|$)/ && !(NF == 2 && $2 ~ /^[1-9][0-9]*$/) { bad = 1 } END { exit !bad }' "$CPU_LIMITS"; then
+    echo "sss-tests: every line of $CPU_LIMITS must be NAME SECONDS" >&2
+    exit 2
+fi
+# The CPU limit of test NAME: its line in CPU_LIMITS, else the default.
+cpu_limit() { # NAME
+    local l
+    l=$(awk -v t="$1" '!/^[[:space:]]*#/ && $1 == t { print $2; exit }' "$CPU_LIMITS" 2>/dev/null)
+    echo "${l:-$RUN_TIMEOUT}"
+}
+
 now() { echo "${EPOCHREALTIME:-$(date +%s.%N)}"; }
 elapsed() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.2f", b - a }'; }
 
@@ -118,16 +134,17 @@ make_run_dir() { # FLAT
 # The exit status of a program that the soft ulimit -t ended (SIGXCPU), as timeout reports it.
 XCPU_STATUS=$((128 + $(kill -l XCPU)))
 
-# Runs the program once; sets status, secs (wall clock) and cpu (user + system:
-# the second line of times in the subshell, whose children are timeout, the
-# program it waits for, and head).
-run_program() { # FLAT
+# Runs the program once under CPU limit LIMIT; sets limit, status, secs (wall
+# clock) and cpu (user + system: the second line of times in the subshell,
+# whose children are timeout, the program it waits for, and head).
+run_program() { # FLAT LIMIT
     local flat=$1 t0
+    limit=$2
     t0=$(now)
     (
         cd "$OUT/run/$flat/root" || exit 2
         ulimit -c 0
-        ulimit -S -t $((RUN_TIMEOUT + 1))
+        ulimit -S -t $((limit + 1))
         QBRT_AUDIO_DRAIN=never timeout "$WALL_CAP" "$OUT/run/$flat/bin/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"
         st=${PIPESTATUS[0]}
         times >"$OUT/$flat.times"
@@ -147,7 +164,7 @@ run_program() { # FLAT
 check_limits() {
     over=0
     if [ "$status" -eq "$XCPU_STATUS" ] || [ "$status" -eq 124 ] ||
-        awk -v c="$cpu" -v l="$RUN_TIMEOUT" 'BEGIN { exit !(c > l) }'; then
+        awk -v c="$cpu" -v l="$limit" 'BEGIN { exit !(c > l) }'; then
         over=1
     fi
 }
@@ -159,7 +176,7 @@ record_run() { # IDX NAME
     if [ "$status" -eq 124 ]; then
         printf '%s\trun-fail\tpast the %ss wall-clock cap\t%.1f\t%.1f\n' "$2" "$WALL_CAP" "$cpu" "$secs" >"$f.tsv"
     elif [ "$over" -eq 1 ]; then
-        printf '%s\trun-fail\tover the %ss CPU limit\t%.1f\t%.1f\n' "$2" "$RUN_TIMEOUT" "$cpu" "$secs" >"$f.tsv"
+        printf '%s\trun-fail\tover the %ss CPU limit\t%.1f\t%.1f\n' "$2" "$limit" "$cpu" "$secs" >"$f.tsv"
     elif [ "$status" -eq 0 ]; then
         printf '%s\tpass\t\t%.1f\t%.1f\n' "$2" "$cpu" "$secs" >"$f.tsv"
     else
@@ -169,7 +186,7 @@ record_run() { # IDX NAME
 
 # One test: its result is left in build/sss-tests/res/IDX.tsv, its phase times in IDX.ph.
 sss_test() { # IDX ENTRY
-    local idx=$1 entry=$2 name flat src t0 t1 t2 status secs cpu over
+    local idx=$1 entry=$2 name flat src t0 t1 t2 status secs cpu over limit
     name=${entry%.bas}
     name=${name#tests/}
     flat=${name//\//__}
@@ -193,7 +210,7 @@ sss_test() { # IDX ENTRY
         return
     fi
     t2=$(now)
-    run_program "$flat"
+    run_program "$flat" "$(cpu_limit "$name")"
     printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$(elapsed "$t0" "$t1")" "$(elapsed "$t1" "$t2")" "$secs" "$cpu" >"$OUT/res/$idx.ph"
     # a run over a limit while other tests were running is decided by a run of its own, after the others
     check_limits
@@ -222,7 +239,7 @@ for ((i = 0; i < n; i++)); do
     entry=${names[$i]}
     name=${entry%.bas}
     name=${name#tests/}
-    run_program "${name//\//__}"
+    run_program "${name//\//__}" "$(cpu_limit "$name")"
     record_run "$i" "$name"
     printf '%s\t%s\t%s\n' "$i" "$cpu" "$secs" >>"$OUT/retried.txt"
 done
@@ -245,9 +262,14 @@ echo
 for st in pass run-fail cc-fail transpile-fail; do
     printf '%-15s %s\n' "$st" "$(awk -F'\t' -v s="$st" '$2==s' "$OUT/results.tsv" | wc -l)"
 done
-slow=$(awk -F'\t' -v lim="$RUN_TIMEOUT" '$2 == "pass" && $4 + 0 > lim / 2 { printf " %s (%ss)", $1, $4 }' "$OUT/results.tsv")
+limits_file=$CPU_LIMITS
+[ -f "$limits_file" ] || limits_file=/dev/null
+slow=$(awk -v lim="$RUN_TIMEOUT" -v lf="$limits_file" '
+    FILENAME == lf { if ($1 !~ /^#/ && NF == 2) own[$1] = $2; next }
+    { l = ($1 in own) ? own[$1] : lim }
+    $2 == "pass" && $4 + 0 > l / 2 { printf " %s (%ss of %ss)", $1, $4, l }' "$limits_file" FS='\t' "$OUT/results.tsv")
 if [ -n "$slow" ]; then
-    echo "slow: over half the ${RUN_TIMEOUT}s CPU limit:$slow"
+    echo "slow: over half the CPU limit:$slow"
 fi
 awk -F'\t' -v j="$JOBS" '{ t += $2; c += $3; r += $4; u += $5 } END { printf "summed phase times with -j %d: transpile %.0fs, cc %.0fs, run %.0fs (CPU %.0fs)\n", j, t, c, r, u }' "$OUT/phases.tsv"
 
