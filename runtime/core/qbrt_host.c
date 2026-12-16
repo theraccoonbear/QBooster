@@ -9,7 +9,8 @@
  * host at the yield points, and ends by reporting "finished". Every
  * platform call, and the program's waits, stay on the program's context,
  * so the program does the same platform calls in the same order in both
- * modes. */
+ * modes; a backend runs the work that belongs on the host's thread through
+ * qbrt_host_call (docs/adr/1222-*.md). */
 #include "qbrt.h"
 #include "../platform.h"
 
@@ -89,6 +90,13 @@ void qbrt_wait_input(void) {
         qbrt_yield(QBRT_YIELD_WAIT);
     } while (!qbrt_plat_console_line_ready(desktop_host ? poll_budget : 0));
     last_yield_ns = qbrt_plat_time_ns();
+}
+
+void qbrt_host_call(void (*fn)(void *), void *arg) {
+    if (host_mode)
+        qbrt_plat_ctx_call(fn, arg);
+    else
+        fn(arg);
 }
 
 void qbrt_watchdog(void) {

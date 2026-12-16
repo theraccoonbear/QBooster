@@ -4,6 +4,9 @@
  * may run; each side hands it over under the mutex and waits for it back,
  * so exactly one side runs at a time and the mutex orders their memory.
  * The program ends from any depth by a longjmp to the base of its thread.
+ * A host call (qbrt_plat_ctx_call) hands the turn to the host with work
+ * attached: the host thread runs it inside qbrt_plat_ctx_resume and hands
+ * the turn back, so the step goes on and strict alternation holds.
  *
  * Linked into every runtime archive; programs link -lpthread (make
  * print-libs). */
@@ -21,9 +24,11 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv_host = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t cv_program = PTHREAD_COND_INITIALIZER;
 static int turn = TURN_HOST;
-static int ended, joined;
+static int ended, joined, created;
 static void (*program_entry)(void);
 static jmp_buf program_end;
+static void (*call_fn)(void *); /* a host call waiting for the host thread */
+static void *call_arg;
 
 static void lock(void) {
     if (pthread_mutex_lock(&mu))
@@ -69,6 +74,7 @@ int qbrt_plat_ctx_start(void (*entry)(void), size_t stack_bytes) {
         return -1;
     r = pthread_attr_setstacksize(&attr, stack_bytes) || pthread_create(&thread, &attr, thread_main, NULL);
     pthread_attr_destroy(&attr);
+    created = !r;
     return r ? -1 : 0;
 }
 
@@ -77,11 +83,37 @@ int qbrt_plat_ctx_resume(void) {
     lock();
     if (!ended) {
         hand_to(TURN_PROGRAM);
-        wait_for(TURN_HOST, &cv_host);
+        for (;;) {
+            void (*fn)(void *);
+            void *arg;
+            wait_for(TURN_HOST, &cv_host);
+            if (!call_fn)
+                break;
+            fn = call_fn;
+            arg = call_arg;
+            call_fn = NULL;
+            unlock();
+            fn(arg);
+            lock();
+            hand_to(TURN_PROGRAM);
+        }
     }
     done = ended;
     unlock();
     return done;
+}
+
+void qbrt_plat_ctx_call(void (*fn)(void *), void *arg) {
+    if (!created || !pthread_equal(pthread_self(), thread)) {
+        fn(arg);
+        return;
+    }
+    lock();
+    call_fn = fn;
+    call_arg = arg;
+    hand_to(TURN_HOST);
+    wait_for(TURN_PROGRAM, &cv_program);
+    unlock();
 }
 
 void qbrt_plat_ctx_yield(void) {
