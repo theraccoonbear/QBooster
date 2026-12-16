@@ -95,7 +95,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - Dev image `localhost/qbooster-dev:<tag>-emscripten`: `emcc --version` reports `7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4)` (the emsdk release build 0c579737e35d4ae5609d3984dbda51ac113f7dff), `node --version` reports `v26.15.0`.
 - `QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm WASM=jspi test JOBS=8` and the same with `WASM=asyncify`:
   - `headless-output-test`, `headless-input-test`, `pad-test` and `host-test` (8 of 8) pass;
-  - conformance: 504 passed, 0 failed, 9 skipped (the `requires` cases above);
+  - conformance: 627 passed, 0 failed, 9 skipped (the `requires` cases above);
   - `rt-test`: 1 passed;
   - in the stress setting (`QBRT_POLL_BUDGET_NS=0`, `WATCHDOG=1`) the same.
 - Before the fixes above, the build without a context mechanism ran straight through with 431 passed, 5 failed and 6 skipped:

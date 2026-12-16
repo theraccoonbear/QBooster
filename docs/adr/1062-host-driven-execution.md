@@ -170,7 +170,7 @@ As built:
 
 ## Implementation note (#64, Emscripten)
 
-As built (ADR-1064): `make TARGET=wasm WASM=jspi|asyncify`. Under node 26.15.0 every case runs host-driven with both mechanisms: 504 pass and 9 `requires` cases are skipped. JSPI needs no node flag.
+As built (ADR-1064): `make TARGET=wasm WASM=jspi|asyncify`. Under node 26.15.0 every case runs host-driven with both mechanisms: 627 pass and 9 `requires` cases are skipped. JSPI needs no node flag.
 
 Measurements: Emscripten 7.0.5, node 26.15.0 and the dev image's gcc on the i7-6700, `-O2` with the project flags. Each value is the best of 5 runs. The host was busy with other work, with a 1-minute load of 4 to 12.
 
