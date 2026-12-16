@@ -1,0 +1,12 @@
+# Exact versions of the packages that decide floating-point results: the C
+# library (libm) and the compilers that build qbooster, the runtime and qb64pe's
+# generated C++. The Containerfile installs exactly these; when the Ubuntu
+# archive no longer offers one, the image build fails rather than drift.
+# Bumping: update the versions, rebuild, and run scripts/bless.sh --check and
+# --check --pending in the new image (docs/adr/1083-*.md).
+libc6=2.39-0ubuntu8.13
+libc6-dev=2.39-0ubuntu8.13
+gcc-13=13.3.0-6ubuntu2~24.04.2
+g++-13=13.3.0-6ubuntu2~24.04.2
+libgcc-s1=14.2.0-4ubuntu2~24.04.2
+libstdc++6=14.2.0-4ubuntu2~24.04.2

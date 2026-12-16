@@ -37,6 +37,21 @@ Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-seven 
 | M4 | SDL2 backend; SSS playable; playthrough milestones match |
 | M5 | the program yields at `_DISPLAY`; then Emscripten, libretro, mobile |
 
+## Quick start in the container
+
+With podman or docker installed, nothing else is needed:
+
+```sh
+scripts/dev.sh make test                   # builds the dev image on first use (about 190 MB of downloads), then runs the suite
+scripts/dev.sh make rt-test
+scripts/dev.sh scripts/bless.sh --check    # qb64pe 4.5.0 is in the image
+QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh && scripts/dev.sh make sss-test
+```
+
+`scripts/dev.sh CMD...` runs any command in the image defined by `tools/container/Containerfile`: Ubuntu 24.04 pinned by digest, with the C library (libm) and compilers at exact versions (`tools/container/pinned-packages.txt`), the gcc CI uses, qb64pe, Xvfb, SDL2 and libcurl headers, git and gh. The worktree is mounted at its own path and the command runs as you, with no network unless `QBOOSTER_DEV_NET=1`, stdin from `/dev/null` unless `QBOOSTER_DEV_STDIN=keep` (for an interactive `scripts/dev.sh bash`), and a time limit (`QBOOSTER_DEV_TIMEOUT`, default 3600 s). The image is rebuilt only when its inputs change. CI's Linux jobs run in the same image. See [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md) and the header of `scripts/dev.sh`.
+
+The container is the reproducible path, not a requirement: the native commands below need only a C compiler (and qb64pe for blessing).
+
 ## Build and test
 
 ```sh
@@ -57,7 +72,7 @@ build/qbooster prog.bas -o prog.c
 cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a -lm -o prog
 ```
 
-CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test` and the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`), and tracks macOS arm64 and Linux arm64 without gating. `oracle.yml` installs qb64pe 4.5.0 and runs `scripts/bless.sh --check` weekly, on demand and when conformance files change. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md).
+CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test` and the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
 
 ## Layout
 
@@ -71,7 +86,8 @@ runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
-scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh
+scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
+tools/container/      the dev image: Containerfile and the qb64pe install wrapper
 docs/adr/             architecture decision records
 ```
 
