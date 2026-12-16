@@ -515,6 +515,20 @@ int qbrt_gfx_screen_hidden(void) {
     return screen_hide;
 }
 
+int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisp) {
+    qbrt_img *im;
+    if (!initialised || !windowed || screen_hide)
+        return 0;
+    im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    if (im->compatible_mode != 32)
+        return 0;
+    *px = im->px;
+    *w = im->width;
+    *h = im->height;
+    *autodisp = autodisplay;
+    return 1;
+}
+
 void qbrt_freeimage(int32_t i, int32_t passed) {
     int32_t k;
     qbrt_gfx_init();

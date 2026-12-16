@@ -24,6 +24,7 @@ trap 'rm -rf "$T"' EXIT
 cd "$ROOT" || exit 2
 timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "headless-output-test: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
+LIBS=$(make -s print-libs)
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
@@ -32,7 +33,7 @@ check() { # NAME CONDITION-EXIT-STATUS
 
 build() { # NAME
     timeout 30 build/qbooster "conformance/$1.bas" -o "$T/$1.c" &&
-        timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" build/libqbrt.a -lm
+        timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
 }
 
 # run NAME DIR [VAR=VALUE...]: a fresh DIR with the executable in DIR/bin,
