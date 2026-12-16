@@ -27,7 +27,7 @@ Milestone 2 core is in. It covers:
 - DATA/READ/RESTORE (into numeric and string variables, array elements and TYPE elements), `STRING * n` variables, arrays and TYPE elements, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - sequential and binary file I/O, and the process environment.
 
-Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-five SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard and PRINT USING are not supported yet.
+Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-seven SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard and PRINT USING are not supported yet.
 
 | Milestone | Scope |
 |---|---|
