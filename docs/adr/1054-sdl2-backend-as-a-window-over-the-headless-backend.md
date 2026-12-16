@@ -57,7 +57,7 @@ M4 needs a window so that a person can play SSS. CLAUDE.md allows a backend to d
    - then `make test`, `make rt-test` and `make sss-test`, with `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy` and `QBRT_WINDOW_REQUIRED=1`;
    - then every conformance case under `xvfb-run` with the `x11` driver. `QBOOSTER_WINDOW_DISPLAY=keep` makes `scripts/conformance.sh` leave `DISPLAY` set for window cases.
 
-   The job is Linux only, because the dev image is where SDL2's development files are. The macOS and arm64 portability jobs keep building the default, C-compiler-only backend.
+   The job is Linux only, because the dev image is where SDL2's development files are. The macOS and arm64 portability jobs keep building the default, C-compiler-only backend. (Since ADR-1304 a job of its own builds and tests this backend on macOS, with SDL2 from Homebrew.)
 
 ## Consequences
 
