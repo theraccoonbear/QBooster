@@ -1265,6 +1265,12 @@ static Stmt *parse_statement_raw(Parser *p) {
         advance(p);
         if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE")) {
             p->prog->console_only = 1;
+            if (!strcmp(t->text, "$CONSOLE"))
+                p->prog->windowed = 1;
+            return NULL;
+        }
+        if (!strcmp(t->text, "$SCREENHIDE")) {
+            p->prog->screen_hide = 1;
             return NULL;
         }
         if (!strcmp(t->text, "$CHECKING:ON") || !strcmp(t->text, "$CHECKING:OFF"))
