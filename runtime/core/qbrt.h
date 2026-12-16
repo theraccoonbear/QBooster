@@ -38,14 +38,21 @@ int32_t qbrt_str_ge(qbrt_str *a, qbrt_str *b);
 
 /* Statement temporaries. Each generated function takes a mark on entry and
  * frees the temporaries above it after every statement, so a SUB called in
- * the middle of an expression leaves its caller's temporaries alone. */
-size_t qbrt_tmp_mark(void);
-void qbrt_tmp_free_to(size_t mark);
+ * the middle of an expression leaves its caller's temporaries alone. These
+ * run after every statement, so the common case (nothing above the mark) is
+ * inline. Every STRING * n write-back record (qbrt_fixstr_ref) belongs to a
+ * temporary still on the stack, so with none above the mark there is no
+ * write-back to do either. */
+extern size_t qbrt_tmp_count;        /* temporaries on the stack */
+void qbrt_tmp_release(size_t mark); /* write-backs and frees above mark */
+static inline size_t qbrt_tmp_mark(void) {
+    return qbrt_tmp_count;
+}
+static inline void qbrt_tmp_free_to(size_t mark) {
+    if (qbrt_tmp_count > mark)
+        qbrt_tmp_release(mark);
+}
 void qbrt_tmp_cleanup(void); /* free every temporary */
-/* A condition (IF, DO, CASE): frees the temporaries above mark and handles
- * a pending error; returns v != 0, or 1 when an error was handled, which
- * enters the block as qb64pe's "cond || is_error_pending()" does. */
-int qbrt_cond(size_t mark, long double v, int line, int incl_line, const char *incl_file);
 
 /* STR$ (mirrors qbs_str() overloads in libqb/src/qbs_str.cpp) */
 qbrt_str *qbrt_str_i64(int64_t v);
@@ -169,6 +176,18 @@ int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
 void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
+/* A condition (IF, DO, CASE): frees the temporaries above mark and handles
+ * a pending error; returns v (the generated code passes "expr != 0"), or 1
+ * when an error was handled, which enters the block as qb64pe's
+ * "cond || is_error_pending()" does. */
+static inline int qbrt_cond(size_t mark, int v, int line, int incl_line, const char *incl_file) {
+    qbrt_tmp_free_to(mark);
+    if (qbrt_new_error) {
+        qbrt_check(line, incl_line, incl_file);
+        return 1;
+    }
+    return v;
+}
 
 /* GOSUB/RETURN: one stack of return point numbers for the whole program, as
  * libqb keeps it (return_point[]). The generated code of each function maps
