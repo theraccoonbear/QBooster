@@ -9,9 +9,11 @@
  * the current directory then becomes the bundle, the executable's directory,
  * as on the desktop (qbrt_enter_exe_dir).
  *
- * QBRT_EXEC selects the execution mode as in core/qbrt_entry.c. An app gets
- * no environment from a person; a test passes it through simctl
- * (SIMCTL_CHILD_QBRT_EXEC). */
+ * An app runs host-driven (docs/adr/1062-*.md): the program on a thread of
+ * its own with a 64 MiB stack, the host loop and every SDL call (ADR-1222)
+ * on this thread, the main thread UIKit requires. QBRT_EXEC=straight runs it
+ * straight through on the main thread instead. An app gets no environment
+ * from a person; a test passes it through simctl (SIMCTL_CHILD_QBRT_EXEC). */
 #include "../../core/qbrt.h"
 #include "../../platform.h"
 
@@ -28,9 +30,9 @@ int SDL_main(int argc, char *argv[]) {
         qbrt_plat_chdir(docs);
     }
     const char *mode = qbrt_plat_getenv("QBRT_EXEC");
-    if (mode && !strcmp(mode, "host"))
+    if (!mode || !*mode || !strcmp(mode, "host"))
         return qbrt_host_main(argc, argv);
-    if (mode && *mode && strcmp(mode, "straight")) {
+    if (strcmp(mode, "straight")) {
         static const char msg[] = "qbrt: QBRT_EXEC must be straight or host\n";
         qbrt_plat_error_write(msg, sizeof msg - 1);
         return 2;

@@ -107,8 +107,9 @@ jobs:
 
   # The iOS build (docs/adr/1073-*.md): SDL2 built from source for the iOS simulator and device
   # SDKs (pinned release and checksum, cached), the launch probe as a simulator app straight
-  # through, the device build of it unsigned, and SSS's playthrough and tutorial runs as a
-  # simulator app against the qb64pe build's records. One macOS job per run.
+  # through and host-driven, the device build of it unsigned, and SSS's playthrough and tutorial
+  # runs as a simulator app (host-driven, the app's default) against the qb64pe build's records.
+  # One macOS job per run.
   ios:
     runs-on: macos-latest
     steps:
@@ -125,6 +126,7 @@ jobs:
       - run: scripts/ios-build.sh --sdk iphoneos runtime/tests/ios/probe.bas runtime/tests/ios/probe.txt
       - run: echo "QBOOSTER_IOS_DEVICE=$(scripts/ios-sim.sh boot | tail -n 1)" >> "$GITHUB_ENV"
       - run: scripts/ios-sim-test.sh
+      - run: scripts/ios-sim-test.sh --host-driven
       - uses: ./.github/actions/sss
       - run: scripts/sss-playthrough.sh --ios
       - if: ${{ !cancelled() }}
