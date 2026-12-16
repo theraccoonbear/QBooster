@@ -1191,11 +1191,10 @@ static char *const_literal(const Var *v) {
             x = c->tiny < 0 ? -0.0L : 0.0L;
         snprintf(text, sizeof text, "%.19Lg", x);
         long double val = strtold(text, NULL);
-        if (t == QT_DOUBLE)
+        /* a SINGLE CONST is a double in C (sema.c const_ctype) */
+        if (t == QT_DOUBLE || t == QT_SINGLE)
             val = (double)val;
-        else if (t == QT_SINGLE)
-            val = (float)val;
-        const char *cast = t == QT_SINGLE ? "(float)" : t == QT_DOUBLE ? "(double)" : "";
+        const char *cast = t == QT_FLOAT ? "" : "(double)";
         if (isinf(val)) {
             sb_printf(&b, "%s%s(" RT("opq_double") "(1.0) / " RT("opq_double") "(0.0))", val < 0 ? "-" : "", cast);
         } else if (t == QT_FLOAT) {
@@ -1204,8 +1203,6 @@ static char *const_literal(const Var *v) {
         } else {
             sb_printf(&b, "%a", (double)val);
         }
-        if (t == QT_SINGLE && !isinf(val))
-            sb_puts(&b, "f");
         if (val < 0 && !isinf(val)) {
             char *s = sb_take(&b);
             sb_init(&b);
@@ -2169,6 +2166,8 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
             fprintf(out, "static " RT("array") " %s;\n", v->cname);
         else if (v->fixlen)
             fprintf(out, "char %s[%d];\n", v->cname, v->fixlen);
+        else if (v->kind == VK_CONST && v->type == QT_SINGLE)
+            fprintf(out, "double %s;\n", v->cname); /* sema.c const_ctype */
         else
             fprintf(out, "%s%s%s;\n", ctype_of(v->type, v->udt), v->type == QT_STRING ? "" : " ", v->cname);
     }

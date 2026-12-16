@@ -31,7 +31,8 @@
  * CONSTs of the module are visible everywhere, a SUB's CONSTs only in it.
  * An integer CONST is _INTEGER64 (_UNSIGNED _INTEGER64 when its value is
  * unsigned) and a float CONST DOUBLE unless it has a type suffix, or is a whole
- * float, which is _INTEGER64 (const_float_whole).
+ * float, which is _INTEGER64 (const_float_whole), or its 19-digit text has an
+ * exponent, which is _FLOAT (const_float_exp).
  * Parameters are passed by reference when the argument is a
  * variable of the parameter's type written without parentheses; any other
  * argument is converted to the parameter's type as a store would be and
@@ -201,10 +202,16 @@ static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line
     return v;
 }
 
+/* qb64pe puts a SINGLE CONST into the C code as the text of its _FLOAT value, a double
+ * literal, so it is a double in C, not rounded to float (conformance/const_float_exp.bas). */
+static CType const_ctype(const Var *v) {
+    return v->kind == VK_CONST && v->type == QT_SINGLE ? CT_DOUBLE : qt_value_ctype(v->type);
+}
+
 static void set_from_var(Expr *e, Var *v) {
     e->var = v;
     e->qt = v->type;
-    e->ct = qt_value_ctype(e->qt);
+    e->ct = const_ctype(v);
     e->udt = v->udt;
     e->fixlen = v->fixlen;
 }
@@ -1371,6 +1378,16 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
     return c;
 }
 
+/* Whether the text qb64pe holds a folded float CONST as ("%.19LG", const_fold) has an
+ * exponent or is INF; an underflowed value is one x87 holds with an exponent (1E-400). */
+static int float_text_has_exp(const ConstVal *c) {
+    char buf[64];
+    if (c->tiny || !isfinite(c->f))
+        return 1;
+    snprintf(buf, sizeof buf, "%.19LG", c->f);
+    return strchr(buf, 'E') != NULL;
+}
+
 static int const_equal(const ConstVal *old, const ConstVal *nw) {
     switch (nw->cls) {
     case CK_STR: return old->cls == CK_STR && old->len == nw->len && !memcmp(old->s, nw->s, nw->len);
@@ -1416,6 +1433,10 @@ static void sema_const(Sema *s, Stmt *st) {
             type_expr(s, lit);
             v = st->args[i] = lit;
             t = QT_INT64;
+        } else if (!d->suffix[0] && cv && cv->cls == CK_FLT && t == QT_DOUBLE && float_text_has_exp(cv)) {
+            /* qb64pe's _TOSTR$ of a _FLOAT writes its exponent as F ("1F-05"), which reads
+             * back as a _FLOAT (conformance/const_float_exp.bas) */
+            t = QT_FLOAT;
         }
         Var *c = new_var(s, d->name, t, VK_CONST);
         c->init = v;
