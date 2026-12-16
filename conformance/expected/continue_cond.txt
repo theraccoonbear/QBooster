@@ -1,0 +1,10 @@
+lw 1 
+lw-tail 1 
+lw 2 
+after lw 2  2 
+after lu 2  2 
+after dw 2  2 
+after for 4 
+kbody 2 
+kbody 4 
+after k 5 

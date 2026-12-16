@@ -22,3 +22,5 @@ titlenav_test
 tty_probe_test
 rng_test
 tutorial_script_test
+pad_map_test
+lbrd_test

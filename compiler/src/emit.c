@@ -869,6 +869,8 @@ static void emit_for(Emitter *E, Stmt *s) {
     ex_line(E, "    if (for_value%d > for_limit%d) break;", u, u);
     ex_line(E, "}");
     emit_block(E, s->body);
+    if (s->continue_used)
+        ex_line(E, "loop_cont%d:;", u);
     E->indent--;
     ex_line(E, "}");
     if (s->exit_used)
@@ -888,6 +890,8 @@ static void emit_do(Emitter *E, Stmt *s) {
         free(c);
     }
     emit_block(E, s->body);
+    if (s->continue_used)
+        ex_line(E, "loop_cont%d:;", s->uid);
     if (s->cond_pos == 2) {
         char *c = cond_str(s->cond, s->line);
         ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
@@ -1189,7 +1193,9 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         stmt_end(E, s->line);
         return;
     case ST_EXIT:
-        if (s->exit_kind == EXIT_DO || s->exit_kind == EXIT_FOR)
+        if (s->exit_kind == EXIT_CONTINUE)
+            ex_line(E, "goto loop_cont%d;", s->target_loop->uid);
+        else if (s->exit_kind == EXIT_DO || s->exit_kind == EXIT_FOR)
             ex_line(E, "goto loop_exit%d;", s->target_loop->uid);
         else
             ex_line(E, "goto proc_exit;");
