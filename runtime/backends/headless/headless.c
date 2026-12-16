@@ -3,11 +3,17 @@
  *
  * Console text, time, files and storage. There is no window: it is never
  * shown, full screen is never applied, there is no mouse and no close
- * request. Presented frames and pushed audio are dropped unless the
- * environment asks for them (docs/adr/1047-*.md, runtime/gfx/README.md):
+ * request, and there are no game controllers. Presented frames and pushed
+ * audio are dropped and no controller is attached unless the environment
+ * asks for them (docs/adr/1047-*.md, runtime/gfx/README.md):
  *   QBRT_FRAME_DIR=DIR     write presented frames as DIR/frame-NNNNNN.png
  *   QBRT_FRAME_EVERY=N     only every Nth frame, counting from frame 0
  *   QBRT_AUDIO_WAV=FILE    write pushed audio to FILE (stereo 32-bit float WAV)
+ *   QBRT_AUDIO_DRAIN=MODE  never (the default: the audio queue only grows) or
+ *                          realtime (it plays at the device rate against the
+ *                          clock; docs/adr/0005-*.md)
+ *   QBRT_PADS=FILE         game controllers and their input, from an event
+ *                          script (qbrt_plat_pad_poll below)
  * A relative DIR or FILE is taken from the directory the program was
  * started in.
  *
@@ -40,6 +46,9 @@ static char *frame_dir;
 static unsigned long frame_every = 1, frame_count;
 static FILE *wav;
 static uint64_t wav_frames;
+static uint32_t wav_rate = AUDIO_RATE; /* the rate of the frames pushed */
+static int audio_realtime;             /* the queue drains against the clock */
+static int audio_drain_mode = -1;      /* QBRT_AUDIO_DRAIN: -1 unset, 0 never, 1 realtime */
 
 /* An environment path made absolute against the start directory, or NULL. */
 static char *env_path(const char *name) {
@@ -78,8 +87,8 @@ static void wav_header(unsigned char *b, uint64_t frames) {
     put_le(b + 16, 16, 4);
     put_le(b + 20, 3, 2);
     put_le(b + 22, 2, 2);
-    put_le(b + 24, AUDIO_RATE, 4);
-    put_le(b + 28, AUDIO_RATE * 8, 4);
+    put_le(b + 24, wav_rate, 4);
+    put_le(b + 28, wav_rate * 8, 4);
     put_le(b + 32, 8, 2);
     put_le(b + 34, 32, 2);
     memcpy(b + 36, "data", 4);
@@ -106,6 +115,17 @@ static void output_init(void) {
             exit(2);
         }
     }
+    const char *drain = getenv("QBRT_AUDIO_DRAIN");
+    if (drain && *drain) {
+        if (strcmp(drain, "realtime") == 0) {
+            audio_drain_mode = audio_realtime = 1;
+        } else if (strcmp(drain, "never") == 0) {
+            audio_drain_mode = 0;
+        } else {
+            fprintf(stderr, "headless: QBRT_AUDIO_DRAIN must be never or realtime, not %s\n", drain);
+            exit(2);
+        }
+    }
     frame_dir = env_path("QBRT_FRAME_DIR");
     if (frame_dir && mkdir(frame_dir, 0777) && errno != EEXIST)
         output_fail("frames to", frame_dir);
@@ -118,6 +138,8 @@ static void output_init(void) {
     }
 }
 
+static void pads_load(void);
+
 void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
@@ -128,6 +150,7 @@ void qbrt_plat_init(int argc, char **argv) {
         snprintf(exe_path, sizeof exe_path, "%s", argv[0]);
     }
     output_init();
+    pads_load();
 }
 
 void qbrt_plat_shutdown(void) {
@@ -211,13 +234,8 @@ int qbrt_plat_mouse_poll(int32_t *x, int32_t *y) {
  * (docs/adr/0005-headless-audio-queue.md). */
 static uint64_t audio_queued;  /* frames pushed and not yet played */
 static uint64_t audio_t0;      /* ns: when the frame at the head started playing */
-static int audio_realtime = -1;
 
 static void audio_drain(void) {
-    if (audio_realtime < 0) {
-        const char *v = getenv("QBRT_AUDIO_DRAIN");
-        audio_realtime = v && strcmp(v, "realtime") == 0;
-    }
     if (!audio_realtime)
         return;
     uint64_t now = qbrt_plat_time_ns();
@@ -232,8 +250,9 @@ static void audio_drain(void) {
 }
 
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
-    (void)rate;
     if (wav && frames) {
+        if (rate > 0)
+            wav_rate = (uint32_t)rate;
         unsigned char b[4096];
         size_t i, k = 0;
         for (i = 0; i < frames * 2; i++) {
@@ -264,6 +283,16 @@ size_t qbrt_plat_audio_queued(void) {
     return (size_t)audio_queued;
 }
 
+#ifdef QBRT_SDL2_LAYER
+int qbrt_headless_audio_drain(void) {
+    return audio_drain_mode;
+}
+
+void qbrt_headless_audio_drain_realtime(void) {
+    audio_realtime = 1;
+}
+#endif
+
 int qbrt_plat_poll_input(qbrt_input_event *ev) {
     (void)ev;
     return 0;
@@ -278,7 +307,125 @@ int32_t qbrt_plat_key_hit(void) {
     return 0;
 }
 
-int qbrt_plat_joystick_count(void) {
+/* Game controllers: none, unless QBRT_PADS names an event script, read at
+ * startup. One event per line; '#' starts a comment. Button and axis
+ * numbers count from 1, as the program sees them:
+ *   add PAD BUTTONS AXES VENDOR PRODUCT NAME   (NAME: the rest of the line)
+ *   remove PAD
+ *   button PAD N 0|1
+ *   axis PAD N VALUE
+ *   wait N        report nothing for the next N polls, then go on
+ * The runtime polls at every device function call (_DEVICES, _DEVICE$,
+ * _DEVICEINPUT, _LASTBUTTON, ...), so "wait" holds events back until the
+ * program has made that many calls. An unreadable file or line ends the
+ * program with status 2. */
+typedef struct pad_line {
+    qbrt_pad_event ev; /* type 0: wait ev.index polls */
+    char *name;
+} pad_line;
+
+static pad_line *pad_lines;
+static size_t pad_count, pad_next;
+static int pad_loaded;
+static long pad_wait = -1;
+
+static void pads_fail(const char *path, unsigned long line, const char *text) {
+    fprintf(stderr, "headless: QBRT_PADS %s line %lu: cannot read \"%s\"\n", path, line, text);
+    exit(2);
+}
+
+static void pads_load(void) {
+    char *path = env_path("QBRT_PADS"), buf[1024];
+    unsigned long lineno = 0;
+    FILE *f;
+    pad_loaded = 1;
+    if (!path)
+        return;
+    f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "headless: cannot read QBRT_PADS %s: %s\n", path, strerror(errno));
+        exit(2);
+    }
+    while (fgets(buf, sizeof buf, f)) {
+        pad_line pl;
+        char word[16], *s = buf, *hash = strchr(buf, '#');
+        int used = 0, a = 0, b = 0, c = 0, d = 0, e = 0;
+        float v = 0;
+        lineno++;
+        if (hash)
+            *hash = 0;
+        s[strcspn(s, "\r\n")] = 0;
+        while (*s == ' ' || *s == '\t')
+            s++;
+        if (!*s)
+            continue;
+        memset(&pl, 0, sizeof pl);
+        if (sscanf(s, "%15s%n", word, &used) != 1)
+            pads_fail(path, lineno, s);
+        if (!strcmp(word, "add") && sscanf(s + used, "%d %d %d %d %d %n", &a, &b, &c, &d, &e, &used) == 5 && a >= 0 && b >= 0 && c >= 0) {
+            size_t n;
+            s += 3 + used;
+            n = strlen(s);
+            while (n && (s[n - 1] == ' ' || s[n - 1] == '\t'))
+                s[--n] = 0;
+            pl.ev.type = QBRT_PAD_ADDED;
+            pl.ev.pad = a;
+            pl.ev.buttons = b;
+            pl.ev.axes = c;
+            pl.ev.vendor = d;
+            pl.ev.product = e;
+            pl.name = malloc(n + 1);
+            if (!pl.name)
+                abort();
+            memcpy(pl.name, s, n + 1);
+        } else if (!strcmp(word, "remove") && sscanf(s + used, "%d", &a) == 1) {
+            pl.ev.type = QBRT_PAD_REMOVED;
+            pl.ev.pad = a;
+        } else if (!strcmp(word, "button") && sscanf(s + used, "%d %d %d", &a, &b, &c) == 3 && b >= 1 && (c == 0 || c == 1)) {
+            pl.ev.type = QBRT_PAD_BUTTON;
+            pl.ev.pad = a;
+            pl.ev.index = b - 1;
+            pl.ev.value = (float)c;
+        } else if (!strcmp(word, "axis") && sscanf(s + used, "%d %d %f", &a, &b, &v) == 3 && b >= 1) {
+            pl.ev.type = QBRT_PAD_AXIS;
+            pl.ev.pad = a;
+            pl.ev.index = b - 1;
+            pl.ev.value = v;
+        } else if (!strcmp(word, "wait") && sscanf(s + used, "%d", &a) == 1 && a >= 0) {
+            pl.ev.index = a;
+        } else {
+            pads_fail(path, lineno, s);
+        }
+        pad_lines = realloc(pad_lines, (pad_count + 1) * sizeof *pad_lines);
+        if (!pad_lines)
+            abort();
+        pad_lines[pad_count++] = pl;
+    }
+    fclose(f);
+    free(path);
+}
+
+int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
+    if (!pad_loaded)
+        pads_load();
+    while (pad_next < pad_count) {
+        pad_line *pl = &pad_lines[pad_next];
+        if (pl->ev.type == 0) {
+            if (pad_wait < 0)
+                pad_wait = pl->ev.index;
+            if (pad_wait > 0) {
+                pad_wait--;
+                return 0;
+            }
+            pad_wait = -1;
+            pad_next++;
+            continue;
+        }
+        *ev = pl->ev;
+        ev->name = pl->name;
+        pad_next++;
+        return 1;
+    }
     return 0;
 }
 
