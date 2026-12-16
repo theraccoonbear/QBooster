@@ -119,10 +119,12 @@ void qbrt_fixstr_flush(size_t mark); /* qbrt_tmp_free_to(): the write-backs abov
  * leaves the offset where it was and raises error 4 (out of data), 2 (not a
  * number) or 6 (overflow); numeric reads then give 0, and nothing is read
  * while an error is pending. bits is the type's width; integer types up to
- * 32 bits and floats go through qbrt_read_float, _INTEGER64 through
- * qbrt_read_int64 (libqb picks them the same way). */
-long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t is_float);
+ * 32 bits and floats go through qbrt_read_float (flags: 1 float, 2 unsigned),
+ * the 64-bit integers and _OFFSET through qbrt_read_int64 or qbrt_read_uint64
+ * (libqb picks them the same way). */
+long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t flags);
 int64_t qbrt_read_int64(const uint8_t *data, int64_t *off, int64_t size);
+uint64_t qbrt_read_uint64(const uint8_t *data, int64_t *off, int64_t size);
 void qbrt_read_string(const uint8_t *data, int64_t *off, int64_t size, qbrt_str *dst);
 void qbrt_read_fixstr(const uint8_t *data, int64_t *off, int64_t size, char *buf, int32_t n);
 
@@ -211,17 +213,20 @@ void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last);
 /* INPUT #n, targets: one call per target; a failed numeric read gives 0 and the rest are skipped */
 long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags); /* flags: 1 float, 2 unsigned */
 int64_t qbrt_file_input_int64(int32_t fileno);
+uint64_t qbrt_file_input_uint64(int32_t fileno);
 void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
 int32_t qbrt_freefile(void);
 void qbrt_kill(qbrt_str *spec);
 void qbrt_mkdir(qbrt_str *path);
+void qbrt_rmdir(qbrt_str *path);
 int32_t qbrt_fileexists(qbrt_str *path);
 int32_t qbrt_direxists(qbrt_str *path);
 qbrt_str *qbrt_readfile(qbrt_str *path);
 qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed);
 qbrt_str *qbrt_startdir(void);
+void qbrt_enter_exe_dir(void);
 qbrt_str *qbrt_command(int32_t index, int32_t passed);
 qbrt_str *qbrt_environ(qbrt_str *name);
 void qbrt_environ_set(qbrt_str *s);
@@ -366,6 +371,29 @@ static inline double qbrt_sqr(double v) {
     return sqrt(v);
 }
 
+/* LOG (func_log: zero and negative values are error 5) */
+static inline double qbrt_log(double v) {
+    if (v <= 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return log(v);
+}
+
+/* EXP (func_exp_single, func_exp_float: above the limit is error 6) */
+static inline double qbrt_exp_single(double v) {
+    if (v <= 88.02969)
+        return exp(v);
+    qbrt_error(6);
+    return 0;
+}
+static inline long double qbrt_exp_float(long double v) {
+    if (v <= 709.782712893)
+        return expl(v);
+    qbrt_error(6);
+    return 0;
+}
+
 /* ABS (func_abs: the argument's own type; INTEGER wraps, ABS(-32768) = -32768) */
 static inline int8_t qbrt_abs_i8(int8_t v) { return (int8_t)(v < 0 ? -v : v); }
 static inline int16_t qbrt_abs_i16(int16_t v) { return (int16_t)(v < 0 ? -v : v); }
@@ -427,6 +455,7 @@ typedef struct qbrt_array {
     int32_t elsize;
     int32_t flags;
     qbrt_udt_ops *ops; /* an array of a TYPE; NULL otherwise */
+    struct qbrt_mem_lock *lock; /* _MEM(array): made on first use, renewed by DIM/REDIM */
 } qbrt_array;
 
 /* The unallocated state. */
@@ -438,8 +467,16 @@ void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds);
 /* REDIM: error 10 for a static array; otherwise the old elements are freed
  * and new zeroed ones allocated. */
 void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds);
+/* REDIM _PRESERVE: as REDIM, but the first min(old, new) elements in memory
+ * order are kept (an unallocated array is just allocated). */
+void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds);
 void qbrt_arr_erase(qbrt_array *a);
 void qbrt_arr_free(qbrt_array *a); /* a local array at the end of its SUB/FUNCTION */
+/* _MEM(array) and _MEM(array(subscripts)) (func__mem in the code qb64pe
+ * generates): the block from element number first (0-based, in storage order)
+ * to the end of the array. type is the QBRT_MEMT_* code of the element type
+ * without the array bit. */
+struct qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t type);
 /* func_lbound / func_ubound: error 9 for a dimension out of range or an
  * array that is not allocated. */
 int64_t qbrt_lbound(qbrt_array *a, int32_t dim);
@@ -464,6 +501,7 @@ static inline int64_t qbrt_udt_bound(int64_t dim, int32_t ndims, const int64_t *
     return 0;
 }
 
+#include "qbrt_mem.h"
 #include "../gfx/qbrt_gfx.h"
 
 #endif

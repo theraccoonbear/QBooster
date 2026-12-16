@@ -152,10 +152,7 @@ static void emit_mid_stmt(Emitter *E, Stmt *st) {
     StrBuf b;
     sb_init(&b);
     sb_puts(&b, RT("mid_set") "(");
-    if (st->target->kind == EX_VAR && st->target->var->fixlen)
-        sb_printf(&b, RT("fixstr_ref") "(%s, %d)", st->target->var->cname, st->target->var->fixlen);
-    else
-        ex_lvalue(&b, st->target);
+    ex_string_target(&b, st->target);
     sb_puts(&b, ", ");
     ex_as(&b, st->args[0], 'L');
     sb_puts(&b, ", ");

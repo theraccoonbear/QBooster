@@ -3,7 +3,7 @@
  * Error numbers and line handling follow QB64-PE 4.5.0's libqb on Linux:
  * sub_open(), gfs_open() (GFS_C), sub_close(), sub_file_print(),
  * sub_file_line_input_string(), sub_file_input_string(), func_file_input_float(),
- * func_file_input_int64(), n_inputnumberfromfile(), func_eof(), func_lof(), sub_put(),
+ * func_file_input_int64(), func_file_input_uint64(), n_inputnumberfromfile(), func_eof(), func_lof(), sub_put(),
  * func_freefile() in internal/c/libqb.cpp and libqb/src/gfs.cpp;
  * sub_kill(), sub_mkdir(), func__fileexists(), func__direxists(),
  * func__files(), func__startdir() in libqb/src/filesystem.cpp;
@@ -618,6 +618,19 @@ int64_t qbrt_file_input_int64(int32_t fileno) {
     return 0;
 }
 
+uint64_t qbrt_file_input_uint64(int32_t fileno) {
+    Number n;
+    uint64_t v;
+    if (qbrt_new_error)
+        return 0;
+    if (input_number_checked(fileno, &n) != NUM_OK)
+        return 0;
+    if (qbrt_num_to_uint64(&n, &v))
+        return v;
+    qbrt_error(6);
+    return 0;
+}
+
 /* sub_file_input_string: leading spaces and tabs are skipped; an item that
  * starts with a quote ends at the closing quote, any other at a comma or
  * line end, without its trailing spaces and tabs. */
@@ -819,6 +832,19 @@ void qbrt_mkdir(qbrt_str *path) {
         qbrt_error(76);
 }
 
+/* sub_rmdir: not empty is 75, any other failure 76 */
+void qbrt_rmdir(qbrt_str *path) {
+    if (qbrt_new_error)
+        return;
+    char *p = cstr(path);
+    int r = qbrt_plat_rmdir(p);
+    free(p);
+    if (r == QBRT_PE_NOT_EMPTY)
+        qbrt_error(75);
+    else if (r)
+        qbrt_error(76);
+}
+
 int32_t qbrt_fileexists(qbrt_str *path) {
     char *p = cstr(path);
     int k = qbrt_plat_path_kind(p);
@@ -927,19 +953,35 @@ static qbrt_str *lit(const char *s) {
     return qbrt_str_lit(s ? s : "", s ? (int32_t)strlen(s) : 0);
 }
 
+static char start_dir[4096];
+
+/* libqb.cpp main(): FS_SaveStartDirectory(), then the executable's directory
+ * becomes current (conformance/startdir_exe.bas). */
+void qbrt_enter_exe_dir(void) {
+    if (qbrt_plat_getcwd(start_dir, sizeof start_dir - 1) != 0)
+        strcpy(start_dir, "./");
+    size_t n = strlen(start_dir);
+    if (n && start_dir[n - 1] != '/') {
+        start_dir[n] = '/';
+        start_dir[n + 1] = 0;
+    }
+    const char *exe = qbrt_plat_argv(0);
+    const char *slash = exe ? strrchr(exe, '/') : NULL;
+    if (!slash)
+        return;
+    size_t len = slash == exe ? 1 : (size_t)(slash - exe);
+    char *dir = malloc(len + 1);
+    if (!dir)
+        return;
+    memcpy(dir, exe, len);
+    dir[len] = 0;
+    qbrt_plat_chdir(dir);
+    free(dir);
+}
+
 /* The directory the program started in, with a trailing '/'. */
 qbrt_str *qbrt_startdir(void) {
-    static char start[4096];
-    if (!start[0]) {
-        if (qbrt_plat_getcwd(start, sizeof start - 1) != 0)
-            strcpy(start, "./");
-        size_t n = strlen(start);
-        if (n && start[n - 1] != '/') {
-            start[n] = '/';
-            start[n + 1] = 0;
-        }
-    }
-    return lit(start);
+    return lit(start_dir);
 }
 
 qbrt_str *qbrt_command(int32_t index, int32_t passed) {

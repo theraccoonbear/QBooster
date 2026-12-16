@@ -1,7 +1,7 @@
 /*
  * READ from DATA: ports of sub_read_string(), func_read_float(),
- * func_read_int64(), n_inputnumberfromdata(), n_float() and n_int64() in
- * QB64-PE's internal/c/libqb.cpp (4.5.0).
+ * func_read_int64(), func_read_uint64(), n_inputnumberfromdata(), n_float(),
+ * n_int64() and n_uint64() in QB64-PE's internal/c/libqb.cpp (4.5.0).
  *
  * The data is one byte stream in source order: every DATA item with its
  * quotes, trailing whitespace dropped, ended by a comma (the generated
@@ -9,8 +9,8 @@
  * position is a byte offset; a failed read puts it back.
  *
  * Differences from libqb: the digits of a number sit in a local structure
- * instead of globals, and a fractional magnitude below 0.1 read into
- * _INTEGER64 (libqb reads n_digit[-1] there) rounds to 0.
+ * instead of globals, and a fractional magnitude below 0.1 read into a 64-bit
+ * integer (libqb reads n_digit[-1] there) rounds to 0.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License (see
@@ -300,7 +300,51 @@ int qbrt_num_to_int64(const Number *n, int64_t *out) {
     return 1;
 }
 
-long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t is_float) {
+/* n_uint64(): a negative value fails unless it is a fraction that rounds to
+ * 0; one that rounds up fails too. */
+int qbrt_num_to_uint64(const Number *n, uint64_t *out) {
+    static const char max[] = "18446744073709551615";
+    *out = 0;
+    if (n->ndigits == 0)
+        return 1;
+    if (n->radix) {
+        int64_t v;
+        if (!radix_value(n, &v))
+            return 0;
+        *out = (uint64_t)v;
+        return 1;
+    }
+    if (n->neg && n->exp >= 0)
+        return 0;
+    if (n->exp > 19)
+        return 0;
+    if (n->exp == 19) {
+        int k = n->ndigits > 20 ? 20 : n->ndigits;
+        for (int i = 0; i < k; i++) {
+            if (n->digit[i] > max[i])
+                return 0;
+            if (n->digit[i] < max[i])
+                break;
+        }
+    }
+    uint64_t u = 0;
+    int k = n->ndigits < n->exp + 1 ? n->ndigits : (int)(n->exp + 1);
+    for (int i = 0; i < n->exp + 1; i++) {
+        u *= 10;
+        if (i < k)
+            u += (uint64_t)(n->digit[i] - 48);
+    }
+    if (round_increment(n)) {
+        if (n->neg || u == UINT64_MAX)
+            return 0;
+        u++;
+    }
+    *out = u;
+    return 1;
+}
+
+long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t flags) {
+    int is_float = flags & 1, is_unsigned = flags & 2;
     Number n;
     long double v;
     int64_t old = *off;
@@ -331,7 +375,7 @@ long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int
         if (v < -9.2233720368547758E+18 || v > 9.2233720368547758E+18)
             goto overflow;
         value = qbrt_qbr(v);
-        if (n.radix) {
+        if (is_unsigned || n.radix) {
             maxval = ((int64_t)1 << bits) - 1;
             minval = 0;
         } else {
@@ -340,7 +384,7 @@ long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int
         }
         if (value > maxval || value < minval)
             goto overflow;
-        if (n.radix && (((int64_t)1 << (bits - 1)) & value))
+        if (!is_unsigned && n.radix && (((int64_t)1 << (bits - 1)) & value))
             value = (maxval ^ (int64_t)-1) + value; /* top bit set: sign-extend */
         return value;
     }
@@ -369,6 +413,32 @@ int64_t qbrt_read_int64(const uint8_t *data, int64_t *off, int64_t size) {
     default: break;
     }
     if (qbrt_num_to_int64(&n, &v))
+        return v;
+overflow:
+    *off = old;
+    qbrt_error(6);
+    return 0;
+}
+
+uint64_t qbrt_read_uint64(const uint8_t *data, int64_t *off, int64_t size) {
+    Number n;
+    uint64_t v;
+    int64_t old = *off;
+
+    if (qbrt_new_error)
+        return 0;
+    switch (input_number(data, off, size, &n)) {
+    case OVERFLOW_: goto overflow;
+    case OUT_OF_DATA:
+        qbrt_error(4);
+        return 0;
+    case SYNTAX:
+        *off = old;
+        qbrt_error(2);
+        return 0;
+    default: break;
+    }
+    if (qbrt_num_to_uint64(&n, &v))
         return v;
 overflow:
     *off = old;

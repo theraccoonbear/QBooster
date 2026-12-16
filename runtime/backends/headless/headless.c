@@ -332,6 +332,12 @@ int qbrt_plat_mkdir(const char *path) {
     return mkdir(path, S_IRWXU | S_IRWXG) == 0 ? 0 : pe_from_errno(errno);
 }
 
+int qbrt_plat_rmdir(const char *path) {
+    if (rmdir(path) == 0)
+        return 0;
+    return errno == ENOTEMPTY ? QBRT_PE_NOT_EMPTY : pe_from_errno(errno);
+}
+
 void *qbrt_plat_dir_open(const char *dir) {
     return opendir(dir);
 }
@@ -373,4 +379,8 @@ int qbrt_plat_setenv(const char *name, const char *value) {
 
 int qbrt_plat_getcwd(char *buf, size_t cap) {
     return getcwd(buf, cap) ? 0 : -1;
+}
+
+int qbrt_plat_chdir(const char *path) {
+    return chdir(path);
 }

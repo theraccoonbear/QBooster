@@ -37,36 +37,46 @@ static void sema_read(Sema *s, Stmt *st) {
         fatal_at(st->line, "READ needs a variable");
     for (int i = 0; i < st->nargs; i++) {
         Expr *e = st->args[i];
-        if (!e || e->kind != EX_VAR)
+        if (!e || (e->kind != EX_VAR && e->kind != EX_CALL && e->kind != EX_FIELD))
             fatal_at(st->line, "READ needs a variable");
         sx_target(s, e);
-        if (e->qt == QT_BYTE || qt_is_unsigned(e->qt) || qt_is_offset(e->qt))
-            fatal_at(st->line, "READ into %s is not supported yet", qt_name(e->qt));
+        if (e->qt == QT_UDT)
+            fatal_at(st->line, "READ cannot read a whole TYPE value");
     }
     sx_uses_data(s);
 }
 
+/* qb64pe's xread: 64-bit integer targets (_OFFSET included) through
+ * func_read_int64 or func_read_uint64, every other number through
+ * func_read_float with the target's width and signedness. An array element
+ * gets its offset first and the value only if no error is pending; a TYPE
+ * element is stored like a variable (conformance/read_targets). */
 static void emit_read(Emitter *E, Stmt *st) {
     for (int i = 0; i < st->nargs; i++) {
         Expr *e = st->args[i];
-        Var *v = e->var;
         StrBuf b;
         sb_init(&b);
-        if (e->qt == QT_STRING) {
-            if (v->fixlen) {
-                sb_printf(&b, RT("read_fixstr") "(qb_data, &qb_data_off, qb_data_size, %s, %d);", v->cname, v->fixlen);
-            } else {
-                sb_puts(&b, RT("read_string") "(qb_data, &qb_data_off, qb_data_size, ");
-                ex_lvalue(&b, e);
-                sb_puts(&b, ");");
-            }
-        } else {
+        if (e->fixlen) {
+            sb_puts(&b, RT("read_fixstr") "(qb_data, &qb_data_off, qb_data_size, ");
+            ex_fixstr_ptr(&b, e);
+            sb_printf(&b, ", %d);", e->fixlen);
+        } else if (e->qt == QT_STRING) {
+            sb_puts(&b, RT("read_string") "(qb_data, &qb_data_off, qb_data_size, ");
             ex_lvalue(&b, e);
-            if (e->qt == QT_INT64)
-                sb_puts(&b, " = " RT("read_int64") "(qb_data, &qb_data_off, qb_data_size);");
+            sb_puts(&b, ");");
+        } else {
+            StrBuf vb;
+            sb_init(&vb);
+            if (e->qt == QT_UINT64 || e->qt == QT_UOFFSET)
+                sb_puts(&vb, RT("read_uint64") "(qb_data, &qb_data_off, qb_data_size)");
+            else if (e->qt == QT_INT64 || e->qt == QT_OFFSET)
+                sb_puts(&vb, RT("read_int64") "(qb_data, &qb_data_off, qb_data_size)");
             else
-                sb_printf(&b, " = (%s)" RT("read_float") "(qb_data, &qb_data_off, qb_data_size, %d, %d);",
-                          qt_ctype(e->qt), qt_bits(e->qt), qt_is_float(e->qt));
+                sb_printf(&vb, "(%s)" RT("read_float") "(qb_data, &qb_data_off, qb_data_size, %d, %d)",
+                          qt_ctype(e->qt), qt_bits(e->qt), qt_is_float(e->qt) | (qt_is_unsigned(e->qt) ? 2 : 0));
+            char *v = sb_take(&vb);
+            ex_num_store(&b, e, v);
+            free(v);
         }
         char *t = sb_take(&b);
         ex_line(E, "%s", t);

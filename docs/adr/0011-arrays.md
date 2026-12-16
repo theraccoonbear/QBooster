@@ -32,7 +32,7 @@ What qb64pe 4.5.0 generates (`qb64pe -z`, then `internal/temp/main*.txt`, `maind
 
 - Behaviour for out-of-range subscripts and erased arrays matches qb64pe where it is defined (the error number, the zero read), and the column-major layout matches what `_MEM` on an array will need (#15).
 - A STRING array costs one allocation per element. A statement target whose runtime call writes even with an error pending would write to element 0 or to the shared dummy; the current ones (LINE INPUT #, MID$) do not.
-- Not done here: REDIM _PRESERVE and `DIM a()` without bounds (#77); implicit (undeclared) arrays, OPTION BASE, `$DYNAMIC` and `$STATIC` (#78); STATIC arrays and arrays in TYPEs (#9, `conformance/pending/static_array`); arrays of _UNSIGNED, _BYTE and STRING * n wait for those types (#7, #14; `conformance/pending/arr_init`).
+- Done later in ADR-1077: REDIM _PRESERVE and `DIM a()` without bounds (#77); implicit (undeclared) arrays, OPTION BASE, `$DYNAMIC` and `$STATIC` (#78). Not done here: STATIC arrays and arrays in TYPEs (#9, `conformance/pending/static_array`); arrays of _UNSIGNED, _BYTE and STRING * n wait for those types (#7, #14; `conformance/pending/arr_init`).
 - The number of dimensions of a whole-array argument is not checked against the parameter's use at compile time.
 
 ## Evidence
@@ -41,8 +41,12 @@ What qb64pe 4.5.0 generates (`qb64pe -z`, then `internal/temp/main*.txt`, `maind
 
 ## Addendum: element types from #7 and #14
 
-With the unsigned, _BYTE and _OFFSET types (ADR-0014) on main, arrays of those types work like any numeric array (`conformance/int_rng_pattern`, graduated). Arrays of `STRING * n` are rejected with `arrays of STRING * n are not supported yet` (`conformance/errors/fixstr_array`) until #84; `conformance/pending/arr_init` waits for them.
+With the unsigned, _BYTE and _OFFSET types (ADR-0014) on main, arrays of those types work like any numeric array (`conformance/int_rng_pattern`, graduated). Arrays of `STRING * n` are n bytes per element since ADR-1084 (#84; `conformance/fixstr_arrays`, `arr_init` graduated).
 
 ## Addendum: arrays of TYPEs and STATIC arrays
 
 STATIC arrays, arrays of TYPEs and array elements of TYPEs are covered by ADR-0017. Stores into an element of an array of a TYPE are not guarded by the pending-error check, as qb64pe's are not (`conformance/type_oob`).
+
+## Addendum: array extras (ADR-1077)
+
+REDIM _PRESERVE, `DIM a()` (which declares a plain variable), implicit arrays, OPTION BASE and `$DYNAMIC`/`$STATIC` are in ADR-1077. It also corrects the rule above for SUBs: a constant-bounds DIM inside a SUB or FUNCTION is allocated on entry but is not static (REDIM allowed, ERASE frees it).

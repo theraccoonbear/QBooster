@@ -30,7 +30,7 @@ What qb64pe 4.5.0 generates (`qb64pe -z`, `internal/temp/main*.txt`, `global.txt
 
 - SSS's TYPE declarations, parameters and element forms translate; the SSS tests now stop at other packages: graphics statements such as `LINE` in `src/3d/poly.bas` (M3), `$EMBED` (#8) and `_DEVICES` (#10).
 - A TYPE local lives on the C stack; E3D_Mesh is about 300 KB.
-- Not done here: `STRING * n` elements (rejected with `STRING * n elements in a TYPE are not supported yet`, `conformance/errors/type_fixstr`; `conformance/pending/type_basic` waits on them, #84), READ into an array or TYPE element, `LEN` of a TYPE value, SWAP of TYPE values, FOR counters that are elements, and STATIC arrays with bounds that are not constant.
+- Not done here: `STRING * n` elements and READ into an array or TYPE element (done since in ADR-1084, #84), `LEN` of a TYPE value, SWAP of TYPE values, FOR counters that are elements, and STATIC arrays with bounds that are not constant.
 
 ## Evidence
 

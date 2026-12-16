@@ -27,6 +27,7 @@ void qbrt_system(int code) {
 
 int main(int argc, char **argv) {
     qbrt_plat_init(argc, argv);
+    qbrt_enter_exe_dir();
     qbrt_program();
     qbrt_end(); /* falling off the end of the program is an implicit END */
     return 0;

@@ -1,4 +1,4 @@
-/* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, PUT #, KILL, MKDIR and the file
+/* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, PUT #, KILL, MKDIR, RMDIR and the file
  * functions (runtime/core/qbrt_file.c, ported from libqb's file.cpp;
  * conformance/file_io.bas, file_errors.bas). PRINT # is part of PRINT
  * (emit.c). */
@@ -114,22 +114,13 @@ static void sema_line_input(Sema *s, Stmt *st) {
     sx_need_str(st->target, "LINE INPUT #");
 }
 
-/* A string target: a STRING * n variable is read through a temporary copy
- * that it takes back (truncated or padded) when the statement ends. */
-static void string_target(StrBuf *b, Expr *t) {
-    if (t->kind == EX_VAR && t->var->fixlen)
-        sb_printf(b, RT("fixstr_ref") "(%s, %d)", t->var->cname, t->var->fixlen);
-    else
-        ex_lvalue(b, t);
-}
-
 static void emit_line_input(Emitter *E, Stmt *st) {
     StrBuf b;
     sb_init(&b);
     sb_puts(&b, RT("file_line_input") "(");
     ex_as(&b, st->a, 'L');
     sb_puts(&b, ", ");
-    string_target(&b, st->target);
+    ex_string_target(&b, st->target);
     sb_puts(&b, ");");
     emit_stmt_text(E, &b);
 }
@@ -152,12 +143,8 @@ static Stmt *parse_input(Parser *p, const StmtDef *d, int line) {
 static void sema_input(Sema *s, Stmt *st) {
     sx_expr(s, st->a);
     sx_need_num(st->a, "INPUT #");
-    for (int i = 0; i < st->nargs; i++) {
-        Expr *t = st->args[i];
-        sx_target(s, t);
-        if (t->qt == QT_UINT64 || t->qt == QT_UOFFSET)
-            fatal_at(st->line, "INPUT # into %s is not supported yet", qt_name(t->qt));
-    }
+    for (int i = 0; i < st->nargs; i++)
+        sx_target(s, st->args[i]);
 }
 
 /* One read per target, each skipped once an earlier one has raised an error
@@ -177,15 +164,21 @@ static void emit_input(Emitter *E, Stmt *st) {
         sb_puts(&b, "if (!" RT("new_error") ") ");
         if (t->qt == QT_STRING) {
             sb_puts(&b, RT("file_input_string") "(qbf, ");
-            string_target(&b, t);
+            ex_string_target(&b, t);
             sb_puts(&b, ");");
         } else {
-            ex_lvalue(&b, t);
-            if (t->qt == QT_INT64 || t->qt == QT_OFFSET)
-                sb_puts(&b, " = " RT("file_input_int64") "(qbf);");
+            StrBuf vb;
+            sb_init(&vb);
+            if (t->qt == QT_UINT64 || t->qt == QT_UOFFSET)
+                sb_puts(&vb, RT("file_input_uint64") "(qbf)");
+            else if (t->qt == QT_INT64 || t->qt == QT_OFFSET)
+                sb_puts(&vb, RT("file_input_int64") "(qbf)");
             else
-                sb_printf(&b, " = (%s)" RT("file_input_float") "(qbf, %d, %d);", qt_ctype(t->qt),
-                          qt_bits(t->qt), qt_is_float(t->qt) | (qt_is_unsigned(t->qt) ? 2 : 0));
+                sb_printf(&vb, "(%s)" RT("file_input_float") "(qbf, %d, %d)", qt_ctype(t->qt), qt_bits(t->qt),
+                          qt_is_float(t->qt) | (qt_is_unsigned(t->qt) ? 2 : 0));
+            char *v = sb_take(&vb);
+            ex_num_store(&b, t, v);
+            free(v);
         }
         emit_stmt_text(E, &b);
     }
@@ -313,5 +306,6 @@ const StmtDef file_stmts[] = {
     {"PUT", NULL, NULL, NULL, parse_put, sema_put, emit_put},
     {"KILL", NULL, "kill", "S", NULL, NULL, NULL},
     {"MKDIR", NULL, "mkdir", "S", NULL, NULL, NULL},
+    {"RMDIR", NULL, "rmdir", "S", NULL, NULL, NULL},
     {0},
 };

@@ -7,9 +7,12 @@
 #   cc-fail         the generated C did not compile
 #   run-fail        nonzero exit, or timeout
 #   pass
-# Outputs go under build/sss-tests/; the SSS tree is never written to. qbooster
+# Outputs go under build/sss-tests/; this script never writes to the SSS tree. qbooster
 # runs with the SSS root as its working directory, because $EMBED paths without
-# "./" are relative to it (ADR-0015).
+# "./" are relative to it (ADR-0015). Each test is launched from the SSS root, as
+# SSS's own runner does, so _STARTDIR$ is the root; the program then makes its
+# executable's directory (build/sss-tests/, with tests/'s directories linked in)
+# current, so relative paths resolve as they do next to tests/NAME.
 # Results: build/sss-tests/results.tsv (name, status, detail).
 #
 # Ratchet: conformance/sss-passing.txt lists tests that must pass. The exit
@@ -36,6 +39,13 @@ CFLAGS=$(make -s print-cflags)
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
+# SSS runs a test from its root with the executable in tests/, which the program
+# makes current (conformance/startdir_exe.bas). Here the executables live in
+# $OUT, so the directories under tests/ are linked into it.
+for d in "$SSS"/tests/*/; do
+    d=${d%/}
+    ln -s "$d" "$OUT/$(basename "$d")"
+done
 if [ $# -gt 0 ]; then
     names=("$@")
 else
@@ -65,7 +75,7 @@ for entry in "${names[@]}"; do
         record "$name" cc-fail "$(grep -m1 'error' "$OUT/$flat.cc.log" | tr '\t' ' ')"
         continue
     fi
-    (cd "$SSS/tests" && timeout "$RUN_TIMEOUT" "$OUT/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"; exit "${PIPESTATUS[0]}")
+    (cd "$SSS" && timeout "$RUN_TIMEOUT" "$OUT/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"; exit "${PIPESTATUS[0]}")
     status=$?
     if [ "$status" -eq 0 ]; then
         record "$name" pass ""

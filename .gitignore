@@ -1,6 +1,9 @@
 # Build output (make, scripts/bless.sh, scripts/conformance.sh)
 build/
 
+# qb64pe installed by scripts/install-qb64pe.sh (CI's oracle workflow)
+/qb64pe-bin/
+
 # Stray compiler output outside build/
 *.o
 *.a

@@ -36,6 +36,11 @@ void qbrt_blend(int32_t i, int32_t passed);       /* _BLEND statement */
 void qbrt_dontblend(int32_t i, int32_t passed);   /* _DONTBLEND statement */
 int32_t qbrt_blend_get(int32_t i, int32_t passed); /* _BLEND function */
 
+/* _MEMIMAGE (func__memimage): the pixels of an image as a _MEM block; passed:
+ * 1 = handle (else the _DEST image). The block lives until the image is freed.
+ * Error 258 for an invalid handle (an invalid block). */
+struct qbrt_mem qbrt_memimage(int32_t i, int32_t passed);
+
 /* ---- drawing state (qbg_sub_color, sub__printmode, sub__font, func__font) */
 
 /* passed: 1 = foreground, 2 = background, 4 = border, 8 = image */
@@ -97,5 +102,13 @@ void qbrt_putimage(double dx1, double dy1, double dx2, double dy2, int32_t src, 
 /* _PRINTSTRING (sub__printstring) with the built-in fonts 8, 14 and 16.
  * passed: 1 = STEP, 2 = image */
 void qbrt_printstring(float x, float y, struct qbrt_str *text, int32_t i, int32_t passed);
+
+/* ---- image files (qbrt_imagefile.c, ADR-1042) --------------------------- */
+
+/* _LOADIMAGE (func__loadimage): PNG into a 32-bit image, -1 on failure.
+ * passed: 1 = mode, 2 = requirements */
+int32_t qbrt_loadimage(struct qbrt_str *name, int32_t bpp, struct qbrt_str *req, int32_t passed);
+/* _SAVEIMAGE (sub__saveimage): a 32-bit image as PNG. passed: 1 = handle, 2 = requirements */
+void qbrt_saveimage(struct qbrt_str *name, int32_t handle, struct qbrt_str *req, int32_t passed);
 
 #endif

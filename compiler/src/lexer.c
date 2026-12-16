@@ -327,8 +327,12 @@ static int do_meta(Lexer *L, const char *raw, int in_comment) {
             do_include(L, raw + 8, loc);
         return 1;
     }
-    if (in_comment)
-        return 1; /* other metacommands in comments ($DYNAMIC...) are ignored */
+    if (in_comment) {
+        /* '$DYNAMIC and '$STATIC on a line of their own reach the parser; other metacommands in comments are ignored */
+        int dyn = !strcmp(up, "$DYNAMIC") || !strcmp(up, "$STATIC");
+        if (!dyn || !L->at_stmt_start || !cond_active())
+            return 1;
+    }
     if (!strncmp(up, "$EMBED", 6) && !isalnum((unsigned char)up[6])) {
         if (cond_active())
             embed_add(loc, raw + 6, dir_of(src_get(0)->path));
@@ -712,10 +716,13 @@ static void lex_file(const char *path, const char *name, int main_line) {
             char *nm = upper_dup(L.s + start, L.pos - start);
             if (!strcmp(nm, "REM")) {
                 free(nm);
+                int at_start = statement_start(out);
                 while (peekc(&L, 0) == ' ' || peekc(&L, 0) == '\t')
                     L.pos++;
-                if (peekc(&L, 0) == '$')
+                if (peekc(&L, 0) == '$') {
+                    L.at_stmt_start = at_start;
                     lex_meta(&L, L.pos, 1);
+                }
                 else
                     skip_to_eol(&L);
                 continue;

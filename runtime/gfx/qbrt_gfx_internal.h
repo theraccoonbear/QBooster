@@ -28,6 +28,8 @@ typedef struct qbrt_img {
     float x, y; /* graphics cursor (STEP) */
     uint32_t *px;     /* 32-bit pixels, 0xAARRGGBB, rows top to bottom */
     uint32_t pal[16]; /* text images */
+    struct qbrt_mem_lock *lock; /* _MEMIMAGE: the lock of the block, made on first use */
+    int64_t lock_id;            /* its id when made: non-zero once tagged */
 } qbrt_img;
 
 /* The store. Indexes are -handle; pointers into it are invalidated when an
@@ -98,6 +100,13 @@ static inline int32_t qbrt_gfx_trunc(double v) {
         return INT32_MIN;
     return (int32_t)v;
 }
+
+/* PNG codec (qbrt_stb.c): decode to w*h RGBA bytes, encode RGBA bytes to a
+ * PNG file image of *len bytes; NULL on failure. Free results with
+ * qbrt_png_free(). */
+unsigned char *qbrt_png_decode(const unsigned char *data, int len, int *w, int *h);
+unsigned char *qbrt_png_encode(const unsigned char *rgba, int w, int h, int *len);
+void qbrt_png_free(void *p);
 
 extern const uint8_t qbrt_font8[256][8];
 extern const uint8_t qbrt_font16[256][16];

@@ -1,26 +1,55 @@
 #!/usr/bin/env bash
 # Regenerate conformance/expected/NAME.txt from qb64pe.
 #
+# usage: scripts/bless.sh [--pending] [NAME...]
+#        scripts/bless.sh --check [--pending] [--all] [NAME...]
+#
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
-# compile it with qb64pe, run it in an empty directory (build/bless/run/NAME,
-# so file I/O cases use relative paths) with stdin from /dev/null under a time
-# limit, and save its stdout. This is the only way expected output is made;
-# never edit conformance/expected/ by hand.
+# compile it with qb64pe, run it with stdin from /dev/null under a time limit,
+# and save its stdout. This is the only way expected output is made; never edit
+# conformance/expected/ by hand.
+#
+# Where cases run: a qb64pe-built program makes its executable's directory its
+# current directory at start-up (_CWD$ is the executable's directory,
+# _STARTDIR$ the one it was started from). So each case is compiled into its
+# own fresh directory, build/bless/run/NAME/NAME (build/bless-check/... with
+# --check), which is emptied before every compile; files a case writes land
+# there and never reach another case or a later run. Compile logs and captured
+# output stay in build/bless/ (or build/bless-check/).
 #
 # With --pending, work on conformance/pending/NAME.bas instead, writing
 # conformance/pending/expected/NAME.txt: cases the runtime is tested against
 # (scripts/rt-test.sh) before qbooster can compile them. With no NAMEs,
 # --pending covers every pending case.
 #
-# With --check as an argument, nothing is written to conformance/expected/:
-# each case is re-run and compared with the committed file, and the exit status
-# is non-zero if any differ (used by the oracle workflow). --check with no
-# NAMEs and no --pending covers conformance/ and conformance/pending/.
+# With --check, nothing is written to conformance/expected/: each case is
+# re-run and compared with the committed file, and the exit status is non-zero
+# if any differ (used by the oracle workflow). With NAMEs, exactly those are
+# checked. With no NAMEs, --check covers conformance/ and conformance/pending/
+# (only pending/ with --pending), but selects only the cases whose inputs
+# changed relative to the merge base of HEAD with origin/main, including
+# uncommitted and untracked files. A case's inputs are its .bas, every file it
+# $INCLUDEs (recursively, resolved as the compiler resolves them, from either
+# candidate directory), its $EMBED files and its expected file. A change to
+# scripts/bless.sh, scripts/install-qb64pe.sh or .github/workflows/oracle.yml
+# (which pins the qb64pe version) selects every case, as does a missing base
+# ref (a detached or shallow checkout without origin/main). The selection and
+# its reason are printed. --all checks every case regardless.
+#
+# A case whose second line is "' fatal: MESSAGE" ends in a critical runtime
+# error (300 to 315, which ON ERROR cannot trap): qb64pe's console build waits
+# for a key after printing "Runtime error:" and the message, so the run is cut
+# at QBOOSTER_FATAL_TIMEOUT. The case is accepted when stderr ends with MESSAGE
+# (where qb64pe prints it); the stdout before the first blank line is the
+# expected output, so a fatal case prints no blank line.
 #
 # Environment:
 #   QB64PE               qb64pe binary (default: qb64pe on PATH)
 #   QBOOSTER_COMPILE_TIMEOUT  seconds per qb64pe compile (default 300)
 #   QBOOSTER_RUN_TIMEOUT      seconds per program run (default 10)
+#   QBOOSTER_FATAL_TIMEOUT    seconds per run of a fatal case (default 3)
+#   QBOOSTER_ORACLE_BASE      ref the changed-only check diffs against, through
+#                             its merge base with HEAD (default origin/main)
 #
 # qb64pe compiles inside its own install directory, so two compiles on one
 # install must not overlap, from any worktree or checkout. Each compile runs
@@ -32,19 +61,28 @@ set -euo pipefail
 
 CHECK=0
 PENDING=0
+ALL=0
 while [ $# -gt 0 ]; do
     case "$1" in
     --check) CHECK=1 ;;
     --pending) PENDING=1 ;;
+    --all) ALL=1 ;;
     *) break ;;
     esac
     shift
 done
+if [ "$ALL" -eq 1 ] && [ "$CHECK" -eq 0 ]; then
+    echo "bless: --all applies only to --check (blessing with no NAMEs already covers every case)" >&2
+    exit 2
+fi
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
+FATAL_TIMEOUT=${QBOOSTER_FATAL_TIMEOUT:-3}
+BASE_REF=${QBOOSTER_ORACLE_BASE:-origin/main}
+ALL_TRIGGERS="scripts/bless.sh scripts/install-qb64pe.sh .github/workflows/oracle.yml"
 MAX_OUTPUT=1048576
 OUT="$ROOT/build/bless"
 [ "$CHECK" -eq 1 ] && OUT="$ROOT/build/bless-check"
@@ -65,7 +103,7 @@ if [ $# -gt 0 ]; then
 else
     if [ "$PENDING" -eq 0 ]; then
         for f in "$ROOT"/conformance/*.bas; do
-            entries+=(".:$(basename "$f" .bas)")
+            [ -f "$f" ] && entries+=(".:$(basename "$f" .bas)")
         done
     fi
     if [ "$PENDING" -eq 1 ] || [ "$CHECK" -eq 1 ]; then
@@ -75,8 +113,123 @@ else
     fi
 fi
 
+# norm PATH: PATH relative to ROOT with "." and ".." resolved lexically; an
+# absolute path outside ROOT prints nothing.
+norm() {
+    local p=$1 part parts out=()
+    p=${p//\\//}
+    case $p in
+    "$ROOT"/*) p=${p#"$ROOT"/} ;;
+    /*) return 0 ;;
+    esac
+    IFS=/ read -r -a parts <<<"$p"
+    for part in ${parts[@]+"${parts[@]}"}; do
+        case $part in
+        '' | .) ;;
+        ..) [ ${#out[@]} -eq 0 ] || out=(${out[@]+"${out[@]:0:${#out[@]}-1}"}) ;;
+        *) out+=("$part") ;;
+        esac
+    done
+    [ ${#out[@]} -eq 0 ] || (IFS=/ && printf '%s\n' "${out[*]}")
+}
+
+# meta_paths KEYWORD FILE: the first quoted path of each $KEYWORD line of FILE,
+# in any case and also inside comments, trimmed of blanks.
+meta_paths() {
+    grep -i -o "[\$]$1[[:space:]]*:\{0,1\}[[:space:]]*'[^']*'" "$2" 2>/dev/null |
+        sed "s/^[^']*'[[:space:]]*//; s/[[:space:]]*'\$//" || true
+}
+
+# inputs_of SRC: every input of the case whose source is SRC (relative to ROOT),
+# one per line: the source, its $INCLUDE closure and its $EMBED files. Include
+# paths resolve against the including file's directory, then (for nested
+# includes) the main file's; $EMBED "./x" against the main file's directory,
+# any other relative path is listed against both that and ROOT. Both
+# candidates are listed so that a change to either is seen.
+inputs_of() {
+    local main=$1 mdir queue f dir w seen=" "
+    mdir=$(dirname "$main")
+    queue=("$main")
+    while [ ${#queue[@]} -gt 0 ]; do
+        f=${queue[0]}
+        queue=(${queue[@]+"${queue[@]:1}"})
+        [ -n "$f" ] || continue
+        case $seen in *" $f "*) continue ;; esac
+        seen="$seen$f "
+        printf '%s\n' "$f"
+        [ -f "$ROOT/$f" ] || continue
+        dir=$(dirname "$f")
+        while IFS= read -r w; do
+            [ -n "$w" ] || continue
+            case $w in
+            /*) queue+=("$(norm "$w")") ;;
+            *)
+                queue+=("$(norm "$dir/$w")")
+                [ "$f" = "$main" ] || queue+=("$(norm "$mdir/$w")")
+                ;;
+            esac
+        done < <(meta_paths include "$ROOT/$f")
+        while IFS= read -r w; do
+            [ -n "$w" ] || continue
+            w=${w//\\//}
+            case $w in
+            /*) norm "$w" ;;
+            ./*) norm "$mdir/${w#./}" ;;
+            *) norm "$mdir/$w"; norm "$w" ;;
+            esac
+        done < <(meta_paths embed "$ROOT/$f")
+    done
+}
+
+# Changed-only selection: --check with no NAMEs and no --all.
+if [ "$CHECK" -eq 1 ] && [ $# -eq 0 ] && [ "$ALL" -eq 0 ] && [ ${#entries[@]} -gt 0 ]; then
+    nl=$'\n'
+    reason=
+    base=$(git -C "$ROOT" merge-base "$BASE_REF" HEAD 2>/dev/null || true)
+    if [ -z "$base" ]; then
+        reason="no merge base with $BASE_REF"
+    else
+        changed=$({
+            git -C "$ROOT" diff --name-only --no-renames "$base" -- </dev/null
+            git -C "$ROOT" ls-files --others --exclude-standard </dev/null
+        } | sort -u)
+        echo "bless: changed-only check against $BASE_REF (merge base $(git -C "$ROOT" rev-parse --short "$base")): $(printf '%s' "$changed" | grep -c . || true) changed file(s)"
+        for t in $ALL_TRIGGERS; do
+            case "$nl$changed$nl" in *"$nl$t$nl"*) reason="${reason:+$reason, }$t changed" ;; esac
+        done
+    fi
+    if [ -n "$reason" ]; then
+        echo "bless: checking every case: $reason"
+    else
+        selected=()
+        for entry in "${entries[@]}"; do
+            dir=${entry%%:*}
+            name=${entry#*:}
+            if [ "$dir" = pending ]; then
+                src=conformance/pending/$name.bas
+                exp=conformance/pending/expected/$name.txt
+                label=pending/$name
+            else
+                src=conformance/$name.bas
+                exp=conformance/expected/$name.txt
+                label=$name
+            fi
+            why=
+            while IFS= read -r p; do
+                case "$nl$changed$nl" in *"$nl$p$nl"*) why="${why:+$why }$p" ;; esac
+            done < <(inputs_of "$src"; printf '%s\n' "$exp")
+            if [ -n "$why" ]; then
+                echo "select $label: changed $why"
+                selected+=("$entry")
+            fi
+        done
+        echo "bless: ${#selected[@]} of ${#entries[@]} case(s) selected (--check --all checks every case)"
+        entries=(${selected[@]+"${selected[@]}"})
+    fi
+fi
+
 failed=0
-for entry in "${entries[@]}"; do
+for entry in ${entries[@]+"${entries[@]}"}; do
     dir=${entry%%:*}
     name=${entry#*:}
     if [ "$dir" = "pending" ]; then
@@ -90,13 +243,14 @@ for entry in "${entries[@]}"; do
     fi
     [ "$CHECK" -eq 1 ] || mkdir -p "$EXPECTED"
     tag=${label//\//_}
-    exe="$OUT/$tag"
+    rundir="$OUT/run/$tag"
+    exe="$rundir/$tag"
     if [ ! -f "$src" ]; then
         echo "FAIL $label: no such file $src"
         failed=$((failed + 1))
         continue
     fi
-    rm -f "$exe"
+    rm -rf "$rundir" && mkdir -p "$rundir"
     if ! QB64PE="$QB64PE" "$ROOT/scripts/with-qb64pe-lock.sh" timeout "$COMPILE_TIMEOUT" \
         "$QB64PE" -x -q -m "$src" -o "$exe" </dev/null >"$OUT/$tag.compile.log" 2>&1 || [ ! -x "$exe" ]; then
         echo "FAIL $label: qb64pe compile failed (log: build/bless/$tag.compile.log)"
@@ -105,11 +259,35 @@ for entry in "${entries[@]}"; do
         continue
     fi
     set +e
-    rm -rf "$OUT/run/$tag" && mkdir -p "$OUT/run/$tag"
-    (cd "$OUT/run/$tag" && timeout "$RUN_TIMEOUT" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
+    fatal=$(sed -n "2s/^' fatal: //p" "$src")
+    run_timeout=$RUN_TIMEOUT
+    [ -n "$fatal" ] && run_timeout=$FATAL_TIMEOUT
+    (cd "$rundir" && timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
-    if [ "$status" -eq 124 ]; then
+    if [ -n "$fatal" ]; then
+        # A critical error (300-315) ends the program in qb64pe through a dialog
+        # (tinyfiledialogs) that has no way to return in a console run: with a
+        # terminal tool it prints "Runtime error:" and the message to stderr and
+        # waits for a key; without one it writes a banner to stdout after a blank
+        # line. The expected output is the stdout before the first blank line
+        # (a fatal case prints none), and the message is checked where it is
+        # visible: always when blessing, when present in --check.
+        sed '/^$/,$d' "$OUT/$tag.txt" >"$OUT/$tag.cut"
+        mv "$OUT/$tag.cut" "$OUT/$tag.txt"
+        if grep -q '^Runtime error:' "$OUT/$tag.stderr"; then
+            if [ "$(grep -v '^$' "$OUT/$tag.stderr" | tail -n 1)" != "$fatal" ]; then
+                echo "FAIL $label: expected the fatal error '$fatal', got: $(tail -n 3 "$OUT/$tag.stderr" | tr '\n' '|')"
+                failed=$((failed + 1))
+                continue
+            fi
+        elif [ "$CHECK" -eq 0 ]; then
+            echo "FAIL $label: no 'Runtime error:' message in stderr; the fatal error '$fatal' cannot be confirmed"
+            failed=$((failed + 1))
+            continue
+        fi
+        status=fatal
+    elif [ "$status" -eq 124 ]; then
         echo "FAIL $label: timed out after ${RUN_TIMEOUT}s"
         failed=$((failed + 1))
         continue
