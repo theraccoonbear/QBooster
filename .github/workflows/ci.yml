@@ -153,6 +153,25 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-playthrough EXEC=host
 
+  # The Emscripten build (#64): the runtime and every conformance case built for wasm32 and run
+  # host-driven under node, once per yield mechanism (docs/adr/1062-*.md), in the dev image's
+  # emscripten stage (pinned emcc and node). Cases that need an x86-64 property are skipped as on
+  # the portability jobs (docs/adr/1036-*.md).
+  wasm:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        wasm: [jspi, asyncify]
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} WERROR=1
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} test JOBS="$(nproc)"
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} rt-test
+
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
   portability:
@@ -183,7 +202,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, portability]
+    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, wasm, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -197,4 +216,5 @@ jobs:
           sss-http=${{ needs.sss-http.result }}
           host-driven=${{ needs.host-driven.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
+          wasm=${{ needs.wasm.result }}
           portability=${{ needs.portability.result }}

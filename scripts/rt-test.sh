@@ -12,17 +12,25 @@
 # its case graduates to conformance/ and passes through qbooster.
 #
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+# Under make TARGET=wasm the compiler is emcc and each driver runs with node.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 MAX_OUTPUT=1048576
+cd "$ROOT" || exit 2
+# make TARGET=wasm (#64): drivers are built with emcc and run with node, in build/rt-test-wasm-<mode>
+target=$(make -s print-target) || exit 2
 OUT="$ROOT/build/rt-test"
+RUN=()
+if [ "$target" != native ]; then
+    OUT="$ROOT/build/rt-test-$target"
+    RUN=(node)
+fi
 mkdir -p "$OUT"
 
-cd "$ROOT" || exit 2
-timeout 300 make -s all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "rt-test: build failed"; exit 2; }
+timeout 600 make -s all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "rt-test: build failed"; exit 2; }
+CC=$(make -s print-cc)
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)
 
@@ -62,16 +70,16 @@ for name in "${names[@]}"; do
     # shellcheck disable=SC2086
     if ! timeout 120 "$CC" $CFLAGS -Iruntime -Iruntime/core -Iruntime/gfx -Iruntime/snd -Iruntime/math -o "$OUT/$name" "$src" $LIBS \
         >"$OUT/$name.cc.log" 2>&1; then
-        report_fail "$name" "C compile failed (build/rt-test/$name.cc.log)"
+        report_fail "$name" "C compile failed (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
         continue
     fi
     if [ -s "$OUT/$name.cc.log" ]; then
-        report_fail "$name" "C compiler warnings (build/rt-test/$name.cc.log)"
+        report_fail "$name" "C compiler warnings (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
         continue
     fi
-    timeout "$RUN_TIMEOUT" "$OUT/$name" </dev/null 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$OUT/$name" </dev/null 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"
