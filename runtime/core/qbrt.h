@@ -12,6 +12,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Raising and handling a runtime error: rare paths, laid out away from the
+ * statements that test for them. */
+#if defined(__GNUC__)
+#define QBRT_COLD __attribute__((cold))
+#else
+#define QBRT_COLD
+#endif
+
 /* ---- strings ------------------------------------------------------------ */
 
 typedef struct qbrt_str {
@@ -163,8 +171,8 @@ void qbrt_system(int code); /* SYSTEM */
  * program. */
 extern int32_t qbrt_new_error;            /* pending error number, 0 if none */
 extern int qbrt_err_dispatch;             /* handler the program is entered for */
-void qbrt_error(int code);                /* raise an error (ERROR n) */
-void qbrt_check(int line, int incl_line, const char *incl_file);
+QBRT_COLD void qbrt_error(int code);      /* raise an error (ERROR n) */
+QBRT_COLD void qbrt_check(int line, int incl_line, const char *incl_file);
 void qbrt_set_error_entry(void (*entry)(void)); /* the module-level code */
 void qbrt_on_error_goto(int handler);     /* 0 disables */
 int qbrt_resume(void);                    /* RESUME: 1 if an error was being handled */
