@@ -806,6 +806,9 @@ static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *
     return r;
 }
 
+static int has_var(Expr *e);
+static int is_int_ct(Expr *e);
+
 /* Arguments of a SUB or FUNCTION call. */
 static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs) {
     for (int i = 0; i < nargs; i++) {
@@ -851,6 +854,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             }
         } else {
             sb_printf(b, "&(%s){", qt_ctype(pt));
+            /* a constant that does not fit the parameter wraps, under a cast for -Woverflow (as ST_ASSIGN) */
+            if (qt_is_int(pt) && ((a->kind == EX_NUM && a->is_int) ||
+                                  (convs[i] == CV_NONE && is_int_ct(a) && !has_var(a))))
+                sb_printf(b, "(%s)", qt_ctype(pt));
             emit_conv(b, convs[i], a);
             sb_putc(b, '}');
         }
@@ -1032,6 +1039,8 @@ static void emit_expr(StrBuf *b, Expr *e) {
             const char *suf = e->ct == CT_LLONG ? "LL" : "";
             if (e->ct == CT_ULLONG)
                 sb_printf(b, "%" PRIu64 "ULL", (uint64_t)e->ival);
+            else if (e->ival == INT64_MIN)
+                sb_puts(b, "(-9223372036854775807LL - 1)");
             else if (e->ival < 0)
                 sb_printf(b, "(%" PRId64 "%s)", e->ival, suf);
             else

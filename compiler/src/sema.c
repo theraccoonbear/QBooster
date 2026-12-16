@@ -987,6 +987,9 @@ static void type_call(Sema *s, Expr *e) {
 static void type_expr(Sema *s, Expr *e) {
     switch (e->kind) {
     case EX_NUM:
+        if (e->wide)
+            fatal_at(e->line, "integer literal %s%s is out of range (not supported yet)", e->wide == 2 ? "-" : "",
+                     e->littext);
         e->qt = e->lit_type;
         /* qb64pe writes ll/ull after a literal of a 64-bit type and nothing
          * after the others, so a 32-bit one above INT_MAX is a C long */
@@ -1363,7 +1366,9 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
         c->len = r.len;
         return c;
     }
-    long double f = r.cls == CK_FLT ? r.f : r.cls == CK_UINT ? (long double)(uint64_t)r.i : (long double)r.i;
+    /* qb64pe's prepass converts an unsigned value to float through _INTEGER64
+     * (constval## = constval&&): CONST a# = 18446744073709551615~&& is -1 (const_big_unsigned) */
+    long double f = r.cls == CK_FLT ? r.f : (long double)r.i;
     int64_t i = r.i;
     if (r.cls == CK_FLT)
         i = cqbr(f);
