@@ -415,11 +415,17 @@ size_t qbrt_plat_audio_queued(void) {
  *   move X Y                       the pointer moves to screen pixel X, Y
  *   press N, release N, click N    mouse button N (X11's numbering)
  *   wait FILE                      no further events until FILE exists
- * Events are handed out in order as the runtime asks for them. Each key
- * event carries the modifier and lock state before it, kept as an X server
- * keeps it for xinject's keys: a modifier is on while any of its keys is
- * down, Caps Lock and Num Lock (both off at the start, as under Xvfb) toggle
- * on each press. A button event carries the pointer's last position. Steps
+ *   key USAGE VALUE MODS           a platform key event as it is: the HID
+ *                                  usage (0x prefix for hex), 1 pressed or
+ *                                  0 released, the QBRT_MOD_* bits; what a
+ *                                  backend's own key mapping gives, for
+ *                                  testing it (scripts/browser-keys-filter.mjs)
+ * Events are handed out in order as the runtime asks for them. Each named
+ * key's event carries the modifier and lock state before it, kept as an X
+ * server keeps it for xinject's keys: a modifier is on while any of its keys
+ * is down, Caps Lock and Num Lock (both off at the start, as under Xvfb)
+ * toggle on each press; "key" steps neither use nor change that state. A
+ * button event carries the pointer's last position. Steps
  * come at most one per STEP_GAP_NS, the first one after a wait at once, as
  * xinject spaces its events: so a program that keeps reading sees keys one
  * at a time and INKEY$'s 15-key buffer fills only when it stops reading
@@ -428,7 +434,7 @@ size_t qbrt_plat_audio_queued(void) {
  * the steps come per 10 ms the program waits, not per 10 ms the host takes
  * to wake it (docs/adr/1238-*.md). */
 #define STEP_GAP_NS 10000000u
-enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP };
+enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP, STEP_KEY_RAW };
 typedef struct {
     int kind, code, x, y;
     char *file;
@@ -500,8 +506,9 @@ static void add_step(int kind, int code, const char *file) {
 
 static void input_load(void) {
     const char *path = getenv("QBRT_INPUT");
-    char buf[256], a[128], b[128], c[128], *end;
+    char buf[256], a[128], b[128], c[128], d[128], *end;
     int line = 0, n, u;
+    long v, m;
     FILE *f;
     input_loaded = 1;
     if (!path || !*path)
@@ -516,9 +523,24 @@ static void input_load(void) {
         line++;
         if (h)
             *h = 0;
-        n = sscanf(buf, "%127s %127s %127s", a, b, c);
+        n = sscanf(buf, "%127s %127s %127s %127s", a, b, c, d);
         if (n <= 0)
             continue;
+        if (n == 4 && !strcmp(a, "key")) {
+            u = (int)strtol(b, &end, 0);
+            if (*end || u <= 0 || u > 0xFFFF)
+                input_fail(path, line, "no key usage", b);
+            v = strtol(c, &end, 10);
+            if (*end || (v != 0 && v != 1))
+                input_fail(path, line, "no key value", c);
+            m = strtol(d, &end, 10);
+            if (*end || m < 0 || m > 31)
+                input_fail(path, line, "no key modifiers", d);
+            add_step(STEP_KEY_RAW, u, NULL);
+            steps[n_steps - 1].x = (int)v;
+            steps[n_steps - 1].y = (int)m;
+            continue;
+        }
         if (n == 3 && !strcmp(a, "move")) {
             add_step(STEP_MOVE, 0, NULL);
             steps[n_steps - 1].x = atoi(b);
@@ -615,6 +637,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     }
     ev->type = QBRT_EV_KEY;
     ev->code = s->code;
+    if (s->kind == STEP_KEY_RAW) {
+        ev->value = s->x;
+        ev->mods = s->y;
+        return 1;
+    }
     ev->value = s->kind == STEP_KEY_DOWN;
     ev->mods = input_mods();
     if (s->code >= 0xE0 && s->code <= 0xE7)

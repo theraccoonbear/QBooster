@@ -43,6 +43,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
 | [1065](1065-host-libm-stays-sss-gameplay-identical-on-every-target.md) | Accepted | The host libm stays; SSS's gameplay is checked identical on every target, its music renders may differ by one LSB |
+| [1066](1066-browser-page.md) | Accepted | The browser backend: one static page that picks the JSPI or the Asyncify build, a canvas, keys by KeyboardEvent.code, Web Audio |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1072](1072-android-build.md) | Proposed | The Android build: SDL2's SDLActivity over the sdl2 backend, host-driven, assembled without Gradle in a pinned container stage |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
