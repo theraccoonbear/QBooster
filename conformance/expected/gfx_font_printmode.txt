@@ -1,0 +1,57 @@
+fresh 16  3 
+console 16  3  16  3 
+page 0 16  3 page 9 16  3 
+keep 16  1 
+only 16  2 
+fill 16  3 
+font 8 8  3 
+font 14 14  3 
+font 16 16  3 
+other image unchanged 16  3 
+on the destination
+ 8  2  8  2 
+_NEWIMAGE without a mode inherits from the destination
+inherited 8  2 
+save and restore
+changed 8  3 
+restored 14  1 
+text pages
+page 0 fill 16  3 
+error 5 
+page 0 keep 16  3 
+error 5 
+console only 16  3 
+font numbers on a 32-bit image
+error 258 
+ 7  16 
+ 8  8 
+error 5 
+ 9  16 
+error 258 
+ 10  16 
+error 258 
+ 11  16 
+error 258 
+ 12  16 
+error 258 
+ 13  16 
+ 14  14 
+error 5 
+ 15  16 
+ 16  16 
+error 5 
+ 17  16 
+error 258 
+ 18  16 
+invalid handles
+error 258 
+font -999 0 
+error 258 
+printmode -999 0 
+error 258 
+font freed 0 
+error 258 
+printmode freed 0 
+error 258 
+error 258 
+done

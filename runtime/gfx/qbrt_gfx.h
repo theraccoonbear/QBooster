@@ -20,6 +20,9 @@ struct qbrt_str;
 
 int32_t qbrt_newimage(int32_t w, int32_t h, int32_t bpp, int32_t passed); /* passed: 1 = bpp */
 void qbrt_freeimage(int32_t i, int32_t passed);                          /* passed: 1 = handle */
+/* _COPYIMAGE (func__copyimage): a new handle, -1 for a mode other than the
+ * image's (error 5), 0 for an invalid handle. passed: 1 = mode */
+int32_t qbrt_copyimage(int32_t i, int32_t mode, int32_t passed);
 void qbrt_dest(int32_t i);
 void qbrt_source(int32_t i);
 int32_t qbrt_dest_get(void);   /* _DEST */
@@ -49,6 +52,8 @@ void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t pa
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */
 int32_t qbrt_font_get(int32_t i, int32_t passed);
+/* _PRINTMODE function (func__printmode): 1 keep, 2 only, 3 fill. passed: 1 = image */
+int32_t qbrt_printmode_get(int32_t i, int32_t passed);
 
 /* ---- colour functions --------------------------------------------------- */
 
