@@ -1,0 +1,60 @@
+error 9 at line 13 
+store a(4): 10  20  30 
+error 9 at line 15 
+load a(4): 11 
+error 9 at line 17 
+store s(4): 0 
+error 9 at line 19 
+store p(4).x: 2 
+error 9 at line 21 
+store q.v(4): 7 
+error 9 at line 23 
+load q.v(4): 7 
+error 9 at line 26 
+IF a(4) entered
+error 9 at line 32 
+IF a(2) = 20
+error 5 at line 33 
+IF SQR(-1) entered
+error 5 at line 34 
+IF LOG(0) entered
+error 9 at line 36 
+CASE ELSE
+error 9 at line 41 
+CASE a(4)
+CASE IS > SIN(0)
+error 9 at line 50 
+error 9 at line 50 
+error 9 at line 50 
+DO WHILE: 3 
+error 9 at line 58 
+LOOP UNTIL: 1 
+error 9 at line 61 
+error 9 at line 61 
+WHILE: 5 
+error 9 at line 69 
+FOR from a(4): 1  8 
+error 9 at line 74 
+FOR to a(4): 5  13 
+error 9 at line 79 
+FOR step a(4): 1  24 
+FOR ok: 20  40  60  4 
+error 6 at line 89 
+CINT: 0 
+error 6 at line 91 
+CLNG: 0 
+error 6 at line 94 
+CSNG: 0 
+error 6 at line 96 
+EXP: 0 
+error 5 at line 98 
+^: 0 
+error 5 at line 100 
+SQR: 0 
+trig: 1.103716254234314 
+int:-1 
+pi: 3.141592653589793 
+quiet IF
+1/0: inf 
+idiv mod: 4 
+done

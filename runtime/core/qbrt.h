@@ -144,6 +144,7 @@ void qbrt_sndraw(float left, float right);
 void qbrt_sndraw_mono(float v);
 double qbrt_sndrawlen(void); /* seconds of audio queued and not yet played */
 void qbrt_sndrawdone(void);
+void qbrt_snd_finish(void); /* at END and SYSTEM: hands the staged samples to the backend */
 
 /* ---- console PRINT ------------------------------------------------------ */
 
@@ -187,6 +188,21 @@ static inline int qbrt_cond(size_t mark, int v, int line, int incl_line, const c
     }
     return v;
 }
+/* An ELSEIF condition: frees the temporaries and leaves a pending error to
+ * the next statement, as qb64pe does. */
+static inline int qbrt_cond_free(size_t mark, int v) {
+    qbrt_tmp_free_to(mark);
+    return v;
+}
+/* qbrt_cond for a condition that leaves no temporaries (the emitter decides;
+ * a condition that can raise no error either is a plain C test). */
+static inline int qbrt_cond_err(int v, int line, int incl_line, const char *incl_file) {
+    if (qbrt_new_error) {
+        qbrt_check(line, incl_line, incl_file);
+        return 1;
+    }
+    return v;
+}
 
 /* GOSUB/RETURN: one stack of return point numbers for the whole program, as
  * libqb keeps it (return_point[]). The generated code of each function maps
@@ -202,6 +218,7 @@ double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
 qbrt_str *qbrt_date(void);                         /* DATE$: MM-DD-YYYY */
 qbrt_str *qbrt_time(void);                         /* TIME$: HH:MM:SS */
 void qbrt_delay(double seconds);                    /* sub__delay: error 5 below 0 or above 2147483.647 */
+void qbrt_limit(double fps);                        /* sub__limit: error 5 at or below 0 or under 1/60 per second */
 
 /* ---- input devices and keys (qbrt_input.c) ----------------------------------- */
 
@@ -506,11 +523,15 @@ int64_t qbrt_lbound(qbrt_array *a, int32_t dim);
 int64_t qbrt_ubound(qbrt_array *a, int32_t dim);
 
 /* array_check in qb64pe's generated code: the offset of a subscript from the
- * lower bound, error 9 (and 0) when it is outside the dimension. */
+ * lower bound, error 9 (and 0) when it is outside the dimension. The error
+ * is recorded inline, as qbrt_error() records it: an out-of-line call there
+ * would make the C compiler reload every array descriptor after each
+ * subscript (#166). */
 static inline int64_t qbrt_arr_check(int64_t off, int64_t n) {
     if ((uint64_t)off < (uint64_t)n)
         return off;
-    qbrt_error(9);
+    if (!qbrt_new_error)
+        qbrt_new_error = 9;
     return 0;
 }
 

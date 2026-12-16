@@ -1,12 +1,19 @@
 /*
  * headless backend: console programs and tests without a display.
  *
- * Milestone 1 implements console text, time and storage; frames and audio
- * are accepted and dropped. Writing frames to PNG and audio to a file is
- * milestone 3 work.
+ * Console text, time, files and storage. There is no window: it is never
+ * shown, full screen is never applied, there is no mouse and no close
+ * request. Presented frames and pushed audio are dropped unless the
+ * environment asks for them (docs/adr/1047-*.md, runtime/gfx/README.md):
+ *   QBRT_FRAME_DIR=DIR     write presented frames as DIR/frame-NNNNNN.png
+ *   QBRT_FRAME_EVERY=N     only every Nth frame, counting from frame 0
+ *   QBRT_AUDIO_WAV=FILE    write pushed audio to FILE (stereo 32-bit float WAV)
+ * A relative DIR or FILE is taken from the directory the program was
+ * started in.
  */
 #define _XOPEN_SOURCE 700
 #include "../../platform.h"
+#include "../../gfx/qbrt_gfx.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -23,6 +30,91 @@ static int prog_argc;
 static char **prog_argv;
 static char exe_path[PATH_MAX];
 
+#define AUDIO_RATE 48000
+
+/* Frame and audio output (QBRT_FRAME_DIR, QBRT_FRAME_EVERY, QBRT_AUDIO_WAV). */
+static char *frame_dir;
+static unsigned long frame_every = 1, frame_count;
+static FILE *wav;
+static uint64_t wav_frames;
+
+/* An environment path made absolute against the start directory, or NULL. */
+static char *env_path(const char *name) {
+    const char *v = getenv(name);
+    char cwd[PATH_MAX], *p;
+    size_t n;
+    if (!v || !*v)
+        return NULL;
+    if (v[0] == '/' || !getcwd(cwd, sizeof cwd))
+        cwd[0] = 0;
+    n = strlen(cwd) + strlen(v) + 2;
+    p = malloc(n);
+    if (!p)
+        abort();
+    snprintf(p, n, "%s%s%s", cwd, cwd[0] ? "/" : "", v);
+    return p;
+}
+
+static void output_fail(const char *what, const char *path) {
+    fprintf(stderr, "headless: cannot write %s %s: %s\n", what, path, strerror(errno));
+    exit(1);
+}
+
+static void put_le(unsigned char *b, uint32_t v, int n) {
+    for (int i = 0; i < n; i++)
+        b[i] = (unsigned char)(v >> (8 * i));
+}
+
+/* The 44-byte header of a WAVE_FORMAT_IEEE_FLOAT file: 2 channels, 32 bits,
+ * the device rate, frames sample frames. */
+static void wav_header(unsigned char *b, uint64_t frames) {
+    uint32_t data = (uint32_t)(frames * 8);
+    memcpy(b, "RIFF", 4);
+    put_le(b + 4, 36 + data, 4);
+    memcpy(b + 8, "WAVEfmt ", 8);
+    put_le(b + 16, 16, 4);
+    put_le(b + 20, 3, 2);
+    put_le(b + 22, 2, 2);
+    put_le(b + 24, AUDIO_RATE, 4);
+    put_le(b + 28, AUDIO_RATE * 8, 4);
+    put_le(b + 32, 8, 2);
+    put_le(b + 34, 32, 2);
+    memcpy(b + 36, "data", 4);
+    put_le(b + 40, data, 4);
+}
+
+static char *wav_path;
+
+static void wav_update(void) {
+    unsigned char h[44];
+    wav_header(h, wav_frames);
+    if (fseek(wav, 0, SEEK_SET) || fwrite(h, 1, sizeof h, wav) != sizeof h || fseek(wav, 0, SEEK_END) || fflush(wav))
+        output_fail("audio", wav_path);
+}
+
+static void output_init(void) {
+    const char *every = getenv("QBRT_FRAME_EVERY");
+    if (every && *every) {
+        char *end;
+        errno = 0;
+        frame_every = strtoul(every, &end, 10);
+        if (errno || *end || frame_every == 0 || every[0] == '-') {
+            fprintf(stderr, "headless: QBRT_FRAME_EVERY must be a positive integer, not %s\n", every);
+            exit(2);
+        }
+    }
+    frame_dir = env_path("QBRT_FRAME_DIR");
+    if (frame_dir && mkdir(frame_dir, 0777) && errno != EEXIST)
+        output_fail("frames to", frame_dir);
+    wav_path = env_path("QBRT_AUDIO_WAV");
+    if (wav_path) {
+        wav = fopen(wav_path, "wb");
+        if (!wav)
+            output_fail("audio", wav_path);
+        wav_update();
+    }
+}
+
 void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
@@ -32,10 +124,17 @@ void qbrt_plat_init(int argc, char **argv) {
     } else if (argc > 0 && !realpath(argv[0], exe_path)) {
         snprintf(exe_path, sizeof exe_path, "%s", argv[0]);
     }
+    output_init();
 }
 
 void qbrt_plat_shutdown(void) {
     fflush(stdout);
+    if (wav) {
+        wav_update();
+        if (fclose(wav))
+            output_fail("audio", wav_path);
+        wav = NULL;
+    }
 }
 
 void qbrt_plat_console_write(const char *data, size_t len) {
@@ -55,17 +154,55 @@ long qbrt_plat_console_read_line(char *buf, size_t cap) {
 }
 
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
-    (void)bgra;
-    (void)w;
-    (void)h;
+    unsigned long k = frame_count++;
+    unsigned char *png;
+    int len = 0;
+    char *path;
+    size_t n;
+    FILE *f;
+    if (!frame_dir || k % frame_every)
+        return;
+    n = strlen(frame_dir) + 32;
+    path = malloc(n);
+    if (!path)
+        abort();
+    snprintf(path, n, "%s/frame-%06lu.png", frame_dir, k);
+    png = qbrt_png_encode_argb(bgra, w, h, &len);
+    f = fopen(path, "wb");
+    if (!png || !f || fwrite(png, 1, (size_t)len, f) != (size_t)len || fclose(f))
+        output_fail("frame", path);
+    qbrt_png_free(png);
+    free(path);
 }
 
-/* Audio: a 48000 Hz device that discards its samples. By default it never
- * plays anything, so the queue only grows; with QBRT_AUDIO_DRAIN=realtime
- * it plays at the device rate against the monotonic clock, as qb64pe's
- * console build does (docs/adr/0005-headless-audio-queue.md). */
-#define AUDIO_RATE 48000
+/* The window: never shown, never full screen, no close request, no mouse. */
+void qbrt_plat_window_show(void) {
+}
 
+void qbrt_plat_fullscreen_request(int mode, int smooth) {
+    (void)mode;
+    (void)smooth;
+}
+
+int qbrt_plat_fullscreen_mode(void) {
+    return 0;
+}
+
+int qbrt_plat_exit_requests(void) {
+    return 0;
+}
+
+int qbrt_plat_mouse_poll(int32_t *x, int32_t *y) {
+    (void)x;
+    (void)y;
+    return 0;
+}
+
+/* Audio: a 48000 Hz device whose samples go nowhere, or to QBRT_AUDIO_WAV.
+ * By default it never plays anything, so the queue only grows; with
+ * QBRT_AUDIO_DRAIN=realtime it plays at the device rate against the
+ * monotonic clock, as qb64pe's console build does
+ * (docs/adr/0005-headless-audio-queue.md). */
 static uint64_t audio_queued;  /* frames pushed and not yet played */
 static uint64_t audio_t0;      /* ns: when the frame at the head started playing */
 static int audio_realtime = -1;
@@ -89,8 +226,24 @@ static void audio_drain(void) {
 }
 
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
-    (void)samples;
     (void)rate;
+    if (wav && frames) {
+        unsigned char b[4096];
+        size_t i, k = 0;
+        for (i = 0; i < frames * 2; i++) {
+            uint32_t u;
+            memcpy(&u, &samples[i], 4);
+            put_le(b + k, u, 4);
+            k += 4;
+            if (k == sizeof b || i + 1 == frames * 2) {
+                if (fwrite(b, 1, k, wav) != k)
+                    output_fail("audio", wav_path);
+                k = 0;
+            }
+        }
+        wav_frames += frames;
+        wav_update();
+    }
     audio_drain();
     audio_queued += frames;
     return frames;

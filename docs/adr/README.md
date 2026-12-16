@@ -30,9 +30,11 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1036](1036-x86-64-output-is-the-spec-and-requires-headers.md) | Accepted | x86-64 qb64pe output is the spec; the runtime formats deterministically; `' requires:` marks host-dependent cases |
 | [1041](1041-window-cases-under-xvfb.md) | Accepted | Window cases are blessed under xvfb-run in the dev image and run headless through qbooster |
 | [1042](1042-png-through-qb64pe-stb-codec.md) | Accepted | PNG goes through the stb_image and stb_image_write files qb64pe links |
+| [1047](1047-headless-frame-and-audio-output.md) | Accepted | The headless backend writes presented frames as PNG and audio as WAV on request |
 | [1048](1048-declare-library-through-runtime-shims.md) | Accepted | DECLARE LIBRARY names a runtime shim; curl_qb64 reports no network |
 | [1049](1049-sss-game-render-and-playthrough-harnesses.md) | Accepted | SSS's game runs through SSS's own runners, checked against SSS's goldens and records from the qb64pe build |
 | [1053](1053-sss-audio-oracle-by-recorded-sums.md) | Accepted | SSS's audio renderers are checked against SHA-256 sums recorded from the qb64pe builds, on x86-64 Linux only |
+| [1062](1062-host-driven-execution.md) | Proposed | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |
 | [1084](1084-read-and-input-targets-and-fixed-strings-in-arrays-and-types.md) | Accepted | READ and INPUT # take any target in qb64pe's store order; STRING * n is a char run in arrays and TYPEs |

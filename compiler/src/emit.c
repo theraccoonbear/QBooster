@@ -28,6 +28,7 @@ struct Emitter {
     Proc *proc;     /* NULL for the module-level code */
     Program *prog;
     int has_return; /* the function has a RETURN: GOSUB return points are labels */
+    int full_checks; /* an error can be pending when a statement starts: every statement checks */
 };
 
 static void ind(Emitter *E) {
@@ -1189,23 +1190,157 @@ static char *conv_str(Conv c, Expr *e) {
 
 static void emit_block(Emitter *E, Block *b);
 
-/* End of a statement: free its temporaries, handle a pending error. */
+/* What evaluating an expression may do besides computing its value:
+ * FX_TMP, leave string temporaries above the mark; FX_ERR, raise a runtime
+ * error. The statement end skips the release and the error check it does
+ * not need (#166). Anything not known to be free of both has both. */
+enum { FX_TMP = 1, FX_ERR = 2, FX_ALL = FX_TMP | FX_ERR };
+
+static int expr_fx(Expr *e);
+
+static int args_fx(Expr **args, int n) {
+    int fx = 0;
+    for (int i = 0; i < n; i++)
+        fx |= args[i] ? expr_fx(args[i]) : FX_ALL;
+    return fx;
+}
+
+/* Builtins that read only their numeric arguments and never raise an error
+ * (SQR, LOG, EXP, CINT, CLNG, CSNG and CDBL can). */
+static int bi_is_quiet(const Builtin *bi) {
+    static const char *const names[] = {"SIN", "COS", "TAN", "ATN", "ABS", "SGN", "INT", "FIX", "_PI", NULL};
+    for (int i = 0; names[i]; i++)
+        if (!strcmp(bi->name, names[i]))
+            return 1;
+    return 0;
+}
+
+/* The place an element is read from or stored to: its subscripts. */
+static int place_fx(Expr *e) {
+    switch (e->kind) {
+    case EX_VAR: return e->var && !e->fixlen ? 0 : FX_ALL;
+    case EX_INDEX: return e->fixlen ? FX_ALL : FX_ERR | args_fx(e->args, e->nargs);
+    case EX_FIELD:
+        if (e->fixlen || e->qt == QT_STRING)
+            return FX_ALL;
+        return place_fx(e->a) | (e->nargs ? FX_ERR | args_fx(e->args, e->nargs) : 0);
+    default: return FX_ALL;
+    }
+}
+
+static int expr_fx(Expr *e) {
+    if (e->qt == QT_STRING || e->qt == QT_UDT)
+        return FX_ALL;
+    switch (e->kind) {
+    case EX_NUM: return 0;
+    case EX_VAR:
+        if (e->args || e->proc || e->bi)
+            return FX_ALL;
+        return place_fx(e);
+    case EX_UNARY: return expr_fx(e->a);
+    case EX_BINARY:
+        if (e->a->qt == QT_STRING || e->op == OP_POW)
+            return FX_ALL;
+        return expr_fx(e->a) | expr_fx(e->b);
+    case EX_CALL:
+        if (e->proc || !e->bi || !bi_is_quiet(e->bi))
+            return FX_ALL;
+        return args_fx(e->args, e->nargs);
+    case EX_INDEX:
+    case EX_FIELD: return place_fx(e);
+    default: return FX_ALL;
+    }
+}
+
+/* End of a statement: free its temporaries, handle a pending error; fx says
+ * which of the two the statement can need. */
+static void stmt_end_fx(Emitter *E, int loc, int fx) {
+    if (E->full_checks)
+        fx = FX_ALL;
+    if (fx & FX_TMP)
+        ex_line(E, RT("tmp_free_to") "(qbm);");
+    if (fx & FX_ERR) {
+        char *l = loc_args(loc);
+        ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+        free(l);
+    }
+}
+
 static void stmt_end(Emitter *E, int loc) {
+    stmt_end_fx(E, loc, FX_ALL);
+}
+
+/* A condition: v is the C text of its truth value ("x != 0", or a
+ * comparison). */
+static char *cond_wrap(const char *v, int fx, int loc) {
+    StrBuf b;
+    sb_init(&b);
+    if (cur_E && cur_E->full_checks)
+        fx = FX_ALL;
+    if (!fx) {
+        sb_printf(&b, "(%s)", v);
+        return sb_take(&b);
+    }
     char *l = loc_args(loc);
-    ex_line(E, RT("tmp_free_to") "(qbm);");
-    ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+    if (fx & FX_TMP)
+        sb_printf(&b, RT("cond") "(qbm, %s, %s)", v, l);
+    else
+        sb_printf(&b, RT("cond_err") "(%s, %s)", v, l);
     free(l);
+    return sb_take(&b);
 }
 
 static char *cond_str(Expr *c, int loc) {
     StrBuf b;
     sb_init(&b);
-    char *l = loc_args(loc);
-    sb_puts(&b, RT("cond") "(qbm, (");
+    sb_putc(&b, '(');
     emit_expr(&b, c);
-    sb_printf(&b, ") != 0, %s)", l);
-    free(l);
+    sb_puts(&b, ") != 0");
+    char *v = sb_take(&b);
+    char *r = cond_wrap(v, expr_fx(c), loc);
+    free(v);
+    return r;
+}
+
+/* ELSEIF: qb64pe tests it without handling a pending error, which the next
+ * statement then handles at its own line (conformance/stmt_end_errors). */
+static char *elseif_cond_str(Expr *c) {
+    StrBuf b;
+    sb_init(&b);
+    int tmp = (expr_fx(c) & FX_TMP) || cur_E->full_checks;
+    sb_puts(&b, tmp ? RT("cond_free") "(qbm, (" : "((");
+    emit_expr(&b, c);
+    sb_puts(&b, ") != 0)");
     return sb_take(&b);
+}
+
+/* A function whose ELSEIF can raise an error leaves it pending into the next
+ * statement, so there every statement checks. */
+static int block_defers_error(Block *b) {
+    for (int i = 0; i < b->n; i++) {
+        Stmt *s = b->v[i];
+        switch (s->kind) {
+        case ST_IF:
+            for (int j = 0; j < s->nconds; j++)
+                if ((j && (expr_fx(s->conds[j]) & FX_ERR)) || block_defers_error(&s->blocks[j]))
+                    return 1;
+            if (s->else_block && block_defers_error(s->else_block))
+                return 1;
+            break;
+        case ST_FOR:
+        case ST_DO:
+            if (block_defers_error(s->body))
+                return 1;
+            break;
+        case ST_SELECT:
+            for (int j = 0; j < s->ncases; j++)
+                if (block_defers_error(&s->cases[j].body))
+                    return 1;
+            break;
+        default: break;
+        }
+    }
+    return 0;
 }
 
 static void emit_print(Emitter *E, Stmt *s) {
@@ -1319,7 +1454,19 @@ static void emit_for(Emitter *E, Stmt *s) {
     ex_line(E, "for_limit%d = %s;", u, limit);
     ex_line(E, "for_step%d = %s;", u, step);
     ex_line(E, "for_neg%d = for_step%d < 0;", u, u);
-    stmt_end(E, s->line);
+    /* qb64pe: an error in the start, limit or step goes into the body
+     * without storing the counter or testing it (fornext_error), so RESUME
+     * NEXT runs the body (conformance/stmt_end_errors) */
+    int fx = E->full_checks ? FX_ALL
+                            : place_fx(s->var) | expr_fx(s->start) | expr_fx(s->limit) |
+                                  (s->step ? expr_fx(s->step) : 0);
+    if (fx & FX_TMP)
+        ex_line(E, RT("tmp_free_to") "(qbm);");
+    if (fx & FX_ERR) {
+        char *l = loc_args(s->line);
+        ex_line(E, "if (" RT("new_error") ") { " RT("check") "(%s); goto for_body%d; }", l, u);
+        free(l);
+    }
     ex_line(E, "goto for_entry%d;", u);
     ex_line(E, "for (;;) {");
     E->indent++;
@@ -1333,6 +1480,11 @@ static void emit_for(Emitter *E, Stmt *s) {
     ex_line(E, "} else {");
     ex_line(E, "    if (for_value%d > for_limit%d) break;", u, u);
     ex_line(E, "}");
+    if (fx & FX_ERR) {
+        E->indent--;
+        ex_line(E, "for_body%d:;", u);
+        E->indent++;
+    }
     emit_block(E, s->body);
     if (s->continue_used)
         ex_line(E, "loop_cont%d:;", u);
@@ -1358,7 +1510,8 @@ static void emit_do(Emitter *E, Stmt *s) {
     if (s->continue_used)
         ex_line(E, "loop_cont%d:;", s->uid);
     if (s->cond_pos == 2) {
-        char *c = cond_str(s->cond, s->line);
+        /* an error in it is reported at the LOOP line (conformance/stmt_end_errors) */
+        char *c = cond_str(s->cond, s->loop_line);
         ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
         free(c);
     }
@@ -1384,7 +1537,7 @@ static void emit_select(Emitter *E, Stmt *s) {
     char *t = sb_take(&b);
     ex_line(E, "%s", t);
     free(t);
-    stmt_end(E, s->line);
+    stmt_end_fx(E, s->line, v->type == QT_STRING ? FX_ALL : expr_fx(s->sel));
     int first = 1;
     for (int i = 0; i < s->ncases; i++) {
         CaseClause *c = &s->cases[i];
@@ -1397,22 +1550,25 @@ static void emit_select(Emitter *E, Stmt *s) {
         } else {
             StrBuf cb;
             sb_init(&cb);
+            int fx = 0;
             for (int j = 0; j < c->nitems; j++) {
                 CaseItem *it = &c->items[j];
                 if (j)
                     sb_puts(&cb, " || ");
                 sb_putc(&cb, '(');
                 emit_expr(&cb, it->c1);
+                fx |= expr_fx(it->c1);
                 if (it->c2) {
                     sb_puts(&cb, " && ");
                     emit_expr(&cb, it->c2);
+                    fx |= expr_fx(it->c2);
                 }
                 sb_putc(&cb, ')');
             }
             char *conds = sb_take(&cb);
-            char *l = loc_args(c->line);
-            ex_line(E, "%sif (" RT("cond") "(qbm, %s, %s)) {", first ? "" : "} else ", conds, l);
-            free(l);
+            char *w = cond_wrap(conds, fx, c->line);
+            ex_line(E, "%sif (%s) {", first ? "" : "} else ", w);
+            free(w);
             free(conds);
         }
         first = 0;
@@ -1554,6 +1710,9 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         return;
     case ST_ASSIGN: {
         char *v = conv_str(s->conv_value, s->value);
+        int afx = s->target->qt == QT_STRING || s->target->qt == QT_UDT
+                      ? FX_ALL
+                      : place_fx(s->target) | expr_fx(s->value);
         /* a constant that does not fit the target wraps (d~%% = 256 is 0); the
          * explicit cast keeps the C compiler's -Woverflow quiet about it (also
          * for a constant argument of a function such as FIX) */
@@ -1591,7 +1750,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 ex_line(E, "%s = %s;", t, v);
             free(t);
             free(v);
-            stmt_end(E, s->line);
+            stmt_end_fx(E, s->line, afx);
             return;
         }
         if (s->target->kind == EX_INDEX) {
@@ -1616,7 +1775,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             free(off);
             free(t);
             free(v);
-            stmt_end(E, s->line);
+            stmt_end_fx(E, s->line, afx);
             return;
         }
         StrBuf tb;
@@ -1633,12 +1792,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             ex_line(E, "%s = %s;", t, v);
         free(t);
         free(v);
-        stmt_end(E, s->line);
+        stmt_end_fx(E, s->line, afx);
         return;
     }
     case ST_IF:
         for (int i = 0; i < s->nconds; i++) {
-            char *c = cond_str(s->conds[i], s->line);
+            char *c = i ? elseif_cond_str(s->conds[i]) : cond_str(s->conds[i], s->line);
             ex_line(E, "%sif (%s) {", i ? "} else " : "", c);
             free(c);
             E->indent++;
@@ -1811,6 +1970,7 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     E.proc = pr;
     E.prog = prog;
     E.has_return = pr->has_return;
+    E.full_checks = block_defers_error(&pr->body);
     cur_E = &E;
     emit_block(&E, &pr->body);
     cur_E = NULL;
@@ -1926,6 +2086,7 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     E.indent = 1;
     E.prog = prog;
     E.has_return = prog->main_has_return;
+    E.full_checks = block_defers_error(&prog->main);
     cur_E = &E;
     emit_block(&E, &prog->main);
     cur_E = NULL;

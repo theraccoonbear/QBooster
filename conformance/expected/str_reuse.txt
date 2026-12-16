@@ -1,0 +1,20 @@
+hash: 475629710 
+ 200 bcdEFGHIJabcdEFGHIJabcdEFGHIJabcdEFGHIJa
+ 60  61  62 -|A
+ 61  62  63 -|B
+ 62  63  64 -|C
+ 63  64  65 -|D
+ 64  65  66 -|E
+ 65  66  67 -|F
+ 66  67  68 -|G
+ 67  68  69 -|H
+ 68  69  70 -|I
+ 2 xy
+ 4 xyy
+ 8 xyyy
+ 16 xyyyy
+ 32 xyyyyy
+ 64 xyyyyyy
+ 128 xyyyyyyy
+ 256 xyyyyyyyy
+xxx 3 

@@ -10,7 +10,8 @@ Software rendering into 32-bit images (`0xAARRGGBB` per pixel), ported from QB64
 | `qbrt_putimage.c` | `_PUTIMAGE`, every coordinate form, stretching, mirroring, clipping | `sub__putimage` (software 32-bit path) |
 | `qbrt_printstring.c` | `_PRINTSTRING` with the built-in fonts 8, 14 and 16 | `sub__printstring` |
 | `qbrt_font_data.c` | the 8x8 and 8x16 glyphs, one byte per row | `file_charset8_raw`, `file_chrset16_raw` |
-| `qbrt_imagefile.c` | `_LOADIMAGE` (file and `"memory"` forms, mode 32) and `_SAVEIMAGE` of 32-bit images, PNG only | `func__loadimage`, `sub__saveimage` in `parts/video/image/image.cpp` |
+| `qbrt_window.c` | the `_FULLSCREEN` statement and function, `_SMOOTH`, `_EXIT`, `_MOUSESHOW`, `_MOUSEINPUT`, `_MOUSEX`, `_MOUSEY` | `sub__fullscreen`, `func__fullscreen`, `func__fullscreensmooth`; the mouse values come from cases (see "The window") |
+| `qbrt_imagefile.c` | `_LOADIMAGE` (file and `"memory"` forms, mode 32) and `_SAVEIMAGE` of 32-bit images, PNG only; `qbrt_png_encode_argb`, the same PNG bytes for a backend's frame output | `func__loadimage`, `sub__saveimage` in `parts/video/image/image.cpp` |
 | `qbrt_stb.c`, `stb/` | the PNG codec: stb_image v2.30 (PNG decoder) and stb_image_write v1.16 (PNG encoder), the files qb64pe 4.5.0 links, vendored unchanged (MIT or public domain, notice at the end of each file) | `parts/video/image/stb/` |
 
 PNG decoding and encoding are qb64pe's own code (ADR-1042), so loaded pixels match qb64pe for every PNG stb_image accepts (any colour type and bit depth, `tRNS`, Adam7; CRCs are not checked, ancillary chunks such as `gAMA` and `sRGB` are ignored, 16-bit samples keep their high byte), and `_SAVEIMAGE` writes the same file bytes as qb64pe (compression level 100).
@@ -42,7 +43,29 @@ These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error
 
 qbooster rejects `CIRCLE` with `STEP`, start, end or aspect at compile time (`conformance/errors/gfx_circle_*`): only the full-circle path of `sub_circle` is ported.
 
-Also absent: `POINT(n)` (the graphics cursor form), `VIEW`, `WINDOW`, `_LOADFONT` fonts, hardware images. The headless backend's `qbrt_plat_present_frame` discards frames (#47 writes them out). `_FULLSCREEN`, `_EXIT` and the mouse functions are not implemented yet; their qb64pe behaviour under Xvfb is blessed in `conformance/pending/win_*.bas` (#46).
+Also absent: `POINT(n)` (the graphics cursor form), `VIEW`, `WINDOW`, `_LOADFONT` fonts, hardware images, `_MOUSESHOW` with a cursor shape, `_MOUSEBUTTON`, `_MOUSEHIDE`, the `_RESIZE` functions, and `$RESIZE` forms other than `STRETCH` (qbooster rejects them as unsupported metacommands).
+
+## The window
+
+The window statements reach the backend through `platform.h` (window visibility, full-screen request, close requests, mouse messages); the headless backend has no window, so they behave as qb64pe's do under Xvfb with no user input (`conformance/win_*.bas`, `window_console.bas`):
+
+- `_SCREENSHOW` ends `$SCREENHIDE`, after which `_DISPLAY` presents frames and turns automatic display off (`win_screenshow`).
+- `_FULLSCREEN` records a request when the mode asked for differs from the mode the backend has applied, and the function reads the pending request, else the applied mode, as libqb's `full_screen_set` and `full_screen`. The headless backend never applies one, so after `_FULLSCREEN _SQUAREPIXELS` the function reads 2 even after `_FULLSCREEN OFF`, as qb64pe's does under `$SCREENHIDE` (`win_fullscreen`, `win_fullscreen_forms`). In a shown window qb64pe's display thread may apply a request at any time, after which `OFF` does ask for 0, so `win_fullscreen_shown` reads the function only before `OFF`.
+- `_EXIT` returns the backend's close requests since the last call (none headless). `_MOUSEINPUT` takes the next mouse message (none headless) and returns -1, else 0.
+- `_MOUSEX`/`_MOUSEY` read 0 while the display page is a text page, -1 on a 32-bit display page under `$SCREENHIDE`, else the last message's position clamped to the display page, 0 before any message (`win_exit_mouse*`, `win_mouse_text_hidden`, `win_screenshow`, `window_console`). Under Xvfb qb64pe reads -1 in a shown window until the window is mapped, which happens asynchronously, so the shown-window cases poll with `_DELAY` until the value leaves -1; a shown window with a text display page is not pinned, as nothing observable says when it is mapped.
+- `$RESIZE:STRETCH` is accepted; no backend resizes the window yet (`win_resize_stretch`).
+
+## Frame and audio output (headless)
+
+The headless backend drops presented frames and pushed audio unless the environment asks for them (ADR-1047):
+
+| Variable | Effect |
+|---|---|
+| `QBRT_FRAME_DIR=DIR` | each frame handed to `qbrt_plat_present_frame` (each `_DISPLAY` of a shown 32-bit screen) is written as `DIR/frame-NNNNNN.png`, N counting presented frames from 0; DIR is created if missing. The bytes are those `_SAVEIMAGE` writes of the display page at that moment |
+| `QBRT_FRAME_EVERY=N` | only frames 0, N, 2N, ... are written (default 1); anything but a positive integer stops the program with exit status 2 |
+| `QBRT_AUDIO_WAV=FILE` | every sample frame pushed to the audio device is appended to FILE, a WAV of 32-bit float stereo samples at 48000 Hz (format 3, a 44-byte header kept up to date after each push); staged `_SNDRAW` samples are pushed at END and SYSTEM |
+
+A relative DIR or FILE is taken from the directory the program was started in. A file that cannot be written stops the program with a message on stderr and exit status 1. With none of them set, nothing is written and program output and timing are unchanged. `scripts/headless-output-test.sh` (run by `make test`) checks all of this with `win_display_frames` and `snd_raw_file`.
 
 ## Tests
 

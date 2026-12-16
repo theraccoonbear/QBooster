@@ -7,7 +7,7 @@
 # given as arguments): qbooster -> C -> cc -> run. Each test is classified as
 #   transpile-fail  qbooster rejected it (first diagnostic recorded)
 #   cc-fail         the generated C did not compile
-#   run-fail        nonzero exit, or timeout
+#   run-fail        nonzero exit, over the CPU limit, or past the wall-clock cap
 #   pass
 # Outputs go under build/sss-tests/; this script never writes to the SSS tree. qbooster
 # runs with the SSS root as its working directory, because $EMBED paths without
@@ -23,34 +23,42 @@
 #          tests/'s directories linked in, so relative paths resolve as they do
 #          next to tests/NAME
 # The results table, the summary and the exit status do not depend on N; only
-# the run times in the last column do.
+# the times in the time column do.
 #
 # Time: every test takes a worker for its whole transpile, C compile and run.
 # The C compile is by far the longest phase, and every test is one self-contained
 # translation unit, so there are no shared objects to reuse. The run limit
-# (QBOOSTER_RUN_TIMEOUT) is a wall-clock limit on the program alone; a test that
-# exceeds it while other tests are running is run again alone, after all the
-# others, and that run decides. Per-phase times (seconds) are written to
-# build/sss-tests/phases.tsv: name, transpile, cc, run.
+# (QBOOSTER_RUN_TIMEOUT, default 20 s) is a limit on the program's CPU time
+# (user + system, from bash's times builtin), which waiting for a CPU does not
+# add to; ulimit -t ends a program one second past it. A wall-clock cap
+# (QBOOSTER_RUN_WALL_CAP, default 120 s) only guards against a program that
+# hangs. CPU time still grows when other tests share a core (SMT) or the clock
+# drops, so a test over the CPU limit while other tests were running is run
+# again alone, after all the others, and that run decides. Per-phase times
+# (seconds) are written to build/sss-tests/phases.tsv: name, transpile, cc,
+# run (wall clock), run CPU.
 #
-# Results: build/sss-tests/results.tsv (name, status, detail, run seconds; the
-# time is empty when the test did not get to run).
+# Results: build/sss-tests/results.tsv (name, status, detail, run CPU seconds,
+# run wall-clock seconds; the times are empty when the test did not get to run).
 #
 # Ratchet: conformance/sss-passing.txt lists tests that must pass. The exit
 # status is non-zero only if a listed test does not pass; a listed test that
-# runs past the run limit is a failure like any other. A passing test that
-# takes more than half the limit is reported as slow, so a slowdown shows up
-# before it becomes a timeout.
+# runs past the CPU limit or the wall-clock cap is a failure like any other. A
+# passing test that takes more than half the CPU limit is reported as slow, so a
+# slowdown shows up before it becomes a failure.
 #
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QBOOSTER_RUN_TIMEOUT
-# (seconds, default 20), QBOOSTER_JOBS (tests at once when -j is not given).
+# (CPU seconds, default 20), QBOOSTER_RUN_WALL_CAP (seconds, default 120),
+# QBOOSTER_JOBS (tests at once when -j is not given), QBOOSTER_SSS_OUT (the
+# output directory instead of build/sss-tests; scripts/sss-tests-test.sh).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-20}
+WALL_CAP=${QBOOSTER_RUN_WALL_CAP:-120}
 MAX_OUTPUT=1048576
-OUT="$ROOT/build/sss-tests"
+OUT=${QBOOSTER_SSS_OUT:-$ROOT/build/sss-tests}
 RATCHET="$ROOT/conformance/sss-passing.txt"
 
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
@@ -79,7 +87,10 @@ mkdir -p "$OUT/res"
 if [ $# -gt 0 ]; then
     names=("$@")
 else
-    mapfile -t names < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$SSS/tests/list.txt" | tr -d '\r')
+    names=()
+    while IFS= read -r line; do
+        names+=("$line")
+    done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$SSS/tests/list.txt" | tr -d '\r')
 fi
 
 now() { echo "${EPOCHREALTIME:-$(date +%s.%N)}"; }
@@ -100,30 +111,61 @@ make_run_dir() { # FLAT
     done
 }
 
-# Runs the program once; sets status and secs.
+# The exit status of a program that the soft ulimit -t ended (SIGXCPU), as timeout reports it.
+XCPU_STATUS=$((128 + $(kill -l XCPU)))
+
+# Runs the program once; sets status, secs (wall clock) and cpu (user + system:
+# the second line of times in the subshell, whose children are timeout, the
+# program it waits for, and head).
 run_program() { # FLAT
     local flat=$1 t0
     t0=$(now)
-    (cd "$OUT/run/$flat/root" && timeout "$RUN_TIMEOUT" "$OUT/run/$flat/bin/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"; exit "${PIPESTATUS[0]}")
+    (
+        cd "$OUT/run/$flat/root" || exit 2
+        ulimit -c 0
+        ulimit -S -t $((RUN_TIMEOUT + 1))
+        timeout "$WALL_CAP" "$OUT/run/$flat/bin/$flat" </dev/null 2>&1 | head -c "$MAX_OUTPUT" >"$OUT/$flat.out"
+        st=${PIPESTATUS[0]}
+        times >"$OUT/$flat.times"
+        exit "$st"
+    )
     status=$?
     secs=$(elapsed "$t0" "$(now)")
+    cpu=$(awk 'NR == 2 {
+        t = 0
+        for (i = 1; i <= 2; i++) { split($i, p, /[ms]/); t += p[1] * 60 + p[2] }
+        printf "%.2f", t
+    }' "$OUT/$flat.times" 2>/dev/null)
+    [ -n "$cpu" ] || cpu=0
 }
 
-# Writes the result line of test IDX from status and secs.
+# Sets over to 1 when the run went past the CPU limit or the wall-clock cap.
+check_limits() {
+    over=0
+    if [ "$status" -eq "$XCPU_STATUS" ] || [ "$status" -eq 124 ] ||
+        awk -v c="$cpu" -v l="$RUN_TIMEOUT" 'BEGIN { exit !(c > l) }'; then
+        over=1
+    fi
+}
+
+# Writes the result line of test IDX from status, cpu and secs.
 record_run() { # IDX NAME
-    local f="$OUT/res/$1"
-    if [ "$status" -eq 0 ]; then
-        printf '%s\tpass\t\t%.1f\n' "$2" "$secs" >"$f.tsv"
-    elif [ "$status" -eq 124 ]; then
-        printf '%s\trun-fail\ttimed out after %ss\t%.1f\n' "$2" "$RUN_TIMEOUT" "$secs" >"$f.tsv"
+    local f="$OUT/res/$1" over
+    check_limits
+    if [ "$status" -eq 124 ]; then
+        printf '%s\trun-fail\tpast the %ss wall-clock cap\t%.1f\t%.1f\n' "$2" "$WALL_CAP" "$cpu" "$secs" >"$f.tsv"
+    elif [ "$over" -eq 1 ]; then
+        printf '%s\trun-fail\tover the %ss CPU limit\t%.1f\t%.1f\n' "$2" "$RUN_TIMEOUT" "$cpu" "$secs" >"$f.tsv"
+    elif [ "$status" -eq 0 ]; then
+        printf '%s\tpass\t\t%.1f\t%.1f\n' "$2" "$cpu" "$secs" >"$f.tsv"
     else
-        printf '%s\trun-fail\texit %s\t%.1f\n' "$2" "$status" "$secs" >"$f.tsv"
+        printf '%s\trun-fail\texit %s\t%.1f\t%.1f\n' "$2" "$status" "$cpu" "$secs" >"$f.tsv"
     fi
 }
 
 # One test: its result is left in build/sss-tests/res/IDX.tsv, its phase times in IDX.ph.
 sss_test() { # IDX ENTRY
-    local idx=$1 entry=$2 name flat src t0 t1 t2 status secs
+    local idx=$1 entry=$2 name flat src t0 t1 t2 status secs cpu over
     name=${entry%.bas}
     name=${name#tests/}
     flat=${name//\//__}
@@ -148,9 +190,10 @@ sss_test() { # IDX ENTRY
     fi
     t2=$(now)
     run_program "$flat"
-    printf '%s\t%s\t%s\t%s\n' "$name" "$(elapsed "$t0" "$t1")" "$(elapsed "$t1" "$t2")" "$secs" >"$OUT/res/$idx.ph"
-    # a timeout under load is decided by a run of its own, after the others
-    if [ "$status" -eq 124 ] && [ "$JOBS" -gt 1 ]; then
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$(elapsed "$t0" "$t1")" "$(elapsed "$t1" "$t2")" "$secs" "$cpu" >"$OUT/res/$idx.ph"
+    # a run over a limit while other tests were running is decided by a run of its own, after the others
+    check_limits
+    if [ "$over" -eq 1 ] && [ "$JOBS" -gt 1 ]; then
         : >"$OUT/res/$idx.retry"
     fi
     record_run "$idx" "$name"
@@ -162,7 +205,8 @@ n=${#names[@]}
 i=0
 while [ "$i" -lt "$n" ]; do
     while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do
-        wait -n 2>/dev/null || true
+        # bash before 4.3 (macOS) has no wait -n
+        wait -n 2>/dev/null || sleep 0.2
     done
     sss_test "$i" "${names[$i]}" </dev/null >/dev/null 2>&1 &
     i=$((i + 1))
@@ -176,7 +220,7 @@ for ((i = 0; i < n; i++)); do
     name=${name#tests/}
     run_program "${name//\//__}"
     record_run "$i" "$name"
-    printf '%s\t%s\n' "$i" "$secs" >>"$OUT/retried.txt"
+    printf '%s\t%s\t%s\n' "$i" "$cpu" "$secs" >>"$OUT/retried.txt"
 done
 
 : >"$OUT/results.tsv"
@@ -191,31 +235,34 @@ for ((i = 0; i < n; i++)); do
 done
 
 echo "SSS tests (pinned $(tr -d '[:space:]' <"$ROOT/sss.ref" | head -c 12))"
-awk -F'\t' '{ printf "%-28s %-15s %6s  %s\n", $1, $2, ($4 == "" ? "-" : $4 "s"), $3 }' "$OUT/results.tsv" | cut -c1-160
+echo "time: CPU / wall clock"
+awk -F'\t' '{ printf "%-28s %-15s %13s  %s\n", $1, $2, ($4 == "" ? "-" : $4 "s / " $5 "s"), $3 }' "$OUT/results.tsv" | cut -c1-160
 echo
 for st in pass run-fail cc-fail transpile-fail; do
     printf '%-15s %s\n' "$st" "$(awk -F'\t' -v s="$st" '$2==s' "$OUT/results.tsv" | wc -l)"
 done
 slow=$(awk -F'\t' -v lim="$RUN_TIMEOUT" '$2 == "pass" && $4 + 0 > lim / 2 { printf " %s (%ss)", $1, $4 }' "$OUT/results.tsv")
 if [ -n "$slow" ]; then
-    echo "slow: over half the ${RUN_TIMEOUT}s run limit:$slow"
+    echo "slow: over half the ${RUN_TIMEOUT}s CPU limit:$slow"
 fi
-awk -F'\t' -v j="$JOBS" '{ t += $2; c += $3; r += $4 } END { printf "summed phase times with -j %d: transpile %.0fs, cc %.0fs, run %.0fs\n", j, t, c, r }' "$OUT/phases.tsv"
+awk -F'\t' -v j="$JOBS" '{ t += $2; c += $3; r += $4; u += $5 } END { printf "summed phase times with -j %d: transpile %.0fs, cc %.0fs, run %.0fs (CPU %.0fs)\n", j, t, c, r, u }' "$OUT/phases.tsv"
 
-required=()
+: >"$OUT/required.txt"
 if [ -f "$RATCHET" ]; then
-    mapfile -t required < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$RATCHET" | tr -d '\r')
+    grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$RATCHET" | tr -d '\r' >"$OUT/required.txt"
 fi
 regressed=()
-for t in "${required[@]}"; do
+while IFS= read -r t; do
     st=$(awk -F'\t' -v t="$t" '$1==t {print $2}' "$OUT/results.tsv")
     if [ $# -gt 0 ] && [ -z "$st" ]; then continue; fi
     [ "$st" = pass ] || regressed+=("$t")
-done
+done <"$OUT/required.txt"
+# membership is read from the file, not from a pipe: under pipefail, grep -q
+# leaving a pipe early could kill its writer with SIGPIPE (#164)
 newly=()
 while IFS=$'\t' read -r n st _; do
     [ "$st" = pass ] || continue
-    printf '%s\n' "${required[@]}" | grep -qxF "$n" || newly+=("$n")
+    grep -qxF -- "$n" "$OUT/required.txt" || newly+=("$n")
 done <"$OUT/results.tsv"
 
 if [ "${#newly[@]}" -gt 0 ]; then

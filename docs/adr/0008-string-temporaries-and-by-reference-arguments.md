@@ -15,7 +15,7 @@ qb64pe passes every SUB/FUNCTION argument by reference. A numeric variable of th
 
 ## Decision
 
-- Every generated function takes `size_t qbm = qbrt_tmp_mark()` on entry and calls `qbrt_tmp_free_to(qbm)` after each statement. A string FUNCTION returns `qbrt_str_ret(RES)`, which turns its result variable into a temporary of the caller.
+- Every generated function takes `size_t qbm = qbrt_tmp_mark()` on entry and calls `qbrt_tmp_free_to(qbm)` after each statement that can make a temporary; a numeric statement without strings or calls (other than the builtins listed in ADR-0006) leaves the call out (#166). Released temporaries and freed variables with a 64-byte buffer are kept in a small pool for reuse. A string FUNCTION returns `qbrt_str_ret(RES)`, which turns its result variable into a temporary of the caller.
 - Numeric parameters are C pointers. A same-type unparenthesised variable is passed as its address; any other argument as a C99 compound literal `&(T){converted value}`, converted as a store would be.
 - A string variable argument, in parentheses or not, is passed as itself. Other string expressions are passed as they evaluate. The runtime string functions pass on their argument in the same cases as libqb.
 

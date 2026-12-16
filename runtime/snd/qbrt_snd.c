@@ -70,3 +70,7 @@ double qbrt_sndrawlen(void) {
 void qbrt_sndrawdone(void) {
     flush();
 }
+
+void qbrt_snd_finish(void) {
+    flush();
+}

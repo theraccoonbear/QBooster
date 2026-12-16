@@ -87,13 +87,13 @@ compiler/src/              transpiler: lexer, parser (AST), sema (types), emitte
 runtime/platform.h    the platform interface (the only way out to the host)
 runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays, input devices and keys
 runtime/tests/        C drivers for pending cases (make rt-test)
-runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG (runtime/gfx/README.md)
+runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG, SCREEN/_DISPLAY and the window statements (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/lib/          DECLARE LIBRARY shims (curl_qb64 without network; ADR-1048)
 runtime/math/         deterministic float32 math (planned)
-runtime/backends/     headless (console, tests); sdl2 later
+runtime/backends/     headless (console, tests; frames to PNG and audio to WAV on request, ADR-1047); sdl2 later
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
-scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-game.sh, sss-render.sh, sss-playthrough.sh, sss-game-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
+scripts/              bless.sh, conformance.sh, headless-output-test.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-game.sh, sss-render.sh, sss-playthrough.sh, sss-game-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
 tools/container/      the dev image: Containerfile and the qb64pe install wrapper
 docs/adr/             architecture decision records
 ```

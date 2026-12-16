@@ -51,6 +51,27 @@ long qbrt_plat_console_read_line(char *buf, size_t cap);
  * during the call. */
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h);
 
+/* --- 1b. window ---------------------------------------------------------- */
+
+/* _SCREENSHOW: show the program's window ($SCREENHIDE starts it hidden). */
+void qbrt_plat_window_show(void);
+
+/* _FULLSCREEN: ask for mode 0 (a window), 1 (stretched) or 2 (square
+ * pixels), smooth 1 for filtered scaling. The backend applies it when it
+ * can; until then the runtime reports the request. */
+void qbrt_plat_fullscreen_request(int mode, int smooth);
+/* The full-screen mode in effect: 0, 1 or 2. */
+int qbrt_plat_fullscreen_mode(void);
+
+/* _EXIT: the close requests (window close button and the like) since the
+ * last call, 0 when none. Once it has been called the program handles close
+ * requests itself, so the backend no longer ends the program on one. */
+int qbrt_plat_exit_requests(void);
+
+/* _MOUSEINPUT: fetch the next mouse message, the pointer position in display
+ * page pixels; returns 0 when there is none. */
+int qbrt_plat_mouse_poll(int32_t *x, int32_t *y);
+
 /* --- 2. audio ------------------------------------------------------------ */
 
 /* Queue interleaved stereo float samples in [-1, 1] at the given rate.

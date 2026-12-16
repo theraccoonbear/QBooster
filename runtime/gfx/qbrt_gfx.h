@@ -52,6 +52,29 @@ void qbrt_screen(int32_t mode);
 void qbrt_display(void);
 void qbrt_autodisplay(void);         /* _AUTODISPLAY statement */
 int32_t qbrt_autodisplay_get(void);  /* _AUTODISPLAY function: -1 or 0 */
+/* _SCREENSHOW (sub__screenshow): ends $SCREENHIDE, so _DISPLAY presents. */
+void qbrt_screenshow(void);
+
+/* ---- the window (qbrt_window.c) ------------------------------------------ */
+
+/* _FULLSCREEN statement (sub__fullscreen): method 0 none, 1 _OFF, 2 _STRETCH,
+ * 3 _SQUAREPIXELS, 4 OFF; passed 1 = _SMOOTH. A request the backend has not
+ * applied is what the function reads (conformance/win_fullscreen*.bas). */
+void qbrt_fullscreen(int32_t method, int32_t passed);
+int32_t qbrt_fullscreen_get(void); /* _FULLSCREEN function: 0, 1 or 2 */
+int32_t qbrt_smooth_get(void);     /* _SMOOTH function: -1 after _FULLSCREEN ..., _SMOOTH */
+int32_t qbrt_exit_get(void);       /* _EXIT (func__exit) */
+void qbrt_mouseshow(void);         /* _MOUSESHOW: no cursor to show headless */
+int32_t qbrt_mouseinput(void);     /* _MOUSEINPUT: -1 when a mouse message was taken */
+float qbrt_mousex(void);           /* _MOUSEX */
+float qbrt_mousey(void);           /* _MOUSEY */
+
+/* The PNG file _SAVEIMAGE writes for w*h pixels 0xAARRGGBB (rows top to
+ * bottom), *len bytes; NULL on failure, else free it with qbrt_png_free().
+ * Backends use it to write presented frames (docs/adr/1047-*.md). */
+unsigned char *qbrt_png_encode_argb(const uint32_t *px, int w, int h, int *len);
+void qbrt_png_free(void *p);
+
 int32_t qbrt_width(int32_t i, int32_t passed);
 int32_t qbrt_height(int32_t i, int32_t passed);
 /* PRINT: 1 when the destination is the console, 0 when it is a text page
