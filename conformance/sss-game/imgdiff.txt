@@ -1,0 +1,38 @@
+# Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
+# qb64pe: QB64-PE Compiler V4.5.0
+# sss: f360ad901d9e48bf7ce9fff970c8e4d804f63f9a
+# host: Linux x86_64
+pair same: exit 0, diff none
+  imgdiff: 0 of 76800 pixels differ beyond tol 0 (0%, allowed 0%); 0 more within tol; max channel delta 0
+pair frames: exit 1, diff 0b8ee994bc46ebcc696073855fc77f4945783c5297d14ced49410fdba78b7482
+  imgdiff: 27378 of 76800 pixels differ beyond tol 0 (35.6484%, allowed 0%); 0 more within tol; max channel delta 255
+pair frames-mask: exit 1, diff 5047277307406f14640003696fee59638f9b3acdf78b274192020f5641f69e32
+  imgdiff: 26751 of 73600 pixels differ beyond tol 0 (36.3464%, allowed 0%); 0 more within tol; max channel delta 255
+pair frames-masks: exit 1, diff e27480b06bc408c843a50042a6c8de0794e80182115bb316bed2b0918549b9e4
+  imgdiff: 20482 of 54400 pixels differ beyond tol 0 (37.6507%, allowed 0%); 0 more within tol; max channel delta 255
+pair frames-tol: exit 1, diff b8a8351711384820f5d042170734571fc25edae5da420bb13d859f66f78521ce
+  imgdiff: 14709 of 76800 pixels differ beyond tol 40 (19.1523%, allowed 0%); 12669 more within tol; max channel delta 255
+pair frames-tol-all: exit 0, diff none
+  imgdiff: 0 of 76800 pixels differ beyond tol 255 (0%, allowed 0%); 27378 more within tol; max channel delta 255
+pair frames-frac: exit 0, diff none
+  imgdiff: 27378 of 76800 pixels differ beyond tol 0 (35.6484%, allowed 50%); 0 more within tol; max channel delta 255
+pair frames-frac-low: exit 1, diff none
+  imgdiff: 27378 of 76800 pixels differ beyond tol 0 (35.6484%, allowed .01%); 0 more within tol; max channel delta 255
+pair scenes: exit 1, diff b3af7c4c5ce55fe6032c214c0e52938bdd2eb35a5c6a9e871dc983221acbf03e
+  imgdiff: 76800 of 76800 pixels differ beyond tol 0 (100%, allowed 0%); 0 more within tol; max channel delta 255
+pair scenes-tol: exit 0, diff 6f95c6ddba238d1a5b1222e994c646f384398d5832e3785af58d7f2526e9514f
+  imgdiff: 13561 of 76800 pixels differ beyond tol 8 (17.6575%, allowed 25%); 2311 more within tol; max channel delta 255
+pair consent: exit 1, diff none
+  imgdiff: 8305 of 76800 pixels differ beyond tol 0 (10.8138%, allowed 0%); 0 more within tol; max channel delta 244
+pair missing: exit 2, diff none
+  imgdiff: missing WORK//golden/no-such-golden.png
+pair not-image: exit 2, diff none
+  imgdiff: can't read WORK//not-an-image.png
+pair one-arg: exit 2, diff none
+  imgdiff: usage: imgdiff <expected.png> <actual.png> [--tol N] [--max-frac F] [--mask x,y,w,h]... [--diff out.png]
+pair three-args: exit 2, diff none
+  imgdiff: usage: imgdiff <expected.png> <actual.png> [--tol N] [--max-frac F] [--mask x,y,w,h]... [--diff out.png]
+pair unknown-option: exit 2, diff none
+  imgdiff: unknown option --bogus
+pair bad-mask: exit 2, diff none
+  imgdiff: --mask needs x,y,w,h, got '1,2,3'

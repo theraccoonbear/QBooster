@@ -4,6 +4,7 @@
 
 const Builtin env_funcs[] = {
     {"COMMAND$", "command", "l", QT_STRING, 1, NULL, NULL, 0},
+    {"_COMMANDCOUNT", "commandcount", "", QT_LONG, 1, NULL, NULL, 0},
     {"ENVIRON$", "environ", "S", QT_STRING, 0, NULL, NULL, 0},
     {"_OS$", "os", "", QT_STRING, 1, NULL, NULL, 0},
     {"_STARTDIR$", "startdir", "", QT_STRING, 1, NULL, NULL, 0},

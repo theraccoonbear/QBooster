@@ -1,0 +1,38 @@
+# SSS render scenes that must match their goldens (the M3 render ratchet), one
+# name per line as in tests/render/scenes/ of the SSS checkout pinned by sss.ref.
+# scripts/sss-render.sh (make sss-render) fails if a listed scene does not match
+# every one of its goldens at tolerance 0 with the scene's masks, ui and gameplay
+# scenes alike; scenes that pass but are not listed are reported so they can be
+# added. Only ever add names, never remove one unless the pinned SSS commit
+# dropped the scene.
+#
+# Baseline: the qb64pe 4.5.0 build of SSS at sss.ref, run under Xvfb, matches all
+# 26 scenes (53 goldens), so every scene is a target. The record is
+# conformance/sss-game/render-baseline.txt, reproduced by
+# scripts/dev.sh scripts/sss-game-oracle.sh --check (written by --bless).
+about
+asteroids4
+boss3
+boss5
+boss6
+consent
+consent_pad
+crawl
+dock
+dock_art
+dock_hard
+dock_menu
+dock_strand
+explosion
+narrator_dialogue
+pause
+pause_pad
+pause_settings
+pickups
+playing2
+settings_callsign
+title
+title_launch
+title_launch_pad
+title_pad
+username_pad

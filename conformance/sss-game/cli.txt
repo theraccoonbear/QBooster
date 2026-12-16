@@ -1,0 +1,67 @@
+# Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
+# qb64pe: QB64-PE Compiler V4.5.0
+# sss: f360ad901d9e48bf7ce9fff970c8e4d804f63f9a
+# host: Linux x86_64
+$ sss --version (exit 0)
+Super Spaceguy Shooter 0.1.0-dev+f360ad9
+$ sss --help (exit 0)
+Super Spaceguy Shooter 0.1.0-dev+f360ad9
+
+Usage: sss [options]
+
+Options:
+  -v, --version          Print version and exit
+  -h, --help             Show this help and exit
+  --scene <name>         Jump to a named scene (skips normal startup)
+  --crawls               Crawl browser: list, play and time every named crawl
+  --god                  God mode: shields, health, and laser never deplete
+  --nerf                 Nerf mode: 1 kill triggers boss (was 10), boss has 10 HP (was 30), asteroid field 10% length
+  --difficulty <level>   Play every run at this level (easy, normal or hard), whatever Settings says
+  --debug                Enable debug overlay and stdout event logging
+  --no-telem             Disable gameplay telemetry for this session
+                         Dev, cheat and test flags imply it: any --...-dev flag, --god, --nerf, --scene, --bench, --input-script, --explode, --seed, --frames, --credits, --ships, --shields, --fuel, --pup, --screenshot-at, --leaderboard-file
+  --telem                Keep telemetry on in a session where a dev or test flag would turn it off (consent still applies; --no-telem wins)
+  --input-script <file>  Play from a script instead of the keyboard (see src/sys/inputscript.bas)
+  --script-override      Let flags here differ from the input script's #! header (this line wins)
+  --leaderboard-file <file>  Show this saved top_scores JSON on the leaderboard (no network)
+  --settings-dir <path>  Keep sss_settings.ini in this folder (relative: to the launch folder) instead of the per-user one; --input-script runs use the launch folder
+  --frames N           Quit after N frames (60 per second)
+  --bench <file>         Time each frame's phases over a --frames run and write the table to this file (see tools/dev bench)
+  --realtime             Keep 60 frames per second in --input-script runs (for recordings)
+  --gate-tutorial        Keep the first-play tutorial gate on under --scene and --input-script (a fresh settings folder starts the tutorial at the first New Game)
+  --backdrop-dev         Matte paintings: show the painting coordinates under the mouse, and R re-reads assets/backdrops.txt from disk (see docs/backdrops.md)
+  --explosion-dev        Explosions in play: Z picks a definition, X detonates it ahead of the ship, C re-reads assets/explosions.txt from disk, V stress test (see docs/explosions.md)
+  --thruster-dev         Engine sound in play: [ ] pick a row, , . nudge it (readout on screen), V A/B candidate and saved, F1 key to the knobs, \ re-reads and / saves assets/config/thruster.ini (see docs/cli.md)
+  --enemy-dev            Enemy attacks in play: T picks an enemy type, F a value, - and = nudge it, L re-reads assets/config/enemies.ini from disk (see docs/cli.md)
+  --speech-dev           Voice A/B: I G B H M O toggle each clarity feature, [ all of them, U says the test line, J cycles the narration preset, ; ' pick an intonation knob, , . nudge it, / re-reads assets/config/speech.ini (see docs/cli.md)
+  --narrator-dev         Crawls alternate the speaking narrator face paragraph by paragraph (narrator, pilot, ...), to see a speaker switch (see docs/narrator.md)
+  --explode name@frame,...  Detonate these explosions ahead of the ship on those frames of play (for render scenes)
+  --seed N               Fixed random seed, so a scripted run repeats exactly
+  --credits N            Start every run with N credits (whole number, 0 or more; for trying the upgrade dock)
+  --ships N              Start every run with N ships (testing)
+  --shields N            Start every run with N shield points (testing)
+  --fuel N               Start every run with N fuel (testing: a stranded dock)
+  --pup K,K,K            Place power-ups (shield, fuel, points) when play starts: in your path, beside it, off-screen
+  --screenshot-at N,N    Save frames N,... as shot-N.png in the launch folder
+
+Scene names:
+  crawl[0-6]
+  playing[1-6]
+  boss[3,5,6]
+  dock[1,2,3,4,5]
+  title
+  emperor
+  consent
+  username
+  tutorial
+  crawl:intro           (crawl0)
+  crawl:stage1          (level1)
+  crawl:stage2          (level2)
+  crawl:stage3          (level3)
+  crawl:stage4          (level4)
+  crawl:stage5          (level5)
+  crawl:stage6          (level6)
+  crawl:outro           (outro)
+  crawl:credits         (outro)
+  crawl:death_final     (game over)
+  crawl:stranded_final  (stranded at a dock)

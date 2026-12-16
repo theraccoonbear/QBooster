@@ -268,6 +268,7 @@ qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed);
 qbrt_str *qbrt_startdir(void);
 void qbrt_enter_exe_dir(void);
 qbrt_str *qbrt_command(int32_t index, int32_t passed);
+int32_t qbrt_commandcount(void);
 qbrt_str *qbrt_environ(qbrt_str *name);
 void qbrt_environ_set(qbrt_str *s);
 qbrt_str *qbrt_os(void);
