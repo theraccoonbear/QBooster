@@ -47,7 +47,7 @@ PRINT "25:"; TE + i; TE - l; TE + q; TE - s; TE + d; TE - f
 PRINT "26:"; TU / i; TU / l; TU / q; TU / s; TU / d; TU / f
 PRINT "27:"; TU * b; TU * ui; TU * ul; TU * uq; TU * 7!; TU * 7#
 PRINT "28:"; TE ^ 2; TU ^ 2; TE \ 1; TU * 30 MOD 7
-PRINT "29:"; TE = 1E-5; TE = 0.00001#; TE < 1E-5; TU = 0.1; TU = 0.1#; TE * 3 = TF
+PRINT "29:"; TE = 1E-5; TE = 0.00001#; TE < 1E-5; TU = 0.1; TU = 0.1#
 s = TE: d = TE: f = TE
 PRINT "30:"; s; d; f; d / 3
 s = TU: d = TU: f = TU

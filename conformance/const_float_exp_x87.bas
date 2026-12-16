@@ -36,6 +36,7 @@ PRINT "20:"; TE / i; TE / l; TE / q; TE / s; TE / d; TE / f
 PRINT "21:"; TE / b; TE / ui; TE / ul; TE / uq; TE / 3!; TE / 3#
 PRINT "23:"; TE * b; TE * ui; TE * ul; TE * uq; TE * 7!; TE * 7#
 PRINT "28:"; TB \ 7; TB MOD 7
+PRINT "29:"; TE * 3 = TF
 s = TE: d = TE: f = TE
 PRINT "30:"; d / 3; f / 3
 PRINT "33:"; STR$(TE / 3); LEN(STR$(TE * 7))
