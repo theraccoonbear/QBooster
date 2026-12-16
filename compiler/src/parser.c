@@ -1131,8 +1131,13 @@ static Stmt *parse_resume(Parser *p, int line) {
         s->resume_next = 1;
         return s;
     }
-    if (at_stmt_end(p) || (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0))
-        fatal_at(line, "RESUME without a label or NEXT is not supported yet");
+    if (at_stmt_end(p) || (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0)) {
+        if (!at_stmt_end(p))
+            advance(p);
+        s->resume_retry = 1;
+        p->prog->has_retry = 1;
+        return s;
+    }
     s->label = label_name(p);
     return s;
 }

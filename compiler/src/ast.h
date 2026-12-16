@@ -280,6 +280,7 @@ struct Stmt {
     /* ST_LABEL / ST_GOTO / ST_ONERROR / ST_RESUME: label name ("" for none) */
     char *label;
     int resume_next;
+    int resume_retry; /* RESUME or RESUME 0: run the failing statement again */
     Stmt **targets; /* ST_ON; mode 1 for GOSUB */
     int ntargets;
     Label *lab;     /* sema: the label */
@@ -357,6 +358,7 @@ typedef struct {
     char *data;
     size_t ndata, data_cap;
     int uses_data;   /* sema: a READ or RESTORE exists, so the emitter writes the stream */
+    int has_retry;   /* a RESUME (retry) exists: error checks can jump back to their statement */
 } Program;
 
 void block_push(Block *b, Stmt *s);
