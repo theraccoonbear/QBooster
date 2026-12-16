@@ -23,7 +23,9 @@
 # DISPLAY set, so a build with BACKEND=sdl2 run under xvfb-run opens real X11
 # windows (docs/adr/1054-*.md). An input case (lines starting "'> ";
 # docs/adr/1055-*.md) gets those lines, without the prefix, as the backend's
-# input script: its run has QBRT_INPUT set to a copy of them. With
+# input script: its run has QBRT_INPUT set to a copy of them; with DISPLAY
+# kept it runs in an X server of its own (xvfb-run), so that the focus changes
+# of other cases' windows on a shared display cannot reach it. With
 # QBOOSTER_INPUT_INJECT set to a built scripts/xinject.c, the case runs under
 # it instead, in an X server of its own (xvfb-run), which types the script
 # into the program's X11 window (DISPLAY is then always kept): the sdl2 CI
@@ -150,6 +152,9 @@ case_main() { # NAME
             rundir="$OUT/run/$name/bin"
         else
             case_env="$case_env QBRT_INPUT=$OUT/run/$name/input.txt"
+            # with DISPLAY kept, the window would share the X server with the windows of
+            # cases running at the same time, whose focus changes it would report
+            [ "${QBOOSTER_WINDOW_DISPLAY:-}" = keep ] && inject=(xvfb-run -a -s "-screen 0 1280x1024x24")
         fi
     fi
     if [ "${QBOOSTER_WINDOW_DISPLAY:-}" != keep ] && [ ${#inject[@]} -eq 0 ]; then
