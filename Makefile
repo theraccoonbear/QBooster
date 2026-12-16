@@ -16,6 +16,8 @@
 #   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
 #                       conformance/sss-render-passing.txt), JOBS scenes at a time
 #   make sss-playthrough scripts/sss-playthrough.sh (SSS's playthrough and tutorial runs)
+#   make sss-bench      scripts/sss-bench.sh (SSS's frame-time bench, qbooster build vs the qb64pe
+#                       builds; dev container only; RUNS=N runs each, default 5; CPU=LIST pins; a measurement)
 #   make sss-play       scripts/sss-play.sh (SSS built with BACKEND=sdl2 in the dev container,
 #                       then played in a window on this host: build/sss-play/)
 #   make EXEC=host ...  run every program the test targets run host-driven (exports
@@ -100,7 +102,7 @@ else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-play bless clean print-cflags print-libs difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play bless clean print-cflags print-libs difftest FORCE
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 
@@ -196,6 +198,9 @@ sss-render: all
 
 sss-playthrough: all
 	scripts/sss-playthrough.sh
+
+sss-bench: all
+	scripts/sss-bench.sh $(if $(RUNS),--runs $(RUNS)) $(if $(CPU),--cpu $(CPU))
 
 # builds in the dev container, so it needs no SDL2 headers here
 sss-play:
