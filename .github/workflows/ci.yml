@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: make WERROR=1
       - run: scripts/fetch-sss.sh
-      - run: make sss-test
+      - run: make sss-test JOBS="$(nproc)"
       - name: Summary
         if: always()
         run: scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"

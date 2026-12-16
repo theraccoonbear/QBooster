@@ -65,7 +65,9 @@ scripts/bless.sh --check         # diff qb64pe output against expected/, changin
                                  # inputs changed since the merge base with origin/main (ADR-1113)
 scripts/bless.sh --check --all   # the same for every case (the weekly oracle run)
 scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local make/test/rt-test of its exact head; never admin/auto/squash/rebase
-make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
+make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt), N at a time
+make sss-test JOBS=N             # same with N tests at once (default: the number of CPUs; or QBOOSTER_JOBS)
+scripts/sss-tests.sh [-j N] [NAME...] # results and exit status are the same for any N
 ```
 
 Every change: `make` with no warnings and `make test` passing before each push.

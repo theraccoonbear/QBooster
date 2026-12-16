@@ -72,7 +72,7 @@ rt-test: all
 	scripts/rt-test.sh
 
 sss-test: all
-	scripts/sss-tests.sh
+	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS))
 
 bless:
 	scripts/bless.sh
