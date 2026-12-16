@@ -473,7 +473,7 @@ static void read_suffix(Lexer *L, char *suffix) {
     }
 }
 
-/* The value of an integer literal with a _BYTE or unsigned suffix,
+/* The value of a radix literal (&H, &O, &B) with a _BYTE or unsigned suffix,
  * converted to the type as C converts it; a ~&& one keeps its bits in ival. */
 static int64_t typed_ival(QType st, uint64_t v) {
     switch (st) {
@@ -598,7 +598,10 @@ static void lex_number(Lexer *L) {
                 t->lit_type = st == QT_NONE ? QT_UINT64 : st;
                 return;
             }
-            t->ival = typed_ival(st, v);
+            /* qb64pe writes the decimal digits as they are, an int or long in C++, whatever the
+             * suffix, and converts to the suffix's type only where the value is formatted or stored
+             * (literal_narrow_suffix.bas) */
+            t->ival = (int64_t)v;
             if (st != QT_NONE)
                 t->lit_type = st;
             else if (v <= 32767)

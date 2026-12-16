@@ -89,7 +89,8 @@ static void emit_hex(StrBuf *b, Expr *e) {
     int is_ref = x->kind == EX_VAR && x->var && x->var->kind != VK_CONST;
     if (bits == 64 && !is_ref)
         bits = 0;
-    sb_printf(b, QBOOSTER_RT_PREFIX "%s((int64_t)(%s)(", e->bi->rt, qt_ctype(x->qt));
+    /* no conversion to the QB type: func_hex(70000, 4) for 70000~% (literal_narrow_suffix) */
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s((int64_t)(", e->bi->rt);
     ex_expr(b, x);
     sb_printf(b, "), %d)", hex ? bits / 4 : bits);
 }

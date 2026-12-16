@@ -107,6 +107,7 @@ typedef struct Expr {
     int big;          /* integer literal above INT64_MAX: 1, above UINT64_MAX: 2 (see parse_atom) */
     int wide;         /* such a literal qbooster cannot type (qb64pe's C++ reads it as __int128): 1, negated: 2 */
     const char *littext; /* such a literal as written */
+    int negated;      /* integer literal written after a unary minus (see negate in parser.c) */
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
     char suffix[4];

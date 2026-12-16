@@ -1512,7 +1512,9 @@ static void emit_using(Emitter *E, Stmt *s, const char *fno) {
         case QT_FLOAT: sb_puts(&b, RT("using_float") "(&qbu, (long double)("); break;
         case QT_UINT64:
         case QT_UOFFSET: sb_puts(&b, RT("using_u64") "(&qbu, (uint64_t)("); break;
-        default: sb_printf(&b, RT("using_i64") "(&qbu, (int64_t)(%s)(", qt_ctype(x->qt)); break;
+        /* the C value as it is, as qb64pe's print_using_integer64 takes it: a literal keeps
+         * digits wider than its suffix (literal_narrow_suffix) */
+        default: sb_puts(&b, RT("using_i64") "(&qbu, (int64_t)("); break;
         }
         emit_expr(&b, x);
         sb_puts(&b, x->qt == QT_STRING ? ");" : "));");
@@ -1728,6 +1730,11 @@ static void emit_select(Emitter *E, Stmt *s) {
         sb_puts(&b, ");");
     } else {
         sb_printf(&b, "%s = ", v->cname);
+        /* a constant that does not fit wraps (SELECT CASE 5000000000&); the cast keeps
+         * -Woverflow quiet, as for a constant store */
+        if (qt_is_int(v->type) && ((s->sel->kind == EX_NUM && s->sel->is_int) ||
+                                   (s->conv_value == CV_NONE && is_int_ct(s->sel) && !has_var(s->sel))))
+            sb_printf(&b, "(%s)", qt_ctype(v->type));
         emit_conv(&b, s->conv_value, s->sel);
         sb_putc(&b, ';');
     }
