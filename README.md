@@ -65,16 +65,20 @@ make sss-test             # SSS console tests (M2); fetches SSS at the commit in
 make sss-audio-test       # SSS's musrender and voicerender: WAVs vs the qb64pe builds' sums (M4)
 scripts/dev.sh scripts/sss-audio-oracle.sh --bless   # re-record those sums from the qb64pe builds
 make WERROR=1             # warnings as errors (CI)
+make HTTP=curl            # also build/libqbrt-curl.a: HTTP through libcurl (needs its headers; ADR-1059)
+scripts/dev.sh scripts/sss-http-test.sh  # SSS's http_queue_test against its mock server, and the curl_qb64 probe vs qb64pe
 ```
 
 Translating a program by hand:
 
 ```sh
 build/qbooster prog.bas -o prog.c
-cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a -lm -o prog
+cc $(make -s print-cflags) -Iruntime/core prog.c $(make -s print-libs) -o prog
 ```
 
-CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
+`make -s print-libs` is `build/libqbrt.a -lm`. The default runtime has no HTTP, so SSS's `curl_qb64` reports no network and telemetry and the leaderboard stay off. With `make HTTP=curl` it is `build/libqbrt-curl.a`, libcurl and `-lm`, and `curl_qb64` behaves as in qb64pe's build ([ADR-1059](docs/adr/1059-http-through-platform-and-optional-libcurl.md)).
+
+CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), builds `make HTTP=curl` and runs `scripts/sss-http-test.sh` (SSS's `http_queue_test` against its mock server on 127.0.0.1, Linux x86-64 only; ADR-1059), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
 
 ## Layout
 
@@ -85,11 +89,11 @@ runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and 
 runtime/tests/        C drivers for pending cases (make rt-test)
 runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
-runtime/lib/          DECLARE LIBRARY shims (curl_qb64 without network; ADR-1048)
+runtime/lib/          DECLARE LIBRARY shims (ADR-1048); curl_qb64 over the platform's HTTP calls (ADR-1059)
 runtime/math/         deterministic float32 math (planned)
-runtime/backends/     headless (console, tests); sdl2 later
+runtime/backends/     headless (console, tests); sdl2 later; http/: none (default) or libcurl (make HTTP=curl)
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
-scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
+scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-http-test.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
 tools/container/      the dev image: Containerfile and the qb64pe install wrapper
 docs/adr/             architecture decision records
 ```
