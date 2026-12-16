@@ -7,18 +7,22 @@ on:
 jobs:
   probe:
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: brew install coreutils bash && echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH" && echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
+      - run: scripts/macos-ios-deps.sh
+        id: deps
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/ios/sdl2
+          key: ios-sdl2-${{ hashFiles('scripts/ios-sdl2.sh') }}-${{ steps.deps.outputs.xcode }}
       - run: scripts/diag-ios.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: diag-ios
+          name: diag-ios-host
           path: |
-            build/diag
-            build/ios/sdl2/*.log
-            build/ios/*/make.log
+            build/ios/probe-*/probe.*
+            build/sss-playthrough/ios/*.log
+            build/sss-playthrough/ios/*/milestones.log
+            build/sss-playthrough/ios/*/game.out
