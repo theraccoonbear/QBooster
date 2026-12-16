@@ -64,6 +64,7 @@ scripts/bless.sh --pending NAME  # bless conformance/pending/NAME.bas
 make sss-test             # SSS console tests (M2); fetches SSS at the commit in sss.ref into build/sss
 make sss-audio-test       # SSS's musrender and voicerender: WAVs vs the qb64pe builds' sums (M4)
 scripts/dev.sh scripts/sss-audio-oracle.sh --bless   # re-record those sums from the qb64pe builds
+make sss-determinism      # SSS's playthrough flat out vs --realtime with the qbooster build (M4; about 4 minutes)
 make WERROR=1             # warnings as errors (CI)
 ```
 
@@ -74,7 +75,7 @@ build/qbooster prog.bas -o prog.c
 cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a -lm -o prog
 ```
 
-CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
+CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`). `sss-determinism.yml` runs SSS's `tests/playthrough/determinism.sh` against the qbooster build of the game (`make sss-determinism`): nightly, on demand, and on a pull request that changes the pacing code or the check; it is not part of the `ci.yml` gate. The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
 
 ## Layout
 
