@@ -1269,6 +1269,9 @@ static void parse_proc(Parser *p, int is_func, int line) {
     if (p->proc)
         fatal_at(line, "SUB and FUNCTION cannot be nested");
     Proc *pr = parse_proc_head(p, is_func, line, 0);
+    /* qb64pe.bas registers SUB _GL as the OpenGL render callback; ADR-1317 excludes it (conformance/errors/gl_sub) */
+    if (!is_func && !strcmp(pr->name, "_GL"))
+        fatal_at(line, "SUB _GL is not supported: OpenGL (_GL) is excluded (ADR-1317)");
     pr->all_static = px_accept_kw(p, "STATIC");
     expect_stmt_end(p);
     p->proc = pr;
@@ -1285,18 +1288,17 @@ static void parse_proc(Parser *p, int is_func, int line) {
     proc_append(p, pr);
 }
 
-/* DECLARE LIBRARY ["name"] ... END DECLARE; the current token follows DECLARE */
+/* DECLARE LIBRARY "name" ... END DECLARE; the current token follows DECLARE */
 static void parse_declare_library(Parser *p, int line) {
     if (is_kw(cur(p), "DYNAMIC") || is_kw(cur(p), "CUSTOMTYPE") || is_kw(cur(p), "STATIC"))
-        fatal_at(line, "DECLARE %s LIBRARY is not supported", cur(p)->text);
+        fatal_at(line, "DECLARE %s LIBRARY is not supported: native library bindings are excluded (ADR-1317)", cur(p)->text);
     expect_kw(p, "LIBRARY");
     if (p->proc)
         fatal_at(line, "DECLARE LIBRARY inside a SUB or FUNCTION is not supported");
-    char *lib = xstrdup("");
-    if (cur(p)->kind == TK_STRING) {
-        lib = xstrndup(cur(p)->text, cur(p)->len);
-        advance(p);
-    }
+    if (cur(p)->kind != TK_STRING)
+        fatal_at(line, "DECLARE LIBRARY without a library name is not supported: native library bindings are excluded (ADR-1317)");
+    char *lib = xstrndup(cur(p)->text, cur(p)->len);
+    advance(p);
     expect_stmt_end(p);
     libshim_check_library(lib, line);
     for (;;) {

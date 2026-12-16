@@ -1,0 +1,619 @@
+# Probes and annotations for scripts/coverage.sh (docs/coverage.md).
+#
+# One line per qb64pe 4.5.0 keyword that is not an OpenGL binding (the _GL*
+# names are classified by rule). Up to five fields, separated by single TABs
+# (the last two may be empty or left out):
+#   KEYWORD  AREA  PROBE  CLASS  NOTE
+# PROBE is a whole program that uses the keyword, "\n" between lines;
+# scripts/coverage.sh translates it with build/qbooster: accepted or rejected.
+# The probe directory holds empty files a.txt and x.bi.
+# CLASS, when given, overrides the class derived from the probe and the
+# conformance cases: excluded (ADR-1317), platform-limited, wrong (a probe
+# whose qb64pe output differs from qbooster's; NOTE says how), untested (a
+# name qb64pe also treats as an ordinary variable). NOTE is free text.
+#
+# Areas: core, console, file, string, math, system, gfx, image, window, input,
+# sound, mem, net, meta, error, legacy, excluded.
+
+# ---- metacommands ----
+$ASSERTS	meta	$ASSERTS\n_ASSERT 1
+$CHECKING	meta	$CHECKING:OFF\nPRINT 1
+$COLOR	meta	$COLOR:32\nPRINT Red
+$CONSOLE	meta	$CONSOLE\nPRINT 1
+$DEBUG	meta	$DEBUG\nPRINT 1		IDE debugger link; no meaning outside the IDE
+$DYNAMIC	meta	'$DYNAMIC\nDIM a(5)\nPRINT 1
+$ELSE	meta	$IF X THEN\nPRINT 1\n$ELSE\nPRINT 2\n$END IF
+$ELSEIF	meta	$IF X THEN\nPRINT 1\n$ELSEIF Y THEN\nPRINT 2\n$END IF
+$EMBED	meta	$EMBED:'./a.txt','h'\nPRINT 1
+$END	meta	$IF X THEN\nPRINT 1\n$END IF
+$ENDIF	meta	$IF X THEN\nPRINT 1\n$ENDIF
+$ERROR	meta	$IF X THEN\n$ERROR no\n$END IF\nPRINT 1
+$EXEICON	meta	$EXEICON:'./icon.ico'\nPRINT 1	platform-limited	Windows executable icon; no equivalent on other targets
+$FORMAT	meta	$FORMAT\nPRINT 1		Source formatting for the qb64pe IDE only
+$IF	meta	$IF WIN THEN\nPRINT 1\n$END IF
+$INCLUDE	meta	'$INCLUDE: 'x.bi'\nPRINT 1
+$INCLUDEONCE	meta	$INCLUDEONCE\nPRINT 1
+$LET	meta	$LET X = 1\nPRINT 1
+$MIDISOUNDFONT	meta	$MIDISOUNDFONT:DEFAULT\nPRINT 1
+$NOPREFIX	meta	$NOPREFIX\nPRINT Pi
+$RESIZE	meta	$RESIZE:ON\nPRINT 1
+$SCREENHIDE	meta	$SCREENHIDE\nPRINT 1
+$SCREENSHOW	meta	$SCREENSHOW\nPRINT 1
+$STATIC	meta	'$STATIC\nDIM a(5)\nPRINT 1
+$UNSTABLE	meta	$UNSTABLE:MIDI\nPRINT 1
+$USELIBRARY	meta	$USELIBRARY:'a/b'\nPRINT 1		Includes BASIC sources from qb64pe's libraries/ directory, not native code
+$VERSIONINFO	meta	$VERSIONINFO:CompanyName=x\nPRINT 1	platform-limited	Windows executable resource; no equivalent on other targets
+
+# ---- language core: declarations, types, control flow, operators, procedures ----
+ALIAS	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only in DECLARE LIBRARY of a runtime shim library (ADR-1048)
+AND	core	PRINT 3 AND 5
+AS	core	DIM a AS LONG\nPRINT a
+BASE	core	OPTION BASE 1\nDIM a(3)\nPRINT LBOUND(a)
+BYVAL	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only in DECLARE LIBRARY of a runtime shim library (ADR-1048)
+CALL	core	CALL s(1)\nSUB s (x)\nPRINT x\nEND SUB
+CASE	core	SELECT CASE 1\nCASE 1: PRINT 1\nCASE ELSE: PRINT 2\nEND SELECT
+COMMON	core	COMMON SHARED a\na = 1\nPRINT a
+CONST	core	CONST a = 1\nPRINT a
+DATA	core	READ a\nPRINT a\nDATA 1
+DECLARE	core	DECLARE SUB s (x)\ns 1\nSUB s (x)\nPRINT x\nEND SUB
+DEF	core	DEF FNa (x) = x * 2\nPRINT FNa(2)
+DEFDBL	core	DEFDBL A-Z\na = 1 / 3\nPRINT a
+DEFINT	core	DEFINT A-Z\na = 1.6\nPRINT a
+DEFLNG	core	DEFLNG A-Z\na = 1.6\nPRINT a
+DEFSNG	core	DEFSNG A-Z\na = 1 / 3\nPRINT a
+DEFSTR	core	DEFSTR A-Z\na = "x"\nPRINT a
+DIM	core	DIM a AS INTEGER\nPRINT a
+DO	core	DO\nx = x + 1\nLOOP UNTIL x > 2\nPRINT x
+DOUBLE	core	DIM a AS DOUBLE\nPRINT a
+ELSE	core	IF 0 THEN PRINT 1 ELSE PRINT 2
+ELSEIF	core	IF 0 THEN\nPRINT 1\nELSEIF 1 THEN\nPRINT 2\nEND IF
+END	core	PRINT 1\nEND
+ENDIF	core	IF 1 THEN\nPRINT 1\nENDIF
+EQV	core	PRINT 3 EQV 5
+ERASE	core	DIM a(3)\nERASE a\nPRINT a(1)
+EVERYCASE	core	SELECT EVERYCASE 1\nCASE 1: PRINT 1\nCASE IS > 0: PRINT 2\nEND SELECT
+EXIT	core	DO\nEXIT DO\nLOOP\nPRINT 1
+FN	core	DEF FNa (x) = x * 2\nPRINT FNa(2)
+FOR	core	FOR i = 1 TO 2: PRINT i: NEXT
+FREE	core	FREE = 1: PRINT FREE	untested	Neither qb64pe.bas nor subs_functions.bas parses it: an ordinary name in qb64pe 4.5.0 (the probe prints 1 in both)
+FUNCTION	core	PRINT f(2)\nFUNCTION f (x)\nf = x * 2\nEND FUNCTION
+GOSUB	core	GOSUB a\nEND\na: PRINT 1\nRETURN
+GOTO	core	GOTO a\na: PRINT 1
+IF	core	IF 1 THEN PRINT 1
+IMP	core	PRINT 3 IMP 5
+INTEGER	core	DIM a AS INTEGER\nPRINT a
+IS	core	SELECT CASE 1\nCASE IS > 0: PRINT 1\nEND SELECT
+LBOUND	core	DIM a(3)\nPRINT LBOUND(a)
+LET	core	LET a = 1\nPRINT a
+LIBRARY	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only the libraries the runtime provides as shims (ADR-1048); any other DECLARE LIBRARY is excluded (ADR-1317)
+LONG	core	DIM a AS LONG\nPRINT a
+LOOP	core	DO\nx = x + 1\nLOOP WHILE x < 2\nPRINT x
+MOD	core	PRINT 7 MOD 3
+NEXT	core	FOR i = 1 TO 2: NEXT i\nPRINT i
+NOT	core	PRINT NOT 0
+OPTION	core	OPTION _EXPLICIT\nDIM a\nPRINT a
+OR	core	PRINT 3 OR 5
+READ	core	READ a\nPRINT a\nDATA 1
+REDIM	core	REDIM a(5)\nPRINT UBOUND(a)
+REM	core	REM x\nPRINT 1
+RESTORE	core	READ a\nRESTORE\nREAD b\nPRINT b\nDATA 1
+RETURN	core	GOSUB a\nEND\na: PRINT 1\nRETURN
+SELECT	core	SELECT CASE 1\nCASE 1: PRINT 1\nEND SELECT
+SHARED	core	DIM SHARED a\na = 1\nPRINT a
+SINGLE	core	DIM a AS SINGLE\nPRINT a
+STATIC	core	s\ns\nSUB s\nSTATIC n\nn = n + 1\nPRINT n\nEND SUB
+STEP	core	FOR i = 3 TO 1 STEP -1: PRINT i: NEXT
+STRING	core	DIM a AS STRING\na = "x"\nPRINT a
+SUB	core	s\nSUB s\nPRINT 1\nEND SUB
+SWAP	core	a = 1: b = 2\nSWAP a, b\nPRINT a; b
+THEN	core	IF 1 THEN PRINT 1
+TO	core	FOR i = 1 TO 2: NEXT\nPRINT i
+TYPE	core	TYPE t\nx AS LONG\nEND TYPE\nDIM v AS t\nPRINT v.x
+UBOUND	core	DIM a(3)\nPRINT UBOUND(a)
+UNTIL	core	DO: x = x + 1: LOOP UNTIL x > 1\nPRINT x
+WEND	core	WHILE x < 2: x = x + 1: WEND\nPRINT x
+WHILE	core	WHILE x < 2: x = x + 1: WEND\nPRINT x
+XOR	core	PRINT 3 XOR 5
+_ANDALSO	core	PRINT 1 _ANDALSO 0
+_BIT	core	DIM a AS _BIT\na = 1\nPRINT a
+_BYTE	core	DIM a AS _BYTE\na = 200\nPRINT a
+_CONTINUE	core	FOR i = 1 TO 2\nIF i = 1 THEN _CONTINUE\nPRINT i\nNEXT
+_DEFINE	core	_DEFINE A-Z AS LONG\na = 1.6\nPRINT a
+_EXPLICIT	core	OPTION _EXPLICIT\nDIM a\nPRINT a
+_EXPLICITARRAY	core	OPTION _EXPLICITARRAY\nDIM a(3)\nPRINT a(1)
+_FLOAT	core	DIM a AS _FLOAT\nPRINT a
+_IIF	core	PRINT _IIF(1, 2, 3)
+_INTEGER64	core	DIM a AS _INTEGER64\nPRINT a
+_OFFSET	core	DIM a AS _OFFSET\nPRINT a
+_ORELSE	core	PRINT 0 _ORELSE 1
+_PRESERVE	core	REDIM a(2)\nREDIM _PRESERVE a(4)\nPRINT UBOUND(a)
+_RETAIN	core	REDIM a(2)\nREDIM _RETAIN a(4)\nPRINT UBOUND(a)
+_UNSIGNED	core	DIM a AS _UNSIGNED INTEGER\na = -1\nPRINT a
+
+# ---- error handling and event trapping ----
+ERL	error	ON ERROR GOTO h\n10 ERROR 5\nEND\nh: PRINT ERL: RESUME NEXT
+ERR	error	ON ERROR GOTO h\nERROR 5\nEND\nh: PRINT ERR: RESUME NEXT
+ERROR	error	ON ERROR GOTO h\nERROR 5\nEND\nh: PRINT ERR: RESUME NEXT
+ON	error	ON ERROR GOTO h\nERROR 5\nEND\nh: RESUME NEXT		ON ERROR, ON GOTO and ON GOSUB are supported; ON TIMER, ON KEY, ON STRIG, ON PLAY, ON COM and ON PEN are not
+RESUME	error	ON ERROR GOTO h\nERROR 5\nPRINT 1\nEND\nh: RESUME NEXT
+SIGNAL	error	ON SIGNAL(1) GOSUB t\nEND\nt: RETURN		QuickBASIC OS/2 signal trapping; qb64pe 4.5.0 compiles ON SIGNAL to nothing, qbooster makes SIGNAL an implicit array (the probe prints the same; an index above 10 raises error 9)
+STOP	error	PRINT 1\nSTOP
+UEVENT	error	ON UEVENT GOSUB t\nUEVENT ON\nEND\nt: RETURN		QuickBASIC user-event trapping
+_ASSERT	error	_ASSERT 1 = 1, "x"\nPRINT 1
+_ERRORLINE	error	ON ERROR GOTO h\nERROR 5\nEND\nh: PRINT _ERRORLINE: RESUME NEXT
+_ERRORMESSAGE$	error	PRINT _ERRORMESSAGE$(5)
+_INCLERRORFILE$	error	ON ERROR GOTO h\nERROR 5\nEND\nh: PRINT _INCLERRORFILE$: RESUME NEXT
+_INCLERRORLINE	error	ON ERROR GOTO h\nERROR 5\nEND\nh: PRINT _INCLERRORLINE: RESUME NEXT
+_LASTHANDLER	error	ON ERROR GOTO _LASTHANDLER\nPRINT 1
+_NEWHANDLER	error	ON ERROR GOTO _NEWHANDLER\nPRINT 1
+
+# ---- console and text I/O ----
+?	console	? 1
+CLS	console	CLS\nPRINT 1
+COLOR	console	COLOR 14, 1\nPRINT 1
+CONSOLE	console	CONSOLE = 1: PRINT CONSOLE	untested	An ordinary name in qb64pe 4.5.0 outside $CONSOLE (the probe prints 1 in both)
+CSRLIN	console	PRINT CSRLIN		qb64pe prints 1, qbooster 0 (#272)
+INKEY$	console	PRINT LEN(INKEY$)
+INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT and LINE INPUT are #290
+INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)
+LOCATE	console	LOCATE 2, 3\nPRINT 1
+OFF	console	$CONSOLE\n_CONSOLE OFF		Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...)
+ONLY	console	$CONSOLE:ONLY\nPRINT 1
+POS	console	PRINT POS(0)		qb64pe prints 1, qbooster 0 (#272)
+PRINT	console	PRINT 1
+SPC	console	PRINT SPC(3); 1		Inside PRINT too: qb64pe prints three spaces then 1, qbooster an array element 0 then 1
+TAB	console	PRINT TAB(3); 1		Inside PRINT too: qb64pe prints 1 at column 3, qbooster an array element 0 then 1
+USING	console	PRINT USING "##.#"; 1.25
+VIEW	console	VIEW PRINT 1 TO 10\nPRINT 1
+WIDTH	console	WIDTH 40\nPRINT 1
+WRITE	console	WRITE 1, "a"
+_CONSOLE	console	$CONSOLE\n_CONSOLE OFF\nPRINT 1
+_CONSOLECURSOR	console	_CONSOLECURSOR _SHOW\nPRINT 1	platform-limited	Native console window (Windows console API)
+_CONSOLEFONT	console	_CONSOLEFONT "Consolas", 16\nPRINT 1	platform-limited	Native console window (Windows console API)
+_CONSOLEINPUT	console	PRINT _CONSOLEINPUT	platform-limited	Native console input events
+_CONSOLETITLE	console	_CONSOLETITLE "x"\nPRINT 1	platform-limited	Native console window title
+_CONTROLCHR	console	_CONTROLCHR OFF\nPRINT 1
+_ECHO	console	_ECHO "x"
+_HIDE	console	SHELL _HIDE "true"		Clause word of SHELL and _CONSOLECURSOR
+_LOGERROR	console	_LOGERROR "x"
+_LOGINFO	console	_LOGINFO "x"
+_LOGMINLEVEL	console	PRINT _LOGMINLEVEL
+_LOGTRACE	console	_LOGTRACE "x"
+_LOGWARN	console	_LOGWARN "x"
+_SHOW	console	_CONSOLECURSOR _SHOW		Clause word of _CONSOLECURSOR
+
+# ---- files and directories ----
+ACCESS	file	OPEN "a" FOR BINARY ACCESS READ AS #1
+APPEND	file	OPEN "a" FOR APPEND AS #1\nCLOSE
+BINARY	file	OPEN "a" FOR BINARY AS #1\nCLOSE
+BLOAD	file	DIM a(10) AS INTEGER\nBLOAD "a", VARPTR(a(0))
+BSAVE	file	DIM a(10) AS INTEGER\nBSAVE "a", VARPTR(a(0)), 20
+CHDIR	file	CHDIR "."
+CLOSE	file	OPEN "a" FOR OUTPUT AS #1\nCLOSE #1
+EOF	file	OPEN "a" FOR INPUT AS #1\nPRINT EOF(1)
+FIELD	file	OPEN "a" FOR RANDOM AS #1 LEN = 8\nFIELD #1, 8 AS a$
+FILEATTR	file	PRINT FILEATTR(1, 1)		qb64pe rejects it: Command not implemented (#272)
+FILES	file	FILES
+FREEFILE	file	PRINT FREEFILE
+GET	file	OPEN "a" FOR BINARY AS #1\nGET #1, , x%\nPRINT x%
+KILL	file	KILL "a"
+LOC	file	OPEN "a" FOR BINARY AS #1\nPRINT LOC(1)
+LOCK	file	OPEN "a" FOR BINARY AS #1\nLOCK #1\nUNLOCK #1
+LOF	file	OPEN "a" FOR BINARY AS #1\nPRINT LOF(1)
+LSET	file	a$ = SPACE$(4)\nLSET a$ = "x"\nPRINT a$
+MKDIR	file	MKDIR "d"
+NAME	file	NAME "a" AS "b"
+OPEN	file	OPEN "a" FOR OUTPUT AS #1\nCLOSE
+OUTPUT	file	OPEN "a" FOR OUTPUT AS #1\nCLOSE
+PUT	file	OPEN "a" FOR BINARY AS #1\nx% = 1\nPUT #1, , x%
+RANDOM	file	OPEN "a" FOR RANDOM AS #1 LEN = 4\nCLOSE
+RESET	file	RESET
+RMDIR	file	RMDIR "d"
+RSET	file	a$ = SPACE$(4)\nRSET a$ = "x"\nPRINT a$
+SEEK	file	OPEN "a" FOR BINARY AS #1\nSEEK #1, 2\nPRINT SEEK(1)
+UNLOCK	file	OPEN "a" FOR BINARY AS #1\nLOCK #1\nUNLOCK #1
+_CWD$	file	PRINT LEN(_CWD$) > 0
+_DIR$	file	PRINT LEN(_DIR$("documents")) > 0	platform-limited	User folder locations differ per OS; none in the browser or libretro
+_DIREXISTS	file	PRINT _DIREXISTS(".")
+_FILEEXISTS	file	PRINT _FILEEXISTS("a")
+_FILES$	file	PRINT _FILES$("*")
+_FULLPATH$	file	PRINT LEN(_FULLPATH$(".")) > 0
+_READFILE$	file	PRINT _READFILE$("a")
+_STARTDIR$	file	PRINT LEN(_STARTDIR$) > 0
+_WRITEFILE	file	_WRITEFILE "a", "x"
+
+# ---- strings and conversions ----
+ASC	string	PRINT ASC("A")
+CHR$	string	PRINT CHR$(65)
+CVD	string	PRINT CVD(MKD$(1))
+CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))		#272
+CVI	string	PRINT CVI(MKI$(1))
+CVL	string	PRINT CVL(MKL$(1))
+CVS	string	PRINT CVS(MKS$(1))
+CVSMBF	string	PRINT CVSMBF(STRING$(4, 0))		#272
+HEX$	string	PRINT HEX$(255)
+INSTR	string	PRINT INSTR("abc", "b")
+LCASE$	string	PRINT LCASE$("A")
+LEFT$	string	PRINT LEFT$("abc", 2)
+LEN	string	PRINT LEN("abc")
+LTRIM$	string	PRINT LTRIM$("  a")
+MID$	string	PRINT MID$("abc", 2, 1)
+MKD$	string	PRINT LEN(MKD$(1))
+MKDMBF$	string	PRINT LEN(MKDMBF$(1))		#272
+MKI$	string	PRINT LEN(MKI$(1))
+MKL$	string	PRINT LEN(MKL$(1))
+MKS$	string	PRINT LEN(MKS$(1))
+MKSMBF$	string	PRINT LEN(MKSMBF$(1))		#272
+OCT$	string	PRINT OCT$(8)
+RIGHT$	string	PRINT RIGHT$("abc", 2)
+RTRIM$	string	PRINT RTRIM$("a  ")
+SPACE$	string	PRINT SPACE$(2); 1
+STR$	string	PRINT STR$(1)
+STRING$	string	PRINT STRING$(3, 65)
+UCASE$	string	PRINT UCASE$("a")
+VAL	string	PRINT VAL("12")
+_ADLER32	string	PRINT _ADLER32("abc")
+_BASE64DECODE$	string	PRINT _BASE64DECODE$("YWJj")
+_BASE64ENCODE$	string	PRINT _BASE64ENCODE$("abc")
+_BIN$	string	PRINT _BIN$(5)
+_CRC32	string	PRINT _CRC32("abc")
+_CV	string	PRINT _CV(LONG, _MK$(LONG, 1))
+_DECODEURL$	string	PRINT _DECODEURL$("a%20b")
+_DEFLATE$	string	PRINT LEN(_DEFLATE$("aaaa"))
+_ENCODEURL$	string	PRINT _ENCODEURL$("a b")
+_INFLATE$	string	PRINT _INFLATE$(_DEFLATE$("aaaa"))
+_INSTRREV	string	PRINT _INSTRREV("abcb", "b")
+_MD5$	string	PRINT _MD5$("abc")
+_MK$	string	PRINT LEN(_MK$(LONG, 1))
+_STRCMP	string	PRINT _STRCMP("a", "b")
+_STRICMP	string	PRINT _STRICMP("a", "A")
+_TOSTR$	string	PRINT _TOSTR$(1.5)
+_TRIM$	string	PRINT _TRIM$("  a  ")
+
+# ---- math and numeric conversion ----
+ABS	math	PRINT ABS(-1)
+ATN	math	PRINT ATN(1)
+CDBL	math	PRINT CDBL(1)
+CINT	math	PRINT CINT(1.5)
+CLNG	math	PRINT CLNG(1.5)
+COS	math	PRINT COS(1)
+CSNG	math	PRINT CSNG(1)
+EXP	math	PRINT EXP(1)
+FIX	math	PRINT FIX(-1.5)
+INT	math	PRINT INT(-1.5)
+LOG	math	PRINT LOG(2)
+RANDOMIZE	math	RANDOMIZE 1\nPRINT RND
+RND	math	PRINT RND
+SGN	math	PRINT SGN(-2)
+SIN	math	PRINT SIN(1)
+SQR	math	PRINT SQR(2)
+TAN	math	PRINT TAN(1)
+_ACOS	math	PRINT _ACOS(0.5)
+_ACOSH	math	PRINT _ACOSH(2)
+_ARCCOT	math	PRINT _ARCCOT(2)
+_ARCCSC	math	PRINT _ARCCSC(2)
+_ARCSEC	math	PRINT _ARCSEC(2)
+_ASIN	math	PRINT _ASIN(0.5)
+_ASINH	math	PRINT _ASINH(2)
+_ATAN2	math	PRINT _ATAN2(1, 2)
+_ATANH	math	PRINT _ATANH(0.5)
+_CAST	math	PRINT _CAST(INTEGER, 1.5)
+_CEIL	math	PRINT _CEIL(1.5)
+_CLAMP	math	PRINT _CLAMP(5, 1, 3)
+_COSH	math	PRINT _COSH(1)
+_COT	math	PRINT _COT(1)
+_COTH	math	PRINT _COTH(1)
+_CSC	math	PRINT _CSC(1)
+_CSCH	math	PRINT _CSCH(1)
+_D2G	math	PRINT _D2G(90)
+_D2R	math	PRINT _D2R(90)
+_G2D	math	PRINT _G2D(100)
+_G2R	math	PRINT _G2R(100)
+_HYPOT	math	PRINT _HYPOT(3, 4)
+_MAX	math	PRINT _MAX(1, 2)
+_MIN	math	PRINT _MIN(1, 2)
+_NEGATE	math	PRINT _NEGATE 1		qb64pe's operator-table name for unary minus; qb64pe 4.5.0 accepts the probe and prints 0
+_PI	math	PRINT _PI
+_R2D	math	PRINT _R2D(1)
+_R2G	math	PRINT _R2G(1)
+_READBIT	math	PRINT _READBIT(5, 0)
+_RESETBIT	math	PRINT _RESETBIT(5, 0)
+_ROL	math	PRINT _ROL(1, 1)
+_ROR	math	PRINT _ROR(1, 1)
+_ROUND	math	PRINT _ROUND(1.5)
+_SEC	math	PRINT _SEC(1)
+_SECH	math	PRINT _SECH(1)
+_SETBIT	math	PRINT _SETBIT(4, 0)
+_SHL	math	PRINT _SHL(1, 2)
+_SHR	math	PRINT _SHR(4, 1)
+_SINH	math	PRINT _SINH(1)
+_TANH	math	PRINT _TANH(1)
+_TOGGLEBIT	math	PRINT _TOGGLEBIT(5, 0)
+
+# ---- program, environment, time ----
+CHAIN	system	CHAIN "b.bas"	platform-limited	Starts another program; needs a process model (not in the browser or libretro)
+CLEAR	system	CLEAR\nPRINT 1
+COMMAND$	system	PRINT COMMAND$
+DATE$	system	PRINT LEN(DATE$)
+ENVIRON	system	ENVIRON "A=1"
+ENVIRON$	system	PRINT ENVIRON$("HOME") <> ""
+RUN	system	RUN	platform-limited	RUN with a file name starts another program; needs a process model
+SHELL	system	SHELL "true"	platform-limited	Runs a host command; no shell in the browser, libretro or mobile
+SLEEP	system	SLEEP 1
+SYSTEM	system	SYSTEM
+TIME$	system	PRINT LEN(TIME$)
+TIMER	system	PRINT TIMER >= 0		The function is supported; the ON TIMER event statements are not
+_COMMANDCOUNT	system	PRINT _COMMANDCOUNT
+_COMPILEDATE$	system	PRINT LEN(_COMPILEDATE$)
+_COMPILERVERSION$	system	PRINT _COMPILERVERSION$
+_COMPILETIME$	system	PRINT LEN(_COMPILETIME$)
+_DELAY	system	_DELAY 0.01
+_DONTWAIT	system	SHELL _DONTWAIT "true"	platform-limited	Clause word of SHELL
+_EMBEDDED$	system	$EMBED:'./a.txt','h'\nPRINT _EMBEDDED$("h")
+_ENVIRONCOUNT	system	PRINT _ENVIRONCOUNT > 0
+_EXIT	system	PRINT _EXIT
+_FREETIMER	system	PRINT _FREETIMER
+_LIMIT	system	_LIMIT 60
+_OS$	system	PRINT _OS$
+_SHELLHIDE	system	PRINT _SHELLHIDE("true")	platform-limited	Runs a host command
+
+# ---- graphics ----
+CIRCLE	gfx	SCREEN 13\nCIRCLE (10, 10), 5, 4
+DRAW	gfx	SCREEN 13\nDRAW "U10 R10"
+LINE	gfx	SCREEN 13\nLINE (0, 0)-(5, 5), 4, BF		LINE INPUT # from files is supported; keyboard LINE INPUT is #290 (see INPUT)
+PAINT	gfx	SCREEN 13\nPAINT (10, 10), 4
+PALETTE	gfx	SCREEN 13\nPALETTE 1, 63
+PCOPY	gfx	SCREEN 7, , 0, 0\nPCOPY 1, 0
+PMAP	gfx	SCREEN 13\nPRINT PMAP(0, 0)		#272
+POINT	gfx	SCREEN 13\nPRINT POINT(0, 0)
+PRESET	gfx	SCREEN 13\nPRESET (1, 1)
+PSET	gfx	SCREEN 13\nPSET (1, 1), 4
+SCREEN	gfx	SCREEN 13\nPRINT 1
+WINDOW	gfx	SCREEN 13\nWINDOW (0, 0)-(1, 1)
+_ALPHA	gfx	PRINT _ALPHA(1)
+_ALPHA32	gfx	PRINT _ALPHA32(&HFF112233)
+_ANTICLOCKWISE	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE _ANTICLOCKWISE (0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1)		Clause word of _MAPTRIANGLE
+_AUTO	gfx	_FPS _AUTO		Clause word of _FPS
+_AUTODISPLAY	gfx	_AUTODISPLAY\nPRINT _AUTODISPLAY
+_BACKGROUNDCOLOR	gfx	PRINT _BACKGROUNDCOLOR
+_BLEND	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_BLEND\nPRINT _BLEND
+_BLINK	gfx	_BLINK OFF\nPRINT _BLINK
+_BLUE	gfx	PRINT _BLUE(1)
+_BLUE32	gfx	PRINT _BLUE32(&HFF112233)
+_BRIGHTNESS32	gfx	PRINT _BRIGHTNESS32(&HFF112233)
+_CLEAR	gfx	_DEPTHBUFFER _CLEAR		Clause word of _DEPTHBUFFER
+_CLEARCOLOR	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_CLEARCOLOR _RGB32(0, 0, 0)\nPRINT _CLEARCOLOR
+_CLIP	gfx	SCREEN _NEWIMAGE(64, 64, 32)\ni& = _NEWIMAGE(8, 8, 32)\n_PUTIMAGE (-4, -4), i&, , , _CLIP		Clause word of _PUTIMAGE and graphics PUT
+_CLOCKWISE	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE _CLOCKWISE (0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1)		Clause word of _MAPTRIANGLE
+_COPYPALETTE	gfx	SCREEN 13\n_COPYPALETTE 0
+_DEFAULTCOLOR	gfx	PRINT _DEFAULTCOLOR
+_DEPTHBUFFER	gfx	_DEPTHBUFFER ON
+_DEST	gfx	_DEST 0\nPRINT _DEST
+_DISPLAY	gfx	_DISPLAY
+_DISPLAYORDER	gfx	_DISPLAYORDER _SOFTWARE
+_DONTBLEND	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_DONTBLEND
+_FILLBACKGROUND	gfx	_PRINTMODE _FILLBACKGROUND\nPRINT 1
+_FPS	gfx	_FPS 30
+_GREEN	gfx	PRINT _GREEN(1)
+_GREEN32	gfx	PRINT _GREEN32(&HFF112233)
+_HARDWARE	gfx	_DISPLAYORDER _HARDWARE
+_HARDWARE1	gfx	_DISPLAYORDER _HARDWARE1
+_HSB32	gfx	PRINT HEX$(_HSB32(120, 50, 50))
+_HSBA32	gfx	PRINT HEX$(_HSBA32(120, 50, 50, 50))
+_HUE32	gfx	PRINT _HUE32(&HFF112233)
+_KEEPBACKGROUND	gfx	_PRINTMODE _KEEPBACKGROUND\nPRINT 1
+_MAPTRIANGLE	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE (0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1)
+_NONE	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_CLEARCOLOR _NONE		Clause word of _CLEARCOLOR
+_ONLYBACKGROUND	gfx	_PRINTMODE _ONLYBACKGROUND\nPRINT 1
+_PALETTECOLOR	gfx	SCREEN 13\n_PALETTECOLOR 1, &HFF112233\nPRINT _PALETTECOLOR(1)
+_PIXELSIZE	gfx	PRINT _PIXELSIZE
+_PRINTMODE	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_PRINTMODE _KEEPBACKGROUND\nPRINT _PRINTMODE
+_RED	gfx	PRINT _RED(1)
+_RED32	gfx	PRINT _RED32(&HFF112233)
+_RGB	gfx	PRINT _RGB(1, 2, 3)
+_RGB32	gfx	PRINT _RGB32(1, 2, 3)
+_RGBA	gfx	PRINT _RGBA(1, 2, 3, 4)
+_RGBA32	gfx	PRINT _RGBA32(1, 2, 3, 4)
+_SATURATION32	gfx	PRINT _SATURATION32(&HFF112233)
+_SEAMLESS	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE _SEAMLESS(0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1)		Clause word of _MAPTRIANGLE
+_SETALPHA	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_SETALPHA 128
+_SMOOTHSHRUNK	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE (0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1), , _SMOOTHSHRUNK		Clause word of _MAPTRIANGLE
+_SMOOTHSTRETCHED	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE (0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1), , _SMOOTHSTRETCHED		Clause word of _MAPTRIANGLE
+_SOFTWARE	gfx	_DISPLAYORDER _SOFTWARE
+_SOURCE	gfx	_SOURCE 0\nPRINT _SOURCE
+
+# ---- images and fonts ----
+_COPYIMAGE	image	i& = _NEWIMAGE(8, 8, 32)\nPRINT _COPYIMAGE(i&) < -1
+_FONT	image	_FONT 16\nPRINT _FONT
+_FONTHEIGHT	image	PRINT _FONTHEIGHT
+_FONTWIDTH	image	PRINT _FONTWIDTH
+_FREEFONT	image	f& = 1\n_FREEFONT f&
+_FREEIMAGE	image	i& = _NEWIMAGE(8, 8, 32)\n_FREEIMAGE i&
+_HEIGHT	image	PRINT _HEIGHT
+_LOADFONT	image	PRINT _LOADFONT("a.ttf", 12)
+_LOADIMAGE	image	PRINT _LOADIMAGE("a.png", 32)
+_MAPUNICODE	image	_MAPUNICODE 9786 TO 1\nPRINT _MAPUNICODE(1)
+_NEWIMAGE	image	PRINT _NEWIMAGE(8, 8, 32) < -1
+_PRINTSTRING	image	SCREEN _NEWIMAGE(64, 64, 32)\n_PRINTSTRING (0, 0), "x"
+_PRINTWIDTH	image	SCREEN _NEWIMAGE(64, 64, 32)\nPRINT _PRINTWIDTH("abc")
+_PUTIMAGE	image	SCREEN _NEWIMAGE(64, 64, 32)\ni& = _NEWIMAGE(8, 8, 32)\n_PUTIMAGE (0, 0), i&
+_SAVEIMAGE	image	i& = _NEWIMAGE(8, 8, 32)\n_SAVEIMAGE "a.png", i&
+_SMOOTH	image	SCREEN _NEWIMAGE(64, 64, 32)\ni& = _NEWIMAGE(8, 8, 32)\n_PUTIMAGE (0, 0)-(63, 63), i&, , , _SMOOTH
+_UCHARPOS	image	DIM a(3) AS LONG\nPRINT _UCHARPOS("abc", a())
+_UFONTHEIGHT	image	PRINT _UFONTHEIGHT
+_ULINESPACING	image	PRINT _ULINESPACING
+_UPRINTSTRING	image	SCREEN _NEWIMAGE(64, 64, 32)\n_UPRINTSTRING (0, 0), "x"
+_UPRINTWIDTH	image	PRINT _UPRINTWIDTH("abc")
+_WIDTH	image	PRINT _WIDTH
+
+# ---- window, desktop, dialogs, clipboard ----
+SMOOTH	window	$NOPREFIX\nRESIZE ON, SMOOTH		The $NOPREFIX spelling of _SMOOTH
+STRETCH	window	$NOPREFIX\nRESIZE ON, STRETCH		The $NOPREFIX spelling of _STRETCH
+_ACCEPTFILEDROP	window	_ACCEPTFILEDROP\nPRINT _ACCEPTFILEDROP	platform-limited	Drag and drop from the desktop
+_ALL	window	_ALLOWFULLSCREEN _ALL, _ALL		Clause word of _ALLOWFULLSCREEN
+_ALLOWFULLSCREEN	window	_ALLOWFULLSCREEN _OFF
+_CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; the browser allows it only on a user gesture and with permission; none in libretro
+_CLIPBOARDIMAGE	window	PRINT _CLIPBOARDIMAGE	platform-limited	Host clipboard image
+_COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	Native dialog
+_DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; a browser page or libretro frontend has no desktop
+_DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; a browser page or libretro frontend has no desktop
+_DROPPEDFILE	window	PRINT _DROPPEDFILE	platform-limited	Drag and drop from the desktop
+_DROPPEDFILE$	window	PRINT _DROPPEDFILE$(1)	platform-limited	Drag and drop from the desktop
+_FINISHDROP	window	_FINISHDROP	platform-limited	Drag and drop from the desktop
+_FULLSCREEN	window	_FULLSCREEN\nPRINT _FULLSCREEN
+_ICON	window	_ICON	platform-limited	Window icon; none in the browser (favicon) or libretro
+_INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	Native dialog
+_MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	Native dialog
+_MIDDLE	window	_SCREENMOVE _MIDDLE	platform-limited	Clause word of _SCREENMOVE
+_NOTIFYPOPUP	window	_NOTIFYPOPUP "t", "m"	platform-limited	Native notification
+_OFF	window	_FULLSCREEN _OFF		Clause word of _FULLSCREEN and _ALLOWFULLSCREEN
+_OPENFILEDIALOG$	window	PRINT _OPENFILEDIALOG$	platform-limited	Native dialog
+_RESIZE	window	_RESIZE ON\nPRINT _RESIZE
+_RESIZEHEIGHT	window	PRINT _RESIZEHEIGHT
+_RESIZEWIDTH	window	PRINT _RESIZEWIDTH
+_SAVEFILEDIALOG$	window	PRINT _SAVEFILEDIALOG$	platform-limited	Native dialog
+_SCALEDHEIGHT	window	PRINT _SCALEDHEIGHT
+_SCALEDWIDTH	window	PRINT _SCALEDWIDTH
+_SCREENCLICK	window	_SCREENCLICK 1, 1	platform-limited	Clicks on the host desktop (desktop automation)
+_SCREENEXISTS	window	PRINT _SCREENEXISTS
+_SCREENHIDE	window	_SCREENHIDE\nPRINT _SCREENHIDE
+_SCREENICON	window	_SCREENICON\nPRINT _SCREENICON	platform-limited	Minimises the window; no meaning in the browser or libretro
+_SCREENIMAGE	window	PRINT _SCREENIMAGE	platform-limited	Captures the host desktop; not possible in the browser, libretro or mobile
+_SCREENMOVE	window	_SCREENMOVE 1, 1	platform-limited	Window position on the desktop
+_SCREENPRINT	window	_SCREENPRINT "x"	platform-limited	Types into another application's window (desktop automation)
+_SCREENSHOW	window	_SCREENSHOW
+_SCREENX	window	PRINT _SCREENX	platform-limited	Window position on the desktop
+_SCREENY	window	PRINT _SCREENY	platform-limited	Window position on the desktop
+_SELECTFOLDERDIALOG$	window	PRINT _SELECTFOLDERDIALOG$	platform-limited	Native dialog
+_SQUAREPIXELS	window	_FULLSCREEN _SQUAREPIXELS
+_STRETCH	window	_FULLSCREEN _STRETCH
+_TITLE	window	_TITLE "x"
+_TITLE$	window	PRINT _TITLE$
+_TOTALDROPPEDFILES	window	PRINT _TOTALDROPPEDFILES	platform-limited	Drag and drop from the desktop
+_WINDOWHANDLE	window	PRINT _WINDOWHANDLE	platform-limited	Native window handle
+_WINDOWHASFOCUS	window	PRINT _WINDOWHASFOCUS
+
+# ---- keyboard, mouse, game controllers ----
+KEY	input	KEY 1, "x"\nKEY ON
+STICK	input	PRINT STICK(0)		#272
+STRIG	input	PRINT STRIG(0)		#272
+_AXIS	input	PRINT _AXIS(1)
+_BUTTON	input	PRINT _BUTTON(1)
+_BUTTONCHANGE	input	PRINT _BUTTONCHANGE(1)
+_CAPSLOCK	input	PRINT _CAPSLOCK
+_CINP	input	PRINT _CINP	platform-limited	Native console key events
+_DEVICE$	input	PRINT _DEVICE$(1)
+_DEVICEINPUT	input	PRINT _DEVICEINPUT
+_DEVICES	input	PRINT _DEVICES
+_KEYCLEAR	input	_KEYCLEAR
+_KEYDOWN	input	PRINT _KEYDOWN(65)
+_KEYHIT	input	PRINT _KEYHIT
+_LASTAXIS	input	PRINT _LASTAXIS(1)
+_LASTBUTTON	input	PRINT _LASTBUTTON(1)
+_LASTWHEEL	input	PRINT _LASTWHEEL(1)
+_MOUSEBUTTON	input	PRINT _MOUSEBUTTON(1)
+_MOUSEHIDDEN	input	PRINT _MOUSEHIDDEN
+_MOUSEHIDE	input	_MOUSEHIDE
+_MOUSEINPUT	input	PRINT _MOUSEINPUT
+_MOUSEMOVE	input	_MOUSEMOVE 1, 1	platform-limited	Moves the host pointer; browsers allow only pointer lock
+_MOUSEMOVEMENTX	input	PRINT _MOUSEMOVEMENTX
+_MOUSEMOVEMENTY	input	PRINT _MOUSEMOVEMENTY
+_MOUSESHOW	input	_MOUSESHOW
+_MOUSEWHEEL	input	PRINT _MOUSEWHEEL
+_MOUSEX	input	PRINT _MOUSEX
+_MOUSEY	input	PRINT _MOUSEY
+_NUMLOCK	input	PRINT _NUMLOCK
+_SCROLLLOCK	input	PRINT _SCROLLLOCK
+_TOGGLE	input	_CAPSLOCK _TOGGLE		Clause word of _CAPSLOCK, _NUMLOCK and _SCROLLLOCK
+_WHEEL	input	PRINT _WHEEL(1)
+
+# ---- sound ----
+BEEP	sound	BEEP
+PLAY	sound	PLAY "c"
+SOUND	sound	SOUND 440, 1
+_MEMSOUND	sound	DIM m AS _MEM\nh& = 1\nm = _MEMSOUND(h&, 1)
+_MIDISOUNDBANK	sound	_MIDISOUNDBANK "a.sf2"
+_SNDBAL	sound	h& = 1\n_SNDBAL h&, 0
+_SNDCLOSE	sound	h& = 1\n_SNDCLOSE h&
+_SNDCOPY	sound	h& = 1\nPRINT _SNDCOPY(h&)
+_SNDGETPOS	sound	h& = 1\nPRINT _SNDGETPOS(h&)
+_SNDLEN	sound	h& = 1\nPRINT _SNDLEN(h&)
+_SNDLIMIT	sound	h& = 1\n_SNDLIMIT h&, 1
+_SNDLOOP	sound	h& = 1\n_SNDLOOP h&
+_SNDNEW	sound	PRINT _SNDNEW(100, 1, 16)
+_SNDOPEN	sound	PRINT _SNDOPEN("a.wav")
+_SNDOPENRAW	sound	PRINT _SNDOPENRAW
+_SNDPAUSE	sound	h& = 1\n_SNDPAUSE h&
+_SNDPAUSED	sound	h& = 1\nPRINT _SNDPAUSED(h&)
+_SNDPLAY	sound	h& = 1\n_SNDPLAY h&
+_SNDPLAYCOPY	sound	h& = 1\n_SNDPLAYCOPY h&
+_SNDPLAYFILE	sound	_SNDPLAYFILE "a.wav"
+_SNDPLAYING	sound	h& = 1\nPRINT _SNDPLAYING(h&)
+_SNDRATE	sound	PRINT _SNDRATE
+_SNDRAW	sound	_SNDRAW 0		Without a handle; _SNDRAW with a handle is rejected
+_SNDRAWBATCH	sound	DIM a(1) AS SINGLE\n_SNDRAWBATCH a()
+_SNDRAWDONE	sound	_SNDRAWDONE
+_SNDRAWLEN	sound	PRINT _SNDRAWLEN
+_SNDSETPOS	sound	h& = 1\n_SNDSETPOS h&, 0
+_SNDSTOP	sound	h& = 1\n_SNDSTOP h&
+_SNDVOL	sound	h& = 1\n_SNDVOL h&, 0.5
+_WAVE	sound	DIM w(3) AS _BYTE\n_WAVE 1, w()
+
+# ---- memory (_MEM) ----
+_MEM	mem	DIM m AS _MEM\nm = _MEMNEW(4)\nPRINT m.SIZE
+_MEMCOPY	mem	DIM a AS _MEM, b AS _MEM\na = _MEMNEW(4): b = _MEMNEW(4)\n_MEMCOPY a, a.OFFSET, 4 TO b, b.OFFSET
+_MEMELEMENT	mem	DIM x AS LONG, m AS _MEM\nm = _MEMELEMENT(x)\nPRINT m.SIZE
+_MEMEXISTS	mem	DIM m AS _MEM\nm = _MEMNEW(4)\nPRINT _MEMEXISTS(m)
+_MEMFILL	mem	DIM m AS _MEM\nm = _MEMNEW(4)\n_MEMFILL m, m.OFFSET, 4, 0 AS _BYTE
+_MEMFREE	mem	DIM m AS _MEM\nm = _MEMNEW(4)\n_MEMFREE m
+_MEMGET	mem	DIM m AS _MEM\nm = _MEMNEW(4)\nPRINT _MEMGET(m, m.OFFSET, LONG)
+_MEMIMAGE	mem	DIM m AS _MEM\nm = _MEMIMAGE(_NEWIMAGE(4, 4, 32))\nPRINT m.SIZE
+_MEMNEW	mem	DIM m AS _MEM\nm = _MEMNEW(4)\nPRINT m.SIZE
+_MEMPUT	mem	DIM m AS _MEM\nm = _MEMNEW(4)\n_MEMPUT m, m.OFFSET, 1 AS LONG
+
+# ---- networking ----
+COM	net	OPEN "COM1:9600" FOR RANDOM AS #1	platform-limited	Serial ports
+_CONNECTED	net	PRINT _CONNECTED(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
+_CONNECTIONADDRESS	net	PRINT _CONNECTIONADDRESS(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
+_CONNECTIONADDRESS$	net	PRINT _CONNECTIONADDRESS$(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
+_OPENCLIENT	net	PRINT _OPENCLIENT("TCP/IP:80:localhost")	platform-limited	TCP/IP client; raw sockets do not exist in the browser (the HTTP form can map to fetch)
+_OPENCONNECTION	net	PRINT _OPENCONNECTION(1)	platform-limited	TCP/IP server; listening sockets do not exist in the browser
+_OPENHOST	net	PRINT _OPENHOST("TCP/IP:1234")	platform-limited	TCP/IP server; listening sockets do not exist in the browser
+_STATUSCODE	net	PRINT _STATUSCODE(1)	platform-limited	HTTP status; HTTP needs the network backend (ADR-1059)
+
+# ---- legacy DOS and hardware ----
+ABSOLUTE	legacy	DIM a(10) AS INTEGER\nCALL ABSOLUTE(VARPTR(a(0)))		Runs x86 machine code at an address
+CALLS	legacy	CALLS s(1)\nSUB s (x)\nPRINT x\nEND SUB		QuickBASIC mixed-language call
+CDECL	legacy	DECLARE SUB s CDECL (x)\nPRINT 1		QuickBASIC mixed-language calling convention; qb64pe 4.5.0 and qbooster both accept and ignore the probe (same output)
+ERDEV	legacy	PRINT ERDEV	untested	Not a function in qb64pe 4.5.0: an implicit variable there too, so qbooster matches (#272)
+ERDEV$	legacy	PRINT ERDEV$	untested	Not a function in qb64pe 4.5.0: an implicit variable there too, so qbooster matches (#272)
+FRE	legacy	PRINT FRE(0)		qb64pe rejects it: Command not implemented (#272)
+INP	legacy	PRINT INP(&H60)	platform-limited	Emulated I/O ports (keyboard, VGA palette); qbooster makes it an implicit array (#272)
+INTERRUPT	legacy	DIM r AS LONG\nCALL INTERRUPT(&H21, r, r)		DOS software interrupt
+INTERRUPTX	legacy	DIM r AS LONG\nCALL INTERRUPTX(&H21, r, r)		DOS software interrupt
+IOCTL	legacy	IOCTL #1, "x"		QuickBASIC device control
+IOCTL$	legacy	PRINT IOCTL$(1)		qb64pe rejects it: Command not implemented (#272)
+LIST	legacy	LIST\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
+LPOS	legacy	PRINT LPOS(0)	platform-limited	Printer; qbooster makes it an implicit array (#272)
+LPRINT	legacy	LPRINT 1	platform-limited	Printer
+OUT	legacy	OUT &H3C8, 1	platform-limited	Emulated I/O ports (VGA palette, PC speaker)
+PEEK	legacy	PRINT PEEK(0)		Emulated DOS conventional memory (#272)
+PEN	legacy	PRINT PEN(0)		Light pen; qb64pe rejects the probe: Name already in use (#272)
+POKE	legacy	POKE 0, 1		Emulated DOS conventional memory
+SADD	legacy	a$ = "x"\nPRINT SADD(a$)		Emulated DOS conventional memory (#272)
+SEG	legacy	DECLARE SUB s (SEG x)\nPRINT 1		QuickBASIC far-pointer argument; qb64pe 4.5.0 and qbooster both accept and ignore the probe (same output)
+SETMEM	legacy	PRINT SETMEM(0)		qb64pe rejects it: Command not implemented (#272)
+TROFF	legacy	TRON\nTROFF\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
+TRON	legacy	TRON\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
+VARPTR	legacy	PRINT VARPTR(x)		Emulated DOS conventional memory (#272)
+VARPTR$	legacy	PRINT LEN(VARPTR$(x))		Emulated DOS conventional memory (#272)
+VARSEG	legacy	PRINT VARSEG(x)		Emulated DOS conventional memory (#272)
+WAIT	legacy	WAIT &H3DA, 8	platform-limited	Waits on an emulated I/O port
+_PRINTIMAGE	legacy	_PRINTIMAGE 0	platform-limited	Printer
+
+# ---- excluded (ADR-1317); the _GL* names are classified by rule ----
+CUSTOMTYPE	excluded	DECLARE CUSTOMTYPE LIBRARY\nFUNCTION f&\nEND DECLARE	excluded	DECLARE CUSTOMTYPE LIBRARY binds native code
+DYNAMIC	excluded	DECLARE DYNAMIC LIBRARY "m"\nFUNCTION f&\nEND DECLARE	excluded	DECLARE DYNAMIC LIBRARY binds native code
+_BEHIND	excluded	_GLRENDER _BEHIND	excluded	Clause word of _GLRENDER
+_ONLY	excluded	_GLRENDER _ONLY	excluded	Clause word of _GLRENDER
+_ONTOP	excluded	_GLRENDER _ONTOP	excluded	Clause word of _GLRENDER
