@@ -6,8 +6,10 @@
  * handler set, qbrt_check() re-enters the module-level code with
  * qbrt_err_dispatch naming the handler, as fix_error() re-enters QBMAIN:
  * RESUME NEXT returns from that call to the statement after the failing
- * one, RESUME label jumps within it. Errors inside SUBs and FUNCTIONs reach
- * the same handler (conformance/on_error.bas).
+ * one, RESUME label jumps within it, and RESUME (retry) returns with
+ * qbrt_retry set, so the generated code jumps back to the start of the
+ * failing statement (libqb's error_retry). Errors inside SUBs and FUNCTIONs
+ * reach the same handler (conformance/on_error.bas).
  *
  * Without a handler qb64pe shows "Continue?" and, in a console program at
  * end of input, loops forever. This runtime writes the error through qbrt_plat_error_write() and
@@ -167,6 +169,15 @@ int qbrt_resume(void) {
     }
     handling = 0;
     err_num = 0;
+    return 1;
+}
+
+int qbrt_retry;
+
+int qbrt_resume_retry(void) {
+    if (!qbrt_resume())
+        return 0;
+    qbrt_retry = 1;
     return 1;
 }
 

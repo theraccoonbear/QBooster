@@ -204,7 +204,17 @@ void qbrt_error(int code);                /* raise an error (ERROR n) */
 void qbrt_check(int line, int incl_line, const char *incl_file);
 void qbrt_set_error_entry(void (*entry)(void)); /* the module-level code */
 void qbrt_on_error_goto(int handler);     /* 0 disables */
-int qbrt_resume(void);                    /* RESUME: 1 if an error was being handled */
+int qbrt_resume(void);                    /* RESUME NEXT / label: 1 if an error was being handled */
+int qbrt_resume_retry(void);              /* RESUME (retry): qbrt_resume() that also sets qbrt_retry */
+extern int qbrt_retry;                    /* the handler ended with RESUME (retry) */
+/* After a check that may have run the handler: whether to run the statement
+ * again (libqb's error_retry, which evnt() turns into r). */
+static inline int qbrt_retried(void) {
+    if (!qbrt_retry)
+        return 0;
+    qbrt_retry = 0;
+    return 1;
+}
 uint32_t qbrt_err(void);                  /* ERR */
 extern double qbrt_last_line;             /* the last line number passed (set at each numbered line) */
 double qbrt_erl(void);                    /* ERL: qbrt_last_line when the handled error was raised */
