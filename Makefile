@@ -87,7 +87,7 @@ IOS_TRIPLE = $(IOS_ARCH)-apple-ios$(IOS_MIN)
 else
 $(error IOS_SDK must be iphonesimulator or iphoneos, not '$(IOS_SDK)')
 endif
-ifeq ($(wildcard $(IOS_SDL2)/bin/sdl2-config),)
+ifeq ($(if $(IOS_SDL2),$(wildcard $(IOS_SDL2)/bin/sdl2-config)),)
 $(error TARGET=ios needs IOS_SDL2, the prefix of an SDL2 built for $(IOS_SDK) by scripts/ios-sdl2.sh)
 endif
 ifneq ($(origin BACKEND),undefined)
@@ -101,6 +101,12 @@ AR = xcrun -sdk $(IOS_SDK) ar
 CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) $(IOS_TRIPLE)
 BUILD = build/ios/$(IOS_SDK)
 SDL2_CONFIG = $(IOS_SDL2)/bin/sdl2-config
+SDL2_MAIN = $(IOS_SDL2)/lib/libSDL2main.a
+ifneq ($(HTTP),)
+ifneq ($(HTTP),none)
+$(error TARGET=ios has no HTTP yet (HTTP=$(HTTP)))
+endif
+endif
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
 	runtime/backends/sdl2/ios_main.c)
 endif
@@ -113,9 +119,10 @@ else ifeq ($(BACKEND),sdl2)
 # The sdl2 backend is the headless backend with a window layered over it: the
 # headless source is compiled a second time with the layer's renames.
 ifdef SDL2_CONFIG
-# an SDL2 built for another target: its sdl2-config, and every library it needs
+# an SDL2 built for another target: its sdl2-config, and every library it
+# needs (but -lpthread and -lm, which RT_LIBS adds), after its main if it has one
 SDL2_CFLAGS := $(shell $(SDL2_CONFIG) --cflags 2>/dev/null)
-SDL2_LIBS := $(shell $(SDL2_CONFIG) --static-libs 2>/dev/null)
+SDL2_LIBS := $(SDL2_MAIN) $(filter-out -lpthread -lm,$(shell $(SDL2_CONFIG) --static-libs 2>/dev/null))
 else
 SDL2_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
