@@ -1290,16 +1290,20 @@ static char *cond_wrap(const char *v, int fx, int loc) {
     return sb_take(&b);
 }
 
-static char *cond_str(Expr *c, int loc) {
+static char *cond_str_op(Expr *c, int loc, const char *op) {
     StrBuf b;
     sb_init(&b);
     sb_putc(&b, '(');
     emit_expr(&b, c);
-    sb_puts(&b, ") != 0");
+    sb_printf(&b, ") %s 0", op);
     char *v = sb_take(&b);
     char *r = cond_wrap(v, expr_fx(c), loc);
     free(v);
     return r;
+}
+
+static char *cond_str(Expr *c, int loc) {
+    return cond_str_op(c, loc, "!=");
 }
 
 /* ELSEIF: qb64pe tests it without handling a pending error, which the next
@@ -1498,12 +1502,17 @@ static void emit_for(Emitter *E, Stmt *s) {
     free(step);
 }
 
+/* qb64pe tests a DO/WHILE condition as "cond || is_error_pending()" and a LOOP
+ * condition as "cond && !is_error_pending()" (UNTIL negating cond), so an
+ * error in the condition enters the body at the top and leaves the loop at
+ * the bottom (conformance/loop_cond_err). qbrt_cond reports true on an error,
+ * so the top tests whether to go on and the bottom whether to leave. */
 static void emit_do(Emitter *E, Stmt *s) {
     ex_line(E, "for (;;) {");
     E->indent++;
     if (s->cond_pos == 1) {
-        char *c = cond_str(s->cond, s->line);
-        ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
+        char *c = cond_str_op(s->cond, s->line, s->until ? "==" : "!=");
+        ex_line(E, "if (!%s) break;", c);
         free(c);
     }
     emit_block(E, s->body);
@@ -1511,8 +1520,8 @@ static void emit_do(Emitter *E, Stmt *s) {
         ex_line(E, "loop_cont%d:;", s->uid);
     if (s->cond_pos == 2) {
         /* an error in it is reported at the LOOP line (conformance/stmt_end_errors) */
-        char *c = cond_str(s->cond, s->loop_line);
-        ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
+        char *c = cond_str_op(s->cond, s->loop_line, s->until ? "!=" : "==");
+        ex_line(E, "if (%s) break;", c);
         free(c);
     }
     E->indent--;
