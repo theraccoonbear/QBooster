@@ -159,6 +159,25 @@ void qbrt_program(void);   /* defined by the generated code */
 void qbrt_end(void);       /* END */
 void qbrt_system(int code); /* SYSTEM */
 
+/* PRINT [#n,] USING (libqb.cpp print_using and its print_using_integer64,
+ * _uinteger64, _single, _double, _float callers): begin copies the format,
+ * one call per item appends its formatted text, then print or file_print
+ * writes it all (only the text so far, with no line end, when an error is
+ * pending) and frees the state. */
+typedef struct qbrt_using {
+    char *fmt, *out;
+    int32_t flen, olen, ocap, pos;
+} qbrt_using;
+void qbrt_using_begin(qbrt_using *u, qbrt_str *fmt);
+void qbrt_using_str(qbrt_using *u, qbrt_str *s);
+void qbrt_using_i64(qbrt_using *u, int64_t v);
+void qbrt_using_u64(qbrt_using *u, uint64_t v);
+void qbrt_using_single(qbrt_using *u, float v);
+void qbrt_using_double(qbrt_using *u, double v);
+void qbrt_using_float(qbrt_using *u, long double v);
+void qbrt_using_print(qbrt_using *u, int32_t newline);
+void qbrt_using_file_print(qbrt_using *u, int32_t fileno, int32_t newline);
+
 /* Runtime errors work as in qb64pe (libqb error_handle.cpp): a failing call
  * records the error and returns; the generated code calls qbrt_check()
  * after each statement, which runs the ON ERROR handler or ends the
