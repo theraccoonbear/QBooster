@@ -88,6 +88,7 @@ typedef struct Label {
     int ret_target; /* a RETURN label jumps to it: a pending error is handled there (ADR-1087) */
     int handler;   /* ON ERROR GOTO number (1-based), 0 if none */
     size_t data_pos; /* offset in the DATA stream where RESTORE to it reads */
+    int emitted;     /* the emitter has written it: a GOTO to it now jumps backward */
     struct Label *next;
 } Label;
 

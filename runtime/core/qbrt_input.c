@@ -279,7 +279,7 @@ static void pad_input(const qbrt_pad_event *ev) {
 static void devices_init(void) {
     qbrt_pad_event ev;
     core_init();
-    qbrt_input_pump();
+    qbrt_input_pump(); /* its poll yield covers the controllers too */
     while (qbrt_plat_pad_poll(&ev)) {
         switch (ev.type) {
         case QBRT_PAD_ADDED:

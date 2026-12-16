@@ -1,0 +1,19 @@
+step frame
+step frame
+step frame
+step frame
+level 0
+level 1
+level 2
+level 3
+sum ok
+in gosub
+step frame
+back from gosub
+step frame
+handler err 5
+resumed
+step frame
+step frame
+step frame
+finished 4

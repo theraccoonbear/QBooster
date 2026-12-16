@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# The handshake of host-driven execution (platform.h section 9, docs/adr/1062-*.md).
+#
+# usage: scripts/host-test.sh [--sanitize LIST] [NAME...]
+#
+# For each runtime/tests/host/NAME.bas (or only the NAMEs given): translate it
+# with qbooster (plus the flags on a "' qbooster: FLAGS" line among its first
+# lines), link it with runtime/tests/host/host_driver.c, a host that steps the
+# program and writes one line per step ("step frame", "step wait NS", "step
+# wait input", "step poll", "finished STATUS", "stopped STATUS") into the
+# program's own output, and run it with the arguments of its "' host: ARGS"
+# line. Checks:
+#   - the output is runtime/tests/host/NAME.txt, and the driver exits with the
+#     status of its last line (it exits 99 when a check of its own fails);
+#   - unless the host stops the program (--stop-after), the same program built
+#     with the runtime's own main() and run straight through prints the same
+#     output without the step lines and exits with the same status.
+# NAME.txt is a handshake trace, written for these tests: the programs print
+# only string literals, and their output in straight-through mode is checked
+# against host-driven mode by the second check, not against qb64pe.
+#
+# --sanitize LIST builds the runtime with -fsanitize=LIST into build/san-LIST
+# (for example thread, or address,undefined) and links the tests with it;
+# a sanitizer report fails the test.
+#
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+CC=${CC:-cc}
+RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
+SAN=
+if [ "${1:-}" = --sanitize ]; then
+    [ $# -ge 2 ] || { echo "host-test: --sanitize needs a list" >&2; exit 2; }
+    SAN=$2
+    shift 2
+fi
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+cd "$ROOT" || exit 2
+
+MAKEARGS=()
+SANFLAGS=()
+if [ -n "$SAN" ]; then
+    SANFLAGS=(-fsanitize="$SAN" -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
+    MAKEARGS=(BUILD="build/san-${SAN//,/-}" CFLAGS="-O1 ${SANFLAGS[*]}")
+    export ASAN_OPTIONS=detect_leaks=0:abort_on_error=0
+    export TSAN_OPTIONS=halt_on_error=1
+fi
+timeout 900 make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "host-test: build failed"; exit 2; }
+CFLAGS="$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cflags)"
+LIBS=$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-libs)
+QB=build/qbooster
+[ -n "$SAN" ] && QB="build/san-${SAN//,/-}/qbooster"
+
+if [ $# -gt 0 ]; then
+    names=("$@")
+else
+    names=()
+    for f in runtime/tests/host/*.bas; do
+        names+=("$(basename "$f" .bas)")
+    done
+fi
+
+pass=0
+fail=0
+report_fail() {
+    echo "FAIL $1: $2"
+    fail=$((fail + 1))
+}
+
+for name in "${names[@]}"; do
+    src="runtime/tests/host/$name.bas"
+    want="runtime/tests/host/$name.txt"
+    qflags=$(head -n 5 "$src" | sed -n "s/^' qbooster: //p")
+    hargs=$(head -n 5 "$src" | sed -n "s/^' host: //p")
+    # shellcheck disable=SC2086
+    if ! timeout 30 "$QB" $qflags "$src" -o "$T/$name.c" 2>"$T/$name.qb.log" </dev/null; then
+        report_fail "$name" "qbooster: $(head -n 3 "$T/$name.qb.log")"
+        continue
+    fi
+    # shellcheck disable=SC2086
+    timeout 120 "$CC" $CFLAGS -Iruntime -Iruntime/core -o "$T/$name.host" "$T/$name.c" runtime/tests/host/host_driver.c $LIBS >"$T/$name.cc.log" 2>&1
+    # shellcheck disable=SC2086
+    timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$name.straight" "$T/$name.c" $LIBS >>"$T/$name.cc.log" 2>&1
+    if [ ! -x "$T/$name.host" ] || [ ! -x "$T/$name.straight" ] || [ -s "$T/$name.cc.log" ]; then
+        report_fail "$name" "C compile failed or warned"
+        head -n 10 "$T/$name.cc.log"
+        continue
+    fi
+    mkdir -p "$T/run-$name"
+    # shellcheck disable=SC2086
+    (cd "$T/run-$name" && timeout "$RUN_TIMEOUT" "$T/$name.host" $hargs </dev/null 2>"$T/$name.host.err" | head -c 65536 >"$T/$name.host.out"
+     exit "${PIPESTATUS[0]}")
+    st=$?
+    if [ "$st" -eq 124 ]; then
+        report_fail "$name" "host-driven run timed out after ${RUN_TIMEOUT}s"
+        continue
+    fi
+    if ! cmp -s "$want" "$T/$name.host.out"; then
+        report_fail "$name" "host-driven output differs from $want (exit $st)"
+        diff -u "$want" "$T/$name.host.out" | head -n 20
+        head -n 20 "$T/$name.host.err"
+        continue
+    fi
+    last=$(tail -n 1 "$want")
+    if [ "$st" != "${last##* }" ]; then
+        report_fail "$name" "host driver exited $st, not ${last##* }"
+        head -n 20 "$T/$name.host.err"
+        continue
+    fi
+    if [ -n "$SAN" ] && grep -q 'Sanitizer\|runtime error:' "$T/$name.host.err"; then
+        report_fail "$name" "sanitizer report"
+        head -n 30 "$T/$name.host.err"
+        continue
+    fi
+    case " $hargs " in
+    *" --stop-after "*) ;;
+    *)
+        rm -rf "$T/run-$name" && mkdir -p "$T/run-$name"
+        (cd "$T/run-$name" && QBRT_EXEC=straight timeout "$RUN_TIMEOUT" "$T/$name.straight" </dev/null 2>"$T/$name.straight.err" | head -c 65536 >"$T/$name.straight.out"
+         exit "${PIPESTATUS[0]}")
+        sst=$?
+        # a step line can follow output without a newline (the END prompt);
+        # the comparison ignores the newline that then ends the output
+        sed -e 's/step wait input$//' -e '/^step /d' -e '/^finished /d' "$T/$name.host.out" >"$T/$name.host.prog"
+        if [ "$sst" != "$st" ] || [ "$(cat "$T/$name.straight.out")" != "$(cat "$T/$name.host.prog")" ]; then
+            report_fail "$name" "straight-through run differs (exit $sst, host-driven $st)"
+            diff -u "$T/$name.straight.out" "$T/$name.host.prog" | head -n 20
+            continue
+        fi
+        ;;
+    esac
+    echo "pass $name"
+    pass=$((pass + 1))
+done
+
+echo "host-test: $pass passed, $fail failed${SAN:+ (sanitize $SAN)}"
+[ "$fail" -eq 0 ]

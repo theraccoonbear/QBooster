@@ -618,6 +618,7 @@ static void focus_out(void) {
 
 void qbrt_input_pump(void) {
     qbrt_input_event ev;
+    qbrt_yield(QBRT_YIELD_POLL);
     while (qbrt_plat_poll_input(&ev)) {
         switch (ev.type) {
         case QBRT_EV_KEY: key_event(ev.code, ev.value != 0, ev.mods); break;
