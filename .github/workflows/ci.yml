@@ -10,6 +10,10 @@ on:
 env:
   QBOOSTER_ENGINE: docker
 
+# Read-only by default; only the pages jobs below write (docs/adr/1066-*.md).
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-24.04
@@ -276,6 +280,74 @@ jobs:
       - if: matrix.wasm == 'asyncify'
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
 
+  # The browser page (#66, docs/adr/1066-*.md): input cases and SSS's game built for the browser
+  # and run in the emscripten stage's headless Chrome with the JSPI and the Asyncify build; SSS's
+  # page (build/web, static files) is kept as a workflow artifact, which the pages job publishes.
+  web:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=jspi WERROR=1
+      - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=asyncify WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh make TARGET=wasm web-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web
+          path: |
+            build/web/
+            build/web-test/*.png
+          if-no-files-found: error
+
+  # The web job's page on GitHub Pages (docs/adr/1066-*.md): main's at the root of the gh-pages
+  # branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only pushes to
+  # main and pull requests from this repository deploy; a fork's never does.
+  pages:
+    needs: web
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: site
+      # keep_files: a deploy adds and replaces files and never removes another's directory
+      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: site/web
+          destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
+          keep_files: true
+          user_name: github-actions[bot]
+          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+
+  pages-comment:
+    needs: pages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/pages-comment.sh "$PR_NUMBER"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
   # The libretro backend (docs/adr/1069-*.md): the runtime built with BACKEND=libretro, cores loaded
   # by the test frontend runtime/tests/libretro/frontend.c; the probe and SSS's render scenes must
   # show the headless build's frames and screenshots and play its audio, and SSS's playthrough and
@@ -336,7 +408,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, ios, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, libretro, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, ios, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, web, libretro, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -354,5 +426,6 @@ jobs:
           host-driven=${{ needs.host-driven.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
           wasm=${{ needs.wasm.result }}
+          web=${{ needs.web.result }}
           libretro=${{ needs.libretro.result }}
           portability=${{ needs.portability.result }}

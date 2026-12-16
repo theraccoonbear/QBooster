@@ -28,7 +28,12 @@
 #                       docs/adr/1062-*.md); EXEC=straight (the default) runs them straight through
 #   make TARGET=wasm [WASM=jspi|asyncify] all|test|rt-test  the runtime and programs for wasm32
 #                       with emcc, run under node, host-driven (docs/adr/1064-*.md; in the dev image's
-#                       emscripten stage: QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make ...)
+#                       emscripten stage: QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make ...);
+#                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh
+#   make TARGET=wasm BACKEND=browser [WASM=...]  the runtime for a web page (docs/adr/1066-*.md)
+#   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)
+#   make TARGET=wasm web-test  input cases and SSS in headless Chrome, both builds (scripts/web-test.sh)
+#   make sss-web        scripts/sss-web.sh: build/web built in the emscripten stage, served on 127.0.0.1:8066
 #   make TARGET=ios IOS_SDL2=PREFIX [IOS_SDK=iphonesimulator|iphoneos]  the runtime for an iOS app
 #                       (sdl2 backend, Xcode's clang; macOS only; docs/adr/1073-*.md); apps are
 #                       linked by scripts/ios-build.sh
@@ -131,6 +136,10 @@ ifeq ($(SDL2_LIBS),)
 $(error BACKEND=sdl2 needs the SDL2 development files (pkg-config sdl2 found nothing); scripts/dev.sh has them)
 endif
 BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/headless.o
+else ifeq ($(BACKEND),browser)
+ifneq ($(TARGET),wasm)
+$(error BACKEND=browser needs TARGET=wasm)
+endif
 else ifeq ($(BACKEND),libretro)
 # The libretro backend is the headless backend with a libretro core layered
 # over it, compiled position-independent for a shared library. Its archive is
@@ -138,7 +147,7 @@ else ifeq ($(BACKEND),libretro)
 ALL_CFLAGS += -fPIC
 BACKEND_OBJ = $(BUILD)/obj/rt/backends/libretro/libretro.o $(BUILD)/obj/rt/backends/libretro/headless.o
 else
-$(error BACKEND must be headless, sdl2 or libretro, not $(BACKEND))
+$(error BACKEND must be headless, sdl2, libretro or browser, not $(BACKEND))
 endif
 
 # The execution mode of the programs the test targets run (docs/adr/1062-*.md).
@@ -184,8 +193,8 @@ WASM ?= jspi
 ifeq ($(filter $(WASM),jspi asyncify),)
 $(error WASM must be jspi or asyncify, not '$(WASM)')
 endif
-ifneq ($(BACKEND),headless)
-$(error TARGET=wasm has the headless backend only, not BACKEND=$(BACKEND))
+ifeq ($(filter $(BACKEND),headless browser),)
+$(error TARGET=wasm has the headless and browser backends only, not BACKEND=$(BACKEND))
 endif
 ifneq ($(HTTP),none)
 $(error TARGET=wasm has no HTTP yet (HTTP=$(HTTP)))
@@ -197,6 +206,9 @@ EMCC_ID := $(shell $(EMCC) --version 2>/dev/null | head -n 1)
 ifeq ($(EMCC_ID),)
 $(error TARGET=wasm needs emcc; QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh has it)
 endif
+# A program's host: the main loop (main(), the desktop host loop) under the
+# headless backend; the page (browser.js) under the browser backend.
+ifeq ($(BACKEND),headless)
 WASM_RT_OBJ = $(patsubst runtime/%.c,$(WBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c \
 	runtime/backends/http/qbrt_http_none.c runtime/backends/emscripten/ctx.c)
 RT_LIB = $(WBUILD)/libqbrt-$(WASM).a
@@ -204,14 +216,29 @@ RT_LIB = $(WBUILD)/libqbrt-$(WASM).a
 # an 8 MiB stack, as a native main thread has (TYPE locals are large, ADR-0017).
 RT_LIBS = -lm -sNODERAWFS=1 -sNODE_HOST_ENV=1 -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 \
 	-sSTACK_SIZE=8388608 -sINITIAL_MEMORY=33554432 --pre-js runtime/backends/emscripten/pre.js
+WASM_HOST_EXPORT = main
+else
+# The browser backend (docs/adr/1066-*.md): the headless backend compiled again
+# under the sdl2 layer's renames, with the page's canvas, input and audio over
+# it. Programs are for a web page: no entry point (the page steps them through
+# qbrt_browser_step), an in-memory file system the page fills from a data
+# package, the same stack and memory as under node.
+WASM_RT_OBJ = $(patsubst runtime/%.c,$(WBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/http/qbrt_http_none.c \
+	runtime/backends/emscripten/ctx.c runtime/backends/browser/browser.c) $(WBUILD)/obj/rt/backends/browser/headless.o
+RT_LIB = $(WBUILD)/libqbrt-browser-$(WASM).a
+RT_LIBS = -lm -sENVIRONMENT=web -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 \
+	-sINITIAL_MEMORY=33554432 -sFORCE_FILESYSTEM=1 --no-entry -sEXPORTED_FUNCTIONS=_malloc \
+	--pre-js runtime/backends/browser/keys.js --js-library runtime/backends/browser/browser.js
+WASM_HOST_EXPORT = qbrt_browser_step
+endif
 # The yield mechanism (docs/adr/1064-*.md; runtime/backends/emscripten/ctx*):
-# JSPI suspends main (the host loop) and qbrt_em_program (the program) as two
-# stacks; Asyncify instruments only the functions qbooster lists for the
-# program (qbooster --asyncify-list, passed as -sASYNCIFY_ONLY=@FILE by the
-# scripts that link programs); without a list it instruments every function
-# that can reach the yield.
+# JSPI suspends the host (main, or qbrt_browser_step under the browser backend)
+# and qbrt_em_program (the program) as two stacks; Asyncify instruments only
+# the functions qbooster lists for the program (qbooster --asyncify-list,
+# passed as -sASYNCIFY_ONLY=@FILE by the scripts that link programs); without
+# a list it instruments every function that can reach the yield.
 ifeq ($(WASM),jspi)
-RT_LIBS += -sJSPI -sJSPI_EXPORTS=main,qbrt_em_program --js-library runtime/backends/emscripten/ctx_jspi.js
+RT_LIBS += -sJSPI -sJSPI_EXPORTS=$(WASM_HOST_EXPORT),qbrt_em_program --js-library runtime/backends/emscripten/ctx_jspi.js
 else
 RT_LIBS += -sASYNCIFY -sASYNCIFY_IMPORTS=qbrt_plat_ctx_yield --js-library runtime/backends/emscripten/ctx_asyncify.js
 endif
@@ -221,7 +248,7 @@ export QBRT_EXEC := host
 endif
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 
 ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
@@ -331,9 +358,15 @@ $(WBUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(WBUILD)/emcc-id
 	@mkdir -p $(dir $@)
 	$(EMCC) $(ALL_CFLAGS) -c -o $@ $<
 
-$(WBUILD)/libqbrt-$(WASM).a: $(WASM_RT_OBJ)
+$(WBUILD)/obj/rt/backends/browser/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(WBUILD)/emcc-id
+	@mkdir -p $(dir $@)
+	$(EMCC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -DQBRT_BROWSER_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
+
+ifeq ($(TARGET),wasm)
+$(RT_LIB): $(WASM_RT_OBJ)
 	@rm -f $@
 	$(EMAR) rcs $@ $(WASM_RT_OBJ)
+endif
 
 # Under TARGET=wasm only the tests of what is built for the target run: the
 # others test the scripts themselves, the same for every target.
@@ -351,6 +384,9 @@ endif
 	scripts/pad-test.sh
 	scripts/host-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+ifeq ($(TARGET),wasm)
+	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
+endif
 
 rt-test: all
 	scripts/rt-test.sh
@@ -382,6 +418,25 @@ libretro-test: all
 # builds in the dev container, so it needs no SDL2 headers here
 sss-play:
 	scripts/sss-play.sh
+
+# The browser (docs/adr/1066-*.md). web: SSS's game for the browser in build/web
+# (TARGET=wasm, in the emscripten stage); sss-web: the same from this host,
+# built in the container, then served on 127.0.0.1:8066; web-test: the page in
+# headless Chrome with both builds (TARGET=wasm, in the emscripten stage).
+web:
+ifneq ($(TARGET),wasm)
+	$(error make web needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web))
+endif
+	scripts/sss-web.sh --build-only
+
+sss-web:
+	scripts/sss-web.sh
+
+web-test:
+ifneq ($(TARGET),wasm)
+	$(error make web-test needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-test))
+endif
+	scripts/web-test.sh
 
 bless:
 	scripts/bless.sh
