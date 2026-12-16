@@ -83,6 +83,7 @@ runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and 
 runtime/tests/        C drivers for pending cases (make rt-test)
 runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
+runtime/lib/          DECLARE LIBRARY shims (curl_qb64 without network; ADR-1048)
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented

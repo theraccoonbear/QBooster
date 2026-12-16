@@ -294,6 +294,7 @@ const Builtin file_funcs[] = {
     {"_DIREXISTS", "direxists", "S", QT_LONG, 0, NULL, NULL, 0},
     {"_READFILE$", "readfile", "S", QT_STRING, 0, NULL, NULL, 0},
     {"_FILES$", "files", "s", QT_STRING, 1, NULL, NULL, 0},
+    {"_OPENCLIENT", "openclient", "S", QT_LONG, 0, NULL, NULL, 0},
     {0},
 };
 

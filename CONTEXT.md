@@ -21,6 +21,7 @@ compiler/src/
   ext.h          how a feature group declares builtins and statements (ADR-0007)
   registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed, gfx, input, mem
   embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
+  libshim.[ch]   the libraries DECLARE LIBRARY may name: each C name and signature the runtime shims (ADR-1048)
   main.c         CLI: qbooster INPUT.bas [-o OUTPUT.c]
 runtime/
   platform.h     the platform interface
@@ -48,6 +49,7 @@ runtime/
   gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
   gfx/qbrt_imagefile.c _LOADIMAGE and _SAVEIMAGE (PNG, 32-bit images; ADR-1042)
   gfx/qbrt_stb.c, gfx/stb/  qb64pe's PNG codec, stb_image and stb_image_write, vendored unchanged
+  lib/qbrt_lib.[ch]   DECLARE LIBRARY shims, qbrt_lib_<C name>: curl_qb64 (no network) and the declare_library case's library (ADR-1048)
   backends/headless/  console text, time, storage; frames dropped (M3: PNG), audio a discarding 48000 Hz device (ADR-0005)
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0016); `' env: NAME=VALUE` among a case's first lines sets environment for its run (ADR-1087)
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
@@ -139,6 +141,7 @@ Each item is pinned by the named conformance case.
 - GOSUB return points are one stack for the whole program; a RETURN in a SUB pops the caller's point and fails with error 3, as does RETURN on an empty stack; `RETURN label` is a compile error in a SUB; a handler's GOSUB/RETURN pair is balanced on the same stack (`gosub_basic`, `gosub_forms`, `gosub_errors`; ADR-0012).
 - `_CONTINUE` ends the current iteration of the innermost DO/LOOP, FOR/NEXT or WHILE/WEND, through IF and SELECT CASE blocks; the loop's own test (FOR step and limit, DO WHILE/UNTIL at the top, LOOP WHILE/UNTIL at the bottom) still runs. Outside a loop, including in a SELECT CASE or a SUB with no loop of its own, it is an error (`continue_loops`, `continue_cond`, `continue_proc`, `errors/continue_*`; #123).
 - Labels are per scope: the module and each SUB/FUNCTION may repeat a name (and a line number); a GOTO finds only its own scope's label; a repeat inside one scope, in any letter case, is an error (`label_scopes`, `errors/label_duplicate_case`, `errors/label_other_scope`). A line-initial `name:` is a call when `name` is a SUB taking no arguments (declared anywhere), unless a GOTO, GOSUB, RESTORE or RESUME anywhere names it, which makes it a label everywhere; a SUB with parameters or a FUNCTION never takes the name (`label_sub_names`; #124).
+- A DECLARE LIBRARY SUB or FUNCTION gets a `BYVAL` argument as a value (a float rounded to even for an integer parameter), any other number by reference (a parenthesised argument as a copy), a STRING as its bytes, which it may overwrite in place without changing the length; without `ALIAS` the C name is the BASIC name (`declare_library`). qbooster maps the library to a runtime shim (ADR-1048).
 - `_STARTDIR$` ends with `/`; COMMAND$(0) is the absolute executable path; `ENVIRON "X="` unsets X; `_OS$` is `[LINUX][64BIT]` (`environ`).
 - At startup the program records the directory it was launched from as `_STARTDIR$`, then makes its executable's directory current, so relative paths resolve next to the executable (`startdir_exe`; libqb.cpp `main`). `scripts/conformance.sh` therefore builds each case into `run/NAME/bin/` and launches it from `run/NAME`; `scripts/sss-tests.sh` launches each SSS test from a directory of its own holding symlinks to the SSS root's entries, so `_STARTDIR$` has the layout of the SSS root, as SSS's runner launches it, and the files a test creates there are not shared or written into the SSS tree.
 - Arrays start zeroed (empty strings); the default lower bound is 0. Every subscript is checked against its own dimension and raises error 9; float subscripts, bounds and LBOUND/UBOUND dimension arguments are rounded to even (`arr_bounds`, `arr_oob`, `arr_index`, `arr_bound_err`).

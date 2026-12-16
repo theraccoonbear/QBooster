@@ -885,6 +885,13 @@ qbrt_str *qbrt_readfile(qbrt_str *path) {
     return r;
 }
 
+/* No network on this backend (ADR-0016) */
+int32_t qbrt_openclient(qbrt_str *spec) {
+    (void)spec;
+    qbrt_unimplemented("_OPENCLIENT (no network on this backend)");
+    return 0;
+}
+
 /* _FILES$: one matching entry per call; without an argument, the next one
  * of the current listing; "" when it is exhausted. Directories get a '/'. */
 qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed) {

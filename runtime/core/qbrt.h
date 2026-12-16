@@ -242,6 +242,7 @@ void qbrt_rmdir(qbrt_str *path);
 int32_t qbrt_fileexists(qbrt_str *path);
 int32_t qbrt_direxists(qbrt_str *path);
 qbrt_str *qbrt_readfile(qbrt_str *path);
+int32_t qbrt_openclient(qbrt_str *spec);
 qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed);
 qbrt_str *qbrt_startdir(void);
 void qbrt_enter_exe_dir(void);
@@ -521,5 +522,6 @@ static inline int64_t qbrt_udt_bound(int64_t dim, int32_t ndims, const int64_t *
 
 #include "qbrt_mem.h"
 #include "../gfx/qbrt_gfx.h"
+#include "../lib/qbrt_lib.h"
 
 #endif
