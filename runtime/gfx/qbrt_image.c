@@ -372,6 +372,9 @@ int32_t qbrt_copyimage(int32_t i, int32_t mode, int32_t passed) {
     d = &qbrt_gfx_imgs[k2];
     *d = *s;
     d->screen = 0;
+    /* the copy gets its own _MEMIMAGE lock on first use (func__copyimage) */
+    d->lock = NULL;
+    d->lock_id = 0;
     if (s->px) {
         size_t n = (size_t)s->width * (size_t)s->height;
         d->px = malloc(n * 4);
