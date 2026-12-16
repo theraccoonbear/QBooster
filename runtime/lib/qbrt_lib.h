@@ -15,10 +15,10 @@
 
 struct qbrt_str;
 
-/* curl_qb64 (SSS's src/sys/curl_qb64.h): no network on this backend.
- * curl_easy_init and curl_multi_init return 0, which SSS takes as no
- * network; the other functions are reached only with a handle and fail
- * fast. */
+/* curl_qb64 (SSS's src/sys/curl_qb64.h; qbrt_lib_curl.c, ADR-1059): libcurl's
+ * results over platform.h's HTTP calls. In a build without HTTP (the
+ * default) curl_easy_init and curl_multi_init return 0, which SSS takes as
+ * no network, and the other functions fail fast. */
 int64_t qbrt_lib_curl_easy_init(void);
 void qbrt_lib_curl_easy_cleanup(int64_t easy);
 int64_t qbrt_lib_curl_multi_init(void);
