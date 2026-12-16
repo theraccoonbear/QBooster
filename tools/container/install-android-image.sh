@@ -67,6 +67,9 @@ build)
     SDL=${3:?usage: install-android-image.sh build SDK_ROOT SDL_ROOT}
     fetch "$REPO/android-ndk-r29-linux.zip" "$NDK_SHA256" "$work/ndk.zip"
     unpack "$work/ndk.zip" "$SDK/ndk/$NDK_VERSION"
+    # Not used to build: the debugger and its Python, the host musl toolchain, simpleperf.
+    llvm=$SDK/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64
+    rm -rf "$llvm"/lib/liblldb.so* "$llvm"/bin/lldb* "$llvm/python3" "$llvm/musl" "$SDK/ndk/$NDK_VERSION/simpleperf"
     fetch "$REPO/build-tools_r37_linux.zip" "$BUILD_TOOLS_SHA256" "$work/bt.zip"
     unpack "$work/bt.zip" "$SDK/build-tools/$BUILD_TOOLS_VERSION"
     fetch "$REPO/platform-36_r02.zip" "$PLATFORM_SHA256" "$work/platform.zip"
