@@ -92,12 +92,12 @@ expect() { # NAME WANTED-COMPILED [WANTED-RC]
 
 run --check
 expect "no changes: nothing selected" ""
-echo "$out" | grep -q '0 of 5 case(s) selected'; check "no changes: selection summary printed" $?
+grep -q '0 of 5 case(s) selected' <<<"$out"; check "no changes: selection summary printed" $?
 
 echo "' x" >>"$FX/conformance/plain.bas"
 run --check
 expect "changed .bas selects only that case" "plain "
-echo "$out" | grep -qx 'select plain: changed conformance/plain.bas'; check "selection reason names the file" $?
+grep -qx 'select plain: changed conformance/plain.bas' <<<"$out"; check "selection reason names the file" $?
 reset
 
 echo "' x" >>"$FX/conformance/include/sub/leaf.bi"
@@ -131,7 +131,7 @@ reset
 echo "# v2" >>"$FX/scripts/install-qb64pe.sh"
 run --check
 expect "install script change selects every case" "emb incl other pend plain "
-echo "$out" | grep -q 'checking every case: scripts/install-qb64pe.sh changed'; check "all-cases reason printed" $?
+grep -q 'checking every case: scripts/install-qb64pe.sh changed' <<<"$out"; check "all-cases reason printed" $?
 reset
 
 echo "# v2" >>"$FX/.github/workflows/oracle.yml"
@@ -147,7 +147,7 @@ expect "NAMEs bypass the selection" "other "
 
 QBOOSTER_ORACLE_BASE=refs/remotes/origin/nonexistent run --check
 expect "missing base checks every case" "emb incl other pend plain "
-echo "$out" | grep -q 'checking every case: no merge base'; check "missing base is reported" $?
+grep -q 'checking every case: no merge base' <<<"$out"; check "missing base is reported" $?
 
 echo "' x" >>"$FX/conformance/other.bas"
 g add conformance/other.bas
@@ -159,7 +159,7 @@ expect "committed change on the branch is selected" "other "
 run --check plain
 run --check plain
 expect "second --check of a case sees a fresh directory (#103)" "plain "
-echo "$out" | grep -qx 'same plain'; check "second --check reports same" $?
+grep -qx 'same plain' <<<"$out"; check "second --check reports same" $?
 
 run --all
 [ "$rc" -eq 2 ]; check "--all without --check is a usage error" $?
@@ -186,13 +186,13 @@ echo win >"$FX/conformance/expected/win.txt"
 : >"$XVFB_LOG"
 QBOOSTER_XVFB_RUN="$T/bin/no-xvfb-run" run --check win plain
 expect "window case without xvfb-run is refused before any compile" "" 2
-echo "$out" | grep -q 'need xvfb-run'; check "refusal names xvfb-run" $?
-echo "$out" | grep -qx 'bless: run them in the dev container, which has it: scripts/dev.sh scripts/bless.sh --check win plain'
+grep -q 'need xvfb-run' <<<"$out"; check "refusal names xvfb-run" $?
+grep -qx 'bless: run them in the dev container, which has it: scripts/dev.sh scripts/bless.sh --check win plain' <<<"$out"
 check "refusal names the dev container command" $?
 
 QBOOSTER_XVFB_RUN="$T/bin/xvfb-run" run --check win plain
 expect "window case runs with xvfb-run" "plain win "
-echo "$out" | grep -qx 'same win'; check "window case checks same" $?
+grep -qx 'same win' <<<"$out"; check "window case checks same" $?
 grep -q -- '^-a -s -screen 0 1280x1024x24 timeout 10 .*/win$' "$XVFB_LOG"; check "only the window case runs under xvfb-run, with the time limit inside" $?
 [ "$(wc -l <"$XVFB_LOG")" -eq 1 ]; check "plain case does not use xvfb-run" $?
 

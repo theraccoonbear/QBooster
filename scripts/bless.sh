@@ -55,8 +55,8 @@
 # has it, so run scripts/dev.sh scripts/bless.sh ... .
 #
 # An input case (docs/adr/1055-*.md) is a window case with lines starting
-# "'> ": together, with that prefix removed, they are an input script of key
-# and focus events and waits for files the program creates. The program runs
+# "'> ": together, with that prefix removed, they are an input script of key,
+# focus and mouse events and waits for files the program creates. The program runs
 # under scripts/xinject.c (built here with cc, X11 and the dev image's XTest
 # library), which types the script into its window as real X server events
 # (XTEST) inside the same xvfb-run. A line starting "xinject:" on
@@ -116,7 +116,8 @@ if [ -z "$QB64PE" ] || [ ! -x "$QB64PE" ]; then
     exit 2
 fi
 mkdir -p "$OUT"
-echo "bless: using $QB64PE ($(timeout 20 "$QB64PE" -v </dev/null 2>&1 | grep -m1 -i 'qb64' || echo 'version unknown'))"
+QB64PE_V=$(timeout 20 "$QB64PE" -v </dev/null 2>&1 || true)
+echo "bless: using $QB64PE ($(grep -m1 -i 'qb64' <<<"$QB64PE_V" || echo 'version unknown'))"
 
 # Each entry is "DIR:NAME" where DIR is "." (conformance/) or "pending".
 entries=()
@@ -262,7 +263,7 @@ src_of() {
 }
 # is_window SRC: SRC is a window case.
 is_window() {
-    head -n 5 "$1" 2>/dev/null | tr -d '\r' | grep -qx "' window"
+    grep -qx "' window" <<<"$(head -n 5 "$1" 2>/dev/null | tr -d '\r')"
 }
 
 window_cases=()

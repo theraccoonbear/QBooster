@@ -544,7 +544,7 @@ static int n_evtmp;
 
 /* Builtins whose call changes state another operand can read. */
 static int bi_has_effect(const Builtin *bi) {
-    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", NULL};
+    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", "INKEY$", "_MOUSEINPUT", NULL};
     for (int i = 0; names[i]; i++)
         if (!strcmp(bi->name, names[i]))
             return 1;

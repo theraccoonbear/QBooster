@@ -4,7 +4,7 @@
  * by scripts/conformance.sh with QBOOSTER_INPUT_INJECT. Built in the dev
  * image with "cc -o xinject xinject.c -lX11 -l:libXtst.so.6": the image has
  * the XTest library (libxtst6, which x11-utils needs) but not its headers, so
- * the two XTest calls are declared here.
+ * the XTest calls are declared here.
  *
  *   xinject SCRIPT -- COMMAND [ARGS...]
  *
@@ -15,7 +15,12 @@
  *   up KEYSYM        key release
  *   tap KEYSYM       press and release
  *   focus out|in     move the keyboard focus to the root window, or back
- * Keys are real server events (XTestFakeKeyEvent), so the server keeps the
+ *   move X Y         move the pointer to pixel X, Y of the window
+ *   press N          mouse button N down (1 left, 2 middle, 3 right, 4 and 5
+ *                    the wheel up and down, 6 and 7 the wheel left and right)
+ *   release N        mouse button N up
+ *   click N          press and release
+ * Keys, buttons and moves are real server events (XTestFake*Event), so the server keeps the
  * modifier and lock state and every client sees the same thing. Key
  * auto-repeat is turned off for the whole server, so a key held across a
  * wait does not repeat. xinject gives the focus to the child's viewable
@@ -46,6 +51,8 @@
 /* libXtst (X11/extensions/XTest.h) */
 Bool XTestQueryExtension(Display *dpy, int *event_base, int *error_base, int *major, int *minor);
 int XTestFakeKeyEvent(Display *dpy, unsigned int keycode, Bool is_press, unsigned long delay);
+int XTestFakeButtonEvent(Display *dpy, unsigned int button, Bool is_press, unsigned long delay);
+int XTestFakeMotionEvent(Display *dpy, int screen, int x, int y, unsigned long delay);
 
 #define LIMIT_MS 10000
 /* Pauses after each key and each focus change, as a person's typing has:
@@ -193,6 +200,30 @@ static void send_focus(int in, int line) {
     nap_ms(FOCUS_GAP_MS);
 }
 
+static void send_move(int x, int y, int line) {
+    int rx, ry;
+    Window child_win;
+    need_window(line);
+    if (!XTranslateCoordinates(dpy, win, DefaultRootWindow(dpy), x, y, &rx, &ry, &child_win))
+        fail("cannot place the pointer in %s", "the window", line);
+    if (!XTestFakeMotionEvent(dpy, DefaultScreen(dpy), rx, ry, 0))
+        fail("XTestFakeMotionEvent failed%s", "", line);
+    XSync(dpy, False);
+    nap_ms(KEY_GAP_MS);
+}
+
+static void send_button(const char *name, int press, int line) {
+    char *end;
+    long n = strtol(name, &end, 10);
+    if (*end || n < 1 || n > 9)
+        fail("no mouse button %s", name, line);
+    need_window(line);
+    if (!XTestFakeButtonEvent(dpy, (unsigned)n, press ? True : False, 0))
+        fail("XTestFakeButtonEvent failed for %s", name, line);
+    XSync(dpy, False);
+    nap_ms(KEY_GAP_MS);
+}
+
 static void wait_file(const char *path, int line) {
     struct stat st;
     int t;
@@ -208,17 +239,28 @@ static void wait_file(const char *path, int line) {
 }
 
 static void run_script(FILE *f) {
-    char buf[256], a[128], b[128];
+    char buf[256], a[128], b[128], c[128];
     int line = 0, n;
     while (fgets(buf, sizeof buf, f)) {
         char *h = strchr(buf, '#');
         line++;
         if (h)
             *h = 0;
-        n = sscanf(buf, "%127s %127s", a, b);
+        n = sscanf(buf, "%127s %127s %127s", a, b, c);
         if (n <= 0)
             continue;
-        if (!strcmp(a, "wait") && n == 2)
+        if (!strcmp(a, "move") && n == 3)
+            send_move(atoi(b), atoi(c), line);
+        else if (n == 3)
+            fail("cannot read: %s", a, line);
+        else if (!strcmp(a, "press") && n == 2)
+            send_button(b, 1, line);
+        else if (!strcmp(a, "release") && n == 2)
+            send_button(b, 0, line);
+        else if (!strcmp(a, "click") && n == 2) {
+            send_button(b, 1, line);
+            send_button(b, 0, line);
+        } else if (!strcmp(a, "wait") && n == 2)
             wait_file(b, line);
         else if (!strcmp(a, "down") && n == 2)
             send_key(b, 1, line);

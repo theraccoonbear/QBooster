@@ -61,8 +61,11 @@ static int fs_mode;      /* full-screen mode in effect: 0, 1 or 2 */
 static int fs_request = -1, fs_smooth;
 static int exit_blocked, exit_value;
 /* Caps Lock as X keeps it: read when the window opens, then toggled by each
- * press of the key (SDL's KMOD_CAPS did not follow it in key events). */
-static int caps_lock;
+ * press of the key (SDL's KMOD_CAPS did not follow it in key events). Num
+ * Lock is kept the same way. */
+static int caps_lock, num_lock; /* Num Lock likewise */
+static SDL_Rect shown;          /* where render() last put the screen */
+static int pointer_gx, pointer_gy; /* the pointer on the desktop when last known */
 static uint64_t last_pump, last_show;
 
 static void video_fail(const char *what) {
@@ -143,6 +146,8 @@ static int window_for(int w, int h) {
             return 0;
         }
         caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
+        num_lock = (SDL_GetModState() & KMOD_NUM) != 0;
+        SDL_GetGlobalMouseState(&pointer_gx, &pointer_gy);
     } else if ((w != tex_w || h != tex_h) && fs_mode == 0) {
         window_size(w, h, &ww, &wh);
         SDL_SetWindowSize(win, ww, wh);
@@ -213,6 +218,7 @@ static void render(void) {
 #if SDL_VERSION_ATLEAST(2, 0, 12)
     SDL_SetTextureScaleMode(tex, fs_mode && fs_smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 #endif
+    shown = d;
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     SDL_RenderCopy(ren, tex, NULL, &d);
@@ -232,15 +238,107 @@ static void show(const uint32_t *bgra, int w, int h);
 static qbrt_input_event evq[EVQ_SIZE];
 static unsigned evq_head, evq_n;
 
-static void queue_event(int type, int code, int value, int mods) {
+static qbrt_input_event *queue_event(int type, int code, int value, int mods) {
+    static qbrt_input_event dropped;
     unsigned i;
     if (evq_n == EVQ_SIZE)
-        return;
+        return &dropped;
     i = (evq_head + evq_n++) % EVQ_SIZE;
+    memset(&evq[i], 0, sizeof evq[i]);
     evq[i].type = type;
     evq[i].code = code;
     evq[i].value = value;
     evq[i].mods = mods;
+    return &evq[i];
+}
+
+/* A pointer position in the window's pixels, as render() draws in them
+ * (SDL gives it in the window's points). */
+static void mouse_event(int type, int code, int value, int x, int y) {
+    qbrt_input_event *ev = queue_event(type, code, value, 0);
+    int ww, wh, ow, oh;
+    SDL_GetWindowSize(win, &ww, &wh);
+    if (SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && ww > 0 && wh > 0 && (ow != ww || oh != wh)) {
+        x = (int)((int64_t)x * ow / ww);
+        y = (int)((int64_t)y * oh / wh);
+    }
+    ev->x = x;
+    ev->y = y;
+}
+
+/* SDL's mouse events as the X11 buttons freeglut reports to qb64pe: 1 to 3
+ * left, middle, right, 8 and 9 the side buttons; each wheel step a press and
+ * a release of 4 (up), 5 (down), 6 (left) or 7 (right), as X11 sends them. */
+static void wheel_steps(int up, int down, int n, int x, int y) {
+    int b = n > 0 ? up : down;
+    if (n < 0)
+        n = -n;
+    while (n-- > 0) {
+        mouse_event(QBRT_EV_MOUSE_BUTTON, b, 1, x, y);
+        mouse_event(QBRT_EV_MOUSE_BUTTON, b, 0, x, y);
+    }
+}
+
+/* When the pointer enters the window SDL reports the crossing and then a
+ * motion to where the pointer is, and drops the X11 motion that comes with
+ * it when that is to the same place. freeglut, and so qb64pe, reports only
+ * the motion (freeglut_main.c, fgHandleEvent: EnterNotify calls the entry
+ * callback). So SDL's motion stands for X11's, except when the pointer did
+ * not move, as when the window opens or reappears under it: a crossing's
+ * motion to where the pointer was last known on the desktop (when the window
+ * opened, or at the last motion) is dropped (win_mouse,
+ * win_exit_mouse_shown). */
+static int enter_motion;
+
+static void mouse_sdl_event(const SDL_Event *e) {
+    static const int buttons[6] = {0, 1, 2, 3, 8, 9};
+    int x, y, wx, wy, same;
+    if (e->type == SDL_MOUSEMOTION) {
+        SDL_GetWindowPosition(win, &wx, &wy);
+        same = wx + e->motion.x == pointer_gx && wy + e->motion.y == pointer_gy;
+        pointer_gx = wx + e->motion.x;
+        pointer_gy = wy + e->motion.y;
+        if (enter_motion) {
+            enter_motion = 0;
+            if (same)
+                return;
+        }
+        mouse_event(QBRT_EV_MOUSE_MOVE, 0, 0, e->motion.x, e->motion.y);
+    } else if (e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP) {
+        if (e->button.button >= 1 && e->button.button <= 5)
+            mouse_event(QBRT_EV_MOUSE_BUTTON, buttons[e->button.button], e->type == SDL_MOUSEBUTTONDOWN, e->button.x,
+                        e->button.y);
+    } else if (e->type == SDL_MOUSEWHEEL) {
+        int dy = e->wheel.y, dx = e->wheel.x;
+        if (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
+            dy = -dy;
+            dx = -dx;
+        }
+        SDL_GetMouseState(&x, &y);
+        wheel_steps(4, 5, dy, x, y);
+        wheel_steps(7, 6, dx, x, y);
+    }
+}
+
+/* libqb's environment_2d__screen_x1, _y1 and _x_scale, _y_scale: where
+ * render() last put the screen, in the window's pixels. A page the window
+ * will show counts as not shown until render() has drawn it; with no
+ * window, or a display page the window does not show (a text page), the
+ * headless answer. */
+int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale) {
+    const uint32_t *px;
+    int w, h, autodisp;
+    if (video < 0 || !qbrt_gfx_window_page(&px, &w, &h, &autodisp))
+        return qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
+    if (!win || !tex || shown.w <= 0 || shown.h <= 0) {
+        qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
+        return 0;
+    }
+    *x1 = shown.x;
+    *y1 = shown.y;
+    *x_scale = (float)shown.w / (float)tex_w;
+    *y_scale = (float)shown.h / (float)tex_h;
+    return 1;
 }
 
 /* An SDL key event as the platform's: SDL_Scancode values are the USB HID
@@ -263,8 +361,12 @@ static void key_event(const SDL_KeyboardEvent *k) {
         mods |= QBRT_MOD_ALT;
     if (caps_lock)
         mods |= QBRT_MOD_CAPS;
+    if (num_lock)
+        mods |= QBRT_MOD_NUM;
     if (k->type == SDL_KEYDOWN && !k->repeat && k->keysym.scancode == SDL_SCANCODE_CAPSLOCK)
         caps_lock = !caps_lock;
+    if (k->type == SDL_KEYDOWN && !k->repeat && k->keysym.scancode == SDL_SCANCODE_NUMLOCKCLEAR)
+        num_lock = !num_lock;
     if (k->type == SDL_KEYDOWN && k->repeat) {
         if (k->keysym.scancode >= SDL_SCANCODE_LCTRL && k->keysym.scancode <= SDL_SCANCODE_RGUI)
             return;
@@ -292,9 +394,14 @@ static void pump(void) {
             close_request();
         } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
             key_event(&e.key);
+        } else if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP ||
+                   e.type == SDL_MOUSEWHEEL) {
+            mouse_sdl_event(&e);
         } else if (e.type == SDL_WINDOWEVENT) {
             if (e.window.event == SDL_WINDOWEVENT_EXPOSED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 render();
+            else if (e.window.event == SDL_WINDOWEVENT_ENTER)
+                enter_motion = 1;
             else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
                 queue_event(QBRT_EV_FOCUS, 0, 0, 0);
             else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)

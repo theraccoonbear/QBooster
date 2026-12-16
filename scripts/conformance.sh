@@ -27,7 +27,8 @@
 # QBOOSTER_INPUT_INJECT set to a built scripts/xinject.c, the case runs under
 # it instead, in an X server of its own (xvfb-run), which types the script
 # into the program's X11 window (DISPLAY is then always kept): the sdl2 CI
-# job uses it to test the SDL2 key mapping against the same expected output.
+# job uses it to test the SDL2 key and mouse mapping against the same expected
+# output.
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -108,7 +109,7 @@ case_main() { # NAME
     fi
     missing=
     for r in $(sed -n "1,5s/^' requires: //p" "$src"); do
-        printf '%s\n' "$have" | grep -qx -- "$r" || missing="$missing $r"
+        grep -qx -- "$r" <<<"$have" || missing="$missing $r"
     done
     if [ -n "$missing" ]; then
         if [ "$arch" = x86_64 ]; then
@@ -152,7 +153,7 @@ case_main() { # NAME
         fi
     fi
     if [ "${QBOOSTER_WINDOW_DISPLAY:-}" != keep ] && [ ${#inject[@]} -eq 0 ]; then
-        head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
+        grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')" && case_env="-u DISPLAY $case_env"
     fi
     # shellcheck disable=SC2086
     (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
