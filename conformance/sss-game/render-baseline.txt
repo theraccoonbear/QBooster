@@ -1,0 +1,30 @@
+# Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
+# qb64pe: QB64-PE Compiler V4.5.0
+# sss: f360ad901d9e48bf7ce9fff970c8e4d804f63f9a
+# host: Linux x86_64
+about	ui	pass	200:match
+asteroids4	gameplay	pass	700:match 900:match
+boss3	gameplay	pass	360:match 440:match
+boss5	gameplay	pass	340:match 360:match
+boss6	gameplay	pass	360:match 400:match
+consent	ui	pass	30:match 60:match
+consent_pad	ui	pass	30:match
+crawl	gameplay	pass	60:match 240:match 330:match 900:match
+dock	ui	pass	60:match 90:match
+dock_art	ui	pass	25:match 45:match 75:match 105:match 190:match
+dock_hard	gameplay	pass	60:match
+dock_menu	ui	pass	60:match 90:match
+dock_strand	ui	pass	60:match 90:match
+explosion	gameplay	pass	22:match 35:match 60:match
+narrator_dialogue	gameplay	pass	900:match 975:match 995:match
+pause	gameplay	pass	220:match 250:match
+pause_pad	gameplay	pass	220:match 250:match
+pause_settings	gameplay	pass	215:match 270:match
+pickups	gameplay	pass	15:match 70:match
+playing2	gameplay	pass	800:match
+settings_callsign	ui	pass	220:match 250:match
+title	ui	pass	100:match 160:match
+title_launch	ui	pass	100:match 140:match
+title_launch_pad	ui	pass	100:match
+title_pad	ui	pass	100:match 160:match
+username_pad	ui	pass	40:match

@@ -35,6 +35,7 @@ typedef struct {
     /* numbers */
     int is_int;     /* written without '.' or exponent */
     int64_t ival;   /* value of an integer literal */
+    int saturated;  /* an unsuffixed literal above INT64_MAX, held as INT64_MAX (valid in a CONST only) */
     QType lit_type; /* type qb64pe gives the literal */
     char *ctext;    /* C spelling of a non-integer literal */
 } Token;

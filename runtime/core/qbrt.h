@@ -219,6 +219,7 @@ qbrt_str *qbrt_date(void);                         /* DATE$: MM-DD-YYYY */
 qbrt_str *qbrt_time(void);                         /* TIME$: HH:MM:SS */
 void qbrt_delay(double seconds);                    /* sub__delay: error 5 below 0 or above 2147483.647 */
 void qbrt_limit(double fps);                        /* sub__limit: error 5 at or below 0 or under 1/60 per second */
+void qbrt_sleep(int32_t seconds, int32_t passed);   /* sub_sleep: 0 or less waits with no limit */
 
 /* ---- input devices and keys (qbrt_input.c) ----------------------------------- */
 
@@ -267,6 +268,7 @@ qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed);
 qbrt_str *qbrt_startdir(void);
 void qbrt_enter_exe_dir(void);
 qbrt_str *qbrt_command(int32_t index, int32_t passed);
+int32_t qbrt_commandcount(void);
 qbrt_str *qbrt_environ(qbrt_str *name);
 void qbrt_environ_set(qbrt_str *s);
 qbrt_str *qbrt_os(void);

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Stands in for xvfb-run when SSS's own runners (tests/render/run.sh,
+# tests/playthrough/run.sh, tests/tutorial/run.sh) start the qbooster build of
+# the game: scripts/sss-render.sh and scripts/sss-playthrough.sh put this
+# directory first on PATH. The headless backend opens no window, so there is no
+# X server to start: the xvfb-run options are dropped and the command runs as is.
+set -euo pipefail
+
+while [ $# -gt 0 ]; do
+    case $1 in
+    -a | --auto-servernum) shift ;;
+    -s | --server-args | -n | --server-num | -e | --error-file | -f | --auth-file | -p | --xauth-protocol | -w | --wait)
+        [ $# -ge 2 ] || { echo "xvfb-run (qbooster shim): $1 needs a value" >&2; exit 2; }
+        shift 2 ;;
+    --*=*) shift ;;
+    --) shift; break ;;
+    -*) echo "xvfb-run (qbooster shim): unknown option $1" >&2; exit 2 ;;
+    *) break ;;
+    esac
+done
+[ $# -gt 0 ] || { echo "xvfb-run (qbooster shim): no command" >&2; exit 2; }
+exec "$@"
