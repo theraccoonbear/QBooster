@@ -5,18 +5,30 @@
 # bind-mounted at run time, never copied in.
 #
 # Ubuntu 24.04 is what CI's runners and SSS's dev image (tools/container/ in
-# SSS) use. The base digest and pinned-packages.txt fix the C library (libm)
-# and the compilers, which decide floating-point output; change either only as
-# a deliberate bump checked with scripts/bless.sh --check in the new image.
+# SSS) use. The base digest, the apt snapshot time and pinned-packages.txt fix
+# the C library (libm) and the compilers, which decide floating-point output;
+# change any of them only as a deliberate bump checked with
+# scripts/bless.sh --check in the new image.
 FROM docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS dev
 
 ARG QB64PE_VERSION=v4.5.0
 ENV DEBIAN_FRONTEND=noninteractive
 
+# apt reads the Ubuntu archive as snapshot.ubuntu.com froze it at the time in
+# APT::Snapshot, never the moving archive (ADR-1083, addendum for #305). The
+# setting stays in /etc/apt, so every later stage built FROM dev uses it too.
+# The snapshot is served over https and the base image has no CA certificates:
+# ca-certificates alone is fetched without TLS peer checks, its integrity still
+# coming from the signed InRelease and the index hashes, as with plain http.
 # Lines: tools; what scripts/install-qb64pe.sh lists for qb64pe; what
 # setup_lnx.sh checks for; Xvfb (#41), SDL2 (#54); libcurl (#59) is above.
 COPY pinned-packages.txt /tmp/
-RUN apt-get update -qq \
+RUN printf '%s\n' 'APT::Snapshot "20261215T000000Z";' 'Acquire::Retries "5";' \
+      'APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/50qbooster-snapshot \
+ && apt-get -o Acquire::https::snapshot.ubuntu.com::Verify-Peer=false update -qq \
+ && apt-get -o Acquire::https::snapshot.ubuntu.com::Verify-Peer=false \
+      install -y -qq --no-install-recommends ca-certificates \
+ && apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
       ca-certificates build-essential pkg-config git gh jq curl xz-utils bsdextrautils \
       libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libpng-dev \
