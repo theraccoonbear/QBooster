@@ -229,6 +229,53 @@ static void udt_field_code(FILE *out, Field *f, int what) {
     }
 }
 
+/* GET and PUT of a TYPE value (bi_file.c): qb64pe's TYPEs are packed, the
+ * elements' bytes one after another with no padding (conformance/random_types),
+ * while the C struct is padded. U_<name>_bytes is the packed size, _pack writes
+ * a value's bytes and _unpack reads them back; each is made only when used. */
+static int64_t udt_packed_size(Udt *u) {
+    int64_t size = 0;
+    for (int i = 0; i < u->nfields; i++) {
+        Field *f = &u->fields[i];
+        int64_t one = f->type == QT_UDT ? udt_packed_size(f->udt) : f->fixlen ? f->fixlen : qt_bits(f->type) / 8;
+        size += one * f->count;
+    }
+    return size;
+}
+
+static void emit_udt_bytes(FILE *out, Udt *u) {
+    fprintf(out, "enum { %s_bytes = %" PRId64 " };\n", u->cname, udt_packed_size(u));
+    for (int dir = 1; dir <= 2; dir++) {
+        if (!(u->fileio & dir))
+            continue;
+        if (dir == 1)
+            fprintf(out, "static void %s_pack(const void *vp, unsigned char *p) {\n    const %s *u = vp;\n",
+                    u->cname, u->cname);
+        else
+            fprintf(out, "static void %s_unpack(void *vp, const unsigned char *p) {\n    %s *u = vp;\n", u->cname,
+                    u->cname);
+        for (int i = 0; i < u->nfields; i++) {
+            Field *f = &u->fields[i];
+            if (f->type == QT_UDT) {
+                const char *idx = f->ndims ? "[i]" : "";
+                fprintf(out, "    ");
+                if (f->ndims)
+                    fprintf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
+                fprintf(out, "{ %s_%s(&u->%s%s, p); p += %s_bytes; }\n", f->udt->cname, dir == 1 ? "pack" : "unpack",
+                        f->cname, idx, f->udt->cname);
+            } else if (dir == 1) {
+                fprintf(out, "    memcpy(p, &u->%s, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
+                        f->cname);
+            } else {
+                fprintf(out, "    memcpy(&u->%s, p, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
+                        f->cname);
+            }
+        }
+        fprintf(out, "    (void)p;\n}\n");
+    }
+    fprintf(out, "\n");
+}
+
 /* The C struct of each TYPE, with _init and _free (used through _ops by
  * arrays) and, when it holds strings, _copy for whole-value assignment.
  * Each is referenced from _ops, so an unused one draws no warning. */
@@ -269,6 +316,8 @@ static void emit_udts(FILE *out, Program *prog) {
         } else {
             fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0};\n\n", u->cname, u->cname, u->cname);
         }
+        if (u->fileio)
+            emit_udt_bytes(out, u);
     }
 }
 
@@ -556,7 +605,7 @@ static void emit_watchdog(Emitter *E) {
 
 /* Builtins whose call changes state another operand can read. */
 static int bi_has_effect(const Builtin *bi) {
-    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", "INKEY$", "_MOUSEINPUT", NULL};
+    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", "INKEY$", "_MOUSEINPUT", "INPUT$", NULL};
     for (int i = 0; names[i]; i++)
         if (!strcmp(bi->name, names[i]))
             return 1;
@@ -818,6 +867,9 @@ static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *
     return r;
 }
 
+static int has_var(Expr *e);
+static int is_int_ct(Expr *e);
+
 /* Arguments of a SUB or FUNCTION call. */
 static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs) {
     for (int i = 0; i < nargs; i++) {
@@ -863,6 +915,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             }
         } else {
             sb_printf(b, "&(%s){", qt_ctype(pt));
+            /* a constant that does not fit the parameter wraps, under a cast for -Woverflow (as ST_ASSIGN) */
+            if (qt_is_int(pt) && ((a->kind == EX_NUM && a->is_int) ||
+                                  (convs[i] == CV_NONE && is_int_ct(a) && !has_var(a))))
+                sb_printf(b, "(%s)", qt_ctype(pt));
             emit_conv(b, convs[i], a);
             sb_putc(b, '}');
         }
@@ -1033,6 +1089,13 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
 
 static void emit_binary(StrBuf *b, Expr *e);
 
+/* v converts to a C float (24-bit significand), and so to every wider float type, exactly. */
+static int float_exact(uint64_t v) {
+    while (v && !(v & 1))
+        v >>= 1;
+    return v < ((uint64_t)1 << 24);
+}
+
 static void emit_expr(StrBuf *b, Expr *e) {
     if (e->evtmp && overridden(e)) {
         sb_puts(b, e->evtmp);
@@ -1042,8 +1105,14 @@ static void emit_expr(StrBuf *b, Expr *e) {
     case EX_NUM:
         if (e->is_int) {
             const char *suf = e->ct == CT_LLONG ? "LL" : "";
-            if (e->ct == CT_ULLONG)
+            if (e->ct == CT_ULLONG && !float_exact((uint64_t)e->ival))
+                /* clang warns when such a constant is converted to a float type implicitly
+                 * (-Wimplicit-const-int-float-conversion: big_unsigned_literal) */
+                sb_printf(b, RT("opq_ull") "(%" PRIu64 "ULL)", (uint64_t)e->ival);
+            else if (e->ct == CT_ULLONG)
                 sb_printf(b, "%" PRIu64 "ULL", (uint64_t)e->ival);
+            else if (e->ival == INT64_MIN)
+                sb_puts(b, "(-9223372036854775807LL - 1)");
             else if (e->ival < 0)
                 sb_printf(b, "(%" PRId64 "%s)", e->ival, suf);
             else
@@ -1443,7 +1512,9 @@ static void emit_using(Emitter *E, Stmt *s, const char *fno) {
         case QT_FLOAT: sb_puts(&b, RT("using_float") "(&qbu, (long double)("); break;
         case QT_UINT64:
         case QT_UOFFSET: sb_puts(&b, RT("using_u64") "(&qbu, (uint64_t)("); break;
-        default: sb_printf(&b, RT("using_i64") "(&qbu, (int64_t)(%s)(", qt_ctype(x->qt)); break;
+        /* the C value as it is, as qb64pe's print_using_integer64 takes it: a literal keeps
+         * digits wider than its suffix (literal_narrow_suffix) */
+        default: sb_puts(&b, RT("using_i64") "(&qbu, (int64_t)("); break;
         }
         emit_expr(&b, x);
         sb_puts(&b, x->qt == QT_STRING ? ");" : "));");
@@ -1659,6 +1730,11 @@ static void emit_select(Emitter *E, Stmt *s) {
         sb_puts(&b, ");");
     } else {
         sb_printf(&b, "%s = ", v->cname);
+        /* a constant that does not fit wraps (SELECT CASE 5000000000&); the cast keeps
+         * -Woverflow quiet, as for a constant store */
+        if (qt_is_int(v->type) && ((s->sel->kind == EX_NUM && s->sel->is_int) ||
+                                   (s->conv_value == CV_NONE && is_int_ct(s->sel) && !has_var(s->sel))))
+            sb_printf(&b, "(%s)", qt_ctype(v->type));
         emit_conv(&b, s->conv_value, s->sel);
         sb_putc(&b, ';');
     }

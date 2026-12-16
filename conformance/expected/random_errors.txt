@@ -1,0 +1,86 @@
+closed get
+ -> 52 
+closed put
+ -> 52 
+zero put
+ -> 52 
+negative get
+ -> 52 
+closed seek
+ -> 52 
+closed seek()
+ -> 52 
+closed loc
+ -> 52 
+zero loc
+ -> 52 
+closed lof
+ -> 52 
+closed eof
+ -> 52 
+input get
+ -> 54 
+input put
+ -> 54 
+input get 0
+ -> 54 
+input seek 0
+ -> 63 
+ 0  1 
+output get
+ -> 54 
+output put
+ -> 54 
+output put$
+ -> 54 
+append put
+ -> 54 
+append get$
+ -> 54 
+get 0
+ -> 63 
+ 7 
+get -1
+ -> 63 
+put 0
+ -> 63 
+put$ 0
+ -> 63 
+get$ 0
+ -> 63 
+seek 0
+ -> 63 
+seek -3
+ -> 63 
+ 0  1 
+get 8 bytes
+ -> 59 
+ 5 
+get 8 bytes, record 0
+ -> 59 
+put 8 bytes, record 0
+ -> 59 
+put$ too long, record 0
+ -> 59 
+ 0  1  8 
+print
+ -> 54 
+write
+ -> 54 
+input
+ -> 54 
+line input
+ -> 54 
+input$
+ -> 62 
+ 0  1  8  0 
+binary get 0
+ -> 63 
+binary put -1
+ -> 63 
+binary seek 0
+ -> 63 
+binary get$ 0
+ -> 63 
+ 0  1 
+end

@@ -62,7 +62,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
    - For every conformance case, with and without `--watchdog`, Binaryen's set must be contained in qbooster's list. qbooster's list may be larger: the pointer calls Binaryen ignores.
    - A runtime function that starts to yield fails this check until the table follows.
 6. **Host properties.**
-   - wasm32 has none of the three properties, so the `requires` cases are skipped: `const_float_exp_x87`, `const_redef_float_x87`, `cv_float`, `mk_float`, `print_using_float_x87` (x87-long-double), `exp_log_libm`, `math_libm` (glibc-libm) and `mk_nan` (x86-default-nan).
+   - wasm32 has none of the three properties, so the `requires` cases are skipped: `big_unsigned_float_x87`, `const_float_exp_x87`, `const_redef_float_x87`, `cv_float`, `mk_float`, `print_using_float_x87` (x87-long-double), `exp_log_libm`, `math_libm` (glibc-libm) and `mk_nan` (x86-default-nan).
    - `PRINT _ASIN(2)` moved from `math_funcs` to `math_libm`, re-blessed from qb64pe 4.5.0. It is a libm NaN, positive with glibc and negative with musl, and only its sign differs.
    - `probe-platform.c` does not report `x86-default-nan` on wasm, because the wasm specification leaves the sign open.
    - It does report `fine-sleep` (ADR-1209) under Emscripten. emcc defines `__EMSCRIPTEN__` and `__unix__` but not `__linux__`. Without pthreads its sleep waits in a loop on the clock, and `limit_rate` passed under node with both mechanisms.
@@ -72,9 +72,9 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
    - Every `_FLOAT` operation is a libcall (`__addtf3` and the like), much slower than `double`.
    - Emulating the x87 format belongs to #65, as ADR-1036 says.
 8. **`_OS$` is `[LINUX][64BIT]` on wasm32.** qbooster translates on its 64-bit host, so `$IF 64BIT` holds and `_OFFSET` is 64 bits in the generated C. The runtime reports the same, rather than letting the C `long` (32 bits on wasm32) decide (`environ`).
-9. **Run limit.** Under `TARGET=wasm` the run limit of `conformance.sh`, `rt-test.sh`, `host-test.sh`, `headless-output-test.sh` and `pad-test.sh` defaults to 30 s instead of 10 s. Node's start and compile come on top of wasm's own speed: `gfx_pset` takes 0.9 s natively and 3.3 s under node, and exceeded 10 s with 8 cases at once. `QBOOSTER_RUN_TIMEOUT` still overrides it.
+9. **Run limit.** Under `TARGET=wasm` the run limit of `conformance.sh`, `rt-test.sh`, `host-test.sh`, `headless-output-test.sh`, `headless-input-test.sh` and `pad-test.sh` defaults to 30 s instead of 10 s. Node's start and compile come on top of wasm's own speed: `gfx_pset` takes 0.9 s natively and 3.3 s under node, and exceeded 10 s with 8 cases at once. `QBOOSTER_RUN_TIMEOUT` still overrides it.
 10. **Tests.** `make TARGET=wasm WASM=... test` runs:
-    - `headless-output-test.sh`, `pad-test.sh` and `host-test.sh`, for the target;
+    - `headless-output-test.sh`, `headless-input-test.sh`, `pad-test.sh` and `host-test.sh`, for the target;
     - `conformance.sh`, every case of every kind, under node.
 
     The script-only tests do not depend on the target and run in the native targets only: `adr-index`, `lock-test`, `merge-pr-test`, `bless-test`, `sss-tests-test`. `make TARGET=wasm rt-test` builds and runs the C drivers. CI's `wasm` job runs both mechanisms in the `emscripten` image, with warnings as errors:
@@ -85,7 +85,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 
 - Expected output is unchanged: every case that runs on wasm32 gives qb64pe's x86-64 bytes under node with both mechanisms. A difference is a bug or a declared host property, never a re-bless.
 - The Asyncify build costs one list per program. qbooster writes it, and the check keeps the runtime table honest. A runtime change that makes a function yield must update the table in `compiler/src/asyncify.c`.
-- A list that misses a function fails silently. Merging main's mouse and `INKEY$` input, which routed the key, mouse and device reads through `qbrt_input_pump`, left that path out of the table. `runtime/tests/host/order` then ended at its `_KEYHIT` with status 0 instead of continuing. `asyncify-check.sh` named every missing function, which is why it runs in CI.
+- A list that misses a function fails silently. Merging main's mouse and `INKEY$` input, which routed the key, mouse and device reads through `qbrt_input_pump`, left that path out of the table. `runtime/tests/host/order` then ended at its `_KEYHIT` with status 0 instead of continuing. `asyncify-check.sh` named every missing function, which is why it runs in CI. The same happened with `SLEEP`'s key check (`qbrt_sleep_break`, which also polls input). At poll budget 0, `win_sleep_key` printed ` 0` for "SLEEP 1 across a release" and exited 0. Built with the full list, it matched; built with the same list less `qbrt_sleep_break`, it failed again.
 - Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead.
 - SSS is not built for wasm here: its game needs the window, input and audio of #66 and #67.
 - `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66.
@@ -94,8 +94,8 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 
 - Dev image `localhost/qbooster-dev:<tag>-emscripten`: `emcc --version` reports `7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4)` (the emsdk release build 0c579737e35d4ae5609d3984dbda51ac113f7dff), `node --version` reports `v26.15.0`.
 - `QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm WASM=jspi test JOBS=8` and the same with `WASM=asyncify`:
-  - `headless-output-test`, `pad-test` and `host-test` (8 of 8) pass;
-  - conformance: 462 passed, 0 failed, 8 skipped (the `requires` cases above);
+  - `headless-output-test`, `headless-input-test`, `pad-test` and `host-test` (8 of 8) pass;
+  - conformance: 504 passed, 0 failed, 9 skipped (the `requires` cases above);
   - `rt-test`: 1 passed;
   - in the stress setting (`QBRT_POLL_BUDGET_NS=0`, `WATCHDOG=1`) the same.
 - Before the fixes above, the build without a context mechanism ran straight through with 431 passed, 5 failed and 6 skipped:

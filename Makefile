@@ -269,6 +269,7 @@ ifeq ($(TARGET),native)
 	scripts/sss-tests-test.sh
 endif
 	scripts/headless-output-test.sh
+	scripts/headless-input-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)

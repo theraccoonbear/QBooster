@@ -26,7 +26,7 @@ Milestone 2 core is in. It covers:
 - the string library and numeric functions, RND/RANDOMIZE;
 - DATA/READ/RESTORE (into numeric and string variables, array elements and TYPE elements), `STRING * n` variables, arrays and TYPE elements, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - PRINT USING and PRINT #n, USING;
-- sequential and binary file I/O, and the process environment.
+- sequential, binary and random-access file I/O (GET, PUT, SEEK, LOC; not FIELD, LOCK or ACCESS: ADR-1232), and the process environment.
 
 Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-seven SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard is not supported yet.
 
@@ -138,7 +138,7 @@ runtime/lib/          DECLARE LIBRARY shims (ADR-1048); curl_qb64 over the platf
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests; frames to PNG and audio to WAV on request, ADR-1047); sdl2 (a window over headless, make BACKEND=sdl2, ADR-1054; audio on an SDL device, ADR-1057); emscripten/ (the JSPI and Asyncify contexts for make TARGET=wasm, ADR-1064); http/: none (default) or libcurl (make HTTP=curl)
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
-scripts/              bless.sh, conformance.sh, headless-output-test.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-http-test.sh, sdl2-audio-test.sh, sss-game.sh, sss-play.sh, sss-render.sh, sss-playthrough.sh, sss-bench.sh, sss-game-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh, asyncify-link.sh, asyncify-check.sh
+scripts/              bless.sh, conformance.sh, headless-output-test.sh, headless-input-test.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-http-test.sh, sdl2-audio-test.sh, sss-game.sh, sss-play.sh, sss-render.sh, sss-playthrough.sh, sss-bench.sh, sss-game-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh, asyncify-link.sh, asyncify-check.sh
 tools/container/      the dev image: Containerfile, the qb64pe install wrapper and the Emscripten stage's install script
 docs/adr/             architecture decision records
 ```

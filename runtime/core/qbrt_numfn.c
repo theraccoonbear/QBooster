@@ -108,18 +108,21 @@ void qbrt_limit(double fps) {
         prev = now;
 }
 
-/* sub_sleep (libqb.cpp), its non-Windows path without the event polling:
- * seconds arrives rounded to a LONG (conformance/sleep_basic.bas). A count
- * of 0 or less has no time limit; qb64pe ends that wait on a key press in a
- * window, and no backend reports one yet, so it does not return. */
+/* sub_sleep (libqb.cpp), its non-Windows path: seconds arrives rounded to a
+ * LONG (conformance/sleep_basic.bas). A count of 0 or less has no time
+ * limit. Each turn reads the input events first, as libqb's evnt(0), and a
+ * key pressed since the SLEEP began ends it (sleep_break; win_sleep_key). */
 void qbrt_sleep(int32_t seconds, int32_t passed) {
     double prev, ms, now, elapsed;
     (void)passed;
     if (qbrt_new_error)
         return;
+    qbrt_sleep_break_clear();
     prev = (double)(qbrt_plat_time_ns() / 1000000u);
     ms = 1000.0 * (double)seconds;
     for (;;) {
+        if (qbrt_sleep_break())
+            return;
         if (ms <= 0) {
             qbrt_wait_ns(9000000u);
             continue;

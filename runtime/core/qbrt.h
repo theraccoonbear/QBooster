@@ -286,6 +286,10 @@ void qbrt_keyclear(int32_t buf, int32_t passed);   /* _KEYCLEAR: error 5 outside
 /* Fetches the platform's pending input events into the keyboard and mouse
  * state (qbrt_keys.c); every input function calls it. */
 void qbrt_input_pump(void);
+/* libqb's sleep_break: cleared when SLEEP starts, set by a key press; reading
+ * it fetches the pending input events first. */
+void qbrt_sleep_break_clear(void);
+int qbrt_sleep_break(void);
 
 /* ---- the mouse (qbrt_mouse.c) ----------------------------------------------- */
 
@@ -308,12 +312,22 @@ void qbrt_screen_shown_size(int32_t *w, int32_t *h);
 
 /* ---- files, environment --------------------------------------------------- */
 
-/* OPEN modes as libqb numbers them: 2 BINARY, 3 INPUT, 4 OUTPUT, 5 APPEND */
-void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno);
+/* OPEN modes as libqb numbers them: 1 RANDOM, 2 BINARY, 3 INPUT, 4 OUTPUT,
+ * 5 APPEND; reclen is LEN =, used when passed is 1 */
+void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int32_t passed);
 void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file */
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
 void qbrt_file_line_input(int32_t fileno, qbrt_str *dst);
+/* GET #n, [pos], var and PUT #n, [pos], var (pos is used when passed is 1):
+ * a variable-length STRING through qbrt_get_str/qbrt_put_str, anything else
+ * as len bytes. qbrt_get_bytes returns 1 when it stored into data. */
 void qbrt_put_str(int32_t fileno, int64_t pos, qbrt_str *s, int32_t passed);
+void qbrt_get_str(int32_t fileno, int64_t pos, qbrt_str *dst, int32_t passed);
+void qbrt_put_bytes(int32_t fileno, int64_t pos, const void *data, int64_t len, int32_t passed);
+int32_t qbrt_get_bytes(int32_t fileno, int64_t pos, void *data, int64_t len, int32_t passed);
+void qbrt_seek(int32_t fileno, int64_t pos);  /* SEEK #n, pos */
+int64_t qbrt_seek_pos(int32_t fileno);        /* SEEK(n) */
+int64_t qbrt_loc(int32_t fileno);
 /* WRITE [#n,] item: is_str quotes the item, else it is a number as STR$ gave it; last ends the line */
 void qbrt_file_write(int32_t fileno, qbrt_str *item, int32_t is_str, int32_t last);
 void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last);
@@ -322,6 +336,7 @@ long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags); 
 int64_t qbrt_file_input_int64(int32_t fileno);
 uint64_t qbrt_file_input_uint64(int32_t fileno);
 void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
+qbrt_str *qbrt_input_file(int32_t n, int32_t fileno); /* INPUT$(n, [#]fileno) */
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
 int32_t qbrt_freefile(void);

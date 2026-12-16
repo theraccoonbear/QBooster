@@ -473,7 +473,7 @@ static void read_suffix(Lexer *L, char *suffix) {
     }
 }
 
-/* The value of an integer literal with a _BYTE or unsigned suffix,
+/* The value of a radix literal (&H, &O, &B) with a _BYTE or unsigned suffix,
  * converted to the type as C converts it; a ~&& one keeps its bits in ival. */
 static int64_t typed_ival(QType st, uint64_t v) {
     switch (st) {
@@ -579,23 +579,29 @@ static void lex_number(Lexer *L) {
     t->text = xstrndup(L->s + start, L->pos - start);
 
     if (!saw_dot && !saw_exp) {
-        errno = 0;
-        char *mant = xstrndup(L->s + start, mant_end - start);
-        unsigned long long v = strtoull(mant, NULL, 10);
-        int overflow = errno == ERANGE || (st != QT_UINT64 && v > 9223372036854775807ULL);
-        free(mant);
+        uint64_t v = 0;
+        int big = 0;
+        for (size_t i = start; i < mant_end; i++) {
+            uint64_t d = (uint64_t)(L->s[i] - '0');
+            if (v > (UINT64_MAX - d) / 10)
+                big = 2;
+            v = v * 10 + d;
+        }
+        if (!big && v > (uint64_t)INT64_MAX)
+            big = 1;
         if (st == QT_NONE || qt_is_int(st)) {
-            if (overflow && st != QT_NONE)
-                fatal_at(t->line, "integer literal %s is out of range (not supported yet)", t->text);
             t->is_int = 1;
-            if (overflow) {
-                /* a CONST reads such a literal as INT64_MAX (conformance/const_saturate.bas) */
-                t->saturated = 1;
-                t->ival = INT64_MAX;
-                t->lit_type = QT_INT64;
+            if (big) {
+                /* the parser types it: it depends on CONST and on negation */
+                t->big = big;
+                t->ival = (int64_t)v;
+                t->lit_type = st == QT_NONE ? QT_UINT64 : st;
                 return;
             }
-            t->ival = typed_ival(st, v);
+            /* qb64pe writes the decimal digits as they are, an int or long in C++, whatever the
+             * suffix, and converts to the suffix's type only where the value is formatted or stored
+             * (literal_narrow_suffix.bas) */
+            t->ival = (int64_t)v;
             if (st != QT_NONE)
                 t->lit_type = st;
             else if (v <= 32767)

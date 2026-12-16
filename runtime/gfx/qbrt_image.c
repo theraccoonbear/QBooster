@@ -645,6 +645,63 @@ void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t pa
         qbrt_dest(sod);
 }
 
+void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int32_t stop, int32_t passed) {
+    const qbrt_img *wp;
+    (void)cursor;
+    (void)start;
+    (void)stop;
+    if (qbrt_new_error)
+        return;
+    qbrt_gfx_init();
+    wp = qbrt_gfx_wp();
+    if (!wp->console) {
+        qbrt_unimplemented(wp->text ? "LOCATE on a text page" : "LOCATE on a graphics image");
+        return;
+    }
+    /* qbg_sub_locate (not Windows): only a row and a column together move
+     * the cursor, unchecked; cursor, start and stop are ignored
+     * (conformance/gfx_locate_console) */
+    if ((passed & 3) == 3) {
+        char seq[32];
+        int n = snprintf(seq, sizeof seq, "\033[%ld;%ldH", (long)row, (long)column);
+        qbrt_plat_console_write(seq, (size_t)n);
+    }
+}
+
+static void cls(uint32_t bg, int32_t passed) {
+    const qbrt_img *wp;
+    if (qbrt_new_error)
+        return;
+    wp = qbrt_gfx_wp();
+    if (!wp->console) {
+        qbrt_unimplemented(wp->text ? "CLS on a text page" : "CLS on a graphics image");
+        return;
+    }
+    /* sub_cls (not Windows): the method is ignored; a background error still
+     * clears but leaves the cursor (conformance/gfx_cls_console_error) */
+    if (passed & 2)
+        qbrt_color(0, bg, 0, 0, 2);
+    qbrt_plat_console_write("\033[2J", 4);
+    qbrt_locate(1, 1, 0, 0, 0, 3);
+}
+
+void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed) {
+    int32_t sod = 0;
+    (void)method;
+    if (qbrt_new_error)
+        return;
+    qbrt_gfx_init();
+    if (passed & 4) {
+        sod = qbrt_dest_get();
+        qbrt_dest(dest);
+    }
+    cls(bg, passed & 3);
+    /* sub_clsDest restores through sub__dest, which does nothing while an
+     * error is pending */
+    if ((passed & 4) && !qbrt_new_error)
+        qbrt_dest(sod);
+}
+
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed) {
     int32_t k = resolve_opt(i, passed);
     if (k < 0)

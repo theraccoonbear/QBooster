@@ -1,0 +1,40 @@
+lof 10 eof 0 
+ 1 : 61
+ 2 : 62 D
+ 3 : A 63 A
+eof 0 
+ 2 : D 0
+eof-1 
+ 0 :
+past chr 26
+error 62 
+ 1 -1 
+ 3 : 61 62 63
+eof-1 
+ 0 :
+past end
+error 62 
+ 1 -1 
+short read
+error 62 
+ 5 -1 abc
+ 2 : 61 62
+eof 0 
+ 1 : 63
+eof 0 
+ 1 : 64
+eof-1 
+leading chr 26 0 
+error 62 
+ 1 -1 
+empty-1 
+ 0 :
+error 62 
+ 2 -1 
+l1
+ 2 : 6C 32
+[]
+ 7 
+ 2 : 38 D
+[] 0 
+end
