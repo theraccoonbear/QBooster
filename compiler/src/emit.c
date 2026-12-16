@@ -1350,12 +1350,15 @@ static char *cond_wrap(const char *v, int fx, int loc) {
     return sb_take(&b);
 }
 
-static char *cond_str_op(Expr *c, int loc, const char *op) {
+/* A condition's truth value, or with neg its negation, written as !(x) and not
+ * (x) == 0, which clang's -Wparentheses-equality flags inside the parentheses
+ * cond_wrap adds. */
+static char *cond_str_neg(Expr *c, int loc, int neg) {
     StrBuf b;
     sb_init(&b);
-    sb_putc(&b, '(');
+    sb_puts(&b, neg ? "!(" : "(");
     emit_expr(&b, c);
-    sb_printf(&b, ") %s 0", op);
+    sb_puts(&b, neg ? ")" : ") != 0");
     char *v = sb_take(&b);
     char *r = cond_wrap(v, expr_fx(c), loc);
     free(v);
@@ -1363,7 +1366,7 @@ static char *cond_str_op(Expr *c, int loc, const char *op) {
 }
 
 static char *cond_str(Expr *c, int loc) {
-    return cond_str_op(c, loc, "!=");
+    return cond_str_neg(c, loc, 0);
 }
 
 /* ELSEIF: qb64pe tests it without handling a pending error, which the next
@@ -1571,7 +1574,7 @@ static void emit_do(Emitter *E, Stmt *s) {
     ex_line(E, "for (;;) {");
     E->indent++;
     if (s->cond_pos == 1) {
-        char *c = cond_str_op(s->cond, s->line, s->until ? "==" : "!=");
+        char *c = cond_str_neg(s->cond, s->line, s->until);
         ex_line(E, "if (!%s) break;", c);
         free(c);
     }
@@ -1580,7 +1583,7 @@ static void emit_do(Emitter *E, Stmt *s) {
         ex_line(E, "loop_cont%d:;", s->uid);
     if (s->cond_pos == 2) {
         /* an error in it is reported at the LOOP line (conformance/stmt_end_errors) */
-        char *c = cond_str_op(s->cond, s->loop_line, s->until ? "!=" : "==");
+        char *c = cond_str_neg(s->cond, s->loop_line, !s->until);
         ex_line(E, "if (%s) break;", c);
         free(c);
     }
