@@ -114,6 +114,25 @@ jobs:
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh scripts/sss-http-test.sh
 
+  # The Emscripten build (#64): the runtime and every conformance case built for wasm32 and run
+  # host-driven under node, once per yield mechanism (docs/adr/1062-*.md), in the dev image's
+  # emscripten stage (pinned emcc and node). Cases that need an x86-64 property are skipped as on
+  # the portability jobs (docs/adr/1036-*.md).
+  wasm:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        wasm: [jspi, asyncify]
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} WERROR=1
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} test JOBS="$(nproc)"
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} rt-test
+
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
   portability:
@@ -142,7 +161,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, portability]
+    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, wasm, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -154,4 +173,5 @@ jobs:
           sdl2=${{ needs.sdl2.result }}
           sss-game=${{ needs.sss-game.result }}
           sss-http=${{ needs.sss-http.result }}
+          wasm=${{ needs.wasm.result }}
           portability=${{ needs.portability.result }}
