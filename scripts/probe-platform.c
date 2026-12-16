@@ -1,7 +1,8 @@
 /*
  * Prints the platform properties this host has, one per line, for the
  * "' requires: NAME" header of a conformance case (scripts/conformance.sh,
- * docs/adr/1036-*.md). Compiled with the project CFLAGS.
+ * docs/adr/1036-*.md). Compiled with the project CFLAGS, and under make
+ * TARGET=wasm with emcc and run with node, so it reports wasm's properties.
  *
  *   x87-long-double  long double is the x87 80-bit extended type
  *   x86-default-nan  an invalid operation (inf - inf) gives a NaN with the
@@ -11,6 +12,15 @@
  *   fine-sleep       a sleep of a few milliseconds returns close to the time
  *                    asked for, as on Linux; on the macos-latest runner a
  *                    9 ms sleep took 25 to 55 ms on average (#209)
+ *
+ * wasm32 has none of the first three: long double is IEEE binary128
+ * (soft-float), the C library is musl, and the sign of a NaN an operation
+ * gives is non-deterministic in the WebAssembly spec (Numerics, NaN
+ * propagation): V8 on x86-64 gives the sign bit set at run time, but clang
+ * folds inf - inf with a known operand to a positive NaN at -O2, so generated
+ * code sees either. It has fine-sleep under node: without pthreads,
+ * Emscripten's nanosleep waits in a loop on the clock
+ * (emscripten_thread_sleep in system/lib/pthread/library_pthread_stub.c).
  */
 #include <float.h>
 #include <math.h>
@@ -18,16 +28,21 @@
 
 int main(void) {
     volatile double inf = HUGE_VAL;
-    double nan_value = inf - inf;
+    double a = inf, b = inf; /* two sequenced reads: clang warns about inf - inf */
+    double nan_value = a - b;
 #if LDBL_MANT_DIG == 64
     puts("x87-long-double");
 #endif
+#ifndef __wasm__
     if (signbit(nan_value))
         puts("x86-default-nan");
+#else
+    (void)nan_value;
+#endif
 #ifdef __GLIBC__
     puts("glibc-libm");
 #endif
-#ifdef __linux__
+#if defined(__linux__) || defined(__EMSCRIPTEN__)
     puts("fine-sleep");
 #endif
     return 0;

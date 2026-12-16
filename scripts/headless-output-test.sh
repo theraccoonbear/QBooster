@@ -16,11 +16,13 @@
 #   - nothing is written when the options are unset, and a bad
 #     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused.
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+# The compiler is make's (make -s print-cc). Under make TARGET=wasm the
+# programs are built with emcc and run with node (docs/adr/1064-*.md).
+#
+# Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -28,6 +30,13 @@ cd "$ROOT" || exit 2
 timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "headless-output-test: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)
+CC=$(make -s print-cc)
+target=$(make -s print-target)
+RUN=()
+if [ "$target" != native ]; then
+    RUN=(node)
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
+fi
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
@@ -35,8 +44,13 @@ check() { # NAME CONDITION-EXIT-STATUS
 }
 
 build() { # NAME
-    timeout 30 build/qbooster "conformance/$1.bas" -o "$T/$1.c" &&
-        timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
+    local list=() link=()
+    if [ "$target" = wasm-asyncify ]; then
+        list=(--asyncify-list "$T/$1.only")
+        link=(scripts/asyncify-link.sh "$T/$1.only")
+    fi
+    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "conformance/$1.bas" -o "$T/$1.c" &&
+        timeout 120 ${link[@]+"${link[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
 }
 
 # run NAME DIR [VAR=VALUE...]: a fresh DIR with the executable in DIR/bin,
@@ -46,8 +60,9 @@ run() {
     shift 2
     mkdir -p "$dir/bin"
     cp "$T/$name" "$dir/bin/$name"
+    [ ! -f "$T/$name.wasm" ] || cp "$T/$name.wasm" "$dir/bin/$name.wasm"
     (cd "$dir" && env -u QBRT_FRAME_DIR -u QBRT_FRAME_EVERY -u QBRT_AUDIO_WAV "$@" \
-        timeout "$RUN_TIMEOUT" "bin/$name" </dev/null 2>"$dir/err.txt" | head -c 65536 >"$dir/out.txt"
+        timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "bin/$name" </dev/null 2>"$dir/err.txt" | head -c 65536 >"$dir/out.txt"
         echo "${PIPESTATUS[0]}" >"$dir/status")
 }
 
