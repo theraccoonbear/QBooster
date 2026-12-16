@@ -139,7 +139,8 @@ enum {
     QBRT_PE_NOT_FOUND = -1,
     QBRT_PE_EXISTS = -2,
     QBRT_PE_ACCESS = -3,
-    QBRT_PE_OTHER = -4
+    QBRT_PE_OTHER = -4,
+    QBRT_PE_NOT_EMPTY = -5  /* qbrt_plat_rmdir only */
 };
 
 /* Returns a handle >= 0, or a QBRT_PE_* error. */
@@ -159,6 +160,8 @@ int qbrt_plat_path_kind(const char *path);
 int qbrt_plat_remove(const char *path);
 /* Create a directory: 0 or a QBRT_PE_* error (QBRT_PE_EXISTS if it exists). */
 int qbrt_plat_mkdir(const char *path);
+/* Remove an empty directory: 0, QBRT_PE_NOT_EMPTY if it has entries, or another QBRT_PE_* error. */
+int qbrt_plat_rmdir(const char *path);
 /* Directory listing: open returns NULL if dir cannot be read; next returns
  * the next entry name (no "." or ".."), or NULL at the end. */
 void *qbrt_plat_dir_open(const char *dir);

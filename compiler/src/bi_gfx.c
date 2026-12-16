@@ -9,8 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* qb64pe types the colour functions _UNSIGNED LONG; the type does not exist yet. */
-#define COLOUR_QT QT_LONG
+/* subs_functions.bas: _RGB, _RGBA, _RGB32 and _RGBA32 return _UNSIGNED LONG */
+#define COLOUR_QT QT_ULONG
 
 static int is_minus(Token *t) {
     return t->kind == TK_OP && !strcmp(t->text, "-");
@@ -312,7 +312,7 @@ static void type_rgb32(Sema *s, Expr *e) {
         sx_need_num(e->args[i], "_RGB32");
     }
     e->qt = COLOUR_QT;
-    e->ct = CT_INT;
+    e->ct = CT_UINT;
 }
 
 static void emit_rgb32(StrBuf *b, Expr *e) {

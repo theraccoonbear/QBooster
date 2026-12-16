@@ -47,6 +47,17 @@ struct Expr;
 struct Proc;
 struct Udt;
 
+/* A CONST's value as qb64pe's CONST prepass stores it: one slot of four is set, the rest stay 0 or
+ * empty, so a redefinition compares against the slot of the new constant's kind (sema.c). */
+typedef struct ConstVal {
+    int cls;     /* the slot in use: 0 string, 1 signed, 2 unsigned, 3 float */
+    int64_t i;
+    uint64_t u;
+    long double f;
+    char *s;
+    size_t len;
+} ConstVal;
+
 typedef struct Var {
     char *name;   /* upper case, no suffix */
     QType type;
@@ -56,6 +67,7 @@ typedef struct Var {
     int fixlen;   /* STRING * n: n bytes of storage (a char array); 0 for other variables */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
+    ConstVal *cv;        /* VK_CONST: the folded value, NULL if it is not a simple constant expression */
     int ndims;           /* array: number of dimensions (-1: a parameter's, set by its first use); 0 scalar */
     int is_static;       /* array with constant bounds, allocated once (docs/adr/0011-arrays.md) */
     struct Expr **bounds; /* static array: lower (NULL: 0) and upper bound per dimension */

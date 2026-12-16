@@ -12,14 +12,15 @@ SSS's console tests open, write, read and delete files, create directories, and 
 
 - `platform.h` section 7 declares a small file API with handles and explicit positions:
   - open with READ/WRITE/CREATE/TRUNCATE/APPEND flags; read, write, size, close;
-  - path kind (none, file, directory, other), remove, mkdir;
+  - path kind (none, file, directory, other), remove, mkdir, rmdir;
   - directory listing.
   It returns portable error kinds (not found, exists, access, other). Section 8 declares argc/argv (argv 0 is the absolute executable path), getenv, setenv (NULL unsets) and getcwd.
 - `runtime/core/qbrt_file.c` keeps the QB file table (file numbers, modes, position, PRINT # column, EOF state). It maps platform error kinds to QB error numbers as libqb does on Linux, for example:
   - OPEN for INPUT of a missing file: 53;
   - OPEN in a mode that creates of a bad path: 64;
   - reading past the end: 62;
-  - MKDIR of an existing directory: 75.
+  - MKDIR of an existing directory: 75;
+  - RMDIR of a non-empty directory (`QBRT_PE_NOT_EMPTY`): 75, any other failure: 76.
 - WRITE and INPUT # are ports of libqb's field code over the same file table: each INPUT # target is one runtime call, skipped once an error is pending; the digits of a number are shared with READ (`qbrt_number.h`).
 - The headless backend implements the API with C stdio and POSIX calls.
 
