@@ -114,6 +114,45 @@ jobs:
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh scripts/sss-http-test.sh
 
+  # Host-driven execution (docs/adr/1062-*.md): the suites again with every program on a program
+  # thread stepped by the desktop host loop (EXEC=host), which must give the same results as
+  # straight through; the cases also with a zero poll budget (a yield at every poll point) and
+  # qbooster --watchdog; the handshake tests under ThreadSanitizer and AddressSanitizer + UBSan.
+  host-driven:
+    runs-on: ubuntu-24.04
+    env:
+      SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: scripts/dev.sh make test EXEC=host JOBS="$(nproc)"
+      - run: scripts/dev.sh env QBRT_POLL_BUDGET_NS=0 make test EXEC=host WATCHDOG=1 JOBS="$(nproc)"
+      - run: scripts/dev.sh make rt-test EXEC=host
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize thread
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined
+      - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
+      - run: scripts/dev.sh $SDL make BACKEND=sdl2 test EXEC=host JOBS="$(nproc)"
+
+  # SSS in host-driven mode: the console tests (same ratchet), the audio oracle, and the game's
+  # render scenes and playthrough, each against the same records as straight through.
+  host-driven-sss:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make sss-test EXEC=host JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sss-audio-test EXEC=host
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sss-render EXEC=host JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sss-playthrough EXEC=host
+
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
   portability:
@@ -132,6 +171,8 @@ jobs:
       - run: uname -m
       - run: make
       - run: make test JOBS="$(nproc)"
+      # the cases host-driven: the program thread on this host's POSIX threads (docs/adr/1062-*.md)
+      - run: scripts/conformance.sh --host-driven -j "$(nproc)"
       # SSS's game on this host too: same records, same ratchet as the sss-game job (docs/adr/1049-*.md)
       - run: scripts/fetch-sss.sh
       - run: make sss-game
@@ -142,7 +183,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, portability]
+    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -154,4 +195,6 @@ jobs:
           sdl2=${{ needs.sdl2.result }}
           sss-game=${{ needs.sss-game.result }}
           sss-http=${{ needs.sss-http.result }}
+          host-driven=${{ needs.host-driven.result }}
+          host-driven-sss=${{ needs.host-driven-sss.result }}
           portability=${{ needs.portability.result }}

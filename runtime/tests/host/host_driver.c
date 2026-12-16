@@ -29,7 +29,7 @@ static void fail(const char *what) {
 int main(int argc, char **argv) {
     long stop_after = -1, steps = 0;
     qbrt_host_step_info st;
-    int code;
+    int code = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--budget") && i + 1 < argc) {
             qbrt_host_set_poll_budget(strtoull(argv[++i], NULL, 10));
