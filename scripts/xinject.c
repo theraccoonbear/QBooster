@@ -27,7 +27,12 @@
  * top-level window (the one whose _NET_WM_PID is the child's or a child's of
  * it, or, where no window has that property, the only viewable one) as soon
  * as it sees it, also during waits, and waits for it before the first key or
- * focus step. A wait, or finding the window,
+ * focus step and until the server reports the focus on it. Before each step
+ * it checks that the window is still there and viewable; when it is not (a
+ * window SDL2 replaced), it finds the new one and, unless the script last
+ * moved the focus out, gives it the focus. Once a window has been found, key
+ * and button steps no longer wait for one (a program ending on a key closes
+ * its window before the script ends). A wait, or finding the window,
  * that takes longer than 10 s ends the run with a line starting "xinject:" on
  * stderr, the child is stopped and the exit status is 125. Otherwise the exit
  * status is the child's.
@@ -158,17 +163,67 @@ static Window find_window(void) {
     return !pids && viewable == 1 ? any : 0;
 }
 
-/* Looks for the window once; when found, gives it the focus. */
+/* 0 after "focus out" until "focus in": a window found then does not get it. */
+static int want_focus = 1;
+/* 1 once a window has been found. */
+static int found;
+
+/* The window found is gone or no longer viewable: SDL2 destroys the window
+ * it first shows and makes another when its renderer needs OpenGL
+ * (SDL_RecreateWindow), and the focus then reverts to the pointer root. */
+static int window_lost(void) {
+    XWindowAttributes wa;
+    return !XGetWindowAttributes(dpy, win, &wa) || wa.map_state != IsViewable;
+}
+
+/* Gives the window the focus and waits until the server reports it there;
+ * forgets the window (win 0) if it goes meanwhile. */
+static void focus_window(void) {
+    Window f;
+    int t, rev;
+    for (t = 0; t < LIMIT_MS; t += 5) {
+        if (window_lost()) {
+            win = 0;
+            return;
+        }
+        XSetInputFocus(dpy, win, RevertToPointerRoot, CurrentTime);
+        XSync(dpy, False);
+        XGetInputFocus(dpy, &f, &rev);
+        if (f == win)
+            break;
+        nap_ms(5);
+    }
+    nap_ms(FOCUS_GAP_MS);
+}
+
+/* Looks for the window once (again, when the one found has gone); when
+ * found, gives it the focus. */
 static void try_window(void) {
+    if (win && window_lost())
+        win = 0;
     if (win || !(win = find_window()))
         return;
-    XSetInputFocus(dpy, win, RevertToPointerRoot, CurrentTime);
-    XSync(dpy, False);
-    nap_ms(FOCUS_GAP_MS);
+    found = 1;
+    if (want_focus)
+        focus_window();
+}
+
+static void need_window(int line);
+
+/* Keys and buttons need the window only until it is first found: a program
+ * that ends on a key closes its window before the rest of the script, whose
+ * events then go wherever the server sends them. */
+static void key_window(int line) {
+    if (found)
+        try_window();
+    else
+        need_window(line);
 }
 
 static void need_window(int line) {
     int t;
+    if (win && window_lost())
+        win = 0;
     for (t = 0; !win && t < LIMIT_MS; t += 10) {
         try_window();
         if (!win)
@@ -186,7 +241,7 @@ static void send_key(const char *name, int press, int line) {
     kc = XKeysymToKeycode(dpy, k);
     if (!kc)
         fail("no keycode for %s", name, line);
-    need_window(line);
+    key_window(line);
     if (!XTestFakeKeyEvent(dpy, kc, press ? True : False, 0))
         fail("XTestFakeKeyEvent failed for %s", name, line);
     XSync(dpy, False);
@@ -195,7 +250,12 @@ static void send_key(const char *name, int press, int line) {
 
 static void send_focus(int in, int line) {
     need_window(line);
-    XSetInputFocus(dpy, in ? win : DefaultRootWindow(dpy), RevertToPointerRoot, CurrentTime);
+    want_focus = in;
+    if (in) {
+        focus_window();
+        return;
+    }
+    XSetInputFocus(dpy, DefaultRootWindow(dpy), RevertToPointerRoot, CurrentTime);
     XSync(dpy, False);
     nap_ms(FOCUS_GAP_MS);
 }
@@ -217,7 +277,7 @@ static void send_button(const char *name, int press, int line) {
     long n = strtol(name, &end, 10);
     if (*end || n < 1 || n > 9)
         fail("no mouse button %s", name, line);
-    need_window(line);
+    key_window(line);
     if (!XTestFakeButtonEvent(dpy, (unsigned)n, press ? True : False, 0))
         fail("XTestFakeButtonEvent failed for %s", name, line);
     XSync(dpy, False);
