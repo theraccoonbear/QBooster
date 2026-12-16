@@ -44,7 +44,9 @@ jobs:
   # The SDL2 backend (docs/adr/1054-*.md): the same suites as the headless build, with SDL's dummy
   # drivers, then the conformance cases again with real X11 windows under Xvfb. QBRT_WINDOW_REQUIRED=1
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
-  # a silent fallback; sdl2-audio-test checks what the device plays (docs/adr/1057-*.md). Linux
+  # a silent fallback; sdl2-audio-test checks what the device plays (docs/adr/1057-*.md). Last, the
+  # key cases typed into the SDL2 window with XTest (scripts/xinject.c, docs/adr/1055-*.md) to test
+  # the SDL2 key mapping; win_keys_caps and win_keydown are left out there (#196, #195). Linux
   # only: the dev image is where the SDL2 development files are; the portability jobs keep the
   # C-compiler-only build.
   sdl2:
@@ -63,6 +65,10 @@ jobs:
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
+      - run: scripts/dev.sh cc -std=c99 -Wall -Wextra -Werror -o build/xinject scripts/xinject.c -lX11 -l:libXtst.so.6
+      - run: >-
+          scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
+          QBOOSTER_INPUT_INJECT="$PWD/build/xinject" scripts/conformance.sh win_keys_hit win_keys_shift win_keys_ctrl_alt
 
   # SSS's game built with qbooster: --version/--help, the render scenes against SSS's goldens
   # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,

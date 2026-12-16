@@ -283,6 +283,131 @@ size_t qbrt_plat_audio_queued(void) {
     return (size_t)audio_queued;
 }
 
+/* Input: none, unless QBRT_INPUT names an input script, the same script
+ * scripts/xinject.c feeds to qb64pe's window when blessing an input case
+ * (docs/adr/1055-*.md): one step per line, '#' starts a comment,
+ *   down NAME, up NAME, tap NAME   a key, by its X keysym name
+ *   focus out, focus in            the window loses or gains the focus
+ *   wait FILE                      no further events until FILE exists
+ * Events are handed out in order as the runtime asks for them. Each key
+ * event carries the modifier and lock state before it, kept as an X server
+ * keeps it for xinject's keys: a modifier is on while any of its keys is
+ * down, Caps Lock toggles on each press. */
+enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT };
+typedef struct {
+    int kind, code;
+    char *file;
+} input_step;
+
+static input_step *steps;
+static size_t n_steps, next_step;
+static int input_loaded, input_caps;
+static unsigned char mod_keys_down[8]; /* HID usages 0xE0-0xE7 */
+
+static const struct {
+    const char *name;
+    int usage;
+} key_names[] = {
+    {"Return", 0x28}, {"Escape", 0x29}, {"BackSpace", 0x2A}, {"Tab", 0x2B}, {"space", 0x2C},
+    {"minus", 0x2D}, {"equal", 0x2E}, {"bracketleft", 0x2F}, {"bracketright", 0x30},
+    {"backslash", 0x31}, {"semicolon", 0x33}, {"apostrophe", 0x34}, {"grave", 0x35},
+    {"comma", 0x36}, {"period", 0x37}, {"slash", 0x38}, {"Caps_Lock", 0x39},
+    {"F1", 0x3A}, {"F2", 0x3B}, {"F3", 0x3C}, {"F4", 0x3D}, {"F5", 0x3E}, {"F6", 0x3F},
+    {"F7", 0x40}, {"F8", 0x41}, {"F9", 0x42}, {"F10", 0x43}, {"F11", 0x44}, {"F12", 0x45},
+    {"Home", 0x4A}, {"Prior", 0x4B}, {"Delete", 0x4C}, {"End", 0x4D},
+    {"Next", 0x4E}, {"Right", 0x4F}, {"Left", 0x50}, {"Down", 0x51}, {"Up", 0x52},
+    {"Control_L", 0xE0}, {"Shift_L", 0xE1}, {"Alt_L", 0xE2},
+    {"Control_R", 0xE4}, {"Shift_R", 0xE5}, {"Alt_R", 0xE6},
+};
+
+static int key_usage(const char *name) {
+    size_t i;
+    if (name[0] >= 'a' && name[0] <= 'z' && !name[1])
+        return 0x04 + (name[0] - 'a');
+    if (name[0] >= '1' && name[0] <= '9' && !name[1])
+        return 0x1E + (name[0] - '1');
+    if (name[0] == '0' && !name[1])
+        return 0x27;
+    for (i = 0; i < sizeof key_names / sizeof key_names[0]; i++)
+        if (!strcmp(name, key_names[i].name))
+            return key_names[i].usage;
+    return 0;
+}
+
+static void input_fail(const char *path, int line, const char *what, const char *arg) {
+    fprintf(stderr, "headless: QBRT_INPUT %s line %d: %s %s\n", path, line, what, arg);
+    exit(1);
+}
+
+static void add_step(int kind, int code, const char *file) {
+    input_step *s = realloc(steps, (n_steps + 1) * sizeof *steps);
+    if (!s)
+        abort();
+    steps = s;
+    steps[n_steps].kind = kind;
+    steps[n_steps].code = code;
+    steps[n_steps].file = NULL;
+    if (file) {
+        steps[n_steps].file = malloc(strlen(file) + 1);
+        if (!steps[n_steps].file)
+            abort();
+        strcpy(steps[n_steps].file, file);
+    }
+    n_steps++;
+}
+
+static void input_load(void) {
+    const char *path = getenv("QBRT_INPUT");
+    char buf[256], a[128], b[128];
+    int line = 0, n, u;
+    FILE *f;
+    input_loaded = 1;
+    if (!path || !*path)
+        return;
+    f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "headless: cannot read QBRT_INPUT %s: %s\n", path, strerror(errno));
+        exit(1);
+    }
+    while (fgets(buf, sizeof buf, f)) {
+        char *h = strchr(buf, '#');
+        line++;
+        if (h)
+            *h = 0;
+        n = sscanf(buf, "%127s %127s", a, b);
+        if (n <= 0)
+            continue;
+        if (n != 2)
+            input_fail(path, line, "cannot read", a);
+        if (!strcmp(a, "wait")) {
+            add_step(STEP_WAIT, 0, b);
+        } else if (!strcmp(a, "focus") && (!strcmp(b, "in") || !strcmp(b, "out"))) {
+            add_step(STEP_FOCUS, b[0] == 'i', NULL);
+        } else if (!strcmp(a, "down") || !strcmp(a, "up") || !strcmp(a, "tap")) {
+            if (!(u = key_usage(b)))
+                input_fail(path, line, "unknown key", b);
+            if (a[0] != 'u')
+                add_step(STEP_KEY_DOWN, u, NULL);
+            if (a[0] != 'd')
+                add_step(STEP_KEY_UP, u, NULL);
+        } else {
+            input_fail(path, line, "cannot read", a);
+        }
+    }
+    fclose(f);
+}
+
+static int input_mods(void) {
+    int m = input_caps ? QBRT_MOD_CAPS : 0;
+    if (mod_keys_down[0] || mod_keys_down[4])
+        m |= QBRT_MOD_CTRL;
+    if (mod_keys_down[1] || mod_keys_down[5])
+        m |= QBRT_MOD_SHIFT;
+    if (mod_keys_down[2] || mod_keys_down[6])
+        m |= QBRT_MOD_ALT;
+    return m;
+}
+
 #ifdef QBRT_SDL2_LAYER
 int qbrt_headless_audio_drain(void) {
     return audio_drain_mode;
@@ -294,17 +419,33 @@ void qbrt_headless_audio_drain_realtime(void) {
 #endif
 
 int qbrt_plat_poll_input(qbrt_input_event *ev) {
-    (void)ev;
-    return 0;
-}
-
-int qbrt_plat_key_down(int32_t code) {
-    (void)code;
-    return 0;
-}
-
-int32_t qbrt_plat_key_hit(void) {
-    return 0;
+    struct stat st;
+    input_step *s;
+    if (!input_loaded)
+        input_load();
+    while (next_step < n_steps && steps[next_step].kind == STEP_WAIT) {
+        if (stat(steps[next_step].file, &st) != 0)
+            return 0;
+        next_step++;
+    }
+    if (next_step == n_steps)
+        return 0;
+    s = &steps[next_step++];
+    memset(ev, 0, sizeof *ev);
+    if (s->kind == STEP_FOCUS) {
+        ev->type = QBRT_EV_FOCUS;
+        ev->value = s->code;
+        return 1;
+    }
+    ev->type = QBRT_EV_KEY;
+    ev->code = s->code;
+    ev->value = s->kind == STEP_KEY_DOWN;
+    ev->mods = input_mods();
+    if (s->code >= 0xE0 && s->code <= 0xE7)
+        mod_keys_down[s->code - 0xE0] = s->kind == STEP_KEY_DOWN;
+    if (s->code == 0x39 && s->kind == STEP_KEY_DOWN)
+        input_caps = !input_caps;
+    return 1;
 }
 
 /* Game controllers: none, unless QBRT_PADS names an event script, read at
