@@ -1,0 +1,32 @@
+# Scripted input for probe.bas through runtime/tests/libretro/frontend.c:
+# "RUN event ...", RUN counting retro_run calls from 0. Key codes are RETROK_*
+# numbers, modifiers RETROKMOD_* bits.
+5 key down 97          # a
+6 key up 97
+10 key down 304        # left shift
+11 key down 97 1       # A
+12 key up 97 1
+13 key up 304
+16 key down 273        # Up
+17 key up 273
+18 key down 13         # Return
+19 key up 13
+20 pad b 1             # button 1 (A)
+22 pad b 0
+25 pad start 1         # button 8
+26 pad start 0
+30 analog left x 32767 # axis 1
+32 analog left x 0
+35 pad up 1            # axis 8
+36 pad up 0
+40 abutton l2 32767    # axis 3
+42 abutton l2 0
+48 pointer -16384 -16384
+50 mouse left 1
+51 mouse left 0
+55 mouse wheelup 1
+56 mouse wheelup 0
+60 device 0 0          # RETRO_DEVICE_NONE: the pad goes
+65 device 0 1          # RETRO_DEVICE_JOYPAD: it comes back
+70 pad x 1             # button 4 (Y)
+71 pad x 0

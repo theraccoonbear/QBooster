@@ -256,6 +256,7 @@ struct Stmt {
     Udt *udt;        /* ST_TYPE */
     /* ST_IF: nconds condition/block pairs, then an optional else block */
     Expr **conds;
+    int *cond_lines; /* the IF's and each ELSEIF's line */
     Block *blocks;
     int nconds;
     Block *else_block;
