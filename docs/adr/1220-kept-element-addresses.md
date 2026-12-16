@@ -8,7 +8,7 @@
 
 SSS's `music_test` spends most of its time in the generated C of `MUS_MusicSample` (ADR-1210: 71 % of the samples gprof takes in the executable). That function reads `musVoice(musMSvi)` 65 times; every read was written as the descriptor cast, `qbrt_arr_check` of the subscript against the lower bound and count, and the element address, and every statement ends with `if (qbrt_new_error) qbrt_check(...)`.
 
-`qbrt_arr_check` is inline (#166), so within one statement gcc already shares the loads. Across statements it cannot: `qbrt_check` is a call (it can run the ON ERROR handler, which can REDIM the array or change a SHARED subscript), so after every statement the descriptor and the subscript are loaded and checked again. Measured with a hand-edited copy of the generated C that computes `musVoice(musMSvi)`'s address once per voice: music_test 10.0 s of CPU against 11.0 s (pinned, load 1.2), so the repeated checks are about a tenth of the test. Removing every statement's error check from the function instead made it no faster (11.2 s): the checks themselves are not the cost.
+`qbrt_arr_check` is inline (#166), so within one statement gcc already shares the loads. Across statements it cannot: `qbrt_check` is a call (it can run the ON ERROR handler, which can REDIM the array or change a SHARED subscript), so after every statement the descriptor and the subscript are loaded and checked again. Measured with a hand-edited copy of the generated C that computes `musVoice(musMSvi)`'s address once per voice: music_test 10.0 s of user time against 11.0 s (two runs each, pinned to one CPU, load 0.6 to 1.3), so the repeated checks are about a tenth of the test. Removing every statement's error check from the function instead made it no faster (11.2 s): the pending-error tests themselves are not the cost.
 
 What the change must keep (qb64pe's generated C++ checks every subscript where it is read):
 
@@ -41,13 +41,26 @@ A function with no element read in two pure statements is emitted as before.
 ## Consequences
 
 - music_test: see Results. `MUS_MusicSample` keeps one address (`musVoice(musMSvi)`); its harmonic loop reads the voice's wave without a check per harmonic.
-- The generated C grows by one line per statement that reads a kept address (music_test: see Results); C compile time is unchanged within noise.
+- The generated C grows by one line per statement that reads a kept address (see Results).
 - Arrays in conditions of ELSEIF and CASE, PRINT arguments, assignments to array elements and arguments of calls are not served from kept addresses; neither is the module-level code. Those are left as they are; a later change can extend the pure statements.
 - Descriptor loads for elements with changing subscripts (`musInvK(musMSk)` in the same loop) are not kept.
 
 ## Results
 
-Development host (i7-6700, 4 cores, 8 threads), native gcc 16.2.1, SSS at `sss.ref`.
+Development host (i7-6700, 4 cores, 8 threads), native gcc 16.2.1, SSS at `sss.ref`, the qbooster of origin/main (before) against this change (after), the same runtime archive. The host was shared with other builds throughout: the 1-minute load average is given with each measurement.
+
+music_test, user + system CPU seconds of the test binary run directly (`QBRT_AUDIO_DRAIN=never`, stdin from `/dev/null`), pinned to CPU 6 with `taskset`, before and after taking turns:
+
+| sitting | load | before | after | after / before |
+|---|---|---|---|---|
+| 5 runs each, median (min to max) | 19.7 to 23.7 | 20.08 (18.44 to 20.34) | 17.20 (15.90 to 17.38) | 0.86 |
+| 3 runs each, median, user time only | 16.2 to 22.4 | 20.09 | 16.97 | 0.84 |
+
+In `make sss-test JOBS=4` (load about 17) music_test took 17.1 s of CPU against its limit of 40 s (ADR-1210).
+
+SSS's frame bench (`tests/bench/bench.txt` and `level1.txt`, the qbooster builds only, SSS's own `--bench` counters, pinned to CPUs 4-7, 5 runs each, taking turns), median (min to max) of the `total` ms per frame: `bench` 2.24 (1.31 to 3.87) before, 2.68 (0.99 to 3.20) after; `level1` 1.15 (0.80 to 2.00) before, 0.85 (0.79 to 1.93) after, at load 19 to 31. The spread within each build is larger than the difference between them, so this sitting shows no change in frame time either way; of SSS's 1700-odd generated functions, 71 keep an address.
+
+Generated C: music_test 940818 to 965924 bytes (+2.7 %); the game (`sss.bas`) 16015967 to 16144347 bytes (+0.8 %). Compiling music_test's C took 17.2 s of user time after against 16.6 s before (one run each, under the same load).
 
 ## Evidence
 
