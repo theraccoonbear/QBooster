@@ -1,0 +1,19 @@
+err 9 
+1 a0=[]
+2 t=[only]
+err 9 
+3 t=[line two] a0=[]
+err 9 
+4 t=[line two] a0=[]
+err 62 
+5 t=[line three] u=[] v=[keepv]
+err 62 
+6 t=[] u=[keepu] v=[keepv]
+err 62 
+7 t=[keept] a1=[] a2=[k2]
+err 62 
+8 t=[]
+err 62 
+9 a1=[]
+err 9 
+10 a0=[]
