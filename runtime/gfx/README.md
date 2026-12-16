@@ -4,7 +4,7 @@ Software rendering into 32-bit images (`0xAARRGGBB` per pixel), ported from QB64
 
 | File | Contents | libqb origin |
 |---|---|---|
-| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `_PRINTMODE`, `_FONT`, `_RGB`/`_RGBA`, blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `func__newimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub__printmode`, `sub__font`, `matchcol`, `func__rgb`, `func__rgba` |
+| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `_PRINTMODE`, `_FONT`, `_RGB`/`_RGBA`, `_MEMIMAGE` (the pixels as a `_MEM` block, locked until the image is freed; ADR-1015), blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `func__newimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub__printmode`, `sub__font`, `matchcol`, `func__rgb`, `func__rgba`, `func__memimage` |
 | `qbrt_gfx.h` | `_RGB32`/`_RGBA32`/`_RED32`/`_GREEN32`/`_BLUE32`/`_ALPHA32` (inline) | `func__rgb32` and friends in `libqb/include/graphics.h` |
 | `qbrt_draw.c` | `PSET`, `POINT`, `LINE` (plain, `B`, `BF`, style) | `sub_pset`, `func_point`, `sub_line`, `qb32_line`, `qb32_boxfill`, `lineclip` |
 | `qbrt_putimage.c` | `_PUTIMAGE`, every coordinate form, stretching, mirroring, clipping | `sub__putimage` (software 32-bit path) |

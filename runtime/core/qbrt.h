@@ -453,6 +453,7 @@ typedef struct qbrt_array {
     int32_t elsize;
     int32_t flags;
     qbrt_udt_ops *ops; /* an array of a TYPE; NULL otherwise */
+    struct qbrt_mem_lock *lock; /* _MEM(array): made on first use, renewed by DIM/REDIM */
 } qbrt_array;
 
 /* The unallocated state. */
@@ -469,6 +470,11 @@ void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds);
 void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds);
 void qbrt_arr_erase(qbrt_array *a);
 void qbrt_arr_free(qbrt_array *a); /* a local array at the end of its SUB/FUNCTION */
+/* _MEM(array) and _MEM(array(subscripts)) (func__mem in the code qb64pe
+ * generates): the block from element number first (0-based, in storage order)
+ * to the end of the array. type is the QBRT_MEMT_* code of the element type
+ * without the array bit. */
+struct qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t type);
 /* func_lbound / func_ubound: error 9 for a dimension out of range or an
  * array that is not allocated. */
 int64_t qbrt_lbound(qbrt_array *a, int32_t dim);
@@ -493,6 +499,7 @@ static inline int64_t qbrt_udt_bound(int64_t dim, int32_t ndims, const int64_t *
     return 0;
 }
 
+#include "qbrt_mem.h"
 #include "../gfx/qbrt_gfx.h"
 
 #endif

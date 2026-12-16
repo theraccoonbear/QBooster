@@ -11,6 +11,9 @@
 # "' env: NAME=VALUE" lines among its first comment lines, e.g.
 # "' env: QBRT_AUDIO_DRAIN=realtime" (docs/adr/0005-headless-audio-queue.md).
 #
+# A case whose second line is "' fatal: MESSAGE" must also exit with status 1
+# and end its stderr with MESSAGE (see scripts/bless.sh).
+#
 # Then, for each conformance/errors/NAME.bas, check that qbooster rejects it with
 # the "file:line: error: ..." message given on its first line after
 # "' expect: ".
@@ -112,6 +115,14 @@ for name in "${names[@]}"; do
     # shellcheck disable=SC2086
     (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
+    fatal=$(sed -n "2s/^' fatal: //p" "$src")
+    if [ -n "$fatal" ]; then
+        sed '/^$/,$d' "$OUT/$name.txt" >"$OUT/$name.cut" && mv "$OUT/$name.cut" "$OUT/$name.txt"
+        if [ "$status" -ne 1 ] || [ "$(grep -v '^$' "$OUT/$name.stderr" | tail -n 1)" != "$fatal" ]; then
+            report_fail "$name" "expected the fatal error '$fatal' (exit 1), got exit $status: $(tail -n 2 "$OUT/$name.stderr" | tr '\n' '|')"
+            continue
+        fi
+    fi
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"
         continue

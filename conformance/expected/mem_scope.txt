@@ -1,0 +1,15 @@
+module var-1 
+in sub-1 -1  4  4 
+after sub 0  0  4 
+fn 321  0 
+static array-1  12 
+dyn array-1  12 
+redim 0  12 
+new block-1  20 
+erase-1 
+after erase 0 
+redim again-1  8 
+memfree array 0  1  2 
+erase static-1 
+inner-1 
+caller-1  6 

@@ -1,0 +1,9 @@
+ 24  3204  4 -11  0 -1 
+1E140AFF00000000
+BF0A141E 60643219 0
+FF00FF00
+-1 -1  24 
+-11  24 
+ 16 -12 
+after memfree 0 
+after freeimage 0  0 

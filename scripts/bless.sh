@@ -17,10 +17,18 @@
 # is non-zero if any differ (used by the oracle workflow). --check with no
 # NAMEs and no --pending covers conformance/ and conformance/pending/.
 #
+# A case whose second line is "' fatal: MESSAGE" ends in a critical runtime
+# error (300 to 315, which ON ERROR cannot trap): qb64pe's console build waits
+# for a key after printing "Runtime error:" and the message, so the run is cut
+# at QBOOSTER_FATAL_TIMEOUT. The case is accepted when stderr ends with MESSAGE
+# (where qb64pe prints it); the stdout before the first blank line is the
+# expected output, so a fatal case prints no blank line.
+#
 # Environment:
 #   QB64PE               qb64pe binary (default: qb64pe on PATH)
 #   QBOOSTER_COMPILE_TIMEOUT  seconds per qb64pe compile (default 300)
 #   QBOOSTER_RUN_TIMEOUT      seconds per program run (default 10)
+#   QBOOSTER_FATAL_TIMEOUT    seconds per run of a fatal case (default 3)
 #
 # qb64pe compiles inside its own install directory, so two compiles on one
 # install must not overlap, from any worktree or checkout. Each compile runs
@@ -45,6 +53,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
+FATAL_TIMEOUT=${QBOOSTER_FATAL_TIMEOUT:-3}
 MAX_OUTPUT=1048576
 OUT="$ROOT/build/bless"
 [ "$CHECK" -eq 1 ] && OUT="$ROOT/build/bless-check"
@@ -106,10 +115,35 @@ for entry in "${entries[@]}"; do
     fi
     set +e
     rm -rf "$OUT/run/$tag" && mkdir -p "$OUT/run/$tag"
-    (cd "$OUT/run/$tag" && timeout "$RUN_TIMEOUT" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
+    fatal=$(sed -n "2s/^' fatal: //p" "$src")
+    run_timeout=$RUN_TIMEOUT
+    [ -n "$fatal" ] && run_timeout=$FATAL_TIMEOUT
+    (cd "$OUT/run/$tag" && timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
-    if [ "$status" -eq 124 ]; then
+    if [ -n "$fatal" ]; then
+        # A critical error (300-315) ends the program in qb64pe through a dialog
+        # (tinyfiledialogs) that has no way to return in a console run: with a
+        # terminal tool it prints "Runtime error:" and the message to stderr and
+        # waits for a key; without one it writes a banner to stdout after a blank
+        # line. The expected output is the stdout before the first blank line
+        # (a fatal case prints none), and the message is checked where it is
+        # visible: always when blessing, when present in --check.
+        sed '/^$/,$d' "$OUT/$tag.txt" >"$OUT/$tag.cut"
+        mv "$OUT/$tag.cut" "$OUT/$tag.txt"
+        if grep -q '^Runtime error:' "$OUT/$tag.stderr"; then
+            if [ "$(grep -v '^$' "$OUT/$tag.stderr" | tail -n 1)" != "$fatal" ]; then
+                echo "FAIL $label: expected the fatal error '$fatal', got: $(tail -n 3 "$OUT/$tag.stderr" | tr '\n' '|')"
+                failed=$((failed + 1))
+                continue
+            fi
+        elif [ "$CHECK" -eq 0 ]; then
+            echo "FAIL $label: no 'Runtime error:' message in stderr; the fatal error '$fatal' cannot be confirmed"
+            failed=$((failed + 1))
+            continue
+        fi
+        status=fatal
+    elif [ "$status" -eq 124 ]; then
         echo "FAIL $label: timed out after ${RUN_TIMEOUT}s"
         failed=$((failed + 1))
         continue

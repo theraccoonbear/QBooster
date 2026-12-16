@@ -28,6 +28,8 @@ typedef struct qbrt_img {
     float x, y; /* graphics cursor (STEP) */
     uint32_t *px;     /* 32-bit pixels, 0xAARRGGBB, rows top to bottom */
     uint32_t pal[16]; /* text images */
+    struct qbrt_mem_lock *lock; /* _MEMIMAGE: the lock of the block, made on first use */
+    int64_t lock_id;            /* its id when made: non-zero once tagged */
 } qbrt_img;
 
 /* The store. Indexes are -handle; pointers into it are invalidated when an
