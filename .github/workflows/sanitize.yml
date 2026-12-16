@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: >-
           scripts/dev.sh env CFLAGS="-O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
           ASAN_OPTIONS=detect_leaks=0 make WERROR=1 EXEC=host sss-playthrough
