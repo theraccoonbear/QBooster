@@ -1,0 +1,7 @@
+args 1
+env [ios]
+startdir in Documents -1
+argument names a file -1
+data file -1
+data [probe data line]
+frames 120

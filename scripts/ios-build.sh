@@ -141,6 +141,7 @@ cat >"$out/Info.plist" <<EOF
 	<key>UILaunchScreen</key><dict/>
 	<key>UIRequiresFullScreen</key><true/>
 	<key>UIStatusBarHidden</key><true/>
+	<key>UIApplicationSupportsIndirectInputEvents</key><true/>
 	<key>UIFileSharingEnabled</key><true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 	<key>UISupportedInterfaceOrientations</key>

@@ -2,7 +2,7 @@
 $CONSOLE
 DIM f AS INTEGER, s AS STRING, i AS INTEGER
 _DEST _CONSOLE
-PRINT "args"; _COMMANDCOUNT; "["; COMMAND$(1); "]"
+PRINT "args"; _COMMANDCOUNT
 PRINT "env ["; ENVIRON$("QBRT_PROBE"); "]"
 PRINT "startdir in Documents "; RIGHT$(_STARTDIR$, 11) = "/Documents/"
 IF _COMMANDCOUNT >= 1 THEN PRINT "argument names a file "; _FILEEXISTS(COMMAND$(1))
