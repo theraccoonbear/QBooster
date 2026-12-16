@@ -70,7 +70,7 @@ mkdir -p "$OUT"
 cd "$ROOT" || exit 2
 timeout 300 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
-LDLIBS=$(cat build/libqbrt.ldlibs)
+LIBS=$(make -s print-libs)
 
 # shellcheck disable=SC2086
 if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c -lm >"$OUT/probe.log" 2>&1 ||
@@ -118,7 +118,7 @@ case_main() { # NAME
     # each executable gets a fresh directory, below the one it is launched from
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name/bin"
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" build/libqbrt.a $LDLIBS \
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
         >"$OUT/$name.cc.log" 2>&1; then
         report_fail "$name" "C compile failed (build/conformance/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
@@ -185,7 +185,7 @@ case_failfast() { # SRC
         return
     fi
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" build/libqbrt.a $LDLIBS \
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
         >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
         report_fail "$name" "C compile failed or warned (build/conformance/ff_$base.cc.log)"
         return

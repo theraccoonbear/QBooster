@@ -3,6 +3,9 @@
 #   make                build build/qbooster and build/libqbrt.a
 #   make BACKEND=sdl2   the same with the SDL2 backend (needs `pkg-config sdl2`; docs/adr/1054-*.md);
 #                       BACKEND=headless is the default and needs only a C compiler
+#   make HTTP=curl      also build build/libqbrt-curl.a (HTTP through libcurl; see HTTP below)
+#   make print-libs     what a generated program links (the runtime archive and, for
+#                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
@@ -40,8 +43,7 @@ QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_
 RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) $(wildcard runtime/lib/*.c)
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
-# The backend linked into build/libqbrt.a. Programs link the libraries listed
-# in build/libqbrt.ldlibs, which is written with the archive.
+# The backend linked into the runtime archives (docs/adr/1054-*.md).
 BACKEND ?= headless
 ifeq ($(BACKEND),headless)
 BACKEND_OBJ = $(BUILD)/obj/rt/backends/headless/headless.o
@@ -54,14 +56,31 @@ ifeq ($(SDL2_LIBS),)
 $(error BACKEND=sdl2 needs the SDL2 development files (pkg-config sdl2 found nothing); scripts/dev.sh has them)
 endif
 BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/headless.o
-LDLIBS := $(SDL2_LIBS) $(LDLIBS)
 else
 $(error BACKEND must be headless or sdl2, not $(BACKEND))
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test bless clean print-cflags difftest FORCE
+# HTTP for programs (platform.h section 5, docs/adr/1059-*.md). HTTP=none, the
+# default, has none and needs no library. HTTP=curl also builds
+# build/libqbrt-curl.a, the same runtime with HTTP through libcurl, which needs
+# libcurl's headers to build and -lcurl to link (make HTTP=curl print-libs).
+HTTP ?= none
+HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
+HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
+RT_LIB = $(BUILD)/libqbrt.a
+RT_LIBS = $(SDL2_LIBS) -lm
+ifeq ($(HTTP),curl)
+CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
+CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
+RT_LIB = $(BUILD)/libqbrt-curl.a
+RT_LIBS = $(SDL2_LIBS) $(CURL_LIBS) -lm
+else ifneq ($(HTTP),none)
+$(error HTTP must be none or curl, not '$(HTTP)')
+endif
 
-all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
+.PHONY: all test rt-test sss-test sss-audio-test bless clean print-cflags print-libs difftest FORCE
+
+all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 
 $(BUILD)/cc-id: FORCE
 	@mkdir -p $(BUILD)
@@ -80,16 +99,23 @@ $(BUILD)/difftest: tools/difftest/difftest.c $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -o $@ $<
 
-# The archive is rebuilt from scratch when the backend changes, so it never
-# holds two backends.
+# The archives are rebuilt from scratch when the backend changes, so they
+# never hold two backends.
 $(BUILD)/backend-id: FORCE
 	@mkdir -p $(BUILD)
 	@printf '%s\n' '$(BACKEND)' | cmp -s - $@ || printf '%s\n' '$(BACKEND)' >$@
 
-$(BUILD)/libqbrt.a: $(RT_OBJ) $(BACKEND_OBJ) $(BUILD)/backend-id
-	rm -f $@
-	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ)
-	printf '%s\n' '$(LDLIBS)' >$(BUILD)/libqbrt.ldlibs
+$(BUILD)/libqbrt.a: $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_NONE_OBJ) $(BUILD)/backend-id
+	@rm -f $@
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_NONE_OBJ)
+
+$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_CURL_OBJ) $(BUILD)/backend-id
+	@rm -f $@
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_CURL_OBJ)
+
+$(HTTP_CURL_OBJ): runtime/backends/http/qbrt_http_curl.c runtime/platform.h $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(CURL_CFLAGS) -c -o $@ $<
 
 RT_HEADERS = $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h)
 
@@ -105,10 +131,13 @@ $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
 
-# The flags scripts use to compile generated programs; they link with
-# build/libqbrt.a and the libraries in build/libqbrt.ldlibs.
+# The flags scripts use to compile generated programs.
 print-cflags:
 	@echo $(ALL_CFLAGS)
+
+# What a generated program links: the runtime library and the libraries it needs.
+print-libs:
+	@echo $(RT_LIB) $(RT_LIBS)
 
 test: all
 	scripts/adr-index.sh --check

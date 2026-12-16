@@ -27,7 +27,7 @@ M4 needs a window so that a person can play SSS. CLAUDE.md allows a backend to d
    - `make BACKEND=sdl2` builds `build/libqbrt.a` with the sdl2 backend, with flags from `pkg-config sdl2`.
    - `BACKEND=headless` stays the default. Any other value is an error, and so is `sdl2` without SDL2's development files.
    - `build/backend-id` records the backend, and the archive is rebuilt from scratch when it changes.
-   - The libraries a program must link are written to `build/libqbrt.ldlibs` together with the archive (`-lm`, or `-lSDL2 -lm`). Every script that links programs reads that file.
+   - Both runtime archives (`build/libqbrt.a`, and `build/libqbrt-curl.a` with `HTTP=curl`, ADR-1059) hold the chosen backend. `make -s print-libs` adds `-lSDL2` for `sdl2`, and every script that links programs uses it.
 2. **Layering.**
    - `runtime/backends/sdl2/` compiles `runtime/backends/headless/headless.c` a second time, with `runtime/backends/sdl2/layer.h` included first.
    - `layer.h` renames the platform calls that the window replaces to `qbrt_headless_*`.

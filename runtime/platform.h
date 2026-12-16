@@ -123,15 +123,52 @@ void *qbrt_plat_storage_read(const char *name, size_t *len);
 /* Replace a named file with len bytes; returns 0 on success. */
 int qbrt_plat_storage_write(const char *name, const void *data, size_t len);
 
-/* --- 5. http (optional; backends may return -1 for "not available") ----- */
+/* --- 5. http (optional) ---------------------------------------------------
+ *
+ * Requests run in the background and the program polls them; no call
+ * blocks. HTTP is a build option, separate from the video backend
+ * (runtime/backends/http/, docs/adr/1059-*.md): the default build has
+ * none, and then qbrt_plat_http_available() returns 0 and no other call
+ * here is made. A transfer's result uses libcurl's CURLcode numbering
+ * (0 = complete, 22 = HTTP error with fail_on_error, 28 = timed out, ...),
+ * which is what the curl_qb64 library reports to the program. */
 
-/* Start a request; returns a handle >= 0, or -1 if unsupported. */
-int qbrt_plat_http_start(const char *method, const char *url,
-                         const char *headers, const void *body, size_t body_len);
+/* Receives each piece of a response as it arrives: body bytes, or one
+ * header line (status line included, with its CR LF). */
+typedef void (*qbrt_http_sink)(void *ctx, const char *data, size_t len);
 
-/* Poll a request: 0 = still running, 1 = done (status/body set), -1 = failed.
- * *body is malloc'd and owned by the caller once returned. */
-int qbrt_plat_http_poll(int handle, int *status, void **body, size_t *body_len);
+typedef struct qbrt_http_request {
+    const char *url;
+    const char *const *headers; /* "Name: value" lines, added to the request */
+    int n_headers;
+    const char *post_body;      /* non-NULL: POST these bytes; NULL: GET */
+    size_t post_len;
+    long timeout_s;             /* limit on the whole transfer; 0 = none */
+    int follow_redirects;
+    int fail_on_error;          /* a status >= 400 ends it with result 22 */
+    qbrt_http_sink on_body;     /* called only from qbrt_plat_http_poll */
+    qbrt_http_sink on_header;
+    void *ctx;
+} qbrt_http_request;
+
+/* 1 if this build can make HTTP requests, else 0. */
+int qbrt_plat_http_available(void);
+
+/* Start a request; returns a handle >= 0, or -1 if it cannot be started.
+ * The request and everything it points to stay valid until
+ * qbrt_plat_http_end(). */
+int qbrt_plat_http_start(const qbrt_http_request *req);
+
+/* Advance every running request without blocking, then report this one:
+ * 0 = still running; 1 = done, with *result (CURLcode numbering) and
+ * *status (the last HTTP status received, 0 if none) set. */
+int qbrt_plat_http_poll(int handle, int *result, long *status);
+
+/* Stop the request if it is still running and release the handle. */
+void qbrt_plat_http_end(int handle);
+
+/* The text for a result code; NULL if there is none. */
+const char *qbrt_plat_http_strerror(int result);
 
 /* --- 6. time ------------------------------------------------------------- */
 

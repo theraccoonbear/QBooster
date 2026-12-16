@@ -24,7 +24,7 @@ mkdir -p "$OUT"
 cd "$ROOT" || exit 2
 timeout 300 make -s all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "rt-test: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
-LDLIBS=$(cat build/libqbrt.ldlibs)
+LIBS=$(make -s print-libs)
 
 if [ $# -gt 0 ]; then
     names=("$@")
@@ -60,7 +60,7 @@ for name in "${names[@]}"; do
         continue
     fi
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime -Iruntime/core -Iruntime/gfx -Iruntime/snd -Iruntime/math -o "$OUT/$name" "$src" build/libqbrt.a $LDLIBS \
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime -Iruntime/core -Iruntime/gfx -Iruntime/snd -Iruntime/math -o "$OUT/$name" "$src" $LIBS \
         >"$OUT/$name.cc.log" 2>&1; then
         report_fail "$name" "C compile failed (build/rt-test/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
