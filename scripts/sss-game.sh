@@ -8,7 +8,8 @@
 #                       The generated C must compile with no compiler output at all
 #                       (the project flags, -Wall -Wextra). The C compile is skipped
 #                       when the generated C, the runtime library and the flags are
-#                       unchanged since the last build. After building sss, its
+#                       unchanged since the last build; the compile and link go through
+#                       scripts/cc-cached.sh (QBOOSTER_CC_CACHE). After building sss, its
 #                       --version and --help output (scripts/sss-cli.sh) must equal
 #                       the qb64pe build's, recorded in conformance/sss-game/cli.txt
 #                       by scripts/sss-game-oracle.sh --bless.
@@ -46,7 +47,7 @@
 # The qbooster build links what `make -s print-libs` names, so BACKEND=sdl2 in
 # the environment builds the game with a window (scripts/sss-play.sh).
 #
-# Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE,
+# Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE, QBOOSTER_CC_CACHE,
 # QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900),
 # SSS_GAME_OUT (default build/sss-game: the binaries and root/), BACKEND.
 set -uo pipefail
@@ -161,7 +162,7 @@ for src in "$@"; do
         mv -f "$BIN/$name.c.new" "$BIN/$name.c"
         rm -f "$exe" "$exe.stamp"
         # shellcheck disable=SC2086
-        timeout "$COMPILE_TIMEOUT" "$CC" $CFLAGS -Iruntime/core -o "$exe" "$BIN/$name.c" $LIBS \
+        CC=$CC timeout "$COMPILE_TIMEOUT" "$ROOT/scripts/cc-cached.sh" "$exe" "$BIN/$name.c" $CFLAGS -Iruntime/core -- $LIBS \
             </dev/null >"$log" 2>&1
         status=$?
         if [ "$status" -ne 0 ] || [ -s "$log" ] || [ ! -x "$exe" ]; then

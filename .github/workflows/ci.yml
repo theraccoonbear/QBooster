@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 
 # The Linux jobs run every step inside the dev image (scripts/dev.sh, docs/adr/1083-*.md).
+# Suites that take more than a minute or two run in jobs of their own, side by side
+# (docs/adr/1307-*.md); the SSS game and console tests reuse the objects of identical earlier
+# compiles through .github/actions/cc-cache, and every test still runs.
 env:
   QBOOSTER_ENGINE: docker
 
@@ -26,6 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-tests, mode: restore }
       - run: scripts/dev.sh make WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh make sss-test JOBS="$(nproc)"
@@ -40,13 +45,16 @@ jobs:
         with:
           name: sss-test-results
           path: build/sss-tests/results.tsv
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-tests, mode: save }
 
   # The SDL2 backend (docs/adr/1054-*.md): the same suites as the headless build, with SDL's dummy
   # drivers, then the conformance cases again with real X11 windows under Xvfb. QBRT_WINDOW_REQUIRED=1
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
   # a silent fallback; sdl2-audio-test checks what the device plays (docs/adr/1057-*.md). Last, the
   # key cases typed into the SDL2 window with XTest (scripts/xinject.c, docs/adr/1055-*.md) to test
-  # the SDL2 key mapping. Linux
+  # the SDL2 key mapping. SSS's console tests are the sdl2-sss job. Linux
   # only: the dev image is where the SDL2 development files are; the portability jobs keep the
   # C-compiler-only build.
   sdl2:
@@ -60,8 +68,6 @@ jobs:
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 test JOBS="$(nproc)"
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 rt-test
       - run: scripts/dev.sh scripts/sdl2-audio-test.sh
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
-      - run: scripts/dev.sh $SDL make BACKEND=sdl2 sss-test JOBS="$(nproc)"
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
@@ -73,6 +79,23 @@ jobs:
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
 
+  # SSS's console tests on the SDL2 backend, with the sdl2 job's dummy drivers.
+  sdl2-sss:
+    runs-on: ubuntu-24.04
+    env:
+      SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-tests, mode: restore }
+      - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh $SDL make BACKEND=sdl2 sss-test JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-tests, mode: report }
+
   # SSS's game built with qbooster: --version/--help, the render scenes against SSS's goldens
   # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,
   # each against the qb64pe build's records in conformance/sss-game/ (docs/adr/1049-*.md).
@@ -81,6 +104,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: restore }
       - run: scripts/dev.sh make WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh make sss-game
@@ -103,6 +128,9 @@ jobs:
             build/sss-playthrough/qbooster/*/milestones.log
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: save }
 
   # SSS's game built with BACKEND=sdl2 (docs/adr/1054-*.md), run under SDL's dummy drivers: the render
   # ratchet and the playthrough give the results of the headless sss-game job, against the same
@@ -114,6 +142,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: restore }
       - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh $SDL make sss-game
@@ -136,6 +166,9 @@ jobs:
             build/sss-playthrough/qbooster/*/milestones.log
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: report }
 
   # SSS's http_queue_test, built with the libcurl runtime (make HTTP=curl), against SSS's mock
   # server, plus the curl_qb64 probe against qb64pe (#59, docs/adr/1059-*.md). Linux x86-64 only:
@@ -152,9 +185,31 @@ jobs:
 
   # Host-driven execution (docs/adr/1062-*.md): the suites again with every program on a program
   # thread stepped by the desktop host loop (EXEC=host), which must give the same results as
-  # straight through; the cases also with a zero poll budget (a yield at every poll point) and
-  # qbooster --watchdog; the handshake tests under ThreadSanitizer and AddressSanitizer + UBSan.
+  # straight through; the handshake tests under ThreadSanitizer and AddressSanitizer + UBSan.
+  # The cases with a zero poll budget and qbooster --watchdog are the host-driven-watchdog job,
+  # the SDL2 build's cases the host-driven-sdl2 job.
   host-driven:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: scripts/dev.sh make test EXEC=host JOBS="$(nproc)"
+      - run: scripts/dev.sh make rt-test EXEC=host
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize thread
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined
+
+  # The cases host-driven with a zero poll budget (a yield at every poll point) and qbooster --watchdog.
+  host-driven-watchdog:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: scripts/dev.sh env QBRT_POLL_BUDGET_NS=0 make test EXEC=host WATCHDOG=1 JOBS="$(nproc)"
+
+  # The SDL2 build's suites host-driven, with SDL's dummy drivers.
+  host-driven-sdl2:
     runs-on: ubuntu-24.04
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -162,32 +217,46 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
-      - run: scripts/dev.sh make test EXEC=host JOBS="$(nproc)"
-      - run: scripts/dev.sh env QBRT_POLL_BUDGET_NS=0 make test EXEC=host WATCHDOG=1 JOBS="$(nproc)"
-      - run: scripts/dev.sh make rt-test EXEC=host
-      - run: scripts/dev.sh scripts/host-test.sh --sanitize thread
-      - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined
       - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 test EXEC=host JOBS="$(nproc)"
 
-  # SSS in host-driven mode: the console tests (same ratchet), the audio oracle, and the game's
-  # render scenes and playthrough, each against the same records as straight through.
+  # SSS in host-driven mode: the console tests (same ratchet) and the audio oracle, against the
+  # same records as straight through. The game's render scenes and playthrough are host-driven-sss-game.
   host-driven-sss:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-tests, mode: restore }
       - run: scripts/dev.sh make WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh make sss-test EXEC=host JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-audio-test EXEC=host
       - if: ${{ !cancelled() }}
-        run: scripts/dev.sh make sss-game
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-tests, mode: report }
+
+  # SSS's game in host-driven mode: the render scenes and the playthrough, against the same
+  # records as straight through.
+  host-driven-sss-game:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: restore }
+      - run: scripts/dev.sh make WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make sss-game
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-render EXEC=host JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-playthrough EXEC=host
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: report }
 
   # The libretro backend (docs/adr/1069-*.md): the runtime built with BACKEND=libretro, cores loaded
   # by the test frontend runtime/tests/libretro/frontend.c; the probe and SSS's render scenes must
@@ -197,19 +266,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: restore }
       - run: scripts/dev.sh make WERROR=1
       - run: scripts/dev.sh make BACKEND=libretro BUILD=build/libretro WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh scripts/libretro-test.sh --sss
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cc-cache
+        with: { name: sss-game, mode: report }
 
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
-  # It stays native: the dev image is the x86-64 reference environment.
+  # It stays native: the dev image is the x86-64 reference environment. On arm the cases (part
+  # cases) and SSS's game (part sss) are two jobs side by side; macOS runs both parts in one job,
+  # as macOS runners are the scarcer ones (docs/adr/1307-*.md). No compile cache: the native
+  # toolchains have no image ID to key it on.
   portability:
+    name: portability (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04-arm]
+        include:
+          - { os: macos-latest, part: all }
+          - { os: ubuntu-24.04-arm, part: cases }
+          - { os: ubuntu-24.04-arm, part: sss }
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'macOS'
@@ -219,22 +300,41 @@ jobs:
         run: brew install bash && echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - run: uname -m
       - run: make
-      - run: make test JOBS="$(nproc)"
+      - if: matrix.part != 'sss'
+        run: make test JOBS="$(nproc)"
       # the cases host-driven: the program thread on this host's POSIX threads (docs/adr/1062-*.md)
-      - run: scripts/conformance.sh --host-driven -j "$(nproc)"
+      - if: matrix.part != 'sss'
+        run: scripts/conformance.sh --host-driven -j "$(nproc)"
       # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
-      - run: make libretro-test
+      - if: matrix.part != 'sss'
+        run: make libretro-test
       # SSS's game on this host too: same records, same ratchet as the sss-game job (docs/adr/1049-*.md)
-      - run: scripts/fetch-sss.sh
-      - run: make sss-game
-      - if: ${{ !cancelled() }}
+      - if: matrix.part != 'cases'
+        run: scripts/fetch-sss.sh
+      - if: matrix.part != 'cases'
+        run: make sss-game
+      - if: ${{ matrix.part != 'cases' && !cancelled() }}
         run: make sss-render JOBS="$(nproc)"
-      - if: ${{ !cancelled() }}
+      - if: ${{ matrix.part != 'cases' && !cancelled() }}
         run: make sss-playthrough
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, libretro, portability]
+    needs:
+      - build-test
+      - sss-tests
+      - sdl2
+      - sdl2-sss
+      - sss-game
+      - sss-game-sdl2
+      - sss-http
+      - host-driven
+      - host-driven-watchdog
+      - host-driven-sdl2
+      - host-driven-sss
+      - host-driven-sss-game
+      - libretro
+      - portability
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -244,10 +344,14 @@ jobs:
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           sdl2=${{ needs.sdl2.result }}
+          sdl2-sss=${{ needs.sdl2-sss.result }}
           sss-game=${{ needs.sss-game.result }}
           sss-game-sdl2=${{ needs.sss-game-sdl2.result }}
           sss-http=${{ needs.sss-http.result }}
           host-driven=${{ needs.host-driven.result }}
+          host-driven-watchdog=${{ needs.host-driven-watchdog.result }}
+          host-driven-sdl2=${{ needs.host-driven-sdl2.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
+          host-driven-sss-game=${{ needs.host-driven-sss-game.result }}
           libretro=${{ needs.libretro.result }}
           portability=${{ needs.portability.result }}

@@ -54,4 +54,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1220](1220-kept-element-addresses.md) | Accepted | A SUB or FUNCTION keeps the address of an array element it reads in several statements |
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
+| [1307](1307-parallel-ci-jobs-and-a-content-addressed-compile-cache.md) | Accepted | CI's long jobs run as parallel jobs; the SSS compiles reuse objects from a content-addressed cache |
 <!-- adr-index:end -->

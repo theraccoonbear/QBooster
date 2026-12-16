@@ -39,3 +39,7 @@ First measurements, SSS at `sss.ref` (f360ad9), with #46, #169, #170 and #172 on
 - `scripts/dev.sh scripts/sss-game-oracle.sh --bless`: "blessed 7 files from QB64-PE Compiler V4.5.0, SSS f360ad901d9e48bf7ce9fff970c8e4d804f63f9a"; the qb64pe build passes 26 of 26 scenes and the four runs.
 - A copy of the SSS checkout with `title-100.png` replaced by `title-160.png`: `scripts/sss-render.sh` reports `title` failing, keeps `diff-100.png` and exits 1.
 - `conformance/commandcount.bas` (`_COMMANDCOUNT`, libqb `func__commandcount`).
+
+## Addendum: the game's compile through a cache (ADR-1307)
+
+`scripts/sss-game.sh` compiles and links through `scripts/cc-cached.sh` (`cc -c`, then the link); the executables are byte-identical to the one-step build's. In CI the object is reused from a content-addressed cache when the preprocessed translation unit, the command line and the toolchain are unchanged; the render scenes and the playthrough always run.

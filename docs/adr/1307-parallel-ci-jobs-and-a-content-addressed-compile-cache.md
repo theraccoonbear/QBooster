@@ -1,0 +1,40 @@
+# ADR-1307: CI's long jobs run as parallel jobs; the SSS compiles reuse objects from a content-addressed cache
+
+- **Status:** Accepted
+- **Date:** 2026-12-16
+- **Related:** issue #307; ADR-1083, ADR-1049, ADR-0003, ADR-1062, ADR-1054
+
+## Context
+
+A pull request's `ci.yml` run took about 5 minutes of wall clock (run 49839076181 on `main` 5m24s; run 49855357786 on PR #303 5m12s). Three jobs set it, each running several long suites one after the other: `host-driven` (three `make test` variants of 66-72 s each, then the sanitizer runs), `sdl2` (`make test` 78 s, `make sss-test` 108 s, the Xvfb pass 44 s, the XTest cases 20 s) and `host-driven-sss` (`make sss-test` 141 s, `make sss-game` 56 s, then audio, render and playthrough). The arm portability job took about 4 minutes.
+
+Most of that time is C compiles of generated programs. SSS's game is one translation unit of about 16 MB, about 40 s at `-O2` on one core; it is compiled in up to six jobs per run. `scripts/sss-tests.sh` compiles each of SSS's 67 console tests in each of the three sss-test jobs; on an 8-core host the compiles summed to 1568 s of 1693 s of phase time, the runs to about 100 s. A compile's output is a function of the preprocessed translation unit, the command line and the toolchain, and most pull requests change neither the generated C of most programs nor the runtime headers.
+
+GitHub's documented limit for standard hosted runners is 20 concurrent jobs per account on the Free plan, 40 on Pro, of which 5 macOS (docs.github.com, "Actions limits", read 2026-12-16).
+
+## Decision
+
+- **Parallel jobs.** The long jobs are split; every new job runs exactly the commands of the steps it took over, and is in the needs list and the `scripts/ci-gate.sh` arguments of "All checks pass":
+  - `host-driven` (`make test EXEC=host`, `rt-test`, the two sanitizer runs), `host-driven-watchdog` (zero poll budget and `--watchdog`), `host-driven-sdl2` (the SDL2 build's cases host-driven);
+  - `sdl2` (cases, rt-test, audio, Xvfb, XTest) and `sdl2-sss` (the SSS console tests);
+  - `host-driven-sss` (console tests and audio oracle) and `host-driven-sss-game` (game, render scenes, playthrough);
+  - `portability` on arm as two matrix entries, part `cases` and part `sss`; macOS keeps one job for both parts, because macOS runners are limited to 5 at once per account.
+
+  A job that runs a suite after another job's suite no longer depends on that suite passing, so a failure in one does not hide the other's result.
+- **Compile cache.** `scripts/cc-cached.sh EXE SRC FLAGS -- LIBS` compiles with `-c` and links in a second step; `scripts/sss-game.sh` and `scripts/sss-tests.sh` compile through it. With `QBOOSTER_CC_CACHE=DIR`, an object is stored under the SHA-256 of: the compile's argument list (compiler, flags, source path); `GCC_EXEC_PREFIX` and `COMPILER_PATH`; `$CC -v` and the bytes of the compiler driver, `cc1` and the assembler; and the translation unit as `$CC FLAGS -E` writes it. That covers every file the compile reads (the preprocessed text holds every header, and `__DATE__`, `__TIME__` and `__FILE__` expanded) and every program that writes the object. Only a compile that succeeds and prints nothing is stored, so a hit has no diagnostics to replay. The link and the tests always run.
+- **Between runs.** `.github/actions/cc-cache` restores `build/cc-cache/NAME` (NAME is `sss-game` or `sss-tests`) with `actions/cache` under the prefix `cc-NAME-<dev image ID>-`, newest first, and sets `QBOOSTER_CC_CACHE` (passed into the container by `scripts/dev.sh`). The image ID is the digest of the loaded image's configuration, so a cache is only restored into the toolchain that wrote it. One job per set saves (`sss-tests` and `sss-game`): it drops the entries the job did not use and saves only if it stored a new one. Pull request caches are scoped to the pull request; a pull request's first run restores `main`'s.
+- The portability jobs do not use the cache: a hosted runner's native toolchain has no image ID, and on macOS the compiler driver is a shim, so the key would not name the compiler.
+
+## Consequences
+
+- Wall clock is set by the longest remaining job instead of the sum of suites; the run uses more jobs (17 per `ci.yml` run, gate included, against 12), each paying the dev image load (15-30 s). A run's 16 jobs before the gate fit the Free plan's 20 concurrent jobs; two pull requests pushed at once (or one with the path-filtered `oracle`, `sanitize` and `sss-determinism` workflows) queue some jobs until others finish. Whether the account is on Free (20) or Pro (40) is not visible to the API token CI uses.
+- A cache hit is byte-for-byte the object a compile writes (Evidence), so test results do not depend on it. The hit rate depends on the change: a change to a runtime header misses everything; a compiler change misses only the programs whose generated C it changes; changes elsewhere hit. Over the 200 `ci.yml` runs before this change, 84 (42 %) had runtime headers and the dev image unchanged from an earlier run their cache would have been visible to, an upper bound for the game; 53 (26 %) had the compiler unchanged as well, a lower bound.
+- A miss costs the key (about 0.3 s per test program: preprocessing, hashing) and the save: the compressed objects of one set, at most about 45 MB (sss-tests) and 8 MB (sss-game) per pull request run that stores.
+- `cc -o EXE SRC LIBS` becomes `cc -c` then `cc -o EXE OBJ LIBS` for everyone, cache or not; the executables are byte-identical to the one-step build's (Evidence).
+- The `libretro` job restores the `sss-game` set for its headless build of the game; the libretro cores themselves (`scripts/libretro-core.sh`, `-fPIC`) are not cached.
+
+## Evidence
+
+- In the dev image (`scripts/dev.sh`), SSS at `sss.ref`: `sss` and `imgdiff` built by `scripts/sss-game.sh` with no cache, with an empty cache (2 objects stored) and with that cache (2 hits, 4 s instead of 60 s) are byte-identical (`cmp`), and identical to the one-step `cc $CFLAGS -Iruntime/core -o EXE SRC $LIBS`; each stored object is byte-identical to a fresh `cc -c` of its source.
+- `scripts/sss-tests.sh -j 8` with no cache (222 s), an empty cache (67 objects stored, 45 MB) and the filled cache (67 hits, 35 s): the 67 executables are byte-identical across the three runs and the name and status columns of `results.tsv` are equal. Timings were taken on a shared host under load (load average about 24 on 8 cores); the miss run's extra time was contention, as a direct timing of one test shows: `-E` 0.12 s, hashing 0.16 s, the compile 22.6 s.
+- CI timings before and after: issue #307 and the pull request that closes it.

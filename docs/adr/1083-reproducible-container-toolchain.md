@@ -90,3 +90,7 @@ Current results, on the merge train that brings this ADR to main (main at the me
 - **Concurrency:** containers started at the same time from different worktrees never interfered with each other's compiles. Two checks of one worktree at the same time share `build/bless-check/` and can overwrite each other's output. Run concurrent checks from separate worktrees.
 
 The first measurements, with 39 cases and 51 pending ones, are in issue #83.
+
+## Addendum: CI jobs side by side and the compile cache (ADR-1307)
+
+CI's long Linux jobs are split into parallel jobs that run the same commands, and the C compiles of SSS's game and console tests go through `scripts/cc-cached.sh`. Its cache is kept between runs under the ID of the loaded dev image, so an object is only ever restored into the toolchain that compiled it; `scripts/dev.sh` passes `QBOOSTER_CC_CACHE` into the container.

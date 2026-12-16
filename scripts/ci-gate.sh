@@ -15,9 +15,9 @@ for arg in "$@"; do
     job=${arg%%=*}
     result=${arg#*=}
     if [ "$result" = success ]; then
-        printf 'ok   %-14s %s\n' "$job" "$result"
+        printf 'ok   %-22s %s\n' "$job" "$result"
     else
-        printf 'FAIL %-14s %s\n' "$job" "$result"
+        printf 'FAIL %-22s %s\n' "$job" "$result"
         fail=1
     fi
 done
