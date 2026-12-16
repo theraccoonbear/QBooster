@@ -44,6 +44,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
 | [1065](1065-host-libm-stays-sss-gameplay-identical-on-every-target.md) | Accepted | The host libm stays; SSS's gameplay is checked identical on every target, its music renders may differ by one LSB |
 | [1066](1066-browser-page.md) | Accepted | The browser backend: one static page that picks the JSPI or the Asyncify build, a canvas, keys by KeyboardEvent.code, Web Audio |
+| [1067](1067-browser-storage-and-http.md) | Accepted | The browser page keeps $HOME across visits in IndexedDB (IDBFS, written back at the program's yields) and makes HTTP requests with fetch |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1073](1073-ios-app-through-the-sdl2-backend.md) | Accepted (the device build is unsigned in CI; a person's device check is open on #73) | An iOS app is the sdl2 backend linked with SDL2 built from source, its start directory the app's Documents folder; CI runs it in the iOS Simulator |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |

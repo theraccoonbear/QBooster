@@ -30,7 +30,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
    - Nothing is installed on a host: `QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh CMD...`.
 2. **`make TARGET=wasm`** builds the runtime with emcc into `build/wasm/libqbrt-<mechanism>.a`, alongside the native `TARGET=native` (the default).
    - The flags are the project's: C99, `-Wall -Wextra`, `-ffp-contract=off`, `-fwrapv`, `-O2`.
-   - The backend is headless, with no HTTP (`BACKEND` and `HTTP` other than the defaults are refused).
+   - The backend is headless, with no HTTP (`BACKEND` and `HTTP` other than the defaults are refused; ADR-1066 added `BACKEND=browser`, whose HTTP is fetch, ADR-1067).
    - `build/qbooster` is always native.
    - Programs link with `make -s print-libs`:
      - `NODERAWFS`: files and fds 0 to 2 are the host's, so a program's console and files behave as natively;
@@ -90,7 +90,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - The console-line check of ADR-1223 called `select()` on descriptor 0 from inside the program's context. Under Asyncify the first check began Emscripten's own unwind through frames the list does not instrument: seven of the host handshake cases (`end` and the `input_*` cases) printed `step poll` and stopped with `Aborted(invalid state: 1)`, and `asyncify-check.sh` reported `select`, `emscripten_select`, `in_fill` and `qbrt_plat_console_line_ready`. Under `__EMSCRIPTEN__` the headless backend checks with `__syscall_poll_nonblocking` instead and does not keep the check's wait: under node a synchronous wait could only busy-wait, so a program waiting for a line at a terminal under the desktop host loop spins as its other waits do. Nothing that suspends may be called from the program's context; that is not a table entry to add, since Emscripten's unwind would not stop at the program's frames.
 - Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead (done: ADR-1066).
 - SSS is not built for wasm here: its game needs the window, input and audio of #66 and #67. ADR-1066 builds it for a web page.
-- `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66.
+- `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66 (done for the page: HTTP through fetch, ADR-1067).
 
 ## Evidence
 
