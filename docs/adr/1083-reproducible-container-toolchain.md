@@ -62,6 +62,7 @@ Installing everything from `snapshot.ubuntu.com` at a fixed timestamp would pin 
 7. **Later toolchains are separate stages.** Emscripten and node (M5) and the Android and iOS SDKs are not in the default image.
    - They are added as stages built `FROM dev` in the same Containerfile, selected with `QBOOSTER_DEV_TARGET=<stage>`, which also suffixes the image tag.
    - The default target is the `dev` stage, so the default image does not grow with them.
+   - The first is `emscripten` (#64, ADR-1064). `tools/container/install-emscripten-image.sh` installs Emscripten 7.0.5 and node 26.15.0, each pinned by version and SHA-256, warms Emscripten's cache for the project's flags and freezes it. CI's `wasm` job runs in it.
 
 ## Consequences
 
