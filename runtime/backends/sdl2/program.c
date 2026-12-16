@@ -1,0 +1,217 @@
+/*
+ * sdl2 backend: the platform calls the window layer replaces (layer.h), on
+ * the program's side. This file includes no SDL header: every SDL call is a
+ * host operation of sdl2.c or pads.c, run through qbrt_host_call, so in
+ * host-driven mode the window, its events and presentation, the audio
+ * device and the controllers are all handled on the host's thread
+ * (docs/adr/1222-*.md). What the program sees is decided here, on its own
+ * side, at the same points as straight through: when the window's events
+ * are read, when automatic display shows the display page, when a close
+ * request ends the program.
+ */
+#include "../../platform.h"
+#include "../../core/qbrt.h"
+#include "layer.h"
+
+#include <stdint.h>
+
+/* How often the window's events are read while the program runs without
+ * presenting (TIMER, _DELAY, _LIMIT). */
+#define PUMP_NS 4000000u
+/* The shortest interval between two automatically displayed frames. */
+#define AUTO_NS 16000000u
+
+static uint64_t last_pump;
+static int exit_blocked, exit_value;
+static int audio;     /* 1 device open, -1 none, 0 not tried */
+static int audio_freq;
+
+/* Runs a host operation, then acts on the close requests it read: closing
+ * the window ends the program as SYSTEM does, unless the program has called
+ * _EXIT, which then reports it. */
+static void host(void (*op)(void *), void *arg) {
+    qbrt_host_call(op, arg);
+    if (!qbrt_sdl2_closes)
+        return;
+    qbrt_sdl2_closes = 0;
+    if (!exit_blocked)
+        qbrt_system(0);
+    exit_value |= 1;
+}
+
+static void pump(void) {
+    if (qbrt_sdl2_video == 1)
+        host(qbrt_sdl2_op_pump, NULL);
+}
+
+/* With no window, or a display page the window does not show (a text
+ * page), the headless answer. A page the window will show counts as not
+ * shown until the window has drawn it. */
+int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale) {
+    const uint32_t *px;
+    int w, h, autodisp;
+    qbrt_sdl2_place p;
+    if (qbrt_sdl2_video < 0 || !qbrt_gfx_window_page(&px, &w, &h, &autodisp))
+        return qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
+    host(qbrt_sdl2_op_place, &p);
+    if (!p.shown) {
+        qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
+        return 0;
+    }
+    *x1 = p.x1;
+    *y1 = p.y1;
+    *x_scale = p.x_scale;
+    *y_scale = p.y_scale;
+    return 1;
+}
+
+/* The window's input first, then the headless backend's input script. */
+int qbrt_plat_poll_input(qbrt_input_event *ev) {
+    qbrt_sdl2_input in;
+    if (qbrt_sdl2_video == 1) {
+        in.ev = ev;
+        host(qbrt_sdl2_op_input, &in);
+        if (in.got)
+            return 1;
+    }
+    return qbrt_headless_poll_input(ev);
+}
+
+int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
+    qbrt_sdl2_pad p;
+    if (qbrt_headless_pad_poll(ev))
+        return 1;
+    p.ev = ev;
+    host(qbrt_sdl2_op_pad_poll, &p);
+    return p.got;
+}
+
+/* Automatic display: the display page, at most once every AUTO_NS, while
+ * _AUTODISPLAY is on and the program has a shown window. Only the window
+ * gets these frames, not the headless frame output. */
+static void auto_display(uint64_t now) {
+    qbrt_sdl2_frame f;
+    int autodisp;
+    if (qbrt_sdl2_video < 0 || now - qbrt_sdl2_last_show < AUTO_NS)
+        return;
+    if (!qbrt_gfx_window_page(&f.px, &f.w, &f.h, &autodisp) || !autodisp)
+        return;
+    f.pump = 0;
+    host(qbrt_sdl2_op_show, &f);
+}
+
+static void pump_if_due(uint64_t now) {
+    if (qbrt_sdl2_video < 0 || now - last_pump < PUMP_NS)
+        return;
+    last_pump = now;
+    auto_display(now);
+    pump();
+}
+
+/* A $CONSOLE:ONLY program can present a 32-bit screen too, but it has no
+ * window to show it in. */
+void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
+    const uint32_t *px;
+    int pw, ph, autodisp;
+    qbrt_sdl2_frame f;
+    qbrt_headless_present_frame(bgra, w, h);
+    if (!qbrt_gfx_window_page(&px, &pw, &ph, &autodisp))
+        return;
+    f.px = bgra;
+    f.w = w;
+    f.h = h;
+    f.pump = 1;
+    host(qbrt_sdl2_op_show, &f);
+}
+
+void qbrt_plat_window_show(void) {
+}
+
+void qbrt_plat_window_resize_stretch(void) {
+    host(qbrt_sdl2_op_stretch, NULL);
+}
+
+void qbrt_plat_fullscreen_request(int mode, int smooth) {
+    qbrt_sdl2_fullscreen fs;
+    fs.mode = mode;
+    fs.smooth = smooth;
+    host(qbrt_sdl2_op_fullscreen, &fs);
+}
+
+int qbrt_plat_fullscreen_mode(void) {
+    qbrt_sdl2_fullscreen fs;
+    host(qbrt_sdl2_op_fullscreen_mode, &fs);
+    return fs.mode;
+}
+
+int qbrt_plat_exit_requests(void) {
+    int x;
+    exit_blocked = 1;
+    pump();
+    x = exit_value;
+    exit_value = 0;
+    return x;
+}
+
+uint64_t qbrt_plat_time_ns(void) {
+    uint64_t now = qbrt_headless_time_ns();
+    pump_if_due(now);
+    return now;
+}
+
+void qbrt_plat_sleep_ns(uint64_t ns) {
+    uint64_t end, now;
+    if (qbrt_sdl2_video < 0) {
+        qbrt_headless_sleep_ns(ns);
+        return;
+    }
+    end = qbrt_headless_time_ns() + ns;
+    for (now = qbrt_headless_time_ns(); now < end; now = qbrt_headless_time_ns()) {
+        last_pump = now;
+        auto_display(now);
+        pump();
+        qbrt_headless_sleep_ns(end - now < PUMP_NS ? end - now : PUMP_NS);
+    }
+}
+
+/* Audio (docs/adr/1057-*.md, sdl2.c): every pushed frame goes through the
+ * headless backend first, so QBRT_AUDIO_WAV captures exactly what is
+ * queued. Once the device has been tried, its rate is known here; with no
+ * device the headless queue answers without a host operation. */
+static void audio_op(void (*op)(void *), qbrt_sdl2_audio *a) {
+    host(op, a);
+    audio = a->rate ? 1 : -1;
+    audio_freq = a->rate;
+}
+
+size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
+    qbrt_sdl2_audio a;
+    qbrt_headless_push_audio(samples, frames, rate);
+    if (frames && audio >= 0) {
+        a.samples = samples;
+        a.frames = frames;
+        audio_op(qbrt_sdl2_op_audio_push, &a);
+    }
+    return frames;
+}
+
+int qbrt_plat_audio_rate(void) {
+    qbrt_sdl2_audio a;
+    if (audio == 0)
+        audio_op(qbrt_sdl2_op_audio_rate, &a);
+    return audio == 1 ? audio_freq : qbrt_headless_audio_rate();
+}
+
+size_t qbrt_plat_audio_queued(void) {
+    qbrt_sdl2_audio a;
+    if (audio < 0)
+        return qbrt_headless_audio_queued();
+    audio_op(qbrt_sdl2_op_audio_queued, &a);
+    return audio == 1 ? a.frames : qbrt_headless_audio_queued();
+}
+
+void qbrt_plat_shutdown(void) {
+    host(qbrt_sdl2_op_shutdown, NULL);
+    audio = -1;
+    qbrt_headless_shutdown();
+}

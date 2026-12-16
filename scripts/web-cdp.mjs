@@ -6,6 +6,8 @@
 //   const page = await b.page(url);      // a new tab at url
 //   await page.eval('1 + 1');            // Runtime.evaluate, awaited, by value
 //   await page.key('keyDown', 'KeyA', 'a');
+//   await page.touchScreen(844, 390);   // a phone's touch screen
+//   await page.finger('start', 1, x, y); // a finger down; 'move', 'end'
 //   await b.close();
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -66,6 +68,30 @@ class Session {
 
   mouse(type, x, y, button = 'none', extra = {}) {
     return this.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: type === 'mouseMoved' ? 0 : 1, ...extra });
+  }
+
+  // A touch screen: the page sees a coarse pointer and gets touches from
+  // finger(); with a size, the viewport is a phone's of that size (CSS
+  // pixels, 3 device pixels to one).
+  async touchScreen(width, height) {
+    await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    if (width)
+      await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 3, mobile: true });
+    this.fingers = this.fingers || new Map();
+  }
+
+  // Finger id goes down at x, y ('start'), moves there ('move') or lifts
+  // ('end'): Input.dispatchTouchEvent with every finger down for a start or
+  // a move, and with the lifted one for an end.
+  finger(type, id, x, y) {
+    const f = this.fingers;
+    if (type === 'end') {
+      const p = f.get(id);
+      f.delete(id);
+      return this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [p] });
+    }
+    f.set(id, { id, x, y });
+    return this.send('Input.dispatchTouchEvent', { type: type === 'start' ? 'touchStart' : 'touchMove', touchPoints: [...f.values()] });
   }
 
   close() {

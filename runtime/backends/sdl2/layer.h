@@ -3,8 +3,9 @@
  * (docs/adr/1054-*.md). The Makefile compiles runtime/backends/headless/
  * headless.c a second time with this file included first and
  * QBRT_SDL2_LAYER defined, which renames the platform calls the window layer
- * replaces; sdl2.c defines those calls and reaches the headless versions
- * under the names below. Everything else (console text, files, time, frame
+ * replaces; program.c defines those calls and reaches the headless versions
+ * under the names below (sdl2.c and pads.c do the SDL work for it, see the
+ * end of this file). Everything else (console text, files, time, frame
  * and WAV output) is the headless code as is. Input is the window's events,
  * then the headless input script (QBRT_INPUT, docs/adr/1055-*.md). The audio
  * calls go to an SDL audio device, or to the headless queue when there is
@@ -49,6 +50,56 @@ size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
 int qbrt_headless_audio_rate(void);
 size_t qbrt_headless_audio_queued(void);
 int qbrt_headless_pad_poll(qbrt_pad_event *ev);
+
+/* The two sides of the backend (docs/adr/1222-*.md). program.c defines the
+ * platform calls above and runs on the program's context; it includes no
+ * SDL header. sdl2.c and pads.c make every SDL call, and only inside the
+ * host operations below, which program.c runs through qbrt_host_call: on
+ * the host's thread in host-driven mode, at once straight through. */
+typedef struct qbrt_sdl2_frame {
+    const uint32_t *px;
+    int w, h;
+    int pump;           /* read the window's events after showing it */
+} qbrt_sdl2_frame;
+typedef struct qbrt_sdl2_input {
+    qbrt_input_event *ev;
+    int got;
+} qbrt_sdl2_input;
+typedef struct qbrt_sdl2_pad {
+    qbrt_pad_event *ev;
+    int got;
+} qbrt_sdl2_pad;
+typedef struct qbrt_sdl2_place {
+    int32_t x1, y1;
+    float x_scale, y_scale;
+    int shown;          /* 0: the window has not drawn the screen yet */
+} qbrt_sdl2_place;
+typedef struct qbrt_sdl2_audio {
+    const float *samples;
+    size_t frames;      /* push: in; queued: out */
+    int rate;           /* rate: out, 0 when there is no device */
+} qbrt_sdl2_audio;
+typedef struct qbrt_sdl2_fullscreen {
+    int mode, smooth;   /* request: in; mode: out */
+} qbrt_sdl2_fullscreen;
+
+void qbrt_sdl2_op_show(void *frame);          /* qbrt_sdl2_frame */
+void qbrt_sdl2_op_pump(void *unused);         /* read the window's events */
+void qbrt_sdl2_op_input(void *input);         /* qbrt_sdl2_input: read the events, fetch one */
+void qbrt_sdl2_op_place(void *place);         /* qbrt_sdl2_place */
+void qbrt_sdl2_op_stretch(void *unused);      /* $RESIZE:STRETCH */
+void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
+void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */
+void qbrt_sdl2_op_audio_push(void *audio);    /* qbrt_sdl2_audio */
+void qbrt_sdl2_op_audio_rate(void *audio);    /* qbrt_sdl2_audio */
+void qbrt_sdl2_op_audio_queued(void *audio);  /* qbrt_sdl2_audio: rate 0 when there is no device */
+void qbrt_sdl2_op_pad_poll(void *pad);        /* qbrt_sdl2_pad (pads.c) */
+void qbrt_sdl2_op_shutdown(void *unused);
+
+/* Written by the host operations, read by program.c between them. */
+extern int qbrt_sdl2_video;          /* 1 video started, -1 failed or shut down, 0 not tried */
+extern int qbrt_sdl2_closes;         /* close requests not yet taken by program.c */
+extern uint64_t qbrt_sdl2_last_show; /* when the window last showed a frame */
 #endif
 /* QBRT_AUDIO_DRAIN as headless.c read it: 0 never, 1 realtime, -1 unset. */
 int qbrt_headless_audio_drain(void);

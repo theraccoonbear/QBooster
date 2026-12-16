@@ -1,0 +1,7 @@
+frame
+step frame
+frame
+step frame
+frame
+step frame
+stopped 0
