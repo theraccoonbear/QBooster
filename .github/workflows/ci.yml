@@ -104,6 +104,39 @@ jobs:
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
 
+  # SSS's game built with BACKEND=sdl2 (docs/adr/1054-*.md), run under SDL's dummy drivers: the render
+  # ratchet and the playthrough give the results of the headless sss-game job, against the same
+  # goldens and milestone records. A job of its own, so the headless build's output is untouched.
+  sss-game-sdl2:
+    runs-on: ubuntu-24.04
+    env:
+      SDL: env BACKEND=sdl2 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh $SDL make sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh $SDL make sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh $SDL make sss-playthrough
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: sss-game-sdl2-results
+          path: |
+            build/sss-game/cli.txt
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/imgdiff.txt
+            build/sss-render/qbooster/log/
+            build/sss-render/qbooster/out/
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/milestones.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-playthrough/qbooster/*/sss_telemetry.csv
+
   # SSS's http_queue_test, built with the libcurl runtime (make HTTP=curl), against SSS's mock
   # server, plus the curl_qb64 probe against qb64pe (#59, docs/adr/1059-*.md). Linux x86-64 only:
   # it needs libcurl's headers and qb64pe (the mock uses _OPENHOST), both in the dev image.
@@ -201,7 +234,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, libretro, portability]
+    needs: [build-test, sss-tests, sdl2, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, libretro, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -212,6 +245,7 @@ jobs:
           sss-tests=${{ needs.sss-tests.result }}
           sdl2=${{ needs.sdl2.result }}
           sss-game=${{ needs.sss-game.result }}
+          sss-game-sdl2=${{ needs.sss-game-sdl2.result }}
           sss-http=${{ needs.sss-http.result }}
           host-driven=${{ needs.host-driven.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
