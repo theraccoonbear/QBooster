@@ -25,9 +25,9 @@
 
 - `input_dollar_seek` graduates (ADR-0004; it had no driver).
 - `_OFFSET` is 8 bytes in a record on every host (ADR-0014); qb64pe's 32-bit builds would write 4.
-- `LINE INPUT #` on a BINARY file whose line ends within two bytes of the end differs from libqb's `file_line_input_string_binary`; that predates this change and is #246, pinned by `conformance/pending/line_input_binary_end`.
+- `LINE INPUT #` on a BINARY file whose line ends within two bytes of the end differed from libqb's `file_line_input_string_binary`; that predated this change and was #246, pinned by `conformance/pending/line_input_binary_end`. #246 ports the function and graduates the case (with `line_input_binary_ends`).
 - libqb's `sub_get2` copies a string from its record buffer even past the record's end when a header of 8 bytes, or a length near the record's, says so; qbooster gives zeros there. No case pins those bytes.
 
 ## Evidence
 
-`conformance/random_numbers.bas`, `random_len.bas`, `random_strings.bas`, `random_types.bas`, `binary_getput.bas`, `seek_modes.bas`, `random_errors.bas`, `input_dollar_seek.bas`; `conformance/errors/open_mode.bas`, `getput_array.bas`, `getput_field.bas`, `getput_float.bas`, `getput_float_type.bas`, `getput_not_variable.bas`, `getput_type_string.bas`; `conformance/pending/line_input_binary_end.bas`.
+`conformance/random_numbers.bas`, `random_len.bas`, `random_strings.bas`, `random_types.bas`, `binary_getput.bas`, `seek_modes.bas`, `random_errors.bas`, `input_dollar_seek.bas`; `conformance/errors/open_mode.bas`, `getput_array.bas`, `getput_field.bas`, `getput_float.bas`, `getput_float_type.bas`, `getput_not_variable.bas`, `getput_type_string.bas`; `conformance/line_input_binary_end.bas` (pending until #246).
