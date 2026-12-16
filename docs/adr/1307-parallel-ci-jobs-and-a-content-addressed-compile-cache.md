@@ -28,7 +28,7 @@ GitHub's documented limit for standard hosted runners is 20 concurrent jobs per 
 
 ## Consequences
 
-- Wall clock is set by the longest remaining job instead of the sum of suites; the run uses more jobs (18 per `ci.yml` run, gate included, against 12), each paying the dev image load (15-30 s). A run's 17 jobs before the gate fit the Free plan's 20 concurrent jobs; two pull requests pushed at once (or one with the path-filtered `oracle`, `sanitize` and `sss-determinism` workflows) queue some jobs until others finish. Whether the account is on Free (20) or Pro (40) is not visible to the API token CI uses.
+- Wall clock is set by the longest remaining job instead of the sum of suites; the run uses more jobs (18 per `ci.yml` run, gate included, against 12), each paying the dev image load (15-30 s). A run has 17 jobs before the gate, plus one each from the path-filtered `oracle`, `sanitize` and `sss-determinism` workflows when they trigger. The plan is not visible through the API (`plan` is null), but 25 jobs of this repository have run at once without waiting, so the limit is above Free's 20; if it is Pro's 40, two runs at once fit and a third queues (17 x 3 = 51), where with 12 jobs per run three fitted (36). macOS stays at one job per run, so five runs at once fit the 5 macOS runners.
 - A cache hit is byte-for-byte the object a compile writes (Evidence), so test results do not depend on it. The hit rate depends on the change: a change to a runtime header misses everything; a compiler change misses only the programs whose generated C it changes; changes elsewhere hit. Over the 200 `ci.yml` runs before this change, 84 (42 %) had runtime headers and the dev image unchanged from an earlier run their cache would have been visible to, an upper bound for the game; 53 (26 %) had the compiler unchanged as well, a lower bound.
 - A miss costs the key (about 0.3 s per test program: preprocessing, hashing) and the save: the compressed objects of one set, at most about 45 MB (sss-tests) and 8 MB (sss-game) per pull request run that stores.
 - `cc -o EXE SRC LIBS` becomes `cc -c` then `cc -o EXE OBJ LIBS` for everyone, cache or not; the executables are byte-identical to the one-step build's (Evidence).
@@ -39,4 +39,12 @@ GitHub's documented limit for standard hosted runners is 20 concurrent jobs per 
 
 - In the dev image (`scripts/dev.sh`), SSS at `sss.ref`: `sss` and `imgdiff` built by `scripts/sss-game.sh` with no cache, with an empty cache (2 objects stored) and with that cache (2 hits, 4 s instead of 60 s) are byte-identical (`cmp`), and identical to the one-step `cc $CFLAGS -Iruntime/core -o EXE SRC $LIBS`; each stored object is byte-identical to a fresh `cc -c` of its source.
 - `scripts/sss-tests.sh -j 8` with no cache (222 s), an empty cache (67 objects stored, 45 MB) and the filled cache (67 hits, 35 s): the 67 executables are byte-identical across the three runs and the name and status columns of `results.tsv` are equal. Timings were taken on a shared host under load (load average about 24 on 8 cores); the miss run's extra time was contention, as a direct timing of one test shows: `-E` 0.12 s, hashing 0.16 s, the compile 22.6 s.
-- CI timings before and after: issue #307 and the pull request that closes it.
+- CI, `ci.yml` (wall clock from the run's creation to the last job's end; runner time summed over jobs):
+
+  | run | wall | longest job | runner time | jobs |
+  |---|---|---|---|---|
+  | 49855357786 (PR #303, before) | 5m11s | host-driven 5m00s | 34m | 12 |
+  | 49860848476 (`main` e1fc323, before) | 5m24s | portability (macos-latest) 5m12s | 38m | 12 |
+  | 49866895405 (this change, empty compile cache) | 3m41s | portability (macos-latest, all) 3m29s; longest Linux job libretro 2m49s | 38m | 18 |
+
+  No job waited for a runner: every job started within 5 s of its run, also at 25 jobs of this repository running at once (17:02:44Z on 2026-12-16), so the account's limit is above the Free plan's 20. On the empty cache the sss-test steps took what they took before (95 s against 90 s); the cache steps took 2 s or less.
