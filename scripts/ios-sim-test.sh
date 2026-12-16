@@ -42,6 +42,7 @@ else
     fail=1
 fi
 [ "$status" = 3 ] || { echo "ios-sim-test ($mode): exit status $status, expected 3"; cat probe.err; fail=1; }
-grep -qx "written by the probe" probe.out 2>/dev/null || { echo "ios-sim-test ($mode): no probe.out from the start directory"; fail=1; }
+# PRINT # ends a line with CR LF, as qb64pe's does
+[ "$(cat probe.out 2>/dev/null)" = $'written by the probe\r' ] || { echo "ios-sim-test ($mode): no probe.out from the start directory"; fail=1; }
 [ "$fail" = 1 ] || echo "ios-sim-test ($mode): PASSED (exit status 3, probe.out copied back)"
 exit "$fail"
