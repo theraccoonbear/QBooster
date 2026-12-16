@@ -879,6 +879,7 @@ static Stmt *parse_do(Parser *p, int line) {
     inline_if_depth = saved;
     if (!is_kw(cur(p), "LOOP"))
         fatal_at(line, "DO without LOOP");
+    s->loop_line = cur(p)->line;
     advance(p);
     parse_do_cond(p, s, 2);
     return s;
