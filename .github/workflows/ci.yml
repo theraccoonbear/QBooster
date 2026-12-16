@@ -78,7 +78,9 @@ jobs:
 
   # The SDL2 backend on macOS (docs/adr/1304-*.md), with SDL2 from Homebrew (sdl2-compat over SDL3;
   # the versions go to the step summary): the suites, rt-test, live audio and SSS's game under SDL's
-  # dummy drivers, then the window cases with real Cocoa windows. One job per execution mode.
+  # dummy drivers, then the window cases with real Cocoa windows. One job per execution mode; the
+  # host-driven one also runs host-test.sh --sdl2 and the Cocoa window cases host-driven, where
+  # AppKit's main-thread rule fails a window opened off the host thread (docs/adr/1222-*.md).
   sdl2-macos:
     runs-on: macos-latest
     strategy:
@@ -98,6 +100,10 @@ jobs:
         run: scripts/sdl2-audio-test.sh
       - if: matrix.exec == 'straight'
         run: scripts/cocoa-window-test.sh -j "$(nproc)"
+      - if: matrix.exec == 'host'
+        run: scripts/host-test.sh --sdl2
+      - if: matrix.exec == 'host'
+        run: scripts/cocoa-window-test.sh --host-driven -j "$(nproc)"
       - uses: ./.github/actions/sss
       - run: $SDL make sss-game
       - if: ${{ !cancelled() }}
