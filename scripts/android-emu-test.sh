@@ -118,7 +118,7 @@ if [ "$sss" = 1 ]; then
     [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
     [ -f build/sss-game/sss.c ] || die "no build/sss-game/sss.c (make sss-game)"
     mkdir -p "$OUT/sss-assets"
-    cp "$SSS/tests/playthrough/playthrough.txt" "$OUT/sss-assets/"
+    cp "$SSS/tests/playthrough/playthrough.txt" "$OUT/sss-assets/" || die "no SSS checkout with tests/playthrough at $SSS"
     scripts/android-build.sh --abi x86_64 --name sss --assets "$OUT/sss-assets" build/sss-game/sss.c \
         >"$OUT/sss.build.log" 2>&1 || { tail -n 20 "$OUT/sss.build.log"; die "the SSS APK did not build"; }
 fi
