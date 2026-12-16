@@ -1,0 +1,59 @@
+init 16  16  16  16  80  25  80  25 
+dest 0, font 8 8  16  8  8  8  16  80  25  80  25 
+console 14 14  8  8  14 
+page 1, font 8 14  8  8  8 
+page 3, font 9 14  9  9 
+page 5, font 17 14  17  17 
+console 15 15  17 
+new page 8  8  8 
+ 0  8  258 
+ 1  8  258 
+ 2  8  258 
+ 3  8  258 
+ 4  8  258 
+ 5  8  258 
+ 6  8  258 
+ 7  8  258 
+ 8  8  0 
+ 9  9  0 
+ 10  9  258 
+ 11  9  258 
+ 12  9  258 
+ 13  9  258 
+ 14  14  0 
+ 15  15  0 
+ 16  16  0 
+ 17  17  0 
+ 18  17  258 
+ 19  17  258 
+ 20  17  258 
+console 0  15  258 
+console 1  15  258 
+console 2  15  258 
+console 3  15  258 
+console 4  15  258 
+console 5  15  258 
+console 6  15  258 
+console 7  15  258 
+console 8  8  0 
+console 9  9  0 
+console 10  9  258 
+console 11  9  258 
+console 12  9  258 
+console 13  9  258 
+console 14  14  0 
+console 15  15  0 
+console 16  16  0 
+console 17  17  0 
+console 18  17  258 
+console 19  17  258 
+console 20  17  258 
+negative 258 
+bad handle 258 
+bad handle 258 
+9 on 32 bit 5  16 
+15 on 32 bit 5  16 
+17 on 32 bit 5  16 
+14 on 32 bit 0  14 
+restored 16  16  16  17 
+same 16  16 
