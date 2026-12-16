@@ -3,7 +3,8 @@
 #
 # usage: scripts/web-test.sh [--no-sss] [NAME...]
 #
-# Builds each input case NAME (default: the list below) for the browser with
+# Builds each case NAME (default: the list below; an input case in
+# conformance/, or a test of the page in runtime/tests/browser/) for the browser with
 # scripts/web-build.sh into build/web-test/NAME, and SSS's game into build/web
 # (scripts/sss-web.sh --build-only) unless --no-sss; serves build/ on
 # 127.0.0.1 with scripts/web-serve.py, so every page is under a sub-path as on
@@ -42,7 +43,7 @@ fi
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
-        win_mouse win_mouse_device win_exit_mouse win_resize_stretch)
+        win_mouse win_mouse_device win_exit_mouse win_resize_stretch console_end)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
@@ -55,9 +56,19 @@ cd "$ROOT" || exit 2
 
 rm -rf "$OUT"
 mkdir -p "$OUT" || exit 2
+# A case is conformance/NAME.bas with its blessed output, or a test of the
+# page itself, runtime/tests/browser/NAME.bas with NAME.txt.
+src() { # NAME
+    if [ -f "conformance/$1.bas" ]; then
+        echo "conformance/$1.bas conformance/expected/$1.txt"
+    elif [ -f "runtime/tests/browser/$1.bas" ]; then
+        echo "runtime/tests/browser/$1.bas runtime/tests/browser/$1.txt"
+    fi
+}
 for name in "${CASES[@]}"; do
-    [ -f "conformance/$name.bas" ] || die "no conformance/$name.bas"
-    scripts/web-build.sh "conformance/$name.bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
+    read -r bas _ <<<"$(src "$name")"
+    [ -n "$bas" ] || die "no conformance/$name.bas or runtime/tests/browser/$name.bas"
+    scripts/web-build.sh "$bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
 done
 if [ "$SSS" = 1 ]; then
     scripts/sss-web.sh --build-only || die "cannot build SSS for the browser"
@@ -76,10 +87,11 @@ case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "
 failed=0 passed=0
 for mech in jspi asyncify; do
     for name in "${CASES[@]}"; do
+        read -r bas expected <<<"$(src "$name")"
         # at 1:1, as a desktop window shows it, so that the pointer positions
         # beyond the screen the scripts use are inside the browser's viewport
         if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web-test/$name/?scale=1" --wasm "$mech" \
-            --check case --case "conformance/$name.bas" --expected "conformance/expected/$name.txt" </dev/null; then
+            --check case --case "$bas" --expected "$expected" </dev/null; then
             passed=$((passed + 1))
         else
             failed=$((failed + 1))

@@ -42,6 +42,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1060](1060-sss-frame-time-bench.md) | Accepted | SSS's frame-time bench compares the qbooster build with two qb64pe builds, unpinned, on demand |
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
+| [1065](1065-host-libm-stays-sss-gameplay-identical-on-every-target.md) | Accepted | The host libm stays; SSS's gameplay is checked identical on every target, its music renders may differ by one LSB |
 | [1066](1066-browser-page.md) | Accepted | The browser backend: one static page that picks the JSPI or the Asyncify build, a canvas, keys by KeyboardEvent.code, Web Audio |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
@@ -54,6 +55,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1209](1209-limit-rate-needs-fine-sleep.md) | Accepted | `_LIMIT`'s tight rate bound needs a host whose sleep is fine-grained (`fine-sleep`) |
 | [1210](1210-per-test-cpu-limits-for-sss-tests.md) | Accepted | SSS tests that the default CPU limit does not fit get a limit of their own |
 | [1220](1220-kept-element-addresses.md) | Accepted | A SUB or FUNCTION keeps the address of an array element it reads in several statements |
+| [1223](1223-non-blocking-console-line-wait.md) | Accepted | A host-driven wait for a console line yields until the platform reports a line, and never blocks |
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
 <!-- adr-index:end -->

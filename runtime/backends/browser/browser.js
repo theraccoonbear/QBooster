@@ -369,6 +369,18 @@ addToLibrary({
     return Math.max(0, Math.round((qbrtWeb.audioEnd - a.currentTime) * a.sampleRate));
   },
 
+  // Emscripten's terminal hands output to Module.print a line at a time; this
+  // hands over a partial line too (a prompt with no newline), after the C
+  // side has flushed its stdio buffers.
+  qbrt_browser_js_console_flush__deps: ['$FS', '$TTY'],
+  qbrt_browser_js_console_flush: () => {
+    for (var fd = 1; fd <= 2; fd++) {
+      var s = FS.getStream(fd);
+      if (s && s.tty && s.tty.output && s.tty.output.length && s.tty.ops.fsync)
+        s.tty.ops.fsync(s.tty);
+    }
+  },
+
   // Every program links this call, so it carries what the page uses:
   // Module.qbrtStart (the host loop, below), Module.qbrtState() (this file's
   // state) and Module.qbrtFS (the program's file system, where the tests

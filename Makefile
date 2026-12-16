@@ -296,7 +296,7 @@ $(WBUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(WBUILD)/emcc-id
 
 $(WBUILD)/obj/rt/backends/browser/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(WBUILD)/emcc-id
 	@mkdir -p $(dir $@)
-	$(EMCC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
+	$(EMCC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -DQBRT_BROWSER_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
 
 ifeq ($(TARGET),wasm)
 $(RT_LIB): $(WASM_RT_OBJ)
