@@ -7,7 +7,10 @@
 #
 #   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
 #                       The generated C must compile with no compiler output at all
-#                       (the project flags, -Wall -Wextra). The C compile is skipped
+#                       (the project flags, -Wall -Wextra). qbooster splits a large
+#                       program into parts (ADR-1309), which scripts/cc-program.sh
+#                       compiles in parallel (QBOOSTER_JOBS at a time, default: the
+#                       number of CPUs). The C compile is skipped
 #                       when the generated C, the runtime library and the flags are
 #                       unchanged since the last build. After building sss, its
 #                       --version and --help output (scripts/sss-cli.sh) must equal
@@ -151,13 +154,15 @@ for src in "$@"; do
     log="$BIN/$name.log"
     start=$SECONDS
     if [ "$BUILDER" = qbooster ]; then
+        new="$BIN/new"
+        rm -rf "$new" && mkdir -p "$new"
         LISTARG=()
-        LINK=()
+        WRAP=()
         if [ "$TARGET" = wasm-asyncify ]; then
-            LISTARG=(--asyncify-list "$BIN/$name.only")
-            LINK=("$ROOT/scripts/asyncify-link.sh" "$BIN/$name.only")
+            LISTARG=(--asyncify-list "$new/$name.only")
+            WRAP=(--wrap-link "$ROOT/scripts/asyncify-link.sh" --wrap-link "$BIN/$name.only")
         fi
-        if ! (cd "$SHADOW" && timeout 120 "$ROOT/build/qbooster" ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$BIN/$name.c.new") </dev/null >"$log" 2>&1; then
+        if ! (cd "$SHADOW" && timeout 120 "$ROOT/build/qbooster" ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$new/$name.c") </dev/null >"$log" 2>&1; then
             head -n 5 "$log" >&2
             echo "sss-game: qbooster rejected $src" >&2
             failed=1
@@ -170,16 +175,21 @@ for src in "$@"; do
             continue
         fi
         stamp="$CC $CFLAGS $LIBS $(cksum <"${LIBS%% *}")"
-        [ ${#LISTARG[@]} -eq 0 ] || stamp="$stamp $(cksum <"$BIN/$name.only")"
-        if [ -x "$exe" ] && cmp -s "$BIN/$name.c.new" "$BIN/$name.c" && [ "$(cat "$exe.stamp" 2>/dev/null)" = "$stamp" ]; then
-            rm -f "$BIN/$name.c.new"
+        same=1
+        for f in "$new"/*; do
+            cmp -s "$f" "$BIN/${f##*/}" || same=0
+        done
+        if [ -x "$exe" ] && [ "$same" = 1 ] && [ "$(cat "$exe.stamp" 2>/dev/null)" = "$stamp" ]; then
+            rm -rf "$new"
             echo "sss-game: $exe is current"
             continue
         fi
-        mv -f "$BIN/$name.c.new" "$BIN/$name.c"
+        # the generated C: NAME.c, and for a program qbooster split, NAME.h and NAME.N.c (ADR-1309)
+        rm -f "$BIN/$name.c" "$BIN/$name.h" "$BIN/$name".[0-9]*.c "$BIN/$name.o" "$BIN/$name".[0-9]*.o
+        mv -f "$new"/* "$BIN"/ && rmdir "$new"
         rm -f "$exe" "$exe.stamp"
         # shellcheck disable=SC2086
-        timeout "$COMPILE_TIMEOUT" ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$exe" "$BIN/$name.c" $LIBS \
+        timeout "$COMPILE_TIMEOUT" scripts/cc-program.sh ${WRAP[@]+"${WRAP[@]}"} "$exe" "$BIN/$name.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
             </dev/null >"$log" 2>&1
         status=$?
         if [ "$status" -ne 0 ] || [ -s "$log" ] || [ ! -x "$exe" ]; then

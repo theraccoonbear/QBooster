@@ -24,7 +24,7 @@ jobs:
   sss-host-driven:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - uses: ./.github/actions/sss
       - run: >-
@@ -34,7 +34,7 @@ jobs:
         run: >-
           scripts/dev.sh env CFLAGS="-O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
           ASAN_OPTIONS=detect_leaks=0 make WERROR=1 EXEC=host sss-render JOBS="$(nproc)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: sanitize
