@@ -92,6 +92,7 @@ if [ "$MODE" = qbooster ]; then
     [ "$rec" = "$PIN" ] || die "expected.txt was blessed for SSS $rec, sss.ref pins $PIN: re-bless with scripts/dev.sh $0 --bless"
     timeout 300 make -s all >/dev/null 2>&1 || die "build failed"
     CFLAGS=$(make -s print-cflags)
+    LDLIBS=$(cat build/libqbrt.ldlibs)
 else
     QB64PE=${QB64PE:-$(command -v qb64pe || true)}
     [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; set QB64PE=/path/to/qb64pe"
@@ -109,7 +110,7 @@ for t in $TOOLS; do
         (cd "$SSS" && timeout 60 "$ROOT/build/qbooster" "tools/$t.bas" -o "$OUT/bin/$t.c") \
             </dev/null >"$OUT/bin/$t.log" 2>&1 || { head -n 5 "$OUT/bin/$t.log" >&2; die "qbooster rejected tools/$t.bas"; }
         # shellcheck disable=SC2086
-        timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$exe" "$OUT/bin/$t.c" build/libqbrt.a -lm \
+        timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$exe" "$OUT/bin/$t.c" build/libqbrt.a $LDLIBS \
             </dev/null >>"$OUT/bin/$t.log" 2>&1 || { head -n 20 "$OUT/bin/$t.log" >&2; die "cc failed for tools/$t.bas"; }
     else
         "$ROOT/scripts/with-qb64pe-lock.sh" "$0" --qb64pe-build "$SSS" "tools/$t.bas" "$exe" \

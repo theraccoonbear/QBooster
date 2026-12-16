@@ -1,0 +1,28 @@
+/*
+ * The sdl2 backend is the headless backend with a window layered over it
+ * (docs/adr/1054-*.md). The Makefile compiles runtime/backends/headless/
+ * headless.c a second time with this file included first and
+ * QBRT_SDL2_LAYER defined, which renames the platform calls the window layer
+ * replaces; sdl2.c defines those calls and reaches the headless versions
+ * under the names below. Everything else (console text, files, time, frame
+ * and audio output, the audio queue, input) is the headless code as is.
+ *
+ * In headless.c this file is included before any system header, so it
+ * includes none itself.
+ */
+#ifndef QBRT_SDL2_LAYER_H
+#define QBRT_SDL2_LAYER_H
+
+#ifdef QBRT_SDL2_LAYER
+#define qbrt_plat_shutdown qbrt_headless_shutdown
+#define qbrt_plat_present_frame qbrt_headless_present_frame
+#define qbrt_plat_time_ns qbrt_headless_time_ns
+#define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
+#else
+void qbrt_headless_shutdown(void);
+void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
+uint64_t qbrt_headless_time_ns(void);
+void qbrt_headless_sleep_ns(uint64_t ns);
+#endif
+
+#endif

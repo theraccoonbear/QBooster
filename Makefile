@@ -1,7 +1,9 @@
 # Build the transpiler and the runtime library; run the conformance suite.
 #
 #   make                build build/qbooster and build/libqbrt.a
-#   make test           script tests, then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
+#   make BACKEND=sdl2   the same with the SDL2 backend (needs `pkg-config sdl2`; docs/adr/1054-*.md);
+#                       BACKEND=headless is the default and needs only a C compiler
+#   make test          script tests, then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
@@ -35,8 +37,27 @@ CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1)
 BUILD = build
 QBOOSTER_SRC = $(wildcard compiler/src/*.c)
 QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_SRC))
-RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) runtime/backends/headless/headless.c
+RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c)
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
+
+# The backend linked into build/libqbrt.a. Programs link the libraries listed
+# in build/libqbrt.ldlibs, which is written with the archive.
+BACKEND ?= headless
+ifeq ($(BACKEND),headless)
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/headless/headless.o
+else ifeq ($(BACKEND),sdl2)
+# The sdl2 backend is the headless backend with a window layered over it: the
+# headless source is compiled a second time with the layer's renames.
+SDL2_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null)
+SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
+ifeq ($(SDL2_LIBS),)
+$(error BACKEND=sdl2 needs the SDL2 development files (pkg-config sdl2 found nothing); scripts/dev.sh has them)
+endif
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/headless.o
+LDLIBS := $(SDL2_LIBS) $(LDLIBS)
+else
+$(error BACKEND must be headless or sdl2, not $(BACKEND))
+endif
 
 .PHONY: all test rt-test sss-test sss-audio-test bless clean print-cflags difftest FORCE
 
@@ -59,14 +80,33 @@ $(BUILD)/difftest: tools/difftest/difftest.c $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -o $@ $<
 
-$(BUILD)/libqbrt.a: $(RT_OBJ)
-	$(AR) rcs $@ $^
+# The archive is rebuilt from scratch when the backend changes, so it never
+# holds two backends.
+$(BUILD)/backend-id: FORCE
+	@mkdir -p $(BUILD)
+	@printf '%s\n' '$(BACKEND)' | cmp -s - $@ || printf '%s\n' '$(BACKEND)' >$@
 
-$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h) $(BUILD)/cc-id
+$(BUILD)/libqbrt.a: $(RT_OBJ) $(BACKEND_OBJ) $(BUILD)/backend-id
+	rm -f $@
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ)
+	printf '%s\n' '$(LDLIBS)' >$(BUILD)/libqbrt.ldlibs
+
+RT_HEADERS = $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h)
+
+$(BUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
-# The flags scripts use to compile generated programs.
+$(BUILD)/obj/rt/backends/sdl2/sdl2.o: runtime/backends/sdl2/sdl2.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+
+$(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
+
+# The flags scripts use to compile generated programs; they link with
+# build/libqbrt.a and the libraries in build/libqbrt.ldlibs.
 print-cflags:
 	@echo $(ALL_CFLAGS)
 
