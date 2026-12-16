@@ -39,7 +39,7 @@ CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1)
 BUILD = build
 QBOOSTER_SRC = $(wildcard compiler/src/*.c)
 QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_SRC))
-RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) runtime/backends/headless/headless.c
+RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) $(wildcard runtime/lib/*.c) runtime/backends/headless/headless.c
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
 .PHONY: all test rt-test sss-test sss-audio-test sss-game sss-render sss-playthrough bless clean print-cflags difftest FORCE

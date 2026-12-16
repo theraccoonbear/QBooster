@@ -1782,7 +1782,24 @@ static void proc_signature(StrBuf *b, Proc *pr) {
     sb_putc(b, ')');
 }
 
+/* A DECLARE LIBRARY procedure: a call to the runtime's shim, with no
+ * error-pending check (qb64pe calls the C function directly). */
+static void emit_lib_proc(FILE *out, Proc *pr) {
+    StrBuf sig;
+    sb_init(&sig);
+    proc_signature(&sig, pr);
+    fprintf(out, "\n%s {\n    %s" RT("lib_") "%s(", sig.s, pr->is_func ? "return " : "", pr->lib_rt);
+    sb_free(&sig);
+    for (int i = 0; i < pr->nparams; i++)
+        fprintf(out, "%s%s%s", i ? ", " : "", pr->params[i].byval ? "*" : "", pr->params[i].var->cname);
+    fprintf(out, ");\n}\n");
+}
+
 static void emit_proc(FILE *out, Program *prog, Proc *pr) {
+    if (pr->lib) {
+        emit_lib_proc(out, pr);
+        return;
+    }
     StrBuf body, decls;
     sb_init(&body);
     sb_init(&decls);
@@ -1971,7 +1988,7 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
 
     fprintf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     if (prog->windowed || prog->screen_hide)
-        fprintf(out, "    " RT("gfx_startup") "(%d, %d);\n", prog->windowed, prog->screen_hide);
+        fprintf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
     for (Var *v = prog->globals; v; v = v->next)
         if (v->type == QT_STRING && !v->fixlen && !v->ndims)
             fprintf(out, "    %s = " RT("str_new_var") "();\n", v->cname);

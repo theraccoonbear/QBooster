@@ -1,5 +1,5 @@
 /* Program environment: COMMAND$, ENVIRON$, the ENVIRON statement, _OS$
- * and _STARTDIR$ (runtime/core/qbrt_file.c; conformance/environ.bas). */
+ * _STARTDIR$ and _CWD$ (runtime/core/qbrt_file.c; conformance/environ.bas, cwd.bas). */
 #include "ext.h"
 
 const Builtin env_funcs[] = {
@@ -8,6 +8,7 @@ const Builtin env_funcs[] = {
     {"ENVIRON$", "environ", "S", QT_STRING, 0, NULL, NULL, 0},
     {"_OS$", "os", "", QT_STRING, 1, NULL, NULL, 0},
     {"_STARTDIR$", "startdir", "", QT_STRING, 1, NULL, NULL, 0},
+    {"_CWD$", "cwd", "", QT_STRING, 1, NULL, NULL, 0},
     {0},
 };
 
