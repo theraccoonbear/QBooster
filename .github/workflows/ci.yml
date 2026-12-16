@@ -301,9 +301,27 @@ jobs:
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: make sss-audio-test
 
+  # The Android build (docs/adr/1072-*.md), in the dev image's android stage (pinned NDK, build
+  # tools, platform and SDL2): SSS's game as an APK for arm64-v8a and x86_64, kept as an artifact.
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - run: scripts/dev.sh env WERROR=1 scripts/android-build.sh --name sss --label "Super Spaceguy Shooter" build/sss-game/sss.c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sss-apk
+          path: build/android/sss.apk
+
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, libretro, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, libretro, android, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -321,4 +339,5 @@ jobs:
           host-driven-sss=${{ needs.host-driven-sss.result }}
           wasm=${{ needs.wasm.result }}
           libretro=${{ needs.libretro.result }}
+          android=${{ needs.android.result }}
           portability=${{ needs.portability.result }}

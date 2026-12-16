@@ -166,8 +166,9 @@ void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
     ssize_t n = -1;
-#ifndef __EMSCRIPTEN__
-    /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file */
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+    /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file.
+     * On Android it is the app process; argv[0] names the program in its storage (qbrt_android.c). */
     n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
 #endif
     if (n > 0) {
