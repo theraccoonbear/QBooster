@@ -8,6 +8,9 @@
  *                    sign bit set, as SSE does
  *   glibc-libm       the C library is glibc, whose libm results qb64pe's
  *                    blessed output comes from
+ *   fine-sleep       a sleep of a few milliseconds returns close to the time
+ *                    asked for, as on Linux; on the macos-latest runner a
+ *                    9 ms sleep took 25 to 55 ms on average (#209)
  */
 #include <float.h>
 #include <math.h>
@@ -23,6 +26,9 @@ int main(void) {
         puts("x86-default-nan");
 #ifdef __GLIBC__
     puts("glibc-libm");
+#endif
+#ifdef __linux__
+    puts("fine-sleep");
 #endif
     return 0;
 }
