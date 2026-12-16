@@ -8,7 +8,8 @@
  * and WAV output) is the headless code as is. Input is the window's events,
  * then the headless input script (QBRT_INPUT, docs/adr/1055-*.md). The audio
  * calls go to an SDL audio device, or to the headless queue when there is
- * none (docs/adr/1057-*.md).
+ * none (docs/adr/1057-*.md). The browser backend (runtime/backends/browser/
+ * browser.c, docs/adr/1066-*.md) is layered over headless.c the same way.
  *
  * In headless.c this file is included before any system header, so it
  * includes none itself.

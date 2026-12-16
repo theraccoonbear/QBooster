@@ -181,6 +181,29 @@ jobs:
       - if: matrix.wasm == 'asyncify'
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
 
+  # The browser page (#66, docs/adr/1066-*.md): input cases and SSS's game built for the browser
+  # and run in the emscripten stage's headless Chrome with the JSPI and the Asyncify build; SSS's
+  # page (build/web, static files) is kept as a workflow artifact. No deployment here.
+  web:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=jspi WERROR=1
+      - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=asyncify WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make TARGET=wasm web-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web
+          path: |
+            build/web/
+            build/web-test/*.png
+          if-no-files-found: error
+
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
   portability:
@@ -211,7 +234,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, wasm, portability]
+    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, wasm, web, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -226,4 +249,5 @@ jobs:
           host-driven=${{ needs.host-driven.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
           wasm=${{ needs.wasm.result }}
+          web=${{ needs.web.result }}
           portability=${{ needs.portability.result }}

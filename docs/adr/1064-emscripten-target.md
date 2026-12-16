@@ -86,8 +86,8 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - Expected output is unchanged: every case that runs on wasm32 gives qb64pe's x86-64 bytes under node with both mechanisms. A difference is a bug or a declared host property, never a re-bless.
 - The Asyncify build costs one list per program. qbooster writes it, and the check keeps the runtime table honest. A runtime change that makes a function yield must update the table in `compiler/src/asyncify.c`.
 - A list that misses a function fails silently. Merging main's mouse and `INKEY$` input, which routed the key, mouse and device reads through `qbrt_input_pump`, left that path out of the table. `runtime/tests/host/order` then ended at its `_KEYHIT` with status 0 instead of continuing. `asyncify-check.sh` named every missing function, which is why it runs in CI. The same happened with `SLEEP`'s key check (`qbrt_sleep_break`, which also polls input). At poll budget 0, `win_sleep_key` printed ` 0` for "SLEEP 1 across a release" and exited 0. Built with the full list, it matched; built with the same list less `qbrt_sleep_break`, it failed again.
-- Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead.
-- SSS is not built for wasm here: its game needs the window, input and audio of #66 and #67.
+- Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead (done: ADR-1066).
+- SSS is not built for wasm here: its game needs the window, input and audio of #66 and #67. ADR-1066 builds it for a web page.
 - `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66.
 
 ## Evidence
