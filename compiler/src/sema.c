@@ -1455,7 +1455,7 @@ static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
         "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
-        "SEEK", "NAME", "CHDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
+        "SEEK", "NAME", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
         NULL};
     for (int i = 0; words[i]; i++)
