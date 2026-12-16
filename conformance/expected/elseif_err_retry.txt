@@ -1,0 +1,34 @@
+-- IF condition
+error 9 at line 11 
+if
+after 1
+-- single-line IF
+error 9 at line 20 
+then
+after 2
+-- ELSEIF, true before the retry
+error 9 at line 27 
+after 3
+-- ELSEIF, false before the retry
+error 9 at line 41 
+else a
+else b
+after 4
+-- second ELSEIF
+error 9 at line 52 
+after 5
+-- SELECT CASE selector
+error 9 at line 59 
+case 20
+after 6
+-- CASE expression
+error 9 at line 69 
+case a(i)
+after 7
+-- WHILE
+error 9 at line 77 
+after 8: 3 
+-- LOOP UNTIL
+error 9 at line 89 
+after 9: 1 
+done

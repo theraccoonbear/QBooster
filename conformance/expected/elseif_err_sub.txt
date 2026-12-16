@@ -1,0 +1,29 @@
+error 9 at line 34 
+pos
+ 12 
+error 9 at line 41 
+pos 2
+end Deferred
+ 12 
+else 2
+end Deferred
+error 9 at line 37 
+ 1 
+error 9 at line 44 
+end Deferred
+error 9 at line 56 
+Picked: 37 
+error 9 at line 54 
+Picked: 27 
+Picked: 43 
+error 9 at line 65 
+FirstCond then
+error 9 at line 72 
+single then
+end FirstCond
+error 9 at line 65 
+FirstCond then
+error 9 at line 72 
+single then
+end FirstCond
+done

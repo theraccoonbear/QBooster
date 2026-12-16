@@ -23,7 +23,7 @@
 # default 300), QBOOSTER_RUN_TIMEOUT (seconds for the test, default 60).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 PORT=${QBOOSTER_HTTP_PORT:-18752}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
@@ -37,7 +37,7 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -f "$SSS/tests/http_queue_test.bas" ] || die "no tests/http_queue_test.bas in $SSS"
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; set QB64PE=/path/to/qb64pe"
 export QB64PE

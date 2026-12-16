@@ -12,9 +12,12 @@
  *   - x11_lookup: what XLookupString gives for a USB HID usage under the
  *     X server's default "us" keymap with the "keypad" symbols, the one the
  *     blessed cases ran with: the character (with shift, Caps Lock on
- *     letters only, Num Lock and shift choosing the keypad's digits or its
- *     keys, and control applied as Xlib does), or the freeglut GLUT_KEY_* of
- *     a special key. Control with alt (and no shift) turns F1-F12 into
+ *     letters only, the keypad's digits only with Num Lock on and no shift,
+ *     and control applied as Xlib does except on the keypad's operators,
+ *     whose key type consumes control), or the freeglut GLUT_KEY_* of a
+ *     special key. The key left of z (pc105) gives < and >. Print, Scroll
+ *     Lock, Pause, the Super keys and Menu give nothing freeglut reports
+ *     (win_keyboard_*). Control with alt (and no shift) turns F1-F12 into
  *     XF86Switch_VT_n, and shift turns the alt keys into Meta_L and Meta_R,
  *     which freeglut ignores, so with shift held an alt key is neither
  *     pressed nor released (win_keydown). Shift with Tab gives ISO_Left_Tab,
@@ -31,8 +34,9 @@
  *   - keyheld*, func__keyhit, func__keydown, qbs_inkey, sub__keyclear:
  *     ports of the libqb functions of those names.
  * Covered by win_keys_hit, win_keys_shift, win_keys_ctrl_alt, win_keys_caps,
- * win_keydown, win_inkey, win_keypad, win_keyclear, win_alt_enter and
- * keyclear_range.
+ * win_keydown, win_inkey, win_keypad, win_keyclear, win_alt_enter,
+ * keyclear_range and win_keyboard_* (every key of a pc105 keyboard with no
+ * modifier, shift, control and alt).
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License.
@@ -558,14 +562,17 @@ static void x11_lookup(int usage, int mods, int *ch, int *special) {
             *special = GK_F1 + (usage - 0x3A);
         return;
     }
+    if (usage == 0x64) {
+        *ch = x11_char(shift ? '>' : '<', mods);
+        return;
+    }
     if (usage >= 0x54 && usage <= 0x58) {
         static const char ops[] = {'/', '*', '-', '+', 13};
-        *ch = x11_char(ops[usage - 0x54], mods);
+        *ch = ops[usage - 0x54];
         return;
     }
     if (usage >= 0x59 && usage <= 0x63) {
-        int num = (mods & QBRT_MOD_NUM) != 0;
-        if (num != shift)
+        if ((mods & QBRT_MOD_NUM) && !shift)
             *ch = x11_char(keypad_keys[usage - 0x59].ch, mods);
         else
             *special = keypad_keys[usage - 0x59].special;

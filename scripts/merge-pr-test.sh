@@ -6,7 +6,7 @@
 # gh call other than "pr view" and, when a test sets them up, "pr checks".
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 SCRIPT="$ROOT/scripts/merge-pr.sh"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT

@@ -43,7 +43,7 @@
 # QBOOSTER_JOBS, QBOOSTER_RENDER_TIMEOUT.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 RUN_TIMEOUT=${QBOOSTER_RENDER_TIMEOUT:-300}
 RATCHET="$ROOT/conformance/sss-render-passing.txt"
 BASELINE="$ROOT/conformance/sss-game/render-baseline.txt"
@@ -73,7 +73,7 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -x "$SSS/tests/render/run.sh" ] || die "no tests/render/run.sh in $SSS"
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 
 if [ "$BUILDER" = qbooster ]; then
     [ "$BUILD" = 0 ] || scripts/sss-game.sh sss.bas tools/imgdiff.bas || die "scripts/sss-game.sh failed"

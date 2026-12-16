@@ -20,7 +20,7 @@ set -uo pipefail
 IMGDIFF=$1 SSS=$2 WORK=$3
 rm -rf "$WORK"
 mkdir -p "$WORK"
-WORK=$(cd "$WORK" && pwd)
+WORK=$(cd "$WORK" && pwd -P)
 ln -s "$SSS/tests/render/golden" "$WORK/golden"
 cp "$SSS/tests/render/scenes/title.txt" "$WORK/not-an-image.png"
 

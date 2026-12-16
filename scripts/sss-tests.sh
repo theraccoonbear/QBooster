@@ -63,7 +63,7 @@
 # output directory instead of build/sss-tests; scripts/sss-tests-test.sh).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-20}
 CPU_LIMITS=${QBOOSTER_SSS_CPU_LIMITS:-$ROOT/conformance/sss-cpu-limits.txt}
@@ -97,7 +97,7 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -d "$SSS/tests" ] || { echo "sss-tests: no tests/ in $SSS" >&2; exit 2; }
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 timeout 300 make -s all >/dev/null 2>&1 || { echo "sss-tests: build failed" >&2; exit 2; }
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)

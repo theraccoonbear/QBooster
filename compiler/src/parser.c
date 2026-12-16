@@ -840,8 +840,10 @@ static Stmt *parse_if(Parser *p, int line) {
         expect_kw(p, "THEN");
     }
     s->conds = xmalloc(sizeof *s->conds);
+    s->cond_lines = xmalloc(sizeof *s->cond_lines);
     s->blocks = xcalloc(1, sizeof *s->blocks);
     s->conds[0] = cond;
+    s->cond_lines[0] = line;
     s->nconds = 1;
     if (cur(p)->kind != TK_EOL && cur(p)->kind != TK_EOF) {
         /* single-line IF */
@@ -861,12 +863,14 @@ static Stmt *parse_if(Parser *p, int line) {
     for (;;) {
         Token *t = cur(p);
         if (is_kw(t, "ELSEIF")) {
-            advance(p);
+            int cline = advance(p)->line;
             Expr *c = parse_expr(p);
             expect_kw(p, "THEN");
             s->conds = xrealloc(s->conds, (size_t)(s->nconds + 1) * sizeof *s->conds);
+            s->cond_lines = xrealloc(s->cond_lines, (size_t)(s->nconds + 1) * sizeof *s->cond_lines);
             s->blocks = xrealloc(s->blocks, (size_t)(s->nconds + 1) * sizeof *s->blocks);
             s->conds[s->nconds] = c;
+            s->cond_lines[s->nconds] = cline;
             memset(&s->blocks[s->nconds], 0, sizeof(Block));
             parse_block(p, &s->blocks[s->nconds], STOP_IF);
             s->nconds++;
@@ -1002,6 +1006,19 @@ static Stmt *parse_select(Parser *p, int line) {
             advance(p);
             break;
         }
+        /* a label on the first CASE's line comes after the selector, before
+         * any CASE is tested (qb64pe; conformance/erl) */
+        if (!s->ncases && t->line_start &&
+            ((t->kind == TK_NUMBER && t->is_int) || (t->kind == TK_IDENT && peek_at(p, 1)->kind == TK_COLON))) {
+            Stmt *l = parse_statement(p);
+            if (l && l->kind == ST_LABEL) {
+                if (!s->body)
+                    s->body = xcalloc(1, sizeof *s->body);
+                block_push(s->body, l);
+                continue;
+            }
+            fatal_at(t->line, "expected CASE or END SELECT, found %s", tok_desc(t));
+        }
         if (!is_kw(t, "CASE"))
             fatal_at(t->line, "expected CASE or END SELECT, found %s", tok_desc(t));
         advance(p);
@@ -1127,8 +1144,13 @@ static Stmt *parse_resume(Parser *p, int line) {
         s->resume_next = 1;
         return s;
     }
-    if (at_stmt_end(p) || (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0))
-        fatal_at(line, "RESUME without a label or NEXT is not supported yet");
+    if (at_stmt_end(p) || (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0)) {
+        if (!at_stmt_end(p))
+            advance(p);
+        s->resume_retry = 1;
+        p->prog->has_retry = 1;
+        return s;
+    }
     s->label = label_name(p);
     return s;
 }

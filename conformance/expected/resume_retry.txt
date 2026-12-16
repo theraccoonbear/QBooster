@@ -1,0 +1,50 @@
+-- assignment
+error 9 at line 11 try 1 
+ 21 
+-- PRINT runs again from its start
+perror 9 at line 16 try 1 
+p 20 q
+-- statements on one line
+error 9 at line 20 try 1 
+ 11  20 
+-- SUB argument
+error 9 at line 25 try 1 
+show 20 
+-- FOR start
+error 9 at line 29 try 1 
+ 20  21 
+-- FOR limit
+error 9 at line 33 try 1 
+ 18  19  20 
+-- FOR step
+error 9 at line 37 try 1 
+ 5  101 
+-- inside a SUB
+inner a
+inner berror 9 at line 101 try 1 
+inner b 20 
+after inner
+-- inside a FUNCTION
+error 9 at line 105 try 1 
+ 41 
+-- inside a GOSUB
+sub1error 9 at line 85 try 1 
+sub1 20 
+after sub1
+-- nested GOSUB
+sub2 in
+sub1error 9 at line 85 try 1 
+sub1 20 
+sub2 out 30 
+after sub2
+-- two tries
+error 9 at line 61 try 1 
+error 9 at line 61 try 2 
+ 20 
+-- RETURN label on an empty stack
+error 3 at line 68 try 1 
+at retlbl
+-- RESUME outside a handler
+error 20 at line 72 try 1 
+after RESUME
+done

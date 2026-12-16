@@ -30,7 +30,7 @@
 # Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 SAN=
 if [ "${1:-}" = --sanitize ]; then
