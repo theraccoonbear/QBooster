@@ -16,6 +16,8 @@
 #   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
 #                       conformance/sss-render-passing.txt), JOBS scenes at a time
 #   make sss-playthrough scripts/sss-playthrough.sh (SSS's playthrough and tutorial runs)
+#   make sss-bench      scripts/sss-bench.sh (SSS's frame-time bench, qbooster build vs the qb64pe
+#                       builds; dev container only; RUNS=N runs each, default 5; CPU=LIST pins; a measurement)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
 #   make difftest       build/difftest (random-program generator; run with scripts/difftest.sh)
@@ -83,7 +85,7 @@ else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough bless clean print-cflags print-libs difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench bless clean print-cflags print-libs difftest FORCE
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 
@@ -173,6 +175,9 @@ sss-render: all
 
 sss-playthrough: all
 	scripts/sss-playthrough.sh
+
+sss-bench: all
+	scripts/sss-bench.sh $(if $(RUNS),--runs $(RUNS)) $(if $(CPU),--cpu $(CPU))
 
 bless:
 	scripts/bless.sh
