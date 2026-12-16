@@ -1556,6 +1556,11 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
             type_expr(s, st->a);
             sx_need_num(st->a, "PRINT #");
         }
+        if (st->ufmt) {
+            type_expr(s, st->ufmt);
+            if (st->ufmt->qt != QT_STRING)
+                fatal_at(st->line, "the PRINT USING format must be a string");
+        }
         for (int i = 0; i < st->nitems; i++)
             if (st->items[i].e) {
                 type_expr(s, st->items[i].e);

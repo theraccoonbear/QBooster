@@ -230,9 +230,12 @@ enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION, EXIT_CONTINUE };
 struct Stmt {
     StmtKind kind;
     int line;
-    /* ST_PRINT (and PRINT #: file in a) */
+    /* ST_PRINT (and PRINT #: file in a); with USING, ufmt is the format
+     * and the items from ufirst on are its values */
     PrintItem *items;
     int nitems;
+    Expr *ufmt;
+    int ufirst;
     /* ST_ASSIGN: target is an EX_VAR */
     Expr *target, *value;
     /* ST_DIM (REDIM: mode 1; STATIC: static_decl), ST_CONST (value per decl in args) */
