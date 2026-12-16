@@ -50,7 +50,7 @@ QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh && scripts/dev.sh make ss
 
 `scripts/dev.sh CMD...` runs any command in the image defined by `tools/container/Containerfile`: Ubuntu 24.04 pinned by digest, with the C library (libm) and compilers at exact versions (`tools/container/pinned-packages.txt`), the gcc CI uses, qb64pe, Xvfb, SDL2 and libcurl headers, git and gh. The worktree is mounted at its own path and the command runs as you, with no network unless `QBOOSTER_DEV_NET=1`, stdin from `/dev/null` unless `QBOOSTER_DEV_STDIN=keep` (for an interactive `scripts/dev.sh bash`), and a time limit (`QBOOSTER_DEV_TIMEOUT`, default 3600 s). The image is rebuilt only when its inputs change. CI's Linux jobs run in the same image. See [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md) and the header of `scripts/dev.sh`.
 
-The container is the reproducible path, not a requirement: the native commands below need only a C compiler (and qb64pe for blessing).
+The container is the reproducible path, not a requirement: the native commands below need only a C compiler (and qb64pe for blessing). The exception is blessing or checking a window case (`' window`, a program that opens a screen): its qb64pe build runs under `xvfb-run`, which the image has, so `scripts/bless.sh` refuses it elsewhere and names the `scripts/dev.sh` command to use ([ADR-1041](docs/adr/1041-window-cases-under-xvfb.md)). `make test` runs window cases natively, with no X server.
 
 ## Build and test
 

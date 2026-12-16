@@ -28,4 +28,5 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/dev-image
       # Pull requests check the cases whose inputs changed; scheduled and manual runs check every case.
+      # Window cases run under the image's xvfb-run (ADR-1041).
       - run: scripts/dev.sh scripts/bless.sh --check ${{ github.event_name != 'pull_request' && '--all' || '' }}

@@ -25,6 +25,7 @@ Start from [template.md](template.md).
 | [0017](0017-types-and-static.md) | TYPEs are C structs with generated init, free and copy; STATIC locals use C static storage |
 | [1015](1015-mem.md) | _MEM is a runtime struct over libqb's memory blocks and locks; fatal errors are blessed by their message |
 | [1036](1036-x86-64-output-is-the-spec-and-requires-headers.md) | x86-64 qb64pe output is the spec on every platform; the runtime formats inf/NaN itself; `' requires:` marks only host-dependent cases; every CI job gates |
+| [1041](1041-window-cases-under-xvfb.md) | Window cases (`' window`, a `$CONSOLE` program that opens a screen) are blessed under xvfb-run in the dev image and run headless through qbooster; `SCREEN handle`, `_DISPLAY` and `_AUTODISPLAY` follow libqb |
 | [1042](1042-png-through-qb64pe-stb-codec.md) | `_LOADIMAGE` and `_SAVEIMAGE` use the stb_image and stb_image_write files qb64pe links, vendored unchanged; other formats fail fast |
 | [1077](1077-array-extras.md) | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including `DIM a()` declaring a plain variable |
 | [1083](1083-reproducible-container-toolchain.md) | A pinned Ubuntu 24.04 container image (`scripts/dev.sh`) is the reproducible build and test environment; CI's Linux jobs use it |
