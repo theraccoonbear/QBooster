@@ -66,7 +66,7 @@ compiler/src/              transpiler: lexer, parser (AST), sema (types), emitte
 runtime/platform.h    the platform interface (the only way out to the host)
 runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays, input devices and keys
 runtime/tests/        C drivers for pending cases (make rt-test)
-runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG (runtime/gfx/README.md)
+runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
