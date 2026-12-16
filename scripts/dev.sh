@@ -27,6 +27,7 @@
 #   QBOOSTER_DEV_STDIN=keep  pass stdin through (and a terminal, if there is one)
 #   QBOOSTER_DEV_TIMEOUT   seconds CMD may run (default 3600; 0 = no limit)
 #   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev)
+#   QBOOSTER_DEV_KVM=1     pass /dev/kvm into the container (the Android emulator)
 #   QBOOSTER_BASE_REGISTRIES  registries tried in order for the base image, by
 #                          its pinned digest (default: public.ecr.aws/docker
 #                          mirror.gcr.io; docker.io also serves it)
@@ -38,7 +39,8 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 INPUTS=(tools/container/Containerfile tools/container/pinned-packages.txt scripts/install-qb64pe.sh
-    tools/container/install-qb64pe-image.sh tools/container/warm.bas tools/container/install-emscripten-image.sh)
+    tools/container/install-qb64pe-image.sh tools/container/warm.bas tools/container/install-emscripten-image.sh
+    tools/container/install-android-image.sh)
 TARGET=${QBOOSTER_DEV_TARGET:-dev}
 
 image_tag() {
@@ -111,6 +113,7 @@ build_image() {
 
 args=(run --rm --init -e HOME=/tmp/home)
 [ "${QBOOSTER_DEV_NET:-}" = 1 ] || args+=(--network=none)
+[ "${QBOOSTER_DEV_KVM:-}" = 1 ] && args+=(--device /dev/kvm)
 if [ "$ENGINE" = podman ]; then
     args+=(--userns=keep-id)
 elif ! grep -q rootless <<<"$("$ENGINE" info --format '{{.SecurityOptions}}' 2>/dev/null)"; then

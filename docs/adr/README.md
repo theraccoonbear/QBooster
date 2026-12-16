@@ -47,6 +47,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1067](1067-browser-storage-and-http.md) | Accepted | The browser page keeps $HOME across visits in IndexedDB (IDBFS, written back at the program's yields) and makes HTTP requests with fetch |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1071](1071-touch-controls-as-a-virtual-xpad.md) | Proposed (the choices marked "for review" below are open) | Touch controls: an on-screen Xbox 360 pad beside the game, and a touch on the canvas as the left mouse button |
+| [1072](1072-android-build.md) | Proposed | The Android build: SDL2's SDLActivity over the sdl2 backend, host-driven, assembled without Gradle in a pinned container stage |
 | [1073](1073-ios-app-through-the-sdl2-backend.md) | Accepted (the device build is unsigned in CI; a person's device check is open on #73) | An iOS app is the sdl2 backend linked with SDL2 built from source, its start directory the app's Documents folder; CI runs it in the iOS Simulator |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |
@@ -63,6 +64,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
 | [1304](1304-sdl2-backend-on-macos.md) | Accepted | The sdl2 backend is built and tested on macOS with Homebrew's SDL2 (sdl2-compat over SDL3) |
+| [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
 <!-- adr-index:end -->

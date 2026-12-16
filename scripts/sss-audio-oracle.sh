@@ -110,7 +110,7 @@ for t in $TOOLS; do
         (cd "$SSS" && timeout 60 "$ROOT/build/qbooster" "tools/$t.bas" -o "$OUT/bin/$t.c") \
             </dev/null >"$OUT/bin/$t.log" 2>&1 || { head -n 5 "$OUT/bin/$t.log" >&2; die "qbooster rejected tools/$t.bas"; }
         # shellcheck disable=SC2086
-        timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$exe" "$OUT/bin/$t.c" $LIBS \
+        timeout 300 scripts/cc-program.sh "$exe" "$OUT/bin/$t.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
             </dev/null >>"$OUT/bin/$t.log" 2>&1 || { head -n 20 "$OUT/bin/$t.log" >&2; die "cc failed for tools/$t.bas"; }
     else
         "$ROOT/scripts/with-qb64pe-lock.sh" "$0" --qb64pe-build "$SSS" "tools/$t.bas" "$exe" \

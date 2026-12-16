@@ -10,7 +10,8 @@
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
-#                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
+#                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs), then again with
+#                       --split (every program with a SUB or FUNCTION split into parts compiled apart; ADR-1309)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
@@ -137,10 +138,10 @@ ifeq ($(SDL2_LIBS),)
 $(error BACKEND=sdl2 needs the SDL2 development files (pkg-config sdl2 found nothing); scripts/dev.sh has them)
 endif
 # program.c is the program's side and is compiled without SDL's headers;
-# sdl2.c and pads.c, the host side, make every SDL call (docs/adr/1222-*.md).
+# sdl2.c, pads.c and touch.c, the host side, make every SDL call (docs/adr/1222-*.md).
 # SDL2_HOST_CFLAGS is added to the host side only (scripts/host-test.sh --sdl2
 # instruments it to check which thread runs it).
-BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/program.o $(BUILD)/obj/rt/backends/sdl2/headless.o
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/touch.o $(BUILD)/obj/rt/backends/sdl2/program.o $(BUILD)/obj/rt/backends/sdl2/headless.o
 else ifeq ($(BACKEND),browser)
 ifneq ($(TARGET),wasm)
 $(error BACKEND=browser needs TARGET=wasm)
@@ -318,6 +319,10 @@ $(BUILD)/obj/rt/backends/sdl2/pads.o: runtime/backends/sdl2/pads.c $(RT_HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
 
+$(BUILD)/obj/rt/backends/sdl2/touch.o: runtime/backends/sdl2/touch.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
+
 $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
@@ -393,6 +398,7 @@ endif
 	scripts/pad-test.sh
 	scripts/host-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+	scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
 endif
