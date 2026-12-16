@@ -129,7 +129,7 @@ static Stmt *parse_line_input(Parser *p, const StmtDef *d, int line) {
 static void sema_line_input(Sema *s, Stmt *st) {
     sx_expr(s, st->a);
     sx_need_num(st->a, "LINE INPUT #");
-    sx_target(s, st->target);
+    sx_target_as(s, st->target, "Expected variable-name");
     sx_need_str(st->target, "LINE INPUT #");
 }
 
@@ -163,7 +163,7 @@ static void sema_input(Sema *s, Stmt *st) {
     sx_expr(s, st->a);
     sx_need_num(st->a, "INPUT #");
     for (int i = 0; i < st->nargs; i++)
-        sx_target(s, st->args[i]);
+        sx_target_as(s, st->args[i], "Expected variable-name");
 }
 
 /* One read per target, each skipped once an earlier one has raised an error
@@ -324,7 +324,7 @@ static void sema_getput(Sema *s, Stmt *st) {
     if (v->kind == EX_CALL && v->nargs == 0)
         fatal_at(st->line, "%s of a whole array is not supported", what);
     if (is_get)
-        sx_target(s, v);
+        sx_target_as(s, v, "Expected variable name/array element");
     else
         sx_expr(s, v);
     if (!is_var_ref(v))

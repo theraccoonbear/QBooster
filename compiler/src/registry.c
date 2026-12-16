@@ -29,6 +29,100 @@ const Builtin *bi_lookup(const char *name) {
     return NULL;
 }
 
+/* qb64pe 4.5.0 reports a builtin function that needs arguments, written where a variable is
+ * stored to, as "Incorrect number of arguments - Reference: " and this text (#274,
+ * conformance/errors/builtin_name_*). A builtin that is not listed may be used bare. */
+static const struct {
+    const char *name;
+    const char *ref;
+} bi_refs[] = {
+    {"LBOUND", "LBOUND(arrayName[, dimension%])"},
+    {"UBOUND", "UBOUND(arrayName[, dimension%])"},
+    {"_EMBEDDED$", "_EMBEDDED$(\"handle\")"},
+    {"ENVIRON$", "ENVIRON$(listIndex%) or ENVIRON$(systemID$)"},
+    {"INPUT$", "INPUT$(numberOfBytes%[, fileOrPortNumber])"},
+    {"EOF", "EOF(fileNumber&)"},
+    {"LOF", "LOF(fileNumber&)"},
+    {"SEEK", "SEEK(filenumber&)"},
+    {"LOC", "LOC(fileOrPortNumber%)"},
+    {"_FILEEXISTS", "_FILEEXISTS(fileName$)"},
+    {"_DIREXISTS", "_DIREXISTS(path$)"},
+    {"_READFILE$", "_READFILE$(fileSpec$)"},
+    {"_OPENCLIENT", "_OPENCLIENT(\"TCP/IP:port:address\")"},
+    {"_NEWIMAGE", "_NEWIMAGE(width&, height&, mode)"},
+    {"_COPYIMAGE", "_COPYIMAGE(imageHandle&[, mode])"},
+    {"POINT", "POINT(x, y) or POINT({0|1|2|3})"},
+    {"_LOADIMAGE", "_LOADIMAGE(fileName$[, [mode&][, requirements$]])"},
+    {"_RGB", "_RGB(red&, green&, blue&[, imageHandle&])"},
+    {"_RGBA", "_RGBA(red&, green&, blue&, alpha&[, imageHandle&])"},
+    {"_RGBA32", "_RGBA32(red&, green&, blue&, alpha&)"},
+    {"_RED32", "_RED32(rgbaColor&)"},
+    {"_GREEN32", "_GREEN32(rgbaColor&)"},
+    {"_BLUE32", "_BLUE32(rgbaColor&)"},
+    {"_ALPHA32", "_ALPHA32(rgbaColor&)"},
+    {"_KEYDOWN", "_KEYDOWN(code&)"},
+    {"_MOUSEBUTTON", "_MOUSEBUTTON(buttonNumber)"},
+    {"SIN", "SIN(radian_angle!)"},
+    {"COS", "COS(radian_angle!)"},
+    {"TAN", "TAN(radian_angle!)"},
+    {"ATN", "ATN(tangent!)"},
+    {"SQR", "SQR(value)"},
+    {"LOG", "LOG(value)"},
+    {"EXP", "EXP(numericExpression)"},
+    {"ABS", "ABS(numericalValue)"},
+    {"SGN", "SGN(value)"},
+    {"INT", "INT(expression)"},
+    {"FIX", "FIX(expression)"},
+    {"CINT", "CINT(expression)"},
+    {"CLNG", "CLNG(expression)"},
+    {"CSNG", "CSNG(expression)"},
+    {"CDBL", "CDBL(expression)"},
+    {"_SHL", "_SHL(numericalVariable, numericalValue)"},
+    {"_SHR", "_SHR(numericalVariable, numericalValue)"},
+    {"_ATAN2", "_ATAN2(y, x)"},
+    {"_ASIN", "_ASIN(sine_value!)"},
+    {"_MEM", "_MEM(referenceVariable) or _MEM(offset, byteSize)"},
+    {"_MEMNEW", "_MEMNEW(byteSize)"},
+    {"_MEMEXISTS", "_MEMEXISTS(memBlock)"},
+    {"_MEMGET", "_MEMGET(block, offset, type)"},
+    {"MKI$", "MKI$(integerVariableOrLiteral%)"},
+    {"MKL$", "MKL$(longVariableOrLiteral&)"},
+    {"MKS$", "MKS$(singlePrecisionVariableOrLiteral!)"},
+    {"MKD$", "MKD$(doublePrecisionVariableOrLiteral#)"},
+    {"CVI", "CVI(stringData$)"},
+    {"CVL", "CVL(stringData$)"},
+    {"CVS", "CVS(stringData$)"},
+    {"CVD", "CVD(stringData$)"},
+    {"_MK$", "_MK$(numericalType, numericalValue)"},
+    {"_CV", "_CV(numericalType, MKstringValue$)"},
+    {"STR$", "STR$(number)"},
+    {"LEN", "LEN(literalTextOrVariable$)"},
+    {"LEFT$", "LEFT$(stringValue$, numberOfCharacters%)"},
+    {"RIGHT$", "RIGHT$(stringValue$, numberOfCharacters%)"},
+    {"MID$", "MID$(stringValue$, startPosition%[, bytes%])"},
+    {"LTRIM$", "LTRIM$(text$)"},
+    {"RTRIM$", "RTRIM$(text$)"},
+    {"UCASE$", "UCASE$(text$)"},
+    {"LCASE$", "LCASE$(text$)"},
+    {"CHR$", "CHR$(code%)"},
+    {"ASC", "ASC(text$[, position%])"},
+    {"INSTR", "INSTR([start%,] baseString$, searchString$)"},
+    {"_INSTRREV", "_INSTRREV([start%,] baseString$, searchString$)"},
+    {"SPACE$", "SPACE$(count&)"},
+    {"STRING$", "STRING$(count&, {character$ | ASCIIcode%})"},
+    {"VAL", "VAL(stringValue$[, numericalType])"},
+    {"HEX$", "HEX$(decimalNumber)"},
+    {"OCT$", "OCT$(number)"},
+    {"_RGB32", "_RGB32(red&, green&, blue&[, alpha&]) or _RGB32(intensity&[, alpha&])"},
+    {NULL, NULL}};
+
+const char *bi_reference(const char *name) {
+    for (int i = 0; bi_refs[i].name; i++)
+        if (!strcmp(bi_refs[i].name, name))
+            return bi_refs[i].ref;
+    return NULL;
+}
+
 const StmtDef *stmt_lookup(const char *kw, const char *next_kw) {
     const StmtDef *single = NULL;
     for (int t = 0; stmt_tables[t]; t++)
