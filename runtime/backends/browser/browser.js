@@ -1,0 +1,465 @@
+// The browser backend's page side (docs/adr/1066-*.md; the C half is
+// browser.c), linked with --js-library by make TARGET=wasm BACKEND=browser.
+//
+// The page (web/index.html, web/page.js) loads the program and calls
+// Module.qbrtStart(args) on the user's first gesture. From then on this file
+// owns the stage (the element the program's "window" is), the canvas in it,
+// the input listeners, the AudioContext and the host loop:
+//
+//   host loop: qbrt_browser_step runs the program to its next yield (a
+//     promise under JSPI, a plain call under Asyncify). After a frame the next
+//     step is at the next animation frame; after a wait, when the wait is
+//     over (a timer); after a poll yield, at once but after the page's own
+//     events (a message to itself, which no timer clamping delays).
+//   frames: the canvas has the screen's size; it is placed in the stage the
+//     way the sdl2 backend places the screen in its window (render() in
+//     sdl2.c), and screen_place reports that placement for _MOUSEX/_MOUSEY.
+//   input: keydown/keyup through keys.js; pointer and wheel events on the
+//     canvas as X11 buttons; focus changes; gamepads by navigator.getGamepads.
+//   audio: each pushed block becomes an AudioBuffer scheduled right after the
+//     one before; the frames still scheduled are _SNDRAWLEN's queue.
+addToLibrary({
+  $qbrtWeb: {
+    stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
+    stretch: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
+    events: [], keys: null,
+    audio: null, audioEnd: 0,
+    pads: new Map(), padIds: 0, padEvents: [],
+    waitStart: null, frames: 0, finished: false, exitCode: 0,
+    wheelX: 0, wheelY: 0,
+  },
+
+  $qbrtWebLayout__deps: ['$qbrtWeb'],
+  $qbrtWebLayout: () => {
+    var s = qbrtWeb, st = s.stage, cv = s.canvas;
+    if (!st || !cv || !s.w)
+      return;
+    var ow = st.clientWidth, oh = st.clientHeight, dpr = window.devicePixelRatio || 1;
+    var x = 0, y = 0, w = s.w, h = s.h;
+    if (s.fsMode === 1) {
+      w = ow; h = oh;
+    } else if (s.fsMode === 2 || s.stretch) {
+      // the screen's aspect ratio, as large as the stage allows
+      var sr = s.w / s.h;
+      if (ow / oh > sr) { h = oh; w = oh * sr; } else { w = ow; h = ow / sr; }
+    } else if (s.scale > 0) {
+      // the page's ?scale=N: N page pixels per screen pixel
+      w = s.w * s.scale; h = s.h * s.scale;
+    } else {
+      // a whole number of device pixels per screen pixel, at least one
+      var k = Math.max(1, Math.floor(Math.min(ow * dpr / s.w, oh * dpr / s.h)));
+      w = s.w * k / dpr; h = s.h * k / dpr;
+    }
+    x = Math.floor((ow - w) / 2);
+    y = Math.floor((oh - h) / 2);
+    cv.style.left = x + 'px';
+    cv.style.top = y + 'px';
+    cv.style.width = w + 'px';
+    cv.style.height = h + 'px';
+    cv.style.imageRendering = s.fsMode && s.fsSmooth ? 'auto' : 'pixelated';
+  },
+
+  // A pointer position as the program's window pixel. The window is the
+  // canvas's box, measured in screen pixels however large the page draws
+  // it: so a window pixel is the screen pixel under the pointer (beyond the
+  // edges outside it), as in a desktop window at 1:1, and the mouse
+  // device's axes (the window pixel over the screen's size) come out as
+  // there.
+  $qbrtWebPoint__deps: ['$qbrtWeb'],
+  $qbrtWebPoint: (e) => {
+    var cv = qbrtWeb.canvas, r = cv.getBoundingClientRect();
+    if (!r.width || !r.height)
+      return [0, 0];
+    return [Math.floor((e.clientX - r.left) * cv.width / r.width),
+            Math.floor((e.clientY - r.top) * cv.height / r.height)];
+  },
+
+  $qbrtWebQueue__deps: ['$qbrtWeb'],
+  $qbrtWebQueue: (type, code, value, mods, x, y) => {
+    if (qbrtWeb.events.length < 1024)
+      qbrtWeb.events.push([type, code, value, mods, x | 0, y | 0]);
+  },
+
+  // A full-screen request needs a user gesture: one that fails waits for the
+  // next key or click.
+  $qbrtWebFullscreen__deps: ['$qbrtWeb', '$qbrtWebLayout'],
+  $qbrtWebFullscreen: () => {
+    var s = qbrtWeb, req = s.fsReq;
+    if (req < 0 || !s.stage)
+      return;
+    var inFs = document.fullscreenElement === s.stage;
+    if (req === 0) {
+      s.fsReq = -1;
+      if (inFs)
+        document.exitFullscreen().catch(() => {});
+      s.fsMode = 0;
+      qbrtWebLayout();
+      return;
+    }
+    if (inFs) {
+      s.fsReq = -1;
+      s.fsMode = req;
+      qbrtWebLayout();
+      return;
+    }
+    if (!s.stage.requestFullscreen)
+      return;
+    s.stage.requestFullscreen().then(() => {
+      if (s.fsReq === req) {
+        s.fsReq = -1;
+        s.fsMode = req;
+      }
+      // keep Escape for the program while full screen (Chromium: holding
+      // it leaves full screen)
+      if (navigator.keyboard && navigator.keyboard.lock)
+        navigator.keyboard.lock(['Escape']).catch(() => {});
+      qbrtWebLayout();
+    }, () => {});
+  },
+
+  $qbrtWebListen__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebPoint', '$qbrtWebLayout', '$qbrtWebFullscreen'],
+  $qbrtWebListen: () => {
+    var s = qbrtWeb, cv = s.canvas;
+    s.keys = new qbrtKeys.State();
+    var key = (e) => {
+      if (e.isComposing)
+        return;
+      e.preventDefault();
+      for (var k of s.keys.event(e))
+        qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
+      qbrtWebFullscreen();
+    };
+    // the page is the program's window: its keys and its focus
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    window.addEventListener('focus', () => qbrtWebQueue(2, 0, 1, 0, 0, 0));
+    window.addEventListener('blur', () => qbrtWebQueue(2, 0, 0, 0, 0, 0));
+    // The buttons held, from PointerEvent.buttons (1 left, 2 right, 4 middle,
+    // 8 back, 16 forward), as X11's numbers: a pointer event reports a
+    // press or release of a second button held with the first only in its
+    // buttons, so each change of that mask is a press or a release.
+    var bits = [[1, 1], [4, 2], [2, 3], [8, 8], [16, 9]];
+    var held = 0, lastMove = null;
+    var pointer = (e) => {
+      var p = qbrtWebPoint(e);
+      if (e.type === 'pointermove' && (!lastMove || lastMove[0] !== p[0] || lastMove[1] !== p[1])) {
+        lastMove = p;
+        qbrtWebQueue(3, 0, 0, 0, p[0], p[1]);
+      }
+      var now = e.buttons | 0;
+      for (var [bit, x11] of bits)
+        if ((now ^ held) & bit)
+          qbrtWebQueue(4, x11, now & bit ? 1 : 0, 0, p[0], p[1]);
+      held = now;
+    };
+    // Over the canvas, and anywhere while a button pressed on it is held, as
+    // X11 reports the pointer to the window (pointer capture, where the
+    // browser gives it, also brings moves from outside the page).
+    var mine = (e) => e.target === cv || held !== 0;
+    window.addEventListener('pointermove', (e) => {
+      if (mine(e))
+        pointer(e);
+    });
+    cv.addEventListener('pointerdown', (e) => {
+      try {
+        cv.setPointerCapture(e.pointerId);
+      } catch (err) {
+        // no capture: the window's events above still come
+      }
+      pointer(e);
+      e.preventDefault();
+      qbrtWebFullscreen();
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (mine(e)) {
+        pointer(e);
+        e.preventDefault();
+      }
+    });
+    // no middle-button scrolling, no context menu, no back and forward
+    cv.addEventListener('mousedown', (e) => e.preventDefault());
+    cv.addEventListener('mouseup', (e) => e.preventDefault());
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    // A wheel step is a press and a release of 4 (up), 5 (down), 6 (left)
+    // or 7 (right). The DOM gives distances: a step per 100 pixels, 3 lines
+    // or one page, carried over between events.
+    cv.addEventListener('wheel', (e) => {
+      var p = qbrtWebPoint(e);
+      var unit = e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 : 100;
+      s.wheelY += e.deltaY / unit;
+      s.wheelX += e.deltaX / unit;
+      var steps = (acc, neg, pos) => {
+        while (Math.abs(acc) >= 1) {
+          var b = acc < 0 ? neg : pos;
+          qbrtWebQueue(4, b, 1, 0, p[0], p[1]);
+          qbrtWebQueue(4, b, 0, 0, p[0], p[1]);
+          acc -= Math.sign(acc);
+        }
+        return acc;
+      };
+      s.wheelY = steps(s.wheelY, 4, 5);
+      s.wheelX = steps(s.wheelX, 6, 7);
+      e.preventDefault();
+    }, { passive: false });
+    window.addEventListener('resize', qbrtWebLayout);
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement !== s.stage && s.fsMode) {
+        s.fsMode = 0;
+        if (navigator.keyboard && navigator.keyboard.unlock)
+          navigator.keyboard.unlock();
+      }
+      qbrtWebLayout();
+    });
+  },
+
+  // --- the calls browser.c makes ------------------------------------------
+
+  qbrt_browser_js_present__deps: ['$qbrtWeb', '$qbrtWebLayout', '$qbrtWebFullscreen'],
+  qbrt_browser_js_present: (bgra, w, h) => {
+    var s = qbrtWeb;
+    if (!s.canvas)
+      return;
+    if (w !== s.w || h !== s.h || !s.image) {
+      s.canvas.width = w;
+      s.canvas.height = h;
+      s.w = w;
+      s.h = h;
+      s.image = s.ctx.createImageData(w, h);
+      qbrtWebLayout();
+    }
+    // BGRA (0xAARRGGBB little-endian) to the canvas's RGBA, opaque: the
+    // window shows no alpha (sdl2.c: SDL_BLENDMODE_NONE)
+    var src = HEAPU32.subarray(bgra >> 2, (bgra >> 2) + w * h);
+    var dst = new Uint32Array(s.image.data.buffer);
+    for (var i = 0; i < src.length; i++) {
+      var p = src[i];
+      dst[i] = 0xFF000000 | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
+    }
+    s.ctx.putImageData(s.image, 0, 0);
+    s.frames++;
+    if (!s.shown) {
+      s.shown = true;
+      s.canvas.style.visibility = 'visible';
+      qbrtWebLayout();
+      if (s.onFirstFrame)
+        s.onFirstFrame();
+    }
+    qbrtWebFullscreen();
+  },
+
+  qbrt_browser_js_poll_input__deps: ['$qbrtWeb'],
+  qbrt_browser_js_poll_input: (out) => {
+    var e = qbrtWeb.events.shift();
+    if (!e)
+      return 0;
+    HEAP32.set(e, out >> 2);
+    return 1;
+  },
+
+  // Gamepads, as the platform's controller events: a pad that appears is
+  // added with the browser's button and axis counts, then each change of a
+  // button or an axis is an event. Buttons and axes are numbered in the
+  // browser's order (its "standard" layout where it has one), not Linux's
+  // evdev order that qb64pe uses.
+  qbrt_browser_js_pad_poll__deps: ['$qbrtWeb', '$stringToUTF8'],
+  qbrt_browser_js_pad_poll: (out, name, cap) => {
+    var s = qbrtWeb;
+    if (!s.padEvents.length && navigator.getGamepads) {
+      var seen = new Set();
+      for (var g of navigator.getGamepads()) {
+        if (!g || !g.connected)
+          continue;
+        seen.add(g.index);
+        var p = s.pads.get(g.index);
+        if (!p || p.gid !== g.id) {
+          if (p)
+            s.padEvents.push([2, p.id, 0, 0, 0, 0, 0, 0]);
+          var m = /Vendor: ([0-9a-f]{4}) Product: ([0-9a-f]{4})/i.exec(g.id) ||
+                  /^([0-9a-f]{4})-([0-9a-f]{4})-/i.exec(g.id);
+          p = { id: s.padIds++, gid: g.id, buttons: g.buttons.map((b) => b.value),
+                axes: Array.from(g.axes) };
+          s.pads.set(g.index, p);
+          s.padEvents.push([1, p.id, 0, 0, g.buttons.length, g.axes.length,
+                            m ? parseInt(m[1], 16) : 0, m ? parseInt(m[2], 16) : 0, g.id]);
+          continue;
+        }
+        g.buttons.forEach((b, i) => {
+          var v = b.pressed ? 1 : 0;
+          if (v !== p.buttons[i]) {
+            p.buttons[i] = v;
+            s.padEvents.push([3, p.id, i, v, 0, 0, 0, 0]);
+          }
+        });
+        g.axes.forEach((a, i) => {
+          if (a !== p.axes[i]) {
+            p.axes[i] = a;
+            s.padEvents.push([4, p.id, i, a, 0, 0, 0, 0]);
+          }
+        });
+      }
+      for (var [idx, p2] of s.pads)
+        if (!seen.has(idx)) {
+          s.pads.delete(idx);
+          s.padEvents.push([2, p2.id, 0, 0, 0, 0, 0, 0]);
+        }
+    }
+    var e = s.padEvents.shift();
+    if (!e)
+      return 0;
+    HEAPF32.set(e.slice(0, 8), out >> 2);
+    stringToUTF8(e[8] || '', name, cap);
+    return 1;
+  },
+
+  qbrt_browser_js_resize_stretch__deps: ['$qbrtWeb', '$qbrtWebLayout'],
+  qbrt_browser_js_resize_stretch: () => {
+    qbrtWeb.stretch = true;
+    qbrtWebLayout();
+  },
+
+  qbrt_browser_js_fullscreen_request__deps: ['$qbrtWeb'],
+  qbrt_browser_js_fullscreen_request: (mode, smooth) => {
+    qbrtWeb.fsReq = mode;
+    qbrtWeb.fsSmooth = smooth;
+  },
+
+  qbrt_browser_js_fullscreen_mode__deps: ['$qbrtWeb'],
+  qbrt_browser_js_fullscreen_mode: () => qbrtWeb.fsMode,
+
+  // the window pixels are screen pixels ($qbrtWebPoint)
+  qbrt_browser_js_screen_place__deps: ['$qbrtWeb'],
+  qbrt_browser_js_screen_place: (out) => {
+    if (!qbrtWeb.shown)
+      return 0;
+    HEAPF32.set([0, 0, 1, 1], out >> 2);
+    return 1;
+  },
+
+  qbrt_browser_js_sleep_end__deps: ['$qbrtWeb'],
+  qbrt_browser_js_sleep_end: (ms) => {
+    var from = qbrtWeb.waitStart === null ? performance.now() : qbrtWeb.waitStart;
+    qbrtWeb.waitStart = null;
+    return from + ms;
+  },
+
+  qbrt_browser_js_audio_rate__deps: ['$qbrtWeb'],
+  qbrt_browser_js_audio_rate: () => qbrtWeb.audio ? qbrtWeb.audio.sampleRate : 0,
+
+  qbrt_browser_js_audio_push__deps: ['$qbrtWeb'],
+  qbrt_browser_js_audio_push: (samples, frames) => {
+    var a = qbrtWeb.audio;
+    var buf = a.createBuffer(2, frames, a.sampleRate);
+    var l = buf.getChannelData(0), r = buf.getChannelData(1), src = samples >> 2;
+    for (var i = 0; i < frames; i++) {
+      l[i] = HEAPF32[src + 2 * i];
+      r[i] = HEAPF32[src + 2 * i + 1];
+    }
+    var node = a.createBufferSource();
+    node.buffer = buf;
+    node.connect(a.destination);
+    var at = Math.max(qbrtWeb.audioEnd, a.currentTime);
+    node.start(at);
+    qbrtWeb.audioEnd = at + frames / a.sampleRate;
+    return frames;
+  },
+
+  qbrt_browser_js_audio_queued__deps: ['$qbrtWeb'],
+  qbrt_browser_js_audio_queued: () => {
+    var a = qbrtWeb.audio;
+    return Math.max(0, Math.round((qbrtWeb.audioEnd - a.currentTime) * a.sampleRate));
+  },
+
+  // Emscripten's terminal hands output to Module.print a line at a time; this
+  // hands over a partial line too (a prompt with no newline), after the C
+  // side has flushed its stdio buffers.
+  qbrt_browser_js_console_flush__deps: ['$FS', '$TTY'],
+  qbrt_browser_js_console_flush: () => {
+    for (var fd = 1; fd <= 2; fd++) {
+      var s = FS.getStream(fd);
+      if (s && s.tty && s.tty.output && s.tty.output.length && s.tty.ops.fsync)
+        s.tty.ops.fsync(s.tty);
+    }
+  },
+
+  // Every program links this call, so it carries what the page uses:
+  // Module.qbrtStart (the host loop, below), Module.qbrtState() (this file's
+  // state) and Module.qbrtFS (the program's file system, where the tests
+  // look for the files input cases make).
+  qbrt_browser_js_shutdown__deps: ['$qbrtWeb', '$qbrtWebStart', '$FS'],
+  qbrt_browser_js_shutdown__postset: `
+    Module['qbrtStart'] = (opts) => qbrtWebStart(opts);
+    Module['qbrtState'] = () => qbrtWeb;
+    Module['qbrtFS'] = { analyzePath: (p) => FS.analyzePath(p) };
+  `,
+  qbrt_browser_js_shutdown: () => {
+    if (qbrtWeb.audio)
+      qbrtWeb.audio.close().catch(() => {});
+    qbrtWeb.audio = null;
+  },
+
+  // --- the host loop ---------------------------------------------------------
+
+  // Module.qbrtStart({ stage, canvas, args, scale, audio, pollBudgetNs, onFirstFrame, onEnd }):
+  // the page calls it from a user gesture, which allows the AudioContext to
+  // start. args are the program's arguments after argv[0], which is
+  // Module.qbrtProgram (the program's path in the file system: its directory
+  // becomes the current one, as for a native program).
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$stringToNewUTF8', '$FS', 'malloc',
+    'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
+  $qbrtWebStart: async (opts) => {
+    var s = qbrtWeb;
+    s.stage = opts.stage;
+    s.canvas = opts.canvas;
+    s.scale = opts.scale > 0 ? opts.scale : 0;
+    s.onFirstFrame = opts.onFirstFrame;
+    s.ctx = s.canvas.getContext('2d', { alpha: false });
+    s.canvas.style.position = 'absolute';
+    s.canvas.style.visibility = 'hidden';
+    if (opts.audio !== false) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      try {
+        s.audio = AC ? new AC({ latencyHint: 'interactive' }) : null;
+        if (s.audio)
+          s.audio.resume();
+      } catch (e) {
+        s.audio = null;
+      }
+    }
+    qbrtWebListen();
+    var prog = Module['qbrtProgram'] || '/app/program';
+    // the program's directory, which it makes current: the data package may
+    // not have made it
+    FS.mkdirTree(prog.replace(/\/[^/]*$/, '') || '/');
+    var argv = [prog].concat(opts.args || []);
+    var ptrs = _malloc(4 * (argv.length + 1));
+    argv.forEach((a, i) => { HEAPU32[(ptrs >> 2) + i] = stringToNewUTF8(a); });
+    HEAPU32[(ptrs >> 2) + argv.length] = 0;
+    var budget = opts.pollBudgetNs === undefined ? -1 : opts.pollBudgetNs;
+    if (_qbrt_browser_start(argv.length, ptrs, budget) !== 0)
+      throw new Error('cannot start the program');
+    var frame = () => new Promise((res) => requestAnimationFrame(() => res()));
+    var later = (ms) => new Promise((res) => setTimeout(res, ms));
+    var chan = new MessageChannel(), pending = [];
+    chan.port1.onmessage = () => pending.shift()();
+    var soon = () => new Promise((res) => { pending.push(res); chan.port2.postMessage(0); });
+    for (;;) {
+      var kind = await _qbrt_browser_step();
+      if (kind === 1) {          // QBRT_STEP_FRAME
+        await frame();
+      } else if (kind === 2) {   // QBRT_STEP_WAIT
+        var ms = _qbrt_browser_wait_ms();
+        s.waitStart = performance.now();
+        await (ms > 0 ? later(ms) : soon());
+      } else if (kind === 3) {   // QBRT_STEP_POLL
+        await soon();
+      } else {                   // QBRT_STEP_FINISHED
+        s.finished = true;
+        s.exitCode = _qbrt_browser_exit_code();
+        if (opts.onEnd)
+          opts.onEnd(s.exitCode);
+        return s.exitCode;
+      }
+    }
+  },
+
+});
