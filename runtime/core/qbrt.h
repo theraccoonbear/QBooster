@@ -220,6 +220,7 @@ int64_t qbrt_lof(int32_t fileno);
 int32_t qbrt_freefile(void);
 void qbrt_kill(qbrt_str *spec);
 void qbrt_mkdir(qbrt_str *path);
+void qbrt_rmdir(qbrt_str *path);
 int32_t qbrt_fileexists(qbrt_str *path);
 int32_t qbrt_direxists(qbrt_str *path);
 qbrt_str *qbrt_readfile(qbrt_str *path);

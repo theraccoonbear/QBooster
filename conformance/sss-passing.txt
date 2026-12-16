@@ -24,3 +24,4 @@ rng_test
 tutorial_script_test
 pad_map_test
 lbrd_test
+explosion_test

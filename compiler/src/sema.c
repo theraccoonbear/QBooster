@@ -1147,14 +1147,181 @@ static Label *use_label(Label *list, const char *name, int line, const char *whe
 
 static void sema_block(Sema *s, Block *b);
 
+/* ---- CONST folding, for redefinitions ---------------------------------------------
+ * qb64pe's CONST prepass accepts a second CONST of a name in the same scope when the new
+ * value equals the stored one (a warning only; the first definition stays), and otherwise
+ * reports "Name already in use". The value is stored in the one slot of the new constant's
+ * kind, and the comparison reads the same slot of the old constant (0 or empty if the old
+ * one used another slot). A float whose value is whole is held as an integer unless the
+ * name has a float suffix (conformance/const_redef*.bas, errors/const_redef_*.bas). */
+
+enum { CK_STR, CK_INT, CK_UINT, CK_FLT };
+
+typedef struct {
+    int cls;
+    int64_t i;
+    long double f;
+    const char *s;
+    size_t len;
+} CEval;
+
+static int ceval(Expr *e, CEval *r) {
+    CEval a, b;
+    switch (e->kind) {
+    case EX_NUM:
+        if (e->is_int) {
+            r->cls = qt_is_unsigned(e->qt) ? CK_UINT : CK_INT;
+            r->i = e->ival;
+        } else {
+            r->cls = CK_FLT;
+            r->f = strtold(e->ctext, NULL);
+        }
+        return 1;
+    case EX_STR:
+        r->cls = CK_STR;
+        r->s = e->text;
+        r->len = e->len;
+        return 1;
+    case EX_VAR: {
+        ConstVal *c = e->var && e->var->kind == VK_CONST ? e->var->cv : NULL;
+        if (!c)
+            return 0;
+        r->cls = c->cls;
+        r->i = c->cls == CK_UINT ? (int64_t)c->u : c->i;
+        r->f = c->f;
+        r->s = c->s;
+        r->len = c->len;
+        return 1;
+    }
+    case EX_UNARY:
+        if (!ceval(e->a, &a) || a.cls == CK_STR)
+            return 0;
+        if (e->op == OP_NEG) {
+            *r = a;
+            if (a.cls == CK_FLT)
+                r->f = -a.f;
+            else
+                r->i = (int64_t)(0 - (uint64_t)a.i);
+            return 1;
+        }
+        if (e->op == OP_NOT && a.cls != CK_FLT) {
+            *r = a;
+            r->i = ~a.i;
+            return 1;
+        }
+        return 0;
+    case EX_BINARY:
+        if (!ceval(e->a, &a) || !ceval(e->b, &b))
+            return 0;
+        if (a.cls == CK_STR || b.cls == CK_STR) {
+            if (e->op != OP_ADD || a.cls != b.cls)
+                return 0;
+            char *t = xmalloc(a.len + b.len + 1);
+            memcpy(t, a.s, a.len);
+            memcpy(t + a.len, b.s, b.len);
+            t[a.len + b.len] = 0;
+            r->cls = CK_STR;
+            r->s = t;
+            r->len = a.len + b.len;
+            return 1;
+        }
+        if (a.cls == CK_FLT || b.cls == CK_FLT || e->op == OP_DIV) {
+            if (e->op != OP_ADD && e->op != OP_SUB && e->op != OP_MUL && e->op != OP_DIV)
+                return 0;
+            long double x = a.cls == CK_FLT ? a.f : a.cls == CK_UINT ? (long double)(uint64_t)a.i : (long double)a.i;
+            long double y = b.cls == CK_FLT ? b.f : b.cls == CK_UINT ? (long double)(uint64_t)b.i : (long double)b.i;
+            if (e->op == OP_DIV && y == 0)
+                return 0;
+            r->cls = CK_FLT;
+            r->f = e->op == OP_ADD ? x + y : e->op == OP_SUB ? x - y : e->op == OP_MUL ? x * y : x / y;
+            return 1;
+        }
+        r->cls = a.cls == CK_UINT && b.cls == CK_UINT ? CK_UINT : CK_INT;
+        switch (e->op) {
+        case OP_ADD: r->i = (int64_t)((uint64_t)a.i + (uint64_t)b.i); return 1;
+        case OP_SUB: r->i = (int64_t)((uint64_t)a.i - (uint64_t)b.i); return 1;
+        case OP_MUL: r->i = (int64_t)((uint64_t)a.i * (uint64_t)b.i); return 1;
+        case OP_IDIV:
+        case OP_MOD:
+            if (!b.i || (a.i == INT64_MIN && b.i == -1) || r->cls == CK_UINT)
+                return 0;
+            r->i = e->op == OP_IDIV ? a.i / b.i : a.i % b.i;
+            return 1;
+        case OP_AND: r->i = a.i & b.i; return 1;
+        case OP_OR: r->i = a.i | b.i; return 1;
+        case OP_XOR: r->i = a.i ^ b.i; return 1;
+        default: return 0;
+        }
+    default:
+        return 0;
+    }
+}
+
+/* The slots qb64pe's prepass stores for a constant of the given suffix type (QT_NONE: none);
+ * NULL if the expression is not one ceval folds. */
+static ConstVal *const_fold(Expr *v, QType sfx) {
+    CEval r;
+    if (!ceval(v, &r))
+        return NULL;
+    int cls;
+    if (sfx == QT_NONE) {
+        cls = r.cls;
+        if (cls == CK_FLT && r.f > -9.2e18L && r.f < 9.2e18L && (long double)(int64_t)r.f == r.f) {
+            r.i = (int64_t)r.f;
+            cls = r.cls = CK_INT;
+        }
+    } else if (sfx == QT_STRING) {
+        cls = CK_STR;
+    } else {
+        cls = qt_is_float(sfx) ? CK_FLT : qt_is_unsigned(sfx) ? CK_UINT : CK_INT;
+    }
+    if ((cls == CK_STR) != (r.cls == CK_STR))
+        return NULL;
+    ConstVal *c = xcalloc(1, sizeof *c);
+    c->cls = cls;
+    if (cls == CK_STR) {
+        c->s = (char *)r.s;
+        c->len = r.len;
+        return c;
+    }
+    long double f = r.cls == CK_FLT ? r.f : r.cls == CK_UINT ? (long double)(uint64_t)r.i : (long double)r.i;
+    int64_t i = r.i;
+    if (r.cls == CK_FLT)
+        i = f > -9.2e18L && f < 9.2e18L ? (int64_t)f : 0;
+    if (cls == CK_FLT)
+        c->f = f;
+    else if (cls == CK_UINT)
+        c->u = (uint64_t)i;
+    else
+        c->i = i;
+    return c;
+}
+
+static int const_equal(const ConstVal *old, const ConstVal *nw) {
+    switch (nw->cls) {
+    case CK_STR: return old->cls == CK_STR && old->len == nw->len && !memcmp(old->s, nw->s, nw->len);
+    case CK_FLT: return old->f == nw->f;
+    case CK_UINT: return old->u == nw->u;
+    default: return old->i == nw->i;
+    }
+}
+
 static void sema_const(Sema *s, Stmt *st) {
     for (int i = 0; i < st->ndecls; i++) {
         DimDecl *d = &st->decls[i];
         Expr *v = st->args[i];
         type_expr(s, v);
         Var *old = find_const(s, d->name);
-        if (old && (old->owner == s->proc))
-            fatal_at(d->line, "CONST '%s' is already defined", d->name);
+        if (old && (old->owner == s->proc)) {
+            ConstVal *nw = const_fold(v, d->suffix[0] ? qt_from_suffix(d->suffix) : QT_NONE);
+            if (!old->cv || !nw)
+                fatal_at(d->line, "CONST '%s' is already defined (its value or the new one is not a constant expression qbooster can fold)", d->name);
+            if (!const_equal(old->cv, nw))
+                fatal_at(d->line, "CONST '%s' is already defined with a different value", d->name);
+            st->arg_conv = xrealloc(st->arg_conv, (size_t)(i + 1) * sizeof *st->arg_conv);
+            st->arg_conv[i] = CV_NONE;
+            continue;
+        }
         QType t;
         if (d->suffix[0])
             t = qt_from_suffix(d->suffix);
@@ -1164,6 +1331,7 @@ static void sema_const(Sema *s, Stmt *st) {
             t = qt_is_int(v->qt) ? (qt_is_unsigned(v->qt) ? QT_UINT64 : QT_INT64) : QT_DOUBLE;
         Var *c = new_var(s, d->name, t, VK_CONST);
         c->init = v;
+        c->cv = const_fold(v, d->suffix[0] ? t : QT_NONE);
         st->arg_conv = xrealloc(st->arg_conv, (size_t)(i + 1) * sizeof *st->arg_conv);
         st->arg_conv[i] = store_conv(t, v, d->line);
     }
@@ -1231,7 +1399,7 @@ static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
         "SLEEP", "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
-        "SEEK", "NAME", "CHDIR", "RMDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
+        "SEEK", "NAME", "CHDIR", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
         NULL};
     for (int i = 0; words[i]; i++)

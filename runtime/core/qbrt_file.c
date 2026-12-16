@@ -832,6 +832,19 @@ void qbrt_mkdir(qbrt_str *path) {
         qbrt_error(76);
 }
 
+/* sub_rmdir: not empty is 75, any other failure 76 */
+void qbrt_rmdir(qbrt_str *path) {
+    if (qbrt_new_error)
+        return;
+    char *p = cstr(path);
+    int r = qbrt_plat_rmdir(p);
+    free(p);
+    if (r == QBRT_PE_NOT_EMPTY)
+        qbrt_error(75);
+    else if (r)
+        qbrt_error(76);
+}
+
 int32_t qbrt_fileexists(qbrt_str *path) {
     char *p = cstr(path);
     int k = qbrt_plat_path_kind(p);
