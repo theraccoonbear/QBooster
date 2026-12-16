@@ -57,6 +57,8 @@ typedef struct StmtDef {
 /* ---- registry (registry.c) ---------------------------------------------- */
 
 const Builtin *bi_lookup(const char *name);
+/* qb64pe's reference text for a builtin function that needs arguments, or NULL. */
+const char *bi_reference(const char *name);
 const StmtDef *stmt_lookup(const char *kw, const char *next_kw);
 /* Parameter count limits of a kinds string. */
 int kinds_min(const char *kinds);
@@ -94,8 +96,11 @@ void sx_need_str(Expr *e, const char *what);
 /* Types the arguments against kinds and normalises them to one entry per
  * parameter (NULL for an omitted optional one). Returns the passed mask. */
 int sx_args(Sema *s, Expr ***args, int *nargs, const char *kinds, const char *what, int line);
-/* Resolves a variable that is written to (LINE INPUT #, MID$ statement). */
+/* Resolves a variable that is written to (READ, LINE INPUT #, MID$ statement). */
 void sx_target(Sema *s, Expr *e);
+/* The same, where bare_msg is qb64pe's message for the name of a builtin function that may
+ * be used without arguments (sx_target: "Expected variable"). */
+void sx_target_as(Sema *s, Expr *e, const char *bare_msg);
 int sx_in_proc(Sema *s);
 /* DATA: the offset in the data stream where a RESTORE label reads (labels
  * of any scope), and a note that the program reads DATA (so it is emitted). */
