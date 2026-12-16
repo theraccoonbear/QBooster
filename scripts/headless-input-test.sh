@@ -9,11 +9,13 @@
 #   - every input case passes with a 100 ms grain, within the run limit;
 #   - a bad QBRT_SLEEP_GRAIN_MS is refused.
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+# The compiler is make's (make -s print-cc). Under make TARGET=wasm the
+# programs are built with emcc and run with node (docs/adr/1064-*.md).
+#
+# Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -21,6 +23,13 @@ cd "$ROOT" || exit 2
 timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "headless-input-test: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)
+CC=$(make -s print-cc)
+target=$(make -s print-target)
+RUN=()
+if [ "$target" != native ]; then
+    RUN=(node)
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
+fi
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
@@ -28,8 +37,13 @@ check() { # NAME CONDITION-EXIT-STATUS
 }
 
 build() { # SOURCE NAME
-    timeout 30 build/qbooster "$1" -o "$T/$2.c" &&
-        timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$2" "$T/$2.c" $LIBS
+    local list=() link=()
+    if [ "$target" = wasm-asyncify ]; then
+        list=(--asyncify-list "$T/$2.only")
+        link=(scripts/asyncify-link.sh "$T/$2.only")
+    fi
+    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "$1" -o "$T/$2.c" &&
+        timeout 120 ${link[@]+"${link[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$2" "$T/$2.c" $LIBS
 }
 
 # run NAME [VAR=VALUE...]: stdout to $T/NAME.out, the exit status to $T/status,
@@ -38,7 +52,7 @@ run() {
     local name=$1 start
     shift
     start=$SECONDS
-    (cd "$T" && env -u QBRT_INPUT -u QBRT_SLEEP_GRAIN_MS "$@" timeout "$RUN_TIMEOUT" "./$name" </dev/null 2>"$T/err.txt" |
+    (cd "$T" && env -u QBRT_INPUT -u QBRT_SLEEP_GRAIN_MS "$@" timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "./$name" </dev/null 2>"$T/err.txt" |
         head -c 65536 >"$T/$name.out"
         echo "${PIPESTATUS[0]}" >"$T/status")
     echo $((SECONDS - start)) >"$T/took"
