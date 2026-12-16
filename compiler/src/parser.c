@@ -318,6 +318,7 @@ static Expr *negate(Expr *x, int line) {
             return x;
         }
         if (x->is_int) {
+            x->negated = 1;
             x->ival = (int64_t)(0 - (uint64_t)x->ival);
             if (!x->suffix[0] && x->lit_type == QT_LONG && x->ival >= -32768)
                 x->lit_type = QT_INTEGER;
