@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh make sss-bench RUNS="$RUNS"
         env:
           RUNS: ${{ inputs.runs }}
