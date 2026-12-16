@@ -28,7 +28,6 @@ qbrt_str *qbrt_str_tmp_copy(qbrt_str *s);            /* temporary copy (a value 
 qbrt_str *qbrt_str_ret(qbrt_str *var);               /* turns a FUNCTION's result variable into a temporary */
 qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b);    /* temporary a + b */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src);     /* dst = src (copy) */
-void qbrt_str_copy(qbrt_str *dst, qbrt_str *src);    /* dst = src even with an error pending (TYPE elements) */
 int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b);       /* -1 true, 0 false */
 int32_t qbrt_str_ne(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_lt(qbrt_str *a, qbrt_str *b);

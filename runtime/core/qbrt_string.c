@@ -77,17 +77,11 @@ qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b) {
     return r;
 }
 
-/* qbs_set: an assignment is skipped while an error is pending. */
+/* qbs_set stores whether or not an error is pending: after a failed
+ * subscript check the source is element 0, which qb64pe copies
+ * (conformance/str_elem_err, conformance/type_oob). The statements that skip
+ * the store on an error (a failing destination subscript) test it themselves. */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src) {
-    if (qbrt_new_error)
-        return;
-    qbrt_str_copy(dst, src);
-}
-
-/* A STRING element of a TYPE is written even with an error pending: after
- * a failed subscript check qb64pe stores into element 0
- * (conformance/type_oob). */
-void qbrt_str_copy(qbrt_str *dst, qbrt_str *src) {
     if (dst == src)
         return;
     if (src->len > dst->cap) {
