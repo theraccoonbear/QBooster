@@ -992,11 +992,12 @@ static void type_expr(Sema *s, Expr *e) {
                      e->littext);
         e->qt = e->lit_type;
         /* qb64pe writes ll/ull after a literal of a 64-bit type and nothing
-         * after the others, so a 32-bit one above INT_MAX is a C long */
+         * after the others, so a 32-bit one above INT_MAX is a C long, and so
+         * is -2147483648&, the negation of the long 2147483648 (int_literal_boundary) */
         if (e->is_int && qt_bits(e->lit_type) == 64)
             e->ct = qt_is_unsigned(e->lit_type) ? CT_ULLONG : CT_LLONG;
         else if (e->is_int)
-            e->ct = e->ival >= INT32_MIN && e->ival <= INT32_MAX ? CT_INT : CT_LLONG;
+            e->ct = e->ival >= -INT32_MAX && e->ival <= INT32_MAX ? CT_INT : CT_LLONG;
         else
             e->ct = e->lit_type == QT_FLOAT ? CT_LDOUBLE : CT_DOUBLE;
         return;
@@ -1203,7 +1204,9 @@ static int ceval(Expr *e, CEval *r) {
     switch (e->kind) {
     case EX_NUM:
         if (e->is_int) {
-            r->cls = qt_is_unsigned(e->qt) ? CK_UINT : CK_INT;
+            /* qb64pe's const_eval negates in Unary, which makes any integer an _INTEGER64:
+             * CONST c = -1~% is -1 (literal_narrow_suffix) */
+            r->cls = qt_is_unsigned(e->qt) && !e->negated ? CK_UINT : CK_INT;
             r->i = e->ival;
         } else {
             r->cls = CK_FLT;
@@ -1240,8 +1243,10 @@ static int ceval(Expr *e, CEval *r) {
             if (a.cls == CK_FLT) {
                 r->f = -a.f;
                 r->tiny = -a.tiny;
-            } else
+            } else {
+                r->cls = CK_INT;
                 r->i = (int64_t)(0 - (uint64_t)a.i);
+            }
             return 1;
         }
         if (e->op == OP_NOT && a.cls != CK_FLT) {
@@ -1423,6 +1428,8 @@ static void sema_const(Sema *s, Stmt *st) {
             t = qt_from_suffix(d->suffix);
         else if (v->qt == QT_STRING)
             t = QT_STRING;
+        else if (qt_is_int(v->qt) && ((v->kind == EX_NUM && v->negated) || (v->kind == EX_UNARY && v->op == OP_NEG)))
+            t = QT_INT64; /* ceval: a negated integer is _INTEGER64 */
         else
             t = qt_is_int(v->qt) ? (qt_is_unsigned(v->qt) ? QT_UINT64 : QT_INT64) : QT_DOUBLE;
         ConstVal *cv = const_fold(v, d->suffix[0] ? t : QT_NONE);
@@ -1486,6 +1493,12 @@ static void sema_select(Sema *s, Stmt *st) {
     char name[32];
     snprintf(name, sizeof name, "$SEL%d", ++s->uid);
     QType t = st->sel->qt;
+    /* qb64pe compares a variable in place and copies anything else into an int32, uint32, int64
+     * or uint64 temporary, so 40000% and an _UNSIGNED INTEGER element compare as 32-bit values
+     * (literal_narrow_suffix) */
+    int in_place = st->sel->kind == EX_VAR && st->sel->var && st->sel->var->kind != VK_CONST;
+    if (!in_place && qt_is_int(t) && !qt_is_offset(t) && qt_bits(t) <= 32)
+        t = qt_is_unsigned(t) ? QT_ULONG : QT_LONG;
     Var *v = new_var(s, name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
     snprintf(name, sizeof name, "SEL%d", s->uid);
     v->cname = xstrdup(name);

@@ -333,12 +333,22 @@ void qbrt_screen_shown_size(int32_t *w, int32_t *h);
 
 /* ---- files, environment --------------------------------------------------- */
 
-/* OPEN modes as libqb numbers them: 2 BINARY, 3 INPUT, 4 OUTPUT, 5 APPEND */
-void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno);
+/* OPEN modes as libqb numbers them: 1 RANDOM, 2 BINARY, 3 INPUT, 4 OUTPUT,
+ * 5 APPEND; reclen is LEN =, used when passed is 1 */
+void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int32_t passed);
 void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file */
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
 void qbrt_file_line_input(int32_t fileno, qbrt_str *dst);
+/* GET #n, [pos], var and PUT #n, [pos], var (pos is used when passed is 1):
+ * a variable-length STRING through qbrt_get_str/qbrt_put_str, anything else
+ * as len bytes. qbrt_get_bytes returns 1 when it stored into data. */
 void qbrt_put_str(int32_t fileno, int64_t pos, qbrt_str *s, int32_t passed);
+void qbrt_get_str(int32_t fileno, int64_t pos, qbrt_str *dst, int32_t passed);
+void qbrt_put_bytes(int32_t fileno, int64_t pos, const void *data, int64_t len, int32_t passed);
+int32_t qbrt_get_bytes(int32_t fileno, int64_t pos, void *data, int64_t len, int32_t passed);
+void qbrt_seek(int32_t fileno, int64_t pos);  /* SEEK #n, pos */
+int64_t qbrt_seek_pos(int32_t fileno);        /* SEEK(n) */
+int64_t qbrt_loc(int32_t fileno);
 /* WRITE [#n,] item: is_str quotes the item, else it is a number as STR$ gave it; last ends the line */
 void qbrt_file_write(int32_t fileno, qbrt_str *item, int32_t is_str, int32_t last);
 void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last);
