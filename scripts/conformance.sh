@@ -21,7 +21,13 @@
 # other case, on the headless backend, with DISPLAY removed from its
 # environment: it needs no X server. QBOOSTER_WINDOW_DISPLAY=keep leaves
 # DISPLAY set, so a build with BACKEND=sdl2 run under xvfb-run opens real X11
-# windows (docs/adr/1054-*.md).
+# windows (docs/adr/1054-*.md). An input case (lines starting "'> ";
+# docs/adr/1055-*.md) gets those lines, without the prefix, as the backend's
+# input script: its run has QBRT_INPUT set to a copy of them. With
+# QBOOSTER_INPUT_INJECT set to a built scripts/xinject.c, the case runs under
+# it instead, in an X server of its own (xvfb-run), which types the script
+# into the program's X11 window (DISPLAY is then always kept): the sdl2 CI
+# job uses it to test the SDL2 key mapping against the same expected output.
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -132,10 +138,29 @@ case_main() { # NAME
         return 1
     fi
     case_env="QBRT_AUDIO_DRAIN=never $(head -n 10 "$src" | sed -n "s/^' env: //p")"
-    [ "${QBOOSTER_WINDOW_DISPLAY:-}" = keep ] || { head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"; }
+    inject=()
+    rundir="$OUT/run/$name"
+    if grep -q "^'> " "$src"; then
+        sed -n "s/^'> //p" "$src" | tr -d '\r' >"$OUT/run/$name/input.txt"
+        if [ -n "${QBOOSTER_INPUT_INJECT:-}" ]; then
+            # its own X server, since the injected keys change the server's state; and
+            # the program moves to its own directory at start, where the script's waits look
+            inject=(xvfb-run -a -s "-screen 0 1280x1024x24" "$QBOOSTER_INPUT_INJECT" "$OUT/run/$name/input.txt" --)
+            rundir="$OUT/run/$name/bin"
+        else
+            case_env="$case_env QBRT_INPUT=$OUT/run/$name/input.txt"
+        fi
+    fi
+    if [ "${QBOOSTER_WINDOW_DISPLAY:-}" != keep ] && [ ${#inject[@]} -eq 0 ]; then
+        head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
+    fi
     # shellcheck disable=SC2086
-    (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
+    if grep -q '^xinject:' "$OUT/$name.stderr"; then
+        report_fail "$name" "input injection failed: $(grep -m1 '^xinject:' "$OUT/$name.stderr")"
+        return 1
+    fi
     fatal=$(sed -n "2s/^' fatal: //p" "$src")
     if [ -n "$fatal" ]; then
         sed '/^$/,$d' "$OUT/$name.txt" >"$OUT/$name.cut" && mv "$OUT/$name.cut" "$OUT/$name.txt"

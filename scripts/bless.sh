@@ -54,6 +54,15 @@
 # compiling anything and names the command to use instead: the dev container
 # has it, so run scripts/dev.sh scripts/bless.sh ... .
 #
+# An input case (docs/adr/1055-*.md) is a window case with lines starting
+# "'> ": together, with that prefix removed, they are an input script of key
+# and focus events and waits for files the program creates. The program runs
+# under scripts/xinject.c (built here with cc, X11 and the dev image's XTest
+# library), which types the script into its window as real X server events
+# (XTEST) inside the same xvfb-run. A line starting "xinject:" on
+# stderr (a wait or the window that never came) fails the case.
+# scripts/conformance.sh gives the same script to the headless backend.
+#
 # Environment:
 #   QB64PE               qb64pe binary (default: qb64pe on PATH)
 #   QBOOSTER_COMPILE_TIMEOUT  seconds per qb64pe compile (default 300)
@@ -97,7 +106,7 @@ FATAL_TIMEOUT=${QBOOSTER_FATAL_TIMEOUT:-3}
 BASE_REF=${QBOOSTER_ORACLE_BASE:-origin/main}
 XVFB_RUN=${QBOOSTER_XVFB_RUN:-xvfb-run}
 XVFB_SCREEN="-screen 0 1280x1024x24"
-ALL_TRIGGERS="scripts/bless.sh scripts/install-qb64pe.sh .github/workflows/oracle.yml"
+ALL_TRIGGERS="scripts/bless.sh scripts/xinject.c scripts/install-qb64pe.sh .github/workflows/oracle.yml"
 MAX_OUTPUT=1048576
 OUT="$ROOT/build/bless"
 [ "$CHECK" -eq 1 ] && OUT="$ROOT/build/bless-check"
@@ -269,6 +278,23 @@ if [ ${#window_cases[@]} -gt 0 ] && ! command -v "$XVFB_RUN" >/dev/null 2>&1; th
     echo "bless: run them in the dev container, which has it: $again" >&2
     exit 2
 fi
+# is_input SRC: SRC is an input case.
+is_input() {
+    grep -q "^'> " "$1" 2>/dev/null
+}
+XINJECT=
+for entry in ${entries[@]+"${entries[@]}"}; do
+    if is_input "$(src_of "$entry")"; then
+        XINJECT="$OUT/xinject"
+        if ! timeout 120 "${CC:-cc}" -std=c99 -Wall -Wextra -o "$XINJECT" "$ROOT/scripts/xinject.c" -lX11 -l:libXtst.so.6 \
+            </dev/null >"$OUT/xinject.log" 2>&1; then
+            echo "bless: cannot build scripts/xinject.c (it needs the X11 headers of the dev image):" >&2
+            head -n 10 "$OUT/xinject.log" >&2
+            exit 2
+        fi
+        break
+    fi
+done
 
 failed=0
 for entry in ${entries[@]+"${entries[@]}"}; do
@@ -307,6 +333,15 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     runner=()
     # the outer limit only backs up the inner one, so that xvfb-run can stop its X server
     is_window "$src" && runner=(timeout $((run_timeout + 30)) "$XVFB_RUN" -a -s "$XVFB_SCREEN")
+    if is_input "$src"; then
+        if ! is_window "$src"; then
+            echo "FAIL $label: an input case must be a window case (\"' window\" in its first five lines)"
+            failed=$((failed + 1))
+            continue
+        fi
+        sed -n "s/^'> //p" "$src" | tr -d '\r' >"$rundir/input.txt"
+        runner+=("$XINJECT" input.txt --)
+    fi
     (cd "$rundir" && ${runner[@]+"${runner[@]}"} timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
@@ -339,6 +374,11 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     fi
     if [ ${#runner[@]} -gt 0 ] && grep -q '^xvfb-run: error' "$OUT/$tag.stderr"; then
         echo "FAIL $label: xvfb-run failed: $(grep -m1 '^xvfb-run: error' "$OUT/$tag.stderr")"
+        failed=$((failed + 1))
+        continue
+    fi
+    if grep -q '^xinject:' "$OUT/$tag.stderr"; then
+        echo "FAIL $label: input injection failed: $(grep -m1 '^xinject:' "$OUT/$tag.stderr")"
         failed=$((failed + 1))
         continue
     fi
