@@ -14,8 +14,9 @@ typedef struct {
     int radix;    /* 0 decimal, 1 hex, 2 octal, 3 binary: digits are as written */
 } Number;
 
-/* n_float() and n_int64(): 0 when the value does not fit. */
+/* n_float(), n_int64() and n_uint64(): 0 when the value does not fit. */
 int qbrt_num_to_float(const Number *n, long double *out);
 int qbrt_num_to_int64(const Number *n, int64_t *out);
+int qbrt_num_to_uint64(const Number *n, uint64_t *out);
 
 #endif

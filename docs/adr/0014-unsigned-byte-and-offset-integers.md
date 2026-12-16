@@ -32,7 +32,7 @@ qb64pe stores `_BYTE`, `_UNSIGNED _BYTE/INTEGER/LONG/_INTEGER64` and `_OFFSET` v
 - An unsigned comparison or wrap matches qb64pe because the same C conversions run, not because qbooster models them; a change that adds a cast to an operand changes the result.
 - `-i%` and the other negations of narrow integers are `_INTEGER64` now, which changes the result type of functions such as SIN on them (`int_funcs.bas`).
 - `_BIT` and `_UNSIGNED _BIT` are not supported. `DEFtype` statements are outside this change.
-- READ into _BYTE, unsigned and _OFFSET targets is a compile error (`READ into ... is not supported yet`, `conformance/errors/read_unsigned`) until libqb's unsigned readers are ported (#84).
+- READ into _BYTE, unsigned and _OFFSET targets uses libqb's readers since ADR-1084 (#84, `conformance/read_unsigned`).
 
 ## Evidence
 

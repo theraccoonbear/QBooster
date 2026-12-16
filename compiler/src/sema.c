@@ -193,6 +193,7 @@ static void set_from_var(Expr *e, Var *v) {
     e->qt = v->type;
     e->ct = qt_value_ctype(e->qt);
     e->udt = v->udt;
+    e->fixlen = v->fixlen;
 }
 
 /* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
@@ -243,6 +244,17 @@ static int const_int(Expr *e, int64_t *out) {
     }
 }
 
+/* n of STRING * n, a literal or a CONST; 0 for other types */
+static int fixlen_of(Sema *s, DimDecl *d) {
+    if (!d->fixname)
+        return d->fixlen;
+    Var *c = find_const(s, d->fixname);
+    if (!c || !c->init || c->init->kind != EX_NUM || !c->init->is_int || c->init->ival <= 0 ||
+        c->init->ival >= 1000000000)
+        fatal_at(d->line, "STRING * %s: '%s' is not a positive integer CONST", d->fixname, d->fixname);
+    return (int)c->init->ival;
+}
+
 static void sema_type(Sema *s, Udt *u) {
     StrBuf b;
     sb_init(&b);
@@ -264,7 +276,9 @@ static void sema_type(Sema *s, Udt *u) {
             if (f->udt->has_strings)
                 u->has_strings = 1;
         } else if (f->type == QT_STRING) {
-            u->has_strings = 1;
+            f->fixlen = fixlen_of(s, d);
+            if (!f->fixlen)
+                u->has_strings = 1;
         }
         if (d->ndims > AST_MAX_DIMS)
             fatal_at(d->line, "element '%s' has more than %d dimensions", d->name, AST_MAX_DIMS);
@@ -317,6 +331,7 @@ static Field *field_of(Sema *s, Expr *e) {
     e->qt = f->type;
     e->ct = qt_value_ctype(f->type);
     e->udt = f->udt;
+    e->fixlen = f->fixlen;
     return f;
 }
 
@@ -379,14 +394,7 @@ static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     Var *v = find_typed(s, d->name, t);
     if (v && (v->owner == s->proc || !s->proc))
         fatal_at(d->line, "name '%s%s' is already defined", d->name, d->suffix);
-    int fixlen = d->fixlen;
-    if (d->fixname) {
-        Var *c = find_const(s, d->fixname);
-        if (!c || !c->init || c->init->kind != EX_NUM || !c->init->is_int || c->init->ival <= 0 ||
-            c->init->ival >= 1000000000)
-            fatal_at(d->line, "STRING * %s: '%s' is not a positive integer CONST", d->fixname, d->fixname);
-        fixlen = (int)c->init->ival;
-    }
+    int fixlen = fixlen_of(s, d);
     v = new_var(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
     v->shared = shared;
     v->as_decl = d->as_type != QT_NONE;
@@ -447,8 +455,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
         fatal_at(d->line, "%s SHARED is only allowed at module level", redim ? "REDIM" : "DIM");
     if (d->ndims > MAX_ARRAY_DIMS)
         fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
-    if (d->fixlen || d->fixname)
-        fatal_at(d->line, "arrays of STRING * n are not supported yet ('%s')", d->name);
+    int fixlen = fixlen_of(s, d);
     int is_const = !redim && !dyn;
     for (int i = 0; i < 2 * d->ndims; i++) {
         Expr *b = d->bounds[i];
@@ -473,6 +480,11 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
      * at run time if it is allocated (conformance/arr_dup) */
     int same_scope = v && (v->owner == s->proc || !s->proc);
     if (v && (redim || (same_scope && !v->is_static && !is_const))) {
+        if (d->as_type != QT_NONE && v->fixlen != fixlen) {
+            if (v->fixlen)
+                fatal_at(d->line, "array '%s' was declared AS STRING * %d", d->name, v->fixlen);
+            fatal_at(d->line, "array '%s' was declared AS STRING", d->name);
+        }
         if (v->ndims < 0)
             v->ndims = d->ndims;
         if (v->ndims != d->ndims)
@@ -490,6 +502,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     v->as_decl = d->as_type != QT_NONE;
     v->udt = d->udt;
     v->persist = persist;
+    v->fixlen = fixlen;
     v->is_static = is_const;
     if (is_const)
         v->bounds = d->bounds;
@@ -804,7 +817,7 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
                 v = implicit_array(s, a->text, a->suffix, 1, a->line);
             if (!v)
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
-            if (v->type != pt || v->udt != pr->params[i].udt)
+            if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen)
                 fatal_at(a->line, "type mismatch: argument %d of %s needs an array of %s", i + 1, pr->name,
                          type_desc(pt, pr->params[i].udt));
             set_from_var(a, v);

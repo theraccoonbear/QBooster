@@ -119,10 +119,12 @@ void qbrt_fixstr_flush(size_t mark); /* qbrt_tmp_free_to(): the write-backs abov
  * leaves the offset where it was and raises error 4 (out of data), 2 (not a
  * number) or 6 (overflow); numeric reads then give 0, and nothing is read
  * while an error is pending. bits is the type's width; integer types up to
- * 32 bits and floats go through qbrt_read_float, _INTEGER64 through
- * qbrt_read_int64 (libqb picks them the same way). */
-long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t is_float);
+ * 32 bits and floats go through qbrt_read_float (flags: 1 float, 2 unsigned),
+ * the 64-bit integers and _OFFSET through qbrt_read_int64 or qbrt_read_uint64
+ * (libqb picks them the same way). */
+long double qbrt_read_float(const uint8_t *data, int64_t *off, int64_t size, int32_t bits, int32_t flags);
 int64_t qbrt_read_int64(const uint8_t *data, int64_t *off, int64_t size);
+uint64_t qbrt_read_uint64(const uint8_t *data, int64_t *off, int64_t size);
 void qbrt_read_string(const uint8_t *data, int64_t *off, int64_t size, qbrt_str *dst);
 void qbrt_read_fixstr(const uint8_t *data, int64_t *off, int64_t size, char *buf, int32_t n);
 
@@ -211,6 +213,7 @@ void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last);
 /* INPUT #n, targets: one call per target; a failed numeric read gives 0 and the rest are skipped */
 long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags); /* flags: 1 float, 2 unsigned */
 int64_t qbrt_file_input_int64(int32_t fileno);
+uint64_t qbrt_file_input_uint64(int32_t fileno);
 void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);

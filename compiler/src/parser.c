@@ -645,11 +645,7 @@ static Stmt *parse_type(Parser *p, int line) {
             parse_bounds(p, d, 0);
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
-        int fixlen = 0;
-        char *fixname = NULL;
-        d->as_type = parse_as_type(p, &fixlen, &fixname, &d->udt_name);
-        if (fixlen || fixname)
-            fatal_at(t->line, "STRING * n elements in a TYPE are not supported yet ('%s')", t->text);
+        d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
         expect_stmt_end(p);
     }
     if (u->ndecls == 0)

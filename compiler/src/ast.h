@@ -53,7 +53,7 @@ typedef struct Var {
     VarKind kind;
     int shared;   /* DIM SHARED: visible in every SUB and FUNCTION */
     int as_decl;  /* declared with AS (the name has no other type in its scope) */
-    int fixlen;   /* STRING * n: n bytes of storage (a char array); 0 for other variables */
+    int fixlen;   /* STRING * n: n bytes of storage (a char array) per value; 0 for other variables */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
     int ndims;           /* array: number of dimensions (-1: a parameter's, set by its first use); 0 scalar */
@@ -112,6 +112,7 @@ typedef struct Expr {
     int has_args;              /* written with parentheses */
     struct Field *field;       /* sema: the element */
     struct Udt *udt;           /* sema: the TYPE of a QT_UDT value */
+    int fixlen;                /* sema: a STRING * n variable, array element or element: n */
 } Expr;
 
 typedef struct Stmt Stmt;
@@ -149,6 +150,7 @@ typedef struct Field {
     int ndims;                    /* 0 for a scalar */
     int64_t lb[AST_MAX_DIMS], n[AST_MAX_DIMS];
     int64_t count;                /* number of values (1 for a scalar) */
+    int fixlen;                   /* STRING * n: n bytes per value */
     char *cname;
 } Field;
 

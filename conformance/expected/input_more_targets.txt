@@ -1,0 +1,21 @@
+ 18446744073709551615  18446744073709551615 
+ 1  8  1000 
+error 6 
+ 0 []
+[after1]
+error 6 
+ 0 [after1]
+[after2]
+[abcd][xy  ][lon] 99  4 
+[line]
+[lin]
+out of range
+error 9 
+ 1  5 
+error 9 
+ 6  0  7 
+error 9 
+ 8 [9]
+error 9 
+[s1][abcd]
+END

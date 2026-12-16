@@ -1,0 +1,30 @@
+ 4  0  0 -1 
+[ab  ][abcd][    ] 4 
+ 0 -1 -1 ab  abcd
+[xy][q ][] 2  1  1 
+[12345] 5 
+AB   3 cd234
+MID$
+[aXYZ]
+[Qb  ]
+REDIM and ERASE
+ 0 [] 2 
+error 9 
+ 0  4 
+SUB
+[abc][] 3 
+in [] 4 
+now []
+[]
+in [] 4 
+now []
+[]
+in [q ] 2 
+now [q +tail]
+[q ]
+ 0 [hi]
+ 0 [hi]
+out of range
+error 9 
+[keep]
+END
