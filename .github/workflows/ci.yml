@@ -10,6 +10,10 @@ on:
 env:
   QBOOSTER_ENGINE: docker
 
+# Read-only by default; only the pages jobs below write (docs/adr/1066-*.md).
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-24.04
@@ -183,7 +187,7 @@ jobs:
 
   # The browser page (#66, docs/adr/1066-*.md): input cases and SSS's game built for the browser
   # and run in the emscripten stage's headless Chrome with the JSPI and the Asyncify build; SSS's
-  # page (build/web, static files) is kept as a workflow artifact. No deployment here.
+  # page (build/web, static files) is kept as a workflow artifact, which the pages job publishes.
   web:
     runs-on: ubuntu-24.04
     env:
@@ -203,6 +207,51 @@ jobs:
             build/web/
             build/web-test/*.png
           if-no-files-found: error
+
+  # The web job's page on GitHub Pages (docs/adr/1066-*.md): main's at the root of the gh-pages
+  # branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only pushes to
+  # main and pull requests from this repository deploy; a fork's never does.
+  pages:
+    needs: web
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: site
+      # keep_files: a deploy adds and replaces files and never removes another's directory
+      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: site/web
+          destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
+          keep_files: true
+          user_name: github-actions[bot]
+          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+
+  pages-comment:
+    needs: pages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/pages-comment.sh "$PR_NUMBER"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
