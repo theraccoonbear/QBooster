@@ -19,9 +19,16 @@
 #              conformance/sss-render-passing.txt), with the game built by
 #              scripts/sss-game.sh: each scene runs on the headless build with
 #              QBRT_FRAME_DIR (every QBRT_LIBRETRO_FRAME_EVERY-th frame, default
-#              10) and as a core in the frontend with the same arguments; the
-#              core's frames must equal the headless frames and its screenshots
-#              (shot-N.png) the headless build's, byte for byte.
+#              10) and as a core in the frontend with the same arguments
+#              (the scene's own and its input script); the core's frames must
+#              equal the headless frames and its screenshots (shot-N.png) the
+#              headless build's, byte for byte. Each scene runs with no
+#              controller on either side (no-pad.input), then the *_pad scenes
+#              and about again with one: the RetroPad in the core and the same
+#              controller from xpad.pads (QBRT_PADS) on the headless side, and
+#              those screenshots must also match SSS's goldens with the
+#              scene's masks (tools/imgdiff.bas, tolerance 0). SSS draws its
+#              prompts for a controller attached at startup.
 #
 # Results under build/libretro-test/. Every program runs with stdin from
 # /dev/null under a wall-clock limit (QBOOSTER_RUN_TIMEOUT seconds, default 120
@@ -96,7 +103,8 @@ if [ "$SSS_MODE" = 1 ]; then
     SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
     [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
     SSS=$(cd "$SSS" && pwd)
-    scripts/sss-game.sh sss.bas >"$OUT/sss-game.log" 2>&1 || { tail -n 30 "$OUT/sss-game.log"; die "scripts/sss-game.sh failed"; }
+    scripts/sss-game.sh sss.bas tools/imgdiff.bas >"$OUT/sss-game.log" 2>&1 ||
+        { tail -n 30 "$OUT/sss-game.log"; die "scripts/sss-game.sh failed"; }
     GAME=$ROOT/build/sss-game
     scripts/libretro-core.sh -o "$OUT/sss_libretro.so" --name sss "$GAME/sss.c" >"$OUT/sss-core.log" 2>&1 ||
         { cat "$OUT/sss-core.log"; die "the SSS core does not build"; }
@@ -105,33 +113,58 @@ if [ "$SSS_MODE" = 1 ]; then
     else
         mapfile -t scenes < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' conformance/sss-render-passing.txt | grep -v '^$')
     fi
-    for scene in "${scenes[@]}"; do
+
+    # run_scene SCENE MODE: MODE nopad (no controller on either side) or pad (the
+    # RetroPad in the core, the same controller from xpad.pads on the headless side,
+    # and the screenshots also against SSS's goldens with the scene's masks).
+    run_scene() {
+        local scene=$1 mode=$2 sf shots last fr shot ok S masks=() extra=() frames=() args=() padenv=() input=()
         sf=$SSS/tests/render/scenes/$scene.txt
-        [ -f "$sf" ] || { fail "$scene: no $sf"; continue; }
+        [ -f "$sf" ] || { fail "$scene: no $sf"; return; }
         shots=$(sed -n 's/^#! *shots: *//p' "$sf")
         read -r -a extra <<<"$(sed -n 's/^#! *args: *//p' "$sf")"
+        while read -r m; do [ -n "$m" ] && masks+=(--mask "$m"); done <<<"$(sed -n 's/^#! *mask: *//p' "$sf")"
         last=0
         IFS=, read -r -a frames <<<"$shots"
         for fr in "${frames[@]}"; do [ "$fr" -gt "$last" ] && last=$fr; done
-        args=(--frames "$((last + 1))" --screenshot-at "$shots" --settings-dir . --input-script "$sf")
-        S=$OUT/sss/$scene
+        args=("${extra[@]}" --frames "$((last + 1))" --screenshot-at "$shots" --settings-dir . --input-script "$sf")
+        if [ "$mode" = pad ]; then
+            padenv=(QBRT_PADS="$TESTS/xpad.pads")
+        else
+            input=(--input "$TESTS/no-pad.input")
+        fi
+        S=$OUT/sss/$mode/$scene
         mkdir -p "$S/headless" "$S/core"
-        (cd "$S/headless" && QBRT_FRAME_DIR=frames QBRT_FRAME_EVERY=$EVERY QBRT_AUDIO_DRAIN=never \
+        (cd "$S/headless" && env "${padenv[@]}" QBRT_FRAME_DIR=frames QBRT_FRAME_EVERY="$EVERY" QBRT_AUDIO_DRAIN=never \
             timeout "$SCENE_TIMEOUT" "$GAME/sss" "${args[@]}" </dev/null >out.txt 2>err.txt) ||
-            { fail "$scene: the headless build exited $?"; continue; }
+            { fail "$scene ($mode): the headless build exited $?"; return; }
         printf '%s\n' "${args[@]}" >"$S/core/sss.args"
-        (cd "$S/core" && timeout "$SCENE_TIMEOUT" "$FRONTEND" --shutdown --runs 100000 --save-dir . --input "$TESTS/no-pad.input" \
+        (cd "$S/core" && timeout "$SCENE_TIMEOUT" "$FRONTEND" --shutdown --runs 100000 --save-dir . "${input[@]}" \
             --ref-frames "$S/headless/frames" "$OUT/sss_libretro.so" "$S/core/sss.args" </dev/null >out.txt 2>err.txt) ||
-            { fail "$scene: the core in the frontend exited $?: $(grep -v '^core: ' "$S/core/err.txt" | head -n 5)"; continue; }
+            { fail "$scene ($mode): the core in the frontend exited $?: $(grep -v '^core: ' "$S/core/err.txt" | head -n 5)"; return; }
         ok=1
         for fr in "${frames[@]}"; do
-            shot=$(find "$S/core" -name "shot-$fr.png" | head -n 1)
-            if [ -z "$shot" ] || ! cmp -s "$S/headless/shot-$fr.png" "$shot"; then
-                fail "$scene: shot-$fr.png differs from the headless build's or is missing"
+            shot=$S/core/sss/shot-$fr.png
+            if [ ! -f "$shot" ] || ! cmp -s "$S/headless/shot-$fr.png" "$shot"; then
+                fail "$scene ($mode): shot-$fr.png differs from the headless build's or is missing"
+                ok=0
+            elif [ "$mode" = pad ] && ! (cd "$S" && timeout 60 "$GAME/imgdiff" "$SSS/tests/render/golden/$scene-$fr.png" "$shot" \
+                --tol 0 --max-frac 0 "${masks[@]}" </dev/null >"imgdiff-$fr.txt" 2>&1); then
+                fail "$scene ($mode): shot-$fr.png does not match SSS's golden: $(tail -n 1 "$S/imgdiff-$fr.txt")"
                 ok=0
             fi
         done
-        [ "$ok" = 0 ] || echo "$scene: ok, $(sed -n 's/^retro-frontend: sss: //p' "$S/core/err.txt")"
+        [ "$ok" = 0 ] || echo "$scene ($mode): ok, $(sed -n 's/^retro-frontend: sss: //p' "$S/core/err.txt")"
+    }
+
+    for scene in "${scenes[@]}"; do
+        run_scene "$scene" nopad
+    done
+    # SSS draws its prompts for the controller when one is attached at startup
+    # (src/3d/input.bas E3D_CtrlInit), so the scenes that use the controller, and
+    # about, which shows the title's start prompt, run again with one attached.
+    for scene in "${scenes[@]}"; do
+        case $scene in *_pad | about) run_scene "$scene" pad ;; esac
     done
 fi
 

@@ -111,6 +111,12 @@ static int ptr_x = INT_MIN, ptr_y = INT_MIN, mouse_down[3];
 
 static uint32_t *frame_px;
 static int frame_w, frame_h, frame_new;
+/* The staged frame came from _AUTODISPLAY's clock, not from the program; with
+ * QBRT_LIBRETRO_MARK_AUTODISPLAY set the core logs AUTODISPLAY_MARK before
+ * showing one, so the test frontend can leave it out of the frames it
+ * compares with the headless backend's, which has no such frames. */
+static int frame_auto, mark_auto;
+#define AUTODISPLAY_MARK "autodisplay frame\n"
 static size_t frame_cap;
 static uint64_t last_stage_ns;
 
@@ -224,6 +230,7 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     if (!qbrt_gfx_window_page(&px, &pw, &ph, &autodisp))
         return;
     stage_frame(bgra, w, h);
+    frame_auto = 0;
     last_stage_ns = qbrt_headless_time_ns();
 }
 
@@ -234,6 +241,7 @@ static void auto_display(uint64_t now) {
         return;
     if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp) {
         stage_frame(px, w, h);
+        frame_auto = 1;
         last_stage_ns = now;
     }
 }
@@ -664,6 +672,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game) {
     }
     if (!getcwd(start_cwd, sizeof start_cwd))
         start_cwd[0] = 0;
+    mark_auto = getenv("QBRT_LIBRETRO_MARK_AUTODISPLAY") != NULL;
     if (!env_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save) || !save || !*save)
         save = NULL;
     if (game && game->path && *game->path) {
@@ -832,6 +841,8 @@ static void show_frame(void) {
                 env_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &g);
             }
         }
+        if (frame_auto && mark_auto && log_cb)
+            log_cb(RETRO_LOG_DEBUG, AUTODISPLAY_MARK);
         video_cb(frame_px, w, h, (size_t)w * 4);
         shown = 1;
         return;
