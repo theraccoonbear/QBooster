@@ -27,12 +27,14 @@
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
 #define qbrt_plat_poll_input qbrt_headless_poll_input
+#define qbrt_plat_screen_place qbrt_headless_screen_place
 #define qbrt_plat_push_audio qbrt_headless_push_audio
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
 #define qbrt_plat_audio_queued qbrt_headless_audio_queued
 #else
 void qbrt_headless_shutdown(void);
 int qbrt_headless_poll_input(qbrt_input_event *ev);
+int qbrt_headless_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);

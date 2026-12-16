@@ -215,10 +215,14 @@ int qbrt_plat_exit_requests(void) {
     return 0;
 }
 
-int qbrt_plat_mouse_poll(int32_t *x, int32_t *y) {
-    (void)x;
-    (void)y;
-    return 0;
+/* The input script's pointer positions are screen pixels; a shown screen
+ * counts as shown at once. */
+int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale) {
+    *x1 = 0;
+    *y1 = 0;
+    *x_scale = 1.0f;
+    *y_scale = 1.0f;
+    return 1;
 }
 
 /* Audio: a 48000 Hz device whose samples go nowhere, or to QBRT_AUDIO_WAV.
@@ -282,20 +286,29 @@ size_t qbrt_plat_audio_queued(void) {
  * (docs/adr/1055-*.md): one step per line, '#' starts a comment,
  *   down NAME, up NAME, tap NAME   a key, by its X keysym name
  *   focus out, focus in            the window loses or gains the focus
+ *   move X Y                       the pointer moves to screen pixel X, Y
+ *   press N, release N, click N    mouse button N (X11's numbering)
  *   wait FILE                      no further events until FILE exists
  * Events are handed out in order as the runtime asks for them. Each key
  * event carries the modifier and lock state before it, kept as an X server
  * keeps it for xinject's keys: a modifier is on while any of its keys is
- * down, Caps Lock toggles on each press. */
-enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT };
+ * down, Caps Lock and Num Lock (both off at the start, as under Xvfb) toggle
+ * on each press. A button event carries the pointer's last position. Steps
+ * come at most one per STEP_GAP_NS, the first one after a wait at once, as
+ * xinject spaces its events: so a program that keeps reading sees keys one
+ * at a time and INKEY$'s 15-key buffer fills only when it stops reading
+ * (win_inkey, win_keypad, win_keyclear). */
+#define STEP_GAP_NS 10000000u
+enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP };
 typedef struct {
-    int kind, code;
+    int kind, code, x, y;
     char *file;
 } input_step;
 
 static input_step *steps;
 static size_t n_steps, next_step;
-static int input_loaded, input_caps;
+static int input_loaded, input_caps, input_num, pointer_x, pointer_y;
+static uint64_t step_due; /* qbrt_plat_time_ns: the next step not before */
 static unsigned char mod_keys_down[8]; /* HID usages 0xE0-0xE7 */
 
 static const struct {
@@ -308,8 +321,12 @@ static const struct {
     {"comma", 0x36}, {"period", 0x37}, {"slash", 0x38}, {"Caps_Lock", 0x39},
     {"F1", 0x3A}, {"F2", 0x3B}, {"F3", 0x3C}, {"F4", 0x3D}, {"F5", 0x3E}, {"F6", 0x3F},
     {"F7", 0x40}, {"F8", 0x41}, {"F9", 0x42}, {"F10", 0x43}, {"F11", 0x44}, {"F12", 0x45},
-    {"Home", 0x4A}, {"Prior", 0x4B}, {"Delete", 0x4C}, {"End", 0x4D},
+    {"Insert", 0x49}, {"Home", 0x4A}, {"Prior", 0x4B}, {"Delete", 0x4C}, {"End", 0x4D},
     {"Next", 0x4E}, {"Right", 0x4F}, {"Left", 0x50}, {"Down", 0x51}, {"Up", 0x52},
+    {"Num_Lock", 0x53}, {"KP_Divide", 0x54}, {"KP_Multiply", 0x55}, {"KP_Subtract", 0x56},
+    {"KP_Add", 0x57}, {"KP_Enter", 0x58}, {"KP_1", 0x59}, {"KP_2", 0x5A}, {"KP_3", 0x5B},
+    {"KP_4", 0x5C}, {"KP_5", 0x5D}, {"KP_6", 0x5E}, {"KP_7", 0x5F}, {"KP_8", 0x60},
+    {"KP_9", 0x61}, {"KP_0", 0x62}, {"KP_Delete", 0x63},
     {"Control_L", 0xE0}, {"Shift_L", 0xE1}, {"Alt_L", 0xE2},
     {"Control_R", 0xE4}, {"Shift_R", 0xE5}, {"Alt_R", 0xE6},
 };
@@ -340,6 +357,7 @@ static void add_step(int kind, int code, const char *file) {
     steps = s;
     steps[n_steps].kind = kind;
     steps[n_steps].code = code;
+    steps[n_steps].x = steps[n_steps].y = 0;
     steps[n_steps].file = NULL;
     if (file) {
         steps[n_steps].file = malloc(strlen(file) + 1);
@@ -352,7 +370,7 @@ static void add_step(int kind, int code, const char *file) {
 
 static void input_load(void) {
     const char *path = getenv("QBRT_INPUT");
-    char buf[256], a[128], b[128];
+    char buf[256], a[128], b[128], c[128], *end;
     int line = 0, n, u;
     FILE *f;
     input_loaded = 1;
@@ -368,12 +386,26 @@ static void input_load(void) {
         line++;
         if (h)
             *h = 0;
-        n = sscanf(buf, "%127s %127s", a, b);
+        n = sscanf(buf, "%127s %127s %127s", a, b, c);
         if (n <= 0)
             continue;
+        if (n == 3 && !strcmp(a, "move")) {
+            add_step(STEP_MOVE, 0, NULL);
+            steps[n_steps - 1].x = atoi(b);
+            steps[n_steps - 1].y = atoi(c);
+            continue;
+        }
         if (n != 2)
             input_fail(path, line, "cannot read", a);
-        if (!strcmp(a, "wait")) {
+        if (!strcmp(a, "press") || !strcmp(a, "release") || !strcmp(a, "click")) {
+            u = (int)strtol(b, &end, 10);
+            if (*end || u < 1 || u > 9)
+                input_fail(path, line, "no mouse button", b);
+            if (a[0] != 'r')
+                add_step(STEP_BUTTON_DOWN, u, NULL);
+            if (a[0] != 'p')
+                add_step(STEP_BUTTON_UP, u, NULL);
+        } else if (!strcmp(a, "wait")) {
             add_step(STEP_WAIT, 0, b);
         } else if (!strcmp(a, "focus") && (!strcmp(b, "in") || !strcmp(b, "out"))) {
             add_step(STEP_FOCUS, b[0] == 'i', NULL);
@@ -392,7 +424,7 @@ static void input_load(void) {
 }
 
 static int input_mods(void) {
-    int m = input_caps ? QBRT_MOD_CAPS : 0;
+    int m = (input_caps ? QBRT_MOD_CAPS : 0) | (input_num ? QBRT_MOD_NUM : 0);
     if (mod_keys_down[0] || mod_keys_down[4])
         m |= QBRT_MOD_CTRL;
     if (mod_keys_down[1] || mod_keys_down[5])
@@ -421,14 +453,32 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
         if (stat(steps[next_step].file, &st) != 0)
             return 0;
         next_step++;
+        step_due = 0;
     }
-    if (next_step == n_steps)
+    if (next_step == n_steps || qbrt_plat_time_ns() < step_due)
         return 0;
+    step_due = qbrt_plat_time_ns() + STEP_GAP_NS;
     s = &steps[next_step++];
     memset(ev, 0, sizeof *ev);
     if (s->kind == STEP_FOCUS) {
         ev->type = QBRT_EV_FOCUS;
         ev->value = s->code;
+        return 1;
+    }
+    if (s->kind == STEP_MOVE) {
+        pointer_x = s->x;
+        pointer_y = s->y;
+        ev->type = QBRT_EV_MOUSE_MOVE;
+        ev->x = pointer_x;
+        ev->y = pointer_y;
+        return 1;
+    }
+    if (s->kind == STEP_BUTTON_DOWN || s->kind == STEP_BUTTON_UP) {
+        ev->type = QBRT_EV_MOUSE_BUTTON;
+        ev->code = s->code;
+        ev->value = s->kind == STEP_BUTTON_DOWN;
+        ev->x = pointer_x;
+        ev->y = pointer_y;
         return 1;
     }
     ev->type = QBRT_EV_KEY;
@@ -439,6 +489,8 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
         mod_keys_down[s->code - 0xE0] = s->kind == STEP_KEY_DOWN;
     if (s->code == 0x39 && s->kind == STEP_KEY_DOWN)
         input_caps = !input_caps;
+    if (s->code == 0x53 && s->kind == STEP_KEY_DOWN)
+        input_num = !input_num;
     return 1;
 }
 

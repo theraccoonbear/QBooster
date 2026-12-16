@@ -1,16 +1,18 @@
 /*
- * The window: _FULLSCREEN (statement and function), _SMOOTH, _EXIT,
- * _MOUSESHOW, _MOUSEINPUT, _MOUSEX, _MOUSEY.
+ * The window: _FULLSCREEN (statement and function), Alt+Enter, _SMOOTH,
+ * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY.
  *
- * sub__fullscreen, func__fullscreen and func__fullscreensmooth are ports of
- * QB64-PE 4.5.0 internal/c/libqb.cpp; the full-screen mode the backend has
- * applied stands for libqb's full_screen, the request not yet applied for
- * full_screen_set. The mouse values are pinned by cases, not ported: with no
- * mouse message, _MOUSEX and _MOUSEY read 0 while the display page is a text
- * page (win_mouse_text_hidden, window_console), -1 on a 32-bit display page under
- * $SCREENHIDE (win_exit_mouse, win_mouse_text_hidden), and otherwise the
- * pointer position clamped to the display page (win_exit_mouse_shown,
- * win_screenshow), which is 0 before any message.
+ * sub__fullscreen, func__fullscreen, func__fullscreensmooth, func__mousex
+ * and func__mousey are ports of QB64-PE 4.5.0 internal/c/libqb.cpp; the
+ * full-screen mode the backend has applied stands for libqb's full_screen,
+ * the request not yet applied for full_screen_set. For the mouse, the screen
+ * as shown is the display page, or nothing with no window, under
+ * $SCREENHIDE or before the window has shown a frame, where libqb has the
+ * last frame it drew: so then _MOUSEX and _MOUSEY read -1 on a 32-bit display
+ * page and 0 on a text page (window_console, win_exit_mouse,
+ * win_mouse_text_hidden), and otherwise the pointer
+ * position on the screen, clamped to the display page (win_mouse,
+ * win_mouse_text, win_exit_mouse_shown, win_screenshow).
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License.
@@ -19,9 +21,10 @@
 #include "../core/qbrt.h"
 #include "../platform.h"
 
+#include <math.h>
+
 static int fs_request = -1; /* full_screen_set */
 static int fs_smooth;
-static int32_t mouse_x, mouse_y;
 
 void qbrt_fullscreen(int32_t method, int32_t passed) {
     int x = 0;
@@ -58,34 +61,83 @@ void qbrt_resize_stretch(void) {
 void qbrt_mouseshow(void) {
 }
 
-int32_t qbrt_mouseinput(void) {
-    int32_t x, y;
-    if (!qbrt_plat_mouse_poll(&x, &y))
-        return 0;
-    mouse_x = x;
-    mouse_y = y;
-    return -1;
+/* libqb's keydown, ALT+ENTER, with fullscreen_allowedmode 0 (there is no
+ * _ALLOWFULLSCREEN): the next of off, _STRETCH, _STRETCH _SMOOTH,
+ * _SQUAREPIXELS, _SQUAREPIXELS _SMOOTH (win_alt_enter). */
+void qbrt_fullscreen_alt_enter(void) {
+    static const int modes[5] = {0, 1, 1, 2, 2}, smooth[5] = {0, 0, 1, 0, 1};
+    int mode = qbrt_fullscreen_get(), combo = 0;
+    if (mode == 1)
+        combo = fs_smooth ? 2 : 1;
+    else if (mode == 2)
+        combo = fs_smooth ? 4 : 3;
+    combo = combo == 4 ? 0 : combo + 1;
+    fs_smooth = smooth[combo];
+    if (qbrt_plat_fullscreen_mode() != modes[combo]) {
+        fs_request = modes[combo];
+        qbrt_plat_fullscreen_request(modes[combo], fs_smooth);
+    }
 }
 
-static float mouse_coord(int32_t v, int32_t extent) {
-    qbrt_img *d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
-    if (d->text)
-        return 0;
-    if (qbrt_gfx_screen_hidden())
-        return -1;
-    if (v >= extent)
-        v = extent - 1;
+/* func__mousex and func__mousey: the pointer's window pixel to the screen
+ * pixel under it (screen_place: libqb's environment_2d__screen_x1 and
+ * _x_scale; extent: the size of the screen as shown, 0 while it is not),
+ * clamped to the display page; on a text page the character cell. */
+static float mouse_coord(int32_t v, int32_t place, float scale, int32_t extent, int32_t page, int32_t cell) {
+    float f;
+    int32_t x2;
+    v -= place;
+    v = qbrt_qbr_float_to_long((((float)v + 0.5f) / scale) - 0.5f);
     if (v < 0)
         v = 0;
-    return (float)v;
+    if (v >= extent)
+        v = extent - 1;
+    if (cell)
+        page *= cell;
+    if (v >= page)
+        v = page - 1;
+    if (!cell)
+        return (float)v;
+    f = (float)v;
+    f = f / (float)cell + 0.5f;
+    x2 = qbrt_qbr_float_to_long(f);
+    if (x2 > v)
+        f -= 0.001f;
+    if (x2 < v)
+        f += 0.001f;
+    return (float)floor(f + 0.5);
+}
+
+/* The display page's size in pixels and where the window shows it; the size
+ * is 0 while no frame of it has been shown. */
+static void shown_screen(int32_t *w, int32_t *h, int32_t *x1, int32_t *y1, float *xs, float *ys) {
+    qbrt_img *d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    int shown = qbrt_plat_screen_place(x1, y1, xs, ys);
+    *w = *h = 0;
+    if (!qbrt_gfx_screen_shown() || !shown)
+        return;
+    *w = d->text ? d->width * 8 : d->width;
+    *h = d->text ? d->height * (int32_t)d->font : d->height;
 }
 
 float qbrt_mousex(void) {
+    qbrt_img *d;
+    int32_t x, y, x1, y1, w, h;
+    float xs, ys;
     qbrt_gfx_init();
-    return mouse_coord(mouse_x, qbrt_gfx_imgs[qbrt_gfx_display_index].width);
+    d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    qbrt_mouse_pos(&x, &y);
+    shown_screen(&w, &h, &x1, &y1, &xs, &ys);
+    return mouse_coord(x, x1, xs, w, d->width, d->text ? 8 : 0);
 }
 
 float qbrt_mousey(void) {
+    qbrt_img *d;
+    int32_t x, y, x1, y1, w, h;
+    float xs, ys;
     qbrt_gfx_init();
-    return mouse_coord(mouse_y, qbrt_gfx_imgs[qbrt_gfx_display_index].height);
+    d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    qbrt_mouse_pos(&x, &y);
+    shown_screen(&w, &h, &x1, &y1, &xs, &ys);
+    return mouse_coord(y, y1, ys, h, d->height, d->text ? (int32_t)d->font : 0);
 }

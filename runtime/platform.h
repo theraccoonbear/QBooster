@@ -72,9 +72,13 @@ int qbrt_plat_fullscreen_mode(void);
  * requests itself, so the backend no longer ends the program on one. */
 int qbrt_plat_exit_requests(void);
 
-/* _MOUSEINPUT: fetch the next mouse message, the pointer position in display
- * page pixels; returns 0 when there is none. */
-int qbrt_plat_mouse_poll(int32_t *x, int32_t *y);
+/* Where the screen is drawn in the window, for _MOUSEX and _MOUSEY: the
+ * window pixel of its top-left corner and the window pixels per screen pixel
+ * (libqb's environment_2d__screen_x1, _y1, _x_scale, _y_scale). A backend
+ * that draws the screen 1:1 at the window's top-left gives 0, 0, 1, 1.
+ * Returns 0 while the window has not shown a frame yet (libqb's
+ * display_frame_end is still 0 and _MOUSEX and _MOUSEY read -1), else 1. */
+int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale);
 
 /* --- 2. audio ------------------------------------------------------------ */
 
@@ -93,8 +97,9 @@ size_t qbrt_plat_audio_queued(void);
 /* --- 3. input ------------------------------------------------------------ */
 
 /* The backend reports raw events; the runtime keeps all input state
- * (_KEYHIT queue, _KEYDOWN table) and owns the key tables, so every backend
- * gives the same codes (runtime/core/qbrt_keys.c, docs/adr/1055-*.md).
+ * (_KEYHIT queue, _KEYDOWN table, INKEY$ buffer, mouse messages) and owns
+ * the key tables, so every backend gives the same codes
+ * (runtime/core/qbrt_keys.c, qbrt_mouse.c, docs/adr/1055-*.md).
  *
  * QBRT_EV_KEY: code is the key's USB HID usage ID (keyboard page 7, the
  *   numbering SDL2 scancodes use: 0x04 A, 0x28 Return, 0xE1 left shift...),
@@ -102,15 +107,22 @@ size_t qbrt_plat_audio_queued(void);
  *   as a release followed by a press. mods is the QBRT_MOD_* state just
  *   before the event (an X11 key event's state), locks included.
  * QBRT_EV_FOCUS: value 0 when the window loses the keyboard focus, 1 when
- *   it gains it. */
+ *   it gains it.
+ * QBRT_EV_MOUSE_MOVE: the pointer moved to window pixel x, y (also outside
+ *   the window while a button is held).
+ * QBRT_EV_MOUSE_BUTTON: code is the X11 button number (1 left, 2 middle,
+ *   3 right, 4 and 5 the wheel up and down, 6 and 7 the wheel left and
+ *   right, 8 and 9 the side buttons), value 1 pressed, 0 released, x, y the
+ *   pointer's window pixel. A wheel step is a press and a release. */
 typedef struct qbrt_input_event {
     int type;    /* QBRT_EV_* */
     int code;
     int value;
     int mods;
+    int x, y;
 } qbrt_input_event;
 
-enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_FOCUS };
+enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_FOCUS, QBRT_EV_MOUSE_MOVE, QBRT_EV_MOUSE_BUTTON };
 enum { QBRT_MOD_SHIFT = 1, QBRT_MOD_CTRL = 2, QBRT_MOD_ALT = 4, QBRT_MOD_CAPS = 8, QBRT_MOD_NUM = 16 };
 
 /* Fetch the next pending input event; returns 0 when there is none. The

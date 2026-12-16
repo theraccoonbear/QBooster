@@ -1,0 +1,23 @@
+' _KEYCLEAR with no window: no argument and 1 to 3 are accepted, 0, 4 and -1 are error 5; INKEY$ is empty
+$CONSOLE:ONLY
+ON ERROR GOTO handler
+_KEYCLEAR
+PRINT "none"
+_KEYCLEAR 1
+PRINT 1
+_KEYCLEAR 2
+PRINT 2
+_KEYCLEAR 3
+PRINT 3
+_KEYCLEAR 0
+PRINT 0
+_KEYCLEAR 4
+PRINT 4
+_KEYCLEAR -1
+PRINT -1
+PRINT LEN(INKEY$)
+SYSTEM
+
+handler:
+PRINT "error"; ERR
+RESUME NEXT
