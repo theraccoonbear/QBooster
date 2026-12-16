@@ -1,6 +1,9 @@
 /* qbooster: translate a QB64 BASIC program to C99.
  *
- * usage: qbooster INPUT.bas [-o OUTPUT.c]   (default output: stdout) */
+ * usage: qbooster [--watchdog] INPUT.bas [-o OUTPUT.c]   (default output: stdout)
+ *
+ * --watchdog: a budget check on every loop back-edge, so that a host-driven
+ * program yields from a loop that reads no input or time (ADR-1062). */
 #include "emit.h"
 #include "lexer.h"
 #include "names.h"
@@ -13,7 +16,7 @@
 #include <string.h>
 
 static void usage(void) {
-    fprintf(stderr, "usage: " QBOOSTER_TOOL_NAME " INPUT.bas [-o OUTPUT.c]\n");
+    fprintf(stderr, "usage: " QBOOSTER_TOOL_NAME " [--watchdog] INPUT.bas [-o OUTPUT.c]\n");
     exit(2);
 }
 
@@ -24,6 +27,8 @@ int main(int argc, char **argv) {
             if (++i >= argc)
                 usage();
             out = argv[i];
+        } else if (!strcmp(argv[i], "--watchdog")) {
+            emit_set_watchdog(1);
         } else if (argv[i][0] == '-' && argv[i][1]) {
             usage();
         } else if (!in) {

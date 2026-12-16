@@ -18,6 +18,10 @@
 #   make sss-playthrough scripts/sss-playthrough.sh (SSS's playthrough and tutorial runs)
 #   make sss-play       scripts/sss-play.sh (SSS built with BACKEND=sdl2 in the dev container,
 #                       then played in a window on this host: build/sss-play/)
+#   make EXEC=host ...  run every program the test targets run host-driven (exports
+#                       QBRT_EXEC=host: a program thread stepped by the desktop host loop;
+#                       docs/adr/1062-*.md); EXEC=straight (the default) runs them straight through
+#   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
 #   make difftest       build/difftest (random-program generator; run with scripts/difftest.sh)
@@ -67,6 +71,14 @@ else
 $(error BACKEND must be headless or sdl2, not $(BACKEND))
 endif
 
+# The execution mode of the programs the test targets run (docs/adr/1062-*.md).
+ifneq ($(EXEC),)
+ifeq ($(filter $(EXEC),straight host),)
+$(error EXEC must be straight or host, not '$(EXEC)')
+endif
+export QBRT_EXEC := $(EXEC)
+endif
+
 # HTTP for programs (platform.h section 5, docs/adr/1059-*.md). HTTP=none, the
 # default, has none and needs no library. HTTP=curl also builds
 # build/libqbrt-curl.a, the same runtime with HTTP through libcurl, which needs
@@ -74,13 +86,16 @@ endif
 HTTP ?= none
 HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
 HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
+# The program-thread mechanism of host-driven execution (docs/adr/1062-*.md),
+# in every archive: POSIX threads, so programs link -lpthread.
+THREAD_OBJ = $(BUILD)/obj/rt/backends/thread/qbrt_thread.o
 RT_LIB = $(BUILD)/libqbrt.a
-RT_LIBS = $(SDL2_LIBS) -lm
+RT_LIBS = $(SDL2_LIBS) -lpthread -lm
 ifeq ($(HTTP),curl)
 CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
 RT_LIB = $(BUILD)/libqbrt-curl.a
-RT_LIBS = $(SDL2_LIBS) $(CURL_LIBS) -lm
+RT_LIBS = $(SDL2_LIBS) $(CURL_LIBS) -lpthread -lm
 else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
@@ -112,13 +127,13 @@ $(BUILD)/backend-id: FORCE
 	@mkdir -p $(BUILD)
 	@printf '%s\n' '$(BACKEND)' | cmp -s - $@ || printf '%s\n' '$(BACKEND)' >$@
 
-$(BUILD)/libqbrt.a: $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_NONE_OBJ) $(BUILD)/backend-id
+$(BUILD)/libqbrt.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_NONE_OBJ) $(BUILD)/backend-id
 	@rm -f $@
-	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_NONE_OBJ)
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_NONE_OBJ)
 
-$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_CURL_OBJ) $(BUILD)/backend-id
+$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ) $(BUILD)/backend-id
 	@rm -f $@
-	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(HTTP_CURL_OBJ)
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ)
 
 $(HTTP_CURL_OBJ): runtime/backends/http/qbrt_http_curl.c runtime/platform.h $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
@@ -158,13 +173,14 @@ test: all
 	scripts/sss-tests-test.sh
 	scripts/headless-output-test.sh
 	scripts/pad-test.sh
-	scripts/conformance.sh $(if $(JOBS),-j $(JOBS))
+	scripts/host-test.sh
+	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 
 rt-test: all
 	scripts/rt-test.sh
 
 sss-test: all
-	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS))
+	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh

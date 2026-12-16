@@ -490,12 +490,13 @@ void qbrt_screen(int32_t mode) {
 void qbrt_display(void) {
     qbrt_img *im;
     qbrt_gfx_init();
-    if (screen_hide)
-        return;
-    autodisplay = 0;
-    im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
-    if (im->compatible_mode == 32)
-        qbrt_plat_present_frame(im->px, im->width, im->height);
+    if (!screen_hide) {
+        autodisplay = 0;
+        im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+        if (im->compatible_mode == 32)
+            qbrt_plat_present_frame(im->px, im->width, im->height);
+    }
+    qbrt_yield(QBRT_YIELD_FRAME);
 }
 
 void qbrt_autodisplay(void) {

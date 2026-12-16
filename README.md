@@ -81,7 +81,15 @@ build/qbooster prog.bas -o prog.c
 cc $(make -s print-cflags) -Iruntime/core prog.c $(make -s print-libs) -o prog
 ```
 
-`make -s print-libs` is `build/libqbrt.a -lm`. The default runtime has no HTTP, so SSS's `curl_qb64` reports no network and telemetry and the leaderboard stay off. With `make HTTP=curl` it is `build/libqbrt-curl.a`, libcurl and `-lm`, and `curl_qb64` behaves as in qb64pe's build ([ADR-1059](docs/adr/1059-http-through-platform-and-optional-libcurl.md)). With `BACKEND=sdl2` it adds `-lSDL2`.
+`make -s print-libs` is `build/libqbrt.a -lpthread -lm` (POSIX threads for host-driven mode, below). The default runtime has no HTTP, so SSS's `curl_qb64` reports no network and telemetry and the leaderboard stay off. With `make HTTP=curl` it is `build/libqbrt-curl.a`, libcurl, `-lpthread` and `-lm`, and `curl_qb64` behaves as in qb64pe's build ([ADR-1059](docs/adr/1059-http-through-platform-and-optional-libcurl.md)). With `BACKEND=sdl2` it adds `-lSDL2`.
+
+Host-driven execution ([ADR-1062](docs/adr/1062-host-driven-execution.md)): a program runs straight through by default. With `QBRT_EXEC=host` in its environment it runs on a program thread of its own (64 MiB stack) that a host loop steps: the program yields to the host at `_DISPLAY`, at its waits (`_DELAY`, `_LIMIT`, `SLEEP`, the END prompt) and, once the poll budget (`QBRT_POLL_BUDGET_NS`, default one 60 Hz frame; 0 yields at every one) has passed since its last yield, when it reads `TIMER`, keys, devices, the mouse, `_EXIT`, `_SNDRAWLEN` or HTTP. Output and exit status are the same in both modes; the generated C is the same too. `qbooster --watchdog` adds a budget check on every loop back-edge (DO, WHILE, FOR, backward GOTO), so a loop that reads nothing still yields; without it the C has none. The host entry that libretro, the browser and mobile will use is in `runtime/platform.h` section 9.
+
+```sh
+make test EXEC=host                       # every case host-driven (make rt-test, sss-test, sss-render... too)
+QBRT_POLL_BUDGET_NS=0 make test EXEC=host WATCHDOG=1   # yield at every poll point, with back-edge checks
+scripts/host-test.sh [--sanitize thread]  # the handshake: the steps a host sees, for each kind of yield and end
+```
 
 With a window (the SDL2 backend; SDL2's development files are in the dev image, [ADR-1054](docs/adr/1054-sdl2-backend-as-a-window-over-the-headless-backend.md)):
 

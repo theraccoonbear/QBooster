@@ -159,6 +159,22 @@ void qbrt_program(void);   /* defined by the generated code */
 void qbrt_end(void);       /* END */
 void qbrt_system(int code); /* SYSTEM */
 
+/* Host-driven execution (core/qbrt_host.c, docs/adr/1062-*.md). In the
+ * default straight-through mode qbrt_yield returns at once. */
+enum { QBRT_YIELD_FRAME = 1, QBRT_YIELD_WAIT, QBRT_YIELD_POLL };
+void qbrt_yield(int kind);   /* POLL yields only once the poll budget has passed */
+void qbrt_wait_ns(uint64_t ns); /* every wait of the runtime: a wait yield, then the platform's sleep */
+void qbrt_wait_input(void);  /* before a blocking console read: a wait yield */
+#if defined(__GNUC__)
+__attribute__((noreturn))
+#endif
+void qbrt_exit(int code);    /* end the program: exit(), or "finished" to the host; does not return */
+int qbrt_host_main(int argc, char **argv); /* main() with QBRT_EXEC=host: the desktop host loop */
+/* The back-edge watchdog (qbooster --watchdog): the generated code runs
+ * "if (--qbrt_wd_left < 0) qbrt_watchdog();" on every loop back-edge. */
+extern int32_t qbrt_wd_left;
+void qbrt_watchdog(void);
+
 /* Runtime errors work as in qb64pe (libqb error_handle.cpp): a failing call
  * records the error and returns; the generated code calls qbrt_check()
  * after each statement, which runs the ON ERROR handler or ends the

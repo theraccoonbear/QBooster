@@ -275,6 +275,7 @@ static void start(easy *e) {
 }
 
 void qbrt_lib_curl_multi_perform(int64_t mh, int32_t *running) {
+    qbrt_yield(QBRT_YIELD_POLL);
     if (!qbrt_plat_http_available())
         no_network("curl_multi_perform");
     multi *m = get_multi(mh);

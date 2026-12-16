@@ -263,6 +263,7 @@ static void pad_input(const qbrt_pad_event *ev) {
 /* The core devices, then whatever the backend has reported since. */
 static void devices_init(void) {
     qbrt_pad_event ev;
+    qbrt_yield(QBRT_YIELD_POLL);
     core_init();
     while (qbrt_plat_pad_poll(&ev)) {
         switch (ev.type) {
