@@ -1,0 +1,14 @@
+error 9 ERL 100 line 8 
+if
+error 9 ERL 110 line 11 
+elseif true
+error 9 ERL 140 line 19 
+else
+error 9 ERL 200 line 21 
+case 10
+error 9 ERL 210 line 25 
+case a(i)
+error 9 ERL 300 line 29 
+error 9 ERL 900 line 29 
+error 9 ERL 320 line 37 
+done

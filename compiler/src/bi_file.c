@@ -279,7 +279,16 @@ static Stmt *parse_getput(Parser *p, const StmtDef *d, int line) {
         s->b = px_expr(p);
     if (!px_accept(p, TK_COMMA))
         fatal_at(line, "%s without a variable (FIELD records) is not supported", d->kw);
-    s->value = strcmp(d->kw, "GET") ? px_expr(p) : px_variable(p);
+    if (strcmp(d->kw, "GET")) {
+        s->value = px_expr(p);
+    } else {
+        int depth = 0;
+        while (px_accept(p, TK_LPAREN))
+            depth++;
+        s->value = px_variable(p);
+        while (depth--)
+            px_expect(p, TK_RPAREN, "')'");
+    }
     px_expect_end(p);
     return s;
 }

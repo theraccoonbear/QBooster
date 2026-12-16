@@ -1,0 +1,44 @@
+-- selector raises
+error 9 at line 10 
+case 10
+after 1
+-- selector raises, no CASE matches
+error 9 at line 18 
+after 2
+-- CASE value raises
+error 9 at line 28 
+case a(i) a
+case a(i) b
+after 3
+-- CASE list item raises
+error 9 at line 37 
+case list
+after 4
+-- CASE range raises
+error 9 at line 44 
+case to
+after 5
+-- CASE IS raises
+error 9 at line 51 
+case is
+after 6
+-- string selector raises
+error 9 at line 57 
+case 10
+after 7
+-- loops
+error 9 at line 65 
+error 9 at line 65 
+error 9 at line 65 
+WHILE: 3 
+error 9 at line 71 
+error 9 at line 71 
+error 9 at line 71 
+DO WHILE: 3 
+error 9 at line 77 
+error 9 at line 77 
+error 9 at line 77 
+DO UNTIL: 3 
+error 9 at line 86 
+LOOP UNTIL: 1 
+done
