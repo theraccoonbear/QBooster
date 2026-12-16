@@ -41,6 +41,37 @@ jobs:
           name: sss-test-results
           path: build/sss-tests/results.tsv
 
+  # SSS's game built with qbooster: --version/--help, the render scenes against SSS's goldens
+  # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,
+  # each against the qb64pe build's records in conformance/sss-game/ (docs/adr/1049-*.md).
+  sss-game:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sss-playthrough
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: sss-game-results
+          path: |
+            build/sss-game/cli.txt
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/imgdiff.txt
+            build/sss-render/qbooster/log/
+            build/sss-render/qbooster/out/
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/milestones.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-playthrough/qbooster/*/sss_telemetry.csv
+
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
   portability:
@@ -59,7 +90,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, portability]
+    needs: [build-test, sss-tests, sss-game, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -68,4 +99,5 @@ jobs:
           scripts/ci-gate.sh
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
+          sss-game=${{ needs.sss-game.result }}
           portability=${{ needs.portability.result }}

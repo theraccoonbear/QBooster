@@ -64,6 +64,10 @@ scripts/bless.sh --pending NAME  # bless conformance/pending/NAME.bas
 make sss-test             # SSS console tests (M2); fetches SSS at the commit in sss.ref into build/sss
 make sss-audio-test       # SSS's musrender and voicerender: WAVs vs the qb64pe builds' sums (M4)
 scripts/dev.sh scripts/sss-audio-oracle.sh --bless   # re-record those sums from the qb64pe builds
+make sss-game             # SSS's game and imgdiff built with qbooster (build/sss-game/); --version/--help vs the qb64pe build
+make sss-render           # SSS's render scenes vs its goldens, by SSS's tests/render/run.sh (M3; ratchet: conformance/sss-render-passing.txt)
+make sss-playthrough      # SSS's playthrough and tutorial runs; milestone logs vs the qb64pe build's (M4)
+scripts/dev.sh scripts/sss-game-oracle.sh --bless    # re-record conformance/sss-game/ from the qb64pe build under Xvfb
 make WERROR=1             # warnings as errors (CI)
 ```
 
@@ -74,7 +78,7 @@ build/qbooster prog.bas -o prog.c
 cc $(make -s print-cflags) -Iruntime/core prog.c build/libqbrt.a -lm -o prog
 ```
 
-CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
+CI (`.github/workflows/`): `ci.yml` builds with warnings as errors, runs `make test`, `make rt-test`, the SSS tests (gated by the ratchet in `conformance/sss-passing.txt`, SSS pinned by `sss.ref`) and the SSS audio oracle (`make sss-audio-test`: the WAVs of SSS's `musrender` and `voicerender` built with qbooster against SHA-256 sums recorded from the qb64pe builds in `conformance/sss-audio/expected.txt`), in a parallel `sss-game` job SSS's game built with qbooster (`make sss-game`, `make sss-render` gated by `conformance/sss-render-passing.txt`, `make sss-playthrough`; [ADR-1049](docs/adr/1049-sss-game-render-and-playthrough-harnesses.md)), and runs every case on macOS arm64 and Linux arm64; every job gates (ADR-1036). `oracle.yml` runs `scripts/bless.sh --check` with the image's qb64pe 4.5.0: on a pull request that changes conformance files or the image, the cases whose inputs changed; weekly and on demand, every case (ADR-1113); it also re-renders the audio oracle with the qb64pe builds and checks the recorded sums (`scripts/sss-audio-oracle.sh --check`), and re-runs the qb64pe build of SSS's game under Xvfb against `conformance/sss-game/` (`scripts/sss-game-oracle.sh --check`). The Linux jobs build the dev image (cached, never pushed) and run every step through `scripts/dev.sh`; the portability jobs run natively. See [ADR-0003](docs/adr/0003-sss-ratchet-and-pinned-ref.md) and [ADR-1083](docs/adr/1083-reproducible-container-toolchain.md).
 
 ## Layout
 
@@ -88,7 +92,7 @@ runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
 conformance/          small .bas programs, expected/ output from qb64pe, errors/ for qbooster diagnostics, failfast/ for forms the runtime reports as not implemented
-scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
+scripts/              bless.sh, conformance.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-game.sh, sss-render.sh, sss-playthrough.sh, sss-game-oracle.sh, fetch-sss.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh
 tools/container/      the dev image: Containerfile and the qb64pe install wrapper
 docs/adr/             architecture decision records
 ```
