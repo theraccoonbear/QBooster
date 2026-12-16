@@ -183,7 +183,7 @@ for src in "$@"; do
 done
 
 # The qbooster build's --version and --help against the qb64pe build's
-if [ "$BUILDER" = qbooster ] && [ -x "$BIN/sss" ] && printf '%s\n' "$@" | grep -qx sss.bas; then
+if [ "$BUILDER" = qbooster ] && [ -x "$BIN/sss" ] && grep -qx sss.bas <<<"$(printf '%s\n' "$@")"; then
     CLI="$ROOT/conformance/sss-game/cli.txt"
     if [ ! -f "$CLI" ]; then
         echo "sss-game: no $CLI; record it with scripts/dev.sh scripts/sss-game-oracle.sh --bless" >&2
