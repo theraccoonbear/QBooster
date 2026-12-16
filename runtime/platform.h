@@ -175,5 +175,7 @@ const char *qbrt_plat_getenv(const char *name);
 int qbrt_plat_setenv(const char *name, const char *value);
 /* Current directory into buf (NUL-terminated); 0 on success. */
 int qbrt_plat_getcwd(char *buf, size_t cap);
+/* Make path the current directory; 0 on success. */
+int qbrt_plat_chdir(const char *path);
 
 #endif
