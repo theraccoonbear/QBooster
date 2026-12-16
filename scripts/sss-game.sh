@@ -7,7 +7,7 @@
 #   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
 #                       The generated C must compile with no compiler output at all
 #                       (the project flags, -Wall -Wextra). The C compile is skipped
-#                       when the generated C, build/libqbrt.a and the flags are
+#                       when the generated C, the runtime library and the flags are
 #                       unchanged since the last build. After building sss, its
 #                       --version and --help output (scripts/sss-cli.sh) must equal
 #                       the qb64pe build's, recorded in conformance/sss-game/cli.txt

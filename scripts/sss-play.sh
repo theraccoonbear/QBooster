@@ -15,7 +15,7 @@
 # With no SSS ARGS the game starts with --no-telem: the telemetry consent screen
 # needs a keyboard, and keyboard input is not wired to SDL yet (#55). Any SSS
 # ARGS replace that default (sss --help lists them). Mouse and game controllers
-# (#56) and live sound (#57) are not wired yet either.
+# are not wired yet either (#56); sound plays on SDL's default device (ADR-1057).
 #
 # --check builds, checks that ldd finds every library, and runs 180 frames with
 # SDL's dummy video and audio drivers instead of opening a window.
