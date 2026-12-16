@@ -9,6 +9,10 @@
 # stdin from /dev/null under a time limit, and diff its stdout against
 # conformance/expected/NAME.txt (made by scripts/bless.sh).
 #
+# A case can set environment variables for its run (not for qb64pe) with
+# "' env: NAME=VALUE" lines among its first comment lines, e.g.
+# "' env: QBRT_AUDIO_DRAIN=realtime" (docs/adr/0005-headless-audio-queue.md).
+#
 # Then, for each conformance/errors/NAME.bas, check that qbooster rejects it with
 # the "file:line: error: ..." message given on its first line after
 # "' expect: ".
@@ -75,7 +79,7 @@ report_fail() {
 }
 
 case_main() { # NAME
-    local name=$1 src expected missing r status
+    local name=$1 src expected missing r status case_env
     src="conformance/$name.bas"
     expected="conformance/expected/$name.txt"
     if [ ! -f "$expected" ]; then
@@ -111,7 +115,9 @@ case_main() { # NAME
         return 1
     fi
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name"
-    (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" "$OUT/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
+    # shellcheck disable=SC2086
+    (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"

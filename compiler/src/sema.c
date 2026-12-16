@@ -1269,11 +1269,18 @@ static void sema_stmt(Sema *s, Stmt *st) {
         s->prog->gosubs = xrealloc(s->prog->gosubs, (size_t)s->prog->ngosubs * sizeof *s->prog->gosubs);
         s->prog->gosubs[s->prog->ngosubs - 1] = st;
         return;
+    case ST_ON:
+        type_expr(s, st->value);
+        sx_need_num(st->value, "ON");
+        for (int i = 0; i < st->ntargets; i++)
+            sema_stmt(s, st->targets[i]);
+        return;
     case ST_RETURN:
         if (st->label) {
             if (s->proc)
                 fatal_at(st->line, "RETURN with a label is not allowed inside a SUB or FUNCTION");
             st->lab = use_label(s->prog->labels, st->label, st->line, "");
+            st->lab->ret_target = 1;
         } else if (s->proc) {
             s->proc->has_return = 1;
         } else {
