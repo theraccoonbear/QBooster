@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh make sss-test JOBS="$(nproc)"
       # SSS's musrender and voicerender built with qbooster against the qb64pe builds' WAV sums (#53)
       - if: ${{ !cancelled() }}
@@ -59,7 +59,7 @@ jobs:
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 test JOBS="$(nproc)"
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 rt-test
       - run: scripts/dev.sh scripts/sdl2-audio-test.sh
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 sss-test JOBS="$(nproc)"
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -94,7 +94,7 @@ jobs:
         run: scripts/sdl2-audio-test.sh
       - if: matrix.exec == 'straight'
         run: scripts/cocoa-window-test.sh -j "$(nproc)"
-      - run: scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: $SDL make sss-game
       - if: ${{ !cancelled() }}
         run: $SDL make sss-render JOBS="$(nproc)"
@@ -110,7 +110,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh make sss-game
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-render JOBS="$(nproc)"
@@ -143,7 +143,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh $SDL make sss-game
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh $SDL make sss-render JOBS="$(nproc)"
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1 HTTP=curl
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-http-test.sh
 
   # Host-driven execution (docs/adr/1062-*.md): the suites again with every program on a program
@@ -206,7 +206,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh make sss-test EXEC=host JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-audio-test EXEC=host
@@ -254,7 +254,7 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - run: scripts/dev.sh make BACKEND=libretro BUILD=build/libretro WERROR=1
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/libretro-test.sh --sss
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh scripts/sss-playthrough.sh --libretro
@@ -291,7 +291,7 @@ jobs:
       # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
       - run: make libretro-test
       # SSS's game on this host too: same records, same ratchet as the sss-game job (docs/adr/1049-*.md)
-      - run: scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: make sss-game
       - if: ${{ !cancelled() }}
         run: make sss-render JOBS="$(nproc)"
