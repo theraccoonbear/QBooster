@@ -23,7 +23,10 @@
  *   - keys: the USB HID usage of KeyboardEvent.code (keys.js), the runtime's
  *     tables do the rest (qbrt_keys.c, docs/adr/1055-*.md);
  *   - the mouse: X11 button numbers and window pixels of the page's stage,
- *     with screen_place giving where the canvas is drawn in it;
+ *     with screen_place giving where the canvas is drawn in it; a touch on
+ *     the canvas is the left button;
+ *   - controllers: the browser's gamepads, and the touch controls (touch.js,
+ *     docs/adr/1071-*.md) as an Xbox 360 pad under xpad;
  *   - audio: _SNDRATE is the AudioContext's rate; _SNDRAWLEN the frames
  *     scheduled and not yet played.
  */

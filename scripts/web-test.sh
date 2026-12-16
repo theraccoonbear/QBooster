@@ -11,7 +11,11 @@
 # a project site; then, for the JSPI and the Asyncify build each, runs
 # scripts/web-test.mjs in headless Chrome: every case must print its blessed
 # output with its input script played as Chrome key and mouse events, and SSS
-# must run 600 frames with audio and no error.
+# must run 600 frames with audio and no error. On an emulated touch screen
+# (docs/adr/1071-*.md): win_mouse_touch with its mouse input as touches, the
+# touch controls' pad (runtime/tests/pads/touch.bas, built into
+# build/web-test/touch-pad) against runtime/tests/pads/touch.txt, and SSS on a
+# phone's screen in landscape and portrait with the controls clear of the game.
 #
 # Files kept across visits and HTTP (docs/adr/1067-*.md):
 #   - conformance/files_persist.bas, built with its directory under the kept
@@ -60,12 +64,17 @@ fi
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
-        win_mouse win_mouse_device win_exit_mouse win_resize_stretch console_end)
+        win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
     done
 fi
+# the cases also played as touches; with any of them, the touch controls' pad
+TOUCH=()
+for name in "${CASES[@]}"; do
+    case $name in win_mouse_touch) TOUCH+=("$name") ;; esac
+done
 
 [ -x "$CHROME" ] || die "no Chrome at $CHROME (set QBOOSTER_CHROME; the emscripten stage of the dev image has one)"
 for t in emcc node python3; do command -v "$t" >/dev/null 2>&1 || die "no $t here"; done
@@ -87,6 +96,9 @@ for name in "${CASES[@]}"; do
     [ -n "$bas" ] || die "no conformance/$name.bas or runtime/tests/browser/$name.bas"
     scripts/web-build.sh "$bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
 done
+if [ ${#TOUCH[@]} -gt 0 ]; then
+    scripts/web-build.sh runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
+fi
 # files kept across reloads: the program's directory under the kept $HOME
 scripts/web-build.sh --program /home/web_user/files_persist/files_persist --args once \
     conformance/files_persist.bas "$OUT/files_persist" >/dev/null || die "cannot build files_persist for the browser"
@@ -144,6 +156,15 @@ base=$(head -n 1 "$OUT/server.txt")
 case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$OUT/server.txt")" ;; esac
 
 failed=0 passed=0
+check() { # SECONDS ARGS...: one run of web-test.mjs, counted
+    local limit=$1
+    shift
+    if timeout "$limit" node scripts/web-test.mjs --chrome "$CHROME" "$@" </dev/null; then
+        passed=$((passed + 1))
+    else
+        failed=$((failed + 1))
+    fi
+}
 for mech in jspi asyncify; do
     for name in "${CASES[@]}"; do
         read -r bas expected <<<"$(src "$name")"
@@ -156,6 +177,22 @@ for mech in jspi asyncify; do
             failed=$((failed + 1))
         fi
     done
+    # The touch controls (docs/adr/1071-*.md): cases whose mouse input a
+    # finger can give, played as touches (at 4 page pixels per screen pixel,
+    # so that a finger lands on a whole page pixel inside the screen pixel);
+    # the controls' pad against the QBRT_PADS run of the same sequence
+    # (scripts/pad-test.sh); SSS on a phone's screen.
+    for name in ${TOUCH[@]+"${TOUCH[@]}"}; do
+        check 180 --url "${base}web-test/$name/?scale=4" --wasm "$mech" --touch 1 \
+            --check case --case "conformance/$name.bas" --expected "conformance/expected/$name.txt"
+    done
+    if [ ${#TOUCH[@]} -gt 0 ]; then
+        check 180 --url "${base}web-test/touch-pad/" --wasm "$mech" \
+            --check touch --case runtime/tests/pads/touch.bas --expected runtime/tests/pads/touch.txt
+    fi
+    if [ "$SSS" = 1 ]; then
+        check 300 --url "${base}web/" --wasm "$mech" --check sss --touch 1 --shot "$OUT/sss-touch-$mech.png"
+    fi
     if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web-test/files_persist/" --wasm "$mech" \
         --check persist --name files_persist --expected conformance/expected/files_persist.txt \
         --other "${base}web-test/files_persist/pr-1/" </dev/null; then

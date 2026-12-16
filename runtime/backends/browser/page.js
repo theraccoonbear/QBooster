@@ -12,6 +12,9 @@
 //   ?scale=N              N page pixels per screen pixel in a window (1: the
 //                         size a desktop window has), instead of the largest
 //                         whole number that fits
+//   ?touch=1|0            the touch controls on, or off; by default they come
+//                         on for a phone or a tablet (a coarse pointer) and
+//                         at the first touch elsewhere (docs/adr/1071-*.md)
 // window.qbrtPage reports what happens, for people and for tests;
 // Module.qbrtState().storage whether the directories of config.js's persist
 // are kept across visits (docs/adr/1067-*.md).
@@ -24,6 +27,8 @@
   var mech = forced === 'jspi' || forced === 'asyncify' ? forced : jspi ? 'jspi' : 'asyncify';
   var args = params.has('args') ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
   var keepConsole = params.get('console') === '1';
+  var touch = params.get('touch') === '1' ? 'on' : params.get('touch') === '0' ? 'off' : 'auto';
+  var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
 
   var stage = document.getElementById('stage');
   var canvas = document.getElementById('canvas');
@@ -71,7 +76,7 @@
     onAbort: function (what) { fail('The program stopped: ' + what); },
     onRuntimeInitialized: function () {
       page.phase = 'ready';
-      say('Click or press a key to start');
+      say(coarse ? 'Tap to start' : 'Click or press a key to start');
       overlay.addEventListener('click', start);
       window.addEventListener('keydown', start);
     },
@@ -89,7 +94,7 @@
     var st = Module.qbrtState;
     page.frames = function () { return st().frames; };
     Module.qbrtStart({
-      stage: stage, canvas: canvas, args: args, scale: +params.get('scale') || 0,
+      stage: stage, canvas: canvas, args: args, scale: +params.get('scale') || 0, touch: touch,
       // the directories kept across visits, in databases of this page's
       // directory (docs/adr/1067-*.md)
       persist: cfg.persist || [], storageKey: new URL('.', location.href).pathname,
