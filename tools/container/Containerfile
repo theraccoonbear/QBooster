@@ -9,7 +9,14 @@
 # the C library (libm) and the compilers, which decide floating-point output;
 # change any of them only as a deliberate bump checked with
 # scripts/bless.sh --check in the new image.
-FROM docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS dev
+#
+# The base is Docker Hub's official image, pulled by its digest from a mirror
+# that serves the identical manifest without Docker Hub's anonymous rate limit
+# (ADR-1083, addendum for #353). scripts/dev.sh pulls it first, with retries,
+# from the first of QBOOSTER_BASE_REGISTRIES that answers, and passes that
+# registry as BASE_REGISTRY; the digest makes the content the same from any.
+ARG BASE_REGISTRY=public.ecr.aws/docker
+FROM ${BASE_REGISTRY}/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS dev
 
 ARG QB64PE_VERSION=v4.5.0
 ARG UBUNTU_SNAPSHOT=20261215T000000Z
