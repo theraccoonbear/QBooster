@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-audio-oracle.sh --check
 
   # The qb64pe build of SSS's game, under Xvfb, still gives what conformance/sss-game/ records:
@@ -55,5 +55,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/dev-image
-      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game-oracle.sh --check
