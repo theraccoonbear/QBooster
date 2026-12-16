@@ -7,7 +7,7 @@
 #   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
 #                       The generated C must compile with no compiler output at all
 #                       (the project flags, -Wall -Wextra). The C compile is skipped
-#                       when the generated C, build/libqbrt.a and the flags are
+#                       when the generated C, the runtime library and the flags are
 #                       unchanged since the last build. After building sss, its
 #                       --version and --help output (scripts/sss-cli.sh) must equal
 #                       the qb64pe build's, recorded in conformance/sss-game/cli.txt
@@ -37,14 +37,18 @@
 # assets entry points elsewhere is left alone and the build fails (use the dev
 # container, whose install is a private copy).
 #
+# The qbooster build links what `make -s print-libs` names, so BACKEND=sdl2 in
+# the environment builds the game with a window (scripts/sss-play.sh).
+#
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE,
-# QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900).
+# QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900),
+# SSS_GAME_OUT (default build/sss-game: the binaries and root/), BACKEND.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CC=${CC:-cc}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
-OUT="$ROOT/build/sss-game"
+OUT=${SSS_GAME_OUT:-$ROOT/build/sss-game}
 SHADOW="$OUT/root"
 
 die() { echo "sss-game: $*" >&2; exit 2; }
@@ -110,6 +114,7 @@ link_entries "$SSS/assets" "$SHADOW/assets" .env
 if [ "$BUILDER" = qbooster ]; then
     timeout 600 make -s all >/dev/null 2>&1 || die "make failed"
     CFLAGS=$(make -s print-cflags)
+    LIBS=$(make -s print-libs)
     BIN="$OUT"
 else
     QB64PE=${QB64PE:-$(command -v qb64pe || true)}
@@ -139,7 +144,7 @@ for src in "$@"; do
             failed=1
             continue
         fi
-        stamp="$CC $CFLAGS $(cksum <build/libqbrt.a)"
+        stamp="$CC $CFLAGS $LIBS $(cksum <"${LIBS%% *}")"
         if [ -x "$exe" ] && cmp -s "$BIN/$name.c.new" "$BIN/$name.c" && [ "$(cat "$exe.stamp" 2>/dev/null)" = "$stamp" ]; then
             rm -f "$BIN/$name.c.new"
             echo "sss-game: $exe is current"
@@ -148,7 +153,7 @@ for src in "$@"; do
         mv -f "$BIN/$name.c.new" "$BIN/$name.c"
         rm -f "$exe" "$exe.stamp"
         # shellcheck disable=SC2086
-        timeout "$COMPILE_TIMEOUT" "$CC" $CFLAGS -Iruntime/core -o "$exe" "$BIN/$name.c" build/libqbrt.a -lm \
+        timeout "$COMPILE_TIMEOUT" "$CC" $CFLAGS -Iruntime/core -o "$exe" "$BIN/$name.c" $LIBS \
             </dev/null >"$log" 2>&1
         status=$?
         if [ "$status" -ne 0 ] || [ -s "$log" ] || [ ! -x "$exe" ]; then
