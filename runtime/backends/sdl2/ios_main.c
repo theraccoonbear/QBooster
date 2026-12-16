@@ -13,11 +13,16 @@
  * its own with a 64 MiB stack, the host loop and every SDL call (ADR-1222)
  * on this thread, the main thread UIKit requires. QBRT_EXEC=straight runs it
  * straight through on the main thread instead. An app gets no environment
- * from a person; a test passes it through simctl (SIMCTL_CHILD_QBRT_EXEC). */
+ * from a person; a test passes it through simctl (SIMCTL_CHILD_QBRT_EXEC).
+ *
+ * SDL2's UIKit delegate does not exit when SDL_main returns (its
+ * postFinishLaunch leaves exit commented out, so an app may go on in the
+ * Cocoa event loop), so SDL_main exits itself, as main() returning does. */
 #include "../../core/qbrt.h"
 #include "../../platform.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int SDL_main(int argc, char *argv[]);
@@ -31,15 +36,15 @@ int SDL_main(int argc, char *argv[]) {
     }
     const char *mode = qbrt_plat_getenv("QBRT_EXEC");
     if (!mode || !*mode || !strcmp(mode, "host"))
-        return qbrt_host_main(argc, argv);
+        exit(qbrt_host_main(argc, argv));
     if (strcmp(mode, "straight")) {
         static const char msg[] = "qbrt: QBRT_EXEC must be straight or host\n";
         qbrt_plat_error_write(msg, sizeof msg - 1);
-        return 2;
+        exit(2);
     }
     qbrt_plat_init(argc, argv);
     qbrt_enter_exe_dir();
     qbrt_program();
     qbrt_end(); /* falling off the end of the program is an implicit END */
-    return 0;
+    exit(0);
 }
