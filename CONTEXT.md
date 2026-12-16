@@ -54,7 +54,7 @@ conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qboo
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
 tools/container/ Containerfile of the dev image; pinned-packages.txt, install-qb64pe-image.sh, warm.bas (ADR-1083)
-scripts/         bless.sh (--check: changed cases only, --all: every case; ADR-1113), bless-test.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh (-j N: cases in parallel, output in a fixed order), probe-platform.c (host properties for requires headers), ci-gate.sh (CI "All checks pass"), rt-test.sh, sss-tests.sh (-j N: tests in parallel, each in its own directory; ADR-0003), fetch-sss.sh, difftest.sh
+scripts/         bless.sh (--check: changed cases only, --all: every case; ADR-1113), bless-test.sh, with-qb64pe-lock.sh, lock-test.sh, merge-pr.sh (guarded PR merge), merge-pr-test.sh, conformance.sh (-j N: cases in parallel, output in a fixed order), probe-platform.c (host properties for requires headers), ci-gate.sh (CI "All checks pass"), rt-test.sh, sss-tests.sh (-j N: tests in parallel, each in its own directory; ADR-0003), sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs sums from the qb64pe builds; --bless records them; ADR-1053), fetch-sss.sh, difftest.sh
                  dev.sh (run a command in the dev image), ci-image.sh (CI: build or load it)
 docs/adr/        decisions
 ```
@@ -187,6 +187,7 @@ Used by audio_rate_test: DATA/READ (supported) and fixed-length strings (`String
 - `DIM` inside a SUB/FUNCTION is local; module-level `DIM` without SHARED is invisible to SUBs.
 - Without OPTION _EXPLICIT an undefined name silently becomes a 0-valued variable (or an implicit array read). SSS uses OPTION _EXPLICIT everywhere.
 - **ratchet**: `conformance/sss-passing.txt`, the SSS console tests that must pass; `scripts/sss-tests.sh` fails only if one of them does not. `sss.ref` pins the SSS commit.
+- **audio oracle**: SSS's offline renderers `tools/musrender.bas` and `tools/voicerender.bas` built with qbooster must write the same WAVs (and console output) as the qb64pe builds. `scripts/sss-audio-oracle.sh` renders a fixed set (every cue, two cue sequences, a candidate score, `conformance/sss-audio/voice-lines.txt`) and compares SHA-256 sums with `conformance/sss-audio/expected.txt`, which only `--bless` writes, from the qb64pe builds in the dev container; a move of `sss.ref` needs a re-bless.
 
 ## Differential testing
 
