@@ -126,6 +126,9 @@ typedef struct Expr {
     struct Udt *udt;           /* sema: the TYPE of a QT_UDT value */
     int fixlen;                /* sema: a STRING * n variable, array element or element: n */
     QType as_type;             /* _MEMGET(m, off, type): the type named last */
+    /* emitter: the C temporary holding this operand when it is evaluated
+     * ahead of its siblings (docs/adr/1129-operand-evaluation-order.md) */
+    char *evtmp;
 } Expr;
 
 typedef struct Stmt Stmt;
