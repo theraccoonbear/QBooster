@@ -946,8 +946,22 @@ static char *label_name(Parser *p) {
 }
 
 static Stmt *parse_on(Parser *p, int line) {
-    if (!px_accept_kw(p, "ERROR"))
-        fatal_at(line, "ON %s is not supported yet", tok_desc(cur(p)));
+    if (!px_accept_kw(p, "ERROR")) {
+        Stmt *s = new_stmt(ST_ON, line);
+        s->value = parse_expr(p);
+        int gosub = is_kw(cur(p), "GOSUB");
+        if (!gosub && !is_kw(cur(p), "GOTO"))
+            fatal_at(line, "expected GOTO or GOSUB after ON, found %s", tok_desc(cur(p)));
+        advance(p);
+        s->mode = gosub;
+        do {
+            Stmt *t = new_stmt(gosub ? ST_GOSUB : ST_GOTO, line);
+            t->label = label_name(p);
+            s->targets = xrealloc(s->targets, (size_t)(s->ntargets + 1) * sizeof *s->targets);
+            s->targets[s->ntargets++] = t;
+        } while (px_accept(p, TK_COMMA));
+        return s;
+    }
     expect_kw(p, "GOTO");
     Stmt *s = new_stmt(ST_ONERROR, line);
     if (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0) {

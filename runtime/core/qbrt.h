@@ -179,6 +179,9 @@ int qbrt_gosub_pop(uint32_t *point); /* 0 when the stack is empty */
 float qbrt_rnd(float n, int32_t passed);          /* func_rnd */
 void qbrt_randomize(double seed, int32_t passed);  /* sub_randomize; passed 3 = USING */
 double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
+qbrt_str *qbrt_date(void);                         /* DATE$: MM-DD-YYYY */
+qbrt_str *qbrt_time(void);                         /* TIME$: HH:MM:SS */
+void qbrt_delay(double seconds);                    /* sub__delay: error 5 below 0 or above 2147483.647 */
 
 /* ---- input devices and keys (qbrt_input.c) ----------------------------------- */
 

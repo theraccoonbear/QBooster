@@ -277,6 +277,8 @@ const Builtin math_funcs[] = {
     {"_PI", "pi", "d", QT_DOUBLE, 1, NULL, NULL, 0},
     {"RND", "rnd", "r", QT_SINGLE, 1, NULL, NULL, 0},
     {"TIMER", "timer", "d", QT_SINGLE, 1, NULL, NULL, CT_DOUBLE},
+    {"DATE$", "date", "", QT_STRING, 1, NULL, NULL, 0},
+    {"TIME$", "time", "", QT_STRING, 1, NULL, NULL, 0},
     {0},
 };
 
@@ -310,5 +312,6 @@ static void emit_randomize(Emitter *E, Stmt *st) {
 
 const StmtDef math_stmts[] = {
     {"RANDOMIZE", NULL, NULL, NULL, parse_randomize, sema_randomize, emit_randomize},
+    {"_DELAY", NULL, "delay", "D", NULL, NULL, NULL},
     {0},
 };
