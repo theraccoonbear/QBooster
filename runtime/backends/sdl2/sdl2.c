@@ -35,6 +35,7 @@
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#include <SDL_syswm.h>
 
 #include "../../platform.h"
 #include "../../core/qbrt.h"
@@ -64,6 +65,8 @@ static int exit_blocked, exit_value;
  * press of the key (SDL's KMOD_CAPS did not follow it in key events). Num
  * Lock is kept the same way. */
 static int caps_lock, num_lock; /* Num Lock likewise */
+static unsigned char held[SDL_NUM_SCANCODES]; /* keys the program was told are down */
+static void raw_keys_start(void);
 static SDL_Rect shown;          /* where render() last put the screen */
 static int pointer_gx, pointer_gy; /* the pointer on the desktop when last known */
 static uint64_t last_pump, last_show;
@@ -145,6 +148,7 @@ static int window_for(int w, int h) {
             destroy_window();
             return 0;
         }
+        raw_keys_start();
         caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
         num_lock = (SDL_GetModState() & KMOD_NUM) != 0;
         SDL_GetGlobalMouseState(&pointer_gx, &pointer_gy);
@@ -359,6 +363,7 @@ static void key_event(const SDL_KeyboardEvent *k) {
         mods |= QBRT_MOD_CTRL;
     if (k->keysym.mod & KMOD_ALT)
         mods |= QBRT_MOD_ALT;
+    held[k->keysym.scancode] = k->type == SDL_KEYDOWN;
     if (caps_lock)
         mods |= QBRT_MOD_CAPS;
     if (num_lock)
@@ -375,16 +380,95 @@ static void key_event(const SDL_KeyboardEvent *k) {
     queue_event(QBRT_EV_KEY, (int)k->keysym.scancode, k->type == SDL_KEYDOWN, mods);
 }
 
-/* Reads the window's events; joystick events go to pads.c. Mouse events
- * wait for #55.
+/* Under X11 qb64pe gets only the server's key events (freeglut), and
+ * releases the modifier keys itself on a focus loss (qb64_os_event_linux,
+ * here the runtime's QBRT_EV_FOCUS). SDL also makes key events of its own:
+ * when the window loses the focus it releases every key it has down
+ * (SDL_SetKeyboardFocus, SDL_ResetKeyboard), and when the window gets the
+ * focus or a KeymapNotify arrives it presses the modifier keys the server
+ * has down and releases the keys it does not (X11_ReconcileKeyboardState).
+ * It then drops the server's release of a key it has released itself, so a
+ * key held while the focus leaves and comes back would never be reported
+ * released (win_keydown).
  *
- * One known difference from qb64pe (docs/adr/1055-*.md): when the window
- * loses the focus SDL releases every key it has down, and when it gets the
- * focus back it presses the modifier keys that are down. Those events pass
- * on as they are, so the program sees releases (and modifier presses) that
- * qb64pe, which releases only the modifier keys on a focus loss
- * (qb64_os_event_linux), does not report; a key held while the focus leaves
- * and comes back is not reported released afterwards. */
+ * So under X11 the backend has SDL pass on the server's events too
+ * (SDL_SYSWMEVENT, which SDL queues just before the events it makes from
+ * each one): an SDL key event counts only when it is the first one of its
+ * direction after the server's key event, and a server release that SDL
+ * will drop (the key is up as far as SDL knows) is passed on directly when
+ * the program was told the key is down. The scancode for a server keycode
+ * is the one SDL gave its last press. Text input is stopped, as freeglut
+ * uses no input method: an input method can filter key events, and SDL then
+ * makes key events with no server event before them. */
+static int raw_keys;      /* the server's key events arrive (SDL_SYSWMEVENT) */
+static int raw_dir;       /* 1 KeyPress, -1 KeyRelease not yet matched, 0 none */
+static unsigned raw_kc;   /* its keycode */
+static unsigned char kc_scan[256];               /* SDL's scancode for each keycode */
+static unsigned char sdl_down[SDL_NUM_SCANCODES]; /* SDL's own key state */
+
+static void raw_keys_start(void) {
+#ifdef SDL_VIDEO_DRIVER_X11
+    const char *d = SDL_GetCurrentVideoDriver();
+    if (d && !strcmp(d, "x11")) {
+        SDL_StopTextInput();
+        SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
+        raw_keys = 1;
+    }
+#endif
+}
+
+#ifdef SDL_VIDEO_DRIVER_X11
+static void raw_event(const SDL_SysWMmsg *m) {
+    const XEvent *x = &m->msg.x11.event;
+    unsigned sc;
+    int mods = 0;
+    raw_dir = 0;
+    if (m->subsystem != SDL_SYSWM_X11 || (x->type != KeyPress && x->type != KeyRelease) || x->xkey.keycode > 255)
+        return;
+    raw_kc = x->xkey.keycode;
+    if (x->type == KeyPress) {
+        raw_dir = 1;
+        return;
+    }
+    sc = kc_scan[raw_kc];
+    if (sc && !sdl_down[sc]) {
+        if (!held[sc])
+            return;
+        if (x->xkey.state & ShiftMask)
+            mods |= QBRT_MOD_SHIFT;
+        if (x->xkey.state & ControlMask)
+            mods |= QBRT_MOD_CTRL;
+        if (x->xkey.state & Mod1Mask)
+            mods |= QBRT_MOD_ALT;
+        if (caps_lock)
+            mods |= QBRT_MOD_CAPS;
+        if (num_lock)
+            mods |= QBRT_MOD_NUM;
+        held[sc] = 0;
+        queue_event(QBRT_EV_KEY, (int)sc, 0, mods);
+        return;
+    }
+    raw_dir = -1;
+}
+#endif
+
+static void sdl_key(const SDL_KeyboardEvent *k) {
+    int dir = k->type == SDL_KEYDOWN ? 1 : -1;
+    SDL_Scancode sc = k->keysym.scancode;
+    if ((unsigned)sc >= SDL_NUM_SCANCODES)
+        return;
+    sdl_down[sc] = dir > 0;
+    if (raw_keys) {
+        if (raw_dir != dir)
+            return;
+        raw_dir = 0;
+        if (dir > 0)
+            kc_scan[raw_kc] = (unsigned char)sc;
+    }
+    key_event(k);
+}
+
+/* Reads the window's events; joystick events go to pads.c. */
 static void pump(void) {
     SDL_Event e;
     if (video != 1)
@@ -393,7 +477,11 @@ static void pump(void) {
         if (e.type == SDL_QUIT) {
             close_request();
         } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
-            key_event(&e.key);
+            sdl_key(&e.key);
+#ifdef SDL_VIDEO_DRIVER_X11
+        } else if (e.type == SDL_SYSWMEVENT) {
+            raw_event(e.syswm.msg);
+#endif
         } else if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP ||
                    e.type == SDL_MOUSEWHEEL) {
             mouse_sdl_event(&e);
