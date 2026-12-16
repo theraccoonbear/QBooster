@@ -243,6 +243,43 @@ jobs:
       - if: matrix.wasm == 'asyncify'
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
 
+  # SSS's game built for wasm32 and run host-driven under node, once per yield mechanism: the render
+  # scenes and the scripted runs against the same goldens and records as the sss-game job
+  # (docs/adr/1065-*.md). A job of its own beside wasm, as host-driven-sss is beside host-driven.
+  wasm-sss:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        wasm: [jspi, asyncify]
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} sss-playthrough
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: wasm-sss-${{ matrix.wasm }}-results
+          path: |
+            build/sss-game/cli.txt
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/imgdiff.txt
+            build/sss-render/qbooster/log/
+            build/sss-render/qbooster/out/
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/milestones.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-playthrough/qbooster/*/sss_telemetry.csv
+
   # The libretro backend (docs/adr/1069-*.md): the runtime built with BACKEND=libretro, cores loaded
   # by the test frontend runtime/tests/libretro/frontend.c; the probe and SSS's render scenes must
   # show the headless build's frames and screenshots and play its audio, and SSS's playthrough and
@@ -303,7 +340,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, libretro, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, libretro, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -320,5 +357,6 @@ jobs:
           host-driven=${{ needs.host-driven.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
           wasm=${{ needs.wasm.result }}
+          wasm-sss=${{ needs.wasm-sss.result }}
           libretro=${{ needs.libretro.result }}
           portability=${{ needs.portability.result }}
