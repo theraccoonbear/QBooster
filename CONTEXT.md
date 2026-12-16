@@ -65,7 +65,7 @@ conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qboo
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
   host/          host_driver.c, a host that steps a program and writes each step into its output (and can give it a pipe as stdin, written and closed at given input waits), and NAME.bas programs with their expected traces NAME.txt: the handshake tests of scripts/host-test.sh (ADR-1062, ADR-1223)
-  libretro/      frontend.c, a headless libretro frontend for tests (scripted RetroPad, keys, pointer and mouse; frames checked against QBRT_FRAME_DIR, audio against QBRT_AUDIO_WAV, geometry, shutdown); probe.bas with probe.input and the input it must see, probe.txt; no-pad.input and xpad.pads, SSS's scenes without and with a controller (ADR-1069)
+  libretro/      frontend.c, a headless libretro frontend for tests (scripted RetroPad, keys, pointer and mouse; frames checked against QBRT_FRAME_DIR, audio against QBRT_AUDIO_WAV, geometry, shutdown); probe.bas with probe.input and the input it must see, probe.txt; end.bas, END's prompt in a core whose frontend's stdin never ends (--open-stdin; ADR-1223); no-pad.input and xpad.pads, SSS's scenes without and with a controller (ADR-1069)
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
 tools/container/ Containerfile of the dev image; pinned-packages.txt, install-qb64pe-image.sh, warm.bas (ADR-1083)
 tools/sss-http/  curl_qb64_probe.bas: every curl_qb64 call SSS makes, for the qbooster-versus-qb64pe comparison in sss-http-test.sh (ADR-1059)

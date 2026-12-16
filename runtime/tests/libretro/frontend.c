@@ -29,6 +29,8 @@
  *   --ref-wav FILE    the audio played must be FILE's samples (a QBRT_AUDIO_WAV
  *                     capture) converted as the core converts them
  *   --shutdown        fail unless the core asked to shut down
+ *   --open-stdin      make stdin an empty pipe whose write end stays open, so
+ *                     a read of descriptor 0 would never return
  * Frames of zero words before the program's first frame (the core's
  * placeholder) are not counted; a dupe (NULL frame) is not a frame; nor is a
  * frame _AUTODISPLAY's clock staged (the frontend sets
@@ -49,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #if defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -450,6 +453,13 @@ int main(int argc, char **argv) {
         const char *o = argv[i];
         if (!strcmp(o, "--shutdown")) {
             need_shutdown = 1;
+            continue;
+        }
+        if (!strcmp(o, "--open-stdin")) {
+            int fd[2];
+            if (pipe(fd) != 0 || dup2(fd[0], 0) < 0)
+                die("stdin pipe: %s", strerror(errno));
+            close(fd[0]);
             continue;
         }
         if (i + 1 >= argc)
