@@ -1,0 +1,46 @@
+error 9 at line 9 stage 1 
+after DO WHILE: 0 
+error 9 at line 18 stage 2 
+after DO UNTIL: 0 
+LOOP WHILE body 1 
+error 9 at line 31 stage 3 
+after LOOP WHILE: 1 
+LOOP UNTIL body 1 
+error 9 at line 40 stage 4 
+after LOOP UNTIL: 1 
+error 9 at line 45 stage 5 
+after WHILE: 0 
+error 9 at line 55 stage 6 
+DO WHILE into body 1 
+error 9 at line 55 stage 6 
+DO WHILE into body 2 
+error 9 at line 55 stage 6 
+DO WHILE into body 3 
+after DO WHILE into body: 3 
+error 9 at line 64 stage 7 
+DO UNTIL into body 1 
+error 9 at line 64 stage 7 
+DO UNTIL into body 2 
+error 9 at line 64 stage 7 
+DO UNTIL into body 3 
+after DO UNTIL into body: 3 
+LOOP WHILE into body 1 
+error 9 at line 78 stage 8 
+LOOP WHILE into body 2 
+error 9 at line 78 stage 8 
+LOOP WHILE into body 3 
+after LOOP WHILE into body: 3 
+LOOP UNTIL into body 1 
+error 9 at line 87 stage 9 
+LOOP UNTIL into body 2 
+error 9 at line 87 stage 9 
+LOOP UNTIL into body 3 
+after LOOP UNTIL into body: 3 
+error 9 at line 91 stage 10 
+WHILE into body 1 
+error 9 at line 91 stage 10 
+WHILE into body 2 
+error 9 at line 91 stage 10 
+WHILE into body 3 
+after WHILE into body: 3 
+done

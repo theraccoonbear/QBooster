@@ -2,7 +2,7 @@
 # Build SSS's game (sss.bas) and its image comparer (tools/imgdiff.bas) from the
 # SSS checkout pinned by sss.ref, with qbooster or, for the oracle, with qb64pe.
 #
-# usage: scripts/sss-game.sh [--qb64pe] [FILE.bas ...]   (default: sss.bas tools/imgdiff.bas)
+# usage: scripts/sss-game.sh [--qb64pe | --qb64pe-o2] [FILE.bas ...]   (default: sss.bas tools/imgdiff.bas)
 #
 #   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
 #                       The generated C must compile with no compiler output at all
@@ -16,6 +16,12 @@
 #                       it: qb64pe -w -x, on Linux with tools/curl-link-stub's linker
 #                       flag. Needs qb64pe and libcurl's development files: run it in
 #                       the dev container (scripts/dev.sh scripts/sss-game.sh --qb64pe).
+#                       qb64pe compiles the generated C++ without optimisation unless
+#                       its OptimizeCppProgram setting is on (off by default, and in
+#                       the dev image).
+#   --qb64pe-o2         build/sss-game/qb64pe-o2/NAME, the same with
+#                       -f:OptimizeCppProgram=true (qb64pe then adds -O2), for
+#                       scripts/sss-bench.sh.
 #
 # The SSS tree is never written. Both builds run from build/sss-game/root, a
 # directory of symlinks to the entries of the SSS root (but .git and builds/), in
@@ -67,6 +73,7 @@ if [ "${1:-}" = --qb64pe-build ]; then
     fi
     args=(-w -x "$SHADOW/$src" -o "$exe")
     [ -z "$link" ] || args+=("-f:ExtraLinkerFlags=$link")
+    [ "${SSS_GAME_QB64PE_O2:-}" != 1 ] || args+=(-f:OptimizeCppProgram=true)
     (cd "$SHADOW" && timeout "$COMPILE_TIMEOUT" "$QB64PE" "${args[@]}" </dev/null)
     status=$?
     [ -z "$made" ] || rm -f "$qdir/assets"
@@ -74,11 +81,12 @@ if [ "${1:-}" = --qb64pe-build ]; then
 fi
 
 BUILDER=qbooster
-if [ "${1:-}" = --qb64pe ]; then
-    BUILDER=qb64pe
-    shift
-fi
-case "${1:-}" in -*) die "usage: $0 [--qb64pe] [FILE.bas ...]" ;; esac
+QBDIR=qb64pe
+case "${1:-}" in
+--qb64pe) BUILDER=qb64pe; shift ;;
+--qb64pe-o2) BUILDER=qb64pe; QBDIR=qb64pe-o2; export SSS_GAME_QB64PE_O2=1; shift ;;
+esac
+case "${1:-}" in -*) die "usage: $0 [--qb64pe | --qb64pe-o2] [FILE.bas ...]" ;; esac
 [ $# -gt 0 ] || set -- sss.bas tools/imgdiff.bas
 
 cd "$ROOT" || exit 2
@@ -120,7 +128,7 @@ else
     QB64PE=${QB64PE:-$(command -v qb64pe || true)}
     [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; set QB64PE=/path/to/qb64pe"
     export QB64PE
-    BIN="$OUT/qb64pe"
+    BIN="$OUT/$QBDIR"
 fi
 mkdir -p "$BIN"
 
