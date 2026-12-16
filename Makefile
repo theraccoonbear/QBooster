@@ -110,6 +110,7 @@ test: all
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
 	scripts/headless-output-test.sh
+	scripts/pad-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS))
 
 rt-test: all

@@ -100,15 +100,38 @@ enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_CHAR, QBRT_EV_MOUSE, QBRT_EV_PAD, 
 int qbrt_plat_poll_input(qbrt_input_event *ev);
 
 /* Live input state for _KEYDOWN, _KEYHIT and the device functions. The
- * headless backend reports no input: nothing is held, no key was hit, no
- * joystick is attached (conformance/input_devices.bas, input_range.bas). */
+ * headless backend reports no input: nothing is held, no key was hit
+ * (conformance/input_devices.bas, input_range.bas). */
 
 /* 1 if the key with this _KEYDOWN code is held, else 0. */
 int qbrt_plat_key_down(int32_t code);
 /* The next _KEYHIT code (negative on release), or 0 when none is pending. */
 int32_t qbrt_plat_key_hit(void);
-/* Game controllers attached, beyond the keyboard and the mouse. */
-int qbrt_plat_joystick_count(void);
+
+/* Game controllers (_DEVICES, _DEVICEINPUT, _BUTTON, _AXIS; docs/adr/1056-*.md).
+ * The runtime keeps the device table and its event queues; the backend
+ * reports each controller and its input as events, which the runtime fetches
+ * whenever the program calls a device function. Numbering follows qb64pe on
+ * Linux (libstem_gamepad's Gamepad_linux.c): buttons and axes count from 0
+ * in the order of their evdev codes, a hat is two axes (x, then y), an axis
+ * value is -1 to 1 across the axis's whole range, a button 1 down and 0 up.
+ * A controller present at startup is reported before any of its input. */
+enum { QBRT_PAD_ADDED = 1, QBRT_PAD_REMOVED, QBRT_PAD_BUTTON, QBRT_PAD_AXIS };
+
+typedef struct qbrt_pad_event {
+    int type;          /* QBRT_PAD_* */
+    int pad;           /* the backend's id for the controller, never reused */
+    int index;         /* QBRT_PAD_BUTTON, QBRT_PAD_AXIS: from 0 */
+    float value;       /* QBRT_PAD_BUTTON: 1 down, 0 up; QBRT_PAD_AXIS: -1 to 1 */
+    /* QBRT_PAD_ADDED only: */
+    const char *name;  /* the device's own name; valid until the next call */
+    int buttons, axes; /* how many */
+    int vendor, product;
+} qbrt_pad_event;
+
+/* Fetch the next controller event; returns 0 when there is none. The
+ * headless backend has none unless QBRT_PADS names an event script. */
+int qbrt_plat_pad_poll(qbrt_pad_event *ev);
 
 /* --- 4. storage (settings files and similar small files) ---------------- */
 
