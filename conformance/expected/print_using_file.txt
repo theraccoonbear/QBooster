@@ -1,0 +1,10 @@
+err 13 err 5 err 52 |
+[ 1.50][-2.25]<CR><LF>
+[a][b]x<CR><LF>
+ab[ 5]<CR><LF>
+ab            [ 6]<CR><LF>
+[ 7]          z<CR><LF>
+[ 1][|<CR><LF>
+abc|<CR><LF>
+[0.3D+01]<CR><LF>
+end
