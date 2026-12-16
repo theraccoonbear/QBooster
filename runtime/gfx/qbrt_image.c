@@ -494,6 +494,15 @@ int32_t qbrt_autodisplay_get(void) {
     return autodisplay ? -1 : 0;
 }
 
+void qbrt_screenshow(void) {
+    screen_hide = 0;
+    qbrt_plat_window_show();
+}
+
+int qbrt_gfx_screen_hidden(void) {
+    return screen_hide;
+}
+
 void qbrt_freeimage(int32_t i, int32_t passed) {
     int32_t k;
     qbrt_gfx_init();

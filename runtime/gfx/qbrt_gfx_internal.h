@@ -44,6 +44,8 @@ int32_t qbrt_gfx_resolve(int32_t handle);
 /* Allocate an index (libqb newimg) and release one (freeimg). */
 int32_t qbrt_gfx_newimg(void);
 void qbrt_gfx_freeimg(int32_t i);
+/* 1 while $SCREENHIDE is in effect (until _SCREENSHOW). */
+int qbrt_gfx_screen_hidden(void);
 
 static inline qbrt_img *qbrt_gfx_wp(void) { return &qbrt_gfx_imgs[qbrt_gfx_write_index]; }
 static inline qbrt_img *qbrt_gfx_rp(void) { return &qbrt_gfx_imgs[qbrt_gfx_read_index]; }

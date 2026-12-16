@@ -325,6 +325,32 @@ static void sema_console(Sema *s, Stmt *st) { (void)s, (void)st; }
 
 static void emit_console(Emitter *E, Stmt *st) { ex_line(E, RT("console_show") "(%d);", st->mode); }
 
+/* _FULLSCREEN [{_OFF|_STRETCH|_SQUAREPIXELS|OFF}][, _SMOOTH]: the method is
+ * the alternative's position (0 when none), as qb64pe passes it to
+ * sub__fullscreen; mode bit 3 is _SMOOTH. */
+static Stmt *parse_fullscreen(Parser *p, const StmtDef *d, int line) {
+    static const char *const methods[] = {"_OFF", "_STRETCH", "_SQUAREPIXELS", "OFF"};
+    Stmt *st = px_new_stmt(ST_EXT, line);
+    st->def = d;
+    for (int i = 0; i < 4; i++)
+        if (px_accept_kw(p, methods[i])) {
+            st->mode = i + 1;
+            break;
+        }
+    if (px_accept(p, TK_COMMA)) {
+        px_expect_kw(p, "_SMOOTH");
+        st->mode |= 8;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_fullscreen(Sema *s, Stmt *st) { (void)s, (void)st; }
+
+static void emit_fullscreen(Emitter *E, Stmt *st) {
+    ex_line(E, RT("fullscreen") "(%d, %d);", st->mode & 7, st->mode >> 3);
+}
+
 /* _RGB32(red, green, blue [, alpha]) and _RGB32(intensity [, alpha]) */
 static void type_rgb32(Sema *s, Expr *e) {
     if (e->nargs < 1 || e->nargs > 4)
@@ -437,6 +463,12 @@ const Builtin gfx_funcs[] = {
     {"_CONSOLE", "console", "", QT_LONG, 1, NULL, NULL, 0},
     {"_DISPLAY", "display_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_AUTODISPLAY", "autodisplay_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_FULLSCREEN", "fullscreen_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_SMOOTH", "smooth_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_EXIT", "exit_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_MOUSEINPUT", "mouseinput", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_MOUSEX", "mousex", "", QT_SINGLE, 1, NULL, NULL, 0},
+    {"_MOUSEY", "mousey", "", QT_SINGLE, 1, NULL, NULL, 0},
     {"_WIDTH", "width", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_HEIGHT", "height", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_BLEND", "blend_get", "l", QT_LONG, 1, NULL, NULL, 0},
@@ -470,6 +502,9 @@ const StmtDef gfx_stmts[] = {
     {"SCREEN", NULL, "screen", "L", NULL, NULL, NULL},
     {"_DISPLAY", NULL, "display", "", NULL, NULL, NULL},
     {"_AUTODISPLAY", NULL, "autodisplay", "", NULL, NULL, NULL},
+    {"_FULLSCREEN", NULL, NULL, NULL, parse_fullscreen, sema_fullscreen, emit_fullscreen},
+    {"_SCREENSHOW", NULL, "screenshow", "", NULL, NULL, NULL},
+    {"_MOUSESHOW", NULL, "mouseshow", "", NULL, NULL, NULL},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},

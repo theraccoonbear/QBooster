@@ -1272,6 +1272,10 @@ static Stmt *parse_statement_raw(Parser *p) {
             p->prog->screen_hide = 1;
             return NULL;
         }
+        /* No backend resizes the window yet, so the scaling mode has no effect
+         * (conformance/win_resize_stretch.bas). */
+        if (!strcmp(t->text, "$RESIZE:STRETCH"))
+            return NULL;
         if (!strcmp(t->text, "$CHECKING:ON") || !strcmp(t->text, "$CHECKING:OFF"))
             return NULL;
         if (!strcmp(t->text, "$DYNAMIC") || !strcmp(t->text, "$STATIC")) {
