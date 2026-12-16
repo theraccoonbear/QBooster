@@ -6,7 +6,8 @@
  * func_file_input_int64(), func_file_input_uint64(), n_inputnumberfromfile(), func_eof(), func_lof(), sub_put(),
  * func_freefile() in internal/c/libqb.cpp and libqb/src/gfs.cpp;
  * sub_kill(), sub_mkdir(), func__fileexists(), func__direxists(),
- * func__files(), func__startdir() in libqb/src/filesystem.cpp;
+ * func__files(), func__startdir(), func__cwd(), sub_chdir() in libqb/src/filesystem.cpp;
+ * func__readfile(), sub__writefile() in libqb.cpp;
  * func_command(), func_environ(), sub_environ(), func__os().
  * Pinned by conformance/file_io.bas, file_errors.bas, environ.bas, write_*.bas and input_*.bas.
  * The host is reached only through platform.h. */
@@ -843,6 +844,59 @@ void qbrt_rmdir(qbrt_str *path) {
         qbrt_error(75);
     else if (r)
         qbrt_error(76);
+}
+
+/* sub_chdir: any failure is 76 */
+void qbrt_chdir(qbrt_str *path) {
+    if (qbrt_new_error)
+        return;
+    char *p = cstr(path);
+    int r = qbrt_plat_chdir(p);
+    free(p);
+    if (r)
+        qbrt_error(76);
+}
+
+/* func__cwd: with a trailing '/' */
+qbrt_str *qbrt_cwd(void) {
+    if (qbrt_new_error)
+        return qbrt_str_lit("", 0);
+    size_t cap = 4096;
+    for (;;) {
+        char *buf = malloc(cap + 1);
+        if (!buf)
+            abort();
+        if (qbrt_plat_getcwd(buf, cap) == 0) {
+            size_t n = strlen(buf);
+            if (n == 0 || buf[n - 1] != '/') {
+                buf[n] = '/';
+                buf[n + 1] = 0;
+            }
+            qbrt_str *r = qbrt_str_lit(buf, (int32_t)strlen(buf));
+            free(buf);
+            return r;
+        }
+        free(buf);
+        if (cap >= ((size_t)1 << 20))
+            break;
+        cap <<= 1;
+    }
+    qbrt_error(51);
+    return qbrt_str_lit("", 0);
+}
+
+/* sub__writefile: no error-pending check, as in libqb; 76 when the file cannot be opened */
+void qbrt_writefile(qbrt_str *path, qbrt_str *contents) {
+    char *p = cstr(path);
+    int h = qbrt_plat_file_open(p, QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE);
+    free(p);
+    if (h < 0) {
+        qbrt_error(76);
+        return;
+    }
+    if (contents->len && qbrt_plat_file_write(h, 0, contents->chr, (size_t)contents->len) != 0)
+        qbrt_error(75);
+    qbrt_plat_file_close(h);
 }
 
 int32_t qbrt_fileexists(qbrt_str *path) {
