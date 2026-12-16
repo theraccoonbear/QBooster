@@ -1,0 +1,26 @@
+bg 256
+[2Jerr 5 
+after
+1, bg 256
+[2Jerr 5 
+after
+bg -1
+[2Jerr 5 
+after
+bg 300 lit
+[2Jerr 5 
+after
+bg 256, dest
+[2Jerr 5 
+after
+dest -50
+err 258 
+after
+dest -50, bg
+err 258 
+after
+dest -50, bg 256
+err 258 
+after
+dest kept-1 
+end
