@@ -90,6 +90,7 @@ jobs:
       - run: uname -m
       - run: make
       - run: make test JOBS="$(nproc)"
+      # SSS's game on this host too: same records, same ratchet as the sss-game job (docs/adr/1049-*.md)
       - run: scripts/fetch-sss.sh
       - run: make sss-game
       - if: ${{ !cancelled() }}
