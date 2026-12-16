@@ -1,0 +1,22 @@
+# Lines for SSS's tools/voicerender.bas in scripts/sss-audio-oracle.sh (#53).
+# Game lines from SSS's tools/voicecritic/gate-lines.txt, then ARPAbet lines from its
+# corpus/phonemes.txt (SPK_SayPhones). Changing this file needs a re-bless.
+SUPER SPACE GUY SHOOTER
+WARNING BOSS INCOMING
+SHIELDS FAILING. LINK UNSTABLE.
+ALL SYSTEMS CRITICAL. OPERATOR OVERRIDE.
+GAME OVER
+ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE
+Box one. Move the ship. Any direction will do.
+Shots logged. A hostile drone is approaching. Please shoot it.
+Drone down. Nobody was aboard. Nobody ever is.
+Camera confirmed. You may now look at things, officially.
+Holding one direction gets you hit. Change it. Dodge two.
+Evasion logged. Being hit is free today. Enjoy it.
+Three down. Form satisfied. The drones declined to comment.
+pair-ih-eh-ae	/B IH1 T , | B EH1 T , | B AE1 T , | P IH1 N , | P EH1 N , | P AE1 N , | S IH1 T , | S EH1 T , | S AE1 T .	bit, bet, bat, pin, pen, pan, sit, set, sat.
+vcv-nasal-liquid	/AA1 M AA0 , | AA1 N AA0 , | AA1 NG AA0 , | AA1 L AA0 , | AA1 R AA0 , | AA1 W AA0 , | AA1 Y AA0 .
+vcv-stop	/AA1 B AA0 , | AA1 D AA0 , | AA1 G AA0 , | AA1 P AA0 , | AA1 T AA0 , | AA1 K AA0 .
+vcv-fricative-iy	/IY1 F IY0 , | IY1 V IY0 , | IY1 TH IY0 , | IY1 DH IY0 , | IY1 S IY0 , | IY1 Z IY0 , | IY1 SH IY0 , | IY1 ZH IY0 , | IY1 HH IY0 .
+vcv-affricate-iy	/IY1 CH IY0 , | IY1 JH IY0 .
+pair-rare	/M EH1 ZH ER0 , | B OY1 , | K OY1 N , | B UH1 K , | F UH1 T , | D AO1 G , | L AO1 .	measure, boy, coin, book, foot, dog, law.

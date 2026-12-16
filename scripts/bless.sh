@@ -43,6 +43,16 @@
 # (where qb64pe prints it); the stdout before the first blank line is the
 # expected output, so a fatal case prints no blank line.
 #
+# A window case (docs/adr/1041-*.md) has the line "' window" among its first
+# five lines. It is a $CONSOLE program (not $CONSOLE:ONLY) that opens a screen
+# (SCREEN _NEWIMAGE, _DISPLAY and the window statements), usually with
+# $SCREENHIDE, and prints its results on the console after _DEST _CONSOLE. It
+# runs under xvfb-run (a private X server per run, screen 1280x1024x24), with
+# the time limit applied to the program inside it. Blessing or checking a
+# window case needs xvfb-run; where it is missing, bless.sh refuses before
+# compiling anything and names the command to use instead: the dev container
+# has it, so run scripts/dev.sh scripts/bless.sh ... .
+#
 # Environment:
 #   QB64PE               qb64pe binary (default: qb64pe on PATH)
 #   QBOOSTER_COMPILE_TIMEOUT  seconds per qb64pe compile (default 300)
@@ -50,6 +60,7 @@
 #   QBOOSTER_FATAL_TIMEOUT    seconds per run of a fatal case (default 3)
 #   QBOOSTER_ORACLE_BASE      ref the changed-only check diffs against, through
 #                             its merge base with HEAD (default origin/main)
+#   QBOOSTER_XVFB_RUN         xvfb-run command for window cases (default xvfb-run)
 #
 # qb64pe compiles inside its own install directory, so two compiles on one
 # install must not overlap, from any worktree or checkout. Each compile runs
@@ -59,6 +70,7 @@
 # should use that helper too.
 set -euo pipefail
 
+saved_args=("$@")
 CHECK=0
 PENDING=0
 ALL=0
@@ -82,6 +94,8 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 FATAL_TIMEOUT=${QBOOSTER_FATAL_TIMEOUT:-3}
 BASE_REF=${QBOOSTER_ORACLE_BASE:-origin/main}
+XVFB_RUN=${QBOOSTER_XVFB_RUN:-xvfb-run}
+XVFB_SCREEN="-screen 0 1280x1024x24"
 ALL_TRIGGERS="scripts/bless.sh scripts/install-qb64pe.sh .github/workflows/oracle.yml"
 MAX_OUTPUT=1048576
 OUT="$ROOT/build/bless"
@@ -228,6 +242,33 @@ if [ "$CHECK" -eq 1 ] && [ $# -eq 0 ] && [ "$ALL" -eq 0 ] && [ ${#entries[@]} -g
     fi
 fi
 
+# src_of ENTRY: the source path of a "DIR:NAME" entry.
+src_of() {
+    if [ "${1%%:*}" = pending ]; then
+        printf '%s\n' "$ROOT/conformance/pending/${1#*:}.bas"
+    else
+        printf '%s\n' "$ROOT/conformance/${1#*:}.bas"
+    fi
+}
+# is_window SRC: SRC is a window case.
+is_window() {
+    head -n 5 "$1" 2>/dev/null | tr -d '\r' | grep -qx "' window"
+}
+
+window_cases=()
+for entry in ${entries[@]+"${entries[@]}"}; do
+    if is_window "$(src_of "$entry")"; then
+        if [ "${entry%%:*}" = pending ]; then window_cases+=("pending/${entry#*:}"); else window_cases+=("${entry#*:}"); fi
+    fi
+done
+if [ ${#window_cases[@]} -gt 0 ] && ! command -v "$XVFB_RUN" >/dev/null 2>&1; then
+    echo "bless: window case(s) ${window_cases[*]} need xvfb-run ($XVFB_RUN), which is not on PATH;" >&2
+    again="scripts/dev.sh scripts/bless.sh"
+    for a in ${saved_args[@]+"${saved_args[@]}"}; do again="$again $(printf '%q' "$a")"; done
+    echo "bless: run them in the dev container, which has it: $again" >&2
+    exit 2
+fi
+
 failed=0
 for entry in ${entries[@]+"${entries[@]}"}; do
     dir=${entry%%:*}
@@ -262,7 +303,10 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     fatal=$(sed -n "2s/^' fatal: //p" "$src")
     run_timeout=$RUN_TIMEOUT
     [ -n "$fatal" ] && run_timeout=$FATAL_TIMEOUT
-    (cd "$rundir" && timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
+    runner=()
+    # the outer limit only backs up the inner one, so that xvfb-run can stop its X server
+    is_window "$src" && runner=(timeout $((run_timeout + 30)) "$XVFB_RUN" -a -s "$XVFB_SCREEN")
+    (cd "$rundir" && ${runner[@]+"${runner[@]}"} timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
     if [ -n "$fatal" ]; then
@@ -289,6 +333,11 @@ for entry in ${entries[@]+"${entries[@]}"}; do
         status=fatal
     elif [ "$status" -eq 124 ]; then
         echo "FAIL $label: timed out after ${RUN_TIMEOUT}s"
+        failed=$((failed + 1))
+        continue
+    fi
+    if [ ${#runner[@]} -gt 0 ] && grep -q '^xvfb-run: error' "$OUT/$tag.stderr"; then
+        echo "FAIL $label: xvfb-run failed: $(grep -m1 '^xvfb-run: error' "$OUT/$tag.stderr")"
         failed=$((failed + 1))
         continue
     fi

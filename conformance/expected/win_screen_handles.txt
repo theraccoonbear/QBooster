@@ -1,0 +1,8 @@
+start-2 -2 -2 -10  80  25 
+screen-11 -11 -11 -11  320  240 
+new after switch-2 -9 
+free screen 5 
+second screen-8 -8 -8 -8  64  48 
+former screen 320  0 
+freed handle 258 -8 -11 
+same screen 0 -8 -8 
