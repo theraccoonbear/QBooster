@@ -1,0 +1,15 @@
+err 4 
+1 t=[d1] u=[d2] v=[]
+err 4 
+2 t=[] u=[keepu] v=[keepv]
+err 4 
+3 a0=[] a1=[d1] a2=[d2] t=[]
+err 9 
+4 t=[keept]
+err 9 
+5 t=[keept] a0=[]
+err 9 
+6 t=[d1] a0=[]
+7 t=[d2]
+err 4 
+8 t=[]

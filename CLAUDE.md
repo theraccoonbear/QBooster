@@ -1,6 +1,6 @@
 # qbooster: development practices
 
-Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the map and the vocabulary. ADRs live in [docs/adr/](docs/adr/); read the ones that touch the area being changed, and say so when a change contradicts one.
+Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the map and the vocabulary. ADRs live in [docs/adr/](docs/adr/); read the ones that touch the area being changed, and say so when a change contradicts one. An ADR for an issue is numbered 1000 + the issue number; run `scripts/adr-index.sh` after adding one.
 
 ## Change control (read before any push)
 
@@ -65,7 +65,9 @@ scripts/bless.sh --check         # diff qb64pe output against expected/, changin
                                  # inputs changed since the merge base with origin/main (ADR-1113)
 scripts/bless.sh --check --all   # the same for every case (the weekly oracle run)
 scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local make/test/rt-test of its exact head; never admin/auto/squash/rebase
-make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt)
+make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt), N at a time
+make sss-test JOBS=N             # same with N tests at once (default: the number of CPUs; or QBOOSTER_JOBS)
+scripts/sss-tests.sh [-j N] [NAME...] # results and exit status are the same for any N
 ```
 
 The same commands run unchanged in the reproducible container (ADR-1083), which is what CI's Linux jobs use and holds qb64pe, Xvfb, SDL2 and libcurl headers:
