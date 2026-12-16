@@ -339,6 +339,8 @@ const Builtin gfx_funcs[] = {
     {"_HEIGHT", "height", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_BLEND", "blend_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_FONT", "font_get", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_PRINTMODE", "printmode_get", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_COPYIMAGE", "copyimage", "Ll", QT_LONG, 0, NULL, NULL, 0},
     {"_FILLBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_fillbackground, 0},
     {"_KEEPBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_keepbackground, 0},
     {"_ONLYBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_onlybackground, 0},

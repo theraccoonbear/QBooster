@@ -302,6 +302,45 @@ int32_t qbrt_newimage(int32_t w, int32_t h, int32_t bpp, int32_t passed) {
     return -i;
 }
 
+/* func__copyimage: the handle is always used (there is no _DEST default).
+ * The copy duplicates the whole image state, the console mark included, so a
+ * copy of _CONSOLE is a console surface as in libqb; only IMG_SCREEN is
+ * dropped, so a copy of a SCREEN page can be freed. */
+int32_t qbrt_copyimage(int32_t i, int32_t mode, int32_t passed) {
+    int32_t k = qbrt_gfx_resolve(i), k2;
+    qbrt_img *s, *d;
+    if (k < 0)
+        return 0;
+    if (passed & 1) {
+        int32_t cm = qbrt_gfx_imgs[k].compatible_mode;
+        if (mode != cm) {
+            if (mode != 33 || cm != 32) {
+                qbrt_error(5);
+                return -1;
+            }
+            qbrt_unimplemented("_COPYIMAGE to a hardware image (mode 33)");
+            return -1;
+        }
+    }
+    k2 = qbrt_gfx_newimg();
+    if (k2 < 0)
+        return -1;
+    s = &qbrt_gfx_imgs[k];
+    d = &qbrt_gfx_imgs[k2];
+    *d = *s;
+    d->screen = 0;
+    if (s->px) {
+        size_t n = (size_t)s->width * (size_t)s->height;
+        d->px = malloc(n * 4);
+        if (!d->px) {
+            qbrt_gfx_freeimg(k2);
+            return -1;
+        }
+        memcpy(d->px, s->px, n * 4);
+    }
+    return -k2;
+}
+
 void qbrt_dest(int32_t i) {
     int32_t k = qbrt_gfx_resolve(i);
     if (k >= 0)
@@ -484,6 +523,11 @@ void qbrt_font_set(int32_t f, int32_t i, int32_t passed) {
 int32_t qbrt_font_get(int32_t i, int32_t passed) {
     int32_t k = resolve_opt(i, passed);
     return k < 0 ? 0 : (int32_t)qbrt_gfx_imgs[k].font;
+}
+
+int32_t qbrt_printmode_get(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : qbrt_gfx_imgs[k].print_mode;
 }
 
 /* matchcol: the nearest of the image's palette entries by the sum of
