@@ -179,11 +179,13 @@ static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) 
     return find_typed(s, name, name_type(s, name, suffix, line));
 }
 
-/* qb64pe: "Invalid variable name" for a name that starts with an underscore, which
- * includes _FILLBACKGROUND, _KEEPBACKGROUND and _ONLYBACKGROUND outside _PRINTMODE
- * (conformance/errors/gfx_background_const*). */
+/* qb64pe 4.5.0: "Invalid variable name" for a name that starts with one underscore
+ * (any spelling, with or without a suffix), which includes _FILLBACKGROUND,
+ * _KEEPBACKGROUND and _ONLYBACKGROUND outside _PRINTMODE; a name that starts with
+ * two underscores is an ordinary variable (conformance/errors/gfx_background_*,
+ * underscore_name_*, conformance/underscore_names). */
 static void need_plain_name(const char *name, const char *suffix, int line) {
-    if (name[0] == '_')
+    if (name[0] == '_' && name[1] != '_')
         fatal_at(line, "'%s%s' is not a valid variable name", name, suffix);
 }
 
@@ -536,6 +538,7 @@ static Expr *int_literal(Sema *s, int line, int64_t v) {
  * it; in a SUB or FUNCTION it is a local array that is not allocated
  * (conformance/arr_implicit, arr_implicit_dynamic, arr_implicit_sub). */
 static Var *implicit_array(Sema *s, const char *name, const char *suffix, int ndims, int line) {
+    need_plain_name(name, suffix, line);
     if (s->prog->option_explicit)
         return NULL;
     if (ndims > MAX_ARRAY_DIMS)
