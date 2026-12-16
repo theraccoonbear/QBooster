@@ -12,10 +12,11 @@
 # files SSS reads at run time resolve as in the checkout; a qbooster program
 # makes its executable's directory current, so the binary is copied there.
 #
-# With no SSS ARGS the game starts with --no-telem: the telemetry consent screen
-# needs a keyboard, and keyboard input is not wired to SDL yet (#55). Any SSS
-# ARGS replace that default (sss --help lists them). Mouse and game controllers
-# are not wired yet either (#56); sound plays on SDL's default device (ADR-1057).
+# With no SSS ARGS the game starts with --no-telem, which skips the telemetry
+# consent screen. Any SSS ARGS replace that default (sss --help lists them).
+# Keys come from SDL key events (ADR-1055) and game controllers from SDL's
+# joystick API (ADR-1056); the mouse is not wired yet (#55); sound plays on
+# SDL's default device (ADR-1057).
 #
 # --check builds, checks that ldd finds every library, and runs 180 frames with
 # SDL's dummy video and audio drivers instead of opening a window.
