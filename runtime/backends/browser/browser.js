@@ -18,6 +18,9 @@
 //     canvas as X11 buttons; focus changes; gamepads by navigator.getGamepads.
 //   audio: each pushed block becomes an AudioBuffer scheduled right after the
 //     one before; the frames still scheduled are _SNDRAWLEN's queue.
+//   files: the directories the page keeps across visits are IDBFS mounts,
+//     filled before the program starts and written back as it changes them
+//     (docs/adr/1067-*.md).
 addToLibrary({
   $qbrtWeb: {
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
@@ -371,13 +374,15 @@ addToLibrary({
 
   // Every program links this call, so it carries what the page uses:
   // Module.qbrtStart (the host loop, below), Module.qbrtState() (this file's
-  // state) and Module.qbrtFS (the program's file system, where the tests
-  // look for the files input cases make).
-  qbrt_browser_js_shutdown__deps: ['$qbrtWeb', '$qbrtWebStart', '$FS'],
+  // state), Module.qbrtFS (the program's file system, where the tests
+  // look for the files input cases make) and Module.qbrtStorageIdle() (no
+  // write-back of the kept directories pending).
+  qbrt_browser_js_shutdown__deps: ['$qbrtWeb', '$qbrtWebStart', '$qbrtWebStorageIdle', '$FS'],
   qbrt_browser_js_shutdown__postset: `
     Module['qbrtStart'] = (opts) => qbrtWebStart(opts);
     Module['qbrtState'] = () => qbrtWeb;
     Module['qbrtFS'] = { analyzePath: (p) => FS.analyzePath(p) };
+    Module['qbrtStorageIdle'] = () => qbrtWebStorageIdle();
   `,
   qbrt_browser_js_shutdown: () => {
     if (qbrtWeb.audio)
@@ -385,14 +390,74 @@ addToLibrary({
     qbrtWeb.audio = null;
   },
 
+  // --- files kept across visits (docs/adr/1067-*.md) --------------------------
+
+  // Each directory in dirs becomes an IDBFS mount filled from IndexedDB
+  // before the program starts. With autoPersist, IDBFS writes the mount back
+  // after a file written to is closed and after a file or directory is made,
+  // removed or renamed, batched to the next turn of the event loop: between
+  // the host's steps, when the program is stopped at a yield. Each mount's
+  // database is named after key (the page's directory) and the mount point,
+  // so pages under different paths of one origin (GitHub Pages: main's page
+  // and each preview) keep their own files. Without IndexedDB, or when it
+  // refuses, the directories stay in memory and the program runs the same.
+  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS'],
+  $qbrtWebStorage: async (dirs, key) => {
+    var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [] };
+    if (!dirs.length)
+      return;
+    var fail = (what) => {
+      st.state = 'unavailable';
+      st.error = String(what && what.message ? what.message : what);
+    };
+    if (typeof indexedDB === 'undefined')
+      return fail('this page has no IndexedDB');
+    if (!IDBFS.qbrtKey) {
+      var getDB = IDBFS.getDB;
+      IDBFS.getDB = (name, cb) => getDB(IDBFS.qbrtKey + name, cb);
+    }
+    IDBFS.qbrtKey = 'qbooster:' + key + ':';
+    var roots = [];
+    try {
+      for (var d of dirs) {
+        FS.mkdirTree(d);
+        roots.push(FS.mount(IDBFS, { autoPersist: true }, d));
+      }
+    } catch (e) {
+      return fail(e);
+    }
+    var err = await new Promise((res) => FS.syncfs(true, res));
+    if (err) {
+      for (var d2 of dirs)
+        try {
+          FS.unmount(d2);
+        } catch (e) {
+          // not mounted
+        }
+      return fail(err);
+    }
+    st.state = 'persistent';
+    st.dirs = dirs.slice();
+    st.roots = roots;
+  },
+
+  // true when no write-back is waiting or under way
+  $qbrtWebStorageIdle__deps: ['$qbrtWeb'],
+  $qbrtWebStorageIdle: () => {
+    var st = qbrtWeb.storage;
+    return !st || st.roots.every((r) => !r.mount.idbPersistState);
+  },
+
   // --- the host loop ---------------------------------------------------------
 
-  // Module.qbrtStart({ stage, canvas, args, scale, audio, pollBudgetNs, onFirstFrame, onEnd }):
-  // the page calls it from a user gesture, which allows the AudioContext to
-  // start. args are the program's arguments after argv[0], which is
+  // Module.qbrtStart({ stage, canvas, args, scale, audio, pollBudgetNs, persist, storageKey,
+  // onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
+  // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
-  // becomes the current one, as for a native program).
-  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$stringToNewUTF8', '$FS', 'malloc',
+  // becomes the current one, as for a native program). persist lists the
+  // directories kept across visits (default none), storageKey names their
+  // databases ($qbrtWebStorage).
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
     var s = qbrtWeb;
@@ -414,6 +479,8 @@ addToLibrary({
       }
     }
     qbrtWebListen();
+    // after the AudioContext, which must be made during the gesture
+    await qbrtWebStorage(opts.persist || [], opts.storageKey || '');
     var prog = Module['qbrtProgram'] || '/app/program';
     // the program's directory, which it makes current: the data package may
     // not have made it

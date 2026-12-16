@@ -43,6 +43,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
 | [1066](1066-browser-page.md) | Accepted | The browser backend: one static page that picks the JSPI or the Asyncify build, a canvas, keys by KeyboardEvent.code, Web Audio |
+| [1067](1067-browser-storage-and-http.md) | Accepted | The browser page keeps $HOME across visits in IndexedDB (IDBFS, written back at the program's yields) and makes HTTP requests with fetch |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |
 | [1084](1084-read-and-input-targets-and-fixed-strings-in-arrays-and-types.md) | Accepted | READ and INPUT # take any target in qb64pe's store order; STRING * n is a char run in arrays and TYPEs |
