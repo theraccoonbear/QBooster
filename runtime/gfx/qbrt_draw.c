@@ -1,10 +1,10 @@
 /*
- * PSET, POINT and LINE on 32-bit images.
+ * PSET, POINT, LINE and CIRCLE on 32-bit images.
  *
- * Port of sub_pset, func_point, sub_line, qb32_line, qb32_boxfill and
- * lineclip from QB64-PE 4.5.0 internal/c/libqb.cpp, without the VIEW and
- * WINDOW branches (not implemented). Pinned by
- * conformance/gfx_pset.bas and gfx_line.bas.
+ * Port of sub_pset, func_point, sub_line, qb32_line, qb32_boxfill, lineclip
+ * and sub_circle from QB64-PE 4.5.0 internal/c/libqb.cpp, without the VIEW
+ * and WINDOW branches (not implemented). Pinned by conformance/gfx_pset.bas,
+ * gfx_line.bas, gfx_circle.bas and gfx_circle_forms.bas.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:
@@ -272,6 +272,79 @@ static void boxfill32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, 
             else
                 qbrt_gfx_blendpx(o, col);
         }
+    }
+}
+
+/* sub_circle for a full circle: no STEP, arc or aspect (qbooster rejects
+ * them), so start = 0, end = 2*pi and every arc test of the port passes;
+ * the aspect of a 32-bit image is 1. Points are plotted per quadrant with
+ * pset_and_clip, so a point can be plotted more than once (visible with
+ * translucent colours: gfx_circle_forms). */
+void qbrt_circle(double x, double y, double r, uint32_t col, int32_t passed) {
+    static const double pi = 3.1415926535897932, pi2 = 6.2831853071795865;
+    qbrt_img *wp;
+    int32_t ix, iy, pixels, i, x2, y2;
+    int32_t lastplotted_x2, lastplotted_y2, lastchecked_x2 = 0, lastchecked_y2 = 0;
+    double c, px, py, px2, sinb, cosb, arcinc;
+    qbrt_gfx_init();
+    wp = qbrt_gfx_wp();
+    if (wp->text) {
+        qbrt_error(5);
+        return;
+    }
+    wp->x = (float)x;
+    wp->y = (float)y;
+    r = x + r;
+    ix = qbrt_gfx_trunc(x < 0 ? x - 0.5 : x + 0.5);
+    iy = qbrt_gfx_trunc(y < 0 ? y - 0.5 : y + 0.5);
+    r = fabs(r - x);
+
+    if (x + r + 0.5 < 0 || y + r + 0.5 < 0 || x - r - 0.5 > wp->width - 1 || y - r - 0.5 > wp->height - 1)
+        return;
+
+    if (!(passed & 2))
+        col = wp->color;
+    wp->draw_color = col;
+
+    c = pi2 * r;
+    pixels = qbrt_gfx_trunc(c / 4.0 + 0.5);
+    arcinc = (pi / 2) / (double)pixels;
+    sinb = sin(arcinc);
+    cosb = cos(arcinc);
+    lastplotted_x2 = -1;
+    lastplotted_y2 = 0;
+    i = 0;
+    px = 1;
+    py = 0;
+
+    for (;;) {
+        x2 = qbrt_gfx_trunc(px * r + 0.5);
+        y2 = qbrt_gfx_trunc(py * r - 0.5);
+        if (i == 0) {
+            lastchecked_x2 = x2;
+            lastchecked_y2 = y2;
+        }
+        if (i == 0 || abs(x2 - lastplotted_x2) >= 2 || abs(y2 - lastplotted_y2) >= 2) {
+        plot:
+            qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
+            qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
+            qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
+            qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
+            if (i > pixels)
+                return;
+            lastplotted_x2 = lastchecked_x2;
+            lastplotted_y2 = lastchecked_y2;
+        }
+        lastchecked_x2 = x2;
+        lastchecked_y2 = y2;
+        if (i > pixels)
+            return;
+        i++;
+        if (i > pixels)
+            goto plot;
+        px2 = px * cosb + py * sinb;
+        py = py * cosb - px * sinb;
+        px = px2;
     }
 }
 

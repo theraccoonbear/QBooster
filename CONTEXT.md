@@ -42,7 +42,7 @@ runtime/
   core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011); arrays of a TYPE (ADR-0017)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
   gfx/qbrt_image.c    image store and handles, blend tables, COLOR/_PRINTMODE/_FONT, _RGB/_RGBA
-  gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style)
+  gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style), CIRCLE (full circles)
   gfx/qbrt_putimage.c _PUTIMAGE
   gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
   backends/headless/  console text, time, storage; frames dropped (M3: PNG), audio a discarding 48000 Hz device (ADR-0005)
@@ -140,6 +140,7 @@ Graphics:
 - `_RGB32`/`_RGBA32` clamp each component to 0-255; `_RGB`/`_RGBA` on a text destination return the nearest of the 16 palette entries (sum of channel differences, first on a tie) (`gfx_rgb`).
 - Blending uses lookup tables rounded to even, with alpha 127/128 averaging the channels; `_DONTBLEND` writes the colour as is; PSET rounds coordinates to even and POINT returns -1 off the image (`gfx_pset`).
 - LINE B draws four lines, so semi-transparent corners blend twice; the style pattern keeps its phase across clipped starts (`gfx_line`).
+- CIRCLE rounds the centre half away from zero and takes the radius as `|(x + r) - x|`, so a negative radius draws; it computes one quarter and mirrors each point into the four quadrants, so the pixels on the axes are plotted twice (the single pixel of radius 0 several times) and blend that often with a translucent colour; a circle whose box lies outside the image draws nothing but still moves the graphics cursor to its centre; a text destination is error 5 (`gfx_circle`, `gfx_circle_forms`).
 - `_PUTIMAGE` stretches by nearest pixel with corners pulled in by 0.499999; it copies unblended when either image is `_DONTBLEND` (`gfx_putimage`).
 - With no window `_DEVICES` is 2 (`[KEYBOARD][BUTTON]`, `[MOUSE][BUTTON][AXIS][WHEEL]`), `_DEVICEINPUT` and `_KEYHIT` are 0, `_KEYDOWN(n)` is 0 for n > 0 and error 5 for n <= 0; `_BUTTON`, `_AXIS` and `_WHEEL` raise error 5 (no device selected); `_LASTBUTTON`/`_LASTAXIS`/`_LASTWHEEL` of device 1 are 512/0/0, of device 2 3/2/3; a device number outside 1 to 2 is error 5 (`input_devices`, `input_range`).
 - `_CONSOLE ON` and `OFF` do not change what PRINT writes; PRINT while `_DEST` is a text page (`_DEST 0`) writes nothing (`console_state`).

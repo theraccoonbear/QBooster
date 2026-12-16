@@ -1,4 +1,4 @@
-/* Graphics: image handles, _DEST/_SOURCE/_CONSOLE, COLOR, PSET, POINT, LINE,
+/* Graphics: image handles, _DEST/_SOURCE/_CONSOLE, COLOR, PSET, POINT, LINE, CIRCLE,
  * _PUTIMAGE, _PRINTSTRING and the colour functions (runtime/gfx/,
  * runtime/gfx/README.md). Behaviour is pinned by conformance/gfx_*.bas and
  * console_state.bas. Statements with coordinate pairs parse here; the others
@@ -156,6 +156,30 @@ static void emit_line(Emitter *E, Stmt *st) {
     ex_line(E, "%s", t);
     free(t);
 }
+
+/* CIRCLE (x, y), radius [, colour]. STEP, start, end and aspect are rejected
+ * until a case needs them (runtime/gfx/README.md). */
+static Stmt *parse_circle(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 4);
+    if (parse_point(p, st, 0, 1))
+        fatal_at(line, "CIRCLE with STEP is not supported yet");
+    px_expect(p, TK_COMMA, "',' after the centre");
+    st->args[2] = px_expr(p);
+    if (px_accept(p, TK_COMMA)) {
+        if (px_cur(p)->kind != TK_COMMA) {
+            st->args[3] = px_expr(p);
+            st->mode |= 2;
+        }
+        if (px_cur(p)->kind == TK_COMMA)
+            fatal_at(line, "CIRCLE with start, end or aspect is not supported yet");
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_circle(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_circle(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "circle", "DDDU", "%d", st->mode); }
 
 /* COLOR [foreground] [, [background] [, border]] */
 static Stmt *parse_color(Parser *p, const StmtDef *d, int line) {
@@ -365,6 +389,7 @@ const StmtDef gfx_stmts[] = {
     {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
+    {"CIRCLE", NULL, NULL, NULL, parse_circle, sema_circle, emit_circle},
     {"COLOR", NULL, NULL, NULL, parse_color, sema_color, emit_color},
     {"_PRINTSTRING", NULL, NULL, NULL, parse_printstring, sema_printstring, emit_printstring},
     {"_PUTIMAGE", NULL, NULL, NULL, parse_putimage, sema_putimage, emit_putimage},
