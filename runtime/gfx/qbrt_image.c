@@ -34,6 +34,7 @@
 #include "../core/qbrt.h"
 #include "../platform.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -607,8 +608,28 @@ void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t pa
         qbrt_dest(i);
     }
     wp = qbrt_gfx_wp();
+    if (wp->console) {
+        /* qbg_sub_color: both values are checked before either escape
+         * sequence is written, and the border is ignored; the image's own
+         * colours are left alone */
+        if (((passed & 1) && fg > 255) || ((passed & 2) && bg > 255)) {
+            qbrt_error(5);
+        } else {
+            char seq[32];
+            int n = 0;
+            if (passed & 1)
+                n += snprintf(seq + n, sizeof seq - (size_t)n, "\033[38;5;%um", (unsigned)fg);
+            if (passed & 2)
+                n += snprintf(seq + n, sizeof seq - (size_t)n, "\033[48;5;%um", (unsigned)bg);
+            if (n > 0)
+                qbrt_plat_console_write(seq, (size_t)n);
+        }
+        if (passed & 8)
+            qbrt_dest(sod);
+        return;
+    }
     if (wp->compatible_mode != 32) {
-        qbrt_unimplemented("COLOR on a text or console destination");
+        qbrt_unimplemented("COLOR on a text destination");
         return;
     }
     if (passed & 4) {

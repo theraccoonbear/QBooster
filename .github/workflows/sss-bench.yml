@@ -1,0 +1,33 @@
+name: bench
+
+# The SSS frame-time bench (#60, scripts/sss-bench.sh): a measurement, run on request only. Shared CI
+# runners are not the reference machine and their timings vary with their neighbours, so the numbers
+# are recorded for information and nothing passes or fails on them.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "Runs per build and script"
+        default: "5"
+
+env:
+  QBOOSTER_ENGINE: docker
+
+jobs:
+  sss-bench:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh make sss-bench RUNS="$RUNS"
+        env:
+          RUNS: ${{ inputs.runs }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: sss-bench
+          path: |
+            build/sss-bench/summary.txt
+            build/sss-bench/*/*/runs.txt
+            build/sss-bench/*/*/run*/bench.txt

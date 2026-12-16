@@ -1191,11 +1191,10 @@ static char *const_literal(const Var *v) {
             x = c->tiny < 0 ? -0.0L : 0.0L;
         snprintf(text, sizeof text, "%.19Lg", x);
         long double val = strtold(text, NULL);
-        if (t == QT_DOUBLE)
+        /* a SINGLE CONST is a double in C (sema.c const_ctype) */
+        if (t == QT_DOUBLE || t == QT_SINGLE)
             val = (double)val;
-        else if (t == QT_SINGLE)
-            val = (float)val;
-        const char *cast = t == QT_SINGLE ? "(float)" : t == QT_DOUBLE ? "(double)" : "";
+        const char *cast = t == QT_FLOAT ? "" : "(double)";
         if (isinf(val)) {
             sb_printf(&b, "%s%s(" RT("opq_double") "(1.0) / " RT("opq_double") "(0.0))", val < 0 ? "-" : "", cast);
         } else if (t == QT_FLOAT) {
@@ -1204,8 +1203,6 @@ static char *const_literal(const Var *v) {
         } else {
             sb_printf(&b, "%a", (double)val);
         }
-        if (t == QT_SINGLE && !isinf(val))
-            sb_puts(&b, "f");
         if (val < 0 && !isinf(val)) {
             char *s = sb_take(&b);
             sb_init(&b);
@@ -1350,16 +1347,23 @@ static char *cond_wrap(const char *v, int fx, int loc) {
     return sb_take(&b);
 }
 
-static char *cond_str(Expr *c, int loc) {
+/* A condition's truth value, or with neg its negation, written as !(x) and not
+ * (x) == 0, which clang's -Wparentheses-equality flags inside the parentheses
+ * cond_wrap adds. */
+static char *cond_str_neg(Expr *c, int loc, int neg) {
     StrBuf b;
     sb_init(&b);
-    sb_putc(&b, '(');
+    sb_puts(&b, neg ? "!(" : "(");
     emit_expr(&b, c);
-    sb_puts(&b, ") != 0");
+    sb_puts(&b, neg ? ")" : ") != 0");
     char *v = sb_take(&b);
     char *r = cond_wrap(v, expr_fx(c), loc);
     free(v);
     return r;
+}
+
+static char *cond_str(Expr *c, int loc) {
+    return cond_str_neg(c, loc, 0);
 }
 
 /* ELSEIF: qb64pe tests it without handling a pending error, which the next
@@ -1558,12 +1562,17 @@ static void emit_for(Emitter *E, Stmt *s) {
     free(step);
 }
 
+/* qb64pe tests a DO/WHILE condition as "cond || is_error_pending()" and a LOOP
+ * condition as "cond && !is_error_pending()" (UNTIL negating cond), so an
+ * error in the condition enters the body at the top and leaves the loop at
+ * the bottom (conformance/loop_cond_err). qbrt_cond reports true on an error,
+ * so the top tests whether to go on and the bottom whether to leave. */
 static void emit_do(Emitter *E, Stmt *s) {
     ex_line(E, "for (;;) {");
     E->indent++;
     if (s->cond_pos == 1) {
-        char *c = cond_str(s->cond, s->line);
-        ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
+        char *c = cond_str_neg(s->cond, s->line, s->until);
+        ex_line(E, "if (!%s) break;", c);
         free(c);
     }
     emit_block(E, s->body);
@@ -1571,8 +1580,8 @@ static void emit_do(Emitter *E, Stmt *s) {
         ex_line(E, "loop_cont%d:;", s->uid);
     if (s->cond_pos == 2) {
         /* an error in it is reported at the LOOP line (conformance/stmt_end_errors) */
-        char *c = cond_str(s->cond, s->loop_line);
-        ex_line(E, "if (%s%s) break;", s->until ? "" : "!", c);
+        char *c = cond_str_neg(s->cond, s->loop_line, !s->until);
+        ex_line(E, "if (%s) break;", c);
         free(c);
     }
     E->indent--;
@@ -2169,6 +2178,8 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
             fprintf(out, "static " RT("array") " %s;\n", v->cname);
         else if (v->fixlen)
             fprintf(out, "char %s[%d];\n", v->cname, v->fixlen);
+        else if (v->kind == VK_CONST && v->type == QT_SINGLE)
+            fprintf(out, "double %s;\n", v->cname); /* sema.c const_ctype */
         else
             fprintf(out, "%s%s%s;\n", ctype_of(v->type, v->udt), v->type == QT_STRING ? "" : " ", v->cname);
     }
