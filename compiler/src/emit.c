@@ -1186,7 +1186,9 @@ static char *const_literal(const Var *v) {
     if (qt_is_float(t)) {
         long double x = c->cls == CK_FLT ? c->f : c->cls == CK_UINT ? (long double)c->u : (long double)c->i;
         char text[64];
-        snprintf(text, sizeof text, "%.19Lg", x == 0 ? 0.0L : x);
+        if (x == 0)
+            x = c->tiny < 0 ? -0.0L : 0.0L;
+        snprintf(text, sizeof text, "%.19Lg", x);
         long double val = strtold(text, NULL);
         if (t == QT_DOUBLE)
             val = (double)val;

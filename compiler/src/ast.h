@@ -56,6 +56,7 @@ typedef struct ConstVal {
     int64_t i;
     uint64_t u;
     long double f;
+    int tiny;    /* float: f is 0 from an underflowing literal of this sign (see ceval) */
     char *s;
     size_t len;
 } ConstVal;

@@ -1161,12 +1161,22 @@ typedef struct {
     int cls;
     int64_t i;
     long double f;
+    int tiny; /* f is 0 because a literal underflowed this host's long double: its sign, else 0 */
     const char *s;
     size_t len;
 } CEval;
 
+/* A float literal with a nonzero digit in its mantissa. */
+static int has_nonzero_digit(const char *t) {
+    for (; *t && *t != 'E' && *t != 'e' && *t != 'D' && *t != 'd'; t++)
+        if (*t >= '1' && *t <= '9')
+            return 1;
+    return 0;
+}
+
 static int ceval(Expr *e, CEval *r) {
     CEval a, b;
+    r->tiny = 0;
     switch (e->kind) {
     case EX_NUM:
         if (e->is_int) {
@@ -1175,6 +1185,11 @@ static int ceval(Expr *e, CEval *r) {
         } else {
             r->cls = CK_FLT;
             r->f = strtold(e->ctext, NULL);
+            /* x87 holds 1E-400 as a nonzero value that reads back as -0 or 0 as a double; a host
+             * whose long double is a double underflows it to zero, so the fold remembers the sign
+             * and that the value was not zero (const_float_range) */
+            if (r->f == 0 && has_nonzero_digit(e->ctext))
+                r->tiny = e->ctext[0] == '-' ? -1 : 1;
         }
         return 1;
     case EX_STR:
@@ -1189,6 +1204,7 @@ static int ceval(Expr *e, CEval *r) {
         r->cls = c->cls;
         r->i = c->cls == CK_UINT ? (int64_t)c->u : c->i;
         r->f = c->f;
+        r->tiny = c->cls == CK_FLT ? c->tiny : 0;
         r->s = c->s;
         r->len = c->len;
         return 1;
@@ -1198,9 +1214,10 @@ static int ceval(Expr *e, CEval *r) {
             return 0;
         if (e->op == OP_NEG) {
             *r = a;
-            if (a.cls == CK_FLT)
+            if (a.cls == CK_FLT) {
                 r->f = -a.f;
-            else
+                r->tiny = -a.tiny;
+            } else
                 r->i = (int64_t)(0 - (uint64_t)a.i);
             return 1;
         }
@@ -1300,7 +1317,7 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
         return NULL;
     if (r.cls == CK_FLT) {
         r.f = round19(r.f);
-        int whole = isfinite(r.f) && r.f > -1e19L && r.f < 1e19L &&
+        int whole = !r.tiny && isfinite(r.f) && r.f > -1e19L && r.f < 1e19L &&
                     (r.f >= 9223372036854775808.0L || r.f < -9223372036854775808.0L ||
                      (long double)(int64_t)r.f == r.f);
         if (whole) {
@@ -1330,8 +1347,10 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
     int64_t i = r.i;
     if (r.cls == CK_FLT)
         i = cqbr(f);
-    if (cls == CK_FLT)
+    if (cls == CK_FLT) {
         c->f = f;
+        c->tiny = r.cls == CK_FLT ? r.tiny : 0;
+    }
     else if (cls == CK_UINT)
         c->u = (uint64_t)i;
     else
