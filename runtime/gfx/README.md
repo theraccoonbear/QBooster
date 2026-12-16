@@ -23,14 +23,14 @@ The runtime starts in the state of a `$CONSOLE:ONLY` program: indexes 0 and 1 ar
 
 A `$CONSOLE` program (one with a window, ADR-1041) starts with `_DEST` and `_SOURCE` on page 0 (-2) instead of the console; the generated code says so through `qbrt_gfx_startup()`, which also records `$SCREENHIDE` and whether the program has a console. A program without `$CONSOLE` is windowed and has no console image: `_CONSOLE` answers -1 (libqb's `console_image`), so `_DEST _CONSOLE` is error 258 and the first `_NEWIMAGE` takes index 10 (ADR-1169). `SCREEN handle` makes a 32-bit image the screen, `_DEST`, `_SOURCE` and `_DISPLAY`: the previous SCREEN 0 pages are freed (pages 1-7 in order, then page 0, so the next `_NEWIMAGE` takes -2, then -9), while a previous image screen stays valid and becomes freeable; the current screen cannot be freed (error 5) and an invalid handle is error 258 (`win_screen_handles`). The `_DISPLAY` statement does nothing under `$SCREENHIDE`; otherwise it turns automatic display off (the `_AUTODISPLAY` function goes from -1 to 0, also in a `$CONSOLE:ONLY` program) and hands a 32-bit display page to `qbrt_plat_present_frame`; `_AUTODISPLAY` turns it back on (`win_autodisplay`, `win_autodisplay_hidden`, `display_console`).
 
-Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT`, `_PRINTMODE`, `_BLEND` and the palette lookup of `_RGB`/`_RGBA`, they can be copied with `_COPYIMAGE`, and drawing on them raises error 5 as in qb64pe.
+Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT`, `_PRINTMODE`, `_BLEND`, `_DEFAULTCOLOR`, `_BACKGROUNDCOLOR` and the palette lookup of `_RGB`/`_RGBA`, `_FONT n` sets the font (of every page on a SCREEN page, of the image only on the console), they can be copied with `_COPYIMAGE`, and drawing on them raises error 5 as in qb64pe.
 
 ## Not implemented
 
 These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error_write()`, stderr on the headless backend, exit status 1) instead of behaving differently from qb64pe:
 
 - `_NEWIMAGE` with a mode other than 32 (palette images), and `_PUTIMAGE` from a text image
-- `COLOR` on a text or console destination, `_PRINTSTRING` on a text image, `_FONT` on a text image
+- `COLOR` on a text or console destination, `_PRINTSTRING` on a text image
 - `_PUTIMAGE` with the same image as source and destination
 - `_COPYIMAGE` with mode 33 (a hardware image)
 - PRINT while `_DEST` is a 32-bit image (PRINT with `_DEST` on a text page writes nothing, as in qb64pe)

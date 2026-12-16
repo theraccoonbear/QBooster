@@ -8,6 +8,8 @@ on:
     paths:
       - "conformance/**"
       - "scripts/bless*.sh"
+      - "scripts/sss-audio-oracle.sh"
+      - "sss.ref"
       - "scripts/install-qb64pe.sh"
       - "scripts/dev.sh"
       - "scripts/ci-image.sh"
@@ -30,3 +32,12 @@ jobs:
       # Pull requests check the cases whose inputs changed; scheduled and manual runs check every case.
       # Window cases run under the image's xvfb-run (ADR-1041).
       - run: scripts/dev.sh scripts/bless.sh --check ${{ github.event_name != 'pull_request' && '--all' || '' }}
+
+  # The qb64pe builds of SSS's musrender and voicerender still write what conformance/sss-audio/expected.txt records (#53).
+  sss-audio-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh scripts/sss-audio-oracle.sh --check

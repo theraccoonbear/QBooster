@@ -74,6 +74,9 @@ void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t pa
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */
 int32_t qbrt_font_get(int32_t i, int32_t passed);
+/* _DEFAULTCOLOR, _BACKGROUNDCOLOR (func__defaultcolor, func__backgroundcolor). passed: 1 = image */
+uint32_t qbrt_defaultcolor(int32_t i, int32_t passed);
+uint32_t qbrt_backgroundcolor(int32_t i, int32_t passed);
 /* _PRINTMODE function (func__printmode): 1 keep, 2 only, 3 fill. passed: 1 = image */
 int32_t qbrt_printmode_get(int32_t i, int32_t passed);
 
