@@ -1,0 +1,6 @@
+# The controller the libretro core makes of the RetroPad (runtime/backends/
+# libretro/libretro.c), as a QBRT_PADS script for the headless backend:
+# scripts/libretro-test.sh --sss runs SSS's pad scenes with it on the headless
+# side and the RetroPad on the core's side. Vendor 0x045e = 1118, product
+# 0x028e = 654.
+add 1 11 8 1118 654 Microsoft X-Box 360 pad

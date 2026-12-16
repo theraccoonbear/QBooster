@@ -155,6 +155,19 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-playthrough EXEC=host
 
+  # The libretro backend (docs/adr/1069-*.md): the runtime built with BACKEND=libretro, cores loaded
+  # by the test frontend runtime/tests/libretro/frontend.c; the probe and SSS's render scenes must
+  # show the headless build's frames and screenshots and play its audio.
+  libretro:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: scripts/dev.sh make BACKEND=libretro BUILD=build/libretro WERROR=1
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh scripts/libretro-test.sh --sss
+
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
   portability:
@@ -175,6 +188,8 @@ jobs:
       - run: make test JOBS="$(nproc)"
       # the cases host-driven: the program thread on this host's POSIX threads (docs/adr/1062-*.md)
       - run: scripts/conformance.sh --host-driven -j "$(nproc)"
+      # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
+      - run: make libretro-test
       # SSS's game on this host too: same records, same ratchet as the sss-game job (docs/adr/1049-*.md)
       - run: scripts/fetch-sss.sh
       - run: make sss-game
@@ -185,7 +200,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, portability]
+    needs: [build-test, sss-tests, sdl2, sss-game, sss-http, host-driven, host-driven-sss, libretro, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -199,4 +214,5 @@ jobs:
           sss-http=${{ needs.sss-http.result }}
           host-driven=${{ needs.host-driven.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
+          libretro=${{ needs.libretro.result }}
           portability=${{ needs.portability.result }}
