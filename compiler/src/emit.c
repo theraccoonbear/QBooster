@@ -1971,7 +1971,7 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
 
     fprintf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     if (prog->windowed || prog->screen_hide)
-        fprintf(out, "    " RT("gfx_startup") "(%d, %d);\n", prog->windowed, prog->screen_hide);
+        fprintf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
     for (Var *v = prog->globals; v; v = v->next)
         if (v->type == QT_STRING && !v->fixlen && !v->ndims)
             fprintf(out, "    %s = " RT("str_new_var") "();\n", v->cname);

@@ -1693,7 +1693,7 @@ SemaResult sema_program(Program *prog) {
     memset(&s, 0, sizeof s);
     s.prog = prog;
     if (!prog->console_only)
-        fatal_at(1, "only $CONSOLE:ONLY and $CONSOLE programs are supported yet (add $CONSOLE:ONLY)");
+        prog->windowed = 1; /* a window and no console (conformance/win_noconsole*.bas) */
     install_mem_udt(prog);
     for (Proc *p = prog->procs; p; p = p->next) {
         for (Proc *q = p->next; q; q = q->next)
