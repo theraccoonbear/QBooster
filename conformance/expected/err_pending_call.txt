@@ -1,0 +1,21 @@
+A
+err 9 
+ 3 
+B
+err 9 
+ 0 
+C
+err 5 
+D
+err 5 
+ 0 
+E
+err 9 
+F
+Twice body
+ 0 
+Inc body
+ 100 
+G
+err 9 
+ 5 

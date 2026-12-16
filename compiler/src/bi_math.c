@@ -277,6 +277,8 @@ const Builtin math_funcs[] = {
     {"_PI", "pi", "d", QT_DOUBLE, 1, NULL, NULL, 0},
     {"RND", "rnd", "r", QT_SINGLE, 1, NULL, NULL, 0},
     {"TIMER", "timer", "d", QT_SINGLE, 1, NULL, NULL, CT_DOUBLE},
+    {"DATE$", "date", "", QT_STRING, 1, NULL, NULL, 0},
+    {"TIME$", "time", "", QT_STRING, 1, NULL, NULL, 0},
     {0},
 };
 
