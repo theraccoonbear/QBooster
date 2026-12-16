@@ -164,7 +164,8 @@ WASM_RT_OBJ = $(patsubst runtime/%.c,$(WBUILD)/obj/rt/%.o,$(RT_SRC) runtime/back
 RT_LIB = $(WBUILD)/libqbrt-browser-$(WASM).a
 RT_LIBS = -lm -sENVIRONMENT=web -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 \
 	-sINITIAL_MEMORY=33554432 -sFORCE_FILESYSTEM=1 --no-entry -sEXPORTED_FUNCTIONS=_malloc \
-	--pre-js runtime/backends/browser/keys.js --js-library runtime/backends/browser/browser.js
+	--pre-js runtime/backends/browser/keys.js --pre-js runtime/backends/browser/touch.js \
+	--js-library runtime/backends/browser/browser.js
 WASM_HOST_EXPORT = qbrt_browser_step
 endif
 # The yield mechanism (docs/adr/1064-*.md; runtime/backends/emscripten/ctx*):

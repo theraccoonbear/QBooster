@@ -6,7 +6,9 @@
 # backend's controller event script. The driver's expectations come from
 # qb64pe's source, not from running qb64pe (no controller can be attached in
 # the dev image), and each names the libqb function it follows. Also checks
-# that an unreadable QBRT_PADS file or line is refused with status 2.
+# that an unreadable QBRT_PADS file or line is refused with status 2, and
+# that runtime/tests/pads/touch.bas, run with touch.pads, prints touch.txt
+# (the browser's touch controls, docs/adr/1071-*.md).
 #
 # The compiler is make's (make -s print-cc). Under make TARGET=wasm the driver
 # is built with emcc and run with node (docs/adr/1064-*.md).
@@ -56,6 +58,27 @@ run "$T/bad.pads"
 
 run "$T/missing.pads"
 [ $? = 2 ] && grep -q 'QBRT_PADS' "$T/err.txt"; check "a missing QBRT_PADS file is refused" $?
+
+# The browser's touch controls (docs/adr/1071-*.md): runtime/tests/pads/touch.bas
+# with touch.pads, the controller events the touch sequence of
+# scripts/web-test.mjs gives, must print touch.txt, which the same program
+# must print in headless Chrome when that sequence is played as touches.
+LISTARG=() LINK=()
+if [ "$(make -s print-target)" = wasm-asyncify ]; then
+    LISTARG=(--asyncify-list "$T/touch.only")
+    LINK=(scripts/asyncify-link.sh "$T/touch.only")
+fi
+out=$(timeout 30 build/qbooster ${LISTARG[@]+"${LISTARG[@]}"} runtime/tests/pads/touch.bas -o "$T/touch.c" </dev/null 2>&1 &&
+    timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/touch" "$T/touch.c" $LIBS </dev/null 2>&1)
+st=$?
+[ "$st" = 0 ] && [ -z "$out" ]; check "touch.bas builds without warnings" $?
+[ -n "$out" ] && printf '%s\n' "$out" | head -n 20
+QBRT_PADS=runtime/tests/pads/touch.pads timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/touch" </dev/null 2>"$T/err.txt" |
+    head -c 65536 >"$T/out.txt"
+st=${PIPESTATUS[0]}
+[ "$st" = 0 ] && cmp -s "$T/out.txt" runtime/tests/pads/touch.txt && [ ! -s "$T/err.txt" ]
+check "touch.bas with touch.pads prints touch.txt" $?
+[ "$st" = 0 ] && cmp -s "$T/out.txt" runtime/tests/pads/touch.txt || diff "$T/out.txt" runtime/tests/pads/touch.txt | head -n 20
 
 # With BACKEND=sdl2: the joystick path, through an SDL virtual joystick.
 case " $LIBS " in

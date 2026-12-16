@@ -1,8 +1,8 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|sss
-//            [--case conformance/NAME.bas --expected conformance/expected/NAME.txt] [--shot FILE]
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss
+//            [--case FILE.bas --expected FILE.txt] [--shot FILE] [--touch 1]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -10,9 +10,25 @@
 //         Input.dispatchKeyEvent and dispatchMouseEvent; the keys as the
 //         KeyboardEvent.code of the physical key), and its console output
 //         must equal the blessed output. A "wait FILE" waits for FILE in the
-//         program's directory (/app) in its file system.
+//         program's directory (/app) in its file system. With --touch 1 the
+//         page is on a touch screen and is started with a tap, and the left
+//         button is a finger (Input.dispatchTouchEvent): it goes down at the
+//         pointer's position on "press 1", moves with "move" while down and
+//         lifts on "release 1"; a script that moves the pointer with no
+//         button held except right before a press, or uses another button,
+//         cannot be played so.
+//   touch runtime/tests/pads/touch.bas on a phone's screen (844 by 390, in
+//         landscape): the touch controls come on by themselves, a sequence
+//         of taps on them and drags of the stick is played as touches, and
+//         the output must equal the expected file (runtime/tests/pads/
+//         touch.txt, which scripts/pad-test.sh checks against the same
+//         sequence as a QBRT_PADS script; docs/adr/1071-*.md).
 //   sss   SSS's game: it starts, shows frames, takes keys, plays audio and
-//         reports no error over 600 frames; the frame rate is printed.
+//         reports no error over 600 frames; the frame rate is printed. With
+//         --touch 1, on a phone's screen in landscape and then in portrait:
+//         the touch controls are on and cover neither the canvas nor each
+//         other, lie inside the viewport, and taps on them are taken; the
+//         screenshot (--shot) is taken in each orientation.
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -22,11 +38,14 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|sss [--case F --expected F] [--shot F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss [--case F --expected F] [--shot F] [--touch 1]');
     process.exit(2);
   }
+const touch = opt.touch === '1' || opt.check === 'touch';
+// a phone in landscape and in portrait, CSS pixels
+const PHONE = [844, 390], PORTRAIT = [390, 844];
 
-const what = opt.check === 'case' ? opt.case.replace(/.*\//, '').replace(/\.bas$/, '') : opt.check;
+const what = (opt.check === 'case' ? opt.case.replace(/.*\//, '').replace(/\.bas$/, '') : opt.check) + (touch && opt.check !== 'touch' ? ' (touch)' : '');
 const logs = [];
 const say = (s) => console.log(`web-test ${what} ${opt.wasm}: ${s}`);
 let failed = false;
@@ -37,25 +56,34 @@ async function main() {
   const b = await Browser.launch(opt.chrome, { log: (s) => logs.push(s) });
   try {
     const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm);
+    if (touch)
+      await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     await until('the page to be ready', () => page.eval(`window.qbrtPage && (qbrtPage.phase === 'ready' || qbrtPage.phase === 'error')`), 60000);
     const p0 = await page.eval('qbrtPage');
     if (p0.phase === 'error')
       throw new Error('the page failed: ' + p0.errors);
     if (p0.mechanism !== opt.wasm)
       fail(`the page loaded ${p0.mechanism}, not ${opt.wasm}`);
-    // the user's gesture: a click on the overlay
-    await page.mouse('mousePressed', 5, 5, 'left', { buttons: 1 });
-    await page.mouse('mouseReleased', 5, 5, 'left');
+    // the user's gesture: a click on the overlay, or a tap on a touch screen
+    if (touch) {
+      await page.finger('start', 0, 5, 5);
+      await page.finger('end', 0);
+    } else {
+      await page.mouse('mousePressed', 5, 5, 'left', { buttons: 1 });
+      await page.mouse('mouseReleased', 5, 5, 'left');
+    }
     await until('the program to run', () => page.eval(`qbrtPage.phase !== 'ready'`));
 
     if (opt.check === 'case')
       await runCase(page);
+    else if (opt.check === 'touch')
+      await touchPad(page);
     else if (opt.check === 'sss')
       await sss(page);
     else
       throw new Error('no check ' + opt.check);
 
-    if (opt.shot) {
+    if (opt.shot && !(touch && opt.check === 'sss')) {
       const png = await page.send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(opt.shot, Buffer.from(png.data, 'base64'));
     }
@@ -138,7 +166,8 @@ async function runCase(page) {
     const m = mods();
     await page.key(dir, code, (m & 8) && shifted ? shifted : plain, m);
   };
-  for (const [op, a, c] of steps) {
+  for (let i = 0; i < steps.length; i++) {
+    const [op, a, c] = steps[i];
     if (op === 'wait') {
       await until(`${a} in /app`, () => page.eval(`Module.qbrtFS.analyzePath('/app/${a}').exists || qbrtPage.phase !== 'running'`), 30000, 10);
       continue;
@@ -149,11 +178,28 @@ async function runCase(page) {
       await sleep(10);
     if (op === 'up' || op === 'tap')
       await key('keyUp', a);
-    if (op === 'move') {
+    if (touch && (op === 'move' || op === 'press' || op === 'release' || op === 'click')) {
+      // the left button as a finger: down at the pointer, moved while down
+      if (op === 'move') {
+        pointer = await screenToPage(page, +a, +c);
+        if (buttons)
+          await page.finger('move', 1, pointer[0], pointer[1]);
+        else if (steps[i + 1]?.[0] !== 'press')
+          throw new Error(`step ${i + 1}: a move with no finger down, not before a press, cannot be a touch`);
+      } else if (+a !== 1 || op === 'click') {
+        throw new Error(`step ${i + 1}: only presses and releases of button 1 can be touches`);
+      } else if (op === 'press') {
+        buttons = 1;
+        await page.finger('start', 1, pointer[0], pointer[1]);
+      } else {
+        buttons = 0;
+        await page.finger('end', 1);
+      }
+    } else if (op === 'move') {
       pointer = await screenToPage(page, +a, +c);
       await page.mouse('mouseMoved', pointer[0], pointer[1], 'none', { buttons });
     }
-    if (op === 'press' || op === 'release' || op === 'click') {
+    if (!touch && (op === 'press' || op === 'release' || op === 'click')) {
       const n = +a;
       if (n >= 4 && n <= 7) {
         // a wheel step: one notch
@@ -178,25 +224,143 @@ async function runCase(page) {
       await page.eval(`window.dispatchEvent(new FocusEvent('${a === 'in' ? 'focus' : 'blur'}'))`);
     await sleep(10);
   }
+  await endsWithExpected(page);
+}
+
+// the program ends with status 0, having printed the expected file
+async function endsWithExpected(page) {
   await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`), 60000);
   const p = await page.eval('qbrtPage');
   const want = readFileSync(opt.expected, 'utf8');
   if (p.output !== want) {
     fail('the output differs from ' + opt.expected);
-    console.log('--- page\n' + p.output + '--- blessed\n' + want + '---');
+    console.log('--- page\n' + p.output + '--- expected\n' + want + '---');
   }
   if (p.exitCode !== 0)
     fail(`exit status ${p.exitCode}`);
 }
 
+// The touch controls, in client coordinates: each control's centre, the
+// stick's radius.
+async function controls(page) {
+  await until('the touch controls', () => page.eval(`!!(Module.qbrtState().touch && Module.qbrtState().touch.enabled)`));
+  const r = await page.eval('Module.qbrtState().touch.rects()');
+  const at = {};
+  for (const k of ['a', 'b', 'x', 'y', 'back', 'start', 'stick'])
+    at[k] = [Math.round(r[k].x + r[k].w / 2), Math.round(r[k].y + r[k].h / 2)];
+  return { at, r, stickR: r.stickR };
+}
+
+async function tap(page, at, id = 1) {
+  await page.finger('start', id, at[0], at[1]);
+  await sleep(30);
+  await page.finger('end', id);
+  await sleep(30);
+}
+
+// The sequence runtime/tests/pads/touch.pads gives as controller events.
+async function touchPad(page) {
+  const { at, stickR: R } = await controls(page);
+  for (const k of ['a', 'b', 'x', 'y', 'back'])
+    await tap(page, at[k]);
+  await page.finger('start', 1, ...at.a);
+  await sleep(30);
+  await page.finger('start', 2, ...at.b);
+  await sleep(30);
+  await page.finger('end', 1);
+  await sleep(30);
+  await page.finger('end', 2);
+  await sleep(30);
+  const [sx, sy] = at.stick;
+  await page.finger('start', 3, sx, sy);
+  await sleep(30);
+  await page.finger('move', 3, sx + R, sy);
+  await sleep(30);
+  await page.finger('move', 3, sx, sy - 2 * R);
+  await sleep(30);
+  await tap(page, at.a, 1);
+  await page.finger('end', 3);
+  await sleep(30);
+  await tap(page, at.start);
+  await endsWithExpected(page);
+}
+
+// On a touch screen: the controls cover neither the canvas nor each other
+// and lie in the viewport; the canvas takes a fair part of it.
+async function touchLayout(page, label) {
+  const { r } = await controls(page);
+  const v = await page.eval(`(() => { const c = document.getElementById('canvas').getBoundingClientRect();
+    return { w: innerWidth, h: innerHeight, c: { x: c.left, y: c.top, w: c.width, h: c.height } }; })()`);
+  const meet = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+  const keys = ['a', 'b', 'x', 'y', 'back', 'start', 'stick'];
+  // the face buttons are circles: their boxes' corners may overlap
+  const face = new Set(['a', 'b', 'x', 'y']);
+  const touches = (k, k2) => {
+    if (!face.has(k) || !face.has(k2))
+      return meet(r[k], r[k2]);
+    const p = r[k], q = r[k2];
+    return Math.hypot(p.x + p.w / 2 - q.x - q.w / 2, p.y + p.h / 2 - q.y - q.h / 2) < (p.w + q.w) / 2;
+  };
+  for (const k of keys) {
+    if (meet(r[k], v.c))
+      fail(`${label}: the ${k} control covers the canvas`);
+    if (r[k].x < 0 || r[k].y < 0 || r[k].x + r[k].w > v.w || r[k].y + r[k].h > v.h)
+      fail(`${label}: the ${k} control is outside the ${v.w} by ${v.h} viewport`);
+    for (const k2 of keys)
+      if (k < k2 && touches(k, k2))
+        fail(`${label}: the ${k} and ${k2} controls overlap`);
+  }
+  const share = (v.c.w * v.c.h) / (v.w * v.h);
+  if (v.c.x < 0 || v.c.y < 0 || v.c.x + v.c.w > v.w + 0.5 || v.c.y + v.c.h > v.h + 0.5 || share < 0.2)
+    fail(`${label}: the canvas is at ${JSON.stringify(v.c)} in ${v.w} by ${v.h}`);
+  say(`${label}: ${v.w} by ${v.h}, canvas ${v.c.w.toFixed(0)} by ${v.c.h.toFixed(0)} at ${v.c.x.toFixed(0)}, ${v.c.y.toFixed(0)}` +
+      ` (${(share * 100).toFixed(0)}% of the viewport), controls clear of it`);
+}
+
+async function shot(page, file) {
+  const png = await page.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(file, Buffer.from(png.data, 'base64'));
+}
+
+// SSS with the touch controls, in landscape then in portrait: taps on the
+// stick, A, B and Start reach the pad (its queue drains: the program read
+// them) on the title screen and its menu.
+async function sssTouch(page) {
+  for (const [label, size] of [['landscape', PHONE], ['portrait', PORTRAIT]]) {
+    if (label === 'portrait') {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 3, mobile: true });
+      await sleep(500);
+    }
+    await touchLayout(page, label);
+    const { at, stickR: R } = await controls(page);
+    await page.finger('start', 3, ...at.stick);
+    await sleep(80);
+    await page.finger('move', 3, at.stick[0], at.stick[1] + R);
+    await sleep(300);
+    await page.finger('end', 3);
+    await sleep(300);
+    for (const k of ['a', 'b', 'start', 'start']) {
+      await tap(page, at[k]);
+      await sleep(300);
+    }
+    await until('the pad events to be read', () => page.eval('Module.qbrtState().padEvents.length === 0'), 5000);
+    if (opt.shot)
+      await shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`));
+  }
+}
+
 async function sss(page) {
   await until('120 frames', () => page.eval(`qbrtPage.frames() >= 120 || qbrtPage.phase !== 'running'`), 60000);
-  // keys on the title screen and its menu
-  for (const [code, key] of [['Enter', 'Enter'], ['ArrowDown', 'ArrowDown'], ['ArrowUp', 'ArrowUp'], ['Space', ' '], ['Escape', 'Escape']]) {
-    await page.key('keyDown', code, key);
-    await sleep(80);
-    await page.key('keyUp', code, key);
-    await sleep(300);
+  if (touch) {
+    await sssTouch(page);
+  } else {
+    // keys on the title screen and its menu
+    for (const [code, key] of [['Enter', 'Enter'], ['ArrowDown', 'ArrowDown'], ['ArrowUp', 'ArrowUp'], ['Space', ' '], ['Escape', 'Escape']]) {
+      await page.key('keyDown', code, key);
+      await sleep(80);
+      await page.key('keyUp', code, key);
+      await sleep(300);
+    }
   }
   const f0 = await page.eval('qbrtPage.frames()');
   await sleep(3000);

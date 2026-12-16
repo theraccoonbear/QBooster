@@ -15,7 +15,10 @@
 //     way the sdl2 backend places the screen in its window (render() in
 //     sdl2.c), and screen_place reports that placement for _MOUSEX/_MOUSEY.
 //   input: keydown/keyup through keys.js; pointer and wheel events on the
-//     canvas as X11 buttons; focus changes; gamepads by navigator.getGamepads.
+//     canvas as X11 buttons (a touch on it as the left button); focus
+//     changes; gamepads by navigator.getGamepads; the touch controls
+//     (touch.js) as one more gamepad, beside the part of the stage the
+//     canvas is placed in.
 //   audio: each pushed block becomes an AudioBuffer scheduled right after the
 //     one before; the frames still scheduled are _SNDRAWLEN's queue.
 addToLibrary({
@@ -24,7 +27,7 @@ addToLibrary({
     stretch: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
     audio: null, audioEnd: 0,
-    pads: new Map(), padIds: 0, padEvents: [],
+    pads: new Map(), padIds: 0, padEvents: [], touch: null,
     waitStart: null, frames: 0, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
   },
@@ -32,13 +35,22 @@ addToLibrary({
   $qbrtWebLayout__deps: ['$qbrtWeb'],
   $qbrtWebLayout: () => {
     var s = qbrtWeb, st = s.stage, cv = s.canvas;
-    if (!st || !cv || !s.w)
+    if (!st)
       return;
     var ow = st.clientWidth, oh = st.clientHeight, dpr = window.devicePixelRatio || 1;
+    var gx = 0, gy = 0, touch = s.touch && s.touch.enabled;
+    if (touch) {
+      // the touch controls take their band; the screen goes in the rest
+      var g = s.touch.layout(ow, oh);
+      gx = g.x; gy = g.y; ow = g.w; oh = g.h;
+    }
+    if (!cv || !s.w)
+      return;
     var x = 0, y = 0, w = s.w, h = s.h;
     if (s.fsMode === 1) {
       w = ow; h = oh;
-    } else if (s.fsMode === 2 || s.stretch) {
+    } else if (s.fsMode === 2 || s.stretch || touch && !(s.scale > 0)) {
+      // (with touch controls a window too: a phone has no room to spare)
       // the screen's aspect ratio, as large as the stage allows
       var sr = s.w / s.h;
       if (ow / oh > sr) { h = oh; w = oh * sr; } else { w = ow; h = ow / sr; }
@@ -50,8 +62,8 @@ addToLibrary({
       var k = Math.max(1, Math.floor(Math.min(ow * dpr / s.w, oh * dpr / s.h)));
       w = s.w * k / dpr; h = s.h * k / dpr;
     }
-    x = Math.floor((ow - w) / 2);
-    y = Math.floor((oh - h) / 2);
+    x = gx + Math.floor((ow - w) / 2);
+    y = gy + Math.floor((oh - h) / 2);
     cv.style.left = x + 'px';
     cv.style.top = y + 'px';
     cv.style.width = w + 'px';
@@ -139,14 +151,21 @@ addToLibrary({
     // press or release of a second button held with the first only in its
     // buttons, so each change of that mask is a press or a release.
     var bits = [[1, 1], [4, 2], [2, 3], [8, 8], [16, 9]];
-    var held = 0, lastMove = null;
-    var pointer = (e) => {
-      var p = qbrtWebPoint(e);
-      if (e.type === 'pointermove' && (!lastMove || lastMove[0] !== p[0] || lastMove[1] !== p[1])) {
+    var held = 0, lastMove = null, owner = null;
+    var moveTo = (p) => {
+      if (!lastMove || lastMove[0] !== p[0] || lastMove[1] !== p[1]) {
         lastMove = p;
         qbrtWebQueue(3, 0, 0, 0, p[0], p[1]);
       }
+    };
+    // A press where the pointer was not last reported (a touch: a finger
+    // has no position before it lands) comes after a motion there, as an X
+    // server emulates the pointer from a touch screen.
+    var pointer = (e) => {
+      var p = qbrtWebPoint(e);
       var now = e.buttons | 0;
+      if (e.type === 'pointermove' || e.type === 'pointerdown' && (now & ~held))
+        moveTo(p);
       for (var [bit, x11] of bits)
         if ((now ^ held) & bit)
           qbrtWebQueue(4, x11, now & bit ? 1 : 0, 0, p[0], p[1]);
@@ -154,13 +173,29 @@ addToLibrary({
     };
     // Over the canvas, and anywhere while a button pressed on it is held, as
     // X11 reports the pointer to the window (pointer capture, where the
-    // browser gives it, also brings moves from outside the page).
-    var mine = (e) => e.target === cv || held !== 0;
+    // browser gives it, also brings moves from outside the page). There is
+    // one pointer: while a button is held, only the pointer that pressed it
+    // (another finger, or one on the touch controls, is not the mouse); a
+    // touch counts only while it is down.
+    var mine = (e) => held !== 0 ? e.pointerId === owner : e.target === cv && e.pointerType !== 'touch';
     window.addEventListener('pointermove', (e) => {
       if (mine(e))
         pointer(e);
     });
+    // a pointer the browser takes back (a gesture) releases what it held
+    window.addEventListener('pointercancel', (e) => {
+      if (held === 0 || e.pointerId !== owner)
+        return;
+      var p = lastMove || [0, 0];
+      for (var [bit, x11] of bits)
+        if (held & bit)
+          qbrtWebQueue(4, x11, 0, 0, p[0], p[1]);
+      held = 0;
+    });
     cv.addEventListener('pointerdown', (e) => {
+      if (held !== 0 && e.pointerId !== owner)
+        return;
+      owner = e.pointerId;
       try {
         cv.setPointerCapture(e.pointerId);
       } catch (err) {
@@ -387,11 +422,12 @@ addToLibrary({
 
   // --- the host loop ---------------------------------------------------------
 
-  // Module.qbrtStart({ stage, canvas, args, scale, audio, pollBudgetNs, onFirstFrame, onEnd }):
+  // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, pollBudgetNs, onFirstFrame, onEnd }):
   // the page calls it from a user gesture, which allows the AudioContext to
   // start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
-  // becomes the current one, as for a native program).
+  // becomes the current one, as for a native program). touch is 'auto' (the
+  // default), 'on' or 'off' (touch.js, Controls.start).
   $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
@@ -414,6 +450,14 @@ addToLibrary({
       }
     }
     qbrtWebListen();
+    // the touch controls' pad is attached when they come on, and its events
+    // go in the pad queue as a gamepad's do
+    s.touch = new qbrtTouch.Controls(s.stage, new qbrtTouch.Pad((ev) => s.padEvents.push(ev)), () => {
+      s.touch.pad.attach(s.padIds++);
+      s.stage.style.touchAction = 'none';
+      qbrtWebLayout();
+    });
+    s.touch.start(opts.touch || 'auto');
     var prog = Module['qbrtProgram'] || '/app/program';
     // the program's directory, which it makes current: the data package may
     // not have made it
