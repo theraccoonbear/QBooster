@@ -11,7 +11,7 @@ ADR-1062 decided that browser builds come in two variants chosen at build time: 
 Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev image):
 
 - **node runs JSPI without a flag.** Node 26.15.0 is V8 14.6. A `-sJSPI` build runs under plain `node`, which ADR-1062 had left unverified.
-- **wasm32 has none of ADR-1036's host properties.** `scripts/probe-platform.c` built with emcc reports none of them:
+- **wasm32 has none of ADR-1036's three numeric host properties.** `scripts/probe-platform.c` built with emcc reports none of them:
   - `long double` is IEEE binary128 in software (`LDBL_MANT_DIG` 113), not the x87 80-bit type.
   - The C library is musl, not glibc: `_ASIN(2)` is a negative NaN there and a positive one with glibc.
   - The WebAssembly specification does not fix the sign of the NaN an invalid operation gives (core spec, "Numerics", NaN propagation: the result is a canonical or arithmetic NaN of either sign). V8 on x86-64 gives a negative NaN at run time, but clang folds `inf - inf` to a positive NaN at `-O2`. Measured with a scratch C file under emcc: the bytes are `248 255` at `-O0` and `248 127` at `-O2`.
@@ -62,9 +62,10 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
    - For every conformance case, with and without `--watchdog`, Binaryen's set must be contained in qbooster's list. qbooster's list may be larger: the pointer calls Binaryen ignores.
    - A runtime function that starts to yield fails this check until the table follows.
 6. **Host properties.**
-   - wasm32 has none of the three properties, so the `requires` cases are skipped: `const_float_exp_x87`, `const_redef_float_x87`, `cv_float`, `mk_float` (x87-long-double), `exp_log_libm`, `math_libm` (glibc-libm) and `mk_nan` (x86-default-nan).
+   - wasm32 has none of the three properties, so the `requires` cases are skipped: `const_float_exp_x87`, `const_redef_float_x87`, `cv_float`, `mk_float`, `print_using_float_x87` (x87-long-double), `exp_log_libm`, `math_libm` (glibc-libm) and `mk_nan` (x86-default-nan).
    - `PRINT _ASIN(2)` moved from `math_funcs` to `math_libm`, re-blessed from qb64pe 4.5.0. It is a libm NaN, positive with glibc and negative with musl, and only its sign differs.
    - `probe-platform.c` does not report `x86-default-nan` on wasm, because the wasm specification leaves the sign open.
+   - It does report `fine-sleep` (ADR-1209) under Emscripten. emcc defines `__EMSCRIPTEN__` and `__unix__` but not `__linux__`. Without pthreads its sleep waits in a loop on the clock, and `limit_rate` passed under node with both mechanisms.
 7. **`_FLOAT` on wasm32** is `long double`, which there is binary128 in software. It has 113 mantissa bits against x87's 64, and the same 15-bit exponent.
    - `_FLOAT` arithmetic and conversion are exact IEEE binary128, so wherever qb64pe's x86-64 output shows the 64-bit rounding, wasm differs. Examples: `_CV(_FLOAT, _MK$(_FLOAT, 0.1)) = 0.1##`, the digits of `_FLOAT` constants, `_MK$(_FLOAT, x)`.
    - That is ADR-1036's fourth cause, as on Linux arm64. The affected lines are in the `x87-long-double` cases.
@@ -83,7 +84,8 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 ## Consequences
 
 - Expected output is unchanged: every case that runs on wasm32 gives qb64pe's x86-64 bytes under node with both mechanisms. A difference is a bug or a declared host property, never a re-bless.
-- The Asyncify build costs one list per program; qbooster writes it and the check keeps the runtime table honest. A runtime change that makes a function yield must update the table in `compiler/src/asyncify.c`.
+- The Asyncify build costs one list per program. qbooster writes it, and the check keeps the runtime table honest. A runtime change that makes a function yield must update the table in `compiler/src/asyncify.c`.
+- A list that misses a function fails silently. Merging main's mouse and `INKEY$` input, which routed the key, mouse and device reads through `qbrt_input_pump`, left that path out of the table. `runtime/tests/host/order` then ended at its `_KEYHIT` with status 0 instead of continuing. `asyncify-check.sh` named every missing function, which is why it runs in CI.
 - Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead.
 - SSS is not built for wasm here: its game needs the window, input and audio of #66 and #67.
 - `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66.
@@ -93,7 +95,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - Dev image `localhost/qbooster-dev:<tag>-emscripten`: `emcc --version` reports `7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4)` (the emsdk release build 0c579737e35d4ae5609d3984dbda51ac113f7dff), `node --version` reports `v26.15.0`.
 - `QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm WASM=jspi test JOBS=8` and the same with `WASM=asyncify`:
   - `headless-output-test`, `pad-test` and `host-test` (8 of 8) pass;
-  - conformance: 435 passed, 0 failed, 7 skipped (the `requires` cases above);
+  - conformance: 462 passed, 0 failed, 8 skipped (the `requires` cases above);
   - `rt-test`: 1 passed;
   - in the stress setting (`QBRT_POLL_BUDGET_NS=0`, `WATCHDOG=1`) the same.
 - Before the fixes above, the build without a context mechanism ran straight through with 431 passed, 5 failed and 6 skipped:
@@ -104,6 +106,6 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 
   Under Asyncify `gfx_pset` once exceeded the 10 s limit with 8 cases at once; alone it took 4.7 s under Asyncify and 4.6 s under JSPI.
 - Sizes, speeds and the cost of a hand-over: ADR-1062, implementation note (#64).
-- `scripts/asyncify-check.sh` and `--watchdog`: runtime set equal (25 functions); 300 of 300 cases covered in each mode.
-- `scripts/probe-platform.c` under emcc: no properties; `wasm32`.
+- `scripts/asyncify-check.sh` and `--watchdog`: runtime set equal (32 functions); 322 of 322 cases covered in each mode.
+- `scripts/probe-platform.c` under emcc: `fine-sleep` only; `wasm32`.
 - WebAssembly core specification, "Numerics" (webassembly.github.io/spec/core/exec/numerics.html, fetched 2026-12-15); Emscripten `system/lib/pthread/library_pthread_stub.c` (`emscripten_thread_sleep`) and `system/lib/libc/musl/src/time/clock_nanosleep.c` in the pinned release.

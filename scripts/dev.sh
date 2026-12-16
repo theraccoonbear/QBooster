@@ -86,7 +86,7 @@ args=(run --rm --init -e HOME=/tmp/home)
 [ "${QBOOSTER_DEV_NET:-}" = 1 ] || args+=(--network=none)
 if [ "$ENGINE" = podman ]; then
     args+=(--userns=keep-id)
-elif ! "$ENGINE" info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+elif ! grep -q rootless <<<"$("$ENGINE" info --format '{{.SecurityOptions}}' 2>/dev/null)"; then
     args+=(--user "$(id -u):$(id -g)")
 fi
 args+=(-v "$ROOT:$ROOT:z")

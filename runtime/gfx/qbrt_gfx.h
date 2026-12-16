@@ -71,7 +71,6 @@ int32_t qbrt_smooth_get(void);     /* _SMOOTH function: -1 after _FULLSCREEN ...
 int32_t qbrt_exit_get(void);       /* _EXIT (func__exit) */
 void qbrt_resize_stretch(void);    /* $RESIZE:STRETCH, at startup */
 void qbrt_mouseshow(void);         /* _MOUSESHOW: no cursor to show headless */
-int32_t qbrt_mouseinput(void);     /* _MOUSEINPUT: -1 when a mouse message was taken */
 float qbrt_mousex(void);           /* _MOUSEX */
 float qbrt_mousey(void);           /* _MOUSEY */
 

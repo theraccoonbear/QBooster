@@ -214,17 +214,17 @@ required=()
 [ -f "$RATCHET" ] && mapfile -t required < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$RATCHET" | tr -d '\r')
 regressed=()
 for s in ${required[@]+"${required[@]}"}; do
-    [ $# -eq 0 ] || printf '%s\n' "${scenes[@]}" | grep -qx "$s" || continue
+    [ $# -eq 0 ] || grep -qx "$s" <<<"$(printf '%s\n' "${scenes[@]}")" || continue
     awk -F'\t' -v s="$s" '$1 == s && $3 == "pass" { f = 1 } END { exit !f }' "$OUT/results.tsv" || regressed+=("$s")
 done
 newly=()
 for s in $(awk -F'\t' '$3 == "pass" { print $1 }' "$OUT/results.tsv"); do
-    printf '%s\n' ${required[@]+"${required[@]}"} | grep -qx "$s" || newly+=("$s")
+    grep -qx "$s" <<<"$(printf '%s\n' ${required[@]+"${required[@]}"})" || newly+=("$s")
 done
 [ ${#newly[@]} -eq 0 ] || echo "newly passing: add to conformance/sss-render-passing.txt: ${newly[*]}"
 if [ -f "$BASELINE" ]; then
     todo=$(awk -F'\t' '!/^#/ && $3 == "pass" { print $1 }' "$BASELINE" | while read -r s; do
-        printf '%s\n' "${scenes[@]}" | grep -qx "$s" || continue
+        grep -qx "$s" <<<"$(printf '%s\n' "${scenes[@]}")" || continue
         awk -F'\t' -v s="$s" '$1 == s && $3 == "pass" { f = 1 } END { exit !f }' "$OUT/results.tsv" || printf ' %s' "$s"
     done)
     [ -z "$todo" ] || echo "qb64pe baseline scenes not passing yet:$todo"

@@ -175,6 +175,25 @@ int qbrt_host_main(int argc, char **argv); /* main() with QBRT_EXEC=host: the de
 extern int32_t qbrt_wd_left;
 void qbrt_watchdog(void);
 
+/* PRINT [#n,] USING (libqb.cpp print_using and its print_using_integer64,
+ * _uinteger64, _single, _double, _float callers): begin copies the format,
+ * one call per item appends its formatted text, then print or file_print
+ * writes it all (only the text so far, with no line end, when an error is
+ * pending) and frees the state. */
+typedef struct qbrt_using {
+    char *fmt, *out;
+    int32_t flen, olen, ocap, pos;
+} qbrt_using;
+void qbrt_using_begin(qbrt_using *u, qbrt_str *fmt);
+void qbrt_using_str(qbrt_using *u, qbrt_str *s);
+void qbrt_using_i64(qbrt_using *u, int64_t v);
+void qbrt_using_u64(qbrt_using *u, uint64_t v);
+void qbrt_using_single(qbrt_using *u, float v);
+void qbrt_using_double(qbrt_using *u, double v);
+void qbrt_using_float(qbrt_using *u, long double v);
+void qbrt_using_print(qbrt_using *u, int32_t newline);
+void qbrt_using_file_print(qbrt_using *u, int32_t fileno, int32_t newline);
+
 /* Runtime errors work as in qb64pe (libqb error_handle.cpp): a failing call
  * records the error and returns; the generated code calls qbrt_check()
  * after each statement, which runs the ON ERROR handler or ends the
@@ -257,9 +276,35 @@ float qbrt_wheel(int32_t n, int32_t passed);
 void qbrt_device_event_button(int32_t dev, int32_t index, int down);
 void qbrt_device_event_axis(int32_t dev, int32_t index, float value);
 void qbrt_device_event_wheel(int32_t dev, int32_t index, float value);
+/* Axes 1 and 2 in one event, as GLUT_MOTION_FUNC sets them. */
+void qbrt_device_event_xy(int32_t dev, float x, float y);
 int qbrt_device_button_state(int32_t dev, int32_t index);
 int32_t qbrt_keydown(int32_t code);
 int32_t qbrt_keyhit(void);
+qbrt_str *qbrt_inkey(void);                        /* INKEY$ */
+void qbrt_keyclear(int32_t buf, int32_t passed);   /* _KEYCLEAR: error 5 outside 1 to 3 */
+/* Fetches the platform's pending input events into the keyboard and mouse
+ * state (qbrt_keys.c); every input function calls it. */
+void qbrt_input_pump(void);
+
+/* ---- the mouse (qbrt_mouse.c) ----------------------------------------------- */
+
+int32_t qbrt_mouseinput(void);                     /* _MOUSEINPUT: -1 when a message was taken */
+int32_t qbrt_mousebutton(int32_t i);               /* _MOUSEBUTTON: error 5 below 1 */
+int32_t qbrt_mousewheel(void);                     /* _MOUSEWHEEL */
+/* The current message's pointer position in window pixels. */
+void qbrt_mouse_pos(int32_t *x, int32_t *y);
+/* Input events, as freeglut's callbacks give them to libqb (button: the
+ * X11 number). */
+void qbrt_mouse_move(int32_t x, int32_t y);
+void qbrt_mouse_button(int32_t button, int down, int32_t x, int32_t y);
+
+/* Alt+Enter: the next full-screen mode, as libqb's keydown steps it
+ * (qbrt_window.c). */
+void qbrt_fullscreen_alt_enter(void);
+/* The display page's size in pixels as the window last showed it, 0 by 0
+ * before it has shown one (libqb's x_monitor, y_monitor; qbrt_window.c). */
+void qbrt_screen_shown_size(int32_t *w, int32_t *h);
 
 /* ---- files, environment --------------------------------------------------- */
 

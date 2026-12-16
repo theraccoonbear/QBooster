@@ -35,7 +35,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1049](1049-sss-game-render-and-playthrough-harnesses.md) | Accepted | SSS's game runs through SSS's own runners, checked against SSS's goldens and records from the qb64pe build |
 | [1053](1053-sss-audio-oracle-by-recorded-sums.md) | Accepted | SSS's audio renderers are checked against SHA-256 sums recorded from the qb64pe builds, on x86-64 Linux only |
 | [1054](1054-sdl2-backend-as-a-window-over-the-headless-backend.md) | Accepted | The SDL2 backend is a window layered over the headless backend |
-| [1055](1055-keyboard-from-platform-key-events.md) | Accepted | Keyboard state in the runtime, fed by platform key events; input cases typed into qb64pe's window |
+| [1055](1055-keyboard-from-platform-key-events.md) | Accepted | Keyboard and mouse state in the runtime, fed by platform input events; input cases typed into qb64pe's window |
 | [1056](1056-game-controllers-through-libqb-device-table.md) | Accepted | Game controllers go through libqb's device table; backends report them as numbered events |
 | [1057](1057-live-audio-through-the-device-queue.md) | Accepted | Live audio feeds an SDL audio device through SDL_QueueAudio; tests keep the accumulating queue |
 | [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
@@ -49,4 +49,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1113](1113-changed-only-oracle-check-and-parallel-conformance.md) | Accepted | The oracle check on a pull request re-checks only changed cases; conformance cases run in parallel |
 | [1129](1129-operand-evaluation-order.md) | Accepted | Operands are evaluated in the order g++ gives qb64pe's C++, forced with temporaries |
 | [1169](1169-programs-without-console.md) | Accepted | A program without $CONSOLE has a window and no console; its END fails fast headless |
+| [1209](1209-limit-rate-needs-fine-sleep.md) | Accepted | `_LIMIT`'s tight rate bound needs a host whose sleep is fine-grained (`fine-sleep`) |
 <!-- adr-index:end -->

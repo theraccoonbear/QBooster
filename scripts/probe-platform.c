@@ -9,13 +9,18 @@
  *                    sign bit set, as SSE does
  *   glibc-libm       the C library is glibc, whose libm results qb64pe's
  *                    blessed output comes from
+ *   fine-sleep       a sleep of a few milliseconds returns close to the time
+ *                    asked for, as on Linux; on the macos-latest runner a
+ *                    9 ms sleep took 25 to 55 ms on average (#209)
  *
- * wasm32 has none of them: long double is IEEE binary128 (soft-float), the C
- * library is musl, and the sign of a NaN an operation gives is
- * non-deterministic in the WebAssembly spec (Numerics, NaN propagation): V8
- * on x86-64 gives the sign bit set at run time, but clang folds inf - inf
- * with a known operand to a positive NaN at -O2, so generated code sees
- * either.
+ * wasm32 has none of the first three: long double is IEEE binary128
+ * (soft-float), the C library is musl, and the sign of a NaN an operation
+ * gives is non-deterministic in the WebAssembly spec (Numerics, NaN
+ * propagation): V8 on x86-64 gives the sign bit set at run time, but clang
+ * folds inf - inf with a known operand to a positive NaN at -O2, so generated
+ * code sees either. It has fine-sleep under node: without pthreads,
+ * Emscripten's nanosleep waits in a loop on the clock
+ * (emscripten_thread_sleep in system/lib/pthread/library_pthread_stub.c).
  */
 #include <float.h>
 #include <math.h>
@@ -36,6 +41,9 @@ int main(void) {
 #endif
 #ifdef __GLIBC__
     puts("glibc-libm");
+#endif
+#if defined(__linux__) || defined(__EMSCRIPTEN__)
+    puts("fine-sleep");
 #endif
     return 0;
 }
