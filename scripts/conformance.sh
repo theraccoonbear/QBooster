@@ -17,7 +17,9 @@
 # A window case ("' window" among its first five lines; see scripts/bless.sh
 # and docs/adr/1041-*.md) was blessed under xvfb-run but runs here like any
 # other case, on the headless backend, with DISPLAY removed from its
-# environment: it needs no X server.
+# environment: it needs no X server. An input case (lines starting "'> ";
+# docs/adr/1055-*.md) gets those lines, without the prefix, as the headless
+# backend's input script: its run has QBRT_INPUT set to a copy of them.
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -128,6 +130,10 @@ case_main() { # NAME
     fi
     case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
     head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
+    if grep -q "^'> " "$src"; then
+        sed -n "s/^'> //p" "$src" | tr -d '\r' >"$OUT/run/$name/input.txt"
+        case_env="$case_env QBRT_INPUT=$OUT/run/$name/input.txt"
+    fi
     # shellcheck disable=SC2086
     (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}

@@ -1,5 +1,5 @@
-/* Devices and keys: _DEVICES, _DEVICE$, _DEVICEINPUT, _LASTBUTTON, _LASTAXIS,
- * _LASTWHEEL, _BUTTON, _AXIS, _WHEEL, _KEYDOWN, _KEYHIT.
+/* Devices: _DEVICES, _DEVICE$, _DEVICEINPUT, _LASTBUTTON, _LASTAXIS,
+ * _LASTWHEEL, _BUTTON, _AXIS, _WHEEL (_KEYDOWN and _KEYHIT: qbrt_keys.c).
  *
  * With no window qb64pe 4.5.0 reports two devices, the keyboard and the
  * mouse, no pending input, and raises error 5 for every argument outside the
@@ -72,16 +72,4 @@ float qbrt_wheel(int32_t n) {
     (void)n;
     qbrt_error(5);
     return 0;
-}
-
-int32_t qbrt_keydown(int32_t code) {
-    if (code <= 0) { /* func__keydown */
-        qbrt_error(5);
-        return 0;
-    }
-    return qbrt_plat_key_down(code) ? -1 : 0;
-}
-
-int32_t qbrt_keyhit(void) {
-    return qbrt_plat_key_hit();
 }
