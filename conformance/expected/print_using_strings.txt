@@ -1,0 +1,22 @@
+[h]
+[ ]
+[hello]
+[]
+[he]
+[hel]
+[hell]
+[hello]
+[hello ]
+[hello  ]
+[hello   ]
+[ab  ]
+[    ]
+[x][pq][mno]
+[ab
+[\ ][q]
+[\x\][q]
+only
+o
+only
+[z][ 5]
+[ 5][z]
