@@ -17,7 +17,9 @@
 # A window case ("' window" among its first five lines; see scripts/bless.sh
 # and docs/adr/1041-*.md) was blessed under xvfb-run but runs here like any
 # other case, on the headless backend, with DISPLAY removed from its
-# environment: it needs no X server.
+# environment: it needs no X server. QBOOSTER_WINDOW_DISPLAY=keep leaves
+# DISPLAY set, so a build with BACKEND=sdl2 run under xvfb-run opens real X11
+# windows (docs/adr/1054-*.md).
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -128,7 +130,7 @@ case_main() { # NAME
         return 1
     fi
     case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
-    head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
+    [ "${QBOOSTER_WINDOW_DISPLAY:-}" = keep ] || { head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"; }
     # shellcheck disable=SC2086
     (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}

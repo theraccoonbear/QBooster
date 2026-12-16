@@ -22,8 +22,9 @@
  * a 48000 Hz device whose samples are dropped.
  *
  * When SDL cannot start video or open the window, the backend writes one line
- * to stderr and goes on without a window. SDL_VIDEODRIVER=dummy runs the
- * window code with no display, as CI does.
+ * to stderr and goes on without a window; with QBRT_WINDOW_REQUIRED=1 it
+ * exits with status 1 instead, which CI uses so that a fallback cannot pass
+ * unnoticed. SDL_VIDEODRIVER=dummy runs the window code with no display.
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -33,6 +34,7 @@
 #include "layer.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* How often the window's events are read while the program runs without
@@ -51,6 +53,11 @@ static int exit_blocked, exit_value;
 static uint64_t last_pump;
 
 static void video_fail(const char *what) {
+    const char *req = qbrt_plat_getenv("QBRT_WINDOW_REQUIRED");
+    if (req && !strcmp(req, "1")) {
+        fprintf(stderr, "sdl2: %s: %s\n", what, SDL_GetError());
+        exit(1);
+    }
     fprintf(stderr, "sdl2: %s: %s; running without a window\n", what, SDL_GetError());
     fflush(stderr);
     video = -1;
