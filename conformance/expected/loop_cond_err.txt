@@ -1,0 +1,51 @@
+error 9 at line 9 
+DO WHILE body 1 
+error 9 at line 9 
+DO WHILE body 2 
+error 9 at line 9 
+DO WHILE body 3 
+after DO WHILE: 3 
+error 9 at line 17 
+DO UNTIL body 1 
+error 9 at line 17 
+DO UNTIL body 2 
+error 9 at line 17 
+DO UNTIL body 3 
+after DO UNTIL: 3 
+LOOP WHILE body 1 
+error 9 at line 29 
+after LOOP WHILE: 1 
+LOOP UNTIL body 1 
+error 9 at line 37 
+after LOOP UNTIL: 1 
+error 9 at line 41 
+WHILE body 1 
+error 9 at line 41 
+WHILE body 2 
+error 9 at line 41 
+WHILE body 3 
+after WHILE: 3 
+DO WHILE late body 1 
+error 9 at line 51 
+DO WHILE late body 2 
+error 9 at line 51 
+DO WHILE late body 3 
+after DO WHILE late: 3  8 
+LOOP WHILE late body 1 
+LOOP WHILE late body 2 
+error 9 at line 65 
+after LOOP WHILE late: 2  6 
+LOOP UNTIL late body 1 
+LOOP UNTIL late body 2 
+error 9 at line 74 
+after LOOP UNTIL late: 2  6 
+WHILE late body 1 
+error 9 at line 78 
+WHILE late body 2 
+error 9 at line 78 
+WHILE late body 3 
+after WHILE late: 3  8 
+LOOP WHILE SQR body 1 
+error 5 at line 93 
+after LOOP WHILE SQR: 1 
+done
