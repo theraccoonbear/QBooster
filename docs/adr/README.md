@@ -26,6 +26,7 @@ Start from [template.md](template.md).
 | [1015](1015-mem.md) | _MEM is a runtime struct over libqb's memory blocks and locks; fatal errors are blessed by their message |
 | [1036](1036-x86-64-output-is-the-spec-and-requires-headers.md) | x86-64 qb64pe output is the spec on every platform; the runtime formats inf/NaN itself; `' requires:` marks only host-dependent cases; every CI job gates |
 | [1042](1042-png-through-qb64pe-stb-codec.md) | `_LOADIMAGE` and `_SAVEIMAGE` use the stb_image and stb_image_write files qb64pe links, vendored unchanged; other formats fail fast |
+| [1053](1053-sss-audio-oracle-by-recorded-sums.md) | SSS's musrender and voicerender built with qbooster are checked against SHA-256 sums of the qb64pe builds' output, recorded in the dev container; x86-64 Linux only |
 | [1077](1077-array-extras.md) | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including `DIM a()` declaring a plain variable |
 | [1083](1083-reproducible-container-toolchain.md) | A pinned Ubuntu 24.04 container image (`scripts/dev.sh`) is the reproducible build and test environment; CI's Linux jobs use it |
 | [1084](1084-read-and-input-targets-and-fixed-strings-in-arrays-and-types.md) | READ and INPUT # take any target in qb64pe's store order; STRING * n is a char run in arrays and TYPEs |

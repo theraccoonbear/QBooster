@@ -29,6 +29,9 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh make sss-test
+      # SSS's musrender and voicerender built with qbooster against the qb64pe builds' WAV sums (#53)
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sss-audio-test
       - name: Summary
         if: always()
         run: scripts/dev.sh scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
