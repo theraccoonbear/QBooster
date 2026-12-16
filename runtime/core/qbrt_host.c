@@ -71,6 +71,9 @@ void qbrt_wait_ns(uint64_t ns) {
         qbrt_yield(QBRT_YIELD_WAIT);
     }
     qbrt_plat_sleep_ns(ns);
+    /* the wait is part of the yield: the poll budget counts from its end */
+    if (host_mode)
+        last_yield_ns = qbrt_plat_time_ns();
 }
 
 void qbrt_wait_input(void) {
