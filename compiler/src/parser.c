@@ -161,6 +161,9 @@ static void call_args(Parser *p, Expr *e) {
     if (cur(p)->kind != TK_RPAREN) {
         for (;;) {
             e->args = xrealloc(e->args, (size_t)(e->nargs + 1) * sizeof *e->args);
+            /* INPUT$(n, #f): qb64pe's evaluatefunc drops a '#' before INPUT$'s second argument */
+            if (e->nargs == 1 && cur(p)->kind == TK_HASH && !strcmp(e->text, "INPUT") && !strcmp(e->suffix, "$"))
+                advance(p);
             if (cur(p)->kind == TK_COMMA)
                 e->args[e->nargs++] = NULL; /* omitted argument */
             else
@@ -496,6 +499,36 @@ void px_args(Parser *p, Stmt *s) {
 static Stmt *parse_statement(Parser *p);
 static void parse_block(Parser *p, Block *b, StopSet stops);
 
+/* USING format; item {;|, item} [;|,]: the rest of the PRINT. A ; or ,
+ * between the values only separates them (xprint). */
+static void parse_print_using(Parser *p, Stmt *s) {
+    int line = cur(p)->line;
+    advance(p);
+    if (at_stmt_end(p))
+        fatal_at(line, "expected a format after PRINT USING");
+    s->ufmt = parse_expr(p);
+    if (cur(p)->kind != TK_SEMI)
+        fatal_at(cur(p)->line, "expected ';' after the PRINT USING format, found %s", tok_desc(cur(p)));
+    advance(p);
+    if (at_stmt_end(p))
+        fatal_at(line, "expected a value after the PRINT USING format");
+    s->ufirst = s->nitems;
+    for (;;) {
+        s->items = xrealloc(s->items, (size_t)(s->nitems + 1) * sizeof *s->items);
+        PrintItem *it = &s->items[s->nitems++];
+        it->e = parse_expr(p);
+        it->sep = 0;
+        if (at_stmt_end(p))
+            return;
+        if (cur(p)->kind != TK_SEMI && cur(p)->kind != TK_COMMA)
+            fatal_at(cur(p)->line, "expected ';', ',' or end of PRINT, found %s", tok_desc(cur(p)));
+        it->sep = cur(p)->kind == TK_SEMI ? ';' : ',';
+        advance(p);
+        if (at_stmt_end(p))
+            return;
+    }
+}
+
 static Stmt *parse_print(Parser *p, int line) {
     Stmt *s = new_stmt(ST_PRINT, line);
     if (cur(p)->kind == TK_HASH) {
@@ -515,8 +548,10 @@ static Stmt *parse_print(Parser *p, int line) {
             advance(p);
             continue;
         }
-        if (is_kw(t, "USING"))
-            fatal_at(t->line, "PRINT USING is not supported yet");
+        if (is_kw(t, "USING")) {
+            parse_print_using(p, s);
+            break;
+        }
         s->items = xrealloc(s->items, (size_t)(s->nitems + 1) * sizeof *s->items);
         PrintItem *it = &s->items[s->nitems++];
         it->e = parse_expr(p);

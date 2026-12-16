@@ -23,11 +23,14 @@
 # DISPLAY set, so a build with BACKEND=sdl2 run under xvfb-run opens real X11
 # windows (docs/adr/1054-*.md). An input case (lines starting "'> ";
 # docs/adr/1055-*.md) gets those lines, without the prefix, as the backend's
-# input script: its run has QBRT_INPUT set to a copy of them. With
+# input script: its run has QBRT_INPUT set to a copy of them; with DISPLAY
+# kept it runs in an X server of its own (xvfb-run), so that the focus changes
+# of other cases' windows on a shared display cannot reach it. With
 # QBOOSTER_INPUT_INJECT set to a built scripts/xinject.c, the case runs under
 # it instead, in an X server of its own (xvfb-run), which types the script
 # into the program's X11 window (DISPLAY is then always kept): the sdl2 CI
-# job uses it to test the SDL2 key mapping against the same expected output.
+# job uses it to test the SDL2 key and mouse mapping against the same expected
+# output.
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -108,7 +111,7 @@ case_main() { # NAME
     fi
     missing=
     for r in $(sed -n "1,5s/^' requires: //p" "$src"); do
-        printf '%s\n' "$have" | grep -qx -- "$r" || missing="$missing $r"
+        grep -qx -- "$r" <<<"$have" || missing="$missing $r"
     done
     if [ -n "$missing" ]; then
         if [ "$arch" = x86_64 ]; then
@@ -149,10 +152,13 @@ case_main() { # NAME
             rundir="$OUT/run/$name/bin"
         else
             case_env="$case_env QBRT_INPUT=$OUT/run/$name/input.txt"
+            # with DISPLAY kept, the window would share the X server with the windows of
+            # cases running at the same time, whose focus changes it would report
+            [ "${QBOOSTER_WINDOW_DISPLAY:-}" = keep ] && inject=(xvfb-run -a -s "-screen 0 1280x1024x24")
         fi
     fi
     if [ "${QBOOSTER_WINDOW_DISPLAY:-}" != keep ] && [ ${#inject[@]} -eq 0 ]; then
-        head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
+        grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')" && case_env="-u DISPLAY $case_env"
     fi
     # shellcheck disable=SC2086
     (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"

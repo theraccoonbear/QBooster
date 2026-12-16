@@ -4,7 +4,7 @@
  * by scripts/conformance.sh with QBOOSTER_INPUT_INJECT. Built in the dev
  * image with "cc -o xinject xinject.c -lX11 -l:libXtst.so.6": the image has
  * the XTest library (libxtst6, which x11-utils needs) but not its headers, so
- * the two XTest calls are declared here.
+ * the XTest calls are declared here.
  *
  *   xinject SCRIPT -- COMMAND [ARGS...]
  *
@@ -15,14 +15,24 @@
  *   up KEYSYM        key release
  *   tap KEYSYM       press and release
  *   focus out|in     move the keyboard focus to the root window, or back
- * Keys are real server events (XTestFakeKeyEvent), so the server keeps the
+ *   move X Y         move the pointer to pixel X, Y of the window
+ *   press N          mouse button N down (1 left, 2 middle, 3 right, 4 and 5
+ *                    the wheel up and down, 6 and 7 the wheel left and right)
+ *   release N        mouse button N up
+ *   click N          press and release
+ * Keys, buttons and moves are real server events (XTestFake*Event), so the server keeps the
  * modifier and lock state and every client sees the same thing. Key
  * auto-repeat is turned off for the whole server, so a key held across a
  * wait does not repeat. xinject gives the focus to the child's viewable
  * top-level window (the one whose _NET_WM_PID is the child's or a child's of
  * it, or, where no window has that property, the only viewable one) as soon
  * as it sees it, also during waits, and waits for it before the first key or
- * focus step. A wait, or finding the window,
+ * focus step and until the server reports the focus on it. Before each step
+ * it checks that the window is still there and viewable; when it is not (a
+ * window SDL2 replaced), it finds the new one and, unless the script last
+ * moved the focus out, gives it the focus. Once a window has been found, key
+ * and button steps no longer wait for one (a program ending on a key closes
+ * its window before the script ends). A wait, or finding the window,
  * that takes longer than 10 s ends the run with a line starting "xinject:" on
  * stderr, the child is stopped and the exit status is 125. Otherwise the exit
  * status is the child's.
@@ -46,6 +56,8 @@
 /* libXtst (X11/extensions/XTest.h) */
 Bool XTestQueryExtension(Display *dpy, int *event_base, int *error_base, int *major, int *minor);
 int XTestFakeKeyEvent(Display *dpy, unsigned int keycode, Bool is_press, unsigned long delay);
+int XTestFakeButtonEvent(Display *dpy, unsigned int button, Bool is_press, unsigned long delay);
+int XTestFakeMotionEvent(Display *dpy, int screen, int x, int y, unsigned long delay);
 
 #define LIMIT_MS 10000
 /* Pauses after each key and each focus change, as a person's typing has:
@@ -151,17 +163,67 @@ static Window find_window(void) {
     return !pids && viewable == 1 ? any : 0;
 }
 
-/* Looks for the window once; when found, gives it the focus. */
+/* 0 after "focus out" until "focus in": a window found then does not get it. */
+static int want_focus = 1;
+/* 1 once a window has been found. */
+static int found;
+
+/* The window found is gone or no longer viewable: SDL2 destroys the window
+ * it first shows and makes another when its renderer needs OpenGL
+ * (SDL_RecreateWindow), and the focus then reverts to the pointer root. */
+static int window_lost(void) {
+    XWindowAttributes wa;
+    return !XGetWindowAttributes(dpy, win, &wa) || wa.map_state != IsViewable;
+}
+
+/* Gives the window the focus and waits until the server reports it there;
+ * forgets the window (win 0) if it goes meanwhile. */
+static void focus_window(void) {
+    Window f;
+    int t, rev;
+    for (t = 0; t < LIMIT_MS; t += 5) {
+        if (window_lost()) {
+            win = 0;
+            return;
+        }
+        XSetInputFocus(dpy, win, RevertToPointerRoot, CurrentTime);
+        XSync(dpy, False);
+        XGetInputFocus(dpy, &f, &rev);
+        if (f == win)
+            break;
+        nap_ms(5);
+    }
+    nap_ms(FOCUS_GAP_MS);
+}
+
+/* Looks for the window once (again, when the one found has gone); when
+ * found, gives it the focus. */
 static void try_window(void) {
+    if (win && window_lost())
+        win = 0;
     if (win || !(win = find_window()))
         return;
-    XSetInputFocus(dpy, win, RevertToPointerRoot, CurrentTime);
-    XSync(dpy, False);
-    nap_ms(FOCUS_GAP_MS);
+    found = 1;
+    if (want_focus)
+        focus_window();
+}
+
+static void need_window(int line);
+
+/* Keys and buttons need the window only until it is first found: a program
+ * that ends on a key closes its window before the rest of the script, whose
+ * events then go wherever the server sends them. */
+static void key_window(int line) {
+    if (found)
+        try_window();
+    else
+        need_window(line);
 }
 
 static void need_window(int line) {
     int t;
+    if (win && window_lost())
+        win = 0;
     for (t = 0; !win && t < LIMIT_MS; t += 10) {
         try_window();
         if (!win)
@@ -179,7 +241,7 @@ static void send_key(const char *name, int press, int line) {
     kc = XKeysymToKeycode(dpy, k);
     if (!kc)
         fail("no keycode for %s", name, line);
-    need_window(line);
+    key_window(line);
     if (!XTestFakeKeyEvent(dpy, kc, press ? True : False, 0))
         fail("XTestFakeKeyEvent failed for %s", name, line);
     XSync(dpy, False);
@@ -188,9 +250,38 @@ static void send_key(const char *name, int press, int line) {
 
 static void send_focus(int in, int line) {
     need_window(line);
-    XSetInputFocus(dpy, in ? win : DefaultRootWindow(dpy), RevertToPointerRoot, CurrentTime);
+    want_focus = in;
+    if (in) {
+        focus_window();
+        return;
+    }
+    XSetInputFocus(dpy, DefaultRootWindow(dpy), RevertToPointerRoot, CurrentTime);
     XSync(dpy, False);
     nap_ms(FOCUS_GAP_MS);
+}
+
+static void send_move(int x, int y, int line) {
+    int rx, ry;
+    Window child_win;
+    need_window(line);
+    if (!XTranslateCoordinates(dpy, win, DefaultRootWindow(dpy), x, y, &rx, &ry, &child_win))
+        fail("cannot place the pointer in %s", "the window", line);
+    if (!XTestFakeMotionEvent(dpy, DefaultScreen(dpy), rx, ry, 0))
+        fail("XTestFakeMotionEvent failed%s", "", line);
+    XSync(dpy, False);
+    nap_ms(KEY_GAP_MS);
+}
+
+static void send_button(const char *name, int press, int line) {
+    char *end;
+    long n = strtol(name, &end, 10);
+    if (*end || n < 1 || n > 9)
+        fail("no mouse button %s", name, line);
+    key_window(line);
+    if (!XTestFakeButtonEvent(dpy, (unsigned)n, press ? True : False, 0))
+        fail("XTestFakeButtonEvent failed for %s", name, line);
+    XSync(dpy, False);
+    nap_ms(KEY_GAP_MS);
 }
 
 static void wait_file(const char *path, int line) {
@@ -208,17 +299,28 @@ static void wait_file(const char *path, int line) {
 }
 
 static void run_script(FILE *f) {
-    char buf[256], a[128], b[128];
+    char buf[256], a[128], b[128], c[128];
     int line = 0, n;
     while (fgets(buf, sizeof buf, f)) {
         char *h = strchr(buf, '#');
         line++;
         if (h)
             *h = 0;
-        n = sscanf(buf, "%127s %127s", a, b);
+        n = sscanf(buf, "%127s %127s %127s", a, b, c);
         if (n <= 0)
             continue;
-        if (!strcmp(a, "wait") && n == 2)
+        if (!strcmp(a, "move") && n == 3)
+            send_move(atoi(b), atoi(c), line);
+        else if (n == 3)
+            fail("cannot read: %s", a, line);
+        else if (!strcmp(a, "press") && n == 2)
+            send_button(b, 1, line);
+        else if (!strcmp(a, "release") && n == 2)
+            send_button(b, 0, line);
+        else if (!strcmp(a, "click") && n == 2) {
+            send_button(b, 1, line);
+            send_button(b, 0, line);
+        } else if (!strcmp(a, "wait") && n == 2)
             wait_file(b, line);
         else if (!strcmp(a, "down") && n == 2)
             send_key(b, 1, line);

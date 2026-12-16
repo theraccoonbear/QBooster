@@ -1,0 +1,14 @@
+' _MOUSEBUTTON and _MOUSEWHEEL with no mouse message: _MOUSEBUTTON(0) and (-1) are error 5, (1) to (5) are 0; _MOUSEWHEEL is 0; _MOUSEINPUT is 0
+$CONSOLE:ONLY
+ON ERROR GOTO handler
+DIM i AS LONG
+FOR i = -1 TO 5
+    PRINT i; _MOUSEBUTTON(i)
+NEXT
+PRINT _MOUSEWHEEL
+PRINT _MOUSEINPUT
+SYSTEM
+
+handler:
+PRINT "error"; ERR
+RESUME NEXT

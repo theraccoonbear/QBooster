@@ -17,7 +17,10 @@
  *     selected; with a device number it selects that device and returns -1
  *     when it had an event queued, else 0 (conformance/input_select.bas);
  *   - _BUTTON, _BUTTONCHANGE, _AXIS and _WHEEL read the selected device's
- *     current event; _BUTTONCHANGE compares it with the previous one.
+ *     current event; _BUTTONCHANGE compares it with the previous one;
+ *   - the mouse's events come from qbrt_mouse.c; the keyboard has none, as
+ *     on Linux libqb reports key states to it only under Windows
+ *     (reportKeyState; conformance/win_mouse_device.bas).
  * Controllers come from the backend (platform.h, qbrt_plat_pad_poll) and are
  * named and numbered as game_controller.cpp's onDeviceAttached does. */
 #include "qbrt.h"
@@ -183,6 +186,17 @@ void qbrt_device_event_wheel(int32_t dev, int32_t index, float value) {
     commit_event(d);
 }
 
+void qbrt_device_event_xy(int32_t dev, float x, float y) {
+    device *d = event_target(dev, 1, 1);
+    int32_t ev;
+    if (!d)
+        return;
+    ev = create_event(d);
+    set_float(d, ev, 0, x);
+    set_float(d, ev, 1, y);
+    commit_event(d);
+}
+
 int qbrt_device_button_state(int32_t dev, int32_t index) {
     device *d = event_target(dev, index, 0);
     return d ? *ev_button(d, d->queued_events - 1, index) : 0;
@@ -260,10 +274,12 @@ static void pad_input(const qbrt_pad_event *ev) {
     }
 }
 
-/* The core devices, then whatever the backend has reported since. */
+/* The core devices, then whatever the backend has reported since: the
+ * mouse's events (qbrt_mouse.c) and the controllers'. */
 static void devices_init(void) {
     qbrt_pad_event ev;
     core_init();
+    qbrt_input_pump();
     while (qbrt_plat_pad_poll(&ev)) {
         switch (ev.type) {
         case QBRT_PAD_ADDED:

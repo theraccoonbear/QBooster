@@ -1,0 +1,9 @@
+cls
+[2J[1;1Hafter
+cls 1, 4
+[48;5;4m[2J[1;1Hafter
+locate
+[2;3Hafter
+locate row
+after
+[2J[1;1Hdest-2 

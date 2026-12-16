@@ -3,6 +3,11 @@
 # programs: the run limit counts CPU time, not time spent waiting; a program
 # over the CPU limit or past the wall-clock cap fails; a test listed in
 # conformance/sss-passing.txt is never reported as newly passing (#164).
+#
+# The busy probe spins until the CPU limit ends it, and runs under the default
+# wall-clock cap, so however little CPU a loaded host gives it, it reaches the
+# CPU limit long before the cap. The hang probe sleeps, using no CPU, and runs
+# in a second pass with a 4 s cap so that this test stays short (#207).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,23 +19,25 @@ listed=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$ROOT/conformance/sss-
 printf '$CONSOLE:ONLY\nPRINT "ok"\nSYSTEM\n' >"$T/sss/tests/$listed.bas"
 # waits 2 s, past the 1 s CPU limit in wall-clock time only
 printf '$CONSOLE:ONLY\n_DELAY 2\nPRINT "waited"\nSYSTEM\n' >"$T/sss/tests/wait_probe.bas"
-# busy until 4 s of TIMER have passed: over the CPU limit
-printf '$CONSOLE:ONLY\nt# = TIMER\nDO\n    n& = n& + 1\nLOOP UNTIL TIMER - t# > 4\nSYSTEM\n' >"$T/sss/tests/busy_probe.bas"
+# busy until the CPU limit ends it
+printf '$CONSOLE:ONLY\nDO\n    n# = n# + 1\nLOOP\n' >"$T/sss/tests/busy_probe.bas"
 # sleeps past the wall-clock cap
 printf '$CONSOLE:ONLY\n_DELAY 30\nSYSTEM\n' >"$T/sss/tests/hang_probe.bas"
 printf '%s\n' "$listed" wait_probe busy_probe hang_probe >"$T/sss/tests/list.txt"
 
-out=$(SSS_DIR="$T/sss" QBOOSTER_SSS_OUT="$T/out" QBOOSTER_RUN_TIMEOUT=1 QBOOSTER_RUN_WALL_CAP=4 \
-    timeout 600 "$ROOT/scripts/sss-tests.sh" -j 2 "$listed" wait_probe busy_probe hang_probe </dev/null 2>&1)
+out=$(SSS_DIR="$T/sss" QBOOSTER_SSS_OUT="$T/out" QBOOSTER_RUN_TIMEOUT=1 QBOOSTER_RUN_WALL_CAP=120 \
+    timeout 600 "$ROOT/scripts/sss-tests.sh" -j 2 "$listed" wait_probe busy_probe </dev/null 2>&1)
 st=$?
+SSS_DIR="$T/sss" QBOOSTER_SSS_OUT="$T/out-hang" QBOOSTER_RUN_TIMEOUT=1 QBOOSTER_RUN_WALL_CAP=4 \
+    timeout 600 "$ROOT/scripts/sss-tests.sh" hang_probe </dev/null >"$T/hang.txt" 2>&1
 res="$T/out/results.tsv"
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
-status_of() { awk -F'\t' -v t="$1" '$1 == t { print $2 }' "$res"; }
-detail_of() { awk -F'\t' -v t="$1" '$1 == t { print $3 }' "$res"; }
+status_of() { awk -F'\t' -v t="$1" '$1 == t { print $2 }' "$res" "$T/out-hang/results.tsv"; }
+detail_of() { awk -F'\t' -v t="$1" '$1 == t { print $3 }' "$res" "$T/out-hang/results.tsv"; }
 
 [ "$st" -eq 0 ]; check "exit status 0 (the listed test passes)" $?
 [ "$(status_of "$listed")" = pass ]; check "listed test passes" $?
@@ -58,6 +65,7 @@ case " $newly " in *" $listed "*) false ;; *) true ;; esac; check "a listed pass
 
 if [ "$fail" -gt 0 ]; then
     printf '%s\n' "$out" | tail -n 20
+    tail -n 5 "$T/hang.txt"
     echo "sss-tests-test: $fail failed"
     exit 1
 fi

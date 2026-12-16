@@ -1,0 +1,18 @@
+abcerr 5 |
+[+]err 5 |
+[.^^^^]err 5 |
+x_err 5 |
+[err 13 |
+[err 13 |
+[ 1][err 13 |
+[a][err 13 |
+abcerr 5 |
+err 5 |
+[ 1][err 5 |
+err 5 |
+err 5 |
+err 5 |
+[ 1][err 13 |
+err 5 |
+[ 1]err 5 |
+end
