@@ -11,8 +11,7 @@
 # versions it got to the job's step summary.
 set -euo pipefail
 
-export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-brew install coreutils bash pkgconf sdl2
+"$(dirname "$0")/brew-install.sh" coreutils bash pkgconf sdl2
 prefix=$(brew --prefix)
 echo "$(brew --prefix coreutils)/libexec/gnubin" >>"$GITHUB_PATH"
 echo "$prefix/bin" >>"$GITHUB_PATH"
