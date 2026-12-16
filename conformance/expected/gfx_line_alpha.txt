@@ -1,0 +1,88 @@
+horizontal and vertical
+ FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040
+ FF6060A0 . . . . . . . . . . FFE0E0E0
+ FF6060A0 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FFE0E0E0
+ FF6060A0 . . . . . . . . . . FFE0E0E0
+ FF6060A0 . . . . . . . . . . FFE0E0E0
+ FF6060A0 . . . . . . . . . . FFE0E0E0
+ FF6060A0 . . . . . . . . . . FFE0E0E0
+ FF6060A0 . . . . . . . . . . FFE0E0E0
+ FF6060A0 . . . . . . . . . . FFE0E0E0
+ FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40 FF40BF40
+diagonals crossing
+ . . . . . . . . . . . .
+ . FFBF4040 . . . . . . . . FFBF4040 .
+ . . FFBF4040 . . . . . . FFBF4040 . .
+ . . . FFBF4040 FFBF4040 . . FFBF4040 FFBF4040 . . .
+ . . . . . FFBF4040 FFBF4040 . . . . .
+ . . . . . FFBF4040 FFBF4040 . . . . .
+ . . . FFBF4040 FFBF4040 . . FFBF4040 FFBF4040 . . .
+ . . FFBF4040 . . . . . . FFBF4040 . .
+ . FFBF4040 . . . . . . . . FFBF4040 .
+ . . . . . . . . . . . .
+shallow and steep
+ FFB2B24E FFB2B24E . . FFB2B24E . . . . . . .
+ . . FFB2B24E FFB2B24E FFD0D02F FFB2B24E . . . . . .
+ . . . . FFB2B24E . FFB2B24E FFB2B24E FFB2B24E FFB2B24E . .
+ . . . FFB2B24E . . . . . . FFB2B24E FFB2B24E
+ . . . FFB2B24E . . . . . . . .
+ . . . FFB2B24E . . . . . . . FF679999
+ . . . FFB2B24E . . . . . FF679999 FF679999 .
+ . . FFB2B24E . . . . . FF679999 . . .
+ . . FFB2B24E . . . FF679999 FF679999 . . . .
+ . . FFB2B24E . . FF679999 . . . . . .
+crossing at a point, zero length
+ . . . . . FFBF4040 . . . . . .
+ . . . . . FFBF4040 . . . . . .
+ . . . . . FFBF4040 . . . . . .
+ . . . . . FFBF4040 . . . . . .
+ FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFDE2020 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040
+ . . . . . FFBF4040 . . . . . .
+ . . . . . FFBF4040 . . . . . .
+ . . . FFBFBFBF . FFBF4040 . . FF7F7F7F . . .
+ . . . . . FFBF4040 . . . . . .
+ . . . . . FFBF4040 . . . . . .
+B and BF of zero height and width
+ . . . . . . . . . . . .
+ . FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 FFBF4040 .
+ . . . . . . . . . . . .
+ . FFBF4040 . FFBF4040 . FFEE1010 FFDE2020 FFDE2020 FFDE2020 FFDE2020 FFEE1010 .
+ . FFBF4040 . . . . . . . . . .
+ . FFBF4040 . . . FFEE1010 . FFF60808 . . . .
+ . FFBF4040 . . . FFDE2020 . . . FFDE2020 FFDE2020 .
+ . FFBF4040 . . . FFDE2020 . . . FFDE2020 FFDE2020 .
+ . FFBF4040 . . . FFEE1010 . . . . . .
+ . . . . . . . . . . . .
+clipped
+ . . . . . . . . FF4040BF . . .
+ FFBF4040 . . . . . . . FF4040BF . . .
+ . FFBF4040 FFBF4040 . . . . . FF4040BF . . .
+ . . . FFBF4040 . . . . FF4040BF . . .
+ . . . . FFBF4040 . . . FF4040BF . FF40BF40 FF40BF40
+ . . . . . FFBF4040 FFBF4040 FF40BF40 FF205F9F FF40BF40 . .
+ . . . . . FF40BF40 FF40BF40 FFBF4040 FF4040BF . . .
+ . . FF40BF40 FF40BF40 FF40BF40 . . . FF5F209F . . .
+ FF40BF40 FF40BF40 . . . . . . FF4040BF FFBF4040 FFBF4040 .
+ . . . . . . . . FF4040BF . . FFBF4040
+_RGBA colours
+ . . . . . . . . . . . .
+ FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274 FF727274
+ . . . . . . . . . . . .
+ FFA36B68 FFA36B68 . . . . . . . . . .
+ . . FFA36B68 FFA36B68 FFA36B68 FFA36B68 . . . . . .
+ . . . . . . FFA36B68 FFA36B68 FFA36B68 FFA36B68 . .
+ . . . . . . . . . . FFA36B68 FFA36B68
+ . . . . . . . . . . . .
+ . . FFE4E41C . . . FF28282E FF28282E FF28282E FF28282E FF28282E FF28282E
+ . . . . . . . . . . . .
+dontblend
+ . . . . . . . . . . . .
+ . 40112233 . . . . . . . . . .
+ 80FF0000 80FF0000 40112233 80FF0000 80FF0000 80FF0000 80FF0000 80FF0000 80FF0000 80FF0000 80FF0000 80FF0000
+ . . . 40112233 40112233 . . . . . . .
+ . . . . . 40112233 . . . . . .
+ . . . . . . 40112233 . . . . .
+ . . . . FFFFFF . . 40112233 40112233 . . .
+ . . . . . . . . . 40112233 . .
+ . . . . . . . . . . 40112233 .
+ . . . . . . . . . . . .
