@@ -21,6 +21,7 @@
 #define qbrt_plat_time_ns qbrt_headless_time_ns
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_console_read_line qbrt_headless_console_read_line
+#define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
 #define qbrt_plat_poll_input qbrt_headless_poll_input
 #define qbrt_plat_pad_poll qbrt_headless_pad_poll
 #define qbrt_plat_push_audio qbrt_headless_push_audio
