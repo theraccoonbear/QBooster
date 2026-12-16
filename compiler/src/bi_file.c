@@ -265,7 +265,8 @@ static void emit_write(Emitter *E, Stmt *st) {
 /* GET [#]n, [position], variable and PUT [#]n, [position], variable: the
  * position is a record number in a RANDOM file and a 1-based byte position
  * in a BINARY one. A variable-length STRING goes through libqb's sub_get2 and
- * sub_put2 (qbrt_get_str, qbrt_put_str; PUT also takes a string expression),
+ * sub_put2 (qbrt_get_str, qbrt_put_str; qb64pe rejects any other string expression
+ * with "Expected variable name/array element", errors/getput_put_*),
  * anything else as its bytes through sub_get and sub_put: a number as it is
  * stored, a STRING * n as its n bytes, a TYPE packed (emit.c, U_<name>_pack). */
 static Stmt *parse_getput(Parser *p, const StmtDef *d, int line) {
@@ -317,10 +318,10 @@ static void sema_getput(Sema *s, Stmt *st) {
         sx_target(s, v);
     else
         sx_expr(s, v);
-    if (v->qt == QT_STRING && !v->fixlen)
-        return;
     if (!is_var_ref(v))
         fatal_at(st->line, "%s needs a variable or array element", what);
+    if (v->qt == QT_STRING && !v->fixlen)
+        return;
     if (v->qt == QT_FLOAT || (v->qt == QT_UDT && !v->udt->builtin && udt_has_float(v->udt)))
         fatal_at(st->line, "%s of _FLOAT is not supported (qb64pe's _FLOAT is 32 bytes wide)", what);
     if (v->qt == QT_UDT) {
