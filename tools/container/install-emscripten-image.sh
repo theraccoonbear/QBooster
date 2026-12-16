@@ -26,7 +26,7 @@ DEST=${1:?usage: install-emscripten-image.sh DEST}
 work=$(mktemp -d)
 
 fetch() { # URL SHA256 FILE
-    curl -fsSL --retry 3 -o "$3" "$1"
+    curl -fsSL --retry 6 --retry-connrefused --connect-timeout 30 --max-time 900 -o "$3" "$1"
     printf '%s  %s\n' "$2" "$3" | sha256sum -c -
 }
 

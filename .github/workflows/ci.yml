@@ -14,7 +14,7 @@ jobs:
   build-test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - run: scripts/dev.sh make WERROR=1 difftest
@@ -24,7 +24,7 @@ jobs:
   sss-tests:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
@@ -35,7 +35,7 @@ jobs:
       - name: Summary
         if: always()
         run: scripts/dev.sh scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: sss-test-results
@@ -53,7 +53,7 @@ jobs:
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 test JOBS="$(nproc)"
@@ -85,7 +85,7 @@ jobs:
       SDL: env BACKEND=sdl2 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
       EXEC: ${{ matrix.exec }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: scripts/macos-sdl2-deps.sh
       - run: make BACKEND=sdl2 WERROR=1
       - run: $SDL make test JOBS="$(nproc)"
@@ -107,7 +107,7 @@ jobs:
   sss-game:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
@@ -116,7 +116,7 @@ jobs:
         run: scripts/dev.sh make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-playthrough
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: sss-game-results
@@ -140,7 +140,7 @@ jobs:
     env:
       SDL: env BACKEND=sdl2 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
       - uses: ./.github/actions/sss
@@ -149,7 +149,7 @@ jobs:
         run: scripts/dev.sh $SDL make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh $SDL make sss-playthrough
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: sss-game-sdl2-results
@@ -172,7 +172,7 @@ jobs:
   sss-http:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1 HTTP=curl
       - uses: ./.github/actions/sss
@@ -187,7 +187,7 @@ jobs:
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - run: scripts/dev.sh make test EXEC=host JOBS="$(nproc)"
@@ -203,7 +203,7 @@ jobs:
   host-driven-sss:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
@@ -230,7 +230,7 @@ jobs:
     env:
       QBOOSTER_DEV_TARGET: emscripten
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} WERROR=1
       - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} test JOBS="$(nproc)"
@@ -250,7 +250,7 @@ jobs:
   libretro:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - run: scripts/dev.sh make BACKEND=libretro BUILD=build/libretro WERROR=1
@@ -258,7 +258,7 @@ jobs:
       - run: scripts/dev.sh scripts/libretro-test.sh --sss
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh scripts/sss-playthrough.sh --libretro
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: libretro-results
@@ -277,12 +277,12 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - if: runner.os == 'macOS'
-        run: brew install coreutils && echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+        run: scripts/brew-install.sh coreutils && echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       # SSS's runners and the game scripts need bash 4 or later (mapfile, associative arrays); macOS ships 3.2
       - if: runner.os == 'macOS'
-        run: brew install bash && echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+        run: scripts/brew-install.sh bash && echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - run: uname -m
       - run: make
       - run: make test JOBS="$(nproc)"
@@ -307,7 +307,7 @@ jobs:
     runs-on: ubuntu-24.04
     if: always()
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: >-
           scripts/ci-gate.sh
           build-test=${{ needs.build-test.result }}
