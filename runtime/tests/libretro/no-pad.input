@@ -1,4 +1,6 @@
 # No controller in port 1 (RETRO_DEVICE_NONE before the first retro_run), as
-# the headless build has none: SSS's screens show controller prompts when one
-# is attached. Used by scripts/libretro-test.sh --sss.
+# the headless build has none: SSS draws its prompts for a controller attached
+# at startup (src/3d/input.bas E3D_CtrlInit sets inpLastDev = INP_DEV_PAD), so
+# with one the title reads "PRESS (A) TO PLAY" instead of "PRESS ENTER TO
+# PLAY". Used by scripts/libretro-test.sh --sss; its pad runs use xpad.pads.
 0 device 0 0

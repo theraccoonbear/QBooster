@@ -30,7 +30,11 @@
  *                     capture) converted as the core converts them
  *   --shutdown        fail unless the core asked to shut down
  * Frames of zero words before the program's first frame (the core's
- * placeholder) are not counted; a dupe (NULL frame) is not a frame. Every
+ * placeholder) are not counted; a dupe (NULL frame) is not a frame; nor is a
+ * frame _AUTODISPLAY's clock staged (the frontend sets
+ * QBRT_LIBRETRO_MARK_AUTODISPLAY, and the core then logs "autodisplay frame"
+ * at debug level before each), since how many there are depends on the
+ * host's speed and the headless backend writes none. Every
  * frame must have the size of the geometry last announced, within the
  * maximum. A summary goes to stderr; the core's console output is its own
  * stdout.
@@ -78,7 +82,8 @@ static struct {
 static const char *save_dir = ".";
 static const char *ref_frames;
 static int failed, shutdown_asked;
-static long run_no, frames_shown, dupes, placeholders, geometry_changes, compared;
+static long run_no, frames_shown, dupes, placeholders, geometry_changes, compared, autodisplayed;
+static int next_auto;
 static unsigned geom_w, geom_h, max_w, max_h;
 static retro_keyboard_event_t keyboard;
 
@@ -110,7 +115,10 @@ static void die(const char *fmt, ...) {
 
 static void log_printf(enum retro_log_level level, const char *fmt, ...) {
     va_list ap;
-    (void)level;
+    if (level == RETRO_LOG_DEBUG && !strcmp(fmt, "autodisplay frame\n")) {
+        next_auto = 1;
+        return;
+    }
     fprintf(stderr, "core: ");
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
@@ -211,6 +219,11 @@ static void video(const void *data, unsigned w, unsigned h, size_t pitch) {
         fail("run %ld: a %ux%u frame, the geometry is %ux%u", run_no, w, h, geom_w, geom_h);
     if (pitch != (size_t)w * 4)
         fail("run %ld: pitch %zu for width %u", run_no, pitch, w);
+    if (next_auto) {
+        next_auto = 0;
+        autodisplayed++;
+        return;
+    }
     if (frames_shown == 0 && all_zero(data, w, h)) {
         placeholders++;
         return;
@@ -461,6 +474,8 @@ int main(int argc, char **argv) {
         content = argv[i + 1];
     if (input)
         load_input(input);
+    if (setenv("QBRT_LIBRETRO_MARK_AUTODISPLAY", "1", 1) != 0)
+        die("setenv failed");
 
     lib = dlopen(core_path, RTLD_NOW | RTLD_LOCAL);
     if (!lib)
@@ -516,8 +531,8 @@ int main(int argc, char **argv) {
         check_no_more_frames();
     if (ref_wav)
         check_wav(ref_wav);
-    fprintf(stderr, "retro-frontend: %s: %ld runs, %ld frames shown (%ld compared, %ld placeholders, %ld dupes), last %ux%u, %ld geometry changes, %zu audio frames%s\n",
-            si.library_name, run_no, frames_shown, compared, placeholders, dupes, geom_w, geom_h, geometry_changes,
+    fprintf(stderr, "retro-frontend: %s: %ld runs, %ld frames shown (%ld compared, %ld placeholders, %ld autodisplay, %ld dupes), last %ux%u, %ld geometry changes, %zu audio frames%s\n",
+            si.library_name, run_no, frames_shown, compared, placeholders, autodisplayed, dupes, geom_w, geom_h, geometry_changes,
             played_n, shutdown_asked ? ", shut down" : "");
     return failed;
 }
