@@ -5,6 +5,7 @@
 # unless the pinned SSS commit dropped the test.
 asteroid_models_test
 attack_test
+backdrop_test
 callsign_pad_test
 cli_telem_test
 dbg_output_test

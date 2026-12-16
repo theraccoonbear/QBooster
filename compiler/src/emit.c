@@ -384,6 +384,276 @@ void ex_lvalue(StrBuf *b, Expr *var) {
     emit_lvalue(b, var);
 }
 
+/* ---- evaluation order (docs/adr/1129-operand-evaluation-order.md) ------------- */
+
+/* qb64pe leaves the order of operands to its C++ compiler; C leaves it open
+ * too. Where it can be observed (a FUNCTION changes what another operand
+ * reads), the operands evaluated first are stored in temporaries with comma
+ * operators, in the order g++ gives qb64pe's C++. */
+
+static void add_decl(Emitter *E, const char *text);
+
+static Emitter *cur_E; /* the function being emitted: owner of the temporaries */
+static int n_evtmp;
+
+/* Builtins whose call changes state another operand can read. */
+static int bi_has_effect(const Builtin *bi) {
+    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", NULL};
+    for (int i = 0; names[i]; i++)
+        if (!strcmp(bi->name, names[i]))
+            return 1;
+    return 0;
+}
+
+static int args_have_effect(Expr **args, int n);
+
+/* A FUNCTION call or a stateful builtin anywhere in the expression. */
+static int has_effect(Expr *e) {
+    if (!e)
+        return 0;
+    switch (e->kind) {
+    case EX_NUM:
+    case EX_STR:
+    case EX_VAR: return 0;
+    case EX_UNARY: return has_effect(e->a);
+    case EX_BINARY: return has_effect(e->a) || has_effect(e->b);
+    case EX_CALL:
+        if (e->proc || (e->bi && bi_has_effect(e->bi)))
+            return 1;
+        return args_have_effect(e->args, e->nargs);
+    case EX_INDEX: return args_have_effect(e->args, e->nargs);
+    case EX_FIELD: return has_effect(e->a) || args_have_effect(e->args, e->nargs);
+    }
+    return 1;
+}
+
+static int args_have_effect(Expr **args, int n) {
+    for (int i = 0; i < n; i++)
+        if (has_effect(args[i]))
+            return 1;
+    return 0;
+}
+
+/* Gives the same value wherever it is evaluated: no variable, no call. */
+static int is_fixed(Expr *e) {
+    switch (e->kind) {
+    case EX_NUM:
+    case EX_STR: return 1;
+    case EX_VAR: return e->var && e->var->kind == VK_CONST;
+    case EX_UNARY: return is_fixed(e->a);
+    case EX_BINARY: return is_fixed(e->a) && is_fixed(e->b);
+    default: return 0;
+    }
+}
+
+static int is_qbr(Conv c) {
+    return c == CV_QBR || c == CV_QBR_F2L || c == CV_QBR_D2L;
+}
+
+/* qb64pe's C++ for the expression calls no function (array_check, qbr, pow2,
+ * the qbs_ string functions and most builtins are calls; LEN of a variable,
+ * and INT, FIX, CINT, CLNG, CSNG and CDBL of an integer, are not:
+ * conformance/eval_order_and). */
+static int cpp_call_free(Expr *e) {
+    switch (e->kind) {
+    case EX_NUM: return 1;
+    case EX_STR: return 0;
+    case EX_VAR: return e->qt != QT_STRING;
+    case EX_UNARY: return !is_qbr(e->conv_a) && cpp_call_free(e->a);
+    case EX_BINARY:
+        if (e->a->qt == QT_STRING || e->op == OP_POW || e->round_result || is_qbr(e->conv_a) || is_qbr(e->conv_b))
+            return 0;
+        return cpp_call_free(e->a) && cpp_call_free(e->b);
+    case EX_CALL: {
+        if (!e->bi || e->nargs != 1 || !e->args[0])
+            return 0;
+        Expr *x = e->args[0];
+        const char *n = e->bi->name;
+        if (!strcmp(n, "LEN"))
+            return x->kind == EX_VAR;
+        if (!strcmp(n, "INT") || !strcmp(n, "FIX") || !strcmp(n, "CINT") || !strcmp(n, "CLNG") ||
+            !strcmp(n, "CSNG") || !strcmp(n, "CDBL"))
+            return qt_is_int(x->qt) && cpp_call_free(x);
+        return 0;
+    }
+    case EX_INDEX: return 0;
+    case EX_FIELD: return e->nargs == 0 && (e->a->kind == EX_VAR || (e->a->kind == EX_FIELD && cpp_call_free(e->a)));
+    }
+    return 0;
+}
+
+/* qb64pe writes AND as "a & -(b op c)"; when the comparison calls nothing,
+ * g++ folds that into "(b op c) * a" and evaluates the comparison first. */
+static int and_right_first(Expr *e) {
+    Expr *r = e->b;
+    return e->op == OP_AND && r->kind == EX_BINARY && r->op >= OP_EQ && r->op <= OP_GE && r->a->qt != QT_STRING &&
+           cpp_call_free(r);
+}
+
+/* One operand of a sequenced evaluation: its value, or (addr) the address
+ * or string a by-reference argument passes. */
+typedef struct {
+    Expr *e;
+    const char *addr_type; /* NULL: the value, held in a temporary of its C type */
+} SeqItem;
+
+/* An element passed by reference computes its address: it reads its subscripts. */
+static int addr_is_fixed(Expr *e) {
+    if (e->kind == EX_INDEX)
+        return 0;
+    if (e->kind == EX_FIELD)
+        return e->nargs == 0 && addr_is_fixed(e->a);
+    return 1;
+}
+
+static const char *value_ctype(Expr *e) {
+    if (e->qt == QT_STRING)
+        return RT("str") " *";
+    switch (e->ct) {
+    case CT_INT: return "int";
+    case CT_UINT: return "unsigned int";
+    case CT_LLONG: return "long long";
+    case CT_ULLONG: return "unsigned long long";
+    case CT_FLOAT: return "float";
+    case CT_DOUBLE: return "double";
+    case CT_LDOUBLE: return "long double";
+    default: fatal("internal error: no C type for an evaluation temporary");
+    }
+    return NULL;
+}
+
+static Expr *overrides[256];
+static int n_overrides;
+
+static int overridden(Expr *e) {
+    for (int i = n_overrides - 1; i >= 0; i--)
+        if (overrides[i] == e)
+            return 1;
+    return 0;
+}
+
+/* Items in evaluation order. When one of them has an effect and at least two
+ * are not fixed, writes "(t1 = item1, t2 = item2, " for each item before the
+ * last that is not fixed, and from then on each such item emits as its
+ * temporary. Returns what seq_close() needs, or -1 when no order is forced. */
+static int seq_open(StrBuf *b, SeqItem *items, int n) {
+    if (!cur_E)
+        return -1;
+    int effect = 0, live = 0, last = -1;
+    for (int i = 0; i < n; i++) {
+        Expr *x = items[i].e;
+        if (has_effect(x))
+            effect = 1;
+        if (items[i].addr_type ? !addr_is_fixed(x) : !is_fixed(x)) {
+            live++;
+            last = i;
+        }
+    }
+    if (!effect || live < 2)
+        return -1;
+    sb_putc(b, '(');
+    int pushed = 0;
+    for (int i = 0; i < last; i++) {
+        Expr *x = items[i].e;
+        const char *at = items[i].addr_type;
+        if (at ? addr_is_fixed(x) : is_fixed(x))
+            continue;
+        if (!x->evtmp) {
+            StrBuf nb;
+            sb_init(&nb);
+            sb_printf(&nb, "qbt%d", ++n_evtmp);
+            x->evtmp = sb_take(&nb);
+            sb_printf(&nb, "%s %s;", at ? at : value_ctype(x), x->evtmp);
+            char *d = sb_take(&nb);
+            add_decl(cur_E, d);
+            free(d);
+        }
+        sb_printf(b, "%s = ", x->evtmp);
+        if (!at)
+            emit_expr(b, x);
+        else if (x->qt == QT_STRING)
+            emit_lvalue(b, x);
+        else {
+            sb_putc(b, '&');
+            emit_lvalue(b, x);
+        }
+        sb_puts(b, ", ");
+        if (n_overrides == (int)(sizeof overrides / sizeof overrides[0]))
+            fatal("internal error: expression too deeply sequenced");
+        overrides[n_overrides++] = x;
+        pushed++;
+    }
+    return pushed;
+}
+
+static void seq_close(StrBuf *b, int pushed) {
+    if (pushed < 0)
+        return;
+    n_overrides -= pushed;
+    sb_putc(b, ')');
+}
+
+/* An argument that is evaluated as a value (not an array name or a type name). */
+static int is_value_arg(Expr *x) {
+    if (!x || x->qt == QT_NONE || x->qt == QT_UDT)
+        return 0;
+    if (x->kind == EX_VAR && (!x->var || x->var->ndims))
+        return 0;
+    if (x->kind == EX_FIELD && x->field && x->field->ndims && !x->nargs)
+        return 0;
+    return 1;
+}
+
+/* Builtin and runtime-call arguments: g++ evaluates them right to left. */
+static int seq_open_rt_args(StrBuf *b, Expr **args, int nargs) {
+    SeqItem *items = xcalloc((size_t)(nargs ? nargs : 1), sizeof *items);
+    int n = 0;
+    for (int i = nargs - 1; i >= 0; i--)
+        if (is_value_arg(args[i]))
+            items[n++] = (SeqItem){args[i], NULL};
+    int r = seq_open(b, items, n);
+    free(items);
+    return r;
+}
+
+/* A by-reference element argument: what emit_proc_args passes for it. */
+static int is_elem_ref(Proc *pr, Expr *a, int i, int *refs) {
+    return (a->kind == EX_FIELD || a->kind == EX_INDEX) && (refs[i] || pr->params[i].type == QT_STRING);
+}
+
+/* SUB and FUNCTION arguments, right to left; a variable passed by reference
+ * is not evaluated, an element passed by reference evaluates its address. */
+static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *refs) {
+    SeqItem *items = xcalloc((size_t)(nargs ? nargs : 1), sizeof *items);
+    char **types = xcalloc((size_t)(nargs ? nargs : 1), sizeof *types);
+    int n = 0;
+    for (int i = nargs - 1; i >= 0; i--) {
+        Expr *a = args[i];
+        Param *pa = &pr->params[i];
+        if (pa->is_array)
+            continue;
+        if (is_elem_ref(pr, a, i, refs)) {
+            StrBuf tb;
+            sb_init(&tb);
+            sb_printf(&tb, "%s *", pa->type == QT_STRING ? RT("str") : ctype_of(pa->type, pa->udt));
+            types[i] = sb_take(&tb);
+            items[n++] = (SeqItem){a, types[i]};
+        } else if (pa->type == QT_STRING && a->kind == EX_VAR && a->var->fixlen) {
+            continue;
+        } else if (refs[i] || (pa->type == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
+            continue;
+        } else {
+            items[n++] = (SeqItem){a, NULL};
+        }
+    }
+    int r = seq_open(b, items, n);
+    for (int i = 0; i < nargs; i++)
+        free(types[i]);
+    free(types);
+    free(items);
+    return r;
+}
+
 /* Arguments of a SUB or FUNCTION call. */
 static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs) {
     for (int i = 0; i < nargs; i++) {
@@ -393,6 +663,9 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             sb_puts(b, ", ");
         if (pr->params[i].is_array) {
             ex_array(b, a->var);
+        } else if (a->evtmp && overridden(a) && is_elem_ref(pr, a, i, refs)) {
+            /* the element's address, taken earlier (seq_open_proc_args) */
+            sb_puts(b, a->evtmp);
         } else if (a->kind == EX_FIELD && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a STRING element even in parentheses */
             if (pt != QT_STRING)
@@ -475,17 +748,20 @@ void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *k
 
 static void emit_call(StrBuf *b, Expr *e) {
     if (e->proc) {
+        int seq = seq_open_proc_args(b, e->proc, e->args, e->nargs, e->arg_ref);
         sb_printf(b, "%s(", e->proc->cname);
         emit_proc_args(b, e->proc, e->args, e->nargs, e->arg_conv, e->arg_ref);
         sb_putc(b, ')');
+        seq_close(b, seq);
         return;
     }
     const Builtin *bi = e->bi;
-    if (bi->emit) {
+    int seq = seq_open_rt_args(b, e->args, e->nargs);
+    if (bi->emit)
         bi->emit(b, e);
-        return;
-    }
-    ex_rt_call(b, bi->rt, e->args, e->nargs, bi->args, e->passed);
+    else
+        ex_rt_call(b, bi->rt, e->args, e->nargs, bi->args, e->passed);
+    seq_close(b, seq);
 }
 
 /* Operands the C compiler would diagnose. The BASIC program may legitimately
@@ -588,7 +864,13 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
         *wa = WRAP_SAME;
 }
 
+static void emit_binary(StrBuf *b, Expr *e);
+
 static void emit_expr(StrBuf *b, Expr *e) {
+    if (e->evtmp && overridden(e)) {
+        sb_puts(b, e->evtmp);
+        return;
+    }
     switch (e->kind) {
     case EX_NUM:
         if (e->is_int) {
@@ -619,15 +901,34 @@ static void emit_expr(StrBuf *b, Expr *e) {
     case EX_CALL:
         emit_call(b, e);
         return;
-    case EX_INDEX:
+    case EX_INDEX: {
+        /* subscripts left to right, as qb64pe's sum of array_check terms */
+        SeqItem *items = xcalloc((size_t)e->nargs, sizeof *items);
+        for (int i = 0; i < e->nargs; i++)
+            items[i] = (SeqItem){e->args[i], NULL};
+        int seq = seq_open(b, items, e->nargs);
+        free(items);
         emit_index(b, e);
+        seq_close(b, seq);
         return;
+    }
     case EX_FIELD:
         emit_field(b, e);
         return;
     case EX_BINARY:
         break;
     }
+    /* string operators and ^ are calls in qb64pe (qbs_add, qbs_equal, pow2):
+     * right operand first; AND with a comparison that calls nothing on its
+     * right: the comparison first; otherwise left to right */
+    int right_first = e->a->qt == QT_STRING || e->op == OP_POW || and_right_first(e);
+    SeqItem items[2] = {{right_first ? e->b : e->a, NULL}, {right_first ? e->a : e->b, NULL}};
+    int seq = e->round_result ? -1 : seq_open(b, items, 2);
+    emit_binary(b, e);
+    seq_close(b, seq);
+}
+
+static void emit_binary(StrBuf *b, Expr *e) {
     if (e->a->qt == QT_STRING) {
         sb_puts(b, e->op == OP_ADD ? RT("str_add") "(" : str_cmp_fn(e->op));
         if (e->op != OP_ADD)
@@ -1073,7 +1374,17 @@ static void emit_stmt(Emitter *E, Stmt *s) {
             sb_init(&tb);
             emit_lvalue(&tb, s->target);
             char *t = sb_take(&tb);
-            if (s->target->qt == QT_UDT)
+            /* qb64pe's store is "element = value" (C++17: the value first) or
+             * qbs_set(element, value) (g++: right to left): the value is
+             * evaluated before the element's subscripts (conformance/eval_order_assign) */
+            if (s->target->qt != QT_UDT && !addr_is_fixed(s->target) && !is_fixed(s->value) &&
+                (has_effect(s->value) || has_effect(s->target))) {
+                const char *vt = s->target->qt == QT_STRING ? RT("str") " *" : qt_ctype(s->target->qt);
+                if (s->target->qt == QT_STRING)
+                    ex_line(E, "{ %s qbv = %s; " RT("str_copy") "(%s, qbv); }", vt, v, t);
+                else
+                    ex_line(E, "{ %s qbv = %s; %s = qbv; }", vt, v, t);
+            } else if (s->target->qt == QT_UDT)
                 emit_udt_assign(E, s->target->udt, t, v);
             else if (s->target->qt == QT_STRING)
                 ex_line(E, RT("str_copy") "(%s, %s);", t, v);
@@ -1154,9 +1465,12 @@ static void emit_stmt(Emitter *E, Stmt *s) {
     case ST_CALL: {
         StrBuf b;
         sb_init(&b);
+        int seq = seq_open_proc_args(&b, s->proc, s->args, s->nargs, s->arg_ref);
         sb_printf(&b, "%s(", s->proc->cname);
         emit_proc_args(&b, s->proc, s->args, s->nargs, s->arg_conv, s->arg_ref);
-        sb_puts(&b, ");");
+        sb_putc(&b, ')');
+        seq_close(&b, seq);
+        sb_putc(&b, ';');
         char *t = sb_take(&b);
         ex_line(E, "%s", t);
         free(t);
@@ -1225,7 +1539,9 @@ static void emit_stmt(Emitter *E, Stmt *s) {
         } else {
             StrBuf b;
             sb_init(&b);
+            int seq = seq_open_rt_args(&b, s->args, s->nargs);
             ex_rt_call(&b, s->def->rt, s->args, s->nargs, s->def->args, s->mode);
+            seq_close(&b, seq);
             sb_putc(&b, ';');
             char *t = sb_take(&b);
             ex_line(E, "%s", t);
@@ -1276,7 +1592,9 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     E.proc = pr;
     E.prog = prog;
     E.has_return = pr->has_return;
+    cur_E = &E;
     emit_block(&E, &pr->body);
+    cur_E = NULL;
 
     StrBuf sig;
     sb_init(&sig);
@@ -1383,7 +1701,9 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     E.indent = 1;
     E.prog = prog;
     E.has_return = prog->main_has_return;
+    cur_E = &E;
     emit_block(&E, &prog->main);
+    cur_E = NULL;
 
     fprintf(out, "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n", src_name);
     fprintf(out, "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n\n#include \"" QBOOSTER_RT_HEADER

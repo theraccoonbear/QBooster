@@ -112,6 +112,9 @@ typedef struct Expr {
     int has_args;              /* written with parentheses */
     struct Field *field;       /* sema: the element */
     struct Udt *udt;           /* sema: the TYPE of a QT_UDT value */
+    /* emitter: the C temporary holding this operand when it is evaluated
+     * ahead of its siblings (docs/adr/1129-operand-evaluation-order.md) */
+    char *evtmp;
 } Expr;
 
 typedef struct Stmt Stmt;
