@@ -1392,6 +1392,8 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     fprintf(out, "    size_t qbm = " RT("tmp_mark") "();\n");
     if (pr->uses_mem_lock)
         fprintf(out, "    " RT("mem_lock") " *sf_mem_lock = " RT("mem_lock_new") "(QBRT_MEM_LOCK_SUBFUNC);\n");
+    for (int i = 0; i < pr->nparams; i++)
+        fprintf(out, "    (void)%s;\n", pr->params[i].var->cname);
     if (pr->is_func) {
         if (pr->ret == QT_STRING)
             fprintf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
