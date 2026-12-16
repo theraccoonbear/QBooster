@@ -6,5 +6,8 @@ var qbrtConfig = {
     "--no-telem"
   ],
   "title": "Super Spaceguy Shooter",
-  "data": true
+  "data": true,
+  "persist": [
+    "/home/web_user"
+  ]
 };
