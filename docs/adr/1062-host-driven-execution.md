@@ -118,12 +118,12 @@ The generated C is unchanged. The host thread resumes the program thread and wai
 
 ## Consequences
 
-- Hot code pays nothing in any mode: the generated C is the C measured by the bench today. The per-frame cost is one hand-over (about 10 µs with threads, about 1 µs with JSPI by V8's account, unmeasured here).
-- Four mechanisms (none, thread, JSPI, Asyncify) instead of one. Desktop host-driven mode exercises the thread mechanism that libretro and mobile ship; the two browser builds are tested under node in #64 (whether the pinned node version runs JSPI without a flag is unverified; the Emscripten page shows `node --experimental-wasm-stack-switching`). A state-machine transform would have tested one mechanism everywhere, at the costs listed under (a).
-- The program thread's stack size is set by the runtime (proposed 64 MiB, reserved, not committed), as is the wasm stack for JSPI (Emscripten's default stack size unverified).
+- Hot code pays nothing in any mode: the generated C is the C measured by the bench today. The per-frame cost is one hand-over (about 10 µs with threads, about 1 µs with JSPI by V8's account; measured in #64: 9.3 µs, 0.69 µs with JSPI and 0.45 µs with Asyncify, implementation note, #64).
+- Four mechanisms (none, thread, JSPI, Asyncify) instead of one. Desktop host-driven mode exercises the thread mechanism that libretro and mobile ship; the two browser builds are tested under node in #64 (the pinned node 26.15.0 runs JSPI without a flag; the Emscripten page shows `node --experimental-wasm-stack-switching` for older versions). A state-machine transform would have tested one mechanism everywhere, at the costs listed under (a).
+- The program thread's stack size is set by the runtime (proposed 64 MiB, reserved, not committed), as is the wasm stack for JSPI and Asyncify (64 MiB of linear memory; the main stack is set to 8 MiB with `-sSTACK_SIZE`, implementation note, #64).
 - Host-driven mode is a test-matrix dimension: CI runs `make test`, `make rt-test`, `make sss-test`, the render harness (#49) and the playthrough (#52) in both modes, plus ASan, UBSan and TSan runs in host-driven mode (#63).
 - Input arrives at yields in host-driven mode. A program that reads input in a loop without `_DISPLAY` still sees it at the poll budget; a program that never yields and never reads input never needed it.
-- JSPI's browser support became Baseline on 2026-09-14, so older browsers get the Asyncify build. Every web release ships both builds and the page picks one; the Asyncify build is larger and slower where it is instrumented (Emscripten's estimate: "something like 50% or so"), confined by the `ASYNCIFY_ONLY` list. Its actual size and speed against the JSPI build are measured in #64 (unmeasured here: emsdk is not installed on the development host).
+- JSPI's browser support became Baseline on 2026-09-14, so older browsers get the Asyncify build. Every web release ships both builds and the page picks one; the Asyncify build is larger and slower where it is instrumented (Emscripten's estimate: "something like 50% or so"), confined by the `ASYNCIFY_ONLY` list. Its actual size and speed against the JSPI build were measured in #64: 3 to 9 % larger with qbooster's list, no measurable slowdown outside yields (implementation note, #64).
 - The back-edge watchdog is a qbooster option that is off by default, so the default emitted C, and its performance, are unchanged; with it on, a loop that calls the runtime per iteration costs 5 to 10 % more (measured above).
 
 ### Incremental plan
@@ -167,6 +167,38 @@ As built:
   | `level1` | 0.854 (0.091) | 1.209 (0.621) | 1.594 / 2.344 |
 
   On `bench` host-driven costs 1 %, within the spread. The `level1` runs of the host-driven sitting ran with the machine's 1-minute load rising from 3 to 8 (straight sitting: about 2), and the qb64pe builds, which do not change with `QBRT_EXEC`, slowed by the same factor (qbooster against qb64pe -O2: 0.54 straight, 0.52 host-driven); the first two host-driven `level1` runs, at load 3, were 0.920 and 0.944 ms. SSS yields once per frame, so one hand-over (about 10 µs, measured above) is under 1 % of these frames. On SSS's `music_test`, which reads `_SNDRAWLEN` and `TIMER` in tight loops, a zero poll budget adds about 2 s of CPU to 16.6 s (a yield at every read).
+
+## Implementation note (#64, Emscripten)
+
+As built (ADR-1064): `make TARGET=wasm WASM=jspi|asyncify`. Under node 26.15.0 every case runs host-driven with both mechanisms: 627 pass and 9 `requires` cases are skipped. JSPI needs no node flag.
+
+Measurements: Emscripten 7.0.5, node 26.15.0 and the dev image's gcc on the i7-6700, `-O2` with the project flags. Each value is the best of 5 runs. The host was busy with other work, with a 1-minute load of 4 to 12.
+
+- **Code size.** The Asyncify `.wasm` is 3 to 9 % larger than the JSPI one, against Emscripten's estimate of "something like 50% or so" for whole-program instrumentation. The JS glue is 74.9 KB for JSPI and 78.7 KB for Asyncify. Native executables are 145 to 178 KB, statically linked runtime, dynamic glibc.
+
+  | case | JSPI `.wasm` | Asyncify `.wasm` | Asyncify list (functions) |
+  |---|---|---|---|
+  | `prog_mandelbrot` | 60 701 | 63 005 (+3.8 %) | runtime set only |
+  | `prog_sieve` | 60 696 | 63 422 (+4.5 %) | runtime set only |
+  | `prog_life` | 62 598 | 65 750 (+5.0 %) | runtime set only |
+  | `prog_sortbench` | 64 647 | 69 298 (+7.2 %) | runtime set only |
+  | `prog_recursion` | 60 934 | 66 123 (+8.5 %) | runtime set only |
+  | `gfx_circle` | 70 514 | 72 945 (+3.4 %) | runtime set only |
+  | `gfx_pset` | 72 149 | 77 348 (+7.2 %) | 8 |
+
+- **Speed of the code.**
+  - A program that does not yield runs at the same speed with both mechanisms, within the run-to-run spread. `gfx_circle`, host-driven: native 107 ms, JSPI 483 ms, Asyncify 466 ms; straight through 108, 443 and 464 ms.
+  - `gfx_pset` varied from 1.75 to 4.15 s between sittings under that load, for both mechanisms and both modes. Native was 0.36 s.
+  - The small programs take 45 to 60 ms under node either way, which is node's start and compile.
+- **One hand-over.** `build/scratch/yieldcost.bas`, 200 000 `TIMER` reads host-driven, run with the default poll budget and with 0, where every read yields. The difference divided by 200 000:
+
+  | mechanism | default budget | budget 0 | per yield |
+  |---|---|---|---|
+  | thread (native) | 23 ms | 1 885 ms | 9.3 µs |
+  | JSPI | 275 ms | 411 ms | 0.69 µs |
+  | Asyncify | 264 ms | 352 ms | 0.45 µs |
+
+  The figures are the same in two sittings. Asyncify's cost grows with the depth it unwinds; here that is three frames. The program's stack is 64 MiB of linear memory, the size the thread mechanism uses, and the main stack is 8 MiB.
 
 ## Evidence
 

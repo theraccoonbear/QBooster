@@ -6,7 +6,8 @@
  * runtime core, graphics, sound and math code never include an OS or
  * library header for I/O. Backends planned: headless (tests without a
  * display: frames to PNG, audio to a file, console text to stdout) and
- * sdl2 (the first interactive backend). Later: Emscripten, libretro,
+ * sdl2 (the first interactive backend). make TARGET=wasm builds the
+ * headless backend for Emscripten under node. Later: the browser, libretro,
  * mobile, consoles.
  *
  * Execution model (docs/adr/1062-*.md): by default the program runs straight
@@ -351,7 +352,8 @@ int qbrt_host_stop(void);
 
 /* The mechanism: implemented per host, used only by the runtime's side of
  * the host entry. The desktop backends use a program thread
- * (runtime/backends/thread/qbrt_thread.c, POSIX threads). */
+ * (runtime/backends/thread/qbrt_thread.c, POSIX threads); make TARGET=wasm
+ * uses JSPI or Asyncify (runtime/backends/emscripten/, docs/adr/1064-*.md). */
 
 /* Create the program's context with a stack of stack_bytes; entry runs at
  * the first resume. 0, or -1 on failure. */
