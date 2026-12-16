@@ -53,7 +53,9 @@ The window statements reach the backend through `platform.h` (window visibility,
 - `_FULLSCREEN` records a request when the mode asked for differs from the mode the backend has applied, and the function reads the pending request, else the applied mode, as libqb's `full_screen_set` and `full_screen`. The headless backend never applies one, so after `_FULLSCREEN _SQUAREPIXELS` the function reads 2 even after `_FULLSCREEN OFF`, as qb64pe's does under `$SCREENHIDE` (`win_fullscreen`, `win_fullscreen_forms`). In a shown window qb64pe's display thread may apply a request at any time, after which `OFF` does ask for 0, so `win_fullscreen_shown` reads the function only before `OFF`.
 - `_EXIT` returns the backend's close requests since the last call (none headless). `_MOUSEINPUT` takes the next mouse message (none headless) and returns -1, else 0.
 - `_MOUSEX`/`_MOUSEY` read 0 while the display page is a text page, -1 on a 32-bit display page under `$SCREENHIDE`, else the last message's position clamped to the display page, 0 before any message (`win_exit_mouse*`, `win_mouse_text_hidden`, `win_screenshow`, `window_console`). Under Xvfb qb64pe reads -1 in a shown window until the window is mapped, which happens asynchronously, so the shown-window cases poll with `_DELAY` until the value leaves -1; a shown window with a text display page is not pinned, as nothing observable says when it is mapped.
-- `$RESIZE:STRETCH` is accepted; no backend resizes the window yet (`win_resize_stretch`).
+- `$RESIZE:STRETCH` changes no value the program reads (`win_resize_stretch`); the generated code calls `qbrt_resize_stretch()` at startup, which tells the backend through `qbrt_plat_window_resize_stretch`.
+
+The sdl2 backend (ADR-1054) shows `_DISPLAY` frames and, while `_AUTODISPLAY` is on, the display page (`qbrt_gfx_window_page`) in an SDL2 window, applies full-screen requests at the next frame shown, and reports a window close to `_EXIT` (or ends the program as SYSTEM does before the first `_EXIT`). Mouse and keyboard input are still those of the headless backend (#55).
 
 ## Frame and audio output (headless)
 

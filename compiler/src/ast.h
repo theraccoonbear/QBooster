@@ -332,6 +332,7 @@ typedef struct {
     int console_only; /* $CONSOLE:ONLY or $CONSOLE: the program has a console */
     int windowed;     /* $CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
     int screen_hide;  /* $SCREENHIDE */
+    int resize_stretch; /* $RESIZE:STRETCH */
     /* sema */
     Var *globals;    /* module variables and every CONST, in order */
     Label *labels;   /* module-level labels */
