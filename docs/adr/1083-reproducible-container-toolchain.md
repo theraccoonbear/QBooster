@@ -106,18 +106,19 @@ The snapshot service was rejected above for speed. Measured again on the develop
 
 ### Decision
 
-- The `dev` stage writes `/etc/apt/apt.conf.d/50qbooster-snapshot` before its first `apt-get`:
-  - `APT::Snapshot "20261215T000000Z"`: apt 2.7 in noble rewrites the image's `archive.ubuntu.com` and `security.ubuntu.com` sources to `https://snapshot.ubuntu.com/ubuntu/20261215T000000Z/`, an immutable view of every suite at that moment.
-  - `Acquire::Retries "5"`: a failed download is tried up to five more times, for network errors.
-  - `APT::Update::Error-Mode "any"`: without it, an index that fails to download is only a warning and `apt-get update` succeeds with stale or missing lists.
-- The file stays in the image, so every stage built `FROM dev` (the `emscripten` stage, later SDK stages) reads the same snapshot with no change of its own.
+- The timestamp is one `ARG`, `UBUNTU_SNAPSHOT` (now `20261215T000000Z`), in `tools/container/Containerfile`. Before its first `apt-get`, the `dev` stage:
+  - rewrites the `URIs:` of the base image's `/etc/apt/sources.list.d/ubuntu.sources` (`archive.ubuntu.com` and `security.ubuntu.com`) to `https://snapshot.ubuntu.com/ubuntu/<UBUNTU_SNAPSHOT>/`, an immutable view of every suite at that moment;
+  - fails the build if any source in `/etc/apt` still names another URI, so a changed base image cannot fall back to the live archive unnoticed;
+  - writes `/etc/apt/apt.conf.d/50qbooster` with `Acquire::Retries "5"` (a failed download is tried up to five more times, for network errors) and `APT::Update::Error-Mode "any"` (without it, an index that fails to download is only a warning and `apt-get update` succeeds with stale or missing lists).
+- apt's own `APT::Snapshot` setting was tried first and is not used. With it, CI's first build (ci run 49860398028, job `build-test`) still fetched `noble-security/universe/binary-amd64/Packages.gz` from `security.ubuntu.com`, whose Release was dated 2026-12-16 15:19, and failed on the same `Mirror sync in progress?` error. Rewritten sources leave apt no live-archive host to use.
+- The sources and settings stay in the image, so every stage built `FROM dev` (the `emscripten` stage, later SDK stages) reads the same snapshot with no change of its own.
 - The snapshot is served only over https, and the base image has no CA certificates. The first `apt-get update` and the install of `ca-certificates` alone run with `Acquire::https::snapshot.ubuntu.com::Verify-Peer=false`. Integrity does not depend on TLS: apt still checks the `InRelease` signature against the base image's Ubuntu keyring and every file against the hashes it lists, which is all that protected the plain-http archive used before. Everything after that runs with TLS verified.
 - `pinned-packages.txt` stays. The snapshot fixes its versions already; the list makes the floating-point toolchain explicit and fails the build if a bump of the snapshot moves one of them.
 
 ### Bumping the snapshot
 
 1. Pick a timestamp (`YYYYMMDDTHHMMSSZ`, UTC) and check that its indexes hold every version in `pinned-packages.txt`, for example from `https://snapshot.ubuntu.com/ubuntu/<timestamp>/dists/noble-updates/main/binary-amd64/Packages.gz` and `noble-security`. Bump `pinned-packages.txt` too if libc6 or the compilers moved on purpose.
-2. Change the timestamp in `tools/container/Containerfile`. That changes the image tag, so every CI job rebuilds the image once.
+2. Change `UBUNTU_SNAPSHOT` in `tools/container/Containerfile`. That changes the image tag, so every CI job rebuilds the image once.
 3. Rebuild with `scripts/dev.sh --build` and run `scripts/dev.sh make test` and `scripts/bless.sh --check --all` and `--check --pending --all` in the new image, as for any other bump in this ADR.
 
 ### Consequences
@@ -129,8 +130,8 @@ The snapshot service was rejected above for speed. Measured again on the develop
 
 ### Evidence
 
-On the development host (podman 5.8.9), image `localhost/qbooster-dev:20711b8945ac3caf`:
+On the development host (podman 5.8.9), image `localhost/qbooster-dev:30e6d37bf480fbab`:
 
-- Full image build from nothing: 4 min 41 s. Every index and package came from `snapshot.ubuntu.com/ubuntu/20261215T000000Z`.
+- The `dev` stage built from nothing in 6 min 26 s with `archive.ubuntu.com` and `security.ubuntu.com` resolved to an unreachable address (`podman build --add-host`), so no file came from the live archive. The image's sources name only `https://snapshot.ubuntu.com/ubuntu/20261215T000000Z/`.
 - The image reports `ldd (Ubuntu GLIBC 2.39-0ubuntu8.13) 2.39` and `cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0`, the same as before the change.
 - `scripts/dev.sh make`: no warnings. `scripts/dev.sh make test`: 636 passed, 0 failed, 0 skipped.
