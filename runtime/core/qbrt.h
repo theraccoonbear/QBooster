@@ -238,6 +238,27 @@ static inline int qbrt_cond_err(int v, int line, int incl_line, const char *incl
     }
     return v;
 }
+/* qbrt_cond and qbrt_cond_err in a function that keeps array element
+ * addresses: the handler can change any array or variable, so *kept (the
+ * bits saying which addresses are current) is cleared before it runs
+ * (docs/adr/1220-kept-element-addresses.md). */
+static inline int qbrt_cond_kept(size_t mark, int v, uint64_t *kept, int line, int incl_line, const char *incl_file) {
+    qbrt_tmp_free_to(mark);
+    if (qbrt_new_error) {
+        *kept = 0;
+        qbrt_check(line, incl_line, incl_file);
+        return 1;
+    }
+    return v;
+}
+static inline int qbrt_cond_err_kept(int v, uint64_t *kept, int line, int incl_line, const char *incl_file) {
+    if (qbrt_new_error) {
+        *kept = 0;
+        qbrt_check(line, incl_line, incl_file);
+        return 1;
+    }
+    return v;
+}
 
 /* GOSUB/RETURN: one stack of return point numbers for the whole program, as
  * libqb keeps it (return_point[]). The generated code of each function maps

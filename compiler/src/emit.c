@@ -23,6 +23,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct KeptElem KeptElem;
+
 struct Emitter {
     StrBuf *body;   /* the current function's statements */
     StrBuf *decls;  /* its local declarations (module level: file-scope statics) */
@@ -31,6 +33,11 @@ struct Emitter {
     Program *prog;
     int has_return; /* the function has a RETURN: GOSUB return points are labels */
     int full_checks; /* an error can be pending when a statement starts: every statement checks */
+    /* array elements whose address a SUB or FUNCTION keeps (docs/adr/1220-kept-element-addresses.md) */
+    KeptElem *kept;
+    int nkept;
+    int kept_on;        /* writing a statement that reads kept addresses */
+    uint64_t kept_used; /* the kept elements it reads */
 };
 
 static void ind(Emitter *E) {
@@ -454,7 +461,11 @@ static void emit_element(StrBuf *b, Var *a, const char *offset) {
     sb_printf(b, "->data)[%s]", offset);
 }
 
+static int kept_use(StrBuf *b, Expr *e);
+
 static void emit_index(StrBuf *b, Expr *e) {
+    if (kept_use(b, e))
+        return;
     StrBuf ob;
     sb_init(&ob);
     emit_offset(&ob, e);
@@ -1390,6 +1401,325 @@ static int expr_fx(Expr *e) {
     }
 }
 
+/* ---- kept element addresses (docs/adr/1220-kept-element-addresses.md) --------- */
+
+/* A SUB or FUNCTION that reads the same array element (same array, same
+ * variables or constants as subscripts) in two or more statements keeps its
+ * address in qbkpN. Bit N of qbkv says the address is current: a statement
+ * that reads the element computes the address with its subscript checks first
+ * when the bit is clear, and sets it when no error is pending. The bits are
+ * cleared wherever the address can go stale: a store to a subscript variable,
+ * any statement or condition that calls a SUB or FUNCTION or a builtin with
+ * effects, any other statement (REDIM, ERASE, READ, SWAP, ...), and before
+ * the error handler runs. Only statements whose sole possible error is error
+ * 9 of a subscript read kept addresses, so computing them first raises the
+ * same error at the same statement. */
+#define KEPT_MAX 64
+
+struct KeptElem {
+    Expr *e; /* the first such element in the function */
+    int uses;
+};
+
+/* Evaluating it changes nothing and raises no error but a subscript's
+ * error 9: as expr_fx without FX_TMP, where FX_ERR comes only from
+ * subscripts. */
+static int place_pure(Expr *e);
+static int expr_pure(Expr *e);
+
+static int args_pure(Expr **args, int n) {
+    for (int i = 0; i < n; i++)
+        if (!args[i] || !expr_pure(args[i]))
+            return 0;
+    return 1;
+}
+
+static int place_pure(Expr *e) {
+    switch (e->kind) {
+    case EX_VAR: return e->var && !e->fixlen;
+    case EX_INDEX: return !e->fixlen && args_pure(e->args, e->nargs);
+    case EX_FIELD:
+        if (e->fixlen || e->qt == QT_STRING)
+            return 0;
+        return place_pure(e->a) && args_pure(e->args, e->nargs);
+    default: return 0;
+    }
+}
+
+static int expr_pure(Expr *e) {
+    if (!e || e->qt == QT_STRING || e->qt == QT_UDT)
+        return 0;
+    switch (e->kind) {
+    case EX_NUM: return 1;
+    case EX_VAR:
+        if (e->args || e->proc || e->bi)
+            return 0;
+        return place_pure(e);
+    case EX_UNARY: return expr_pure(e->a);
+    case EX_BINARY:
+        if (e->a->qt == QT_STRING || e->op == OP_POW)
+            return 0;
+        return expr_pure(e->a) && expr_pure(e->b);
+    case EX_CALL:
+        if (e->proc || !e->bi || !bi_is_quiet(e->bi))
+            return 0;
+        return args_pure(e->args, e->nargs);
+    case EX_INDEX:
+    case EX_FIELD: return place_pure(e);
+    default: return 0;
+    }
+}
+
+/* A numeric assignment that changes nothing but its target */
+static int assign_pure(Stmt *s) {
+    Expr *t = s->target;
+    return t->qt != QT_STRING && t->qt != QT_UDT && !t->fixlen && place_pure(t) && expr_pure(s->value);
+}
+
+/* A subscript the address can be kept for: an integer literal, or a
+ * numeric variable that is not a parameter (a parameter may be another
+ * name of a variable stored to under its own name). */
+static int kept_subscript(Expr *x) {
+    if (x->kind == EX_NUM)
+        return x->is_int;
+    if (x->kind != EX_VAR || x->args || x->proc || x->bi || !x->var)
+        return 0;
+    Var *v = x->var;
+    return !v->fixlen && !v->ndims && v->kind != VK_PARAM && v->type != QT_STRING && v->type != QT_UDT;
+}
+
+static int kept_candidate(Expr *e) {
+    if (e->kind != EX_INDEX || e->fixlen || !e->var || e->var->type == QT_STRING || e->nargs < 1)
+        return 0;
+    for (int i = 0; i < e->nargs; i++)
+        if (!e->args[i] || !kept_subscript(e->args[i]))
+            return 0;
+    return 1;
+}
+
+static int same_element(Expr *a, Expr *b) {
+    if (a->var != b->var || a->nargs != b->nargs)
+        return 0;
+    for (int i = 0; i < a->nargs; i++) {
+        Expr *x = a->args[i], *y = b->args[i];
+        if (x->kind != y->kind || (x->kind == EX_NUM ? x->ival != y->ival : x->var != y->var))
+            return 0;
+    }
+    return 1;
+}
+
+static int kept_find(Emitter *E, Expr *e) {
+    if (!kept_candidate(e))
+        return -1;
+    for (int k = 0; k < E->nkept; k++)
+        if (same_element(E->kept[k].e, e))
+            return k;
+    return -1;
+}
+
+static void kept_count(Emitter *E, Expr *e) {
+    if (!e)
+        return;
+    switch (e->kind) {
+    case EX_UNARY: kept_count(E, e->a); return;
+    case EX_BINARY:
+        kept_count(E, e->a);
+        kept_count(E, e->b);
+        return;
+    case EX_CALL:
+        for (int i = 0; i < e->nargs; i++)
+            kept_count(E, e->args[i]);
+        return;
+    case EX_FIELD:
+        kept_count(E, e->a);
+        for (int i = 0; i < e->nargs; i++)
+            kept_count(E, e->args[i]);
+        return;
+    case EX_INDEX: {
+        if (!kept_candidate(e))
+            return;
+        int k = kept_find(E, e);
+        if (k < 0) {
+            E->kept = xrealloc(E->kept, (size_t)(E->nkept + 1) * sizeof *E->kept);
+            k = E->nkept++;
+            E->kept[k].e = e;
+            E->kept[k].uses = 0;
+        }
+        E->kept[k].uses++;
+        return;
+    }
+    default: return;
+    }
+}
+
+/* The places that read kept addresses: a pure numeric assignment to a
+ * variable or a TYPE element (an array element target keeps qb64pe's order,
+ * offset, pending-error test, value), the first condition of an IF, a DO or
+ * LOOP condition, a FOR's start, limit and step, a numeric SELECT CASE
+ * selector. */
+static int assign_reads_kept(Stmt *s) {
+    return assign_pure(s) && s->target->kind != EX_INDEX;
+}
+
+static int for_pure(Stmt *s) {
+    return expr_pure(s->start) && expr_pure(s->limit) && (!s->step || expr_pure(s->step));
+}
+
+static void kept_scan(Emitter *E, Block *b) {
+    for (int i = 0; i < b->n; i++) {
+        Stmt *s = b->v[i];
+        switch (s->kind) {
+        case ST_ASSIGN:
+            if (assign_reads_kept(s)) {
+                kept_count(E, s->target);
+                kept_count(E, s->value);
+            }
+            break;
+        case ST_IF:
+            if (expr_pure(s->conds[0]))
+                kept_count(E, s->conds[0]);
+            for (int j = 0; j < s->nconds; j++)
+                kept_scan(E, &s->blocks[j]);
+            if (s->else_block)
+                kept_scan(E, s->else_block);
+            break;
+        case ST_FOR:
+            if (for_pure(s)) {
+                kept_count(E, s->start);
+                kept_count(E, s->limit);
+                kept_count(E, s->step);
+            }
+            kept_scan(E, s->body);
+            break;
+        case ST_DO:
+            if (s->cond_pos && expr_pure(s->cond))
+                kept_count(E, s->cond);
+            kept_scan(E, s->body);
+            break;
+        case ST_SELECT:
+            if (s->sel_var->type != QT_STRING && expr_pure(s->sel))
+                kept_count(E, s->sel);
+            for (int j = 0; j < s->ncases; j++)
+                kept_scan(E, &s->cases[j].body);
+            break;
+        default: break;
+        }
+    }
+}
+
+/* The elements of a SUB or FUNCTION read in two or more statements, at most
+ * KEPT_MAX of them; the module-level code keeps none (an ON ERROR handler
+ * re-enters it). */
+static void kept_setup(Emitter *E, Block *body) {
+    kept_scan(E, body);
+    int n = 0;
+    for (int k = 0; k < E->nkept && n < KEPT_MAX; k++)
+        if (E->kept[k].uses >= 2)
+            E->kept[n++] = E->kept[k];
+    E->nkept = n;
+    if (!n)
+        return;
+    StrBuf d;
+    sb_init(&d);
+    add_decl(E, "uint64_t qbkv = 0;");
+    for (int k = 0; k < n; k++) {
+        Var *a = E->kept[k].e->var;
+        sb_printf(&d, "%s *qbkp%d = 0;", ctype_of(a->type, a->udt), k);
+        char *t = sb_take(&d);
+        add_decl(E, t);
+        free(t);
+    }
+}
+
+static int kept_use(StrBuf *b, Expr *e) {
+    if (!cur_E || !cur_E->kept_on)
+        return 0;
+    int k = kept_find(cur_E, e);
+    if (k < 0)
+        return 0;
+    cur_E->kept_used |= (uint64_t)1 << k;
+    sb_printf(b, "(*qbkp%d)", k);
+    return 1;
+}
+
+/* Start writing a statement, which reads kept addresses when it is pure: its
+ * C text is built between kept_begin and kept_validate. */
+static void kept_begin(Emitter *E, int pure) {
+    E->kept_on = pure && E->nkept > 0;
+    E->kept_used = 0;
+}
+
+/* The address of each kept element the statement reads, with its checks,
+ * where it is not current; then the statement's own text. */
+static void kept_validate(Emitter *E) {
+    E->kept_on = 0;
+    for (int k = 0; k < E->nkept; k++) {
+        if (!(E->kept_used & ((uint64_t)1 << k)))
+            continue;
+        StrBuf b;
+        sb_init(&b);
+        emit_index(&b, E->kept[k].e);
+        char *t = sb_take(&b);
+        ex_line(E, "if (!(qbkv & 0x%" PRIx64 "ULL)) { qbkp%d = &%s; if (!" RT("new_error") ") qbkv |= 0x%" PRIx64 "ULL; }",
+                (uint64_t)1 << k, k, t, (uint64_t)1 << k);
+        free(t);
+    }
+    E->kept_used = 0;
+}
+
+static void kept_clear(Emitter *E) {
+    if (E->nkept)
+        ex_line(E, "qbkv = 0;");
+}
+
+/* After a store to v: the elements with v as a subscript */
+static void kept_stored(Emitter *E, Expr *target) {
+    if (!E->nkept)
+        return;
+    if (target->kind != EX_VAR || !target->var) {
+        if (target->kind != EX_FIELD && target->kind != EX_INDEX)
+            kept_clear(E);
+        return;
+    }
+    Var *v = target->var;
+    if (v->kind == VK_PARAM) {
+        kept_clear(E);
+        return;
+    }
+    uint64_t m = 0;
+    for (int k = 0; k < E->nkept; k++) {
+        Expr *e = E->kept[k].e;
+        for (int i = 0; i < e->nargs; i++)
+            if (e->args[i]->kind == EX_VAR && e->args[i]->var == v)
+                m |= (uint64_t)1 << k;
+    }
+    if (m)
+        ex_line(E, "qbkv &= ~0x%" PRIx64 "ULL;", m);
+}
+
+/* A condition that may change what a kept address depends on: the bits are
+ * cleared each time before it is evaluated. */
+static char *kept_cond_text(Expr *c, char *v) {
+    if (!cur_E || !cur_E->nkept || expr_pure(c))
+        return v;
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, "(qbkv = 0, %s)", v);
+    free(v);
+    return sb_take(&b);
+}
+
+/* The error check in front of a call of qbrt_check, which can run the
+ * handler: "if (pending) qbrt_check(...)" with the bits cleared first. */
+static void emit_error_check(Emitter *E, const char *l, const char *after) {
+    if (E->nkept)
+        ex_line(E, "if (" RT("new_error") ") { qbkv = 0; " RT("check") "(%s);%s }", l, after);
+    else if (*after)
+        ex_line(E, "if (" RT("new_error") ") { " RT("check") "(%s);%s }", l, after);
+    else
+        ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+}
+
 /* End of a statement: free its temporaries, handle a pending error; fx says
  * which of the two the statement can need. */
 static void stmt_end_fx(Emitter *E, int loc, int fx) {
@@ -1399,7 +1729,7 @@ static void stmt_end_fx(Emitter *E, int loc, int fx) {
         ex_line(E, RT("tmp_free_to") "(qbm);");
     if (fx & FX_ERR) {
         char *l = loc_args(loc);
-        ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+        emit_error_check(E, l, "");
         free(l);
     }
 }
@@ -1420,10 +1750,11 @@ static char *cond_wrap(const char *v, int fx, int loc) {
         return sb_take(&b);
     }
     char *l = loc_args(loc);
+    int kept = cur_E && cur_E->nkept;
     if (fx & FX_TMP)
-        sb_printf(&b, RT("cond") "(qbm, %s, %s)", v, l);
+        sb_printf(&b, "%s(qbm, %s, %s%s)", kept ? RT("cond_kept") : RT("cond"), v, kept ? "&qbkv, " : "", l);
     else
-        sb_printf(&b, RT("cond_err") "(%s, %s)", v, l);
+        sb_printf(&b, "%s(%s, %s%s)", kept ? RT("cond_err_kept") : RT("cond_err"), v, kept ? "&qbkv, " : "", l);
     free(l);
     return sb_take(&b);
 }
@@ -1437,7 +1768,7 @@ static char *cond_str_neg(Expr *c, int loc, int neg) {
     sb_puts(&b, neg ? "!(" : "(");
     emit_expr(&b, c);
     sb_puts(&b, neg ? ")" : ") != 0");
-    char *v = sb_take(&b);
+    char *v = kept_cond_text(c, sb_take(&b));
     char *r = cond_wrap(v, expr_fx(c), loc);
     free(v);
     return r;
@@ -1456,7 +1787,7 @@ static char *elseif_cond_str(Expr *c) {
     sb_puts(&b, tmp ? RT("cond_free") "(qbm, (" : "((");
     emit_expr(&b, c);
     sb_puts(&b, ") != 0)");
-    return sb_take(&b);
+    return kept_cond_text(c, sb_take(&b));
 }
 
 /* A function whose ELSEIF can raise an error leaves it pending into the next
@@ -1638,10 +1969,17 @@ static void emit_for(Emitter *E, Stmt *s) {
     sb_init(&vb);
     ex_lvalue(&vb, s->var);
     char *v = sb_take(&vb);
+    int pure = for_pure(s);
+    if (pure)
+        kept_begin(E, 1);
+    else
+        kept_clear(E);
     char *start = conv_str(int_temp && qt_is_float(s->start->qt) ? CV_QBR : CV_NONE, s->start);
     char *limit = conv_str(int_temp && qt_is_float(s->limit->qt) ? CV_QBR : CV_NONE, s->limit);
     char *step = s->step ? conv_str(int_temp && qt_is_float(s->step->qt) ? CV_QBR : CV_NONE, s->step)
                          : xstrdup("1");
+    if (pure)
+        kept_validate(E);
     ex_line(E, "for_value%d = %s;", u, start);
     ex_line(E, "for_limit%d = %s;", u, limit);
     ex_line(E, "for_step%d = %s;", u, step);
@@ -1656,7 +1994,9 @@ static void emit_for(Emitter *E, Stmt *s) {
         ex_line(E, RT("tmp_free_to") "(qbm);");
     if (fx & FX_ERR) {
         char *l = loc_args(s->line);
-        ex_line(E, "if (" RT("new_error") ") { " RT("check") "(%s); goto for_body%d; }", l, u);
+        char after[48];
+        snprintf(after, sizeof after, " goto for_body%d;", u);
+        emit_error_check(E, l, after);
         free(l);
     }
     ex_line(E, "goto for_entry%d;", u);
@@ -1668,6 +2008,7 @@ static void emit_for(Emitter *E, Stmt *s) {
     ex_line(E, "for_entry%d:", u);
     E->indent++;
     ex_line(E, "%s = for_value%d;", v, u);
+    kept_stored(E, s->var);
     ex_line(E, "if (for_neg%d) {", u);
     ex_line(E, "    if (for_value%d < for_limit%d) break;", u, u);
     ex_line(E, "} else {");
@@ -1700,7 +2041,9 @@ static void emit_do(Emitter *E, Stmt *s) {
     ex_line(E, "for (;;) {");
     E->indent++;
     if (s->cond_pos == 1) {
+        kept_begin(E, expr_pure(s->cond));
         char *c = cond_str_neg(s->cond, s->line, s->until);
+        kept_validate(E);
         ex_line(E, "if (!%s) break;", c);
         free(c);
     }
@@ -1709,7 +2052,9 @@ static void emit_do(Emitter *E, Stmt *s) {
         ex_line(E, "loop_cont%d:;", s->uid);
     if (s->cond_pos == 2) {
         /* an error in it is reported at the LOOP line (conformance/stmt_end_errors) */
+        kept_begin(E, expr_pure(s->cond));
         char *c = cond_str_neg(s->cond, s->loop_line, !s->until);
+        kept_validate(E);
         ex_line(E, "if (%s) break;", c);
         free(c);
     }
@@ -1724,6 +2069,11 @@ static void emit_select(Emitter *E, Stmt *s) {
     StrBuf b;
     sb_init(&b);
     Var *v = s->sel_var;
+    int pure = v->type != QT_STRING && expr_pure(s->sel);
+    if (pure)
+        kept_begin(E, 1);
+    else
+        kept_clear(E);
     if (v->type == QT_STRING) {
         sb_printf(&b, RT("str_set") "(%s, ", v->cname);
         emit_expr(&b, s->sel);
@@ -1738,6 +2088,8 @@ static void emit_select(Emitter *E, Stmt *s) {
         emit_conv(&b, s->conv_value, s->sel);
         sb_putc(&b, ';');
     }
+    if (pure)
+        kept_validate(E);
     char *t = sb_take(&b);
     ex_line(E, "%s", t);
     free(t);
@@ -1755,6 +2107,11 @@ static void emit_select(Emitter *E, Stmt *s) {
             StrBuf cb;
             sb_init(&cb);
             int fx = 0;
+            int items_pure = 1;
+            for (int j = 0; j < c->nitems; j++)
+                items_pure = items_pure && expr_pure(c->items[j].c1) && (!c->items[j].c2 || expr_pure(c->items[j].c2));
+            if (!items_pure && E->nkept)
+                sb_puts(&cb, "(qbkv = 0, ");
             for (int j = 0; j < c->nitems; j++) {
                 CaseItem *it = &c->items[j];
                 if (j)
@@ -1769,6 +2126,8 @@ static void emit_select(Emitter *E, Stmt *s) {
                 }
                 sb_putc(&cb, ')');
             }
+            if (!items_pure && E->nkept)
+                sb_putc(&cb, ')');
             char *conds = sb_take(&cb);
             char *w = cond_wrap(conds, fx, c->line);
             ex_line(E, "%sif (%s) {", first ? "" : "} else ", w);
@@ -1894,7 +2253,28 @@ static void emit_implicit_dims(Emitter *E, Stmt *s) {
 
 static void emit_stmt_inner(Emitter *E, Stmt *s);
 
+/* Statements that change no variable and no array but what they store to,
+ * call nothing, and keep or clear the kept addresses themselves */
+static int stmt_keeps(Stmt *s) {
+    switch (s->kind) {
+    case ST_ASSIGN: return assign_pure(s);
+    case ST_DIM: /* clears after it, when it allocates anything */
+    case ST_IF:
+    case ST_FOR:
+    case ST_DO:
+    case ST_SELECT:
+    case ST_LABEL:
+    case ST_GOTO:
+    case ST_EXIT:
+    case ST_CONST:
+    case ST_TYPE: return 1;
+    default: return 0;
+    }
+}
+
 static void emit_stmt(Emitter *E, Stmt *s) {
+    if (s->nimplicit || !stmt_keeps(s))
+        kept_clear(E);
     emit_implicit_dims(E, s);
     emit_stmt_inner(E, s);
 }
@@ -1906,8 +2286,10 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         stmt_end(E, s->line);
         return;
     case ST_DIM:
-        if (emit_dim(E, s))
+        if (emit_dim(E, s)) {
+            kept_clear(E);
             stmt_end(E, s->line);
+        }
         return;
     case ST_CONST:
     case ST_TYPE:
@@ -1920,6 +2302,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         stmt_end(E, s->line);
         return;
     case ST_ASSIGN: {
+        kept_begin(E, assign_reads_kept(s));
         char *v = conv_str(s->conv_value, s->value);
         int afx = s->target->qt == QT_STRING || s->target->qt == QT_UDT
                       ? FX_ALL
@@ -1937,6 +2320,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             sb_init(&tb);
             emit_lvalue(&tb, s->target);
             char *t = sb_take(&tb);
+            kept_validate(E);
             /* qb64pe's store is "element = value" (C++17: the value first) or
              * qbs_set(element, value) (g++: right to left): the value is
              * evaluated before the element's subscripts (conformance/eval_order_assign) */
@@ -1966,6 +2350,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         }
         if (s->target->kind == EX_INDEX) {
             /* qb64pe: the offset first; the store only if no error is pending */
+            kept_validate(E);
             StrBuf ob, tb;
             sb_init(&ob);
             emit_offset(&ob, s->target);
@@ -1993,6 +2378,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         sb_init(&tb);
         ex_lvalue(&tb, s->target);
         char *t = sb_take(&tb);
+        kept_validate(E);
         if (s->target->fixlen)
             ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->fixlen, v);
         else if (s->target->qt == QT_STRING)
@@ -2001,6 +2387,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
         else
             ex_line(E, "%s = %s;", t, v);
+        if (assign_pure(s))
+            kept_stored(E, s->target);
         free(t);
         free(v);
         stmt_end_fx(E, s->line, afx);
@@ -2008,7 +2396,9 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
     }
     case ST_IF:
         for (int i = 0; i < s->nconds; i++) {
+            kept_begin(E, !i && expr_pure(s->conds[i]));
             char *c = i ? elseif_cond_str(s->conds[i]) : cond_str(s->conds[i], s->line);
+            kept_validate(E);
             ex_line(E, "%sif (%s) {", i ? "} else " : "", c);
             free(c);
             E->indent++;
@@ -2052,7 +2442,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             emit_label(E, s->lab);
         if (s->lab->ret_target) {
             char *l = loc_args(s->line);
-            ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+            emit_error_check(E, l, "");
             free(l);
         }
         return;
@@ -2185,8 +2575,10 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     E.has_return = pr->has_return;
     E.full_checks = block_defers_error(&pr->body);
     cur_E = &E;
+    kept_setup(&E, &pr->body);
     emit_block(&E, &pr->body);
     cur_E = NULL;
+    free(E.kept);
 
     StrBuf sig;
     sb_init(&sig);
