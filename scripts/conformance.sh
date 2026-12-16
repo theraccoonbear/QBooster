@@ -4,8 +4,9 @@
 # usage: scripts/conformance.sh [-j N] [NAME...]
 #
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
-# translate with qbooster, compile the C with the project CFLAGS, run it in an
-# empty directory (build/conformance/run/NAME) with
+# translate with qbooster, compile the C with the project CFLAGS into a fresh
+# directory (build/conformance/run/NAME/bin/NAME), launch it from
+# build/conformance/run/NAME (it then makes bin/ current) with
 # stdin from /dev/null under a time limit, and diff its stdout against
 # conformance/expected/NAME.txt (made by scripts/bless.sh).
 #
@@ -105,8 +106,11 @@ case_main() { # NAME
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/$name.qbooster.log")"
         return
     fi
+    # the program makes its executable's directory current (conformance/startdir_exe.bas):
+    # each executable gets a fresh directory, below the one it is launched from
+    rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name/bin"
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/$name" "$OUT/$name.c" build/libqbrt.a -lm \
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" build/libqbrt.a -lm \
         >"$OUT/$name.cc.log" 2>&1; then
         report_fail "$name" "C compile failed (build/conformance/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
@@ -117,10 +121,9 @@ case_main() { # NAME
         head -n 10 "$OUT/$name.cc.log"
         return 1
     fi
-    rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name"
     case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
     # shellcheck disable=SC2086
-    (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    (cd "$OUT/run/$name" && timeout "$RUN_TIMEOUT" env $case_env "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     fatal=$(sed -n "2s/^' fatal: //p" "$src")
     if [ -n "$fatal" ]; then

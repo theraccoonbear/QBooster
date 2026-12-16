@@ -374,3 +374,7 @@ int qbrt_plat_setenv(const char *name, const char *value) {
 int qbrt_plat_getcwd(char *buf, size_t cap) {
     return getcwd(buf, cap) ? 0 : -1;
 }
+
+int qbrt_plat_chdir(const char *path) {
+    return chdir(path);
+}
