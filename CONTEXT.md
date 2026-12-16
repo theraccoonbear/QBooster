@@ -34,7 +34,7 @@ runtime/
   core/qbrt_using.c   PRINT [#n,] USING (port of libqb print_using and its print_using_* callers)
   core/qbrt_main.c    END, SYSTEM
   core/qbrt_entry.c   main(): straight through, or host-driven with QBRT_EXEC=host; an object of its own, so a host can bring its own entry
-  core/qbrt_host.c    host-driven execution (ADR-1062): qbrt_yield, qbrt_wait_ns, qbrt_exit, the host entry of platform.h section 9, the desktop host loop, the watchdog
+  core/qbrt_host.c    host-driven execution (ADR-1062): qbrt_yield, qbrt_wait_ns, qbrt_wait_input (yields until a console line is there; ADR-1223), qbrt_exit, the host entry of platform.h section 9, the desktop host loop, the watchdog
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
   core/qbrt_file.c    OPEN, the file statements, WRITE # and INPUT # (the field readers), INPUT$ of a file, GET/PUT, SEEK, LOC, COMMAND$, ENVIRON$ (ADR-0009, ADR-1232)
   core/qbrt_input.c   _DEVICES, _DEVICE$, _DEVICEINPUT, _LAST*, _BUTTON, _BUTTONCHANGE, _AXIS, _WHEEL; libqb's device table and event queues, controllers from the backend (ADR-0016, ADR-1056)
@@ -56,14 +56,14 @@ runtime/
   gfx/qbrt_imagefile.c _LOADIMAGE and _SAVEIMAGE (PNG, 32-bit images; ADR-1042)
   gfx/qbrt_stb.c, gfx/stb/  qb64pe's PNG codec, stb_image and stb_image_write, vendored unchanged
   lib/qbrt_lib.[ch]   DECLARE LIBRARY shims, qbrt_lib_<C name>: the declare_library case's library (ADR-1048); lib/qbrt_lib_curl.c is curl_qb64 over platform.h's HTTP calls (ADR-1059)
-  backends/headless/  console text, time, storage; no window or close request; audio a 48000 Hz device that never drains by default (ADR-0005); presented frames to PNG and audio to WAV when QBRT_FRAME_DIR / QBRT_AUDIO_WAV are set (ADR-1047); key and mouse events from the script in QBRT_INPUT (ADR-1055), whose steps left make sleeps count on the clock instead of being slept (ADR-1238); QBRT_SLEEP_GRAIN_MS=N rounds every sleep up to N ms steps, to test a coarse-sleep host; no game controllers unless QBRT_PADS names an event script (ADR-1056)
+  backends/headless/  console text, time, storage; console input read from descriptor 0 into its own buffer, so a host-driven wait can ask whether a line is there without blocking (ADR-1223); no window or close request; audio a 48000 Hz device that never drains by default (ADR-0005); presented frames to PNG and audio to WAV when QBRT_FRAME_DIR / QBRT_AUDIO_WAV are set (ADR-1047); key and mouse events from the script in QBRT_INPUT (ADR-1055), whose steps left make sleeps count on the clock instead of being slept (ADR-1238); QBRT_SLEEP_GRAIN_MS=N rounds every sleep up to N ms steps, to test a coarse-sleep host; no game controllers unless QBRT_PADS names an event script (ADR-1056)
   backends/sdl2/      `make BACKEND=sdl2`: headless.c compiled again with the calls in layer.h renamed, and sdl2.c putting an SDL2 window over them: frames, full screen, close → _EXIT, SDL key and mouse events as platform input events, the screen's place in the window for _MOUSEX/_MOUSEY (ADR-1055); pads.c: game controllers from SDL's joystick API, numbered as qb64pe numbers them (ADR-1056); the raw audio queue on an SDL audio device through SDL_QueueAudio, after the headless WAV capture (ADR-1057)
   backends/http/      HTTP for platform.h, chosen at build time: qbrt_http_none.c (default: none, so curl_qb64 reports no network) or qbrt_http_curl.c (make HTTP=curl, build/libqbrt-curl.a; ADR-1059)
   backends/thread/    qbrt_thread.c: the program-thread mechanism of host-driven mode (POSIX threads, strict alternation; ADR-1062), in every runtime archive; programs link -lpthread
 conformance/     NAME.bas cases; expected/NAME.txt from qb64pe; errors/ for qbooster diagnostics; failfast/ for forms the runtime reports as not implemented (ADR-0016); `' env: NAME=VALUE` among a case's first lines sets environment for its run (ADR-1087); `' window` marks a window case, blessed under xvfb-run (ADR-1041)
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
-  host/          host_driver.c, a host that steps a program and writes each step into its output, and NAME.bas programs with their expected traces NAME.txt: the handshake tests of scripts/host-test.sh (ADR-1062)
+  host/          host_driver.c, a host that steps a program and writes each step into its output (and can give it a pipe as stdin, written and closed at given input waits), and NAME.bas programs with their expected traces NAME.txt: the handshake tests of scripts/host-test.sh (ADR-1062, ADR-1223)
 tools/difftest/  difftest.c: random-program generator, reducer and output comparer (ADR-0010)
 tools/container/ Containerfile of the dev image; pinned-packages.txt, install-qb64pe-image.sh, warm.bas (ADR-1083)
 tools/sss-http/  curl_qb64_probe.bas: every curl_qb64 call SSS makes, for the qbooster-versus-qb64pe comparison in sss-http-test.sh (ADR-1059)

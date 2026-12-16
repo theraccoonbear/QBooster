@@ -50,6 +50,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1169](1169-programs-without-console.md) | Accepted | A program without $CONSOLE has a window and no console; its END fails fast headless |
 | [1209](1209-limit-rate-needs-fine-sleep.md) | Accepted | `_LIMIT`'s tight rate bound needs a host whose sleep is fine-grained (`fine-sleep`) |
 | [1210](1210-per-test-cpu-limits-for-sss-tests.md) | Accepted | SSS tests that the default CPU limit does not fit get a limit of their own |
+| [1223](1223-non-blocking-console-line-wait.md) | Accepted | A host-driven wait for a console line yields until the platform reports a line, and never blocks |
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
 <!-- adr-index:end -->

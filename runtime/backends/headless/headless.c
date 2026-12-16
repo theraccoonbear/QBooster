@@ -33,7 +33,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -188,11 +190,82 @@ void qbrt_plat_error_write(const char *data, size_t len) {
     fflush(stderr);
 }
 
-long qbrt_plat_console_read_line(char *buf, size_t cap) {
+/* Console input: read from file descriptor 0 into a buffer of its own, so
+ * that qbrt_plat_console_line_ready can tell without blocking whether a whole
+ * line is there (docs/adr/1223-*.md). in_end: end of input or a read error. */
+static char in_buf[4096];
+static size_t in_len;
+static int in_end;
+
+static int in_has_line(void) {
+    return in_end || in_len == sizeof in_buf || memchr(in_buf, '\n', in_len) != NULL;
+}
+
+/* One read() into the buffer, after waiting up to wait_ns for input (none:
+ * until there is some). Returns 0 when no input came in that time. */
+static int in_fill(const uint64_t *wait_ns) {
+    ssize_t n;
+    if (wait_ns) {
+        fd_set fds;
+        struct timeval tv;
+        int r;
+        uint64_t s = *wait_ns / 1000000000u;
+        tv.tv_sec = s > 100000000u ? 100000000 : (time_t)s;
+        tv.tv_usec = (suseconds_t)(*wait_ns % 1000000000u / 1000u);
+        FD_ZERO(&fds);
+        FD_SET(0, &fds);
+        do
+            r = select(1, &fds, NULL, NULL, &tv);
+        while (r < 0 && errno == EINTR);
+        if (r == 0)
+            return 0;
+        if (r < 0) {
+            in_end = 1;
+            return 1;
+        }
+    }
+    do
+        n = read(0, in_buf + in_len, sizeof in_buf - in_len);
+    while (n < 0 && errno == EINTR);
+    if (n <= 0)
+        in_end = 1;
+    else
+        in_len += (size_t)n;
+    return 1;
+}
+
+int qbrt_plat_console_line_ready(uint64_t wait_ns) {
+    uint64_t zero = 0;
     fflush(stdout);
-    if (cap == 0 || !fgets(buf, (int)cap, stdin))
+    if (in_has_line())
+        return 1;
+    if (!in_fill(&wait_ns))
+        return 0;
+    while (!in_has_line())
+        if (!in_fill(&zero))
+            return 0;
+    return 1;
+}
+
+long qbrt_plat_console_read_line(char *buf, size_t cap) {
+    char *nl;
+    size_t k;
+    fflush(stdout);
+    if (cap == 0)
         return -1;
-    return (long)strlen(buf);
+    while (!in_has_line() && in_len < cap - 1)
+        in_fill(NULL);
+    if (in_len == 0 && in_end)
+        return -1;
+    nl = memchr(in_buf, '\n', in_len);
+    k = nl ? (size_t)(nl - in_buf) + 1 : in_len;
+    if (k > cap - 1)
+        k = cap - 1;
+    memcpy(buf, in_buf, k);
+    buf[k] = 0;
+    in_len -= k;
+    memmove(in_buf, in_buf + k, in_len);
+    return (long)k;
 }
 
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
