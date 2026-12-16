@@ -992,11 +992,12 @@ static void type_expr(Sema *s, Expr *e) {
                      e->littext);
         e->qt = e->lit_type;
         /* qb64pe writes ll/ull after a literal of a 64-bit type and nothing
-         * after the others, so a 32-bit one above INT_MAX is a C long */
+         * after the others, so a 32-bit one above INT_MAX is a C long, and so
+         * is -2147483648&, the negation of the long 2147483648 (int_literal_boundary) */
         if (e->is_int && qt_bits(e->lit_type) == 64)
             e->ct = qt_is_unsigned(e->lit_type) ? CT_ULLONG : CT_LLONG;
         else if (e->is_int)
-            e->ct = e->ival >= INT32_MIN && e->ival <= INT32_MAX ? CT_INT : CT_LLONG;
+            e->ct = e->ival >= -INT32_MAX && e->ival <= INT32_MAX ? CT_INT : CT_LLONG;
         else
             e->ct = e->lit_type == QT_FLOAT ? CT_LDOUBLE : CT_DOUBLE;
         return;

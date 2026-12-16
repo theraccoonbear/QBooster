@@ -321,7 +321,9 @@ static Expr *negate(Expr *x, int line) {
             x->ival = (int64_t)(0 - (uint64_t)x->ival);
             if (!x->suffix[0] && x->lit_type == QT_LONG && x->ival >= -32768)
                 x->lit_type = QT_INTEGER;
-            else if (!x->suffix[0] && x->lit_type == QT_INT64 && x->ival >= -2147483648LL)
+            /* fixoperationorder compares text: -2147483648 itself is not below "-2147483648",
+             * so it gets && (int_literal_boundary.bas) */
+            else if (!x->suffix[0] && x->lit_type == QT_INT64 && x->ival > -2147483648LL)
                 x->lit_type = x->ival >= -32768 ? QT_INTEGER : QT_LONG;
         } else {
             size_t n = strlen(x->ctext);
