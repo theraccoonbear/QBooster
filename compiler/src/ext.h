@@ -76,6 +76,7 @@ int px_at_end(Parser *p);                 /* end of the statement */
 void px_expect_end(Parser *p);
 Expr *px_expr(Parser *p);
 Expr *px_variable(Parser *p);             /* a variable name (EX_VAR) */
+QType px_as_type(Parser *p);              /* the type after AS: BYTE, _UNSIGNED LONG, ... (not STRING * n, not a TYPE) */
 const char *px_tok_desc(Token *t);
 Stmt *px_new_stmt(StmtKind k, int line);
 void px_add_arg(Stmt *s, Expr *e);
@@ -103,6 +104,13 @@ void sx_uses_data(Sema *s);
 /* Resolves an array name written without parentheses (UBOUND(a), ERASE a)
  * and sets e->var to the array. */
 Var *sx_array(Sema *s, Expr *e, const char *what);
+/* The same, but a name that is no array yet becomes an implicit one
+ * (LBOUND, UBOUND; not under OPTION _EXPLICIT). */
+Var *sx_array_implicit(Sema *s, Expr *e, const char *what);
+/* The predefined TYPE _MEM (runtime/core/qbrt_mem.h), and a note that the
+ * SUB or FUNCTION being typed needs its scope lock (sf_mem_lock in qb64pe). */
+Udt *sx_mem_udt(Sema *s);
+void sx_use_mem_lock(Sema *s);
 /* Resolves an array element of a TYPE written without parentheses
  * (UBOUND(p.coords)): types the TYPE value and sets e->field. */
 Field *sx_field_array(Sema *s, Expr *e, const char *what);
@@ -118,8 +126,19 @@ void ex_as(StrBuf *b, Expr *e, char kind);
 void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed);
 /* The C lvalue of a variable (numeric: the value; string: the qbrt_str *). */
 void ex_lvalue(StrBuf *b, Expr *var);
+/* The char * to the bytes of a STRING * n target (Expr.fixlen). */
+void ex_fixstr_ptr(StrBuf *b, Expr *e);
+/* A qbrt_str * a runtime call writes a string target through: the variable,
+ * or for STRING * n a temporary taken back when the statement ends. */
+void ex_string_target(StrBuf *b, Expr *e);
+/* Stores the C expression value into a numeric target in qb64pe's order: an
+ * array element's offset first, the value only if no error is pending; a
+ * TYPE element's value first, then its subscript checks. */
+void ex_num_store(StrBuf *b, Expr *e, const char *value);
 /* A qbrt_array * to an array variable's descriptor. */
 void ex_array(StrBuf *b, Var *arr);
+/* The element number (0-based, storage order, subscripts checked) of an array element expression. */
+void ex_arr_offset(StrBuf *b, Expr *elem);
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))
 #endif

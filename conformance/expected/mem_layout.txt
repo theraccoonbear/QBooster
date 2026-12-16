@@ -1,0 +1,8 @@
+ 4  132  4 -1  0 
+-1 -1 
+zero 0  0  0  0  0  0 
+copy zero 0  0 
+exists-1  0  0 
+array of 0  0 
+array of set 4  132 -1 
+ 1 

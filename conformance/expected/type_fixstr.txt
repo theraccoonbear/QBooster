@@ -1,0 +1,22 @@
+ 6  3  0  0  0 -1 
+[Widget][A  ][ab][z ][kv] 7 n
+ 0 -1 -1  9 
+copy
+[Widget][other ][ab][Y ][A  ][kv]
+[w   ][abcd] 3 
+arrays
+[second][pp][xyz] 0 
+MID$
+[Wi**et][z!]
+SUB
+[rename][A  ]
+in [A  ++] 5 
+[A  ]
+in [rename++] 8 
+[rename]
+in [] 4 
+[]
+out of range
+error 9 
+[oo]
+END

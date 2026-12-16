@@ -156,6 +156,7 @@ void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds) {
         return;
     }
     allocate(a, bounds);
+    qbrt_mem_lock_renew(a->lock);
     if (is_static && (a->flags & QBRT_ARR_ALLOC))
         a->flags |= QBRT_ARR_STATIC;
 }
@@ -167,6 +168,42 @@ void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds) {
     }
     release(a);
     allocate(a, bounds);
+    qbrt_mem_lock_renew(a->lock);
+}
+
+/* REDIM _PRESERVE: the new array takes the first min(old, new) elements of
+ * the old one in memory order (the first subscript varies fastest), not by
+ * subscript, so they move when a lower dimension changes. An array that is
+ * not allocated is simply allocated (conformance/arr_preserve*). */
+void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds) {
+    if (a->flags & QBRT_ARR_STATIC) {
+        qbrt_error(10);
+        return;
+    }
+    if (!(a->flags & QBRT_ARR_ALLOC)) {
+        allocate(a, bounds);
+        return;
+    }
+    qbrt_array old = *a;
+    uint64_t old_total = 1;
+    for (int d = 0; d < old.ndims; d++)
+        old_total *= (uint64_t)old.n[d];
+    set_unallocated(a);
+    allocate(a, bounds);
+    if (a->flags & QBRT_ARR_ALLOC) {
+        uint64_t new_total = 1;
+        for (int d = 0; d < a->ndims; d++)
+            new_total *= (uint64_t)a->n[d];
+        uint64_t copy = old_total < new_total ? old_total : new_total;
+        if (a->flags & QBRT_ARR_STR) {
+            qbrt_str **dst = a->data, **src = old.data;
+            for (uint64_t i = 0; i < copy; i++)
+                qbrt_str_set(dst[i], src[i]);
+        } else if (copy) {
+            memcpy(a->data, old.data, (size_t)copy * (size_t)a->elsize);
+        }
+    }
+    release(&old);
 }
 
 void qbrt_arr_erase(qbrt_array *a) {
@@ -192,6 +229,15 @@ void qbrt_arr_erase(qbrt_array *a) {
 void qbrt_arr_free(qbrt_array *a) {
     a->flags &= ~QBRT_ARR_STATIC;
     release(a);
+    qbrt_mem_lock_free(a->lock);
+    a->lock = NULL;
+}
+
+qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t type) {
+    if (!a->lock)
+        a->lock = qbrt_mem_lock_new(QBRT_MEM_LOCK_ARRAY);
+    int64_t size = (a->flags & QBRT_ARR_ALLOC) ? (total(a) - first) * a->elsize : 0;
+    return qbrt_mem_of((char *)a->data + first * a->elsize, size, type | QBRT_MEMT_ARRAY, a->elsize, a->lock);
 }
 
 static int bound_dim(qbrt_array *a, int32_t dim) {

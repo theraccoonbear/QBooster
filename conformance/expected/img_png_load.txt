@@ -1,0 +1,27 @@
+file rgba8:-11  13  9  453207675 
+memory rgba8:-12  13  9  453207675 
+file pal4t:-12  119852564 
+backslash path:-12  119852564 
+MEMORY upper:-12  119852564 
+Memory, adaptive:-12  119852564 
+none memory:-12  119852564 
+bad CRC memory:-12  453207675 
+bad CRC file:-12  453207675 
+mode omitted, 32-bit dest:-11  13  453207675 
+missing file:-1 
+empty file:-1 
+empty name:-1 
+empty memory:-1 
+truncated file:-1 
+truncated memory:-1 
+no IEND file:-1 
+no IEND memory:-1 
+text file:-1 
+text memory:-1 
+PNG bytes without memory:-1 
+file name with memory:-1 
+error 5 
+mode 16:-1 errors 1 
+error 5 
+mode 16, missing file:-1 errors 2 
+next handle after the failures:-12 

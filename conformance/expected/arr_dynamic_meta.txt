@@ -1,0 +1,21 @@
+a 0  5 
+err 10 
+b 5 
+ 5 
+ 2  3 
+err 9 
+ 0  4 
+err 10 
+ 3 x 3 
+err 9 
+dyn 2 
+err 9 
+stat 2 
+err 9 
+dyn2 2 
+err 10 
+ 5 
+ 5 
+ 2 
+err 10 
+ 5 

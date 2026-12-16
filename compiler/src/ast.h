@@ -47,15 +47,27 @@ struct Expr;
 struct Proc;
 struct Udt;
 
+/* A CONST's value as qb64pe's CONST prepass stores it: one slot of four is set, the rest stay 0 or
+ * empty, so a redefinition compares against the slot of the new constant's kind (sema.c). */
+typedef struct ConstVal {
+    int cls;     /* the slot in use: 0 string, 1 signed, 2 unsigned, 3 float */
+    int64_t i;
+    uint64_t u;
+    long double f;
+    char *s;
+    size_t len;
+} ConstVal;
+
 typedef struct Var {
     char *name;   /* upper case, no suffix */
     QType type;
     VarKind kind;
     int shared;   /* DIM SHARED: visible in every SUB and FUNCTION */
     int as_decl;  /* declared with AS (the name has no other type in its scope) */
-    int fixlen;   /* STRING * n: n bytes of storage (a char array); 0 for other variables */
+    int fixlen;   /* STRING * n: n bytes of storage (a char array) per value; 0 for other variables */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
+    ConstVal *cv;        /* VK_CONST: the folded value, NULL if it is not a simple constant expression */
     int ndims;           /* array: number of dimensions (-1: a parameter's, set by its first use); 0 scalar */
     int is_static;       /* array with constant bounds, allocated once (docs/adr/0011-arrays.md) */
     struct Expr **bounds; /* static array: lower (NULL: 0) and upper bound per dimension */
@@ -112,6 +124,11 @@ typedef struct Expr {
     int has_args;              /* written with parentheses */
     struct Field *field;       /* sema: the element */
     struct Udt *udt;           /* sema: the TYPE of a QT_UDT value */
+    int fixlen;                /* sema: a STRING * n variable, array element or element: n */
+    QType as_type;             /* _MEMGET(m, off, type): the type named last */
+    /* emitter: the C temporary holding this operand when it is evaluated
+     * ahead of its siblings (docs/adr/1129-operand-evaluation-order.md) */
+    char *evtmp;
 } Expr;
 
 typedef struct Stmt Stmt;
@@ -149,6 +166,7 @@ typedef struct Field {
     int ndims;                    /* 0 for a scalar */
     int64_t lb[AST_MAX_DIMS], n[AST_MAX_DIMS];
     int64_t count;                /* number of values (1 for a scalar) */
+    int fixlen;                   /* STRING * n: n bytes per value */
     char *cname;
 } Field;
 
@@ -163,6 +181,7 @@ typedef struct Udt {
     int nfields;
     int resolved;
     int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
+    int builtin;     /* _MEM: defined by the runtime (qbrt_mem), no C struct is emitted */
     char *cname;
     struct Udt *next;
 } Udt;
@@ -190,7 +209,7 @@ typedef enum {
     ST_LABEL, ST_GOTO,
     ST_DO,       /* DO/LOOP and WHILE/WEND */
     ST_SELECT,
-    ST_EXIT,     /* EXIT DO/FOR/SUB/FUNCTION */
+    ST_EXIT,     /* EXIT DO/FOR/SUB/FUNCTION, and _CONTINUE (EXIT_CONTINUE) */
     ST_CONST,
     ST_ONERROR, ST_RESUME,
     ST_GOSUB,    /* label in st->label; st->uid is the return point number */
@@ -200,7 +219,7 @@ typedef enum {
     ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
-enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION };
+enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION, EXIT_CONTINUE };
 
 struct Stmt {
     StmtKind kind;
@@ -214,7 +233,14 @@ struct Stmt {
     DimDecl *decls;
     int ndecls;
     int shared;
+    int preserve;    /* REDIM _PRESERVE */
+    /* every statement: the $DYNAMIC and OPTION BASE state it was written under */
+    int dyn, base;
+    /* sema: implicit arrays created by this statement under $DYNAMIC; allocated before it runs */
+    struct Var **implicit;
+    int nimplicit;
     int static_decl;
+    QType as_type;   /* ST_EXT: the type after AS (_MEMPUT, _MEMFILL) */
     Udt *udt;        /* ST_TYPE */
     /* ST_IF: nconds condition/block pairs, then an optional else block */
     Expr **conds;
@@ -226,6 +252,7 @@ struct Stmt {
     Block *body;
     int uid;
     int exit_used;   /* an EXIT jumps to this loop's end */
+    int continue_used; /* a _CONTINUE jumps to this loop's next iteration */
     /* ST_DO: cond_pos 0 none, 1 at DO, 2 at LOOP; until: UNTIL instead of WHILE */
     Expr *cond;
     int cond_pos, until;
@@ -286,6 +313,7 @@ typedef struct Proc {
     Label *labels;
     int exit_used;
     int has_return;  /* a RETURN in it: its GOSUB return points are emitted */
+    int uses_mem_lock; /* _MEM(variable) in it: it has a scope lock (sf_mem_lock) */
     struct Proc *next;
 } Proc;
 

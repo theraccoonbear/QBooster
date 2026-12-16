@@ -95,6 +95,8 @@ int32_t qbrt_gfx_newimg(void) {
 
 void qbrt_gfx_freeimg(int32_t i) {
     qbrt_img *im = &qbrt_gfx_imgs[i];
+    if (im->lock_id)
+        qbrt_mem_lock_free(im->lock);
     free(im->px);
     memset(im, 0, sizeof *im);
     if (nfreed >= freed_cap) {
@@ -268,6 +270,47 @@ int32_t qbrt_gfx_resolve(int32_t handle) {
 static int32_t resolve_opt(int32_t handle, int32_t passed) {
     qbrt_gfx_init();
     return passed ? qbrt_gfx_resolve(handle) : qbrt_gfx_write_index;
+}
+
+qbrt_mem qbrt_memimage(int32_t i, int32_t passed) {
+    qbrt_mem b;
+    int32_t k, handle;
+    qbrt_img *im;
+    qbrt_gfx_init();
+    memset(&b, 0, sizeof b);
+    b.image = -1;
+    b.lock_id = 1073741821; /* the invalid lock of a failed call */
+    b.lock = qbrt_mem_main_lock();
+    if (qbrt_new_error)
+        return b;
+    if (passed) {
+        k = qbrt_gfx_resolve(i);
+        if (k < 0)
+            return b;
+        handle = i >= 0 ? -k : i;
+    } else {
+        k = qbrt_gfx_write_index;
+        handle = -k;
+    }
+    im = &qbrt_gfx_imgs[k];
+    if (!im->px) {
+        qbrt_unimplemented("_MEMIMAGE of a text image");
+        return b;
+    }
+    if (!im->lock_id) {
+        im->lock = qbrt_mem_lock_new(QBRT_MEM_LOCK_IMAGE);
+        if (!im->lock)
+            return b;
+        im->lock_id = im->lock->id; /* tag the image */
+    }
+    b.lock = im->lock;
+    b.lock_id = im->lock_id;
+    b.offset = (int64_t)(uintptr_t)im->px;
+    b.size = 4 * (int64_t)im->width * im->height;
+    b.type = 4 + QBRT_MEMT_INT + QBRT_MEMT_UNSIGNED + QBRT_MEMT_PIXELS;
+    b.elementsize = 4;
+    b.image = handle;
+    return b;
 }
 
 int32_t qbrt_newimage(int32_t w, int32_t h, int32_t bpp, int32_t passed) {

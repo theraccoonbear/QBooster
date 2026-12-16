@@ -30,6 +30,12 @@ struct Parser {
     Proc *proc;          /* SUB/FUNCTION being parsed */
     Stmt *loops[256];    /* enclosing DO and FOR statements */
     int nloops;
+    char **sub_names;    /* SUBs callable without arguments: `name:` is a call of one (qb64pe) */
+    int nsub_names;
+    char **label_refs;   /* names given to GOTO, GOSUB, RESTORE and RESUME anywhere */
+    int nlabel_refs;
+    int dyn;             /* $DYNAMIC in effect: DIM with constant bounds makes a dynamic array */
+    int base;            /* OPTION BASE: the default lower bound, 0 or 1 */
 };
 
 void block_push(Block *b, Stmt *s) {
@@ -167,6 +173,27 @@ static void call_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_name);
+
+/* _MEMGET(mem, offset, type): the last argument names a type */
+static void memget_args(Parser *p, Expr *e) {
+    advance(p); /* ( */
+    e->args = xrealloc(e->args, 2 * sizeof *e->args);
+    e->args[0] = parse_expr(p);
+    if (cur(p)->kind != TK_COMMA)
+        fatal_at(cur(p)->line, "_MEMGET needs a block, an offset and a type");
+    advance(p);
+    e->args[1] = parse_expr(p);
+    e->nargs = 2;
+    if (cur(p)->kind != TK_COMMA)
+        fatal_at(cur(p)->line, "_MEMGET needs a block, an offset and a type");
+    advance(p);
+    e->as_type = parse_as_type(p, NULL, NULL, NULL);
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of _MEMGET, found %s", tok_desc(cur(p)));
+    advance(p);
+}
+
 /* .element[(subscripts)] ... after a name or an array element */
 static Expr *field_chain(Parser *p, Expr *e) {
     while (cur(p)->kind == TK_DOT) {
@@ -233,7 +260,9 @@ static Expr *parse_atom(Parser *p) {
         Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
         e->text = t->text;
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
-        if (e->kind == EX_CALL)
+        if (e->kind == EX_CALL && !strcmp(e->text, "_MEMGET") && !e->suffix[0])
+            memget_args(p, e);
+        else if (e->kind == EX_CALL)
             call_args(p, e);
         return field_chain(p, e);
     }
@@ -395,6 +424,10 @@ static Expr *parse_xor(Parser *p) { return parse_left(p, parse_or, "XOR", OP_XOR
 static Expr *parse_eqv(Parser *p) { return parse_left(p, parse_xor, "EQV", OP_EQV); }
 static Expr *parse_expr(Parser *p) { return parse_left(p, parse_eqv, "IMP", OP_IMP); }
 
+QType px_as_type(Parser *p) {
+    return parse_as_type(p, NULL, NULL, NULL);
+}
+
 Expr *px_variable(Parser *p) {
     Token *t = cur(p);
     if (t->kind != TK_IDENT)
@@ -515,7 +548,7 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_na
         return u;
     }
     QType qt = qt_from_name(ty->text);
-    if (qt == QT_NONE && !ty->suffix[0] && udt_name && ty->text[0] != '_') {
+    if (qt == QT_NONE && !ty->suffix[0] && udt_name && (ty->text[0] != '_' || !strcmp(ty->text, "_MEM"))) {
         advance(p);
         *udt_name = ty->text;
         return QT_UDT;
@@ -540,16 +573,28 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_na
     return qt;
 }
 
-/* (lo TO hi, hi, ...) of an array declaration */
-static void parse_bounds(Parser *p, DimDecl *d) {
+/* (lo TO hi, hi, ...) of an array declaration. DIM or REDIM name() with
+ * empty parentheses declares a plain variable (conformance/arr_dim_nobounds);
+ * a TYPE element needs bounds. */
+static void parse_bounds(Parser *p, DimDecl *d, int empty_ok) {
     advance(p); /* ( */
-    if (cur(p)->kind == TK_RPAREN)
-        fatal_at(d->line, "arrays declared without bounds ('%s()') are not supported yet", d->name);
+    if (cur(p)->kind == TK_RPAREN) {
+        if (!empty_ok)
+            fatal_at(d->line, "an array needs bounds ('%s')", d->name);
+        advance(p);
+        return;
+    }
     for (;;) {
         Expr *lo = NULL, *hi = parse_expr(p);
         if (px_accept_kw(p, "TO")) {
             lo = hi;
             hi = parse_expr(p);
+        } else if (p->base && !(hi->kind == EX_NUM && hi->is_int && hi->ival == 0 && !hi->paren)) {
+            /* qb64pe keeps a bare 0 as 0 TO 0 under OPTION BASE 1 */
+            lo = new_expr(EX_NUM, hi->line);
+            lo->is_int = 1;
+            lo->ival = p->base;
+            lo->lit_type = QT_INTEGER;
         }
         d->bounds = xrealloc(d->bounds, (size_t)(d->ndims + 1) * 2 * sizeof *d->bounds);
         d->bounds[2 * d->ndims] = lo;
@@ -568,8 +613,8 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
     s->mode = redim;
     s->static_decl = is_static;
     const char *kw = redim ? "REDIM" : is_static ? "STATIC" : "DIM";
-    if (redim && is_kw(cur(p), "_PRESERVE"))
-        fatal_at(line, "REDIM _PRESERVE is not supported yet");
+    if (redim && px_accept_kw(p, "_PRESERVE"))
+        s->preserve = 1;
     if (!is_static && px_accept_kw(p, "SHARED"))
         s->shared = 1;
     for (;;) {
@@ -587,7 +632,7 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         d->fixname = NULL;
         d->line = t->line;
         if (cur(p)->kind == TK_LPAREN)
-            parse_bounds(p, d);
+            parse_bounds(p, d, 1);
         else if (redim)
             fatal_at(t->line, "REDIM needs array bounds ('%s')", t->text);
         if (px_accept_kw(p, "AS")) {
@@ -638,14 +683,10 @@ static Stmt *parse_type(Parser *p, int line) {
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
         d->line = t->line;
         if (cur(p)->kind == TK_LPAREN)
-            parse_bounds(p, d);
+            parse_bounds(p, d, 0);
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
-        int fixlen = 0;
-        char *fixname = NULL;
-        d->as_type = parse_as_type(p, &fixlen, &fixname, &d->udt_name);
-        if (fixlen || fixname)
-            fatal_at(t->line, "STRING * n elements in a TYPE are not supported yet ('%s')", t->text);
+        d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
         expect_stmt_end(p);
     }
     if (u->ndecls == 0)
@@ -946,6 +987,18 @@ static Stmt *parse_exit(Parser *p, int line) {
     fatal_at(line, "expected DO, FOR, SUB or FUNCTION after EXIT, found %s", tok_desc(t));
 }
 
+static Stmt *parse_continue(Parser *p, int line) {
+    Stmt *s = new_stmt(ST_EXIT, line);
+    s->exit_kind = EXIT_CONTINUE;
+    if (!at_stmt_end(p))
+        fatal_at(line, "_CONTINUE takes no arguments");
+    if (!p->nloops)
+        fatal_at(line, "_CONTINUE outside DO..LOOP/FOR..NEXT/WHILE..WEND block");
+    s->target_loop = p->loops[p->nloops - 1];
+    s->target_loop->continue_used = 1;
+    return s;
+}
+
 static char *label_name(Parser *p) {
     Token *t = cur(p);
     if (t->kind == TK_NUMBER && t->is_int) {
@@ -1100,6 +1153,48 @@ static void parse_proc(Parser *p, int is_func, int line) {
     *tail = pr;
 }
 
+static void name_list_add(char ***v, int *n, const char *name) {
+    *v = xrealloc(*v, (size_t)(*n + 1) * sizeof **v);
+    (*v)[(*n)++] = xstrdup(name);
+}
+
+static int name_listed(char **v, int n, const char *name) {
+    for (int i = 0; i < n; i++)
+        if (!strcmp(v[i], name))
+            return 1;
+    return 0;
+}
+
+/* qb64pe reads a line-initial `name:` as a call when name is a SUB that takes
+ * no arguments, unless a GOTO, GOSUB, RESTORE or RESUME anywhere names it
+ * (conformance case label_sub_names). Both sets are collected before parsing,
+ * because the SUB may follow the line. */
+static void scan_sub_labels(Parser *p) {
+    Token *t = p->tl->toks;
+    int n = p->tl->n;
+    for (int i = 0; i < n; i++) {
+        if (t[i].kind != TK_IDENT || t[i].suffix[0])
+            continue;
+        if (t[i].line_start && !strcmp(t[i].text, "SUB") && i + 1 < n && t[i + 1].kind == TK_IDENT) {
+            Token *a = &t[i + 2 < n ? i + 2 : n - 1];
+            int noargs = a->kind != TK_LPAREN || (i + 3 < n && t[i + 3].kind == TK_RPAREN);
+            if (noargs)
+                name_list_add(&p->sub_names, &p->nsub_names, t[i + 1].text);
+        } else if (!strcmp(t[i].text, "GOTO") || !strcmp(t[i].text, "GOSUB") || !strcmp(t[i].text, "RESTORE") ||
+                   !strcmp(t[i].text, "RESUME")) {
+            for (int j = i + 1; j < n && t[j].kind == TK_IDENT && !t[j].suffix[0]; j += 2) {
+                name_list_add(&p->label_refs, &p->nlabel_refs, t[j].text);
+                if (j + 1 >= n || t[j + 1].kind != TK_COMMA)
+                    break;
+            }
+        }
+    }
+}
+
+static int is_sub_call_label(Parser *p, const char *name) {
+    return name_listed(p->sub_names, p->nsub_names, name) && !name_listed(p->label_refs, p->nlabel_refs, name);
+}
+
 /* Words that start a statement or close a block: never a label. */
 static int reserved_word(const char *w) {
     static const char *const words[] = {
@@ -1149,7 +1244,20 @@ static Stmt *parse_ext(Parser *p, const StmtDef *d, Token *t) {
     return s;
 }
 
+static Stmt *parse_statement_raw(Parser *p);
+
+/* A statement carries the $DYNAMIC and OPTION BASE state it was written under. */
 static Stmt *parse_statement(Parser *p) {
+    int dyn = p->dyn, base = p->base;
+    Stmt *s = parse_statement_raw(p);
+    if (s) {
+        s->dyn = dyn;
+        s->base = base;
+    }
+    return s;
+}
+
+static Stmt *parse_statement_raw(Parser *p) {
     Token *t = cur(p);
     int line = t->line;
     if (t->kind == TK_META) {
@@ -1160,6 +1268,10 @@ static Stmt *parse_statement(Parser *p) {
         }
         if (!strcmp(t->text, "$CHECKING:ON") || !strcmp(t->text, "$CHECKING:OFF"))
             return NULL;
+        if (!strcmp(t->text, "$DYNAMIC") || !strcmp(t->text, "$STATIC")) {
+            p->dyn = t->text[1] == 'D';
+            return NULL;
+        }
         fatal_at(line, "unsupported metacommand %s", t->raw ? t->raw : t->text);
     }
     if (t->kind == TK_NUMBER && t->line_start && t->is_int) {
@@ -1176,7 +1288,7 @@ static Stmt *parse_statement(Parser *p) {
         fatal_at(line, "unexpected %s at start of statement", tok_desc(t));
     }
     if (t->line_start && !t->suffix[0] && peek_at(p, 1)->kind == TK_COLON && !reserved_word(t->text) &&
-        !stmt_lookup(t->text, NULL)) {
+        !stmt_lookup(t->text, NULL) && !is_sub_call_label(p, t->text)) {
         advance(p);
         Stmt *s = new_stmt(ST_LABEL, line);
         s->label = t->text;
@@ -1258,6 +1370,10 @@ static Stmt *parse_statement(Parser *p) {
             s->label = at_stmt_end(p) ? NULL : label_name(p);
             return s;
         }
+        if (!strcmp(k, "_CONTINUE")) {
+            advance(p);
+            return parse_continue(p, line);
+        }
         if (!strcmp(k, "EXIT")) {
             advance(p);
             return parse_exit(p, line);
@@ -1307,6 +1423,16 @@ static Stmt *parse_statement(Parser *p) {
             if (is_kw(cur(p), "_EXPLICIT")) {
                 advance(p);
                 p->prog->option_explicit = 1;
+                expect_stmt_end(p);
+                return NULL;
+            }
+            if (is_kw(cur(p), "BASE")) {
+                advance(p);
+                Token *n = cur(p);
+                if (n->kind != TK_NUMBER || !n->is_int || n->ival < 0 || n->ival > 1)
+                    fatal_at(line, "expected OPTION BASE 0 or 1, found %s", tok_desc(n));
+                advance(p);
+                p->base = (int)n->ival;
                 expect_stmt_end(p);
                 return NULL;
             }
@@ -1391,6 +1517,7 @@ Program *parse_program(TokenList *toks) {
     p.tl = toks;
     Program *prog = xcalloc(1, sizeof *prog);
     p.prog = prog;
+    scan_sub_labels(&p);
     parse_block(&p, &prog->main, STOP_NONE);
     return prog;
 }

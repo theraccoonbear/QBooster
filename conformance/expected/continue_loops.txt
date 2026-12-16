@@ -1,0 +1,57 @@
+for 1 
+for 3 
+for 4 
+for 5 
+dowhile 1 
+dowhile 3 
+dowhile 4 
+dowhile 5 
+dountil 1 
+dountil 3 
+dountil 4 
+dountil 5 
+loopwhile 1 
+loopwhile 3 
+loopwhile 4 
+loopwhile 5 
+loopuntil-pre 1 
+loopuntil-pre 2 
+loopuntil-pre 3 
+loopuntil 3 
+loopuntil-pre 4 
+loopuntil 4 
+loopuntil-pre 5 
+loopuntil 5 
+bare 2 
+while 1 
+while 3 
+while 4 
+while 5 
+nest 1  1 
+nest 1  3 
+outer 1 
+nest 2  1 
+nest 2  3 
+outer 2 
+nest 3  1 
+nest 3  3 
+outer 3 
+sel 1 
+after sel 1 
+sel 3 
+after sel 3 
+end of body 1 
+deep 3 
+end of body 3 
+deep 4 
+end of body 4 
+step 10 
+step 2 
+colon 1 
+colon 3 
+mix 1  2 
+mix 2  2 
+inner 1 
+after inner 1 
+inner 2 
+after inner 2 

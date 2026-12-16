@@ -1,7 +1,8 @@
 # Build the transpiler and the runtime library; run the conformance suite.
 #
 #   make                build build/qbooster and build/libqbrt.a
-#   make test           scripts/conformance.sh (qbooster -> C -> cc -> run -> diff)
+#   make test           script tests, then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
+#                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make WERROR=1      treat compiler warnings as errors
@@ -53,7 +54,7 @@ $(BUILD)/difftest: tools/difftest/difftest.c
 $(BUILD)/libqbrt.a: $(RT_OBJ)
 	$(AR) rcs $@ $^
 
-$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h)
+$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
@@ -64,7 +65,8 @@ print-cflags:
 test: all
 	scripts/lock-test.sh
 	scripts/merge-pr-test.sh
-	scripts/conformance.sh
+	scripts/bless-test.sh
+	scripts/conformance.sh $(if $(JOBS),-j $(JOBS))
 
 rt-test: all
 	scripts/rt-test.sh

@@ -16,17 +16,18 @@ Milestone 2 core is in. It covers:
 
 - `'$INCLUDE`, `$IF`/`$ELSE`/`$LET`, and `_` continuation;
 - SUB and FUNCTION with by-reference parameters, CONST, DIM SHARED and OPTION _EXPLICIT;
-- DO/LOOP, WHILE/WEND, SELECT CASE, GOTO, GOSUB/RETURN and labels, EXIT;
+- DO/LOOP, WHILE/WEND, SELECT CASE, GOTO, GOSUB/RETURN and labels, EXIT, _CONTINUE;
 - ON ERROR GOTO and RESUME;
 - _BYTE, _INTEGER64, _OFFSET and the _UNSIGNED integer types with their suffixes, `_SHL`/`_SHR`;
-- arrays: DIM/REDIM [SHARED] with explicit bounds and up to 8 dimensions, LBOUND/UBOUND, ERASE, array parameters, subscript checking (error 9);
-- TYPE ... END TYPE with numeric, STRING, nested TYPE and constant-bound array elements; TYPE variables, arrays and parameters; whole-value assignment;
+- arrays: DIM/REDIM [SHARED] (REDIM _PRESERVE, implicit arrays, OPTION BASE, `$DYNAMIC`/`$STATIC`) with up to 8 dimensions, LBOUND/UBOUND, ERASE, array parameters, subscript checking (error 9);
+- TYPE ... END TYPE with numeric, STRING, `STRING * n`, nested TYPE and constant-bound array elements; TYPE variables, arrays and parameters; whole-value assignment;
+- _MEM: `_MEM(variable)`, `_MEM(array)`, `_MEM(array element)`, `_MEM(offset, bytes)`, `_MEMNEW`, `_MEMIMAGE`, `_MEMGET`, `_MEMPUT`, `_MEMFILL`, `_MEMCOPY`, `_MEMFREE`, `_MEMEXISTS`, with qb64pe's locks and errors 300 to 313 (not for TYPEs, `_FLOAT` or arrays of `STRING * n`: ADR-1015);
 - STATIC variables and arrays, and SUB/FUNCTION ... STATIC;
 - the string library and numeric functions, RND/RANDOMIZE;
-- DATA/READ/RESTORE, `STRING * n` variables, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
+- DATA/READ/RESTORE (into numeric and string variables, array elements and TYPE elements), `STRING * n` variables, arrays and TYPE elements, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - sequential and binary file I/O, and the process environment.
 
-Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Nineteen SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard, PRINT USING and REDIM _PRESERVE are not supported yet.
+Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-five SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard and PRINT USING are not supported yet.
 
 | Milestone | Scope |
 |---|---|
@@ -65,7 +66,7 @@ compiler/src/              transpiler: lexer, parser (AST), sema (types), emitte
 runtime/platform.h    the platform interface (the only way out to the host)
 runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays, input devices and keys
 runtime/tests/        C drivers for pending cases (make rt-test)
-runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE, _PUTIMAGE, _PRINTSTRING, colour functions (runtime/gfx/README.md)
+runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/math/         deterministic float32 math (planned)
 runtime/backends/     headless (console, tests); sdl2 later
@@ -80,4 +81,4 @@ Expected behaviour comes from running programs compiled by qb64pe, never from re
 
 ## Licensing
 
-No project license has been chosen yet. `runtime/core/qbrt_numfmt.c` is a port of QB64-PE runtime code and carries its MIT notice.
+No project license has been chosen yet. `runtime/core/qbrt_numfmt.c` is a port of QB64-PE runtime code and carries its MIT notice. `runtime/gfx/stb/` holds stb_image and stb_image_write unchanged (MIT or public domain, notice at the end of each file; ADR-1042). The PNG copies in `conformance/assets/sss/` come from SSS under their own licences (`conformance/assets/sss/README.md`).

@@ -14,7 +14,7 @@ static void type_bound(Sema *s, Expr *e) {
     if (e->args[0]->kind == EX_FIELD)
         sx_field_array(s, e->args[0], e->bi->name);
     else
-        sx_array(s, e->args[0], e->bi->name);
+        sx_array_implicit(s, e->args[0], e->bi->name);
     if (e->nargs == 2) {
         sx_expr(s, e->args[1]);
         sx_need_num(e->args[1], e->bi->name);
