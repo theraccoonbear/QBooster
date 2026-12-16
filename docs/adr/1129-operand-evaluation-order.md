@@ -19,7 +19,9 @@ What qb64pe 4.5.0 prints, as built here (g++ 16.2.1, `-O0 -std=gnu++20`, x86-64)
 
 Except for the array-element case of rule 6 (two statements) and the numeric TYPE-element case (C++17 sequences the right operand of `=` first), these orders are g++ choices that C++ does not require: another compiler, or another GCC version, may evaluate qb64pe's C++ differently (not checked here). Rule 3 in particular is a fold seen with GCC 16.2.1. The cases say so in their headers.
 
-g++ folds more than rule 3. With unary minus, NOT or a comparison as an operand it rewrites `-a + b` as `b - a` (`-T(1) + T(2)` calls `T(2)` first), `-a - -b` as `b - a`, `-a * -b` as `b * a` when `a` calls nothing, and others; which ones apply depends on the operand types and on the type the result is converted to. They are not modelled (#137). A whole TYPE assignment between subscripted elements re-evaluates its subscripts once per part in qb64pe (#138).
+g++ folds more than rule 3. With unary minus, NOT or a comparison as an operand it rewrites `-a + b` as `b - a` (`-T(1) + T(2)` calls `T(2)` first), `-a - -b` as `b - a`, `-a * -b` as `b * a` when `a` calls nothing, and others; which ones apply depends on the operand types and on the type the result is converted to. They are not modelled (#137). A whole TYPE assignment is modelled in rule 7.
+
+7. **Whole TYPE assignment** (`q(i) = r(j)`, `p = r(j)`, `q(i) = p`, `q(i).n = r(j).n`): qb64pe writes one statement per part, each with both subscripts evaluated again, source first. The parts are each STRING (not fixed-length) element and each run of memory between them; a nested TYPE that holds strings is walked in place, ending a run before and after it, and an array of such TYPEs is walked element by element. `TYPE (x AS INTEGER, s AS STRING)` is 2 parts, `(a, s, b, t, c)` is 5, `(x, n AS (x, s), y)` is 4. A TYPE without strings is one part (`type_assign_subscripts`). The emitter writes the parts the same way only when a subscript calls a FUNCTION; otherwise it copies the value once.
 
 ## Decision
 
