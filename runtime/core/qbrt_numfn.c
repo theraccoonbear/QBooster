@@ -108,6 +108,39 @@ void qbrt_limit(double fps) {
         prev = now;
 }
 
+/* sub_sleep (libqb.cpp), its non-Windows path without the event polling:
+ * seconds arrives rounded to a LONG (conformance/sleep_basic.bas). A count
+ * of 0 or less has no time limit; qb64pe ends that wait on a key press in a
+ * window, and no backend reports one yet, so it does not return. */
+void qbrt_sleep(int32_t seconds, int32_t passed) {
+    double prev, ms, now, elapsed;
+    (void)passed;
+    if (qbrt_new_error)
+        return;
+    prev = (double)(qbrt_plat_time_ns() / 1000000u);
+    ms = 1000.0 * (double)seconds;
+    for (;;) {
+        if (ms <= 0) {
+            qbrt_plat_sleep_ns(9000000u);
+            continue;
+        }
+        now = (double)(qbrt_plat_time_ns() / 1000000u);
+        if (now < prev)
+            return;
+        elapsed = now - prev;
+        if (elapsed >= ms)
+            return;
+        int64_t wait = (int64_t)(ms - elapsed);
+        if (!wait)
+            wait = 1;
+        if (wait < 10) {
+            qbrt_plat_sleep_ns((uint64_t)wait * 1000000u);
+            return;
+        }
+        qbrt_plat_sleep_ns(9000000u);
+    }
+}
+
 double qbrt_timer(double accuracy, int32_t passed) {
     if (qbrt_new_error)
         return 0;

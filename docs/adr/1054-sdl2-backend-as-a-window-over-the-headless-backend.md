@@ -71,3 +71,7 @@ M4 needs a window so that a person can play SSS. CLAUDE.md allows a backend to d
 - `make BACKEND=sdl2 WERROR=1` in the dev image: no warnings.
 - `scripts/dev.sh env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 make BACKEND=sdl2 test`: every case passes, as with the headless build. The same run under `xvfb-run` with `SDL_VIDEODRIVER=x11` and `QBOOSTER_WINDOW_DISPLAY=keep` also passes.
 - The window cases that present frames (`win_display_saveimage`, `win_autodisplay`, `win_display_frames`, `win_resize_stretch`, `win_screenshow`) exercise window creation, texture upload and presentation under both drivers.
+
+## Addendum: audio (#57)
+
+`layer.h` also renames `push_audio`, `audio_rate` and `audio_queued`: the sdl2 backend plays the raw queue on an SDL audio device, after the headless backend has captured each block for `QBRT_AUDIO_WAV`. The CI job adds `QBRT_AUDIO_REQUIRED=1` and runs `scripts/sdl2-audio-test.sh`. See ADR-1057.

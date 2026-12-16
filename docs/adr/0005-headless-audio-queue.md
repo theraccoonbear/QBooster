@@ -30,3 +30,7 @@ SSS calls `_SNDRAWLEN` only in `MUS_Fill`, to top the buffer up to `AUDIO_BUFFER
 ## Evidence
 
 `conformance/snd_raw.bas` (graduated: qbooster compiles `_SNDRATE`, `_SNDRAW`, `_SNDRAWLEN`, `_SNDRAWDONE`); `conformance/snd_raw_drain.bas` (graduated with `_DELAY`, ADR-1087; its first lines carry `' env: QBRT_AUDIO_DRAIN=realtime`, which `scripts/conformance.sh` sets for the run).
+
+## Addendum: `QBRT_AUDIO_DRAIN` on every backend (ADR-1057)
+
+`QBRT_AUDIO_DRAIN` also accepts `never`, the headless default, and any value other than `never` or `realtime` is refused with exit status 2. The variable now selects the drain on every backend; the sdl2 backend defaults to `realtime` on its audio device, and the test scripts set `never` unless a case sets it (ADR-1057).

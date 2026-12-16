@@ -23,8 +23,8 @@
  *
  * Closing the window ends the program as SYSTEM does, unless the program has
  * called _EXIT, which then reports it. Keyboard, mouse and game controllers
- * (#55, #56) and audio (#57) are still the headless backend's: no input, and
- * a 48000 Hz device whose samples are dropped.
+ * (#55, #56) are still the headless backend's: no input. Audio plays on an
+ * SDL audio device (see the audio section below).
  *
  * When SDL cannot start video or open the window, the backend writes one line
  * to stderr and goes on without a window; with QBRT_WINDOW_REQUIRED=1 it
@@ -322,10 +322,138 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
     }
 }
 
+/* Audio (docs/adr/1057-*.md). The raw queue plays on SDL's default device
+ * through SDL_QueueAudio. SDL_GetQueuedAudioSize counts the frames not yet
+ * handed to the device callback, which is what qb64pe's _SNDRAWLEN counts
+ * (RawStream's producer and consumer frames not yet read by miniaudio); the
+ * device's own period buffer is in neither. An empty queue plays silence.
+ * Every pushed frame goes through the headless backend first, so
+ * QBRT_AUDIO_WAV captures exactly what is queued.
+ *
+ * The device opens at the first audio call, at the default device's own
+ * rate when SDL reports one (qb64pe's miniaudio engine opens at the native
+ * rate), else 48000 Hz; _SNDRATE is the rate it got. With
+ * QBRT_AUDIO_DRAIN=never no device is opened and the headless queue
+ * accumulates. When SDL cannot open a device the backend writes one line to
+ * stderr and the headless queue drains in real time at 48000 Hz, as qb64pe
+ * falls back to miniaudio's null device; QBRT_AUDIO_REQUIRED=1 makes that an
+ * exit with status 1. QBRT_AUDIO_LOG=1 writes the shortest and longest queue
+ * read in each second to stderr. */
+static int audio;          /* 1 device open, -1 headless queue, 0 not tried */
+static SDL_AudioDeviceID audio_dev;
+static int audio_freq, audio_log;
+static uint64_t log_t0, log_reads;
+static size_t log_min, log_max;
+
+static void audio_fail(const char *what) {
+    const char *req = qbrt_plat_getenv("QBRT_AUDIO_REQUIRED");
+    if (req && !strcmp(req, "1")) {
+        fprintf(stderr, "sdl2: %s: %s\n", what, SDL_GetError());
+        exit(1);
+    }
+    fprintf(stderr, "sdl2: %s: %s; audio plays to no device\n", what, SDL_GetError());
+    fflush(stderr);
+    qbrt_headless_audio_drain_realtime();
+    audio = -1;
+}
+
+/* About 10 ms, as miniaudio's default period: the smallest power of two
+ * frames that is at least freq / 100. */
+static Uint16 period_frames(int freq) {
+    Uint16 n = 64;
+    while (n < freq / 100 && n < 8192)
+        n *= 2;
+    return n;
+}
+
+static int audio_ready(void) {
+    SDL_AudioSpec want, have;
+    const char *log;
+    if (audio)
+        return audio == 1;
+    if (qbrt_headless_audio_drain() == 0) {
+        audio = -1;
+        return 0;
+    }
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    SDL_SetMainReady();
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+        audio_fail("cannot start audio");
+        return 0;
+    }
+    SDL_zero(want);
+    want.freq = 48000;
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    {
+        SDL_AudioSpec def;
+        if (SDL_GetDefaultAudioInfo(NULL, &def, 0) == 0 && def.freq > 0)
+            want.freq = def.freq;
+    }
+#endif
+    want.format = AUDIO_F32SYS;
+    want.channels = 2;
+    want.samples = period_frames(want.freq);
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+    if (!audio_dev) {
+        audio_fail("cannot open an audio device");
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return 0;
+    }
+    audio_freq = have.freq;
+    log = qbrt_plat_getenv("QBRT_AUDIO_LOG");
+    audio_log = log && !strcmp(log, "1");
+    SDL_PauseAudioDevice(audio_dev, 0);
+    audio = 1;
+    return 1;
+}
+
+static void log_queue(size_t q) {
+    uint64_t now = qbrt_headless_time_ns();
+    if (log_reads == 0) {
+        log_t0 = now;
+        log_min = log_max = q;
+    }
+    if (q < log_min)
+        log_min = q;
+    if (q > log_max)
+        log_max = q;
+    log_reads++;
+    if (now - log_t0 >= 1000000000u) {
+        fprintf(stderr, "sdl2: audio queue %.1f to %.1f ms over %lu reads\n", (double)log_min * 1000.0 / audio_freq,
+                (double)log_max * 1000.0 / audio_freq, (unsigned long)log_reads);
+        fflush(stderr);
+        log_reads = 0;
+    }
+}
+
+size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
+    qbrt_headless_push_audio(samples, frames, rate);
+    if (frames && audio_ready())
+        SDL_QueueAudio(audio_dev, samples, (Uint32)(frames * 2 * sizeof *samples));
+    return frames;
+}
+
+int qbrt_plat_audio_rate(void) {
+    return audio_ready() ? audio_freq : qbrt_headless_audio_rate();
+}
+
+size_t qbrt_plat_audio_queued(void) {
+    size_t q;
+    if (!audio_ready())
+        return qbrt_headless_audio_queued();
+    q = SDL_GetQueuedAudioSize(audio_dev) / (2 * sizeof(float));
+    if (audio_log)
+        log_queue(q);
+    return q;
+}
+
 void qbrt_plat_shutdown(void) {
     destroy_window();
-    if (video == 1)
+    if (audio == 1)
+        SDL_CloseAudioDevice(audio_dev);
+    if (video == 1 || audio == 1)
         SDL_Quit();
     video = -1;
+    audio = -1;
     qbrt_headless_shutdown();
 }

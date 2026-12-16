@@ -1060,6 +1060,11 @@ qbrt_str *qbrt_command(int32_t index, int32_t passed) {
     return r;
 }
 
+/* func__commandcount (libqb/src/command.cpp): argc - 1. */
+int32_t qbrt_commandcount(void) {
+    return qbrt_plat_argc() - 1;
+}
+
 qbrt_str *qbrt_environ(qbrt_str *name) {
     char *n = cstr(name);
     qbrt_str *r = lit(qbrt_plat_getenv(n));

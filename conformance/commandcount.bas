@@ -1,0 +1,15 @@
+' _COMMANDCOUNT with no arguments: its value, use in expressions and loops, COMMAND$ past the last argument
+$CONSOLE:ONLY
+OPTION _EXPLICIT
+DIM i AS LONG, n AS LONG, s AS SINGLE
+PRINT _COMMANDCOUNT
+PRINT _commandcount + 1; -_COMMANDCOUNT - 1; _COMMANDCOUNT * 2147483647
+n = 0
+FOR i = 1 TO _COMMANDCOUNT
+    n = n + 1
+NEXT i
+PRINT n; i
+s = 1.5 + _COMMANDCOUNT
+PRINT s; STR$(_COMMANDCOUNT); _COMMANDCOUNT = 0
+PRINT "["; COMMAND$(_COMMANDCOUNT + 1); "]"; LEN(COMMAND$(_COMMANDCOUNT)) > 0
+SYSTEM

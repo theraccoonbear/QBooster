@@ -32,8 +32,10 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1042](1042-png-through-qb64pe-stb-codec.md) | Accepted | PNG goes through the stb_image and stb_image_write files qb64pe links |
 | [1047](1047-headless-frame-and-audio-output.md) | Accepted | The headless backend writes presented frames as PNG and audio as WAV on request |
 | [1048](1048-declare-library-through-runtime-shims.md) | Accepted | DECLARE LIBRARY names a runtime shim; curl_qb64 reports no network |
+| [1049](1049-sss-game-render-and-playthrough-harnesses.md) | Accepted | SSS's game runs through SSS's own runners, checked against SSS's goldens and records from the qb64pe build |
 | [1053](1053-sss-audio-oracle-by-recorded-sums.md) | Accepted | SSS's audio renderers are checked against SHA-256 sums recorded from the qb64pe builds, on x86-64 Linux only |
 | [1054](1054-sdl2-backend-as-a-window-over-the-headless-backend.md) | Accepted | The SDL2 backend is a window layered over the headless backend |
+| [1057](1057-live-audio-through-the-device-queue.md) | Accepted | Live audio feeds an SDL audio device through SDL_QueueAudio; tests keep the accumulating queue |
 | [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |

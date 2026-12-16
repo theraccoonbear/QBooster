@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Milestone M4 playthrough (#52): SSS's scripted runs, by SSS's own runners, with
+# the game built by scripts/sss-game.sh.
+#
+# usage: scripts/sss-playthrough.sh [--qb64pe] [--no-build] [CASE ...]
+#
+#   CASE       playthrough  tests/playthrough/run.sh (the whole game, seeded, 13100 frames)
+#              tutorial     tests/tutorial/run.sh            (default case: full)
+#              waiver       tests/tutorial/run.sh waiver
+#              gated        tests/tutorial/run.sh gated
+#              default: all four, run at the same time
+#   --qb64pe   the qb64pe build, under the real xvfb-run (dev container only:
+#              scripts/dev.sh scripts/sss-playthrough.sh --qb64pe); reports, no
+#              comparison. scripts/sss-game-oracle.sh uses it to record the logs.
+#   --no-build use the build scripts/sss-game.sh already made
+#
+# Each runner runs unchanged from the SSS checkout with SSS_BIN set to the build
+# and its launch folder (PLAYTHROUGH_OUT, TUTORIAL_OUT) at
+# build/sss-playthrough/<builder>/CASE, which keeps milestones.log, game.out and
+# sss_telemetry.csv; the runner's own output is CASE.log next to it. The runners
+# have their own wall-clock limits (900 s and 300 s); each also runs under
+# timeout with stdin from /dev/null.
+#
+# The runners need an X display: with DISPLAY unset they start the game under
+# xvfb-run. The headless backend opens no window, so for the qbooster build
+# DISPLAY is unset and scripts/sss-shims/ is first on PATH, whose xvfb-run runs
+# the game directly; the result does not depend on the host having Xvfb.
+#
+# A case passes when its runner passes (its expected milestones, telemetry and
+# frame limits) and, for the qbooster build, its milestones.log (frame numbers
+# and NARR lines included) is byte-identical to the qb64pe build's, recorded in
+# conformance/sss-game/milestones/CASE.log by scripts/sss-game-oracle.sh --bless.
+#
+# tests/playthrough/determinism.sh (flat out against --realtime, which takes the
+# playthrough's length in real time, about 4 minutes) is not run here: frame
+# pacing is #58.
+#
+# Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE.
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+LOGS="$ROOT/conformance/sss-game/milestones"
+
+die() { echo "sss-playthrough: $*" >&2; exit 2; }
+
+BUILDER=qbooster
+BUILD=1
+while [ $# -gt 0 ]; do
+    case $1 in
+    --qb64pe) BUILDER=qb64pe ;;
+    --no-build) BUILD=0 ;;
+    -*) die "usage: $0 [--qb64pe] [--no-build] [CASE ...]" ;;
+    *) break ;;
+    esac
+    shift
+done
+[ $# -gt 0 ] || set -- playthrough tutorial waiver gated
+for c in "$@"; do
+    case $c in playthrough | tutorial | waiver | gated) ;; *) die "unknown case $c (playthrough, tutorial, waiver, gated)" ;; esac
+done
+
+cd "$ROOT" || exit 2
+SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
+[ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
+[ -x "$SSS/tests/playthrough/run.sh" ] || die "no tests/playthrough/run.sh in $SSS"
+SSS=$(cd "$SSS" && pwd)
+
+if [ "$BUILDER" = qbooster ]; then
+    [ "$BUILD" = 0 ] || scripts/sss-game.sh sss.bas || die "scripts/sss-game.sh failed"
+    BIN="$ROOT/build/sss-game/sss"
+    PATH="$ROOT/scripts/sss-shims:$PATH"
+    unset DISPLAY
+else
+    [ "$BUILD" = 0 ] || scripts/sss-game.sh --qb64pe sss.bas || die "scripts/sss-game.sh --qb64pe failed"
+    BIN="$ROOT/build/sss-game/qb64pe/sss"
+    [ -n "${DISPLAY:-}" ] || command -v xvfb-run >/dev/null || die "no DISPLAY and no xvfb-run; run in the dev container (scripts/dev.sh $0 --qb64pe)"
+fi
+[ -x "$BIN" ] || die "no $BIN (build it with scripts/sss-game.sh)"
+export PATH
+
+OUT="$ROOT/build/sss-playthrough/$BUILDER"
+rm -rf "$OUT"
+mkdir -p "$OUT"
+
+run_case() { # CASE
+    local c=$1 dir="$OUT/$1"
+    case $c in
+    playthrough)
+        SSS_BIN="$BIN" PLAYTHROUGH_OUT="$dir" timeout 1000 "$SSS/tests/playthrough/run.sh" ;;
+    tutorial)
+        SSS_BIN="$BIN" TUTORIAL_OUT="$dir" timeout 400 "$SSS/tests/tutorial/run.sh" ;;
+    *)
+        SSS_BIN="$BIN" TUTORIAL_OUT="$dir" timeout 400 "$SSS/tests/tutorial/run.sh" "$c" ;;
+    esac
+}
+
+trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
+start=$SECONDS
+for c in "$@"; do
+    (run_case "$c" </dev/null >"$OUT/$c.log" 2>&1; echo $? >"$OUT/$c.status") &
+done
+wait
+secs=$((SECONDS - start))
+
+fail=0
+for c in "$@"; do
+    status=$(cat "$OUT/$c.status" 2>/dev/null || echo none)
+    verdict=$(grep -E '^(PLAYTHROUGH|TUTORIAL RUN) (PASSED|FAILED)' "$OUT/$c.log" | tail -n 1)
+    [ -n "$verdict" ] || verdict="runner exited $status with no verdict"
+    echo "$c: $verdict"
+    if [ "$status" != 0 ]; then
+        tail -n 5 "$OUT/$c.log" | sed 's/^/    /'
+        fail=1
+    fi
+    [ "$BUILDER" = qbooster ] || continue
+    if [ ! -f "$LOGS/$c.log" ]; then
+        echo "    no $LOGS/$c.log; record it with scripts/dev.sh scripts/sss-game-oracle.sh --bless"
+        fail=1
+    elif cmp -s <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
+        echo "    milestones.log identical to the qb64pe build's ($(grep -vc '^#' "$LOGS/$c.log") lines)"
+    else
+        echo "    milestones.log differs from the qb64pe build's (< qb64pe, > qbooster):"
+        diff <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
+        fail=1
+    fi
+done
+echo "sss-playthrough: $BUILDER build, $# runs in ${secs}s; launch folders in build/sss-playthrough/$BUILDER/"
+exit "$fail"

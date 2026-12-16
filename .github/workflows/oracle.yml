@@ -9,6 +9,12 @@ on:
       - "conformance/**"
       - "scripts/bless*.sh"
       - "scripts/sss-audio-oracle.sh"
+      - "scripts/sss-game*.sh"
+      - "scripts/sss-render.sh"
+      - "scripts/sss-playthrough.sh"
+      - "scripts/sss-cli.sh"
+      - "scripts/sss-imgdiff-check.sh"
+      - "scripts/sss-shims/**"
       - "sss.ref"
       - "scripts/install-qb64pe.sh"
       - "scripts/dev.sh"
@@ -41,3 +47,13 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh scripts/sss-audio-oracle.sh --check
+
+  # The qb64pe build of SSS's game, under Xvfb, still gives what conformance/sss-game/ records:
+  # --version/--help, imgdiff's verdicts, the render baseline and the milestone logs (#49, #52).
+  sss-game-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh scripts/sss-game-oracle.sh --check
