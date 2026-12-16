@@ -4,6 +4,7 @@
 #include "qbrt.h"
 #include "../platform.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static uint32_t rnd_seed = 327680;
@@ -82,4 +83,20 @@ double qbrt_timer(double accuracy, int32_t passed) {
         result = f;
     }
     return result;
+}
+
+qbrt_str *qbrt_date(void) {
+    int y, mo, d, h, mi, sec;
+    char buf[16];
+    qbrt_plat_local_time(&y, &mo, &d, &h, &mi, &sec);
+    int n = snprintf(buf, sizeof buf, "%02d-%02d-%04d", mo, d, y);
+    return qbrt_str_lit(buf, n);
+}
+
+qbrt_str *qbrt_time(void) {
+    int y, mo, d, h, mi, sec;
+    char buf[16];
+    qbrt_plat_local_time(&y, &mo, &d, &h, &mi, &sec);
+    int n = snprintf(buf, sizeof buf, "%02d:%02d:%02d", h, mi, sec);
+    return qbrt_str_lit(buf, n);
 }
