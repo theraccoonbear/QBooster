@@ -120,6 +120,13 @@ static void shown_screen(int32_t *w, int32_t *h, int32_t *x1, int32_t *y1, float
     *h = d->text ? d->height * (int32_t)d->font : d->height;
 }
 
+void qbrt_screen_shown_size(int32_t *w, int32_t *h) {
+    int32_t x1, y1;
+    float xs, ys;
+    qbrt_gfx_init();
+    shown_screen(w, h, &x1, &y1, &xs, &ys);
+}
+
 float qbrt_mousex(void) {
     qbrt_img *d;
     int32_t x, y, x1, y1, w, h;

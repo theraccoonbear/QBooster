@@ -4,7 +4,7 @@
  * by scripts/conformance.sh with QBOOSTER_INPUT_INJECT. Built in the dev
  * image with "cc -o xinject xinject.c -lX11 -l:libXtst.so.6": the image has
  * the XTest library (libxtst6, which x11-utils needs) but not its headers, so
- * the two XTest calls are declared here.
+ * the XTest calls are declared here.
  *
  *   xinject SCRIPT -- COMMAND [ARGS...]
  *

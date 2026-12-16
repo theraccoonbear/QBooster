@@ -241,6 +241,8 @@ float qbrt_wheel(int32_t n, int32_t passed);
 void qbrt_device_event_button(int32_t dev, int32_t index, int down);
 void qbrt_device_event_axis(int32_t dev, int32_t index, float value);
 void qbrt_device_event_wheel(int32_t dev, int32_t index, float value);
+/* Axes 1 and 2 in one event, as GLUT_MOTION_FUNC sets them. */
+void qbrt_device_event_xy(int32_t dev, float x, float y);
 int qbrt_device_button_state(int32_t dev, int32_t index);
 int32_t qbrt_keydown(int32_t code);
 int32_t qbrt_keyhit(void);
@@ -265,6 +267,9 @@ void qbrt_mouse_button(int32_t button, int down, int32_t x, int32_t y);
 /* Alt+Enter: the next full-screen mode, as libqb's keydown steps it
  * (qbrt_window.c). */
 void qbrt_fullscreen_alt_enter(void);
+/* The display page's size in pixels as the window last showed it, 0 by 0
+ * before it has shown one (libqb's x_monitor, y_monitor; qbrt_window.c). */
+void qbrt_screen_shown_size(int32_t *w, int32_t *h);
 
 /* ---- files, environment --------------------------------------------------- */
 

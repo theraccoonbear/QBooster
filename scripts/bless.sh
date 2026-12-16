@@ -55,8 +55,8 @@
 # has it, so run scripts/dev.sh scripts/bless.sh ... .
 #
 # An input case (docs/adr/1055-*.md) is a window case with lines starting
-# "'> ": together, with that prefix removed, they are an input script of key
-# and focus events and waits for files the program creates. The program runs
+# "'> ": together, with that prefix removed, they are an input script of key,
+# focus and mouse events and waits for files the program creates. The program runs
 # under scripts/xinject.c (built here with cc, X11 and the dev image's XTest
 # library), which types the script into its window as real X server events
 # (XTEST) inside the same xvfb-run. A line starting "xinject:" on

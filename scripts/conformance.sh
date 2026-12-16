@@ -27,7 +27,8 @@
 # QBOOSTER_INPUT_INJECT set to a built scripts/xinject.c, the case runs under
 # it instead, in an X server of its own (xvfb-run), which types the script
 # into the program's X11 window (DISPLAY is then always kept): the sdl2 CI
-# job uses it to test the SDL2 key mapping against the same expected output.
+# job uses it to test the SDL2 key and mouse mapping against the same expected
+# output.
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
