@@ -9,7 +9,14 @@
 # the C library (libm) and the compilers, which decide floating-point output;
 # change any of them only as a deliberate bump checked with
 # scripts/bless.sh --check in the new image.
-FROM docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS dev
+#
+# The base is Docker Hub's official image, pulled by its digest from a mirror
+# that serves the identical manifest without Docker Hub's anonymous rate limit
+# (ADR-1083, addendum for #353). scripts/dev.sh pulls it first, with retries,
+# from the first of QBOOSTER_BASE_REGISTRIES that answers, and passes that
+# registry as BASE_REGISTRY; the digest makes the content the same from any.
+ARG BASE_REGISTRY=public.ecr.aws/docker
+FROM ${BASE_REGISTRY}/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS dev
 
 ARG QB64PE_VERSION=v4.5.0
 ARG UBUNTU_SNAPSHOT=20261215T000000Z
@@ -63,12 +70,16 @@ ENV QB64PE=/opt/qb64pe/qb64pe \
 
 # Emscripten and node for make TARGET=wasm (#64): QBOOSTER_DEV_TARGET=emscripten.
 # Exact versions, each archive checked against its SHA-256, in
-# install-emscripten-image.sh; emcc needs python3.
+# install-emscripten-image.sh; emcc needs python3. Chrome's headless shell
+# runs the browser tests (#66, scripts/web-test.sh); the second line is the
+# libraries it links, which install-emscripten-image.sh checks with ldd.
 FROM dev AS emscripten
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends python3 \
+      libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libexpat1 fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 COPY install-emscripten-image.sh /tmp/
 RUN bash /tmp/install-emscripten-image.sh /opt/emsdk && rm -f /tmp/install-emscripten-image.sh
 ENV EM_CONFIG=/opt/emsdk/emscripten.cfg \
+    QBOOSTER_CHROME=/opt/emsdk/chrome/chrome-headless-shell \
     PATH=/opt/emsdk/install/emscripten:/opt/emsdk/node/bin:/opt/qb64pe:$PATH
