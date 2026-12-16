@@ -1,0 +1,30 @@
+fg 256
+err 5 
+after
+bg 256
+err 5 
+after
+bg only 256
+err 5 
+after
+both
+err 5 
+after
+fg -1
+err 5 
+after
+bg -1
+err 5 
+after
+bg only -1
+err 5 
+after
+fg 100000
+err 5 
+after
+fg 255
+[38;5;255mafter
+fg ok, bg bad
+err 5 
+after
+end

@@ -1,0 +1,8 @@
+[38;5;9ma[38;5;10mb c[38;5;11m[48;5;4md
+ 5
+[38;5;12m[2J[1;1Hafter cls
+[38;5;13m[48;5;5m[2J[1;1Hafter cls with bg
+[48;5;6m[2J[1;1Hafter cls bg only
+[38;5;14m[1;1Hafter locate
+[38;5;1m[38;5;2m[38;5;3m
+end
