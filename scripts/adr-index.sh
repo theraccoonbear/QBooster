@@ -61,8 +61,8 @@ fi
         [ -e "$f" ] || continue
         base=$(basename "$f")
         num=${base%%-*}
-        title=$(sed -n '1,/^# /{/^# /{s/^# *//;s/^ADR-[0-9]*: *//;p;q;}}' "$f")
-        status=$(sed -n 's/^- \*\*Status:\*\* *//p' "$f" | head -n 1)
+        title=$(awk '/^# / { sub(/^# */, ""); sub(/^ADR-[0-9]+: */, ""); print; exit }' "$f")
+        status=$(awk '/^- \*\*Status:\*\*/ { sub(/^- \*\*Status:\*\* */, ""); print; exit }' "$f")
         if [ -z "$title" ]; then
             echo "adr-index: docs/adr/$base has no first heading" >&2
             exit 1
