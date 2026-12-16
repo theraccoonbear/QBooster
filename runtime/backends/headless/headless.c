@@ -44,7 +44,8 @@ static unsigned long frame_every = 1, frame_count;
 static FILE *wav;
 static uint64_t wav_frames;
 static uint32_t wav_rate = AUDIO_RATE; /* the rate of the frames pushed */
-static int audio_realtime;             /* QBRT_AUDIO_DRAIN=realtime */
+static int audio_realtime;             /* the queue drains against the clock */
+static int audio_drain_mode = -1;      /* QBRT_AUDIO_DRAIN: -1 unset, 0 never, 1 realtime */
 
 /* An environment path made absolute against the start directory, or NULL. */
 static char *env_path(const char *name) {
@@ -112,12 +113,15 @@ static void output_init(void) {
         }
     }
     const char *drain = getenv("QBRT_AUDIO_DRAIN");
-    if (drain && *drain && strcmp(drain, "never") != 0) {
-        if (strcmp(drain, "realtime") != 0) {
+    if (drain && *drain) {
+        if (strcmp(drain, "realtime") == 0) {
+            audio_drain_mode = audio_realtime = 1;
+        } else if (strcmp(drain, "never") == 0) {
+            audio_drain_mode = 0;
+        } else {
             fprintf(stderr, "headless: QBRT_AUDIO_DRAIN must be never or realtime, not %s\n", drain);
             exit(2);
         }
-        audio_realtime = 1;
     }
     frame_dir = env_path("QBRT_FRAME_DIR");
     if (frame_dir && mkdir(frame_dir, 0777) && errno != EEXIST)
@@ -272,6 +276,16 @@ size_t qbrt_plat_audio_queued(void) {
     audio_drain();
     return (size_t)audio_queued;
 }
+
+#ifdef QBRT_SDL2_LAYER
+int qbrt_headless_audio_drain(void) {
+    return audio_drain_mode;
+}
+
+void qbrt_headless_audio_drain_realtime(void) {
+    audio_realtime = 1;
+}
+#endif
 
 int qbrt_plat_poll_input(qbrt_input_event *ev) {
     (void)ev;
