@@ -7,7 +7,8 @@
 #
 #   PROGRAM.bas  translated by build/qbooster in the .bas file's directory
 #   PROGRAM.c    C that qbooster wrote already (scripts/sss-game.sh keeps
-#                build/sss-game/sss.c), compiled as it is
+#                build/sss-game/sss.c), compiled as it is (a split program's
+#                parts beside it, in parallel: scripts/cc-program.sh)
 #   --name NAME  the core's name (letters, digits, '_' and '-'): its
 #                library_name and the directory it makes under the frontend's
 #                save directory; default the program's file name without its
@@ -78,11 +79,8 @@ case $src in
 esac
 
 # shellcheck disable=SC2086 # CFLAGS and LIBS are word lists
-timeout "$COMPILE_TIMEOUT" "$CC" $CFLAGS -Iruntime/core -c -o "$work/program.o" "$csrc" </dev/null >"$work/cc.log" 2>&1 ||
-    { tail -n 30 "$work/cc.log" >&2; die "the C compile of $csrc failed"; }
-# shellcheck disable=SC2086
 timeout 120 "$CC" $CFLAGS "-DQBRT_LIBRETRO_NAME=\"$name\"" -c -o "$work/name.o" runtime/backends/libretro/name.c \
-    </dev/null >>"$work/cc.log" 2>&1 || { tail -n 30 "$work/cc.log" >&2; die "the name compile failed"; }
+    </dev/null >"$work/cc.log" 2>&1 || { tail -n 30 "$work/cc.log" >&2; die "the name compile failed"; }
 [ ! -s "$work/cc.log" ] || { head -n 30 "$work/cc.log" >&2; die "the compiler printed diagnostics"; }
 
 if [ "$ext" = dylib ]; then
@@ -90,8 +88,11 @@ if [ "$ext" = dylib ]; then
 else
     link=(-shared -Wl,--version-script=runtime/backends/libretro/link.T)
 fi
+# the program's C, its parts in parallel when qbooster split it (ADR-1309), then the link
+rm -rf "$work/obj" && mkdir -p "$work/obj"
 # shellcheck disable=SC2086
-timeout 300 "$CC" $CFLAGS "${link[@]}" -o "$out" "$work/program.o" "$work/name.o" $LIBS </dev/null >"$work/link.log" 2>&1 ||
-    { tail -n 30 "$work/link.log" >&2; die "linking $out failed"; }
-[ ! -s "$work/link.log" ] || { head -n 30 "$work/link.log" >&2; die "the linker printed diagnostics"; }
+timeout "$COMPILE_TIMEOUT" scripts/cc-program.sh --objdir "$work/obj" "$out" "$csrc" "$CC" $CFLAGS -Iruntime/core \
+    -- "${link[@]}" "$work/name.o" $LIBS </dev/null >"$work/program.log" 2>&1 ||
+    { tail -n 30 "$work/program.log" >&2; die "the C compile of $csrc or the link of $out failed"; }
+[ ! -s "$work/program.log" ] || { head -n 30 "$work/program.log" >&2; die "the compiler or the linker printed diagnostics"; }
 echo "$out"
