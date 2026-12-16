@@ -2409,7 +2409,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 deferred |= expr_fx(s->conds[i]) & FX_ERR;
             if (deferred) {
                 char *l = loc_args(s->cond_lines[i]);
-                ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+                emit_error_check(E, l, "");
                 free(l);
             }
             emit_block(E, &s->blocks[i]);
