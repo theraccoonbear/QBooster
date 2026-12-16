@@ -31,7 +31,17 @@ die() { echo "ios-run: $*" >&2; exit 2; }
 DEV=${QBOOSTER_IOS_DEVICE:-}
 BID=${QBOOSTER_IOS_BUNDLE_ID:-}
 [ -n "$DEV" ] && [ -n "$BID" ] || die "QBOOSTER_IOS_DEVICE and QBOOSTER_IOS_BUNDLE_ID must be set"
-data=$(timeout 60 xcrun simctl get_app_container "$DEV" "$BID" data </dev/null) || die "$BID is not installed on $DEV"
+pidfile=$(mktemp)
+errfile=$(mktemp)
+trap 'rm -f "$pidfile" "$errfile"' EXIT
+# just after an install simctl may not name the container yet
+data=
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    data=$(timeout 60 xcrun simctl get_app_container "$DEV" "$BID" data </dev/null 2>"$errfile") && break
+    data=
+    sleep 3
+done
+[ -n "$data" ] || { cat "$errfile" >&2; die "no data container of $BID on $DEV"; }
 docs=$data/Documents
 mkdir -p "$docs"
 find "$docs" -mindepth 1 -delete
@@ -40,8 +50,6 @@ while IFS='=' read -r var _; do
     case $var in QBRT_* | SSS_*) export "SIMCTL_CHILD_$var=${!var}" ;; esac
 done < <(env)
 
-pidfile=$(mktemp)
-trap 'rm -f "$pidfile"' EXIT
 # simctl writes "ID: PID" once the app runs; the app's own lines end in CR (a pty)
 timeout "${QBOOSTER_IOS_TIMEOUT:-1200}" xcrun simctl launch --console-pty --terminate-running-process "$DEV" "$BID" "$@" </dev/null |
     tr -d '\r' | while IFS= read -r line || [ -n "$line" ]; do

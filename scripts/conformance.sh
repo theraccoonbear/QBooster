@@ -36,7 +36,9 @@
 # it instead, in an X server of its own (xvfb-run), which types the script
 # into the program's X11 window (DISPLAY is then always kept): the sdl2 CI
 # job uses it to test the SDL2 key and mouse mapping against the same expected
-# output.
+# output. QBOOSTER_INPUT_FILTER=CMD passes each input script through CMD
+# (stdin to stdout) first: scripts/browser-keys-test.sh uses it to send
+# the keys through the browser backend's keyboard (docs/adr/1066-*.md).
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -191,6 +193,15 @@ case_main() { # NAME
     rundir="$OUT/run/$name"
     if grep -q "^'> " "$src"; then
         sed -n "s/^'> //p" "$src" | tr -d '\r' >"$OUT/run/$name/input.txt"
+        if [ -n "${QBOOSTER_INPUT_FILTER:-}" ]; then
+            # shellcheck disable=SC2086
+            if ! timeout 30 $QBOOSTER_INPUT_FILTER <"$OUT/run/$name/input.txt" >"$OUT/run/$name/input.filtered" \
+                2>"$OUT/$name.filter.log"; then
+                report_fail "$name" "the input filter failed: $(head -n 1 "$OUT/$name.filter.log")"
+                return 1
+            fi
+            mv -f "$OUT/run/$name/input.filtered" "$OUT/run/$name/input.txt"
+        fi
         if [ -n "${QBOOSTER_INPUT_INJECT:-}" ]; then
             # its own X server, since the injected keys change the server's state; and
             # the program moves to its own directory at start, where the script's waits look

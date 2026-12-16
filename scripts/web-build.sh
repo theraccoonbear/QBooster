@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Build a program for the browser: a directory of static files that any web
+# server, at any path, serves as one page (docs/adr/1066-*.md).
+#
+# usage: scripts/web-build.sh [options] FILE.bas OUT
+#   --data DIR@PATH   package the files under DIR as PATH in the program's file
+#                     system (Emscripten's file packager; one package, NAME.data,
+#                     shared by both builds); may be repeated
+#   --program PATH    the program's own path in that file system (default
+#                     /app/NAME); its directory is the current one when it starts
+#   --args 'A B'      the arguments the page passes (the page's ?args= overrides)
+#   --title TEXT      the page's title
+#   --persist DIR     keep the files under DIR across visits (IndexedDB;
+#                     docs/adr/1067-*.md); may be repeated. Always kept:
+#                     /home/web_user, the program's $HOME. A --data PATH may
+#                     not lie inside one, nor one inside it.
+#
+# Runs where emcc is (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh ...).
+# qbooster translates FILE.bas from FILE's directory ($EMBED paths are
+# relative to it) once, writing its ASYNCIFY_ONLY list too; the C is then
+# built with the browser backend twice, with make TARGET=wasm BACKEND=browser
+# WASM=jspi and WASM=asyncify. Every compile and link must print nothing.
+#
+# OUT gets:
+#   index.html, page.js   the page (runtime/backends/browser/), which picks the
+#                         build: jspi/ when the browser has JSPI, else asyncify/
+#   config.js             the program's name, path, arguments, title and the
+#                         directories kept across visits
+#   jspi/NAME.js, jspi/NAME.wasm, asyncify/NAME.js, asyncify/NAME.wasm
+#   NAME.data, NAME.data.js   the data package, when --data is given
+#   sizes.txt             the size of each file in bytes
+# and nothing else: OUT is emptied first. Intermediate files go to OUT.obj/.
+#
+# Environment: QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
+die() { echo "web-build: $*" >&2; exit 2; }
+
+DATA=()
+PROGRAM= ARGS= TITLE=
+PERSIST=(/home/web_user)
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --persist)
+        [ $# -ge 2 ] || die "--persist needs a directory"
+        case "$2" in /*) ;; *) die "--persist $2: not an absolute path" ;; esac
+        PERSIST+=("${2%/}"); shift 2 ;;
+    --data) [ $# -ge 2 ] || die "--data needs DIR@PATH"; DATA+=("$2"); shift 2 ;;
+    --program) [ $# -ge 2 ] || die "--program needs a path"; PROGRAM=$2; shift 2 ;;
+    --args) [ $# -ge 2 ] || die "--args needs a value"; ARGS=$2; shift 2 ;;
+    --title) [ $# -ge 2 ] || die "--title needs a value"; TITLE=$2; shift 2 ;;
+    -*) die "unknown option $1" ;;
+    *) break ;;
+    esac
+done
+[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--persist DIR]... FILE.bas OUT"
+# a kept directory is mounted over what is there when the program starts, so
+# it would hide packaged files inside it; and one is never inside another
+for p in "${PERSIST[@]}"; do
+    [ -n "$p" ] || die "--persist /: not a directory the page can keep"
+    for q in "${PERSIST[@]}"; do
+        [ "$p" = "$q" ] && continue
+        case "$p/" in "$q"/*) die "--persist $p: inside the kept directory $q" ;; esac
+    done
+done
+for d in ${DATA[@]+"${DATA[@]}"}; do
+    at=${d##*@}
+    at=${at%/}
+    for p in "${PERSIST[@]}"; do
+        case "$at/" in "$p"/*) die "--data $d: inside the kept directory $p" ;; esac
+        case "$p/" in "$at"/*) die "--data $d: the kept directory $p is inside it" ;; esac
+    done
+done
+SRC=$1 OUT=$2
+[ -f "$SRC" ] || die "no $SRC"
+command -v emcc >/dev/null 2>&1 || die "no emcc here; run it with QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh"
+SRC=$(cd "$(dirname "$SRC")" && pwd -P)/$(basename "$SRC")
+mkdir -p "$OUT" || die "cannot make $OUT"
+OUT=$(cd "$OUT" && pwd -P)
+OBJ=$OUT.obj
+NAME=$(basename "$SRC" .bas)
+[ -n "$PROGRAM" ] || PROGRAM=/app/$NAME
+[ -n "$TITLE" ] || TITLE=$NAME
+
+cd "$ROOT" || exit 2
+rm -rf "$OUT" "$OBJ"
+mkdir -p "$OUT/jspi" "$OUT/asyncify" "$OBJ" || exit 2
+
+# one line of output, or none, from each step: anything else fails the build
+quiet() { # LOG CMD...
+    local log=$1 status
+    shift
+    timeout "$COMPILE_TIMEOUT" "$@" </dev/null >"$log" 2>&1
+    status=$?
+    if [ "$status" -ne 0 ] || [ -s "$log" ]; then
+        head -n 30 "$log" >&2
+        die "$* failed or printed output (status $status)"
+    fi
+}
+
+for m in jspi asyncify; do
+    quiet "$OBJ/make-$m.log" make -s TARGET=wasm BACKEND=browser WASM="$m" all
+done
+(cd "$(dirname "$SRC")" && timeout 300 "$ROOT/build/qbooster" "$(basename "$SRC")" -o "$OBJ/$NAME.c" \
+    --asyncify-list "$OBJ/$NAME.only") </dev/null >"$OBJ/qbooster.log" 2>&1
+[ $? -eq 0 ] && [ ! -s "$OBJ/qbooster.log" ] || { head -n 20 "$OBJ/qbooster.log" >&2; die "qbooster failed for $SRC"; }
+
+CFLAGS=$(make -s TARGET=wasm BACKEND=browser print-cflags)
+for m in jspi asyncify; do
+    LIBS=$(make -s TARGET=wasm BACKEND=browser WASM="$m" print-libs)
+    link=()
+    [ "$m" = jspi ] || link=(scripts/asyncify-link.sh "$OBJ/$NAME.only")
+    # shellcheck disable=SC2086
+    quiet "$OBJ/emcc-$m.log" ${link[@]+"${link[@]}"} emcc $CFLAGS -Iruntime/core -o "$OUT/$m/$NAME.js" \
+        "$OBJ/$NAME.c" $LIBS
+done
+
+if [ ${#DATA[@]} -gt 0 ]; then
+    pk=(--js-output="$OUT/$NAME.data.js" --no-node --quiet --preload)
+    for d in "${DATA[@]}"; do
+        dir=${d%@*} at=${d##*@}
+        [ "$dir" != "$d" ] && [ -d "$dir" ] || die "--data $d: no directory $dir"
+        # a copy with links resolved, so the package holds the files themselves
+        mkdir -p "$OBJ/data$at" && cp -rL "$dir/." "$OBJ/data$at/" || die "cannot copy $dir"
+        pk+=("$OBJ/data$at@$at")
+    done
+    quiet "$OBJ/pack.log" python3 "$(dirname "$(command -v emcc)")/tools/file_packager.py" "$OUT/$NAME.data" "${pk[@]}"
+fi
+
+cp runtime/backends/browser/index.html runtime/backends/browser/page.js "$OUT/" || exit 2
+# config.js: JSON is JavaScript, and node (beside emcc) writes it
+PERSIST_LIST=$(printf '%s\n' "${PERSIST[@]}" | sort -u)
+NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} PERSIST=$PERSIST_LIST timeout 30 node -e '
+const e = process.env;
+const cfg = { name: e.NAME, program: e.PROGRAM, args: e.ARGS.split(" ").filter(Boolean),
+              title: e.TITLE, data: e.DATA !== "0", persist: e.PERSIST.split("\n").filter(Boolean) };
+process.stdout.write("// written by scripts/web-build.sh\nvar qbrtConfig = " + JSON.stringify(cfg, null, 2) + ";\n");
+' >"$OUT/config.js" </dev/null || die "cannot write config.js"
+
+(cd "$OUT" && find . -type f ! -name sizes.txt -printf '%s %P\n' | sort -k2 >sizes.txt)
+total=$(awk '{ s += $1 } END { print s }' "$OUT/sizes.txt")
+echo "web-build: $OUT: $NAME for the browser, $total bytes in all (sizes.txt)"

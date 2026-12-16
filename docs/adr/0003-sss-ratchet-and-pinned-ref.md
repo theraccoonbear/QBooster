@@ -25,3 +25,11 @@ CI gates on SSS from the first commit and tightens as features land. Bumping `ss
 ## Evidence
 
 `scripts/sss-tests.sh` output and `build/sss-tests/results.tsv`.
+
+## Addendum: how CI gets SSS (#314)
+
+Every CI job fetched SSS anonymously, about eleven fetches per `ci.yml` run with no retry, and one refused request failed a job: main run 49872052962, job `sss-http`, `The requested URL returned error: 403` while the other jobs of the run fetched the same commit.
+
+- Every job that needs SSS uses the composite action `.github/actions/sss` instead of calling `scripts/fetch-sss.sh` itself. It restores `build/sss` from `actions/cache` under a key made from `sss.ref`; a pinned commit's content never changes, so a hit is exact. `scripts/fetch-sss.sh` then runs natively on the runner and checks that `HEAD` is the pinned commit, fetching only on a miss; after a miss the checkout is saved at once, before any test touches it.
+- On a miss the fetch sends the job's `GITHUB_TOKEN` (`SSS_TOKEN`), as an `http.extraheader` for github.com set through `GIT_CONFIG_*` variables, never in a URL or on a command line. A fetch that fails with HTTP 403, 429 or 5xx, a network error or a timeout is retried after 10, 30 and 60 s.
+- Without `SSS_TOKEN`, as on a developer's machine, `scripts/fetch-sss.sh` fetches anonymously, with the same retries.
