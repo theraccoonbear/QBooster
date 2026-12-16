@@ -169,6 +169,41 @@ void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds) {
     allocate(a, bounds);
 }
 
+/* REDIM _PRESERVE: the new array takes the first min(old, new) elements of
+ * the old one in memory order (the first subscript varies fastest), not by
+ * subscript, so they move when a lower dimension changes. An array that is
+ * not allocated is simply allocated (conformance/arr_preserve*). */
+void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds) {
+    if (a->flags & QBRT_ARR_STATIC) {
+        qbrt_error(10);
+        return;
+    }
+    if (!(a->flags & QBRT_ARR_ALLOC)) {
+        allocate(a, bounds);
+        return;
+    }
+    qbrt_array old = *a;
+    uint64_t old_total = 1;
+    for (int d = 0; d < old.ndims; d++)
+        old_total *= (uint64_t)old.n[d];
+    set_unallocated(a);
+    allocate(a, bounds);
+    if (a->flags & QBRT_ARR_ALLOC) {
+        uint64_t new_total = 1;
+        for (int d = 0; d < a->ndims; d++)
+            new_total *= (uint64_t)a->n[d];
+        uint64_t copy = old_total < new_total ? old_total : new_total;
+        if (a->flags & QBRT_ARR_STR) {
+            qbrt_str **dst = a->data, **src = old.data;
+            for (uint64_t i = 0; i < copy; i++)
+                qbrt_str_set(dst[i], src[i]);
+        } else if (copy) {
+            memcpy(a->data, old.data, (size_t)copy * (size_t)a->elsize);
+        }
+    }
+    release(&old);
+}
+
 void qbrt_arr_erase(qbrt_array *a) {
     if (!(a->flags & QBRT_ARR_ALLOC))
         return;

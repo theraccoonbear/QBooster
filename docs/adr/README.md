@@ -24,4 +24,5 @@ Start from [template.md](template.md).
 | [0016](0016-compile-only-stubs-and-fail-fast.md) | Forms the headless runtime cannot reproduce fail fast with a message; forms with a headless answer are blessed |
 | [0017](0017-types-and-static.md) | TYPEs are C structs with generated init, free and copy; STATIC locals use C static storage |
 | [1036](1036-x86-64-output-is-the-spec-and-requires-headers.md) | x86-64 qb64pe output is the spec on every platform; the runtime formats inf/NaN itself; `' requires:` marks only host-dependent cases; every CI job gates |
+| [1077](1077-array-extras.md) | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including `DIM a()` declaring a plain variable |
 | [1087](1087-on-goto-gosub-delay-and-return-label-on-an-empty-stack.md) | ON expr GOTO/GOSUB, _DELAY through the platform, RETURN label on an empty stack raises error 3 and keeps the stack empty |

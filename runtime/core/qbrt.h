@@ -461,6 +461,9 @@ void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds);
 /* REDIM: error 10 for a static array; otherwise the old elements are freed
  * and new zeroed ones allocated. */
 void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds);
+/* REDIM _PRESERVE: as REDIM, but the first min(old, new) elements in memory
+ * order are kept (an unallocated array is just allocated). */
+void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds);
 void qbrt_arr_erase(qbrt_array *a);
 void qbrt_arr_free(qbrt_array *a); /* a local array at the end of its SUB/FUNCTION */
 /* func_lbound / func_ubound: error 9 for a dimension out of range or an

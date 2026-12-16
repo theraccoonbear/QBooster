@@ -214,6 +214,12 @@ struct Stmt {
     DimDecl *decls;
     int ndecls;
     int shared;
+    int preserve;    /* REDIM _PRESERVE */
+    /* every statement: the $DYNAMIC and OPTION BASE state it was written under */
+    int dyn, base;
+    /* sema: implicit arrays created by this statement under $DYNAMIC; allocated before it runs */
+    struct Var **implicit;
+    int nimplicit;
     int static_decl;
     Udt *udt;        /* ST_TYPE */
     /* ST_IF: nconds condition/block pairs, then an optional else block */

@@ -57,6 +57,7 @@ struct Sema {
     Var *gtail;
     Var *ltail;
     int uid;
+    Stmt *cur; /* the statement being checked (its $DYNAMIC and OPTION BASE state) */
 };
 
 static void type_expr(Sema *s, Expr *e);
@@ -439,15 +440,16 @@ static int const_expr(Expr *e) {
 }
 
 /* DIM or REDIM of an array. REDIM of a visible array of the same type
- * reallocates it; otherwise both declare an array in the current scope. */
-static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persist) {
+ * reallocates it; otherwise both declare an array in the current scope.
+ * Under $DYNAMIC a DIM is dynamic whatever its bounds. */
+static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persist, int dyn) {
     if (shared && s->proc)
         fatal_at(d->line, "%s SHARED is only allowed at module level", redim ? "REDIM" : "DIM");
     if (d->ndims > MAX_ARRAY_DIMS)
         fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
     if (d->fixlen || d->fixname)
         fatal_at(d->line, "arrays of STRING * n are not supported yet ('%s')", d->name);
-    int is_const = !redim;
+    int is_const = !redim && !dyn;
     for (int i = 0; i < 2 * d->ndims; i++) {
         Expr *b = d->bounds[i];
         if (!b)
@@ -494,6 +496,45 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     d->var = v;
 }
 
+static Expr *int_literal(Sema *s, int line, int64_t v) {
+    Expr *e = xcalloc(1, sizeof *e);
+    e->kind = EX_NUM;
+    e->line = line;
+    e->is_int = 1;
+    e->ival = v;
+    e->lit_type = QT_INTEGER;
+    type_expr(s, e);
+    return e;
+}
+
+/* An array used without a DIM (not under OPTION _EXPLICIT). At module level
+ * it has bounds OPTION BASE to 10 in every dimension and is static, or under
+ * $DYNAMIC dynamic and allocated just before the statement that first uses
+ * it; in a SUB or FUNCTION it is a local array that is not allocated
+ * (conformance/arr_implicit, arr_implicit_dynamic, arr_implicit_sub). */
+static Var *implicit_array(Sema *s, const char *name, const char *suffix, int ndims, int line) {
+    if (s->prog->option_explicit)
+        return NULL;
+    if (ndims > MAX_ARRAY_DIMS)
+        fatal_at(line, "array '%s' has more than %d dimensions", name, MAX_ARRAY_DIMS);
+    Var *v = new_array(s, name, array_type(s, name, suffix, line), s->proc ? VK_LOCAL : VK_GLOBAL, ndims);
+    if (s->proc)
+        return v;
+    int base = s->cur ? s->cur->base : 0;
+    v->bounds = xcalloc((size_t)ndims * 2, sizeof *v->bounds);
+    for (int d = 0; d < ndims; d++) {
+        v->bounds[2 * d] = base ? int_literal(s, line, base) : NULL;
+        v->bounds[2 * d + 1] = int_literal(s, line, 10);
+    }
+    if (s->cur && s->cur->dyn) {
+        s->cur->implicit = xrealloc(s->cur->implicit, (size_t)(s->cur->nimplicit + 1) * sizeof *s->cur->implicit);
+        s->cur->implicit[s->cur->nimplicit++] = v;
+    } else {
+        v->is_static = 1;
+    }
+    return v;
+}
+
 /* name(subscripts): an element of the array v */
 static void type_index(Sema *s, Expr *e, Var *v) {
     if (e->nargs == 0)
@@ -521,6 +562,15 @@ Var *sx_array(Sema *s, Expr *e, const char *what) {
         fatal_at(e->line, "array '%s%s' is not declared", e->text, e->suffix);
     set_from_var(e, v);
     return v;
+}
+
+/* LBOUND/UBOUND of a name that is no array yet: the implicit one-dimensional array. */
+Var *sx_array_implicit(Sema *s, Expr *e, const char *what) {
+    if (e->kind != EX_VAR)
+        fatal_at(e->line, "%s needs an array name", what);
+    if (!find_array(s, e->text, e->suffix, e->line))
+        implicit_array(s, e->text, e->suffix, 1, e->line);
+    return sx_array(s, e, what);
 }
 
 /* ---- expressions ------------------------------------------------------------- */
@@ -750,6 +800,8 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
         QType pt = pr->params[i].type;
         if (pr->params[i].is_array) {
             Var *v = a->kind == EX_CALL && a->nargs == 0 ? find_array(s, a->text, a->suffix, a->line) : NULL;
+            if (!v && a->kind == EX_CALL && a->nargs == 0)
+                v = implicit_array(s, a->text, a->suffix, 1, a->line);
             if (!v)
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
             if (v->type != pt || v->udt != pr->params[i].udt)
@@ -887,6 +939,13 @@ static void type_call(Sema *s, Expr *e) {
         call_builtin(s, e, b);
         return;
     }
+    if (e->nargs > 0) {
+        Var *v = implicit_array(s, e->text, e->suffix, e->nargs, e->line);
+        if (v) {
+            type_index(s, e, v);
+            return;
+        }
+    }
     fatal_at(e->line, "unknown function or array '%s%s'", e->text, e->suffix);
 }
 
@@ -955,6 +1014,8 @@ int sx_in_proc(Sema *s) {
 void sx_target(Sema *s, Expr *t) {
     if (t->kind == EX_CALL) {
         Var *v = find_array(s, t->text, t->suffix, t->line);
+        if (!v && t->nargs > 0)
+            v = implicit_array(s, t->text, t->suffix, t->nargs, t->line);
         if (!v)
             fatal_at(t->line, "array '%s%s' is not declared", t->text, t->suffix);
         type_index(s, t, v);
@@ -1166,7 +1227,16 @@ static int unsupported_keyword(const char *w) {
     return 0;
 }
 
+static void sema_stmt_inner(Sema *s, Stmt *st);
+
 static void sema_stmt(Sema *s, Stmt *st) {
+    Stmt *prev = s->cur;
+    s->cur = st;
+    sema_stmt_inner(s, st);
+    s->cur = prev;
+}
+
+static void sema_stmt_inner(Sema *s, Stmt *st) {
     st->in_proc = s->proc != NULL;
     switch (st->kind) {
     case ST_DIM: {
@@ -1174,7 +1244,7 @@ static void sema_stmt(Sema *s, Stmt *st) {
         int persist = st->static_decl || (s->proc && s->proc->all_static);
         for (int i = 0; i < st->ndecls; i++) {
             if (st->decls[i].ndims)
-                declare_array(s, &st->decls[i], st->shared, st->mode, persist);
+                declare_array(s, &st->decls[i], st->shared, st->mode, persist, st->dyn);
             else
                 declare(s, &st->decls[i], st->shared, persist);
         }

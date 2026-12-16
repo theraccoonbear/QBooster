@@ -342,7 +342,8 @@ static char *array_setup(Var *a) {
         sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims, c_type(a->type),
                   a->type == QT_STRING);
     if (a->is_static) {
-        sb_printf(&b, " " RT("arr_dim") "(&%s, 1, ", a->cname);
+        /* allocated on entry, but a local array of a SUB is not flagged static (conformance/arr_sub_local) */
+        sb_printf(&b, " " RT("arr_dim") "(&%s, %d, ", a->cname, a->kind == VK_LOCAL && !a->persist ? 0 : 1);
         emit_bounds(&b, a->bounds, a->ndims);
         sb_puts(&b, ");");
     }
@@ -358,7 +359,7 @@ static int emit_dim(Emitter *E, Stmt *s) {
             continue;
         StrBuf b;
         sb_init(&b);
-        sb_puts(&b, s->mode ? RT("arr_redim") "(" : RT("arr_dim") "(");
+        sb_puts(&b, s->preserve ? RT("arr_redim_preserve") "(" : s->mode ? RT("arr_redim") "(" : RT("arr_dim") "(");
         ex_array(&b, a);
         sb_puts(&b, s->mode ? ", " : ", 0, ");
         emit_bounds(&b, s->decls[i].bounds, s->decls[i].ndims);
@@ -1042,7 +1043,32 @@ static void emit_on(Emitter *E, Stmt *s) {
     ex_line(E, "}");
 }
 
+/* An implicit array under $DYNAMIC is allocated by a DIM of 0 TO 10 in front
+ * of the statement that first uses it (conformance/arr_implicit_dynamic). */
+static void emit_implicit_dims(Emitter *E, Stmt *s) {
+    for (int i = 0; i < s->nimplicit; i++) {
+        Var *a = s->implicit[i];
+        StrBuf b;
+        sb_init(&b);
+        sb_puts(&b, RT("arr_dim") "(");
+        ex_array(&b, a);
+        sb_puts(&b, ", 0, ");
+        emit_bounds(&b, a->bounds, a->ndims);
+        sb_puts(&b, ");");
+        char *t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+    }
+}
+
+static void emit_stmt_inner(Emitter *E, Stmt *s);
+
 static void emit_stmt(Emitter *E, Stmt *s) {
+    emit_implicit_dims(E, s);
+    emit_stmt_inner(E, s);
+}
+
+static void emit_stmt_inner(Emitter *E, Stmt *s) {
     switch (s->kind) {
     case ST_ON:
         emit_on(E, s);
