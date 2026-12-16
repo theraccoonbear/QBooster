@@ -23,9 +23,10 @@
  *
  * Closing the window ends the program as SYSTEM does, unless the program has
  * called _EXIT, which then reports it. Key presses, releases and focus
- * changes go to the runtime as platform events (qbrt_plat_poll_input). The
- * mouse and game controllers (#55, #56) are still the headless backend's: no
- * input. Audio plays on an SDL audio device (see the audio section below).
+ * changes go to the runtime as platform events (qbrt_plat_poll_input). Game
+ * controllers come from SDL's joystick API (pads.c). The mouse (#55) is
+ * still the headless backend's: no input. Audio plays on an SDL audio device
+ * (see the audio section below).
  *
  * When SDL cannot start video or open the window, the backend writes one line
  * to stderr and goes on without a window; with QBRT_WINDOW_REQUIRED=1 it
@@ -38,6 +39,7 @@
 #include "../../platform.h"
 #include "../../core/qbrt.h"
 #include "layer.h"
+#include "pads.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -373,7 +375,8 @@ static void key_event(const SDL_KeyboardEvent *k) {
     queue_event(QBRT_EV_KEY, (int)k->keysym.scancode, k->type == SDL_KEYDOWN, mods);
 }
 
-/* Reads the window's events. Game controllers wait for #56.
+/* Reads the window's events; joystick events go to pads.c. Mouse events
+ * wait for #55.
  *
  * One known difference from qb64pe (docs/adr/1055-*.md): when the window
  * loses the focus SDL releases every key it has down, and when it gets the
@@ -403,6 +406,8 @@ static void pump(void) {
                 queue_event(QBRT_EV_FOCUS, 0, 0, 0);
             else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
                 queue_event(QBRT_EV_FOCUS, 0, 1, 0);
+        } else {
+            qbrt_sdl2_pad_event(&e);
         }
     }
 }
@@ -429,6 +434,16 @@ static void auto_display(uint64_t now) {
         return;
     if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp)
         show(px, w, h);
+}
+
+void qbrt_sdl2_pump_input(void) {
+    SDL_Event e;
+    if (video == 1) {
+        pump();
+        return;
+    }
+    while (SDL_PollEvent(&e))
+        qbrt_sdl2_pad_event(&e);
 }
 
 static void pump_if_due(uint64_t now) {
@@ -635,6 +650,7 @@ void qbrt_plat_shutdown(void) {
     destroy_window();
     if (audio == 1)
         SDL_CloseAudioDevice(audio_dev);
+    qbrt_sdl2_pads_shutdown();
     if (video == 1 || audio == 1)
         SDL_Quit();
     video = -1;

@@ -36,6 +36,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1053](1053-sss-audio-oracle-by-recorded-sums.md) | Accepted | SSS's audio renderers are checked against SHA-256 sums recorded from the qb64pe builds, on x86-64 Linux only |
 | [1054](1054-sdl2-backend-as-a-window-over-the-headless-backend.md) | Accepted | The SDL2 backend is a window layered over the headless backend |
 | [1055](1055-keyboard-from-platform-key-events.md) | Accepted | Keyboard state in the runtime, fed by platform key events; input cases typed into qb64pe's window |
+| [1056](1056-game-controllers-through-libqb-device-table.md) | Accepted | Game controllers go through libqb's device table; backends report them as numbered events |
 | [1057](1057-live-audio-through-the-device-queue.md) | Accepted | Live audio feeds an SDL audio device through SDL_QueueAudio; tests keep the accumulating queue |
 | [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |

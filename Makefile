@@ -16,6 +16,8 @@
 #   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
 #                       conformance/sss-render-passing.txt), JOBS scenes at a time
 #   make sss-playthrough scripts/sss-playthrough.sh (SSS's playthrough and tutorial runs)
+#   make sss-play       scripts/sss-play.sh (SSS built with BACKEND=sdl2 in the dev container,
+#                       then played in a window on this host: build/sss-play/)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
 #   make difftest       build/difftest (random-program generator; run with scripts/difftest.sh)
@@ -60,7 +62,7 @@ SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
 ifeq ($(SDL2_LIBS),)
 $(error BACKEND=sdl2 needs the SDL2 development files (pkg-config sdl2 found nothing); scripts/dev.sh has them)
 endif
-BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/headless.o
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/headless.o
 else
 $(error BACKEND must be headless or sdl2, not $(BACKEND))
 endif
@@ -83,7 +85,7 @@ else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough bless clean print-cflags print-libs difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-play bless clean print-cflags print-libs difftest FORCE
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 
@@ -132,6 +134,10 @@ $(BUILD)/obj/rt/backends/sdl2/sdl2.o: runtime/backends/sdl2/sdl2.c $(RT_HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
 
+$(BUILD)/obj/rt/backends/sdl2/pads.o: runtime/backends/sdl2/pads.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+
 $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
@@ -151,6 +157,7 @@ test: all
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
 	scripts/headless-output-test.sh
+	scripts/pad-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS))
 
 rt-test: all
@@ -173,6 +180,10 @@ sss-render: all
 
 sss-playthrough: all
 	scripts/sss-playthrough.sh
+
+# builds in the dev container, so it needs no SDL2 headers here
+sss-play:
+	scripts/sss-play.sh
 
 bless:
 	scripts/bless.sh

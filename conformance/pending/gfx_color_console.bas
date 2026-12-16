@@ -1,0 +1,23 @@
+' COLOR with a single palette index on the console and PRINT, as SSS's polygon dump E3D_PPolygon writes it: qb64pe emits an ANSI sequence per COLOR, and _DEFAULTCOLOR and _BACKGROUNDCOLOR of the console keep 7 and 0
+$CONSOLE:ONLY
+DIM i AS INTEGER
+PRINT _DEFAULTCOLOR; _BACKGROUNDCOLOR
+COLOR 14
+PRINT "(";
+COLOR 15
+PRINT "1.5";
+COLOR 14
+PRINT ", ";
+COLOR 15
+PRINT "2";
+COLOR 14
+PRINT ")";
+COLOR 2
+PRINT "-";
+PRINT
+PRINT _DEFAULTCOLOR; _BACKGROUNDCOLOR
+FOR i = 0 TO 16 STEP 4
+    COLOR i
+    PRINT i; _DEFAULTCOLOR; _BACKGROUNDCOLOR
+NEXT i
+SYSTEM

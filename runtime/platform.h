@@ -130,8 +130,30 @@ enum { QBRT_MOD_SHIFT = 1, QBRT_MOD_CTRL = 2, QBRT_MOD_ALT = 4, QBRT_MOD_CAPS = 
  * has no input unless QBRT_INPUT names an input script (docs/adr/1055-*.md). */
 int qbrt_plat_poll_input(qbrt_input_event *ev);
 
-/* Game controllers attached, beyond the keyboard and the mouse. */
-int qbrt_plat_joystick_count(void);
+/* Game controllers (_DEVICES, _DEVICEINPUT, _BUTTON, _AXIS; docs/adr/1056-*.md).
+ * The runtime keeps the device table and its event queues; the backend
+ * reports each controller and its input as events, which the runtime fetches
+ * whenever the program calls a device function. Numbering follows qb64pe on
+ * Linux (libstem_gamepad's Gamepad_linux.c): buttons and axes count from 0
+ * in the order of their evdev codes, a hat is two axes (x, then y), an axis
+ * value is -1 to 1 across the axis's whole range, a button 1 down and 0 up.
+ * A controller present at startup is reported before any of its input. */
+enum { QBRT_PAD_ADDED = 1, QBRT_PAD_REMOVED, QBRT_PAD_BUTTON, QBRT_PAD_AXIS };
+
+typedef struct qbrt_pad_event {
+    int type;          /* QBRT_PAD_* */
+    int pad;           /* the backend's id for the controller, never reused */
+    int index;         /* QBRT_PAD_BUTTON, QBRT_PAD_AXIS: from 0 */
+    float value;       /* QBRT_PAD_BUTTON: 1 down, 0 up; QBRT_PAD_AXIS: -1 to 1 */
+    /* QBRT_PAD_ADDED only: */
+    const char *name;  /* the device's own name; valid until the next call */
+    int buttons, axes; /* how many */
+    int vendor, product;
+} qbrt_pad_event;
+
+/* Fetch the next controller event; returns 0 when there is none. The
+ * headless backend has none unless QBRT_PADS names an event script. */
+int qbrt_plat_pad_poll(qbrt_pad_event *ev);
 
 /* --- 4. storage (settings files and similar small files) ---------------- */
 
