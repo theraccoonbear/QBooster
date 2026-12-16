@@ -1,0 +1,65 @@
+nothing selected
+device$: 5 
+lastbutton: 0  5 
+lastaxis: 0  5 
+lastwheel: 0  5 
+buttonchange1: 0  5 
+button: 0  5 
+select 1 
+deviceinput: 0  0 
+device$:[KEYBOARD][BUTTON] 0 
+lastbutton: 512  0 
+lastaxis: 0  0 
+lastwheel: 0  0 
+button: 0  0 
+button1: 0  0 
+button3: 0  0 
+button4: 0  0 
+button512: 0  0 
+button513: 0  5 
+button0: 0  5 
+buttonchange: 0  0 
+buttonchange3: 0  0 
+buttonchange0: 0  5 
+axis: 0  5 
+axis2: 0  5 
+axis3: 0  5 
+wheel: 0  5 
+wheel3: 0  5 
+wheel4: 0  5 
+select 2 
+deviceinput: 0  0 
+device$:[MOUSE][BUTTON][AXIS][WHEEL] 0 
+lastbutton: 3  0 
+lastaxis: 2  0 
+lastwheel: 3  0 
+button: 0  0 
+button1: 0  0 
+button3: 0  0 
+button4: 0  5 
+button512: 0  5 
+button513: 0  5 
+button0: 0  5 
+buttonchange: 0  0 
+buttonchange3: 0  0 
+buttonchange0: 0  5 
+axis: 0  0 
+axis2: 0  0 
+axis3: 0  5 
+wheel: 0  0 
+wheel3: 0  0 
+wheel4: 0  5 
+deselect
+deviceinput: 0  0 
+button1: 0  5 
+lastbutton: 0  5 
+out of range selects
+deviceinput5: 0  5 
+button1: 0  5 
+device$: 5 
+deviceinput0: 0  5 
+lastaxis: 0  5 
+deviceinput1: 0  0 
+deviceinput-1: 0  5 
+lastwheel: 0  5 
+devices 2 

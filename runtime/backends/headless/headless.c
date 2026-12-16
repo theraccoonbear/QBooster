@@ -3,11 +3,17 @@
  *
  * Console text, time, files and storage. There is no window: it is never
  * shown, full screen is never applied, there is no mouse and no close
- * request. Presented frames and pushed audio are dropped unless the
- * environment asks for them (docs/adr/1047-*.md, runtime/gfx/README.md):
+ * request, and there are no game controllers. Presented frames and pushed
+ * audio are dropped and no controller is attached unless the environment
+ * asks for them (docs/adr/1047-*.md, runtime/gfx/README.md):
  *   QBRT_FRAME_DIR=DIR     write presented frames as DIR/frame-NNNNNN.png
  *   QBRT_FRAME_EVERY=N     only every Nth frame, counting from frame 0
  *   QBRT_AUDIO_WAV=FILE    write pushed audio to FILE (stereo 32-bit float WAV)
+ *   QBRT_AUDIO_DRAIN=MODE  never (the default: the audio queue only grows) or
+ *                          realtime (it plays at the device rate against the
+ *                          clock; docs/adr/0005-*.md)
+ *   QBRT_PADS=FILE         game controllers and their input, from an event
+ *                          script (qbrt_plat_pad_poll below)
  * A relative DIR or FILE is taken from the directory the program was
  * started in.
  *
@@ -40,6 +46,9 @@ static char *frame_dir;
 static unsigned long frame_every = 1, frame_count;
 static FILE *wav;
 static uint64_t wav_frames;
+static uint32_t wav_rate = AUDIO_RATE; /* the rate of the frames pushed */
+static int audio_realtime;             /* the queue drains against the clock */
+static int audio_drain_mode = -1;      /* QBRT_AUDIO_DRAIN: -1 unset, 0 never, 1 realtime */
 
 /* An environment path made absolute against the start directory, or NULL. */
 static char *env_path(const char *name) {
@@ -78,8 +87,8 @@ static void wav_header(unsigned char *b, uint64_t frames) {
     put_le(b + 16, 16, 4);
     put_le(b + 20, 3, 2);
     put_le(b + 22, 2, 2);
-    put_le(b + 24, AUDIO_RATE, 4);
-    put_le(b + 28, AUDIO_RATE * 8, 4);
+    put_le(b + 24, wav_rate, 4);
+    put_le(b + 28, wav_rate * 8, 4);
     put_le(b + 32, 8, 2);
     put_le(b + 34, 32, 2);
     memcpy(b + 36, "data", 4);
@@ -106,6 +115,17 @@ static void output_init(void) {
             exit(2);
         }
     }
+    const char *drain = getenv("QBRT_AUDIO_DRAIN");
+    if (drain && *drain) {
+        if (strcmp(drain, "realtime") == 0) {
+            audio_drain_mode = audio_realtime = 1;
+        } else if (strcmp(drain, "never") == 0) {
+            audio_drain_mode = 0;
+        } else {
+            fprintf(stderr, "headless: QBRT_AUDIO_DRAIN must be never or realtime, not %s\n", drain);
+            exit(2);
+        }
+    }
     frame_dir = env_path("QBRT_FRAME_DIR");
     if (frame_dir && mkdir(frame_dir, 0777) && errno != EEXIST)
         output_fail("frames to", frame_dir);
@@ -118,6 +138,8 @@ static void output_init(void) {
     }
 }
 
+static void pads_load(void);
+
 void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
@@ -128,6 +150,7 @@ void qbrt_plat_init(int argc, char **argv) {
         snprintf(exe_path, sizeof exe_path, "%s", argv[0]);
     }
     output_init();
+    pads_load();
 }
 
 void qbrt_plat_shutdown(void) {
@@ -211,13 +234,8 @@ int qbrt_plat_mouse_poll(int32_t *x, int32_t *y) {
  * (docs/adr/0005-headless-audio-queue.md). */
 static uint64_t audio_queued;  /* frames pushed and not yet played */
 static uint64_t audio_t0;      /* ns: when the frame at the head started playing */
-static int audio_realtime = -1;
 
 static void audio_drain(void) {
-    if (audio_realtime < 0) {
-        const char *v = getenv("QBRT_AUDIO_DRAIN");
-        audio_realtime = v && strcmp(v, "realtime") == 0;
-    }
     if (!audio_realtime)
         return;
     uint64_t now = qbrt_plat_time_ns();
@@ -232,8 +250,9 @@ static void audio_drain(void) {
 }
 
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
-    (void)rate;
     if (wav && frames) {
+        if (rate > 0)
+            wav_rate = (uint32_t)rate;
         unsigned char b[4096];
         size_t i, k = 0;
         for (i = 0; i < frames * 2; i++) {
@@ -264,21 +283,290 @@ size_t qbrt_plat_audio_queued(void) {
     return (size_t)audio_queued;
 }
 
+/* Input: none, unless QBRT_INPUT names an input script, the same script
+ * scripts/xinject.c feeds to qb64pe's window when blessing an input case
+ * (docs/adr/1055-*.md): one step per line, '#' starts a comment,
+ *   down NAME, up NAME, tap NAME   a key, by its X keysym name
+ *   focus out, focus in            the window loses or gains the focus
+ *   wait FILE                      no further events until FILE exists
+ * Events are handed out in order as the runtime asks for them. Each key
+ * event carries the modifier and lock state before it, kept as an X server
+ * keeps it for xinject's keys: a modifier is on while any of its keys is
+ * down, Caps Lock toggles on each press. */
+enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT };
+typedef struct {
+    int kind, code;
+    char *file;
+} input_step;
+
+static input_step *steps;
+static size_t n_steps, next_step;
+static int input_loaded, input_caps;
+static unsigned char mod_keys_down[8]; /* HID usages 0xE0-0xE7 */
+
+static const struct {
+    const char *name;
+    int usage;
+} key_names[] = {
+    {"Return", 0x28}, {"Escape", 0x29}, {"BackSpace", 0x2A}, {"Tab", 0x2B}, {"space", 0x2C},
+    {"minus", 0x2D}, {"equal", 0x2E}, {"bracketleft", 0x2F}, {"bracketright", 0x30},
+    {"backslash", 0x31}, {"semicolon", 0x33}, {"apostrophe", 0x34}, {"grave", 0x35},
+    {"comma", 0x36}, {"period", 0x37}, {"slash", 0x38}, {"Caps_Lock", 0x39},
+    {"F1", 0x3A}, {"F2", 0x3B}, {"F3", 0x3C}, {"F4", 0x3D}, {"F5", 0x3E}, {"F6", 0x3F},
+    {"F7", 0x40}, {"F8", 0x41}, {"F9", 0x42}, {"F10", 0x43}, {"F11", 0x44}, {"F12", 0x45},
+    {"Home", 0x4A}, {"Prior", 0x4B}, {"Delete", 0x4C}, {"End", 0x4D},
+    {"Next", 0x4E}, {"Right", 0x4F}, {"Left", 0x50}, {"Down", 0x51}, {"Up", 0x52},
+    {"Control_L", 0xE0}, {"Shift_L", 0xE1}, {"Alt_L", 0xE2},
+    {"Control_R", 0xE4}, {"Shift_R", 0xE5}, {"Alt_R", 0xE6},
+};
+
+static int key_usage(const char *name) {
+    size_t i;
+    if (name[0] >= 'a' && name[0] <= 'z' && !name[1])
+        return 0x04 + (name[0] - 'a');
+    if (name[0] >= '1' && name[0] <= '9' && !name[1])
+        return 0x1E + (name[0] - '1');
+    if (name[0] == '0' && !name[1])
+        return 0x27;
+    for (i = 0; i < sizeof key_names / sizeof key_names[0]; i++)
+        if (!strcmp(name, key_names[i].name))
+            return key_names[i].usage;
+    return 0;
+}
+
+static void input_fail(const char *path, int line, const char *what, const char *arg) {
+    fprintf(stderr, "headless: QBRT_INPUT %s line %d: %s %s\n", path, line, what, arg);
+    exit(1);
+}
+
+static void add_step(int kind, int code, const char *file) {
+    input_step *s = realloc(steps, (n_steps + 1) * sizeof *steps);
+    if (!s)
+        abort();
+    steps = s;
+    steps[n_steps].kind = kind;
+    steps[n_steps].code = code;
+    steps[n_steps].file = NULL;
+    if (file) {
+        steps[n_steps].file = malloc(strlen(file) + 1);
+        if (!steps[n_steps].file)
+            abort();
+        strcpy(steps[n_steps].file, file);
+    }
+    n_steps++;
+}
+
+static void input_load(void) {
+    const char *path = getenv("QBRT_INPUT");
+    char buf[256], a[128], b[128];
+    int line = 0, n, u;
+    FILE *f;
+    input_loaded = 1;
+    if (!path || !*path)
+        return;
+    f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "headless: cannot read QBRT_INPUT %s: %s\n", path, strerror(errno));
+        exit(1);
+    }
+    while (fgets(buf, sizeof buf, f)) {
+        char *h = strchr(buf, '#');
+        line++;
+        if (h)
+            *h = 0;
+        n = sscanf(buf, "%127s %127s", a, b);
+        if (n <= 0)
+            continue;
+        if (n != 2)
+            input_fail(path, line, "cannot read", a);
+        if (!strcmp(a, "wait")) {
+            add_step(STEP_WAIT, 0, b);
+        } else if (!strcmp(a, "focus") && (!strcmp(b, "in") || !strcmp(b, "out"))) {
+            add_step(STEP_FOCUS, b[0] == 'i', NULL);
+        } else if (!strcmp(a, "down") || !strcmp(a, "up") || !strcmp(a, "tap")) {
+            if (!(u = key_usage(b)))
+                input_fail(path, line, "unknown key", b);
+            if (a[0] != 'u')
+                add_step(STEP_KEY_DOWN, u, NULL);
+            if (a[0] != 'd')
+                add_step(STEP_KEY_UP, u, NULL);
+        } else {
+            input_fail(path, line, "cannot read", a);
+        }
+    }
+    fclose(f);
+}
+
+static int input_mods(void) {
+    int m = input_caps ? QBRT_MOD_CAPS : 0;
+    if (mod_keys_down[0] || mod_keys_down[4])
+        m |= QBRT_MOD_CTRL;
+    if (mod_keys_down[1] || mod_keys_down[5])
+        m |= QBRT_MOD_SHIFT;
+    if (mod_keys_down[2] || mod_keys_down[6])
+        m |= QBRT_MOD_ALT;
+    return m;
+}
+
+#ifdef QBRT_SDL2_LAYER
+int qbrt_headless_audio_drain(void) {
+    return audio_drain_mode;
+}
+
+void qbrt_headless_audio_drain_realtime(void) {
+    audio_realtime = 1;
+}
+#endif
+
 int qbrt_plat_poll_input(qbrt_input_event *ev) {
-    (void)ev;
-    return 0;
+    struct stat st;
+    input_step *s;
+    if (!input_loaded)
+        input_load();
+    while (next_step < n_steps && steps[next_step].kind == STEP_WAIT) {
+        if (stat(steps[next_step].file, &st) != 0)
+            return 0;
+        next_step++;
+    }
+    if (next_step == n_steps)
+        return 0;
+    s = &steps[next_step++];
+    memset(ev, 0, sizeof *ev);
+    if (s->kind == STEP_FOCUS) {
+        ev->type = QBRT_EV_FOCUS;
+        ev->value = s->code;
+        return 1;
+    }
+    ev->type = QBRT_EV_KEY;
+    ev->code = s->code;
+    ev->value = s->kind == STEP_KEY_DOWN;
+    ev->mods = input_mods();
+    if (s->code >= 0xE0 && s->code <= 0xE7)
+        mod_keys_down[s->code - 0xE0] = s->kind == STEP_KEY_DOWN;
+    if (s->code == 0x39 && s->kind == STEP_KEY_DOWN)
+        input_caps = !input_caps;
+    return 1;
 }
 
-int qbrt_plat_key_down(int32_t code) {
-    (void)code;
-    return 0;
+/* Game controllers: none, unless QBRT_PADS names an event script, read at
+ * startup. One event per line; '#' starts a comment. Button and axis
+ * numbers count from 1, as the program sees them:
+ *   add PAD BUTTONS AXES VENDOR PRODUCT NAME   (NAME: the rest of the line)
+ *   remove PAD
+ *   button PAD N 0|1
+ *   axis PAD N VALUE
+ *   wait N        report nothing for the next N polls, then go on
+ * The runtime polls at every device function call (_DEVICES, _DEVICE$,
+ * _DEVICEINPUT, _LASTBUTTON, ...), so "wait" holds events back until the
+ * program has made that many calls. An unreadable file or line ends the
+ * program with status 2. */
+typedef struct pad_line {
+    qbrt_pad_event ev; /* type 0: wait ev.index polls */
+    char *name;
+} pad_line;
+
+static pad_line *pad_lines;
+static size_t pad_count, pad_next;
+static int pad_loaded;
+static long pad_wait = -1;
+
+static void pads_fail(const char *path, unsigned long line, const char *text) {
+    fprintf(stderr, "headless: QBRT_PADS %s line %lu: cannot read \"%s\"\n", path, line, text);
+    exit(2);
 }
 
-int32_t qbrt_plat_key_hit(void) {
-    return 0;
+static void pads_load(void) {
+    char *path = env_path("QBRT_PADS"), buf[1024];
+    unsigned long lineno = 0;
+    FILE *f;
+    pad_loaded = 1;
+    if (!path)
+        return;
+    f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "headless: cannot read QBRT_PADS %s: %s\n", path, strerror(errno));
+        exit(2);
+    }
+    while (fgets(buf, sizeof buf, f)) {
+        pad_line pl;
+        char word[16], *s = buf, *hash = strchr(buf, '#');
+        int used = 0, a = 0, b = 0, c = 0, d = 0, e = 0;
+        float v = 0;
+        lineno++;
+        if (hash)
+            *hash = 0;
+        s[strcspn(s, "\r\n")] = 0;
+        while (*s == ' ' || *s == '\t')
+            s++;
+        if (!*s)
+            continue;
+        memset(&pl, 0, sizeof pl);
+        if (sscanf(s, "%15s%n", word, &used) != 1)
+            pads_fail(path, lineno, s);
+        if (!strcmp(word, "add") && sscanf(s + used, "%d %d %d %d %d %n", &a, &b, &c, &d, &e, &used) == 5 && a >= 0 && b >= 0 && c >= 0) {
+            size_t n;
+            s += 3 + used;
+            n = strlen(s);
+            while (n && (s[n - 1] == ' ' || s[n - 1] == '\t'))
+                s[--n] = 0;
+            pl.ev.type = QBRT_PAD_ADDED;
+            pl.ev.pad = a;
+            pl.ev.buttons = b;
+            pl.ev.axes = c;
+            pl.ev.vendor = d;
+            pl.ev.product = e;
+            pl.name = malloc(n + 1);
+            if (!pl.name)
+                abort();
+            memcpy(pl.name, s, n + 1);
+        } else if (!strcmp(word, "remove") && sscanf(s + used, "%d", &a) == 1) {
+            pl.ev.type = QBRT_PAD_REMOVED;
+            pl.ev.pad = a;
+        } else if (!strcmp(word, "button") && sscanf(s + used, "%d %d %d", &a, &b, &c) == 3 && b >= 1 && (c == 0 || c == 1)) {
+            pl.ev.type = QBRT_PAD_BUTTON;
+            pl.ev.pad = a;
+            pl.ev.index = b - 1;
+            pl.ev.value = (float)c;
+        } else if (!strcmp(word, "axis") && sscanf(s + used, "%d %d %f", &a, &b, &v) == 3 && b >= 1) {
+            pl.ev.type = QBRT_PAD_AXIS;
+            pl.ev.pad = a;
+            pl.ev.index = b - 1;
+            pl.ev.value = v;
+        } else if (!strcmp(word, "wait") && sscanf(s + used, "%d", &a) == 1 && a >= 0) {
+            pl.ev.index = a;
+        } else {
+            pads_fail(path, lineno, s);
+        }
+        pad_lines = realloc(pad_lines, (pad_count + 1) * sizeof *pad_lines);
+        if (!pad_lines)
+            abort();
+        pad_lines[pad_count++] = pl;
+    }
+    fclose(f);
+    free(path);
 }
 
-int qbrt_plat_joystick_count(void) {
+int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
+    if (!pad_loaded)
+        pads_load();
+    while (pad_next < pad_count) {
+        pad_line *pl = &pad_lines[pad_next];
+        if (pl->ev.type == 0) {
+            if (pad_wait < 0)
+                pad_wait = pl->ev.index;
+            if (pad_wait > 0) {
+                pad_wait--;
+                return 0;
+            }
+            pad_wait = -1;
+            pad_next++;
+            continue;
+        }
+        *ev = pl->ev;
+        ev->name = pl->name;
+        pad_next++;
+        return 1;
+    }
     return 0;
 }
 

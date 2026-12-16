@@ -92,27 +92,56 @@ size_t qbrt_plat_audio_queued(void);
 
 /* --- 3. input ------------------------------------------------------------ */
 
+/* The backend reports raw events; the runtime keeps all input state
+ * (_KEYHIT queue, _KEYDOWN table) and owns the key tables, so every backend
+ * gives the same codes (runtime/core/qbrt_keys.c, docs/adr/1055-*.md).
+ *
+ * QBRT_EV_KEY: code is the key's USB HID usage ID (keyboard page 7, the
+ *   numbering SDL2 scancodes use: 0x04 A, 0x28 Return, 0xE1 left shift...),
+ *   value 1 pressed, 0 released. A key held down that repeats is reported
+ *   as a release followed by a press. mods is the QBRT_MOD_* state just
+ *   before the event (an X11 key event's state), locks included.
+ * QBRT_EV_FOCUS: value 0 when the window loses the keyboard focus, 1 when
+ *   it gains it. */
 typedef struct qbrt_input_event {
     int type;    /* QBRT_EV_* */
-    int code;    /* key code / button / axis, backend-normalised */
-    int value;   /* press state, axis value, or character */
+    int code;
+    int value;
+    int mods;
 } qbrt_input_event;
 
-enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_CHAR, QBRT_EV_MOUSE, QBRT_EV_PAD, QBRT_EV_QUIT };
+enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_FOCUS };
+enum { QBRT_MOD_SHIFT = 1, QBRT_MOD_CTRL = 2, QBRT_MOD_ALT = 4, QBRT_MOD_CAPS = 8, QBRT_MOD_NUM = 16 };
 
-/* Fetch the next pending input event; returns 0 when there is none. */
+/* Fetch the next pending input event; returns 0 when there is none. The
+ * runtime drains it whenever the program reads input. The headless backend
+ * has no input unless QBRT_INPUT names an input script (docs/adr/1055-*.md). */
 int qbrt_plat_poll_input(qbrt_input_event *ev);
 
-/* Live input state for _KEYDOWN, _KEYHIT and the device functions. The
- * headless backend reports no input: nothing is held, no key was hit, no
- * joystick is attached (conformance/input_devices.bas, input_range.bas). */
+/* Game controllers (_DEVICES, _DEVICEINPUT, _BUTTON, _AXIS; docs/adr/1056-*.md).
+ * The runtime keeps the device table and its event queues; the backend
+ * reports each controller and its input as events, which the runtime fetches
+ * whenever the program calls a device function. Numbering follows qb64pe on
+ * Linux (libstem_gamepad's Gamepad_linux.c): buttons and axes count from 0
+ * in the order of their evdev codes, a hat is two axes (x, then y), an axis
+ * value is -1 to 1 across the axis's whole range, a button 1 down and 0 up.
+ * A controller present at startup is reported before any of its input. */
+enum { QBRT_PAD_ADDED = 1, QBRT_PAD_REMOVED, QBRT_PAD_BUTTON, QBRT_PAD_AXIS };
 
-/* 1 if the key with this _KEYDOWN code is held, else 0. */
-int qbrt_plat_key_down(int32_t code);
-/* The next _KEYHIT code (negative on release), or 0 when none is pending. */
-int32_t qbrt_plat_key_hit(void);
-/* Game controllers attached, beyond the keyboard and the mouse. */
-int qbrt_plat_joystick_count(void);
+typedef struct qbrt_pad_event {
+    int type;          /* QBRT_PAD_* */
+    int pad;           /* the backend's id for the controller, never reused */
+    int index;         /* QBRT_PAD_BUTTON, QBRT_PAD_AXIS: from 0 */
+    float value;       /* QBRT_PAD_BUTTON: 1 down, 0 up; QBRT_PAD_AXIS: -1 to 1 */
+    /* QBRT_PAD_ADDED only: */
+    const char *name;  /* the device's own name; valid until the next call */
+    int buttons, axes; /* how many */
+    int vendor, product;
+} qbrt_pad_event;
+
+/* Fetch the next controller event; returns 0 when there is none. The
+ * headless backend has none unless QBRT_PADS names an event script. */
+int qbrt_plat_pad_poll(qbrt_pad_event *ev);
 
 /* --- 4. storage (settings files and similar small files) ---------------- */
 

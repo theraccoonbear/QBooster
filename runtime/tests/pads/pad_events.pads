@@ -1,0 +1,16 @@
+# Event script for pad_events.c (QBRT_PADS; headless.c, qbrt_plat_pad_poll).
+# Each "wait 100" ends a phase: the driver makes fewer than 50 device calls
+# per phase, then next_phase() makes 100 more, which passes the wait.
+add 7 11 8 1118 654 Microsoft X-Box 360 pad
+button 7 1 1
+axis 7 8 -1
+axis 7 1 2.5
+wait 100
+button 7 9 1
+wait 100
+remove 7
+button 7 2 1
+wait 100
+add 8 0 2 5 6 Stick
+add 9 11 8 1118 654 Microsoft X-Box 360 pad
+button 9 2 1
