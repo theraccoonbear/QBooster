@@ -224,6 +224,7 @@ done
 [ ${#newly[@]} -eq 0 ] || echo "newly passing: add to conformance/sss-render-passing.txt: ${newly[*]}"
 if [ -f "$BASELINE" ]; then
     todo=$(awk -F'\t' '!/^#/ && $3 == "pass" { print $1 }' "$BASELINE" | while read -r s; do
+        printf '%s\n' "${scenes[@]}" | grep -qx "$s" || continue
         awk -F'\t' -v s="$s" '$1 == s && $3 == "pass" { f = 1 } END { exit !f }' "$OUT/results.tsv" || printf ' %s' "$s"
     done)
     [ -z "$todo" ] || echo "qb64pe baseline scenes not passing yet:$todo"
