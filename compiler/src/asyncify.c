@@ -27,7 +27,7 @@
  * runtime by scripts/asyncify-check.sh (Binaryen's analysis of the runtime). */
 typedef struct {
     const char *api;
-    const char *path[3];
+    const char *path[4];
 } RtYield;
 
 static const RtYield rt_yields[] = {
@@ -39,7 +39,7 @@ static const RtYield rt_yields[] = {
     {RT("watchdog"), {RT("yield")}},
     {RT("delay"), {RT("wait_ns"), RT("yield")}},
     {RT("limit"), {RT("wait_ns"), RT("yield")}},
-    {RT("sleep"), {RT("wait_ns"), RT("yield")}},
+    {RT("sleep"), {RT("wait_ns"), RT("sleep_break"), RT("input_pump"), RT("yield")}},
     {RT("end"), {RT("wait_input"), RT("yield")}},
     {RT("keydown"), {RT("input_pump"), RT("yield")}},
     {RT("keyhit"), {RT("input_pump"), RT("yield")}},
@@ -232,7 +232,7 @@ static void ns_write(NameSet *s, FILE *out) {
 
 static void add_rt(NameSet *s, const RtYield *y) {
     ns_add(s, y->api);
-    for (int k = 0; k < 3 && y->path[k]; k++)
+    for (size_t k = 0; k < sizeof y->path / sizeof y->path[0] && y->path[k]; k++)
         ns_add(s, y->path[k]);
 }
 
