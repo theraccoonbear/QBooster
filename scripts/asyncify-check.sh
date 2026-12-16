@@ -19,7 +19,7 @@
 #      and the module code re-entered by qbrt_check under ON ERROR).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$ROOT" || exit 2
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || echo 1)}
 QB_FLAGS=()

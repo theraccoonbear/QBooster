@@ -15,7 +15,7 @@
 # Under make TARGET=wasm the compiler is emcc and each driver runs with node.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 MAX_OUTPUT=1048576
 cd "$ROOT" || exit 2

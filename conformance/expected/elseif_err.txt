@@ -1,0 +1,70 @@
+-- first ELSEIF true
+error 9 at line 12 
+elseif 1a
+elseif 1b
+after 1
+-- first ELSEIF false, ELSE
+error 9 at line 26 
+else b
+after 2
+-- first ELSEIF false, no ELSE
+error 9 at line 37 
+after 3b
+-- ELSEIF true with an empty block
+error 9 at line 43 
+after 4
+-- ELSEIF false with an empty block
+error 9 at line 52 
+after 5b
+-- second ELSEIF raises, true
+error 9 at line 60 
+elseif 2
+after 6
+-- second ELSEIF raises, false, third true
+error 9 at line 74 
+elseif 3a
+elseif 3b
+after 7
+-- first ELSEIF raises, false, second raises again, true
+error 9 at line 87 
+elseif 2
+after 8
+-- every ELSEIF raises and is false, ELSE
+error 9 at line 100 
+else b
+after 9
+-- first IF condition raises, true
+error 9 at line 106 
+if a
+if b
+after 10
+-- first IF condition raises, false
+error 9 at line 117 
+if a
+if b
+after 11
+-- single-line IF, condition true and false
+error 9 at line 128 
+single then
+error 9 at line 129 
+single then
+error 9 at line 130 
+single then
+after 12
+-- ELSEIF raising inside an ELSEIF block
+error 9 at line 136 
+outer elseif
+error 9 at line 143 
+after 13
+-- ELSEIF with a string condition
+error 9 at line 150 
+elseif string
+after 14
+-- ELSEIF in a loop
+error 9 at line 159 
+elseif 1 
+n = 2
+error 9 at line 159 
+elseif 3 
+after 15: 4 
+done

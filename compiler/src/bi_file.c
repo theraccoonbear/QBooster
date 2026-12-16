@@ -129,7 +129,7 @@ static Stmt *parse_line_input(Parser *p, const StmtDef *d, int line) {
 static void sema_line_input(Sema *s, Stmt *st) {
     sx_expr(s, st->a);
     sx_need_num(st->a, "LINE INPUT #");
-    sx_target(s, st->target);
+    sx_target_as(s, st->target, "Expected variable-name");
     sx_need_str(st->target, "LINE INPUT #");
 }
 
@@ -163,7 +163,7 @@ static void sema_input(Sema *s, Stmt *st) {
     sx_expr(s, st->a);
     sx_need_num(st->a, "INPUT #");
     for (int i = 0; i < st->nargs; i++)
-        sx_target(s, st->args[i]);
+        sx_target_as(s, st->args[i], "Expected variable-name");
 }
 
 /* One read per target, each skipped once an earlier one has raised an error
@@ -265,7 +265,8 @@ static void emit_write(Emitter *E, Stmt *st) {
 /* GET [#]n, [position], variable and PUT [#]n, [position], variable: the
  * position is a record number in a RANDOM file and a 1-based byte position
  * in a BINARY one. A variable-length STRING goes through libqb's sub_get2 and
- * sub_put2 (qbrt_get_str, qbrt_put_str; PUT also takes a string expression),
+ * sub_put2 (qbrt_get_str, qbrt_put_str; qb64pe rejects any other string expression
+ * with "Expected variable name/array element", errors/getput_put_*),
  * anything else as its bytes through sub_get and sub_put: a number as it is
  * stored, a STRING * n as its n bytes, a TYPE packed (emit.c, U_<name>_pack). */
 static Stmt *parse_getput(Parser *p, const StmtDef *d, int line) {
@@ -278,7 +279,16 @@ static Stmt *parse_getput(Parser *p, const StmtDef *d, int line) {
         s->b = px_expr(p);
     if (!px_accept(p, TK_COMMA))
         fatal_at(line, "%s without a variable (FIELD records) is not supported", d->kw);
-    s->value = strcmp(d->kw, "GET") ? px_expr(p) : px_variable(p);
+    if (strcmp(d->kw, "GET")) {
+        s->value = px_expr(p);
+    } else {
+        int depth = 0;
+        while (px_accept(p, TK_LPAREN))
+            depth++;
+        s->value = px_variable(p);
+        while (depth--)
+            px_expect(p, TK_RPAREN, "')'");
+    }
     px_expect_end(p);
     return s;
 }
@@ -314,13 +324,13 @@ static void sema_getput(Sema *s, Stmt *st) {
     if (v->kind == EX_CALL && v->nargs == 0)
         fatal_at(st->line, "%s of a whole array is not supported", what);
     if (is_get)
-        sx_target(s, v);
+        sx_target_as(s, v, "Expected variable name/array element");
     else
         sx_expr(s, v);
-    if (v->qt == QT_STRING && !v->fixlen)
-        return;
     if (!is_var_ref(v))
         fatal_at(st->line, "%s needs a variable or array element", what);
+    if (v->qt == QT_STRING && !v->fixlen)
+        return;
     if (v->qt == QT_FLOAT || (v->qt == QT_UDT && !v->udt->builtin && udt_has_float(v->udt)))
         fatal_at(st->line, "%s of _FLOAT is not supported (qb64pe's _FLOAT is 32 bytes wide)", what);
     if (v->qt == QT_UDT) {

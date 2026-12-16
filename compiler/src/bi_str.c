@@ -141,7 +141,7 @@ static Stmt *parse_mid_stmt(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_mid_stmt(Sema *s, Stmt *st) {
-    sx_target(s, st->target);
+    sx_target_as(s, st->target, "MID$ expects a string variable/array-element as its first argument");
     sx_need_str(st->target, "MID$");
     st->nargs = st->args[1] ? 2 : 1;
     st->mode = sx_args(s, &st->args, &st->nargs, "Ll", "MID$", st->line);

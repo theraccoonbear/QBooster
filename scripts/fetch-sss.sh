@@ -10,7 +10,7 @@
 # Prints the checkout directory on its last stdout line.
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 SSS_URL=${SSS_URL:-https://github.com/theraccoonbear/Super-Spaceguy-Shooter}
 SHA=$(grep -v '^#' "$ROOT/sss.ref" | tr -d '[:space:]')
 case "$SHA" in

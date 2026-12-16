@@ -1,5 +1,5 @@
 a
 b
-step wait 15625000
+step wait 1250000000
 c
 finished 0
