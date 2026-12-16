@@ -7,13 +7,15 @@
  * func__newimage, sub__freeimage, func__copyimage, sub__dest/sub__source,
  * func__width/func__height, sub__blend/sub__dontblend/func__blend,
  * qbg_sub_color, sub__printmode, sub__font/func__font, matchcol,
- * func__rgb/func__rgba.
+ * func__rgb/func__rgba, the custom-screen path of qbg_screen, sub__display,
+ * sub__autodisplay/func__autodisplay.
  *
  * Startup state of a $CONSOLE:ONLY program (conformance/pending/gfx_image):
  * indexes 0 and 1 are reserved, SCREEN 0 pages 0-7 are text images 2-9
  * (the display page is 2), and the console is image 10, which is also the
  * initial _DEST and _SOURCE. New images take a freed index, most recently
- * freed first, else the next unused one.
+ * freed first, else the next unused one. A $CONSOLE (windowed) program
+ * starts with _DEST and _SOURCE on page 0 instead (conformance/win_*.bas).
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:
@@ -30,6 +32,7 @@
  */
 #include "qbrt_gfx_internal.h"
 #include "../core/qbrt.h"
+#include "../platform.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -46,6 +49,8 @@ static int32_t *page;
 static int32_t pages;
 static int32_t console_index;
 static int initialised;
+static int windowed, screen_hide, keep_page0;
+static int autodisplay = 1;
 
 /* The first 16 entries of file_qb64_pal (palette_256), with alpha set. */
 static const uint32_t palette16[16] = {
@@ -223,8 +228,17 @@ void qbrt_gfx_init(void) {
     if (console_index < 0)
         abort();
     qbrt_gfx_imgs[console_index].console = 1;
-    qbrt_gfx_write_index = console_index;
-    qbrt_gfx_read_index = console_index;
+    qbrt_gfx_write_index = windowed ? page[0] : console_index;
+    qbrt_gfx_read_index = qbrt_gfx_write_index;
+}
+
+void qbrt_gfx_startup(int32_t win, int32_t hide) {
+    windowed = win != 0;
+    screen_hide = hide != 0;
+    if (initialised && windowed) {
+        qbrt_gfx_write_index = page[0];
+        qbrt_gfx_read_index = page[0];
+    }
 }
 
 /* validatepage: SCREEN page n, created on first use. */
@@ -435,6 +449,51 @@ int32_t qbrt_display_get(void) {
     return -qbrt_gfx_display_index;
 }
 
+void qbrt_screen(int32_t mode) {
+    int32_t i, n;
+    qbrt_gfx_init();
+    if (mode >= 0) {
+        qbrt_unimplemented("SCREEN with a mode number");
+        return;
+    }
+    i = qbrt_gfx_resolve(mode);
+    if (i < 0 || i == page[0])
+        return;
+    for (n = 1; n < pages; n++)
+        if (page[n])
+            qbrt_gfx_freeimg(page[n]);
+    if (keep_page0)
+        qbrt_gfx_imgs[page[0]].screen = 0;
+    else
+        qbrt_gfx_freeimg(page[0]);
+    pages = 1;
+    page[0] = i;
+    qbrt_gfx_imgs[i].screen = 1;
+    qbrt_gfx_display_index = i;
+    qbrt_gfx_write_index = i;
+    qbrt_gfx_read_index = i;
+    keep_page0 = 1;
+}
+
+void qbrt_display(void) {
+    qbrt_img *im;
+    qbrt_gfx_init();
+    if (screen_hide)
+        return;
+    autodisplay = 0;
+    im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    if (im->compatible_mode == 32)
+        qbrt_plat_present_frame(im->px, im->width, im->height);
+}
+
+void qbrt_autodisplay(void) {
+    autodisplay = 1;
+}
+
+int32_t qbrt_autodisplay_get(void) {
+    return autodisplay ? -1 : 0;
+}
+
 void qbrt_freeimage(int32_t i, int32_t passed) {
     int32_t k;
     qbrt_gfx_init();
@@ -559,8 +618,13 @@ void qbrt_font_set(int32_t f, int32_t i, int32_t passed) {
         qbrt_error(258);
         return;
     }
-    if (im->text) {
-        qbrt_unimplemented("_FONT on a text image");
+    /* sub__font: a SCREEN page changes the font of every page; the console and
+     * other text images change only themselves (conformance/gfx_font_text) */
+    if (im->text && im->screen) {
+        int32_t n;
+        for (n = 0; n < pages; n++)
+            if (page[n])
+                qbrt_gfx_imgs[page[n]].font = (uint32_t)f;
         return;
     }
     im->font = (uint32_t)f;
@@ -569,6 +633,17 @@ void qbrt_font_set(int32_t f, int32_t i, int32_t passed) {
 int32_t qbrt_font_get(int32_t i, int32_t passed) {
     int32_t k = resolve_opt(i, passed);
     return k < 0 ? 0 : (int32_t)qbrt_gfx_imgs[k].font;
+}
+
+/* func__defaultcolor, func__backgroundcolor */
+uint32_t qbrt_defaultcolor(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : qbrt_gfx_imgs[k].color;
+}
+
+uint32_t qbrt_backgroundcolor(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : qbrt_gfx_imgs[k].background_color;
 }
 
 int32_t qbrt_printmode_get(int32_t i, int32_t passed) {

@@ -30,6 +30,23 @@ int32_t qbrt_source_get(void); /* _SOURCE */
 int32_t qbrt_console(void);    /* _CONSOLE */
 void qbrt_console_show(int32_t on); /* _CONSOLE ON / OFF: console output is unaffected (conformance/console_state.bas) */
 int32_t qbrt_display_get(void);  /* _DISPLAY (the function) */
+
+/* ---- the screen (docs/adr/1041-*.md) ------------------------------------ */
+
+/* Called first by a $CONSOLE (windowed) or $SCREENHIDE program: a windowed
+ * program starts with _DEST and _SOURCE on SCREEN 0 page 0, not the console
+ * (conformance/win_screen_handles.bas). */
+void qbrt_gfx_startup(int32_t windowed, int32_t screen_hide);
+/* SCREEN handle (qbg_screen, custom screen path): the image becomes the
+ * screen, _DEST and _SOURCE; the previous pages are freed, a previous custom
+ * screen is kept as an ordinary image. A mode number fails fast. */
+void qbrt_screen(int32_t mode);
+/* _DISPLAY statement (sub__display): nothing with $SCREENHIDE; otherwise
+ * automatic display ends and a 32-bit display page goes to
+ * qbrt_plat_present_frame. */
+void qbrt_display(void);
+void qbrt_autodisplay(void);         /* _AUTODISPLAY statement */
+int32_t qbrt_autodisplay_get(void);  /* _AUTODISPLAY function: -1 or 0 */
 int32_t qbrt_width(int32_t i, int32_t passed);
 int32_t qbrt_height(int32_t i, int32_t passed);
 /* PRINT: 1 when the destination is the console, 0 when it is a text page
@@ -52,6 +69,9 @@ void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t pa
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */
 int32_t qbrt_font_get(int32_t i, int32_t passed);
+/* _DEFAULTCOLOR, _BACKGROUNDCOLOR (func__defaultcolor, func__backgroundcolor). passed: 1 = image */
+uint32_t qbrt_defaultcolor(int32_t i, int32_t passed);
+uint32_t qbrt_backgroundcolor(int32_t i, int32_t passed);
 /* _PRINTMODE function (func__printmode): 1 keep, 2 only, 3 fill. passed: 1 = image */
 int32_t qbrt_printmode_get(int32_t i, int32_t passed);
 

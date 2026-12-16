@@ -5,6 +5,7 @@
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
+#   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
 #   make difftest       build/difftest (random-program generator; run with scripts/difftest.sh)
@@ -37,7 +38,7 @@ QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_
 RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) runtime/backends/headless/headless.c
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
-.PHONY: all test rt-test sss-test bless clean print-cflags difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test bless clean print-cflags difftest FORCE
 
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
 
@@ -81,6 +82,9 @@ rt-test: all
 
 sss-test: all
 	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS))
+
+sss-audio-test: all
+	scripts/sss-audio-oracle.sh
 
 bless:
 	scripts/bless.sh
