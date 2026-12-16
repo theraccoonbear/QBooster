@@ -39,6 +39,10 @@
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/syscalls.h>
+#include <poll.h>
+#endif
 
 static int prog_argc;
 static char **prog_argv;
@@ -161,7 +165,11 @@ static void pads_load(void);
 void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
-    ssize_t n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
+    ssize_t n = -1;
+#ifndef __EMSCRIPTEN__
+    /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file */
+    n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
+#endif
     if (n > 0) {
         exe_path[n] = 0;
     } else if (argc > 0 && !realpath(argv[0], exe_path)) {
@@ -201,22 +209,44 @@ static int in_has_line(void) {
     return in_end || in_len == sizeof in_buf || memchr(in_buf, '\n', in_len) != NULL;
 }
 
+#ifdef __EMSCRIPTEN__
+/* Emscripten's select() and poll() go through __syscall_poll, an import that
+ * suspends under Asyncify and JSPI even for a zero timeout; under Asyncify that
+ * unwinds frames the program's ASYNCIFY_ONLY list does not instrument
+ * (docs/adr/1064-*.md). The probe that never suspends is used instead, and
+ * wait_ns is not kept: under node a synchronous wait could only busy-wait. */
+static int in_wait(uint64_t wait_ns) {
+    struct pollfd p;
+    (void)wait_ns;
+    p.fd = 0;
+    p.events = POLLIN;
+    p.revents = 0;
+    return __syscall_poll_nonblocking(&p, 1);
+}
+#else
+/* >0 when descriptor 0 has input (or its end) within wait_ns, 0 when not, <0 on an error. */
+static int in_wait(uint64_t wait_ns) {
+    fd_set fds;
+    struct timeval tv;
+    int r;
+    uint64_t s = wait_ns / 1000000000u;
+    tv.tv_sec = s > 100000000u ? 100000000 : (time_t)s;
+    tv.tv_usec = (suseconds_t)(wait_ns % 1000000000u / 1000u);
+    FD_ZERO(&fds);
+    FD_SET(0, &fds);
+    do
+        r = select(1, &fds, NULL, NULL, &tv);
+    while (r < 0 && errno == EINTR);
+    return r;
+}
+#endif
+
 /* One read() into the buffer, after waiting up to wait_ns for input (none:
  * until there is some). Returns 0 when no input came in that time. */
 static int in_fill(const uint64_t *wait_ns) {
     ssize_t n;
     if (wait_ns) {
-        fd_set fds;
-        struct timeval tv;
-        int r;
-        uint64_t s = *wait_ns / 1000000000u;
-        tv.tv_sec = s > 100000000u ? 100000000 : (time_t)s;
-        tv.tv_usec = (suseconds_t)(*wait_ns % 1000000000u / 1000u);
-        FD_ZERO(&fds);
-        FD_SET(0, &fds);
-        do
-            r = select(1, &fds, NULL, NULL, &tv);
-        while (r < 0 && errno == EINTR);
+        int r = in_wait(*wait_ns);
         if (r == 0)
             return 0;
         if (r < 0) {
@@ -533,11 +563,13 @@ static int input_mods(void) {
     return m;
 }
 
-#ifdef QBRT_SDL2_LAYER
+/* Defined in every build (layer.h declares it), so that audio_drain_mode is
+ * read even where no layer uses it: clang warns about a global only set. */
 int qbrt_headless_audio_drain(void) {
     return audio_drain_mode;
 }
 
+#ifdef QBRT_SDL2_LAYER
 void qbrt_headless_audio_drain_realtime(void) {
     audio_realtime = 1;
 }
