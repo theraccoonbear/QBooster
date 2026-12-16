@@ -10,14 +10,19 @@
 #     byte for byte the PNG _SAVEIMAGE wrote of _DISPLAY right after it;
 #   - the WAV holds exactly the _SNDRAW samples (as the case PUT them) behind
 #     a 44-byte float stereo 48000 Hz header;
+#     (the audio runs set QBRT_AUDIO_DRAIN=never, the headless default, so
+#     that a BACKEND=sdl2 build opens no device: with one, the rate is the
+#     device's, 44100 Hz under SDL3's dummy driver; docs/adr/1304-*.md);
 #   - nothing is written when the options are unset, and a bad
 #     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused.
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+# The compiler is make's (make -s print-cc). Under make TARGET=wasm the
+# programs are built with emcc and run with node (docs/adr/1064-*.md).
+#
+# Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -25,6 +30,13 @@ cd "$ROOT" || exit 2
 timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "headless-output-test: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
 LIBS=$(make -s print-libs)
+CC=$(make -s print-cc)
+target=$(make -s print-target)
+RUN=()
+if [ "$target" != native ]; then
+    RUN=(node)
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
+fi
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
@@ -32,8 +44,13 @@ check() { # NAME CONDITION-EXIT-STATUS
 }
 
 build() { # NAME
-    timeout 30 build/qbooster "conformance/$1.bas" -o "$T/$1.c" &&
-        timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
+    local list=() link=()
+    if [ "$target" = wasm-asyncify ]; then
+        list=(--asyncify-list "$T/$1.only")
+        link=(scripts/asyncify-link.sh "$T/$1.only")
+    fi
+    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "conformance/$1.bas" -o "$T/$1.c" &&
+        timeout 120 ${link[@]+"${link[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
 }
 
 # run NAME DIR [VAR=VALUE...]: a fresh DIR with the executable in DIR/bin,
@@ -43,8 +60,9 @@ run() {
     shift 2
     mkdir -p "$dir/bin"
     cp "$T/$name" "$dir/bin/$name"
+    [ ! -f "$T/$name.wasm" ] || cp "$T/$name.wasm" "$dir/bin/$name.wasm"
     (cd "$dir" && env -u QBRT_FRAME_DIR -u QBRT_FRAME_EVERY -u QBRT_AUDIO_WAV "$@" \
-        timeout "$RUN_TIMEOUT" "bin/$name" </dev/null 2>"$dir/err.txt" | head -c 65536 >"$dir/out.txt"
+        timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "bin/$name" </dev/null 2>"$dir/err.txt" | head -c 65536 >"$dir/out.txt"
         echo "${PIPESTATUS[0]}" >"$dir/status")
 }
 
@@ -93,7 +111,7 @@ run win_display_frames "$d" QBRT_FRAME_DIR=frames QBRT_FRAME_EVERY=0
 
 # Audio.
 d=$T/wav
-run snd_raw_file "$d" QBRT_AUDIO_WAV=out.wav
+run snd_raw_file "$d" QBRT_AUDIO_WAV=out.wav QBRT_AUDIO_DRAIN=never
 w=$d/out.wav
 same_output "$d" snd_raw_file; check "wav: output unchanged" $?
 [ "$(wc -c <"$w" | tr -d ' ')" = 132 ]; check "wav: 44-byte header and 88 bytes of samples" $?
@@ -103,7 +121,7 @@ same_output "$d" snd_raw_file; check "wav: output unchanged" $?
 tail -c +45 "$w" | cmp -s - "$d/bin/sndraw.bin"; check "wav: samples equal the _SNDRAW values" $?
 
 d=$T/nowav
-run snd_raw_file "$d"
+run snd_raw_file "$d" QBRT_AUDIO_DRAIN=never
 same_output "$d" snd_raw_file; check "no wav: output unchanged" $?
 [ ! -e "$d/out.wav" ]; check "no wav: no file" $?
 

@@ -22,7 +22,7 @@ During `make test` the case itself timed out in all three jobs. On Linux a 9 ms 
 
 ## Decision
 
-- A new platform property `fine-sleep`: a sleep of a few milliseconds returns close to the time asked for. `scripts/probe-platform.c` reports it on Linux (`__linux__`), the hosts where it has been measured to hold; it is a compile-time property, so the probe's answer does not depend on load. x86-64 hosts are Linux in CI, so `limit_rate` still runs on every x86-64 job (ADR-1036).
+- A new platform property `fine-sleep`: a sleep of a few milliseconds returns close to the time asked for. `scripts/probe-platform.c` reports it on Linux (`__linux__`), the hosts where it has been measured to hold; it is a compile-time property, so the probe's answer does not depend on load. x86-64 hosts are Linux in CI, so `limit_rate` still runs on every x86-64 job (ADR-1036). It also reports it under Emscripten (`__EMSCRIPTEN__`, `make TARGET=wasm`; ADR-1064). Without pthreads, Emscripten's sleep waits in a loop on the clock, and `limit_rate` passed under node with both the JSPI and the Asyncify build.
 - `limit_rate` keeps its frames, bounds and blessed output and gains `' requires: fine-sleep`.
 - A new case `limit_rate_short` runs everywhere: 60 frames of `_LIMIT 60` take at least 59 periods (accepts 0.96 s or more; the rate is never above 60) and less than 8 s. The worst frame gap measured on the macOS runner, 0.107 s, bounds 60 frames by 6.4 s, inside both the 8 s bound and the 10 s run limit.
 

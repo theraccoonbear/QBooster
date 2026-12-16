@@ -41,6 +41,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
 | [1060](1060-sss-frame-time-bench.md) | Accepted | SSS's frame-time bench compares the qbooster build with two qb64pe builds, unpinned, on demand |
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
+| [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
 | [1065](1065-host-libm-stays-sss-gameplay-identical-on-every-target.md) | Accepted | The host libm stays; SSS's gameplay is checked identical on every target, its music renders may differ by one LSB |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
@@ -56,5 +57,6 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1223](1223-non-blocking-console-line-wait.md) | Accepted | A host-driven wait for a console line yields until the platform reports a line, and never blocks |
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
+| [1304](1304-sdl2-backend-on-macos.md) | Accepted | The sdl2 backend is built and tested on macOS with Homebrew's SDL2 (sdl2-compat over SDL3) |
 | [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 <!-- adr-index:end -->

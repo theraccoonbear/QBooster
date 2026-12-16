@@ -1,7 +1,8 @@
 /* qbooster: translate a QB64 BASIC program to C99.
  *
- * usage: qbooster [--watchdog] [--split-size BYTES] INPUT.bas [-o OUTPUT.c]
+ * usage: qbooster [--watchdog] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]
  *                                                    (default output: stdout)
+ *        qbooster --asyncify-runtime
  *
  * --watchdog: a budget check on every loop back-edge, so that a host-driven
  * program yields from a loop that reads no input or time (ADR-1062).
@@ -9,7 +10,13 @@
  * BYTES of C is written as several files that compile separately, each part
  * holding up to BYTES of them (ADR-1309); 0 writes one file. The default is
  * EMIT_SPLIT_SIZE. Only with -o, and only when OUTPUT's name holds no '"' or
- * '\\' (the parts include each other by name). */
+ * '\\' (the parts include each other by name).
+ * --asyncify-list LIST: also write the program's ASYNCIFY_ONLY list to LIST,
+ * the functions that can be on its stack when it yields (make TARGET=wasm
+ * WASM=asyncify; ADR-1064); needs -o.
+ * --asyncify-runtime: print the runtime's part of those lists and the runtime
+ * functions that can yield (scripts/asyncify-check.sh). */
+#include "asyncify.h"
 #include "emit.h"
 #include "lexer.h"
 #include "names.h"
@@ -22,7 +29,9 @@
 #include <string.h>
 
 static void usage(void) {
-    fprintf(stderr, "usage: " QBOOSTER_TOOL_NAME " [--watchdog] [--split-size BYTES] INPUT.bas [-o OUTPUT.c]\n");
+    fprintf(stderr, "usage: " QBOOSTER_TOOL_NAME
+                    " [--watchdog] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]\n"
+                    "       " QBOOSTER_TOOL_NAME " --asyncify-runtime\n");
     exit(2);
 }
 
@@ -37,7 +46,7 @@ static void write_file(const char *path, const StrBuf *text) {
 }
 
 int main(int argc, char **argv) {
-    const char *in = NULL, *out = NULL;
+    const char *in = NULL, *out = NULL, *list = NULL;
     size_t split_size = EMIT_SPLIT_SIZE;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-o")) {
@@ -50,6 +59,13 @@ int main(int argc, char **argv) {
             if (++i >= argc || !argv[i][0] || strspn(argv[i], "0123456789") != strlen(argv[i]))
                 usage();
             split_size = (size_t)strtoull(argv[i], NULL, 10);
+        } else if (!strcmp(argv[i], "--asyncify-list")) {
+            if (++i >= argc)
+                usage();
+            list = argv[i];
+        } else if (!strcmp(argv[i], "--asyncify-runtime") && argc == 2) {
+            asyncify_write_runtime(stdout);
+            return 0;
         } else if (argv[i][0] == '-' && argv[i][1]) {
             usage();
         } else if (!in) {
@@ -58,7 +74,7 @@ int main(int argc, char **argv) {
             usage();
         }
     }
-    if (!in)
+    if (!in || (list && !out))
         usage();
     TokenList toks = lex_program(in);
     Program *prog = parse_program(&toks);
@@ -77,7 +93,11 @@ int main(int argc, char **argv) {
     }
     EmitOutput o;
     emit_program(&o, prog, &sr, base ? base + 1 : in, name, split_size);
+    StrBuf all; /* every file, for the Asyncify list */
+    sb_init(&all);
     for (int i = 0; i < o.n; i++) {
+        if (list && o.files[i].text.len)
+            sb_puts(&all, o.files[i].text.s);
         if (!o.files[i].suffix) {
             if (out) {
                 write_file(out, &o.files[i].text);
@@ -94,5 +114,14 @@ int main(int argc, char **argv) {
     }
     if (!out && fflush(stdout) != 0)
         fatal("error writing the output");
+    if (list) {
+        FILE *lf = fopen(list, "w");
+        if (!lf)
+            fatal("cannot write %s", list);
+        asyncify_write_list(all.s ? all.s : "", all.len, lf);
+        if (fclose(lf) != 0)
+            fatal("error writing %s", list);
+    }
+    sb_free(&all);
     return 0;
 }

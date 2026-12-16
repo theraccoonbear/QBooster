@@ -1,4 +1,4 @@
-' SIN/COS/TAN/ATN/SQR/ABS/SGN, _PI, _ATAN2, _ASIN: values and result types for INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE arguments (ATN(2) and _ASIN(0.5): math_libm)
+' SIN/COS/TAN/ATN/SQR/ABS/SGN, _PI, _ATAN2, _ASIN: values and result types for INTEGER, LONG, _INTEGER64, SINGLE, DOUBLE arguments (ATN(2), _ASIN(0.5) and _ASIN(2): math_libm)
 $CONSOLE:ONLY
 ON ERROR GOTO bad
 DIM i AS INTEGER, l AS LONG, q AS _INTEGER64, s AS SINGLE, d AS DOUBLE
@@ -16,7 +16,6 @@ PRINT SGN(-i); SGN(0); SGN(l); SGN(-s); SGN(d); SGN(-0.0001); SGN(q)
 PRINT _PI; _PI(2); _PI(i); _PI(0.5!)
 PRINT _ATAN2(1, 1); _ATAN2(s, d); _ATAN2(s, s); _ATAN2(-1, 0); _ATAN2(0, -1); _ATAN2(0, 0)
 PRINT _ASIN(-1); _ASIN(s / 4); _ASIN(1); _ASIN(-d / 2)
-PRINT _ASIN(2)
 PRINT SIN(s) * 2; SQR(s) + 1; ABS(s) / 3; _PI * s
 x = SIN(1): PRINT x
 y# = SIN(1): PRINT y#
