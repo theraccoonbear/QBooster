@@ -47,6 +47,7 @@
 
 #include <ctype.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1152,8 +1153,8 @@ static void sema_block(Sema *s, Block *b);
  * value equals the stored one (a warning only; the first definition stays), and otherwise
  * reports "Name already in use". The value is stored in the one slot of the new constant's
  * kind, and the comparison reads the same slot of the old constant (0 or empty if the old
- * one used another slot). A float whose value is whole is held as an integer unless the
- * name has a float suffix (conformance/const_redef*.bas, errors/const_redef_*.bas). */
+ * one used another slot). A float is rounded to 19 digits and, if whole and below 1E19, held
+ * as an integer (const_fold; conformance/const_redef*.bas, errors/const_redef_*.bas). */
 
 enum { CK_STR, CK_INT, CK_UINT, CK_FLT };
 
@@ -1257,19 +1258,61 @@ static int ceval(Expr *e, CEval *r) {
     }
 }
 
+/* qb64pe hands the value of a CONST expression on as text, _TOSTR$ of a _FLOAT (libqb
+ * qbs__tostr: "%.19LG"), and reads the type and value back from that text. */
+static long double round19(long double f) {
+    char buf[64];
+    if (!isfinite(f))
+        return f;
+    snprintf(buf, sizeof buf, "%.19Lg", f);
+    return strtold(buf, NULL);
+}
+
+/* libqb's qbr (x87 FISTP, ties to even) as the _FLOAT to _INTEGER64 store of the prepass does it:
+ * from 2^63 up the result is taken from f - 2^63 with the top bit set; out of range it is
+ * INT64_MIN (runtime/core/qbrt.h qbrt_qbr). */
+static int64_t cqbr(long double f) {
+    int big = 0;
+    if (f > 9223372036854775807.0L) {
+        big = 1;
+        f -= 9223372036854775808.0L;
+    }
+    int64_t i;
+    if (isnan(f) || f >= 9223372036854775808.0L || f < -9223372036854775808.0L)
+        i = INT64_MIN;
+    else {
+        i = (int64_t)f;
+        long double d = f - (long double)i;
+        if (d > 0.5L || (d == 0.5L && (i & 1)))
+            i++;
+        else if (d < -0.5L || (d == -0.5L && (i & 1)))
+            i--;
+    }
+    return big ? (int64_t)((uint64_t)i | 0x8000000000000000u) : i;
+}
+
 /* The slots qb64pe's prepass stores for a constant of the given suffix type (QT_NONE: none);
- * NULL if the expression is not one ceval folds. */
+ * NULL if the expression is not one ceval folds. A float is rounded to 19 significant digits;
+ * if the text then has no '.' or exponent (whole, below 1E19) it reads back as an integer with
+ * the saturation of VAL (a literal such as 9.3E18 is INT64_MAX). */
 static ConstVal *const_fold(Expr *v, QType sfx) {
     CEval r;
     if (!ceval(v, &r))
         return NULL;
+    if (r.cls == CK_FLT) {
+        r.f = round19(r.f);
+        int whole = isfinite(r.f) && r.f > -1e19L && r.f < 1e19L &&
+                    (r.f >= 9223372036854775808.0L || r.f < -9223372036854775808.0L ||
+                     (long double)(int64_t)r.f == r.f);
+        if (whole) {
+            r.i = r.f >= 9223372036854775808.0L ? INT64_MAX : r.f < -9223372036854775808.0L ? INT64_MIN : (int64_t)r.f;
+            r.f = (long double)r.i;
+            r.cls = CK_INT;
+        }
+    }
     int cls;
     if (sfx == QT_NONE) {
         cls = r.cls;
-        if (cls == CK_FLT && r.f > -9.2e18L && r.f < 9.2e18L && (long double)(int64_t)r.f == r.f) {
-            r.i = (int64_t)r.f;
-            cls = r.cls = CK_INT;
-        }
     } else if (sfx == QT_STRING) {
         cls = CK_STR;
     } else {
@@ -1287,7 +1330,7 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
     long double f = r.cls == CK_FLT ? r.f : r.cls == CK_UINT ? (long double)(uint64_t)r.i : (long double)r.i;
     int64_t i = r.i;
     if (r.cls == CK_FLT)
-        i = f > -9.2e18L && f < 9.2e18L ? (int64_t)f : 0;
+        i = cqbr(f);
     if (cls == CK_FLT)
         c->f = f;
     else if (cls == CK_UINT)
