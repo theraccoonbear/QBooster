@@ -1,0 +1,176 @@
+// A headless Chrome driven over the DevTools protocol, for the browser tests
+// (scripts/web-test.mjs; docs/adr/1066-*.md). No packages: node's own
+// WebSocket and child_process. Everything it starts it stops, by its process.
+//
+//   const b = await Browser.launch(chromePath, { log });
+//   const page = await b.page(url);      // a new tab at url
+//   await page.eval('1 + 1');            // Runtime.evaluate, awaited, by value
+//   await page.key('keyDown', 'KeyA', 'a');
+//   await page.touchScreen(844, 390);   // a phone's touch screen
+//   await page.finger('start', 1, x, y); // a finger down; 'move', 'end'
+//   await b.close();
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+class Session {
+  constructor(ws) {
+    this.ws = ws;
+    this.next = 1;
+    this.waiting = new Map();
+    this.handlers = [];
+    ws.addEventListener('message', (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.id && this.waiting.has(msg.id)) {
+        const [res, rej] = this.waiting.get(msg.id);
+        this.waiting.delete(msg.id);
+        if (msg.error)
+          rej(new Error(msg.error.message));
+        else
+          res(msg.result);
+      } else if (msg.method) {
+        for (const h of this.handlers)
+          h(msg);
+      }
+    });
+  }
+
+  send(method, params = {}) {
+    const id = this.next++;
+    return new Promise((res, rej) => {
+      this.waiting.set(id, [res, rej]);
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  on(fn) {
+    this.handlers.push(fn);
+  }
+
+  async eval(expr) {
+    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails)
+      throw new Error('in the page: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  }
+
+  // a key as a keyboard gives it: code is KeyboardEvent.code, key the
+  // character or name; modifiers the CDP bit mask (1 alt, 2 ctrl, 4 meta, 8 shift)
+  key(type, code, key, modifiers = 0, extra = {}) {
+    const p = { type, code, key, modifiers, ...extra };
+    if (type === 'keyDown' && key.length === 1 && !(modifiers & 2))
+      p.text = key;
+    return this.send('Input.dispatchKeyEvent', p);
+  }
+
+  mouse(type, x, y, button = 'none', extra = {}) {
+    return this.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: type === 'mouseMoved' ? 0 : 1, ...extra });
+  }
+
+  // A touch screen: the page sees a coarse pointer and gets touches from
+  // finger(); with a size, the viewport is a phone's of that size (CSS
+  // pixels, 3 device pixels to one).
+  async touchScreen(width, height) {
+    await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    if (width)
+      await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 3, mobile: true });
+    this.fingers = this.fingers || new Map();
+  }
+
+  // Finger id goes down at x, y ('start'), moves there ('move') or lifts
+  // ('end'): Input.dispatchTouchEvent with every finger down for a start or
+  // a move, and with the lifted one for an end.
+  finger(type, id, x, y) {
+    const f = this.fingers;
+    if (type === 'end') {
+      const p = f.get(id);
+      f.delete(id);
+      return this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [p] });
+    }
+    f.set(id, { id, x, y });
+    return this.send('Input.dispatchTouchEvent', { type: type === 'start' ? 'touchStart' : 'touchMove', touchPoints: [...f.values()] });
+  }
+
+  close() {
+    this.ws.close();
+  }
+}
+
+export class Browser {
+  static async launch(chrome, { log = () => {}, width = 1280, height = 800 } = {}) {
+    const b = new Browser();
+    b.dir = mkdtempSync(join(tmpdir(), 'qbooster-chrome-'));
+    b.log = log;
+    // --no-sandbox: the container has no user namespaces for Chrome's sandbox
+    b.proc = spawn(chrome, [
+      '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+      '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+      `--window-size=${width},${height}`, '--remote-debugging-port=0', `--user-data-dir=${b.dir}`, 'about:blank',
+    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    const url = await new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('Chrome did not start:\n' + err.slice(-2000))), 30000);
+      b.proc.stderr.on('data', (d) => {
+        err += d;
+        const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+        if (m) {
+          clearTimeout(t);
+          res(m[1]);
+        }
+      });
+      b.proc.on('exit', (code) => rej(new Error(`Chrome exited (${code}):\n` + err.slice(-2000))));
+    });
+    b.httpBase = url.replace(/^ws:/, 'http:').replace(/\/devtools\/.*$/, '');
+    b.version = await (await fetch(b.httpBase + '/json/version')).json();
+    return b;
+  }
+
+  async page(url) {
+    const r = await fetch(this.httpBase + '/json/new?' + encodeURIComponent(url), { method: 'PUT' });
+    const t = await r.json();
+    const ws = new WebSocket(t.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      ws.addEventListener('open', res);
+      ws.addEventListener('error', () => rej(new Error('cannot connect to the tab')));
+    });
+    const s = new Session(ws);
+    s.on((msg) => {
+      if (msg.method === 'Runtime.consoleAPICalled')
+        this.log('console.' + msg.params.type + ': ' + msg.params.args.map((a) => a.value ?? a.description).join(' '));
+      else if (msg.method === 'Runtime.exceptionThrown')
+        this.log('exception: ' + (msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text));
+    });
+    await s.send('Runtime.enable');
+    // a headless tab has no focus of its own: without this it gets no key
+    // events and reports blur
+    await s.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    return s;
+  }
+
+  async close() {
+    if (this.proc.exitCode === null) {
+      const gone = new Promise((res) => this.proc.on('exit', res));
+      this.proc.kill('SIGTERM');
+      await Promise.race([gone, sleep(5000)]);
+      if (this.proc.exitCode === null)
+        this.proc.kill('SIGKILL');
+    }
+    rmSync(this.dir, { recursive: true, force: true });
+  }
+}
+
+// polls fn until it returns a truthy value; fails after ms
+export async function until(what, fn, ms = 30000, every = 50) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v)
+      return v;
+    if (Date.now() > end)
+      throw new Error('timed out waiting for ' + what);
+    await sleep(every);
+  }
+}

@@ -30,7 +30,7 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
    - Nothing is installed on a host: `QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh CMD...`.
 2. **`make TARGET=wasm`** builds the runtime with emcc into `build/wasm/libqbrt-<mechanism>.a`, alongside the native `TARGET=native` (the default).
    - The flags are the project's: C99, `-Wall -Wextra`, `-ffp-contract=off`, `-fwrapv`, `-O2`.
-   - The backend is headless, with no HTTP (`BACKEND` and `HTTP` other than the defaults are refused).
+   - The backend is headless, with no HTTP (`BACKEND` and `HTTP` other than the defaults are refused; ADR-1066 added `BACKEND=browser`, whose HTTP is fetch, ADR-1067).
    - `build/qbooster` is always native.
    - Programs link with `make -s print-libs`:
      - `NODERAWFS`: files and fds 0 to 2 are the host's, so a program's console and files behave as natively;
@@ -88,9 +88,9 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
 - The Asyncify build costs one list per program. qbooster writes it, and the check keeps the runtime table honest. A runtime change that makes a function yield must update the table in `compiler/src/asyncify.c`.
 - A list that misses a function fails silently. Merging main's mouse and `INKEY$` input, which routed the key, mouse and device reads through `qbrt_input_pump`, left that path out of the table. `runtime/tests/host/order` then ended at its `_KEYHIT` with status 0 instead of continuing. `asyncify-check.sh` named every missing function, which is why it runs in CI. The same happened with `SLEEP`'s key check (`qbrt_sleep_break`, which also polls input). At poll budget 0, `win_sleep_key` printed ` 0` for "SLEEP 1 across a release" and exited 0. Built with the full list, it matched; built with the same list less `qbrt_sleep_break`, it failed again.
 - The console-line check of ADR-1223 called `select()` on descriptor 0 from inside the program's context. Under Asyncify the first check began Emscripten's own unwind through frames the list does not instrument: seven of the host handshake cases (`end` and the `input_*` cases) printed `step poll` and stopped with `Aborted(invalid state: 1)`, and `asyncify-check.sh` reported `select`, `emscripten_select`, `in_fill` and `qbrt_plat_console_line_ready`. Under `__EMSCRIPTEN__` the headless backend checks with `__syscall_poll_nonblocking` instead and does not keep the check's wait: under node a synchronous wait could only busy-wait, so a program waiting for a line at a terminal under the desktop host loop spins as its other waits do. Nothing that suspends may be called from the program's context; that is not a table entry to add, since Emscripten's unwind would not stop at the program's frames.
-- Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead.
-- SSS's game is not playable on wasm here: it needs the window, input and audio of #66 and #67. Its headless render scenes and scripted runs are checked under node in CI's `wasm-sss` job (#299, ADR-1065).
-- `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66.
+- Waits busy-wait under node (Emscripten's `nanosleep` without pthreads). The desktop host loop, compiled for wasm, waits that way. The browser host of #66 will wait through `requestAnimationFrame` and timers instead (done: ADR-1066).
+- SSS's game is not playable on wasm here: it needs the window, input and audio of #66 and #67. ADR-1066 builds it for a web page. Its headless render scenes and scripted runs are checked under node in CI's `wasm-sss` job (#299, ADR-1065).
+- `TARGET=wasm` has no HTTP and no sdl2 backend; those are #67 and #66 (done for the page: HTTP through fetch, ADR-1067).
 
 ## Evidence
 

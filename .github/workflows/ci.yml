@@ -10,6 +10,10 @@ on:
 env:
   QBOOSTER_ENGINE: docker
 
+# Read-only by default; only the pages jobs below write (docs/adr/1066-*.md).
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-24.04
@@ -68,7 +72,7 @@ jobs:
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_INPUT_INJECT="$PWD/build/xinject" scripts/conformance.sh win_keys_hit win_keys_shift win_keys_ctrl_alt
-          win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_alt_enter win_keydown win_sleep_key
+          win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_mouse_touch win_alt_enter win_keydown win_sleep_key
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
 
@@ -134,7 +138,8 @@ jobs:
 
   # SSS's game built with BACKEND=sdl2 (docs/adr/1054-*.md), run under SDL's dummy drivers: the render
   # ratchet and the playthrough give the results of the headless sss-game job, against the same
-  # goldens and milestone records. A job of its own, so the headless build's output is untouched.
+  # goldens and milestone records, straight through and host-driven. A job of its own, so the
+  # headless build's output is untouched.
   sss-game-sdl2:
     runs-on: ubuntu-24.04
     env:
@@ -149,6 +154,11 @@ jobs:
         run: scripts/dev.sh $SDL make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh $SDL make sss-playthrough
+      # host-driven: the window, its events and the audio device on the host thread (docs/adr/1222-*.md)
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh $SDL make sss-render EXEC=host JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh $SDL make sss-playthrough EXEC=host
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -197,6 +207,10 @@ jobs:
       - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined
       - run: scripts/dev.sh make BACKEND=sdl2 WERROR=1
       - run: scripts/dev.sh $SDL make BACKEND=sdl2 test EXEC=host JOBS="$(nproc)"
+      # the sdl2 backend's SDL work only on the host thread (docs/adr/1222-*.md)
+      - run: scripts/dev.sh scripts/host-test.sh --sdl2
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize thread --sdl2
+      - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined --sdl2
 
   # SSS in host-driven mode: the console tests (same ratchet), the audio oracle, and the game's
   # render scenes and playthrough, each against the same records as straight through.
@@ -280,6 +294,74 @@ jobs:
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
 
+  # The browser page (#66, docs/adr/1066-*.md): input cases and SSS's game built for the browser
+  # and run in the emscripten stage's headless Chrome with the JSPI and the Asyncify build; SSS's
+  # page (build/web, static files) is kept as a workflow artifact, which the pages job publishes.
+  web:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=jspi WERROR=1
+      - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=asyncify WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh make TARGET=wasm web-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web
+          path: |
+            build/web/
+            build/web-test/*.png
+          if-no-files-found: error
+
+  # The web job's page on GitHub Pages (docs/adr/1066-*.md): main's at the root of the gh-pages
+  # branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only pushes to
+  # main and pull requests from this repository deploy; a fork's never does.
+  pages:
+    needs: web
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: site
+      # keep_files: a deploy adds and replaces files and never removes another's directory
+      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: site/web
+          destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
+          keep_files: true
+          user_name: github-actions[bot]
+          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+
+  pages-comment:
+    needs: pages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/pages-comment.sh "$PR_NUMBER"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
   # The libretro backend (docs/adr/1069-*.md): the runtime built with BACKEND=libretro, cores loaded
   # by the test frontend runtime/tests/libretro/frontend.c; the probe and SSS's render scenes must
   # show the headless build's frames and screenshots and play its audio, and SSS's playthrough and
@@ -340,7 +422,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, libretro, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -358,5 +440,6 @@ jobs:
           host-driven-sss=${{ needs.host-driven-sss.result }}
           wasm=${{ needs.wasm.result }}
           wasm-sss=${{ needs.wasm-sss.result }}
+          web=${{ needs.web.result }}
           libretro=${{ needs.libretro.result }}
           portability=${{ needs.portability.result }}
