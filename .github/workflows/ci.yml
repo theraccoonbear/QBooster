@@ -43,8 +43,11 @@ jobs:
 
   # The SDL2 backend (docs/adr/1054-*.md): the same suites as the headless build, with SDL's dummy
   # drivers, then the conformance cases again with real X11 windows under Xvfb. QBRT_WINDOW_REQUIRED=1
-  # makes a window that fails to open an error instead of a silent fallback. Linux only: the dev
-  # image is where the SDL2 development files are; the portability jobs keep the C-compiler-only build.
+  # makes a window that fails to open an error instead of a silent fallback. Last, the key cases
+  # typed into the SDL2 window with XTest (scripts/xinject.c, docs/adr/1055-*.md) to test the SDL2
+  # key mapping; win_keys_caps and win_keydown are left out there (SDL2's Caps Lock and focus
+  # handling, see the ADR). Linux only: the dev image is where the SDL2 development files are; the
+  # portability jobs keep the C-compiler-only build.
   sdl2:
     runs-on: ubuntu-24.04
     env:
@@ -60,6 +63,10 @@ jobs:
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
+      - run: scripts/dev.sh cc -std=c99 -Wall -Wextra -Werror -o build/xinject scripts/xinject.c -lX11 -l:libXtst.so.6
+      - run: >-
+          scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1
+          QBOOSTER_INPUT_INJECT="$PWD/build/xinject" scripts/conformance.sh win_keys_hit win_keys_shift win_keys_ctrl_alt
 
   # SSS's http_queue_test, built with the libcurl runtime (make HTTP=curl), against SSS's mock
   # server, plus the curl_qb64 probe against qb64pe (#59, docs/adr/1059-*.md). Linux x86-64 only:

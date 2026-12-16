@@ -22,9 +22,11 @@
  * frame, as libqb applies it in its display callback.
  *
  * Closing the window ends the program as SYSTEM does, unless the program has
- * called _EXIT, which then reports it. Keyboard, mouse and game controllers
- * (#55, #56) and audio (#57) are still the headless backend's: no input, and
- * a 48000 Hz device whose samples are dropped.
+ * called _EXIT, which then reports it. Key presses, releases and focus
+ * changes go to the runtime as platform events (qbrt_plat_poll_input). The
+ * mouse and game controllers (#55, #56) and audio (#57) are still the
+ * headless backend's: no input, and a 48000 Hz device whose samples are
+ * dropped.
  *
  * When SDL cannot start video or open the window, the backend writes one line
  * to stderr and goes on without a window; with QBRT_WINDOW_REQUIRED=1 it
@@ -57,6 +59,9 @@ static int resize_stretch;
 static int fs_mode;      /* full-screen mode in effect: 0, 1 or 2 */
 static int fs_request = -1, fs_smooth;
 static int exit_blocked, exit_value;
+/* Caps Lock as X keeps it: read when the window opens, then toggled by each
+ * press of the key (SDL's KMOD_CAPS did not follow it in key events). */
+static int caps_lock;
 static uint64_t last_pump, last_show;
 
 static void video_fail(const char *what) {
@@ -136,6 +141,7 @@ static int window_for(int w, int h) {
             destroy_window();
             return 0;
         }
+        caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
     } else if ((w != tex_w || h != tex_h) && fs_mode == 0) {
         window_size(w, h, &ww, &wh);
         SDL_SetWindowSize(win, ww, wh);
@@ -220,7 +226,61 @@ static void close_request(void) {
 
 static void show(const uint32_t *bgra, int w, int h);
 
-/* Reads the window's events. Input events wait for #55 and #56. */
+/* Input events read from the window and not yet fetched by the runtime. */
+#define EVQ_SIZE 1024u
+static qbrt_input_event evq[EVQ_SIZE];
+static unsigned evq_head, evq_n;
+
+static void queue_event(int type, int code, int value, int mods) {
+    unsigned i;
+    if (evq_n == EVQ_SIZE)
+        return;
+    i = (evq_head + evq_n++) % EVQ_SIZE;
+    evq[i].type = type;
+    evq[i].code = code;
+    evq[i].value = value;
+    evq[i].mods = mods;
+}
+
+/* An SDL key event as the platform's: SDL_Scancode values are the USB HID
+ * usage IDs (SDL_scancode.h), so the scancode is passed on and the runtime's
+ * table (qbrt_keys.c) gives the qb64pe codes. A repeat is a release and a
+ * press, which is what qb64pe's freeglut gets from X11's auto-repeat: it
+ * leaves key repeat on and does not ask for detectable auto-repeat
+ * (freeglut_init.c, fgState.KeyRepeat = GLUT_KEY_REPEAT_ON). The modifier
+ * keys do not repeat under X11 (xkb/compat/basic: interpret.repeat = False
+ * for the interpretations that make them modifiers), so a repeat of one (which SDL
+ * can also report for a modifier it pressed itself on a focus change) is
+ * dropped. */
+static void key_event(const SDL_KeyboardEvent *k) {
+    int mods = 0;
+    if (k->keysym.mod & KMOD_SHIFT)
+        mods |= QBRT_MOD_SHIFT;
+    if (k->keysym.mod & KMOD_CTRL)
+        mods |= QBRT_MOD_CTRL;
+    if (k->keysym.mod & KMOD_ALT)
+        mods |= QBRT_MOD_ALT;
+    if (caps_lock)
+        mods |= QBRT_MOD_CAPS;
+    if (k->type == SDL_KEYDOWN && !k->repeat && k->keysym.scancode == SDL_SCANCODE_CAPSLOCK)
+        caps_lock = !caps_lock;
+    if (k->type == SDL_KEYDOWN && k->repeat) {
+        if (k->keysym.scancode >= SDL_SCANCODE_LCTRL && k->keysym.scancode <= SDL_SCANCODE_RGUI)
+            return;
+        queue_event(QBRT_EV_KEY, (int)k->keysym.scancode, 0, mods);
+    }
+    queue_event(QBRT_EV_KEY, (int)k->keysym.scancode, k->type == SDL_KEYDOWN, mods);
+}
+
+/* Reads the window's events. Game controllers wait for #56.
+ *
+ * One known difference from qb64pe (docs/adr/1055-*.md): when the window
+ * loses the focus SDL releases every key it has down, and when it gets the
+ * focus back it presses the modifier keys that are down. Those events pass
+ * on as they are, so the program sees releases (and modifier presses) that
+ * qb64pe, which releases only the modifier keys on a focus loss
+ * (qb64_os_event_linux), does not report; a key held while the focus leaves
+ * and comes back is not reported released afterwards. */
 static void pump(void) {
     SDL_Event e;
     if (video != 1)
@@ -228,11 +288,29 @@ static void pump(void) {
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
             close_request();
+        } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+            key_event(&e.key);
         } else if (e.type == SDL_WINDOWEVENT) {
             if (e.window.event == SDL_WINDOWEVENT_EXPOSED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 render();
+            else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+                queue_event(QBRT_EV_FOCUS, 0, 0, 0);
+            else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
+                queue_event(QBRT_EV_FOCUS, 0, 1, 0);
         }
     }
+}
+
+/* The window's input first, then the headless backend's input script. */
+int qbrt_plat_poll_input(qbrt_input_event *ev) {
+    pump();
+    if (evq_n) {
+        *ev = evq[evq_head];
+        evq_head = (evq_head + 1) % EVQ_SIZE;
+        evq_n--;
+        return 1;
+    }
+    return qbrt_headless_poll_input(ev);
 }
 
 /* Automatic display: the display page, at most once every AUTO_NS, while

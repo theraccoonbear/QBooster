@@ -1,33 +1,36 @@
 /*
- * xinject: run a program under an X server and feed its window keyboard and
- * mouse events from a script (docs/adr/1055-*.md). Used by scripts/bless.sh
- * for input cases; built in the dev image with "cc -o xinject xinject.c -lX11".
+ * xinject: run a program under an X server and type into its window from a
+ * script (docs/adr/1055-*.md). Used by scripts/bless.sh for input cases, and
+ * by scripts/conformance.sh with QBOOSTER_INPUT_INJECT. Built in the dev
+ * image with "cc -o xinject xinject.c -lX11 -l:libXtst.so.6": the image has
+ * the XTest library (libxtst6, which x11-utils needs) but not its headers, so
+ * the two XTest calls are declared here.
  *
  *   xinject SCRIPT -- COMMAND [ARGS...]
  *
  * COMMAND runs as a child with the caller's stdin, stdout and stderr. Script
- * lines (scripts/input-script.txt documents them; '#' starts a comment):
+ * lines ('#' starts a comment):
  *   wait FILE        wait until FILE exists in the current directory
  *   down KEYSYM      key press (X keysym name: a, Shift_L, Left, F11, ...)
  *   up KEYSYM        key release
  *   tap KEYSYM       press and release
- *   move X Y         pointer motion to window pixel X, Y
- *   press N          mouse button N (1 left, 2 middle, 3 right) down
- *   release N        mouse button N up
- *   wheel up|down    one wheel step (X buttons 4 and 5)
- *   focus out|in     the window loses or gains the keyboard focus
- * Events go to the first viewable top-level window with XSendEvent (an empty
- * event mask sends to the window's creator). Each event carries the modifier
- * and lock state the script has built up, as the X server would report it:
- * the state before the event. A wait, or finding the window, that takes
- * longer than 10 s ends the run with a line starting "xinject:" on stderr,
- * the child is stopped and the exit status is 125. Otherwise the exit status
- * is the child's.
+ *   focus out|in     move the keyboard focus to the root window, or back
+ * Keys are real server events (XTestFakeKeyEvent), so the server keeps the
+ * modifier and lock state and every client sees the same thing. Key
+ * auto-repeat is turned off for the whole server, so a key held across a
+ * wait does not repeat. xinject gives the focus to the child's viewable
+ * top-level window (the one whose _NET_WM_PID is the child's or a child's of
+ * it, or, where no window has that property, the only viewable one) as soon
+ * as it sees it, also during waits, and waits for it before the first key or
+ * focus step. A wait, or finding the window,
+ * that takes longer than 10 s ends the run with a line starting "xinject:" on
+ * stderr, the child is stopped and the exit status is 125. Otherwise the exit
+ * status is the child's.
  */
 #define _XOPEN_SOURCE 700
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
-#include <X11/keysym.h>
 
 #include <errno.h>
 #include <signal.h>
@@ -40,12 +43,20 @@
 #include <time.h>
 #include <unistd.h>
 
+/* libXtst (X11/extensions/XTest.h) */
+Bool XTestQueryExtension(Display *dpy, int *event_base, int *error_base, int *major, int *minor);
+int XTestFakeKeyEvent(Display *dpy, unsigned int keycode, Bool is_press, unsigned long delay);
+
 #define LIMIT_MS 10000
+/* Pauses after each key and each focus change, as a person's typing has:
+ * SDL takes a release and a press with the same timestamp right after it
+ * for an auto-repeat, and reads the server's key state when it gets the
+ * focus. */
+#define KEY_GAP_MS 20
+#define FOCUS_GAP_MS 100
 
 static Display *dpy;
 static Window win;
-static unsigned int state; /* modifier and lock masks, and held buttons */
-static int px, py;
 static pid_t child;
 
 static void nap_ms(long ms) {
@@ -72,24 +83,87 @@ static int child_gone(void) {
     return 1;
 }
 
+/* A window can go away between XQueryTree and the calls on it: such errors
+ * only make it not found. */
+static int ignore_error(Display *d, XErrorEvent *e) {
+    (void)d;
+    (void)e;
+    return 0;
+}
+
+/* The window's _NET_WM_PID, or 0 when it has none. */
+static long window_pid(Window w) {
+    Atom prop = XInternAtom(dpy, "_NET_WM_PID", True), type;
+    int format;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    long pid = 0;
+    if (prop == None)
+        return 0;
+    if (XGetWindowProperty(dpy, w, prop, 0, 1, False, XA_CARDINAL, &type, &format, &n, &after, &data) == Success &&
+        data && type == XA_CARDINAL && format == 32 && n == 1)
+        pid = (long)*(unsigned long *)data;
+    if (data)
+        XFree(data);
+    return pid;
+}
+
+/* 1 if pid is the child or a child of it (the child may be timeout(1)). */
+static int ours(long pid) {
+    char path[64], buf[512], *p;
+    long ppid = 0;
+    FILE *f;
+    if (pid == (long)child)
+        return 1;
+    snprintf(path, sizeof path, "/proc/%ld/stat", pid);
+    f = fopen(path, "r");
+    if (!f)
+        return 0;
+    if (fgets(buf, sizeof buf, f) && (p = strrchr(buf, ')')) != NULL)
+        sscanf(p + 1, " %*c %ld", &ppid);
+    fclose(f);
+    return ppid == (long)child;
+}
+
 static Window find_window(void) {
-    Window root_ret, parent, *kids = NULL, found = 0;
-    unsigned int n, i;
+    Window root_ret, parent, *kids = NULL, mine = 0, any = 0;
+    unsigned int n, i, viewable = 0;
+    int pids = 0;
     XWindowAttributes wa;
+    long pid;
     if (!XQueryTree(dpy, DefaultRootWindow(dpy), &root_ret, &parent, &kids, &n))
         return 0;
-    for (i = 0; i < n && !found; i++)
-        if (XGetWindowAttributes(dpy, kids[i], &wa) && wa.map_state == IsViewable && wa.class == InputOutput)
-            found = kids[i];
+    for (i = 0; i < n; i++) {
+        if (!XGetWindowAttributes(dpy, kids[i], &wa) || wa.map_state != IsViewable || wa.class != InputOutput)
+            continue;
+        viewable++;
+        any = kids[i];
+        pid = window_pid(kids[i]);
+        if (pid)
+            pids = 1;
+        if (pid && ours(pid))
+            mine = kids[i];
+    }
     if (kids)
         XFree(kids);
-    return found;
+    if (mine)
+        return mine;
+    return !pids && viewable == 1 ? any : 0;
+}
+
+/* Looks for the window once; when found, gives it the focus. */
+static void try_window(void) {
+    if (win || !(win = find_window()))
+        return;
+    XSetInputFocus(dpy, win, RevertToPointerRoot, CurrentTime);
+    XSync(dpy, False);
+    nap_ms(FOCUS_GAP_MS);
 }
 
 static void need_window(int line) {
     int t;
     for (t = 0; !win && t < LIMIT_MS; t += 10) {
-        win = find_window();
+        try_window();
         if (!win)
             nap_ms(10);
     }
@@ -97,106 +171,26 @@ static void need_window(int line) {
         fail("no viewable window after %s ms", "10000", line);
 }
 
-static unsigned int mask_of(KeySym k) {
-    switch (k) {
-    case XK_Shift_L: case XK_Shift_R: return ShiftMask;
-    case XK_Control_L: case XK_Control_R: return ControlMask;
-    case XK_Alt_L: case XK_Alt_R: return Mod1Mask;
-    default: return 0;
-    }
-}
-
 static void send_key(const char *name, int press, int line) {
     KeySym k = XStringToKeysym(name);
     KeyCode kc;
-    XEvent ev;
     if (k == NoSymbol)
         fail("unknown keysym %s", name, line);
     kc = XKeysymToKeycode(dpy, k);
     if (!kc)
         fail("no keycode for %s", name, line);
     need_window(line);
-    memset(&ev, 0, sizeof ev);
-    ev.xkey.type = press ? KeyPress : KeyRelease;
-    ev.xkey.display = dpy;
-    ev.xkey.window = win;
-    ev.xkey.root = DefaultRootWindow(dpy);
-    ev.xkey.time = CurrentTime;
-    ev.xkey.x = px;
-    ev.xkey.y = py;
-    ev.xkey.state = state;
-    ev.xkey.keycode = kc;
-    ev.xkey.same_screen = True;
-    if (!XSendEvent(dpy, win, True, 0, &ev))
-        fail("XSendEvent failed for %s", name, line);
-    XFlush(dpy);
-    if (press) {
-        state |= mask_of(k);
-        if (k == XK_Caps_Lock)
-            state ^= LockMask;
-        if (k == XK_Num_Lock)
-            state ^= Mod2Mask;
-    } else {
-        state &= ~mask_of(k);
-    }
-}
-
-static void send_button(int button, int press, int line) {
-    XEvent ev;
-    unsigned int bm = button >= 1 && button <= 5 ? (Button1Mask << (button - 1)) : 0;
-    need_window(line);
-    memset(&ev, 0, sizeof ev);
-    ev.xbutton.type = press ? ButtonPress : ButtonRelease;
-    ev.xbutton.display = dpy;
-    ev.xbutton.window = win;
-    ev.xbutton.root = DefaultRootWindow(dpy);
-    ev.xbutton.time = CurrentTime;
-    ev.xbutton.x = px;
-    ev.xbutton.y = py;
-    ev.xbutton.state = state;
-    ev.xbutton.button = (unsigned int)button;
-    ev.xbutton.same_screen = True;
-    if (!XSendEvent(dpy, win, True, 0, &ev))
-        fail("XSendEvent failed for button %s", "", line);
-    XFlush(dpy);
-    if (press)
-        state |= bm;
-    else
-        state &= ~bm;
-}
-
-static void send_motion(int x, int y, int line) {
-    XEvent ev;
-    need_window(line);
-    px = x;
-    py = y;
-    memset(&ev, 0, sizeof ev);
-    ev.xmotion.type = MotionNotify;
-    ev.xmotion.display = dpy;
-    ev.xmotion.window = win;
-    ev.xmotion.root = DefaultRootWindow(dpy);
-    ev.xmotion.time = CurrentTime;
-    ev.xmotion.x = x;
-    ev.xmotion.y = y;
-    ev.xmotion.state = state;
-    ev.xmotion.same_screen = True;
-    if (!XSendEvent(dpy, win, True, 0, &ev))
-        fail("XSendEvent failed for %s", "move", line);
-    XFlush(dpy);
+    if (!XTestFakeKeyEvent(dpy, kc, press ? True : False, 0))
+        fail("XTestFakeKeyEvent failed for %s", name, line);
+    XSync(dpy, False);
+    nap_ms(KEY_GAP_MS);
 }
 
 static void send_focus(int in, int line) {
-    XEvent ev;
     need_window(line);
-    memset(&ev, 0, sizeof ev);
-    ev.xfocus.type = in ? FocusIn : FocusOut;
-    ev.xfocus.display = dpy;
-    ev.xfocus.window = win;
-    ev.xfocus.mode = NotifyNormal;
-    ev.xfocus.detail = NotifyNonlinear;
-    if (!XSendEvent(dpy, win, True, 0, &ev))
-        fail("XSendEvent failed for %s", "focus", line);
-    XFlush(dpy);
+    XSetInputFocus(dpy, in ? win : DefaultRootWindow(dpy), RevertToPointerRoot, CurrentTime);
+    XSync(dpy, False);
+    nap_ms(FOCUS_GAP_MS);
 }
 
 static void wait_file(const char *path, int line) {
@@ -207,6 +201,7 @@ static void wait_file(const char *path, int line) {
             return;
         if (child_gone())
             fail("the program ended before %s existed", path, line);
+        try_window();
         nap_ms(5);
     }
     fail("%s did not appear within 10 s", path, line);
@@ -214,7 +209,7 @@ static void wait_file(const char *path, int line) {
 
 static void run_script(FILE *f) {
     char buf[256], a[128], b[128];
-    int line = 0, n, x, y;
+    int line = 0, n;
     while (fgets(buf, sizeof buf, f)) {
         char *h = strchr(buf, '#');
         line++;
@@ -232,15 +227,6 @@ static void run_script(FILE *f) {
         else if (!strcmp(a, "tap") && n == 2) {
             send_key(b, 1, line);
             send_key(b, 0, line);
-        } else if (!strcmp(a, "move") && sscanf(buf, "%*s %d %d", &x, &y) == 2)
-            send_motion(x, y, line);
-        else if (!strcmp(a, "press") && n == 2)
-            send_button(atoi(b), 1, line);
-        else if (!strcmp(a, "release") && n == 2)
-            send_button(atoi(b), 0, line);
-        else if (!strcmp(a, "wheel") && n == 2 && (!strcmp(b, "up") || !strcmp(b, "down"))) {
-            send_button(b[0] == 'u' ? 4 : 5, 1, line);
-            send_button(b[0] == 'u' ? 4 : 5, 0, line);
         } else if (!strcmp(a, "focus") && n == 2 && (!strcmp(b, "in") || !strcmp(b, "out")))
             send_focus(b[0] == 'i', line);
         else
@@ -250,7 +236,7 @@ static void run_script(FILE *f) {
 
 int main(int argc, char **argv) {
     FILE *f;
-    int st;
+    int st, eb, erb, ma, mi;
     if (argc < 4 || strcmp(argv[2], "--")) {
         fprintf(stderr, "usage: xinject SCRIPT -- COMMAND [ARGS...]\n");
         return 2;
@@ -265,6 +251,13 @@ int main(int argc, char **argv) {
         fprintf(stderr, "xinject: cannot open the display\n");
         return 2;
     }
+    if (!XTestQueryExtension(dpy, &eb, &erb, &ma, &mi)) {
+        fprintf(stderr, "xinject: the X server has no XTEST extension\n");
+        return 2;
+    }
+    XSetErrorHandler(ignore_error);
+    XAutoRepeatOff(dpy);
+    XSync(dpy, False);
     child = fork();
     if (child < 0) {
         fprintf(stderr, "xinject: fork: %s\n", strerror(errno));

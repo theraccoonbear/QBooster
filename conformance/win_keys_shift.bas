@@ -1,4 +1,4 @@
-' _KEYHIT codes with a shift key held: letters, digits and punctuation give their shifted characters, space, Return, BackSpace, Tab, Delete, the arrows and F keys do not change; the alt keys report nothing; a letter released after shift is pressed reports the shifted release; input injected (docs/adr/1055-*.md), read until the release of Escape
+' _KEYHIT codes with a shift key held: letters, digits and punctuation give their shifted characters, space, Return, BackSpace, Delete, the arrows and F keys do not change; Tab and the alt keys report nothing; a letter released after shift is pressed reports the shifted release; input injected (docs/adr/1055-*.md), read until the release of Escape
 ' window
 $CONSOLE
 DIM k AS LONG, n AS LONG, c AS LONG, s AS STRING

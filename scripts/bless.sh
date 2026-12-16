@@ -57,8 +57,9 @@
 # An input case (docs/adr/1055-*.md) is a window case with lines starting
 # "'> ": together, with that prefix removed, they are an input script of key
 # and focus events and waits for files the program creates. The program runs
-# under scripts/xinject.c (built here with cc and -lX11), which feeds the
-# events to its window inside the same xvfb-run. A line starting "xinject:" on
+# under scripts/xinject.c (built here with cc, X11 and the dev image's XTest
+# library), which types the script into its window as real X server events
+# (XTEST) inside the same xvfb-run. A line starting "xinject:" on
 # stderr (a wait or the window that never came) fails the case.
 # scripts/conformance.sh gives the same script to the headless backend.
 #
@@ -285,7 +286,7 @@ XINJECT=
 for entry in ${entries[@]+"${entries[@]}"}; do
     if is_input "$(src_of "$entry")"; then
         XINJECT="$OUT/xinject"
-        if ! timeout 120 "${CC:-cc}" -std=c99 -Wall -Wextra -o "$XINJECT" "$ROOT/scripts/xinject.c" -lX11 \
+        if ! timeout 120 "${CC:-cc}" -std=c99 -Wall -Wextra -o "$XINJECT" "$ROOT/scripts/xinject.c" -lX11 -l:libXtst.so.6 \
             </dev/null >"$OUT/xinject.log" 2>&1; then
             echo "bless: cannot build scripts/xinject.c (it needs the X11 headers of the dev image):" >&2
             head -n 10 "$OUT/xinject.log" >&2

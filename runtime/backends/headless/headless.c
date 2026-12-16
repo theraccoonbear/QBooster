@@ -271,8 +271,9 @@ size_t qbrt_plat_audio_queued(void) {
  *   focus out, focus in            the window loses or gains the focus
  *   wait FILE                      no further events until FILE exists
  * Events are handed out in order as the runtime asks for them. Each key
- * event carries the modifier and lock state the script has built up before
- * it, as xinject sends it. */
+ * event carries the modifier and lock state before it, kept as an X server
+ * keeps it for xinject's keys: a modifier is on while any of its keys is
+ * down, Caps Lock toggles on each press. */
 enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT };
 typedef struct {
     int kind, code;
@@ -281,7 +282,8 @@ typedef struct {
 
 static input_step *steps;
 static size_t n_steps, next_step;
-static int input_loaded, input_mods;
+static int input_loaded, input_caps;
+static unsigned char mod_keys_down[8]; /* HID usages 0xE0-0xE7 */
 
 static const struct {
     const char *name;
@@ -293,9 +295,9 @@ static const struct {
     {"comma", 0x36}, {"period", 0x37}, {"slash", 0x38}, {"Caps_Lock", 0x39},
     {"F1", 0x3A}, {"F2", 0x3B}, {"F3", 0x3C}, {"F4", 0x3D}, {"F5", 0x3E}, {"F6", 0x3F},
     {"F7", 0x40}, {"F8", 0x41}, {"F9", 0x42}, {"F10", 0x43}, {"F11", 0x44}, {"F12", 0x45},
-    {"Insert", 0x49}, {"Home", 0x4A}, {"Prior", 0x4B}, {"Delete", 0x4C}, {"End", 0x4D},
+    {"Home", 0x4A}, {"Prior", 0x4B}, {"Delete", 0x4C}, {"End", 0x4D},
     {"Next", 0x4E}, {"Right", 0x4F}, {"Left", 0x50}, {"Down", 0x51}, {"Up", 0x52},
-    {"Num_Lock", 0x53}, {"Control_L", 0xE0}, {"Shift_L", 0xE1}, {"Alt_L", 0xE2},
+    {"Control_L", 0xE0}, {"Shift_L", 0xE1}, {"Alt_L", 0xE2},
     {"Control_R", 0xE4}, {"Shift_R", 0xE5}, {"Alt_R", 0xE6},
 };
 
@@ -376,13 +378,15 @@ static void input_load(void) {
     fclose(f);
 }
 
-static int mod_of(int usage) {
-    switch (usage) {
-    case 0xE0: case 0xE4: return QBRT_MOD_CTRL;
-    case 0xE1: case 0xE5: return QBRT_MOD_SHIFT;
-    case 0xE2: case 0xE6: return QBRT_MOD_ALT;
-    default: return 0;
-    }
+static int input_mods(void) {
+    int m = input_caps ? QBRT_MOD_CAPS : 0;
+    if (mod_keys_down[0] || mod_keys_down[4])
+        m |= QBRT_MOD_CTRL;
+    if (mod_keys_down[1] || mod_keys_down[5])
+        m |= QBRT_MOD_SHIFT;
+    if (mod_keys_down[2] || mod_keys_down[6])
+        m |= QBRT_MOD_ALT;
+    return m;
 }
 
 int qbrt_plat_poll_input(qbrt_input_event *ev) {
@@ -407,16 +411,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     ev->type = QBRT_EV_KEY;
     ev->code = s->code;
     ev->value = s->kind == STEP_KEY_DOWN;
-    ev->mods = input_mods;
-    if (s->kind == STEP_KEY_DOWN) {
-        input_mods |= mod_of(s->code);
-        if (s->code == 0x39)
-            input_mods ^= QBRT_MOD_CAPS;
-        if (s->code == 0x53)
-            input_mods ^= QBRT_MOD_NUM;
-    } else {
-        input_mods &= ~mod_of(s->code);
-    }
+    ev->mods = input_mods();
+    if (s->code >= 0xE0 && s->code <= 0xE7)
+        mod_keys_down[s->code - 0xE0] = s->kind == STEP_KEY_DOWN;
+    if (s->code == 0x39 && s->kind == STEP_KEY_DOWN)
+        input_caps = !input_caps;
     return 1;
 }
 

@@ -5,7 +5,8 @@
  * QBRT_SDL2_LAYER defined, which renames the platform calls the window layer
  * replaces; sdl2.c defines those calls and reaches the headless versions
  * under the names below. Everything else (console text, files, time, frame
- * and audio output, the audio queue, input) is the headless code as is.
+ * and audio output, the audio queue) is the headless code as is. Input is
+ * the window's events, then the headless input script (QBRT_INPUT).
  *
  * In headless.c this file is included before any system header, so it
  * includes none itself.
@@ -23,8 +24,10 @@
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
+#define qbrt_plat_poll_input qbrt_headless_poll_input
 #else
 void qbrt_headless_shutdown(void);
+int qbrt_headless_poll_input(qbrt_input_event *ev);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);
