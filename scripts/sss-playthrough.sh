@@ -38,7 +38,7 @@
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 LOGS="$ROOT/conformance/sss-game/milestones"
 
 die() { echo "sss-playthrough: $*" >&2; exit 2; }
@@ -63,7 +63,7 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -x "$SSS/tests/playthrough/run.sh" ] || die "no tests/playthrough/run.sh in $SSS"
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 
 if [ "$BUILDER" = qbooster ]; then
     [ "$BUILD" = 0 ] || scripts/sss-game.sh sss.bas || die "scripts/sss-game.sh failed"

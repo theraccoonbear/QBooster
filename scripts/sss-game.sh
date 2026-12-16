@@ -51,7 +51,7 @@
 # SSS_GAME_OUT (default build/sss-game: the binaries and root/), BACKEND.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 OUT=${SSS_GAME_OUT:-$ROOT/build/sss-game}
@@ -93,7 +93,7 @@ cd "$ROOT" || exit 2
 SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -f "$SSS/sss.bas" ] || die "no sss.bas in $SSS"
-SSS=$(cd "$SSS" && pwd)
+SSS=$(cd "$SSS" && pwd -P)
 
 # link every entry of directory $1 (dot files included) into directory $2, but the names $3...
 link_entries() {

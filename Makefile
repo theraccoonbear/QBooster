@@ -183,6 +183,7 @@ print-libs:
 test: all
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
+	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
