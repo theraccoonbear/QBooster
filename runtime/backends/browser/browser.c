@@ -6,7 +6,9 @@
  * compiled a second time with the layer's renames, and this file defines the
  * calls the page replaces, reaching the headless versions under their
  * qbrt_headless_* names. Everything else (console text, files in
- * Emscripten's in-memory file system, time) is the headless code as is.
+ * Emscripten's in-memory file system, time) is the headless code as is; the
+ * page keeps some directories of that file system across visits, and HTTP is
+ * runtime/backends/http/qbrt_http_fetch.c (docs/adr/1067-*.md).
  *
  * The C half only forwards: browser.js (linked with --js-library) holds the
  * page's state, draws frames, keeps the input queue and plays audio, and
