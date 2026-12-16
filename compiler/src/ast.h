@@ -262,7 +262,7 @@ struct Stmt {
     Block *else_block;
     /* ST_FOR */
     Expr *var, *start, *limit, *step;
-    Block *body;
+    Block *body;     /* ST_FOR, ST_DO; ST_SELECT: labels before the first CASE, or NULL */
     int uid;
     int exit_used;   /* an EXIT jumps to this loop's end */
     int continue_used; /* a _CONTINUE jumps to this loop's next iteration */

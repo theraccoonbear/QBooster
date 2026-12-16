@@ -26,6 +26,8 @@ static void (*error_entry)(void);
 static int handler;      /* ON ERROR GOTO target, 0 none */
 static int handling;     /* inside the handler, before RESUME */
 static uint32_t err_num; /* ERR */
+double qbrt_last_line;   /* libqb's last_line */
+static double err_erl;   /* ERL: error_erl, kept after RESUME */
 static int32_t err_line, err_incl_line;
 static const char *err_incl_file = "";
 
@@ -152,6 +154,7 @@ void qbrt_check(int line, int incl_line, const char *incl_file) {
         qbrt_exit(1);
     }
     err_num = (uint32_t)code;
+    err_erl = qbrt_last_line;
     handling = 1;
     qbrt_err_dispatch = handler;
     error_entry();
@@ -169,6 +172,10 @@ int qbrt_resume(void) {
 
 uint32_t qbrt_err(void) {
     return err_num;
+}
+
+double qbrt_erl(void) {
+    return err_erl;
 }
 
 int32_t qbrt_errorline(void) {

@@ -30,6 +30,7 @@ Without a handler, a console program prints the error, asks `Continue? y/n` and,
 - An unhandled error prints `Unhandled Error #N`, the line and the message through `qbrt_plat_error_write()` (platform.h; the headless backend writes it to stderr) and exits with status 1. It never prompts.
 - Out of memory is error 7. Where the runtime allocates for a statement (image table, pages, blend tables, `_SNDRAW` staging) it raises 7 with `qbrt_error()`, which returns, so the allocator's caller checks for NULL and unwinds without using it; the error then reaches `qbrt_check()`. Allocation that has nothing to unwind to (string buffers, graphics start-up, the file table) is a critical error and calls `abort()`, as qb64pe does.
 - RESUME is accepted only at module level, and labels are local to the module or to one SUB/FUNCTION (qbooster diagnostics).
+- ERL (#265) is libqb's `error_erl`, a DOUBLE: `qbrt_check()` copies `qbrt_last_line` into it when it runs the handler, and RESUME leaves it. qb64pe writes `last_line=N;` right after `LABEL_N:;`, so every line number, in the module or a SUB or FUNCTION, is a label statement that sets `qbrt_last_line`. A line number on the first CASE's line is kept with the SELECT (`Stmt.body`) and passed after the selector, as qb64pe places it; one on any other block keyword's line ends the block before it. qb64pe also calls `evnt()` at every label, which handles a pending error there; one can be pending at a statement's start only in a function where an ELSEIF can raise an error (`full_checks`) or after RETURN label, so the emitter checks at a label in those two cases (`erl`, `cond_err_erl`).
 
 ## Consequences
 
@@ -39,4 +40,4 @@ Without a handler, a console program prints the error, asks `Continue? y/n` and,
 
 ## Evidence
 
-`conformance/on_error.bas`, `loop_cond_err.bas`, `loop_cond_err_resume.bas`, `elseif_err.bas`, `elseif_err_sub.bas`, `elseif_err_resume.bas`, `select_cond_err.bas`, `file_errors.bas`, `math_funcs.bas`, `str_funcs.bas`; `runtime/core/qbrt_error.c`; `conformance/errors/resume_in_sub.bas`.
+`conformance/on_error.bas`, `loop_cond_err.bas`, `loop_cond_err_resume.bas`, `elseif_err.bas`, `elseif_err_sub.bas`, `elseif_err_resume.bas`, `select_cond_err.bas`, `erl.bas`, `cond_err_erl.bas`, `file_errors.bas`, `math_funcs.bas`, `str_funcs.bas`; `runtime/core/qbrt_error.c`; `conformance/errors/resume_in_sub.bas`.
