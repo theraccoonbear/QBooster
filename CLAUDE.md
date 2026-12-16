@@ -1,6 +1,6 @@
 # qbooster: development practices
 
-Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the map and the vocabulary. ADRs live in [docs/adr/](docs/adr/); read the ones that touch the area being changed, and say so when a change contradicts one.
+Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the map and the vocabulary. ADRs live in [docs/adr/](docs/adr/); read the ones that touch the area being changed, and say so when a change contradicts one. An ADR for an issue is numbered 1000 + the issue number; run `scripts/adr-index.sh` after adding one.
 
 ## Change control (read before any push)
 

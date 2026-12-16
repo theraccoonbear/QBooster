@@ -63,6 +63,7 @@ print-cflags:
 	@echo $(ALL_CFLAGS)
 
 test: all
+	scripts/adr-index.sh --check
 	scripts/lock-test.sh
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
