@@ -33,10 +33,15 @@ int32_t qbrt_display_get(void);  /* _DISPLAY (the function) */
 
 /* ---- the screen (docs/adr/1041-*.md) ------------------------------------ */
 
-/* Called first by a $CONSOLE (windowed) or $SCREENHIDE program: a windowed
- * program starts with _DEST and _SOURCE on SCREEN 0 page 0, not the console
- * (conformance/win_screen_handles.bas). */
-void qbrt_gfx_startup(int32_t windowed, int32_t screen_hide);
+/* Called first by a $CONSOLE (windowed) or $SCREENHIDE program, and by a
+ * program without $CONSOLE (windowed, no console): a windowed program starts
+ * with _DEST and _SOURCE on SCREEN 0 page 0, not the console
+ * (conformance/win_screen_handles.bas); without a console there is no
+ * console image, _CONSOLE is -1 and the first _NEWIMAGE is -10
+ * (conformance/win_noconsole.bas). */
+void qbrt_gfx_startup(int32_t windowed, int32_t screen_hide, int32_t console);
+/* 0 in a program without $CONSOLE */
+int qbrt_gfx_has_console(void);
 /* SCREEN handle (qbg_screen, custom screen path): the image becomes the
  * screen, _DEST and _SOURCE; the previous pages are freed, a previous custom
  * screen is kept as an ordinary image. A mode number fails fast. */
