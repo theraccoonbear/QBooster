@@ -72,6 +72,19 @@ jobs:
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
 
+  # SSS's http_queue_test, built with the libcurl runtime (make HTTP=curl), against SSS's mock
+  # server, plus the curl_qb64 probe against qb64pe (#59, docs/adr/1059-*.md). Linux x86-64 only:
+  # it needs libcurl's headers and qb64pe (the mock uses _OPENHOST), both in the dev image.
+  # The test step runs with no network; the mock listens on 127.0.0.1 inside the container.
+  sss-http:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1 HTTP=curl
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
+      - run: scripts/dev.sh scripts/sss-http-test.sh
+
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
   portability:
@@ -100,7 +113,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sss-game, portability]
+    needs: [build-test, sss-tests, sss-game, sss-http, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -110,4 +123,5 @@ jobs:
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           sss-game=${{ needs.sss-game.result }}
+          sss-http=${{ needs.sss-http.result }}
           portability=${{ needs.portability.result }}
