@@ -70,7 +70,7 @@ echo "==> qbooster: tests/http_queue_test.bas ($LIBS)"
 (cd "$SSS" && timeout 60 "$ROOT/build/qbooster" tests/http_queue_test.bas -o "$OUT/http_queue_test.c") \
     </dev/null >"$OUT/http_queue_test.log" 2>&1 || { head -n 5 "$OUT/http_queue_test.log" >&2; die "qbooster rejected the test"; }
 # shellcheck disable=SC2086
-timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$OUT/http_queue_test" "$OUT/http_queue_test.c" $LIBS \
+timeout 300 scripts/cc-program.sh "$OUT/http_queue_test" "$OUT/http_queue_test.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
     </dev/null >>"$OUT/http_queue_test.log" 2>&1 || { head -n 20 "$OUT/http_queue_test.log" >&2; die "cc failed"; }
 if grep -q . "$OUT/http_queue_test.log"; then
     head -n 20 "$OUT/http_queue_test.log" >&2

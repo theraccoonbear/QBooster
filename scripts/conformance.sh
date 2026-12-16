@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Conformance suite: qbooster output must match qb64pe output byte for byte.
 #
-# usage: scripts/conformance.sh [-j N] [--host-driven] [--watchdog] [NAME...]
+# usage: scripts/conformance.sh [-j N] [--host-driven] [--watchdog] [--split] [NAME...]
 #
 # --host-driven runs every program host-driven (QBRT_EXEC=host: on a program
 # thread, stepped by the desktop host loop; docs/adr/1062-*.md); the expected
 # output is the same. QBRT_POLL_BUDGET_NS from the environment reaches the
 # programs (0: yield at every poll point). --watchdog translates with
-# qbooster --watchdog (a budget check on every loop back-edge).
+# qbooster --watchdog (a budget check on every loop back-edge). --split
+# translates with qbooster --split-size 1, so that every program with a SUB or
+# FUNCTION is split, each procedure a part of its own, and compiles the parts
+# separately and links them (scripts/cc-program.sh; ADR-1309); a program
+# without one is still one file, the plain run's, and is counted as "not
+# split" instead of run again.
 #
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
 # translate with qbooster, compile the C with the project CFLAGS into a fresh
@@ -93,12 +98,14 @@ fi
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 QB_FLAGS=()
 MODE=${QBRT_EXEC:-straight}
+SPLIT=0
 while [ $# -gt 0 ]; do
     case $1 in
     -j) [ $# -ge 2 ] || { echo "conformance: -j needs a number" >&2; exit 2; }; JOBS=$2; shift ;;
     -j*) JOBS=${1#-j} ;;
     --host-driven) MODE=host ;;
-    --watchdog) QB_FLAGS=(--watchdog) ;;
+    --watchdog) QB_FLAGS+=(--watchdog) ;;
+    --split) SPLIT=1; QB_FLAGS+=(--split-size 1) ;;
     *) break ;;
     esac
     shift
@@ -137,6 +144,26 @@ report_fail() {
     return 1
 }
 
+# Under --split, a program qbooster wrote as one file (it has no SUB or
+# FUNCTION) was run as such by the plain run: it is counted as not split.
+one_file() { # NAME C
+    [ "$SPLIT" = 1 ] && ! grep -q '^#include ".*\.[0-9][0-9]*\.c"$' "$2" && echo "one $1 (not split)"
+}
+
+# CCCMD: the command that compiles and links the translated program SRC into EXE
+cc_cmd() { # EXE SRC
+    local w wrap=()
+    # shellcheck disable=SC2206 # CFLAGS and LIBS are word lists
+    if [ "$SPLIT" = 1 ]; then
+        for w in ${LINK[@]+"${LINK[@]}"}; do
+            wrap+=(--wrap-link "$w")
+        done
+        CCCMD=(scripts/cc-program.sh -j 2 ${wrap[@]+"${wrap[@]}"} "$1" "$2" "$CC" $CFLAGS -Iruntime/core -- $LIBS)
+    else
+        CCCMD=(${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$1" "$2" $LIBS)
+    fi
+}
+
 # Under WASM=asyncify, qbooster writes each program's ASYNCIFY_ONLY list next
 # to its C (BASE.only) and scripts/asyncify-link.sh links with it.
 asyncify() { # BASE
@@ -173,12 +200,12 @@ case_main() { # NAME
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/$name.qbooster.log")"
         return
     fi
+    one_file "$name" "$OUT/$name.c" && return 4
     # the program makes its executable's directory current (conformance/startdir_exe.bas):
     # each executable gets a fresh directory, below the one it is launched from
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name/bin"
-    # shellcheck disable=SC2086
-    if ! timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
-        >"$OUT/$name.cc.log" 2>&1; then
+    cc_cmd "$OUT/run/$name/bin/$name" "$OUT/$name.c"
+    if ! timeout 120 "${CCCMD[@]}" >"$OUT/$name.cc.log" 2>&1; then
         report_fail "$name" "C compile failed (${OUT#"$ROOT"/}/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
         return 1
@@ -275,9 +302,9 @@ case_failfast() { # SRC
         report_fail "$name" "qbooster: $(head -n 3 "$OUT/ff_$base.qbooster.log")"
         return
     fi
-    # shellcheck disable=SC2086
-    if ! timeout 120 ${LINK[@]+"${LINK[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
-        >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
+    one_file "$name" "$OUT/ff_$base.c" && return 4
+    cc_cmd "$OUT/ff_$base" "$OUT/ff_$base.c"
+    if ! timeout 120 "${CCCMD[@]}" >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
         report_fail "$name" "C compile failed or warned (${OUT#"$ROOT"/}/ff_$base.cc.log)"
         return
     fi
@@ -324,6 +351,7 @@ trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
 pass=0
 fail=0
 skip=0
+onefile=0
 failed_names=()
 skipped_names=()
 pids=()
@@ -336,6 +364,7 @@ collect() { # INDEX: wait for task INDEX, print its lines and count its result
     case $st in
     0) pass=$((pass + 1)) ;;
     3) skip=$((skip + 1)); skipped_names+=("${tasks[$i]#* }") ;;
+    4) onefile=$((onefile + 1)) ;;
     *) fail=$((fail + 1)); failed_names+=("${tasks[$i]#* }") ;;
     esac
 }
@@ -362,7 +391,9 @@ if [ $# -eq 0 ]; then
     pending=$(find conformance/pending -maxdepth 1 -name '*.bas' 2>/dev/null | wc -l)
     echo "conformance: $pending pending case(s) not run (make rt-test runs their runtime drivers)"
 fi
-echo "conformance: $pass passed, $fail failed, $skip skipped"
+notsplit=
+[ "$SPLIT" = 0 ] || notsplit=", $onefile not split"
+echo "conformance: $pass passed, $fail failed, $skip skipped$notsplit"
 [ "$skip" -eq 0 ] || echo "skipped: ${skipped_names[*]}"
 if [ "$fail" -gt 0 ]; then
     echo "failed: ${failed_names[*]}"

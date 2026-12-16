@@ -8,7 +8,8 @@
  * sets up strings and CONSTs and calls qb_main(). Every function takes a
  * temporary-string mark (qbm) on entry. After each statement the emitter
  * frees the statement's temporaries and checks for a pending runtime error
- * with the statement's location. */
+ * with the statement's location. A large program is split into several
+ * files that compile separately (emit_program). */
 #include "emit.h"
 #include "embed.h"
 #include "ext.h"
@@ -209,35 +210,35 @@ enum { UDT_INIT, UDT_FREE, UDT_COPY };
 
 /* One element of a TYPE value: what init, free or copy does to it. A
  * nested TYPE without strings is plain memory. */
-static void udt_field_code(FILE *out, Field *f, int what) {
+static void udt_field_code(StrBuf *out, Field *f, int what) {
     int str = f->type == QT_STRING && !f->fixlen;
     int nested = f->type == QT_UDT && f->udt->has_strings;
     const char *idx = f->ndims ? "[i]" : "";
     if (what != UDT_COPY && !str && !nested)
         return;
-    fprintf(out, "    ");
+    sb_printf(out, "    ");
     if (f->fixlen) {
-        fprintf(out, "memcpy(d->%s, s->%s, sizeof d->%s);\n", f->cname, f->cname, f->cname);
+        sb_printf(out, "memcpy(d->%s, s->%s, sizeof d->%s);\n", f->cname, f->cname, f->cname);
         return;
     }
     if (f->ndims)
-        fprintf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
+        sb_printf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
     if (what == UDT_INIT) {
         if (str)
-            fprintf(out, "u->%s%s = " RT("str_new_var") "();\n", f->cname, idx);
+            sb_printf(out, "u->%s%s = " RT("str_new_var") "();\n", f->cname, idx);
         else
-            fprintf(out, "%s_init(&u->%s%s);\n", f->udt->cname, f->cname, idx);
+            sb_printf(out, "%s_init(&u->%s%s);\n", f->udt->cname, f->cname, idx);
     } else if (what == UDT_FREE) {
         if (str)
-            fprintf(out, RT("str_free") "(u->%s%s);\n", f->cname, idx);
+            sb_printf(out, RT("str_free") "(u->%s%s);\n", f->cname, idx);
         else
-            fprintf(out, "%s_free(&u->%s%s);\n", f->udt->cname, f->cname, idx);
+            sb_printf(out, "%s_free(&u->%s%s);\n", f->udt->cname, f->cname, idx);
     } else if (str) {
-        fprintf(out, RT("str_set") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
+        sb_printf(out, RT("str_set") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
     } else if (nested) {
-        fprintf(out, "%s_copy(&d->%s%s, &s->%s%s);\n", f->udt->cname, f->cname, idx, f->cname, idx);
+        sb_printf(out, "%s_copy(&d->%s%s, &s->%s%s);\n", f->udt->cname, f->cname, idx, f->cname, idx);
     } else {
-        fprintf(out, "d->%s%s = s->%s%s;\n", f->cname, idx, f->cname, idx);
+        sb_printf(out, "d->%s%s = s->%s%s;\n", f->cname, idx, f->cname, idx);
     }
 }
 
@@ -255,81 +256,98 @@ static int64_t udt_packed_size(Udt *u) {
     return size;
 }
 
-static void emit_udt_bytes(FILE *out, Udt *u) {
-    fprintf(out, "enum { %s_bytes = %" PRId64 " };\n", u->cname, udt_packed_size(u));
+/* A program written as one file (types == out) has its TYPE functions static;
+ * a split program (see emit_program) has them external, defined in its module
+ * part and declared in its header (types). */
+static void emit_udt_bytes(StrBuf *types, StrBuf *out, Udt *u) {
+    const char *link = types == out ? "static " : "";
+    sb_printf(types, "enum { %s_bytes = %" PRId64 " };\n", u->cname, udt_packed_size(u));
     for (int dir = 1; dir <= 2; dir++) {
         if (!(u->fileio & dir))
             continue;
+        if (dir == 1 && types != out)
+            sb_printf(types, "void %s_pack(const void *vp, unsigned char *p);\n", u->cname);
+        else if (types != out)
+            sb_printf(types, "void %s_unpack(void *vp, const unsigned char *p);\n", u->cname);
         if (dir == 1)
-            fprintf(out, "static void %s_pack(const void *vp, unsigned char *p) {\n    const %s *u = vp;\n",
-                    u->cname, u->cname);
+            sb_printf(out, "%svoid %s_pack(const void *vp, unsigned char *p) {\n    const %s *u = vp;\n", link,
+                      u->cname, u->cname);
         else
-            fprintf(out, "static void %s_unpack(void *vp, const unsigned char *p) {\n    %s *u = vp;\n", u->cname,
-                    u->cname);
+            sb_printf(out, "%svoid %s_unpack(void *vp, const unsigned char *p) {\n    %s *u = vp;\n", link,
+                      u->cname, u->cname);
         for (int i = 0; i < u->nfields; i++) {
             Field *f = &u->fields[i];
             if (f->type == QT_UDT) {
                 const char *idx = f->ndims ? "[i]" : "";
-                fprintf(out, "    ");
+                sb_printf(out, "    ");
                 if (f->ndims)
-                    fprintf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
-                fprintf(out, "{ %s_%s(&u->%s%s, p); p += %s_bytes; }\n", f->udt->cname, dir == 1 ? "pack" : "unpack",
-                        f->cname, idx, f->udt->cname);
+                    sb_printf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
+                sb_printf(out, "{ %s_%s(&u->%s%s, p); p += %s_bytes; }\n", f->udt->cname, dir == 1 ? "pack" : "unpack",
+                          f->cname, idx, f->udt->cname);
             } else if (dir == 1) {
-                fprintf(out, "    memcpy(p, &u->%s, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
-                        f->cname);
+                sb_printf(out, "    memcpy(p, &u->%s, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
+                          f->cname);
             } else {
-                fprintf(out, "    memcpy(&u->%s, p, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
-                        f->cname);
+                sb_printf(out, "    memcpy(&u->%s, p, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
+                          f->cname);
             }
         }
-        fprintf(out, "    (void)p;\n}\n");
+        sb_printf(out, "    (void)p;\n}\n");
     }
-    fprintf(out, "\n");
+    sb_printf(out, "\n");
 }
 
 /* The C struct of each TYPE, with _init and _free (used through _ops by
  * arrays) and, when it holds strings, _copy for whole-value assignment.
- * Each is referenced from _ops, so an unused one draws no warning. */
-static void emit_udts(FILE *out, Program *prog) {
+ * Each is referenced from _ops, so an unused one draws no warning. The
+ * struct, the sizes and (split) the declarations go to types, the functions
+ * to out (see emit_udt_bytes). */
+static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
+    const char *link = types == out ? "static " : "";
     for (Udt *u = prog->udts; u; u = u->next) {
         if (!u->resolved || u->builtin)
             continue;
-        fprintf(out, "typedef struct %s {\n", u->cname);
+        sb_printf(types, "typedef struct %s {\n", u->cname);
         for (int i = 0; i < u->nfields; i++) {
             Field *f = &u->fields[i];
             if (f->fixlen)
-                fprintf(out, "    char %s", f->cname);
+                sb_printf(types, "    char %s", f->cname);
             else
-                fprintf(out, "    %s%s%s", ctype_of(f->type, f->udt), f->type == QT_STRING ? "" : " ", f->cname);
+                sb_printf(types, "    %s%s%s", ctype_of(f->type, f->udt), f->type == QT_STRING ? "" : " ", f->cname);
             if (f->ndims)
-                fprintf(out, "[%" PRId64 "]", f->count);
+                sb_printf(types, "[%" PRId64 "]", f->count);
             if (f->fixlen)
-                fprintf(out, "[%d]", f->fixlen);
-            fprintf(out, ";\n");
+                sb_printf(types, "[%d]", f->fixlen);
+            sb_printf(types, ";\n");
         }
-        fprintf(out, "} %s;\n", u->cname);
-        fprintf(out, "static void %s_init(void *p) {\n    %s *u = p;\n    memset(u, 0, sizeof *u);\n", u->cname,
-                u->cname);
+        sb_printf(types, "} %s;\n", u->cname);
+        if (types != out) {
+            sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
+            if (u->has_strings)
+                sb_printf(types, "void %s_copy(void *dp, const void *sp);\n", u->cname);
+            sb_printf(types, "extern " RT("udt_ops") " %s_ops;\n", u->cname);
+        }
+        sb_printf(out, "%svoid %s_init(void *p) {\n    %s *u = p;\n    memset(u, 0, sizeof *u);\n", link, u->cname,
+                  u->cname);
         for (int i = 0; i < u->nfields; i++)
             udt_field_code(out, &u->fields[i], UDT_INIT);
-        fprintf(out, "}\nstatic void %s_free(void *p) {\n    %s *u = p;\n    (void)u;\n", u->cname, u->cname);
+        sb_printf(out, "}\n%svoid %s_free(void *p) {\n    %s *u = p;\n    (void)u;\n", link, u->cname, u->cname);
         for (int i = 0; i < u->nfields; i++)
             udt_field_code(out, &u->fields[i], UDT_FREE);
-        fprintf(out, "}\n");
+        sb_printf(out, "}\n");
         if (u->has_strings) {
-            fprintf(out, "static void %s_copy(void *dp, const void *sp) {\n    %s *d = dp;\n    const %s *s = sp;\n",
-                    u->cname, u->cname, u->cname);
+            sb_printf(out, "%svoid %s_copy(void *dp, const void *sp) {\n    %s *d = dp;\n    const %s *s = sp;\n",
+                      link, u->cname, u->cname, u->cname);
             for (int i = 0; i < u->nfields; i++)
                 udt_field_code(out, &u->fields[i], UDT_COPY);
-            fprintf(out, "}\n");
-            fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, 0};\n\n", u->cname, u->cname,
-                    u->cname, u->cname);
+            sb_printf(out, "}\n");
+            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, 0};\n\n", u->cname, u->cname,
+                      u->cname, u->cname);
         } else {
-            fprintf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0};\n\n", u->cname, u->cname, u->cname);
+            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0};\n\n", u->cname, u->cname, u->cname);
         }
         if (u->fileio)
-            emit_udt_bytes(out, u);
+            emit_udt_bytes(types, out, u);
     }
 }
 
@@ -2657,18 +2675,18 @@ static void proc_signature(StrBuf *b, Proc *pr) {
 
 /* A DECLARE LIBRARY procedure: a call to the runtime's shim, with no
  * error-pending check (qb64pe calls the C function directly). */
-static void emit_lib_proc(FILE *out, Proc *pr) {
+static void emit_lib_proc(StrBuf *out, Proc *pr) {
     StrBuf sig;
     sb_init(&sig);
     proc_signature(&sig, pr);
-    fprintf(out, "\n%s {\n    %s" RT("lib_") "%s(", sig.s, pr->is_func ? "return " : "", pr->lib_rt);
+    sb_printf(out, "\n%s {\n    %s" RT("lib_") "%s(", sig.s, pr->is_func ? "return " : "", pr->lib_rt);
     sb_free(&sig);
     for (int i = 0; i < pr->nparams; i++)
-        fprintf(out, "%s%s%s", i ? ", " : "", pr->params[i].byval ? "*" : "", pr->params[i].var->cname);
-    fprintf(out, ");\n}\n");
+        sb_printf(out, "%s%s%s", i ? ", " : "", pr->params[i].byval ? "*" : "", pr->params[i].var->cname);
+    sb_printf(out, ");\n}\n");
 }
 
-static void emit_proc(FILE *out, Program *prog, Proc *pr) {
+static void emit_proc(StrBuf *out, Program *prog, Proc *pr) {
     if (pr->lib) {
         emit_lib_proc(out, pr);
         return;
@@ -2695,18 +2713,18 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
     StrBuf sig;
     sb_init(&sig);
     proc_signature(&sig, pr);
-    fprintf(out, "\n%s {\n", sig.s);
+    sb_printf(out, "\n%s {\n", sig.s);
     sb_free(&sig);
-    fprintf(out, "    size_t qbm = " RT("tmp_mark") "();\n");
+    sb_printf(out, "    size_t qbm = " RT("tmp_mark") "();\n");
     if (pr->uses_mem_lock)
-        fprintf(out, "    " RT("mem_lock") " *sf_mem_lock = " RT("mem_lock_new") "(QBRT_MEM_LOCK_SUBFUNC);\n");
+        sb_printf(out, "    " RT("mem_lock") " *sf_mem_lock = " RT("mem_lock_new") "(QBRT_MEM_LOCK_SUBFUNC);\n");
     for (int i = 0; i < pr->nparams; i++)
-        fprintf(out, "    (void)%s;\n", pr->params[i].var->cname);
+        sb_printf(out, "    (void)%s;\n", pr->params[i].var->cname);
     if (pr->is_func) {
         if (pr->ret == QT_STRING)
-            fprintf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
+            sb_printf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
         else
-            fprintf(out, "    %s RES = 0;\n", qt_ctype(pr->ret));
+            sb_printf(out, "    %s RES = 0;\n", qt_ctype(pr->ret));
     }
     for (Var *v = pr->locals; v; v = v->next) {
         if (v->kind != VK_LOCAL)
@@ -2715,77 +2733,133 @@ static void emit_proc(FILE *out, Program *prog, Proc *pr) {
             /* STATIC: C static storage, set up on the first call */
             if (v->ndims) {
                 char *setup = array_setup(v);
-                fprintf(out, "    static " RT("array") " %s;\n    static int %s_ready;\n", v->cname, v->cname);
-                fprintf(out, "    if (!%s_ready) {\n        %s\n        %s_ready = 1;\n    }\n", v->cname, setup,
-                        v->cname);
+                sb_printf(out, "    static " RT("array") " %s;\n    static int %s_ready;\n", v->cname, v->cname);
+                sb_printf(out, "    if (!%s_ready) {\n        %s\n        %s_ready = 1;\n    }\n", v->cname, setup,
+                          v->cname);
                 free(setup);
                 continue;
             }
             if (v->type == QT_UDT) {
-                fprintf(out, "    static %s %s;\n    static int %s_ready;\n", v->udt->cname, v->cname, v->cname);
-                fprintf(out, "    if (!%s_ready) {\n        %s_init(&%s);\n        %s_ready = 1;\n    }\n",
-                        v->cname, v->udt->cname, v->cname, v->cname);
+                sb_printf(out, "    static %s %s;\n    static int %s_ready;\n", v->udt->cname, v->cname, v->cname);
+                sb_printf(out, "    if (!%s_ready) {\n        %s_init(&%s);\n        %s_ready = 1;\n    }\n",
+                          v->cname, v->udt->cname, v->cname, v->cname);
             } else if (v->fixlen) {
-                fprintf(out, "    static char %s[%d];\n    static int %s_ready;\n", v->cname, v->fixlen, v->cname);
-                fprintf(out, "    if (!%s_ready) {\n        " RT("fixstr_init") "(%s, %d);\n        %s_ready = 1;\n    }\n",
-                        v->cname, v->cname, v->fixlen, v->cname);
+                sb_printf(out, "    static char %s[%d];\n    static int %s_ready;\n", v->cname, v->fixlen, v->cname);
+                sb_printf(out, "    if (!%s_ready) {\n        " RT("fixstr_init") "(%s, %d);\n        %s_ready = 1;\n    }\n",
+                          v->cname, v->cname, v->fixlen, v->cname);
             } else if (v->type == QT_STRING) {
-                fprintf(out, "    static " RT("str") " *%s;\n    if (!%s)\n        %s = " RT("str_new_var") "();\n",
-                        v->cname, v->cname, v->cname);
+                sb_printf(out, "    static " RT("str") " *%s;\n    if (!%s)\n        %s = " RT("str_new_var") "();\n",
+                          v->cname, v->cname, v->cname);
             } else {
-                fprintf(out, "    static %s %s = 0;\n", qt_ctype(v->type), v->cname);
+                sb_printf(out, "    static %s %s = 0;\n", qt_ctype(v->type), v->cname);
             }
-            fprintf(out, "    (void)%s;\n", v->cname);
+            sb_printf(out, "    (void)%s;\n", v->cname);
             continue;
         }
         if (v->ndims) {
             char *setup = array_setup(v);
-            fprintf(out, "    " RT("array") " %s;\n    %s\n", v->cname, setup);
+            sb_printf(out, "    " RT("array") " %s;\n    %s\n", v->cname, setup);
             free(setup);
             continue;
         }
         if (v->type == QT_UDT)
-            fprintf(out, "    %s %s;\n    %s_init(&%s);\n", v->udt->cname, v->cname, v->udt->cname, v->cname);
+            sb_printf(out, "    %s %s;\n    %s_init(&%s);\n", v->udt->cname, v->cname, v->udt->cname, v->cname);
         else if (v->fixlen)
-            fprintf(out, "    char %s[%d];\n    " RT("fixstr_init") "(%s, %d);\n", v->cname, v->fixlen, v->cname,
-                    v->fixlen);
+            sb_printf(out, "    char %s[%d];\n    " RT("fixstr_init") "(%s, %d);\n", v->cname, v->fixlen, v->cname,
+                      v->fixlen);
         else if (v->type == QT_STRING)
-            fprintf(out, "    " RT("str") " *%s = " RT("str_new_var") "();\n", v->cname);
+            sb_printf(out, "    " RT("str") " *%s = " RT("str_new_var") "();\n", v->cname);
         else
-            fprintf(out, "    %s %s = 0;\n", qt_ctype(v->type), v->cname);
+            sb_printf(out, "    %s %s = 0;\n", qt_ctype(v->type), v->cname);
         /* a QB local may be written and never read */
-        fprintf(out, "    (void)%s;\n", v->cname);
+        sb_printf(out, "    (void)%s;\n", v->cname);
     }
     if (decls.s)
-        fputs(decls.s, out);
+        sb_puts(out, decls.s);
     /* qb64pe starts every SUB and FUNCTION with "if (is_error_pending())
      * goto exit_subfunc;" (err_pending_call): the body is skipped and a
      * FUNCTION returns its zero result */
-    fprintf(out, "    if (" RT("new_error") ") goto proc_exit;\n");
+    sb_printf(out, "    if (" RT("new_error") ") goto proc_exit;\n");
     if (body.s)
-        fputs(body.s, out);
-    fprintf(out, "proc_exit:\n");
-    fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
+        sb_puts(out, body.s);
+    sb_printf(out, "proc_exit:\n");
+    sb_printf(out, "    " RT("tmp_free_to") "(qbm);\n");
     if (pr->uses_mem_lock)
-        fprintf(out, "    " RT("mem_lock_free") "(sf_mem_lock);\n");
+        sb_printf(out, "    " RT("mem_lock_free") "(sf_mem_lock);\n");
     for (Var *v = pr->locals; v; v = v->next)
         if (v->kind != VK_LOCAL || v->persist)
             continue;
         else if (v->ndims)
-            fprintf(out, "    " RT("arr_free") "(&%s);\n", v->cname);
+            sb_printf(out, "    " RT("arr_free") "(&%s);\n", v->cname);
         else if (v->type == QT_STRING && !v->fixlen)
-            fprintf(out, "    " RT("str_free") "(%s);\n", v->cname);
+            sb_printf(out, "    " RT("str_free") "(%s);\n", v->cname);
         else if (v->type == QT_UDT)
-            fprintf(out, "    %s_free(&%s);\n", v->udt->cname, v->cname);
+            sb_printf(out, "    %s_free(&%s);\n", v->udt->cname, v->cname);
     if (pr->is_func)
-        fprintf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
-    fprintf(out, "}\n");
+        sb_printf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
+    sb_printf(out, "}\n");
     sb_free(&body);
     sb_free(&decls);
 }
 
-void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name) {
+/* A module variable or CONST at file scope: as a program written as one file
+ * has it (GV_ONE), or a split program's declaration in its header
+ * (GV_EXTERN) and definition in its module part (GV_DEFINE). */
+enum { GV_ONE, GV_EXTERN, GV_DEFINE };
+
+static void emit_global(StrBuf *out, Var *v, int how) {
+    const char *ext = how == GV_EXTERN ? "extern " : "";
+    if (v->ndims)
+        sb_printf(out, "%s" RT("array") " %s;\n", how == GV_ONE ? "static " : ext, v->cname);
+    else if (v->fixlen)
+        sb_printf(out, "%schar %s[%d];\n", ext, v->cname, v->fixlen);
+    else if (v->kind == VK_CONST && v->type == QT_SINGLE)
+        sb_printf(out, "%sdouble %s;\n", ext, v->cname); /* sema.c const_ctype */
+    else
+        sb_printf(out, "%s%s%s%s;\n", ext, ctype_of(v->type, v->udt), v->type == QT_STRING ? "" : " ", v->cname);
+}
+
+/* The bytes of an $EMBED file or the DATA stream as an initializer list:
+ * each number followed by a comma, sep before every 24th. */
+static void emit_byte_list(StrBuf *out, const unsigned char *p, size_t n, const char *sep) {
+    for (size_t k = 0; k < n; k++) {
+        char num[8];
+        int len = 0;
+        unsigned v = p[k];
+        if (!(k % 24))
+            sb_puts(out, sep);
+        if (v >= 100)
+            num[len++] = (char)('0' + v / 100);
+        if (v >= 10)
+            num[len++] = (char)('0' + v / 10 % 10);
+        num[len++] = (char)('0' + v % 10);
+        num[len++] = ',';
+        num[len] = 0;
+        sb_puts(out, num);
+    }
+}
+
+static EmitFile *add_file(EmitOutput *o, const char *suffix) {
+    o->files = xrealloc(o->files, (size_t)(o->n + 1) * sizeof *o->files);
+    EmitFile *f = &o->files[o->n++];
+    f->suffix = suffix ? xstrdup(suffix) : NULL;
+    sb_init(&f->text);
+    return f;
+}
+
+/* The layout of the output (docs/adr/1309-split-programs.md). A program whose
+ * SUBs and FUNCTIONs come to no more than split_size bytes of C (or any
+ * program, when stem is NULL or split_size is 0) is one file. A larger one is
+ * split: STEM.h declares the TYPEs, module variables, $EMBED and DATA bytes
+ * and procedures; STEM.0.c holds their definitions and the module-level code;
+ * STEM.1.c, STEM.2.c, ... hold the procedures, in source order, each part up
+ * to split_size bytes (a larger procedure is a part by itself). Each part is
+ * a translation unit of its own; the output file itself includes every part,
+ * so it is also the whole program as one translation unit. */
+void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_name, const char *stem,
+                  size_t split_size) {
     (void)sr;
+    memset(o, 0, sizeof *o);
     for (Proc *pr = prog->procs; pr; pr = pr->next) {
         StrBuf b;
         sb_init(&b);
@@ -2809,105 +2883,169 @@ void emit_program(FILE *out, Program *prog, SemaResult *sr, const char *src_name
     emit_block(&E, &prog->main);
     cur_E = NULL;
 
-    fprintf(out, "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n", src_name);
-    fprintf(out, "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n\n#include \"" QBOOSTER_RT_HEADER
-                 "\"\n\n");
-    emit_udts(out, prog);
-    for (int i = 0; i < embed_count(); i++) {
-        const Embed *em = embed_at(i);
+    int nprocs = 0;
+    for (Proc *pr = prog->procs; pr; pr = pr->next)
+        nprocs++;
+    StrBuf *procs = xcalloc(nprocs ? (size_t)nprocs : 1, sizeof *procs);
+    size_t total = 0;
+    int i = 0;
+    for (Proc *pr = prog->procs; pr; pr = pr->next, i++) {
+        sb_init(&procs[i]);
+        emit_proc(&procs[i], prog, pr);
+        total += procs[i].len;
+    }
+    int split = stem && split_size && total > split_size;
+
+    StrBuf head, mod;
+    sb_init(&head);
+    sb_init(&mod);
+    StrBuf *out = split ? &mod : &head; /* the definitions */
+    StrBuf *hdr = &head;                /* the declarations */
+    const char *incl = "#include <math.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n\n"
+                       "#include \"" QBOOSTER_RT_HEADER "\"\n\n";
+    sb_printf(hdr, "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n", src_name);
+    if (split) {
+        sb_puts(hdr, "#ifndef QB_PROGRAM_H\n#define QB_PROGRAM_H\n");
+        sb_printf(out, "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n#include \"%s.h\"\n\n",
+                  src_name, stem);
+    }
+    sb_puts(hdr, incl);
+    emit_udts(hdr, out, prog);
+    for (int k = 0; k < embed_count(); k++) {
+        const Embed *em = embed_at(k);
         if (!em->used)
             continue;
-        fprintf(out, "static const unsigned char qb_embed_%d[] = {", i);
-        for (size_t k = 0; k < em->len; k++)
-            fprintf(out, "%s%u,", k % 24 ? "" : "\n", em->data[k]);
-        fprintf(out, "%s0};\n\n", em->len ? "\n" : "");
+        if (split)
+            sb_printf(hdr, "extern const unsigned char qb_embed_%d[];\n", k);
+        sb_printf(out, "%sconst unsigned char qb_embed_%d[] = {", split ? "" : "static ", k);
+        emit_byte_list(out, em->data, em->len, "\n");
+        sb_printf(out, "%s0};\n\n", em->len ? "\n" : "");
     }
     for (Var *v = prog->globals; v; v = v->next) {
-        if (v->ndims)
-            fprintf(out, "static " RT("array") " %s;\n", v->cname);
-        else if (v->fixlen)
-            fprintf(out, "char %s[%d];\n", v->cname, v->fixlen);
-        else if (v->kind == VK_CONST && v->type == QT_SINGLE)
-            fprintf(out, "double %s;\n", v->cname); /* sema.c const_ctype */
-        else
-            fprintf(out, "%s%s%s;\n", ctype_of(v->type, v->udt), v->type == QT_STRING ? "" : " ", v->cname);
+        if (split)
+            emit_global(hdr, v, GV_EXTERN);
+        emit_global(out, v, split ? GV_DEFINE : GV_ONE);
     }
     if (prog->uses_data) {
+        size_t n = prog->ndata ? prog->ndata : 1;
+        if (split)
+            sb_printf(hdr, "extern const uint8_t qb_data[%zu];\nextern const int64_t qb_data_size;\n"
+                           "extern int64_t qb_data_off;\n", n);
         /* external linkage, so a program that only uses part of it draws no unused warning */
-        fprintf(out, "const uint8_t qb_data[%zu] = {", prog->ndata ? prog->ndata : 1);
-        for (size_t i = 0; i < prog->ndata; i++)
-            fprintf(out, "%s%u,", i % 24 ? "" : "\n    ", (unsigned char)prog->data[i]);
+        sb_printf(out, "const uint8_t qb_data[%zu] = {", n);
+        emit_byte_list(out, (const unsigned char *)prog->data, prog->ndata, "\n    ");
         if (!prog->ndata)
-            fprintf(out, "0");
-        fprintf(out, "\n};\nconst int64_t qb_data_size = %zu;\nint64_t qb_data_off;\n", prog->ndata);
+            sb_printf(out, "0");
+        sb_printf(out, "\n};\nconst int64_t qb_data_size = %zu;\nint64_t qb_data_off;\n", prog->ndata);
     }
+    if (split)
+        sb_puts(out, "\n");
     if (decls.s)
-        fputs(decls.s, out);
+        sb_puts(out, decls.s);
     for (Proc *pr = prog->procs; pr; pr = pr->next) {
         StrBuf sig;
         sb_init(&sig);
         proc_signature(&sig, pr);
-        fprintf(out, "%s;\n", sig.s);
+        sb_printf(hdr, "%s;\n", sig.s);
         sb_free(&sig);
     }
-    fprintf(out, "static void qb_main(void);\n");
-    for (Proc *pr = prog->procs; pr; pr = pr->next)
-        emit_proc(out, prog, pr);
+    if (split)
+        sb_puts(hdr, "\n#endif\n");
+    sb_printf(out, "static void qb_main(void);\n");
+    if (!split)
+        for (i = 0; i < nprocs; i++)
+            sb_puts(out, procs[i].s ? procs[i].s : "");
 
-    fprintf(out, "\nstatic void qb_main(void) {\n    size_t qbm = " RT("tmp_mark") "();\n");
+    sb_printf(out, "\nstatic void qb_main(void) {\n    size_t qbm = " RT("tmp_mark") "();\n");
     if (prog->nhandlers) {
-        fprintf(out, "    if (" RT("err_dispatch") ") {\n        int h = " RT("err_dispatch") ";\n        " RT(
+        sb_printf(out, "    if (" RT("err_dispatch") ") {\n        int h = " RT("err_dispatch") ";\n        " RT(
                          "err_dispatch") " = 0;\n        switch (h) {\n");
         for (Label *l = prog->labels; l; l = l->next)
             if (l->handler)
-                fprintf(out, "        case %d: goto LBL_%s;\n", l->handler, l->name);
-        fprintf(out, "        default: break;\n        }\n    }\n");
+                sb_printf(out, "        case %d: goto LBL_%s;\n", l->handler, l->name);
+        sb_printf(out, "        default: break;\n        }\n    }\n");
     }
     if (body.s)
-        fputs(body.s, out);
-    fprintf(out, "    (void)qbm;\n    " RT("end") "();\n}\n");
+        sb_puts(out, body.s);
+    sb_printf(out, "    (void)qbm;\n    " RT("end") "();\n}\n");
 
-    fprintf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
+    sb_printf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     if (prog->windowed || prog->screen_hide)
-        fprintf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
+        sb_printf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
     if (prog->resize_stretch)
-        fprintf(out, "    " RT("resize_stretch") "();\n");
+        sb_printf(out, "    " RT("resize_stretch") "();\n");
     for (Var *v = prog->globals; v; v = v->next)
         if (v->type == QT_STRING && !v->fixlen && !v->ndims)
-            fprintf(out, "    %s = " RT("str_new_var") "();\n", v->cname);
+            sb_printf(out, "    %s = " RT("str_new_var") "();\n", v->cname);
         else if (v->type == QT_UDT && !v->ndims)
-            fprintf(out, "    %s_init(&%s);\n", v->udt->cname, v->cname);
+            sb_printf(out, "    %s_init(&%s);\n", v->udt->cname, v->cname);
     for (Var *v = prog->globals; v; v = v->next) {
         if (v->kind != VK_CONST)
             continue;
         if (v->cv && v->type != QT_STRING) {
             char *lit = const_literal(v);
-            fprintf(out, "    %s = %s;\n", v->cname, lit);
+            sb_printf(out, "    %s = %s;\n", v->cname, lit);
             free(lit);
             continue;
         }
         char *val = expr_str(v->init);
         if (v->type == QT_STRING) {
-            fprintf(out, "    " RT("str_set") "(%s, %s);\n", v->cname, val);
+            sb_printf(out, "    " RT("str_set") "(%s, %s);\n", v->cname, val);
         } else {
             Conv c = CV_NONE;
             if (qt_is_int(v->type) && qt_is_float(v->init->qt))
                 c = qt_bits(v->type) <= 16 ? CV_QBR_F2L : CV_QBR;
             char *cv = conv_str(c, v->init);
-            fprintf(out, "    %s = %s;\n", v->cname, cv);
+            sb_printf(out, "    %s = %s;\n", v->cname, cv);
             free(cv);
         }
         free(val);
-        fprintf(out, "    " RT("tmp_free_to") "(qbm);\n");
+        sb_printf(out, "    " RT("tmp_free_to") "(qbm);\n");
     }
     for (Var *v = prog->globals; v; v = v->next) {
         if (!v->ndims)
             continue;
         char *setup = array_setup(v);
-        fprintf(out, "    %s\n", setup);
+        sb_printf(out, "    %s\n", setup);
         free(setup);
     }
-    fprintf(out, "    " RT("set_error_entry") "(qb_main);\n    qb_main();\n}\n");
+    sb_printf(out, "    " RT("set_error_entry") "(qb_main);\n    qb_main();\n}\n");
     sb_free(&body);
     sb_free(&decls);
+
+    if (!split) {
+        EmitFile *f = add_file(o, NULL);
+        f->text = head;
+    } else {
+        add_file(o, NULL);
+        add_file(o, ".h")->text = head;
+        add_file(o, ".0.c")->text = mod;
+        int nparts = 0;
+        size_t cur = 0;
+        EmitFile *part = NULL;
+        for (i = 0; i < nprocs; i++) {
+            if (!part || (cur && cur + procs[i].len > split_size)) {
+                char suffix[32];
+                snprintf(suffix, sizeof suffix, ".%d.c", ++nparts);
+                part = add_file(o, suffix);
+                sb_printf(&part->text,
+                          "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n#include \"%s.h\"\n",
+                          src_name, stem);
+                cur = 0;
+            }
+            sb_puts(&part->text, procs[i].s ? procs[i].s : "");
+            cur += procs[i].len;
+        }
+        StrBuf *all = &o->files[0].text; /* add_file moves the files */
+        sb_printf(all,
+                  "/* Generated by " QBOOSTER_TOOL_NAME " from %s. Do not edit. */\n"
+                  "/* The program in %d parts. Each is a translation unit of its own: compile them\n"
+                  " * separately and link the objects, or compile this file, which is all of them. */\n",
+                  src_name, nparts + 1);
+        for (i = 0; i <= nparts; i++)
+            sb_printf(all, "#include \"%s.%d.c\"\n", stem, i);
+    }
+    for (i = 0; i < nprocs; i++)
+        sb_free(&procs[i]);
+    free(procs);
 }
