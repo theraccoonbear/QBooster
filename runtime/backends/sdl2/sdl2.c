@@ -22,9 +22,10 @@
  * frame, as libqb applies it in its display callback.
  *
  * Closing the window ends the program as SYSTEM does, unless the program has
- * called _EXIT, which then reports it. Keyboard, mouse and game controllers
- * (#55, #56) and audio (#57) are still the headless backend's: no input, and
- * a 48000 Hz device whose samples are dropped.
+ * called _EXIT, which then reports it. Game controllers come from SDL's
+ * joystick API (pads.c). Keyboard and mouse (#55) and audio (#57) are still
+ * the headless backend's: no input, and a 48000 Hz device whose samples are
+ * dropped.
  *
  * When SDL cannot start video or open the window, the backend writes one line
  * to stderr and goes on without a window; with QBRT_WINDOW_REQUIRED=1 it
@@ -37,6 +38,7 @@
 #include "../../platform.h"
 #include "../../core/qbrt.h"
 #include "layer.h"
+#include "pads.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -220,7 +222,8 @@ static void close_request(void) {
 
 static void show(const uint32_t *bgra, int w, int h);
 
-/* Reads the window's events. Input events wait for #55 and #56. */
+/* Reads the window's events; joystick events go to pads.c. Keyboard and
+ * mouse events wait for #55. */
 static void pump(void) {
     SDL_Event e;
     if (video != 1)
@@ -231,6 +234,8 @@ static void pump(void) {
         } else if (e.type == SDL_WINDOWEVENT) {
             if (e.window.event == SDL_WINDOWEVENT_EXPOSED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 render();
+        } else {
+            qbrt_sdl2_pad_event(&e);
         }
     }
 }
@@ -245,6 +250,16 @@ static void auto_display(uint64_t now) {
         return;
     if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp)
         show(px, w, h);
+}
+
+void qbrt_sdl2_pump_input(void) {
+    SDL_Event e;
+    if (video == 1) {
+        pump();
+        return;
+    }
+    while (SDL_PollEvent(&e))
+        qbrt_sdl2_pad_event(&e);
 }
 
 static void pump_if_due(uint64_t now) {
@@ -324,6 +339,7 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
 
 void qbrt_plat_shutdown(void) {
     destroy_window();
+    qbrt_sdl2_pads_shutdown();
     if (video == 1)
         SDL_Quit();
     video = -1;

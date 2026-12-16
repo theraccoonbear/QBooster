@@ -19,6 +19,7 @@ trap 'rm -rf "$T"' EXIT
 cd "$ROOT" || exit 2
 timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "pad-test: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
+LIBS=$(make -s print-libs)
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
@@ -32,7 +33,7 @@ run() {
     return "${PIPESTATUS[0]}"
 }
 
-out=$(timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/pad_events" runtime/tests/pads/pad_events.c build/libqbrt.a -lm 2>&1)
+out=$(timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/pad_events" runtime/tests/pads/pad_events.c $LIBS 2>&1)
 [ -x "$T/pad_events" ] && [ -z "$out" ]; check "pad_events builds without warnings" $?
 [ -n "$out" ] && printf '%s\n' "$out" | head -n 20
 
@@ -47,6 +48,19 @@ run "$T/bad.pads"
 
 run "$T/missing.pads"
 [ $? = 2 ] && grep -q 'QBRT_PADS' "$T/err.txt"; check "a missing QBRT_PADS file is refused" $?
+
+# With BACKEND=sdl2: the joystick path, through an SDL virtual joystick.
+case " $LIBS " in
+*SDL2*)
+    out=$(timeout 120 "$CC" $CFLAGS $(pkg-config --cflags sdl2) -Iruntime/core -o "$T/sdl_virtual" runtime/tests/pads/sdl_virtual.c $LIBS 2>&1)
+    [ -x "$T/sdl_virtual" ] && [ -z "$out" ]; check "sdl_virtual builds without warnings" $?
+    [ -n "$out" ] && printf '%s\n' "$out" | head -n 20
+    SDL_VIDEODRIVER=dummy timeout "$RUN_TIMEOUT" "$T/sdl_virtual" </dev/null 2>"$T/err.txt" | head -c 65536 >"$T/out.txt"
+    st=${PIPESTATUS[0]}
+    grep '^FAIL\|^     ' "$T/out.txt"
+    [ "$st" = 0 ] && grep -qx 'sdl_virtual: all passed' "$T/out.txt"; check "sdl_virtual: every check passes" $?
+    ;;
+esac
 
 if [ "$fail" -ne 0 ]; then
     echo "pad-test: $fail failed"

@@ -71,3 +71,7 @@ M4 needs a window so that a person can play SSS. CLAUDE.md allows a backend to d
 - `make BACKEND=sdl2 WERROR=1` in the dev image: no warnings.
 - `scripts/dev.sh env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 make BACKEND=sdl2 test`: every case passes, as with the headless build. The same run under `xvfb-run` with `SDL_VIDEODRIVER=x11` and `QBOOSTER_WINDOW_DISPLAY=keep` also passes.
 - The window cases that present frames (`win_display_saveimage`, `win_autodisplay`, `win_display_frames`, `win_resize_stretch`, `win_screenshow`) exercise window creation, texture upload and presentation under both drivers.
+
+## Addendum: game controllers (#56)
+
+Game controllers are no longer the headless backend's: `runtime/backends/sdl2/pads.c` reads them through SDL's joystick API and reports them through `qbrt_plat_pad_poll`; layer.h renames the headless version, which still supplies `QBRT_PADS` controllers (ADR-1056).

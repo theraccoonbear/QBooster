@@ -357,11 +357,12 @@ int32_t qbrt_lastwheel(int32_t d, int32_t passed) {
 }
 
 /* The selected device when n (1 when not passed) is within 1 to its count
- * of buttons (kind 0), axes (1) or wheels (2); else error 5 and NULL. */
+ * of buttons (kind 0), axes (1) or wheels (2); else error 5 and NULL. These read the
+ * selected event only, so they do not fetch the backend's new events. */
 static device *selected_item(int32_t *n, int32_t passed, int kind) {
     device *dv;
     int32_t max;
-    devices_init();
+    core_init();
     if (selected < 1 || selected > dev_last) {
         qbrt_error(5);
         return NULL;

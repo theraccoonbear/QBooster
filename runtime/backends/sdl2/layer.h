@@ -23,11 +23,13 @@
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
+#define qbrt_plat_pad_poll qbrt_headless_pad_poll
 #else
 void qbrt_headless_shutdown(void);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);
+int qbrt_headless_pad_poll(qbrt_pad_event *ev);
 #endif
 
 #endif
