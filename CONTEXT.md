@@ -106,6 +106,7 @@ Each item is pinned by the named conformance case.
 - `1 / 3` (integer operands) is computed in long double and printed as DOUBLE; `1! / 3` as SINGLE (`literals`).
 - `\` truncates toward zero; MOD takes the sign of the dividend; both round float operands to even first (`7.5 MOD 2` = 0, `2.5 \ 1` = 2) (`arith_int`, `arith_float`).
 - `^` is left-associative (`2 ^ 3 ^ 2` = 64) and binds tighter than unary minus (`-2 ^ 2` = -4) (`arith_int`).
+- NOT may follow any binary operator or unary minus; its operand then runs through the relational level, so `a + NOT b + c` is `a + NOT (b + c)` and `a + NOT b = c` is `a + NOT (b = c)` (`not_operand`).
 - CINT/CLNG and stores into integer variables round half to even (`CINT(2.5)` = 2, `CINT(3.5)` = 4); INT floors, FIX truncates (`rounding`).
 - Relational operators give -1/0; NOT is bitwise (`NOT 5` = -6); `s! = 2.1` is true because both sides are compared as SINGLE (`logic`).
 - FOR counters live in a wider temporary; float bounds of an integer FOR are rounded to even (`FOR i% = 1.5 TO 3.5` runs i = 2, 3, 4 and leaves i = 5); a SINGLE counter with STEP 0.1 accumulates in double, so it prints `.8000001` (`if_for`).

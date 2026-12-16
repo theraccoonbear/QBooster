@@ -1,0 +1,64 @@
+add 4 
+sub 10 
+mul-21 
+div-2.333333333333333 
+idiv-2 
+mod 1 
+pow 2.915451895043732D-03 
+eq 0 
+ne-1 
+lt 0 
+gt-1 
+le 0 
+ge-1 
+and 5 
+or-1 
+xor-6 
+eqv 5 
+imp-3 
+neg 3 
+negneg-3 
+notneg 1 
+notnot 2 
+notnotnot-3 
+add-neg 10 
+negfirst-10 
+add-tail-add-1 
+add-tail-mul-4 
+mul-tail-add-56 
+mul-tail-pow-35 
+pow-tail-add 1.734665255574303D-07 
+add-tail-eq 6 
+add-tail-eq2 6 
+add-tail-lt 7 
+eq-tail-eq 0 
+add-tail-and 4 
+add-tail-or 5 
+and-tail-or 5 
+and-tail-and 5 
+or-tail-and 7 
+xor-tail-eq-8 
+not-eq-1 
+not-add-10 
+not-mul-15 
+not-and 0 
+not-or-6 
+not-lt-1 
+not-pow-50 
+not-mod-2 
+not-idiv-4 
+not-imp 7 
+not-eqv 5 
+not-xor-6 
+paren 4 
+const 4 
+neg-term-10 
+T 4 
+add-notnot 14 
+add-not-neg 3 
+lt-tail-lt 0 
+sub-tail-ne 7 
+idiv-tail-add 0 
+mod-tail-add 4 
+if 0 
+if-lt
