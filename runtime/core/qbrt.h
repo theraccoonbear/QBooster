@@ -223,15 +223,25 @@ void qbrt_sleep(int32_t seconds, int32_t passed);   /* sub_sleep: 0 or less wait
 
 /* ---- input devices and keys (qbrt_input.c) ----------------------------------- */
 
+/* passed: 1 = the argument was given */
 int32_t qbrt_devices(void);
-qbrt_str *qbrt_device(int32_t d);
-int32_t qbrt_deviceinput(int32_t d, int32_t passed); /* passed: 1 = device given */
-int32_t qbrt_lastbutton(int32_t d);
-int32_t qbrt_lastaxis(int32_t d);
-int32_t qbrt_lastwheel(int32_t d);
-int32_t qbrt_button(int32_t n);
-float qbrt_axis(int32_t n);
-float qbrt_wheel(int32_t n);
+qbrt_str *qbrt_device(int32_t d, int32_t passed);
+int32_t qbrt_deviceinput(int32_t d, int32_t passed);
+int32_t qbrt_lastbutton(int32_t d, int32_t passed);
+int32_t qbrt_lastaxis(int32_t d, int32_t passed);
+int32_t qbrt_lastwheel(int32_t d, int32_t passed);
+int32_t qbrt_button(int32_t n, int32_t passed);
+int32_t qbrt_buttonchange(int32_t n, int32_t passed);
+float qbrt_axis(int32_t n, int32_t passed);
+float qbrt_wheel(int32_t n, int32_t passed);
+/* Input events for the device queues, as libqb's input handlers add them
+ * (dev: 1 keyboard, 2 mouse, 3 and up controllers; index from 0). Out of
+ * range devices or indexes are ignored. button_state is the newest queued
+ * value, which libqb's reportKeyState compares before adding a key event. */
+void qbrt_device_event_button(int32_t dev, int32_t index, int down);
+void qbrt_device_event_axis(int32_t dev, int32_t index, float value);
+void qbrt_device_event_wheel(int32_t dev, int32_t index, float value);
+int qbrt_device_button_state(int32_t dev, int32_t index);
 int32_t qbrt_keydown(int32_t code);
 int32_t qbrt_keyhit(void);
 

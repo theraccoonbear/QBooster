@@ -26,3 +26,7 @@ A program that reaches an unimplemented form stops at once with a message naming
 ## Evidence
 
 `conformance/input_devices.bas`, `input_range.bas`, `console_state.bas`, `gfx_*.bas`; `conformance/failfast/`; `conformance/errors/gfx_*.bas`, `input_*.bas`; `runtime/core/qbrt_input.c`, `runtime/gfx/README.md`.
+
+## Addendum: game controllers (#56)
+
+Game controller devices no longer fail fast and `qbrt_plat_joystick_count` is gone: the runtime keeps libqb's device table and the backend reports controllers through `qbrt_plat_pad_poll` (ADR-1056).

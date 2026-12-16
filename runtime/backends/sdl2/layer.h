@@ -28,6 +28,7 @@
 #define qbrt_plat_push_audio qbrt_headless_push_audio
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
 #define qbrt_plat_audio_queued qbrt_headless_audio_queued
+#define qbrt_plat_pad_poll qbrt_headless_pad_poll
 #else
 void qbrt_headless_shutdown(void);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
@@ -36,6 +37,7 @@ void qbrt_headless_sleep_ns(uint64_t ns);
 size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
 int qbrt_headless_audio_rate(void);
 size_t qbrt_headless_audio_queued(void);
+int qbrt_headless_pad_poll(qbrt_pad_event *ev);
 #endif
 /* QBRT_AUDIO_DRAIN as headless.c read it: 0 never, 1 realtime, -1 unset. */
 int qbrt_headless_audio_drain(void);
