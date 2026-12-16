@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/images/qbooster-logo-512.jpg" alt="QBooster logo" width="256"></p>
 
+**Play SSS in your browser:** https://theraccoonbear.github.io/QBooster/ (main's build; each open pull request's preview is at `https://theraccoonbear.github.io/QBooster/pr-N/`, linked from the pull request)
+
 A transpiler from the QB64 (QB64-PE) dialect of BASIC to C99, plus a small C runtime that talks to the host only through a narrow platform interface.
 
 QBooster is the project name, `qbooster` the command-line tool, and `qbrt_` the prefix of runtime symbols (QBooster runtime). The tool name is spelled in one place, `compiler/src/names.h`, for everything the transpiler writes.
