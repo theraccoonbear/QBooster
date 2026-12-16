@@ -71,10 +71,13 @@ if [ -n "$SAN" ]; then
     export TSAN_OPTIONS=halt_on_error=1
 fi
 DRIVERFLAGS=()
+STRAIGHTSRC=()
 if [ -n "$SDL2" ]; then
     if [ -n "$SAN" ]; then BUILDDIR="$BUILDDIR-sdl2"; else BUILDDIR=build/host-sdl2; fi
     MAKEARGS+=(BACKEND=sdl2 SDL2_HOST_CFLAGS=-finstrument-functions)
     DRIVERFLAGS=(-DQBRT_HOST_TEST_SDL2)
+    # the instrumented objects call the entry hooks; glibc has them, libSystem not
+    STRAIGHTSRC=(runtime/tests/host/profile_hooks.c)
     export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
 fi
 [ "$BUILDDIR" != build ] && MAKEARGS+=(BUILD="$BUILDDIR")
@@ -84,9 +87,10 @@ LIBS=$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-libs)
 QB="$BUILDDIR/qbooster"
 if [ -n "$SDL2" ]; then
     # nm -A prints "archive:member: ... U name" for each undefined symbol
+    # (Mach-O names have a leading underscore)
     nm -A "$BUILDDIR/libqbrt.a" >"$T/nm.txt" 2>/dev/null
-    others=$(grep -E ' U SDL_' "$T/nm.txt" | grep -vE ':(sdl2|pads)\.o:')
-    if [ -n "$others" ] || ! grep -qE 'sdl2\.o:.* U SDL_PollEvent' "$T/nm.txt"; then
+    others=$(grep -E ' U _?SDL_' "$T/nm.txt" | grep -vE ':(sdl2|pads)\.o:')
+    if [ -n "$others" ] || ! grep -qE 'sdl2\.o:.* U _?SDL_PollEvent' "$T/nm.txt"; then
         echo "host-test: only sdl2.o and pads.o may call SDL:"
         echo "$others" | head -n 10
         exit 1
@@ -122,7 +126,7 @@ for name in "${names[@]}"; do
     # shellcheck disable=SC2086
     timeout 120 "$CC" $CFLAGS ${DRIVERFLAGS[@]+"${DRIVERFLAGS[@]}"} -Iruntime -Iruntime/core -o "$T/$name.host" "$T/$name.c" runtime/tests/host/host_driver.c $LIBS >"$T/$name.cc.log" 2>&1
     # shellcheck disable=SC2086
-    timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$name.straight" "$T/$name.c" $LIBS >>"$T/$name.cc.log" 2>&1
+    timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$name.straight" "$T/$name.c" ${STRAIGHTSRC[@]+"${STRAIGHTSRC[@]}"} $LIBS >>"$T/$name.cc.log" 2>&1
     if [ ! -x "$T/$name.host" ] || [ ! -x "$T/$name.straight" ] || [ -s "$T/$name.cc.log" ]; then
         report_fail "$name" "C compile failed or warned"
         head -n 10 "$T/$name.cc.log"
