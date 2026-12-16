@@ -10,6 +10,10 @@
 #                     /app/NAME); its directory is the current one when it starts
 #   --args 'A B'      the arguments the page passes (the page's ?args= overrides)
 #   --title TEXT      the page's title
+#   --persist DIR     keep the files under DIR across visits (IndexedDB;
+#                     docs/adr/1067-*.md); may be repeated. Always kept:
+#                     /home/web_user, the program's $HOME. A --data PATH may
+#                     not lie inside one, nor one inside it.
 #
 # Runs where emcc is (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh ...).
 # qbooster translates FILE.bas from FILE's directory ($EMBED paths are
@@ -20,7 +24,8 @@
 # OUT gets:
 #   index.html, page.js   the page (runtime/backends/browser/), which picks the
 #                         build: jspi/ when the browser has JSPI, else asyncify/
-#   config.js             the program's name, path, arguments and title
+#   config.js             the program's name, path, arguments, title and the
+#                         directories kept across visits
 #   jspi/NAME.js, jspi/NAME.wasm, asyncify/NAME.js, asyncify/NAME.wasm
 #   NAME.data, NAME.data.js   the data package, when --data is given
 #   sizes.txt             the size of each file in bytes
@@ -35,8 +40,13 @@ die() { echo "web-build: $*" >&2; exit 2; }
 
 DATA=()
 PROGRAM= ARGS= TITLE=
+PERSIST=(/home/web_user)
 while [ $# -gt 0 ]; do
     case "$1" in
+    --persist)
+        [ $# -ge 2 ] || die "--persist needs a directory"
+        case "$2" in /*) ;; *) die "--persist $2: not an absolute path" ;; esac
+        PERSIST+=("${2%/}"); shift 2 ;;
     --data) [ $# -ge 2 ] || die "--data needs DIR@PATH"; DATA+=("$2"); shift 2 ;;
     --program) [ $# -ge 2 ] || die "--program needs a path"; PROGRAM=$2; shift 2 ;;
     --args) [ $# -ge 2 ] || die "--args needs a value"; ARGS=$2; shift 2 ;;
@@ -45,7 +55,24 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
-[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] FILE.bas OUT"
+[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--persist DIR]... FILE.bas OUT"
+# a kept directory is mounted over what is there when the program starts, so
+# it would hide packaged files inside it; and one is never inside another
+for p in "${PERSIST[@]}"; do
+    [ -n "$p" ] || die "--persist /: not a directory the page can keep"
+    for q in "${PERSIST[@]}"; do
+        [ "$p" = "$q" ] && continue
+        case "$p/" in "$q"/*) die "--persist $p: inside the kept directory $q" ;; esac
+    done
+done
+for d in ${DATA[@]+"${DATA[@]}"}; do
+    at=${d##*@}
+    at=${at%/}
+    for p in "${PERSIST[@]}"; do
+        case "$at/" in "$p"/*) die "--data $d: inside the kept directory $p" ;; esac
+        case "$p/" in "$at"/*) die "--data $d: the kept directory $p is inside it" ;; esac
+    done
+done
 SRC=$1 OUT=$2
 [ -f "$SRC" ] || die "no $SRC"
 command -v emcc >/dev/null 2>&1 || die "no emcc here; run it with QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh"
@@ -104,10 +131,11 @@ fi
 
 cp runtime/backends/browser/index.html runtime/backends/browser/page.js "$OUT/" || exit 2
 # config.js: JSON is JavaScript, and node (beside emcc) writes it
-NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} timeout 30 node -e '
+PERSIST_LIST=$(printf '%s\n' "${PERSIST[@]}" | sort -u)
+NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} PERSIST=$PERSIST_LIST timeout 30 node -e '
 const e = process.env;
 const cfg = { name: e.NAME, program: e.PROGRAM, args: e.ARGS.split(" ").filter(Boolean),
-              title: e.TITLE, data: e.DATA !== "0" };
+              title: e.TITLE, data: e.DATA !== "0", persist: e.PERSIST.split("\n").filter(Boolean) };
 process.stdout.write("// written by scripts/web-build.sh\nvar qbrtConfig = " + JSON.stringify(cfg, null, 2) + ";\n");
 ' >"$OUT/config.js" </dev/null || die "cannot write config.js"
 

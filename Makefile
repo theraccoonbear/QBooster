@@ -31,7 +31,8 @@
 #                       with emcc, run under node, host-driven (docs/adr/1064-*.md; in the dev image's
 #                       emscripten stage: QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make ...);
 #                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh
-#   make TARGET=wasm BACKEND=browser [WASM=...]  the runtime for a web page (docs/adr/1066-*.md)
+#   make TARGET=wasm BACKEND=browser [WASM=...]  the runtime for a web page (docs/adr/1066-*.md;
+#                       files kept across visits and HTTP through fetch: docs/adr/1067-*.md)
 #   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)
 #   make TARGET=wasm web-test  input cases and SSS in headless Chrome, both builds (scripts/web-test.sh)
 #   make sss-web        scripts/sss-web.sh: build/web built in the emscripten stage, served on 127.0.0.1:8066
@@ -142,8 +143,9 @@ endif
 ifeq ($(filter $(BACKEND),headless browser),)
 $(error TARGET=wasm has the headless and browser backends only, not BACKEND=$(BACKEND))
 endif
+# HTTP=curl is native only; the browser backend has HTTP through fetch (docs/adr/1067-*.md)
 ifneq ($(HTTP),none)
-$(error TARGET=wasm has no HTTP yet (HTTP=$(HTTP)))
+$(error TARGET=wasm takes no HTTP= (HTTP=$(HTTP)): BACKEND=browser has fetch, BACKEND=headless none)
 endif
 EMCC ?= emcc
 EMAR ?= emar
@@ -168,13 +170,16 @@ else
 # under the sdl2 layer's renames, with the page's canvas, input and audio over
 # it. Programs are for a web page: no entry point (the page steps them through
 # qbrt_browser_step), an in-memory file system the page fills from a data
-# package, the same stack and memory as under node.
-WASM_RT_OBJ = $(patsubst runtime/%.c,$(WBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/http/qbrt_http_none.c \
-	runtime/backends/emscripten/ctx.c runtime/backends/browser/browser.c) $(WBUILD)/obj/rt/backends/browser/headless.o
+# package, the same stack and memory as under node. Directories the page keeps
+# across visits are IDBFS mounts, and HTTP goes through fetch (docs/adr/1067-*.md).
+WASM_RT_OBJ = $(patsubst runtime/%.c,$(WBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/http/qbrt_http_fetch.c \
+	runtime/backends/http/qbrt_http_strerror.c runtime/backends/emscripten/ctx.c runtime/backends/browser/browser.c) \
+	$(WBUILD)/obj/rt/backends/browser/headless.o
 RT_LIB = $(WBUILD)/libqbrt-browser-$(WASM).a
 RT_LIBS = -lm -sENVIRONMENT=web -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 \
-	-sINITIAL_MEMORY=33554432 -sFORCE_FILESYSTEM=1 --no-entry -sEXPORTED_FUNCTIONS=_malloc \
-	--pre-js runtime/backends/browser/keys.js --js-library runtime/backends/browser/browser.js
+	-sINITIAL_MEMORY=33554432 -sFORCE_FILESYSTEM=1 -lidbfs.js --no-entry -sEXPORTED_FUNCTIONS=_malloc \
+	--pre-js runtime/backends/browser/keys.js --js-library runtime/backends/browser/browser.js \
+	--js-library runtime/backends/http/qbrt_http_fetch.js
 WASM_HOST_EXPORT = qbrt_browser_step
 endif
 # The yield mechanism (docs/adr/1064-*.md; runtime/backends/emscripten/ctx*):

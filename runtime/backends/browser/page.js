@@ -12,7 +12,9 @@
 //   ?scale=N              N page pixels per screen pixel in a window (1: the
 //                         size a desktop window has), instead of the largest
 //                         whole number that fits
-// window.qbrtPage reports what happens, for people and for tests.
+// window.qbrtPage reports what happens, for people and for tests;
+// Module.qbrtState().storage whether the directories of config.js's persist
+// are kept across visits (docs/adr/1067-*.md).
 (function () {
   'use strict';
   var cfg = window.qbrtConfig || {};
@@ -88,6 +90,9 @@
     page.frames = function () { return st().frames; };
     Module.qbrtStart({
       stage: stage, canvas: canvas, args: args, scale: +params.get('scale') || 0,
+      // the directories kept across visits, in databases of this page's
+      // directory (docs/adr/1067-*.md)
+      persist: cfg.persist || [], storageKey: new URL('.', location.href).pathname,
       // the console text stays only until the program shows its window
       onFirstFrame: function () { con.hidden = !keepConsole; },
       onEnd: function (code) {

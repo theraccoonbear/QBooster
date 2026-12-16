@@ -64,7 +64,7 @@ libcurl's headers are in the dev image (ADR-1083), and not on the development ho
 
 - The default build, its tests and the SSS ratchet are unchanged: they link `build/libqbrt.a`, whose `curl_qb64` reports no network.
 - SSS's telemetry and leaderboard work only in a build linked with `libqbrt-curl.a`, and only when SSS's `assets/.env` configures them.
-- Another HTTP implementation (Emscripten's fetch, a mobile platform) implements the five calls and reports CURLcode numbers, without touching `curl_qb64`.
+- Another HTTP implementation (Emscripten's fetch, a mobile platform) implements the five calls and reports CURLcode numbers, without touching `curl_qb64`. The browser backend's, through the page's `fetch`, is ADR-1067.
 - The probe compares against qb64pe on every run, so a libcurl change in the image shows up on both sides at once.
 - With several transfers in flight at once, the shared response buffers interleave as in SSS's header. Of SSS's code, only `HTTP_Pump`'s single transfer reads them.
 - The test uses fixed ports: 18752 for the mock, as SSS's CI does, and 18753 for the refused connection. `QBOOSTER_HTTP_PORT` moves both.
