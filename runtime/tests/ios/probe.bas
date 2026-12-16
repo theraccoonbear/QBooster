@@ -2,11 +2,11 @@
 $CONSOLE
 DIM f AS INTEGER, s AS STRING, i AS INTEGER
 _DEST _CONSOLE
-PRINT "args"; _COMMANDCOUNT
+PRINT "args" + STR$(_COMMANDCOUNT)
 PRINT "env ["; ENVIRON$("QBRT_PROBE"); "]"
-PRINT "startdir in Documents "; RIGHT$(_STARTDIR$, 11) = "/Documents/"
-IF _COMMANDCOUNT >= 1 THEN PRINT "argument names a file "; _FILEEXISTS(COMMAND$(1))
-PRINT "data file "; _FILEEXISTS("probe.txt")
+PRINT "startdir in Documents" + STR$(RIGHT$(_STARTDIR$, 11) = "/Documents/")
+IF _COMMANDCOUNT >= 1 THEN PRINT "argument names a file" + STR$(_FILEEXISTS(COMMAND$(1)))
+PRINT "data file" + STR$(_FILEEXISTS("probe.txt"))
 IF _FILEEXISTS("probe.txt") THEN
     f = FREEFILE
     OPEN "probe.txt" FOR INPUT AS #f
@@ -26,5 +26,5 @@ FOR i = 1 TO 120
     _LIMIT 60
 NEXT i
 _DEST _CONSOLE
-PRINT "frames"; i - 1
+PRINT "frames" + STR$(i - 1)
 SYSTEM 3
