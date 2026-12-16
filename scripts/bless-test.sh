@@ -13,7 +13,7 @@
 # prints "leaked" instead if marker.txt is already there, and then creates it.
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 FX="$T/repo"

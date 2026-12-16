@@ -23,7 +23,7 @@
 # per compile, default 900).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 LRBUILD=build/libretro
@@ -43,7 +43,7 @@ done
 [ $# -eq 1 ] || die "usage: $0 [-o OUT] [--name NAME] PROGRAM.bas|PROGRAM.c"
 src=$1
 [ -f "$src" ] || die "no file $src"
-src=$(cd "$(dirname "$src")" && pwd)/$(basename "$src")
+src=$(cd "$(dirname "$src")" && pwd -P)/$(basename "$src")
 base=$(basename "$src")
 base=${base%.*}
 [ -n "$name" ] || name=$base
