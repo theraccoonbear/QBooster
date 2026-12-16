@@ -311,24 +311,6 @@ int qbrt_plat_storage_write(const char *name, const void *data, size_t len) {
     return (fclose(f) == 0 && w == len) ? 0 : -1;
 }
 
-int qbrt_plat_http_start(const char *method, const char *url,
-                         const char *headers, const void *body, size_t body_len) {
-    (void)method;
-    (void)url;
-    (void)headers;
-    (void)body;
-    (void)body_len;
-    return -1;
-}
-
-int qbrt_plat_http_poll(int handle, int *status, void **body, size_t *body_len) {
-    (void)handle;
-    (void)status;
-    (void)body;
-    (void)body_len;
-    return -1;
-}
-
 uint64_t qbrt_plat_time_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);

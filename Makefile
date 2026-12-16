@@ -1,6 +1,8 @@
 # Build the transpiler and the runtime library; run the conformance suite.
 #
 #   make                build build/qbooster and build/libqbrt.a
+#   make HTTP=curl      also build build/libqbrt-curl.a (HTTP through libcurl; see HTTP below)
+#   make print-libs     what a generated program links (with HTTP=curl: libqbrt-curl.a and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
@@ -39,9 +41,27 @@ QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_
 RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) $(wildcard runtime/lib/*.c) runtime/backends/headless/headless.c
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism bless clean print-cflags difftest FORCE
+# HTTP for programs (platform.h section 5, docs/adr/1059-*.md). HTTP=none, the
+# default, has none and needs no library. HTTP=curl also builds
+# build/libqbrt-curl.a, the same runtime with HTTP through libcurl, which needs
+# libcurl's headers to build and -lcurl to link (make HTTP=curl print-libs).
+HTTP ?= none
+HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
+HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
+RT_LIB = $(BUILD)/libqbrt.a
+RT_LIBS = -lm
+ifeq ($(HTTP),curl)
+CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
+CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
+RT_LIB = $(BUILD)/libqbrt-curl.a
+RT_LIBS = $(CURL_LIBS) -lm
+else ifneq ($(HTTP),none)
+$(error HTTP must be none or curl, not '$(HTTP)')
+endif
 
-all: $(BUILD)/qbooster $(BUILD)/libqbrt.a
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism bless clean print-cflags print-libs difftest FORCE
+
+all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 
 $(BUILD)/cc-id: FORCE
 	@mkdir -p $(BUILD)
@@ -60,8 +80,17 @@ $(BUILD)/difftest: tools/difftest/difftest.c $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -o $@ $<
 
-$(BUILD)/libqbrt.a: $(RT_OBJ)
+$(BUILD)/libqbrt.a: $(RT_OBJ) $(HTTP_NONE_OBJ)
+	@rm -f $@
 	$(AR) rcs $@ $^
+
+$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(HTTP_CURL_OBJ)
+	@rm -f $@
+	$(AR) rcs $@ $^
+
+$(HTTP_CURL_OBJ): runtime/backends/http/qbrt_http_curl.c runtime/platform.h $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(CURL_CFLAGS) -c -o $@ $<
 
 $(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
@@ -70,6 +99,10 @@ $(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/ba
 # The flags scripts use to compile generated programs.
 print-cflags:
 	@echo $(ALL_CFLAGS)
+
+# What a generated program links: the runtime library and the libraries it needs.
+print-libs:
+	@echo $(RT_LIB) $(RT_LIBS)
 
 test: all
 	scripts/adr-index.sh --check

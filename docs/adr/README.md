@@ -33,7 +33,8 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1047](1047-headless-frame-and-audio-output.md) | Accepted | The headless backend writes presented frames as PNG and audio as WAV on request |
 | [1048](1048-declare-library-through-runtime-shims.md) | Accepted | DECLARE LIBRARY names a runtime shim; curl_qb64 reports no network |
 | [1053](1053-sss-audio-oracle-by-recorded-sums.md) | Accepted | SSS's audio renderers are checked against SHA-256 sums recorded from the qb64pe builds, on x86-64 Linux only |
-| [1062](1062-host-driven-execution.md) | Proposed | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
+| [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
+| [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |
 | [1084](1084-read-and-input-targets-and-fixed-strings-in-arrays-and-types.md) | Accepted | READ and INPUT # take any target in qb64pe's store order; STRING * n is a char run in arrays and TYPEs |
