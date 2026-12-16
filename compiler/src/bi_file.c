@@ -1,5 +1,5 @@
 /* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, PUT #, KILL, MKDIR, RMDIR, CHDIR, _WRITEFILE
- * and the file functions (runtime/core/qbrt_file.c, ported from libqb's file.cpp;
+ * and the file functions (INPUT$ of a file, EOF, LOF, ...) (runtime/core/qbrt_file.c, ported from libqb's file.cpp;
  * conformance/file_io.bas, file_errors.bas, cwd.bas, writefile.bas). PRINT # is part of PRINT
  * (emit.c). */
 #include "ext.h"
@@ -286,7 +286,17 @@ static void emit_put(Emitter *E, Stmt *st) {
     emit_stmt_text(E, &b);
 }
 
+/* INPUT$(n, [#]f); the parser drops the '#' */
+static void type_input_file(Sema *s, Expr *e) {
+    if (e->nargs == 1)
+        fatal_at(e->line, "INPUT$ from the keyboard is not supported yet");
+    e->passed = sx_args(s, &e->args, &e->nargs, "LL", "INPUT$", e->line);
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
 const Builtin file_funcs[] = {
+    {"INPUT$", "input_file", "LL", QT_STRING, 0, type_input_file, NULL, 0},
     {"EOF", "eof", "L", QT_LONG, 0, NULL, NULL, 0},
     {"LOF", "lof", "L", QT_INT64, 0, NULL, NULL, 0},
     {"FREEFILE", "freefile", "", QT_LONG, 1, NULL, NULL, 0},

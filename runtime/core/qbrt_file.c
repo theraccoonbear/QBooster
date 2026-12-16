@@ -3,13 +3,14 @@
  * Error numbers and line handling follow QB64-PE 4.5.0's libqb on Linux:
  * sub_open(), gfs_open() (GFS_C), sub_close(), sub_file_print(),
  * sub_file_line_input_string(), sub_file_input_string(), func_file_input_float(),
- * func_file_input_int64(), func_file_input_uint64(), n_inputnumberfromfile(), func_eof(), func_lof(), sub_put(),
+ * func_file_input_int64(), func_file_input_uint64(), n_inputnumberfromfile(), func_input(), func_eof(), func_lof(), sub_put(),
  * func_freefile() in internal/c/libqb.cpp and libqb/src/gfs.cpp;
  * sub_kill(), sub_mkdir(), func__fileexists(), func__direxists(),
  * func__files(), func__startdir(), func__cwd(), sub_chdir() in libqb/src/filesystem.cpp;
  * func__readfile(), sub__writefile() in libqb.cpp;
  * func_command(), func_environ(), sub_environ(), func__os().
- * Pinned by conformance/file_io.bas, file_errors.bas, environ.bas, write_*.bas and input_*.bas.
+ * Pinned by conformance/file_io.bas, file_errors.bas, environ.bas, write_*.bas, input_*.bas
+ * and input_dollar_*.bas.
  * The host is reached only through platform.h. */
 #include "qbrt.h"
 #include "../platform.h"
@@ -100,11 +101,14 @@ void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno) {
         if (size > 0)
             f->pos = size;
     }
-    if (mode == 3) {
-        unsigned char c;
-        if (qbrt_plat_file_size(h) > 0 && qbrt_plat_file_read(h, 0, &c, 1) == 1 && c == 26)
-            f->eof_passed = 1;
-    }
+}
+
+/* gfs_setpos: a position within the file clears the end-of-file flag, so
+ * sub_open's check of a leading CHR$(26) leaves EOF() at 0 (input_dollar_text). */
+static void set_pos(File *f, int64_t pos) {
+    f->pos = pos;
+    if (pos <= qbrt_plat_file_size(f->handle))
+        f->eof_passed = 0;
 }
 
 static void close_one(File *f) {
@@ -327,9 +331,61 @@ void qbrt_put_str(int32_t fileno, int64_t pos, qbrt_str *s, int32_t passed) {
             qbrt_error(63);
             return;
         }
-        f->pos = pos - 1;
+        set_pos(f, pos - 1);
     }
     write_bytes(f, s->chr, (size_t)s->len);
+}
+
+/* func_input with a file number. A failed call still returns n bytes (libqb
+ * returns its buffer, whose unread part is not defined; here it is zeros),
+ * except after a negative n or a failed BINARY read. INPUT files read through
+ * file_input_chr, so CHR$(26) ends them, and a short read is error 62; BINARY
+ * files return what is left and set EOF. RANDOM, OUTPUT and APPEND files are
+ * error 62, as in QB (input_dollar_binary, input_dollar_text, input_dollar_errors). */
+qbrt_str *qbrt_input_file(int32_t n, int32_t fileno) {
+    if (qbrt_new_error)
+        return qbrt_str_lit("", 0);
+    int32_t len = n < 0 ? 0 : n;
+    char *buf = calloc((size_t)len + 1, 1);
+    if (!buf)
+        abort();
+    File *f = file_get(fileno);
+    if (!f)
+        qbrt_error(52);
+    else if (f->type != T_BINARY && f->type != T_INPUT)
+        qbrt_error(62);
+    else if (!f->can_read)
+        qbrt_error(75);
+    else if (n < 0)
+        qbrt_error(52);
+    else if (f->type == T_INPUT) {
+        for (int32_t x = 0; x < n; x++) {
+            int c = input_chr(f);
+            if (c == -1)
+                qbrt_error(62);
+            if (c < 0)
+                break;
+            buf[x] = (char)c;
+            if (!f->eof_passed) {
+                input_chr(f);
+                if (!f->eof_passed)
+                    set_pos(f, f->pos - 1);
+            }
+        }
+    } else if (n > 0) {
+        long got = qbrt_plat_file_read(f->handle, f->pos, buf, (size_t)n);
+        if (got < 0) {
+            qbrt_error(75);
+            len = 0;
+        } else {
+            f->pos += got;
+            f->eof_passed = got < n;
+            len = (int32_t)got;
+        }
+    }
+    qbrt_str *r = qbrt_str_lit(buf, len);
+    free(buf);
+    return r;
 }
 
 /* ---- WRITE # and INPUT # (libqb: the code xfilewrite and xwrite generate,

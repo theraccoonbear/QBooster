@@ -1,0 +1,42 @@
+unopened
+ -> 52 
+ 1 
+unopened #
+ -> 52 
+ 3 
+file 0
+ -> 52 
+ 1 
+file -1
+ -> 52 
+ 2 
+unopened n=0
+ -> 52 
+ 0 
+unopened n<0
+ -> 52 
+ 0 
+output
+ -> 62 
+ 1 
+output n=0
+ -> 62 
+ 0 
+output n<0
+ -> 62 
+ 0 
+closed
+ -> 52 
+ 1 
+append
+ -> 62 
+ 2 
+binary n<0
+ -> 52 
+ 0 
+he
+input n<0
+ -> 52 
+ 0 
+he
+end
