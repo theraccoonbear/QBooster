@@ -76,16 +76,17 @@ Installing everything from `snapshot.ubuntu.com` at a fixed timestamp would pin 
 
 Measured on the development host (podman 5.8.9, rootless, SELinux enforcing), image `localhost/qbooster-dev`. The image reports `ldd (Ubuntu GLIBC 2.39-0ubuntu8.13) 2.39`, `cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0` and `QB64-PE Compiler V4.5.0`.
 
+Current results, on the merge train that brings this ADR to main (main at the merge of #144, plus #143, #140, #145 and #148):
+
 - **Oracle checks:**
-  - `scripts/dev.sh scripts/bless.sh --check`: 90 of 90 `same` (39 cases and 51 pending).
-  - `scripts/dev.sh scripts/bless.sh --check --pending`: 51 of 51 `same`.
+  - `scripts/dev.sh scripts/bless.sh --check --all`: 236 of 236 `same`, no differences.
+  - `scripts/dev.sh scripts/bless.sh --check --pending --all`: 2 of 2 `same`.
 - **Test suites:**
-  - `scripts/dev.sh make test`: 57 passed, 0 failed.
-  - `scripts/dev.sh make rt-test`: 13 passed, 0 failed.
-  - `scripts/dev.sh make sss-test`: 4 pass, which is the ratchet.
-- **Native build:** after these, `make test` and `make rt-test` passed again natively. The Makefile rebuilt every object for the host compiler.
-- **Concurrency:** two `scripts/dev.sh scripts/bless.sh --check` runs were started at the same time in separate containers, one from each of two worktrees. No compile failed or interfered with the other.
-  - With fresh output directories, both runs reported 90 of 90 `same` in two of three attempts.
-  - In the remaining attempt, both runs differed only on `pending/snd_raw_drain`, a real-time audio case that is sensitive to load (#104).
-  - Repeating a check in one checkout can also fail on file I/O cases, because of files left in `build/bless-check/` by the previous run (#103). This is independent of the container.
-- Issue #83 records the raw output.
+  - `scripts/dev.sh make test`: 345 passed, 0 failed, 0 skipped.
+  - `scripts/dev.sh make rt-test`: 1 passed, 0 failed.
+  - `scripts/dev.sh make sss-test`: 67 pass, 0 run-fail, which is the ratchet. `music_test` took 15.4 s and 16.7 s against the 20 s limit, on a loaded host.
+- **Native build:** the same `make test` (345 passed, with the same results at `QBOOSTER_JOBS=1` and `8`) and `make rt-test` passed natively. The Makefile rebuilt every object for the host compiler.
+- **Timing-dependent case:** `conformance/snd_raw_drain` (#104, made timing-independent in #109) gave `same` in 9 container runs, 12 native runs, and 4 runs of a container check concurrent with a native check.
+- **Concurrency:** containers started at the same time from different worktrees never interfered with each other's compiles. Two checks of one worktree at the same time share `build/bless-check/` and can overwrite each other's output. Run concurrent checks from separate worktrees.
+
+The first measurements, with 39 cases and 51 pending ones, are in issue #83.
