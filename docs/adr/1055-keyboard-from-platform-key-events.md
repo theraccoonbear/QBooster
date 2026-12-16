@@ -28,7 +28,7 @@ These rules come from the blessed cases below, not from reading: each was found 
 
 ## Consequences
 
-- A backend for another platform maps its key events to HID usage IDs; the codes come out the same.
+- A backend for another platform maps its key events to HID usage IDs; the codes come out the same. The browser backend does (ADR-1066); its tests give the input script raw steps, `key USAGE VALUE MODS`, which the headless backend passes on unchanged.
 - The X11 lookup assumes a US layout, which is what the cases were blessed with. Other layouts give other characters in qb64pe; they are not handled.
 - **Known SDL2 differences** (follow-up issues):
   - SDL2's own key events at a focus change (decision 6) are dropped only under X11. With another video driver (Wayland, Windows, macOS) a focus loss releases every held key and a focus gain presses the modifiers that are down, and a key held through the change is not reported released.

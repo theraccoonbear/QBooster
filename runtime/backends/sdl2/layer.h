@@ -9,7 +9,8 @@
  * and WAV output) is the headless code as is. Input is the window's events,
  * then the headless input script (QBRT_INPUT, docs/adr/1055-*.md). The audio
  * calls go to an SDL audio device, or to the headless queue when there is
- * none (docs/adr/1057-*.md).
+ * none (docs/adr/1057-*.md). The browser backend (runtime/backends/browser/
+ * browser.c, docs/adr/1066-*.md) is layered over headless.c the same way.
  *
  * In headless.c this file is included before any system header, so it
  * includes none itself.
@@ -33,6 +34,11 @@
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
 #define qbrt_plat_audio_queued qbrt_headless_audio_queued
 #define qbrt_plat_pad_poll qbrt_headless_pad_poll
+#ifdef QBRT_BROWSER_LAYER
+/* a page has no console input: browser.c answers these itself */
+#define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
+#define qbrt_plat_console_read_line qbrt_headless_console_read_line
+#endif
 #else
 void qbrt_headless_shutdown(void);
 int qbrt_headless_poll_input(qbrt_input_event *ev);

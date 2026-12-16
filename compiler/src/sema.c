@@ -192,6 +192,13 @@ static void need_plain_name(const char *name, const char *suffix, int line) {
         fatal_at(line, "'%s%s' is not a valid variable name", name, suffix);
 }
 
+/* An undefined name that starts with _GL is one of qb64pe's OpenGL bindings or
+ * _GLRENDER, excluded by ADR-1317 (conformance/errors/gl_*). */
+static void reject_gl(const char *name, const char *suffix, int line) {
+    if (!strncmp(name, "_GL", 3))
+        fatal_at(line, "%s%s is not supported: OpenGL (_GL) is excluded (ADR-1317)", name, suffix);
+}
+
 static const Builtin *builtin_named(const char *text, const char *suffix) {
     char full[96];
     snprintf(full, sizeof full, "%s%s", text, suffix);
@@ -247,6 +254,7 @@ static const char *assign_builtin_msg(const Expr *t) {
 }
 
 static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
+    reject_gl(name, suffix, line);
     need_plain_name(name, suffix, line);
     if (s->prog->option_explicit)
         fatal_at(line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", name, suffix);
@@ -603,6 +611,7 @@ static Expr *int_literal(Sema *s, int line, int64_t v) {
  * it; in a SUB or FUNCTION it is a local array that is not allocated
  * (conformance/arr_implicit, arr_implicit_dynamic, arr_implicit_sub). */
 static Var *implicit_array(Sema *s, const char *name, const char *suffix, int ndims, int line) {
+    reject_gl(name, suffix, line);
     need_plain_name(name, suffix, line);
     if (s->prog->option_explicit)
         return NULL;
@@ -1688,6 +1697,7 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
     case ST_CALL: {
         Proc *pr = find_proc(s, st->name);
         if (!pr) {
+            reject_gl(st->name, "", st->line);
             if (unsupported_keyword(st->name))
                 fatal_at(st->line, "unsupported statement '%s'", st->name);
             fatal_at(st->line, "SUB '%s' is not defined", st->name);

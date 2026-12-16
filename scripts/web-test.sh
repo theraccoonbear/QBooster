@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# The browser page in headless Chrome, with both builds (docs/adr/1066-*.md).
+#
+# usage: scripts/web-test.sh [--no-sss] [NAME...]
+#
+# Builds each case NAME (default: the list below; an input case in
+# conformance/, or a test of the page in runtime/tests/browser/) for the browser with
+# scripts/web-build.sh into build/web-test/NAME, and SSS's game into build/web
+# (scripts/sss-web.sh --build-only) unless --no-sss; serves build/ on
+# 127.0.0.1 with scripts/web-serve.py, so every page is under a sub-path as on
+# a project site; then, for the JSPI and the Asyncify build each, runs
+# scripts/web-test.mjs in headless Chrome: every case must print its blessed
+# output with its input script played as Chrome key and mouse events, and SSS
+# must run 600 frames with audio and no error.
+#
+# Files kept across visits and HTTP (docs/adr/1067-*.md):
+#   - conformance/files_persist.bas, built with its directory under the kept
+#     $HOME and the argument "once", is loaded three times in one browser
+#     profile, the page reloaded in between: load N must print the "--- run N"
+#     section of its blessed output. A copy of the page in its pr-1/
+#     sub-directory (where GitHub Pages puts a preview under main's page) is
+#     loaded after the first load and must print run 1: it starts afresh, and
+#     the next load of the first page still prints run 2.
+#   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
+#     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
+#     18752) and the server forwards /mock/ to it, so the page reaches it as its
+#     own origin. tools/sss-http/curl_qb64_probe.bas built with qb64pe runs
+#     against the mock natively; built for the browser, it must print the same,
+#     leaving out the header buffer lines ("hdrs "), which show the browser's
+#     view of the headers. SSS's tests/http_queue_test.bas must pass in the page.
+#     qb64pe is QB64PE, else qb64pe on PATH, else /opt/qb64pe/qb64pe.
+#
+# The cases: those whose input the browser can give as a person would. Not
+# run here: the cases that press Caps Lock or Num Lock (the lock state
+# headless Chrome reports with DevTools key events does not follow the
+# script's lock presses: win_keys_caps saw Caps Lock still on after its second
+# press; keys.js follows the browser's lock state, and
+# scripts/browser-keys-test.sh checks it with every lock case), the
+# cases on text screens (no backend draws a text page in a window yet), and
+# the cases whose window behaviour a page does not have (a close button for
+# _EXIT, full screen without a user's gesture).
+#
+# Runs in the dev image's emscripten stage, which has emcc, node, python3 and
+# Chrome's headless shell (QBOOSTER_CHROME):
+#   QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-test
+# Every program runs under a time limit; the server, the mock and the browsers
+# it starts are stopped by their process ids.
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+OUT="$ROOT/build/web-test"
+CHROME=${QBOOSTER_CHROME:-/opt/emsdk/chrome/chrome-headless-shell}
+die() { echo "web-test: $*" >&2; exit 2; }
+
+SSS=1
+if [ "${1:-}" = --no-sss ]; then
+    SSS=0
+    shift
+fi
+CASES=("$@")
+if [ ${#CASES[@]} -eq 0 ]; then
+    CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
+        win_mouse win_mouse_device win_exit_mouse win_resize_stretch console_end)
+    for f in "$ROOT"/conformance/win_keyboard_*.bas; do
+        [ -f "$f" ] || continue
+        grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
+    done
+fi
+
+[ -x "$CHROME" ] || die "no Chrome at $CHROME (set QBOOSTER_CHROME; the emscripten stage of the dev image has one)"
+for t in emcc node python3; do command -v "$t" >/dev/null 2>&1 || die "no $t here"; done
+cd "$ROOT" || exit 2
+
+rm -rf "$OUT"
+mkdir -p "$OUT" || exit 2
+# A case is conformance/NAME.bas with its blessed output, or a test of the
+# page itself, runtime/tests/browser/NAME.bas with NAME.txt.
+src() { # NAME
+    if [ -f "conformance/$1.bas" ]; then
+        echo "conformance/$1.bas conformance/expected/$1.txt"
+    elif [ -f "runtime/tests/browser/$1.bas" ]; then
+        echo "runtime/tests/browser/$1.bas runtime/tests/browser/$1.txt"
+    fi
+}
+for name in "${CASES[@]}"; do
+    read -r bas _ <<<"$(src "$name")"
+    [ -n "$bas" ] || die "no conformance/$name.bas or runtime/tests/browser/$name.bas"
+    scripts/web-build.sh "$bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
+done
+# files kept across reloads: the program's directory under the kept $HOME
+scripts/web-build.sh --program /home/web_user/files_persist/files_persist --args once \
+    conformance/files_persist.bas "$OUT/files_persist" >/dev/null || die "cannot build files_persist for the browser"
+# the same page in a sub-directory, as a pull request's preview lies under
+# main's page on GitHub Pages: one origin, its own files
+cp -r "$OUT/files_persist" "$OUT/files_persist.pr" && mv "$OUT/files_persist.pr" "$OUT/files_persist/pr-1" || exit 2
+
+server= mock= proxy=()
+trap 'kill $server $mock 2>/dev/null' EXIT
+if [ "$SSS" = 1 ]; then
+    scripts/sss-web.sh --build-only || die "cannot build SSS for the browser"
+
+    # HTTP through fetch against SSS's mock server (built with qb64pe; it uses
+    # _OPENHOST), which the page reaches as its own origin under /mock/
+    SSSDIR=$(scripts/fetch-sss.sh | tail -n 1) && [ -f "$SSSDIR/tests/http_queue_test.bas" ] || die "no SSS checkout"
+    SSSDIR=$(cd "$SSSDIR" && pwd -P)
+    QB64PE=${QB64PE:-$(command -v qb64pe || echo /opt/qb64pe/qb64pe)}
+    [ -x "$QB64PE" ] || die "no qb64pe at $QB64PE (set QB64PE)"
+    HOUT="$OUT/http"
+    mkdir -p "$HOUT/probe" || exit 2
+    scripts/with-qb64pe-lock.sh timeout 300 "$QB64PE" -x -q -m "$SSSDIR/tools/http_mock_server.bas" \
+        -o "$HOUT/http_mock_server" </dev/null >"$HOUT/http_mock_server.log" 2>&1
+    [ -x "$HOUT/http_mock_server" ] || { tail -n 20 "$HOUT/http_mock_server.log" >&2; die "qb64pe failed for the mock server"; }
+    cp tools/sss-http/curl_qb64_probe.bas "$SSSDIR/src/sys/curl_qb64.h" "$HOUT/probe/" || exit 2
+    scripts/with-qb64pe-lock.sh timeout 300 "$QB64PE" -x -q -m "$HOUT/probe/curl_qb64_probe.bas" \
+        -o "$HOUT/probe/qb64pe" </dev/null >"$HOUT/probe/qb64pe.log" 2>&1
+    [ -x "$HOUT/probe/qb64pe" ] || { tail -n 20 "$HOUT/probe/qb64pe.log" >&2; die "qb64pe failed for the probe"; }
+    scripts/web-build.sh tools/sss-http/curl_qb64_probe.bas "$OUT/curl_qb64_probe" >/dev/null ||
+        die "cannot build curl_qb64_probe for the browser"
+    scripts/web-build.sh "$SSSDIR/tests/http_queue_test.bas" "$OUT/http_queue_test" >/dev/null ||
+        die "cannot build http_queue_test for the browser"
+
+    PORT=${QBOOSTER_HTTP_PORT:-18752}
+    timeout 1800 "$HOUT/http_mock_server" --port "$PORT" --max-secs 1700 </dev/null >"$HOUT/mock.out" 2>"$HOUT/mock.err" &
+    mock=$!
+    for _ in $(seq 150); do
+        timeout 2 node -e 'fetch(process.argv[1]).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' \
+            "http://127.0.0.1:$PORT/requests" </dev/null && break
+        sleep 0.1
+    done
+    # the qb64pe probe's output, straight to the mock
+    (cd "$HOUT/probe" && timeout 60 ./qb64pe "http://127.0.0.1:$PORT" "$((PORT + 1))" </dev/null 2>&1 |
+        head -c 1048576 >qb64pe.out)
+    grep -q '^--- GET bad scheme' "$HOUT/probe/qb64pe.out" || { head -n 20 "$HOUT/probe/qb64pe.out" >&2; die "the qb64pe probe did not run"; }
+    proxy=(--proxy "/mock/=http://127.0.0.1:$PORT/")
+fi
+
+python3 scripts/web-serve.py --port 0 ${proxy[@]+"${proxy[@]}"} "$ROOT/build" >"$OUT/server.txt" 2>&1 </dev/null &
+server=$!
+for _ in $(seq 100); do
+    [ -s "$OUT/server.txt" ] && break
+    sleep 0.1
+done
+base=$(head -n 1 "$OUT/server.txt")
+case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$OUT/server.txt")" ;; esac
+
+failed=0 passed=0
+for mech in jspi asyncify; do
+    for name in "${CASES[@]}"; do
+        read -r bas expected <<<"$(src "$name")"
+        # at 1:1, as a desktop window shows it, so that the pointer positions
+        # beyond the screen the scripts use are inside the browser's viewport
+        if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web-test/$name/?scale=1" --wasm "$mech" \
+            --check case --case "$bas" --expected "$expected" </dev/null; then
+            passed=$((passed + 1))
+        else
+            failed=$((failed + 1))
+        fi
+    done
+    if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web-test/files_persist/" --wasm "$mech" \
+        --check persist --name files_persist --expected conformance/expected/files_persist.txt \
+        --other "${base}web-test/files_persist/pr-1/" </dev/null; then
+        passed=$((passed + 1))
+    else
+        failed=$((failed + 1))
+    fi
+    if [ "$SSS" = 1 ]; then
+        if timeout 300 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web/" --wasm "$mech" --check sss \
+            --shot "$OUT/sss-$mech.png" </dev/null; then
+            passed=$((passed + 1))
+        else
+            failed=$((failed + 1))
+        fi
+        # the probe's header lines are the browser's view of the headers, not
+        # libcurl's (docs/adr/1067-*.md); every other line must be qb64pe's
+        if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --wasm "$mech" --check run --name curl_qb64_probe \
+            --url "${base}web-test/curl_qb64_probe/?args=${base}mock+$((PORT + 1))" \
+            --compare "$HOUT/probe/qb64pe.out" --ignore '^hdrs ' </dev/null; then
+            passed=$((passed + 1))
+        else
+            failed=$((failed + 1))
+        fi
+        if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --wasm "$mech" --check run --name http_queue_test \
+            --url "${base}web-test/http_queue_test/?args=${base}mock" </dev/null; then
+            passed=$((passed + 1))
+        else
+            failed=$((failed + 1))
+        fi
+    fi
+done
+echo "web-test: $passed passed, $failed failed"
+[ "$failed" -eq 0 ]
