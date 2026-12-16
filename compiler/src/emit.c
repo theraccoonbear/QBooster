@@ -1782,7 +1782,24 @@ static void proc_signature(StrBuf *b, Proc *pr) {
     sb_putc(b, ')');
 }
 
+/* A DECLARE LIBRARY procedure: a call to the runtime's shim, with no
+ * error-pending check (qb64pe calls the C function directly). */
+static void emit_lib_proc(FILE *out, Proc *pr) {
+    StrBuf sig;
+    sb_init(&sig);
+    proc_signature(&sig, pr);
+    fprintf(out, "\n%s {\n    %s" RT("lib_") "%s(", sig.s, pr->is_func ? "return " : "", pr->lib_rt);
+    sb_free(&sig);
+    for (int i = 0; i < pr->nparams; i++)
+        fprintf(out, "%s%s%s", i ? ", " : "", pr->params[i].byval ? "*" : "", pr->params[i].var->cname);
+    fprintf(out, ");\n}\n");
+}
+
 static void emit_proc(FILE *out, Program *prog, Proc *pr) {
+    if (pr->lib) {
+        emit_lib_proc(out, pr);
+        return;
+    }
     StrBuf body, decls;
     sb_init(&body);
     sb_init(&decls);
