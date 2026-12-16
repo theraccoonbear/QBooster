@@ -113,6 +113,7 @@ static void error_text(const char *s) {
     qbrt_plat_error_write(s, strlen(s));
 }
 
+/* qbrt_arr_check() in qbrt.h records error 9 inline the same way */
 void qbrt_error(int code) {
     if (!qbrt_new_error)
         qbrt_new_error = code;

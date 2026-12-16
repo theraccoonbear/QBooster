@@ -256,6 +256,7 @@ struct Stmt {
     /* ST_DO: cond_pos 0 none, 1 at DO, 2 at LOOP; until: UNTIL instead of WHILE */
     Expr *cond;
     int cond_pos, until;
+    int loop_line;   /* ST_DO of DO ... LOOP: the LOOP line */
     /* ST_CALL / ST_EXT / ST_CONST: name and arguments */
     char *name;
     Expr **args;
