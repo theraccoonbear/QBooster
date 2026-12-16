@@ -107,6 +107,7 @@ typedef struct Expr {
     int big;          /* integer literal above INT64_MAX: 1, above UINT64_MAX: 2 (see parse_atom) */
     int wide;         /* such a literal qbooster cannot type (qb64pe's C++ reads it as __int128): 1, negated: 2 */
     const char *littext; /* such a literal as written */
+    int negated;      /* integer literal written after a unary minus (see negate in parser.c) */
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
     char suffix[4];
@@ -189,6 +190,7 @@ typedef struct Udt {
     int resolved;
     int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
     int builtin;     /* _MEM: defined by the runtime (qbrt_mem), no C struct is emitted */
+    int fileio;      /* GET/PUT of a value: 1 packed into bytes (PUT), 2 unpacked (GET); emit makes those functions */
     char *cname;
     struct Udt *next;
 } Udt;

@@ -26,7 +26,7 @@ Milestone 2 core is in. It covers:
 - the string library and numeric functions, RND/RANDOMIZE;
 - DATA/READ/RESTORE (into numeric and string variables, array elements and TYPE elements), `STRING * n` variables, arrays and TYPE elements, and the raw sound statements (`_SNDRAW`, `_SNDRATE`, `_SNDRAWLEN`, `_SNDRAWDONE`, headless);
 - PRINT USING and PRINT #n, USING;
-- sequential and binary file I/O, and the process environment.
+- sequential, binary and random-access file I/O (GET, PUT, SEEK, LOC; not FIELD, LOCK or ACCESS: ADR-1232), and the process environment.
 
 Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-seven SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard is not supported yet.
 
