@@ -1,0 +1,44 @@
+# The reproducible development and test toolchain (docs/adr/1083-*.md).
+# Built and run by scripts/dev.sh, never by hand: the build context is a
+# temporary directory holding only the files listed in INPUTS in scripts/dev.sh,
+# and the image tag is a hash of exactly those files. The worktree is
+# bind-mounted at run time, never copied in.
+#
+# Ubuntu 24.04 is what CI's runners and SSS's dev image (tools/container/ in
+# SSS) use. The base digest and pinned-packages.txt fix the C library (libm)
+# and the compilers, which decide floating-point output; change either only as
+# a deliberate bump checked with scripts/bless.sh --check in the new image.
+FROM docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS dev
+
+ARG QB64PE_VERSION=v4.5.0
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Lines: tools; what scripts/install-qb64pe.sh lists for qb64pe; what
+# setup_lnx.sh checks for; Xvfb (#41), SDL2 (#54); libcurl (#59) is above.
+COPY pinned-packages.txt /tmp/
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends \
+      ca-certificates build-essential pkg-config git gh jq curl xz-utils bsdextrautils \
+      libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libpng-dev \
+      libcurl4-openssl-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev \
+      x11-utils mesa-common-dev \
+      xvfb xauth libsdl2-dev \
+      $(grep -v '^#' /tmp/pinned-packages.txt) \
+ && rm -rf /var/lib/apt/lists/* /tmp/pinned-packages.txt
+
+COPY install-qb64pe.sh install-qb64pe-image.sh warm.bas /tmp/qb64pe-setup/
+RUN --mount=type=secret,id=gh_token \
+    bash /tmp/qb64pe-setup/install-qb64pe-image.sh "$QB64PE_VERSION" /opt/qb64pe \
+ && rm -rf /tmp/qb64pe-setup
+
+RUN git config --system --add safe.directory '*' \
+ && mkdir -p /tmp/home && chmod 1777 /tmp/home
+
+ENV QB64PE=/opt/qb64pe/qb64pe \
+    PATH=/opt/qb64pe:$PATH \
+    HOME=/tmp/home
+
+# Later toolchains (Emscripten and node for M5, the Android and iOS SDKs) are
+# added as further stages, for example "FROM dev AS emscripten", and selected
+# with QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh ...; the default target is
+# this "dev" stage, so it does not grow with them.

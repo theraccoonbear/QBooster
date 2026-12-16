@@ -1,0 +1,10 @@
+b ub i ui l ul q uq not uq+uq not ul+ul
+s d f not s-.25 .5 1/3
+nan big not -0 not tiny
+elseif .5
+while 5  0 
+do while 3 
+do until 3 
+loop while 3  0 
+loop until not 1 
+loop until 2 

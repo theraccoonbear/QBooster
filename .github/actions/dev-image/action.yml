@@ -1,0 +1,17 @@
+name: dev-image
+description: Build or restore the dev image (tools/container/Containerfile) for scripts/dev.sh. Nothing is pushed to a registry.
+
+runs:
+  using: composite
+  steps:
+    - id: tag
+      shell: bash
+      run: echo "tag=$(scripts/dev.sh --tag | tr ':/' '--')" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/dev-image.tar
+        key: ${{ steps.tag.outputs.tag }}
+    - shell: bash
+      run: scripts/ci-image.sh "$RUNNER_TEMP/dev-image.tar"
+      env:
+        GH_TOKEN: ${{ github.token }}

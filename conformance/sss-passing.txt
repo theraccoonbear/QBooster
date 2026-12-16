@@ -69,3 +69,4 @@ tutorial_gate_test
 tutorial_run_test
 upgrade_test
 wave_timing_test
+music_test

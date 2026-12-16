@@ -7,7 +7,8 @@
 #include <string.h>
 
 static qbrt_str **tmp_list;
-static size_t tmp_count, tmp_cap;
+static size_t tmp_cap;
+size_t qbrt_tmp_count;
 
 static void *xrealloc(void *p, size_t n) {
     void *q = realloc(p, n ? n : 1);
@@ -17,11 +18,11 @@ static void *xrealloc(void *p, size_t n) {
 }
 
 static void tmp_push(qbrt_str *s) {
-    if (tmp_count == tmp_cap) {
+    if (qbrt_tmp_count == tmp_cap) {
         tmp_cap = tmp_cap ? tmp_cap * 2 : 64;
         tmp_list = xrealloc(tmp_list, tmp_cap * sizeof *tmp_list);
     }
-    tmp_list[tmp_count++] = s;
+    tmp_list[qbrt_tmp_count++] = s;
     s->tmp = 1;
 }
 
@@ -77,17 +78,11 @@ qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b) {
     return r;
 }
 
-/* qbs_set: an assignment is skipped while an error is pending. */
+/* qbs_set stores whether or not an error is pending: after a failed
+ * subscript check the source is element 0, which qb64pe copies
+ * (conformance/str_elem_err, conformance/type_oob). The statements that skip
+ * the store on an error (a failing destination subscript) test it themselves. */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src) {
-    if (qbrt_new_error)
-        return;
-    qbrt_str_copy(dst, src);
-}
-
-/* A STRING element of a TYPE is written even with an error pending: after
- * a failed subscript check qb64pe stores into element 0
- * (conformance/type_oob). */
-void qbrt_str_copy(qbrt_str *dst, qbrt_str *src) {
     if (dst == src)
         return;
     if (src->len > dst->cap) {
@@ -114,31 +109,17 @@ int32_t qbrt_str_gt(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) > 0); }
 int32_t qbrt_str_le(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) <= 0); }
 int32_t qbrt_str_ge(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) >= 0); }
 
-size_t qbrt_tmp_mark(void) {
-    return tmp_count;
-}
-
-void qbrt_tmp_free_to(size_t mark) {
+void qbrt_tmp_release(size_t mark) {
     qbrt_fixstr_flush(mark);
-    while (tmp_count > mark) {
-        qbrt_str *s = tmp_list[--tmp_count];
+    while (qbrt_tmp_count > mark) {
+        qbrt_str *s = tmp_list[--qbrt_tmp_count];
         free(s->chr);
         free(s);
     }
 }
 
 void qbrt_tmp_cleanup(void) {
-    qbrt_tmp_free_to(0);
-}
-
-int qbrt_cond(size_t mark, long double v, int line, int incl_line, const char *incl_file) {
-    int r = v != 0;
-    qbrt_tmp_free_to(mark);
-    if (qbrt_new_error) {
-        qbrt_check(line, incl_line, incl_file);
-        r = 1;
-    }
-    return r;
+    qbrt_tmp_release(0);
 }
 
 /* ---- string functions ---------------------------------------------------- */

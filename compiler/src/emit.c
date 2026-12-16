@@ -218,7 +218,7 @@ static void udt_field_code(FILE *out, Field *f, int what) {
         else
             fprintf(out, "%s_free(&u->%s%s);\n", f->udt->cname, f->cname, idx);
     } else if (str) {
-        fprintf(out, RT("str_copy") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
+        fprintf(out, RT("str_set") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
     } else if (nested) {
         fprintf(out, "%s_copy(&d->%s%s, &s->%s%s);\n", f->udt->cname, f->cname, idx, f->cname, idx);
     } else {
@@ -269,12 +269,89 @@ static void emit_udts(FILE *out, Program *prog) {
     }
 }
 
-/* A whole TYPE value assigned: memory, plus the strings copied */
-static void emit_udt_assign(Emitter *E, Udt *u, const char *dst, const char *src) {
-    if (u->has_strings)
+/* The parts qb64pe copies a TYPE value in (conformance/type_assign_subscripts):
+ * each string by itself and each run of memory between strings, nested TYPEs
+ * with strings walked in place and ending a run on either side. Each part is
+ * the C statements that copy it from *s to *d. */
+typedef struct {
+    char **stmt;
+    int n;
+    StrBuf run;
+    int run_used;
+} UdtParts;
+
+static void part_add(UdtParts *ps, char *stmt) {
+    ps->stmt = xrealloc(ps->stmt, (size_t)(ps->n + 1) * sizeof *ps->stmt);
+    ps->stmt[ps->n++] = stmt;
+}
+
+static void part_flush(UdtParts *ps) {
+    if (ps->run_used)
+        part_add(ps, sb_take(&ps->run));
+    ps->run_used = 0;
+}
+
+static void udt_parts(UdtParts *ps, Udt *u, const char *prefix) {
+    for (int i = 0; i < u->nfields; i++) {
+        Field *f = &u->fields[i];
+        int str = f->type == QT_STRING && !f->fixlen;
+        int nested = f->type == QT_UDT && f->udt->has_strings;
+        if (!str && !nested) {
+            if (f->ndims || f->fixlen)
+                sb_printf(&ps->run, "memcpy(d->%s%s, s->%s%s, sizeof d->%s%s); ", prefix, f->cname, prefix, f->cname,
+                          prefix, f->cname);
+            else
+                sb_printf(&ps->run, "d->%s%s = s->%s%s; ", prefix, f->cname, prefix, f->cname);
+            ps->run_used = 1;
+            continue;
+        }
+        part_flush(ps);
+        for (int64_t k = 0; k < f->count; k++) {
+            char idx[32] = "";
+            if (f->ndims)
+                snprintf(idx, sizeof idx, "[%" PRId64 "]", k);
+            if (str) {
+                StrBuf b;
+                sb_init(&b);
+                sb_printf(&b, RT("str_set") "(d->%s%s%s, s->%s%s%s);", prefix, f->cname, idx, prefix, f->cname, idx);
+                part_add(ps, sb_take(&b));
+            } else {
+                StrBuf np;
+                sb_init(&np);
+                sb_printf(&np, "%s%s%s.", prefix, f->cname, idx);
+                char *path = sb_take(&np);
+                udt_parts(ps, f->udt, path);
+                part_flush(ps);
+                free(path);
+            }
+        }
+    }
+}
+
+/* A whole TYPE value assigned: memory, plus the strings copied. When a
+ * subscript of either side calls a FUNCTION, qb64pe copies the parts one
+ * statement each and evaluates both subscripts again for every part, source
+ * first (type_assign_subscripts); the pointers are taken in that order
+ * because C leaves the operands of "=" unordered (clang evaluates the
+ * target first). */
+static void emit_udt_assign(Emitter *E, Udt *u, const char *dst, const char *src, int effect) {
+    if (effect) {
+        UdtParts ps;
+        memset(&ps, 0, sizeof ps);
+        sb_init(&ps.run);
+        udt_parts(&ps, u, "");
+        part_flush(&ps);
+        for (int i = 0; i < ps.n; i++) {
+            ex_line(E, "{ const %s *s = &(%s); %s *d = &(%s); %s }", u->cname, src, u->cname, dst, ps.stmt[i]);
+            free(ps.stmt[i]);
+        }
+        free(ps.stmt);
+        sb_free(&ps.run);
+    } else if (u->has_strings) {
         ex_line(E, "%s_copy(&(%s), &(%s));", u->cname, dst, src);
-    else
+    } else {
         ex_line(E, "%s = %s;", dst, src);
+    }
 }
 
 /* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
@@ -1124,9 +1201,9 @@ static char *cond_str(Expr *c, int loc) {
     StrBuf b;
     sb_init(&b);
     char *l = loc_args(loc);
-    sb_puts(&b, RT("cond") "(qbm, ");
+    sb_puts(&b, RT("cond") "(qbm, (");
     emit_expr(&b, c);
-    sb_printf(&b, ", %s)", l);
+    sb_printf(&b, ") != 0, %s)", l);
     free(l);
     return sb_take(&b);
 }
@@ -1499,15 +1576,15 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 if (s->target->fixlen)
                     ex_line(E, "{ %s qbv = %s; " RT("fixstr_set") "(%s, %d, qbv); }", vt, v, t, s->target->fixlen);
                 else if (s->target->qt == QT_STRING)
-                    ex_line(E, "{ %s qbv = %s; " RT("str_copy") "(%s, qbv); }", vt, v, t);
+                    ex_line(E, "{ %s qbv = %s; " RT("str_set") "(%s, qbv); }", vt, v, t);
                 else
                     ex_line(E, "{ %s qbv = %s; %s = qbv; }", vt, v, t);
             } else if (s->target->qt == QT_UDT)
-                emit_udt_assign(E, s->target->udt, t, v);
+                emit_udt_assign(E, s->target->udt, t, v, has_effect(s->value) || has_effect(s->target));
             else if (s->target->fixlen)
                 ex_line(E, RT("fixstr_set") "(%s, %d, %s);", t, s->target->fixlen, v);
             else if (s->target->qt == QT_STRING)
-                ex_line(E, RT("str_copy") "(%s, %s);", t, v);
+                ex_line(E, RT("str_set") "(%s, %s);", t, v);
             else if (qt_is_int(s->target->qt) && s->value->kind == EX_NUM && s->value->is_int)
                 ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
             else

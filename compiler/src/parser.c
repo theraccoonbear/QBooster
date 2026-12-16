@@ -4,7 +4,9 @@
  *   IMP, EQV, XOR, OR, AND, NOT, relational (= <> < > <= >=), + -,
  *   MOD, \, * /, unary minus, ^
  * All binary operators are left-associative (2 ^ 3 ^ 2 = 64), and unary
- * minus binds looser than ^ (-2 ^ 2 = -4).
+ * minus binds looser than ^ (-2 ^ 2 = -4). NOT may also follow a tighter
+ * operator or unary minus (a + NOT b); its operand then runs through the
+ * relational level.
  *
  * Statements that belong to a feature group (file I/O, errors, ...) are
  * found in the groups' tables (ext.h); this file parses the language core:
@@ -213,8 +215,20 @@ static Expr *field_chain(Parser *p, Expr *e) {
     return e;
 }
 
+static Expr *parse_rel(Parser *p);
+
+/* NOT after a binary operator or unary minus (a + NOT b, -NOT b): its operand
+ * runs through the relational level, so a + NOT b + c is a + NOT (b + c) and
+ * a + NOT b = c is a + NOT (b = c) (conformance/not_operand.bas). */
 static Expr *parse_atom(Parser *p) {
     Token *t = cur(p);
+    if (is_kw(t, "NOT")) {
+        advance(p);
+        Expr *e = new_expr(EX_UNARY, t->line);
+        e->op = OP_NOT;
+        e->a = parse_rel(p);
+        return e;
+    }
     if (t->kind == TK_NUMBER) {
         advance(p);
         Expr *e = new_expr(EX_NUM, t->line);

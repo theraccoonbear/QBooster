@@ -1,6 +1,6 @@
 /*
  * qbrt_gfx.h - graphics API used by generated code: image handles, colour
- * functions, PSET/POINT, LINE, _PUTIMAGE, _PRINTSTRING.
+ * functions, PSET/POINT, LINE, CIRCLE, _PUTIMAGE, _PRINTSTRING.
  *
  * Each call mirrors the libqb function named in its comment (QB64-PE 4.5.0,
  * internal/c/libqb.cpp), including the `passed` bit mask that tells which
@@ -20,6 +20,9 @@ struct qbrt_str;
 
 int32_t qbrt_newimage(int32_t w, int32_t h, int32_t bpp, int32_t passed); /* passed: 1 = bpp */
 void qbrt_freeimage(int32_t i, int32_t passed);                          /* passed: 1 = handle */
+/* _COPYIMAGE (func__copyimage): a new handle, -1 for a mode other than the
+ * image's (error 5), 0 for an invalid handle. passed: 1 = mode */
+int32_t qbrt_copyimage(int32_t i, int32_t mode, int32_t passed);
 void qbrt_dest(int32_t i);
 void qbrt_source(int32_t i);
 int32_t qbrt_dest_get(void);   /* _DEST */
@@ -49,6 +52,8 @@ void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t pa
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */
 int32_t qbrt_font_get(int32_t i, int32_t passed);
+/* _PRINTMODE function (func__printmode): 1 keep, 2 only, 3 fill. passed: 1 = image */
+int32_t qbrt_printmode_get(int32_t i, int32_t passed);
 
 /* ---- colour functions --------------------------------------------------- */
 
@@ -93,6 +98,9 @@ double qbrt_point(float x, float y);
 /* LINE (sub_line). bf: 0 line, 1 B, 2 BF. passed: 1 = first point,
  * 4 = STEP on the first point, 2 = STEP on the second, 8 = colour, 16 = style */
 void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf, uint32_t style, int32_t passed);
+/* CIRCLE (sub_circle) for a full circle; STEP, start, end and aspect are not
+ * ported. passed: 2 = colour (libqb's bit) */
+void qbrt_circle(double x, double y, double r, uint32_t col, int32_t passed);
 /* _PUTIMAGE (sub__putimage). passed: 1 = (dx1,dy1), 2 = STEP on it,
  * 4 = (dx2,dy2), 16 = STEP on it, 8 = source, 32 = destination,
  * 64 = (sx1,sy1), 256 = STEP on it, 512 = (sx2,sy2), 1024 = STEP on it,
