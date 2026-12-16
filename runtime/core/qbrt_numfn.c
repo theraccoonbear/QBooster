@@ -66,8 +66,9 @@ void qbrt_delay(double seconds) {
  * of at most 9 ms until one frame period has passed since the previous
  * frame's start (conformance/limit_basic.bas, limit_errors.bas). libqb
  * marks "no call yet" with prev == 0, which its millisecond clock, started
- * at program start, has long passed when the program's code runs; here a
- * flag says it, as a program can reach _LIMIT within its first millisecond. */
+ * at program start, can still read when the program's code runs (1 ms in
+ * qb64pe 4.5.0, ADR-1319), so a _LIMIT in that millisecond is not counted;
+ * here a flag says it, and pacing starts from the first call. */
 void qbrt_limit(double fps) {
     static double prev;
     static int called;
