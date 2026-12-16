@@ -219,6 +219,29 @@ static Expr *field_chain(Parser *p, Expr *e) {
 
 static Expr *parse_rel(Parser *p);
 
+/* An integer literal above INT64_MAX. A CONST reads it with VAL(_UNSIGNED _INTEGER64) after an
+ * unsigned suffix and VAL(_INTEGER64) otherwise, saturating (qb64pe elementGetNumericValue;
+ * conformance/const_saturate.bas, const_big_unsigned.bas). Elsewhere fixoperationorder gives an
+ * unsuffixed one the suffix ~&&, and the C++ ull literal keeps the value mod 2^64 (g++ truncates
+ * a larger one), as does a ~&& one (big_unsigned_literal.bas). With any other suffix, and
+ * negated without one (negate), the C++ literal is a g++ __int128, which C99 cannot reproduce. */
+static void big_literal(Parser *p, Expr *e, const Token *t) {
+    e->big = t->big;
+    e->littext = t->text;
+    if (p->in_const) {
+        if (t->suffix[0] && qt_is_unsigned(t->lit_type)) {
+            e->lit_type = QT_UINT64;
+            if (t->big == 2)
+                e->ival = (int64_t)UINT64_MAX;
+        } else {
+            e->lit_type = QT_INT64;
+            e->ival = INT64_MAX;
+        }
+    } else if (t->suffix[0] && t->lit_type != QT_UINT64) {
+        e->wide = 1;
+    }
+}
+
 /* NOT after a binary operator or unary minus (a + NOT b, -NOT b): its operand
  * runs through the relational level, so a + NOT b + c is a + NOT (b + c) and
  * a + NOT b = c is a + NOT (b = c) (conformance/not_operand.bas). */
@@ -233,14 +256,14 @@ static Expr *parse_atom(Parser *p) {
     }
     if (t->kind == TK_NUMBER) {
         advance(p);
-        if (t->saturated && !p->in_const)
-            fatal_at(t->line, "integer literal %s is out of range (not supported yet)", t->text);
         Expr *e = new_expr(EX_NUM, t->line);
         e->is_int = t->is_int;
         e->ival = t->ival;
         e->lit_type = t->lit_type;
         e->ctext = t->ctext;
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
+        if (t->big)
+            big_literal(p, e, t);
         return e;
     }
     if (t->kind == TK_STRING) {
@@ -278,8 +301,21 @@ static Expr *parse_atom(Parser *p) {
  * HEX$(-1&) is LONG: conformance/str_funcs.bas). */
 static Expr *negate(Expr *x, int line) {
     if (x->kind == EX_NUM && !x->paren) {
+        if (x->is_int && x->big && x->wide != 2 &&
+            (x->wide ? !strcmp(x->suffix, "&&") : !x->suffix[0] && x->lit_type == QT_UINT64)) {
+            /* -N with N above INT64_MAX: _INTEGER64, a C++ __int128 literal that fits int64
+             * only for N = 2^63 (big_unsigned_literal.bas) */
+            if (x->big == 1 && (uint64_t)x->ival == (uint64_t)1 << 63) {
+                x->wide = 0;
+                x->lit_type = QT_INT64;
+                x->ival = INT64_MIN;
+            } else {
+                x->wide = 2;
+            }
+            return x;
+        }
         if (x->is_int) {
-            x->ival = -x->ival;
+            x->ival = (int64_t)(0 - (uint64_t)x->ival);
             if (!x->suffix[0] && x->lit_type == QT_LONG && x->ival >= -32768)
                 x->lit_type = QT_INTEGER;
             else if (!x->suffix[0] && x->lit_type == QT_INT64 && x->ival >= -2147483648LL)
