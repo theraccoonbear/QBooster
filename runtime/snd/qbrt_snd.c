@@ -60,6 +60,7 @@ void qbrt_sndraw_mono(float v) {
 }
 
 double qbrt_sndrawlen(void) {
+    qbrt_yield(QBRT_YIELD_POLL);
     flush();
     int rate = qbrt_plat_audio_rate();
     if (rate <= 0)

@@ -9,10 +9,11 @@
  * sdl2 (the first interactive backend). Later: Emscripten, libretro,
  * mobile, consoles.
  *
- * Execution model (planned, not implemented): the translated BASIC program
- * will run as a coroutine that yields at _DISPLAY, so hosts that own the
- * main loop (web, libretro) can call into it once per frame. Until then the
- * program runs straight through and calls present_frame itself.
+ * Execution model (docs/adr/1062-*.md): by default the program runs straight
+ * through and calls present_frame itself. In host-driven mode (section 9)
+ * the host owns the loop and steps the program, which yields at _DISPLAY,
+ * at its waits and, once the poll budget has passed, at its input and time
+ * reads; the generated C is the same in both modes.
  *
  * All names use the provisional runtime prefix; see README.md.
  */
@@ -283,5 +284,71 @@ int qbrt_plat_setenv(const char *name, const char *value);
 int qbrt_plat_getcwd(char *buf, size_t cap);
 /* Make path the current directory; 0 on success. */
 int qbrt_plat_chdir(const char *path);
+
+/* --- 9. host-driven execution (docs/adr/1062-*.md) ------------------------
+ *
+ * The host entry: implemented by the runtime, called by a host that owns
+ * the main loop. Exactly one of the host and the program runs at a time:
+ * qbrt_host_step() runs the program until its next yield and returns there.
+ * Between steps the host calls no other qbrt_* function.
+ *
+ * Every platform call above is made by the program, on its own context,
+ * including qbrt_plat_init() (at the first step) and qbrt_plat_shutdown().
+ *
+ * Step results:
+ *   QBRT_STEP_FRAME     _DISPLAY has presented a frame.
+ *   QBRT_STEP_WAIT      the program waits (_DELAY, _LIMIT, SLEEP, the END
+ *                       prompt). wait_ns is how long, from the yield; or
+ *                       QBRT_WAIT_INPUT: until a line of console input. When
+ *                       it is next stepped, the program completes the wait
+ *                       through qbrt_plat_sleep_ns(wait_ns) (or reads the
+ *                       line), so a host may wait before stepping again or
+ *                       step at once.
+ *   QBRT_STEP_POLL      the program read input, TIMER or the audio queue
+ *                       and the poll budget had passed since its last yield.
+ *   QBRT_STEP_FINISHED  END, SYSTEM, an unhandled error or the end of the
+ *                       program: exit_code is the process status the
+ *                       straight-through program would exit with. The
+ *                       program's context is never resumed. */
+enum { QBRT_STEP_FRAME = 1, QBRT_STEP_WAIT, QBRT_STEP_POLL, QBRT_STEP_FINISHED };
+#define QBRT_WAIT_INPUT UINT64_MAX
+
+typedef struct qbrt_host_step_info {
+    int kind;         /* QBRT_STEP_* */
+    uint64_t wait_ns; /* QBRT_STEP_WAIT */
+    int exit_code;    /* QBRT_STEP_FINISHED */
+} qbrt_host_step_info;
+
+/* Create the program's context (argc/argv as the process's own); the
+ * program does not run until the first step. 0, or -1 if the context
+ * cannot be created. Once per process. */
+int qbrt_host_start(int argc, char **argv);
+/* The poll budget: a poll point yields only when this much time has passed
+ * since the program's last yield. Default one host frame (1/60 s); 0 yields
+ * at every poll point. */
+void qbrt_host_set_poll_budget(uint64_t ns);
+/* Run the program until its next yield or its end. */
+void qbrt_host_step(qbrt_host_step_info *info);
+/* End the program if it has not finished (at its current yield, as SYSTEM
+ * would: audio finished, qbrt_plat_shutdown(), status 0), release its
+ * context and return its exit status. */
+int qbrt_host_stop(void);
+
+/* The mechanism: implemented per host, used only by the runtime's side of
+ * the host entry. The desktop backends use a program thread
+ * (runtime/backends/thread/qbrt_thread.c, POSIX threads). */
+
+/* Create the program's context with a stack of stack_bytes; entry runs at
+ * the first resume. 0, or -1 on failure. */
+int qbrt_plat_ctx_start(void (*entry)(void), size_t stack_bytes);
+/* Host side: run the program until it yields or ends; 1 when it has ended
+ * (entry returned or qbrt_plat_ctx_exit was called), else 0. */
+int qbrt_plat_ctx_resume(void);
+/* Program side: hand control to the host and wait for the next resume. */
+void qbrt_plat_ctx_yield(void);
+/* Program side: end the program now, from any depth; does not return. */
+void qbrt_plat_ctx_exit(void);
+/* Host side, after the program has ended: release its context. */
+void qbrt_plat_ctx_join(void);
 
 #endif

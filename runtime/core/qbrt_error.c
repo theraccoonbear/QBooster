@@ -149,7 +149,7 @@ void qbrt_check(int line, int incl_line, const char *incl_file) {
         error_text(")\n");
         error_text(message(code));
         error_text("\n");
-        exit(1);
+        qbrt_exit(1);
     }
     err_num = (uint32_t)code;
     handling = 1;
@@ -204,5 +204,5 @@ void qbrt_unimplemented(const char *what) {
     error_text("qbrt: not implemented: ");
     error_text(what);
     error_text("\n");
-    exit(1);
+    qbrt_exit(1);
 }

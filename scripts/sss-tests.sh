@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Milestone M2: build and run the SSS console unit tests with qbooster.
 #
-# usage: scripts/sss-tests.sh [-j N] [NAME...]
+# usage: scripts/sss-tests.sh [-j N] [--host-driven] [--watchdog] [NAME...]
+#
+# --host-driven runs every test host-driven (QBRT_EXEC=host, as QBRT_EXEC=host
+# in the environment does; docs/adr/1062-*.md); QBRT_POLL_BUDGET_NS reaches the
+# tests. --watchdog translates with qbooster --watchdog. The ratchet is the same.
 #
 # For each entry of tests/list.txt in the SSS checkout (or only the entries
 # given as arguments): qbooster -> C -> cc -> run. Each test is classified as
@@ -69,14 +73,22 @@ OUT=${QBOOSTER_SSS_OUT:-$ROOT/build/sss-tests}
 RATCHET="$ROOT/conformance/sss-passing.txt"
 
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+QB_FLAGS=()
+MODE=${QBRT_EXEC:-straight}
 while [ $# -gt 0 ]; do
     case $1 in
     -j) [ $# -ge 2 ] || { echo "sss-tests: -j needs a number" >&2; exit 2; }; JOBS=$2; shift ;;
     -j*) JOBS=${1#-j} ;;
+    --host-driven) MODE=host ;;
+    --watchdog) QB_FLAGS=(--watchdog) ;;
     *) break ;;
     esac
     shift
 done
+case $MODE in
+straight | host) export QBRT_EXEC=$MODE ;;
+*) echo "sss-tests: QBRT_EXEC must be straight or host, not '$MODE'" >&2; exit 2 ;;
+esac
 case $JOBS in
 '' | *[!0-9]* | 0*) echo "sss-tests: job count must be a positive integer, not '$JOBS'" >&2; exit 2 ;;
 esac
@@ -197,7 +209,7 @@ sss_test() { # IDX ENTRY
     fi
     t0=$(now)
     # run from the SSS root: its $EMBED paths ('assets/...') are relative to the working directory (ADR-0015)
-    if ! (cd "$SSS" && timeout 60 "$ROOT/build/qbooster" "$src" -o "$OUT/$flat.c") </dev/null 2>"$OUT/$flat.qbooster.log" >/dev/null; then
+    if ! (cd "$SSS" && timeout 60 "$ROOT/build/qbooster" ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} "$src" -o "$OUT/$flat.c") </dev/null 2>"$OUT/$flat.qbooster.log" >/dev/null; then
         printf '%s\ttranspile-fail\t%s\t\n' "$name" "$(head -n 1 "$OUT/$flat.qbooster.log" | sed "s|^[^:]*:[0-9]*: ||" | tr '\t' ' ')" >"$OUT/res/$idx.tsv"
         return
     fi
@@ -255,7 +267,7 @@ for ((i = 0; i < n; i++)); do
     [ -f "$OUT/res/$i.ph" ] && cat "$OUT/res/$i.ph" >>"$OUT/phases.tsv"
 done
 
-echo "SSS tests (pinned $(tr -d '[:space:]' <"$ROOT/sss.ref" | head -c 12))"
+echo "SSS tests (pinned $(tr -d '[:space:]' <"$ROOT/sss.ref" | head -c 12); execution $MODE${QB_FLAGS[*]:+, qbooster ${QB_FLAGS[*]}}${QBRT_POLL_BUDGET_NS:+, poll budget ${QBRT_POLL_BUDGET_NS} ns})"
 echo "time: CPU / wall clock"
 awk -F'\t' '{ printf "%-28s %-15s %13s  %s\n", $1, $2, ($4 == "" ? "-" : $4 "s / " $5 "s"), $3 }' "$OUT/results.tsv" | cut -c1-160
 echo

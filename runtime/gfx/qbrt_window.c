@@ -51,6 +51,7 @@ int32_t qbrt_smooth_get(void) {
 }
 
 int32_t qbrt_exit_get(void) {
+    qbrt_yield(QBRT_YIELD_POLL);
     return qbrt_plat_exit_requests();
 }
 
