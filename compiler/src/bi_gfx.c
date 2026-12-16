@@ -393,10 +393,42 @@ static void sema_saveimage(Sema *s, Stmt *st) {
     st->mode = positional_args(s, &st->args, &st->nargs, "Sls", "_SAVEIMAGE", st->line);
 }
 
-/* _FILLBACKGROUND, _KEEPBACKGROUND, _ONLYBACKGROUND: the mode numbers of qbrt_printmode */
-static void emit_fillbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '1'); }
-static void emit_keepbackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '2'); }
-static void emit_onlybackground(StrBuf *b, Expr *e) { (void)e, sb_putc(b, '3'); }
+/* _PRINTMODE {_FILLBACKGROUND | _KEEPBACKGROUND | _ONLYBACKGROUND} [, image]
+ * The three keywords exist only here; qb64pe rejects them elsewhere with
+ * "Invalid variable name" and rejects any other first argument with a syntax
+ * error (conformance/errors/gfx_printmode_*). st->mode: the mode number of
+ * qbrt_printmode times 2, plus 1 when an image is given. */
+static Stmt *parse_printmode(Parser *p, const StmtDef *d, int line) {
+    static const char *const kws[] = {"_FILLBACKGROUND", "_KEEPBACKGROUND", "_ONLYBACKGROUND"};
+    Stmt *st = new_gfx_stmt(d, line, 1);
+    int k;
+    for (k = 0; k < 3; k++)
+        if (px_accept_kw(p, kws[k]))
+            break;
+    if (k == 3)
+        fatal_at(line, "_PRINTMODE needs _FILLBACKGROUND, _KEEPBACKGROUND or _ONLYBACKGROUND, found %s",
+                 px_tok_desc(px_cur(p)));
+    st->mode = (k + 1) * 2;
+    if (px_accept(p, TK_COMMA)) {
+        st->args[0] = px_expr(p);
+        st->mode |= 1;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_printmode(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_printmode(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, RT("printmode") "(%d, ", st->mode >> 1);
+    put_arg(&b, st->args[0], 'L');
+    sb_printf(&b, ", %d);", st->mode & 1);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
 
 const Builtin gfx_funcs[] = {
     {"_NEWIMAGE", "newimage", "LLl", QT_LONG, 0, NULL, NULL, 0},
@@ -409,9 +441,8 @@ const Builtin gfx_funcs[] = {
     {"_FONT", "font_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_PRINTMODE", "printmode_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_COPYIMAGE", "copyimage", "Ll", QT_LONG, 0, NULL, NULL, 0},
-    {"_FILLBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_fillbackground, 0},
-    {"_KEEPBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_keepbackground, 0},
-    {"_ONLYBACKGROUND", NULL, "", QT_LONG, 1, NULL, emit_onlybackground, 0},
+    {"_DEFAULTCOLOR", "defaultcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
+    {"_BACKGROUNDCOLOR", "backgroundcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
     {"POINT", "point", "RR", QT_DOUBLE, 0, NULL, NULL, 0},
     {"_LOADIMAGE", "loadimage", "Sls", QT_LONG, 0, type_loadimage, NULL, 0},
     {"_RGB", "rgb", "LLLl", COLOUR_QT, 0, NULL, NULL, 0},
@@ -432,7 +463,7 @@ const StmtDef gfx_stmts[] = {
     {"_BLEND", NULL, "blend", "l", NULL, NULL, NULL},
     {"_DONTBLEND", NULL, "dontblend", "l", NULL, NULL, NULL},
     {"_FONT", NULL, "font_set", "Ll", NULL, NULL, NULL},
-    {"_PRINTMODE", NULL, "printmode", "Ll", NULL, NULL, NULL},
+    {"_PRINTMODE", NULL, NULL, NULL, parse_printmode, sema_printmode, emit_printmode},
     {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},

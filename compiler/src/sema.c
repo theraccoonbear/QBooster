@@ -179,7 +179,16 @@ static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) 
     return find_typed(s, name, name_type(s, name, suffix, line));
 }
 
+/* qb64pe: "Invalid variable name" for a name that starts with an underscore, which
+ * includes _FILLBACKGROUND, _KEEPBACKGROUND and _ONLYBACKGROUND outside _PRINTMODE
+ * (conformance/errors/gfx_background_const*). */
+static void need_plain_name(const char *name, const char *suffix, int line) {
+    if (name[0] == '_')
+        fatal_at(line, "'%s%s' is not a valid variable name", name, suffix);
+}
+
 static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
+    need_plain_name(name, suffix, line);
     if (s->prog->option_explicit)
         fatal_at(line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", name, suffix);
     QType t = name_type(s, name, suffix, line);
@@ -381,6 +390,7 @@ static const char *type_desc(QType t, Udt *u) {
 static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     if (shared && s->proc)
         fatal_at(d->line, "DIM SHARED is only allowed at module level");
+    need_plain_name(d->name, d->suffix, d->line);
     if (find_const(s, d->name))
         fatal_at(d->line, "name '%s' is already a CONST", d->name);
     if (d->as_type == QT_UDT)

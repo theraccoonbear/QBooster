@@ -21,14 +21,14 @@ Alpha blending uses libqb's lookup tables (`cblend`, `ablend`), built with the s
 
 The runtime starts in the state of a `$CONSOLE:ONLY` program: indexes 0 and 1 are reserved, SCREEN 0 pages 0-7 are text images 2-9 (`_DISPLAY` = -2), and the console is image 10 (`_CONSOLE` = -10), which is also the first `_DEST` and `_SOURCE`. Handles are negated indexes; a handle >= 0 names a SCREEN page. `_NEWIMAGE` and `_COPYIMAGE` reuse the most recently freed index, else take the next one. A copy duplicates the pixels and the whole drawing state (size, blend state, font, print mode, colours, graphics cursor, and the console mark of a copy of `_CONSOLE`); only the SCREEN-page mark is dropped, so a copy of a page can be freed. Freeing the current `_DEST` or `_SOURCE` moves it to the display page.
 
-Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT`, `_PRINTMODE`, `_BLEND` and the palette lookup of `_RGB`/`_RGBA`, they can be copied with `_COPYIMAGE`, and drawing on them raises error 5 as in qb64pe.
+Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT`, `_PRINTMODE`, `_BLEND`, `_DEFAULTCOLOR`, `_BACKGROUNDCOLOR` and the palette lookup of `_RGB`/`_RGBA`, `_FONT n` sets the font (of every page on a SCREEN page, of the image only on the console), they can be copied with `_COPYIMAGE`, and drawing on them raises error 5 as in qb64pe.
 
 ## Not implemented
 
 These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error_write()`, stderr on the headless backend, exit status 1) instead of behaving differently from qb64pe:
 
 - `_NEWIMAGE` with a mode other than 32 (palette images), and `_PUTIMAGE` from a text image
-- `COLOR` on a text or console destination, `_PRINTSTRING` on a text image, `_FONT` on a text image
+- `COLOR` on a text or console destination, `_PRINTSTRING` on a text image
 - `_PUTIMAGE` with the same image as source and destination
 - `_COPYIMAGE` with mode 33 (a hardware image)
 - PRINT while `_DEST` is a 32-bit image (PRINT with `_DEST` on a text page writes nothing, as in qb64pe)

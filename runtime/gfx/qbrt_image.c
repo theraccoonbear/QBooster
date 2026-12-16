@@ -559,8 +559,13 @@ void qbrt_font_set(int32_t f, int32_t i, int32_t passed) {
         qbrt_error(258);
         return;
     }
-    if (im->text) {
-        qbrt_unimplemented("_FONT on a text image");
+    /* sub__font: a SCREEN page changes the font of every page; the console and
+     * other text images change only themselves (conformance/gfx_font_text) */
+    if (im->text && im->screen) {
+        int32_t n;
+        for (n = 0; n < pages; n++)
+            if (page[n])
+                qbrt_gfx_imgs[page[n]].font = (uint32_t)f;
         return;
     }
     im->font = (uint32_t)f;
@@ -569,6 +574,17 @@ void qbrt_font_set(int32_t f, int32_t i, int32_t passed) {
 int32_t qbrt_font_get(int32_t i, int32_t passed) {
     int32_t k = resolve_opt(i, passed);
     return k < 0 ? 0 : (int32_t)qbrt_gfx_imgs[k].font;
+}
+
+/* func__defaultcolor, func__backgroundcolor */
+uint32_t qbrt_defaultcolor(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : qbrt_gfx_imgs[k].color;
+}
+
+uint32_t qbrt_backgroundcolor(int32_t i, int32_t passed) {
+    int32_t k = resolve_opt(i, passed);
+    return k < 0 ? 0 : qbrt_gfx_imgs[k].background_color;
 }
 
 int32_t qbrt_printmode_get(int32_t i, int32_t passed) {
