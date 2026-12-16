@@ -218,7 +218,7 @@ static void udt_field_code(FILE *out, Field *f, int what) {
         else
             fprintf(out, "%s_free(&u->%s%s);\n", f->udt->cname, f->cname, idx);
     } else if (str) {
-        fprintf(out, RT("str_copy") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
+        fprintf(out, RT("str_set") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
     } else if (nested) {
         fprintf(out, "%s_copy(&d->%s%s, &s->%s%s);\n", f->udt->cname, f->cname, idx, f->cname, idx);
     } else {
@@ -1499,7 +1499,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 if (s->target->fixlen)
                     ex_line(E, "{ %s qbv = %s; " RT("fixstr_set") "(%s, %d, qbv); }", vt, v, t, s->target->fixlen);
                 else if (s->target->qt == QT_STRING)
-                    ex_line(E, "{ %s qbv = %s; " RT("str_copy") "(%s, qbv); }", vt, v, t);
+                    ex_line(E, "{ %s qbv = %s; " RT("str_set") "(%s, qbv); }", vt, v, t);
                 else
                     ex_line(E, "{ %s qbv = %s; %s = qbv; }", vt, v, t);
             } else if (s->target->qt == QT_UDT)
@@ -1507,7 +1507,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             else if (s->target->fixlen)
                 ex_line(E, RT("fixstr_set") "(%s, %d, %s);", t, s->target->fixlen, v);
             else if (s->target->qt == QT_STRING)
-                ex_line(E, RT("str_copy") "(%s, %s);", t, v);
+                ex_line(E, RT("str_set") "(%s, %s);", t, v);
             else if (qt_is_int(s->target->qt) && s->value->kind == EX_NUM && s->value->is_int)
                 ex_line(E, "%s = (%s)%s;", t, qt_ctype(s->target->qt), v);
             else
