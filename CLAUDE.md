@@ -42,6 +42,7 @@ Commits and pushes to a feature branch and opening a PR need no confirmation.
 - Before opening a PR: `git log --oneline origin/main..HEAD` shows only this branch's commits.
 - Stay on task. A bug or idea found along the way becomes an issue, not a change on the current branch, unless the current branch introduced it.
 - PR body: `Closes #N` for every issue it resolves. Push after every commit on a PR branch. Open the PR as a draft once `make test` passes; mark it ready when CI is green.
+- Push once `make` and `make test` pass, plus the test that targets the change; CI runs the rest of the matrix in parallel. Do not run long serial local suites that CI already runs before pushing, and do not leave a branch that others depend on unpushed while waiting on background runs.
 - No AI attribution trailers in commits or PR bodies (`Co-Authored-By: ...` and similar).
 - Write commits, issues, PRs and docs in neutral, impersonal terms: state decisions and requirements, never who said what.
 
