@@ -17,9 +17,11 @@
 # A window case ("' window" among its first five lines; see scripts/bless.sh
 # and docs/adr/1041-*.md) was blessed under xvfb-run but runs here like any
 # other case, on the headless backend, with DISPLAY removed from its
-# environment: it needs no X server. An input case (lines starting "'> ";
-# docs/adr/1055-*.md) gets those lines, without the prefix, as the headless
-# backend's input script: its run has QBRT_INPUT set to a copy of them.
+# environment: it needs no X server. QBOOSTER_WINDOW_DISPLAY=keep leaves
+# DISPLAY set, so a build with BACKEND=sdl2 run under xvfb-run opens real X11
+# windows (docs/adr/1054-*.md). An input case (lines starting "'> ";
+# docs/adr/1055-*.md) gets those lines, without the prefix, as the backend's
+# input script: its run has QBRT_INPUT set to a copy of them.
 #
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
@@ -70,6 +72,7 @@ mkdir -p "$OUT"
 cd "$ROOT" || exit 2
 timeout 300 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
 CFLAGS=$(make -s print-cflags)
+LIBS=$(make -s print-libs)
 
 # shellcheck disable=SC2086
 if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c -lm >"$OUT/probe.log" 2>&1 ||
@@ -117,7 +120,7 @@ case_main() { # NAME
     # each executable gets a fresh directory, below the one it is launched from
     rm -rf "$OUT/run/$name" && mkdir -p "$OUT/run/$name/bin"
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" build/libqbrt.a -lm \
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/run/$name/bin/$name" "$OUT/$name.c" $LIBS \
         >"$OUT/$name.cc.log" 2>&1; then
         report_fail "$name" "C compile failed (build/conformance/$name.cc.log)"
         head -n 10 "$OUT/$name.cc.log"
@@ -129,7 +132,7 @@ case_main() { # NAME
         return 1
     fi
     case_env=$(head -n 10 "$src" | sed -n "s/^' env: //p")
-    head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"
+    [ "${QBOOSTER_WINDOW_DISPLAY:-}" = keep ] || { head -n 5 "$src" | tr -d '\r' | grep -qx "' window" && case_env="-u DISPLAY $case_env"; }
     if grep -q "^'> " "$src"; then
         sed -n "s/^'> //p" "$src" | tr -d '\r' >"$OUT/run/$name/input.txt"
         case_env="$case_env QBRT_INPUT=$OUT/run/$name/input.txt"
@@ -188,7 +191,7 @@ case_failfast() { # SRC
         return
     fi
     # shellcheck disable=SC2086
-    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" build/libqbrt.a -lm \
+    if ! timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$OUT/ff_$base" "$OUT/ff_$base.c" $LIBS \
         >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
         report_fail "$name" "C compile failed or warned (build/conformance/ff_$base.cc.log)"
         return

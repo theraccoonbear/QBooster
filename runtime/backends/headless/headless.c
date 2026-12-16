@@ -10,6 +10,9 @@
  *   QBRT_AUDIO_WAV=FILE    write pushed audio to FILE (stereo 32-bit float WAV)
  * A relative DIR or FILE is taken from the directory the program was
  * started in.
+ *
+ * The sdl2 backend compiles this file again with some of its calls renamed
+ * and puts a window over them (runtime/backends/sdl2/layer.h).
  */
 #define _XOPEN_SOURCE 700
 #include "../../platform.h"
@@ -177,6 +180,9 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
 
 /* The window: never shown, never full screen, no close request, no mouse. */
 void qbrt_plat_window_show(void) {
+}
+
+void qbrt_plat_window_resize_stretch(void) {
 }
 
 void qbrt_plat_fullscreen_request(int mode, int smooth) {
