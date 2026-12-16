@@ -26,6 +26,10 @@
 #   make EXEC=host ...  run every program the test targets run host-driven (exports
 #                       QBRT_EXEC=host: a program thread stepped by the desktop host loop;
 #                       docs/adr/1062-*.md); EXEC=straight (the default) runs them straight through
+#   make TARGET=wasm [WASM=jspi|asyncify] all|test|rt-test  the runtime and programs for wasm32
+#                       with emcc, run under node, host-driven (docs/adr/1064-*.md; in the dev image's
+#                       emscripten stage: QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make ...)
+#   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi or wasm-asyncify
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -111,9 +115,66 @@ else ifneq ($(HTTP),none)
 $(error HTTP must be none or curl, not '$(HTTP)')
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test bless clean print-cflags print-libs difftest FORCE
+# The target the runtime and programs are built for (#64). TARGET=native, the
+# default, is the host's C compiler. TARGET=wasm builds the runtime with
+# Emscripten (emcc, in the dev image's emscripten stage) for wasm32, and
+# programs as JavaScript plus NAME.wasm that node runs: the headless backend over
+# node's own file system (NODERAWFS), environment and standard streams.
+# build/qbooster itself is always native. WASM picks how a program yields to
+# its host (docs/adr/1064-*.md): jspi (the default) or asyncify; the test
+# targets run programs host-driven unless EXEC=straight.
+TARGET ?= native
+ifeq ($(TARGET),wasm)
+WASM ?= jspi
+ifeq ($(filter $(WASM),jspi asyncify),)
+$(error WASM must be jspi or asyncify, not '$(WASM)')
+endif
+ifneq ($(BACKEND),headless)
+$(error TARGET=wasm has the headless backend only, not BACKEND=$(BACKEND))
+endif
+ifneq ($(HTTP),none)
+$(error TARGET=wasm has no HTTP yet (HTTP=$(HTTP)))
+endif
+EMCC ?= emcc
+EMAR ?= emar
+WBUILD = $(BUILD)/wasm
+EMCC_ID := $(shell $(EMCC) --version 2>/dev/null | head -n 1)
+ifeq ($(EMCC_ID),)
+$(error TARGET=wasm needs emcc; QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh has it)
+endif
+WASM_RT_OBJ = $(patsubst runtime/%.c,$(WBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c \
+	runtime/backends/http/qbrt_http_none.c runtime/backends/emscripten/ctx.c)
+RT_LIB = $(WBUILD)/libqbrt-$(WASM).a
+# What every program links: node's file system, environment and exit status;
+# an 8 MiB stack, as a native main thread has (TYPE locals are large, ADR-0017).
+RT_LIBS = -lm -sNODERAWFS=1 -sNODE_HOST_ENV=1 -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 \
+	-sSTACK_SIZE=8388608 -sINITIAL_MEMORY=33554432 --pre-js runtime/backends/emscripten/pre.js
+# The yield mechanism (docs/adr/1064-*.md; runtime/backends/emscripten/ctx*):
+# JSPI suspends main (the host loop) and qbrt_em_program (the program) as two
+# stacks; Asyncify instruments only the functions qbooster lists for the
+# program (qbooster --asyncify-list, passed as -sASYNCIFY_ONLY=@FILE by the
+# scripts that link programs); without a list it instruments every function
+# that can reach the yield.
+ifeq ($(WASM),jspi)
+RT_LIBS += -sJSPI -sJSPI_EXPORTS=main,qbrt_em_program --js-library runtime/backends/emscripten/ctx_jspi.js
+else
+RT_LIBS += -sASYNCIFY -sASYNCIFY_IMPORTS=qbrt_plat_ctx_yield --js-library runtime/backends/emscripten/ctx_asyncify.js
+endif
+# The test targets run programs host-driven unless EXEC says otherwise.
+ifeq ($(EXEC),)
+export QBRT_EXEC := host
+endif
+endif
 
+.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+
+ifeq ($(TARGET),wasm)
+all: $(BUILD)/qbooster $(RT_LIB)
+else ifeq ($(TARGET),native)
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
+else
+$(error TARGET must be native or wasm, not '$(TARGET)')
+endif
 
 $(BUILD)/cc-id: FORCE
 	@mkdir -p $(BUILD)
@@ -180,13 +241,47 @@ print-cflags:
 print-libs:
 	@echo $(RT_LIB) $(RT_LIBS)
 
+# The compiler for generated programs, and the target: native, wasm-jspi or
+# wasm-asyncify (a wasm program is JavaScript plus a .wasm file, run with node).
+ifeq ($(TARGET),wasm)
+print-cc:
+	@echo $(EMCC)
+
+print-target:
+	@echo wasm-$(WASM)
+else
+print-cc:
+	@echo $(CC)
+
+print-target:
+	@echo native
+endif
+
+# The runtime for wasm32 (TARGET=wasm): the same sources and flags, built by
+# emcc into build/wasm/.
+$(WBUILD)/emcc-id: FORCE
+	@mkdir -p $(WBUILD)
+	@printf '%s\n' '$(EMCC_ID)' | cmp -s - $@ || printf '%s\n' '$(EMCC_ID)' >$@
+
+$(WBUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(WBUILD)/emcc-id
+	@mkdir -p $(dir $@)
+	$(EMCC) $(ALL_CFLAGS) -c -o $@ $<
+
+$(WBUILD)/libqbrt-$(WASM).a: $(WASM_RT_OBJ)
+	@rm -f $@
+	$(EMAR) rcs $@ $(WASM_RT_OBJ)
+
+# Under TARGET=wasm only the tests of what is built for the target run: the
+# others test the scripts themselves, the same for every target.
 test: all
+ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+endif
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
 	scripts/pad-test.sh

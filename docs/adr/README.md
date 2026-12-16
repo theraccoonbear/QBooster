@@ -41,6 +41,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
 | [1060](1060-sss-frame-time-bench.md) | Accepted | SSS's frame-time bench compares the qbooster build with two qb64pe builds, unpinned, on demand |
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
+| [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |

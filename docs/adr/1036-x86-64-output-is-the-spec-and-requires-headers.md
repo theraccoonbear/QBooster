@@ -27,6 +27,10 @@ Expected output is blessed from qb64pe 4.5.0 on Linux x86-64 (glibc). The `porta
 - `requires` is not a way to accept a qbooster bug on another platform. Emulating 80-bit `_FLOAT` and shipping deterministic libm functions are out of scope here; both belong to #65 (cross-target float determinism, which decides whether `runtime/math/` replaces the host libm) and follow SSS#529's finding that SSS should not depend on qb64pe's 80-bit intermediates. When #65 lands deterministic functions, `glibc-libm` cases move back into ordinary cases.
 - `ABS`, negation and other operations on a NaN keep the host's sign; only cases that observe that sign are marked.
 - Making `gate` a required check is a repository-settings decision, separate from this ADR.
+- wasm32 (`make TARGET=wasm`, ADR-1064) has none of the three properties, and the suite skips their `requires` cases there.
+  - Its `long double` is binary128 in software.
+  - Its libm is musl, where `_ASIN(2)` is a negative NaN. That line therefore moved from `math_funcs` to `math_libm`; the "positive on x86-64 and arm64 alike" of cause 3 holds for glibc only.
+  - The WebAssembly specification leaves the sign of an invalid operation's NaN open.
 
 ## Evidence
 
