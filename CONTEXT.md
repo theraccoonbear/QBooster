@@ -28,7 +28,7 @@ runtime/
   core/qbrt_numfmt.c  STR$/PRINT number formatting (port of libqb qbs_str)
   core/qbrt_string.c  strings, temporaries (marks), the string functions (libqb ports)
   core/qbrt_val.c     VAL, HEX$, OCT$
-  core/qbrt_numfn.c   RND, RANDOMIZE, TIMER
+  core/qbrt_numfn.c   RND, RANDOMIZE, TIMER, DATE$, TIME$
   core/qbrt_print.c   PRINT
   core/qbrt_main.c    main(), END, SYSTEM
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
