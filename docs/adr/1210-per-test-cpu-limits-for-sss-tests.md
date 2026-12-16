@@ -12,7 +12,8 @@ Measured on the development host (i7-6700, 8 threads), at the pinned SSS commit:
 
 | build | CPU time | where |
 |---|---|---|
-| qbooster | 11.7 s, 11.9 s (load average 3 to 4); 13.3 s and 20.0 s in two `make sss-test` runs | native |
+| qbooster | 11.7 s, 11.9 s (load average 3 to 4); 13.3 s, 20.0 s, 20.3 s and 20.3 s in four `make sss-test` runs on a shared host | native |
+| qbooster, 16 busy processes, `sss-tests.sh -j 1 music_test` | with the 20 s limit: ended by it at 20.8, 21.0 and 21.0 s (3 of 3 failed); with 40 s: 25.5, 26.4 and 25.5 s (3 of 3 passed) | native |
 | qb64pe 4.5.0 | 70.9 s | native |
 | qb64pe 4.5.0 | 66.1 s | dev container |
 
@@ -21,7 +22,7 @@ A profile of the qbooster build (gprof, `-pg`, 15.8 s of user time) sampled 9.3 
 ## Decision
 
 - `conformance/sss-cpu-limits.txt` lists tests with a CPU limit of their own (`NAME SECONDS`); for those tests it replaces the default for the `ulimit -t` bound, the over-the-limit check and its report, the run-again-alone rule, and the slow report (over half the test's own limit). `QBOOSTER_SSS_CPU_LIMITS` names another file (`scripts/sss-tests-test.sh` uses one); a malformed file stops the run with status 2.
-- `music_test` gets 40 s: 1.5 times its highest measured CPU time under load (26.5 s) and about 0.6 times the qb64pe build's CPU time, so a qbooster build still has to stay well faster than the oracle. Its slow report starts at 20 s, the old limit, so a slowdown is still reported before it fails.
+- `music_test` gets 40 s: 1.5 times its highest measured CPU time under load (26.4 s here, 26.5 s in ADR-0003) and about 0.6 times the qb64pe build's CPU time, so a qbooster build still has to stay well faster than the oracle. Its slow report starts at 20 s, the old limit, so a slowdown is still reported before it fails.
 - The default stays 20 s for every other test.
 
 ## Consequences
