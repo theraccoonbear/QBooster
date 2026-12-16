@@ -175,12 +175,29 @@ int32_t qbrt_loadimage(qbrt_str *name, int32_t bpp, qbrt_str *req, int32_t passe
 static const char *const save_formats[] = {"png", "qoi", "bmp", "tga", "jpg", "hdr", "gif", "ico"};
 #define NFORMATS (sizeof save_formats / sizeof *save_formats)
 
+unsigned char *qbrt_png_encode_argb(const uint32_t *px, int w, int h, int *len) {
+    size_t i, n = (size_t)w * (size_t)h;
+    unsigned char *rgba = malloc(n ? n * 4 : 1), *png;
+    if (!rgba)
+        abort();
+    for (i = 0; i < n; i++) {
+        uint32_t c = px[i];
+        rgba[i * 4] = (unsigned char)(c >> 16);
+        rgba[i * 4 + 1] = (unsigned char)(c >> 8);
+        rgba[i * 4 + 2] = (unsigned char)c;
+        rgba[i * 4 + 3] = (unsigned char)(c >> 24);
+    }
+    png = qbrt_png_encode(rgba, w, h, len);
+    free(rgba);
+    return png;
+}
+
 void qbrt_saveimage(qbrt_str *name, int32_t handle, qbrt_str *req, int32_t passed) {
-    size_t format = 0, i, n, flen;
+    size_t format = 0, i, flen;
     char *path;
     int32_t idx;
     qbrt_img *im;
-    unsigned char *rgba, *png;
+    unsigned char *png;
     int png_len = 0, h, ok;
 
     qbrt_gfx_init();
@@ -239,19 +256,7 @@ void qbrt_saveimage(qbrt_str *name, int32_t handle, qbrt_str *req, int32_t passe
         return;
     }
 
-    n = (size_t)im->width * (size_t)im->height;
-    rgba = malloc(n ? n * 4 : 1);
-    if (!rgba)
-        abort();
-    for (i = 0; i < n; i++) {
-        uint32_t c = im->px[i];
-        rgba[i * 4] = (unsigned char)(c >> 16);
-        rgba[i * 4 + 1] = (unsigned char)(c >> 8);
-        rgba[i * 4 + 2] = (unsigned char)c;
-        rgba[i * 4 + 3] = (unsigned char)(c >> 24);
-    }
-    png = qbrt_png_encode(rgba, im->width, im->height, &png_len);
-    free(rgba);
+    png = qbrt_png_encode_argb(im->px, im->width, im->height, &png_len);
     ok = 0;
     if (png) {
         h = qbrt_plat_file_open(path, QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE);

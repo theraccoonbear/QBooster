@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Frame and audio output of the headless backend (docs/adr/1047-*.md).
+#
+# Builds conformance/win_display_frames.bas and conformance/snd_raw_file.bas
+# with qbooster and runs them with QBRT_FRAME_DIR, QBRT_FRAME_EVERY and
+# QBRT_AUDIO_WAV set and unset, as conformance.sh lays a case out (the
+# executable in run/bin/, started from run/). Checks that:
+#   - stdout is the blessed output whatever the options;
+#   - every presented frame (or every Nth) is written, and each frame file is
+#     byte for byte the PNG _SAVEIMAGE wrote of _DISPLAY right after it;
+#   - the WAV holds exactly the _SNDRAW samples (as the case PUT them) behind
+#     a 44-byte float stereo 48000 Hz header;
+#   - nothing is written when the options are unset, and a bad
+#     QBRT_FRAME_EVERY is refused.
+#
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+CC=${CC:-cc}
+RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+cd "$ROOT" || exit 2
+timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "headless-output-test: build failed"; exit 2; }
+CFLAGS=$(make -s print-cflags)
+
+fail=0
+check() { # NAME CONDITION-EXIT-STATUS
+    if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
+}
+
+build() { # NAME
+    timeout 30 build/qbooster "conformance/$1.bas" -o "$T/$1.c" &&
+        timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" build/libqbrt.a -lm
+}
+
+# run NAME DIR [VAR=VALUE...]: a fresh DIR with the executable in DIR/bin,
+# started from DIR; stdout to DIR/out.txt, the exit status to DIR/status.
+run() {
+    local name=$1 dir=$2
+    shift 2
+    mkdir -p "$dir/bin"
+    cp "$T/$name" "$dir/bin/$name"
+    (cd "$dir" && env -u QBRT_FRAME_DIR -u QBRT_FRAME_EVERY -u QBRT_AUDIO_WAV "$@" \
+        timeout "$RUN_TIMEOUT" "bin/$name" </dev/null 2>"$dir/err.txt" | head -c 65536 >"$dir/out.txt"
+        echo "${PIPESTATUS[0]}" >"$dir/status")
+}
+
+same_output() { # DIR NAME
+    [ "$(cat "$1/status")" = 0 ] && cmp -s "$1/out.txt" "conformance/expected/$2.txt"
+}
+
+u32() { od -An -tu4 -j "$2" -N 4 "$1" | tr -d ' '; }
+u16() { od -An -tu2 -j "$2" -N 2 "$1" | tr -d ' '; }
+str4() { dd if="$1" bs=1 skip="$2" count=4 2>/dev/null; }
+
+build win_display_frames; check "win_display_frames builds" $?
+build snd_raw_file; check "snd_raw_file builds" $?
+
+# Every frame, into a relative directory taken from the start directory.
+d=$T/all
+run win_display_frames "$d" QBRT_FRAME_DIR=frames
+same_output "$d" win_display_frames; check "frames: output unchanged" $?
+[ "$(ls "$d/frames" 2>/dev/null | wc -l | tr -d ' ')" = 5 ]; check "frames: 5 files" $?
+ok=0
+for i in 0 1 2 3 4; do
+    cmp -s "$d/frames/frame-00000$i.png" "$d/bin/dframe$i.png" || ok=1
+done
+check "frames: each equals _SAVEIMAGE of _DISPLAY" $ok
+
+# Every second frame, into an absolute directory.
+d=$T/every
+run win_display_frames "$d" QBRT_FRAME_DIR="$d/out" QBRT_FRAME_EVERY=2
+same_output "$d" win_display_frames; check "every 2: output unchanged" $?
+[ "$(ls "$d/out" | tr '\n' ' ')" = "frame-000000.png frame-000002.png frame-000004.png " ]; check "every 2: frames 0, 2, 4" $?
+ok=0
+for i in 0 2 4; do
+    cmp -s "$d/out/frame-00000$i.png" "$d/bin/dframe$i.png" || ok=1
+done
+check "every 2: each equals _SAVEIMAGE of _DISPLAY" $ok
+
+# Unset: nothing written.
+d=$T/off
+run win_display_frames "$d"
+same_output "$d" win_display_frames; check "unset: output unchanged" $?
+[ "$(ls "$d" | tr '\n' ' ')" = "bin err.txt out.txt status " ]; check "unset: no output files" $?
+
+d=$T/bad
+run win_display_frames "$d" QBRT_FRAME_DIR=frames QBRT_FRAME_EVERY=0
+[ "$(cat "$d/status")" = 2 ] && grep -q QBRT_FRAME_EVERY "$d/err.txt"; check "QBRT_FRAME_EVERY=0 is refused" $?
+
+# Audio.
+d=$T/wav
+run snd_raw_file "$d" QBRT_AUDIO_WAV=out.wav
+w=$d/out.wav
+same_output "$d" snd_raw_file; check "wav: output unchanged" $?
+[ "$(wc -c <"$w" | tr -d ' ')" = 132 ]; check "wav: 44-byte header and 88 bytes of samples" $?
+[ "$(str4 "$w" 0)$(str4 "$w" 8)$(str4 "$w" 12)$(str4 "$w" 36)" = "RIFFWAVEfmt data" ]; check "wav: chunk ids" $?
+[ "$(u32 "$w" 4) $(u32 "$w" 16) $(u16 "$w" 20) $(u16 "$w" 22) $(u32 "$w" 24) $(u32 "$w" 28) $(u16 "$w" 32) $(u16 "$w" 34) $(u32 "$w" 40)" = \
+    "124 16 3 2 48000 384000 8 32 88" ]; check "wav: header fields" $?
+tail -c +45 "$w" | cmp -s - "$d/bin/sndraw.bin"; check "wav: samples equal the _SNDRAW values" $?
+
+d=$T/nowav
+run snd_raw_file "$d"
+same_output "$d" snd_raw_file; check "no wav: output unchanged" $?
+[ ! -e "$d/out.wav" ]; check "no wav: no file" $?
+
+if [ "$fail" -ne 0 ]; then
+    echo "headless-output-test: $fail failed"
+    exit 1
+fi
+echo "headless-output-test: all passed"

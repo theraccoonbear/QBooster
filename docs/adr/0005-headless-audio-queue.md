@@ -25,7 +25,7 @@ SSS calls `_SNDRAWLEN` only in `MUS_Fill`, to top the buffer up to `AUDIO_BUFFER
 
 - Default headless behaviour differs from qb64pe's real-time drain; accumulation, rate and frame counting match it.
 - Only the default raw queue is covered. `_SNDOPENRAW` handles (a per-handle queue, `_SNDRAWLEN(h)`, `_SNDRAW l, r, h`, `_SNDRAWDONE h`) are not implemented; SSS does not use them.
-- Samples are not clamped; no file output yet (M3/M4).
+- Samples are not clamped. With `QBRT_AUDIO_WAV` set the headless device also writes every pushed sample to a WAV file, and the samples still staged are pushed at END and SYSTEM (ADR-1047).
 
 ## Evidence
 

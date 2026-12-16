@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 static void finish(int code) {
+    qbrt_snd_finish();
     qbrt_tmp_cleanup();
     qbrt_plat_shutdown();
     exit(code);

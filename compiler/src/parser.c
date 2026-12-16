@@ -879,6 +879,7 @@ static Stmt *parse_do(Parser *p, int line) {
     inline_if_depth = saved;
     if (!is_kw(cur(p), "LOOP"))
         fatal_at(line, "DO without LOOP");
+    s->loop_line = cur(p)->line;
     advance(p);
     parse_do_cond(p, s, 2);
     return s;
@@ -1340,6 +1341,10 @@ static Stmt *parse_statement_raw(Parser *p) {
             p->prog->screen_hide = 1;
             return NULL;
         }
+        /* No backend resizes the window yet, so the scaling mode has no effect
+         * (conformance/win_resize_stretch.bas). */
+        if (!strcmp(t->text, "$RESIZE:STRETCH"))
+            return NULL;
         if (!strcmp(t->text, "$CHECKING:ON") || !strcmp(t->text, "$CHECKING:OFF"))
             return NULL;
         if (!strcmp(t->text, "$DYNAMIC") || !strcmp(t->text, "$STATIC")) {
