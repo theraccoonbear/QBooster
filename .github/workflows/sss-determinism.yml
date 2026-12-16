@@ -22,12 +22,12 @@ jobs:
   determinism:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh make sss-determinism
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: sss-determinism

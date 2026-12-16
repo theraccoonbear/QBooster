@@ -173,20 +173,6 @@ static void scan_body_line(Func *f, const char *s, size_t n, int *comment, char 
     }
 }
 
-static char *read_file(const char *path, size_t *len) {
-    FILE *f = fopen(path, "rb");
-    StrBuf b;
-    int c;
-    if (!f)
-        fatal("cannot read %s", path);
-    sb_init(&b);
-    while ((c = fgetc(f)) != EOF)
-        sb_putc(&b, (char)c);
-    fclose(f);
-    *len = b.len;
-    return sb_take(&b);
-}
-
 static const RtYield *rt_yield(const char *name) {
     for (size_t i = 0; i < sizeof rt_yields / sizeof rt_yields[0]; i++)
         if (!strcmp(rt_yields[i].api, name))
@@ -236,9 +222,8 @@ static void add_rt(NameSet *s, const RtYield *y) {
         ns_add(s, y->path[k]);
 }
 
-void asyncify_write_list(const char *c_path, FILE *out) {
-    size_t len, pos = 0;
-    char *text = read_file(c_path, &len);
+void asyncify_write_list(const char *text, size_t len, FILE *out) {
+    size_t pos = 0;
     char *error_entry = NULL;
     Func *cur = NULL;
     int comment = 0;
@@ -304,7 +289,6 @@ void asyncify_write_list(const char *c_path, FILE *out) {
     ns_write(&s, out);
     free(s.names);
     free(error_entry);
-    free(text);
 }
 
 void asyncify_write_runtime(FILE *out) {
