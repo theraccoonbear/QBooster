@@ -331,9 +331,11 @@ static void udt_parts(UdtParts *ps, Udt *u, const char *prefix) {
 /* A whole TYPE value assigned: memory, plus the strings copied. When a
  * subscript of either side calls a FUNCTION, qb64pe copies the parts one
  * statement each and evaluates both subscripts again for every part, source
- * first (type_assign_subscripts). */
+ * first (type_assign_subscripts); the pointers are taken in that order
+ * because C leaves the operands of "=" unordered (clang evaluates the
+ * target first). */
 static void emit_udt_assign(Emitter *E, Udt *u, const char *dst, const char *src, int effect) {
-    if (effect && u->has_strings) {
+    if (effect) {
         UdtParts ps;
         memset(&ps, 0, sizeof ps);
         sb_init(&ps.run);
