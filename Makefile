@@ -53,7 +53,7 @@ $(BUILD)/difftest: tools/difftest/difftest.c
 $(BUILD)/libqbrt.a: $(RT_OBJ)
 	$(AR) rcs $@ $^
 
-$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h)
+$(BUILD)/obj/rt/%.o: runtime/%.c $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
