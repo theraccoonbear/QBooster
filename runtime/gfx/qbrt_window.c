@@ -7,7 +7,7 @@
  * applied stands for libqb's full_screen, the request not yet applied for
  * full_screen_set. The mouse values are pinned by cases, not ported: with no
  * mouse message, _MOUSEX and _MOUSEY read 0 while the display page is a text
- * page (win_mouse_text*, window_console), -1 on a 32-bit display page under
+ * page (win_mouse_text_hidden, window_console), -1 on a 32-bit display page under
  * $SCREENHIDE (win_exit_mouse, win_mouse_text_hidden), and otherwise the
  * pointer position clamped to the display page (win_exit_mouse_shown,
  * win_screenshow), which is 0 before any message.
