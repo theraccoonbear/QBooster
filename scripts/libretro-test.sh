@@ -14,7 +14,10 @@
 #              converted to 16 bits, each frame must have the size of the
 #              geometry the core announced, the core must ask to shut down at
 #              SYSTEM, and the program's console output (the input it saw) must
-#              equal runtime/tests/libretro/probe.txt.
+#              equal runtime/tests/libretro/probe.txt. Then end.bas, whose END
+#              prompt must end at once in a core whose frontend's stdin is a
+#              pipe that never ends (--open-stdin), with the headless build's
+#              output.
 #   --sss      also SSS's render scenes (default: every scene in
 #              conformance/sss-render-passing.txt), with the game built by
 #              scripts/sss-game.sh: each scene runs on the headless build with
@@ -97,6 +100,28 @@ grep '^retro-frontend: probe:' "$P/core/err.txt"
 head -c 65536 "$P/core/out.txt" | diff -u "$TESTS/probe.txt" - >"$P/out.diff" ||
     { head -n 40 "$P/out.diff"; fail "probe: the program's output differs from probe.txt"; }
 [ "$failed" = 1 ] || echo "probe: ok"
+
+# ---- END's prompt: a core never reads descriptor 0 (docs/adr/1223-*.md) -------------
+# The frontend's stdin is a pipe that never ends (--open-stdin); the core's output must
+# equal the headless build's with stdin at its end.
+E=$OUT/end
+mkdir -p "$E/headless" "$E/core"
+efail=0
+timeout 120 build/qbooster "$TESTS/end.bas" -o "$E/end.c" </dev/null >"$E/qbooster.log" 2>&1 ||
+    { cat "$E/qbooster.log"; die "qbooster rejected end.bas"; }
+# shellcheck disable=SC2086
+timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$E/end" "$E/end.c" $LIBS </dev/null >"$E/cc.log" 2>&1 ||
+    { cat "$E/cc.log"; die "end.c does not build"; }
+scripts/libretro-core.sh -o "$E/end_libretro.so" "$TESTS/end.bas" >"$E/core.log" 2>&1 ||
+    { cat "$E/core.log"; die "the end core does not build"; }
+(cd "$E/headless" && timeout "$RUN_TIMEOUT" ../end </dev/null >out.txt 2>err.txt) ||
+    { fail "end: the headless build exited $? (see $E/headless/err.txt)"; efail=1; }
+(cd "$E/core" && timeout 60 "$FRONTEND" --open-stdin --shutdown --runs 100 --save-dir . \
+    "$E/end_libretro.so" </dev/null >out.txt 2>err.txt) ||
+    { fail "end: the core in the frontend exited $?: $(grep -v '^core: ' "$E/core/err.txt" | head -n 20)"; efail=1; }
+head -c 65536 "$E/core/out.txt" | diff -u "$E/headless/out.txt" - >"$E/out.diff" ||
+    { head -n 40 "$E/out.diff"; fail "end: the core's output differs from the headless build's"; efail=1; }
+[ "$efail" = 1 ] || echo "end: ok"
 
 # ---- SSS's render scenes ----------------------------------------------------------
 if [ "$SSS_MODE" = 1 ]; then

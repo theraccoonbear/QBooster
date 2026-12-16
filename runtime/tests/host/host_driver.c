@@ -5,40 +5,101 @@
  * per step to stdout, the stream the program's PRINT writes to, so the
  * output shows the order in which program and host ran.
  *
- * usage: host_driver [--budget NS] [--stop-after N]
+ * usage: host_driver [--budget NS] [--stop-after N] [--pipe [--feed N TEXT]... [--close N]]
  *   --budget NS     the poll budget (default: the runtime's, one host frame)
  *   --stop-after N  call qbrt_host_stop() after N steps that did not finish
+ *   --pipe          the program's stdin is a pipe the driver writes into
+ *   --feed N TEXT   write TEXT (\n stands for a newline) into the pipe once N
+ *                   input waits have been reported (0: before the first step)
+ *   --close N       close the pipe's write end once N input waits have been
+ *                   reported (0: before the first step)
  *
  * Checks of its own, reported as "FAIL ..." lines and exit status 99: each
  * step reports a known kind, a wait's wait_ns, a step after the end reports
  * the end again, and qbrt_host_stop() returns the status the end reported. */
+#define _XOPEN_SOURCE 700
 #include "qbrt.h"
 #include "../../platform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#define MAX_FEEDS 8
 
 static int failed;
+static int pipe_w = -1;
+static long close_at = -1;
+static int n_feeds;
+static struct {
+    long at;
+    char text[256];
+} feeds[MAX_FEEDS];
 
 static void fail(const char *what) {
     printf("FAIL %s\n", what);
     failed = 1;
 }
 
+/* Writes what is due once `waits` input waits have been reported. */
+static void feed_pipe(long waits) {
+    for (int i = 0; i < n_feeds; i++)
+        if (feeds[i].at == waits && pipe_w >= 0) {
+            size_t len = strlen(feeds[i].text);
+            if (write(pipe_w, feeds[i].text, len) != (ssize_t)len)
+                fail("write to the stdin pipe");
+        }
+    if (close_at == waits && pipe_w >= 0) {
+        close(pipe_w);
+        pipe_w = -1;
+    }
+}
+
+static void unescape(char *dst, size_t cap, const char *src) {
+    size_t n = 0;
+    for (; *src && n + 1 < cap; src++) {
+        if (src[0] == '\\' && src[1] == 'n') {
+            dst[n++] = '\n';
+            src++;
+        } else {
+            dst[n++] = *src;
+        }
+    }
+    dst[n] = 0;
+}
+
 int main(int argc, char **argv) {
-    long stop_after = -1, steps = 0;
+    long stop_after = -1, steps = 0, waits = 0;
     qbrt_host_step_info st;
-    int code = 0;
+    int code = 0, use_pipe = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--budget") && i + 1 < argc) {
             qbrt_host_set_poll_budget(strtoull(argv[++i], NULL, 10));
         } else if (!strcmp(argv[i], "--stop-after") && i + 1 < argc) {
             stop_after = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--pipe")) {
+            use_pipe = 1;
+        } else if (!strcmp(argv[i], "--feed") && i + 2 < argc && n_feeds < MAX_FEEDS) {
+            feeds[n_feeds].at = strtol(argv[++i], NULL, 10);
+            unescape(feeds[n_feeds].text, sizeof feeds[n_feeds].text, argv[++i]);
+            n_feeds++;
+        } else if (!strcmp(argv[i], "--close") && i + 1 < argc) {
+            close_at = strtol(argv[++i], NULL, 10);
         } else {
-            fprintf(stderr, "usage: host_driver [--budget NS] [--stop-after N]\n");
+            fprintf(stderr, "usage: host_driver [--budget NS] [--stop-after N] [--pipe [--feed N TEXT]... [--close N]]\n");
             return 2;
         }
+    }
+    if (use_pipe) {
+        int fd[2];
+        if (pipe(fd) != 0 || dup2(fd[0], 0) < 0) {
+            fail("stdin pipe");
+            return 99;
+        }
+        close(fd[0]);
+        pipe_w = fd[1];
+        feed_pipe(0);
     }
     if (qbrt_host_start(argc, argv) != 0) {
         fail("qbrt_host_start");
@@ -72,9 +133,10 @@ int main(int argc, char **argv) {
             printf("step frame\n");
             break;
         case QBRT_STEP_WAIT:
-            if (st.wait_ns == QBRT_WAIT_INPUT)
+            if (st.wait_ns == QBRT_WAIT_INPUT) {
                 printf("step wait input\n");
-            else
+                feed_pipe(++waits);
+            } else
                 printf("step wait %llu\n", (unsigned long long)st.wait_ns);
             break;
         case QBRT_STEP_POLL:
