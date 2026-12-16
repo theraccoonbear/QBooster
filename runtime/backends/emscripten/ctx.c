@@ -46,3 +46,9 @@ int qbrt_plat_ctx_start(void (*entry)(void), size_t stack_bytes) {
 
 void qbrt_plat_ctx_join(void) {
 }
+
+/* One thread: the program already runs on the host's thread, so a host call
+ * is a plain call (docs/adr/1222-*.md). */
+void qbrt_plat_ctx_call(void (*fn)(void *), void *arg) {
+    fn(arg);
+}
