@@ -24,7 +24,7 @@ qbooster tracks two types per expression: the QB type (which formatter and conve
 
 - Results match qb64pe where they differ from QBasic. That is intended while matching qb64pe is the goal.
 - Each new operator, function or statement needs its qb64pe-generated C read before it is implemented, and a conformance case for every value it can take.
-- When the deterministic float32 math replaces libm (ADR-0001, decision 5), the long double paths (`/` of integers, `^`) need a deliberate decision of their own, since `long double` is not 80-bit on every target.
+- The long double paths (`/` of integers, `^`) keep the host's `long double`, which is not 80-bit on every target; ADR-1065 measured what that changes and decided to keep it.
 
 ## Evidence
 

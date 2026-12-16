@@ -1,8 +1,9 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss
-//            [--case FILE.bas --expected FILE.txt] [--shot FILE] [--touch 1]
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|persist|run
+//            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
+//            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -24,11 +25,16 @@
 //         touch.txt, which scripts/pad-test.sh checks against the same
 //         sequence as a QBRT_PADS script; docs/adr/1071-*.md).
 //   sss   SSS's game: it starts, shows frames, takes keys, plays audio and
-//         reports no error over 600 frames; the frame rate is printed. With
+//         reports no error over 600 frames, and its settings directory is
+//         in the page's kept files; the frame rate is printed. With
 //         --touch 1, on a phone's screen in landscape and then in portrait:
 //         the touch controls are on and cover neither the canvas nor each
 //         other, lie inside the viewport, and taps on them are taken; the
 //         screenshot (--shot) is taken in each orientation.
+//   persist  files a program leaves are there after the page is reloaded
+//         (persist() below; docs/adr/1067-*.md).
+//   run   a program runs to its end with status 0 (run() below): the HTTP
+//         programs against SSS's mock server.
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -38,14 +44,15 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss [--case F --expected F] [--shot F] [--touch 1]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|persist|run [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
 // a phone in landscape and in portrait, CSS pixels
 const PHONE = [844, 390], PORTRAIT = [390, 844];
 
-const what = (opt.check === 'case' ? opt.case.replace(/.*\//, '').replace(/\.bas$/, '') : opt.check) + (touch && opt.check !== 'touch' ? ' (touch)' : '');
+const what = (opt.name || (opt.check !== 'touch' && opt.case ? opt.case.replace(/.*\//, '').replace(/\.bas$/, '') : opt.check)) +
+  (touch && opt.check !== 'touch' ? ' (touch)' : '');
 const logs = [];
 const say = (s) => console.log(`web-test ${what} ${opt.wasm}: ${s}`);
 let failed = false;
@@ -58,21 +65,7 @@ async function main() {
     const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm);
     if (touch)
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
-    await until('the page to be ready', () => page.eval(`window.qbrtPage && (qbrtPage.phase === 'ready' || qbrtPage.phase === 'error')`), 60000);
-    const p0 = await page.eval('qbrtPage');
-    if (p0.phase === 'error')
-      throw new Error('the page failed: ' + p0.errors);
-    if (p0.mechanism !== opt.wasm)
-      fail(`the page loaded ${p0.mechanism}, not ${opt.wasm}`);
-    // the user's gesture: a click on the overlay, or a tap on a touch screen
-    if (touch) {
-      await page.finger('start', 0, 5, 5);
-      await page.finger('end', 0);
-    } else {
-      await page.mouse('mousePressed', 5, 5, 'left', { buttons: 1 });
-      await page.mouse('mouseReleased', 5, 5, 'left');
-    }
-    await until('the program to run', () => page.eval(`qbrtPage.phase !== 'ready'`));
+    await begin(page);
 
     if (opt.check === 'case')
       await runCase(page);
@@ -80,6 +73,10 @@ async function main() {
       await touchPad(page);
     else if (opt.check === 'sss')
       await sss(page);
+    else if (opt.check === 'persist')
+      await persist(page);
+    else if (opt.check === 'run')
+      await run(page);
     else
       throw new Error('no check ' + opt.check);
 
@@ -97,6 +94,101 @@ async function main() {
     console.log(logs.slice(-20).map((l) => '  ' + l).join('\n'));
   say(failed ? 'failed' : `passed (${b.version.Browser})`);
   process.exit(failed ? 1 : 0);
+}
+
+// Waits for the page to load its build, then starts the program as a person
+// would: a click on the overlay.
+async function begin(page) {
+  await until('the page to be ready', () => page.eval(`window.qbrtPage && (qbrtPage.phase === 'ready' || qbrtPage.phase === 'error')`), 60000);
+  const p0 = await page.eval('qbrtPage');
+  if (p0.phase === 'error')
+    throw new Error('the page failed: ' + p0.errors);
+  if (p0.mechanism !== opt.wasm)
+    fail(`the page loaded ${p0.mechanism}, not ${opt.wasm}`);
+  // the user's gesture: a click on the overlay, or a tap on a touch screen
+  if (touch) {
+    await page.finger('start', 0, 5, 5);
+    await page.finger('end', 0);
+  } else {
+    await page.mouse('mousePressed', 5, 5, 'left', { buttons: 1 });
+    await page.mouse('mouseReleased', 5, 5, 'left');
+  }
+  await until('the program to run', () => page.eval(`qbrtPage.phase !== 'ready'`));
+}
+
+// Waits for the program to end; returns the page's report.
+async function ended(page, ms = 60000) {
+  await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`), ms);
+  return page.eval(`({ ...qbrtPage, storage: Module.qbrtState().storage &&
+    { state: Module.qbrtState().storage.state, error: Module.qbrtState().storage.error } })`);
+}
+
+// persist: the program (conformance/files_persist.bas, built with --args once
+// and its directory under a kept one) is loaded once per "--- run N" section
+// of its blessed output, the page reloaded in between, in one browser
+// profile: load N must print section N, which qb64pe printed for the Nth run
+// over the files the runs before left.
+async function persist(page) {
+  const sections = [];
+  for (const line of readFileSync(opt.expected, 'utf8').split('\n')) {
+    if (/^--- run +\d+ *$/.test(line))
+      sections.push('');
+    else if (sections.length && line !== '')
+      sections[sections.length - 1] += line + '\n';
+  }
+  if (sections.length < 2)
+    throw new Error(opt.expected + ' has no "--- run N" sections');
+  // the loads: [page, run]; with --other URL (the same build under another
+  // directory of the same origin), that page is loaded after the first run
+  // and must start afresh with run 1, and the first page then goes on with
+  // run 2: each page directory keeps its own files
+  const url = (u) => u + (u.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm;
+  const loads = sections.map((_, i) => [opt.url, i]);
+  if (opt.other)
+    loads.splice(1, 0, [opt.other, 0]);
+  for (let i = 0; i < loads.length; i++) {
+    const [at, n] = loads[i];
+    if (i > 0) {
+      await page.send('Page.navigate', { url: url(at) });
+      await begin(page);
+    }
+    const p = await ended(page);
+    const which = `load ${i + 1} (${new URL(at).pathname})`;
+    if (p.storage?.state !== 'persistent')
+      fail(`${which}: the files are not kept: ${JSON.stringify(p.storage)}`);
+    if (p.output !== sections[n]) {
+      fail(`${which} printed other than run ${n + 1} of ${opt.expected}`);
+      console.log('--- page\n' + p.output + '--- blessed\n' + sections[n] + '---');
+    }
+    if (p.exitCode !== 0 || p.errors)
+      fail(`${which}: exit status ${p.exitCode}, stderr ${p.errors}`);
+    await until('the files to be written back', () => page.eval('Module.qbrtStorageIdle()'), 30000);
+  }
+  say(`${loads.length} loads, each printed its run` + (opt.other ? '; the other page directory started afresh' : ''));
+}
+
+// run: the program runs to its end with status 0 and nothing on stderr; with
+// --compare FILE its output must equal FILE's, leaving out the lines that
+// match --ignore REGEX in both.
+async function run(page) {
+  const p = await ended(page, 120000);
+  if (p.exitCode !== 0 || p.errors)
+    fail(`exit status ${p.exitCode}, stderr ${p.errors}`);
+  if (opt.compare) {
+    const ignore = opt.ignore ? new RegExp(opt.ignore) : null;
+    const keep = (s) => s.split('\n').filter((l) => !ignore || !ignore.test(l)).join('\n');
+    const want = readFileSync(opt.compare, 'utf8');
+    if (keep(p.output) !== keep(want)) {
+      fail('the output differs from ' + opt.compare);
+      console.log('--- page\n' + p.output + '--- ' + opt.compare + '\n' + want + '---');
+    } else if (ignore) {
+      // the lines not compared, for the record
+      for (const l of p.output.split('\n').filter((x) => ignore.test(x)))
+        console.log('  | ' + l);
+    }
+  }
+  if (!opt.compare || failed)
+    console.log(p.output.split('\n').map((l) => '  | ' + l).join('\n'));
 }
 
 // The page position of screen pixel (x, y): where the canvas draws it.
@@ -376,6 +468,11 @@ async function sss(page) {
     fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
   if (p.audio !== 'running' || !(p.ahead > 0))
     fail(`audio: the context is ${p.audio}, ${p.ahead} s scheduled`);
+  // SSS makes its settings directory under $HOME, which the page keeps
+  const kept = await page.eval(`({ state: Module.qbrtState().storage.state,
+    dir: Module.qbrtFS.analyzePath('/home/web_user/.config/sss').exists })`);
+  if (kept.state !== 'persistent' || !kept.dir)
+    fail(`settings: storage ${kept.state}, /home/web_user/.config/sss ${kept.dir ? 'made' : 'missing'}`);
   // the canvas shows something: more than a few colours
   const colours = await page.eval(`(() => { const c = document.getElementById('canvas');
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();

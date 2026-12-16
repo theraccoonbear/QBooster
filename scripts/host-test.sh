@@ -9,7 +9,8 @@
 # program and writes one line per step ("step frame", "step wait NS", "step
 # wait input", "step poll", "finished STATUS", "stopped STATUS") into the
 # program's own output, and run it with the arguments of its "' host: ARGS"
-# line. Checks:
+# line (--pipe, --feed N TEXT and --close N give the program a pipe as stdin
+# that the driver writes and closes at given input waits; ADR-1223). Checks:
 #   - the output is runtime/tests/host/NAME.txt, and the driver exits with the
 #     status of its last line (it exits 99 when a check of its own fails);
 #   - unless the host stops the program (--stop-after), the same program built
@@ -30,7 +31,7 @@
 # Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 SAN=
 if [ "${1:-}" = --sanitize ]; then

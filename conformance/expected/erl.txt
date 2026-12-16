@@ -1,0 +1,29 @@
+before any error 0 
+error 9 ERL 10 line 9 
+after RESUME NEXT 10  0 
+error 9 ERL 900 line 11 
+error 9 ERL 20 line 12 
+error 9 ERL 900 line 13 
+error 9 ERL 30 line 15 
+error 9 ERL 40 line 21 
+error 9 ERL 43 line 23 
+error 9 ERL 900 line 29 
+after the label
+error 9 ERL 51 line 35 
+error 9 ERL 53 line 37 
+error 9 ERL 900 line 40 
+error 9 ERL 60 line 43 
+error 9 ERL 61 line 45 
+error 9 ERL 71 line 49 
+error 9 ERL 73 line 54 
+error 9 ERL 80 line 69 
+error 9 ERL 100 line 70 
+error 9 ERL 900 line 71 
+error 9 ERL 900 line 56 
+error 9 ERL 81 line 75 
+error 9 ERL 200 line 76 
+error 9 ERL 900 line 58 
+error 9 ERL 70000 line 59 
+ 23333.33333333333 
+error 9 ERL 9999999999 line 61 
+end 9999999999 

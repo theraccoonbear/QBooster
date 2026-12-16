@@ -473,25 +473,18 @@ static void read_suffix(Lexer *L, char *suffix) {
     }
 }
 
-/* The value of a radix literal (&H, &O, &B) with a _BYTE or unsigned suffix,
- * converted to the type as C converts it; a ~&& one keeps its bits in ival. */
-static int64_t typed_ival(QType st, uint64_t v) {
-    switch (st) {
-    case QT_BYTE: return (int8_t)(uint8_t)v;
-    case QT_UBYTE: return (uint8_t)v;
-    case QT_UINTEGER: return (uint16_t)v;
-    case QT_ULONG: return (uint32_t)v;
-    default: return (int64_t)v;
-    }
-}
-
+/* qb64pe's lineformat reads &H, &O and &B digits into an unsigned 64-bit value
+ * ("Overflow" above it). A signed suffix takes values up to its unsigned
+ * maximum, read as two's complement (&HFF%% is -1), and is "Overflow" past it;
+ * an unsigned one keeps the whole value, as a decimal literal does
+ * (literal_radix_suffix, errors/radix_overflow_*). */
 static void lex_radix(Lexer *L) {
     size_t start = L->pos;
     int r = toupper(peekc(L, 1));
     int base = r == 'H' ? 16 : r == 'O' ? 8 : 2;
     L->pos += 2;
     uint64_t v = 0;
-    int digits = 0;
+    int digits = 0, overflow = 0;
     for (;;) {
         int c = toupper(peekc(L, 0));
         int d;
@@ -503,8 +496,8 @@ static void lex_radix(Lexer *L) {
             break;
         if (d >= base)
             break;
-        if (v >> 60)
-            fatal_at(LOC(L->file, L->line), "&%c literal is out of range", r);
+        if (v > (UINT64_MAX - (uint64_t)d) / (uint64_t)base)
+            overflow = 1;
         v = v * (uint64_t)base + (uint64_t)d;
         digits++;
         L->pos++;
@@ -519,10 +512,16 @@ static void lex_radix(Lexer *L) {
         fatal_at(t->line, "cannot use _OFFSET symbols after numbers");
     if (st != QT_NONE && !qt_is_int(st))
         fatal_at(t->line, "&%c literal with suffix '%s' is not supported", r, t->suffix);
+    if (overflow || (st == QT_BYTE && v > 0xFFu) || (st == QT_INTEGER && v > 0xFFFFu) ||
+        (st == QT_LONG && v > 0xFFFFFFFFu))
+        fatal_at(t->line, "Overflow: %s does not fit its type", t->text);
     t->is_int = 1;
-    if (st != QT_NONE && st != QT_INTEGER && st != QT_LONG && st != QT_INT64) {
+    if (st == QT_BYTE) {
         t->lit_type = st;
-        t->ival = typed_ival(st, v);
+        t->ival = (int8_t)(uint8_t)v;
+    } else if (st != QT_NONE && st != QT_INTEGER && st != QT_LONG && st != QT_INT64) {
+        t->lit_type = st;
+        t->ival = (int64_t)v;
     } else if (st == QT_INTEGER || (st == QT_NONE && v <= 0xFFFFu)) {
         t->lit_type = QT_INTEGER;
         t->ival = (int16_t)(uint16_t)v;

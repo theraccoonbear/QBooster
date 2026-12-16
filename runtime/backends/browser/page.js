@@ -15,7 +15,9 @@
 //   ?touch=1|0            the touch controls on, or off; by default they come
 //                         on for a phone or a tablet (a coarse pointer) and
 //                         at the first touch elsewhere (docs/adr/1071-*.md)
-// window.qbrtPage reports what happens, for people and for tests.
+// window.qbrtPage reports what happens, for people and for tests;
+// Module.qbrtState().storage whether the directories of config.js's persist
+// are kept across visits (docs/adr/1067-*.md).
 (function () {
   'use strict';
   var cfg = window.qbrtConfig || {};
@@ -93,6 +95,9 @@
     page.frames = function () { return st().frames; };
     Module.qbrtStart({
       stage: stage, canvas: canvas, args: args, scale: +params.get('scale') || 0, touch: touch,
+      // the directories kept across visits, in databases of this page's
+      // directory (docs/adr/1067-*.md)
+      persist: cfg.persist || [], storageKey: new URL('.', location.href).pathname,
       // the console text stays only until the program shows its window
       onFirstFrame: function () { con.hidden = !keepConsole; },
       onEnd: function (code) {
