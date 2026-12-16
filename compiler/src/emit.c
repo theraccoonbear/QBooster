@@ -1447,8 +1447,10 @@ static char *cond_str(Expr *c, int loc) {
     return cond_str_neg(c, loc, 0);
 }
 
-/* ELSEIF: qb64pe tests it without handling a pending error, which the next
- * statement then handles at its own line (conformance/stmt_end_errors). */
+/* ELSEIF: qb64pe tests it without handling a pending error. A true ELSEIF
+ * handles it at its own line before its block runs (its evnt() call opens
+ * the block); a false one leaves it to the next ELSEIF, or to the next
+ * statement at that statement's line (conformance/elseif_err). */
 static char *elseif_cond_str(Expr *c) {
     StrBuf b;
     sb_init(&b);
@@ -2006,12 +2008,20 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         stmt_end_fx(E, s->line, afx);
         return;
     }
-    case ST_IF:
+    case ST_IF: {
+        int deferred = 0;
         for (int i = 0; i < s->nconds; i++) {
             char *c = i ? elseif_cond_str(s->conds[i]) : cond_str(s->conds[i], s->line);
             ex_line(E, "%sif (%s) {", i ? "} else " : "", c);
             free(c);
             E->indent++;
+            if (i)
+                deferred |= expr_fx(s->conds[i]) & FX_ERR;
+            if (deferred) {
+                char *l = loc_args(s->cond_lines[i]);
+                ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+                free(l);
+            }
             emit_block(E, &s->blocks[i]);
             E->indent--;
         }
@@ -2023,6 +2033,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         }
         ex_line(E, "}");
         return;
+    }
     case ST_FOR:
         emit_for(E, s);
         return;
