@@ -1,0 +1,18 @@
+--- run 1 
+no count
+log: run 1 
+gone.txt 0 tmpdir 0 
+--- run 2 
+count 1 
+log: run 1 
+log: run 2 
+bytes 256 -1 
+gone.txt-1 tmpdir-1 
+gone.txt: made by run 1 
+--- run 3 
+count 2 
+log: run 1 
+log: run 2 
+log: run 3 
+bytes 256 -1 
+gone.txt 0 tmpdir 0 

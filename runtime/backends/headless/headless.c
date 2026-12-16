@@ -39,6 +39,10 @@
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/syscalls.h>
+#include <poll.h>
+#endif
 
 static int prog_argc;
 static char **prog_argv;
@@ -161,7 +165,11 @@ static void pads_load(void);
 void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
-    ssize_t n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
+    ssize_t n = -1;
+#ifndef __EMSCRIPTEN__
+    /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file */
+    n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
+#endif
     if (n > 0) {
         exe_path[n] = 0;
     } else if (argc > 0 && !realpath(argv[0], exe_path)) {
@@ -201,22 +209,44 @@ static int in_has_line(void) {
     return in_end || in_len == sizeof in_buf || memchr(in_buf, '\n', in_len) != NULL;
 }
 
+#ifdef __EMSCRIPTEN__
+/* Emscripten's select() and poll() go through __syscall_poll, an import that
+ * suspends under Asyncify and JSPI even for a zero timeout; under Asyncify that
+ * unwinds frames the program's ASYNCIFY_ONLY list does not instrument
+ * (docs/adr/1064-*.md). The probe that never suspends is used instead, and
+ * wait_ns is not kept: under node a synchronous wait could only busy-wait. */
+static int in_wait(uint64_t wait_ns) {
+    struct pollfd p;
+    (void)wait_ns;
+    p.fd = 0;
+    p.events = POLLIN;
+    p.revents = 0;
+    return __syscall_poll_nonblocking(&p, 1);
+}
+#else
+/* >0 when descriptor 0 has input (or its end) within wait_ns, 0 when not, <0 on an error. */
+static int in_wait(uint64_t wait_ns) {
+    fd_set fds;
+    struct timeval tv;
+    int r;
+    uint64_t s = wait_ns / 1000000000u;
+    tv.tv_sec = s > 100000000u ? 100000000 : (time_t)s;
+    tv.tv_usec = (suseconds_t)(wait_ns % 1000000000u / 1000u);
+    FD_ZERO(&fds);
+    FD_SET(0, &fds);
+    do
+        r = select(1, &fds, NULL, NULL, &tv);
+    while (r < 0 && errno == EINTR);
+    return r;
+}
+#endif
+
 /* One read() into the buffer, after waiting up to wait_ns for input (none:
  * until there is some). Returns 0 when no input came in that time. */
 static int in_fill(const uint64_t *wait_ns) {
     ssize_t n;
     if (wait_ns) {
-        fd_set fds;
-        struct timeval tv;
-        int r;
-        uint64_t s = *wait_ns / 1000000000u;
-        tv.tv_sec = s > 100000000u ? 100000000 : (time_t)s;
-        tv.tv_usec = (suseconds_t)(*wait_ns % 1000000000u / 1000u);
-        FD_ZERO(&fds);
-        FD_SET(0, &fds);
-        do
-            r = select(1, &fds, NULL, NULL, &tv);
-        while (r < 0 && errno == EINTR);
+        int r = in_wait(*wait_ns);
         if (r == 0)
             return 0;
         if (r < 0) {
@@ -384,11 +414,17 @@ size_t qbrt_plat_audio_queued(void) {
  *   move X Y                       the pointer moves to screen pixel X, Y
  *   press N, release N, click N    mouse button N (X11's numbering)
  *   wait FILE                      no further events until FILE exists
- * Events are handed out in order as the runtime asks for them. Each key
- * event carries the modifier and lock state before it, kept as an X server
- * keeps it for xinject's keys: a modifier is on while any of its keys is
- * down, Caps Lock and Num Lock (both off at the start, as under Xvfb) toggle
- * on each press. A button event carries the pointer's last position. Steps
+ *   key USAGE VALUE MODS           a platform key event as it is: the HID
+ *                                  usage (0x prefix for hex), 1 pressed or
+ *                                  0 released, the QBRT_MOD_* bits; what a
+ *                                  backend's own key mapping gives, for
+ *                                  testing it (scripts/browser-keys-filter.mjs)
+ * Events are handed out in order as the runtime asks for them. Each named
+ * key's event carries the modifier and lock state before it, kept as an X
+ * server keeps it for xinject's keys: a modifier is on while any of its keys
+ * is down, Caps Lock and Num Lock (both off at the start, as under Xvfb)
+ * toggle on each press; "key" steps neither use nor change that state. A
+ * button event carries the pointer's last position. Steps
  * come at most one per STEP_GAP_NS, the first one after a wait at once, as
  * xinject spaces its events: so a program that keeps reading sees keys one
  * at a time and INKEY$'s 15-key buffer fills only when it stops reading
@@ -397,7 +433,7 @@ size_t qbrt_plat_audio_queued(void) {
  * the steps come per 10 ms the program waits, not per 10 ms the host takes
  * to wake it (docs/adr/1238-*.md). */
 #define STEP_GAP_NS 10000000u
-enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP };
+enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP, STEP_KEY_RAW };
 typedef struct {
     int kind, code, x, y;
     char *file;
@@ -469,8 +505,9 @@ static void add_step(int kind, int code, const char *file) {
 
 static void input_load(void) {
     const char *path = getenv("QBRT_INPUT");
-    char buf[256], a[128], b[128], c[128], *end;
+    char buf[256], a[128], b[128], c[128], d[128], *end;
     int line = 0, n, u;
+    long v, m;
     FILE *f;
     input_loaded = 1;
     if (!path || !*path)
@@ -485,9 +522,24 @@ static void input_load(void) {
         line++;
         if (h)
             *h = 0;
-        n = sscanf(buf, "%127s %127s %127s", a, b, c);
+        n = sscanf(buf, "%127s %127s %127s %127s", a, b, c, d);
         if (n <= 0)
             continue;
+        if (n == 4 && !strcmp(a, "key")) {
+            u = (int)strtol(b, &end, 0);
+            if (*end || u <= 0 || u > 0xFFFF)
+                input_fail(path, line, "no key usage", b);
+            v = strtol(c, &end, 10);
+            if (*end || (v != 0 && v != 1))
+                input_fail(path, line, "no key value", c);
+            m = strtol(d, &end, 10);
+            if (*end || m < 0 || m > 31)
+                input_fail(path, line, "no key modifiers", d);
+            add_step(STEP_KEY_RAW, u, NULL);
+            steps[n_steps - 1].x = (int)v;
+            steps[n_steps - 1].y = (int)m;
+            continue;
+        }
         if (n == 3 && !strcmp(a, "move")) {
             add_step(STEP_MOVE, 0, NULL);
             steps[n_steps - 1].x = atoi(b);
@@ -533,11 +585,13 @@ static int input_mods(void) {
     return m;
 }
 
-#ifdef QBRT_SDL2_LAYER
+/* Defined in every build (layer.h declares it), so that audio_drain_mode is
+ * read even where no layer uses it: clang warns about a global only set. */
 int qbrt_headless_audio_drain(void) {
     return audio_drain_mode;
 }
 
+#ifdef QBRT_SDL2_LAYER
 void qbrt_headless_audio_drain_realtime(void) {
     audio_realtime = 1;
 }
@@ -582,6 +636,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     }
     ev->type = QBRT_EV_KEY;
     ev->code = s->code;
+    if (s->kind == STEP_KEY_RAW) {
+        ev->value = s->x;
+        ev->mods = s->y;
+        return 1;
+    }
     ev->value = s->kind == STEP_KEY_DOWN;
     ev->mods = input_mods();
     if (s->code >= 0xE0 && s->code <= 0xE7)

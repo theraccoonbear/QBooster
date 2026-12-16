@@ -1,0 +1,29 @@
+name: pages-cleanup
+
+# A closed pull request's browser preview, gh-pages/pr-N/, is removed
+# (docs/adr/1066-*.md). Pull requests from forks never get a preview, and
+# their runs get no write token, so they are skipped.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  remove-preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: scripts/pages-remove.sh "$PR_NUMBER"
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}

@@ -73,7 +73,7 @@ void libshim_check_library(const char *lib, int line) {
     for (const LibFn *f = lib_fns; f->lib; f++)
         if (!strcmp(f->lib, lib))
             return;
-    fatal_at(line, "DECLARE LIBRARY \"%s\": the runtime has no library of that name", lib);
+    fatal_at(line, "DECLARE LIBRARY \"%s\": the runtime has no library of that name; native library bindings are excluded (ADR-1317)", lib);
 }
 
 void libshim_resolve(Proc *pr, int line) {

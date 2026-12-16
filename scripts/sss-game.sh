@@ -3,6 +3,7 @@
 # SSS checkout pinned by sss.ref, with qbooster or, for the oracle, with qb64pe.
 #
 # usage: scripts/sss-game.sh [--qb64pe | --qb64pe-o2] [FILE.bas ...]   (default: sss.bas tools/imgdiff.bas)
+#        scripts/sss-game.sh --root-only
 #
 #   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
 #                       The generated C must compile with no compiler output at all
@@ -23,6 +24,8 @@
 #   --qb64pe-o2         build/sss-game/qb64pe-o2/NAME, the same with
 #                       -f:OptimizeCppProgram=true (qb64pe then adds -O2), for
 #                       scripts/sss-bench.sh.
+#   --root-only         only make root/ (below) and stop, for builds of other kinds
+#                       (scripts/sss-web.sh).
 #
 # The SSS tree is never written. Both builds run from build/sss-game/root, a
 # directory of symlinks to the entries of the SSS root (but .git and builds/), in
@@ -86,8 +89,9 @@ QBDIR=qb64pe
 case "${1:-}" in
 --qb64pe) BUILDER=qb64pe; shift ;;
 --qb64pe-o2) BUILDER=qb64pe; QBDIR=qb64pe-o2; export SSS_GAME_QB64PE_O2=1; shift ;;
+--root-only) BUILDER=none; shift ;;
 esac
-case "${1:-}" in -*) die "usage: $0 [--qb64pe | --qb64pe-o2] [FILE.bas ...]" ;; esac
+case "${1:-}" in -*) die "usage: $0 [--qb64pe | --qb64pe-o2 | --root-only] [FILE.bas ...]" ;; esac
 [ $# -gt 0 ] || set -- sss.bas tools/imgdiff.bas
 
 cd "$ROOT" || exit 2
@@ -119,6 +123,7 @@ link_entries "$SSS/assets" "$SHADOW/assets" .env
 (cd "$SHADOW" && GIT_DIR="$SSS/.git" GIT_WORK_TREE="$SSS" timeout 60 tools/make-version.sh </dev/null) \
     >"$OUT/version.log" 2>&1 || { cat "$OUT/version.log" >&2; die "tools/make-version.sh failed"; }
 [ -f "$SHADOW/src/sys/version.bas" ] && [ ! -L "$SHADOW/src/sys/version.bas" ] || die "make-version.sh wrote no root/src/sys/version.bas"
+[ "$BUILDER" != none ] || exit 0
 
 if [ "$BUILDER" = qbooster ]; then
     timeout 600 make -s all >/dev/null 2>&1 || die "make failed"

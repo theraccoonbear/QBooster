@@ -27,7 +27,10 @@
 #   QBOOSTER_DEV_STDIN=keep  pass stdin through (and a terminal, if there is one)
 #   QBOOSTER_DEV_TIMEOUT   seconds CMD may run (default 3600; 0 = no limit)
 #   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev)
-#   GH_TOKEN               used for the qb64pe download while building; passed
+#   QBOOSTER_BASE_REGISTRIES  registries tried in order for the base image, by
+#                          its pinned digest (default: public.ecr.aws/docker
+#                          mirror.gcr.io; docker.io also serves it)
+#   GH_TOKEN              used for the qb64pe download while building; passed
 #                          into the container only with QBOOSTER_DEV_NET=1
 # Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT,
 # QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE.
@@ -35,7 +38,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 INPUTS=(tools/container/Containerfile tools/container/pinned-packages.txt scripts/install-qb64pe.sh
-    tools/container/install-qb64pe-image.sh tools/container/warm.bas)
+    tools/container/install-qb64pe-image.sh tools/container/warm.bas tools/container/install-emscripten-image.sh)
 TARGET=${QBOOSTER_DEV_TARGET:-dev}
 
 image_tag() {
@@ -67,11 +70,35 @@ else
     exit 2
 fi
 
+# Pull the base image by digest before building, so the build finds it locally:
+# each registry in turn, each pull retried after 5, 15 and 45 s. Sets
+# BASE_REGISTRY to the one that served it.
+pull_base() {
+    local from repo digest reg delay
+    from=$(sed -n 's/^FROM \${BASE_REGISTRY}\/\([^ ]*\).*/\1/p' "$ROOT/tools/container/Containerfile")
+    repo=${from%%[:@]*} digest=${from#*@}
+    case "$digest" in sha256:*) ;; *) echo "dev.sh: no base digest in the Containerfile" >&2; return 1 ;; esac
+    for reg in ${QBOOSTER_BASE_REGISTRIES:-public.ecr.aws/docker mirror.gcr.io}; do
+        BASE_REGISTRY=$reg
+        "$ENGINE" image inspect "$reg/$repo@$digest" >/dev/null 2>&1 && return 0
+        for delay in 5 15 45 none; do
+            echo "dev.sh: pulling base $reg/$repo@$digest" >&2
+            timeout 900 "$ENGINE" pull "$reg/$repo@$digest" </dev/null >&2 && return 0
+            [ "$delay" = none ] && break
+            echo "dev.sh: pull failed; retrying in ${delay}s" >&2
+            sleep "$delay"
+        done
+    done
+    echo "dev.sh: could not pull the base image from any of: ${QBOOSTER_BASE_REGISTRIES:-public.ecr.aws/docker mirror.gcr.io}" >&2
+    return 1
+}
+
 build_image() {
     local ctx f status=0
+    pull_base || return 1
     ctx=$(mktemp -d)
     for f in "${INPUTS[@]}"; do cp "$ROOT/$f" "$ctx/"; done
-    local args=(build -t "$IMAGE" -f "$ctx/Containerfile" --target "$TARGET")
+    local args=(build -t "$IMAGE" -f "$ctx/Containerfile" --target "$TARGET" --build-arg "BASE_REGISTRY=$BASE_REGISTRY")
     [ -n "${GH_TOKEN:-}" ] && args+=(--secret id=gh_token,env=GH_TOKEN)
     echo "dev.sh: building $IMAGE with $ENGINE" >&2
     "$ENGINE" "${args[@]}" "$ctx" </dev/null >&2 || status=$?

@@ -1,0 +1,267 @@
+/*
+ * browser backend: the headless backend with a web page's canvas, keyboard,
+ * mouse, gamepads and Web Audio over it (docs/adr/1066-*.md), built by
+ * make TARGET=wasm BACKEND=browser. It is layered as the sdl2 backend is
+ * (runtime/backends/sdl2/layer.h, docs/adr/1054-*.md): headless.c is
+ * compiled a second time with the layer's renames, and this file defines the
+ * calls the page replaces, reaching the headless versions under their
+ * qbrt_headless_* names. Everything else (console text, files in
+ * Emscripten's in-memory file system, time) is the headless code as is; the
+ * page keeps some directories of that file system across visits, and HTTP is
+ * runtime/backends/http/qbrt_http_fetch.c (docs/adr/1067-*.md).
+ *
+ * The C half only forwards: browser.js (linked with --js-library) holds the
+ * page's state, draws frames, keeps the input queue and plays audio, and
+ * steps the program from requestAnimationFrame and timers through
+ * qbrt_browser_step, the host entry of platform.h section 9. Every platform
+ * call is still made by the program, between the host's steps.
+ *
+ * What the page gives the program follows the sdl2 backend, which follows
+ * qb64pe on Linux:
+ *   - frames: _DISPLAY, and the display page while _AUTODISPLAY is on, at
+ *     most every 16 ms when the program reads the clock or sleeps;
+ *   - keys: the USB HID usage of KeyboardEvent.code (keys.js), the runtime's
+ *     tables do the rest (qbrt_keys.c, docs/adr/1055-*.md);
+ *   - the mouse: X11 button numbers and window pixels of the page's stage,
+ *     with screen_place giving where the canvas is drawn in it;
+ *   - audio: _SNDRATE is the AudioContext's rate; _SNDRAWLEN the frames
+ *     scheduled and not yet played.
+ */
+#include "../../platform.h"
+#include "../../core/qbrt.h"
+#include "../sdl2/layer.h"
+
+#include <emscripten.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+/* The interval between two automatically displayed frames, as sdl2.c's. */
+#define AUTO_NS 16000000u
+
+/* browser.js */
+void qbrt_browser_js_present(const uint32_t *bgra, int w, int h);
+int qbrt_browser_js_poll_input(int *ev);
+int qbrt_browser_js_pad_poll(float *ev, char *name, int name_cap);
+void qbrt_browser_js_resize_stretch(void);
+void qbrt_browser_js_fullscreen_request(int mode, int smooth);
+int qbrt_browser_js_fullscreen_mode(void);
+int qbrt_browser_js_screen_place(float *place);
+double qbrt_browser_js_sleep_end(double ms);
+int qbrt_browser_js_audio_rate(void);
+double qbrt_browser_js_audio_push(const float *samples, int frames);
+double qbrt_browser_js_audio_queued(void);
+void qbrt_browser_js_shutdown(void);
+void qbrt_browser_js_console_flush(void);
+
+static uint64_t last_show;
+
+static void show(const uint32_t *bgra, int w, int h) {
+    if (w <= 0 || h <= 0)
+        return;
+    qbrt_browser_js_present(bgra, w, h);
+    last_show = qbrt_headless_time_ns();
+}
+
+/* Automatic display: the display page, at most once every AUTO_NS, while
+ * _AUTODISPLAY is on (sdl2.c's auto_display). */
+static void auto_display(uint64_t now) {
+    const uint32_t *px;
+    int w, h, autodisp;
+    if (now - last_show < AUTO_NS)
+        return;
+    if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp)
+        show(px, w, h);
+}
+
+/* A page has no console input: the line read gives the end of input at once,
+ * so a wait for input (END's prompt) never holds the page, and descriptor 0
+ * is never read (docs/adr/1223-*.md), as in the libretro backend. Output is
+ * flushed first, so a prompt reaches the page. */
+static void console_flush(void) {
+    fflush(stdout);
+    fflush(stderr);
+    qbrt_browser_js_console_flush();
+}
+
+int qbrt_plat_console_line_ready(uint64_t wait_ns) {
+    (void)wait_ns;
+    console_flush();
+    return 1;
+}
+
+long qbrt_plat_console_read_line(char *buf, size_t cap) {
+    (void)buf;
+    (void)cap;
+    console_flush();
+    return -1;
+}
+
+void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
+    const uint32_t *px;
+    int pw, ph, autodisp;
+    qbrt_headless_present_frame(bgra, w, h);
+    if (qbrt_gfx_window_page(&px, &pw, &ph, &autodisp))
+        show(bgra, w, h);
+}
+
+void qbrt_plat_window_show(void) {
+}
+
+void qbrt_plat_window_resize_stretch(void) {
+    qbrt_browser_js_resize_stretch();
+}
+
+void qbrt_plat_fullscreen_request(int mode, int smooth) {
+    qbrt_browser_js_fullscreen_request(mode, smooth);
+}
+
+int qbrt_plat_fullscreen_mode(void) {
+    return qbrt_browser_js_fullscreen_mode();
+}
+
+/* A page has no close button the program can see: leaving it ends it. */
+int qbrt_plat_exit_requests(void) {
+    return 0;
+}
+
+/* Where the canvas is drawn in the stage; 0 until a frame has been shown. */
+int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale) {
+    float p[4];
+    const uint32_t *px;
+    int w, h, autodisp;
+    if (!qbrt_gfx_window_page(&px, &w, &h, &autodisp))
+        return qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
+    if (!qbrt_browser_js_screen_place(p)) {
+        qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
+        return 0;
+    }
+    *x1 = (int32_t)p[0];
+    *y1 = (int32_t)p[1];
+    *x_scale = p[2];
+    *y_scale = p[3];
+    return 1;
+}
+
+/* The page's events first, then the headless backend's input script. */
+int qbrt_plat_poll_input(qbrt_input_event *ev) {
+    int e[6];
+    if (qbrt_browser_js_poll_input(e)) {
+        memset(ev, 0, sizeof *ev);
+        ev->type = e[0];
+        ev->code = e[1];
+        ev->value = e[2];
+        ev->mods = e[3];
+        ev->x = e[4];
+        ev->y = e[5];
+        return 1;
+    }
+    return qbrt_headless_poll_input(ev);
+}
+
+/* Gamepads (navigator.getGamepads) first, then the headless pad script. */
+int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
+    static char name[256];
+    float e[8];
+    if (qbrt_browser_js_pad_poll(e, name, (int)sizeof name)) {
+        memset(ev, 0, sizeof *ev);
+        ev->type = (int)e[0];
+        ev->pad = (int)e[1];
+        ev->index = (int)e[2];
+        ev->value = e[3];
+        ev->buttons = (int)e[4];
+        ev->axes = (int)e[5];
+        ev->vendor = (int)e[6];
+        ev->product = (int)e[7];
+        ev->name = name;
+        return 1;
+    }
+    return qbrt_headless_pad_poll(ev);
+}
+
+uint64_t qbrt_plat_time_ns(void) {
+    uint64_t now = qbrt_headless_time_ns();
+    auto_display(now);
+    return now;
+}
+
+/* The host waits between steps (browser.js schedules the next step wait_ns
+ * after a wait yield), so a sleep only waits out what is left of it then:
+ * browser.js gives the end as the time of that yield plus ns, or now plus
+ * ns when the sleep did not follow a wait yield. The rest is spun out. */
+void qbrt_plat_sleep_ns(uint64_t ns) {
+    double end = qbrt_browser_js_sleep_end((double)ns / 1e6);
+    while (emscripten_get_now() < end)
+        auto_display(qbrt_headless_time_ns());
+    auto_display(qbrt_headless_time_ns());
+}
+
+/* Audio (docs/adr/1057-*.md): every frame goes through the headless backend
+ * first, so QBRT_AUDIO_WAV works as elsewhere; then to Web Audio when the
+ * page has an AudioContext, else the headless queue drains in real time, as
+ * the sdl2 backend does without a device. */
+static int audio; /* 1 Web Audio, -1 headless queue, 0 not tried */
+
+static int audio_ready(void) {
+    if (audio)
+        return audio == 1;
+    if (qbrt_headless_audio_drain() != 0 && qbrt_browser_js_audio_rate() > 0) {
+        audio = 1;
+    } else {
+        if (qbrt_headless_audio_drain() != 0)
+            qbrt_headless_audio_drain_realtime();
+        audio = -1;
+    }
+    return audio == 1;
+}
+
+size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
+    qbrt_headless_push_audio(samples, frames, rate);
+    if (frames && audio_ready())
+        qbrt_browser_js_audio_push(samples, (int)frames);
+    return frames;
+}
+
+int qbrt_plat_audio_rate(void) {
+    return audio_ready() ? qbrt_browser_js_audio_rate() : qbrt_headless_audio_rate();
+}
+
+size_t qbrt_plat_audio_queued(void) {
+    if (!audio_ready())
+        return qbrt_headless_audio_queued();
+    return (size_t)qbrt_browser_js_audio_queued();
+}
+
+void qbrt_plat_shutdown(void) {
+    qbrt_browser_js_shutdown();
+    qbrt_headless_shutdown();
+    console_flush();
+}
+
+/* --- the host entry for browser.js --------------------------------------- */
+
+static qbrt_host_step_info last_step;
+
+/* Creates the program's context; argv as the page gives it. 0 or -1. */
+EMSCRIPTEN_KEEPALIVE int qbrt_browser_start(int argc, char **argv, double poll_budget_ns) {
+    if (poll_budget_ns >= 0)
+        qbrt_host_set_poll_budget((uint64_t)poll_budget_ns);
+    return qbrt_host_start(argc, argv);
+}
+
+/* One step: returns QBRT_STEP_*; the wait and exit status are read after. */
+EMSCRIPTEN_KEEPALIVE int qbrt_browser_step(void) {
+    qbrt_host_step(&last_step);
+    return last_step.kind;
+}
+
+/* The wait of the last QBRT_STEP_WAIT in ms; -1 for QBRT_WAIT_INPUT. */
+EMSCRIPTEN_KEEPALIVE double qbrt_browser_wait_ms(void) {
+    if (last_step.wait_ns == QBRT_WAIT_INPUT)
+        return -1;
+    return (double)last_step.wait_ns / 1e6;
+}
+
+EMSCRIPTEN_KEEPALIVE int qbrt_browser_exit_code(void) {
+    return last_step.exit_code;
+}
