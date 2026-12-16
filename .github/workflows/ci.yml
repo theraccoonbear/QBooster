@@ -69,6 +69,7 @@ jobs:
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_INPUT_INJECT="$PWD/build/xinject" scripts/conformance.sh win_keys_hit win_keys_shift win_keys_ctrl_alt
+          win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_alt_enter
 
   # SSS's game built with qbooster: --version/--help, the render scenes against SSS's goldens
   # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,

@@ -556,7 +556,7 @@ static void emit_watchdog(Emitter *E) {
 
 /* Builtins whose call changes state another operand can read. */
 static int bi_has_effect(const Builtin *bi) {
-    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", NULL};
+    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", "INKEY$", "_MOUSEINPUT", NULL};
     for (int i = 0; names[i]; i++)
         if (!strcmp(bi->name, names[i]))
             return 1;
@@ -1419,9 +1419,49 @@ static int block_defers_error(Block *b) {
     return 0;
 }
 
+/* The USING part of PRINT [#n,] [items] USING: the format, then each value
+ * while no error is pending, then the text in one write (xprint and
+ * xfileprint; runtime/core/qbrt_using.c). fno is the file number's C text,
+ * NULL for the console. */
+static void emit_using(Emitter *E, Stmt *s, const char *fno) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, "if (!" RT("new_error") ") { " RT("using") " qbu; " RT("using_begin") "(&qbu, ");
+    emit_expr(&b, s->ufmt);
+    sb_puts(&b, ");");
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+    for (int i = s->ufirst; i < s->nitems; i++) {
+        Expr *x = s->items[i].e;
+        sb_init(&b);
+        sb_puts(&b, "    if (!" RT("new_error") ") ");
+        switch (x->qt) {
+        case QT_STRING: sb_puts(&b, RT("using_str") "(&qbu, "); break;
+        case QT_SINGLE: sb_puts(&b, RT("using_single") "(&qbu, (float)("); break;
+        case QT_DOUBLE: sb_puts(&b, RT("using_double") "(&qbu, (double)("); break;
+        case QT_FLOAT: sb_puts(&b, RT("using_float") "(&qbu, (long double)("); break;
+        case QT_UINT64:
+        case QT_UOFFSET: sb_puts(&b, RT("using_u64") "(&qbu, (uint64_t)("); break;
+        default: sb_printf(&b, RT("using_i64") "(&qbu, (int64_t)(%s)(", qt_ctype(x->qt)); break;
+        }
+        emit_expr(&b, x);
+        sb_puts(&b, x->qt == QT_STRING ? ");" : "));");
+        t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+    }
+    int nl = s->items[s->nitems - 1].sep == 0;
+    if (fno)
+        ex_line(E, "    " RT("using_file_print") "(&qbu, %s, %d); }", fno, nl);
+    else
+        ex_line(E, "    " RT("using_print") "(&qbu, %d); }", nl);
+}
+
 static void emit_print(Emitter *E, Stmt *s) {
     int newline = 1;
-    for (int i = 0; i < s->nitems; i++) {
+    int n = s->ufmt ? s->ufirst : s->nitems;
+    for (int i = 0; i < n; i++) {
         PrintItem *it = &s->items[i];
         if (it->e) {
             StrBuf b;
@@ -1442,7 +1482,9 @@ static void emit_print(Emitter *E, Stmt *s) {
             ex_line(E, RT("print_tab") "();");
         newline = it->sep == 0;
     }
-    if (newline)
+    if (s->ufmt)
+        emit_using(E, s, NULL);
+    else if (newline)
         ex_line(E, RT("print_newline") "();");
 }
 
@@ -1454,9 +1496,10 @@ static void emit_file_print(Emitter *E, Stmt *s) {
     char *fno = sb_take(&fb);
     if (s->nitems == 0)
         ex_line(E, RT("file_print") "(%s, " RT("str_lit") "(\"\", 0), 0, 0, 1);", fno);
-    for (int i = 0; i < s->nitems; i++) {
+    int n = s->ufmt ? s->ufirst : s->nitems;
+    for (int i = 0; i < n; i++) {
         PrintItem *it = &s->items[i];
-        int last = i == s->nitems - 1;
+        int last = !s->ufmt && i == s->nitems - 1;
         int tab = it->sep == ',';
         int nl = last && it->sep == 0;
         StrBuf b;
@@ -1476,6 +1519,8 @@ static void emit_file_print(Emitter *E, Stmt *s) {
         ex_line(E, "%s", t);
         free(t);
     }
+    if (s->ufmt)
+        emit_using(E, s, fno);
     free(fno);
 }
 
