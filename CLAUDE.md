@@ -17,9 +17,14 @@ After each merge, check `main`'s CI run for the merge commit. If anything on `ma
 **Everything else stays gated.** Never do any of these without showing the exact change first and getting an explicit go-ahead in the same conversation turn, with no exceptions:
 
 - pushing to `main` or any protected/default branch, even a one-line fix;
-- tags, releases and anything that publishes, including enabling or deploying GitHub Pages;
-- repository settings (branch protection, rulesets, secrets, webhooks, Pages);
-- force-pushing, deleting or renaming branches, rewriting or reverting history.
+- tags, releases and any other publishing;
+- repository settings other than Pages (branch protection, rulesets, secrets, webhooks);
+- force-pushing, renaming branches, deleting any branch not covered below, rewriting or reverting history.
+
+**Also pre-authorised, with no per-action go-ahead:**
+
+- Cleanup: deleting branches, local and remote, whose PRs are merged or closed, and stale never-merged scratch, diagnostic and train branches; removing finished worktrees. Nothing open may depend on them (no open PR, no worktree with unpushed commits), and each removal is reported.
+- GitHub Pages for this repository: enabling Pages and adding the workflow that deploys `main` and per-PR previews of the browser build.
 
 "Show" means the target and the actual diff or command, then waiting. A broad instruction ("go", "ship it", "close this out") is a request to work out what is needed and report back, never by itself authorisation for an irreversible or outward-facing step. Approval covers the single action it was given for. Green CI is not evidence that a person has tried a change; a change that needs a person's hand check says so on its issue.
 
