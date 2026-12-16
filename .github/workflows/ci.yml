@@ -191,7 +191,8 @@ jobs:
 
   # The libretro backend (docs/adr/1069-*.md): the runtime built with BACKEND=libretro, cores loaded
   # by the test frontend runtime/tests/libretro/frontend.c; the probe and SSS's render scenes must
-  # show the headless build's frames and screenshots and play its audio.
+  # show the headless build's frames and screenshots and play its audio, and SSS's playthrough and
+  # tutorial runs through the core must pass with the qb64pe build's milestone records.
   libretro:
     runs-on: ubuntu-24.04
     steps:
@@ -201,6 +202,17 @@ jobs:
       - run: scripts/dev.sh make BACKEND=libretro BUILD=build/libretro WERROR=1
       - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh
       - run: scripts/dev.sh scripts/libretro-test.sh --sss
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh scripts/sss-playthrough.sh --libretro
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: libretro-results
+          path: |
+            build/sss-playthrough/libretro/*.log
+            build/sss-playthrough/libretro/*/milestones.log
+            build/sss-playthrough/libretro/*/game.out
+            build/sss-playthrough/libretro/*/sss_telemetry.csv
 
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment.
