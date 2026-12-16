@@ -27,6 +27,7 @@
 int32_t qbrt_wd_left = WATCHDOG_PERIOD;
 
 static int host_mode;     /* 1 once qbrt_host_start has run */
+static int desktop_host;  /* 1 when qbrt_host_main steps the program */
 static int started, finished, stop_requested;
 static int exit_status;
 static int yield_kind;
@@ -77,11 +78,18 @@ void qbrt_wait_ns(uint64_t ns) {
         last_yield_ns = qbrt_plat_time_ns();
 }
 
+/* Yields until a line of console input can be read without blocking
+ * (docs/adr/1223-*.md). Under the desktop host each check may wait one poll
+ * budget for input, so a program waiting at a terminal does not spin; any
+ * other host gets a check that never blocks. */
 void qbrt_wait_input(void) {
     if (!host_mode)
         return;
-    yield_wait_ns = QBRT_WAIT_INPUT;
-    qbrt_yield(QBRT_YIELD_WAIT);
+    do {
+        yield_wait_ns = QBRT_WAIT_INPUT;
+        qbrt_yield(QBRT_YIELD_WAIT);
+    } while (!qbrt_plat_console_line_ready(desktop_host ? poll_budget : 0));
+    last_yield_ns = qbrt_plat_time_ns();
 }
 
 void qbrt_host_call(void (*fn)(void *), void *arg) {
@@ -150,8 +158,10 @@ static void host_fail(const char *msg) {
 
 /* The desktop host: steps the program until it finishes. Waits happen on
  * the program's side (platform.h section 9), so every step follows the
- * last at once. QBRT_POLL_BUDGET_NS sets the poll budget (0: yield at every
- * poll point, the stress setting of ADR-1062). */
+ * last at once; an input wait checks for a line for up to one poll budget
+ * before it yields again (qbrt_wait_input). QBRT_POLL_BUDGET_NS sets the
+ * poll budget (0: yield at every poll point, the stress setting of
+ * ADR-1062). */
 int qbrt_host_main(int argc, char **argv) {
     qbrt_host_step_info st;
     const char *b = qbrt_plat_getenv("QBRT_POLL_BUDGET_NS");
@@ -166,6 +176,7 @@ int qbrt_host_main(int argc, char **argv) {
         }
         qbrt_host_set_poll_budget(v);
     }
+    desktop_host = 1;
     if (qbrt_host_start(argc, argv) != 0) {
         host_fail("qbrt: cannot start the program thread\n");
         return 1;

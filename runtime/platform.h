@@ -41,8 +41,16 @@ void qbrt_plat_console_write(const char *data, size_t len);
 void qbrt_plat_error_write(const char *data, size_t len);
 
 /* Read up to cap-1 bytes of one input line into buf (NUL-terminated).
- * Returns the number of bytes read, or -1 at end of input. */
+ * Returns the number of bytes read, or -1 at end of input. Blocks until a
+ * whole line, cap-1 bytes or the end of input are there. */
 long qbrt_plat_console_read_line(char *buf, size_t cap);
+
+/* 1 when qbrt_plat_console_read_line would return without blocking: a whole
+ * line, the end of input or a read error is there; else 0. Waits at most
+ * about wait_ns for that (0: does not wait). Program output written so far
+ * is flushed first, so a prompt shows while the host waits. Host-driven
+ * waits for a line of input use it (section 9, docs/adr/1223-*.md). */
+int qbrt_plat_console_line_ready(uint64_t wait_ns);
 
 /* --- 1. video ------------------------------------------------------------ */
 
@@ -305,9 +313,12 @@ int qbrt_plat_chdir(const char *path);
  *                       prompt). wait_ns is how long, from the yield; or
  *                       QBRT_WAIT_INPUT: until a line of console input. When
  *                       it is next stepped, the program completes the wait
- *                       through qbrt_plat_sleep_ns(wait_ns) (or reads the
- *                       line), so a host may wait before stepping again or
- *                       step at once.
+ *                       through qbrt_plat_sleep_ns(wait_ns), so a host may
+ *                       wait before stepping again or step at once. An
+ *                       input wait never blocks: when stepped, the program
+ *                       reads the line if qbrt_plat_console_line_ready(0)
+ *                       says one is there, else it yields the same wait
+ *                       again.
  *   QBRT_STEP_POLL      the program read input, TIMER or the audio queue
  *                       and the poll budget had passed since its last yield.
  *   QBRT_STEP_FINISHED  END, SYSTEM, an unhandled error or the end of the
