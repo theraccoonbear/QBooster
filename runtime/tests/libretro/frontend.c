@@ -9,6 +9,8 @@
  *                     ends earlier when the core asks to shut down
  *   --save-dir DIR    the save directory the core is given (default: the
  *                     current directory)
+ *   --no-save-dir     give the core no save directory (it then starts the
+ *                     program in the content's directory)
  *   --input FILE      scripted input, one event per line ('#' comments):
  *                       RUN pad BUTTON 0|1     b a y x l r l2 r2 l3 r3
  *                                              select start up down left right
@@ -29,6 +31,11 @@
  *   --ref-wav FILE    the audio played must be FILE's samples (a QBRT_AUDIO_WAV
  *                     capture) converted as the core converts them
  *   --shutdown        fail unless the core asked to shut down
+ *   --open-stdin      make stdin an empty pipe whose write end stays open, so
+ *                     a read of descriptor 0 would never return
+ *   --program-status  when nothing failed, exit with the program's status
+ *                     (the core logs it at info level when the program
+ *                     ends), or 1 if the program did not end
  * Frames of zero words before the program's first frame (the core's
  * placeholder) are not counted; a dupe (NULL frame) is not a frame; nor is a
  * frame _AUTODISPLAY's clock staged (the frontend sets
@@ -49,6 +56,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #if defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -81,7 +89,7 @@ static struct {
 
 static const char *save_dir = ".";
 static const char *ref_frames;
-static int failed, shutdown_asked;
+static int failed, shutdown_asked, program_status = -1;
 static long run_no, frames_shown, dupes, placeholders, geometry_changes, compared, autodisplayed;
 static int next_auto;
 static unsigned geom_w, geom_h, max_w, max_h;
@@ -119,6 +127,15 @@ static void log_printf(enum retro_log_level level, const char *fmt, ...) {
         next_auto = 1;
         return;
     }
+    if (level == RETRO_LOG_INFO && !strcmp(fmt, "%s")) {
+        const char *s, *end;
+        va_start(ap, fmt);
+        s = va_arg(ap, const char *);
+        va_end(ap);
+        end = strstr(s, ": the program ended with status ");
+        if (end)
+            program_status = atoi(end + strlen(": the program ended with status "));
+    }
     fprintf(stderr, "core: ");
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
@@ -135,7 +152,7 @@ static bool environment(unsigned cmd, void *data) {
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
         *(const char **)data = save_dir;
-        return true;
+        return save_dir != NULL;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         ((struct retro_log_callback *)data)->log = log_printf;
         return true;
@@ -441,7 +458,7 @@ static void *sym(void *lib, const char *name) {
 int main(int argc, char **argv) {
     long runs = 3600;
     const char *input = NULL, *ref_wav = NULL, *content = NULL, *core_path;
-    int need_shutdown = 0, i;
+    int need_shutdown = 0, pass_status = 0, i;
     void *lib;
     struct retro_system_info si;
     struct retro_system_av_info av;
@@ -450,6 +467,21 @@ int main(int argc, char **argv) {
         const char *o = argv[i];
         if (!strcmp(o, "--shutdown")) {
             need_shutdown = 1;
+            continue;
+        }
+        if (!strcmp(o, "--open-stdin")) {
+            int fd[2];
+            if (pipe(fd) != 0 || dup2(fd[0], 0) < 0)
+                die("stdin pipe: %s", strerror(errno));
+            close(fd[0]);
+            continue;
+        }
+        if (!strcmp(o, "--no-save-dir")) {
+            save_dir = NULL;
+            continue;
+        }
+        if (!strcmp(o, "--program-status")) {
+            pass_status = 1;
             continue;
         }
         if (i + 1 >= argc)
@@ -534,5 +566,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "retro-frontend: %s: %ld runs, %ld frames shown (%ld compared, %ld placeholders, %ld autodisplay, %ld dupes), last %ux%u, %ld geometry changes, %zu audio frames%s\n",
             si.library_name, run_no, frames_shown, compared, placeholders, autodisplayed, dupes, geom_w, geom_h, geometry_changes,
             played_n, shutdown_asked ? ", shut down" : "");
+    if (pass_status && !failed)
+        return program_status < 0 ? 1 : program_status;
     return failed;
 }
