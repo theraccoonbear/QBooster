@@ -273,35 +273,48 @@ static void line_input_text(File *f, qbrt_str *dst) {
     free(buf);
 }
 
-/* file_line_input_string_binary: up to the next LF; a CR before it is dropped. */
+/* libqb file_line_input_string_binary, step for step (line_input_binary_ends): the
+ * line is looked for in a buffer of 512 bytes that grows by 512. With no LF in the
+ * buffer, once the buffer reaches (or stops one byte short of) the end of the file
+ * the buffer is the line, CR kept, and the file is at its end. A line whose LF
+ * leaves two bytes or fewer after it also puts the file at its end and sets EOF. */
 static void line_input_binary(File *f, qbrt_str *dst) {
-    int64_t size = qbrt_plat_file_size(f->handle);
-    if (f->pos > size) {
+    int64_t start = f->pos + 1, size = qbrt_plat_file_size(f->handle);
+    if (start > size) {
         qbrt_error(62);
         return;
     }
-    size_t cap = 64, n = 0;
-    char *buf = malloc(cap);
-    if (!buf)
-        abort();
-    unsigned char c;
-    int found = 0;
-    while (f->pos < size && qbrt_plat_file_read(f->handle, f->pos, &c, 1) == 1) {
-        f->pos++;
-        if (c == 10) {
-            found = 1;
+    int64_t bufsize = 512, n;
+    char *buf = NULL;
+    for (;;) {
+        if (start + bufsize > size)
+            bufsize = size - start + 1;
+        buf = realloc(buf, (size_t)bufsize);
+        if (!buf)
+            abort();
+        memset(buf, 0, (size_t)bufsize);
+        qbrt_plat_file_read(f->handle, start - 1, buf, (size_t)bufsize);
+        char *lf = memchr(buf, 10, (size_t)bufsize);
+        if (lf) {
+            n = lf - buf;
             break;
         }
-        if (n == cap) {
-            cap *= 2;
-            buf = realloc(buf, cap);
-            if (!buf)
-                abort();
+        if (start + bufsize >= size) {
+            f->pos = size;
+            f->eof_passed = 1;
+            qbrt_str_set(dst, qbrt_str_lit(buf, (int32_t)bufsize));
+            free(buf);
+            return;
         }
-        buf[n++] = (char)c;
+        bufsize += 512;
     }
-    if (!found || f->pos >= size)
+    if (start + n + 2 >= size) {
+        f->pos = size;
         f->eof_passed = 1;
+    } else {
+        f->pos = start + n;
+        f->eof_passed = 0;
+    }
     if (n && buf[n - 1] == '\r')
         n--;
     qbrt_str_set(dst, qbrt_str_lit(buf, (int32_t)n));

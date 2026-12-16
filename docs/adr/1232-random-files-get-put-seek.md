@@ -18,16 +18,16 @@
 ## Decision
 
 - `runtime/core/qbrt_file.c` ports these functions over its file table (a record length and an append flag added) and `platform.h`'s positioned reads and writes: `qbrt_get_bytes`, `qbrt_put_bytes`, `qbrt_get_str`, `qbrt_put_str`, `qbrt_seek`, `qbrt_seek_pos`, `qbrt_loc`; `qbrt_open` takes the record length.
-- `compiler/src/bi_file.c` parses `OPEN` with or without `FOR` and with `LEN =`, `GET`/`PUT [#]n, [pos], var` and `SEEK [#]n, pos`, and adds the `SEEK` and `LOC` functions. A variable-length STRING goes through `qbrt_get_str`/`qbrt_put_str` (PUT still takes a string expression, as before); a number or `STRING * n` passes its storage; a TYPE value is packed. The C struct of a TYPE is padded, so the emitter writes `U_<name>_pack`/`_unpack` and `U_<name>_bytes` (the packed size) for a TYPE used with GET or PUT, nested TYPEs included, only in the direction used.
-- Rejected with a diagnostic: GET/PUT of `_FLOAT` or of a TYPE holding one (the bytes past the x87 value are not pinned), of a TYPE with a variable-length STRING, of a whole array, of `_MEM`, PUT of a numeric expression, and GET/PUT without a variable (FIELD records).
+- `compiler/src/bi_file.c` parses `OPEN` with or without `FOR` and with `LEN =`, `GET`/`PUT [#]n, [pos], var` and `SEEK [#]n, pos`, and adds the `SEEK` and `LOC` functions. A variable-length STRING goes through `qbrt_get_str`/`qbrt_put_str` (PUT took any string expression until #248, which rejects it as qb64pe does); a number or `STRING * n` passes its storage; a TYPE value is packed. The C struct of a TYPE is padded, so the emitter writes `U_<name>_pack`/`_unpack` and `U_<name>_bytes` (the packed size) for a TYPE used with GET or PUT, nested TYPEs included, only in the direction used.
+- Rejected with a diagnostic: GET/PUT of `_FLOAT` or of a TYPE holding one (the bytes past the x87 value are not pinned), of a TYPE with a variable-length STRING, of a whole array, of `_MEM`, PUT of anything but a variable or array element (qb64pe: "Expected variable name/array element"; a numeric or string expression, literal, CONST or FUNCTION call; since #248 for strings), and GET/PUT without a variable (FIELD records).
 
 ## Consequences
 
 - `input_dollar_seek` graduates (ADR-0004; it had no driver).
 - `_OFFSET` is 8 bytes in a record on every host (ADR-0014); qb64pe's 32-bit builds would write 4.
-- `LINE INPUT #` on a BINARY file whose line ends within two bytes of the end differs from libqb's `file_line_input_string_binary`; that predates this change and is #246, pinned by `conformance/pending/line_input_binary_end`.
+- `LINE INPUT #` on a BINARY file whose line ends within two bytes of the end differed from libqb's `file_line_input_string_binary`; that predated this change and was #246, pinned by `conformance/pending/line_input_binary_end`. #246 ports the function and graduates the case (with `line_input_binary_ends`).
 - libqb's `sub_get2` copies a string from its record buffer even past the record's end when a header of 8 bytes, or a length near the record's, says so; qbooster gives zeros there. No case pins those bytes.
 
 ## Evidence
 
-`conformance/random_numbers.bas`, `random_len.bas`, `random_strings.bas`, `random_types.bas`, `binary_getput.bas`, `seek_modes.bas`, `random_errors.bas`, `input_dollar_seek.bas`; `conformance/errors/open_mode.bas`, `getput_array.bas`, `getput_field.bas`, `getput_float.bas`, `getput_float_type.bas`, `getput_not_variable.bas`, `getput_type_string.bas`; `conformance/pending/line_input_binary_end.bas`.
+`conformance/random_numbers.bas`, `random_len.bas`, `random_strings.bas`, `random_types.bas`, `binary_getput.bas`, `seek_modes.bas`, `random_errors.bas`, `input_dollar_seek.bas`; `conformance/errors/open_mode.bas`, `getput_array.bas`, `getput_field.bas`, `getput_float.bas`, `getput_float_type.bas`, `getput_not_variable.bas`, `getput_type_string.bas`; `conformance/line_input_binary_end.bas` (pending until #246).
