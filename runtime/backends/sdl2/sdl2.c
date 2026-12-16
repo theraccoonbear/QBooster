@@ -46,6 +46,7 @@
 #include "../../platform.h"
 #include "layer.h"
 #include "pads.h"
+#include "touch.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,8 +136,14 @@ static int window_for(int w, int h) {
         return 0;
     if (!win) {
         window_size(w, h, &ww, &wh);
+#if QBRT_SDL2_MOBILE
+        /* the whole screen, the system bars hidden (docs/adr/1072-*.md) */
+        win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+                               SDL_WINDOW_FULLSCREEN_DESKTOP);
+#else
         win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
                                resize_stretch ? SDL_WINDOW_RESIZABLE : 0);
+#endif
         if (!win) {
             video_fail("cannot open a window");
             return 0;
@@ -176,6 +183,11 @@ static void apply_fullscreen(void) {
     if (req < 0)
         return;
     fs_request = -1;
+#if QBRT_SDL2_MOBILE
+    /* the window stays full screen (docs/adr/1072-*.md); render() keeps the aspect */
+    fs_mode = req;
+    return;
+#endif
     if (SDL_SetWindowFullscreen(win, req ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
         return;
     if (req == 0 && fs_mode != 0) {
@@ -218,6 +230,26 @@ static void render(void) {
             d.h = oh;
         }
     }
+#if QBRT_SDL2_MOBILE
+    /* The window is the whole screen: the screen keeps its aspect ratio there
+     * (docs/adr/1072-*.md), beside the touch controls when they are on. */
+    if (1) {
+#else
+    if (qbrt_sdl2_touch_on()) {
+#endif
+        SDL_Rect g = {0, 0, ow, oh};
+        float sr = (float)tex_w / (float)tex_h;
+        if (qbrt_sdl2_touch_on())
+            g = qbrt_sdl2_touch_game(ow, oh);
+        d = g;
+        if ((float)g.w / (float)g.h > sr) {
+            d.w = (int)((float)g.h * sr);
+            d.x = g.x + g.w / 2 - d.w / 2;
+        } else {
+            d.h = (int)((float)g.w / sr);
+            d.y = g.y + g.h / 2 - d.h / 2;
+        }
+    }
 #if SDL_VERSION_ATLEAST(2, 0, 12)
     SDL_SetTextureScaleMode(tex, fs_mode && fs_smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 #endif
@@ -225,6 +257,7 @@ static void render(void) {
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     SDL_RenderCopy(ren, tex, NULL, &d);
+    qbrt_sdl2_touch_draw(ren, ow, oh);
     SDL_RenderPresent(ren);
 }
 
@@ -284,6 +317,18 @@ static void wheel_steps(int up, int down, int n, int x, int y) {
  * opened, or at the last motion) is dropped (win_mouse,
  * win_exit_mouse_shown). */
 static int enter_motion;
+
+/* A finger on the screen beside the touch controls (touch.c): x, y in the
+ * renderer's pixels, given to mouse_event in the window's. */
+static void touch_mouse(int type, int down, int x, int y) {
+    int ww, wh, ow, oh;
+    SDL_GetWindowSize(win, &ww, &wh);
+    if (SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && ow > 0 && oh > 0) {
+        x = (int)((int64_t)x * ww / ow);
+        y = (int)((int64_t)y * wh / oh);
+    }
+    mouse_event(type, type == QBRT_EV_MOUSE_BUTTON ? 1 : 0, down, x, y);
+}
 
 static void mouse_sdl_event(const SDL_Event *e) {
     static const int buttons[6] = {0, 1, 2, 3, 8, 9};
@@ -477,6 +522,10 @@ static void pump(void) {
         } else if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP ||
                    e.type == SDL_MOUSEWHEEL) {
             mouse_sdl_event(&e);
+        } else if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
+            int ow, oh;
+            if (ren && SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && qbrt_sdl2_touch_event(&e, ow, oh, touch_mouse))
+                render();
         } else if (e.type == SDL_WINDOWEVENT) {
             if (e.window.event == SDL_WINDOWEVENT_EXPOSED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 render();

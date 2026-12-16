@@ -152,8 +152,12 @@ int SDL_main(int argc, char *argv[]) {
         note("cannot enter", dir);
         return 1;
     }
+    /* line-buffered: Android may end the process at any time once it is in
+     * the background, and what was printed must be in the file by then */
     if (!freopen("stdout.txt", "w", stdout))
         note("cannot write", "stdout.txt");
+    else
+        setvbuf(stdout, NULL, _IOLBF, 0);
     if (!freopen("stderr.txt", "w", stderr))
         note("cannot write", "stderr.txt");
     setenv("HOME", dir, 1);

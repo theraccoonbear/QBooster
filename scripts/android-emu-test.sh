@@ -4,7 +4,7 @@
 # hardware-accelerated with KVM. Run it in the dev image's android-emu stage:
 #   QBOOSTER_DEV_TARGET=android-emu QBOOSTER_DEV_KVM=1 scripts/dev.sh scripts/android-emu-test.sh
 #
-# usage: scripts/android-emu-test.sh [--sss] [--no-cases] [CASE ...]
+# usage: scripts/android-emu-test.sh [--sss] [--no-cases] [--touch] [CASE ...]
 #
 #   CASE       conformance cases (default: the list in CASES below): each built
 #              as an APK, installed, started, and its stdout (the app's
@@ -19,7 +19,16 @@
 #              60 s into the run the app goes to the background (Home) for
 #              10 s and is brought back by the launcher's intent; the
 #              scripted run counts frames, so the log must not change
-#   --no-cases run no conformance case
+#   --no-cases run no conformance case and no touch probe
+#   --touch    run the touch probe and no conformance case
+#
+# With the default cases, also the touch probe runtime/tests/android/touch.bas:
+# taps on A, B, X, Y and Back, the stick dragged a radius right and then two
+# radii up from where it was touched and let go, a tap in the middle of the
+# screen, a tap on Start, all with `adb shell input` at the places the
+# backend logs (touch.c); its output must be runtime/tests/android/touch.txt,
+# written for this test as runtime/tests/pads/touch.txt is for the browser's
+# controls (no controller can be attached where qb64pe runs, docs/adr/1071-*.md).
 #
 # The emulator runs without a window, sound or network, with the guest's own
 # software GL (-gpu guest), from a fresh AVD under build/android/emu/ with no
@@ -44,18 +53,21 @@ pause_at=-1 # seconds into a run at which run() sends the app to the background
 
 die() { echo "android-emu-test: $*" >&2; exit 2; }
 
-sss=0 cases=1
+sss=0 cases=1 touch_only=0
 while [ $# -gt 0 ]; do
     case $1 in
     --sss) sss=1 ;;
     --no-cases) cases=0 ;;
-    -*) die "usage: $0 [--sss] [--no-cases] [CASE ...]" ;;
+    --touch) touch_only=1 ;;
+    -*) die "usage: $0 [--sss] [--no-cases] [--touch] [CASE ...]" ;;
     *) break ;;
     esac
     shift
 done
-[ $# -gt 0 ] && CASES="$*"
+touch=$cases
+[ $# -gt 0 ] && CASES="$*" && touch=0
 [ "$cases" = 1 ] || CASES=
+[ "$touch_only" = 1 ] && touch=1 CASES=
 
 SDK=${ANDROID_HOME:-}
 [ -x "$SDK/emulator/emulator" ] || die "no emulator under ANDROID_HOME; run in the android-emu stage"
@@ -97,6 +109,10 @@ for c in $CASES; do
         failed=1
     fi
 done
+if [ "$touch" = 1 ]; then
+    scripts/android-build.sh --abi x86_64 --name touch runtime/tests/android/touch.bas >"$OUT/touch.build.log" 2>&1 ||
+        { tail -n 20 "$OUT/touch.build.log"; die "the touch probe's APK did not build"; }
+fi
 if [ "$sss" = 1 ]; then
     SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
     [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
@@ -177,6 +193,55 @@ for c in "${apks[@]}"; do
     timeout 60 "$ADB" uninstall "$pkg" </dev/null >/dev/null 2>&1
 done
 [ -z "$CASES" ] || echo "android-emu-test: $passed of $(echo $CASES | wc -w) cases passed"
+
+if [ "$touch" = 1 ]; then
+    pkg=qbrt.app.touch
+    timeout 120 "$ADB" install -r build/android/touch.apk </dev/null >"$OUT/touch.install.log" 2>&1
+    timeout 20 "$ADB" logcat -c </dev/null
+    timeout 60 "$ADB" shell am start -W -n "$pkg/qbrt.android.QbrtActivity" </dev/null >"$OUT/touch.start.log" 2>&1
+    layout=
+    for _ in $(seq 1 60); do
+        layout=$(timeout 20 "$ADB" logcat -d </dev/null 2>/dev/null | grep -o 'qbrt: touch controls in .*' | tail -n 1)
+        [ -n "$layout" ] && break
+        sleep 1
+    done
+    if [ -z "$layout" ]; then
+        echo "FAIL touch: the controls were never drawn"
+        failed=1
+    else
+        echo "android-emu-test: $layout"
+        # "qbrt: touch controls in WxH: stick X Y W H r R a X Y b X Y x X Y y X Y back X Y start X Y game X Y W H"
+        read -r -a f <<<"$layout"
+        sx=$((f[6] + f[8] / 2)) sy=$((f[7] + f[9] / 2)) r=${f[11]}
+        tap() { timeout 20 "$ADB" shell input tap "$1" "$2" </dev/null; sleep 0.5; }
+        motion() { timeout 20 "$ADB" shell input motionevent "$1" "$2" "$3" </dev/null; sleep 0.5; }
+        tap "${f[13]}" "${f[14]}" # A
+        tap "${f[16]}" "${f[17]}" # B
+        tap "${f[19]}" "${f[20]}" # X
+        tap "${f[22]}" "${f[23]}" # Y
+        tap "${f[25]}" "${f[26]}" # Back
+        motion DOWN "$sx" "$sy"
+        motion MOVE $((sx + r)) "$sy"
+        motion MOVE "$sx" $((sy - 2 * r))
+        motion UP "$sx" $((sy - 2 * r))
+        tap $((f[31] + f[33] / 2)) $((f[32] + f[34] / 2)) # the middle of the screen
+        tap "${f[28]}" "${f[29]}" # Start: the probe ends
+        for _ in $(seq 1 30); do
+            [ -n "$(timeout 10 "$ADB" shell pidof "$pkg" </dev/null | tr -d '\r')" ] || break
+            sleep 1
+        done
+        timeout 20 "$ADB" logcat -d </dev/null >"$OUT/touch.logcat" 2>&1
+        pull "$pkg" stdout.txt "$OUT/touch.txt"
+        if cmp -s runtime/tests/android/touch.txt "$OUT/touch.txt"; then
+            echo "pass touch (the touch controls' pad and the screen's mouse)"
+        else
+            echo "FAIL touch"
+            diff -u runtime/tests/android/touch.txt "$OUT/touch.txt" | head -n 30
+            failed=1
+        fi
+    fi
+    timeout 20 "$ADB" shell am force-stop "$pkg" </dev/null
+fi
 
 if [ "$sss" = 1 ]; then
     want=conformance/sss-game/milestones/playthrough.log
