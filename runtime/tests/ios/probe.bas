@@ -4,9 +4,9 @@ DIM f AS INTEGER, s AS STRING, i AS INTEGER
 _DEST _CONSOLE
 PRINT "args" + STR$(_COMMANDCOUNT)
 PRINT "env ["; ENVIRON$("QBRT_PROBE"); "]"
-PRINT "startdir in Documents" + STR$(RIGHT$(_STARTDIR$, 11) = "/Documents/")
-IF _COMMANDCOUNT >= 1 THEN PRINT "argument names a file" + STR$(_FILEEXISTS(COMMAND$(1)))
-PRINT "data file" + STR$(_FILEEXISTS("probe.txt"))
+PRINT "startdir in Documents " + STR$(RIGHT$(_STARTDIR$, 11) = "/Documents/")
+IF _COMMANDCOUNT >= 1 THEN PRINT "argument names a file " + STR$(_FILEEXISTS(COMMAND$(1)))
+PRINT "data file " + STR$(_FILEEXISTS("probe.txt"))
 IF _FILEEXISTS("probe.txt") THEN
     f = FREEFILE
     OPEN "probe.txt" FOR INPUT AS #f
