@@ -2496,10 +2496,10 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 if (E->retry) {
                     if (!if_end)
                         if_end = ++E->nretry;
-                    ex_line(E, "if (" RT("new_error") ") { " RT("check") "(%s); if (" RT("retried") "()) goto if_end%d; }",
-                            l, if_end);
+                    ex_line(E, "if (" RT("new_error") ") { %s" RT("check") "(%s); if (" RT("retried") "()) goto if_end%d; }",
+                            E->nkept ? "qbkv = 0; " : "", l, if_end);
                 } else {
-                    ex_line(E, "if (" RT("new_error") ") " RT("check") "(%s);", l);
+                    emit_error_check(E, l, "");
                 }
                 free(l);
             }

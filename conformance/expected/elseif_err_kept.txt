@@ -1,0 +1,33 @@
+err 9 line 62 
+KeptTrue 23  40 
+ 24  25 
+err 9 line 82 
+KeptFalse 33  60 
+err 9 line 99 
+KeptSecond 43  60 
+err 9 line 115 
+RedimTrue 80  154 
+ 81  82 
+err 9 line 135 
+RedimFalse 180  231 
+err 9 line 152 
+RedimSecond 157  231 
+err 9 line 168 
+KeptFn 23040 
+err 9 line 182 
+RedimFn 80154 
+KeptTrue 13  20 
+ 14  15 
+KeptFalse 23  30 
+err 9 line 62 
+after3 gi 2 
+KeptTrue 23  40 
+ 24  25 
+err 9 line 115 
+after4 2 
+RedimTrue 69  132 
+ 70  71 
+err 9 line 82 
+after5 gi 2 
+err 9 line 82 
+KeptFalse 43  60 
