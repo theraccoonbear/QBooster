@@ -4,7 +4,7 @@
 
 Every keyword of qb64pe 4.5.0 (its IDE keyword table, `source/subs_functions/syntax_highlighter_list.bas`) against qbooster. The decisions behind the classes are in [ADR-1317](adr/1317-exclude-opengl-and-native-library-bindings.md); the gaps are tracked under milestone M6. Regenerate with `make && scripts/coverage.sh`; `scripts/coverage.sh --check` reports a stale file.
 
-A keyword is one row however many forms it has: a row marked supported has at least one form that a qb64pe-blessed case exercises, not every form. The probe of each row is in `scripts/coverage-probes.tsv`.
+A keyword is one row however many forms it has: a row marked supported has at least one form that a qb64pe-blessed case exercises, not every form. A citation is a token match outside strings, comments and DATA items, so a case that uses the name for something else (a TYPE field called `pos`) is cited too. The probe of each row is in `scripts/coverage-probes.tsv`.
 
 | Class | Meaning |
 |---|---|
@@ -47,7 +47,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 |---|---|---|---|---|
 | `ALIAS` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) | Only in DECLARE LIBRARY of a runtime shim library (ADR-1048) |
 | `AND` | keyword | supported | [eval_order_and.bas](../conformance/eval_order_and.bas) (+61) |  |
-| `AS` | keyword | supported | [mem_err_at_size.bas](../conformance/mem_err_at_size.bas) (+337) |  |
+| `AS` | keyword | supported | [mem_err_put_uninit.bas](../conformance/mem_err_put_uninit.bas) (+337) |  |
 | `BASE` | keyword | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) |  |
 | `BYVAL` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) | Only in DECLARE LIBRARY of a runtime shim library (ADR-1048) |
 | `CALL` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) (+3) |  |
@@ -93,11 +93,11 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `NOT` | keyword | supported | [not_operand.bas](../conformance/not_operand.bas) (+24) |  |
 | `OPTION` | statement | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) (+2) |  |
 | `OR` | keyword | supported | [bitops.bas](../conformance/bitops.bas) (+31) |  |
-| `READ` | statement | supported | [data_read.bas](../conformance/data_read.bas) (+18) |  |
+| `READ` | statement | supported | [data_forms.bas](../conformance/data_forms.bas) (+18) |  |
 | `REDIM` | keyword | supported | [arr_preserve.bas](../conformance/arr_preserve.bas) (+27) |  |
 | `REM` | keyword | supported | [include_meta.bas](../conformance/include_meta.bas) (+2) |  |
 | `RESTORE` | keyword | supported | [data_read.bas](../conformance/data_read.bas) (+14) |  |
-| `RETURN` | keyword | supported | [gosub_errors.bas](../conformance/gosub_errors.bas) (+12) |  |
+| `RETURN` | keyword | supported | [gosub_errors.bas](../conformance/gosub_errors.bas) (+9) |  |
 | `SELECT` | keyword | supported | [select_case.bas](../conformance/select_case.bas) (+28) |  |
 | `SHARED` | keyword | supported | [arr_shared.bas](../conformance/arr_shared.bas) (+63) |  |
 | `SINGLE` | keyword | supported | [win_mouse_text_hidden.bas](../conformance/win_mouse_text_hidden.bas) (+95) |  |
@@ -108,7 +108,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `SWAP` | statement | missing | rejected: unsupported statement 'SWAP' |  |
 | `THEN` | keyword | supported | [elseif_err.bas](../conformance/elseif_err.bas) (+106) |  |
 | `TO` | keyword | supported | [arr_preserve_multi.bas](../conformance/arr_preserve_multi.bas) (+210) |  |
-| `TYPE` | keyword | supported | [type_assign_subscripts.bas](../conformance/type_assign_subscripts.bas) (+30) |  |
+| `TYPE` | keyword | supported | [type_nested.bas](../conformance/type_nested.bas) (+24) |  |
 | `UBOUND` | function | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) (+32) |  |
 | `UNTIL` | keyword | supported | [do_loop.bas](../conformance/do_loop.bas) (+29) |  |
 | `WEND` | keyword | supported | [continue_proc.bas](../conformance/continue_proc.bas) (+13) |  |
@@ -182,7 +182,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `POS` | function | wrong | [type_nested.bas](../conformance/type_nested.bas) (+1); implicit variable or array | qb64pe prints 1, qbooster 0 (#272) |
 | `PRINT` | statement | supported | [print_separators.bas](../conformance/print_separators.bas) (+375) |  |
 | `SPC` | function | wrong | implicit variable or array | Inside PRINT too: qb64pe prints three spaces then 1, qbooster an array element 0 then 1 |
-| `TAB` | function | wrong | [win_keyboard_alt_b.bas](../conformance/win_keyboard_alt_b.bas) (+3); implicit variable or array | Inside PRINT too: qb64pe prints 1 at column 3, qbooster an array element 0 then 1 |
+| `TAB` | function | wrong | implicit variable or array | Inside PRINT too: qb64pe prints 1 at column 3, qbooster an array element 0 then 1 |
 | `USING` | keyword | supported | [print_using_strings.bas](../conformance/print_using_strings.bas) (+14) |  |
 | `VIEW` | statement | missing | rejected: unexpected '1' |  |
 | `WIDTH` | statement | missing | rejected: unsupported statement 'WIDTH' |  |
@@ -217,7 +217,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `EOF` | function | supported | [input_dollar_binary.bas](../conformance/input_dollar_binary.bas) (+19) |  |
 | `FIELD` | keyword | missing | rejected: expected an expression, found '#' |  |
 | `FILEATTR` | function | wrong | implicit variable or array | qb64pe rejects it: Command not implemented (#272) |
-| `FILES` | statement | missing | [embed_forms.bas](../conformance/embed_forms.bas); rejected: SUB 'FILES' is not defined |  |
+| `FILES` | statement | missing | rejected: SUB 'FILES' is not defined |  |
 | `FREEFILE` | function | supported | [prog_ledger.bas](../conformance/prog_ledger.bas) (+14) |  |
 | `GET` | statement | supported | [put_paren.bas](../conformance/put_paren.bas) (+7) |  |
 | `KILL` | statement | supported | [rmdir_errors.bas](../conformance/rmdir_errors.bas) (+36) |  |
@@ -285,7 +285,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `_BASE64ENCODE$` | function | missing | rejected: '_BASE64ENCODE$' is not a valid variable name |  |
 | `_BIN$` | function | missing | rejected: '_BIN$' is not a valid variable name |  |
 | `_CRC32` | function | missing | rejected: '_CRC32' is not a valid variable name |  |
-| `_CV` | function | supported | [cv_typed_short.bas](../conformance/cv_typed_short.bas) (+2) |  |
+| `_CV` | function | supported | [cv_typed.bas](../conformance/cv_typed.bas) (+2) |  |
 | `_DECODEURL$` | keyword | missing | rejected: '_DECODEURL$' is not a valid variable name |  |
 | `_DEFLATE$` | function | missing | rejected: '_DEFLATE$' is not a valid variable name |  |
 | `_ENCODEURL$` | keyword | missing | rejected: '_ENCODEURL$' is not a valid variable name |  |
@@ -316,7 +316,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `LOG` | function | supported | [exp_log_libm.bas](../conformance/exp_log_libm.bas) (+2) |  |
 | `RANDOMIZE` | statement | supported | [rnd.bas](../conformance/rnd.bas) (+3) |  |
 | `RND` | function | supported | [rnd.bas](../conformance/rnd.bas) (+4) |  |
-| `SGN` | function | supported | [int_funcs.bas](../conformance/int_funcs.bas) (+6) |  |
+| `SGN` | function | supported | [math_funcs.bas](../conformance/math_funcs.bas) (+6) |  |
 | `SIN` | function | supported | [math_funcs.bas](../conformance/math_funcs.bas) (+4) |  |
 | `SQR` | function | supported | [math_funcs.bas](../conformance/math_funcs.bas) (+9) |  |
 | `TAN` | function | supported | [math_funcs.bas](../conformance/math_funcs.bas) (+1) |  |
@@ -607,7 +607,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 |---|---|---|---|---|
 | `BEEP` | statement | missing | rejected: unsupported statement 'BEEP' |  |
 | `PLAY` | function, statement | missing | rejected: unsupported statement 'PLAY' |  |
-| `SOUND` | statement | missing | [mem_layout.bas](../conformance/mem_layout.bas) (+4); rejected: unsupported statement 'SOUND' |  |
+| `SOUND` | statement | missing | rejected: unsupported statement 'SOUND' |  |
 | `_MEMSOUND` | function | missing | rejected: '_MEMSOUND' is not a valid variable name |  |
 | `_MIDISOUNDBANK` | statement | missing | rejected: SUB '_MIDISOUNDBANK' is not defined |  |
 | `_SNDBAL` | statement | missing | rejected: SUB '_SNDBAL' is not defined |  |
@@ -647,7 +647,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `_MEMEXISTS` | function | supported | [mem_new_free.bas](../conformance/mem_new_free.bas) (+6) |  |
 | `_MEMFILL` | statement | supported | [mem_fill_copy.bas](../conformance/mem_fill_copy.bas) (+4) |  |
 | `_MEMFREE` | statement | supported | [mem_err_free_twice.bas](../conformance/mem_err_free_twice.bas) (+14) |  |
-| `_MEMGET` | function, statement | supported | [mem_bytes.bas](../conformance/mem_bytes.bas) (+13) |  |
+| `_MEMGET` | function, statement | supported | [mem_getput.bas](../conformance/mem_getput.bas) (+13) |  |
 | `_MEMIMAGE` | function | supported | [mem_image_copy.bas](../conformance/mem_image_copy.bas) (+1) |  |
 | `_MEMNEW` | function | supported | [mem_err_trap.bas](../conformance/mem_err_trap.bas) (+11) |  |
 | `_MEMPUT` | statement | supported | [mem_getput.bas](../conformance/mem_getput.bas) (+11) |  |
@@ -685,7 +685,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `LIST` | statement | missing | rejected: SUB 'LIST' is not defined | qb64pe compiles it as a no-op (sub_stub) |
 | `LPOS` | function | platform-limited | implicit variable or array | Printer; qbooster makes it an implicit array (#272) |
 | `LPRINT` | statement | platform-limited | rejected: unsupported statement 'LPRINT' | Printer |
-| `OUT` | statement | platform-limited | [data_forms.bas](../conformance/data_forms.bas); rejected: SUB 'OUT' is not defined | Emulated I/O ports (VGA palette, PC speaker) |
+| `OUT` | statement | platform-limited | rejected: SUB 'OUT' is not defined | Emulated I/O ports (VGA palette, PC speaker) |
 | `PEEK` | function | wrong | implicit variable or array | Emulated DOS conventional memory (#272) |
 | `PEN` | keyword | wrong | implicit variable or array | Light pen; qb64pe rejects the probe: Name already in use (#272) |
 | `POKE` | statement | missing | rejected: SUB 'POKE' is not defined | Emulated DOS conventional memory |

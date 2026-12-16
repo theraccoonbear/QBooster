@@ -23,7 +23,8 @@
 #                       keyword an implicit variable or array (#272)
 #   missing             qbooster rejects the probe, or the keyword appears only
 #                       in conformance/failfast/ or conformance/pending/ cases
-#   supported           the keyword appears, outside strings and comments, in a
+#   supported           the keyword appears, outside strings, comments and DATA
+#                       items and not inside a dotted name (c.pos), in a
 #                       conformance/*.bas case (the case where it is densest is cited)
 #   untested            accepted, but no conformance case uses it
 #
@@ -190,7 +191,7 @@ done <"$T/progs" >"$T/results"
                 }
                 out = out c
             }
-            gsub(/[^A-Z0-9_$?]/, " ", out)
+            gsub(/[^A-Z0-9_$?.]/, " ", out)
             nf = split(out, t, " ")
             for (j = 1; j <= nf; j++) {
                 if (t[j] == "REM") {
@@ -198,6 +199,7 @@ done <"$T/progs" >"$T/results"
                 }
                 total++
                 if (t[j] in kw) cnt[t[j]]++
+                if (t[j] == "DATA") break
             }
         }
         END { for (w in cnt) print w "\t" kind "\t" file "\t" cnt[w] "\t" total }
@@ -270,7 +272,7 @@ BEGIN {
     print ""
     print "Every keyword of qb64pe " version " (its IDE keyword table, `source/subs_functions/syntax_highlighter_list.bas`) against qbooster. The decisions behind the classes are in [ADR-1317](adr/1317-exclude-opengl-and-native-library-bindings.md); the gaps are tracked under milestone M6. Regenerate with `make && scripts/coverage.sh`; `scripts/coverage.sh --check` reports a stale file."
     print ""
-    print "A keyword is one row however many forms it has: a row marked supported has at least one form that a qb64pe-blessed case exercises, not every form. The probe of each row is in `scripts/coverage-probes.tsv`."
+    print "A keyword is one row however many forms it has: a row marked supported has at least one form that a qb64pe-blessed case exercises, not every form. A citation is a token match outside strings, comments and DATA items, so a case that uses the name for something else (a TYPE field called `pos`) is cited too. The probe of each row is in `scripts/coverage-probes.tsv`."
     print ""
     print "| Class | Meaning |"
     print "|---|---|"
