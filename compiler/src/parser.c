@@ -753,7 +753,11 @@ static void parse_redim_member(Parser *p, DimDecl *d, Token *name) {
     d->member = e;
 }
 
-/* DIM, REDIM when redim is set, STATIC when is_static is set */
+/* DIM, REDIM when redim is set, STATIC when is_static is set; each as
+ * "name[(bounds)] [AS type], ..." or "AS type name[(bounds)], ...". REDIM of
+ * a name without bounds declares a variable as DIM does
+ * (conformance/redim_scalar). The messages are qb64pe's (source/qb64pe.bas,
+ * 'new dim syntax'). */
 static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
     Stmt *s = new_stmt(ST_DIM, line);
     s->mode = redim;
@@ -763,29 +767,44 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         s->preserve = 1;
     if (!is_static && px_accept_kw(p, "SHARED"))
         s->shared = 1;
+    DimDecl list;
+    memset(&list, 0, sizeof list);
+    list.as_type = QT_NONE;
+    int as_list = px_accept_kw(p, "AS");
+    if (as_list) {
+        if (!at_stmt_end(p))
+            list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+        if (at_stmt_end(p))
+            fatal_at(line, "Expected %s AS type variable-list or %s variable-name AS type", kw, kw);
+    }
     for (;;) {
         Token *t = cur(p);
+        if (as_list && at_stmt_end(p))
+            fatal_at(line, "Expected %s AS type variable-list or %s variable-name AS type", kw, kw);
+        if (!as_list && s->ndecls && is_kw(t, "AS"))
+            fatal_at(t->line, "DIM: Expected ,");
         if (t->kind != TK_IDENT)
             fatal_at(t->line, "expected a variable name in %s, found %s", kw, tok_desc(t));
         advance(p);
         s->decls = xrealloc(s->decls, (size_t)(s->ndecls + 1) * sizeof *s->decls);
         DimDecl *d = &s->decls[s->ndecls++];
-        memset(d, 0, sizeof *d);
+        *d = list;
         d->name = t->text;
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
-        d->as_type = QT_NONE;
-        d->fixlen = 0;
-        d->fixname = NULL;
         d->line = t->line;
-        if (redim && peek_at(p, cur(p)->kind == TK_LPAREN ? after_parens(p, 0) : 0)->kind == TK_DOT) {
+        if (as_list && d->suffix[0])
+            fatal_at(d->line, "Cannot use type symbol with %s AS type variable-list (%s)", kw, d->suffix);
+        int paren = cur(p)->kind == TK_LPAREN;
+        if (redim && peek_at(p, paren ? after_parens(p, 0) : 0)->kind == TK_DOT) {
             parse_redim_member(p, d, t);
             if (is_kw(cur(p), "AS"))
                 fatal_at(cur(p)->line, "DIM: Expected ,");
-        } else if (cur(p)->kind == TK_LPAREN)
+            paren = 1;
+        } else if (paren)
             parse_bounds(p, d, 1);
-        else if (redim)
-            fatal_at(t->line, "REDIM needs array bounds ('%s')", t->text);
-        if (px_accept_kw(p, "AS")) {
+        if (as_list && cur(p)->kind != TK_COMMA && !at_stmt_end(p))
+            fatal_at(d->line, s->ndecls == 1 && !paren ? "Unknown type" : "DIM: Expected ,");
+        if (!as_list && px_accept_kw(p, "AS")) {
             if (d->suffix[0])
                 fatal_at(d->line, "'%s%s' has a type suffix and an AS clause", d->name, d->suffix);
             d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
@@ -843,7 +862,41 @@ static Stmt *parse_shared(Parser *p, int line) {
     return s;
 }
 
-/* TYPE name, then one "element[(bounds)] AS type" per statement, END TYPE */
+/* "AS type element[(bounds)], ..." in a TYPE; the messages are qb64pe's
+ * (source/qb64pe.bas, 'new AS type element-list syntax') */
+static void parse_type_as_list(Parser *p, Udt *u) {
+    const char *expected = "Expected element-name AS type, AS type element-list, or END TYPE";
+    int line = cur(p)->line;
+    advance(p); /* AS */
+    DimDecl list;
+    memset(&list, 0, sizeof list);
+    if (at_stmt_end(p))
+        fatal_at(line, "%s", expected);
+    list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+    for (int first = 1;; first = 0) {
+        Token *t = cur(p);
+        if (t->kind != TK_IDENT || t->suffix[0])
+            fatal_at(line, "%s", first ? expected : "Expected element-name");
+        advance(p);
+        u->decls = xrealloc(u->decls, (size_t)(u->ndecls + 1) * sizeof *u->decls);
+        DimDecl *d = &u->decls[u->ndecls++];
+        *d = list;
+        d->name = t->text;
+        d->line = t->line;
+        if (cur(p)->kind == TK_LPAREN)
+            parse_bounds(p, d, 0);
+        if (at_stmt_end(p))
+            return;
+        if (cur(p)->kind != TK_COMMA)
+            fatal_at(line, "Expected,");
+        advance(p);
+        if (at_stmt_end(p))
+            fatal_at(line, "Expected element-name");
+    }
+}
+
+/* TYPE name, then one "element[(bounds)] AS type" or "AS type element[(bounds)],
+ * ..." per statement, END TYPE */
 static Stmt *parse_type(Parser *p, int line) {
     if (p->proc)
         fatal_at(line, "TYPE is not allowed in a SUB or FUNCTION");
@@ -868,6 +921,10 @@ static Stmt *parse_type(Parser *p, int line) {
             advance(p);
             advance(p);
             break;
+        }
+        if (is_kw(t, "AS")) {
+            parse_type_as_list(p, u);
+            continue;
         }
         if (t->kind != TK_IDENT)
             fatal_at(t->line, "expected an element name in TYPE %s, found %s", u->name, tok_desc(t));

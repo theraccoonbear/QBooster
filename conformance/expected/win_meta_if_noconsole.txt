@@ -1,0 +1,3 @@
+_CONSOLE_ = 0
+_CONSOLE_ false
+_CONSOLE_ defined
