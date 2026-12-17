@@ -71,4 +71,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
 | [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
+| [1380](1380-steam-deck-tarball-built-in-the-steam-runtime-sdk.md) | Proposed | Steam Deck: a Linux tarball built in the Steam Runtime 3 (sniper) SDK, with SDL2 built there and bundled; no Steamworks API |
 <!-- adr-index:end -->

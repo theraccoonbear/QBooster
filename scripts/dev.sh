@@ -26,7 +26,14 @@
 #   QBOOSTER_DEV_NET=1     give the container network access (scripts/fetch-sss.sh, gh)
 #   QBOOSTER_DEV_STDIN=keep  pass stdin through (and a terminal, if there is one)
 #   QBOOSTER_DEV_TIMEOUT   seconds CMD may run (default 3600; 0 = no limit)
-#   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev)
+#   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev), or
+#                          an image used unchanged, pulled by the digest in its
+#                          ref file (docs/adr/1380-*.md):
+#                            steamrt    Valve's Steam Runtime SDK, tools/steamdeck/steamrt.ref
+#                            archlinux  Arch Linux's base, tools/steamdeck/archlinux.ref
+#   QBOOSTER_PULL_REGISTRIES  registries tried in order for such an image
+#                          (default: registry.gitlab.steamos.cloud for steamrt,
+#                          mirror.gcr.io docker.io for archlinux)
 #   QBOOSTER_DEV_KVM=1     pass /dev/kvm into the container (the Android emulator)
 #   QBOOSTER_BASE_REGISTRIES  registries tried in order for the base image, by
 #                          its pinned digest (default: public.ecr.aws/docker
@@ -43,8 +50,26 @@ INPUTS=(tools/container/Containerfile tools/container/pinned-packages.txt script
     tools/container/install-android-image.sh)
 TARGET=${QBOOSTER_DEV_TARGET:-dev}
 
+# Targets that are not Containerfile stages: an image used unchanged, pulled by
+# the digest in its ref file and tagged localhost/qbooster-dev:TARGET-<digest>.
+PULL_REF= PULL_REGISTRIES=
+case $TARGET in
+steamrt) PULL_REF=tools/steamdeck/steamrt.ref PULL_REGISTRIES=registry.gitlab.steamos.cloud ;;
+archlinux) PULL_REF=tools/steamdeck/archlinux.ref PULL_REGISTRIES="mirror.gcr.io docker.io" ;;
+esac
+PULL_REGISTRIES=${QBOOSTER_PULL_REGISTRIES:-$PULL_REGISTRIES}
+pull_ref() {
+    grep -v '^#' "$ROOT/$PULL_REF" | tr -d '[:space:]'
+}
+
 image_tag() {
     local f sum
+    if [ -n "$PULL_REF" ]; then
+        sum=$(pull_ref)
+        sum=${sum#*@sha256:}
+        printf 'localhost/qbooster-dev:%s-%s\n' "$TARGET" "${sum:0:16}"
+        return
+    fi
     sum=$(cd "$ROOT" && for f in "${INPUTS[@]}"; do printf '%s\n' "$f"; cat "$f"; done |
         { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-16)
     if [ "$TARGET" = dev ]; then
@@ -107,7 +132,34 @@ build_image() {
     rm -rf "$ctx"
     return "$status"
 }
-"$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 || build_image
+# A pulled target: each registry in turn, each pull retried after 5, 15 and 45 s,
+# then tagged as IMAGE.
+pull_image() {
+    local ref repo digest reg delay
+    ref=$(pull_ref)
+    repo=${ref%%[:@]*} digest=${ref#*@}
+    case "$digest" in sha256:*) ;; *) echo "dev.sh: no digest in $PULL_REF" >&2; return 1 ;; esac
+    for reg in $PULL_REGISTRIES; do
+        for delay in 5 15 45 none; do
+            echo "dev.sh: pulling $reg/$repo@$digest" >&2
+            if timeout 1800 "$ENGINE" pull "$reg/$repo@$digest" </dev/null >&2; then
+                "$ENGINE" tag "$reg/$repo@$digest" "$IMAGE" >&2
+                return
+            fi
+            [ "$delay" = none ] && break
+            echo "dev.sh: pull failed; retrying in ${delay}s" >&2
+            sleep "$delay"
+        done
+    done
+    echo "dev.sh: could not pull $repo@$digest from any of: $PULL_REGISTRIES" >&2
+    return 1
+}
+
+if [ -n "$PULL_REF" ]; then
+    "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 || pull_image
+else
+    "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 || build_image
+fi
 
 [ "$1" = --build ] && exit 0
 

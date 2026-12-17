@@ -2,7 +2,7 @@
 # Milestone M4 playthrough (#52): SSS's scripted runs, by SSS's own runners, with
 # the game built by scripts/sss-game.sh.
 #
-# usage: scripts/sss-playthrough.sh [--qb64pe | --libretro | --ios] [--no-build] [CASE ...]
+# usage: scripts/sss-playthrough.sh [--qb64pe | --libretro | --ios | --steamdeck] [--suspend] [--no-build] [CASE ...]
 #
 #   CASE       playthrough  tests/playthrough/run.sh (the whole game, seeded, 13100 frames)
 #              tutorial     tests/tutorial/run.sh            (default case: full)
@@ -26,6 +26,13 @@
 #              in its start directory into the launch folder; one app runs at a
 #              time, so the cases run one after another; compared as the
 #              qbooster build is
+#   --steamdeck the Steam Deck tarball's program (docs/adr/1380-*.md),
+#              build/steamdeck/sss/sss as scripts/steamdeck-pack.sh left it,
+#              with its bundled lib/ first on the library path; nothing is
+#              built; compared as the qbooster build is
+#   --suspend  20 s into the runs stop every process of the program with
+#              SIGSTOP for 10 s, then continue it (a suspend and resume: the
+#              clock jumps while nothing of the program runs)
 #   --no-build use the build scripts/sss-game.sh already made (the core and the
 #              frontend, or the app, are built again)
 #
@@ -61,13 +68,16 @@ die() { echo "sss-playthrough: $*" >&2; exit 2; }
 
 BUILDER=qbooster
 BUILD=1
+SUSPEND=0
 while [ $# -gt 0 ]; do
     case $1 in
     --qb64pe) BUILDER=qb64pe ;;
     --libretro) BUILDER=libretro ;;
     --ios) BUILDER=ios ;;
+    --steamdeck) BUILDER=steamdeck BUILD=0 ;;
+    --suspend) SUSPEND=1 ;;
     --no-build) BUILD=0 ;;
-    -*) die "usage: $0 [--qb64pe | --libretro | --ios] [--no-build] [CASE ...]" ;;
+    -*) die "usage: $0 [--qb64pe | --libretro | --ios | --steamdeck] [--suspend] [--no-build] [CASE ...]" ;;
     *) break ;;
     esac
     shift
@@ -83,7 +93,13 @@ SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -x "$SSS/tests/playthrough/run.sh" ] || die "no tests/playthrough/run.sh in $SSS"
 SSS=$(cd "$SSS" && pwd -P)
 
-if [ "$BUILDER" != qb64pe ]; then
+if [ "$BUILDER" = steamdeck ]; then
+    BIN="$ROOT/build/steamdeck/sss/sss"
+    LD_LIBRARY_PATH="$ROOT/build/steamdeck/sss/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export LD_LIBRARY_PATH
+    PATH="$ROOT/scripts/sss-shims:$PATH"
+    unset DISPLAY
+elif [ "$BUILDER" != qb64pe ]; then
     [ "$BUILD" = 0 ] || scripts/sss-game.sh sss.bas || die "scripts/sss-game.sh failed"
     BIN="$ROOT/build/sss-game/sss"
     PATH="$ROOT/scripts/sss-shims:$PATH"
@@ -132,16 +148,55 @@ run_case() { # CASE
     esac
 }
 
+# the pids of the running processes of $BIN, from /proc (no procps needed)
+program_pids() {
+    local p exe
+    for p in /proc/[0-9]*; do
+        exe=$(readlink "$p/exe" 2>/dev/null) || continue
+        [ "$exe" = "$BIN" ] && echo "${p#/proc/}"
+    done
+}
+
+# --suspend: 20 s in, SIGSTOP every process of the program for 10 s, then SIGCONT
+suspend_resume() {
+    local pids
+    sleep 20
+    pids=$(program_pids)
+    [ -n "$pids" ] || { echo "no process of $BIN was running at 20 s" >"$OUT/suspend.log"; return; }
+    # shellcheck disable=SC2086 # a list of pids
+    kill -STOP $pids
+    echo "stopped $(wc -w <<<"$pids") process(es) of $BIN at 20 s" >"$OUT/suspend.log"
+    sleep 10
+    # shellcheck disable=SC2086
+    kill -CONT $pids
+    echo "continued them at 30 s" >>"$OUT/suspend.log"
+}
+
 trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
 start=$SECONDS
+runs=()
 for c in "$@"; do
     (run_case "$c" </dev/null >"$OUT/$c.log" 2>&1; echo $? >"$OUT/$c.status") &
+    runs+=($!)
     [ "$BUILDER" != ios ] || wait
 done
-wait
+spid=
+if [ "$SUSPEND" = 1 ]; then
+    suspend_resume &
+    spid=$!
+fi
+wait "${runs[@]}"
+if [ -n "$spid" ]; then
+    wait "$spid"
+    cat "$OUT/suspend.log"
+fi
 secs=$((SECONDS - start))
 
 fail=0
+if [ -n "$spid" ] && ! grep -q '^continued' "$OUT/suspend.log"; then
+    echo "sss-playthrough: --suspend stopped nothing"
+    fail=1
+fi
 for c in "$@"; do
     status=$(cat "$OUT/$c.status" 2>/dev/null || echo none)
     verdict=$(grep -E '^(PLAYTHROUGH|TUTORIAL RUN) (PASSED|FAILED)' "$OUT/$c.log" | tail -n 1)

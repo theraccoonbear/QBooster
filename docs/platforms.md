@@ -17,6 +17,7 @@ The targets:
 | Headless | Linux and macOS, headless backend (no window; as qb64pe with no display) |
 | Browser | a web page, JSPI or Asyncify build ([ADR-1066](adr/1066-browser-page.md)) |
 | libretro | a libretro core ([ADR-1069](adr/1069-libretro-core-over-the-headless-backend.md)) |
+| Steam Deck | SteamOS x86_64: a Linux tarball with SDL2 bundled, built in the Steam Runtime SDK, sdl2 backend ([ADR-1380](adr/1380-steam-deck-tarball-built-in-the-steam-runtime-sdk.md)) |
 | Mobile | Android ([ADR-1072](adr/1072-android-build.md)) and iOS ([ADR-1073](adr/1073-ios-app-through-the-sdl2-backend.md)), sdl2 backend |
 
 Windows is planned (#344): it will follow qb64pe on Windows, including the features qb64pe has only there (#365).
