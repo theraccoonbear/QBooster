@@ -25,7 +25,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 # apt reads the Ubuntu archive as snapshot.ubuntu.com froze it at
 # UBUNTU_SNAPSHOT, never the moving archive (ADR-1083, addendum for #305): the
 # image's sources are rewritten to the snapshot and the build fails if any other
-# URI is left. The sources and the apt settings stay in /etc/apt, so every
+# URI is left. apt retries each failed fetch, a name that does not resolve
+# included, after waits of 1, 2, 4 ... s capped at 60 s: about 5 minutes in all,
+# to outlast a short outage of the mirror or of DNS (ADR-1083, addendum for
+# #358). The sources and the apt settings stay in /etc/apt, so every
 # later stage built FROM dev uses them too. The snapshot is served over https
 # and the base image has no CA certificates: ca-certificates alone is fetched
 # without TLS peer checks, its integrity still coming from the signed InRelease
@@ -33,7 +36,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Lines: tools; what scripts/install-qb64pe.sh lists for qb64pe; what
 # setup_lnx.sh checks for; Xvfb (#41), SDL2 (#54); libcurl (#59) is above.
 COPY pinned-packages.txt /tmp/
-RUN printf '%s\n' 'Acquire::Retries "5";' 'APT::Update::Error-Mode "any";' \
+RUN printf '%s\n' 'Acquire::Retries "10";' 'Acquire::Retries::Delay::Maximum "60";' \
+      'APT::Update::Error-Mode "any";' \
       > /etc/apt/apt.conf.d/50qbooster \
  && sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?\$#URIs: https://snapshot.ubuntu.com/ubuntu/$UBUNTU_SNAPSHOT/#" \
       /etc/apt/sources.list.d/ubuntu.sources \
