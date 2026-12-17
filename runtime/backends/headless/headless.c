@@ -1080,13 +1080,20 @@ int qbrt_plat_getcwd(char *buf, size_t cap) {
     return getcwd(buf, cap) ? 0 : -1;
 }
 
+/* POSIX's chdir("") fails with ENOENT; devkitPro's libsysbase (newlib on the
+ * Switch) takes "" as the current directory, so it is refused here (the
+ * cwd case, docs/adr/1414-*.md). */
 int qbrt_plat_chdir(const char *path) {
+    if (!*path) {
+        errno = ENOENT;
+        return -1;
+    }
     return chdir(path);
 }
 
-/* No shell in the browser, a libretro core or a mobile app (docs/adr/1343-*.md). */
+/* No shell in the browser, a libretro core, a mobile app or on the Wii U (docs/adr/1343-*.md, 1431-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status) {
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__WIIU__)
     (void)cmd;
     (void)exit_status;
     return -1;

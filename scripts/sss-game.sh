@@ -55,7 +55,9 @@
 # game and imgdiff are built with emcc: NAME is JavaScript that node runs (it
 # starts with #!/usr/bin/env node, so SSS's runners execute it as they would a
 # native binary), with NAME.wasm beside it. Under WASM=asyncify qbooster writes
-# NAME.only and scripts/asyncify-link.sh links with it.
+# NAME.only and scripts/asyncify-link.sh links with it. Under make TARGET=wiiu-linux
+# (docs/adr/1431-*.md) NAME.ppc is the static 32-bit PowerPC executable and NAME a
+# two-line launcher that runs it under build/qemu/qemu-ppc.
 #
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE,
 # QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900),
@@ -198,6 +200,14 @@ for src in "$@"; do
             rm -f "$exe"
             failed=1
             continue
+        fi
+        if [ "$TARGET" = wiiu-linux ]; then
+            # a ppc32 executable (docs/adr/1431-*.md): NAME runs NAME.ppc under the
+            # qemu-ppc in build/qemu, so SSS's runners execute it as a native binary
+            [ -x "$ROOT/build/qemu/qemu-ppc" ] || die "no build/qemu/qemu-ppc (scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref)"
+            mv -f "$exe" "$exe.ppc"
+            printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$ROOT/build/qemu/qemu-ppc" "$exe.ppc" >"$exe"
+            chmod +x "$exe"
         fi
         printf '%s\n' "$stamp" >"$exe.stamp"
     else

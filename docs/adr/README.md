@@ -78,4 +78,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1379](1379-consoles-through-homebrew-stance-routes-and-ranked-targets.md) | Proposed | Consoles through homebrew: open toolchains only, two routes, and the next targets ranked (PS Vita, Wii U, then New 3DS behind a speed check) |
 | [1382](1382-switch-libretro-core-in-retroarch-nro.md) | Proposed | The Nintendo Switch build: the libretro core as a static library linked into a pinned RetroArch, built with devkitA64 in devkitPro's image pinned by digest |
 | [1385](1385-type-layout-check.md) | Accepted | _MEM and _OFFSET of TYPE values only for TYPEs whose C layout is qb64pe's packed one, checked at compile time and asserted in the C |
+| [1431](1431-wiiu-big-endian-newlib-under-qemu-ppc.md) | Proposed | The Wii U, first the off-device check: devkitPPC's newlib run as big-endian 32-bit PowerPC Linux executables under qemu-ppc, and the bytes of numbers that programs see kept little-endian |
 <!-- adr-index:end -->

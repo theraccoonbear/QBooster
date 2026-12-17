@@ -86,6 +86,22 @@ qbrt_str *qbrt_hex_float(long double v);
 qbrt_str *qbrt_oct(int64_t v, int32_t neg_bits);
 qbrt_str *qbrt_oct_float(long double v);
 
+/* ---- byte order ----------------------------------------------------------- */
+
+/* qb64pe runs little-endian only, so the bytes of a number that a program can
+ * see (in a file through GET and PUT, through _MEM) are its little-endian
+ * bytes. On a big-endian target (the Wii U, docs/adr/1431-*.md) the runtime
+ * and generated code reverse them where they cross. */
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define QBRT_BIG_ENDIAN 1
+#else
+#define QBRT_BIG_ENDIAN 0
+#endif
+/* Copy n bytes, numbers of w bytes each, between their native and their
+ * little-endian bytes (either way: the same reversal); a plain copy when the
+ * host is little-endian or w is 0 or 1. n is a multiple of w. */
+void qbrt_le_copy(void *dst, const void *src, int64_t n, int32_t w);
+
 /* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
 
 /* Little-endian byte layout on every host (qb64pe copies the C value's bytes

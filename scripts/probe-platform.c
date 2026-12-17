@@ -13,7 +13,8 @@
  *                    asked for, as on Linux; on the macos-latest runner a
  *                    9 ms sleep took 25 to 55 ms on average (#209)
  *   shell            SHELL runs commands through a POSIX shell; a target
- *                    without one (wasm32, docs/adr/1343-*.md) gives -1
+ *                    without one (wasm32, docs/adr/1343-*.md; the Wii U,
+ *                    docs/adr/1431-*.md) gives -1
  *
  * wasm32 has none of the first three: long double is IEEE binary128
  * (soft-float), the C library is musl, and the sign of a NaN an operation
@@ -47,7 +48,7 @@ int main(void) {
 #if defined(__linux__) || defined(__EMSCRIPTEN__)
     puts("fine-sleep");
 #endif
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(__WIIU__)
     puts("shell");
 #endif
     return 0;

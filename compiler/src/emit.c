@@ -289,12 +289,15 @@ static void emit_udt_bytes(StrBuf *types, StrBuf *out, Udt *u) {
                     sb_printf(out, "for (int64_t i = 0; i < %" PRId64 "; i++) ", f->count);
                 sb_printf(out, "{ %s_%s(&u->%s%s, p); p += %s_bytes; }\n", f->udt->cname, dir == 1 ? "pack" : "unpack",
                           f->cname, idx, f->udt->cname);
-            } else if (dir == 1) {
-                sb_printf(out, "    memcpy(p, &u->%s, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
-                          f->cname);
             } else {
-                sb_printf(out, "    memcpy(&u->%s, p, sizeof u->%s); p += sizeof u->%s;\n", f->cname, f->cname,
-                          f->cname);
+                /* a number's little-endian bytes (runtime/core/qbrt.h); STRING * n as it is */
+                int w = f->fixlen ? 1 : qt_bits(f->type) / 8;
+                if (dir == 1)
+                    sb_printf(out, "    " RT("le_copy") "(p, &u->%s, sizeof u->%s, %d); p += sizeof u->%s;\n",
+                              f->cname, f->cname, w, f->cname);
+                else
+                    sb_printf(out, "    " RT("le_copy") "(&u->%s, p, sizeof u->%s, %d); p += sizeof u->%s;\n",
+                              f->cname, f->cname, w, f->cname);
             }
         }
         sb_printf(out, "    (void)p;\n}\n");
@@ -1391,6 +1394,18 @@ static char *const_literal(const Var *v) {
         const char *cast = t == QT_FLOAT ? "" : "(double)";
         if (isinf(val)) {
             sb_printf(&b, "%s%s(" RT("opq_double") "(1.0) / " RT("opq_double") "(0.0))", val < 0 ? "-" : "", cast);
+        } else if (t == QT_FLOAT && val != 0 && (isinf((double)val) || (double)val == 0)) {
+            /* beyond the double range: its significand times powers of two that each fit a
+             * double, exact where long double is wider and INF or 0 without a warning where it
+             * is double (32-bit ARM, PowerPC: TARGET=vita-linux, wiiu-linux) */
+            int e;
+            long double m = frexpl(val, &e);
+            sb_printf(&b, "(%LaL", m);
+            for (; e > 1000; e -= 1000)
+                sb_puts(&b, " * 0x1p+1000L");
+            for (; e < -1000; e += 1000)
+                sb_puts(&b, " * 0x1p-1000L");
+            sb_printf(&b, " * 0x1p%+dL)", e);
         } else if (t == QT_FLOAT) {
             sb_printf(&b, "%La", val);
             sb_puts(&b, "L");

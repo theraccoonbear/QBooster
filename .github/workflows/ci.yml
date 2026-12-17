@@ -689,6 +689,41 @@ jobs:
           name: sss-switch
           path: build/switch/sss/sd/
 
+  # The Wii U's C library and byte order off the device (docs/adr/1431-*.md): the runtime and programs
+  # built with devkitPPC, the Wii U's flags and its newlib as static 32-bit big-endian PowerPC Linux
+  # executables (make TARGET=wiiu-linux) in devkitPro's image pinned in tools/wiiu/devkitppc.ref, run
+  # under the qemu-ppc pinned in tools/wiiu/qemu-ppc.ref: every conformance case, and SSS's render
+  # scenes and scripted runs against the qb64pe build's records.
+  wiiu-newlib:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: wiiu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref
+      - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1
+      - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh make TARGET=wiiu-linux sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-playthrough
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: wiiu-newlib-results
+          path: |
+            build/conformance-wiiu-linux/*.txt
+            build/sss-game/cli.txt
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/log/
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/milestones.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-playthrough/qbooster/*/sss_telemetry.csv
+
   gate:
     name: All checks pass
     needs:
@@ -715,6 +750,7 @@ jobs:
       - libretro-playthrough
       - android
       - switch
+      - wiiu-newlib
       - portability
     runs-on: ubuntu-24.04
     if: always()
@@ -745,4 +781,5 @@ jobs:
           libretro-playthrough=${{ needs.libretro-playthrough.result }}
           android=${{ needs.android.result }}
           switch=${{ needs.switch.result }}
+          wiiu-newlib=${{ needs.wiiu-newlib.result }}
           portability=${{ needs.portability.result }}
