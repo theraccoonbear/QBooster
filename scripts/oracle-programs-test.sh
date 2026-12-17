@@ -15,7 +15,7 @@ trap 'rm -rf "$T"' EXIT
 P="$T/prog"
 mkdir -p "$P/sub" "$T/data/stand"
 printf '$CONSOLE:ONLY\nPRINT "args:"; _COMMANDCOUNT\nFOR i = 1 TO _COMMANDCOUNT: PRINT "["; COMMAND$(i); "]": NEXT\nOPEN "made.txt" FOR OUTPUT AS #1\nPRINT #1, "hello"\nCLOSE #1\nPRINT "no newline";\nSYSTEM 3\n' >"$P/sub/good.bas"
-printf '$CONSOLE:ONLY\na = 1: b = 2\nSWAP a, b\nPRINT a\nSYSTEM\n' >"$P/rejected.bas"
+printf '$CONSOLE:ONLY\na = 1: b = 2\n_GLRENDER _BEHIND\nPRINT a\nSYSTEM\n' >"$P/rejected.bas"
 printf '$CONSOLE:ONLY\nPRINT "same"\nSYSTEM\n' >"$P/other.bas"
 git -C "$P" init -q
 git -C "$P" add -A

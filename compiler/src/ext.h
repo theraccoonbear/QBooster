@@ -102,6 +102,9 @@ void sx_target(Sema *s, Expr *e);
 /* The same, where bare_msg is qb64pe's message for the name of a builtin function that may
  * be used without arguments (sx_target: "Expected variable"). */
 void sx_target_as(Sema *s, Expr *e, const char *bare_msg);
+/* A variable, array element or element used in place (SWAP); a literal, an
+ * expression, a CONST or a FUNCTION call is msg. */
+void sx_ref(Sema *s, Expr *e, const char *msg);
 int sx_in_proc(Sema *s);
 /* The file number of the PRINT # or WRITE # statement being checked, already typed, or
  * NULL: TAB and SPC there count in the file (tab_spc_cr_size = 2 in qb64pe). */
@@ -125,6 +128,10 @@ void sx_use_mem_lock(Sema *s);
 Field *sx_field_array(Sema *s, Expr *e, const char *what);
 /* Resolves base.element without checking its subscripts: types the TYPE value and sets e->field. */
 Field *sx_field(Sema *s, Expr *e);
+/* The size of a TYPE's values in qb64pe: its elements' bytes one after another with no
+ * padding, _FLOAT 32 and STRING * n n each (conformance/len_type_var, random_types). Only
+ * meaningful for a TYPE without a variable-length STRING (u->has_strings). */
+int64_t sx_udt_bytes(const Udt *u);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 

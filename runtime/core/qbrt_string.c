@@ -113,6 +113,13 @@ void qbrt_str_set(qbrt_str *dst, qbrt_str *src) {
     dst->len = src->len;
 }
 
+/* swap_string (qb64pe internal/c/qbx.cpp): a copy of a, a = b, b = the copy */
+void qbrt_swap_str(qbrt_str *a, qbrt_str *b) {
+    qbrt_str *c = qbrt_str_tmp_copy(a);
+    qbrt_str_set(a, b);
+    qbrt_str_set(b, c);
+}
+
 static int str_cmp(qbrt_str *a, qbrt_str *b) {
     int32_t n = a->len < b->len ? a->len : b->len;
     int c = n ? memcmp(a->chr, b->chr, (size_t)n) : 0;
@@ -244,6 +251,48 @@ qbrt_str *qbrt_rtrim(qbrt_str *s) {
     while (n > 0 && s->chr[n - 1] == ' ')
         n--;
     return sub_copy(s, 0, n);
+}
+
+/* qbs__trim: qbs_rtrim(qbs_ltrim(str)) */
+qbrt_str *qbrt_trim(qbrt_str *s) {
+    return qbrt_rtrim(qbrt_ltrim(s));
+}
+
+/* func__str_compare: -1, 0 or 1 by memcmp over the shorter length, then by length */
+int32_t qbrt_strcmp(qbrt_str *a, qbrt_str *b) {
+    int32_t l1 = a->len, l2 = b->len;
+    if (!l1)
+        return l2 ? -1 : 0;
+    if (!l2)
+        return 1;
+    int i = memcmp(a->chr, b->chr, (size_t)(l1 <= l2 ? l1 : l2));
+    if (i < 0)
+        return -1;
+    if (i > 0)
+        return 1;
+    return l1 < l2 ? -1 : l1 > l2 ? 1 : 0;
+}
+
+/* func__str_nc_compare: the same with A-Z compared as a-z */
+int32_t qbrt_stricmp(qbrt_str *a, qbrt_str *b) {
+    int32_t l1 = a->len, l2 = b->len;
+    if (!l1)
+        return l2 ? -1 : 0;
+    if (!l2)
+        return 1;
+    int32_t limit = l1 <= l2 ? l1 : l2;
+    for (int32_t i = 0; i < limit; i++) {
+        int v1 = (unsigned char)a->chr[i], v2 = (unsigned char)b->chr[i];
+        if (v1 > 64 && v1 < 91)
+            v1 |= 32;
+        if (v2 > 64 && v2 < 91)
+            v2 |= 32;
+        if (v1 < v2)
+            return -1;
+        if (v1 > v2)
+            return 1;
+    }
+    return l1 < l2 ? -1 : l1 > l2 ? 1 : 0;
 }
 
 /* qbs_ucase / qbs_lcase: ASCII letters only */

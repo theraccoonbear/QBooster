@@ -190,3 +190,98 @@ asdecimal:
 qbrt_str *qbrt_str_float(long double value) {
     return qbrt_str_double((double)value);
 }
+
+/* _TOSTR$: the qbs__tostr overloads in libqb/src/qbs__tostr.cpp. Integers are
+ * written without a leading space and ignore digits; floats use %.*G with
+ * digits clamped to 1..7 (SINGLE), 1..16 (DOUBLE, E written D) or 1..19
+ * (_FLOAT, E written F), 7/16/19 when digits is not given, and a negative
+ * digits is error 5 with an empty result (conformance/tostr_ints,
+ * tostr_floats, tostr_float_x87). Infinities and NaN are written as glibc
+ * writes them (tostr_nan), whatever the host's C library. */
+qbrt_str *qbrt_tostr_i64(int64_t v, int32_t digits, int32_t passed) {
+    char b[32];
+    (void)digits;
+    (void)passed;
+    int n = snprintf(b, sizeof b, "%" PRId64, v);
+    return qbrt_str_lit(b, n);
+}
+
+qbrt_str *qbrt_tostr_u64(uint64_t v, int32_t digits, int32_t passed) {
+    char b[32];
+    (void)digits;
+    (void)passed;
+    int n = snprintf(b, sizeof b, "%" PRIu64, v);
+    return qbrt_str_lit(b, n);
+}
+
+static int tostr_digits(int32_t *digits, int32_t passed, int32_t max) {
+    if (!passed) {
+        *digits = max;
+        return 1;
+    }
+    if (*digits < 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    if (*digits < 1)
+        *digits = 1;
+    if (*digits > max)
+        *digits = max;
+    return 1;
+}
+
+static int tostr_nonfinite(char *b, int neg, int nan) {
+    int n = 0;
+    if (neg)
+        b[n++] = '-';
+    memcpy(b + n, nan ? "NAN" : "INF", 4);
+    return n + 3;
+}
+
+static qbrt_str *tostr_done(char *b, int n, char e) {
+    if (n < 0 || n >= 32) {
+        qbrt_error(51);
+        n = 0;
+    } else if (e) {
+        char *ex = strrchr(b, 'E');
+        if (ex)
+            *ex = e;
+    }
+    return qbrt_str_lit(b, n);
+}
+
+qbrt_str *qbrt_tostr_single(float v, int32_t digits, int32_t passed) {
+    char b[32];
+    int n;
+    if (!tostr_digits(&digits, passed, 7))
+        return qbrt_str_lit("", 0);
+    if (isfinite(v))
+        n = snprintf(b, sizeof b, "%.*G", (int)digits, (double)v);
+    else
+        n = tostr_nonfinite(b, signbit(v) != 0, isnan(v));
+    return tostr_done(b, n, 0);
+}
+
+qbrt_str *qbrt_tostr_double(double v, int32_t digits, int32_t passed) {
+    char b[32];
+    int n;
+    if (!tostr_digits(&digits, passed, 16))
+        return qbrt_str_lit("", 0);
+    if (isfinite(v))
+        n = snprintf(b, sizeof b, "%.*G", (int)digits, v);
+    else
+        n = tostr_nonfinite(b, signbit(v) != 0, isnan(v));
+    return tostr_done(b, n, 'D');
+}
+
+qbrt_str *qbrt_tostr_float(long double v, int32_t digits, int32_t passed) {
+    char b[32];
+    int n;
+    if (!tostr_digits(&digits, passed, 19))
+        return qbrt_str_lit("", 0);
+    if (isfinite(v))
+        n = snprintf(b, sizeof b, "%.*LG", (int)digits, v);
+    else
+        n = tostr_nonfinite(b, signbit(v) != 0, isnan(v));
+    return tostr_done(b, n, 'F');
+}

@@ -38,3 +38,7 @@ Expected output is blessed from qb64pe 4.5.0 on Linux x86-64 (glibc). The `porta
 - Generated C of `conformance/math_funcs.bas`: `atan(V_D_D)`, `asin(0.5)` (double libm).
 - `conformance/math_funcs`, `math_libm`, `mk_layout`, `mk_nan`, `mk_typed`, `mk_float`, `cv_typed`, `cv_float`, `special_values`, `pow_inf_print`.
 - `runtime/core/qbrt_numfmt.c` (`fmt_num`), `scripts/probe-platform.c`, `scripts/conformance.sh`, `scripts/ci-gate.sh`, `scripts/merge-pr.sh`.
+
+## Addendum: one filtered job (ADR-1307, #452)
+
+Every job still gates. The one exception to "every needed job succeeded" is `ios` on a pull request that changes none of its paths: the gate passes it as skipped only when the `changes` job, which is gated too, said it need not run (`scripts/ci-gate.sh --filtered`). The portability jobs now run on Linux arm64 only; macOS's headless suite runs in `sdl2-macos (straight)`.

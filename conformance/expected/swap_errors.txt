@@ -1,0 +1,18 @@
+error 9 
+1 100 -1  103 
+error 9 
+2-1 -2 
+error 9 
+3 102 -2 
+error 9 
+4 s0 tee
+error 9 
+5 tee two
+error 9 
+6 1 r0 2 x
+error 9 
+7 2 -1 
+error 9 
+8 50  101 
+error 9 
+9 f0 lo
