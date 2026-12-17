@@ -95,11 +95,13 @@ These are fetched at build time, never committed, and carry their own licences. 
 
 | Software | Where it enters | Licence |
 |---|---|---|
-| RetroArch (v1.22.2, `tools/switch/retroarch.ref`) | the Switch `.nro`, and other console artifacts, which run QBooster's libretro core inside it | GPL-3.0 |
-| Super-Spaceguy-Shooter (pinned by `sss.ref`) | the SSS game builds (the SSS libretro core and the Switch `.nro`, the Android `.apk`, the iOS `.ipa`, the web page) | GPL-3.0 (its assets: see above) |
-| FFmpeg (devkitPro's `switch-ffmpeg` portlib) | linked into RetroArch in the Switch `.nro` | GPL |
-| SDL2 | the `sdl2` backend and the builds that use it | zlib |
-| libcurl | `make HTTP=curl` builds | curl |
-| devkitPro, vitasdk and Emscripten toolchain runtime libraries | console and wasm artifacts | the toolchains' own licences (ADR-1379, ADR-1382) |
+| RetroArch (v1.22.2, `tools/switch/retroarch.ref`) | the Switch `.nro`, which runs QBooster's libretro core inside it | GPL-3.0: `COPYING` at tag `v1.22.2` is the GNU GPL version 3 |
+| Super-Spaceguy-Shooter (pinned by `sss.ref`) | the SSS game builds | GPL-3.0: GitHub reports the `LICENSE` of `theraccoonbear/Super-Spaceguy-Shooter` as GPL-3.0 (its assets carry their own licences) |
+| SDL2 | the `sdl2` backend and the builds that use it | zlib: `LICENSE.txt` at upstream tags `release-2.32.10` and `release-2.28.5` (the versions ADR-1379 names for the Wii U, Wii and GameCube packages) is the zlib licence, Copyright (C) 1997-2025 and 1997-2023 Sam Lantinga; the dev image's `libsdl2-dev` 2.30.0+dfsg-1ubuntu3.1 lists zlib/libpng for the main code in its Debian copyright file, with other licences for some bundled parts. devkitPro's ports (`switch-sdl2` and others) are forks whose own licence files were not read |
+| libcurl | `make HTTP=curl` builds | curl licence: the dev image's `libcurl4-openssl-dev` 8.5.0-2ubuntu10.16 lists `License: curl` for all of upstream (Copyright 1997-2022 Daniel Stenberg et al.); upstream `COPYING` is the same permissive notice. It links OpenSSL, whose licence is not covered here |
+
+Not listed as linked: FFmpeg. devkitPro's `switch-ffmpeg` portlib (FFmpeg 7.1) is configured `--enable-gpl` and its PKGBUILD declares `license=('GPL')`, and it is present in the devkitA64 image, but RetroArch v1.22.2's `Makefile.libnx` does not set `HAVE_FFMPEG`, so the `.nro` built from it does not link FFmpeg. A build that does enable it takes on FFmpeg's GPL terms.
+
+The toolchains' own runtime libraries (devkitPro, vitasdk, Emscripten) carry the licences recorded in ADR-1379 and ADR-1382.
 
 Programs that qbooster compiles are the program author's; QBooster's `LICENSE` does not cover them. A program linked with `libqbrt.a` includes the runtime, which is MIT-licensed together with the notices above.
