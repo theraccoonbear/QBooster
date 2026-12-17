@@ -76,7 +76,7 @@ So whether the MIT grant reaches `tests/` is not stated (recorded on #374).
 - The three tests whose paths are relative to qb64pe's install directory cannot pass by design: qbooster has no install directory (ADR-0015). They are not excluded, because the qb64pe side runs them.
 - A move of the pin, a new qb64pe in the image, or an edit to the oracle script or `qb64pe-tests-lib.sh` changes the key, and the next CI run regenerates the expected output (the cold time below). An edit to `scripts/qb64pe-tests.sh` alone does not.
 - The fetch is about 60 MB of git objects and 300 MB checked out, on every run, because nothing of it may be cached in the repository and the decision is to fetch each run.
-- Times on CI's `ubuntu-24.04` runner. Cold (a cache miss: the oracle, then qbooster): the `make qb64pe-test` step 5m33s, the job 6m13s (PR #394, first run). The job runs beside the others, and the wasm jobs that set CI's wall clock take about 14 minutes, so even a cold run does not lengthen it. The cache is therefore filled by `ci.yml` itself on a miss, not by a separate `oracle.yml` job. Warm (a cache hit): WARM_TIME.
+- Times on CI's `ubuntu-24.04` runner. Cold (a cache miss: the oracle, then qbooster): the `make qb64pe-test` step 5m33s, the job 6m13s (PR #394, first run). The job runs beside the others, and the wasm jobs that set CI's wall clock take about 14 minutes, so even a cold run does not lengthen it. The cache is therefore filled by `ci.yml` itself on a miss, not by a separate `oracle.yml` job. Warm (a cache hit): the step 12 s, the job 1m03s (PR #394, second run; the save step skipped). The fetch takes about 6 s of either.
 
 ## Evidence
 
