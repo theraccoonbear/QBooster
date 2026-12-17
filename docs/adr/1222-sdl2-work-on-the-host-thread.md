@@ -41,7 +41,7 @@ What the program sees depends on when these happen: `_SNDRAWLEN` is the device q
 - The program sees the same in both modes by construction: the same SDL calls, in the same order, at the same points of the program. Desktop host-driven mode now runs the window the way macOS and the mobile hosts need it.
 - Each host call costs one hand-over each way. Per SSS frame that is one for the frame, one per event read and one per `_SNDRAWLEN` or `_SNDRAW` push, about 13 µs each (Evidence).
 - The headless and libretro backends make no host calls; libretro keeps staging (ADR-1069), which a frontend that calls the core once a frame needs.
-- macOS and the mobile platforms are not built or run with the sdl2 backend by CI: this change removes the reason they could not work (SDL on the program thread); whether SDL2 runs on them is established by #72, #73 and a macOS SDL2 build, not here.
+- macOS and the mobile platforms are not built or run with the sdl2 backend by CI: this change removes the reason they could not work (SDL on the program thread); whether SDL2 runs on them is established by #72, #73 and a macOS SDL2 build, not here. Since #304 ([ADR-1304](1304-sdl2-backend-on-macos.md)) CI runs the sdl2 backend on macOS, host-driven with real Cocoa windows and `scripts/host-test.sh --sdl2` included.
 - The browser (#64) has no second thread; with JSPI or Asyncify the program's context is the host's thread, and a host call is a plain call.
 
 ## Evidence
