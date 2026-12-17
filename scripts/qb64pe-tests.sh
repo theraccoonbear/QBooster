@@ -84,9 +84,9 @@ if [ "$(grep -v '^qb64pe ' "$EXPECTED/key.txt" 2>/dev/null)" != "$(want_key)" ];
     fi
 fi
 
-timeout 300 make -s all >/dev/null 2>&1 || { echo "qb64pe-tests: build failed" >&2; exit 2; }
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
+timeout 300 make --no-print-directory -s all >/dev/null 2>&1 || { echo "qb64pe-tests: build failed" >&2; exit 2; }
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
 
 if [ $# -gt 0 ]; then ids=("$@"); else mapfile -t ids < <(qt_list "$SRC"); fi
 rm -rf "$OUT"
