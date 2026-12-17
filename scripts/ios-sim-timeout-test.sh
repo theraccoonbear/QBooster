@@ -11,6 +11,10 @@ SIM=$ROOT/scripts/ios-sim.sh
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail=0
+if ! command -v jq >/dev/null; then
+    echo "skip ios-sim timeout tests: jq is not installed"
+    exit 0
+fi
 check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
