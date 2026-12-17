@@ -111,6 +111,48 @@ jobs:
       - if: ${{ !cancelled() }}
         run: $SDL make sss-playthrough
 
+  # The iOS build (docs/adr/1073-*.md): SDL2 built from source for the iOS simulator and device
+  # SDKs (pinned release and checksum, cached), the launch probe as a simulator app straight
+  # through and host-driven, the device build of it unsigned, and SSS's playthrough and tutorial
+  # runs as a simulator app (host-driven, the app's default) against the qb64pe build's records;
+  # SSS's device build is uploaded as an unsigned .ipa for a sideloading tool to sign.
+  # One macOS job per run.
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/macos-ios-deps.sh
+        id: deps
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/ios/sdl2
+          key: ios-sdl2-${{ hashFiles('scripts/ios-sdl2.sh') }}-${{ steps.deps.outputs.xcode }}
+      - run: make WERROR=1
+      - run: scripts/ios-sdl2.sh --sdk iphonesimulator
+      - run: scripts/ios-sdl2.sh --sdk iphoneos
+      - run: scripts/ios-build.sh --sdk iphoneos runtime/tests/ios/probe.bas runtime/tests/ios/probe.txt
+      - run: echo "QBOOSTER_IOS_DEVICE=$(scripts/ios-sim.sh boot | tail -n 1)" >> "$GITHUB_ENV"
+      - run: scripts/ios-sim-test.sh
+      - run: scripts/ios-sim-test.sh --host-driven
+      - uses: ./.github/actions/sss
+      - run: scripts/sss-playthrough.sh --ios
+      - run: scripts/ios-build.sh --sdk iphoneos --name sss --ipa build/ios/sss-unsigned.ipa build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sss-ios-unsigned-ipa
+          path: build/ios/sss-unsigned.ipa
+          if-no-files-found: error
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-results
+          path: |
+            build/ios/probe-*/probe.*
+            build/sss-playthrough/ios/*.log
+            build/sss-playthrough/ios/*/milestones.log
+            build/sss-playthrough/ios/*/game.out
+            build/sss-playthrough/ios/*/sss_telemetry.csv
+
   # SSS's game built with qbooster: --version/--help, the render scenes against SSS's goldens
   # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,
   # each against the qb64pe build's records in conformance/sss-game/ (docs/adr/1049-*.md).
@@ -455,7 +497,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, ios, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -466,6 +508,7 @@ jobs:
           sss-tests=${{ needs.sss-tests.result }}
           sdl2=${{ needs.sdl2.result }}
           sdl2-macos=${{ needs.sdl2-macos.result }}
+          ios=${{ needs.ios.result }}
           sss-game=${{ needs.sss-game.result }}
           sss-game-sdl2=${{ needs.sss-game-sdl2.result }}
           sss-http=${{ needs.sss-http.result }}
