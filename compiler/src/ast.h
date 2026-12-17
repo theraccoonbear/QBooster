@@ -15,7 +15,8 @@ typedef enum {
     OP_AND, OP_OR, OP_XOR, OP_EQV, OP_IMP,
     OP_ANDALSO, OP_ORELSE, /* short-circuit: -(a && b), -(a || b) */
     OP_NOT, OP_NEG,
-    OP_NEGATE /* _NEGATE, logical not: -(!a) */
+    OP_NEGATE, /* _NEGATE, logical not: -(!a) */
+    OP_ROOT /* CONST only, always folded */
 } Op;
 
 typedef enum {

@@ -896,7 +896,7 @@ static void lex_radix(Lexer *L) {
 
 static void lex_number(Lexer *L) {
     size_t start = L->pos;
-    int saw_dot = 0, saw_exp = 0, d_exp = 0, sig = 0, nonzero_seen = 0;
+    int saw_dot = 0, saw_exp = 0, d_exp = 0, f_exp = 0, sig = 0, nonzero_seen = 0;
     while (isdigit(peekc(L, 0)) || (peekc(L, 0) == '.' && !saw_dot)) {
         int c = peekc(L, 0);
         if (c == '.') {
@@ -909,22 +909,20 @@ static void lex_number(Lexer *L) {
     }
     size_t mant_end = L->pos;
     size_t exp_start = 0, exp_end = 0;
-    int c = peekc(L, 0);
-    if (c == 'E' || c == 'e' || c == 'D' || c == 'd') {
-        size_t save = L->pos;
+    int c = toupper(peekc(L, 0));
+    /* qb64pe's lineformat reads E (SINGLE), D (DOUBLE) or F (_FLOAT) after the mantissa, then
+     * a sign and digits, each optional: 23E+ is 23E+0 and 3F is 3F+0 (literals_exp_forms) */
+    if (c == 'E' || c == 'D' || c == 'F') {
+        saw_exp = 1;
+        d_exp = c == 'D';
+        f_exp = c == 'F';
         L->pos++;
+        exp_start = L->pos;
         if (peekc(L, 0) == '+' || peekc(L, 0) == '-')
             L->pos++;
-        if (isdigit(peekc(L, 0))) {
-            saw_exp = 1;
-            d_exp = (c == 'D' || c == 'd');
-            exp_start = save + 1;
-            while (isdigit(peekc(L, 0)))
-                L->pos++;
-            exp_end = L->pos;
-        } else {
-            L->pos = save;
-        }
+        while (isdigit(peekc(L, 0)))
+            L->pos++;
+        exp_end = L->pos;
     }
     Token *t = push(L, TK_NUMBER);
     read_suffix(L, t->suffix);
@@ -976,6 +974,8 @@ static void lex_number(Lexer *L) {
         fatal_at(t->line, "literal %s with an integer suffix is not supported yet", t->text);
     if (st != QT_NONE)
         t->lit_type = st;
+    else if (f_exp)
+        t->lit_type = QT_FLOAT;
     else if (d_exp || (sig > 7 && !saw_exp))
         t->lit_type = QT_DOUBLE;
     else
@@ -993,8 +993,10 @@ static void lex_number(Lexer *L) {
         sb_putc(&b, 'E');
         for (size_t i = exp_start; i < exp_end; i++)
             sb_putc(&b, L->s[i]);
+        if (!isdigit((unsigned char)L->s[exp_end - 1]))
+            sb_putc(&b, '0');
     }
-    if (st == QT_FLOAT)
+    if (t->lit_type == QT_FLOAT)
         sb_putc(&b, 'L');
     t->ctext = sb_take(&b);
 }
@@ -1150,12 +1152,20 @@ static void lex_file(const char *path, const char *name, int main_line) {
         if (c == '(') { push(&L, TK_LPAREN); L.pos++; continue; }
         if (c == ')') { push(&L, TK_RPAREN); L.pos++; continue; }
         if (c == '#') { push(&L, TK_HASH); L.pos++; continue; }
-        if (c == '<' || c == '>') {
-            int c2 = peekc(&L, 1);
+        if (c == '<' || c == '>' || c == '=') {
+            /* qb64pe's lineformat joins two of < = > with only spaces between them and spells
+             * >< as <>, => as >= and =< as <= (compare_spellings) */
+            size_t k = L.pos + 1;
+            while (k < L.len && L.s[k] == ' ')
+                k++;
+            int c2 = k < L.len ? L.s[k] : 0;
+            const char *op = c == '<' ? (c2 == '=' ? "<=" : c2 == '>' ? "<>" : NULL)
+                           : c == '>' ? (c2 == '=' ? ">=" : c2 == '<' ? "<>" : NULL)
+                                      : (c2 == '>' ? ">=" : c2 == '<' ? "<=" : NULL);
             Token *t = push(&L, TK_OP);
-            if ((c == '<' && (c2 == '=' || c2 == '>')) || (c == '>' && c2 == '=')) {
-                t->text = xstrndup(L.s + L.pos, 2);
-                L.pos += 2;
+            if (op) {
+                t->text = xstrndup(op, 2);
+                L.pos = k + 1;
             } else {
                 t->text = xstrndup(L.s + L.pos, 1);
                 L.pos++;
