@@ -1551,12 +1551,24 @@ static Stmt *parse_statement_raw(Parser *p) {
     int line = t->line;
     if (t->kind == TK_META) {
         advance(p);
-        if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE")) {
+        if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE") || !strcmp(t->text, "$ASSERTS:CONSOLE")) {
             p->prog->console_only = 1;
-            if (!strcmp(t->text, "$CONSOLE"))
+            if (strcmp(t->text, "$CONSOLE:ONLY"))
                 p->prog->windowed = 1;
+            if (t->text[1] == 'A')
+                p->prog->asserts = 1;
             return NULL;
         }
+        if (!strcmp(t->text, "$ASSERTS")) {
+            p->prog->asserts = 1;
+            return NULL;
+        }
+        /* only the precompiler flag: outside the IDE qb64pe's $DEBUG support
+         * (vwatch.bm) does nothing (conformance/meta_debug.bas, ADR-1343) */
+        if (!strcmp(t->text, "$DEBUG"))
+            return NULL;
+        if (!strncmp(t->text, "$ASSERTS:", 9) || !strncmp(t->text, "$DEBUG:", 7))
+            fatal_at(line, "Syntax error");
         if (!strcmp(t->text, "$SCREENHIDE")) {
             p->prog->screen_hide = 1;
             return NULL;
