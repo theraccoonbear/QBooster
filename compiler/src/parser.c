@@ -1129,6 +1129,25 @@ static Stmt *parse_on(Parser *p, int line) {
     }
     expect_kw(p, "GOTO");
     Stmt *s = new_stmt(ST_ONERROR, line);
+    /* the handler history (mode 1 _NEWHANDLER label, 2 _LASTHANDLER); qb64pe's messages */
+    if (is_kw(cur(p), "_NEWHANDLER") || is_kw(cur(p), "_LASTHANDLER")) {
+        int last = is_kw(cur(p), "_LASTHANDLER");
+        advance(p);
+        if (last) {
+            if (!at_stmt_end(p))
+                fatal_at(line, "No label allowed after _LASTHANDLER");
+            s->mode = 2;
+            s->label = xstrdup("");
+            return s;
+        }
+        if (at_stmt_end(p))
+            fatal_at(line, "Expected: ON ERROR GOTO [_NEWHANDLER] label");
+        if (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0)
+            fatal_at(line, "Zero not allowed after _NEWHANDLER");
+        s->mode = 1;
+        s->label = label_name(p);
+        return s;
+    }
     if (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0) {
         advance(p);
         s->label = xstrdup("");
