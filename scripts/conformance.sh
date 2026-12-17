@@ -61,7 +61,7 @@
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
 # "skip NAME (requires ...)". On a Linux x86-64 host, the reference, a case that
 # would be skipped fails instead: there every case must run (docs/adr/1036-*.md).
-# Windows x86-64 (MinGW-w64) lacks glibc-libm, fine-sleep, posix-paths and shell
+# Windows x86-64 (MinGW-w64) lacks glibc-libm, fine-sleep, posix-paths, shell and posix-files
 # and skips those cases (docs/adr/1344-*.md).
 #
 # Cases of every kind run N at a time (-j N; default QBOOSTER_JOBS, else the
@@ -75,7 +75,13 @@
 # build/conformance-wasm-<mode>/; there no host is x86-64, so a "requires" case
 # is skipped where wasm lacks the property.
 #
-# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm),
+# Under make TARGET=vita-linux (docs/adr/1430-*.md) every program, the probe
+# included, is built with vitasdk's GCC, the Vita's flags and its newlib as a
+# static 32-bit ARM Linux executable and run by build/qemu/qemu-arm
+# (scripts/fetch-qemu.sh), or as it is when there is none, in
+# build/conformance-vita-linux/.
+#
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm and vita-linux),
 # QBOOSTER_JOBS (cases run at once when -j is not given).
 set -uo pipefail
 
@@ -89,7 +95,13 @@ cd "$ROOT" || exit 2
 target=$(make --no-print-directory -s print-target) || exit 2
 OUT="$ROOT/build/conformance"
 RUN=()
-if [ "$target" != native ]; then
+if [ "$target" = vita-linux ]; then
+    # static 32-bit ARM Linux executables (docs/adr/1430-*.md): run by the
+    # qemu-arm scripts/fetch-qemu.sh puts in build/qemu, else as they are
+    OUT="$ROOT/build/conformance-$target"
+    [ -x "$ROOT/build/qemu/qemu-arm" ] && RUN=("$ROOT/build/qemu/qemu-arm")
+    RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
+elif [ "$target" != native ]; then
     OUT="$ROOT/build/conformance-$target"
     RUN=(node)
     # node's start and compile, and wasm's own speed: gfx_pset takes 0.9 s
@@ -126,16 +138,29 @@ CC=$(make --no-print-directory -s print-cc)
 CFLAGS=$(make --no-print-directory -s print-cflags)
 LIBS=$(make --no-print-directory -s print-libs)
 
+# under vita-linux the probe needs the programs' entry and C library too
+PROBE_LIBS=-lm
+[ "$target" = vita-linux ] && PROBE_LIBS=$LIBS
 # shellcheck disable=SC2086
-if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c -lm >"$OUT/probe.log" 2>&1 ||
+if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c $PROBE_LIBS >"$OUT/probe.log" 2>&1 ||
     [ -s "$OUT/probe.log" ]; then
     cat "$OUT/probe.log" | head -n 20
     echo "conformance: platform probe failed to build"
     exit 2
 fi
-have=$(timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null | head -n 20 | tr -d '\r')
+timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null 2>"$OUT/probe.err" | head -n 20 >"$OUT/probe.out"
+st=${PIPESTATUS[0]}
+have=$(tr -d '\r' <"$OUT/probe.out")
+if [ "$target" = vita-linux ] && [ "$st" != 0 ]; then
+    echo "conformance: the platform probe did not run (exit $st): this host runs no 32-bit ARM Linux executable (scripts/fetch-qemu.sh puts qemu-arm in build/qemu)"
+    exit 2
+fi
 arch=$(uname -m)
-[ "$target" = native ] || arch=wasm32
+case $target in
+native) ;;
+vita-linux) arch=armv7-vita-newlib ;;
+*) arch=wasm32 ;;
+esac
 reference=0
 [ "$arch" = x86_64 ] && [ "$(uname -s)" = Linux ] && reference=1
 echo "conformance: host $arch, platform properties: $(echo $have)"

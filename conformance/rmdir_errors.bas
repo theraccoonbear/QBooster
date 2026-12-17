@@ -1,4 +1,4 @@
-' RMDIR errors: missing directory, empty name, non-empty directory (75), a file, ".", a missing parent, a second RMDIR of the same directory; the statement after a handled error
+' RMDIR errors: missing directory, empty name, non-empty directory (75), a file, a missing parent, a second RMDIR of the same directory; the statement after a handled error
 $CONSOLE:ONLY
 ON ERROR GOTO bad
 PRINT "missing": RMDIR "rme_missing"
@@ -22,7 +22,6 @@ CLOSE #1
 PRINT "a file": RMDIR "rme_file.txt"
 PRINT _FILEEXISTS("rme_file.txt")
 KILL "rme_file.txt"
-PRINT "dot": RMDIR "."
 PRINT "end"
 SYSTEM
 bad:

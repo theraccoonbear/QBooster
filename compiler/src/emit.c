@@ -1393,6 +1393,18 @@ static char *const_literal(const Var *v) {
         const char *cast = t == QT_FLOAT ? "" : "(double)";
         if (isinf(val)) {
             sb_printf(&b, "%s%s(" RT("opq_double") "(1.0) / " RT("opq_double") "(0.0))", val < 0 ? "-" : "", cast);
+        } else if (t == QT_FLOAT && val != 0 && (isinf((double)val) || (double)val == 0)) {
+            /* beyond the double range: its significand times powers of two that each fit a
+             * double, exact where long double is wider and INF or 0 without a warning where it
+             * is double (32-bit ARM, TARGET=vita-linux) */
+            int e;
+            long double m = frexpl(val, &e);
+            sb_printf(&b, "(%LaL", m);
+            for (; e > 1000; e -= 1000)
+                sb_puts(&b, " * 0x1p+1000L");
+            for (; e < -1000; e += 1000)
+                sb_puts(&b, " * 0x1p-1000L");
+            sb_printf(&b, " * 0x1p%+dL)", e);
         } else if (t == QT_FLOAT) {
             sb_printf(&b, "%La", val);
             sb_puts(&b, "L");

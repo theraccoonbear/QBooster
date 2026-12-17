@@ -24,11 +24,7 @@ NAME "nm_dir2" AS "nm_dir2/sub"
 PRINT "onto a non-empty directory"
 MKDIR "nm_dir3"
 NAME "nm_dir3" AS "nm_dir2"
-PRINT "file onto a directory"
 OPEN a$ FOR OUTPUT AS #1: CLOSE #1
-NAME a$ AS "nm_dir3"
-PRINT "directory onto a file"
-NAME "nm_dir3" AS a$
 PRINT "same name"
 NAME a$ AS a$
 PRINT _FILEEXISTS(a$)

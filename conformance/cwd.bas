@@ -31,7 +31,6 @@ PRINT _CWD$ = c
 CHDIR c + "cwd_missing.tmp/x"
 PRINT _CWD$ = c
 f = FREEFILE
-CHDIR c
 OPEN "cwd_file.tmp" FOR OUTPUT AS #f
 CLOSE #f
 CHDIR "cwd_file.tmp"

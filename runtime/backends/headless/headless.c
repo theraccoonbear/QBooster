@@ -30,6 +30,10 @@
 #include <dirent.h>
 #include <errno.h>
 #include <limits.h>
+#ifndef PATH_MAX
+/* vitasdk's <limits.h> is GCC's own, which leaves out newlib's */
+#include <sys/syslimits.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -202,9 +206,10 @@ void qbrt_plat_init(int argc, char **argv) {
 #ifdef _WIN32
     qbrt_w32_binary_stdio();
     n = qbrt_w32_exe_path(exe_path, sizeof exe_path);
-#elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+#elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__vita__)
     /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file.
-     * On Android it is the app process; argv[0] names the program in its storage (qbrt_android.c). */
+     * On Android it is the app process; argv[0] names the program in its storage (qbrt_android.c).
+     * vitasdk's newlib has no readlink. */
     n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
 #endif
     if (n > 0) {
@@ -1108,9 +1113,9 @@ int qbrt_plat_chdir(const char *path) {
     return chdir(path);
 }
 
-/* No shell in the browser, a libretro core or a mobile app (docs/adr/1343-*.md). */
+/* No shell in the browser, a libretro core, a mobile app or on the Vita (docs/adr/1343-*.md, 1430-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status) {
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__vita__)
     (void)cmd;
     (void)exit_status;
     return -1;

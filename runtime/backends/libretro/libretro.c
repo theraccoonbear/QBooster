@@ -61,6 +61,10 @@
 
 #include <errno.h>
 #include <limits.h>
+#ifndef PATH_MAX
+/* vitasdk's <limits.h> is GCC's own, which leaves out newlib's */
+#include <sys/syslimits.h>
+#endif
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>

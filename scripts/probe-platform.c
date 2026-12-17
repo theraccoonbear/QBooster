@@ -17,9 +17,20 @@
  *                    Windows paths start at a drive ("D:/") and executables
  *                    end in .exe (docs/adr/1344-*.md)
  *   shell            SHELL runs commands through a POSIX shell; a target
- *                    without one (wasm32, docs/adr/1343-*.md) gives -1, and
- *                    on Windows system() runs them through cmd.exe
- *                    (docs/adr/1344-*.md)
+ *                    without one (wasm32, docs/adr/1343-*.md; the Vita,
+ *                    docs/adr/1430-*.md) gives -1, and on Windows system()
+ *                    runs them through cmd.exe (docs/adr/1344-*.md)
+ *   posix-files      the C library's paths and file calls are POSIX ones:
+ *                    absolute paths start with "/", rename does not replace
+ *                    a directory, rmdir(".") is refused, and a directory
+ *                    cannot be opened for writing. vitasdk's newlib
+ *                    (TARGET=vita-linux, docs/adr/1430-*.md) has none of
+ *                    these: its paths are "drive:/path", rename first removes
+ *                    an empty directory or a file in the way, "." resolves to
+ *                    the current directory's full path, and open of a
+ *                    directory opens it as one (libc/sys/vita fs.c and
+ *                    syscalls.c). Windows has none of them either: its
+ *                    paths start at a drive (docs/adr/1344-*.md)
  *
  * wasm32 has none of the first three: long double is IEEE binary128
  * (soft-float), the C library is musl, and the sign of a NaN an operation
@@ -56,8 +67,11 @@ int main(void) {
 #ifndef _WIN32
     puts("posix-paths");
 #endif
-#if !defined(__EMSCRIPTEN__) && !defined(_WIN32)
+#if !defined(__EMSCRIPTEN__) && !defined(__vita__) && !defined(_WIN32)
     puts("shell");
+#endif
+#if !defined(__vita__) && !defined(_WIN32)
+    puts("posix-files");
 #endif
     return 0;
 }
