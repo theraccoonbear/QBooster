@@ -482,6 +482,8 @@ static void type_field(Sema *s, Expr *e) {
     }
     if (!e->has_args)
         fatal_at(e->line, "element '%s' is an array: it needs subscripts", f->name);
+    if (e->nargs == 0)
+        fatal_at(e->line, "Expected array index");
     if (e->nargs != f->ndims)
         fatal_at(e->line, "element '%s' has %d dimension%s, got %d subscript%s", f->name, f->ndims,
                  f->ndims == 1 ? "" : "s", e->nargs, e->nargs == 1 ? "" : "s");
@@ -766,10 +768,16 @@ static Var *implicit_array(Sema *s, const char *name, const char *suffix, int nd
     return v;
 }
 
-/* name(subscripts): an element of the array v */
+/* name(subscripts): an element of the array v. name() is the element at
+ * offset 0, the first in memory, with no check, as qb64pe's arrayreference
+ * gives it for an empty index list (conformance/arr_empty_subscripts_*,
+ * arr_whole_assign_*). */
 static void type_index(Sema *s, Expr *e, Var *v) {
-    if (e->nargs == 0)
-        fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", e->text);
+    if (e->nargs == 0) {
+        e->kind = EX_INDEX;
+        set_from_var(e, v);
+        return;
+    }
     if (v->ndims < 0)
         v->ndims = e->nargs;
     if (e->nargs != v->ndims)
