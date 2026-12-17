@@ -253,7 +253,8 @@ enum {
     QBRT_PE_EXISTS = -2,
     QBRT_PE_ACCESS = -3,
     QBRT_PE_OTHER = -4,
-    QBRT_PE_NOT_EMPTY = -5  /* qbrt_plat_rmdir only */
+    QBRT_PE_NOT_EMPTY = -5, /* qbrt_plat_rmdir only */
+    QBRT_PE_INVALID = -6    /* qbrt_plat_rename only */
 };
 
 /* Returns a handle >= 0, or a QBRT_PE_* error. */
@@ -271,6 +272,9 @@ int64_t qbrt_plat_file_size(int handle);
 int qbrt_plat_path_kind(const char *path);
 /* Delete a file: 0 or a QBRT_PE_* error. */
 int qbrt_plat_remove(const char *path);
+/* Rename a file or directory as POSIX rename() does: 0, QBRT_PE_NOT_FOUND
+ * (ENOENT), QBRT_PE_INVALID (EINVAL), QBRT_PE_ACCESS (EACCES) or QBRT_PE_OTHER. */
+int qbrt_plat_rename(const char *from, const char *to);
 /* Create a directory: 0 or a QBRT_PE_* error (QBRT_PE_EXISTS if it exists). */
 int qbrt_plat_mkdir(const char *path);
 /* Remove an empty directory: 0, QBRT_PE_NOT_EMPTY if it has entries, or another QBRT_PE_* error. */

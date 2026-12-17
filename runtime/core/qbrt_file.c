@@ -6,7 +6,7 @@
  * func_file_input_int64(), func_file_input_uint64(), n_inputnumberfromfile(), func_input(), func_eof(), func_lof(),
  * sub_get(), sub_get2(), sub_put(), sub_put2(), sub_seek(), func_seek(), func_loc(),
  * func_freefile() in internal/c/libqb.cpp and gfs_read(), gfs_write(), gfs_setpos() in libqb/src/gfs.cpp;
- * sub_kill(), sub_mkdir(), func__fileexists(), func__direxists(),
+ * sub_kill(), sub_name(), sub_mkdir(), func__fileexists(), func__direxists(),
  * func__files(), func__startdir(), func__cwd(), sub_chdir() in libqb/src/filesystem.cpp;
  * func__readfile(), sub__writefile() in libqb.cpp;
  * func_command(), func_environ(), sub_environ(), func__os().
@@ -69,11 +69,31 @@ static File *file_slot(int32_t n) {
     return &files[n - 1];
 }
 
-/* sub_open with gfs_open: a failed OPEN that may create the file is "Bad
- * file name", one that may not (INPUT) is "File not found". LEN = 0 or
- * below -1 is error 5 before anything else, in any mode; a RANDOM file's
- * records are 128 bytes unless LEN gives another length (-1 keeps 128). */
-void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int32_t passed) {
+/* gfs_open's std::fstream modes (GFS_C, which ignores the lock clauses) as
+ * platform flags: access 1 read, 2 write, 3 both; how 2 truncates. Read with
+ * truncation is no valid mode: -1. */
+static int gfs_flags(int access, int how) {
+    if (how == 2)
+        return access == 1 ? -1
+               : access == 2 ? QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE
+                             : QBRT_FILE_READ | QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE;
+    return access == 1 ? QBRT_FILE_READ
+           : access == 2 ? QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_APPEND
+                         : QBRT_FILE_READ | QBRT_FILE_WRITE;
+}
+
+/* sub_open with gfs_open: the mode gives the access and how the file is
+ * created (how 0: never, 1: if missing, 2: and truncated); ACCESS (1 READ
+ * WRITE, 2 READ, 3 WRITE) replaces the access. gfs_open tries the file as it
+ * is, then, if it may create it, creates it with std::ofstream (which
+ * truncates a file that exists) and tries again; a failure is "Bad file name"
+ * where it may create, else "File not found". ACCESS WRITE opens in append
+ * mode, so every write goes to the end. An INPUT file that cannot be read and
+ * is not empty stays open with error 75, from sub_open's read of its first byte
+ * (conformance/open_access). LEN = 0 or below -1 is error 5 before anything
+ * else, in any mode; a RANDOM file's records are 128 bytes unless LEN gives
+ * another length (-1 keeps 128). */
+void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int64_t reclen, int32_t passed) {
     if (qbrt_new_error)
         return;
     if (passed && (reclen == 0 || reclen < -1)) {
@@ -88,19 +108,30 @@ void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int
         qbrt_error(55);
         return;
     }
-    int flags;
-    switch (mode) {
-    case 1:
-    case 2: flags = QBRT_FILE_READ | QBRT_FILE_WRITE | QBRT_FILE_CREATE; break;
-    case 3: flags = QBRT_FILE_READ; break;
-    case 4: flags = QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE; break;
-    default: flags = QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_APPEND; break;
-    }
+    int g_access = mode <= 2 ? 3 : mode == 3 ? 1 : 2;
+    int how = mode <= 2 ? 3 : mode == 3 ? 0 : mode == 4 ? 2 : 1;
+    if (access)
+        g_access = access == 1 ? 3 : access == 2 ? 1 : 2;
+    if (access && how == 3)
+        how = 1;
+    int flags = gfs_flags(g_access, how);
     char *path = cstr(name);
-    int h = name->len ? qbrt_plat_file_open(path, flags) : QBRT_PE_NOT_FOUND;
+    int h = QBRT_PE_NOT_FOUND;
+    if (name->len) {
+        if (flags >= 0)
+            h = qbrt_plat_file_open(path, flags);
+        if (h < 0 && how) {
+            int c = qbrt_plat_file_open(path, QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE);
+            if (c >= 0) {
+                qbrt_plat_file_close(c);
+                if (flags >= 0)
+                    h = qbrt_plat_file_open(path, flags);
+            }
+        }
+    }
     free(path);
     if (h < 0) {
-        qbrt_error(mode == 3 ? 53 : 64);
+        qbrt_error(how ? 64 : 53);
         return;
     }
     File *f = file_slot(fileno);
@@ -108,7 +139,7 @@ void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int
     f->used = 1;
     f->handle = h;
     f->type = mode == 5 ? T_OUTPUT : mode;
-    f->append = mode == 5;
+    f->append = (flags & QBRT_FILE_APPEND) != 0;
     f->can_read = (flags & QBRT_FILE_READ) != 0;
     f->can_write = (flags & QBRT_FILE_WRITE) != 0;
     f->column = 1;
@@ -119,6 +150,8 @@ void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int
         if (size > 0)
             f->pos = size;
     }
+    if (mode == T_INPUT && !f->can_read && qbrt_plat_file_size(h) > 0)
+        qbrt_error(75);
 }
 
 /* gfs_setpos: a position within the file clears the end-of-file flag, so
@@ -1130,6 +1163,19 @@ void qbrt_kill(qbrt_str *spec) {
     free(s);
     free(dir);
     free(pat);
+}
+
+/* sub_name: rename(); ENOENT 53, EINVAL 64, EACCES 75, anything else 5
+ * (conformance/name_stmt) */
+void qbrt_name(qbrt_str *oldname, qbrt_str *newname) {
+    if (qbrt_new_error)
+        return;
+    char *o = cstr(oldname), *n = cstr(newname);
+    int r = qbrt_plat_rename(o, n);
+    free(o);
+    free(n);
+    if (r)
+        qbrt_error(r == QBRT_PE_NOT_FOUND ? 53 : r == QBRT_PE_INVALID ? 64 : r == QBRT_PE_ACCESS ? 75 : 5);
 }
 
 void qbrt_mkdir(qbrt_str *path) {

@@ -1,4 +1,4 @@
-/* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, GET #, PUT #, SEEK, KILL, MKDIR, RMDIR, CHDIR,
+/* File I/O: OPEN, CLOSE, LINE INPUT #, INPUT #, WRITE, GET #, PUT #, SEEK, KILL, NAME, MKDIR, RMDIR, CHDIR,
  * _WRITEFILE and the file functions (INPUT$ of a file, EOF, LOF, SEEK, LOC, ...) (runtime/core/qbrt_file.c,
  * ported from libqb's file.cpp; conformance/file_io.bas, file_errors.bas, cwd.bas, writefile.bas,
  * random_*.bas, binary_getput.bas, seek_modes.bas). PRINT # is part of PRINT (emit.c). */
@@ -14,9 +14,11 @@ static void emit_stmt_text(Emitter *E, StrBuf *b) {
     free(t);
 }
 
-/* OPEN name$ [FOR RANDOM|BINARY|INPUT|OUTPUT|APPEND] AS [#]n [LEN = reclen];
- * without FOR the file is RANDOM (libqb sub_open: type 0 is 1). The LEN
- * expression is in value. */
+/* OPEN name$ [FOR RANDOM|BINARY|INPUT|OUTPUT|APPEND] [ACCESS READ|WRITE|READ WRITE]
+ * AS [#]n [LEN = reclen]; without FOR the file is RANDOM (libqb sub_open: type 0
+ * is 1). The LEN expression is in value; mode is the file type plus 16 times the
+ * ACCESS form as libqb's sub_open numbers it: 0 none, 1 READ WRITE, 2 READ, 3 WRITE
+ * (conformance/open_access). */
 static Stmt *parse_open(Parser *p, const StmtDef *d, int line) {
     Stmt *s = px_new_stmt(ST_EXT, line);
     s->def = d;
@@ -34,8 +36,16 @@ static Stmt *parse_open(Parser *p, const StmtDef *d, int line) {
     } else {
         s->mode = 1;
     }
-    if (px_is_kw(px_cur(p), "ACCESS") || px_is_kw(px_cur(p), "LOCK") || px_is_kw(px_cur(p), "SHARED"))
-        fatal_at(line, "OPEN with ACCESS, LOCK or SHARED is not supported yet");
+    if (px_accept_kw(p, "ACCESS")) {
+        if (px_accept_kw(p, "READ"))
+            s->mode |= (px_accept_kw(p, "WRITE") ? 1 : 2) << 4;
+        else if (px_accept_kw(p, "WRITE"))
+            s->mode |= 3 << 4;
+        else
+            fatal_at(line, "expected READ, WRITE or READ WRITE after ACCESS, found %s", px_tok_desc(px_cur(p)));
+    }
+    if (px_is_kw(px_cur(p), "LOCK") || px_is_kw(px_cur(p), "SHARED"))
+        fatal_at(line, "OPEN with LOCK or SHARED is not supported yet");
     px_expect_kw(p, "AS");
     px_accept(p, TK_HASH);
     s->b = px_expr(p);
@@ -66,7 +76,7 @@ static void emit_open(Emitter *E, Stmt *st) {
     sb_init(&b);
     sb_puts(&b, RT("open") "(");
     ex_expr(&b, st->a);
-    sb_printf(&b, ", %d, ", st->mode);
+    sb_printf(&b, ", %d, %d, ", st->mode & 15, st->mode >> 4);
     ex_as(&b, st->b, 'L');
     sb_puts(&b, ", ");
     if (st->value)
@@ -425,6 +435,17 @@ static void emit_seek(Emitter *E, Stmt *st) {
     emit_stmt_text(E, &b);
 }
 
+/* NAME old$ AS new$ (libqb sub_name) */
+static Stmt *parse_name(Parser *p, const StmtDef *d, int line) {
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    px_add_arg(s, px_expr(p));
+    px_expect_kw(p, "AS");
+    px_add_arg(s, px_expr(p));
+    px_expect_end(p);
+    return s;
+}
+
 /* INPUT$(n, [#]f); the parser drops the '#' */
 static void type_input_file(Sema *s, Expr *e) {
     if (e->nargs == 1)
@@ -459,6 +480,7 @@ const StmtDef file_stmts[] = {
     {"PUT", NULL, NULL, NULL, parse_getput, sema_getput, emit_getput},
     {"SEEK", NULL, NULL, NULL, parse_seek, sema_seek, emit_seek},
     {"KILL", NULL, "kill", "S", NULL, NULL, NULL},
+    {"NAME", NULL, "name", "SS", parse_name, NULL, NULL},
     {"MKDIR", NULL, "mkdir", "S", NULL, NULL, NULL},
     {"RMDIR", NULL, "rmdir", "S", NULL, NULL, NULL},
     {"CHDIR", NULL, "chdir", "S", NULL, NULL, NULL},
