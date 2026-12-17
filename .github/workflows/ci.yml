@@ -154,6 +154,8 @@ jobs:
   # dummy drivers, then the window cases with real Cocoa windows. One job per execution mode; the
   # host-driven one also runs host-test.sh --sdl2 and the Cocoa window cases host-driven, where
   # AppKit's main-thread rule fails a window opened off the host thread (docs/adr/1222-*.md).
+  # The straight one also builds SSS.app against SDL2 built from source and uploads it as the
+  # artifact sss-macos (docs/adr/1462-*.md).
   sdl2-macos:
     runs-on: macos-latest
     strategy:
@@ -183,6 +185,22 @@ jobs:
         run: $SDL make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: $SDL make sss-playthrough
+      # SSS as a self-contained, unsigned SSS.app, zipped and launched from the zip (docs/adr/1462-*.md)
+      - if: matrix.exec == 'straight'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/macos/*/sdl2
+          key: macos-app-sdl2-${{ runner.arch }}-${{ hashFiles('scripts/macos-app.sh') }}
+      - if: matrix.exec == 'straight'
+        run: scripts/macos-app.sh
+      - if: matrix.exec == 'straight'
+        run: scripts/macos-app-test.sh build/macos/arm64/SSS-macos-arm64.zip
+      - if: matrix.exec == 'straight'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sss-macos
+          path: build/macos/arm64/SSS-macos-arm64.zip
+          if-no-files-found: error
 
   # The iOS build (docs/adr/1073-*.md): SDL2 built from source for the iOS simulator and device
   # SDKs (pinned release and checksum, cached), the launch probe as a simulator app straight

@@ -79,4 +79,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1382](1382-switch-libretro-core-in-retroarch-nro.md) | Proposed | The Nintendo Switch build: the libretro core as a static library linked into a pinned RetroArch, built with devkitA64 in devkitPro's image pinned by digest |
 | [1385](1385-type-layout-check.md) | Accepted | _MEM and _OFFSET of TYPE values only for TYPEs whose C layout is qb64pe's packed one, checked at compile time and asserted in the C |
 | [1430](1430-vita-libretro-core-in-retroarch-vpk.md) | Proposed | The PS Vita build: the libretro core linked into a pinned RetroArch as a .vpk with vitasdk's image pinned by digest, and the Vita's newlib run on Linux under qemu-arm |
+| [1462](1462-desktop-builds-of-sss.md) | Proposed | Desktop builds of SSS: a self-contained, unsigned SSS.app from the sdl2-macos job; the Steam Deck tarball as the Linux build; Windows waits for the sdl2 backend there |
 <!-- adr-index:end -->
