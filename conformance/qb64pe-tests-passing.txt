@@ -3,13 +3,19 @@
 # not pass, and reports passing tests that are not listed so they can be added here. Names only:
 # nothing else from those tests is kept in this repository (ADR-1374). Only ever add names, never
 # remove one unless the pinned commit dropped the test.
+arrays/01_basic_long_arrays
 arrays/01_default_base0_normal_and_classic_udt
 arrays/01_integer_family_1d
 arrays/02_integer_family_2d
 arrays/02_option_base1_only_affects_later_normal_arrays
 arrays/03_integer_family_3d
 arrays/03_option_base1_affects_later_classic_udt_member_arrays
+arrays/03_udt_member_arrays
+arrays/04_option_base1_affects_later_as_list_member_arrays
+arrays/04_option_base_explicit_bounds
+arrays/05_explicit_bounds_ignore_option_base1
 arrays/06_option_base1_classic_udt_two_dimensions
+arrays/07_option_base1_as_list_udt_two_dimensions
 auto_include/no-debug
 console/test
 console_only/data
