@@ -68,6 +68,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include "../headless/win32.h"
+#endif
 
 /* The core's name: name.c, compiled per program by scripts/libretro-core.sh. */
 extern const char qbrt_libretro_name[];

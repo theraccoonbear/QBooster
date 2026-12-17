@@ -145,7 +145,7 @@ void ex_array(StrBuf *b, Var *arr);
 /* The element number (0-based, storage order, subscripts checked) of an array element expression. */
 void ex_arr_offset(StrBuf *b, Expr *elem);
 #if defined(__GNUC__)
-__attribute__((format(printf, 2, 3)))
+__attribute__((format(QB_PRINTF_FORMAT, 2, 3)))
 #endif
 void ex_line(Emitter *E, const char *fmt, ...);
 

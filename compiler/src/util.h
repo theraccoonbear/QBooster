@@ -30,13 +30,22 @@ int src_add(const char *path, const char *name, int main_line);
 const SrcFile *src_get(int index);
 int src_count(void);
 
+/* MinGW-w64's gcc checks a "printf" format as the Microsoft C library's (no
+ * %zu); the build uses MinGW-w64's own printf (docs/adr/1344-*.md), which
+ * takes GNU's formats. */
+#if defined(__MINGW32__) && !defined(__clang__)
+#define QB_PRINTF_FORMAT gnu_printf
+#else
+#define QB_PRINTF_FORMAT printf
+#endif
+
 /* Diagnostics: "file:line: error: message", then exit status 1. */
 #if defined(__GNUC__)
-__attribute__((noreturn, format(printf, 2, 3)))
+__attribute__((noreturn, format(QB_PRINTF_FORMAT, 2, 3)))
 #endif
 void fatal_at(int line, const char *fmt, ...);
 #if defined(__GNUC__)
-__attribute__((noreturn, format(printf, 1, 2)))
+__attribute__((noreturn, format(QB_PRINTF_FORMAT, 1, 2)))
 #endif
 void fatal(const char *fmt, ...);
 
@@ -51,7 +60,7 @@ void sb_free(StrBuf *b);
 void sb_putc(StrBuf *b, char c);
 void sb_puts(StrBuf *b, const char *s);
 #if defined(__GNUC__)
-__attribute__((format(printf, 2, 3)))
+__attribute__((format(QB_PRINTF_FORMAT, 2, 3)))
 #endif
 void sb_printf(StrBuf *b, const char *fmt, ...);
 /* Returns the buffer's string and leaves the buffer empty. */

@@ -12,6 +12,11 @@
  *   fine-sleep       a sleep of a few milliseconds returns close to the time
  *                    asked for, as on Linux; on the macos-latest runner a
  *                    9 ms sleep took 25 to 55 ms on average (#209)
+ *   posix-paths      POSIX file naming: an absolute path starts at the root
+ *                    "/", /dev/stdout names standard output, and an
+ *                    executable's name has no suffix (COMMAND$(0)); Windows
+ *                    paths start at a drive ("D:/"), there is no /dev, and
+ *                    executables end in .exe (docs/adr/1344-*.md)
  *
  * wasm32 has none of the first three: long double is IEEE binary128
  * (soft-float), the C library is musl, and the sign of a NaN an operation
@@ -44,6 +49,9 @@ int main(void) {
 #endif
 #if defined(__linux__) || defined(__EMSCRIPTEN__)
     puts("fine-sleep");
+#endif
+#ifndef _WIN32
+    puts("posix-paths");
 #endif
     return 0;
 }

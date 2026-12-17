@@ -1,10 +1,10 @@
-' _CWD$ is the current directory with a trailing /: the executable's directory at startup, then wherever CHDIR moves it; CHDIR errors
+' _CWD$ is the current directory with a trailing /: the executable's directory at startup, then wherever CHDIR moves it; CHDIR errors (the root directory: cwd_root)
 $CONSOLE:ONLY
 DIM c AS STRING, d AS STRING, f AS INTEGER
 ON ERROR GOTO handler
 
 c = _CWD$
-PRINT LEFT$(c, 1) = "/"; RIGHT$(c, 1) = "/"; RIGHT$(c, 2) = "//"
+PRINT RIGHT$(c, 1) = "/"; RIGHT$(c, 2) = "//"
 f = FREEFILE
 OPEN "cwd_mark.tmp" FOR OUTPUT AS #f
 CLOSE #f
@@ -24,14 +24,12 @@ PRINT _CWD$ = d
 CHDIR c
 RMDIR "cwd_sub.tmp"
 
-CHDIR "/"
-PRINT _CWD$
 CHDIR "cwd_missing.tmp"
-PRINT _CWD$
+PRINT _CWD$ = c
 CHDIR ""
-PRINT _CWD$
+PRINT _CWD$ = c
 CHDIR c + "cwd_missing.tmp/x"
-PRINT _CWD$
+PRINT _CWD$ = c
 f = FREEFILE
 CHDIR c
 OPEN "cwd_file.tmp" FOR OUTPUT AS #f

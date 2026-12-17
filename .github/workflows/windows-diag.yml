@@ -19,6 +19,7 @@ jobs:
         shell: msys2 {0}
     env:
       CC: ${{ matrix.cc }}
+      MSYS: winsymlinks:nativestrict
     steps:
       - run: git config --global core.autocrlf false
         shell: pwsh

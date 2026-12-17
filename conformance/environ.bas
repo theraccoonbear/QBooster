@@ -1,10 +1,10 @@
-' _STARTDIR$ format, COMMAND$ and COMMAND$(0), ENVIRON$ and the ENVIRON statement, _OS$, TIMER and TIMER(0.001)
+' _STARTDIR$ format, COMMAND$ and COMMAND$(0), ENVIRON$ and the ENVIRON statement, _OS$, TIMER and TIMER(0.001) (paths from "/": environ_posix)
 $CONSOLE:ONLY
 DIM sd AS STRING, t AS SINGLE, t2 AS DOUBLE, d AS DOUBLE, d2 AS DOUBLE
 sd = _STARTDIR$
-PRINT LEFT$(sd, 1) = "/"; RIGHT$(sd, 1) = "/"; LEN(sd) > 1; INSTR(sd, "\")
+PRINT RIGHT$(sd, 1) = "/"; LEN(sd) > 1; INSTR(sd, "\")
 PRINT (RIGHT$(sd, 4) = "/env") OR (RIGHT$(sd, 8) = "/environ")
-PRINT "["; COMMAND$; "]"; LEN(COMMAND$(0)) > 0; LEFT$(COMMAND$(0), 1) = "/"; RIGHT$(COMMAND$(0), 7) = "environ"; "["; COMMAND$(1); "]"
+PRINT "["; COMMAND$; "]"; LEN(COMMAND$(0)) > 0; "["; COMMAND$(1); "]"
 ENVIRON "QBTEST_VAR=hello world"
 PRINT "["; ENVIRON$("QBTEST_VAR"); "]["; ENVIRON$("QBTEST_UNSET_VAR"); "]"
 ENVIRON "QBTEST_VAR=second"

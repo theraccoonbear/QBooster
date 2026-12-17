@@ -66,7 +66,7 @@ ALL_CFLAGS = $(CSTD) $(WARN) $(FPFLAGS) $(CFLAGS)
 # Windows with MinGW-w64 (docs/adr/1344-*.md): the printf family is MinGW-w64's
 # own, which takes the x87 long double (UCRT's takes a long double as a double),
 # and programs link statically, so they run with no MinGW DLL beside them.
-ifneq ($(findstring mingw,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+ifneq ($(findstring -w64-,$(shell $(CC) -dumpmachine 2>/dev/null)),)
 ALL_CFLAGS += -D__USE_MINGW_ANSI_STDIO=1
 WIN_LIBS = -static
 endif

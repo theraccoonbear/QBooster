@@ -13,7 +13,8 @@
 #                library_name and the directory it makes under the frontend's
 #                save directory; default the program's file name without its
 #                extension
-#   -o OUT       default build/libretro/cores/NAME_libretro.so (.dylib on macOS)
+#   -o OUT       default build/libretro/cores/NAME_libretro.so (.dylib on macOS,
+#                .dll on Windows)
 #
 # The runtime is built by `make BACKEND=libretro BUILD=build/libretro`
 # (position-independent, apart from the default build/), and the program is
@@ -51,8 +52,9 @@ base=${base%.*}
 case $name in
 '' | *[!A-Za-z0-9_-]*) die "a core name is letters, digits, '_' and '-', not '$name'" ;;
 esac
-case $(uname -s) in
-Darwin) ext=dylib ;;
+case $(uname -s):$("$CC" -dumpmachine 2>/dev/null) in
+Darwin:*) ext=dylib ;;
+*:*-w64-*) ext=dll ;;
 *) ext=so ;;
 esac
 [ -n "$out" ] || out=$ROOT/$LRBUILD/cores/${name}_libretro.$ext
@@ -85,6 +87,9 @@ timeout 120 "$CC" $CFLAGS "-DQBRT_LIBRETRO_NAME=\"$name\"" -c -o "$work/name.o" 
 
 if [ "$ext" = dylib ]; then
     link=(-dynamiclib -Wl,-exported_symbol,'_retro_*')
+elif [ "$ext" = dll ]; then
+    # libretro.h's RETRO_API marks the retro_* functions dllexport, so only they are exported
+    link=(-shared)
 else
     link=(-shared -Wl,--version-script=runtime/backends/libretro/link.T)
 fi

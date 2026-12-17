@@ -132,7 +132,7 @@ if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c
     echo "conformance: platform probe failed to build"
     exit 2
 fi
-have=$(timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null | head -n 20)
+have=$(timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null | head -n 20 | tr -d '\r')
 arch=$(uname -m)
 [ "$target" = native ] || arch=wasm32
 reference=0
