@@ -17,6 +17,13 @@ env:
 permissions:
   contents: read
 
+# A new push to a pull request cancels that pull request's older run, freeing its runners (macOS
+# above all); every other run has a group of its own, so a run on main is never cancelled or
+# replaced (docs/adr/1307-*.md).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-test:
     runs-on: ubuntu-24.04
