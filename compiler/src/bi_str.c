@@ -61,6 +61,31 @@ static void emit_string(StrBuf *b, Expr *e) {
     ex_rt_call(b, e->args[1]->qt == QT_STRING ? "string_s" : "string_n", e->args, 2, kinds, 0);
 }
 
+/* TAB(column) and SPC(count) (func_tab, func_spc): strings that count from the cursor of
+ * the write page, or inside PRINT # and WRITE # from the file's column, which the file
+ * number, kept as a second argument, names (conformance/print_tab, print_spc,
+ * print_tab_spc_file; ADR-1272). */
+static void type_tab_spc(Sema *s, Expr *e) {
+    e->passed = sx_args(s, &e->args, &e->nargs, "L", e->bi->name, e->line);
+    Expr *file = sx_print_file(s);
+    if (file) {
+        e->args = xrealloc(e->args, 2 * sizeof *e->args);
+        e->args[e->nargs++] = file;
+    }
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+static void emit_tab_spc(StrBuf *b, Expr *e) {
+    int tab = !strcmp(e->bi->name, "TAB");
+    if (e->nargs == 2 && tab) {
+        Expr *args[2] = {e->args[1], e->args[0]};
+        ex_rt_call(b, "tab_file", args, 2, "LL", 0);
+    } else {
+        ex_rt_call(b, e->nargs == 2 ? "spc_file" : tab ? "tab" : "spc", e->args, 1, "L", 0);
+    }
+}
+
 /* HEX$ and OCT$: integers keep their width for negative values (func_hex's
  * neg_size in digits, func_oct's neg_bits). qb64pe's evaluatefunc passes the
  * type's width, except that a 64-bit value passes 0 unless it is a variable
@@ -110,6 +135,8 @@ const Builtin str_funcs[] = {
     {"INSTR", "instr", "lSS", QT_LONG, 0, NULL, NULL, 0},
     {"_INSTRREV", "instrrev", "lSS", QT_LONG, 0, NULL, NULL, 0},
     {"SPACE$", "space", "L", QT_STRING, 0, NULL, NULL, 0},
+    {"TAB", "tab", "L", QT_STRING, 0, type_tab_spc, emit_tab_spc, 0},
+    {"SPC", "spc", "L", QT_STRING, 0, type_tab_spc, emit_tab_spc, 0},
     {"STRING$", "string", "LN", QT_STRING, 0, type_string, emit_string, 0},
     {"VAL", "val", "S", QT_FLOAT, 0, NULL, NULL, 0},
     {"HEX$", "hex", "N", QT_STRING, 0, type_hex, emit_hex, 0},

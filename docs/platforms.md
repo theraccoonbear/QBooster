@@ -1,0 +1,117 @@
+# Platform differences
+
+What a QB64-PE program gets on each QBooster target where the targets differ. The decisions are in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md); every keyword here is a platform-limited row of [coverage.md](coverage.md).
+
+The rule, in short:
+
+- **Results follow qb64pe 4.5.0 on Linux** on every target but Windows, macOS included (`_OS$` is `[LINUX][64BIT]` everywhere). Where qb64pe does something only on Windows, these targets do what it does on Linux.
+- **A target that can do what qb64pe does on Linux, does it**, with its own means (SDL, the browser's APIs), and gives qb64pe's values.
+- **A target that cannot gives qb64pe's own result for a host without the feature**: no display, no shell, no dialog program, a connection that cannot be made. QBooster adds no error code, no function and no `_OS$` value for it: a program detects a missing feature as it would under qb64pe, from the result (0 from `_DESKTOPWIDTH`, a 0 handle from `_OPENCLIENT`, "" from a dialog).
+- A platform-limited keyword translates the same for every target; nothing is rejected for one target only. Straight-through and host-driven runs give the same results.
+
+The targets:
+
+| Column | Targets |
+|---|---|
+| Desktop | Linux and macOS, sdl2 backend (a window) |
+| Headless | Linux and macOS, headless backend (no window; as qb64pe with no display) |
+| Browser | a web page, JSPI or Asyncify build ([ADR-1066](adr/1066-browser-page.md)) |
+| libretro | a libretro core ([ADR-1069](adr/1069-libretro-core-over-the-headless-backend.md)) |
+| Mobile | Android ([ADR-1072](adr/1072-android-build.md)) and iOS ([ADR-1073](adr/1073-ios-app-through-the-sdl2-backend.md)), sdl2 backend |
+
+Windows is planned (#344): it will follow qb64pe on Windows, including the features qb64pe has only there (#365).
+
+**Most of these rows are not implemented yet.** The columns give the decided behaviour; the "Today" column gives what QBooster does now, the same on every target, and "Tracked" the issue that closes the gap. "No effect" means the statement returns with nothing done, after checking its arguments as qb64pe does.
+
+## Processes
+
+| Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |
+|---|---|---|---|---|---|---|---|
+| <a id="kw-shell"></a>`SHELL` (statement and function, `_HIDE`), <a id="kw-dontwait"></a>`_DONTWAIT`, <a id="kw-shellhide"></a>`_SHELLHIDE` | runs the command as qb64pe on Linux does: the function returns its exit status, `_SHELLHIDE` the raw wait status, `_DONTWAIT` does not wait | as Desktop | no shell: the statement has no effect, `SHELL(...)` and `_SHELLHIDE(...)` return -1 | as Browser | as Browser | rejected when translating | #332 |
+| <a id="kw-chain"></a>`CHAIN` | no effect (qb64pe chains on Windows only) | no effect | no effect | no effect | no effect | rejected when translating | #332 |
+| <a id="kw-run"></a>`RUN file$` | runs `file$`, then the program ends | as Desktop | the program ends | the program ends | the program ends | rejected when translating | #332 |
+
+## Window and desktop
+
+| Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |
+|---|---|---|---|---|---|---|---|
+| <a id="kw-screenmove"></a>`_SCREENMOVE`, <a id="kw-middle"></a>`_MIDDLE` | moves the window | no effect | no effect | no effect | no effect | rejected when translating | #337 |
+| <a id="kw-screenx"></a>`_SCREENX`, <a id="kw-screeny"></a>`_SCREENY` | 0 | 0 | 0 | 0 | 0 | rejected when translating | #337 |
+| <a id="kw-screenicon"></a>`_SCREENICON` | statement minimises the window; function 0 | no effect; 0 | no effect; 0 | no effect; 0 | no effect; 0 | rejected when translating | #337 |
+| <a id="kw-desktopwidth"></a>`_DESKTOPWIDTH`, <a id="kw-desktopheight"></a>`_DESKTOPHEIGHT` | the display's size | 0 in a `$CONSOLE:ONLY` program; in a window program, what qb64pe reports under the test X server | the screen's size | 0 | the display's size | rejected when translating | #337, #366 |
+| <a id="kw-icon"></a>`_ICON` | sets the window icon | no effect | sets the page's icon | no effect | no effect | rejected when translating | #337, #366 |
+| <a id="kw-windowhandle"></a>`_WINDOWHANDLE` | 0 | 0 | 0 | 0 | 0 | rejected when translating | #337 |
+| <a id="kw-screenimage"></a>`_SCREENIMAGE` | a blank image of the desktop's size (no capture) | error 5 | a blank image of the screen's size | error 5 | a blank image of the display's size | rejected when translating | #337, #366 |
+| <a id="kw-screenclick"></a>`_SCREENCLICK`, <a id="kw-screenprint"></a>`_SCREENPRINT` | no effect | no effect | no effect | no effect | no effect | rejected when translating | #337 |
+| <a id="kw-mousemove"></a>`_MOUSEMOVE` | moves the pointer | moves the runtime's pointer as qb64pe's window does | no effect | no effect | no effect | rejected when translating | #338 |
+
+## Clipboard, dialogs, drag and drop
+
+| Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |
+|---|---|---|---|---|---|---|---|
+| <a id="kw-clipboard"></a>`_CLIPBOARD$` | the system clipboard | the program's own clipboard | the program's own clipboard; text set is also copied to the system clipboard where the browser allows it | the program's own clipboard | the system clipboard | rejected when translating | #337, #366 |
+| <a id="kw-clipboardimage"></a>`_CLIPBOARDIMAGE` | the program's own clipboard | the same | the same | the same | the same | rejected when translating | #337 |
+| <a id="kw-messagebox"></a>`_MESSAGEBOX` | a message box | answered as cancelled (function: 0) | `alert` or `confirm` | answered as cancelled | a message box | rejected when translating | #337, #366 |
+| <a id="kw-inputbox"></a>`_INPUTBOX$` | "" (cancelled) | "" | the browser's `prompt` | "" | "" | rejected when translating | #337, #366 |
+| <a id="kw-openfiledialog"></a>`_OPENFILEDIALOG$`, <a id="kw-savefiledialog"></a>`_SAVEFILEDIALOG$`, <a id="kw-selectfolderdialog"></a>`_SELECTFOLDERDIALOG$` | "" (cancelled) | "" | "" | "" | "" | rejected when translating | #337 |
+| <a id="kw-colorchooserdialog"></a>`_COLORCHOOSERDIALOG` | 0 (cancelled) | 0 | 0 | 0 | 0 | rejected when translating | #337 |
+| <a id="kw-notifypopup"></a>`_NOTIFYPOPUP` | no effect | no effect | no effect | no effect | no effect | rejected when translating | #337 |
+| <a id="kw-acceptfiledrop"></a>`_ACCEPTFILEDROP`, <a id="kw-totaldroppedfiles"></a>`_TOTALDROPPEDFILES`, <a id="kw-droppedfile"></a>`_DROPPEDFILE$`, <a id="kw-finishdrop"></a>`_FINISHDROP` | no effect; 0 and "" (qb64pe takes drops on Windows only) | the same | the same | the same | the same | rejected when translating | #337 |
+
+On a Linux desktop with zenity or a similar program installed, qb64pe shows its dialogs through it; QBooster shows SDL's message box for `_MESSAGEBOX` and answers the other dialogs as cancelled.
+
+## Console window
+
+| Keyword | Every target but Windows | Today | Tracked |
+|---|---|---|---|
+| <a id="kw-consoletitle"></a>`_CONSOLETITLE`, <a id="kw-consolecursor"></a>`_CONSOLECURSOR`, <a id="kw-consolefont"></a>`_CONSOLEFONT` | no effect (the Windows console API) | rejected when translating | #327 |
+| <a id="kw-consoleinput"></a>`_CONSOLEINPUT`, <a id="kw-cinp"></a>`_CINP` | 0 | rejected when translating | #327, #338 |
+
+## Files and folders
+
+| Keyword | Every target but Windows | Today | Tracked |
+|---|---|---|---|
+| <a id="kw-dir"></a>`_DIR$` | under `$HOME` by qb64pe's Linux names (`Desktop`, `Documents`, `Downloads`, `.config`, ...), `$HOME` when that folder does not exist; `$HOME` is `/home/web_user` in the browser (kept across visits), the app's storage on Android and the app's container on iOS (so `_DIR$("documents")` is its `Documents`) | rejected when translating | #328 |
+| <a id="kw-com"></a>`OPEN "COMn:..."` | an ordinary file of that name, as qb64pe on Linux | as decided (an ordinary file) | #342 |
+
+## Printers
+
+| Keyword | Every target but Windows | Today | Tracked |
+|---|---|---|---|
+| <a id="kw-lprint"></a>`LPRINT` | prints nothing | rejected when translating | #364 |
+| <a id="kw-lpos"></a>`LPOS` | the column `LPRINT` has reached | wrong: an implicit array (#272) | #364 |
+| <a id="kw-printimage"></a>`_PRINTIMAGE` | no effect | rejected when translating | #364 |
+
+## Emulated ports
+
+| Keyword | Every target | Today | Tracked |
+|---|---|---|---|
+| <a id="kw-inp"></a>`INP`, <a id="kw-out"></a>`OUT`, <a id="kw-wait"></a>`WAIT` | qb64pe's emulated ports (VGA palette, keyboard), the same everywhere | `INP` wrong (an implicit array, #272); `OUT`, `WAIT` rejected when translating | #341 |
+
+## Networking
+
+| Keyword | Desktop and Headless | Browser | libretro | Mobile | Today | Tracked |
+|---|---|---|---|---|---|---|
+| <a id="kw-openclient"></a>`_OPENCLIENT("TCP/IP:...")`, <a id="kw-openhost"></a>`_OPENHOST`, <a id="kw-openconnection"></a>`_OPENCONNECTION`, <a id="kw-connected"></a>`_CONNECTED`, <a id="kw-connectionaddress"></a>`_CONNECTIONADDRESS$` | TCP/IP sockets | no sockets: `_OPENCLIENT` and `_OPENHOST` return 0, as when a connection cannot be made | sockets | sockets | `_OPENCLIENT` stops the program (`qbrt: not implemented`); the others rejected when translating | #342 |
+| `_OPENCLIENT("HTTP:...")`, <a id="kw-statuscode"></a>`_STATUSCODE` | HTTP in a `make HTTP=curl` build; otherwise as a connection that cannot be made | HTTP through `fetch` (other origins only where their server allows CORS) | as a connection that cannot be made | as a connection that cannot be made | as above | #342 |
+
+## Executable resources
+
+| Keyword | Every target but Windows | Today | Tracked |
+|---|---|---|---|
+| <a id="kw-exeicon"></a>`$EXEICON` | the icon file must exist; no other effect | rejected when translating | #326 |
+| <a id="kw-versioninfo"></a>`$VERSIONINFO` | no effect | rejected when translating | #326 |
+
+## Other differences between targets
+
+These are implemented today and described in the ADRs linked.
+
+- **Console input.** In the browser and in a libretro core there is no console input: a read is at the end of input at once, so END's prompt finishes straight away ([ADR-1066](adr/1066-browser-page.md), [ADR-1069](adr/1069-libretro-core-over-the-headless-backend.md)). Under node, the console is the process's own ([ADR-1064](adr/1064-emscripten-target.md)).
+- **Where console output goes.** In the browser, on the page (`?console=1` keeps it over the frames); on Android, in `stdout.txt` and `stderr.txt` in the app's storage ([ADR-1072](adr/1072-android-build.md)).
+- **Files.** In the browser, files live in memory except under `$HOME` (`/home/web_user`) and each `web-build.sh --persist` folder, which are kept in the browser's IndexedDB ([ADR-1067](adr/1067-browser-storage-and-http.md)). A libretro core's program folder is the content's folder and `_STARTDIR$` a folder under the frontend's save folder ([ADR-1069](adr/1069-libretro-core-over-the-headless-backend.md)). On Android the program, its start folder and `$HOME` are the app's storage; on iOS `_STARTDIR$` is the app's `Documents` and the current folder is the app bundle ([ADR-1073](adr/1073-ios-app-through-the-sdl2-backend.md)).
+- **HTTP** (the `curl_qb64` library of SSS, [ADR-1059](adr/1059-http-through-platform-and-optional-libcurl.md)): libcurl in a native `make HTTP=curl` build, `fetch` in the browser, none in the default native build, libretro, Android or iOS.
+- **Closing.** A page has no close button: `_EXIT` never reports a close request, and closing the tab ends the program without SYSTEM. A libretro core runs its program once per process; reset and save states are not supported.
+- **Full screen.** In the browser, full screen needs a recent click or key; on Android and iOS the window is always full screen and `_FULLSCREEN` changes only the scaling.
+- **Keys, game controllers and touch.** Keys are the codes of a US pc105 keyboard whatever the layout, on every backend. Game controllers are numbered as qb64pe on Linux does on the desktop, and as the browser numbers them in a page. The browser, Android and iOS add on-screen touch controls, reported as an Xbox 360 pad ([ADR-1071](adr/1071-touch-controls-as-a-virtual-xpad.md)).
+- **Text screens** (`SCREEN 0`) are not drawn in a window (sdl2 backend, browser).
+- **`_FLOAT` on wasm32** is binary128, not x87's 80-bit format, so its last digits differ from qb64pe's in the browser and under node ([ADR-1064](adr/1064-emscripten-target.md)). Transcendental functions use each host's libm ([ADR-1065](adr/1065-host-libm-stays-sss-gameplay-identical-on-every-target.md)).

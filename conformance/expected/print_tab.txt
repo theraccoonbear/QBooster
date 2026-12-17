@@ -1,0 +1,16 @@
+   1 
+abcdef  x
+a    b
+         
+|      |
+|||
+                                                                               |
+|    |||                                              |
+   |
+     |
+ 6 [      ]
+<   >
+ 19  0  0 
+beforeerror 6 line 20 
+next
+error 6 line 22 

@@ -35,6 +35,70 @@ void qbrt_print_tab(void) {
     qbrt_plat_console_write(" ", 1);
 }
 
+/* func_tab: spaces up to column pos, on the next line (CR first) when the cursor
+ * is past it; div is 1 for every page the runtime prints to */
+static qbrt_str *tab_from(int32_t cursor, int32_t w, int32_t pos, const char *cr) {
+    if (pos < -32768 || pos > 32767) {
+        qbrt_error(6);
+        return qbrt_space(0);
+    }
+    if (pos > w)
+        pos %= w;
+    if (pos < 1)
+        pos = 1;
+    if (cursor <= pos)
+        return qbrt_space(pos - cursor);
+    int32_t n = (int32_t)strlen(cr);
+    qbrt_str *r = qbrt_space(n + pos - 1);
+    memcpy(r->chr, cr, (size_t)n);
+    return r;
+}
+
+qbrt_str *qbrt_tab(int32_t pos) {
+    int32_t column, width;
+    if (qbrt_new_error || qbrt_gfx_text_cursor("TAB", &column, &width) < 0)
+        return qbrt_space(0);
+    return tab_from(column, width, pos, "\r");
+}
+
+/* tab_spc_cr_size 2: the file's column, any width; a file number that names no
+ * open file counts from column 1 without an error */
+qbrt_str *qbrt_tab_file(int32_t fileno, int32_t pos) {
+    if (qbrt_new_error)
+        return qbrt_space(0);
+    int32_t column = qbrt_file_column(fileno);
+    return tab_from(column ? column : 1, 2147483647, pos, "\r\n");
+}
+
+static int32_t spc_count(int32_t spaces) {
+    if (spaces < -32768 || spaces > 32767) {
+        qbrt_error(6);
+        return -1;
+    }
+    return spaces < 0 ? 0 : spaces;
+}
+
+/* func_spc: count spaces MOD the width; past the end of the row a CR and the
+ * spaces left over */
+qbrt_str *qbrt_spc(int32_t spaces) {
+    int32_t column, width;
+    if (qbrt_new_error || (spaces = spc_count(spaces)) < 0 || qbrt_gfx_text_cursor("SPC", &column, &width) < 0)
+        return qbrt_space(0);
+    int32_t left = width - column + 1;
+    spaces %= width;
+    if (left >= spaces)
+        return qbrt_space(spaces);
+    qbrt_str *r = qbrt_space(1 + spaces - left);
+    r->chr[0] = '\r';
+    return r;
+}
+
+qbrt_str *qbrt_spc_file(int32_t spaces) {
+    if (qbrt_new_error || (spaces = spc_count(spaces)) < 0)
+        return qbrt_space(0);
+    return qbrt_space(spaces);
+}
+
 void qbrt_print_newline(void) {
     if (qbrt_new_error || !qbrt_gfx_print_to_console())
         return;
