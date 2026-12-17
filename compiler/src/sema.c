@@ -867,6 +867,7 @@ static const char *op_name(Op op) {
     case OP_XOR: return "XOR"; case OP_EQV: return "EQV"; case OP_IMP: return "IMP";
     case OP_ANDALSO: return "_ANDALSO"; case OP_ORELSE: return "_ORELSE";
     case OP_NOT: return "NOT"; case OP_NEG: return "-"; case OP_NEGATE: return "_NEGATE";
+    case OP_ROOT: return "ROOT";
     default: return "?";
     }
 }
@@ -973,6 +974,10 @@ static void type_binary_typed(Expr *e) {
         e->ct = CT_LDOUBLE;
         return;
     }
+    case OP_ROOT:
+        e->qt = QT_FLOAT;
+        e->ct = CT_LDOUBLE;
+        return;
     case OP_IDIV:
     case OP_MOD:
     case OP_AND:
@@ -1423,8 +1428,13 @@ static int has_nonzero_digit(const char *t) {
     return 0;
 }
 
+static int has_root(const Expr *e);
+static int64_t cqbr(long double f);
+static int ceval_in_root; /* evaluating an operand of ROOT */
+
 static int ceval(Expr *e, CEval *r) {
     CEval a, b;
+    int ok;
     r->tiny = 0;
     switch (e->kind) {
     case EX_NUM:
@@ -1481,7 +1491,10 @@ static int ceval(Expr *e, CEval *r) {
         }
         return 0;
     case EX_BINARY:
-        if (!ceval(e->a, &a) || !ceval(e->b, &b))
+        ceval_in_root += e->op == OP_ROOT;
+        ok = ceval(e->a, &a) && ceval(e->b, &b);
+        ceval_in_root -= e->op == OP_ROOT;
+        if (!ok)
             return 0;
         if (a.cls == CK_STR || b.cls == CK_STR) {
             if (e->op != OP_ADD || a.cls != b.cls)
@@ -1493,6 +1506,43 @@ static int ceval(Expr *e, CEval *r) {
             r->cls = CK_STR;
             r->s = t;
             r->len = a.len + b.len;
+            return 1;
+        }
+        if (e->op == OP_ROOT) {
+            /* qb64pe const_eval, Exponent: on the _FLOAT values, which for an integer literal
+             * is its _INTEGER64 value (elementGetNumericValue: floating = integral) */
+            long double x = a.cls == CK_FLT ? a.f : (long double)a.i;
+            long double y = b.cls == CK_FLT ? b.f : (long double)b.i;
+            long double sig = 1, ex;
+            if (x < 0 && y >= 1) {
+                sig = -1;
+                x = -x;
+            }
+            ex = 1.0L / y;
+            if (ex != floorl(ex) && y < 1) {
+                sig = x > 0 ? 1 : x < 0 ? -1 : 0;
+                x = fabsl(x);
+            }
+            r->cls = CK_FLT;
+            r->f = sig * powl(x, ex);
+            return 1;
+        }
+        if (e->op == OP_POW && (ceval_in_root || has_root(e))) {
+            /* folded only beside ROOT, which must fold: const_eval's ^ is on the _FLOAT values
+             * when either is a float, else on the integers, stored back as an _INTEGER64 */
+            if (a.cls == CK_FLT || b.cls == CK_FLT) {
+                long double x = a.cls == CK_FLT ? a.f : (long double)a.i;
+                long double y = b.cls == CK_FLT ? b.f : (long double)b.i;
+                if (x < 0 && y != floorl(y))
+                    return 0;
+                r->cls = CK_FLT;
+                r->f = powl(x, y);
+                return 1;
+            }
+            long double x = a.cls == CK_UINT ? (long double)(uint64_t)a.i : (long double)a.i;
+            long double y = b.cls == CK_UINT ? (long double)(uint64_t)b.i : (long double)b.i;
+            r->cls = a.cls == CK_UINT || b.cls == CK_UINT ? CK_UINT : CK_INT;
+            r->i = cqbr(powl(x, y));
             return 1;
         }
         if (a.cls == CK_FLT || b.cls == CK_FLT || e->op == OP_DIV) {
@@ -1568,6 +1618,9 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
     CEval r;
     if (!ceval(v, &r))
         return NULL;
+    /* an infinite ROOT result (4 ROOT 0) is the text INF, which reads back as 0 (const_root) */
+    if (r.cls == CK_FLT && isinf(r.f) && has_root(v))
+        r.f = 0;
     if (r.cls == CK_FLT) {
         r.f = round19(r.f);
         int whole = !r.tiny && isfinite(r.f) && r.f > -1e19L && r.f < 1e19L &&
@@ -1632,6 +1685,14 @@ static int const_equal(const ConstVal *old, const ConstVal *nw) {
     }
 }
 
+static int has_root(const Expr *e) {
+    if (!e)
+        return 0;
+    if (e->kind == EX_BINARY)
+        return e->op == OP_ROOT || has_root(e->a) || has_root(e->b);
+    return e->kind == EX_UNARY && has_root(e->a);
+}
+
 /* An operator qb64pe's CONST evaluator (const_eval.bas) does not know, or NULL */
 static const char *const_unknown_op(Expr *e) {
     if (!e)
@@ -1681,6 +1742,8 @@ static void sema_const(Sema *s, Stmt *st) {
         else
             t = qt_is_int(v->qt) ? (qt_is_unsigned(v->qt) ? QT_UINT64 : QT_INT64) : QT_DOUBLE;
         ConstVal *cv = const_fold(v, d->suffix[0] ? t : QT_NONE);
+        if (!cv && has_root(v))
+            fatal_at(d->line, "ROOT needs operands qbooster can fold: numbers and CONSTs");
         if (!d->suffix[0] && cv && cv->cls == CK_INT && t == QT_DOUBLE) {
             /* a whole float reads back from qb64pe's text as an integer: _INTEGER64
              * (conformance/const_float_whole.bas) */
