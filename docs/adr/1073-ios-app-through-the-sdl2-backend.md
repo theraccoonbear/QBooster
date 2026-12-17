@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (the device build is unsigned in CI; a person's device check is open on #73)
 - **Date:** 2026-12-16
-- **Related:** #73 (this decision), #40 (M5), #72, #71, #303; ADR-1054, ADR-1055, ADR-1057, ADR-1062, ADR-1071, ADR-1222, ADR-1304
+- **Related:** #73 (this decision), #40 (M5), #72, #71, #303, #348; ADR-1054, ADR-1055, ADR-1057, ADR-1062, ADR-1071, ADR-1072, ADR-1222, ADR-1304
 
 ## Context
 
@@ -26,7 +26,7 @@ Diagnostic runs on the `macos-latest` runner (branch `diag/ios-73`, runs 4988251
 2. **The entry is `runtime/backends/sdl2/ios_main.c`**, `SDL_main` in place of `core/qbrt_entry.c`, linked with `libSDL2main.a`. It makes the app's `Documents` folder (`$HOME/Documents`) the start directory, then runs the program as `main()` does: `_STARTDIR$` is Documents, the current directory the bundle. Documents is the directory of the container a person can reach (`UIFileSharingEnabled`, the Files app), and it is kept across launches and backed up, so settings and the files a program writes beside its launch folder (SSS: `sss_settings.ini`, `sss_telemetry.csv`, screenshots) go there. **An app runs host-driven by default** (ADR-1062): `SDL_main` is the host, on the main thread, and with ADR-1222 (#303) every SDL call runs there, while the program runs on a thread with a 64 MiB stack, whatever the main thread's stack is on a device. `QBRT_EXEC=straight` runs it straight through on the main thread, as tests do to check both modes.
 3. **`scripts/ios-sdl2.sh`** builds SDL2 2.32.10 from the release tarball, checked against the pinned SHA-256 before it is unpacked, into `build/ios/sdl2/SDK-ARCH`; a stamp (release, checksum, SDK, arch, deployment target, Xcode) keeps a prefix that is current. **`scripts/ios-build.sh`** links one program (`.bas` or the C qbooster wrote) into `NAME.app` with an `Info.plist`, the data files given and an ad hoc signature for the simulator; for `iphoneos` it signs with `QBOOSTER_IOS_IDENTITY` and `QBOOSTER_IOS_PROFILE` when they are set, else leaves the app unsigned.
 4. **Tests run in the iOS Simulator.** `scripts/ios-sim.sh boot` creates a device of the newest installed iOS runtime and an iPhone type it supports. `scripts/ios-run.sh` runs an installed app like a local executable: arguments, the `QBRT_*` and `SSS_*` variables, console output, the files left in Documents copied to the current directory, and the exit status read from RunningBoard's log. `scripts/ios-sim-test.sh` runs the launch probe (`runtime/tests/ios/probe.bas`, its arguments, environment, start directory, a host file, a data file in the bundle, 120 frames, exit status 3) against `probe.expected`, a file written for this test, as nothing here is QB semantics. `scripts/sss-playthrough.sh --ios` runs SSS's own playthrough and tutorial runners with `scripts/ios-run.sh` as the game, one case at a time (one app instance runs at a time), and compares each milestone log with the qb64pe build's as for every other build.
-5. **A CI job `ios`** on `macos-latest`, in the "All checks pass" gate: SDL2 for both SDKs (cached by the script's hash and the Xcode version), the probe built for the device unsigned, the launch probe straight through and host-driven, and SSS's four runs in the simulator host-driven (the app's default). The account has five macOS runners and each `ci.yml` run already used three (`sdl2-macos` twice, `portability` once); `ios` adds one, so a run takes four and every change is checked on iOS. A path filter was not used: a filtered job leaves the gate without a result to wait for.
+5. **A CI job `ios`** on `macos-latest`, in the "All checks pass" gate: SDL2 for both SDKs (cached by the script's hash and the Xcode version), the probe built for the device unsigned, the launch probe straight through and host-driven, SSS's four runs in the simulator host-driven (the app's default), and SSS's device build uploaded as an unsigned .ipa (`sss-ios-unsigned-ipa`, see "Signing and a device"). The account has five macOS runners and each `ci.yml` run already used three (`sdl2-macos` twice, `portability` once); `ios` adds one, so a run takes four and every change is checked on iOS. A path filter was not used: a filtered job leaves the gate without a result to wait for.
 
 ## Signing and a device
 
@@ -39,12 +39,22 @@ CI has no signing identity, so the device build is proven to compile and link on
 
 Then: `scripts/fetch-sss.sh && make && make sss-game`, `QBOOSTER_IOS_IDENTITY='Apple Development: …' QBOOSTER_IOS_PROFILE=~/Downloads/x.mobileprovision scripts/ios-build.sh --sdk iphoneos --name sss build/sss-game/sss.c`, and install with `xcrun devicectl device install app --device UDID build/ios/iphoneos/apps/sss.app`. The signing path of `scripts/ios-build.sh` has not run in CI.
 
+### Without a paid account: an unsigned .ipa signed by a sideloading tool
+
+The `ios` job uploads SSS's device build (`iphoneos`, arm64, deployment target 14.0) as the artifact `sss-ios-unsigned-ipa`: `sss-unsigned.ipa`, the app as `Payload/sss.app` zipped and not signed, written by `scripts/ios-build.sh --sdk iphoneos --ipa`. A sideloading tool signs it with a free Apple ID and installs it, with no Mac and no paid account. The route is [iloader](https://iloader.app) on a computer (Windows, macOS or Linux; on Linux its RPM, Fedora COPR, .deb, AUR or AppImage package, and usbmuxd, which a distribution usually has): with the device connected over USB and the Apple ID signed in, iloader either imports the .ipa and installs it directly, or installs [SideStore](https://docs.sidestore.io/docs/installation/install), which then installs the .ipa from the device (My Apps) and can re-sign it without the computer while its VPN (LocalDevVPN) is on. Either way:
+
+- Developer Mode must be on (iOS 16 and later: Settings, Privacy & Security, Developer Mode; the device restarts).
+- An app signed with a free Apple ID lasts 7 days; it is then re-signed (iloader again, or SideStore's refresh), or it stops opening. Its Documents folder (settings, telemetry) is kept when it is re-signed in place.
+- The bundle ID stays `org.qbooster.sss` in every build, so re-signing a newer build replaces the installed app rather than adding one: Apple limits how many App IDs a free Apple ID may register in a week (a limit not checked here), and a tool may also limit the number of sideloaded apps.
+
+This route has not been tried on a device from this project; it is part of the hand check on #73.
+
 ## Consequences
 
 - SSS builds for iOS unchanged; in the simulator its playthrough and tutorial runs give the qb64pe build's milestone logs, checked on every pull request.
 - Host-driven by default, the program's stack does not depend on the main thread's, which on a device may be smaller than a desktop's 8 MiB (not measured). Straight through stays available and tested.
-- The app shows the game in a portrait screen with bars above and below when the device is upright; turning it shows it larger. Locking an app to landscape is not done.
-- Touch controls are not part of the native build: ADR-1071 draws them in the browser page and leaves a native layer (SDL touch events) to #72 and #73. On a device the game is played with a game controller (SDL's GameController support, numbered as ADR-1056) or a hardware keyboard. A touch is SDL's mouse, which SSS does not read.
+- Touch controls and presentation are Android's (ADR-1072, item 6), shared and not repeated: `QBRT_SDL2_MOBILE` in `runtime/backends/sdl2/touch.h` is true for `__APPLE__ && TARGET_OS_IPHONE`, so an iOS app gets ADR-1071's virtual pad from SDL's finger events as the first controller, a full-screen window and the screen placed with its aspect ratio kept beside the controls; `QBRT_TOUCH=0` turns the pad off. A game controller or a hardware keyboard works as well. The simulator cannot inject touches, so CI checks the shared code on Linux and Android, and on iOS only that the app builds and runs with it; touch on an iPhone or iPad is part of the device check on #73.
+- Locking an app to landscape is not done; the screen keeps its aspect ratio in either orientation.
 - App icons, an asset catalog and App Store packaging are not made.
 
 ## Evidence

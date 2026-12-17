@@ -108,7 +108,8 @@ jobs:
   # The iOS build (docs/adr/1073-*.md): SDL2 built from source for the iOS simulator and device
   # SDKs (pinned release and checksum, cached), the launch probe as a simulator app straight
   # through and host-driven, the device build of it unsigned, and SSS's playthrough and tutorial
-  # runs as a simulator app (host-driven, the app's default) against the qb64pe build's records.
+  # runs as a simulator app (host-driven, the app's default) against the qb64pe build's records;
+  # SSS's device build is uploaded as an unsigned .ipa for a sideloading tool to sign.
   # One macOS job per run.
   ios:
     runs-on: macos-latest
@@ -129,6 +130,12 @@ jobs:
       - run: scripts/ios-sim-test.sh --host-driven
       - uses: ./.github/actions/sss
       - run: scripts/sss-playthrough.sh --ios
+      - run: scripts/ios-build.sh --sdk iphoneos --name sss --ipa build/ios/sss-unsigned.ipa build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sss-ios-unsigned-ipa
+          path: build/ios/sss-unsigned.ipa
+          if-no-files-found: error
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

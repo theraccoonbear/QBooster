@@ -5,7 +5,7 @@
 # data files. macOS with Xcode only.
 #
 # usage: scripts/ios-build.sh [--sdk iphonesimulator|iphoneos] [--name NAME]
-#                             [--bundle-id ID] [-o APP] PROGRAM.bas|PROGRAM.c [DATA ...]
+#                             [--bundle-id ID] [-o APP] [--ipa IPA] PROGRAM.bas|PROGRAM.c [DATA ...]
 #
 #   PROGRAM.bas  translated by build/qbooster (plain `make` builds it) in the
 #                .bas file's directory
@@ -19,6 +19,9 @@
 #                '-'); default the program's file name without its extension
 #   --bundle-id  default org.qbooster.NAME ('_' becomes '-')
 #   -o APP       default build/ios/SDK/apps/NAME.app
+#   --ipa IPA    also write the app as IPA (Payload/NAME.app, zipped); with
+#                --sdk iphoneos only. Unsigned, it is what a sideloading tool
+#                such as AltStore or SideStore signs with a free Apple ID
 #
 # Both compiles must print nothing. A simulator app is signed ad hoc (codesign
 # -s -), which is all the simulator asks. A device app (--sdk iphoneos) is
@@ -36,11 +39,12 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 IOS_MIN=${IOS_MIN:-14.0}
 die() { echo "ios-build: $*" >&2; exit 2; }
-usage="usage: $0 [--sdk iphonesimulator|iphoneos] [--name NAME] [--bundle-id ID] [-o APP] PROGRAM.bas|PROGRAM.c [DATA ...]"
+usage="usage: $0 [--sdk iphonesimulator|iphoneos] [--name NAME] [--bundle-id ID] [-o APP] [--ipa IPA] PROGRAM.bas|PROGRAM.c [DATA ...]"
 
-sdk=iphonesimulator out= name= bid=
+sdk=iphonesimulator out= name= bid= ipa=
 while [ $# -gt 0 ]; do
     case $1 in
+    --ipa) [ $# -ge 2 ] || die "$usage"; ipa=$2; shift ;;
     --sdk) [ $# -ge 2 ] || die "$usage"; sdk=$2; shift ;;
     --name) [ $# -ge 2 ] || die "$usage"; name=$2; shift ;;
     --bundle-id) [ $# -ge 2 ] || die "$usage"; bid=$2; shift ;;
@@ -56,6 +60,7 @@ iphonesimulator) platform=iPhoneSimulator ;;
 iphoneos) platform=iPhoneOS ;;
 *) die "--sdk must be iphonesimulator or iphoneos" ;;
 esac
+[ -z "$ipa" ] || [ "$sdk" = iphoneos ] || die "--ipa needs --sdk iphoneos"
 [ "$(uname -s)" = Darwin ] || die "needs macOS with Xcode"
 src=$1
 shift
@@ -176,5 +181,14 @@ elif [ -n "${QBOOSTER_IOS_IDENTITY:-}" ]; then
         --timestamp=none "$out" </dev/null >"$work/sign.log" 2>&1 || { cat "$work/sign.log" >&2; die "signing failed"; }
 else
     echo "ios-build: $out is not signed (no QBOOSTER_IOS_IDENTITY); it cannot be installed on a device" >&2
+fi
+if [ -n "$ipa" ]; then
+    mkdir -p "$(dirname "$ipa")" || die "cannot create the directory of $ipa"
+    ipa=$(cd "$(dirname "$ipa")" && pwd -P)/$(basename "$ipa")
+    rm -rf "$work/Payload" "$ipa"
+    mkdir "$work/Payload" && cp -R "$out" "$work/Payload/$name.app" || die "cannot copy $out into Payload"
+    (cd "$work" && timeout 300 zip -qry "$ipa" Payload </dev/null) || die "cannot write $ipa"
+    unzip -Z1 "$ipa" </dev/null | grep -qx "Payload/$name.app/$name" || die "$ipa has no Payload/$name.app/$name"
+    echo "ios-build: $ipa: Payload/$name.app, for a tool that signs it (docs/adr/1073-*.md)" >&2
 fi
 echo "$out"
