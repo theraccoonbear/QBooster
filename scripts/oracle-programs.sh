@@ -134,9 +134,9 @@ if [ "$MODE" = keywords ]; then
 fi
 
 if [ "$BUILDER" = qbooster ]; then
-    timeout 300 make -s all >/dev/null 2>&1 || die "build failed"
-    CFLAGS=$(make -s print-cflags)
-    LIBS=$(make -s print-libs)
+    timeout 300 make --no-print-directory -s all >/dev/null 2>&1 || die "build failed"
+    CFLAGS=$(make --no-print-directory -s print-cflags)
+    LIBS=$(make --no-print-directory -s print-libs)
 else
     QB64PE=${QB64PE:-$(command -v qb64pe || true)}
     [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; set QB64PE=/path/to/qb64pe or use scripts/dev.sh"

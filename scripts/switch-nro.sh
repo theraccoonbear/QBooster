@@ -76,10 +76,10 @@ BIN=$DEVKITPRO/devkitA64/bin
 cd "$ROOT" || exit 2
 [ -f build/retroarch/Makefile.libnx ] || die "no RetroArch in build/retroarch: run scripts/fetch-retroarch.sh first"
 mkdir -p "$SBUILD"
-timeout "$COMPILE_TIMEOUT" make -s TARGET=switch -j "$JOBS" all >"$SBUILD/make.log" 2>&1 ||
+timeout "$COMPILE_TIMEOUT" make --no-print-directory -s TARGET=switch -j "$JOBS" all >"$SBUILD/make.log" 2>&1 ||
     { tail -n 30 "$SBUILD/make.log" >&2; die "make TARGET=switch failed"; }
-CC=$(make -s TARGET=switch print-cc)
-CFLAGS=$(make -s TARGET=switch print-cflags)
+CC=$(make --no-print-directory -s TARGET=switch print-cc)
+CFLAGS=$(make --no-print-directory -s TARGET=switch print-cflags)
 work=$ROOT/$SBUILD/$name
 rm -rf "$work"
 mkdir -p "$work/obj"
