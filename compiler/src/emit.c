@@ -2602,7 +2602,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             ex_line(E, "goto proc_exit;");
         return;
     case ST_ONERROR:
-        ex_line(E, RT("on_error_goto") "(%d);", s->lab ? s->lab->handler : 0);
+        if (s->mode == 1)
+            ex_line(E, RT("on_error_newhandler") "(%d);", s->lab->handler);
+        else if (s->mode == 2)
+            ex_line(E, RT("on_error_lasthandler") "();");
+        else
+            ex_line(E, RT("on_error_goto") "(%d);", s->lab ? s->lab->handler : 0);
         return;
     case ST_RESUME:
         if (s->resume_next)

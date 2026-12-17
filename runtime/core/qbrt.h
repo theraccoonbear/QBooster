@@ -213,7 +213,9 @@ extern int qbrt_err_dispatch;             /* handler the program is entered for 
 void qbrt_error(int code);                /* raise an error (ERROR n) */
 void qbrt_check(int line, int incl_line, const char *incl_file);
 void qbrt_set_error_entry(void (*entry)(void)); /* the module-level code */
-void qbrt_on_error_goto(int handler);     /* 0 disables */
+void qbrt_on_error_goto(int handler);     /* 0 disables and clears the handler history */
+void qbrt_on_error_newhandler(int handler); /* ON ERROR GOTO _NEWHANDLER */
+void qbrt_on_error_lasthandler(void);     /* ON ERROR GOTO _LASTHANDLER */
 int qbrt_resume(void);                    /* RESUME NEXT / label: 1 if an error was being handled */
 int qbrt_resume_retry(void);              /* RESUME (retry): qbrt_resume() that also sets qbrt_retry */
 extern int qbrt_retry;                    /* the handler ended with RESUME (retry) */
