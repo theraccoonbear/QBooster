@@ -656,9 +656,13 @@ void qbrt_arr_erase(qbrt_array *a);
 void qbrt_arr_free(qbrt_array *a); /* a local array at the end of its SUB/FUNCTION */
 /* _MEM(array) and _MEM(array(subscripts)) (func__mem in the code qb64pe
  * generates): the block from element number first (0-based, in storage order)
- * to the end of the array. type is the QBRT_MEMT_* code of the element type
- * without the array bit. */
-struct qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t type);
+ * to the end of the array. qb64pe writes the element number twice, for the
+ * offset and for the size, so its subscripts run twice: the caller passes it
+ * as first and first2 (conformance/mem_type_element_subscripts). type is the
+ * QBRT_MEMT_* code of the element type without the array bit. */
+struct qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t first2, int64_t type);
+/* The bytes of all elements; 0 for an array that is not allocated. */
+int64_t qbrt_arr_bytes(const qbrt_array *a);
 /* func_lbound / func_ubound: error 9 for a dimension out of range or an
  * array that is not allocated. */
 int64_t qbrt_lbound(qbrt_array *a, int32_t dim);

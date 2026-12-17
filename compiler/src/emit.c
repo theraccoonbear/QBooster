@@ -192,6 +192,12 @@ static void emit_field(StrBuf *b, Expr *e) {
     if (!f->ndims || !e->has_args)
         return;
     sb_putc(b, '[');
+    ex_field_index(b, e);
+    sb_putc(b, ']');
+}
+
+void ex_field_index(StrBuf *b, Expr *e) {
+    Field *f = e->field;
     int64_t stride = 1;
     for (int d = 0; d < f->ndims; d++) {
         if (d)
@@ -203,7 +209,6 @@ static void emit_field(StrBuf *b, Expr *e) {
             sb_printf(b, " * %" PRId64 "LL", stride);
         stride *= f->n[d];
     }
-    sb_putc(b, ']');
 }
 
 enum { UDT_INIT, UDT_FREE, UDT_COPY };
@@ -2467,7 +2472,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 else
                     ex_line(E, "{ %s qbv = %s; %s = qbv; }", vt, v, t);
             } else if (s->target->qt == QT_UDT)
-                emit_udt_assign(E, s->target->udt, t, v, has_effect(s->value) || has_effect(s->target));
+                emit_udt_assign(E, s->target->udt, t, v,
+                                !s->target->udt->builtin && (has_effect(s->value) || has_effect(s->target)));
             else if (s->target->fixlen)
                 ex_line(E, RT("fixstr_set") "(%s, %d, %s);", t, s->target->fixlen, v);
             else if (s->target->qt == QT_STRING)

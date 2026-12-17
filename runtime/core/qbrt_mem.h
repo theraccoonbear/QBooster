@@ -65,10 +65,13 @@ qbrt_mem_lock *qbrt_mem_main_lock(void);
 
 /* func__mem: _MEM(variable) and _MEM(array) over memory of the program. */
 qbrt_mem qbrt_mem_of(void *p, int64_t size, int64_t type, int64_t elementsize, qbrt_mem_lock *lock);
-/* _MEM of an element of a TYPE value: the block of the variable or array that
- * holds it (m), from the element on, with its own ELEMENTSIZE (qb64pe
- * conformance/mem_type_element). */
-qbrt_mem qbrt_mem_from(qbrt_mem m, void *p, int64_t elementsize);
+/* _MEM of an element of a TYPE value, as func__mem((ptrszint)(base + skip),
+ * bytes - skip2, ...) in the code qb64pe generates: the variable or array
+ * holding it, from the element on. qb64pe writes the element's byte offset
+ * twice, so the caller passes it as skip and skip2 and its subscripts run twice
+ * (conformance/mem_type_element, mem_type_element_subscripts). */
+qbrt_mem qbrt_mem_from(void *base, int64_t bytes, int64_t skip, int64_t skip2, int64_t type, int64_t elementsize,
+                       qbrt_mem_lock *lock);
 /* func__mem_at_offset: _MEM(offset, bytes). Error 301 for a negative size. */
 qbrt_mem qbrt_mem_at(int64_t offset, int64_t bytes);
 /* func__memnew. A negative size raises error 5 and gives an invalid block. */

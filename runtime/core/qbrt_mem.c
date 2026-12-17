@@ -100,11 +100,10 @@ qbrt_mem qbrt_mem_of(void *p, int64_t size, int64_t type, int64_t elementsize, q
     return b;
 }
 
-qbrt_mem qbrt_mem_from(qbrt_mem m, void *p, int64_t elementsize) {
-    int64_t skip = (int64_t)(uintptr_t)p - m.offset;
+qbrt_mem qbrt_mem_from(void *base, int64_t bytes, int64_t skip, int64_t skip2, int64_t type, int64_t elementsize,
+                       qbrt_mem_lock *l) {
+    qbrt_mem m = qbrt_mem_of(base, bytes - skip2, type, elementsize, l);
     m.offset += skip;
-    m.size = m.size > skip ? m.size - skip : 0;
-    m.elementsize = elementsize;
     return m;
 }
 
