@@ -7,10 +7,12 @@
 #
 #   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
 #                       The generated C must compile with no compiler output at all
-#                       (the project flags, -Wall -Wextra). The C compile is skipped
+#                       (the project flags, -Wall -Wextra). qbooster splits a large
+#                       program into parts (ADR-1309), which scripts/cc-program.sh
+#                       compiles in parallel (QBOOSTER_JOBS at a time, default: the
+#                       number of CPUs). The C compile is skipped
 #                       when the generated C, the runtime library and the flags are
-#                       unchanged since the last build; the compile and link go through
-#                       scripts/cc-cached.sh (QBOOSTER_CC_CACHE). After building sss, its
+#                       unchanged since the last build. After building sss, its
 #                       --version and --help output (scripts/sss-cli.sh) must equal
 #                       the qb64pe build's, recorded in conformance/sss-game/cli.txt
 #                       by scripts/sss-game-oracle.sh --bless.
@@ -48,15 +50,19 @@
 # container, whose install is a private copy).
 #
 # The qbooster build links what `make -s print-libs` names, so BACKEND=sdl2 in
-# the environment builds the game with a window (scripts/sss-play.sh).
+# the environment builds the game with a window (scripts/sss-play.sh). It compiles
+# with `make -s print-cc`, so under make TARGET=wasm (docs/adr/1064-*.md) the
+# game and imgdiff are built with emcc: NAME is JavaScript that node runs (it
+# starts with #!/usr/bin/env node, so SSS's runners execute it as they would a
+# native binary), with NAME.wasm beside it. Under WASM=asyncify qbooster writes
+# NAME.only and scripts/asyncify-link.sh links with it.
 #
-# Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE, QBOOSTER_CC_CACHE,
+# Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE,
 # QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900),
 # SSS_GAME_OUT (default build/sss-game: the binaries and root/), BACKEND.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-CC=${CC:-cc}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 OUT=${SSS_GAME_OUT:-$ROOT/build/sss-game}
 SHADOW="$OUT/root"
@@ -127,6 +133,8 @@ link_entries "$SSS/assets" "$SHADOW/assets" .env
 
 if [ "$BUILDER" = qbooster ]; then
     timeout 600 make -s all >/dev/null 2>&1 || die "make failed"
+    CC=$(make -s print-cc)
+    TARGET=$(make -s print-target)
     CFLAGS=$(make -s print-cflags)
     LIBS=$(make -s print-libs)
     BIN="$OUT"
@@ -146,7 +154,15 @@ for src in "$@"; do
     log="$BIN/$name.log"
     start=$SECONDS
     if [ "$BUILDER" = qbooster ]; then
-        if ! (cd "$SHADOW" && timeout 120 "$ROOT/build/qbooster" "$src" -o "$BIN/$name.c.new") </dev/null >"$log" 2>&1; then
+        new="$BIN/new"
+        rm -rf "$new" && mkdir -p "$new"
+        LISTARG=()
+        WRAP=()
+        if [ "$TARGET" = wasm-asyncify ]; then
+            LISTARG=(--asyncify-list "$new/$name.only")
+            WRAP=(--wrap-link "$ROOT/scripts/asyncify-link.sh" --wrap-link "$BIN/$name.only")
+        fi
+        if ! (cd "$SHADOW" && timeout 120 "$ROOT/build/qbooster" ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$new/$name.c") </dev/null >"$log" 2>&1; then
             head -n 5 "$log" >&2
             echo "sss-game: qbooster rejected $src" >&2
             failed=1
@@ -159,15 +175,21 @@ for src in "$@"; do
             continue
         fi
         stamp="$CC $CFLAGS $LIBS $(cksum <"${LIBS%% *}")"
-        if [ -x "$exe" ] && cmp -s "$BIN/$name.c.new" "$BIN/$name.c" && [ "$(cat "$exe.stamp" 2>/dev/null)" = "$stamp" ]; then
-            rm -f "$BIN/$name.c.new"
+        same=1
+        for f in "$new"/*; do
+            cmp -s "$f" "$BIN/${f##*/}" || same=0
+        done
+        if [ -x "$exe" ] && [ "$same" = 1 ] && [ "$(cat "$exe.stamp" 2>/dev/null)" = "$stamp" ]; then
+            rm -rf "$new"
             echo "sss-game: $exe is current"
             continue
         fi
-        mv -f "$BIN/$name.c.new" "$BIN/$name.c"
+        # the generated C: NAME.c, and for a program qbooster split, NAME.h and NAME.N.c (ADR-1309)
+        rm -f "$BIN/$name.c" "$BIN/$name.h" "$BIN/$name".[0-9]*.c "$BIN/$name.o" "$BIN/$name".[0-9]*.o
+        mv -f "$new"/* "$BIN"/ && rmdir "$new"
         rm -f "$exe" "$exe.stamp"
         # shellcheck disable=SC2086
-        CC=$CC timeout "$COMPILE_TIMEOUT" "$ROOT/scripts/cc-cached.sh" "$exe" "$BIN/$name.c" $CFLAGS -Iruntime/core -- $LIBS \
+        timeout "$COMPILE_TIMEOUT" scripts/cc-program.sh ${WRAP[@]+"${WRAP[@]}"} "$exe" "$BIN/$name.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
             </dev/null >"$log" 2>&1
         status=$?
         if [ "$status" -ne 0 ] || [ -s "$log" ] || [ ! -x "$exe" ]; then

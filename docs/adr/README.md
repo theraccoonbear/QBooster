@@ -47,6 +47,8 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1067](1067-browser-storage-and-http.md) | Accepted | The browser page keeps $HOME across visits in IndexedDB (IDBFS, written back at the program's yields) and makes HTTP requests with fetch |
 | [1069](1069-libretro-core-over-the-headless-backend.md) | Accepted | The libretro backend: one core per program, layered over the headless backend and stepped host-driven |
 | [1071](1071-touch-controls-as-a-virtual-xpad.md) | Proposed (the choices marked "for review" below are open) | Touch controls: an on-screen Xbox 360 pad beside the game, and a touch on the canvas as the left mouse button |
+| [1072](1072-android-build.md) | Proposed | The Android build: SDL2's SDLActivity over the sdl2 backend, host-driven, assembled without Gradle in a pinned container stage |
+| [1073](1073-ios-app-through-the-sdl2-backend.md) | Accepted (the device build is unsigned in CI; a person's device check is open on #73) | An iOS app is the sdl2 backend linked with SDL2 built from source, its start directory the app's Documents folder; CI runs it in the iOS Simulator |
 | [1077](1077-array-extras.md) | Accepted | REDIM _PRESERVE, implicit arrays, OPTION BASE and $DYNAMIC follow qb64pe's generated code, including where it differs from the documented forms |
 | [1083](1083-reproducible-container-toolchain.md) | Accepted | A pinned Ubuntu 24.04 container image is the reproducible build and test environment |
 | [1084](1084-read-and-input-targets-and-fixed-strings-in-arrays-and-types.md) | Accepted | READ and INPUT # take any target in qb64pe's store order; STRING * n is a char run in arrays and TYPEs |
@@ -57,11 +59,14 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1209](1209-limit-rate-needs-fine-sleep.md) | Accepted | `_LIMIT`'s tight rate bound needs a host whose sleep is fine-grained (`fine-sleep`) |
 | [1210](1210-per-test-cpu-limits-for-sss-tests.md) | Accepted | SSS tests that the default CPU limit does not fit get a limit of their own |
 | [1220](1220-kept-element-addresses.md) | Accepted | A SUB or FUNCTION keeps the address of an array element it reads in several statements |
+| [1222](1222-sdl2-work-on-the-host-thread.md) | Accepted | Host-driven SDL2: every SDL call runs on the host thread through host calls; the program's side decides what it sees, at the same points as straight through |
 | [1223](1223-non-blocking-console-line-wait.md) | Accepted | A host-driven wait for a console line yields until the platform reports a line, and never blocks |
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
 | [1304](1304-sdl2-backend-on-macos.md) | Accepted | The sdl2 backend is built and tested on macOS with Homebrew's SDL2 (sdl2-compat over SDL3) |
 | [1307](1307-parallel-ci-jobs-and-a-content-addressed-compile-cache.md) | Accepted | CI's long jobs run as parallel jobs; the SSS compiles reuse objects from a content-addressed cache |
+| [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
+| [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
 <!-- adr-index:end -->

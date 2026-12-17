@@ -59,6 +59,7 @@ static uint32_t wav_rate = AUDIO_RATE; /* the rate of the frames pushed */
 static int audio_realtime;             /* the queue drains against the clock */
 static int audio_drain_mode = -1;      /* QBRT_AUDIO_DRAIN: -1 unset, 0 never, 1 realtime */
 static uint64_t sleep_grain_ns;        /* QBRT_SLEEP_GRAIN_MS, in ns; 0: sleeps as asked */
+static int64_t day_shift_ns;           /* QBRT_TIME_OF_DAY_MS: added to the time of day */
 
 /* An environment path made absolute against the start directory, or NULL. */
 static char *env_path(const char *name) {
@@ -148,6 +149,22 @@ static void output_init(void) {
         }
         sleep_grain_ns = (uint64_t)ms * 1000000u;
     }
+    const char *tod = getenv("QBRT_TIME_OF_DAY_MS");
+    if (tod && *tod) {
+        char *end;
+        unsigned long ms;
+        struct timespec ts;
+        struct tm tmv;
+        errno = 0;
+        ms = strtoul(tod, &end, 10);
+        if (errno || *end || ms >= 86400000u || tod[0] == '-') {
+            fprintf(stderr, "headless: QBRT_TIME_OF_DAY_MS must be an integer from 0 to 86399999, not %s\n", tod);
+            exit(2);
+        }
+        clock_gettime(CLOCK_REALTIME, &ts);
+        localtime_r(&ts.tv_sec, &tmv);
+        day_shift_ns = ((int64_t)ms - (int64_t)(tmv.tm_hour * 3600 + tmv.tm_min * 60 + tmv.tm_sec) * 1000) * 1000000 - ts.tv_nsec;
+    }
     frame_dir = env_path("QBRT_FRAME_DIR");
     if (frame_dir && mkdir(frame_dir, 0777) && errno != EEXIST)
         output_fail("frames to", frame_dir);
@@ -166,8 +183,9 @@ void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
     ssize_t n = -1;
-#ifndef __EMSCRIPTEN__
-    /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file */
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+    /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file.
+     * On Android it is the app process; argv[0] names the program in its storage (qbrt_android.c). */
     n = readlink("/proc/self/exe", exe_path, sizeof exe_path - 1);
 #endif
     if (n > 0) {
@@ -841,14 +859,21 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
     }
 }
 
-/* The time of day, with the sleeps not slept counted as well. */
+/* The time of day, with the sleeps not slept counted as well, moved by
+ * QBRT_TIME_OF_DAY_MS so that a test can start a program just before
+ * midnight. */
 static struct timespec wall_time(void) {
     struct timespec ts;
-    uint64_t ns;
+    int64_t ns;
     clock_gettime(CLOCK_REALTIME, &ts);
-    ns = (uint64_t)ts.tv_nsec + skipped_ns % 1000000000u;
-    ts.tv_sec += (time_t)(skipped_ns / 1000000000u + ns / 1000000000u);
-    ts.tv_nsec = (long)(ns % 1000000000u);
+    ns = (int64_t)ts.tv_nsec + (int64_t)(skipped_ns % 1000000000u) + day_shift_ns % 1000000000;
+    ts.tv_sec += (time_t)(skipped_ns / 1000000000u) + (time_t)(day_shift_ns / 1000000000);
+    if (ns < 0) {
+        ns += 1000000000;
+        ts.tv_sec--;
+    }
+    ts.tv_sec += (time_t)(ns / 1000000000);
+    ts.tv_nsec = (long)(ns % 1000000000);
     return ts;
 }
 

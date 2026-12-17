@@ -32,27 +32,29 @@
  * to stderr and goes on without a window; with QBRT_WINDOW_REQUIRED=1 it
  * exits with status 1 instead, which CI uses so that a fallback cannot pass
  * unnoticed. SDL_VIDEODRIVER=dummy runs the window code with no display.
+ *
+ * This file and pads.c are the backend's host side: they make every SDL
+ * call, inside the host operations of layer.h, which program.c runs through
+ * qbrt_host_call. Host-driven, they run on the host's thread, as the window
+ * systems of macOS and the mobile platforms require; straight through, on
+ * the program's (docs/adr/1222-*.md).
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <SDL_syswm.h>
 
 #include "../../platform.h"
-#include "../../core/qbrt.h"
 #include "layer.h"
 #include "pads.h"
+#include "touch.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* How often the window's events are read while the program runs without
- * presenting (TIMER, _DELAY, _LIMIT). */
-#define PUMP_NS 4000000u
-/* The shortest interval between two automatically displayed frames. */
-#define AUTO_NS 16000000u
-
-static int video;        /* 1 initialised, -1 failed, 0 not tried */
+int qbrt_sdl2_video;     /* 1 initialised, -1 failed, 0 not tried */
+int qbrt_sdl2_closes;
+uint64_t qbrt_sdl2_last_show;
 static SDL_Window *win;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
@@ -60,7 +62,6 @@ static int tex_w, tex_h;
 static int resize_stretch;
 static int fs_mode;      /* full-screen mode in effect: 0, 1 or 2 */
 static int fs_request = -1, fs_smooth;
-static int exit_blocked, exit_value;
 /* Caps Lock as X keeps it: read when the window opens, then toggled by each
  * press of the key (SDL's KMOD_CAPS did not follow it in key events). Num
  * Lock is kept the same way. */
@@ -69,7 +70,6 @@ static unsigned char held[SDL_NUM_SCANCODES]; /* keys the program was told are d
 static void raw_keys_start(void);
 static SDL_Rect shown;          /* where render() last put the screen */
 static int pointer_gx, pointer_gy; /* the pointer on the desktop when last known */
-static uint64_t last_pump, last_show;
 
 static void video_fail(const char *what) {
     const char *req = qbrt_plat_getenv("QBRT_WINDOW_REQUIRED");
@@ -79,19 +79,19 @@ static void video_fail(const char *what) {
     }
     fprintf(stderr, "sdl2: %s: %s; running without a window\n", what, SDL_GetError());
     fflush(stderr);
-    video = -1;
+    qbrt_sdl2_video = -1;
 }
 
 static int video_ready(void) {
-    if (video == 0) {
+    if (qbrt_sdl2_video == 0) {
         SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
         SDL_SetMainReady();
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
             video_fail("cannot start video");
         else
-            video = 1;
+            qbrt_sdl2_video = 1;
     }
-    return video == 1;
+    return qbrt_sdl2_video == 1;
 }
 
 static const char *window_title(void) {
@@ -136,8 +136,14 @@ static int window_for(int w, int h) {
         return 0;
     if (!win) {
         window_size(w, h, &ww, &wh);
+#if QBRT_SDL2_MOBILE
+        /* the whole screen, the system bars hidden (docs/adr/1072-*.md) */
+        win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+                               SDL_WINDOW_FULLSCREEN_DESKTOP);
+#else
         win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
                                resize_stretch ? SDL_WINDOW_RESIZABLE : 0);
+#endif
         if (!win) {
             video_fail("cannot open a window");
             return 0;
@@ -177,6 +183,11 @@ static void apply_fullscreen(void) {
     if (req < 0)
         return;
     fs_request = -1;
+#if QBRT_SDL2_MOBILE
+    /* the window stays full screen (docs/adr/1072-*.md); render() keeps the aspect */
+    fs_mode = req;
+    return;
+#endif
     if (SDL_SetWindowFullscreen(win, req ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
         return;
     if (req == 0 && fs_mode != 0) {
@@ -219,6 +230,26 @@ static void render(void) {
             d.h = oh;
         }
     }
+#if QBRT_SDL2_MOBILE
+    /* The window is the whole screen: the screen keeps its aspect ratio there
+     * (docs/adr/1072-*.md), beside the touch controls when they are on. */
+    if (1) {
+#else
+    if (qbrt_sdl2_touch_on()) {
+#endif
+        SDL_Rect g = {0, 0, ow, oh};
+        float sr = (float)tex_w / (float)tex_h;
+        if (qbrt_sdl2_touch_on())
+            g = qbrt_sdl2_touch_game(ow, oh);
+        d = g;
+        if ((float)g.w / (float)g.h > sr) {
+            d.w = (int)((float)g.h * sr);
+            d.x = g.x + g.w / 2 - d.w / 2;
+        } else {
+            d.h = (int)((float)g.w / sr);
+            d.y = g.y + g.h / 2 - d.h / 2;
+        }
+    }
 #if SDL_VERSION_ATLEAST(2, 0, 12)
     SDL_SetTextureScaleMode(tex, fs_mode && fs_smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 #endif
@@ -226,16 +257,9 @@ static void render(void) {
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     SDL_RenderCopy(ren, tex, NULL, &d);
+    qbrt_sdl2_touch_draw(ren, ow, oh);
     SDL_RenderPresent(ren);
 }
-
-static void close_request(void) {
-    if (!exit_blocked)
-        qbrt_system(0);
-    exit_value |= 1;
-}
-
-static void show(const uint32_t *bgra, int w, int h);
 
 /* Input events read from the window and not yet fetched by the runtime. */
 #define EVQ_SIZE 1024u
@@ -294,6 +318,18 @@ static void wheel_steps(int up, int down, int n, int x, int y) {
  * win_exit_mouse_shown). */
 static int enter_motion;
 
+/* A finger on the screen beside the touch controls (touch.c): x, y in the
+ * renderer's pixels, given to mouse_event in the window's. */
+static void touch_mouse(int type, int down, int x, int y) {
+    int ww, wh, ow, oh;
+    SDL_GetWindowSize(win, &ww, &wh);
+    if (SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && ow > 0 && oh > 0) {
+        x = (int)((int64_t)x * ww / ow);
+        y = (int)((int64_t)y * wh / oh);
+    }
+    mouse_event(type, type == QBRT_EV_MOUSE_BUTTON ? 1 : 0, down, x, y);
+}
+
 static void mouse_sdl_event(const SDL_Event *e) {
     static const int buttons[6] = {0, 1, 2, 3, 8, 9};
     int x, y, wx, wy, same;
@@ -325,24 +361,17 @@ static void mouse_sdl_event(const SDL_Event *e) {
 }
 
 /* libqb's environment_2d__screen_x1, _y1 and _x_scale, _y_scale: where
- * render() last put the screen, in the window's pixels. A page the window
- * will show counts as not shown until render() has drawn it; with no
- * window, or a display page the window does not show (a text page), the
- * headless answer. */
-int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale) {
-    const uint32_t *px;
-    int w, h, autodisp;
-    if (video < 0 || !qbrt_gfx_window_page(&px, &w, &h, &autodisp))
-        return qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
-    if (!win || !tex || shown.w <= 0 || shown.h <= 0) {
-        qbrt_headless_screen_place(x1, y1, x_scale, y_scale);
-        return 0;
-    }
-    *x1 = shown.x;
-    *y1 = shown.y;
-    *x_scale = (float)shown.w / (float)tex_w;
-    *y_scale = (float)shown.h / (float)tex_h;
-    return 1;
+ * render() last put the screen, in the window's pixels (program.c,
+ * qbrt_plat_screen_place). */
+void qbrt_sdl2_op_place(void *arg) {
+    qbrt_sdl2_place *p = arg;
+    p->shown = win && tex && shown.w > 0 && shown.h > 0;
+    if (!p->shown)
+        return;
+    p->x1 = shown.x;
+    p->y1 = shown.y;
+    p->x_scale = (float)shown.w / (float)tex_w;
+    p->y_scale = (float)shown.h / (float)tex_h;
 }
 
 /* An SDL key event as the platform's: SDL_Scancode values are the USB HID
@@ -479,11 +508,11 @@ static void sdl_key(const SDL_KeyboardEvent *k) {
 /* Reads the window's events; joystick events go to pads.c. */
 static void pump(void) {
     SDL_Event e;
-    if (video != 1)
+    if (qbrt_sdl2_video != 1)
         return;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
-            close_request();
+            qbrt_sdl2_closes++;
         } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
             sdl_key(&e.key);
 #ifdef SDL_VIDEO_DRIVER_X11
@@ -493,6 +522,10 @@ static void pump(void) {
         } else if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP ||
                    e.type == SDL_MOUSEWHEEL) {
             mouse_sdl_event(&e);
+        } else if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
+            int ow, oh;
+            if (ren && SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && qbrt_sdl2_touch_event(&e, ow, oh, touch_mouse))
+                render();
         } else if (e.type == SDL_WINDOWEVENT) {
             if (e.window.event == SDL_WINDOWEVENT_EXPOSED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 render();
@@ -508,46 +541,32 @@ static void pump(void) {
     }
 }
 
-/* The window's input first, then the headless backend's input script. */
-int qbrt_plat_poll_input(qbrt_input_event *ev) {
+/* Reads the window's events and fetches the next one (program.c,
+ * qbrt_plat_poll_input). */
+void qbrt_sdl2_op_input(void *arg) {
+    qbrt_sdl2_input *in = arg;
     pump();
-    if (evq_n) {
-        *ev = evq[evq_head];
-        evq_head = (evq_head + 1) % EVQ_SIZE;
-        evq_n--;
-        return 1;
-    }
-    return qbrt_headless_poll_input(ev);
+    in->got = evq_n != 0;
+    if (!in->got)
+        return;
+    *in->ev = evq[evq_head];
+    evq_head = (evq_head + 1) % EVQ_SIZE;
+    evq_n--;
 }
 
-/* Automatic display: the display page, at most once every AUTO_NS, while
- * _AUTODISPLAY is on and the program has a shown window. Only the window
- * gets these frames, not the headless frame output. */
-static void auto_display(uint64_t now) {
-    const uint32_t *px;
-    int w, h, autodisp;
-    if (video < 0 || now - last_show < AUTO_NS)
-        return;
-    if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp)
-        show(px, w, h);
+void qbrt_sdl2_op_pump(void *unused) {
+    (void)unused;
+    pump();
 }
 
 void qbrt_sdl2_pump_input(void) {
     SDL_Event e;
-    if (video == 1) {
+    if (qbrt_sdl2_video == 1) {
         pump();
         return;
     }
     while (SDL_PollEvent(&e))
         qbrt_sdl2_pad_event(&e);
-}
-
-static void pump_if_due(uint64_t now) {
-    if (video < 0 || now - last_pump < PUMP_NS)
-        return;
-    last_pump = now;
-    auto_display(now);
-    pump();
 }
 
 static void show(const uint32_t *bgra, int w, int h) {
@@ -556,65 +575,32 @@ static void show(const uint32_t *bgra, int w, int h) {
     SDL_UpdateTexture(tex, NULL, bgra, w * 4);
     apply_fullscreen();
     render();
-    last_show = qbrt_headless_time_ns();
+    qbrt_sdl2_last_show = qbrt_headless_time_ns();
 }
 
-/* A $CONSOLE:ONLY program can present a 32-bit screen too, but it has no
- * window to show it in. */
-void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
-    const uint32_t *px;
-    int pw, ph, autodisp;
-    qbrt_headless_present_frame(bgra, w, h);
-    if (!qbrt_gfx_window_page(&px, &pw, &ph, &autodisp))
-        return;
-    show(bgra, w, h);
-    pump();
+/* A frame for the window: a _DISPLAY frame, then the window's events, or a
+ * frame of automatic display (program.c). */
+void qbrt_sdl2_op_show(void *arg) {
+    qbrt_sdl2_frame *f = arg;
+    show(f->px, f->w, f->h);
+    if (f->pump)
+        pump();
 }
 
-void qbrt_plat_window_show(void) {
-}
-
-void qbrt_plat_window_resize_stretch(void) {
+void qbrt_sdl2_op_stretch(void *unused) {
+    (void)unused;
     resize_stretch = 1;
 }
 
-void qbrt_plat_fullscreen_request(int mode, int smooth) {
-    fs_request = mode;
-    fs_smooth = smooth;
+void qbrt_sdl2_op_fullscreen(void *arg) {
+    qbrt_sdl2_fullscreen *fs = arg;
+    fs_request = fs->mode;
+    fs_smooth = fs->smooth;
 }
 
-int qbrt_plat_fullscreen_mode(void) {
-    return fs_mode;
-}
-
-int qbrt_plat_exit_requests(void) {
-    int x;
-    exit_blocked = 1;
-    pump();
-    x = exit_value;
-    exit_value = 0;
-    return x;
-}
-
-uint64_t qbrt_plat_time_ns(void) {
-    uint64_t now = qbrt_headless_time_ns();
-    pump_if_due(now);
-    return now;
-}
-
-void qbrt_plat_sleep_ns(uint64_t ns) {
-    uint64_t end, now;
-    if (video < 0) {
-        qbrt_headless_sleep_ns(ns);
-        return;
-    }
-    end = qbrt_headless_time_ns() + ns;
-    for (now = qbrt_headless_time_ns(); now < end; now = qbrt_headless_time_ns()) {
-        last_pump = now;
-        auto_display(now);
-        pump();
-        qbrt_headless_sleep_ns(end - now < PUMP_NS ? end - now : PUMP_NS);
-    }
+void qbrt_sdl2_op_fullscreen_mode(void *arg) {
+    qbrt_sdl2_fullscreen *fs = arg;
+    fs->mode = fs_mode;
 }
 
 /* Audio (docs/adr/1057-*.md). The raw queue plays on SDL's default device
@@ -721,35 +707,38 @@ static void log_queue(size_t q) {
     }
 }
 
-size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
-    qbrt_headless_push_audio(samples, frames, rate);
-    if (frames && audio_ready())
-        SDL_QueueAudio(audio_dev, samples, (Uint32)(frames * 2 * sizeof *samples));
-    return frames;
+/* Each audio operation opens the device if it has not been tried and gives
+ * its rate, 0 when there is none (program.c then uses the headless queue). */
+void qbrt_sdl2_op_audio_push(void *arg) {
+    qbrt_sdl2_audio *a = arg;
+    a->rate = audio_ready() ? audio_freq : 0;
+    if (a->rate && a->frames)
+        SDL_QueueAudio(audio_dev, a->samples, (Uint32)(a->frames * 2 * sizeof *a->samples));
 }
 
-int qbrt_plat_audio_rate(void) {
-    return audio_ready() ? audio_freq : qbrt_headless_audio_rate();
+void qbrt_sdl2_op_audio_rate(void *arg) {
+    qbrt_sdl2_audio *a = arg;
+    a->rate = audio_ready() ? audio_freq : 0;
 }
 
-size_t qbrt_plat_audio_queued(void) {
-    size_t q;
-    if (!audio_ready())
-        return qbrt_headless_audio_queued();
-    q = SDL_GetQueuedAudioSize(audio_dev) / (2 * sizeof(float));
+void qbrt_sdl2_op_audio_queued(void *arg) {
+    qbrt_sdl2_audio *a = arg;
+    a->rate = audio_ready() ? audio_freq : 0;
+    if (!a->rate)
+        return;
+    a->frames = SDL_GetQueuedAudioSize(audio_dev) / (2 * sizeof(float));
     if (audio_log)
-        log_queue(q);
-    return q;
+        log_queue(a->frames);
 }
 
-void qbrt_plat_shutdown(void) {
+void qbrt_sdl2_op_shutdown(void *unused) {
+    (void)unused;
     destroy_window();
     if (audio == 1)
         SDL_CloseAudioDevice(audio_dev);
     qbrt_sdl2_pads_shutdown();
-    if (video == 1 || audio == 1)
+    if (qbrt_sdl2_video == 1 || audio == 1)
         SDL_Quit();
-    video = -1;
+    qbrt_sdl2_video = -1;
     audio = -1;
-    qbrt_headless_shutdown();
 }

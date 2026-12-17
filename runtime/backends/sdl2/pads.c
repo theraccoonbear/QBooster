@@ -29,6 +29,9 @@
  * libstem reports neither. Controllers from QBRT_PADS (the headless
  * backend's script) come first; SDL's controller ids are offset so the two
  * never clash.
+ *
+ * Like sdl2.c, this file is the backend's host side: program.c reaches it
+ * only through qbrt_sdl2_op_pad_poll and qbrt_sdl2_op_shutdown.
  */
 #define _XOPEN_SOURCE 700
 #define SDL_MAIN_HANDLED
@@ -37,6 +40,7 @@
 #include "../../platform.h"
 #include "layer.h"
 #include "pads.h"
+#include "touch.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -415,24 +419,30 @@ static void pads_init(void) {
     SDL_SetHint(SDL_HINT_LINUX_HAT_DEADZONES, "0");
     SDL_SetHint(SDL_HINT_LINUX_JOYSTICK_DEADZONES, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    /* Android's accelerometer is no controller (docs/adr/1072-*.md) */
+    SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
     SDL_SetMainReady();
     state = SDL_InitSubSystem(SDL_INIT_JOYSTICK) == 0 ? 1 : -1;
+    /* the touch controls' pad, when they are on, before any SDL controller */
+    qbrt_sdl2_touch_attach(push);
 }
 
-int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
-    if (qbrt_headless_pad_poll(ev))
-        return 1;
+/* The next controller event after the headless backend's (program.c,
+ * qbrt_plat_pad_poll); SDL's events are read when none is queued. */
+void qbrt_sdl2_op_pad_poll(void *arg) {
+    qbrt_sdl2_pad *p = arg;
+    qbrt_pad_event *ev = p->ev;
     pads_init();
     if (!q_len && state == 1)
         qbrt_sdl2_pump_input();
-    if (!q_len)
-        return 0;
+    p->got = q_len != 0;
+    if (!p->got)
+        return;
     *ev = queue[q_head].ev;
     memcpy(cur_name, queue[q_head].name, sizeof cur_name);
     ev->name = cur_name;
     q_head = (q_head + 1) % q_cap;
     q_len--;
-    return 1;
 }
 
 void qbrt_sdl2_pads_shutdown(void) {

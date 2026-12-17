@@ -170,6 +170,10 @@ __attribute__((noreturn))
 #endif
 void qbrt_exit(int code);    /* end the program: exit(), or "finished" to the host; does not return */
 int qbrt_host_main(int argc, char **argv); /* main() with QBRT_EXEC=host: the desktop host loop */
+/* A backend's work that runs on the host's thread (docs/adr/1222-*.md):
+ * host-driven, fn(arg) runs there while the program waits; straight
+ * through, at once. */
+void qbrt_host_call(void (*fn)(void *), void *arg);
 /* The back-edge watchdog (qbooster --watchdog): the generated code runs
  * "if (--qbrt_wd_left < 0) qbrt_watchdog();" on every loop back-edge. */
 extern int32_t qbrt_wd_left;

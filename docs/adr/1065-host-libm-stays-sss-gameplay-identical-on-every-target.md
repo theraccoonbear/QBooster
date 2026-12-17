@@ -45,17 +45,31 @@ Replacing libm would not by itself give exact x86-64 results. "Deterministic fun
 ## Decision
 
 1. **The host libm stays.** qbooster keeps calling the C library's functions, as qb64pe's C++ does. `runtime/math/` stays empty. Emulating the x87 `long double` stays out of scope; `_FLOAT` and the `long double` intermediates keep the host's `long double`.
-2. **SSS's gameplay must be identical on every target.** "Gameplay" means the render scenes, the playthrough and tutorial milestones with their frame numbers, `game.out` and the telemetry events. It is checked where it is today: the `sss-game` jobs on x86-64 Linux and the `portability` jobs on Linux arm64 and macOS arm64 (ADR-1049). It is checked under node once the wasm target is on main. A difference there is a bug to fix, never a re-bless. If it comes from a last libm bit, the fix goes into SSS (which should not depend on last bits; Super-Spaceguy-Shooter#529) or into a deterministic replacement for that one function, decided then with the measurement that showed it.
+2. **SSS's gameplay must be identical on every target.** "Gameplay" means the render scenes, the playthrough and tutorial milestones with their frame numbers, `game.out` and the telemetry events. It is checked where it is today: the `sss-game` jobs on x86-64 Linux and the `portability` jobs on Linux arm64 and macOS arm64 (ADR-1049), and under node in the `wasm-sss` jobs, JSPI and Asyncify (#299; see the implementation note). A difference there is a bug to fix, never a re-bless. If it comes from a last libm bit, the fix goes into SSS (which should not depend on last bits; Super-Spaceguy-Shooter#529) or into a deterministic replacement for that one function, decided then with the measurement that showed it.
 3. **Music renders may differ by a step of one LSB in a few samples** on hosts whose `sinf`/`cosf` are not glibc's (Apple libm, musl). This is accepted: it is inaudible, and audio feeds no game state. `make sss-audio-test` compares bytes, so it runs on x86-64 Linux (the `sss-tests` job, ADR-1053) and, since it matches there, on Linux arm64 in the `portability` job, which amends ADR-1053's "x86-64 Linux only". It does not run on macOS or wasm32.
 4. **No new host property.** The libm last bits stay under `glibc-libm`, which is the C library, not the CPU. glibc's FMA paths need no property of their own, because no case observes them. A case that came to depend on them would be split out under a new property with a line in `scripts/probe-platform.c`, as ADR-1036 requires.
 
 ## Consequences
 
 - SSS plays the same on desktop (x86-64 and arm64 Linux, macOS arm64 and x86-64), in the browser (wasm32) and in a libretro core, as measured at the pinned SSS commit. A libretro core links the libm of the host it is built for (ADR-1069), so it is one of the measured desktop cases.
-- A future SSS change can make gameplay depend on a last bit. The portability and (later) wasm checks catch that, and the fix is decided then, per decision 2.
+- A future SSS change can make gameplay depend on a last bit. The portability and wasm checks catch that, and the fix is decided then, per decision 2.
 - The x86-64 reference is a CPU with FMA, as are the CI runners and the dev machines. qb64pe's own output on a CPU without FMA differs in some double-precision last bits; that is a property of glibc, not of qbooster, and no checked output shows it.
 - ADR-0001's plan to replace libm with deterministic float32 functions (decision 5) is not carried out. This ADR replaces that part of decision 5 and ADR-0002's note on the `long double` paths. ADR-1036's expectation that `glibc-libm` cases move back into ordinary cases no longer applies: they stay `requires` cases.
-- SSS's game runs headless under node with the Emscripten build of PR #253: render scenes, playthrough, tutorial and audio renders all ran. Checking the gameplay there in CI is follow-up work for the wasm target.
+- SSS's game runs headless under node with the Emscripten build of PR #253: render scenes, playthrough, tutorial and audio renders all ran. CI checks the gameplay there (implementation note below).
+
+## Implementation note (#299): the gameplay checked under node in CI
+
+- `scripts/sss-game.sh` compiles with `make -s print-cc`, so `make TARGET=wasm WASM=jspi|asyncify sss-game` builds `sss` and `imgdiff` with emcc. The output is JavaScript starting with `#!/usr/bin/env node`, mode executable, with `NAME.wasm` beside it, so SSS's runners and `scripts/sss-cli.sh` run it as they run a native binary. Under Asyncify qbooster writes `NAME.only` beside the generated C, which is compared with the last build's as the C is, and `scripts/cc-program.sh` links through `scripts/asyncify-link.sh` with it (`--wrap-link`).
+- CI's `wasm-sss` job (one leg per mechanism, in the `emscripten` image) runs `make sss-game`, `make sss-render` and `make sss-playthrough` for the target, against the same goldens, ratchet and milestone records as the `sss-game` job; the runners check their own telemetry. Programs run host-driven, as every `TARGET=wasm` test target does (ADR-1064). It is a job of its own beside `wasm`, as `host-driven-sss` is beside `host-driven`, so it does not lengthen the `wasm` job. `make sss-audio-test` stays off wasm32 (decision 3).
+- Results, dev image `emscripten` stage on an i7-6700 (8 threads), SSS at `sss.ref` (f360ad9): with both mechanisms `--version` and `--help` match `cli.txt`, imgdiff agrees on 17 of 17 pairs, 26 of 26 scenes pass (53 of 53 frames), and all four scripted runs pass with `milestones.log` byte-identical to the qb64pe records (playthrough 44 lines, tutorial 51, waiver 10, gated 16; the playthrough back at the title by frame 12625, the tutorial finished at frame 12097).
+- Time, same machine (the native build in the dev image runs the tutorial alone in 38 s):
+
+  | | build of `sss` | 26 scenes, 4 at once | four runs side by side |
+  |---|---|---|---|
+  | JSPI | 47 s | 86 s | 265 s (tutorial; playthrough 135 s) |
+  | Asyncify | 294 s (mostly Binaryen's instrumentation) | 401 s | 179 s (playthrough 85 s) |
+
+  Asyncify runs the long scripted runs faster than JSPI, but the render scenes, which start the game once per scene, more slowly; the causes were not profiled. `sss.wasm` is 5.5 MB under Asyncify.
 
 ## Evidence
 

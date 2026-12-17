@@ -83,3 +83,30 @@ RUN bash /tmp/install-emscripten-image.sh /opt/emsdk && rm -f /tmp/install-emscr
 ENV EM_CONFIG=/opt/emsdk/emscripten.cfg \
     QBOOSTER_CHROME=/opt/emsdk/chrome/chrome-headless-shell \
     PATH=/opt/emsdk/install/emscripten:/opt/emsdk/node/bin:/opt/qb64pe:$PATH
+
+# The Android NDK, build tools and platform, and SDL2 built for Android, for
+# scripts/android-build.sh (#72): QBOOSTER_DEV_TARGET=android. Exact versions,
+# each archive checked against its SHA-256, in install-android-image.sh; the
+# JDK (javac for SDL's Java side, and d8 and apksigner, which are Java) and
+# zip and unzip come from the apt snapshot.
+FROM dev AS android
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless zip unzip \
+ && rm -rf /var/lib/apt/lists/*
+COPY install-android-image.sh /tmp/
+RUN bash /tmp/install-android-image.sh build /opt/android-sdk /opt/SDL2 && rm -f /tmp/install-android-image.sh
+ENV ANDROID_HOME=/opt/android-sdk \
+    QBOOSTER_ANDROID_SDL=/opt/SDL2
+
+# The android stage plus adb, the emulator and an x86_64 system image, for
+# scripts/android-emu-test.sh (#72): QBOOSTER_DEV_TARGET=android-emu, run with
+# /dev/kvm (QBOOSTER_DEV_KVM=1).
+FROM android AS android-emu
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends \
+      libpulse0 libnss3 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxtst6 libxkbfile1 \
+      libasound2t64 libgl1 libegl1 libdbus-1-3 \
+ && rm -rf /var/lib/apt/lists/*
+COPY install-android-image.sh /tmp/
+RUN bash /tmp/install-android-image.sh emulator /opt/android-sdk && rm -f /tmp/install-android-image.sh
+ENV PATH=/opt/android-sdk/platform-tools:/opt/android-sdk/emulator:$PATH

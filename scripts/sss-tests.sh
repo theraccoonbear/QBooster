@@ -30,10 +30,10 @@
 # the times in the time column do.
 #
 # Time: every test takes a worker for its whole transpile, C compile and run.
-# The C compile is by far the longest phase. Every test is one self-contained
-# translation unit, compiled and linked by scripts/cc-cached.sh, which with
-# QBOOSTER_CC_CACHE reuses the object of an identical earlier compile (CI keeps
-# that cache between runs; docs/adr/1307-*.md). The run limit
+# The C compile is by far the longest phase, and every test is a program of its
+# own, so there are no shared objects to reuse; a test qbooster splits into
+# parts (ADR-1309) has them compiled one after another (scripts/cc-program.sh
+# -j 1), since N tests already run at once. The run limit
 # (QBOOSTER_RUN_TIMEOUT, default 20 s) is a limit on the program's CPU time
 # (user + system, from bash's times builtin), which waiting for a CPU does not
 # add to; ulimit -t ends a program one second past it. A wall-clock cap
@@ -61,8 +61,7 @@
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QBOOSTER_RUN_TIMEOUT
 # (CPU seconds, default 20), QBOOSTER_SSS_CPU_LIMITS (the per-test limits file
 # instead of conformance/sss-cpu-limits.txt), QBOOSTER_RUN_WALL_CAP (seconds, default 120),
-# QBOOSTER_JOBS (tests at once when -j is not given), QBOOSTER_CC_CACHE
-# (scripts/cc-cached.sh), QBOOSTER_SSS_OUT (the
+# QBOOSTER_JOBS (tests at once when -j is not given), QBOOSTER_SSS_OUT (the
 # output directory instead of build/sss-tests; scripts/sss-tests-test.sh).
 set -uo pipefail
 
@@ -219,7 +218,8 @@ sss_test() { # IDX ENTRY
     t1=$(now)
     make_run_dir "$flat"
     # shellcheck disable=SC2086
-    if ! CC=$CC timeout 300 "$ROOT/scripts/cc-cached.sh" "$OUT/run/$flat/bin/$flat" "$OUT/$flat.c" $CFLAGS -Iruntime/core -- $LIBS \
+    # one compile at a time: JOBS tests already run at once (a split program's parts, ADR-1309)
+    if ! timeout 300 scripts/cc-program.sh -j 1 "$OUT/run/$flat/bin/$flat" "$OUT/$flat.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
         >"$OUT/$flat.cc.log" 2>&1; then
         printf '%s\tcc-fail\t%s\t\n' "$name" "$(grep -m1 'error' "$OUT/$flat.cc.log" | tr '\t' ' ')" >"$OUT/res/$idx.tsv"
         return

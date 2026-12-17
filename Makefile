@@ -10,7 +10,8 @@
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
-#                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs)
+#                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs), then again with
+#                       --split (every program with a SUB or FUNCTION split into parts compiled apart; ADR-1309)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
@@ -35,7 +36,11 @@
 #   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)
 #   make TARGET=wasm web-test  input cases and SSS in headless Chrome, both builds (scripts/web-test.sh)
 #   make sss-web        scripts/sss-web.sh: build/web built in the emscripten stage, served on 127.0.0.1:8066
-#   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi or wasm-asyncify
+#   make TARGET=ios IOS_SDL2=PREFIX [IOS_SDK=iphonesimulator|iphoneos]  the runtime for an iOS app
+#                       (sdl2 backend, Xcode's clang; macOS only; docs/adr/1073-*.md); apps are
+#                       linked by scripts/ios-build.sh
+#   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
+#                       ios-iphonesimulator or ios-iphoneos
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -69,6 +74,50 @@ QBOOSTER_OBJ = $(patsubst compiler/src/%.c,$(BUILD)/obj/qbooster/%.o,$(QBOOSTER_
 RT_SRC = $(wildcard runtime/core/*.c) $(wildcard runtime/gfx/*.c) $(wildcard runtime/snd/*.c) $(wildcard runtime/lib/*.c)
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(RT_SRC))
 
+# The target the runtime and programs are built for: native (the default), wasm
+# (below) or ios. TARGET=ios builds the runtime for an iOS app with the sdl2
+# backend and Xcode's clang (docs/adr/1073-*.md): IOS_SDK=iphonesimulator (the
+# default) or iphoneos, IOS_ARCH (arm64), IOS_MIN (the deployment target), and
+# IOS_SDL2, the prefix of an SDL2 built for that SDK by scripts/ios-sdl2.sh. Only
+# the runtime is built (build/ios/SDK/libqbrt.a); build/qbooster stays native
+# (plain make) and scripts/ios-build.sh links programs into app bundles. The
+# entry is runtime/backends/sdl2/ios_main.c (SDL_main) in place of qbrt_entry.c.
+TARGET ?= native
+ifeq ($(TARGET),ios)
+IOS_SDK ?= iphonesimulator
+IOS_ARCH ?= arm64
+IOS_MIN ?= 14.0
+ifeq ($(IOS_SDK),iphonesimulator)
+IOS_TRIPLE = $(IOS_ARCH)-apple-ios$(IOS_MIN)-simulator
+else ifeq ($(IOS_SDK),iphoneos)
+IOS_TRIPLE = $(IOS_ARCH)-apple-ios$(IOS_MIN)
+else
+$(error IOS_SDK must be iphonesimulator or iphoneos, not '$(IOS_SDK)')
+endif
+ifeq ($(if $(IOS_SDL2),$(wildcard $(IOS_SDL2)/bin/sdl2-config)),)
+$(error TARGET=ios needs IOS_SDL2, the prefix of an SDL2 built for $(IOS_SDK) by scripts/ios-sdl2.sh)
+endif
+ifneq ($(origin BACKEND),undefined)
+ifneq ($(BACKEND),sdl2)
+$(error TARGET=ios has the sdl2 backend only, not BACKEND=$(BACKEND))
+endif
+endif
+BACKEND = sdl2
+CC = xcrun -sdk $(IOS_SDK) clang -target $(IOS_TRIPLE)
+AR = xcrun -sdk $(IOS_SDK) ar
+CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) $(IOS_TRIPLE)
+BUILD = build/ios/$(IOS_SDK)
+SDL2_CONFIG = $(IOS_SDL2)/bin/sdl2-config
+SDL2_MAIN = $(IOS_SDL2)/lib/libSDL2main.a
+ifneq ($(HTTP),)
+ifneq ($(HTTP),none)
+$(error TARGET=ios has no HTTP yet (HTTP=$(HTTP)))
+endif
+endif
+RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
+	runtime/backends/sdl2/ios_main.c)
+endif
+
 # The backend linked into the runtime archives (docs/adr/1054-*.md).
 BACKEND ?= headless
 ifeq ($(BACKEND),headless)
@@ -76,12 +125,23 @@ BACKEND_OBJ = $(BUILD)/obj/rt/backends/headless/headless.o
 else ifeq ($(BACKEND),sdl2)
 # The sdl2 backend is the headless backend with a window layered over it: the
 # headless source is compiled a second time with the layer's renames.
+ifdef SDL2_CONFIG
+# an SDL2 built for another target: its sdl2-config, and every library it
+# needs (but -lpthread and -lm, which RT_LIBS adds), after its main if it has one
+SDL2_CFLAGS := $(shell $(SDL2_CONFIG) --cflags 2>/dev/null)
+SDL2_LIBS := $(SDL2_MAIN) $(filter-out -lpthread -lm,$(shell $(SDL2_CONFIG) --static-libs 2>/dev/null))
+else
 SDL2_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL2_LIBS := $(shell pkg-config --libs sdl2 2>/dev/null)
+endif
 ifeq ($(SDL2_LIBS),)
 $(error BACKEND=sdl2 needs the SDL2 development files (pkg-config sdl2 found nothing); scripts/dev.sh has them)
 endif
-BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/headless.o
+# program.c is the program's side and is compiled without SDL's headers;
+# sdl2.c, pads.c and touch.c, the host side, make every SDL call (docs/adr/1222-*.md).
+# SDL2_HOST_CFLAGS is added to the host side only (scripts/host-test.sh --sdl2
+# instruments it to check which thread runs it).
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/touch.o $(BUILD)/obj/rt/backends/sdl2/program.o $(BUILD)/obj/rt/backends/sdl2/headless.o
 else ifeq ($(BACKEND),browser)
 ifneq ($(TARGET),wasm)
 $(error BACKEND=browser needs TARGET=wasm)
@@ -204,8 +264,10 @@ ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
 else ifeq ($(TARGET),native)
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
+else ifeq ($(TARGET),ios)
+all: $(RT_LIB)
 else
-$(error TARGET must be native or wasm, not '$(TARGET)')
+$(error TARGET must be native, wasm or ios, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -251,11 +313,15 @@ $(BUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(BUILD)/cc-id
 
 $(BUILD)/obj/rt/backends/sdl2/sdl2.o: runtime/backends/sdl2/sdl2.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
-	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
 
 $(BUILD)/obj/rt/backends/sdl2/pads.o: runtime/backends/sdl2/pads.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
-	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
+
+$(BUILD)/obj/rt/backends/sdl2/touch.o: runtime/backends/sdl2/touch.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
 
 $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
@@ -274,13 +340,20 @@ print-libs:
 	@echo $(RT_LIB) $(RT_LIBS)
 
 # The compiler for generated programs, and the target: native, wasm-jspi or
-# wasm-asyncify (a wasm program is JavaScript plus a .wasm file, run with node).
+# wasm-asyncify (a wasm program is JavaScript plus a .wasm file, run with node),
+# ios-iphonesimulator or ios-iphoneos (an app bundle, scripts/ios-build.sh).
 ifeq ($(TARGET),wasm)
 print-cc:
 	@echo $(EMCC)
 
 print-target:
 	@echo wasm-$(WASM)
+else ifeq ($(TARGET),ios)
+print-cc:
+	@echo $(CC)
+
+print-target:
+	@echo ios-$(IOS_SDK)
 else
 print-cc:
 	@echo $(CC)
@@ -322,9 +395,11 @@ ifeq ($(TARGET),native)
 endif
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
+	scripts/midnight-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+	scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
 endif

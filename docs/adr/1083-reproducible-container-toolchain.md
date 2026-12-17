@@ -27,7 +27,7 @@ Installing everything from `snapshot.ubuntu.com` at a fixed timestamp would pin 
 ## Decision
 
 1. **One image definition, `tools/container/Containerfile`, is the reproducible environment.**
-   - It is based on `docker.io/library/ubuntu:24.04`, pinned by index digest.
+   - It is based on `docker.io/library/ubuntu:24.04`, pinned by index digest. (Since #353 that digest is pulled from a mirror, not from Docker Hub: see the addendum.)
    - The packages that decide floating-point results are installed at exact versions listed in `tools/container/pinned-packages.txt`: `libc6` and `libc6-dev` (libm), `gcc-13` and `g++-13` (qbooster, the runtime and qb64pe's generated C++), `libgcc-s1` and `libstdc++6`.
      - Once the archive stops offering a listed version, the image build fails. It does not silently drift.
      - An image already built (locally or in CI's cache) keeps working.
@@ -137,6 +137,44 @@ On the development host (podman 5.8.9), image `localhost/qbooster-dev:30e6d37bf4
 - The image reports `ldd (Ubuntu GLIBC 2.39-0ubuntu8.13) 2.39` and `cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0`, the same as before the change.
 - `scripts/dev.sh make`: no warnings. `scripts/dev.sh make test`: 636 passed, 0 failed, 0 skipped.
 
+## Addendum: every external fetch from a pinned, rate-limit-safe source, with retries (#353)
+
+### Context
+
+CI run 49902121520 (PR #297) missed the image cache and failed in every job that builds the image. The failure came before any project code ran, while the base image was being pulled anonymously from Docker Hub: `failed to fetch oauth token: unexpected status from POST request to https://auth.docker.io/token: 429 Too Many Requests`. GitHub's hosted runners share IP addresses, and Docker Hub rate-limits anonymous pulls per address. Re-running the jobs did not fix it.
+
+### Decision
+
+The base image is pulled by its digest from a registry other than Docker Hub, and every other external fetch made by the image build or by CI is pinned and retried:
+
+| Fetch | Before | After | Pin | Retries |
+|---|---|---|---|---|
+| Base image `ubuntu:24.04` | `docker.io/library/ubuntu` | `public.ecr.aws/docker/library/ubuntu`, then `mirror.gcr.io/library/ubuntu` (`QBOOSTER_BASE_REGISTRIES`) | index digest `sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391`, unchanged | `scripts/dev.sh` pulls before building: each registry after 5, 15, 45 s |
+| Ubuntu packages | `snapshot.ubuntu.com` (#305) | unchanged | snapshot `UBUNTU_SNAPSHOT`, signed `InRelease`; `pinned-packages.txt` | `Acquire::Retries "5"` |
+| qb64pe release | GitHub API + release asset, unchecked | unchanged source | SHA-256 of `qb64pe_lnx-4.5.0.tar.gz`, `f84c181d…a64c`, in `scripts/install-qb64pe.sh` | `curl --retry 6 --retry-connrefused` (curl's backoff doubles from 1 s) on the API call and the download |
+| Emscripten release (`emscripten` stage) | `storage.googleapis.com` | unchanged | SHA-256 (already) | `curl --retry 3` became `--retry 6 --retry-connrefused` |
+| node (`emscripten` stage) | `nodejs.org` | unchanged | SHA-256 (already) | as Emscripten |
+| SSS checkout | github.com, `scripts/fetch-sss.sh` | unchanged | commit in `sss.ref`; actions/cache | 10, 30, 60 s (already) |
+| Actions (`checkout`, `cache`, `upload-artifact`) | by tag `@v4` | unchanged | by commit SHA (`cache/restore` and `cache/save` were already) | the runner's own |
+| Homebrew on macOS (`sdl2-macos`, `portability`) | `brew install`; `portability` auto-updated Homebrew first | `scripts/brew-install.sh`, no auto-update in either job | formulae and bottle checksums of the runner image | 10, 30, 90 s |
+
+- The two mirrors serve Docker Hub's official image under the same digest. `skopeo inspect --raw` of `@sha256:168a88cc…` returns identical manifest bytes from `public.ecr.aws/docker/library/ubuntu` and `mirror.gcr.io/library/ubuntu`, and their SHA-256 is the pinned digest. Because the reference names the digest, any registry that serves it serves the same content. The engine verifies this on pull.
+- The Containerfile names the registry as `ARG BASE_REGISTRY` (default `public.ecr.aws/docker`) ahead of `FROM ${BASE_REGISTRY}/library/ubuntu:24.04@sha256:…`. `scripts/dev.sh` takes the reference from that line, pulls it, and builds with `--build-arg BASE_REGISTRY=` set to the registry that served it, so the build finds the base locally. `docker.io` can be added to `QBOOSTER_BASE_REGISTRIES` by hand; it is not in the default list, so no CI job depends on Docker Hub.
+- No login is needed: both mirrors serve anonymous pulls. Amazon ECR Public documents its own limits for unauthenticated pulls: 1 pull per second and 500 GB a month. Those are per-second limits, so the retries with backoff absorb them, unlike Docker Hub's limit counted over hours.
+- A copy in this repository's `ghcr.io` package was considered. It would need a workflow with `packages: write` to push it. It would also need the package made public so that local `scripts/dev.sh` works without login, which is a repository setting. The mirrors give the same digest without either.
+- Nothing in the image build or CI downloads Chrome for Testing or SDL source tarballs: SDL2 comes from the Ubuntu snapshot, and from Homebrew on macOS.
+
+### Consequences
+
+- A cache miss no longer touches Docker Hub. If the first mirror fails, the second is tried. If both fail, the build fails with the pull errors shown.
+- A base-image bump changes the digest on the `FROM` line only. Before committing, check that the new digest resolves on the mirrors (`skopeo inspect --raw docker://public.ecr.aws/docker/library/ubuntu@<digest>`).
+- A qb64pe bump must add its SHA-256 to `scripts/install-qb64pe.sh`. Without it the install stops and names the tag. `QB64PE_SHA256` covers a one-off.
+
+### Evidence
+
+- On the development host (podman), `scripts/dev.sh --build` printed `dev.sh: pulling base public.ecr.aws/docker/library/ubuntu@sha256:168a88cc…`, then `STEP 1/10: FROM public.ecr.aws/docker/library/ubuntu:24.04@sha256:168a88cc…`. The image it produced has the same image ID, `c3de57708650`, as the one built earlier from the `docker.io` base: same base, same layers. `scripts/dev.sh make test` in it: 638 passed, 0 failed, 0 skipped.
+- The downloaded `qb64pe_lnx-4.5.0.tar.gz` hashes to `f84c181dd91f492cfdb72576844898b1600138001034552c3506a0729d2ca64c`, the digest GitHub's release API lists for the asset.
+
 ## Addendum: CI jobs side by side and the compile cache (ADR-1307)
 
-CI's long Linux jobs are split into parallel jobs that run the same commands, and the C compiles of SSS's game and console tests go through `scripts/cc-cached.sh`. Its cache is kept between runs under the ID of the loaded dev image, so an object is only ever restored into the toolchain that compiled it; `scripts/dev.sh` passes `QBOOSTER_CC_CACHE` into the container.
+CI's long Linux jobs are split into parallel jobs that run the same commands, and in the SSS jobs each C compile of `scripts/cc-program.sh` goes through `scripts/cc-cached.sh`. Its cache is kept between runs under the ID of the loaded dev image, so an object is only ever restored into the toolchain that compiled it; `scripts/dev.sh` passes `QBOOSTER_CC_CACHE` into the container.
