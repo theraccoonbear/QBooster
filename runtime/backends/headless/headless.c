@@ -846,10 +846,20 @@ int qbrt_plat_storage_write(const char *name, const void *data, size_t len) {
  * sleep is or however loaded it is (docs/adr/1238-*.md). */
 static uint64_t skipped_ns;
 
+#ifdef QBRT_WIIU_OS
+/* RetroArch's Wii U port defines clock_gettime for CLOCK_REALTIME only;
+ * backends/libretro/wiiu.c reads Cafe OS's system clock (docs/adr/1431-*.md) */
+uint64_t qbrt_wiiu_time_ns(void);
+#endif
+
 uint64_t qbrt_plat_time_ns(void) {
+#ifdef QBRT_WIIU_OS
+    return qbrt_wiiu_time_ns() + skipped_ns;
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec + skipped_ns;
+#endif
 }
 
 void qbrt_plat_sleep_ns(uint64_t ns) {

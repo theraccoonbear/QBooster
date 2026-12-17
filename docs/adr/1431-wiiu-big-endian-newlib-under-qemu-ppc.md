@@ -59,7 +59,7 @@ The facts below were checked during this work. Each names its source; what was n
 5. **The bytes of numbers a program sees are qb64pe's, which are little-endian, on every host.** Each failure above is fixed where it arises; no case is re-blessed.
    - **Files.** GET and PUT of a number, and each number element of a TYPE in GET and PUT, go through `qbrt_le_copy`. It is a plain copy on a little-endian host and reverses each number's bytes on a big-endian one. `STRING * n` stays as it is.
    - **`_MEM`.** On a big-endian host a block whose elements are numbers 2, 4 or 8 bytes wide shows each element's little-endian bytes: byte k of the block is byte k of qb64pe's. That covers a variable, an array, an element of a TYPE's array and a 32-bit image. `_MEMGET` and `_MEMPUT` of a number read and write it little-endian through those bytes. `_MEMFILL` lays down the pattern's little-endian bytes. `_MEMCOPY` copies the bytes as the blocks show them. A `_MEMNEW` block is bytes and holds numbers little-endian too. `_MEMGET`, `_MEMPUT` and `_MEMFILL` with a variable now pass the width of its numbers (0 for a TYPE value, 1 for `STRING * n`). On a little-endian host every path is the plain copy it was.
-   - **Blocks shown as memory is.** A block over a TYPE value or from `_MEM(offset, size)` covers numbers of a layout the runtime does not know. It shows memory as it is, and values move through it natively, as before. On a big-endian host its bytes are the host's. This applies only where a program reads part of a number through such a block.
+   - **Blocks shown as memory is.** A block over a TYPE value or from `_MEM(offset, size)` covers numbers of a layout the runtime does not know. It shows memory as it is, and values move through it natively, as before. On a big-endian host its bytes are the host's. This applies only where a program reads part of a number through such a block (#450).
    - `const_float_range`: the change ADR-1430 decision 8 makes (a CONST beyond `double`'s range written as a significand times powers of two).
    - `cwd`: the change ADR-1414 decision 4 makes (`qbrt_plat_chdir` refuses an empty path with ENOENT).
    - `_OS$` reports `[64BIT]` on `__WIIU__`, as on wasm32: qbooster translates on a 64-bit host where `$IF 64BIT` holds.
@@ -71,7 +71,33 @@ The facts below were checked during this work. Each names its source; what was n
    - `_MEMCOPY` from a `LONG` array to a `_MEMNEW` block and from there to an `INTEGER` array at an odd offset;
    - `_MEMIMAGE` bytes before and after byte writes, read back through `POINT`.
 7. **CI job `wiiu-newlib`, gating:** `scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref`, then in the pinned image `make TARGET=wiiu-linux WERROR=1`, `make TARGET=wiiu-linux WERROR=1 test`, and SSS's `sss-game`, `sss-render` and `sss-playthrough` under `TARGET=wiiu-linux` against the same goldens, ratchet and milestone records as the `sss-game` job. It runs on `ubuntu-24.04` (x86-64); no macOS runner.
-8. **The device builds are the next step**, on this issue: the libretro core in RetroArch's Wii U port (`.rpx`), the native app, the fused-multiply-add guard on QBooster's objects and the FPSCR mode on the program thread.
+8. **The device build: SSS's libretro core in RetroArch's Wii U port** (`make TARGET=wiiu`, `scripts/wiiu-rpx.sh`, CI job `wiiu`). Facts it rests on, from RetroArch v1.22.2 (`tools/switch/retroarch.ref`; https://github.com/libretro/RetroArch/blob/v1.22.2/Makefile.wiiu):
+   - `Makefile.wiiu` links a static core `libretro_wiiu.a` (`-lretro_wiiu`) with `-mcpu=750 -meabi -mhard-float -O3`, without PIC, `-pie` with RetroArch's own linker scripts and import stubs (`wiiu/system/imports.h`, `stubs_rpl.S`), not wut's. It turns the ELF into an RPX with its own `wiiu/wut/elf2rpl` (built from source; it needs zlib's `crc32` only) and compresses it with `wiiurpxtool`. Its own CI uses libretro's `libretro-build-wiiu` image (`.github/workflows/WiiU.yml`).
+   - devkitPro's `elf2rpl` (wut-tools 1.3.5) refuses RetroArch's ELF: `ERROR: Unsupported relocation type 22` (`R_PPC_RELATIVE`, from `-pie`).
+   - The pinned devkitPPC image builds all of RetroArch's Wii U port unchanged (gcc 16.2.0, `HAVE_STATIC_DUMMY=1` and with SSS's core). It has a host `cc` and `g++` but neither zlib's headers nor `wiiurpxtool`.
+   - RetroArch's port has no pthreads and gives newlib none of libsysbase's thread, lock, condition or sleep hooks (`__syscall_thread_create` and the rest are weak and undefined in its link). Its `clock_gettime` (`wiiu/system/missing_libc_functions.c`) answers `CLOCK_REALTIME` only. Its timer runs at 62,156,250 ticks per second (`sec_to_ticks` in `wiiu/include/wiiu/os/time.h`; wut's `OSTimerClockSpeed` is the bus clock / 4).
+
+   Decisions:
+   - `make TARGET=wiiu` builds the libretro runtime with devkitPPC and RetroArch's CPU flags, without `-fPIC` (RetroArch's objects are not PIC either), with `QBRT_WIIU_OS` for the Cafe OS calls into `build/wiiu/libqbrt.a`.
+   - `runtime/backends/libretro/wiiu.c` gives newlib its hooks over the Cafe OS functions RetroArch's stubs import. Threads are `OSCreateThread` on the creating thread's core at priority 16. Locks are a word that compare-and-swap sets to the owning thread. A condition is a counter that signal and broadcast advance. Waiters sleep 100 µs (`OSSleepTicks`) between looks. `nanosleep` is `OSSleepTicks`. The runtime's monotonic clock is `OSGetSystemTime`. These hooks also make newlib's own locks (malloc's) real in RetroArch, which runs the core's program thread beside its own.
+   - **FPSCR on the program thread:** every thread `wiiu.c` creates sets FPSCR to 0 (`mtfsf 0xff`) before the program runs: IEEE mode (NI clear), round to nearest, no exception enabled, whatever FPSCR Cafe OS gives a new thread.
+   - `scripts/wiiu-rpx.sh` links the core as `switch-nro.sh` does. Only `retro_*` and `__syscall_*` stay global. The core must hold `fmul` and no fused multiply-add: `fmadd`, `fmsub`, `fnmadd`, `fnmsub`, their `s` and record forms, or the paired-single `ps_madd`, `ps_msub`, `ps_nmadd`, `ps_nmsub`, `ps_madds0` and `ps_madds1`. It then exports RetroArch afresh, builds its `elf2rpl` from RetroArch's own source with the image's host compilers and the `crc32` of RetroArch's bundled zlib (`deps/libz`), and links `NAME.rpx` (uncompressed) and `NAME.elf` (for the Homebrew Launcher). devkitPro's `readrpl` must read the `.rpx`. `--sd` lays out `wiiu/apps/NAME/` with both, the data directories and `NAME.args`. `fma.txt` lists the linked program's functions that hold fused multiply-adds.
+   - CI job `wiiu`, gating: SSS built that way and uploaded as the artifact `sss-wiiu` (built, not run: no emulator). No macOS runner.
+
+   What `-ffp-contract=off` leaves: none in QBooster's runtime or SSS's core. In SSS's linked `.elf` (`fma.txt`), 1213 fused multiply-adds in 173 functions:
+   - RetroArch's own code, built with its own flags (menus, filters, audio);
+   - newlib's libm: `__ieee754_pow`, `__ieee754_exp`, the `sin`, `cos` and `tan` kernels, `atan`, `__ieee754_rem_pio2` and their `float` forms;
+   - libc's `_dtoa_r` and `_strtod_l`, and libgcc's 64-bit conversions.
+
+   libm's results on the Wii U therefore come from newlib's code with FMA, not glibc's. The off-device harness runs the same `libm.a` under qemu-ppc (whose `fmadd` is meant to round once, as the hardware's does; not checked here against an Espresso), so `make TARGET=wiiu-linux test` and its SSS runs check those results against the blessed output and SSS's records. This is the comparison ADR-1414 made for the Switch's newlib, here under the same libm the device links (ADR-1065's records hold under it: the SSS runs above match).
+
+   Not verified here, and part of the hand check on #431:
+   - that Cafe OS loads an uncompressed RPX;
+   - that RetroArch's port starts with the core and loads `sss.args` as content;
+   - the speed of the program thread on Espresso;
+   - the hooks' behaviour on Cafe OS (no emulator runs them);
+   - the FPSCR a Cafe OS thread starts with.
+9. **The native app** (wut's SDL2, `.wuhb`) is a later step on #431.
 
 ## Consequences
 
