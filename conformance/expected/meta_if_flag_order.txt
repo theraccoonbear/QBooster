@@ -1,0 +1,2 @@
+above $CONSOLE:ONLY: _CONSOLE_ = 2
+below $CONSOLE:ONLY: _CONSOLE_ = 2

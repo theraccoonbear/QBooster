@@ -1,0 +1,14 @@
+LINUX AND T yes
+LINUX AND WIN no
+WIN AND LINUX no
+WIN AND F no
+1 AND -1 yes
+5 AND 0 no
+T AND NOSUCH no
+S AND T yes
+VERSION >= 4.0 AND LINUX yes
+LINUX AND VERSION < 4.0 no
+T = 1 AND S = ABC yes
+T=1 AND F=0 yes
+linux and t yes
+LINUX AND 64BIT AND T yes

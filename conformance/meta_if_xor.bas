@@ -1,0 +1,66 @@
+' $IF with XOR: names, numbers, undefined names, $LET values and comparisons on either side
+$CONSOLE:ONLY
+$LET T = 1
+$LET F = 0
+$LET S = abc
+$IF LINUX XOR WIN THEN
+    PRINT "LINUX XOR WIN yes"
+$ELSE
+    PRINT "LINUX XOR WIN no"
+$END IF
+$IF WIN XOR LINUX THEN
+    PRINT "WIN XOR LINUX yes"
+$ELSE
+    PRINT "WIN XOR LINUX no"
+$END IF
+$IF LINUX XOR T THEN
+    PRINT "LINUX XOR T yes"
+$ELSE
+    PRINT "LINUX XOR T no"
+$END IF
+$IF WIN XOR MAC THEN
+    PRINT "WIN XOR MAC yes"
+$ELSE
+    PRINT "WIN XOR MAC no"
+$END IF
+$IF 3 XOR 5 THEN
+    PRINT "3 XOR 5 yes"
+$ELSE
+    PRINT "3 XOR 5 no"
+$END IF
+$IF 0 XOR -1 THEN
+    PRINT "0 XOR -1 yes"
+$ELSE
+    PRINT "0 XOR -1 no"
+$END IF
+$IF S XOR NOSUCH THEN
+    PRINT "S XOR NOSUCH yes"
+$ELSE
+    PRINT "S XOR NOSUCH no"
+$END IF
+$IF F XOR NOSUCH THEN
+    PRINT "F XOR NOSUCH yes"
+$ELSE
+    PRINT "F XOR NOSUCH no"
+$END IF
+$IF VERSION = 4.5.0 XOR LINUX THEN
+    PRINT "VERSION = 4.5.0 XOR LINUX yes"
+$ELSE
+    PRINT "VERSION = 4.5.0 XOR LINUX no"
+$END IF
+$IF WIN XOR T <> 1 THEN
+    PRINT "WIN XOR T <> 1 yes"
+$ELSE
+    PRINT "WIN XOR T <> 1 no"
+$END IF
+$IF linux xor mac then
+    PRINT "linux xor mac yes"
+$ELSE
+    PRINT "linux xor mac no"
+$END IF
+$IF LINUX XOR T XOR S THEN
+    PRINT "LINUX XOR T XOR S yes"
+$ELSE
+    PRINT "LINUX XOR T XOR S no"
+$END IF
+SYSTEM

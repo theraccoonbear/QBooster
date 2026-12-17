@@ -1,0 +1,6 @@
+three
+spaced: three
+mixed: else
+taken: if
+lower: else if
+outer else if

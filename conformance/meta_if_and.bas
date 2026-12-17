@@ -1,0 +1,76 @@
+' $IF with AND: names, numbers, undefined names, $LET values and comparisons on either side
+$CONSOLE:ONLY
+$LET T = 1
+$LET F = 0
+$LET S = abc
+$IF LINUX AND T THEN
+    PRINT "LINUX AND T yes"
+$ELSE
+    PRINT "LINUX AND T no"
+$END IF
+$IF LINUX AND WIN THEN
+    PRINT "LINUX AND WIN yes"
+$ELSE
+    PRINT "LINUX AND WIN no"
+$END IF
+$IF WIN AND LINUX THEN
+    PRINT "WIN AND LINUX yes"
+$ELSE
+    PRINT "WIN AND LINUX no"
+$END IF
+$IF WIN AND F THEN
+    PRINT "WIN AND F yes"
+$ELSE
+    PRINT "WIN AND F no"
+$END IF
+$IF 1 AND -1 THEN
+    PRINT "1 AND -1 yes"
+$ELSE
+    PRINT "1 AND -1 no"
+$END IF
+$IF 5 AND 0 THEN
+    PRINT "5 AND 0 yes"
+$ELSE
+    PRINT "5 AND 0 no"
+$END IF
+$IF T AND NOSUCH THEN
+    PRINT "T AND NOSUCH yes"
+$ELSE
+    PRINT "T AND NOSUCH no"
+$END IF
+$IF S AND T THEN
+    PRINT "S AND T yes"
+$ELSE
+    PRINT "S AND T no"
+$END IF
+$IF VERSION >= 4.0 AND LINUX THEN
+    PRINT "VERSION >= 4.0 AND LINUX yes"
+$ELSE
+    PRINT "VERSION >= 4.0 AND LINUX no"
+$END IF
+$IF LINUX AND VERSION < 4.0 THEN
+    PRINT "LINUX AND VERSION < 4.0 yes"
+$ELSE
+    PRINT "LINUX AND VERSION < 4.0 no"
+$END IF
+$IF T = 1 AND S = ABC THEN
+    PRINT "T = 1 AND S = ABC yes"
+$ELSE
+    PRINT "T = 1 AND S = ABC no"
+$END IF
+$IF T=1 AND F=0 THEN
+    PRINT "T=1 AND F=0 yes"
+$ELSE
+    PRINT "T=1 AND F=0 no"
+$END IF
+$IF linux and t then
+    PRINT "linux and t yes"
+$ELSE
+    PRINT "linux and t no"
+$END IF
+$IF LINUX AND 64BIT AND T THEN
+    PRINT "LINUX AND 64BIT AND T yes"
+$ELSE
+    PRINT "LINUX AND 64BIT AND T no"
+$END IF
+SYSTEM
