@@ -21,6 +21,8 @@ arrays/06_redim_ulong
 arrays/06_variable_string
 arrays/07_redim_integer64
 arrays/08_redim_uinteger64
+arrays/08_whole_member_array_memops_numeric
+arrays/09_layout_and_mixed_members
 arrays/09_redim_single
 arrays/10_redim_double
 arrays/11_redim_float
@@ -46,6 +48,9 @@ arrays/35_redim_preserve_deep_nested
 arrays/47_zero_fill_fixed_strings_erase_redim
 arrays/datatype_coverage_strings_and_sizes
 arrays/nested_udt_array_of_udt_with_array
+arrays/nonzero_bounds_negative
+arrays/nonzero_bounds_positive
+arrays/whole_member_array_ops_nonzero_bounds
 auto_include/no-debug
 console/test
 console_only/data
