@@ -83,12 +83,14 @@ glut/screenshow
 include_paths/include_relative
 keyboard/devices_windows
 name with spaces/test
+operators_test/op_exp
 parens()/parens()
 precomp-flags/console
 precomp-flags/consoleonly
 precomp-flags/explicit
 single'quote'test/single'quote'test
 source_ordering/data_positioning
+source_ordering/define
 source_ordering/goto_gosub
 source_ordering/sub_after_main
 source_ordering/sub_before_main
