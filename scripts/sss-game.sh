@@ -50,7 +50,12 @@
 # container, whose install is a private copy).
 #
 # The qbooster build links what `make -s print-libs` names, so BACKEND=sdl2 in
-# the environment builds the game with a window (scripts/sss-play.sh).
+# the environment builds the game with a window (scripts/sss-play.sh). It compiles
+# with `make -s print-cc`, so under make TARGET=wasm (docs/adr/1064-*.md) the
+# game and imgdiff are built with emcc: NAME is JavaScript that node runs (it
+# starts with #!/usr/bin/env node, so SSS's runners execute it as they would a
+# native binary), with NAME.wasm beside it. Under WASM=asyncify qbooster writes
+# NAME.only and scripts/asyncify-link.sh links with it.
 #
 # Environment: SSS_DIR (default: scripts/fetch-sss.sh), CC, QB64PE,
 # QBOOSTER_COMPILE_TIMEOUT (seconds per compile, default 900),
@@ -58,7 +63,6 @@
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-CC=${CC:-cc}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 OUT=${SSS_GAME_OUT:-$ROOT/build/sss-game}
 SHADOW="$OUT/root"
@@ -129,6 +133,8 @@ link_entries "$SSS/assets" "$SHADOW/assets" .env
 
 if [ "$BUILDER" = qbooster ]; then
     timeout 600 make -s all >/dev/null 2>&1 || die "make failed"
+    CC=$(make -s print-cc)
+    TARGET=$(make -s print-target)
     CFLAGS=$(make -s print-cflags)
     LIBS=$(make -s print-libs)
     BIN="$OUT"
@@ -150,7 +156,13 @@ for src in "$@"; do
     if [ "$BUILDER" = qbooster ]; then
         new="$BIN/new"
         rm -rf "$new" && mkdir -p "$new"
-        if ! (cd "$SHADOW" && timeout 120 "$ROOT/build/qbooster" "$src" -o "$new/$name.c") </dev/null >"$log" 2>&1; then
+        LISTARG=()
+        WRAP=()
+        if [ "$TARGET" = wasm-asyncify ]; then
+            LISTARG=(--asyncify-list "$new/$name.only")
+            WRAP=(--wrap-link "$ROOT/scripts/asyncify-link.sh" --wrap-link "$BIN/$name.only")
+        fi
+        if ! (cd "$SHADOW" && timeout 120 "$ROOT/build/qbooster" ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$new/$name.c") </dev/null >"$log" 2>&1; then
             head -n 5 "$log" >&2
             echo "sss-game: qbooster rejected $src" >&2
             failed=1
@@ -177,7 +189,7 @@ for src in "$@"; do
         mv -f "$new"/* "$BIN"/ && rmdir "$new"
         rm -f "$exe" "$exe.stamp"
         # shellcheck disable=SC2086
-        timeout "$COMPILE_TIMEOUT" scripts/cc-program.sh "$exe" "$BIN/$name.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
+        timeout "$COMPILE_TIMEOUT" scripts/cc-program.sh ${WRAP[@]+"${WRAP[@]}"} "$exe" "$BIN/$name.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS \
             </dev/null >"$log" 2>&1
         status=$?
         if [ "$status" -ne 0 ] || [ -s "$log" ] || [ ! -x "$exe" ]; then
