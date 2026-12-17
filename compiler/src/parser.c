@@ -1280,7 +1280,10 @@ static Stmt *parse_while(Parser *p, int line) {
 
 static Stmt *parse_select(Parser *p, int line) {
     Stmt *s = new_stmt(ST_SELECT, line);
-    expect_kw(p, "CASE");
+    if (px_accept_kw(p, "EVERYCASE"))
+        s->mode = 1;
+    else if (!px_accept_kw(p, "CASE"))
+        fatal_at(line, "Expected CASE or EVERYCASE");
     s->sel = parse_expr(p);
     s->uid = ++p->uid;
     int saved = inline_if_depth;

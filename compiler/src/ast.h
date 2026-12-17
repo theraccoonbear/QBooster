@@ -301,7 +301,7 @@ struct Stmt {
     Stmt *target_loop;
     /* ST_EXT */
     const struct StmtDef *def;
-    int mode;        /* statement-specific */
+    int mode;        /* statement-specific; ST_SELECT: 1 for SELECT EVERYCASE */
     Expr *a, *b;     /* statement-specific */
     /* conversion for assignment-like stores */
     Conv conv_value;

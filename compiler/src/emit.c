@@ -2221,51 +2221,47 @@ static void emit_do(Emitter *E, Stmt *s) {
         ex_line(E, "loop_exit%d:;", s->uid);
 }
 
+static void emit_select_copy(Emitter *E, Stmt *s);
+
 static void emit_select(Emitter *E, Stmt *s) {
     /* With RESUME (retry) each CASE is its own test, as in qb64pe, so that a
-     * retry label sits in front of it; a matched CASE jumps to sel_endN */
-    int flat = E->retry, sel_end = 0;
-    StrBuf b;
-    sb_init(&b);
-    Var *v = s->sel_var;
-    int pure = v->type != QT_STRING && expr_pure(s->sel);
-    if (pure)
-        kept_begin(E, 1);
-    else
-        kept_clear(E);
-    if (v->type == QT_STRING) {
-        sb_printf(&b, RT("str_set") "(%s, ", v->cname);
-        emit_expr(&b, s->sel);
-        sb_puts(&b, ");");
-    } else {
-        sb_printf(&b, "%s = ", v->cname);
-        /* a constant that does not fit wraps (SELECT CASE 5000000000&); the cast keeps
-         * -Woverflow quiet, as for a constant store */
-        if (qt_is_int(v->type) && ((s->sel->kind == EX_NUM && s->sel->is_int) ||
-                                   (s->conv_value == CV_NONE && is_int_ct(s->sel) && !has_var(s->sel))))
-            sb_printf(&b, "(%s)", qt_ctype(v->type));
-        emit_conv(&b, s->conv_value, s->sel);
-        sb_putc(&b, ';');
+     * retry label sits in front of it; a matched CASE jumps to sel_endN.
+     * SELECT EVERYCASE tests every CASE; with a CASE ELSE, one whose block
+     * ran sets qbecN, and CASE ELSE runs while it is 0 (qb64pe's sc_N_var). */
+    int every = s->mode == 1, every_else = 0;
+    int flat = E->retry || every, sel_end = 0;
+    for (int i = 0; every && i < s->ncases; i++)
+        if (s->cases[i].nitems == 0)
+            every_else = 1;
+    if (every_else) {
+        char d[48];
+        snprintf(d, sizeof d, "int32_t qbec%d;", s->uid);
+        add_decl(E, d);
+        ex_line(E, "qbec%d = 0;", s->uid);
     }
-    if (pure)
-        kept_validate(E);
-    char *t = sb_take(&b);
-    ex_line(E, "%s", t);
-    free(t);
-    stmt_end_fx(E, s->line, v->type == QT_STRING ? FX_ALL : expr_fx(s->sel));
+    Var *v = s->sel_var;
+    if (v != s->sel->var) /* a variable is compared in place */
+        emit_select_copy(E, s);
     if (s->body)
         emit_block(E, s->body);
     int first = 1;
     for (int i = 0; i < s->ncases; i++) {
         CaseClause *c = &s->cases[i];
         if (flat && !first) {
-            if (!sel_end)
-                sel_end = ++E->nretry;
-            ex_line(E, "    goto sel_end%d;", sel_end);
+            if (every) {
+                if (every_else)
+                    ex_line(E, "    qbec%d = -1;", s->uid);
+            } else {
+                if (!sel_end)
+                    sel_end = ++E->nretry;
+                ex_line(E, "    goto sel_end%d;", sel_end);
+            }
             ex_line(E, "}");
         }
         if (c->nitems == 0) {
-            if (first || flat) {
+            if (every) {
+                ex_line(E, "if (!qbec%d) {", s->uid);
+            } else if (first || flat) {
                 ex_line(E, "{");
             } else {
                 ex_line(E, "} else {");
@@ -2315,6 +2311,38 @@ static void emit_select(Emitter *E, Stmt *s) {
         ex_line(E, "}");
     if (sel_end)
         emit_c_label(E, "sel_end", sel_end);
+}
+
+/* The selector stored into its temporary */
+static void emit_select_copy(Emitter *E, Stmt *s) {
+    StrBuf b;
+    sb_init(&b);
+    Var *v = s->sel_var;
+    int pure = v->type != QT_STRING && expr_pure(s->sel);
+    if (pure)
+        kept_begin(E, 1);
+    else
+        kept_clear(E);
+    if (v->type == QT_STRING) {
+        sb_printf(&b, RT("str_set") "(%s, ", v->cname);
+        emit_expr(&b, s->sel);
+        sb_puts(&b, ");");
+    } else {
+        sb_printf(&b, "%s = ", v->cname);
+        /* a constant that does not fit wraps (SELECT CASE 5000000000&); the cast keeps
+         * -Woverflow quiet, as for a constant store */
+        if (qt_is_int(v->type) && ((s->sel->kind == EX_NUM && s->sel->is_int) ||
+                                   (s->conv_value == CV_NONE && is_int_ct(s->sel) && !has_var(s->sel))))
+            sb_printf(&b, "(%s)", qt_ctype(v->type));
+        emit_conv(&b, s->conv_value, s->sel);
+        sb_putc(&b, ';');
+    }
+    if (pure)
+        kept_validate(E);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+    stmt_end_fx(E, s->line, v->type == QT_STRING ? FX_ALL : expr_fx(s->sel));
 }
 
 static void emit_label(Emitter *E, Label *l) {
