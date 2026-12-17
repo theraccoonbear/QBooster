@@ -312,7 +312,7 @@ _G2R	math	PRINT _G2R(100)
 _HYPOT	math	PRINT _HYPOT(3, 4)
 _MAX	math	PRINT _MAX(1, 2)
 _MIN	math	PRINT _MIN(1, 2)
-_NEGATE	math	PRINT _NEGATE 1		qb64pe's operator-table name for unary minus; qb64pe 4.5.0 accepts the probe and prints 0
+_NEGATE	math	PRINT _NEGATE 1		logical not (-1 for zero, 0 otherwise); x _NEGATE y, which qb64pe 4.5.0 accepts and writes as the C++ x-(!(y)), is rejected
 _PI	math	PRINT _PI
 _R2D	math	PRINT _R2D(1)
 _R2G	math	PRINT _R2G(1)
