@@ -4,7 +4,7 @@ Software rendering into 32-bit images (`0xAARRGGBB` per pixel), ported from QB64
 
 | File | Contents | libqb origin |
 |---|---|---|
-| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_COPYIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `SCREEN` with an image handle, the `_DISPLAY` and `_AUTODISPLAY` statements and the `_AUTODISPLAY` function, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `CLS` and `LOCATE` on the console, `_PRINTMODE` (statement and function), `_FONT` (statement and function), `_RGB`/`_RGBA`, `_MEMIMAGE` (the pixels as a `_MEM` block, locked until the image is freed; ADR-1015), blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `qbg_screen` (custom-screen path), `sub__display`, `sub__autodisplay`, `func__autodisplay`, `func__newimage`, `func__copyimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub_clsDest`, `sub_cls`, `qbg_sub_locate`, `sub__printmode`, `func__printmode`, `sub__font`, `func__font`, `matchcol`, `func__rgb`, `func__rgba`, `func__memimage` |
+| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_COPYIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `SCREEN` with an image handle, the `_DISPLAY` and `_AUTODISPLAY` statements and the `_AUTODISPLAY` function, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `CLS`, `LOCATE`, `CSRLIN` and `POS` on the console, `_PRINTMODE` (statement and function), `_FONT` (statement and function), `_RGB`/`_RGBA`, `_MEMIMAGE` (the pixels as a `_MEM` block, locked until the image is freed; ADR-1015), blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `qbg_screen` (custom-screen path), `sub__display`, `sub__autodisplay`, `func__autodisplay`, `func__newimage`, `func__copyimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub_clsDest`, `sub_cls`, `qbg_sub_locate`, `func_csrlin`, `func_pos`, `sub__printmode`, `func__printmode`, `sub__font`, `func__font`, `matchcol`, `func__rgb`, `func__rgba`, `func__memimage` |
 | `qbrt_gfx.h` | `_RGB32`/`_RGBA32`/`_RED32`/`_GREEN32`/`_BLUE32`/`_ALPHA32` (inline) | `func__rgb32` and friends in `libqb/include/graphics.h` |
 | `qbrt_draw.c` | `PSET`, `POINT`, `LINE` (plain, `B`, `BF`, style), `CIRCLE` (full circles) | `sub_pset`, `func_point`, `sub_line`, `qb32_line`, `qb32_boxfill`, `lineclip`, `sub_circle` |
 | `qbrt_putimage.c` | `_PUTIMAGE`, every coordinate form, stretching, mirroring, clipping | `sub__putimage` (software 32-bit path) |
@@ -32,7 +32,7 @@ These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error
 
 - `_NEWIMAGE` with a mode other than 32 (palette images), and `_PUTIMAGE` from a text image
 - `COLOR` on a text destination other than the console, `_PRINTSTRING` on a text image
-- `CLS` and `LOCATE` anywhere but the console (a text page or a 32-bit image)
+- `CLS` and `LOCATE` anywhere but the console (a text page or a 32-bit image), and `CSRLIN`, `POS`, `TAB` and `SPC` there too (ADR-1272)
 - `_PUTIMAGE` with the same image as source and destination
 - `_COPYIMAGE` with mode 33 (a hardware image)
 - PRINT while `_DEST` is a 32-bit image (PRINT with `_DEST` on a text page writes nothing, as in qb64pe)

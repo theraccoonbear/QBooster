@@ -1484,8 +1484,9 @@ static Stmt *parse_statement_raw(Parser *p) {
     snprintf(full, sizeof full, "%s%s", t->text, t->suffix);
     {
         Token *n = peek_at(p, 1);
-        const StmtDef *d = stmt_lookup(full, n->kind == TK_IDENT && !n->suffix[0] ? n->text : NULL);
-        if (d && !(peek_at(p, 1)->kind == TK_OP && !strcmp(peek_at(p, 1)->text, "=")))
+        int eq = n->kind == TK_OP && !strcmp(n->text, "=");
+        const StmtDef *d = stmt_lookup(full, n->kind == TK_IDENT && !n->suffix[0] ? n->text : eq ? "=" : NULL);
+        if (d && (d->kw2 || !eq))
             return parse_ext(p, d, t);
     }
     if (!t->suffix[0]) {
