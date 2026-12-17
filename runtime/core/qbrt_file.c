@@ -9,7 +9,8 @@
  * sub_kill(), sub_name(), sub_mkdir(), func__fileexists(), func__direxists(),
  * func__files(), func__startdir(), func__cwd(), sub_chdir() in libqb/src/filesystem.cpp;
  * func__readfile(), sub__writefile() in libqb.cpp;
- * func_command(), func_environ(), sub_environ(), func__os().
+ * func_command(), func_environ(), sub_environ(), func__os(); sub_shell(), sub_shell2(),
+ * func_shell(), func__shellhide() in libqb/src/shell.cpp.
  * Pinned by conformance/file_io.bas, file_errors.bas, environ.bas, write_*.bas, input_*.bas,
  * input_dollar_*.bas, random_*.bas, binary_getput.bas and seek_modes.bas.
  * The host is reached only through platform.h. */
@@ -1457,4 +1458,51 @@ qbrt_str *qbrt_os(void) {
 #else
     return lit(sizeof(void *) == 8 ? "[LINUX][64BIT]" : "[LINUX][32BIT]");
 #endif
+}
+
+/* sub_shell, sub_shell2 (_HIDE), func_shell and func__shellhide in libqb/src/shell.cpp,
+ * the POSIX branch: the command runs through system(); SHELL "" and a bare SHELL do
+ * nothing, SHELL _HIDE with no command is error 5. A target with no shell gives what
+ * system() gives when it cannot start one, -1 (docs/adr/1343-*.md). conformance/shell_stmt. */
+static int shell_run(qbrt_str *cmd, int *exit_status) {
+    char *c = cstr(cmd);
+    int raw = qbrt_plat_shell(c, exit_status);
+    free(c);
+    return raw;
+}
+
+void qbrt_shell(qbrt_str *cmd, int32_t passed) {
+    if (qbrt_new_error || !passed || !cmd->len)
+        return;
+    shell_run(cmd, NULL);
+}
+
+void qbrt_shell_hidden(qbrt_str *cmd, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    if (!passed || !cmd->len) {
+        qbrt_error(5);
+        return;
+    }
+    shell_run(cmd, NULL);
+}
+
+int64_t qbrt_shell_func(qbrt_str *cmd) {
+    if (qbrt_new_error)
+        return 1;
+    if (!cmd->len)
+        return 0;
+    int status = 0;
+    int raw = shell_run(cmd, &status);
+    return raw == -1 ? -1 : status;
+}
+
+int64_t qbrt_shellhide_func(qbrt_str *cmd) {
+    if (qbrt_new_error)
+        return 1;
+    if (!cmd->len) {
+        qbrt_error(5);
+        return 1;
+    }
+    return shell_run(cmd, NULL);
 }
