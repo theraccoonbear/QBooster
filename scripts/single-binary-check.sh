@@ -4,8 +4,8 @@
 #
 # usage: scripts/single-binary-check.sh --os macos|linux|windows [--same-as BUILT] [--no-run] ARTIFACT
 #
-#   ARTIFACT    the zip uploaded as the workflow artifact, or a directory holding
-#               what is uploaded
+#   ARTIFACT    the .zip or .tar.gz uploaded as the workflow artifact, or a
+#               directory holding what is uploaded
 #   --same-as   a build of the program whose --version output the download's must equal
 #   --no-run    check the files and libraries only (a cross build)
 #
@@ -51,11 +51,12 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/single-binary.XXXXXX") || die "mktemp failed"
 WORK=$(cd "$WORK" && pwd -P)
 case $WORK in "$ROOT"/*) die "$WORK is inside the repository" ;; esac
 mkdir -p "$WORK/got" "$WORK/run" "$WORK/log"
-if [ -d "$ART" ]; then
-    cp -Rp "$ART"/. "$WORK/got/"
-else
-    timeout 120 unzip -q "$ART" -d "$WORK/got" </dev/null || die "cannot unpack $ART"
-fi
+case $ART in
+*.zip) timeout 120 unzip -q "$ART" -d "$WORK/got" </dev/null || die "cannot unpack $ART" ;;
+*.tar.gz) timeout 120 tar -xzf "$ART" -C "$WORK/got" </dev/null || die "cannot unpack $ART" ;;
+*) [ -d "$ART" ] || die "$ART is not a .zip, a .tar.gz or a directory"
+   cp -Rp "$ART"/. "$WORK/got/" ;;
+esac
 
 fail=0
 check() { echo "single-binary-check: FAIL $*" >&2; fail=1; }
