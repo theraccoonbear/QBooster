@@ -710,7 +710,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: make diffutils git util-linux mingw-w64-ucrt-x86_64-gcc
+          install: make diffutils git util-linux curl zip unzip mingw-w64-ucrt-x86_64-gcc
       - run: uname -a && gcc --version | head -n 1
       - run: make WERROR=1
       - if: matrix.part == 'cases'
@@ -727,6 +727,22 @@ jobs:
         uses: ./.github/actions/sss
       - if: matrix.part == 'sss'
         run: make sss-game
+      # SSS as one sss.exe with SDL2 linked statically, checked from its zip (docs/adr/1462-*.md)
+      - if: matrix.part == 'sss'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/windows/sdl2
+          key: windows-sss-sdl2-${{ runner.arch }}-${{ hashFiles('scripts/windows-sss.sh') }}
+      - if: matrix.part == 'sss'
+        run: scripts/windows-sss.sh
+      - if: matrix.part == 'sss'
+        run: scripts/single-binary-check.sh --os windows --same-as build/windows/sss-game/sss.exe build/windows/dist/sss-windows-x86_64.zip
+      - if: matrix.part == 'sss'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sss-windows-x86_64
+          path: build/windows/dist/sss-windows-x86_64.zip
+          if-no-files-found: error
       - if: ${{ matrix.part == 'sss' && !cancelled() }}
         run: make sss-render JOBS="$(nproc)"
       - if: ${{ matrix.part == 'sss' && !cancelled() }}
