@@ -48,6 +48,13 @@
 #   make TARGET=switch  the runtime for a libretro core linked into RetroArch for the Nintendo
 #                       Switch (libretro backend, devkitA64; docs/adr/1382-*.md); the core and
 #                       the .nro are built by scripts/switch-nro.sh
+#   make TARGET=switch BACKEND=sdl2  the runtime for a native Switch homebrew app (sdl2
+#                       backend over devkitPro's switch-sdl2, devkitA64; docs/adr/1383-*.md); apps
+#                       are linked and packaged by scripts/switch-app.sh
+#   make TARGET=switch-linux all|test  the runtime and programs built with the Switch's compiler,
+#                       flags and newlib (libm, printf), linked as static aarch64 Linux executables
+#                       that run under qemu-aarch64 (binfmt_misc) or on an aarch64 Linux host; build
+#                       and test in QBOOSTER_DEV_TARGET=switch scripts/dev.sh (docs/adr/1414-*.md)
 #   make TARGET=vita    the runtime for a libretro core linked into RetroArch for the PS Vita
 #                       (libretro backend, vitasdk; docs/adr/1430-*.md); the core and the .vpk
 #                       are built by scripts/vita-vpk.sh
@@ -57,7 +64,8 @@
 #                       (scripts/fetch-qemu.sh); in vitasdk's image: QBOOSTER_DEV_TARGET=vita
 #                       scripts/dev.sh make TARGET=vita-linux test
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos, switch, vita or vita-linux
+#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita or
+#                       vita-linux
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -141,25 +149,36 @@ endif
 # QBOOSTER_DEV_TARGET=switch scripts/dev.sh), the CPU flags of libnx's
 # switch_rules and RetroArch's Makefile.libnx. Only the runtime is built
 # (build/switch/libqbrt.a); scripts/switch-nro.sh builds the core and the .nro.
+# TARGET=switch BACKEND=sdl2 builds the runtime for a native homebrew app
+# instead (docs/adr/1383-*.md): the sdl2 backend over devkitPro's switch-sdl2
+# (its sdl2-config), the entry runtime/backends/sdl2/switch_main.c in place of
+# qbrt_entry.c, into build/switch-sdl2/libqbrt.a; scripts/switch-app.sh links
+# and packages a program.
 ifeq ($(TARGET),switch)
 ifeq ($(strip $(DEVKITPRO)),)
 $(error TARGET=switch needs DEVKITPRO; QBOOSTER_DEV_TARGET=switch scripts/dev.sh has it)
 endif
-ifneq ($(origin BACKEND),undefined)
-ifneq ($(BACKEND),libretro)
-$(error TARGET=switch has the libretro backend only, not BACKEND=$(BACKEND))
-endif
+ifeq ($(origin BACKEND),undefined)
+BACKEND = libretro
+else ifeq ($(filter $(BACKEND),libretro sdl2),)
+$(error TARGET=switch has the libretro and sdl2 backends only, not BACKEND=$(BACKEND))
 endif
 ifneq ($(HTTP),)
 ifneq ($(HTTP),none)
 $(error TARGET=switch has no HTTP (HTTP=$(HTTP)))
 endif
 endif
-BACKEND = libretro
 CC = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
 AR = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc-ar
 CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) switch
+ifeq ($(BACKEND),sdl2)
+BUILD = build/switch-sdl2
+SDL2_CONFIG = $(DEVKITPRO)/portlibs/switch/bin/sdl2-config
+RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
+	runtime/backends/sdl2/switch_main.c)
+else
 BUILD = build/switch
+endif
 ALL_CFLAGS += -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -D__SWITCH__
 endif
 
@@ -373,6 +392,40 @@ RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -nodefaultlibs -stati
 endif
 
 .PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+# TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
+# backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
+# programs linked with the newlib, libm and libsysbase that a Switch .nro links,
+# but as static aarch64 Linux executables: runtime/backends/newlib-linux/linux.c
+# is their entry and gives libsysbase Linux's system calls in place of libnx's.
+# They run straight through (no threads) under qemu-aarch64 through
+# binfmt_misc, or on an aarch64 Linux host. build/qbooster stays native (the
+# host's cc), as under TARGET=wasm; the runtime goes to build/switch-linux/.
+ifeq ($(TARGET),switch-linux)
+ifeq ($(strip $(DEVKITPRO)),)
+$(error TARGET=switch-linux needs DEVKITPRO; QBOOSTER_DEV_TARGET=switch scripts/dev.sh has it)
+endif
+ifneq ($(BACKEND),headless)
+$(error TARGET=switch-linux has the headless backend only, not BACKEND=$(BACKEND))
+endif
+ifneq ($(HTTP),none)
+$(error TARGET=switch-linux has no HTTP (HTTP=$(HTTP)))
+endif
+ifeq ($(EXEC),host)
+$(error TARGET=switch-linux runs programs straight through only: it has no threads)
+endif
+XCC = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+XAR = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc-ar
+XCC_ID := $(shell $(XCC) --version 2>/dev/null | head -n 1) switch-linux
+XBUILD = $(BUILD)/switch-linux
+XCFLAGS = $(ALL_CFLAGS) -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -D__SWITCH__
+XRT_OBJ = $(patsubst runtime/%.c,$(XBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c \
+	runtime/backends/http/qbrt_http_none.c runtime/backends/thread/qbrt_thread.c)
+XSTART_OBJ = $(XBUILD)/obj/rt/backends/newlib-linux/linux.o
+RT_LIB = $(XBUILD)/libqbrt.a
+# main is in the runtime archive, which the link reads before the entry asks for it
+RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
+endif
+
 
 ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
@@ -384,10 +437,10 @@ else ifeq ($(TARGET),switch)
 all: $(RT_LIB)
 else ifeq ($(TARGET),vita)
 all: $(RT_LIB)
-else ifeq ($(TARGET),vita-linux)
+else ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
 all: $(BUILD)/qbooster $(RT_LIB) $(XSTART_OBJ)
 else
-$(error TARGET must be native, wasm, ios, switch, vita or vita-linux, not '$(TARGET)')
+$(error TARGET must be native, wasm, ios, switch, switch-linux, vita or vita-linux, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -443,6 +496,10 @@ $(BUILD)/obj/rt/backends/sdl2/touch.o: runtime/backends/sdl2/touch.c $(RT_HEADER
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
 
+$(BUILD)/obj/rt/backends/sdl2/switch_main.o: runtime/backends/sdl2/switch_main.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+
 $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
@@ -479,19 +536,19 @@ print-cc:
 	@echo $(CC)
 
 print-target:
-	@echo switch
+	@echo switch$(if $(filter sdl2,$(BACKEND)),-sdl2)
 else ifeq ($(TARGET),vita)
 print-cc:
 	@echo $(CC)
 
 print-target:
 	@echo vita
-else ifeq ($(TARGET),vita-linux)
+else ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
 print-cc:
 	@echo $(XCC)
 
 print-target:
-	@echo vita-linux
+	@echo $(TARGET)
 else
 print-cc:
 	@echo $(CC)
@@ -520,8 +577,9 @@ $(RT_LIB): $(WASM_RT_OBJ)
 	$(EMAR) rcs $@ $(WASM_RT_OBJ)
 endif
 
-# The runtime for TARGET=vita-linux: vitasdk's GCC into build/vita-linux/.
-ifeq ($(TARGET),vita-linux)
+# The runtime for TARGET=switch-linux (devkitA64) and TARGET=vita-linux (vitasdk's GCC):
+# into build/switch-linux/ or build/vita-linux/.
+ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
 $(XBUILD)/xcc-id: FORCE
 	@mkdir -p $(XBUILD)
 	@printf '%s\n' '$(XCC_ID)' | cmp -s - $@ || printf '%s\n' '$(XCC_ID)' >$@
@@ -555,7 +613,7 @@ ifeq ($(TARGET),native)
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif
-ifneq ($(TARGET),vita-linux)
+ifeq ($(filter switch-linux vita-linux,$(TARGET)),)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
 	scripts/midnight-test.sh
