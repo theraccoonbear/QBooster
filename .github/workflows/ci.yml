@@ -572,7 +572,7 @@ jobs:
   # Windows x86-64 (docs/adr/1344-*.md): MinGW-w64 gcc in MSYS2's UCRT64 environment, packages as
   # the runner's MSYS2 has them (not updated), the portability jobs' suites. Line endings are kept
   # as committed, and MSYS2's ln -s makes real links (scripts/lock-test.sh). Cases that need a
-  # property Windows lacks (glibc-libm, fine-sleep, unix-host) are skipped (docs/adr/1036-*.md).
+  # property Windows lacks (glibc-libm, fine-sleep, posix-paths) are skipped (docs/adr/1036-*.md).
   windows:
     runs-on: windows-latest
     strategy:
