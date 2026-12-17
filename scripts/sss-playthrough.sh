@@ -2,7 +2,7 @@
 # Milestone M4 playthrough (#52): SSS's scripted runs, by SSS's own runners, with
 # the game built by scripts/sss-game.sh.
 #
-# usage: scripts/sss-playthrough.sh [--qb64pe | --libretro] [--no-build] [CASE ...]
+# usage: scripts/sss-playthrough.sh [--qb64pe | --libretro | --ios] [--no-build] [CASE ...]
 #
 #   CASE       playthrough  tests/playthrough/run.sh (the whole game, seeded, 13100 frames)
 #              tutorial     tests/tutorial/run.sh            (default case: full)
@@ -18,8 +18,16 @@
 #              scripts/libretro-sss.sh, which passes the runner's arguments to
 #              the core as content and runs one process per case (a core runs
 #              its program once per process); compared as the qbooster build is
+#   --ios      the qbooster build as an iOS app (docs/adr/1073-*.md), built by
+#              scripts/ios-build.sh from build/sss-game/sss.c and installed on
+#              the booted simulator device QBOOSTER_IOS_DEVICE (macOS only):
+#              SSS_BIN is scripts/ios-run.sh, which launches the app with the
+#              runner's arguments and environment and copies the files it left
+#              in its start directory into the launch folder; one app runs at a
+#              time, so the cases run one after another; compared as the
+#              qbooster build is
 #   --no-build use the build scripts/sss-game.sh already made (the core and the
-#              frontend are built again)
+#              frontend, or the app, are built again)
 #
 # Each runner runs unchanged from the SSS checkout with SSS_BIN set to the build
 # and its launch folder (PLAYTHROUGH_OUT, TUTORIAL_OUT) at
@@ -35,7 +43,7 @@
 # libretro core opens no window either.
 #
 # A case passes when its runner passes (its expected milestones, telemetry and
-# frame limits) and, for the qbooster and libretro builds, its milestones.log (frame numbers
+# frame limits) and, for the qbooster, libretro and iOS builds, its milestones.log (frame numbers
 # and NARR lines included) is byte-identical to the qb64pe build's, recorded in
 # conformance/sss-game/milestones/CASE.log by scripts/sss-game-oracle.sh --bless.
 #
@@ -57,8 +65,9 @@ while [ $# -gt 0 ]; do
     case $1 in
     --qb64pe) BUILDER=qb64pe ;;
     --libretro) BUILDER=libretro ;;
+    --ios) BUILDER=ios ;;
     --no-build) BUILD=0 ;;
-    -*) die "usage: $0 [--qb64pe | --libretro] [--no-build] [CASE ...]" ;;
+    -*) die "usage: $0 [--qb64pe | --libretro | --ios] [--no-build] [CASE ...]" ;;
     *) break ;;
     esac
     shift
@@ -101,6 +110,14 @@ if [ "$BUILDER" = libretro ]; then
     [ ! -s "$OUT/bin/frontend.log" ] || { cat "$OUT/bin/frontend.log"; die "the frontend's compile printed diagnostics"; }
     export QBOOSTER_RETRO_FRONTEND="$OUT/bin/retro-frontend" QBOOSTER_RETRO_CORE="$OUT/bin/sss_libretro.so"
     BIN="$ROOT/scripts/libretro-sss.sh"
+elif [ "$BUILDER" = ios ]; then
+    [ -n "${QBOOSTER_IOS_DEVICE:-}" ] || die "--ios needs QBOOSTER_IOS_DEVICE, a booted simulator device (scripts/ios-sim.sh boot)"
+    mkdir -p "$OUT/bin"
+    scripts/ios-build.sh -o "$OUT/bin/sss.app" --name sss "$ROOT/build/sss-game/sss.c" >"$OUT/bin/app.log" 2>&1 ||
+        { tail -n 30 "$OUT/bin/app.log"; die "the SSS app does not build"; }
+    timeout 300 xcrun simctl install "$QBOOSTER_IOS_DEVICE" "$OUT/bin/sss.app" </dev/null || die "simctl install failed"
+    export QBOOSTER_IOS_BUNDLE_ID=org.qbooster.sss
+    BIN="$ROOT/scripts/ios-run.sh"
 fi
 
 run_case() { # CASE
@@ -119,6 +136,7 @@ trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
 start=$SECONDS
 for c in "$@"; do
     (run_case "$c" </dev/null >"$OUT/$c.log" 2>&1; echo $? >"$OUT/$c.status") &
+    [ "$BUILDER" != ios ] || wait
 done
 wait
 secs=$((SECONDS - start))
