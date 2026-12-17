@@ -12,10 +12,6 @@ directory into itself
 error 64 line 23 
 onto a non-empty directory
 error 5 line 26 
-file onto a directory
-error 5 line 29 
-directory onto a file
-error 5 line 31 
 same name
 -1 
 done

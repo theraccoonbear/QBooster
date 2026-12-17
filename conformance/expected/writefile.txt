@@ -6,7 +6,5 @@
 error 76 
  0 
 error 76 
-error 76 
--1 
 -1 
 done

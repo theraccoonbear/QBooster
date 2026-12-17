@@ -52,8 +52,25 @@ static void hand_to(int who) {
         abort();
 }
 
+#ifdef __vita__
+/* The program computes in the VFP's IEEE mode: flush-to-zero (FPSCR bit 24)
+ * and default NaN (bit 25) off, rounding to nearest (bits 22-23). RetroArch's
+ * cpu_features_get (libretro-common features_cpu.c, arm_enable_runfast_mode)
+ * turns both on for the thread it runs on, and what a new thread starts with on
+ * the Vita is not known (docs/adr/1430-*.md). */
+static void ieee_fp_mode(void) {
+    unsigned r;
+    __asm__ volatile("vmrs %0, fpscr" : "=r"(r));
+    r &= ~(1u << 25 | 1u << 24 | 3u << 22);
+    __asm__ volatile("vmsr fpscr, %0" : : "r"(r));
+}
+#endif
+
 static void *thread_main(void *arg) {
     (void)arg;
+#ifdef __vita__
+    ieee_fp_mode();
+#endif
     lock();
     wait_for(TURN_PROGRAM, &cv_program);
     unlock();

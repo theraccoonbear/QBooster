@@ -1,0 +1,17 @@
+-1 -1 -1 
+file onto a directory
+error 5 line 11 
+directory onto a file
+error 5 line 13 
+-1 -1 
+rmdir dot
+error 76 line 16 
+writefile to a directory
+error 76 line 18 
+-1 
+chdir to the root
+/
+error 76 line 25 
+/
+-1 
+done
