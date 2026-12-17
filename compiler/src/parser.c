@@ -349,13 +349,38 @@ static Expr *parse_pow_operand(Parser *p) {
     return parse_atom(p);
 }
 
+static Expr *parse_pow(Parser *p);
+
+/* The right operand of ROOT: minus signs, then an operand with the ^ and ROOT after it */
+static Expr *parse_root_operand(Parser *p) {
+    if (is_op(cur(p), "-")) {
+        int line = advance(p)->line;
+        return negate(parse_root_operand(p), line);
+    }
+    return parse_pow(p);
+}
+
+/* ROOT exists only in a CONST (qb64pe's const_eval, Exponent): it binds as ^ does, and its
+ * left operand is the operand just before it, so a ^ b ROOT c is a ^ (b ROOT c) and
+ * a ROOT b ^ c is a ROOT (b ^ c) (const_root) */
 static Expr *parse_pow(Parser *p) {
     Expr *e = parse_atom(p);
-    while (is_op(cur(p), "^")) {
-        int line = advance(p)->line;
-        e = binary(OP_POW, e, parse_pow_operand(p), line);
+    for (;;) {
+        if (is_op(cur(p), "^")) {
+            int line = advance(p)->line;
+            e = binary(OP_POW, e, parse_pow_operand(p), line);
+        } else if (is_kw(cur(p), "ROOT")) {
+            int line = advance(p)->line;
+            if (!p->in_const)
+                fatal_at(line, "ROOT is only valid in a CONST");
+            if (e->kind == EX_BINARY && e->op == OP_POW && !e->paren)
+                e->b = binary(OP_ROOT, e->b, parse_root_operand(p), line);
+            else
+                e = binary(OP_ROOT, e, parse_root_operand(p), line);
+        } else {
+            return e;
+        }
     }
-    return e;
 }
 
 static Expr *parse_neg(Parser *p) {
@@ -1824,12 +1849,60 @@ static void parse_block(Parser *p, Block *b, StopSet stops) {
     }
 }
 
+/* ; , + ) and the comparisons: what may follow a string literal in a PRINT expression */
+static int continues_string(const Token *t) {
+    if (t->kind == TK_SEMI || t->kind == TK_COMMA || t->kind == TK_RPAREN)
+        return 1;
+    return t->kind == TK_OP && strcmp(t->text, "-") && strcmp(t->text, "*") && strcmp(t->text, "/") &&
+           strcmp(t->text, "\\") && strcmp(t->text, "^");
+}
+
+/* ; , + ( the comparisons and USING: what may come before a string literal in PRINT */
+static int precedes_string(Token *t) {
+    if (t->kind == TK_SEMI || t->kind == TK_COMMA || t->kind == TK_LPAREN || is_kw(t, "USING"))
+        return 1;
+    return continues_string(t) && t->kind == TK_OP;
+}
+
+/* qb64pe puts a ';' into a PRINT statement (not PRINT # or PRINT USING) after a string
+ * literal that the next element cannot continue, and before a string literal that the element
+ * before it cannot lead into: PRINT 123"abc"n is PRINT 123; "abc"; n (qb64pe.bas, 'check to
+ * see if we need to auto-add semicolons'; print_auto_semicolon). Done on the tokens before
+ * parsing, as qb64pe does on its elements. */
+static void print_semicolons(TokenList *tl) {
+    Token *out = xmalloc((size_t)tl->n * 2 * sizeof *out);
+    int n = 0, in_print = 0, first = 0;
+    for (int i = 0; i < tl->n; i++) {
+        Token *t = &tl->toks[i];
+        if (in_print && (t->kind == TK_EOL || t->kind == TK_COLON || t->kind == TK_EOF || is_kw(t, "ELSE")))
+            in_print = 0;
+        if (in_print) {
+            Token *prev = &out[n - 1];
+            if (!first && !continues_string(t) &&
+                (prev->kind == TK_STRING || (t->kind == TK_STRING && !precedes_string(prev)))) {
+                memset(&out[n], 0, sizeof out[n]);
+                out[n].kind = TK_SEMI;
+                out[n].line = t->line;
+                n++;
+            }
+            first = 0;
+        } else if (is_kw(t, "PRINT") && i + 1 < tl->n && tl->toks[i + 1].kind != TK_HASH &&
+                   !is_kw(&tl->toks[i + 1], "USING")) {
+            in_print = first = 1;
+        }
+        out[n++] = *t;
+    }
+    tl->toks = out;
+    tl->n = n;
+}
+
 Program *parse_program(TokenList *toks) {
     Parser p;
     memset(&p, 0, sizeof p);
     p.tl = toks;
     Program *prog = xcalloc(1, sizeof *prog);
     p.prog = prog;
+    print_semicolons(toks);
     scan_sub_labels(&p);
     parse_block(&p, &prog->main, STOP_NONE);
     return prog;
