@@ -152,6 +152,12 @@ void qbrt_print(qbrt_str *s);     /* the text as is */
 void qbrt_print_num(qbrt_str *s); /* a formatted number: the text plus one space */
 void qbrt_print_tab(void);        /* the ',' separator */
 void qbrt_print_newline(void);
+/* TAB(column) and SPC(count) (func_tab, func_spc): on the write page, and the _file forms
+ * inside PRINT # and WRITE #, counting from the column of file fileno */
+qbrt_str *qbrt_tab(int32_t column);
+qbrt_str *qbrt_spc(int32_t count);
+qbrt_str *qbrt_tab_file(int32_t fileno, int32_t column);
+qbrt_str *qbrt_spc_file(int32_t count);
 
 /* ---- program control and errors ----------------------------------------- */
 
@@ -289,6 +295,8 @@ void qbrt_randomize(double seed, int32_t passed);  /* sub_randomize; passed 3 = 
 double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
 qbrt_str *qbrt_date(void);                         /* DATE$: MM-DD-YYYY */
 qbrt_str *qbrt_time(void);                         /* TIME$: HH:MM:SS */
+void qbrt_date_set(qbrt_str *s);                    /* DATE$ = s: sub_date, a stub in libqb */
+void qbrt_time_set(qbrt_str *s);                    /* TIME$ = s: sub_time, a stub in libqb */
 void qbrt_delay(double seconds);                    /* sub__delay: error 5 below 0 or above 2147483.647 */
 void qbrt_limit(double fps);                        /* sub__limit: error 5 at or below 0 or under 1/60 per second */
 void qbrt_sleep(int32_t seconds, int32_t passed);   /* sub_sleep: 0 or less waits with no limit */
@@ -354,6 +362,8 @@ void qbrt_screen_shown_size(int32_t *w, int32_t *h);
 void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int32_t passed);
 void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file */
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
+/* The column PRINT # has reached in an open file, or 0 if fileno names none */
+int32_t qbrt_file_column(int32_t fileno);
 void qbrt_file_line_input(int32_t fileno, qbrt_str *dst);
 /* GET #n, [pos], var and PUT #n, [pos], var (pos is used when passed is 1):
  * a variable-length STRING through qbrt_get_str/qbrt_put_str, anything else

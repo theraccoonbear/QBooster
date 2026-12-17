@@ -1,0 +1,15 @@
+    1 
+ab  cdef
+    
+|   |
+||
+                                                                               |
+| |     |                                               |
+  |
+    |
+ 6 [      ]
+<   >
+ 20  0  0 
+beforeerror 6 line 19 
+next
+error 6 line 21 

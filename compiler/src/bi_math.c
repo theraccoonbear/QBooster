@@ -335,7 +335,32 @@ static void emit_randomize(Emitter *E, Stmt *st) {
     free(t);
 }
 
+/* DATE$ = text$ and TIME$ = text$ (sub_date, sub_time; the entry without kw2 is the
+ * keyword with no =): qb64pe's syntax error carries the reference
+ * (conformance/errors/date_set_*, time_set_*) */
+static Stmt *parse_clock_set(Parser *p, const StmtDef *d, int line) {
+    const char *ref = d->kw[0] == 'D' ? "DATE$ = dateToSet$" : "TIME$ = timeToSet$";
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    if (!d->kw2 || px_at_end(p))
+        fatal_at(line, "Syntax error - Reference: %s", ref);
+    px_add_arg(s, px_expr(p));
+    if (!px_at_end(p))
+        fatal_at(line, "Syntax error - Reference: %s", ref);
+    return s;
+}
+
+static void sema_clock_set(Sema *s, Stmt *st) {
+    sx_expr(s, st->args[0]);
+    if (st->args[0]->qt != QT_STRING)
+        fatal_at(st->line, "String required for sub");
+}
+
 const StmtDef math_stmts[] = {
+    {"DATE$", "=", "date_set", "S", parse_clock_set, sema_clock_set, NULL},
+    {"DATE$", NULL, NULL, NULL, parse_clock_set, NULL, NULL},
+    {"TIME$", "=", "time_set", "S", parse_clock_set, sema_clock_set, NULL},
+    {"TIME$", NULL, NULL, NULL, parse_clock_set, NULL, NULL},
     {"RANDOMIZE", NULL, NULL, NULL, parse_randomize, sema_randomize, emit_randomize},
     {"_DELAY", NULL, "delay", "D", NULL, NULL, NULL},
     {"_LIMIT", NULL, "limit", "D", NULL, NULL, NULL},
