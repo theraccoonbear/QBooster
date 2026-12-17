@@ -221,6 +221,21 @@ static void emit_bin(StrBuf *b, Expr *e) {
     sb_printf(b, "), %d)", bits);
 }
 
+/* VAL(text$[, type]) (qb64pe evaluatefunc, 'VAL support'): qbs_val<long double> without a
+ * type and for SINGLE, DOUBLE and _FLOAT, qbs_val<int64_t> for a signed integer type and
+ * qbs_val<uint64_t> for an unsigned one, so the result is a _FLOAT, an _INTEGER64 or an
+ * _UNSIGNED _INTEGER64 whatever the width named (conformance/val_types.bas) */
+static void type_val(Sema *s, Expr *e) {
+    e->passed = sx_args(s, &e->args, &e->nargs, "S", "VAL", e->line);
+    QType t = e->as_type;
+    e->qt = t == QT_NONE || qt_is_float(t) ? QT_FLOAT : qt_is_unsigned(t) ? QT_UINT64 : QT_INT64;
+    e->ct = qt_value_ctype(e->qt);
+}
+
+static void emit_val(StrBuf *b, Expr *e) {
+    ex_rt_call(b, e->qt == QT_INT64 ? "val_i64" : e->qt == QT_UINT64 ? "val_u64" : "val", e->args, 1, "S", 0);
+}
+
 const Builtin str_funcs[] = {
     {"STR$", "str", "N", QT_STRING, 0, type_str, emit_str, 0},
     {"LEN", "len", "N", QT_LONG, 0, type_len, emit_len, 0},
@@ -239,7 +254,7 @@ const Builtin str_funcs[] = {
     {"TAB", "tab", "L", QT_STRING, 0, type_tab_spc, emit_tab_spc, 0},
     {"SPC", "spc", "L", QT_STRING, 0, type_tab_spc, emit_tab_spc, 0},
     {"STRING$", "string", "LN", QT_STRING, 0, type_string, emit_string, 0},
-    {"VAL", "val", "S", QT_FLOAT, 0, NULL, NULL, 0},
+    {"VAL", "val", "S", QT_FLOAT, 0, type_val, emit_val, 0},
     {"HEX$", "hex", "N", QT_STRING, 0, type_hex, emit_hex, 0},
     {"OCT$", "oct", "N", QT_STRING, 0, type_hex, emit_hex, 0},
     {"_BIN$", "bin", "N", QT_STRING, 0, type_bin, emit_bin, 0},

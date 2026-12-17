@@ -86,6 +86,8 @@ qbrt_str *qbrt_space(int32_t n);
 qbrt_str *qbrt_string_n(int32_t n, int32_t code);
 qbrt_str *qbrt_string_s(int32_t n, qbrt_str *s);
 long double qbrt_val(qbrt_str *s);
+int64_t qbrt_val_i64(qbrt_str *s);
+uint64_t qbrt_val_u64(qbrt_str *s);
 qbrt_str *qbrt_hex(int64_t v, int32_t neg_size);
 qbrt_str *qbrt_hex_float(long double v);
 qbrt_str *qbrt_oct(int64_t v, int32_t neg_bits);

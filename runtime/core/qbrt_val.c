@@ -1,7 +1,8 @@
 /*
  * VAL, HEX$, OCT$ and _BIN$.
  *
- * qbrt_val is a port of qbs_val<long double>() in QB64-PE's
+ * qbrt_val, qbrt_val_i64 and qbrt_val_u64 port qbs_val<long double>(),
+ * qbs_val<int64_t>() and qbs_val<uint64_t>() in QB64-PE's
  * internal/c/libqb/src/qbs_val.cpp; qbrt_hex, qbrt_hex_float, qbrt_oct,
  * qbrt_oct_float, qbrt_bin and qbrt_bin_float port func_hex(),
  * func_hex_float(), func_oct(), func_oct_float(), func__bin() and
@@ -16,7 +17,12 @@
 #include <stdio.h>
 #include <string.h>
 
-long double qbrt_val(qbrt_str *s) {
+/* What qbs_val<T> returns, before the conversion to T: 0, a whole decimal number
+ * (*iv and *neg, the sign apart), a float (*fv) or the bits of an &H, &O or &B
+ * number (*iv). */
+enum { VAL_ZERO, VAL_WHOLE, VAL_FLOAT, VAL_BITS };
+
+static int val_parse(qbrt_str *s, uint64_t *iv, int *neg, long double *fv) {
     char digits[256];
     char built[300];
     uint64_t ival = 0;
@@ -25,7 +31,7 @@ long double qbrt_val(qbrt_str *s) {
     char c;
 
     if (!s->len)
-        return 0;
+        return VAL_ZERO;
     for (i = 0; i < s->len; i++) {
         c = s->chr[i];
         switch (c) {
@@ -107,13 +113,11 @@ long double qbrt_val(qbrt_str *s) {
     }
 finish:
     if (nsig == 0)
-        return 0;
+        return VAL_ZERO;
     if (expv == 0 && nsig == msd_pos) {
-        if (!negate && ival > INT64_MAX)
-            return (long double)INT64_MAX;
-        if (negate && ival > (uint64_t)INT64_MAX + 1)
-            return (long double)INT64_MIN;
-        return negate ? (long double)(-(int64_t)ival) : (long double)(int64_t)ival;
+        *iv = ival;
+        *neg = negate;
+        return VAL_WHOLE;
     }
     if (neg_exp)
         expv = -expv;
@@ -134,11 +138,12 @@ finish:
     }
     fval = 0;
     sscanf(built, "%Lf", &fval);
-    return fval;
+    *fv = fval;
+    return VAL_FLOAT;
 
 non_decimal:
     if (i >= s->len - 2)
-        return 0;
+        return VAL_ZERO;
     {
         int64_t ndig = 0;
         c = s->chr[i + 1];
@@ -158,10 +163,11 @@ non_decimal:
                     ndig++;
                 if (ndig > 16) {
                     qbrt_error(6);
-                    return 0;
+                    return VAL_ZERO;
                 }
             }
-            return (long double)ival;
+            *iv = ival;
+            return VAL_BITS;
         } else if (c == 'B' || c == 'b') {
             for (i = i + 2; i < s->len; i++) {
                 c = s->chr[i];
@@ -173,10 +179,11 @@ non_decimal:
                     ndig++;
                 if (ndig > 64) {
                     qbrt_error(6);
-                    return 0;
+                    return VAL_ZERO;
                 }
             }
-            return (long double)ival;
+            *iv = ival;
+            return VAL_BITS;
         } else if (c == 'O' || c == 'o') {
             for (i = i + 2; i < s->len; i++) {
                 c = s->chr[i];
@@ -188,13 +195,63 @@ non_decimal:
                     ndig++;
                 if (ndig >= 22 && (ndig > 22 || s->chr[i - 21] > '1')) {
                     qbrt_error(6);
-                    return 0;
+                    return VAL_ZERO;
                 }
             }
-            return (long double)ival;
+            *iv = ival;
+            return VAL_BITS;
         }
     }
-    return 0;
+    return VAL_ZERO;
+}
+
+/* A whole decimal number saturates to the _INTEGER64 range */
+static int64_t val_whole_i64(uint64_t iv, int neg) {
+    if (!neg && iv > INT64_MAX)
+        return INT64_MAX;
+    if (neg && iv > (uint64_t)INT64_MAX + 1)
+        return INT64_MIN;
+    return neg ? (int64_t)(0 - iv) : (int64_t)iv;
+}
+
+long double qbrt_val(qbrt_str *s) {
+    uint64_t iv = 0;
+    int neg = 0;
+    long double fv = 0;
+    switch (val_parse(s, &iv, &neg, &fv)) {
+    case VAL_WHOLE: return (long double)val_whole_i64(iv, neg);
+    case VAL_FLOAT: return fv;
+    case VAL_BITS: return (long double)iv;
+    default: return 0;
+    }
+}
+
+/* The float case converts as the C++ return statement does: toward zero, and
+ * a value out of the type's range is the host's conversion result. */
+int64_t qbrt_val_i64(qbrt_str *s) {
+    uint64_t iv = 0;
+    int neg = 0;
+    long double fv = 0;
+    switch (val_parse(s, &iv, &neg, &fv)) {
+    case VAL_WHOLE: return val_whole_i64(iv, neg);
+    case VAL_FLOAT: return (int64_t)fv;
+    case VAL_BITS: return (int64_t)iv;
+    default: return 0;
+    }
+}
+
+/* A whole decimal number keeps its digits and drops its sign (qbs_val<uint64_t>
+ * returns them as they are) */
+uint64_t qbrt_val_u64(qbrt_str *s) {
+    uint64_t iv = 0;
+    int neg = 0;
+    long double fv = 0;
+    switch (val_parse(s, &iv, &neg, &fv)) {
+    case VAL_WHOLE: return iv;
+    case VAL_FLOAT: return (uint64_t)fv;
+    case VAL_BITS: return iv;
+    default: return 0;
+    }
 }
 
 qbrt_str *qbrt_hex(int64_t value, int32_t neg_size) {
