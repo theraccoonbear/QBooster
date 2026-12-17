@@ -1,0 +1,7 @@
+# QB64-PE's tests/compile_tests, run through qbooster by scripts/qb64pe-tests.sh (ADR-1374).
+# commit: the QB64-PE commit of tag v4.5.0, the oracle's version.
+# sha256: of the "sha256sum" listing of every file under tests/compile_tests and source/
+#         (LC_ALL=C order, paths relative to the checkout root), checked by
+#         scripts/fetch-qb64pe-tests.sh (--sum DIR prints it).
+commit c8c207fd4553d3bb262eb5f4fcd6327fdaeafd6b
+sha256 957f24f1a95c35c837efc3916a3ddee1e055a4bde45e76481a39d4bfa076a4de

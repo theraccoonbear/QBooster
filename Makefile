@@ -12,9 +12,15 @@
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs), then again with
 #                       --split (every program with a SUB or FUNCTION split into parts compiled apart; ADR-1309)
+#   make test PART=scripts|cases|split  one part of make test: the script tests, the conformance run, or the
+#                       --split run; the three together are make test (CI runs them as jobs side by side; ADR-1355)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
+#   make qb64pe-test    scripts/qb64pe-tests.sh (QB64-PE 4.5.0's tests/compile_tests vs qb64pe's output;
+#                       ratchet in conformance/qb64pe-tests-passing.txt; docs/adr/1374-*.md), JOBS at a time
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
+#   make oracle-test    scripts/oracle-programs.sh (the oracle programs of oracle-programs.ref vs their
+#                       qb64pe builds' transcripts; ratchet in conformance/oracle-passing.txt; ADR-1345)
 #   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
 #   make sss-game       scripts/sss-game.sh (SSS's game and imgdiff built with qbooster: build/sss-game/)
 #   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
@@ -39,8 +45,11 @@
 #   make TARGET=ios IOS_SDL2=PREFIX [IOS_SDK=iphonesimulator|iphoneos]  the runtime for an iOS app
 #                       (sdl2 backend, Xcode's clang; macOS only; docs/adr/1073-*.md); apps are
 #                       linked by scripts/ios-build.sh
+#   make TARGET=switch  the runtime for a libretro core linked into RetroArch for the Nintendo
+#                       Switch (libretro backend, devkitA64; docs/adr/1382-*.md); the core and
+#                       the .nro are built by scripts/switch-nro.sh
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator or ios-iphoneos
+#                       ios-iphonesimulator, ios-iphoneos or switch
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -123,6 +132,34 @@ endif
 endif
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
 	runtime/backends/sdl2/ios_main.c)
+endif
+
+# TARGET=switch builds the runtime for a libretro core statically linked into
+# RetroArch for the Nintendo Switch (docs/adr/1382-*.md): the libretro backend,
+# devkitA64 from $(DEVKITPRO) (the pinned devkitpro/devkita64 image:
+# QBOOSTER_DEV_TARGET=switch scripts/dev.sh), the CPU flags of libnx's
+# switch_rules and RetroArch's Makefile.libnx. Only the runtime is built
+# (build/switch/libqbrt.a); scripts/switch-nro.sh builds the core and the .nro.
+ifeq ($(TARGET),switch)
+ifeq ($(strip $(DEVKITPRO)),)
+$(error TARGET=switch needs DEVKITPRO; QBOOSTER_DEV_TARGET=switch scripts/dev.sh has it)
+endif
+ifneq ($(origin BACKEND),undefined)
+ifneq ($(BACKEND),libretro)
+$(error TARGET=switch has the libretro backend only, not BACKEND=$(BACKEND))
+endif
+endif
+ifneq ($(HTTP),)
+ifneq ($(HTTP),none)
+$(error TARGET=switch has no HTTP (HTTP=$(HTTP)))
+endif
+endif
+BACKEND = libretro
+CC = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+AR = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc-ar
+CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) switch
+BUILD = build/switch
+ALL_CFLAGS += -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -D__SWITCH__
 endif
 
 # The backend linked into the runtime archives (docs/adr/1054-*.md).
@@ -265,7 +302,7 @@ export QBRT_EXEC := host
 endif
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 
 ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
@@ -273,8 +310,10 @@ else ifeq ($(TARGET),native)
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 else ifeq ($(TARGET),ios)
 all: $(RT_LIB)
+else ifeq ($(TARGET),switch)
+all: $(RT_LIB)
 else
-$(error TARGET must be native, wasm or ios, not '$(TARGET)')
+$(error TARGET must be native, wasm, ios or switch, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -282,7 +321,7 @@ $(BUILD)/cc-id: FORCE
 	@printf '%s\n' '$(CC_ID)' | cmp -s - $@ || printf '%s\n' '$(CC_ID)' >$@
 
 $(BUILD)/qbooster: $(QBOOSTER_OBJ)
-	$(CC) $(ALL_CFLAGS) -o $@ $^
+	$(CC) $(ALL_CFLAGS) -o $@ $^ $(LDLIBS)
 
 $(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h compiler/src/*.def) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
@@ -361,6 +400,12 @@ print-cc:
 
 print-target:
 	@echo ios-$(IOS_SDK)
+else ifeq ($(TARGET),switch)
+print-cc:
+	@echo $(CC)
+
+print-target:
+	@echo switch
 else
 print-cc:
 	@echo $(CC)
@@ -391,7 +436,14 @@ endif
 
 # Under TARGET=wasm only the tests of what is built for the target run: the
 # others test the scripts themselves, the same for every target.
+# PART=scripts, cases or split runs one part (CI's wasm jobs; ADR-1355);
+# test_part is 1 for the parts PART selects, every part when PART is empty.
+ifneq ($(filter-out scripts cases split,$(PART)),)
+$(error PART must be scripts, cases or split, not '$(PART)')
+endif
+test_part = $(if $(PART),$(if $(filter $(1),$(PART)),1),1)
 test: all
+ifeq ($(call test_part,scripts),1)
 ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
@@ -399,16 +451,25 @@ ifeq ($(TARGET),native)
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+	scripts/oracle-programs-test.sh
+	scripts/make-capture-test.sh
 endif
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
 	scripts/midnight-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
+endif
+ifeq ($(call test_part,cases),1)
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+ifeq ($(call test_part,split),1)
 	scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+ifeq ($(call test_part,scripts),1)
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
+endif
 endif
 
 rt-test: all
@@ -417,8 +478,14 @@ rt-test: all
 sss-test: all
 	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 
+qb64pe-test: all
+	scripts/qb64pe-tests.sh $(if $(JOBS),-j $(JOBS))
+
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh
+
+oracle-test: all
+	scripts/oracle-programs.sh
 
 sss-determinism: all
 	scripts/sss-determinism.sh

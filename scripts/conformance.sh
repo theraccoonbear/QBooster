@@ -61,7 +61,8 @@
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
 # "skip NAME (requires ...)". On a Linux x86-64 host, the reference, a case that
 # would be skipped fails instead: there every case must run (docs/adr/1036-*.md).
-# Windows x86-64 (MinGW-w64) lacks glibc-libm and skips those cases (docs/adr/1344-*.md).
+# Windows x86-64 (MinGW-w64) lacks glibc-libm, fine-sleep, posix-paths and shell
+# and skips those cases (docs/adr/1344-*.md).
 #
 # Cases of every kind run N at a time (-j N; default QBOOSTER_JOBS, else the
 # number of CPUs). Each case writes only its own files, and its lines are
@@ -85,7 +86,7 @@ cd "$ROOT" || exit 2
 # make TARGET=wasm (#64): programs are built with emcc and run with node, in
 # build/conformance-wasm-<mode>; the platform probe is built and run the same
 # way, so it reports wasm's properties, not the build host's
-target=$(make -s print-target) || exit 2
+target=$(make --no-print-directory -s print-target) || exit 2
 OUT="$ROOT/build/conformance"
 RUN=()
 if [ "$target" != native ]; then
@@ -120,10 +121,10 @@ case $JOBS in
 esac
 mkdir -p "$OUT"
 
-timeout 600 make -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
-CC=$(make -s print-cc)
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
+timeout 600 make --no-print-directory -s all >"$OUT/make.log" 2>&1 || { cat "$OUT/make.log" | tail -n 30; echo "conformance: build failed"; exit 2; }
+CC=$(make --no-print-directory -s print-cc)
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
 
 # shellcheck disable=SC2086
 if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c -lm >"$OUT/probe.log" 2>&1 ||

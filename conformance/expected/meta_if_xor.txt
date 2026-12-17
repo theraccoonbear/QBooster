@@ -1,0 +1,12 @@
+LINUX XOR WIN yes
+WIN XOR LINUX yes
+LINUX XOR T no
+WIN XOR MAC no
+3 XOR 5 no
+0 XOR -1 yes
+S XOR NOSUCH yes
+F XOR NOSUCH no
+VERSION = 4.5.0 XOR LINUX no
+WIN XOR T <> 1 no
+linux xor mac yes
+LINUX XOR T XOR S yes

@@ -123,6 +123,8 @@ void sx_use_mem_lock(Sema *s);
 /* Resolves an array element of a TYPE written without parentheses
  * (UBOUND(p.coords)): types the TYPE value and sets e->field. */
 Field *sx_field_array(Sema *s, Expr *e, const char *what);
+/* Resolves base.element without checking its subscripts: types the TYPE value and sets e->field. */
+Field *sx_field(Sema *s, Expr *e);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 
@@ -148,6 +150,10 @@ void ex_num_store(StrBuf *b, Expr *e, const char *value);
 void ex_array(StrBuf *b, Var *arr);
 /* The element number (0-based, storage order, subscripts checked) of an array element expression. */
 void ex_arr_offset(StrBuf *b, Expr *elem);
+/* The value number (0-based, subscripts checked) in an array element of a TYPE, element(i, j). */
+void ex_field_index(StrBuf *b, Expr *e);
+/* ERASE (and REDIM) of a whole array element of a TYPE: its values zeroed in place. */
+void ex_member_clear(Emitter *E, Expr *e);
 #if defined(__GNUC__)
 __attribute__((format(QB_PRINTF_FORMAT, 2, 3)))
 #endif

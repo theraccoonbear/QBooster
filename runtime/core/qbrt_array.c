@@ -233,10 +233,14 @@ void qbrt_arr_free(qbrt_array *a) {
     a->lock = NULL;
 }
 
-qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t type) {
+int64_t qbrt_arr_bytes(const qbrt_array *a) {
+    return (a->flags & QBRT_ARR_ALLOC) ? total(a) * a->elsize : 0;
+}
+
+qbrt_mem qbrt_arr_mem(qbrt_array *a, int64_t first, int64_t first2, int64_t type) {
     if (!a->lock)
         a->lock = qbrt_mem_lock_new(QBRT_MEM_LOCK_ARRAY);
-    int64_t size = (a->flags & QBRT_ARR_ALLOC) ? (total(a) - first) * a->elsize : 0;
+    int64_t size = (a->flags & QBRT_ARR_ALLOC) ? (total(a) - first2) * a->elsize : 0;
     return qbrt_mem_of((char *)a->data + first * a->elsize, size, type | QBRT_MEMT_ARRAY, a->elsize, a->lock);
 }
 

@@ -69,7 +69,14 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
+| [1325](1325-short-circuit-operators-and-negate.md) | Accepted | _ANDALSO and _ORELSE are C's && and ||, _NEGATE is C's !, with qb64pe's precedence and typing |
 | [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
 | [1344](1344-windows-build-with-mingw-w64-gcc.md) | Accepted | Windows builds with MinGW-w64 gcc (MSYS2 UCRT64), checked by a gating `windows` CI job |
+| [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
+| [1355](1355-wasm-ci-jobs-split-by-part-of-make-test.md) | Accepted | CI's wasm jobs run one part of make test each |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
+| [1374](1374-qb64pe-compile-tests-as-a-ratchet.md) | Accepted | QB64-PE's own compile_tests run through qbooster as a per-test ratchet, fetched each run, with nothing of them committed |
+| [1379](1379-consoles-through-homebrew-stance-routes-and-ranked-targets.md) | Proposed | Consoles through homebrew: open toolchains only, two routes, and the next targets ranked (PS Vita, Wii U, then New 3DS behind a speed check) |
+| [1382](1382-switch-libretro-core-in-retroarch-nro.md) | Proposed | The Nintendo Switch build: the libretro core as a static library linked into a pinned RetroArch, built with devkitA64 in devkitPro's image pinned by digest |
+| [1385](1385-type-layout-check.md) | Accepted | _MEM and _OFFSET of TYPE values only for TYPEs whose C layout is qb64pe's packed one, checked at compile time and asserted in the C |
 <!-- adr-index:end -->

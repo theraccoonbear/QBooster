@@ -62,10 +62,10 @@ case $out in /*) ;; *) out=$PWD/$out ;; esac
 
 cd "$ROOT" || exit 2
 mkdir -p "$LRBUILD"
-timeout 900 make -s BACKEND=libretro BUILD=$LRBUILD all >"$LRBUILD/make.log" 2>&1 ||
+timeout 900 make --no-print-directory -s BACKEND=libretro BUILD=$LRBUILD all >"$LRBUILD/make.log" 2>&1 ||
     { tail -n 30 "$LRBUILD/make.log" >&2; die "make BACKEND=libretro failed"; }
-CFLAGS=$(make -s BACKEND=libretro BUILD=$LRBUILD print-cflags)
-LIBS=$(make -s BACKEND=libretro BUILD=$LRBUILD print-libs)
+CFLAGS=$(make --no-print-directory -s BACKEND=libretro BUILD=$LRBUILD print-cflags)
+LIBS=$(make --no-print-directory -s BACKEND=libretro BUILD=$LRBUILD print-libs)
 work=$ROOT/$LRBUILD/work/$name
 mkdir -p "$work" "$(dirname "$out")"
 

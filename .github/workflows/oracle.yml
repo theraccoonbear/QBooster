@@ -9,6 +9,10 @@ on:
       - "conformance/**"
       - "scripts/bless*.sh"
       - "scripts/sss-audio-oracle.sh"
+      - "scripts/oracle-programs.sh"
+      - "scripts/fetch-oracle.sh"
+      - "oracle-programs.ref"
+      - ".github/actions/oracle-programs/**"
       - "scripts/sss-game*.sh"
       - "scripts/sss-render.sh"
       - "scripts/sss-playthrough.sh"
@@ -47,6 +51,15 @@ jobs:
       - uses: ./.github/actions/dev-image
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-audio-oracle.sh --check
+
+  # The qb64pe builds of the oracle programs still give the transcripts in conformance/oracle-programs/ (ADR-1345).
+  oracle-programs-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/oracle-programs
+      - run: scripts/dev.sh scripts/oracle-programs.sh --check
 
   # The qb64pe build of SSS's game, under Xvfb, still gives what conformance/sss-game/ records:
   # --version/--help, imgdiff's verdicts, the render baseline and the milestone logs (#49, #52).

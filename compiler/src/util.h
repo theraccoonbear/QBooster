@@ -29,6 +29,7 @@ typedef struct {
 int src_add(const char *path, const char *name, int main_line);
 const SrcFile *src_get(int index);
 int src_count(void);
+void src_reset(void); /* forget every file, for a new lexing pass */
 
 /* MinGW-w64's gcc checks a "printf" format as the Microsoft C library's (no
  * %zu); the build uses MinGW-w64's own printf (docs/adr/1344-*.md), which

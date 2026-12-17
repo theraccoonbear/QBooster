@@ -82,6 +82,8 @@ Facts established while building it (Emscripten 7.0.5, node 26.15.0, in the dev 
     - `make test`, `make rt-test`, and `make test` again in the stress setting (`QBRT_POLL_BUDGET_NS=0`, `WATCHDOG=1`), each under node;
     - in the Asyncify leg, also `asyncify-check.sh` with and without `--watchdog`. It gates like every job.
 
+    Since ADR-1355 these run as parallel jobs of the `wasm` matrix, one per part of `make test` (`PART=cases`, the same in the stress setting, `PART=split` in both settings, `PART=scripts` in both settings with `rt-test`) and mechanism, and one for `asyncify-check.sh`.
+
 ## Consequences
 
 - Expected output is unchanged: every case that runs on wasm32 gives qb64pe's x86-64 bytes under node with both mechanisms. A difference is a bug or a declared host property, never a re-bless.

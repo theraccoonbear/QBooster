@@ -1,12 +1,14 @@
 /* _MEM and its statements and functions (runtime/core/qbrt_mem.c,
  * docs/adr/1015-mem.md): _MEM(variable), _MEM(array), _MEM(array element),
  * _MEM(offset, bytes), _MEMNEW, _MEMIMAGE, _MEMEXISTS, _MEMGET (function and
- * statement), _MEMPUT, _MEMFILL, _MEMCOPY and _MEMFREE.
+ * statement), _MEMPUT, _MEMFILL, _MEMCOPY and _MEMFREE, each also of a whole
+ * numeric array element of a TYPE (a.grid); the _OFFSET function.
  *
  * The TYPE _MEM itself is predefined by sema (install_mem_udt). */
 #include "ext.h"
 #include "names.h"
 
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,8 +51,10 @@ static void need_plain(QType t, int line, const char *what) {
 
 /* The TYPE code of a variable or element (the TYPE field of _MEM): the size
  * in bytes plus 128 integer, 256 float, 1024 unsigned, 8192 _OFFSET; 512 for
- * a fixed-length string (conformance/pending/mem_fields). */
+ * a fixed-length string (conformance/pending/mem_fields); 32768 for a TYPE. */
 static int type_code(QType t) {
+    if (t == QT_UDT)
+        return 32768;
     int bytes = qt_bits(t) / 8;
     if (t == QT_OFFSET || t == QT_UOFFSET)
         return 8192 + 128 + bytes + (t == QT_UOFFSET ? 1024 : 0);
@@ -84,9 +88,97 @@ static void value_as(StrBuf *b, Expr *v, QType t) {
     sb_putc(b, ')');
 }
 
+/* Types an operand that may be a whole array element of a TYPE written without
+ * subscripts (a.grid): 1 for one, which must hold numbers that are not _FLOAT
+ * (C lays those out as qb64pe does: count values of the type, back to back),
+ * else 0 after typing it as an expression (qb64pe source/qb64pe.bas,
+ * udt_allow_bare_array). */
+static int sx_whole_member(Sema *s, Expr *e, const char *what) {
+    if (e->kind != EX_FIELD || e->has_args) {
+        sx_expr(s, e);
+        return 0;
+    }
+    Field *f = sx_field(s, e);
+    if (!f->ndims)
+        return 0;
+    if (f->type == QT_STRING && !f->fixlen)
+        fatal_at(e->line, "%s cannot reference variable-length strings", what);
+    if (f->type == QT_STRING || f->type == QT_UDT)
+        fatal_at(e->line, "%s of a whole array element of %s is not supported yet (#385)", what,
+                 f->type == QT_UDT ? "a TYPE" : "STRING * n");
+    if (f->type == QT_FLOAT)
+        fatal_at(e->line, "%s with _FLOAT is not supported (qb64pe's _FLOAT is 32 bytes wide)", what);
+    return 1;
+}
+
+/* &lvalue, (int64_t)size: the bytes of a variable, array element, element or
+ * whole array element of a TYPE. sizeof names a whole element through its TYPE,
+ * so that no subscript check stands in an unevaluated operand. */
+static void bytes_of(StrBuf *b, Expr *e) {
+    StrBuf lv;
+    sb_init(&lv);
+    ex_lvalue(&lv, e);
+    if (e->kind == EX_FIELD && e->field->ndims && !e->has_args)
+        sb_printf(b, "&%s, (int64_t)sizeof(((%s *)0)->%s)", lv.s, e->a->udt->cname, e->field->cname);
+    else
+        sb_printf(b, "&%s, (int64_t)sizeof(%s)", lv.s, lv.s);
+    sb_free(&lv);
+}
+
+/* The packed layout check (docs/adr/1385-type-layout-check.md). qb64pe packs a
+ * TYPE: each element right after the one before. qbooster's C struct pads, but
+ * when every element starts at a multiple of its alignment (its size for a
+ * number, 1 for STRING * n, the largest of its own for a TYPE) and the TYPE ends
+ * at a multiple of its alignment, no C ABI pads it, as no ABI aligns a number
+ * beyond its size. Returns the TYPE's alignment and its packed size in *size;
+ * rejects a TYPE that does not qualify, naming the element, and marks those
+ * that do so that the emitter asserts their size. */
+static int64_t layout_align(Udt *u, int64_t *size, int line, const char *what) {
+    int64_t off = 0, align = 1;
+    for (int i = 0; i < u->nfields; i++) {
+        Field *f = &u->fields[i];
+        int64_t one = 1, a = 1;
+        if (f->type == QT_UDT) {
+            a = layout_align(f->udt, &one, line, what);
+        } else if (f->type == QT_STRING && !f->fixlen) {
+            fatal_at(line, "%s of TYPE %s is not supported: element '%s' is a variable-length STRING", what, u->name,
+                     f->name);
+        } else if (f->type == QT_FLOAT) {
+            fatal_at(line, "%s of TYPE %s is not supported: element '%s' is a _FLOAT (32 bytes in qb64pe)", what,
+                     u->name, f->name);
+        } else {
+            one = f->fixlen ? f->fixlen : qt_bits(f->type) / 8;
+            a = f->fixlen ? 1 : one;
+        }
+        if (off % a)
+            fatal_at(line,
+                     "%s of TYPE %s is not supported: element '%s' starts at byte %" PRId64
+                     " of qb64pe's packed layout, not a multiple of %" PRId64 ", so the C layout differs",
+                     what, u->name, f->name, off, a);
+        off += one * f->count;
+        if (a > align)
+            align = a;
+    }
+    if (off % align)
+        fatal_at(line,
+                 "%s of TYPE %s is not supported: it is %" PRId64 " bytes in qb64pe's packed layout, not a multiple of %" PRId64
+                 ", so the C layout differs",
+                 what, u->name, off, align);
+    u->layout = 1;
+    *size = off;
+    return align;
+}
+
+static void need_layout(Udt *u, int line, const char *what) {
+    int64_t size;
+    layout_align(u, &size, line, what);
+}
+
 /* ---- _MEM(...) ---------------------------------------------------------------- */
 
-enum { MEM_VAR, MEM_ARRAY, MEM_ELEMENT, MEM_AT, MEM_IN_PROC = 16 };
+/* MEM_FROM: an element of a TYPE value, the variable or array holding it from
+ * the element on, locked by the scope even in an array (qb64pe: sf_mem_lock) */
+enum { MEM_VAR, MEM_ARRAY, MEM_ELEMENT, MEM_AT, MEM_MEMBER, MEM_IN_PROC = 16, MEM_FROM = 32 };
 
 static void type_mem(Sema *s, Expr *e) {
     if (e->nargs < 1 || e->nargs > 2 || !e->args[0] || (e->nargs == 2 && !e->args[1]))
@@ -110,31 +202,67 @@ static void type_mem(Sema *s, Expr *e) {
         a->kind = EX_VAR;
         v = sx_array(s, a, "_MEM");
         e->passed = MEM_ARRAY;
+    } else if (sx_whole_member(s, a, "_MEM")) {
+        /* the element's own block, locked by the scope (qb64pe: sf_mem_lock) */
+        e->passed = MEM_MEMBER;
+        sx_use_mem_lock(s);
+        if (sx_in_proc(s))
+            e->passed |= MEM_IN_PROC;
+        return;
     } else {
-        sx_expr(s, a);
-        if (a->kind == EX_INDEX) {
+        Expr *root = a;
+        while (root->kind == EX_FIELD)
+            root = root->a;
+        if (root->kind == EX_INDEX) {
             e->passed = MEM_ELEMENT;
-        } else if (a->kind == EX_VAR && a->var && a->var->kind != VK_CONST && !a->var->ndims) {
+        } else if (root->kind == EX_VAR && root->var && root->var->kind != VK_CONST && !root->var->ndims) {
             e->passed = MEM_VAR;
-        } else if (a->kind == EX_FIELD) {
-            fatal_at(e->line, "_MEM of a TYPE element is not supported (the layout of TYPEs differs from qb64pe's)");
         } else {
             fatal_at(e->line, "_MEM needs a variable, an array or an array element");
         }
-        v = a->var;
+        if (root != a)
+            e->passed |= MEM_FROM;
+        v = root->var;
     }
+    if (v->type == QT_UDT && v->udt->builtin)
+        fatal_at(e->line, "_MEM of a _MEM value is not supported (the layout of _MEM differs from qb64pe's)");
     if (v->type == QT_UDT)
-        fatal_at(e->line, "_MEM of a TYPE value is not supported (the layout of TYPEs differs from qb64pe's)");
+        need_layout(v->udt, e->line, "_MEM");
     if (v->type == QT_STRING && !v->fixlen)
         fatal_at(e->line, "_MEM cannot reference variable-length strings");
     if (v->type == QT_STRING && e->passed != MEM_VAR)
         fatal_at(e->line, "_MEM of an array of STRING * n is not supported yet");
     if (v->type == QT_FLOAT)
         fatal_at(e->line, "_MEM of a _FLOAT is not supported (qb64pe's _FLOAT is 32 bytes wide)");
-    if (e->passed == MEM_VAR) {
+    if ((e->passed & ~MEM_FROM) == MEM_VAR || (e->passed & MEM_FROM)) {
         sx_use_mem_lock(s);
         if (sx_in_proc(s))
             e->passed |= MEM_IN_PROC;
+    }
+}
+
+static void mem_block(StrBuf *b, Expr *a, int mode, const char *lock);
+
+/* The byte offset of an element of a TYPE value in the variable or array
+ * holding it: the array element's offset, then offsetof and the subscripts of
+ * each element on the way. */
+static void field_offset(StrBuf *b, Expr *e) {
+    if (e->kind == EX_INDEX) {
+        sb_puts(b, "(");
+        ex_arr_offset(b, e);
+        sb_printf(b, ") * (int64_t)sizeof(%s)", e->udt->cname);
+        return;
+    }
+    if (e->kind != EX_FIELD) {
+        sb_puts(b, "(int64_t)0");
+        return;
+    }
+    field_offset(b, e->a);
+    sb_printf(b, " + (int64_t)offsetof(%s, %s)", e->a->udt->cname, e->field->cname);
+    if (e->field->ndims && e->has_args) {
+        sb_puts(b, " + (");
+        ex_field_index(b, e);
+        sb_printf(b, ") * (int64_t)sizeof(((%s *)0)->%s[0])", e->a->udt->cname, e->field->cname);
     }
 }
 
@@ -149,9 +277,49 @@ static void emit_mem(StrBuf *b, Expr *e) {
         sb_putc(b, ')');
         return;
     }
+    const char *lock = (e->passed & MEM_IN_PROC) ? "sf_mem_lock" : RT("mem_main_lock") "()";
+    if (mode == MEM_MEMBER) {
+        sb_puts(b, RT("mem_of") "(");
+        bytes_of(b, a);
+        /* TYPE: the element's code plus 65536, an array (qb64pe Type2MemTypeValue) */
+        sb_printf(b, ", %d, %d, %s)", 65536 + type_code(a->field->type), qt_bits(a->field->type) / 8, lock);
+        return;
+    }
+    if (mode & MEM_FROM) {
+        Expr *root = a;
+        while (root->kind == EX_FIELD)
+            root = root->a;
+        StrBuf off;
+        sb_init(&off);
+        field_offset(&off, a);
+        sb_puts(b, RT("mem_from") "(");
+        if (root->kind == EX_INDEX) {
+            ex_array(b, root->var);
+            sb_puts(b, "->data, " RT("arr_bytes") "(");
+            ex_array(b, root->var);
+            sb_puts(b, ")");
+        } else {
+            StrBuf lv;
+            sb_init(&lv);
+            ex_lvalue(&lv, root);
+            sb_printf(b, "&%s, (int64_t)sizeof(%s)", lv.s, lv.s);
+            sb_free(&lv);
+        }
+        sb_printf(b, ", %s, %s, %d, ", off.s, off.s, root->kind == EX_INDEX ? 98304 : 32768);
+        if (a->qt == QT_UDT)
+            sb_printf(b, "(int64_t)sizeof(%s), %s)", a->udt->cname, lock);
+        else
+            sb_printf(b, "1, %s)", lock);
+        sb_free(&off);
+        return;
+    }
+    mem_block(b, a, mode, lock);
+}
+
+/* _MEM of a variable, an array or an array element (a) */
+static void mem_block(StrBuf *b, Expr *a, int mode, const char *lock) {
     Var *v = a->var;
     if (mode == MEM_VAR) {
-        const char *lock = (e->passed & MEM_IN_PROC) ? "sf_mem_lock" : RT("mem_main_lock") "()";
         if (v->type == QT_STRING) {
             sb_printf(b, RT("mem_of") "(%s, %d, 512, %d, %s)", v->cname, v->fixlen, v->fixlen, lock);
         } else {
@@ -168,10 +336,13 @@ static void emit_mem(StrBuf *b, Expr *e) {
     sb_puts(b, RT("arr_mem") "(");
     ex_array(b, v);
     sb_puts(b, ", ");
-    if (mode == MEM_ELEMENT)
+    if (mode == MEM_ELEMENT) {
         ex_arr_offset(b, a);
-    else
-        sb_putc(b, '0');
+        sb_puts(b, ", ");
+        ex_arr_offset(b, a);
+    } else {
+        sb_puts(b, "0, 0");
+    }
     sb_printf(b, ", %d)", code);
 }
 
@@ -239,7 +410,33 @@ static void emit_memget(StrBuf *b, Expr *e) {
     sb_putc(b, ')');
 }
 
+/* _OFFSET(variable): its address, an _UNSIGNED _OFFSET (qb64pe source/qb64pe.bas,
+ * '_OFFSET' special case: (uptrszint) of the reference). Numbers, and TYPE values
+ * whose C layout is qb64pe's (docs/adr/1385-type-layout-check.md); not strings. */
+static void type_offset_of(Sema *s, Expr *e) {
+    if (e->nargs != 1 || !e->args[0])
+        fatal_at(e->line, "_OFFSET expects the name of a variable/array");
+    Expr *a = e->args[0];
+    if (!sx_whole_member(s, a, "_OFFSET")) {
+        if (!is_lvalue(a))
+            fatal_at(e->line, "_OFFSET expects the name of a variable/array");
+        if (a->qt == QT_STRING || (a->qt == QT_UDT && a->udt->builtin))
+            fatal_at(e->line, "_OFFSET of a %s is not supported yet", a->qt == QT_UDT ? "_MEM value" : "string");
+        if (a->qt == QT_UDT)
+            need_layout(a->udt, e->line, "_OFFSET");
+    }
+    e->qt = QT_UOFFSET;
+    e->ct = qt_value_ctype(QT_UOFFSET);
+}
+
+static void emit_offset_of(StrBuf *b, Expr *e) {
+    sb_printf(b, "((%s)(uintptr_t)&", qt_ctype(QT_UOFFSET));
+    ex_lvalue(b, e->args[0]);
+    sb_putc(b, ')');
+}
+
 const Builtin mem_funcs[] = {
+    {"_OFFSET", "offset", "", QT_UOFFSET, 0, type_offset_of, emit_offset_of, 0},
     {"_MEM", "mem", "", QT_UDT, 0, type_mem, emit_mem, 0},
     {"_MEMNEW", "memnew", "", QT_UDT, 0, type_memnew, emit_memnew, 0},
     {"_MEMIMAGE", "memimage", "", QT_UDT, 1, type_memimage, emit_memimage, 0},
@@ -281,9 +478,7 @@ static Stmt *parse_memfill(Parser *p, const StmtDef *d, int line) {
     Stmt *s = px_new_stmt(ST_EXT, line);
     s->def = d;
     parse_n(p, s, 4);
-    if (!px_accept_kw(p, "AS"))
-        fatal_at(line, "_MEMFILL needs 'AS type' after the value");
-    s->as_type = px_as_type(p);
+    s->as_type = px_accept_kw(p, "AS") ? px_as_type(p) : QT_NONE;
     px_expect_end(p);
     return s;
 }
@@ -308,9 +503,11 @@ static Stmt *parse_memfree(Parser *p, const StmtDef *d, int line) {
     return s;
 }
 
-/* a variable whose bytes _MEMGET and _MEMPUT move */
+/* a variable whose bytes _MEMGET, _MEMPUT and _MEMFILL move: a whole array
+ * element of a TYPE moves all its values */
 static void need_plain_var(Sema *s, Expr *v, const char *what) {
-    sx_expr(s, v);
+    if (sx_whole_member(s, v, what))
+        return;
     if (!is_lvalue(v) || v->qt == QT_UDT)
         fatal_at(v->line, "%s needs a variable", what);
     need_plain(v->qt, v->line, what);
@@ -328,16 +525,15 @@ static void sema_memget(Sema *s, Stmt *st) {
 }
 
 static void emit_memget_stmt(Emitter *E, Stmt *st) {
-    StrBuf b, lv;
+    StrBuf b;
     sb_init(&b);
-    sb_init(&lv);
-    ex_lvalue(&lv, st->args[2]);
     sb_puts(&b, RT("memget_to") "(");
     mem_ref(&b, st->args[0]);
     sb_puts(&b, ", ");
     ex_as(&b, st->args[1], 'Q');
-    sb_printf(&b, ", &%s, (int64_t)sizeof(%s));", lv.s, lv.s);
-    sb_free(&lv);
+    sb_puts(&b, ", ");
+    bytes_of(&b, st->args[2]);
+    sb_puts(&b, ");");
     emit_stmt_text(E, &b);
 }
 
@@ -365,11 +561,8 @@ static void emit_memput(Emitter *E, Stmt *st) {
         value_as(&b, st->args[2], st->as_type);
         sb_printf(&b, "}, (int64_t)sizeof(%s));", qt_ctype(st->as_type));
     } else {
-        StrBuf lv;
-        sb_init(&lv);
-        ex_lvalue(&lv, st->args[2]);
-        sb_printf(&b, "&%s, (int64_t)sizeof(%s));", lv.s, lv.s);
-        sb_free(&lv);
+        bytes_of(&b, st->args[2]);
+        sb_puts(&b, ");");
     }
     emit_stmt_text(E, &b);
 }
@@ -378,6 +571,11 @@ static void sema_memfill(Sema *s, Stmt *st) {
     need_mem(s, st->args[0], "_MEMFILL");
     sema_offset(s, st->args[1], "_MEMFILL");
     sema_offset(s, st->args[2], "_MEMFILL");
+    if (st->as_type == QT_NONE) {
+        /* no AS: the bytes of a variable are the pattern */
+        need_plain_var(s, st->args[3], "_MEMFILL");
+        return;
+    }
     sema_offset(s, st->args[3], "_MEMFILL");
     need_plain(st->as_type, st->line, "_MEMFILL");
 }
@@ -391,9 +589,15 @@ static void emit_memfill(Emitter *E, Stmt *st) {
     ex_as(&b, st->args[1], 'Q');
     sb_puts(&b, ", ");
     ex_as(&b, st->args[2], 'Q');
-    sb_printf(&b, ", &(%s){", qt_ctype(st->as_type));
-    value_as(&b, st->args[3], st->as_type);
-    sb_printf(&b, "}, (int64_t)sizeof(%s));", qt_ctype(st->as_type));
+    if (st->as_type == QT_NONE) {
+        sb_puts(&b, ", ");
+        bytes_of(&b, st->args[3]);
+        sb_puts(&b, ");");
+    } else {
+        sb_printf(&b, ", &(%s){", qt_ctype(st->as_type));
+        value_as(&b, st->args[3], st->as_type);
+        sb_printf(&b, "}, (int64_t)sizeof(%s));", qt_ctype(st->as_type));
+    }
     emit_stmt_text(E, &b);
 }
 

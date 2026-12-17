@@ -189,9 +189,15 @@ static void emit_field(StrBuf *b, Expr *e) {
     Field *f = e->field;
     emit_lvalue(b, e->a);
     sb_printf(b, ".%s", f->cname);
-    if (!f->ndims)
+    if (!f->ndims || !e->has_args)
         return;
     sb_putc(b, '[');
+    ex_field_index(b, e);
+    sb_putc(b, ']');
+}
+
+void ex_field_index(StrBuf *b, Expr *e) {
+    Field *f = e->field;
     int64_t stride = 1;
     for (int d = 0; d < f->ndims; d++) {
         if (d)
@@ -203,7 +209,6 @@ static void emit_field(StrBuf *b, Expr *e) {
             sb_printf(b, " * %" PRId64 "LL", stride);
         stride *= f->n[d];
     }
-    sb_putc(b, ']');
 }
 
 enum { UDT_INIT, UDT_FREE, UDT_COPY };
@@ -321,6 +326,11 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
             sb_printf(types, ";\n");
         }
         sb_printf(types, "} %s;\n", u->cname);
+        /* _MEM or _OFFSET relies on qb64pe's packed layout: a C99 compile-time
+         * check that this target lays the struct out so (docs/adr/1385-type-layout-check.md) */
+        if (u->layout)
+            sb_printf(types, "typedef char %s_layout[sizeof(%s) == %" PRId64 " ? 1 : -1];\n", u->cname, u->cname,
+                      udt_packed_size(u));
         if (types != out) {
             sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
             if (u->has_strings)
@@ -448,6 +458,8 @@ void ex_array(StrBuf *b, Var *a) {
 /* The element offset, as qb64pe computes it: array_check(subscript - lower
  * bound, count) per dimension, times the dimension's stride. */
 static void emit_offset(StrBuf *b, Expr *e) {
+    if (e->nargs == 0)
+        sb_putc(b, '0');
     for (int d = 0; d < e->nargs; d++) {
         Expr *x = e->args[d];
         if (d)
@@ -535,10 +547,36 @@ static char *array_setup(Var *a) {
     return sb_take(&b);
 }
 
+/* ERASE, and REDIM without _PRESERVE, of an array element of a TYPE: its values
+ * zeroed in place, its strings emptied (qb64pe source/qb64pe.bas, 'ERASE' and
+ * 'REDIM': memset, ->len=0 and clear_udt_with_varstrings per value). */
+void ex_member_clear(Emitter *E, Expr *e) {
+    Field *f = e->field;
+    StrBuf lv;
+    sb_init(&lv);
+    emit_lvalue(&lv, e);
+    if (f->type == QT_STRING && !f->fixlen)
+        ex_line(E, "{ " RT("str") " **qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) qbmp[i]->len = 0; }", lv.s,
+                f->count);
+    else if (f->type == QT_UDT && f->udt->has_strings)
+        ex_line(E, "{ %s *qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) { %s_free(&qbmp[i]); %s_init(&qbmp[i]); } }",
+                f->udt->cname, lv.s, f->count, f->udt->cname, f->udt->cname);
+    else
+        ex_line(E, "memset(&%s, 0, sizeof(((%s *)0)->%s));", lv.s, e->a->udt->cname, f->cname);
+    sb_free(&lv);
+}
+
 /* DIM or REDIM of the dynamic arrays of a statement; 0 if there are none */
 static int emit_dim(Emitter *E, Stmt *s) {
     int any = 0;
     for (int i = 0; i < s->ndecls; i++) {
+        if (s->decls[i].member) {
+            if (!s->preserve) {
+                ex_member_clear(E, s->decls[i].member);
+                any = 1;
+            }
+            continue;
+        }
         Var *a = s->decls[i].var;
         if (!a || (a->is_static && !s->mode))
             continue;
@@ -724,11 +762,17 @@ static int cpp_call_free(Expr *e) {
 }
 
 /* qb64pe writes AND as "a & -(b op c)"; when the comparison calls nothing,
- * g++ folds that into "(b op c) * a" and evaluates the comparison first. */
+ * g++ folds that into "(b op c) * a" and evaluates the comparison first. The
+ * same holds for "a & -(b && c)", "a & -(b || c)" and _NEGATE's
+ * "a & -(!(b))" (conformance/eval_order_short_circuit). */
 static int and_right_first(Expr *e) {
     Expr *r = e->b;
-    return e->op == OP_AND && r->kind == EX_BINARY && r->op >= OP_EQ && r->op <= OP_GE && r->a->qt != QT_STRING &&
-           cpp_call_free(r);
+    if (e->op != OP_AND || !cpp_call_free(r))
+        return 0;
+    if (r->kind == EX_UNARY)
+        return r->op == OP_NEGATE;
+    return r->kind == EX_BINARY && ((r->op >= OP_EQ && r->op <= OP_GE && r->a->qt != QT_STRING) ||
+                                    r->op == OP_ANDALSO || r->op == OP_ORELSE);
 }
 
 /* One operand of a sequenced evaluation: its value, or (addr) the address
@@ -1123,6 +1167,23 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
 
 static void emit_binary(StrBuf *b, Expr *e);
 
+/* "(opq(x) != 0)" or "(opq(x) == 0)": an operand of _ANDALSO, _ORELSE or
+ * _NEGATE as a truth value. The identity function keeps a constant or
+ * bitwise operand (1 OR 2) from gcc's -Wint-in-bool-context and clang's
+ * -Wconstant-logical-operand and -Wtautological-bitwise-compare. */
+static void emit_truth(StrBuf *b, Conv c, Expr *x, const char *cmp) {
+    CType ct = is_qbr(c) ? CT_LLONG : x->ct;
+    const char *fn = ct == CT_INT ? RT("opq_int") : ct == CT_UINT ? RT("opq_uint") : ct == CT_LLONG ? RT("opq_ll")
+                   : ct == CT_ULLONG ? RT("opq_ull") : NULL;
+    sb_putc(b, '(');
+    if (fn)
+        sb_printf(b, "%s(", fn);
+    else
+        sb_putc(b, '(');
+    emit_conv(b, c, x);
+    sb_printf(b, ") %s 0)", cmp);
+}
+
 /* v converts to a C float (24-bit significand), and so to every wider float type, exactly. */
 static int float_exact(uint64_t v) {
     while (v && !(v & 1))
@@ -1164,6 +1225,12 @@ static void emit_expr(StrBuf *b, Expr *e) {
         var_ref(b, e->var);
         return;
     case EX_UNARY:
+        if (e->op == OP_NEGATE) {
+            sb_puts(b, "(-");
+            emit_truth(b, e->conv_a, e->a, "==");
+            sb_putc(b, ')');
+            return;
+        }
         sb_puts(b, e->op == OP_NEG ? "(-(" : "(~(");
         emit_conv(b, e->conv_a, e->a);
         sb_puts(b, "))");
@@ -1200,6 +1267,11 @@ static void emit_expr(StrBuf *b, Expr *e) {
     case EX_BINARY:
         break;
     }
+    /* C's && and || order their operands and skip the right one, as qb64pe's */
+    if (e->op == OP_ANDALSO || e->op == OP_ORELSE) {
+        emit_binary(b, e);
+        return;
+    }
     /* string operators and ^ are calls in qb64pe (qbs_add, qbs_equal, pow2):
      * right operand first; AND with a comparison that calls nothing on its
      * right: the comparison first; otherwise left to right */
@@ -1227,6 +1299,15 @@ static void emit_binary(StrBuf *b, Expr *e) {
         sb_puts(b, ", ");
         emit_conv(b, e->conv_b, e->b);
         sb_putc(b, ')');
+        return;
+    }
+    if (e->op == OP_ANDALSO || e->op == OP_ORELSE) {
+        /* qb64pe: -(a && b) */
+        sb_puts(b, "(-(");
+        emit_truth(b, e->conv_a, e->a, "!=");
+        sb_puts(b, e->op == OP_ANDALSO ? " && " : " || ");
+        emit_truth(b, e->conv_b, e->b, "!=");
+        sb_puts(b, "))");
         return;
     }
     int rel = e->op >= OP_EQ && e->op <= OP_GE;
@@ -1480,7 +1561,10 @@ static int expr_pure(Expr *e) {
         return place_pure(e);
     case EX_UNARY: return expr_pure(e->a);
     case EX_BINARY:
-        if (e->a->qt == QT_STRING || e->op == OP_POW)
+        /* the right operand of _ANDALSO or _ORELSE may be skipped: an element
+         * there may not have its address computed first (if i <= UBOUND(a)
+         * _ANDALSO a(i) ...; conformance/andalso) */
+        if (e->a->qt == QT_STRING || e->op == OP_POW || e->op == OP_ANDALSO || e->op == OP_ORELSE)
             return 0;
         return expr_pure(e->a) && expr_pure(e->b);
     case EX_CALL:
@@ -2345,6 +2429,7 @@ static int stmt_keeps(Stmt *s) {
     case ST_GOTO:
     case ST_EXIT:
     case ST_CONST:
+    case ST_SHARED:
     case ST_TYPE: return 1;
     default: return 0;
     }
@@ -2392,6 +2477,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         }
         return;
     case ST_CONST:
+    case ST_SHARED:
     case ST_TYPE:
         return;
     case ST_PRINT:
@@ -2434,7 +2520,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 else
                     ex_line(E, "{ %s qbv = %s; %s = qbv; }", vt, v, t);
             } else if (s->target->qt == QT_UDT)
-                emit_udt_assign(E, s->target->udt, t, v, has_effect(s->value) || has_effect(s->target));
+                emit_udt_assign(E, s->target->udt, t, v,
+                                !s->target->udt->builtin && (has_effect(s->value) || has_effect(s->target)));
             else if (s->target->fixlen)
                 ex_line(E, RT("fixstr_set") "(%s, %d, %s);", t, s->target->fixlen, v);
             else if (s->target->qt == QT_STRING)
@@ -2600,7 +2687,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             ex_line(E, "goto proc_exit;");
         return;
     case ST_ONERROR:
-        ex_line(E, RT("on_error_goto") "(%d);", s->lab ? s->lab->handler : 0);
+        if (s->mode == 1)
+            ex_line(E, RT("on_error_newhandler") "(%d);", s->lab->handler);
+        else if (s->mode == 2)
+            ex_line(E, RT("on_error_lasthandler") "();");
+        else
+            ex_line(E, RT("on_error_goto") "(%d);", s->lab ? s->lab->handler : 0);
         return;
     case ST_RESUME:
         if (s->resume_next)

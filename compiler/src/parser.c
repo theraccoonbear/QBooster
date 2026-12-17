@@ -1,12 +1,12 @@
 /* Recursive-descent parser: tokens -> AST.
  *
  * Operator precedence follows qb64pe's isoperator() table, lowest first:
- *   IMP, EQV, XOR, OR, AND, NOT, relational (= <> < > <= >=), + -,
- *   MOD, \, * /, unary minus, ^
+ *   _ORELSE, _ANDALSO, IMP, EQV, XOR, OR, AND, _NEGATE, NOT,
+ *   relational (= <> < > <= >=), + -, MOD, \, * /, unary minus, ^
  * All binary operators are left-associative (2 ^ 3 ^ 2 = 64), and unary
  * minus binds looser than ^ (-2 ^ 2 = -4). NOT may also follow a tighter
  * operator or unary minus (a + NOT b); its operand then runs through the
- * relational level.
+ * relational level. _NEGATE may not (qb64pe rejects a + _NEGATE b).
  *
  * Statements that belong to a feature group (file I/O, errors, ...) are
  * found in the groups' tables (ext.h); this file parses the language core:
@@ -199,6 +199,43 @@ static void memget_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+/* VAL(text$[, type]): the type is a numeric type name (qb64pe evaluatefunc, 'VAL support',
+ * through type2symbol$ in source/utilities/type.bas; conformance/val_types.bas,
+ * errors/val_type_*) */
+static void val_args(Parser *p, Expr *e) {
+    advance(p); /* ( */
+    e->args = xrealloc(e->args, sizeof *e->args);
+    e->args[0] = parse_expr(p);
+    e->nargs = 1;
+    if (cur(p)->kind == TK_COMMA) {
+        advance(p);
+        Token *t = cur(p);
+        int uns = 0;
+        if (t->kind == TK_IDENT && !t->suffix[0] && !strcmp(t->text, "_UNSIGNED")) {
+            uns = 1;
+            advance(p);
+            t = cur(p);
+        }
+        if (t->kind != TK_IDENT || t->suffix[0])
+            fatal_at(t->line, "Cannot convert type (%s%s) to symbol", uns ? "_UNSIGNED " : "",
+                     t->kind == TK_IDENT ? t->text : tok_desc(t));
+        QType qt = qt_from_name(t->text);
+        if (qt == QT_STRING || !strcmp(t->text, "_BIT"))
+            fatal_at(t->line, "VAL TYPE unsupported (%s%s)", uns ? "_UNSIGNED " : "", t->text);
+        if (uns)
+            qt = qt_unsigned_of(qt);
+        if (qt == QT_NONE)
+            fatal_at(t->line, "Cannot convert type (%s%s) to symbol", uns ? "_UNSIGNED " : "", t->text);
+        advance(p);
+        e->as_type = qt;
+    }
+    if (cur(p)->kind == TK_COMMA)
+        fatal_at(cur(p)->line, "Incorrect number of arguments - Reference: VAL(stringValue$[, numericalType])");
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of VAL, found %s", tok_desc(cur(p)));
+    advance(p);
+}
+
 /* .element[(subscripts)] ... after a name or an array element */
 static Expr *field_chain(Parser *p, Expr *e) {
     while (cur(p)->kind == TK_DOT) {
@@ -285,6 +322,9 @@ static Expr *parse_atom(Parser *p) {
         e->paren = 1;
         return e;
     }
+    if (t->kind == TK_IDENT && !t->suffix[0] &&
+        (!strcmp(t->text, "_ANDALSO") || !strcmp(t->text, "_ORELSE") || !strcmp(t->text, "_NEGATE")))
+        fatal_at(t->line, "expected an expression, found %s", tok_desc(t));
     if (t->kind == TK_IDENT) {
         advance(p);
         Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
@@ -292,6 +332,8 @@ static Expr *parse_atom(Parser *p) {
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
         if (e->kind == EX_CALL && !strcmp(e->text, "_MEMGET") && !e->suffix[0])
             memget_args(p, e);
+        else if (e->kind == EX_CALL && !strcmp(e->text, "VAL") && !e->suffix[0])
+            val_args(p, e);
         else if (e->kind == EX_CALL)
             call_args(p, e);
         return field_chain(p, e);
@@ -349,13 +391,38 @@ static Expr *parse_pow_operand(Parser *p) {
     return parse_atom(p);
 }
 
+static Expr *parse_pow(Parser *p);
+
+/* The right operand of ROOT: minus signs, then an operand with the ^ and ROOT after it */
+static Expr *parse_root_operand(Parser *p) {
+    if (is_op(cur(p), "-")) {
+        int line = advance(p)->line;
+        return negate(parse_root_operand(p), line);
+    }
+    return parse_pow(p);
+}
+
+/* ROOT exists only in a CONST (qb64pe's const_eval, Exponent): it binds as ^ does, and its
+ * left operand is the operand just before it, so a ^ b ROOT c is a ^ (b ROOT c) and
+ * a ROOT b ^ c is a ROOT (b ^ c) (const_root) */
 static Expr *parse_pow(Parser *p) {
     Expr *e = parse_atom(p);
-    while (is_op(cur(p), "^")) {
-        int line = advance(p)->line;
-        e = binary(OP_POW, e, parse_pow_operand(p), line);
+    for (;;) {
+        if (is_op(cur(p), "^")) {
+            int line = advance(p)->line;
+            e = binary(OP_POW, e, parse_pow_operand(p), line);
+        } else if (is_kw(cur(p), "ROOT")) {
+            int line = advance(p)->line;
+            if (!p->in_const)
+                fatal_at(line, "ROOT is only valid in a CONST");
+            if (e->kind == EX_BINARY && e->op == OP_POW && !e->paren)
+                e->b = binary(OP_ROOT, e->b, parse_root_operand(p), line);
+            else
+                e = binary(OP_ROOT, e, parse_root_operand(p), line);
+        } else {
+            return e;
+        }
     }
-    return e;
 }
 
 static Expr *parse_neg(Parser *p) {
@@ -464,11 +531,28 @@ static Expr *parse_left(Parser *p, ParseFn next, const char *kw, Op op) {
     return e;
 }
 
-static Expr *parse_and(Parser *p) { return parse_left(p, parse_not, "AND", OP_AND); }
+/* _NEGATE ranks between AND and NOT and only opens an operand of AND or a
+ * lower operator: its operand runs through NOT and the comparisons, and
+ * _NEGATE after NOT, a comparison, arithmetic or another _NEGATE is an
+ * error in qb64pe (conformance/negate.bas, errors/negate_*). */
+static Expr *parse_negate(Parser *p) {
+    if (is_kw(cur(p), "_NEGATE")) {
+        int line = advance(p)->line;
+        Expr *e = new_expr(EX_UNARY, line);
+        e->op = OP_NEGATE;
+        e->a = parse_not(p);
+        return e;
+    }
+    return parse_not(p);
+}
+
+static Expr *parse_and(Parser *p) { return parse_left(p, parse_negate, "AND", OP_AND); }
 static Expr *parse_or(Parser *p) { return parse_left(p, parse_and, "OR", OP_OR); }
 static Expr *parse_xor(Parser *p) { return parse_left(p, parse_or, "XOR", OP_XOR); }
 static Expr *parse_eqv(Parser *p) { return parse_left(p, parse_xor, "EQV", OP_EQV); }
-static Expr *parse_expr(Parser *p) { return parse_left(p, parse_eqv, "IMP", OP_IMP); }
+static Expr *parse_imp(Parser *p) { return parse_left(p, parse_eqv, "IMP", OP_IMP); }
+static Expr *parse_andalso(Parser *p) { return parse_left(p, parse_imp, "_ANDALSO", OP_ANDALSO); }
+static Expr *parse_expr(Parser *p) { return parse_left(p, parse_andalso, "_ORELSE", OP_ORELSE); }
 
 QType px_as_type(Parser *p) {
     return parse_as_type(p, NULL, NULL, NULL);
@@ -685,7 +769,59 @@ static void parse_bounds(Parser *p, DimDecl *d, int empty_ok) {
     px_expect(p, TK_RPAREN, "')' after the array bounds");
 }
 
-/* DIM, REDIM when redim is set, STATIC when is_static is set */
+/* The offset of the token after the parentheses that open at offset k */
+static int after_parens(Parser *p, int k) {
+    int depth = 0;
+    for (;; k++) {
+        TokKind t = peek_at(p, k)->kind;
+        if (t == TK_LPAREN)
+            depth++;
+        else if (t == TK_RPAREN && --depth == 0)
+            return k + 1;
+        else if (t == TK_EOL || t == TK_EOF)
+            return k;
+    }
+}
+
+/* REDIM of an array element of a TYPE: base[(subscripts)].element...(bounds),
+ * the last parentheses being the bounds (qb64pe source/qb64pe.bas, 'REDIM',
+ * redimMemberHandled). d->member is the element, with no subscripts. */
+static void parse_redim_member(Parser *p, DimDecl *d, Token *name) {
+    Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, name->line);
+    e->text = name->text;
+    memcpy(e->suffix, name->suffix, sizeof e->suffix);
+    if (e->kind == EX_CALL)
+        call_args(p, e);
+    while (cur(p)->kind == TK_DOT) {
+        advance(p);
+        Token *f = cur(p);
+        if (f->kind != TK_IDENT)
+            fatal_at(f->line, "expected an element name after '.', found %s", tok_desc(f));
+        advance(p);
+        Expr *x = new_expr(EX_FIELD, f->line);
+        x->a = e;
+        x->text = f->text;
+        memcpy(x->suffix, f->suffix, sizeof x->suffix);
+        e = x;
+        if (cur(p)->kind != TK_LPAREN)
+            continue;
+        if (peek_at(p, after_parens(p, 0))->kind == TK_DOT) {
+            x->has_args = 1;
+            call_args(p, x);
+        } else {
+            parse_bounds(p, d, 0);
+        }
+    }
+    if (!d->ndims)
+        fatal_at(name->line, "Expected array-name");
+    d->member = e;
+}
+
+/* DIM, REDIM when redim is set, STATIC when is_static is set; each as
+ * "name[(bounds)] [AS type], ..." or "AS type name[(bounds)], ...". REDIM of
+ * a name without bounds declares a variable as DIM does
+ * (conformance/redim_scalar). The messages are qb64pe's (source/qb64pe.bas,
+ * 'new dim syntax'). */
 static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
     Stmt *s = new_stmt(ST_DIM, line);
     s->mode = redim;
@@ -695,25 +831,44 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         s->preserve = 1;
     if (!is_static && px_accept_kw(p, "SHARED"))
         s->shared = 1;
+    DimDecl list;
+    memset(&list, 0, sizeof list);
+    list.as_type = QT_NONE;
+    int as_list = px_accept_kw(p, "AS");
+    if (as_list) {
+        if (!at_stmt_end(p))
+            list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+        if (at_stmt_end(p))
+            fatal_at(line, "Expected %s AS type variable-list or %s variable-name AS type", kw, kw);
+    }
     for (;;) {
         Token *t = cur(p);
+        if (as_list && at_stmt_end(p))
+            fatal_at(line, "Expected %s AS type variable-list or %s variable-name AS type", kw, kw);
+        if (!as_list && s->ndecls && is_kw(t, "AS"))
+            fatal_at(t->line, "DIM: Expected ,");
         if (t->kind != TK_IDENT)
             fatal_at(t->line, "expected a variable name in %s, found %s", kw, tok_desc(t));
         advance(p);
         s->decls = xrealloc(s->decls, (size_t)(s->ndecls + 1) * sizeof *s->decls);
         DimDecl *d = &s->decls[s->ndecls++];
-        memset(d, 0, sizeof *d);
+        *d = list;
         d->name = t->text;
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
-        d->as_type = QT_NONE;
-        d->fixlen = 0;
-        d->fixname = NULL;
         d->line = t->line;
-        if (cur(p)->kind == TK_LPAREN)
+        if (as_list && d->suffix[0])
+            fatal_at(d->line, "Cannot use type symbol with %s AS type variable-list (%s)", kw, d->suffix);
+        int paren = cur(p)->kind == TK_LPAREN;
+        if (redim && peek_at(p, paren ? after_parens(p, 0) : 0)->kind == TK_DOT) {
+            parse_redim_member(p, d, t);
+            if (is_kw(cur(p), "AS"))
+                fatal_at(cur(p)->line, "DIM: Expected ,");
+            paren = 1;
+        } else if (paren)
             parse_bounds(p, d, 1);
-        else if (redim)
-            fatal_at(t->line, "REDIM needs array bounds ('%s')", t->text);
-        if (px_accept_kw(p, "AS")) {
+        if (as_list && cur(p)->kind != TK_COMMA && !at_stmt_end(p))
+            fatal_at(d->line, s->ndecls == 1 && !paren ? "Unknown type" : "DIM: Expected ,");
+        if (!as_list && px_accept_kw(p, "AS")) {
             if (d->suffix[0])
                 fatal_at(d->line, "'%s%s' has a type suffix and an AS clause", d->name, d->suffix);
             d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
@@ -725,7 +880,87 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
     return s;
 }
 
-/* TYPE name, then one "element[(bounds)] AS type" per statement, END TYPE */
+/* SHARED name[()] [AS type], ... or SHARED AS type name[()], ... in a SUB or
+ * FUNCTION; the messages are qb64pe's (source/qb64pe.bas, 'SHARED (SUB)') */
+static Stmt *parse_shared(Parser *p, int line) {
+    if (!p->proc)
+        fatal_at(line, "SHARED must be used within a SUB/FUNCTION");
+    if (at_stmt_end(p))
+        fatal_at(line, "Expected SHARED ...");
+    Stmt *s = new_stmt(ST_SHARED, line);
+    DimDecl list;
+    memset(&list, 0, sizeof list);
+    list.as_type = QT_NONE;
+    int as_list = px_accept_kw(p, "AS");
+    if (as_list)
+        list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+    for (;;) {
+        Token *t = cur(p);
+        if (t->kind != TK_IDENT)
+            fatal_at(t->line, "expected a variable name in SHARED, found %s", tok_desc(t));
+        advance(p);
+        s->decls = xrealloc(s->decls, (size_t)(s->ndecls + 1) * sizeof *s->decls);
+        DimDecl *d = &s->decls[s->ndecls++];
+        *d = list;
+        d->name = t->text;
+        memcpy(d->suffix, t->suffix, sizeof d->suffix);
+        d->line = t->line;
+        if (as_list && d->suffix[0])
+            fatal_at(d->line, "Cannot use type symbol with SHARED AS type variable-list (%s)", d->suffix);
+        if (cur(p)->kind == TK_LPAREN) {
+            advance(p);
+            if (cur(p)->kind != TK_RPAREN)
+                fatal_at(d->line, "Expected ()");
+            advance(p);
+            d->ndims = -1;
+        }
+        if (!as_list && px_accept_kw(p, "AS")) {
+            d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
+            if (d->suffix[0])
+                fatal_at(d->line, "Expected symbol or AS type after variable name");
+        }
+        if (cur(p)->kind != TK_COMMA)
+            break;
+        advance(p);
+    }
+    return s;
+}
+
+/* "AS type element[(bounds)], ..." in a TYPE; the messages are qb64pe's
+ * (source/qb64pe.bas, 'new AS type element-list syntax') */
+static void parse_type_as_list(Parser *p, Udt *u) {
+    const char *expected = "Expected element-name AS type, AS type element-list, or END TYPE";
+    int line = cur(p)->line;
+    advance(p); /* AS */
+    DimDecl list;
+    memset(&list, 0, sizeof list);
+    if (at_stmt_end(p))
+        fatal_at(line, "%s", expected);
+    list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+    for (int first = 1;; first = 0) {
+        Token *t = cur(p);
+        if (t->kind != TK_IDENT || t->suffix[0])
+            fatal_at(line, "%s", first ? expected : "Expected element-name");
+        advance(p);
+        u->decls = xrealloc(u->decls, (size_t)(u->ndecls + 1) * sizeof *u->decls);
+        DimDecl *d = &u->decls[u->ndecls++];
+        *d = list;
+        d->name = t->text;
+        d->line = t->line;
+        if (cur(p)->kind == TK_LPAREN)
+            parse_bounds(p, d, 0);
+        if (at_stmt_end(p))
+            return;
+        if (cur(p)->kind != TK_COMMA)
+            fatal_at(line, "Expected,");
+        advance(p);
+        if (at_stmt_end(p))
+            fatal_at(line, "Expected element-name");
+    }
+}
+
+/* TYPE name, then one "element[(bounds)] AS type" or "AS type element[(bounds)],
+ * ..." per statement, END TYPE */
 static Stmt *parse_type(Parser *p, int line) {
     if (p->proc)
         fatal_at(line, "TYPE is not allowed in a SUB or FUNCTION");
@@ -750,6 +985,10 @@ static Stmt *parse_type(Parser *p, int line) {
             advance(p);
             advance(p);
             break;
+        }
+        if (is_kw(t, "AS")) {
+            parse_type_as_list(p, u);
+            continue;
         }
         if (t->kind != TK_IDENT)
             fatal_at(t->line, "expected an element name in TYPE %s, found %s", u->name, tok_desc(t));
@@ -1129,6 +1368,25 @@ static Stmt *parse_on(Parser *p, int line) {
     }
     expect_kw(p, "GOTO");
     Stmt *s = new_stmt(ST_ONERROR, line);
+    /* the handler history (mode 1 _NEWHANDLER label, 2 _LASTHANDLER); qb64pe's messages */
+    if (is_kw(cur(p), "_NEWHANDLER") || is_kw(cur(p), "_LASTHANDLER")) {
+        int last = is_kw(cur(p), "_LASTHANDLER");
+        advance(p);
+        if (last) {
+            if (!at_stmt_end(p))
+                fatal_at(line, "No label allowed after _LASTHANDLER");
+            s->mode = 2;
+            s->label = xstrdup("");
+            return s;
+        }
+        if (at_stmt_end(p))
+            fatal_at(line, "Expected: ON ERROR GOTO [_NEWHANDLER] label");
+        if (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0)
+            fatal_at(line, "Zero not allowed after _NEWHANDLER");
+        s->mode = 1;
+        s->label = label_name(p);
+        return s;
+    }
     if (cur(p)->kind == TK_NUMBER && cur(p)->is_int && cur(p)->ival == 0) {
         advance(p);
         s->label = xstrdup("");
@@ -1501,6 +1759,12 @@ static Stmt *parse_statement_raw(Parser *p) {
             expect_stmt_end(p);
             return s;
         }
+        if (!strcmp(k, "SHARED")) {
+            advance(p);
+            Stmt *s = parse_shared(p, line);
+            expect_stmt_end(p);
+            return s;
+        }
         if (!strcmp(k, "STATIC")) {
             advance(p);
             if (!p->proc)
@@ -1701,12 +1965,60 @@ static void parse_block(Parser *p, Block *b, StopSet stops) {
     }
 }
 
+/* ; , + ) and the comparisons: what may follow a string literal in a PRINT expression */
+static int continues_string(const Token *t) {
+    if (t->kind == TK_SEMI || t->kind == TK_COMMA || t->kind == TK_RPAREN)
+        return 1;
+    return t->kind == TK_OP && strcmp(t->text, "-") && strcmp(t->text, "*") && strcmp(t->text, "/") &&
+           strcmp(t->text, "\\") && strcmp(t->text, "^");
+}
+
+/* ; , + ( the comparisons and USING: what may come before a string literal in PRINT */
+static int precedes_string(Token *t) {
+    if (t->kind == TK_SEMI || t->kind == TK_COMMA || t->kind == TK_LPAREN || is_kw(t, "USING"))
+        return 1;
+    return continues_string(t) && t->kind == TK_OP;
+}
+
+/* qb64pe puts a ';' into a PRINT statement (not PRINT # or PRINT USING) after a string
+ * literal that the next element cannot continue, and before a string literal that the element
+ * before it cannot lead into: PRINT 123"abc"n is PRINT 123; "abc"; n (qb64pe.bas, 'check to
+ * see if we need to auto-add semicolons'; print_auto_semicolon). Done on the tokens before
+ * parsing, as qb64pe does on its elements. */
+static void print_semicolons(TokenList *tl) {
+    Token *out = xmalloc((size_t)tl->n * 2 * sizeof *out);
+    int n = 0, in_print = 0, first = 0;
+    for (int i = 0; i < tl->n; i++) {
+        Token *t = &tl->toks[i];
+        if (in_print && (t->kind == TK_EOL || t->kind == TK_COLON || t->kind == TK_EOF || is_kw(t, "ELSE")))
+            in_print = 0;
+        if (in_print) {
+            Token *prev = &out[n - 1];
+            if (!first && !continues_string(t) &&
+                (prev->kind == TK_STRING || (t->kind == TK_STRING && !precedes_string(prev)))) {
+                memset(&out[n], 0, sizeof out[n]);
+                out[n].kind = TK_SEMI;
+                out[n].line = t->line;
+                n++;
+            }
+            first = 0;
+        } else if (is_kw(t, "PRINT") && i + 1 < tl->n && tl->toks[i + 1].kind != TK_HASH &&
+                   !is_kw(&tl->toks[i + 1], "USING")) {
+            in_print = first = 1;
+        }
+        out[n++] = *t;
+    }
+    tl->toks = out;
+    tl->n = n;
+}
+
 Program *parse_program(TokenList *toks) {
     Parser p;
     memset(&p, 0, sizeof p);
     p.tl = toks;
     Program *prog = xcalloc(1, sizeof *prog);
     p.prog = prog;
+    print_semicolons(toks);
     scan_sub_labels(&p);
     parse_block(&p, &prog->main, STOP_NONE);
     return prog;

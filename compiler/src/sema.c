@@ -26,7 +26,8 @@
  *  _OFFSET   see type_offset_op().
  *
  * Scopes (conformance/sub_scope.bas, sub_byref.bas, const_types.bas):
- * module variables are visible in SUBs and FUNCTIONs only when DIM SHARED;
+ * module variables are visible in SUBs and FUNCTIONs only when DIM SHARED, or
+ * after a SHARED statement in the procedure (sema_shared);
  * names a SUB or FUNCTION uses without declaring them are its own locals;
  * CONSTs of the module are visible everywhere, a SUB's CONSTs only in it.
  * An integer CONST is _INTEGER64 (_UNSIGNED _INTEGER64 when its value is
@@ -99,10 +100,27 @@ static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
     return v;
 }
 
+/* the index of v among the current procedure's SHARED variables, or -1 */
+static int share_index(Sema *s, Var *v) {
+    if (s->proc)
+        for (int i = 0; i < s->proc->nshares; i++)
+            if (s->proc->shares[i] == v)
+                return i;
+    return -1;
+}
+
 static int visible_global(Sema *s, Var *v) {
     if (v->kind == VK_CONST)
         return v->owner == NULL || v->owner == s->proc;
-    return v->kind == VK_GLOBAL && (!s->proc || v->shared);
+    return v->kind == VK_GLOBAL && (!s->proc || v->shared || share_index(s, v) >= 0);
+}
+
+/* Declared AS where the name is used: a SHARED statement decides that for its
+ * procedure, whatever the module's DIM said (qb64pe swaps the variable's
+ * mayhave and musthave for the procedure; source/qb64pe.bas, 'SHARED (SUB)'). */
+static int as_visible(Sema *s, Var *v) {
+    int k = share_index(s, v);
+    return k >= 0 ? s->proc->share_as[k] : v->as_decl;
 }
 
 static Var *find_const(Sema *s, const char *name) {
@@ -124,7 +142,7 @@ static Var *find_as_of(Sema *s, const char *name, int arrays) {
             if (v->as_decl && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->as_decl && v->kind == VK_GLOBAL && !v->ndims == !arrays && visible_global(s, v) &&
+        if (v->kind == VK_GLOBAL && as_visible(s, v) && !v->ndims == !arrays && visible_global(s, v) &&
             !strcmp(v->name, name))
             return v;
     return NULL;
@@ -225,7 +243,7 @@ static void reject_gl(const char *name, const char *suffix, int line) {
 static void reject_function_name(const char *name, const char *suffix, int line) {
     static const char *const fns[] = {
         "CVDMBF", "CVSMBF", "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
-        "SCREEN", "SETMEM", "SHELL", "STICK", "STRIG", "VARPTR", "VARSEG",
+        "SCREEN", "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
         "IOCTL$", "MKDMBF$", "MKSMBF$", "VARPTR$", NULL};
     int dollar = !strcmp(suffix, "$");
     size_t n = strlen(name);
@@ -464,6 +482,8 @@ static void type_field(Sema *s, Expr *e) {
     }
     if (!e->has_args)
         fatal_at(e->line, "element '%s' is an array: it needs subscripts", f->name);
+    if (e->nargs == 0)
+        fatal_at(e->line, "Expected array index");
     if (e->nargs != f->ndims)
         fatal_at(e->line, "element '%s' has %d dimension%s, got %d subscript%s", f->name, f->ndims,
                  f->ndims == 1 ? "" : "s", e->nargs, e->nargs == 1 ? "" : "s");
@@ -475,11 +495,43 @@ static void type_field(Sema *s, Expr *e) {
     }
 }
 
+Field *sx_field(Sema *s, Expr *e) {
+    return field_of(s, e);
+}
+
 Field *sx_field_array(Sema *s, Expr *e, const char *what) {
     Field *f = field_of(s, e);
     if (!f->ndims || e->has_args)
         fatal_at(e->line, "%s needs an array; element '%s' is not one", what, f->name);
     return f;
+}
+
+/* REDIM [_PRESERVE] of an array element of a TYPE: its storage is fixed, so the
+ * bounds must be constant and the element's own (qb64pe source/qb64pe.bas,
+ * 'REDIM', redimMemberHandled and ParseUDTArrayBounds). */
+static void redim_member(Sema *s, DimDecl *d) {
+    Expr *e = d->member;
+    Field *f = field_of(s, e);
+    if (!f->ndims)
+        fatal_at(d->line, "Expected array-name");
+    int same = d->ndims == f->ndims;
+    for (int k = 0; k < d->ndims; k++) {
+        int64_t b[2] = {0, 0};
+        for (int j = 0; j < 2; j++) {
+            Expr *x = d->bounds[2 * k + j];
+            if (!x)
+                continue;
+            type_expr(s, x);
+            sx_need_num(x, "an array bound");
+            if (!const_int(x, &b[j]))
+                fatal_at(d->line, "TYPE member array bounds must be constant");
+        }
+        if (b[1] < b[0])
+            fatal_at(d->line, "Invalid array bounds");
+        same = same && b[0] == f->lb[k] && b[1] - b[0] + 1 == f->n[k];
+    }
+    if (!same)
+        fatal_at(d->line, "Cannot change the number of elements an array has!");
 }
 
 /* a variable, array element or element that can be passed by reference */
@@ -522,6 +574,48 @@ static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     v->udt = d->udt;
     v->persist = persist;
     v->fixlen = fixlen;
+}
+
+/* SHARED in a SUB or FUNCTION (qb64pe source/qb64pe.bas, 'SHARED (SUB)'): each name
+ * is the module variable of that name and type (its suffix, its AS type, else
+ * SINGLE), an array with () (conformance/shared_stmt). A missing array is an error; a
+ * missing variable is made at module level, unless OPTION _EXPLICIT is on. The name is
+ * the module's from this statement to the end of the procedure, but a local the
+ * procedure used before keeps the name (shared_stmt_forms). */
+static void sema_shared(Sema *s, Stmt *st) {
+    for (int i = 0; i < st->ndecls; i++) {
+        DimDecl *d = &st->decls[i];
+        int arr = d->ndims != 0;
+        need_not_builtin(d->name, d->as_type != QT_NONE ? "" : d->suffix, d->line, "Invalid variable name");
+        if (d->as_type == QT_UDT)
+            d->udt = need_udt(s, d->udt_name, d->line);
+        QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : QT_SINGLE;
+        int fixlen = fixlen_of(s, d);
+        Var *v = NULL;
+        for (Var *g = s->prog->globals; g && !v; g = g->next)
+            if (g->kind == VK_GLOBAL && !g->ndims == !arr && g->type == t && !strcmp(g->name, d->name) &&
+                (t != QT_UDT || g->udt == d->udt) && (d->as_type == QT_NONE || g->fixlen == fixlen))
+                v = g;
+        if (!v) {
+            if (arr)
+                fatal_at(d->line, "Array '%s' not defined", d->name);
+            if (s->prog->option_explicit)
+                fatal_at(d->line, "Variable '%s' (%s) not defined", d->name, type_desc(t, d->udt));
+            v = new_var(s, d->name, t, VK_GLOBAL);
+            v->as_decl = d->as_type != QT_NONE;
+            v->udt = d->udt;
+            v->fixlen = fixlen;
+        }
+        Proc *pr = s->proc;
+        int k = share_index(s, v);
+        if (k < 0) {
+            k = pr->nshares++;
+            pr->shares = xrealloc(pr->shares, (size_t)pr->nshares * sizeof *pr->shares);
+            pr->share_as = xrealloc(pr->share_as, (size_t)pr->nshares);
+        }
+        pr->shares[k] = v;
+        pr->share_as[k] = d->as_type != QT_NONE;
+    }
 }
 
 /* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
@@ -674,10 +768,16 @@ static Var *implicit_array(Sema *s, const char *name, const char *suffix, int nd
     return v;
 }
 
-/* name(subscripts): an element of the array v */
+/* name(subscripts): an element of the array v. name() is the element at
+ * offset 0, the first in memory, with no check, as qb64pe's arrayreference
+ * gives it for an empty index list (conformance/arr_empty_subscripts_*,
+ * arr_whole_assign_*). */
 static void type_index(Sema *s, Expr *e, Var *v) {
-    if (e->nargs == 0)
-        fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", e->text);
+    if (e->nargs == 0) {
+        e->kind = EX_INDEX;
+        set_from_var(e, v);
+        return;
+    }
     if (v->ndims < 0)
         v->ndims = e->nargs;
     if (e->nargs != v->ndims)
@@ -765,7 +865,10 @@ static const char *op_name(Op op) {
     case OP_LT: return "<"; case OP_GT: return ">"; case OP_LE: return "<=";
     case OP_GE: return ">="; case OP_AND: return "AND"; case OP_OR: return "OR";
     case OP_XOR: return "XOR"; case OP_EQV: return "EQV"; case OP_IMP: return "IMP";
-    case OP_NOT: return "NOT"; case OP_NEG: return "-"; default: return "?";
+    case OP_ANDALSO: return "_ANDALSO"; case OP_ORELSE: return "_ORELSE";
+    case OP_NOT: return "NOT"; case OP_NEG: return "-"; case OP_NEGATE: return "_NEGATE";
+    case OP_ROOT: return "ROOT";
+    default: return "?";
     }
 }
 
@@ -839,8 +942,12 @@ static void type_binary_typed(Expr *e) {
         }
         fatal_at(e->line, "type mismatch: '%s' is not defined for strings", op_name(e->op));
     }
-    if (type_offset_op(e, is_rel))
+    int short_circuit = e->op == OP_ANDALSO || e->op == OP_ORELSE;
+    if (type_offset_op(e, is_rel)) {
+        if (short_circuit)
+            e->ct = CT_INT;
         return;
+    }
     switch (e->op) {
     case OP_ADD:
     case OP_SUB:
@@ -867,6 +974,10 @@ static void type_binary_typed(Expr *e) {
         e->ct = CT_LDOUBLE;
         return;
     }
+    case OP_ROOT:
+        e->qt = QT_FLOAT;
+        e->ct = CT_LDOUBLE;
+        return;
     case OP_IDIV:
     case OP_MOD:
     case OP_AND:
@@ -874,10 +985,14 @@ static void type_binary_typed(Expr *e) {
     case OP_XOR:
     case OP_EQV:
     case OP_IMP:
+    case OP_ANDALSO:
+    case OP_ORELSE:
         e->conv_a = to_int(a);
         e->conv_b = to_int(b);
         e->qt = int_markup(a->qt, e->conv_a, b->qt, e->conv_b);
-        e->ct = ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
+        /* qb64pe writes -(a && b): a C int, typed as the markup (both _UNSIGNED
+         * _INTEGER64 operands give one, so true prints as 18446744073709551615) */
+        e->ct = short_circuit ? CT_INT : ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
         return;
     case OP_EQ:
     case OP_NE:
@@ -1112,14 +1227,15 @@ static void type_expr(Sema *s, Expr *e) {
         /* the result type is qb64pe's markup of the operand alone */
         if (qt_is_offset(e->a->qt)) {
             e->qt = e->a->qt;
-            e->ct = e->a->ct;
+            e->ct = e->op == OP_NEGATE ? CT_INT : e->a->ct;
         } else if (e->op == OP_NEG) {
             e->qt = qt_is_float(e->a->qt) ? e->a->qt : int_markup(e->a->qt, CV_NONE, e->a->qt, CV_NONE);
             e->ct = e->a->ct;
         } else {
             e->conv_a = to_int(e->a);
             e->qt = int_markup(e->a->qt, e->conv_a, e->a->qt, e->conv_a);
-            e->ct = conv_ct(e->conv_a, e->a->ct);
+            /* _NEGATE is -(!a), a C int */
+            e->ct = e->op == OP_NEGATE ? CT_INT : conv_ct(e->conv_a, e->a->ct);
         }
         return;
     case EX_BINARY:
@@ -1312,8 +1428,13 @@ static int has_nonzero_digit(const char *t) {
     return 0;
 }
 
+static int has_root(const Expr *e);
+static int64_t cqbr(long double f);
+static int ceval_in_root; /* evaluating an operand of ROOT */
+
 static int ceval(Expr *e, CEval *r) {
     CEval a, b;
+    int ok;
     r->tiny = 0;
     switch (e->kind) {
     case EX_NUM:
@@ -1370,7 +1491,10 @@ static int ceval(Expr *e, CEval *r) {
         }
         return 0;
     case EX_BINARY:
-        if (!ceval(e->a, &a) || !ceval(e->b, &b))
+        ceval_in_root += e->op == OP_ROOT;
+        ok = ceval(e->a, &a) && ceval(e->b, &b);
+        ceval_in_root -= e->op == OP_ROOT;
+        if (!ok)
             return 0;
         if (a.cls == CK_STR || b.cls == CK_STR) {
             if (e->op != OP_ADD || a.cls != b.cls)
@@ -1382,6 +1506,43 @@ static int ceval(Expr *e, CEval *r) {
             r->cls = CK_STR;
             r->s = t;
             r->len = a.len + b.len;
+            return 1;
+        }
+        if (e->op == OP_ROOT) {
+            /* qb64pe const_eval, Exponent: on the _FLOAT values, which for an integer literal
+             * is its _INTEGER64 value (elementGetNumericValue: floating = integral) */
+            long double x = a.cls == CK_FLT ? a.f : (long double)a.i;
+            long double y = b.cls == CK_FLT ? b.f : (long double)b.i;
+            long double sig = 1, ex;
+            if (x < 0 && y >= 1) {
+                sig = -1;
+                x = -x;
+            }
+            ex = 1.0L / y;
+            if (ex != floorl(ex) && y < 1) {
+                sig = x > 0 ? 1 : x < 0 ? -1 : 0;
+                x = fabsl(x);
+            }
+            r->cls = CK_FLT;
+            r->f = sig * powl(x, ex);
+            return 1;
+        }
+        if (e->op == OP_POW && (ceval_in_root || has_root(e))) {
+            /* folded only beside ROOT, which must fold: const_eval's ^ is on the _FLOAT values
+             * when either is a float, else on the integers, stored back as an _INTEGER64 */
+            if (a.cls == CK_FLT || b.cls == CK_FLT) {
+                long double x = a.cls == CK_FLT ? a.f : (long double)a.i;
+                long double y = b.cls == CK_FLT ? b.f : (long double)b.i;
+                if (x < 0 && y != floorl(y))
+                    return 0;
+                r->cls = CK_FLT;
+                r->f = powl(x, y);
+                return 1;
+            }
+            long double x = a.cls == CK_UINT ? (long double)(uint64_t)a.i : (long double)a.i;
+            long double y = b.cls == CK_UINT ? (long double)(uint64_t)b.i : (long double)b.i;
+            r->cls = a.cls == CK_UINT || b.cls == CK_UINT ? CK_UINT : CK_INT;
+            r->i = cqbr(powl(x, y));
             return 1;
         }
         if (a.cls == CK_FLT || b.cls == CK_FLT || e->op == OP_DIV) {
@@ -1457,6 +1618,9 @@ static ConstVal *const_fold(Expr *v, QType sfx) {
     CEval r;
     if (!ceval(v, &r))
         return NULL;
+    /* an infinite ROOT result (4 ROOT 0) is the text INF, which reads back as 0 (const_root) */
+    if (r.cls == CK_FLT && isinf(r.f) && has_root(v))
+        r.f = 0;
     if (r.cls == CK_FLT) {
         r.f = round19(r.f);
         int whole = !r.tiny && isfinite(r.f) && r.f > -1e19L && r.f < 1e19L &&
@@ -1521,11 +1685,41 @@ static int const_equal(const ConstVal *old, const ConstVal *nw) {
     }
 }
 
+static int has_root(const Expr *e) {
+    if (!e)
+        return 0;
+    if (e->kind == EX_BINARY)
+        return e->op == OP_ROOT || has_root(e->a) || has_root(e->b);
+    return e->kind == EX_UNARY && has_root(e->a);
+}
+
+/* An operator qb64pe's CONST evaluator (const_eval.bas) does not know, or NULL */
+static const char *const_unknown_op(Expr *e) {
+    if (!e)
+        return NULL;
+    if ((e->kind == EX_UNARY || e->kind == EX_BINARY) &&
+        (e->op == OP_ANDALSO || e->op == OP_ORELSE || e->op == OP_NEGATE))
+        return op_name(e->op);
+    const char *r = NULL;
+    if (e->kind == EX_UNARY || e->kind == EX_BINARY) {
+        r = const_unknown_op(e->a);
+        if (!r && e->kind == EX_BINARY)
+            r = const_unknown_op(e->b);
+    } else if (e->kind == EX_CALL) {
+        for (int i = 0; i < e->nargs && !r; i++)
+            r = const_unknown_op(e->args[i]);
+    }
+    return r;
+}
+
 static void sema_const(Sema *s, Stmt *st) {
     for (int i = 0; i < st->ndecls; i++) {
         DimDecl *d = &st->decls[i];
         Expr *v = st->args[i];
         need_not_builtin(d->name, d->suffix, d->line, "Invalid name");
+        const char *bad = const_unknown_op(v);
+        if (bad)
+            fatal_at(d->line, "%s cannot be used in a CONST", bad);
         type_expr(s, v);
         Var *old = find_const(s, d->name);
         if (old && (old->owner == s->proc)) {
@@ -1548,6 +1742,8 @@ static void sema_const(Sema *s, Stmt *st) {
         else
             t = qt_is_int(v->qt) ? (qt_is_unsigned(v->qt) ? QT_UINT64 : QT_INT64) : QT_DOUBLE;
         ConstVal *cv = const_fold(v, d->suffix[0] ? t : QT_NONE);
+        if (!cv && has_root(v))
+            fatal_at(d->line, "ROOT needs operands qbooster can fold: numbers and CONSTs");
         if (!d->suffix[0] && cv && cv->cls == CK_INT && t == QT_DOUBLE) {
             /* a whole float reads back from qb64pe's text as an integer: _INTEGER64
              * (conformance/const_float_whole.bas) */
@@ -1641,7 +1837,7 @@ static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
         "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
-        "SEEK", "NAME", "SHELL", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
+        "SEEK", "NAME", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
         NULL};
     for (int i = 0; words[i]; i++)
@@ -1666,7 +1862,9 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
         /* STATIC, and every DIM of a SUB ... STATIC, keeps its variables across calls */
         int persist = st->static_decl || (s->proc && s->proc->all_static);
         for (int i = 0; i < st->ndecls; i++) {
-            if (st->decls[i].ndims)
+            if (st->decls[i].member)
+                redim_member(s, &st->decls[i]);
+            else if (st->decls[i].ndims)
                 declare_array(s, &st->decls[i], st->shared, st->mode, persist, st->dyn);
             else
                 declare(s, &st->decls[i], st->shared, persist);
@@ -1675,6 +1873,9 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
     }
     case ST_TYPE:
         sema_type(s, st->udt);
+        return;
+    case ST_SHARED:
+        sema_shared(s, st);
         return;
     case ST_CONST:
         sema_const(s, st);

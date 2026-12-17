@@ -1,0 +1,55 @@
+# Written by scripts/oracle-programs.sh --bless from the qb64pe build; never edit by hand.
+# qb64pe: QB64-PE Compiler V4.5.0
+# commit: 7918186c654ec1191b10c88a70778292462dfe42
+# host: Linux x86_64
+== run 1:
+
+IniClose after reading leaves the file untouched
+
+IniClose never writes one file's content into another
+
+No file handles are kept open
+
+IniDeleteSection on a missing global section
+
+Write errors are reported, not fatal
+
+Read-only file
+
+Caller's file$ variable is not modified
+
+Values read back exactly as written
+
+Line breaks in values are rejected
+
+Reading values
+
+Updating keeps spelling, spacing and comments
+
+New keys and sections
+
+New file
+
+CRLF files stay CRLF
+
+Deleting
+
+Sorting
+
+Moving
+
+IniDisableAutoCommit
+
+IniForceReload
+
+Setter subs
+
+Reading all keys
+
+Listing sections
+
+Section index
+
+ 102 passed, 0 failed
+== exit 0
+== files

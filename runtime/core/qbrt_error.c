@@ -127,8 +127,32 @@ void qbrt_set_error_entry(void (*entry)(void)) {
     error_entry = entry;
 }
 
+/* qb64pe's error_handler_history: ON ERROR GOTO _NEWHANDLER pushes the
+ * handler in force, _LASTHANDLER pops it (none: no handler), ON ERROR GOTO 0
+ * clears the history and a plain ON ERROR GOTO label leaves it alone
+ * (conformance/error_handler_history). */
+static int *history;
+static int nhistory, history_cap;
+
 void qbrt_on_error_goto(int h) {
     handler = h;
+    if (!h)
+        nhistory = 0;
+}
+
+void qbrt_on_error_newhandler(int h) {
+    if (nhistory == history_cap) {
+        history_cap = history_cap ? history_cap * 2 : 16;
+        history = realloc(history, (size_t)history_cap * sizeof *history);
+        if (!history)
+            abort();
+    }
+    history[nhistory++] = handler;
+    handler = h;
+}
+
+void qbrt_on_error_lasthandler(void) {
+    handler = nhistory ? history[--nhistory] : 0;
 }
 
 void qbrt_check(int line, int incl_line, const char *incl_file) {

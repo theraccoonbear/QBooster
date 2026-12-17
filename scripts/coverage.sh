@@ -30,6 +30,10 @@
 #                       items and not inside a dotted name (c.pos), in a
 #                       conformance/*.bas case (the case where it is densest is cited)
 #   untested            accepted, but no conformance case uses it
+# Tokens are those of scripts/bas-tokens.awk. A last section gives, for each
+# oracle program (ADR-1345), the classes of the keywords its entries use, from
+# conformance/oracle-programs/NAME/keywords.txt (scripts/oracle-programs.sh
+# --keywords).
 #
 # --check changes nothing: it exits non-zero and prints a diff when the
 # committed docs/coverage.md is stale. Both modes fail when the TSV and
@@ -189,42 +193,25 @@ done <"$T/progs" >"$T/results"
     conformance/pending/*) k=pending ;;
     *) k=case ;;
     esac
-    tr -d '\r' <"$ROOT/$f" | awk -v file="$f" -v kind="$k" -v kwfile="$T/kw" '
+    tr -d '\r' <"$ROOT/$f" | awk -f "$ROOT/scripts/bas-tokens.awk" | awk -v file="$f" -v kind="$k" -v kwfile="$T/kw" '
         BEGIN { while ((getline w < kwfile) > 0) kw[w] = 1 }
-        {
-            line = toupper($0)
-            out = ""
-            instr = 0
-            n = length(line)
-            for (i = 1; i <= n; i++) {
-                c = substr(line, i, 1)
-                if (instr) { if (c == "\"") instr = 0; continue }
-                if (c == "\"") { instr = 1; out = out " "; continue }
-                if (c == "\047") {
-                    rest = substr(line, i + 1)
-                    if (rest ~ /^[ \t]*\$/) out = out " " rest
-                    break
-                }
-                out = out c
-            }
-            gsub(/[^A-Z0-9_$?.]/, " ", out)
-            nf = split(out, t, " ")
-            for (j = 1; j <= nf; j++) {
-                if (t[j] == "REM") {
-                    if (j < nf && substr(t[j + 1], 1, 1) != "$") { cnt["REM"]++; total++; break }
-                }
-                total++
-                if (t[j] in kw) cnt[t[j]]++
-                if (t[j] == "DATA") break
-            }
-        }
+        { total++; if ($0 in kw) cnt[$0]++ }
         END { for (w in cnt) print w "\t" kind "\t" file "\t" cnt[w] "\t" total }
     '
 done >"$T/uses"
 
+# Keywords of the oracle programs (ADR-1345): NAME TAB COMMIT TAB KEYWORD.
+for f in "$ROOT"/conformance/oracle-programs/*/keywords.txt; do
+    [ -f "$f" ] || continue
+    n=$(basename "$(dirname "$f")")
+    c=$(sed -n 's/^# commit: //p' "$f")
+    grep -v '^#' "$f" | awk -v n="$n" -v c="$c" '{ print n "\t" c "\t" $0 }'
+done >"$T/oracle"
+
 # The report.
 awk -F'\t' -v version="$version" \
-    -v kindsf="$T/kinds" -v probesf="$T/probes" -v resultsf="$T/results" -v usesf="$T/uses" -v kwf="$T/kw" '
+    -v kindsf="$T/kinds" -v probesf="$T/probes" -v resultsf="$T/results" -v usesf="$T/uses" -v kwf="$T/kw" \
+    -v oraclef="$T/oracle" '
 function esc(s) { gsub(/\|/, "\\|", s); return s }
 function platlink(w,    s) { s = tolower(w); gsub(/[^a-z0-9]/, "", s); return "[platform-limited](platforms.md#kw-" s ")" }
 BEGIN {
@@ -349,6 +336,31 @@ BEGIN {
             print s
             print ""
             print "</details>"
+        }
+    }
+    no = 0
+    while ((getline l < oraclef) > 0) {
+        split(l, p, "\t")
+        if (!(p[1] in ocommit)) { oname[++no] = p[1]; ocommit[p[1]] = p[2] }
+        c = (p[3] in cls) ? cls[p[3]] : "not a keyword"
+        olist[p[1], c] = olist[p[1], c] (olist[p[1], c] != "" ? ", " : "") "`" esc(p[3]) "`"
+        ocount[p[1], c]++
+    }
+    if (no) {
+        print ""
+        print "<a id=\"oracle\"></a>"
+        print "## Oracle programs"
+        print ""
+        print "The keywords that each oracle program besides SSS ([ADR-1345](adr/1345-further-oracle-programs.md)) uses in the sources of its entries, by class: a token match as above, from `conformance/oracle-programs/NAME/keywords.txt` (`scripts/oracle-programs.sh --keywords`). Which entries pass is in `conformance/oracle-passing.txt`."
+        for (i = 1; i <= no; i++) {
+            n = oname[i]
+            print ""
+            print "### " n " (" substr(ocommit[n], 1, 12) ")"
+            print ""
+            print "| Class | Count | Keywords |"
+            print "|---|---:|---|"
+            for (j = 1; j <= nclasses; j++)
+                if (ocount[n, classes[j]]) print "| " classes[j] " | " ocount[n, classes[j]] " | " olist[n, classes[j]] " |"
         }
     }
 }' </dev/null >"$T/new" || exit 1

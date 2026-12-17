@@ -16,6 +16,10 @@
  *                    executable's name has no suffix (COMMAND$(0)); on
  *                    Windows paths start at a drive ("D:/") and executables
  *                    end in .exe (docs/adr/1344-*.md)
+ *   shell            SHELL runs commands through a POSIX shell; a target
+ *                    without one (wasm32, docs/adr/1343-*.md) gives -1, and
+ *                    on Windows system() runs them through cmd.exe
+ *                    (docs/adr/1344-*.md)
  *
  * wasm32 has none of the first three: long double is IEEE binary128
  * (soft-float), the C library is musl, and the sign of a NaN an operation
@@ -51,6 +55,9 @@ int main(void) {
 #endif
 #ifndef _WIN32
     puts("posix-paths");
+#endif
+#if !defined(__EMSCRIPTEN__) && !defined(_WIN32)
+    puts("shell");
 #endif
     return 0;
 }

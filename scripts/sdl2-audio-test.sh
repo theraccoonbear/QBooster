@@ -25,9 +25,9 @@ RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-20}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 cd "$ROOT" || exit 2
-timeout 600 make -s BACKEND=sdl2 all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "sdl2-audio-test: build failed"; exit 2; }
-CFLAGS=$(make -s BACKEND=sdl2 print-cflags)
-LIBS=$(make -s BACKEND=sdl2 print-libs)
+timeout 600 make --no-print-directory -s BACKEND=sdl2 all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "sdl2-audio-test: build failed"; exit 2; }
+CFLAGS=$(make --no-print-directory -s BACKEND=sdl2 print-cflags)
+LIBS=$(make --no-print-directory -s BACKEND=sdl2 print-libs)
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS

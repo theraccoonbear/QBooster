@@ -12,6 +12,10 @@
 static Embed *list;
 static int nlist, caplist;
 
+void embed_reset(void) {
+    nlist = 0;
+}
+
 int embed_count(void) {
     return nlist;
 }

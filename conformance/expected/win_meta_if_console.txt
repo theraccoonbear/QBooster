@@ -1,0 +1,3 @@
+above $CONSOLE: _CONSOLE_ = 1
+_CONSOLE_ = 1
+_CONSOLE_ true

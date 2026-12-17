@@ -1,0 +1,27 @@
+WINDOWS false
+WIN false
+LINUX true
+MAC false
+MACOSX false
+32BIT false
+64BIT true
+VERSION true
+_QB64PE_ true
+_ARM_ false
+WINDOWS = 0
+WIN = 0
+LINUX = -1
+MAC = 0
+MACOSX = 0
+32BIT = 0
+64BIT = -1
+_QB64PE_ = -1
+_QB64PE_ < 0
+_ARM_ = 0
+not _ARM_ <> 0
+WINDOWS defined
+MACOSX defined
+_QB64PE_ defined
+_ARM_ defined
+_ARM_ not undefined
+_QB64_ undefined

@@ -19,7 +19,9 @@
 # qbooster translates FILE.bas from FILE's directory ($EMBED paths are
 # relative to it) once, writing its ASYNCIFY_ONLY list too; the C is then
 # built with the browser backend twice, with make TARGET=wasm BACKEND=browser
-# WASM=jspi and WASM=asyncify. Every compile and link must print nothing.
+# WASM=jspi and WASM=asyncify, each time through scripts/cc-program.sh (the
+# parts of a split program compiled in parallel; docs/adr/1309-*.md). Every
+# compile and link must print nothing.
 #
 # OUT gets:
 #   index.html, page.js   the page (runtime/backends/browser/), which picks the
@@ -101,20 +103,21 @@ quiet() { # LOG CMD...
 }
 
 for m in jspi asyncify; do
-    quiet "$OBJ/make-$m.log" make -s TARGET=wasm BACKEND=browser WASM="$m" all
+    quiet "$OBJ/make-$m.log" make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" all
 done
 (cd "$(dirname "$SRC")" && timeout 300 "$ROOT/build/qbooster" "$(basename "$SRC")" -o "$OBJ/$NAME.c" \
     --asyncify-list "$OBJ/$NAME.only") </dev/null >"$OBJ/qbooster.log" 2>&1
 [ $? -eq 0 ] && [ ! -s "$OBJ/qbooster.log" ] || { head -n 20 "$OBJ/qbooster.log" >&2; die "qbooster failed for $SRC"; }
 
-CFLAGS=$(make -s TARGET=wasm BACKEND=browser print-cflags)
+CFLAGS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser print-cflags)
 for m in jspi asyncify; do
-    LIBS=$(make -s TARGET=wasm BACKEND=browser WASM="$m" print-libs)
-    link=()
-    [ "$m" = jspi ] || link=(scripts/asyncify-link.sh "$OBJ/$NAME.only")
+    LIBS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" print-libs)
+    wrap=()
+    [ "$m" = jspi ] || wrap=(--wrap-link scripts/asyncify-link.sh --wrap-link "$OBJ/$NAME.only")
+    mkdir -p "$OBJ/obj-$m" || exit 2
     # shellcheck disable=SC2086
-    quiet "$OBJ/emcc-$m.log" ${link[@]+"${link[@]}"} emcc $CFLAGS -Iruntime/core -o "$OUT/$m/$NAME.js" \
-        "$OBJ/$NAME.c" $LIBS
+    quiet "$OBJ/emcc-$m.log" scripts/cc-program.sh --objdir "$OBJ/obj-$m" ${wrap[@]+"${wrap[@]}"} "$OUT/$m/$NAME.js" \
+        "$OBJ/$NAME.c" emcc $CFLAGS -Iruntime/core -- $LIBS
 done
 
 if [ ${#DATA[@]} -gt 0 ]; then

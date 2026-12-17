@@ -1,0 +1,74 @@
+lit-1  0  0  0 -1 -1 
+byte-1  0  0 -1 
+ubyte-1  0  0 -1 
+integer-1  0  0 -1 
+uinteger-1  0  0 -1 
+long-1  0  0 -1 
+ulong-1  0  0 -1 
+int64-1  0  0 -1 
+uint64-1  0  0  18446744073709551615 -1 
+uint64 0 0  0 
+uint64 ops-.5  0 -2 -1 
+single-1  0  0 -1 
+double-1  0  0 -1 
+float-1  0  0 -1 
+single .4 0  0 
+single .5 0  0 
+single .6-1 -1 
+single -.5 0  0 
+single -.6-1 -1 
+single 1.5-1 -1 
+double .5 0 -1 
+lit float 0  0 -1 -1  0  0 -1 
+offset 0 0  0  0 
+offset 8-1  18446744073709551615  18446744073709551615 -1  18446744073709551615 
+mixed-1 -1 -1 -1 
+len-1 -1  0 
+eval 1 -1  1,2,
+eval 2  0  0,
+eval 3  0  3,0,
+eval 4 -1  1,2,3,
+eval 5  0  1,0,
+eval 6  0  0,
+eval 7  0  1,0,
+eval 8 -1  2,3,4,5,
+eval 9 -1  1,2,
+eval 10  0  s,
+eval 11 -1  s,9,
+eval 12 -1  [ab],[cd],
+eval 13  0  [],
+eval 14  0 -1 g1,g0,
+eval 15 -1 -3 g-1,g-2,
+if 1 then 1,2,
+if 2 else 0,
+if 3 else 4,0,
+elseif 2 0,2,3,
+if not 0,
+if str 1 0,[ab],
+if str 2 else 0,[ab],
+while 1 3,2,2,1,1,0,
+do while 1 3,2,2,1,1,0,
+do until 1 0,1,-2,
+loop while 2 -1,2,0,
+loop until 1 -1,1,
+assign 1-1 1,2,
+assign 2 0 0,
+assign 3-1 7,8,
+assign 4-1 7,8,
+assign 5 255 7,8,
+assign 6 18446744073709551615 7,8,
+arg 1 -1 5,6,
+arg 2 0 5,0,
+arg 3-10 5,6,
+for 2 2,
+for 3 2,3,
+select -1 1,2,
+guard 2 
+guard 3 
+guard skipped
+guard expr 0 
+sub guard 10 
+sub guard skipped
+sub guard 0 
+sub guard then
+sub guard 8 

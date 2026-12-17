@@ -13,7 +13,10 @@ typedef enum {
     OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_IDIV, OP_MOD, OP_POW,
     OP_EQ, OP_NE, OP_LT, OP_GT, OP_LE, OP_GE,
     OP_AND, OP_OR, OP_XOR, OP_EQV, OP_IMP,
-    OP_NOT, OP_NEG
+    OP_ANDALSO, OP_ORELSE, /* short-circuit: -(a && b), -(a || b) */
+    OP_NOT, OP_NEG,
+    OP_NEGATE, /* _NEGATE, logical not: -(!a) */
+    OP_ROOT /* CONST only, always folded */
 } Op;
 
 typedef enum {
@@ -163,6 +166,7 @@ typedef struct {
     int ndims;     /* array: number of dimensions; 0 scalar */
     Expr **bounds; /* array: lower (NULL: 0) and upper bound per dimension */
     struct Var *var; /* sema: the array */
+    struct Expr *member; /* REDIM of an array element of a TYPE: the element, without subscripts */
 } DimDecl;
 
 /* An element of a TYPE. Array elements have constant bounds; the first
@@ -191,6 +195,7 @@ typedef struct Udt {
     int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
     int builtin;     /* _MEM: defined by the runtime (qbrt_mem), no C struct is emitted */
     int fileio;      /* GET/PUT of a value: 1 packed into bytes (PUT), 2 unpacked (GET); emit makes those functions */
+    int layout;      /* _MEM or _OFFSET relies on the C struct being qb64pe's packed layout: emit asserts its size */
     char *cname;
     struct Udt *next;
 } Udt;
@@ -225,7 +230,8 @@ typedef enum {
     ST_RETURN,   /* RETURN [label] */
     ST_ON,       /* ON value GOTO/GOSUB labels: one ST_GOTO/ST_GOSUB per label in targets */
     ST_TYPE,     /* TYPE ... END TYPE: udt */
-    ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
+    ST_SHARED,   /* SHARED in a SUB or FUNCTION: decls (ndims -1 for name()) */
+    ST_EXT      /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
 enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION, EXIT_CONTINUE };
@@ -330,6 +336,9 @@ typedef struct Proc {
     char *lib_rt;    /* runtime function, without the runtime prefix and "lib_" */
     /* sema */
     Var *locals;    /* parameters, result and locals, in order */
+    struct Var **shares; /* module variables its SHARED statements name, from there on */
+    char *share_as;  /* per share: named with AS, so its name needs no suffix here */
+    int nshares;
     Var *result;     /* FUNCTION result variable */
     Label *labels;
     int exit_used;
