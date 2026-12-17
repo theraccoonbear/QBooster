@@ -13,14 +13,22 @@
 #include <TargetConditionals.h>
 #endif
 
-/* Android, iOS and the Switch: the window is the whole screen and stays so,
- * the screen keeps its aspect ratio in it, and the touch controls are on by
- * default (docs/adr/1072-*.md; on the Switch, shown in handheld mode once the
- * screen is touched, docs/adr/1383-*.md). */
-#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__SWITCH__)
+/* Android, iOS, the Switch and the Vita: the window is the whole screen and
+ * stays so, the screen keeps its aspect ratio in it, and the touch controls
+ * are on by default (docs/adr/1072-*.md; on the Switch, shown in handheld
+ * mode once the screen is touched, docs/adr/1383-*.md). The Vita has
+ * buttons of its own, so its controls are off by default and a finger on
+ * its front screen is the left mouse button as SDL gives it
+ * (docs/adr/1442-*.md). */
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__SWITCH__) || defined(__vita__)
 #define QBRT_SDL2_MOBILE 1
 #else
 #define QBRT_SDL2_MOBILE 0
+#endif
+#ifdef __vita__
+#define QBRT_SDL2_TOUCH_DEFAULT 0
+#else
+#define QBRT_SDL2_TOUCH_DEFAULT QBRT_SDL2_MOBILE
 #endif
 
 #include "../../platform.h"
