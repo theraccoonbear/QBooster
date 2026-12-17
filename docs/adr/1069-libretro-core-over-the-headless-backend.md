@@ -51,3 +51,7 @@ The runtime already has what the core needs on the program side: the headless ba
 - `scripts/sss-playthrough.sh --libretro` on the development host (GCC, Linux x86-64, natively): the playthrough reached the final title at frame 12625 of 13100 with its 41 milestones, 3 bosses and a session won; the full, waiver and gated tutorial runs passed (8, 5 and 10 milestones); all four `milestones.log` files (44, 51, 10 and 16 lines) byte-identical to the qb64pe build's. The full tutorial's core showed 14000 frames in 14004 `retro_run` calls (1 automatic-display frame, 3 dupes) and the program ended with status 0.
 - libretro.h at libretro-common `ae22debd425c33fe355ac2e51d9a140d7e8b3fa6` (fetched 2026-12-16; SHA-256 `469b0fbe2919ca9f5372b48a94ff8af51f70ee00c364798ec70670ecf6b7f9da`).
 - SSS's xpad layout: `src/3d/input.bas` and `tests/input/pads/xbox360_xpad.txt` at `sss.ref`; libstem's axis scaling: `runtime/backends/sdl2/pads.c`.
+
+## Addendum: the probe on macOS (ADR-1307, #452)
+
+On macOS `make libretro-test` runs in `sdl2-macos (straight)`, after its headless build, since the portability job runs on Linux arm64 only.

@@ -161,6 +161,8 @@ jobs:
   # dummy drivers, then the window cases with real Cocoa windows. One job per execution mode; the
   # host-driven one also runs host-test.sh --sdl2 and the Cocoa window cases host-driven, where
   # AppKit's main-thread rule fails a window opened off the host thread (docs/adr/1222-*.md).
+  # The straight one also runs the headless build's make test and libretro-test on macOS, which
+  # had a portability job of their own (docs/adr/1307-*.md, addendum).
   sdl2-macos:
     runs-on: macos-latest
     strategy:
@@ -190,14 +192,40 @@ jobs:
         run: $SDL make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: $SDL make sss-playthrough
+      # the headless build: same build directory, so after the SDL2 steps
+      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
+        run: make
+      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
+        run: make test JOBS="$(nproc)"
+      # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
+      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
+        run: make libretro-test
+
+  # Whether a pull request changes a path the ios job alone covers (scripts/ci-ios-paths.sh,
+  # docs/adr/1307-*.md, addendum). Off pull requests and on train/* it always says run.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      ios: ${{ steps.ios.outputs.ios }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      - id: ios
+        run: scripts/ci-ios-paths.sh "$EVENT" "$HEAD_REF"
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
 
   # The iOS build (docs/adr/1073-*.md): SDL2 built from source for the iOS simulator and device
   # SDKs (pinned release and checksum, cached), the launch probe as a simulator app straight
   # through and host-driven, the device build of it unsigned, and SSS's playthrough and tutorial
   # runs as a simulator app (host-driven, the app's default) against the qb64pe build's records;
   # SSS's device build is uploaded as an unsigned .ipa for a sideloading tool to sign.
-  # One macOS job per run.
+  # One macOS job per run; on a pull request only when the changes job says an iOS path changed.
   ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -600,8 +628,9 @@ jobs:
 
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment. On arm the cases (part
-  # cases) and SSS's game (part sss) are two jobs side by side; macOS runs both parts in one job,
-  # as macOS runners are the scarcer ones (docs/adr/1307-*.md). No compile cache: the native
+  # cases) and SSS's game (part sss) are two jobs side by side (docs/adr/1307-*.md). macOS's
+  # headless make test and libretro-test run in sdl2-macos (straight), whose two jobs also run the
+  # cases host-driven and SSS's game (docs/adr/1307-*.md, addendum). No compile cache: the native
   # toolchains have no image ID to key it on.
   portability:
     name: portability (${{ matrix.os }}, ${{ matrix.part }})
@@ -610,16 +639,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, part: all }
           - { os: ubuntu-24.04-arm, part: cases }
           - { os: ubuntu-24.04-arm, part: sss }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - if: runner.os == 'macOS'
-        run: scripts/brew-install.sh coreutils && echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-      # SSS's runners and the game scripts need bash 4 or later (mapfile, associative arrays); macOS ships 3.2
-      - if: runner.os == 'macOS'
-        run: scripts/brew-install.sh bash && echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - run: uname -m
       - run: make
       - if: matrix.part != 'sss'
@@ -835,6 +858,7 @@ jobs:
       - sdl2
       - sdl2-sss
       - sdl2-macos
+      - changes
       - ios
       - sss-game
       - sss-game-sdl2
@@ -860,8 +884,10 @@ jobs:
     if: always()
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # ios may be skipped only when the changes job said no iOS path changed
       - run: >-
           scripts/ci-gate.sh
+          --filtered ios=${{ needs.changes.outputs.ios }}
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           oracle-programs=${{ needs.oracle-programs.result }}
@@ -869,6 +895,7 @@ jobs:
           sdl2=${{ needs.sdl2.result }}
           sdl2-sss=${{ needs.sdl2-sss.result }}
           sdl2-macos=${{ needs.sdl2-macos.result }}
+          changes=${{ needs.changes.result }}
           ios=${{ needs.ios.result }}
           sss-game=${{ needs.sss-game.result }}
           sss-game-sdl2=${{ needs.sss-game-sdl2.result }}

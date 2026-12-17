@@ -1,0 +1,6 @@
+int 2
+expr else
+str b
+dbl 1.5
+fix q
+elem else

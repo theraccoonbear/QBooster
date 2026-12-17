@@ -61,3 +61,7 @@ This route has not been tried on a device from this project; it is part of the h
 
 - Diagnostic workflow `.github/workflows/diag-ios.yml` and `scripts/diag-ios.sh` on branch `diag/ios-73` (deleted after use), runs 49882511623, 49883577328 and 49900664592.
 - `scripts/ios-sdl2.sh`, `scripts/ios-build.sh`, `scripts/ios-sim.sh`, `scripts/ios-run.sh`, `scripts/ios-sim-test.sh`, `scripts/macos-ios-deps.sh`, `scripts/sss-playthrough.sh --ios`, `runtime/backends/sdl2/ios_main.c`, `runtime/tests/ios/`, `.github/workflows/ci.yml` (`ios`).
+
+## Addendum: `ios` on pull requests behind a path filter (ADR-1307, #452)
+
+Decision item 5's "a path filter was not used" is reversed. On a pull request from a branch other than `train/*`, `ios` runs only when `scripts/ci-ios-paths.sh` finds a changed path the job alone covers; pushes to `main`, train branches, schedules and manual runs always run it. The gate gets an explicit result for the skip: `scripts/ci-gate.sh --filtered ios=<decision>` passes a skipped `ios` only when the filter said `false`. iOS breakage from a pull request outside those paths is caught on the train branch or on `main`. The portability job no longer runs on macOS, so a run takes at most three macOS runners. The list of paths and the measurements are in ADR-1307's addendum.
