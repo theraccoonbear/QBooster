@@ -76,8 +76,8 @@
 # Under make TARGET=switch-linux (docs/adr/1414-*.md) every program, the probe
 # included, is built with devkitA64, the Switch's flags and newlib as a static
 # aarch64 Linux executable and run as it is (natively on aarch64, elsewhere by
-# qemu-aarch64 through binfmt_misc), in build/conformance-switch-linux/; newlib
-# has none of the probe's properties, so every "requires" case is skipped.
+# qemu-aarch64 through binfmt_misc), in build/conformance-switch-linux/; of the
+# probe's properties newlib has only posix-files: SHELL gives -1 there.
 #
 # Under make TARGET=vita-linux (docs/adr/1430-*.md) every program, the probe
 # included, is built with vitasdk's GCC, the Vita's flags and its newlib as a
