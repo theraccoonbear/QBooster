@@ -47,6 +47,9 @@
 #include "layer.h"
 #include "pads.h"
 #include "touch.h"
+#ifdef __SWITCH__
+#include "switch_host.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -539,6 +542,15 @@ static void pump(void) {
             qbrt_sdl2_pad_event(&e);
         }
     }
+#ifdef __SWITCH__
+    {
+        /* SDL's Switch port sends no focus events; libnx's applet hook,
+         * run while SDL pumps, tells (switch_main.c) */
+        int in_focus;
+        if (qbrt_switch_focus_changed(&in_focus))
+            queue_event(QBRT_EV_FOCUS, 0, in_focus, 0);
+    }
+#endif
 }
 
 /* Reads the window's events and fetches the next one (program.c,
