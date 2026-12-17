@@ -37,13 +37,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/select.h>
 #include <sys/stat.h>
-#include <sys/time.h>
 #include <sys/types.h>
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include "win32.h"
+#else
+#include <sys/select.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#endif
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #define QBRT_IOS TARGET_OS_IPHONE
@@ -79,7 +83,12 @@ static char *env_path(const char *name) {
     size_t n;
     if (!v || !*v)
         return NULL;
-    if (v[0] == '/' || !getcwd(cwd, sizeof cwd))
+#ifdef _WIN32
+    int absolute = v[0] == '/' || v[0] == '\\' || (v[0] && v[1] == ':');
+#else
+    int absolute = v[0] == '/';
+#endif
+    if (absolute || !getcwd(cwd, sizeof cwd))
         cwd[0] = 0;
     n = strlen(cwd) + strlen(v) + 2;
     p = malloc(n);
@@ -194,7 +203,10 @@ void qbrt_plat_init(int argc, char **argv) {
     prog_argc = argc;
     prog_argv = argv;
     ssize_t n = -1;
-#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__vita__)
+#ifdef _WIN32
+    qbrt_w32_binary_stdio();
+    n = qbrt_w32_exe_path(exe_path, sizeof exe_path);
+#elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__vita__)
     /* under node (make TARGET=wasm) this is node itself; argv[0] is the program's .js file.
      * On Android it is the app process; argv[0] names the program in its storage (qbrt_android.c).
      * vitasdk's newlib has no readlink. */
@@ -252,6 +264,10 @@ static int in_wait(uint64_t wait_ns) {
     p.events = POLLIN;
     p.revents = 0;
     return __syscall_poll_nonblocking(&p, 1);
+}
+#elif defined(_WIN32)
+static int in_wait(uint64_t wait_ns) {
+    return qbrt_w32_in_wait(wait_ns);
 }
 #else
 /* >0 when descriptor 0 has input (or its end) within wait_ns, 0 when not, <0 on an error. */
@@ -953,7 +969,11 @@ int qbrt_plat_file_open(const char *path, int flags) {
         mode = (flags & QBRT_FILE_TRUNCATE) ? "wb" : "r+b";
     else
         mode = "rb";
+#ifdef _WIN32
+    FILE *f = qbrt_w32_fopen(path, mode);
+#else
     FILE *f = fopen(path, mode);
+#endif
     if (!f && errno == ENOENT && (flags & QBRT_FILE_CREATE) && !strcmp(mode, "r+b")) {
         FILE *c = fopen(path, "wb");
         if (c) {
@@ -1092,7 +1112,11 @@ int qbrt_plat_setenv(const char *name, const char *value) {
 }
 
 int qbrt_plat_getcwd(char *buf, size_t cap) {
+#ifdef _WIN32
+    return getcwd(buf, (int)cap) ? (qbrt_w32_slashes(buf), 0) : -1;
+#else
     return getcwd(buf, cap) ? 0 : -1;
+#endif
 }
 
 /* POSIX's chdir("") fails with ENOENT; devkitPro's libsysbase (newlib on the
@@ -1114,6 +1138,13 @@ int qbrt_plat_shell(const char *cmd, int *exit_status) {
     (void)cmd;
     (void)exit_status;
     return -1;
+#elif defined(_WIN32)
+    /* cmd.exe; system() returns the exit code itself (docs/adr/1344-*.md) */
+    fflush(stdout);
+    int raw = system(cmd);
+    if (exit_status)
+        *exit_status = raw;
+    return raw;
 #else
     fflush(stdout);
     int raw = system(cmd);

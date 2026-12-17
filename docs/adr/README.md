@@ -72,6 +72,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1325](1325-short-circuit-operators-and-negate.md) | Accepted | _ANDALSO and _ORELSE are C's && and ||, _NEGATE is C's !, with qb64pe's precedence and typing |
 | [1331](1331-cast-of-a-float-and-the-container-oracle.md) | Accepted | `_CAST` of a float gives x86-64's result on every target, and the container's qb64pe is the oracle |
 | [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
+| [1344](1344-windows-build-with-mingw-w64-gcc.md) | Accepted | Windows builds with MinGW-w64 gcc (MSYS2 UCRT64), checked by a gating `windows` CI job |
 | [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
 | [1355](1355-wasm-ci-jobs-split-by-part-of-make-test.md) | Accepted | CI's wasm jobs run one part of make test each |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
@@ -84,4 +85,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1414](1414-switch-newlib-checked-off-the-device.md) | Accepted | The Switch's newlib is checked off the device: programs built with devkitA64 and the .nro's newlib run as static aarch64 Linux executables in CI |
 | [1430](1430-vita-libretro-core-in-retroarch-vpk.md) | Proposed | The PS Vita build: the libretro core linked into a pinned RetroArch as a .vpk with vitasdk's image pinned by digest, and the Vita's newlib run on Linux under qemu-arm |
 | [1431](1431-wiiu-big-endian-newlib-under-qemu-ppc.md) | Proposed | The Wii U, first the off-device check: devkitPPC's newlib run as big-endian 32-bit PowerPC Linux executables under qemu-ppc, and the bytes of numbers that programs see kept little-endian |
+| [1462](1462-desktop-builds-of-sss.md) | Proposed | Each desktop download of SSS is one executable, with SDL2 linked statically and only the operating system's libraries needed |
 <!-- adr-index:end -->

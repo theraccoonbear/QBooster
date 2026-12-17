@@ -46,3 +46,12 @@ What was established (fetched or run on 2026-12-16):
 
 - `tools/steamdeck/steamrt.ref`, `tools/steamdeck/archlinux.ref`, `tools/steamdeck/launch.sh`, `scripts/steamdeck-sdl2.sh`, `scripts/steamdeck-pack.sh`, `scripts/sss-playthrough.sh` (`--steamdeck`, `--suspend`), `scripts/dev.sh`, `.github/workflows/ci.yml` (`steamdeck`).
 - Local runs on this branch, podman, the pinned images (development host, x86_64): the commands of Decision items 2, 3 and 5, with the results in Context.
+
+## Amendment (#462, ADR-1462): one executable, SDL2 linked statically
+
+Decision items 2, 3 and 5 change; the rest stands. A desktop download is one executable that needs only the operating system's own libraries (ADR-1462):
+
+- `scripts/steamdeck-sdl2.sh` builds SDL2 2.32.10 as a static library (`SDL_SHARED=OFF`, `SDL_STATIC=ON`, still `SDL_DEPS_SHARED=ON`, so X11, Wayland and the audio libraries are still loaded with `dlopen`), and fails unless `sdl2-config --static-libs` names only glibc's libraries. Programs link it through `SDL2_CONFIG` instead of `PKG_CONFIG_PATH`, and need no library path.
+- `scripts/steamdeck-pack.sh --name NAME PROGRAM` writes `build/steamdeck/dist/NAME` and `build/steamdeck/NAME-linux-x86_64.tar.gz` holding only it. There is no `lib/`, no launcher (`tools/steamdeck/launch.sh` is removed) and no `NAME.args`, so SSS is no longer started with `--no-telem` by the package. A person adds the executable itself to Steam as a non-Steam game.
+- The `steamdeck` job checks the tarball with `scripts/single-binary-check.sh --os linux` and uploads it as `sss-linux-x86_64` (it was `sss-steamdeck`). The scripted runs (`--steamdeck --suspend`) and the Arch Linux starts use that executable.
+- Measured on the development host with the pinned images: `sdl2-config --static-libs` gives `libSDL2.a -pthread -lm -ldl`. The executable's `NEEDED` are `libdl.so.2`, `libpthread.so.0`, `libm.so.6` and `libc.so.6`, and it needs glibc 2.29 symbols at most. `single-binary-check.sh` passes in the sniper image. In Arch's base image (no SDL2), `--version` and `--no-telem --frames 300` exit 0. All four scripted runs, with the 10 s freeze, give `milestones.log` identical to the qb64pe records (44, 51, 10 and 16 lines).

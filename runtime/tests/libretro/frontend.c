@@ -50,13 +50,24 @@
 #include "../../backends/libretro/libretro.h"
 
 #include <dirent.h>
-#include <dlfcn.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#define dlopen(path, flags) ((void *)LoadLibraryA(path))
+#define dlsym(lib, name) ((void *)GetProcAddress((HMODULE)(lib), (name)))
+#define dlerror() "LoadLibrary failed"
+#define pipe(fd) _pipe((fd), 4096, _O_BINARY)
+#define setenv(name, value, overwrite) _putenv_s((name), (value))
+#else
+#include <dlfcn.h>
+#endif
 
 #if defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-function"

@@ -895,6 +895,27 @@ static inline int64_t qbrt_arr_check(int64_t off, int64_t n) {
     return 0;
 }
 
+/* An element of a _BIT * n array, one uint64_t per element. qb64pe packs the
+ * elements and reads and writes each through the 64 bits at its first byte
+ * (libqb/src/bitops.cpp getbits, getubits, setbits), so element i keeps only
+ * its low 64 - (i * n & 7) bits when that is fewer than n (conformance/bit_arrays).
+ * The store keeps those bits; the reads sign-extend from bit n - 1 or not. */
+static inline void qbrt_bits_set(int32_t n, uint64_t *data, int64_t i, int64_t val) {
+    int32_t keep = 64 - (int32_t)(((uint64_t)i * (uint64_t)n) & 7);
+    if (keep > n)
+        keep = n;
+    data[i] = keep >= 64 ? (uint64_t)val : (uint64_t)val & (((uint64_t)1 << keep) - 1);
+}
+static inline uint64_t qbrt_ubits_get(const uint64_t *data, int64_t i) {
+    return data[i];
+}
+static inline int64_t qbrt_bits_get(int32_t n, const uint64_t *data, int64_t i) {
+    uint64_t v = data[i];
+    if (n < 64 && (v >> (n - 1)) & 1)
+        v |= ~(((uint64_t)1 << n) - 1);
+    return (int64_t)v;
+}
+
 /* LBOUND/UBOUND of an array element of a TYPE: bound[dim - 1], or error 9
  * and 0 for a dimension it does not have (udt_array_bound_N in qb64pe's
  * generated code). */
