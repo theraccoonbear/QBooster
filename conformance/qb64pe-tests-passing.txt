@@ -67,6 +67,7 @@ const/comma
 const/const_float
 const/const_replace
 const/const_sub
+const/expression
 const/hex_literals
 data/test
 declare_library_external/test_stripped
