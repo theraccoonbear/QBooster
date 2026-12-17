@@ -4,7 +4,7 @@
  * platform.h (docs/adr/1059-*.md).
  *
  * Handles, return values, the request each helper configures (headers,
- * timeouts, FAILONERROR, FOLLOWLOCATION) and the shared response buffers with
+ * timeouts, FAILONERROR; no redirects are followed, see qb64_http_get) and the shared response buffers with
  * their size limits are those of curl_qb64.h and libcurl. Easy options persist
  * on a handle between setups, as in libcurl. Each easy handle keeps its own
  * copy of the URL, body and header lines, where curl_qb64.h keeps one shared
@@ -467,7 +467,10 @@ int32_t qbrt_lib_qb64_http_get(int64_t eh, int64_t mh, qbrt_str *url, int32_t ur
     set_headers(e, "Accept: application/json", NULL, k);
     free(k);
     set_url(e, url, url_len);
-    e->follow = 1;
+    /* curl_qb64.h's comment says FOLLOWLOCATION but its option number, 80, is
+     * CURLOPT_HTTPGET: qb64pe's build never follows a redirect (the https probe's
+     * redirect cases, docs/adr/1465-*.md). */
+    e->follow = 0;
     e->timeout_s = 10;
     return add_handle(get_multi(mh), e);
 }
