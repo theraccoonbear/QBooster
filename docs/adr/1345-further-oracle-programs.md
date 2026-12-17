@@ -35,6 +35,8 @@ Nothing: both entries are `transpile-fail`, and `conformance/oracle-passing.txt`
 
 With those five worked around in a scratch copy (outside this repository), qbooster translated both entries; iniman's output and exit status then matched all 22 qb64pe runs, and ini-tests differed only in the checks that the workarounds themselves break (file errors no longer trapped; no `chmod`). So no further gap is known behind them. Each entry joins the ratchet as soon as it passes.
 
+Addendum: with `$IF VERSION` (#375), OPEN ACCESS and NAME (#328), the `SHARED` statement (#369), `_NEWHANDLER`/`_LASTHANDLER` (#395) and SHELL (#396) in, both entries pass unedited, and `conformance/oracle-passing.txt` lists both.
+
 ## Consequences
 
 - The file-handling, error-trapping and string-parsing paths of the runtime get a whole-program check from code nobody here wrote, and the job is in CI from the start, gated by its ratchet.

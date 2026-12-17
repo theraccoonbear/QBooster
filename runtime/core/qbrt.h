@@ -213,7 +213,9 @@ extern int qbrt_err_dispatch;             /* handler the program is entered for 
 void qbrt_error(int code);                /* raise an error (ERROR n) */
 void qbrt_check(int line, int incl_line, const char *incl_file);
 void qbrt_set_error_entry(void (*entry)(void)); /* the module-level code */
-void qbrt_on_error_goto(int handler);     /* 0 disables */
+void qbrt_on_error_goto(int handler);     /* 0 disables and clears the handler history */
+void qbrt_on_error_newhandler(int handler); /* ON ERROR GOTO _NEWHANDLER */
+void qbrt_on_error_lasthandler(void);     /* ON ERROR GOTO _LASTHANDLER */
 int qbrt_resume(void);                    /* RESUME NEXT / label: 1 if an error was being handled */
 int qbrt_resume_retry(void);              /* RESUME (retry): qbrt_resume() that also sets qbrt_retry */
 extern int qbrt_retry;                    /* the handler ended with RESUME (retry) */
@@ -358,8 +360,9 @@ void qbrt_screen_shown_size(int32_t *w, int32_t *h);
 /* ---- files, environment --------------------------------------------------- */
 
 /* OPEN modes as libqb numbers them: 1 RANDOM, 2 BINARY, 3 INPUT, 4 OUTPUT,
- * 5 APPEND; reclen is LEN =, used when passed is 1 */
-void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int32_t passed);
+ * 5 APPEND; access 0 none, 1 ACCESS READ WRITE, 2 ACCESS READ, 3 ACCESS WRITE;
+ * reclen is LEN =, used when passed is 1 */
+void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int64_t reclen, int32_t passed);
 void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file */
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
 /* The column PRINT # has reached in an open file, or 0 if fileno names none */
@@ -388,6 +391,7 @@ int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
 int32_t qbrt_freefile(void);
 void qbrt_kill(qbrt_str *spec);
+void qbrt_name(qbrt_str *oldname, qbrt_str *newname);
 void qbrt_mkdir(qbrt_str *path);
 void qbrt_rmdir(qbrt_str *path);
 void qbrt_chdir(qbrt_str *path);
@@ -405,6 +409,10 @@ int32_t qbrt_commandcount(void);
 qbrt_str *qbrt_environ(qbrt_str *name);
 void qbrt_environ_set(qbrt_str *s);
 qbrt_str *qbrt_os(void);
+void qbrt_shell(qbrt_str *cmd, int32_t passed);        /* SHELL [cmd$] */
+void qbrt_shell_hidden(qbrt_str *cmd, int32_t passed); /* SHELL _HIDE [cmd$] */
+int64_t qbrt_shell_func(qbrt_str *cmd);                /* SHELL(cmd$): the exit status */
+int64_t qbrt_shellhide_func(qbrt_str *cmd);            /* _SHELLHIDE(cmd$): the wait status */
 
 /* ---- numeric helpers ----------------------------------------------------- */
 

@@ -27,7 +27,8 @@ Windows is planned (#344): it will follow qb64pe on Windows, including the featu
 
 | Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |
 |---|---|---|---|---|---|---|---|
-| <a id="kw-shell"></a>`SHELL` (statement and function, `_HIDE`), <a id="kw-dontwait"></a>`_DONTWAIT`, <a id="kw-shellhide"></a>`_SHELLHIDE` | runs the command as qb64pe on Linux does: the function returns its exit status, `_SHELLHIDE` the raw wait status, `_DONTWAIT` does not wait | as Desktop | no shell: the statement has no effect, `SHELL(...)` and `_SHELLHIDE(...)` return -1 | as Browser | as Browser | rejected when translating | #332 |
+| <a id="kw-shell"></a>`SHELL` (statement and function, `_HIDE`), <a id="kw-shellhide"></a>`_SHELLHIDE` | runs the command as qb64pe on Linux does: the function returns its exit status, `_SHELLHIDE` the raw wait status | as Desktop | no shell: the statement has no effect, `SHELL(...)` and `_SHELLHIDE(...)` return -1 | as Browser | as Browser | as decided (`shell_stmt`) | #396 |
+| <a id="kw-dontwait"></a>`SHELL _DONTWAIT` | runs the command as qb64pe on Linux does, without waiting | as Desktop | no shell: no effect | as Browser | as Browser | rejected when translating | #332 |
 | <a id="kw-chain"></a>`CHAIN` | no effect (qb64pe chains on Windows only) | no effect | no effect | no effect | no effect | rejected when translating | #332 |
 | <a id="kw-run"></a>`RUN file$` | runs `file$`, then the program ends | as Desktop | the program ends | the program ends | the program ends | rejected when translating | #332 |
 

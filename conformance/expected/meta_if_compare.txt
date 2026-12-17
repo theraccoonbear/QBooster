@@ -1,0 +1,28 @@
+N > 9 yes
+N < 9 no
+N >= 10 yes
+N <= 9 no
+N <> 10 no
+N <> 11 yes
+N = 10 yes
+F > 1.25 yes
+F < 1.25 no
+S > ABB yes
+S < ABCD yes
+S >= ABC yes
+S <= AB no
+S <> ABC no
+S >< XYZ yes
+N > 9A no
+S = DEFINED yes
+LINUX = DEFINED yes
+NOPE = DEFINED no
+NOPE = UNDEFINED yes
+S = UNDEFINED no
+NOPE <> 1 no
+NOPE no
+WIN < 1 yes
+LINUX < 0 yes
+1 yes
+0 no
+N now < 9 yes

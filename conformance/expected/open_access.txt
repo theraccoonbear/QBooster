@@ -1,0 +1,57 @@
+-- BINARY ACCESS READ
+bcd 6 
+error 75 line 13 
+ef
+[abcdef]
+-1  0  0 
+-- BINARY ACCESS WRITE
+ 4  5  9 
+error 75 line 27 
+[abcdefXYZXYZ]
+-1  0 
+-- BINARY ACCESS READ WRITE
+ab1
+[ab123f]
+-1  0 
+-- RANDOM
+ 99 
+error 75 line 51 
+error 75 line 56 
+[abcdefA]
+ 101 
+[BbcdefA]
+def
+-- INPUT
+line1
+line1
+error 54 line 76 
+error 53 line 78 
+ 0 
+error 75 line 81 
+after open
+error 55 line 83 
+error 75 line 84 
+line1
+[line1<13><10>line2]
+-1  0 
+error 75 line 89 
+-- OUTPUT
+error 64 line 94 
+lof 2 
+[new<13><10>]
+ 2 
+error 54 line 105 
+[rw]
+-- APPEND
+ 0  3 
+error 75 line 113 
+[abc]
+-1 
+[abcd]
+[Zbcd]
+-- errors
+error 64 line 130 
+error 53 line 131 
+error 64 line 132 
+error 55 line 134 
+done

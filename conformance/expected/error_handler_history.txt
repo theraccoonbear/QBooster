@@ -1,0 +1,25 @@
+h1 5 
+h2 6 
+h3 7 
+h2 8 
+h1 9 
+-- plain GOTO leaves the history
+h3 10 
+h1 24 
+-- the same handler twice
+h1 12 
+h1 13 
+h1 14 
+-- GOTO 0 clears it
+h3 15 
+h1 16 
+-- in a SUB and a FUNCTION
+h3 17 
+h1 18 
+h2 19 
+ 38 
+h1 20 
+h3 21 
+h2 22 
+h1 23 
+done
