@@ -1,0 +1,30 @@
+ 123 abc
+abc 123 
+ .23 abcabc .23 
+ 2300000 abc 2.3 abcabc 230 
+abc 16 abc 7 abc 3 
+ 12 abc 12 abc 1.5 abc 7 abc
+hiabcabchi
+ 12 abc
+abc 12 
+ 1 abcabc 1 
+abcdef 23 
+abc
+abc-1 abc-1 
+q 3  3 q
+ 7 xx 7 
+s  tt                   u
+ 2 cc 2 
+ 7 xx 7 
+ 9 yy 9 
+abcdefabcdefg
+ 0 -1  0 -1  0 -1  0 -1 
+abcdef 3 
+abcdef
+-1 
+endx
+then 12 
+else 12 
+ 5
+a
+b 1 
