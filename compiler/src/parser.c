@@ -685,6 +685,54 @@ static void parse_bounds(Parser *p, DimDecl *d, int empty_ok) {
     px_expect(p, TK_RPAREN, "')' after the array bounds");
 }
 
+/* The offset of the token after the parentheses that open at offset k */
+static int after_parens(Parser *p, int k) {
+    int depth = 0;
+    for (;; k++) {
+        TokKind t = peek_at(p, k)->kind;
+        if (t == TK_LPAREN)
+            depth++;
+        else if (t == TK_RPAREN && --depth == 0)
+            return k + 1;
+        else if (t == TK_EOL || t == TK_EOF)
+            return k;
+    }
+}
+
+/* REDIM of an array element of a TYPE: base[(subscripts)].element...(bounds),
+ * the last parentheses being the bounds (qb64pe source/qb64pe.bas, 'REDIM',
+ * redimMemberHandled). d->member is the element, with no subscripts. */
+static void parse_redim_member(Parser *p, DimDecl *d, Token *name) {
+    Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, name->line);
+    e->text = name->text;
+    memcpy(e->suffix, name->suffix, sizeof e->suffix);
+    if (e->kind == EX_CALL)
+        call_args(p, e);
+    while (cur(p)->kind == TK_DOT) {
+        advance(p);
+        Token *f = cur(p);
+        if (f->kind != TK_IDENT)
+            fatal_at(f->line, "expected an element name after '.', found %s", tok_desc(f));
+        advance(p);
+        Expr *x = new_expr(EX_FIELD, f->line);
+        x->a = e;
+        x->text = f->text;
+        memcpy(x->suffix, f->suffix, sizeof x->suffix);
+        e = x;
+        if (cur(p)->kind != TK_LPAREN)
+            continue;
+        if (peek_at(p, after_parens(p, 0))->kind == TK_DOT) {
+            x->has_args = 1;
+            call_args(p, x);
+        } else {
+            parse_bounds(p, d, 0);
+        }
+    }
+    if (!d->ndims)
+        fatal_at(name->line, "Expected array-name");
+    d->member = e;
+}
+
 /* DIM, REDIM when redim is set, STATIC when is_static is set; each as
  * "name[(bounds)] [AS type], ..." or "AS type name[(bounds)], ...". REDIM of
  * a name without bounds declares a variable as DIM does
@@ -727,7 +775,12 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         if (as_list && d->suffix[0])
             fatal_at(d->line, "Cannot use type symbol with %s AS type variable-list (%s)", kw, d->suffix);
         int paren = cur(p)->kind == TK_LPAREN;
-        if (paren)
+        if (redim && peek_at(p, paren ? after_parens(p, 0) : 0)->kind == TK_DOT) {
+            parse_redim_member(p, d, t);
+            if (is_kw(cur(p), "AS"))
+                fatal_at(cur(p)->line, "DIM: Expected ,");
+            paren = 1;
+        } else if (paren)
             parse_bounds(p, d, 1);
         if (as_list && cur(p)->kind != TK_COMMA && !at_stmt_end(p))
             fatal_at(d->line, s->ndecls == 1 && !paren ? "Unknown type" : "DIM: Expected ,");

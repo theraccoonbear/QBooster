@@ -493,11 +493,43 @@ static void type_field(Sema *s, Expr *e) {
     }
 }
 
+Field *sx_field(Sema *s, Expr *e) {
+    return field_of(s, e);
+}
+
 Field *sx_field_array(Sema *s, Expr *e, const char *what) {
     Field *f = field_of(s, e);
     if (!f->ndims || e->has_args)
         fatal_at(e->line, "%s needs an array; element '%s' is not one", what, f->name);
     return f;
+}
+
+/* REDIM [_PRESERVE] of an array element of a TYPE: its storage is fixed, so the
+ * bounds must be constant and the element's own (qb64pe source/qb64pe.bas,
+ * 'REDIM', redimMemberHandled and ParseUDTArrayBounds). */
+static void redim_member(Sema *s, DimDecl *d) {
+    Expr *e = d->member;
+    Field *f = field_of(s, e);
+    if (!f->ndims)
+        fatal_at(d->line, "Expected array-name");
+    int same = d->ndims == f->ndims;
+    for (int k = 0; k < d->ndims; k++) {
+        int64_t b[2] = {0, 0};
+        for (int j = 0; j < 2; j++) {
+            Expr *x = d->bounds[2 * k + j];
+            if (!x)
+                continue;
+            type_expr(s, x);
+            sx_need_num(x, "an array bound");
+            if (!const_int(x, &b[j]))
+                fatal_at(d->line, "TYPE member array bounds must be constant");
+        }
+        if (b[1] < b[0])
+            fatal_at(d->line, "Invalid array bounds");
+        same = same && b[0] == f->lb[k] && b[1] - b[0] + 1 == f->n[k];
+    }
+    if (!same)
+        fatal_at(d->line, "Cannot change the number of elements an array has!");
 }
 
 /* a variable, array element or element that can be passed by reference */
@@ -1726,7 +1758,9 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
         /* STATIC, and every DIM of a SUB ... STATIC, keeps its variables across calls */
         int persist = st->static_decl || (s->proc && s->proc->all_static);
         for (int i = 0; i < st->ndecls; i++) {
-            if (st->decls[i].ndims)
+            if (st->decls[i].member)
+                redim_member(s, &st->decls[i]);
+            else if (st->decls[i].ndims)
                 declare_array(s, &st->decls[i], st->shared, st->mode, persist, st->dyn);
             else
                 declare(s, &st->decls[i], st->shared, persist);
