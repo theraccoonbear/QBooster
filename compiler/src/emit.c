@@ -249,24 +249,16 @@ static void udt_field_code(StrBuf *out, Field *f, int what) {
 
 /* GET and PUT of a TYPE value (bi_file.c): qb64pe's TYPEs are packed, the
  * elements' bytes one after another with no padding (conformance/random_types),
- * while the C struct is padded. U_<name>_bytes is the packed size, _pack writes
- * a value's bytes and _unpack reads them back; each is made only when used. */
-static int64_t udt_packed_size(Udt *u) {
-    int64_t size = 0;
-    for (int i = 0; i < u->nfields; i++) {
-        Field *f = &u->fields[i];
-        int64_t one = f->type == QT_UDT ? udt_packed_size(f->udt) : f->fixlen ? f->fixlen : qt_bits(f->type) / 8;
-        size += one * f->count;
-    }
-    return size;
-}
+ * while the C struct is padded. U_<name>_bytes is the packed size (sx_udt_bytes),
+ * _pack writes a value's bytes and _unpack reads them back; each is made only when
+ * used. */
 
 /* A program written as one file (types == out) has its TYPE functions static;
  * a split program (see emit_program) has them external, defined in its module
  * part and declared in its header (types). */
 static void emit_udt_bytes(StrBuf *types, StrBuf *out, Udt *u) {
     const char *link = types == out ? "static " : "";
-    sb_printf(types, "enum { %s_bytes = %" PRId64 " };\n", u->cname, udt_packed_size(u));
+    sb_printf(types, "enum { %s_bytes = %" PRId64 " };\n", u->cname, sx_udt_bytes(u));
     for (int dir = 1; dir <= 2; dir++) {
         if (!(u->fileio & dir))
             continue;
@@ -749,7 +741,7 @@ static int cpp_call_free(Expr *e) {
         Expr *x = e->args[0];
         const char *n = e->bi->name;
         if (!strcmp(n, "LEN"))
-            return x->kind == EX_VAR;
+            return e->ival >= 0 || x->kind == EX_VAR;
         if (!strcmp(n, "INT") || !strcmp(n, "FIX") || !strcmp(n, "CINT") || !strcmp(n, "CLNG") ||
             !strcmp(n, "CSNG") || !strcmp(n, "CDBL"))
             return qt_is_int(x->qt) && cpp_call_free(x);

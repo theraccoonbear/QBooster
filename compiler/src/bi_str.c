@@ -7,6 +7,7 @@
 #include "ext.h"
 #include "names.h"
 
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,7 +24,10 @@ static void emit_str(StrBuf *b, Expr *e) {
     ex_str_of(b, e->args[0]);
 }
 
-/* LEN of a string, or of a numeric variable (its size in bytes) */
+/* LEN of a string, or of a variable, array element or TYPE element: its size in bytes.
+ * The size of a number, a STRING * n or a TYPE value is a constant; qb64pe evaluates no
+ * subscript for it (evaluatetotyp with -5; conformance/len_type_array_elem,
+ * len_array_elem). e->ival keeps that size, or -1 for a variable-length STRING. */
 static void type_len(Sema *s, Expr *e) {
     if (e->nargs != 1 || !e->args[0])
         fatal_at(e->line, "LEN takes one argument");
@@ -31,20 +35,34 @@ static void type_len(Sema *s, Expr *e) {
     if (x->kind == EX_CALL && x->nargs == 0)
         fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", x->text);
     sx_expr(s, x);
-    if (x->qt != QT_STRING && x->kind != EX_VAR)
+    int ref = x->kind == EX_VAR || x->kind == EX_INDEX || x->kind == EX_FIELD;
+    if (x->qt != QT_STRING && !ref)
         fatal_at(e->line, "LEN of a numeric expression: use a string or a variable");
+    e->ival = -1;
+    if (x->qt == QT_UDT) {
+        if (x->udt->builtin)
+            fatal_at(e->line, "LEN of a _MEM value is not supported");
+        if (x->udt->has_strings)
+            fatal_at(e->line, "UDT must have fixed size");
+        e->ival = sx_udt_bytes(x->udt);
+    } else if (x->qt == QT_STRING) {
+        if (ref && x->fixlen)
+            e->ival = x->fixlen;
+    } else {
+        e->ival = qt_bits(x->qt) / 8;
+    }
     e->qt = QT_LONG;
     e->ct = CT_INT;
 }
 
 static void emit_len(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
-    if (x->qt == QT_STRING) {
+    if (e->ival < 0) {
         sb_puts(b, "((int32_t)(");
         ex_expr(b, x);
         sb_puts(b, ")->len)");
     } else {
-        sb_printf(b, "((int32_t)%d)", x->qt == QT_FLOAT ? 32 : qt_bits(x->qt) / 8);
+        sb_printf(b, "((int32_t)%" PRId64 ")", e->ival);
     }
 }
 

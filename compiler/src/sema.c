@@ -393,6 +393,16 @@ static int fixlen_of(Sema *s, DimDecl *d) {
     return (int)c->init->ival;
 }
 
+int64_t sx_udt_bytes(const Udt *u) {
+    int64_t size = 0;
+    for (int i = 0; i < u->nfields; i++) {
+        const Field *f = &u->fields[i];
+        int64_t one = f->type == QT_UDT ? sx_udt_bytes(f->udt) : f->fixlen ? f->fixlen : qt_bits(f->type) / 8;
+        size += one * f->count;
+    }
+    return size;
+}
+
 static void sema_type(Sema *s, Udt *u) {
     StrBuf b;
     sb_init(&b);

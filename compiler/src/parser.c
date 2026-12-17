@@ -1003,6 +1003,9 @@ static Stmt *parse_type(Parser *p, int line) {
             parse_bounds(p, d, 0);
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
+        Token *bit = is_kw(cur(p), "_UNSIGNED") ? peek_at(p, 1) : cur(p);
+        if (is_kw(bit, "_BIT"))
+            fatal_at(t->line, "Cannot use _BIT inside user defined types");
         d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
         expect_stmt_end(p);
     }
