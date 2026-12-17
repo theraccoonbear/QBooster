@@ -13,7 +13,9 @@ typedef enum {
     OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_IDIV, OP_MOD, OP_POW,
     OP_EQ, OP_NE, OP_LT, OP_GT, OP_LE, OP_GE,
     OP_AND, OP_OR, OP_XOR, OP_EQV, OP_IMP,
-    OP_NOT, OP_NEG
+    OP_ANDALSO, OP_ORELSE, /* short-circuit: -(a && b), -(a || b) */
+    OP_NOT, OP_NEG,
+    OP_NEGATE /* _NEGATE, logical not: -(!a) */
 } Op;
 
 typedef enum {
