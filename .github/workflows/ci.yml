@@ -596,6 +596,32 @@ jobs:
           name: android-emu-results
           path: build/android/emu/
 
+  # The Nintendo Switch build (docs/adr/1382-*.md): SSS's C, translated in the dev image, built
+  # as a libretro core in devkitPro's devkitA64 image (pinned by digest) and linked into RetroArch
+  # at the commit pinned in tools/switch/retroarch.ref; the .nro and the SD card's files are kept
+  # as an artifact. No emulator runs it: a person checks it on a Switch.
+  switch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/retroarch
+          key: retroarch-${{ hashFiles('tools/switch/retroarch.ref') }}
+      - run: scripts/fetch-retroarch.sh
+      - run: >-
+          QBOOSTER_DEV_TARGET=switch scripts/dev.sh env WERROR=1 scripts/switch-nro.sh
+          --name sss --title "Super Spaceguy Shooter" --sd --data build/sss-game/root/assets
+          --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-switch
+          path: build/switch/sss/sd/
+
   gate:
     name: All checks pass
     needs:
@@ -619,6 +645,7 @@ jobs:
       - libretro
       - libretro-playthrough
       - android
+      - switch
       - portability
     runs-on: ubuntu-24.04
     if: always()
@@ -646,4 +673,5 @@ jobs:
           libretro=${{ needs.libretro.result }}
           libretro-playthrough=${{ needs.libretro-playthrough.result }}
           android=${{ needs.android.result }}
+          switch=${{ needs.switch.result }}
           portability=${{ needs.portability.result }}
