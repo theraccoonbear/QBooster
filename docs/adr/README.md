@@ -64,6 +64,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
 | [1304](1304-sdl2-backend-on-macos.md) | Accepted | The sdl2 backend is built and tested on macOS with Homebrew's SDL2 (sdl2-compat over SDL3) |
+| [1307](1307-parallel-ci-jobs-and-a-content-addressed-compile-cache.md) | Accepted | CI's long jobs run as parallel jobs; the SSS compiles reuse objects from a content-addressed cache |
 | [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |

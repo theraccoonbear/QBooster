@@ -81,6 +81,10 @@ scripts/         bless.sh (--check: changed cases only, --all: every case; ADR-1
                  dev.sh (run a command in the dev image; QBOOSTER_DEV_TARGET=emscripten, android or android-emu for those stages; QBOOSTER_DEV_KVM=1 passes /dev/kvm), android-build.sh (an APK of one program: NDK, SDL2, the build tools without Gradle; ADR-1072), android-emu-test.sh (APKs in the emulator with KVM: conformance cases against their blessed output, the touch controls by adb taps (--touch: only them), --sss SSS's playthrough against the qb64pe milestone log; ADR-1072), ci-kvm.sh (CI: /dev/kvm for the runner's user), ci-image.sh (CI: build or load it)
                  asyncify-link.sh (links a program with its ASYNCIFY_ONLY list), asyncify-check.sh (the lists against Binaryen's ASYNCIFY_ADVISE; ADR-1064)
                  coverage.sh (docs/coverage.md from qb64pe's keyword table and the probes in coverage-probes.tsv; ADR-1317)
+                 cc-cached.sh (compile one C file to an object; with QBOOSTER_CC_CACHE, reuse the object of an identical
+                 earlier compile, keyed on the preprocessed source, the command line and the toolchain; cc-program.sh
+                 compiles each part through it when QBOOSTER_CC_CACHE is set; ADR-1307), ci-cc-cache.sh (CI: that
+                 cache's prefix, records and pruning)
 docs/adr/        decisions
 docs/coverage.md every qb64pe 4.5.0 keyword against qbooster: supported (with a case), untested, missing, wrong, platform-limited, excluded (generated)
 ```
