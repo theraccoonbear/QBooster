@@ -198,7 +198,7 @@ transcript() {
         if [ -d "$p" ]; then
             printf 'dir %s\n' "$p"
         else
-            printf '%s %s %s\n' "$(sha256sum "$p" | cut -d' ' -f1)" "$(wc -c <"$p" | tr -d ' ')" "$p"
+            printf '%s %s %s\n' "$({ sha256sum 2>/dev/null || shasum -a 256; } <"$p" | cut -d' ' -f1)" "$(wc -c <"$p" | tr -d ' ')" "$p"
         fi
     done)
 }

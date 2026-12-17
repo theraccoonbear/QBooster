@@ -33,6 +33,9 @@ check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); tail -n 8 "$T/out.txt"; fi
 }
 result() { awk -v id="stand/$1" '$1 == id { print $2 }' "$T/out.txt"; }
+edit() { # SED-SCRIPT FILE (sed -i differs between GNU and BSD sed)
+    sed "$1" "$2" >"$2.new" && mv "$2.new" "$2"
+}
 
 h ""
 [ "$st" -eq 0 ]; check "nothing listed: exit status 0" $?
@@ -50,7 +53,7 @@ head=$(git -C "$P" rev-parse HEAD)
 for e in good other; do
     { echo "# commit: $head"; cat "$T/build/qbooster/stand/$e.txt"; } >"$T/data/stand/expected/$e.txt"
 done
-sed -i 's/^same$/not the same/' "$T/data/stand/expected/other.txt"
+edit 's/^same$/not the same/' "$T/data/stand/expected/other.txt"
 
 h "stand/good"
 [ "$st" -eq 0 ] && [ "$(result good)" = pass ]; check "a listed entry that passes: exit status 0" $?
@@ -62,10 +65,10 @@ h "stand/other"
 h "stand/rejected"
 [ "$st" -eq 1 ]; check "a listed entry qbooster rejects: exit status 1" $?
 
-sed -i "s/^# commit: .*/# commit: 0000000000000000000000000000000000000000/" "$T/data/stand/expected/good.txt"
+edit "s/^# commit: .*/# commit: 0000000000000000000000000000000000000000/" "$T/data/stand/expected/good.txt"
 h ""
 [ "$st" -eq 2 ] && grep -q 'was blessed for' "$T/out.txt"; check "transcripts blessed for another commit are refused" $?
-sed -i "s/^# commit: .*/# commit: $head/" "$T/data/stand/expected/good.txt"
+edit "s/^# commit: .*/# commit: $head/" "$T/data/stand/expected/good.txt"
 
 touch "$P/stray"
 h ""
