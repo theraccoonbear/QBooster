@@ -237,6 +237,8 @@ docs/platforms.md     what differs between targets (desktop, headless, browser, 
 
 Expected behaviour comes from running programs compiled by qb64pe, never from recollection of how QBasic behaves. The first goal is to match qb64pe on Linux x86-64 exactly, so SSS's existing pixel-exact golden images stay valid. Transcendental functions use the host libm, as qb64pe does; SSS's gameplay (render scenes, playthrough milestones and frame numbers, telemetry) was measured identical on x86-64 and arm64 Linux, macOS arm64 and wasm32, and CI checks it on the Linux and macOS hosts and under node, while its music renders differ by one LSB in a few samples on macOS and wasm32 ([ADR-1065](docs/adr/1065-host-libm-stays-sss-gameplay-identical-on-every-target.md)). Code is compiled with `-ffp-contract=off` and never `-ffast-math`; on 32-bit x86, SSE2 rather than x87. See [docs/adr/](docs/adr/).
 
-## Licensing
+## Licence
 
-No project license has been chosen yet. `runtime/core/qbrt_numfmt.c` is a port of QB64-PE runtime code and carries its MIT notice. `runtime/gfx/stb/` holds stb_image and stb_image_write unchanged (MIT or public domain, notice at the end of each file; ADR-1042). The PNG copies in `conformance/assets/sss/` come from SSS under their own licences (`conformance/assets/sss/README.md`).
+QBooster is licensed under the MIT licence ([LICENSE](LICENSE)). Programs built with it belong to their authors; the runtime linked into them (`libqbrt.a`) is MIT-licensed with the notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Builds that bundle other software carry that software's licences: RetroArch (GPL-3.0) and SSS (GPL-3.0) in the libretro-based console artifacts (the Switch `.nro`, and the Vita `.vpk` and Wii U artifacts when they exist), and SDL2 (zlib) in the sdl2 backend. QB64-PE's libqb (MIT), stb_image and stb_image_write (MIT or public domain) and libretro.h (MIT) are ported or vendored in the repository, and the PNG test fixtures in `conformance/assets/sss/` come from SSS under their own licences. All of it is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
