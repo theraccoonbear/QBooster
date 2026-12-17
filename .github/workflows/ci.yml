@@ -420,9 +420,36 @@ jobs:
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: make sss-audio-test
 
+  # The Android build (docs/adr/1072-*.md), in the dev image's android-emu stage (pinned NDK, build
+  # tools, platform, SDL2, emulator and system image): SSS's game as an APK for arm64-v8a and
+  # x86_64, kept as an artifact; then, in the emulator with KVM, conformance cases against their
+  # blessed output and SSS's playthrough against the qb64pe build's milestone log.
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: android-emu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/ci-kvm.sh
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - run: scripts/dev.sh env WERROR=1 scripts/android-build.sh --name sss --label "Super Spaceguy Shooter" build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-apk
+          path: build/android/sss.apk
+      - run: QBOOSTER_DEV_KVM=1 scripts/dev.sh scripts/android-emu-test.sh --sss
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: android-emu-results
+          path: build/android/emu/
+
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -442,4 +469,5 @@ jobs:
           wasm-sss=${{ needs.wasm-sss.result }}
           web=${{ needs.web.result }}
           libretro=${{ needs.libretro.result }}
+          android=${{ needs.android.result }}
           portability=${{ needs.portability.result }}

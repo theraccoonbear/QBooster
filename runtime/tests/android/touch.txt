@@ -1,0 +1,19 @@
+[CONTROLLER][[NAME][Microsoft X-Box 360 pad]][BUTTON][AXIS] 11 8
+button 1 -1
+button 1 0
+button 2 -1
+button 2 0
+button 3 -1
+button 3 0
+button 4 -1
+button 4 0
+button 7 -1
+button 7 0
+axis 1 1 3F800000
+axis 1 1.525879E-05 37800000
+axis 2 -.9999695 BF7FFE00
+axis 2 1.525879E-05 37800000
+mouse-1 16 12
+mouse 0 16 12
+button 8 -1
+button 8 0
