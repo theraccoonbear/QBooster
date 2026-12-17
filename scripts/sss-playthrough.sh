@@ -155,11 +155,13 @@ for c in "$@"; do
     if [ ! -f "$LOGS/$c.log" ]; then
         echo "    no $LOGS/$c.log; record it with scripts/dev.sh scripts/sss-game-oracle.sh --bless"
         fail=1
-    elif cmp -s <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
+    # sed, not grep -v: the logs end lines in CR LF, and MSYS2's grep (Windows)
+    # does not pass the CR through, so every line differed
+    elif cmp -s <(sed '/^#/d' "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
         echo "    milestones.log identical to the qb64pe build's ($(grep -vc '^#' "$LOGS/$c.log") lines)"
     else
         echo "    milestones.log differs from the qb64pe build's (< qb64pe, > $BUILDER):"
-        diff <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
+        diff <(sed '/^#/d' "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
         fail=1
     fi
 done

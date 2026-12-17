@@ -25,12 +25,12 @@ printf '$CONSOLE:ONLY\nDO\n    n# = n# + 1\nLOOP\n' >"$T/sss/tests/busy_probe.ba
 printf '$CONSOLE:ONLY\n_DELAY 30\nSYSTEM\n' >"$T/sss/tests/hang_probe.bas"
 printf '%s\n' "$listed" wait_probe busy_probe hang_probe >"$T/sss/tests/list.txt"
 
-# Where the kernel does not enforce ulimit -t (Windows: MSYS2 accepts the limit
-# and ignores it, docs/adr/1344-*.md) the CPU-limit checks are skipped; the
-# wall-clock cap still holds there.
+# Where ulimit -t does not stop a busy loop with SIGXCPU (status 152: Windows,
+# where MSYS2 refuses to set the limit, docs/adr/1344-*.md) the CPU-limit
+# checks are skipped; the wall-clock cap still holds there.
 cpu_limit=1
 probe=$( (ulimit -S -t 1 && exec timeout 10 sh -c 'while :; do :; done') </dev/null >/dev/null 2>&1; echo $?) 2>/dev/null
-[ "$probe" -eq 124 ] && cpu_limit=0
+[ "$probe" -eq 152 ] || cpu_limit=0
 busy=busy_probe
 [ "$cpu_limit" = 1 ] || busy=
 
