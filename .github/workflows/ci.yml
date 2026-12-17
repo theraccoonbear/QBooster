@@ -398,6 +398,36 @@ jobs:
           path: build/oracle
       - run: scripts/sss-https-host-test.sh --oracle build/oracle/https-probe-oracle.txt
 
+  # The HTTPS probe on Windows over WinHTTP (make HTTP=winhttp; winhttp.dll is part of Windows,
+  # its TLS is Schannel's), compared with the Linux job's qb64pe build (ADR-1465). The relay
+  # and the certificates come from the MSYS environment's gcc and OpenSSL 3; the throwaway test
+  # CA is trusted in the runner's machine store for the run.
+  http-windows:
+    runs-on: windows-latest
+    needs: sss-http
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      CC: gcc
+      MSYS: winsymlinks:nativestrict
+      QBOOSTER_TRUST_TEST_CA: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: make diffutils git util-linux mingw-w64-ucrt-x86_64-gcc gcc openssl openssl-devel
+      - run: make HTTP=winhttp WERROR=1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sss-http-oracle
+          path: build/oracle
+      - run: scripts/sss-https-host-test.sh --oracle build/oracle/https-probe-oracle.txt
+
   # Host-driven execution (docs/adr/1062-*.md): the suites again with every program on a program
   # thread stepped by the desktop host loop (EXEC=host), which must give the same results as
   # straight through; the handshake tests under ThreadSanitizer and AddressSanitizer + UBSan.
@@ -1018,6 +1048,7 @@ jobs:
       - sss-game-sdl2
       - sss-http
       - http-macos
+      - http-windows
       - host-driven
       - host-driven-watchdog
       - host-driven-sdl2
@@ -1059,6 +1090,7 @@ jobs:
           sss-game-sdl2=${{ needs.sss-game-sdl2.result }}
           sss-http=${{ needs.sss-http.result }}
           http-macos=${{ needs.http-macos.result }}
+          http-windows=${{ needs.http-windows.result }}
           host-driven=${{ needs.host-driven.result }}
           host-driven-watchdog=${{ needs.host-driven-watchdog.result }}
           host-driven-sdl2=${{ needs.host-driven-sdl2.result }}
