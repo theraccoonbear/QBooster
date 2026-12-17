@@ -1,0 +1,3 @@
+_SOCKETS_ = 1
+_SOCKETS_ true
+_EXPLICIT_ = 0

@@ -79,6 +79,9 @@ include_paths/include_relative
 keyboard/devices_windows
 name with spaces/test
 parens()/parens()
+precomp-flags/console
+precomp-flags/consoleonly
+precomp-flags/explicit
 single'quote'test/single'quote'test
 source_ordering/data_positioning
 source_ordering/goto_gosub

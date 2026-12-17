@@ -1,0 +1,10 @@
+0 AND 0 OR 1 yes
+1 OR 0 AND 0 no
+1 OR 1 XOR 1 no
+1 XOR 1 OR 1 yes
+WIN AND LINUX OR MAC no
+WIN OR LINUX AND A yes
+A = 1 AND B = 2 OR WIN yes
+A = 2 OR B > 1 AND VERSION >= 4.5 XOR MAC yes
+elseif: second
+nested: no
