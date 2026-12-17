@@ -21,6 +21,7 @@ e = 0
 _DELAY 0
 PRINT "zero, e ="; e
 d = TIMER - t
+IF d < 0 THEN d = d + 86400
 PRINT "no wait"; d < 2
 SYSTEM
 

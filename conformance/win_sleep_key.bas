@@ -32,6 +32,7 @@ t = TIMER(.001)
 Ready "s4"
 SLEEP 5
 d1 = TIMER(.001) - t
+IF d1 < 0 THEN d1 = d1 + 86400
 Drain -100
 Ready "s5"
 Drain 101
@@ -39,6 +40,7 @@ t = TIMER(.001)
 Ready "s6"
 SLEEP 1
 d2 = TIMER(.001) - t
+IF d2 < 0 THEN d2 = d2 + 86400
 Drain -101
 Ready "s7"
 Drain -27

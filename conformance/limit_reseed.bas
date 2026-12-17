@@ -6,10 +6,12 @@ _DELAY .05
 t = TIMER(.001)
 _LIMIT .5
 d = TIMER(.001) - t
+IF d < 0 THEN d = d + 86400
 PRINT "first call at once"; d < 1.5
 t = TIMER(.001)
 _LIMIT .5
 d = TIMER(.001) - t
+IF d < 0 THEN d = d + 86400
 PRINT "second call waits a period"; d >= 1.9; d < 6
 
 _LIMIT 10
@@ -20,5 +22,6 @@ FOR i = 1 TO 5
     _LIMIT 10
 NEXT i
 d = TIMER(.001) - t
+IF d < 0 THEN d = d + 86400
 PRINT "late frame re-seeds"; d >= .45; d < 3
 SYSTEM

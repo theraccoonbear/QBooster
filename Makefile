@@ -331,6 +331,7 @@ ifeq ($(TARGET),native)
 endif
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
+	scripts/midnight-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
