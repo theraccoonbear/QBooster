@@ -41,8 +41,11 @@
 #   make TARGET=ios IOS_SDL2=PREFIX [IOS_SDK=iphonesimulator|iphoneos]  the runtime for an iOS app
 #                       (sdl2 backend, Xcode's clang; macOS only; docs/adr/1073-*.md); apps are
 #                       linked by scripts/ios-build.sh
+#   make TARGET=switch  the runtime for a libretro core linked into RetroArch for the Nintendo
+#                       Switch (libretro backend, devkitA64; docs/adr/1382-*.md); the core and
+#                       the .nro are built by scripts/switch-nro.sh
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator or ios-iphoneos
+#                       ios-iphonesimulator, ios-iphoneos or switch
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -118,6 +121,34 @@ endif
 endif
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
 	runtime/backends/sdl2/ios_main.c)
+endif
+
+# TARGET=switch builds the runtime for a libretro core statically linked into
+# RetroArch for the Nintendo Switch (docs/adr/1382-*.md): the libretro backend,
+# devkitA64 from $(DEVKITPRO) (the pinned devkitpro/devkita64 image:
+# QBOOSTER_DEV_TARGET=switch scripts/dev.sh), the CPU flags of libnx's
+# switch_rules and RetroArch's Makefile.libnx. Only the runtime is built
+# (build/switch/libqbrt.a); scripts/switch-nro.sh builds the core and the .nro.
+ifeq ($(TARGET),switch)
+ifeq ($(strip $(DEVKITPRO)),)
+$(error TARGET=switch needs DEVKITPRO; QBOOSTER_DEV_TARGET=switch scripts/dev.sh has it)
+endif
+ifneq ($(origin BACKEND),undefined)
+ifneq ($(BACKEND),libretro)
+$(error TARGET=switch has the libretro backend only, not BACKEND=$(BACKEND))
+endif
+endif
+ifneq ($(HTTP),)
+ifneq ($(HTTP),none)
+$(error TARGET=switch has no HTTP (HTTP=$(HTTP)))
+endif
+endif
+BACKEND = libretro
+CC = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+AR = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc-ar
+CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) switch
+BUILD = build/switch
+ALL_CFLAGS += -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -D__SWITCH__
 endif
 
 # The backend linked into the runtime archives (docs/adr/1054-*.md).
@@ -268,8 +299,10 @@ else ifeq ($(TARGET),native)
 all: $(BUILD)/qbooster $(BUILD)/libqbrt.a $(RT_LIB)
 else ifeq ($(TARGET),ios)
 all: $(RT_LIB)
+else ifeq ($(TARGET),switch)
+all: $(RT_LIB)
 else
-$(error TARGET must be native, wasm or ios, not '$(TARGET)')
+$(error TARGET must be native, wasm, ios or switch, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -356,6 +389,12 @@ print-cc:
 
 print-target:
 	@echo ios-$(IOS_SDK)
+else ifeq ($(TARGET),switch)
+print-cc:
+	@echo $(CC)
+
+print-target:
+	@echo switch
 else
 print-cc:
 	@echo $(CC)
