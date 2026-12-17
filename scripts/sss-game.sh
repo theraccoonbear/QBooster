@@ -49,9 +49,9 @@
 # assets entry points elsewhere is left alone and the build fails (use the dev
 # container, whose install is a private copy).
 #
-# The qbooster build links what `make -s print-libs` names, so BACKEND=sdl2 in
+# The qbooster build links what `make --no-print-directory -s print-libs` names, so BACKEND=sdl2 in
 # the environment builds the game with a window (scripts/sss-play.sh). It compiles
-# with `make -s print-cc`, so under make TARGET=wasm (docs/adr/1064-*.md) the
+# with `make --no-print-directory -s print-cc`, so under make TARGET=wasm (docs/adr/1064-*.md) the
 # game and imgdiff are built with emcc: NAME is JavaScript that node runs (it
 # starts with #!/usr/bin/env node, so SSS's runners execute it as they would a
 # native binary), with NAME.wasm beside it. Under WASM=asyncify qbooster writes
@@ -132,11 +132,11 @@ link_entries "$SSS/assets" "$SHADOW/assets" .env
 [ "$BUILDER" != none ] || exit 0
 
 if [ "$BUILDER" = qbooster ]; then
-    timeout 600 make -s all >/dev/null 2>&1 || die "make failed"
-    CC=$(make -s print-cc)
-    TARGET=$(make -s print-target)
-    CFLAGS=$(make -s print-cflags)
-    LIBS=$(make -s print-libs)
+    timeout 600 make --no-print-directory -s all >/dev/null 2>&1 || die "make failed"
+    CC=$(make --no-print-directory -s print-cc)
+    TARGET=$(make --no-print-directory -s print-target)
+    CFLAGS=$(make --no-print-directory -s print-cflags)
+    LIBS=$(make --no-print-directory -s print-libs)
     BIN="$OUT"
 else
     QB64PE=${QB64PE:-$(command -v qb64pe || true)}

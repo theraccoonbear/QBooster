@@ -43,10 +43,10 @@ QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 export QB64PE
 command -v curl >/dev/null 2>&1 || die "the curl command is needed to wait for the mock server"
 
-timeout 600 make -s HTTP=curl all </dev/null >/dev/null 2>"$ROOT/build/sss-http-make.log" ||
+timeout 600 make --no-print-directory -s HTTP=curl all </dev/null >/dev/null 2>"$ROOT/build/sss-http-make.log" ||
     { tail -n 20 "$ROOT/build/sss-http-make.log" >&2; die "make HTTP=curl failed"; }
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s HTTP=curl print-libs)
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s HTTP=curl print-libs)
 
 rm -rf "$OUT"
 mkdir -p "$OUT/run"

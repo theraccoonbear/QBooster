@@ -101,15 +101,15 @@ quiet() { # LOG CMD...
 }
 
 for m in jspi asyncify; do
-    quiet "$OBJ/make-$m.log" make -s TARGET=wasm BACKEND=browser WASM="$m" all
+    quiet "$OBJ/make-$m.log" make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" all
 done
 (cd "$(dirname "$SRC")" && timeout 300 "$ROOT/build/qbooster" "$(basename "$SRC")" -o "$OBJ/$NAME.c" \
     --asyncify-list "$OBJ/$NAME.only") </dev/null >"$OBJ/qbooster.log" 2>&1
 [ $? -eq 0 ] && [ ! -s "$OBJ/qbooster.log" ] || { head -n 20 "$OBJ/qbooster.log" >&2; die "qbooster failed for $SRC"; }
 
-CFLAGS=$(make -s TARGET=wasm BACKEND=browser print-cflags)
+CFLAGS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser print-cflags)
 for m in jspi asyncify; do
-    LIBS=$(make -s TARGET=wasm BACKEND=browser WASM="$m" print-libs)
+    LIBS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" print-libs)
     link=()
     [ "$m" = jspi ] || link=(scripts/asyncify-link.sh "$OBJ/$NAME.only")
     # shellcheck disable=SC2086

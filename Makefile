@@ -392,6 +392,7 @@ ifeq ($(TARGET),native)
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+	scripts/make-capture-test.sh
 endif
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
