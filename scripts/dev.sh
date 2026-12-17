@@ -34,7 +34,7 @@
 #   GH_TOKEN              used for the qb64pe download while building; passed
 #                          into the container only with QBOOSTER_DEV_NET=1
 # Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT,
-# QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT.
+# QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -128,7 +128,7 @@ esac
 wd=$(pwd -P)
 case "$wd" in "$ROOT" | "$ROOT"/*) ;; *) wd=$ROOT ;; esac
 args+=(-w "$wd")
-for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT; do
+for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT QBOOSTER_CC_CACHE; do
     [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
 done
 [ "${QBOOSTER_DEV_NET:-}" = 1 ] && [ -n "${GH_TOKEN:-}" ] && args+=(-e GH_TOKEN)

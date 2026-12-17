@@ -82,6 +82,10 @@ scripts/         bless.sh (--check: changed cases only, --all: every case; ADR-1
                  asyncify-link.sh (links a program with its ASYNCIFY_ONLY list), asyncify-check.sh (the lists against Binaryen's ASYNCIFY_ADVISE; ADR-1064)
                  coverage.sh (docs/coverage.md from qb64pe's keyword table and the probes in coverage-probes.tsv; ADR-1317), bas-tokens.awk (a BASIC source's tokens outside strings and comments, for coverage.sh and oracle-programs.sh --keywords),
                  fetch-oracle.sh (the oracle programs of oracle-programs.ref into build/oracle/NAME, retried, optional ORACLE_TOKEN; CI: .github/actions/oracle-programs), oracle-programs.sh (those programs built with qbooster against their qb64pe builds' transcripts; --bless, --check, --keywords; ADR-1345), oracle-programs-test.sh
+                 cc-cached.sh (compile one C file to an object; with QBOOSTER_CC_CACHE, reuse the object of an identical
+                 earlier compile, keyed on the preprocessed source, the command line and the toolchain; cc-program.sh
+                 compiles each part through it when QBOOSTER_CC_CACHE is set; ADR-1307), ci-cc-cache.sh (CI: that
+                 cache's prefix, records and pruning)
 docs/adr/        decisions
 docs/coverage.md every qb64pe 4.5.0 keyword against qbooster: supported (with a case), untested, missing, wrong, platform-limited, excluded (generated)
 ```

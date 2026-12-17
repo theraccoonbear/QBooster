@@ -175,6 +175,10 @@ The base image is pulled by its digest from a registry other than Docker Hub, an
 - On the development host (podman), `scripts/dev.sh --build` printed `dev.sh: pulling base public.ecr.aws/docker/library/ubuntu@sha256:168a88cc…`, then `STEP 1/10: FROM public.ecr.aws/docker/library/ubuntu:24.04@sha256:168a88cc…`. The image it produced has the same image ID, `c3de57708650`, as the one built earlier from the `docker.io` base: same base, same layers. `scripts/dev.sh make test` in it: 638 passed, 0 failed, 0 skipped.
 - The downloaded `qb64pe_lnx-4.5.0.tar.gz` hashes to `f84c181dd91f492cfdb72576844898b1600138001034552c3506a0729d2ca64c`, the digest GitHub's release API lists for the asset.
 
+## Addendum: CI jobs side by side and the compile cache (ADR-1307)
+
+CI's long Linux jobs are split into parallel jobs that run the same commands, and in the SSS jobs each C compile of `scripts/cc-program.sh` goes through `scripts/cc-cached.sh`. Its cache is kept between runs under the ID of the loaded dev image, so an object is only ever restored into the toolchain that compiled it; `scripts/dev.sh` passes `QBOOSTER_CC_CACHE` into the container.
+
 ## Addendum: apt's retries outlast a short DNS or mirror outage (#358)
 
 ### Context

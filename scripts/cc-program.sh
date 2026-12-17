@@ -13,6 +13,10 @@
 # --wrap-link words when there are any (a link wrapper, such as the wasm
 # target's Asyncify link with its list).
 #
+# With QBOOSTER_CC_CACHE=DIR each compile goes through scripts/cc-cached.sh,
+# which reuses the object of an identical earlier compile from DIR
+# (docs/adr/1307-*.md); the link always runs.
+#
 # Prints the output of each compile, in the order of the parts, then the
 # link's; prints nothing else when every step is clean. The exit status is 0
 # only when every compile and the link succeed.
@@ -59,8 +63,13 @@ for s in "${srcs[@]}"; do
     objs+=("$o")
 done
 
+CACHED=$(dirname "$0")/cc-cached.sh
 compile() { # INDEX
-    "${ARGS[@]}" -c -o "${objs[$1]}" "${srcs[$1]}" </dev/null >"${objs[$1]}.log" 2>&1
+    if [ -n "${QBOOSTER_CC_CACHE:-}" ]; then
+        "$CACHED" "${objs[$1]}" "${srcs[$1]}" "${ARGS[@]}" </dev/null >"${objs[$1]}.log" 2>&1
+    else
+        "${ARGS[@]}" -c -o "${objs[$1]}" "${srcs[$1]}" </dev/null >"${objs[$1]}.log" 2>&1
+    fi
 }
 
 # compile the parts, at most JOBS at a time; then print their output in order
