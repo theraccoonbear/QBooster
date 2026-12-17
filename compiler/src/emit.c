@@ -2212,11 +2212,14 @@ static void emit_select_copy(Emitter *E, Stmt *s);
 static void emit_select(Emitter *E, Stmt *s) {
     /* With RESUME (retry) each CASE is its own test, as in qb64pe, so that a
      * retry label sits in front of it; a matched CASE jumps to sel_endN.
-     * SELECT EVERYCASE tests every CASE; one whose block ran sets qbecN, and
-     * CASE ELSE runs while it is 0 (qb64pe's sc_N_var). */
-    int every = s->mode == 1;
+     * SELECT EVERYCASE tests every CASE; with a CASE ELSE, one whose block
+     * ran sets qbecN, and CASE ELSE runs while it is 0 (qb64pe's sc_N_var). */
+    int every = s->mode == 1, every_else = 0;
     int flat = E->retry || every, sel_end = 0;
-    if (every) {
+    for (int i = 0; every && i < s->ncases; i++)
+        if (s->cases[i].nitems == 0)
+            every_else = 1;
+    if (every_else) {
         char d[48];
         snprintf(d, sizeof d, "int32_t qbec%d;", s->uid);
         add_decl(E, d);
@@ -2232,7 +2235,8 @@ static void emit_select(Emitter *E, Stmt *s) {
         CaseClause *c = &s->cases[i];
         if (flat && !first) {
             if (every) {
-                ex_line(E, "    qbec%d = -1;", s->uid);
+                if (every_else)
+                    ex_line(E, "    qbec%d = -1;", s->uid);
             } else {
                 if (!sel_end)
                     sel_end = ++E->nretry;
