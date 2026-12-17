@@ -15,7 +15,8 @@
  *   posix-paths      an absolute path starts at the root "/" and an
  *                    executable's name has no suffix (COMMAND$(0)); on
  *                    Windows paths start at a drive ("D:/") and executables
- *                    end in .exe (docs/adr/1344-*.md)
+ *                    end in .exe (docs/adr/1344-*.md); the Vita's paths
+ *                    are "drive:/path" too (docs/adr/1430-*.md)
  *   shell            SHELL runs commands through a POSIX shell; a target
  *                    without one (wasm32, docs/adr/1343-*.md; the Vita,
  *                    docs/adr/1430-*.md) gives -1, and on Windows system()
@@ -64,7 +65,7 @@ int main(void) {
 #if defined(__linux__) || defined(__EMSCRIPTEN__)
     puts("fine-sleep");
 #endif
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__vita__)
     puts("posix-paths");
 #endif
 #if !defined(__EMSCRIPTEN__) && !defined(__vita__) && !defined(_WIN32)

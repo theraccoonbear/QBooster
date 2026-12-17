@@ -143,7 +143,8 @@ static inline long qbrt_w32_exe_path(char *buf, size_t cap) {
 /* rename() as POSIX has it (conformance case name_stmt): replaces an existing
  * file, does nothing when both names are the same file, and gives EINVAL for a
  * directory moved into itself; the C library's rename() refuses an existing
- * target. Other failures: ENOENT for a missing name or directory, else EACCES. */
+ * target. Other failures: EEXIST when a target is in the way, ENOENT for a
+ * missing name or directory, EACCES when access is denied, else EIO. */
 static inline int qbrt_w32_rename(const char *from, const char *to) {
     char f[PATH_MAX], t[PATH_MAX];
     if (!*from || !*to || !_fullpath(f, from, sizeof f) || !_fullpath(t, to, sizeof t)) {
@@ -167,7 +168,12 @@ static inline int qbrt_w32_rename(const char *from, const char *to) {
     if (MoveFileExA(from, to, (attr & FILE_ATTRIBUTE_DIRECTORY) ? 0 : MOVEFILE_REPLACE_EXISTING))
         return 0;
     DWORD e = GetLastError();
-    errno = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? ENOENT : EACCES;
+    if (GetFileAttributesA(to) != INVALID_FILE_ATTRIBUTES)
+        errno = EEXIST; /* POSIX: ENOTEMPTY, EISDIR or ENOTDIR, a target in the way */
+    else
+        errno = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? ENOENT
+                : e == ERROR_ACCESS_DENIED                          ? EACCES
+                                                                    : EIO;
     return -1;
 }
 #define rename(from, to) qbrt_w32_rename((from), (to))
