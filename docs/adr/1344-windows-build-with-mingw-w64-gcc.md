@@ -50,7 +50,7 @@ Findings:
 - SSS's gameplay is checked on Windows against the same goldens and records as on Linux (ADR-1065 decision 2). The audio oracle and SSS's console tests do not run there, as on macOS.
 - The sdl2 backend is not built on Windows; `make BACKEND=sdl2` there needs SDL2 from MSYS2 and a plan for the window and audio checks.
 - New dependencies, on the Windows runner only: MSYS2's `make`, `diffutils`, `git`, `util-linux` and `mingw-w64-ucrt-x86_64-gcc`. Linux and macOS builds are unchanged.
-- The per-platform table (ADR-1343's `docs/platforms.md`) gets a Windows column: today, qb64pe-on-Linux behaviour as in decision 4; qb64pe for Windows differs in `_OS$`, `$IF WIN`, `\` separators, CR LF console lines, `.exe` in `COMMAND$(0)`, NaN text and `_CONSOLE ON` (#365).
+- `docs/platforms.md` (ADR-1343) says Windows behaves as its Headless column, qb64pe on Linux, as in decision 4; a Windows column of its own comes with #365, since qb64pe for Windows differs in `_OS$`, `$IF WIN`, `\` separators, CR LF console lines, `.exe` in `COMMAND$(0)`, NaN text and `_CONSOLE ON` (#365).
 
 ## Evidence
 

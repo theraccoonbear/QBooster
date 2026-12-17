@@ -17,7 +17,10 @@
 # is translated with build/qbooster (run make first): it is accepted or
 # rejected with qbooster's message. The class:
 #   excluded            the _GL names, and lines of the TSV so marked (ADR-1317)
-#   platform-limited    lines of the TSV so marked: what a target can do differs
+#   platform-limited    lines of the TSV so marked: what a target can do differs;
+#                       the row links to its entry in docs/platforms.md
+#                       (ADR-1343), an anchor kw-NAME (NAME in lower case
+#                       without _, $ or other punctuation)
 #   wrong               lines of the TSV so marked (a probe whose qb64pe output
 #                       differs), or a probe qbooster accepts by making the
 #                       keyword an implicit variable or array (#272)
@@ -31,13 +34,15 @@
 # --check changes nothing: it exits non-zero and prints a diff when the
 # committed docs/coverage.md is stale. Both modes fail when the TSV and
 # qb64pe's list disagree (a keyword without a probe, or a probe for a name
-# qb64pe does not list).
+# qb64pe does not list), and when a platform-limited keyword has no anchor in
+# docs/platforms.md.
 
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 OUT=$ROOT/docs/coverage.md
 PROBES=$ROOT/scripts/coverage-probes.tsv
+PLATFORMS=$ROOT/docs/platforms.md
 QBOOSTER=$ROOT/build/qbooster
 
 mode=write
@@ -134,6 +139,17 @@ if [ -s "$T/noprobe" ] || [ -s "$T/unknown" ]; then
     exit 1
 fi
 
+# Every platform-limited keyword has its anchor in docs/platforms.md.
+grep -o 'id="kw-[a-z0-9]*"' "$PLATFORMS" 2>/dev/null | sed 's/^id="//; s/"$//' >"$T/platids"
+awk -F'\t' -v idsf="$T/platids" '
+    BEGIN { while ((getline l < idsf) > 0) id[l] = 1 }
+    $4 == "platform-limited" {
+        s = tolower($1); gsub(/[^a-z0-9]/, "", s)
+        if (!(("kw-" s) in id)) { printf "coverage: %s: no anchor kw-%s in docs/platforms.md\n", $1, s; bad = 1 }
+    }
+    END { exit bad }
+' "$T/probes" >&2 || exit 1
+
 # Probe results: KEYWORD TAB accepted|rejected|implicit TAB message.
 mkdir "$T/p"
 : >"$T/p/a.txt"
@@ -210,6 +226,7 @@ done >"$T/uses"
 awk -F'\t' -v version="$version" \
     -v kindsf="$T/kinds" -v probesf="$T/probes" -v resultsf="$T/results" -v usesf="$T/uses" -v kwf="$T/kw" '
 function esc(s) { gsub(/\|/, "\\|", s); return s }
+function platlink(w,    s) { s = tolower(w); gsub(/[^a-z0-9]/, "", s); return "[platform-limited](platforms.md#kw-" s ")" }
 BEGIN {
     while ((getline l < kindsf) > 0) { split(l, p, "\t"); kind[p[1]] = p[2] }
     while ((getline l < probesf) > 0) {
@@ -280,7 +297,7 @@ BEGIN {
     print "| untested | qbooster translates the probe, but no conformance case uses the keyword |"
     print "| missing | qbooster rejects the probe (its message is given), or only a fail-fast or pending case uses the keyword |"
     print "| wrong | qbooster translates the probe but the result differs from qb64pe: the keyword becomes an implicit variable or array, or a probe compiled with both gives different output (the note says which) |"
-    print "| platform-limited | depends on what the target can do (desktop, browser, libretro, mobile); the note says what |"
+    print "| platform-limited | depends on what the target can do (desktop, browser, libretro, mobile); the note says what, and the class links to the per-target behaviour in [platforms.md](platforms.md) (ADR-1343) |"
     print "| excluded | not supported by decision (ADR-1317) |"
     print ""
     print "## Summary"
@@ -298,7 +315,7 @@ BEGIN {
     for (j = 1; j <= nclasses; j++) line = line " **" (tot[classes[j]] + 0) "** |"
     print line " **" tot["all"] "** |"
     print ""
-    print "Of the " (tot["platform-limited"] + 0) " platform-limited keywords, qbooster translates the probe of " (placc + 0) " today; the class records what each target can offer, not what qbooster implements."
+    print "Of the " (tot["platform-limited"] + 0) " platform-limited keywords, qbooster translates the probe of " (placc + 0) " today; the class records what each target can offer, not what qbooster implements. What each target does with them is decided in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md) and listed in [platforms.md](platforms.md)."
     for (i = 1; i <= nareas; i++) {
         a = areas[i]
         print ""
@@ -317,7 +334,7 @@ BEGIN {
                 else if (w in pend) ev = "pending: [" substr(pend[w], 13) "](../" pend[w] ")"
                 if (res[w] == "rejected") ev = (ev != "" ? ev "; " : "") "rejected: " msg[w]
                 else if (res[w] == "accepted-implicit") ev = (ev != "" ? ev "; " : "") "implicit variable or array"
-                print "| `" esc(w) "` | " k " | " cls[w] " | " esc(ev) " | " esc(note[w]) " |"
+                print "| `" esc(w) "` | " k " | " (cls[w] == "platform-limited" ? platlink(w) : cls[w]) " | " esc(ev) " | " esc(note[w]) " |"
             }
         }
         if (a == "excluded") {

@@ -46,7 +46,8 @@ typedef struct Builtin {
 
 typedef struct StmtDef {
     const char *kw;    /* first keyword, with its $ if it has one */
-    const char *kw2;   /* second keyword ("LINE" "INPUT"), or NULL */
+    const char *kw2;   /* second keyword ("LINE" "INPUT"), "=" for a statement written
+                          KW = value (DATE$, TIME$), or NULL */
     const char *rt;    /* generic: runtime function called with the arguments */
     const char *args;  /* generic: parameter kinds */
     Stmt *(*parse)(Parser *p, const struct StmtDef *d, int line);
@@ -102,6 +103,9 @@ void sx_target(Sema *s, Expr *e);
  * be used without arguments (sx_target: "Expected variable"). */
 void sx_target_as(Sema *s, Expr *e, const char *bare_msg);
 int sx_in_proc(Sema *s);
+/* The file number of the PRINT # or WRITE # statement being checked, already typed, or
+ * NULL: TAB and SPC there count in the file (tab_spc_cr_size = 2 in qb64pe). */
+Expr *sx_print_file(Sema *s);
 /* DATA: the offset in the data stream where a RESTORE label reads (labels
  * of any scope), and a note that the program reads DATA (so it is emitted). */
 size_t sx_data_label(Sema *s, const char *name, int line);
