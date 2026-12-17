@@ -12,7 +12,7 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | untested | qbooster translates the probe, but no conformance case uses the keyword |
 | missing | qbooster rejects the probe (its message is given), or only a fail-fast or pending case uses the keyword |
 | wrong | qbooster translates the probe but the result differs from qb64pe: the keyword becomes an implicit variable or array, or a probe compiled with both gives different output (the note says which) |
-| platform-limited | depends on what the target can do (desktop, browser, libretro, mobile); the note says what |
+| platform-limited | depends on what the target can do (desktop, browser, libretro, mobile); the note says what, and the class links to the per-target behaviour in [platforms.md](platforms.md) (ADR-1343) |
 | excluded | not supported by decision (ADR-1317) |
 
 ## Summary
@@ -38,7 +38,7 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | [Excluded: OpenGL and native library bindings (ADR-1317)](#excluded) | 0 | 0 | 0 | 0 | 0 | 343 | 343 |
 | **All** | **261** | **10** | **238** | **1** | **54** | **343** | **907** |
 
-Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; the class records what each target can offer, not what qbooster implements.
+Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; the class records what each target can offer, not what qbooster implements. What each target does with them is decided in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md) and listed in [platforms.md](platforms.md).
 
 <a id="core"></a>
 ## Language core: declarations, types, control flow, operators, procedures
@@ -147,7 +147,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `$END` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
 | `$ENDIF` | metacommand | untested |  |  |
 | `$ERROR` | metacommand | untested |  |  |
-| `$EXEICON` | metacommand | platform-limited | rejected: unsupported metacommand $EXEICON:'./icon.ico' | Windows executable icon; no equivalent on other targets |
+| `$EXEICON` | metacommand | [platform-limited](platforms.md#kw-exeicon) | rejected: unsupported metacommand $EXEICON:'./icon.ico' | Windows executable icon; no equivalent on other targets |
 | `$FORMAT` | metacommand | missing | rejected: unsupported metacommand $FORMAT | Source formatting for the qb64pe IDE only |
 | `$IF` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
 | `$INCLUDE` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+2) |  |
@@ -161,7 +161,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `$STATIC` | metacommand | supported | [arr_dynamic_meta.bas](../conformance/arr_dynamic_meta.bas) |  |
 | `$UNSTABLE` | metacommand | missing | rejected: unsupported metacommand $UNSTABLE:MIDI |  |
 | `$USELIBRARY` | metacommand | missing | rejected: unsupported metacommand $USELIBRARY:'a/b' | Includes BASIC sources from qb64pe's libraries/ directory, not native code |
-| `$VERSIONINFO` | metacommand | platform-limited | rejected: unsupported metacommand $VERSIONINFO:CompanyName=x | Windows executable resource; no equivalent on other targets |
+| `$VERSIONINFO` | metacommand | [platform-limited](platforms.md#kw-versioninfo) | rejected: unsupported metacommand $VERSIONINFO:CompanyName=x | Windows executable resource; no equivalent on other targets |
 
 <a id="console"></a>
 ## Console and text I/O
@@ -188,10 +188,10 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `WIDTH` | statement | missing | rejected: unsupported statement 'WIDTH' |  |
 | `WRITE` | statement | supported | [write_console.bas](../conformance/write_console.bas) (+7) |  |
 | `_CONSOLE` | function, statement | supported | [console_state.bas](../conformance/console_state.bas) (+70) |  |
-| `_CONSOLECURSOR` | statement | platform-limited | rejected: SUB '_CONSOLECURSOR' is not defined | Native console window (Windows console API) |
-| `_CONSOLEFONT` | statement | platform-limited | rejected: SUB '_CONSOLEFONT' is not defined | Native console window (Windows console API) |
-| `_CONSOLEINPUT` | function | platform-limited | rejected: Invalid variable name | Native console input events |
-| `_CONSOLETITLE` | statement | platform-limited | rejected: SUB '_CONSOLETITLE' is not defined | Native console window title |
+| `_CONSOLECURSOR` | statement | [platform-limited](platforms.md#kw-consolecursor) | rejected: SUB '_CONSOLECURSOR' is not defined | Native console window (Windows console API) |
+| `_CONSOLEFONT` | statement | [platform-limited](platforms.md#kw-consolefont) | rejected: SUB '_CONSOLEFONT' is not defined | Native console window (Windows console API) |
+| `_CONSOLEINPUT` | function | [platform-limited](platforms.md#kw-consoleinput) | rejected: Invalid variable name | Native console input events |
+| `_CONSOLETITLE` | statement | [platform-limited](platforms.md#kw-consoletitle) | rejected: SUB '_CONSOLETITLE' is not defined | Native console window title |
 | `_CONTROLCHR` | function, statement | missing | rejected: SUB '_CONTROLCHR' is not defined |  |
 | `_ECHO` | statement | missing | rejected: SUB '_ECHO' is not defined |  |
 | `_HIDE` | keyword | missing | rejected: unexpected string literal | Clause word of SHELL and _CONSOLECURSOR |
@@ -237,7 +237,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `SEEK` | function, statement | supported | [seek_modes.bas](../conformance/seek_modes.bas) (+10) |  |
 | `UNLOCK` | statement | missing | rejected: expected an expression, found '#' |  |
 | `_CWD$` | function | supported | [cwd.bas](../conformance/cwd.bas) |  |
-| `_DIR$` | function | platform-limited | rejected: Invalid array name | User folder locations differ per OS; none in the browser or libretro |
+| `_DIR$` | function | [platform-limited](platforms.md#kw-dir) | rejected: Invalid array name | User folder locations; under $HOME on every target but Windows |
 | `_DIREXISTS` | function | supported | [rmdir_basic.bas](../conformance/rmdir_basic.bas) (+6) |  |
 | `_FILEEXISTS` | function | supported | [startdir_exe.bas](../conformance/startdir_exe.bas) (+7) |  |
 | `_FILES$` | function | supported | [file_io.bas](../conformance/file_io.bas) |  |
@@ -367,14 +367,14 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
-| `CHAIN` | statement | platform-limited | rejected: unsupported statement 'CHAIN' | Starts another program; needs a process model (not in the browser or libretro) |
+| `CHAIN` | statement | [platform-limited](platforms.md#kw-chain) | rejected: unsupported statement 'CHAIN' | Starts another program; qb64pe does so on Windows only |
 | `CLEAR` | statement | missing | rejected: SUB 'CLEAR' is not defined |  |
 | `COMMAND$` | function | supported | [environ.bas](../conformance/environ.bas) (+4) |  |
 | `DATE$` | function, statement | supported | [clock_set.bas](../conformance/clock_set.bas) (+2) | The statement sets nothing on any target: sub_date is a stub in libqb |
 | `ENVIRON` | statement | supported | [environ.bas](../conformance/environ.bas) |  |
 | `ENVIRON$` | function | supported | [environ.bas](../conformance/environ.bas) (+2) |  |
-| `RUN` | keyword | platform-limited | rejected: unsupported statement 'RUN' | RUN with a file name starts another program; needs a process model |
-| `SHELL` | function, statement | platform-limited | rejected: unsupported statement 'SHELL' | Runs a host command; no shell in the browser, libretro or mobile |
+| `RUN` | keyword | [platform-limited](platforms.md#kw-run) | rejected: unsupported statement 'RUN' | RUN with a file name starts another program; needs a process model |
+| `SHELL` | function, statement | [platform-limited](platforms.md#kw-shell) | rejected: unsupported statement 'SHELL' | Runs a host command; no shell in the browser, libretro or mobile |
 | `SLEEP` | statement | supported | [sleep_basic.bas](../conformance/sleep_basic.bas) (+1) |  |
 | `SYSTEM` | statement | supported | [display_console.bas](../conformance/display_console.bas) (+379) |  |
 | `TIME$` | function, statement | supported | [clock_set.bas](../conformance/clock_set.bas) (+2) | The statement sets nothing on any target: sub_time is a stub in libqb |
@@ -384,14 +384,14 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `_COMPILERVERSION$` | function | missing | rejected: Invalid variable name |  |
 | `_COMPILETIME$` | function | missing | rejected: Invalid variable name |  |
 | `_DELAY` | statement | supported | [delay_basic.bas](../conformance/delay_basic.bas) (+34) |  |
-| `_DONTWAIT` | keyword | platform-limited | rejected: unexpected string literal | Clause word of SHELL |
+| `_DONTWAIT` | keyword | [platform-limited](platforms.md#kw-dontwait) | rejected: unexpected string literal | Clause word of SHELL |
 | `_EMBEDDED$` | function | supported | [img_png_forms.bas](../conformance/img_png_forms.bas) (+5) |  |
 | `_ENVIRONCOUNT` | function | missing | rejected: Invalid variable name |  |
 | `_EXIT` | function | supported | [window_console.bas](../conformance/window_console.bas) (+3) |  |
 | `_FREETIMER` | function | missing | rejected: Invalid variable name |  |
 | `_LIMIT` | statement | supported | [limit_reseed.bas](../conformance/limit_reseed.bas) (+6) |  |
 | `_OS$` | function | supported | [explicit_builtins.bas](../conformance/explicit_builtins.bas) (+1) |  |
-| `_SHELLHIDE` | function | platform-limited | rejected: Invalid array name | Runs a host command |
+| `_SHELLHIDE` | function | [platform-limited](platforms.md#kw-shellhide) | rejected: Invalid array name | Runs a host command |
 
 <a id="error"></a>
 ## Error handling and event trapping
@@ -518,48 +518,48 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 |---|---|---|---|---|
 | `SMOOTH` | keyword | missing | rejected: unsupported metacommand $NOPREFIX | The $NOPREFIX spelling of _SMOOTH |
 | `STRETCH` | keyword | missing | [win_resize_stretch.bas](../conformance/win_resize_stretch.bas); rejected: unsupported metacommand $NOPREFIX | The $NOPREFIX spelling of _STRETCH |
-| `_ACCEPTFILEDROP` | function, statement | platform-limited | rejected: SUB '_ACCEPTFILEDROP' is not defined | Drag and drop from the desktop |
+| `_ACCEPTFILEDROP` | function, statement | [platform-limited](platforms.md#kw-acceptfiledrop) | rejected: SUB '_ACCEPTFILEDROP' is not defined | Drag and drop from the desktop |
 | `_ALL` | keyword | missing | rejected: SUB '_ALLOWFULLSCREEN' is not defined | Clause word of _ALLOWFULLSCREEN |
 | `_ALLOWFULLSCREEN` | statement | missing | rejected: SUB '_ALLOWFULLSCREEN' is not defined |  |
-| `_CLIPBOARD$` | function, statement | platform-limited | rejected: Invalid variable name | Host clipboard; the browser allows it only on a user gesture and with permission; none in libretro |
-| `_CLIPBOARDIMAGE` | function, statement | platform-limited | rejected: Invalid variable name | Host clipboard image |
-| `_COLORCHOOSERDIALOG` | function | platform-limited | rejected: Invalid variable name | Native dialog |
-| `_DESKTOPHEIGHT` | function | platform-limited | rejected: Invalid variable name | Desktop size; a browser page or libretro frontend has no desktop |
-| `_DESKTOPWIDTH` | function | platform-limited | rejected: Invalid variable name | Desktop size; a browser page or libretro frontend has no desktop |
-| `_DROPPEDFILE` | function | platform-limited | rejected: Invalid variable name | Drag and drop from the desktop |
-| `_DROPPEDFILE$` | keyword | platform-limited | rejected: Invalid array name | Drag and drop from the desktop |
-| `_FINISHDROP` | statement | platform-limited | rejected: SUB '_FINISHDROP' is not defined | Drag and drop from the desktop |
+| `_CLIPBOARD$` | function, statement | [platform-limited](platforms.md#kw-clipboard) | rejected: Invalid variable name | Host clipboard; the browser allows it only on a user gesture and with permission; none in libretro |
+| `_CLIPBOARDIMAGE` | function, statement | [platform-limited](platforms.md#kw-clipboardimage) | rejected: Invalid variable name | Host clipboard image |
+| `_COLORCHOOSERDIALOG` | function | [platform-limited](platforms.md#kw-colorchooserdialog) | rejected: Invalid variable name | Native dialog |
+| `_DESKTOPHEIGHT` | function | [platform-limited](platforms.md#kw-desktopheight) | rejected: Invalid variable name | Desktop size; the screen's size in the browser, 0 in libretro |
+| `_DESKTOPWIDTH` | function | [platform-limited](platforms.md#kw-desktopwidth) | rejected: Invalid variable name | Desktop size; the screen's size in the browser, 0 in libretro |
+| `_DROPPEDFILE` | function | [platform-limited](platforms.md#kw-droppedfile) | rejected: Invalid variable name | Drag and drop from the desktop |
+| `_DROPPEDFILE$` | keyword | [platform-limited](platforms.md#kw-droppedfile) | rejected: Invalid array name | Drag and drop from the desktop |
+| `_FINISHDROP` | statement | [platform-limited](platforms.md#kw-finishdrop) | rejected: SUB '_FINISHDROP' is not defined | Drag and drop from the desktop |
 | `_FULLSCREEN` | function, statement | supported | [win_fullscreen_shown.bas](../conformance/win_fullscreen_shown.bas) (+5) |  |
-| `_ICON` | statement | platform-limited | rejected: SUB '_ICON' is not defined | Window icon; none in the browser (favicon) or libretro |
-| `_INPUTBOX$` | function | platform-limited | rejected: Invalid array name | Native dialog |
-| `_MESSAGEBOX` | function, statement | platform-limited | rejected: SUB '_MESSAGEBOX' is not defined | Native dialog |
-| `_MIDDLE` | keyword | platform-limited | rejected: SUB '_SCREENMOVE' is not defined | Clause word of _SCREENMOVE |
-| `_NOTIFYPOPUP` | statement | platform-limited | rejected: SUB '_NOTIFYPOPUP' is not defined | Native notification |
+| `_ICON` | statement | [platform-limited](platforms.md#kw-icon) | rejected: SUB '_ICON' is not defined | Window icon; the page's icon in the browser; none in libretro or mobile |
+| `_INPUTBOX$` | function | [platform-limited](platforms.md#kw-inputbox) | rejected: Invalid array name | Native dialog |
+| `_MESSAGEBOX` | function, statement | [platform-limited](platforms.md#kw-messagebox) | rejected: SUB '_MESSAGEBOX' is not defined | Native dialog |
+| `_MIDDLE` | keyword | [platform-limited](platforms.md#kw-middle) | rejected: SUB '_SCREENMOVE' is not defined | Clause word of _SCREENMOVE |
+| `_NOTIFYPOPUP` | statement | [platform-limited](platforms.md#kw-notifypopup) | rejected: SUB '_NOTIFYPOPUP' is not defined | Native notification |
 | `_OFF` | keyword | supported | [win_fullscreen_forms.bas](../conformance/win_fullscreen_forms.bas) | Clause word of _FULLSCREEN and _ALLOWFULLSCREEN |
-| `_OPENFILEDIALOG$` | function | platform-limited | rejected: Invalid variable name | Native dialog |
+| `_OPENFILEDIALOG$` | function | [platform-limited](platforms.md#kw-openfiledialog) | rejected: Invalid variable name | Native dialog |
 | `_RESIZE` | function, statement | missing | rejected: SUB '_RESIZE' is not defined |  |
 | `_RESIZEHEIGHT` | function | missing | rejected: Invalid variable name |  |
 | `_RESIZEWIDTH` | function | missing | rejected: Invalid variable name |  |
-| `_SAVEFILEDIALOG$` | function | platform-limited | rejected: Invalid variable name | Native dialog |
+| `_SAVEFILEDIALOG$` | function | [platform-limited](platforms.md#kw-savefiledialog) | rejected: Invalid variable name | Native dialog |
 | `_SCALEDHEIGHT` | function | missing | rejected: Invalid variable name |  |
 | `_SCALEDWIDTH` | function | missing | rejected: Invalid variable name |  |
-| `_SCREENCLICK` | statement | platform-limited | rejected: SUB '_SCREENCLICK' is not defined | Clicks on the host desktop (desktop automation) |
+| `_SCREENCLICK` | statement | [platform-limited](platforms.md#kw-screenclick) | rejected: SUB '_SCREENCLICK' is not defined | Clicks on the host desktop (desktop automation) |
 | `_SCREENEXISTS` | function | missing | rejected: Invalid variable name |  |
 | `_SCREENHIDE` | function, statement | missing | rejected: SUB '_SCREENHIDE' is not defined |  |
-| `_SCREENICON` | function, statement | platform-limited | rejected: SUB '_SCREENICON' is not defined | Minimises the window; no meaning in the browser or libretro |
-| `_SCREENIMAGE` | function | platform-limited | rejected: Invalid variable name | Captures the host desktop; not possible in the browser, libretro or mobile |
-| `_SCREENMOVE` | statement | platform-limited | rejected: SUB '_SCREENMOVE' is not defined | Window position on the desktop |
-| `_SCREENPRINT` | statement | platform-limited | rejected: SUB '_SCREENPRINT' is not defined | Types into another application's window (desktop automation) |
+| `_SCREENICON` | function, statement | [platform-limited](platforms.md#kw-screenicon) | rejected: SUB '_SCREENICON' is not defined | Minimises the window; no meaning in the browser or libretro |
+| `_SCREENIMAGE` | function | [platform-limited](platforms.md#kw-screenimage) | rejected: Invalid variable name | Captures the desktop on Windows only; elsewhere a blank image of the desktop's size |
+| `_SCREENMOVE` | statement | [platform-limited](platforms.md#kw-screenmove) | rejected: SUB '_SCREENMOVE' is not defined | Window position on the desktop |
+| `_SCREENPRINT` | statement | [platform-limited](platforms.md#kw-screenprint) | rejected: SUB '_SCREENPRINT' is not defined | Types into another application's window (desktop automation) |
 | `_SCREENSHOW` | statement | supported | [win_screenshow.bas](../conformance/win_screenshow.bas) |  |
-| `_SCREENX` | function | platform-limited | rejected: Invalid variable name | Window position on the desktop |
-| `_SCREENY` | function | platform-limited | rejected: Invalid variable name | Window position on the desktop |
-| `_SELECTFOLDERDIALOG$` | function | platform-limited | rejected: Invalid variable name | Native dialog |
+| `_SCREENX` | function | [platform-limited](platforms.md#kw-screenx) | rejected: Invalid variable name | Window position on the desktop |
+| `_SCREENY` | function | [platform-limited](platforms.md#kw-screeny) | rejected: Invalid variable name | Window position on the desktop |
+| `_SELECTFOLDERDIALOG$` | function | [platform-limited](platforms.md#kw-selectfolderdialog) | rejected: Invalid variable name | Native dialog |
 | `_SQUAREPIXELS` | keyword | supported | [window_console.bas](../conformance/window_console.bas) (+3) |  |
 | `_STRETCH` | keyword | supported | [win_fullscreen_forms.bas](../conformance/win_fullscreen_forms.bas) |  |
 | `_TITLE` | statement | missing | rejected: SUB '_TITLE' is not defined |  |
 | `_TITLE$` | function | missing | rejected: Invalid variable name |  |
-| `_TOTALDROPPEDFILES` | function | platform-limited | rejected: Invalid variable name | Drag and drop from the desktop |
-| `_WINDOWHANDLE` | function | platform-limited | rejected: Invalid variable name | Native window handle |
+| `_TOTALDROPPEDFILES` | function | [platform-limited](platforms.md#kw-totaldroppedfiles) | rejected: Invalid variable name | Drag and drop from the desktop |
+| `_WINDOWHANDLE` | function | [platform-limited](platforms.md#kw-windowhandle) | rejected: Invalid variable name | Native window handle |
 | `_WINDOWHASFOCUS` | function | missing | rejected: Invalid variable name |  |
 
 <a id="input"></a>
@@ -574,7 +574,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `_BUTTON` | function | supported | [input_select.bas](../conformance/input_select.bas) (+3) |  |
 | `_BUTTONCHANGE` | function | supported | [input_select.bas](../conformance/input_select.bas) |  |
 | `_CAPSLOCK` | function, statement | missing | rejected: Invalid variable name |  |
-| `_CINP` | function | platform-limited | rejected: Invalid variable name | Native console key events |
+| `_CINP` | function | [platform-limited](platforms.md#kw-cinp) | rejected: Invalid variable name | Native console key events |
 | `_DEVICE$` | function | supported | [input_devices.bas](../conformance/input_devices.bas) (+2) |  |
 | `_DEVICEINPUT` | function | supported | [input_devices.bas](../conformance/input_devices.bas) (+4) |  |
 | `_DEVICES` | function | supported | [input_devices.bas](../conformance/input_devices.bas) (+1) |  |
@@ -588,7 +588,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `_MOUSEHIDDEN` | function | missing | rejected: Invalid variable name |  |
 | `_MOUSEHIDE` | statement | missing | rejected: SUB '_MOUSEHIDE' is not defined |  |
 | `_MOUSEINPUT` | function | supported | [window_console.bas](../conformance/window_console.bas) (+16) |  |
-| `_MOUSEMOVE` | statement | platform-limited | rejected: SUB '_MOUSEMOVE' is not defined | Moves the host pointer; browsers allow only pointer lock |
+| `_MOUSEMOVE` | statement | [platform-limited](platforms.md#kw-mousemove) | rejected: SUB '_MOUSEMOVE' is not defined | Moves the host pointer; browsers allow only pointer lock |
 | `_MOUSEMOVEMENTX` | function | missing | rejected: Invalid variable name |  |
 | `_MOUSEMOVEMENTY` | function | missing | rejected: Invalid variable name |  |
 | `_MOUSESHOW` | statement | supported | [window_console.bas](../conformance/window_console.bas) (+1) |  |
@@ -657,14 +657,14 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
-| `COM` | keyword | platform-limited |  | Serial ports |
-| `_CONNECTED` | function | platform-limited | rejected: Invalid array name | TCP/IP; raw sockets do not exist in the browser |
-| `_CONNECTIONADDRESS` | function | platform-limited | rejected: Invalid array name | TCP/IP; raw sockets do not exist in the browser |
-| `_CONNECTIONADDRESS$` | keyword | platform-limited | rejected: Invalid array name | TCP/IP; raw sockets do not exist in the browser |
-| `_OPENCLIENT` | function | platform-limited | fails fast: [failfast/openclient.bas](../conformance/failfast/openclient.bas) | TCP/IP client; raw sockets do not exist in the browser (the HTTP form can map to fetch) |
-| `_OPENCONNECTION` | function | platform-limited | rejected: Invalid array name | TCP/IP server; listening sockets do not exist in the browser |
-| `_OPENHOST` | function | platform-limited | rejected: Invalid array name | TCP/IP server; listening sockets do not exist in the browser |
-| `_STATUSCODE` | function | platform-limited | rejected: Invalid array name | HTTP status; HTTP needs the network backend (ADR-1059) |
+| `COM` | keyword | [platform-limited](platforms.md#kw-com) |  | Serial ports on Windows; an ordinary file of that name elsewhere |
+| `_CONNECTED` | function | [platform-limited](platforms.md#kw-connected) | rejected: Invalid array name | TCP/IP; raw sockets do not exist in the browser |
+| `_CONNECTIONADDRESS` | function | [platform-limited](platforms.md#kw-connectionaddress) | rejected: Invalid array name | TCP/IP; raw sockets do not exist in the browser |
+| `_CONNECTIONADDRESS$` | keyword | [platform-limited](platforms.md#kw-connectionaddress) | rejected: Invalid array name | TCP/IP; raw sockets do not exist in the browser |
+| `_OPENCLIENT` | function | [platform-limited](platforms.md#kw-openclient) | fails fast: [failfast/openclient.bas](../conformance/failfast/openclient.bas) | TCP/IP client; raw sockets do not exist in the browser (the HTTP form can map to fetch) |
+| `_OPENCONNECTION` | function | [platform-limited](platforms.md#kw-openconnection) | rejected: Invalid array name | TCP/IP server; listening sockets do not exist in the browser |
+| `_OPENHOST` | function | [platform-limited](platforms.md#kw-openhost) | rejected: Invalid array name | TCP/IP server; listening sockets do not exist in the browser |
+| `_STATUSCODE` | function | [platform-limited](platforms.md#kw-statuscode) | rejected: Invalid array name | HTTP status; HTTP needs the network backend (ADR-1059) |
 
 <a id="legacy"></a>
 ## Legacy DOS and hardware
@@ -677,15 +677,15 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `ERDEV` | keyword | untested | implicit variable or array | Not a function in qb64pe 4.5.0: an implicit variable there too, so qbooster matches (#272) |
 | `ERDEV$` | keyword | untested | implicit variable or array | Not a function in qb64pe 4.5.0: an implicit variable there too, so qbooster matches (#272) |
 | `FRE` | function | missing | rejected: the function FRE is not supported | qb64pe rejects it: Command not implemented (#272) |
-| `INP` | function | platform-limited | rejected: the function INP is not supported | Emulated I/O ports (keyboard, VGA palette); qbooster rejects it (#272) |
+| `INP` | function | [platform-limited](platforms.md#kw-inp) | rejected: the function INP is not supported | Emulated I/O ports (keyboard, VGA palette); qbooster rejects it (#272) |
 | `INTERRUPT` | keyword | missing | rejected: SUB 'INTERRUPT' is not defined | DOS software interrupt |
 | `INTERRUPTX` | keyword | missing | rejected: SUB 'INTERRUPTX' is not defined | DOS software interrupt |
 | `IOCTL` | statement | missing | rejected: expected an expression, found '#' | QuickBASIC device control |
 | `IOCTL$` | function | missing | rejected: the function IOCTL$ is not supported | qb64pe rejects it: Command not implemented (#272) |
 | `LIST` | statement | missing | rejected: SUB 'LIST' is not defined | qb64pe compiles it as a no-op (sub_stub) |
-| `LPOS` | function | platform-limited | rejected: the function LPOS is not supported | Printer; qbooster rejects it (#272) |
-| `LPRINT` | statement | platform-limited | rejected: unsupported statement 'LPRINT' | Printer |
-| `OUT` | statement | platform-limited | rejected: SUB 'OUT' is not defined | Emulated I/O ports (VGA palette, PC speaker) |
+| `LPOS` | function | [platform-limited](platforms.md#kw-lpos) | rejected: the function LPOS is not supported | Printer; qbooster rejects it (#272) |
+| `LPRINT` | statement | [platform-limited](platforms.md#kw-lprint) | rejected: unsupported statement 'LPRINT' | Printer |
+| `OUT` | statement | [platform-limited](platforms.md#kw-out) | rejected: SUB 'OUT' is not defined | Emulated I/O ports (VGA palette, PC speaker) |
 | `PEEK` | function | missing | rejected: the function PEEK is not supported | Emulated DOS conventional memory (#272) |
 | `PEN` | keyword | missing | rejected: the function PEN is not supported | Light pen; qb64pe rejects the probe: Name already in use (#272) |
 | `POKE` | statement | missing | rejected: SUB 'POKE' is not defined | Emulated DOS conventional memory |
@@ -697,8 +697,8 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `VARPTR` | function | missing | rejected: the function VARPTR is not supported | Emulated DOS conventional memory (#272) |
 | `VARPTR$` | function | missing | rejected: the function VARPTR$ is not supported | Emulated DOS conventional memory (#272) |
 | `VARSEG` | function | missing | rejected: the function VARSEG is not supported | Emulated DOS conventional memory (#272) |
-| `WAIT` | statement | platform-limited | rejected: SUB 'WAIT' is not defined | Waits on an emulated I/O port |
-| `_PRINTIMAGE` | statement | platform-limited | rejected: SUB '_PRINTIMAGE' is not defined | Printer |
+| `WAIT` | statement | [platform-limited](platforms.md#kw-wait) | rejected: SUB 'WAIT' is not defined | Waits on an emulated I/O port |
+| `_PRINTIMAGE` | statement | [platform-limited](platforms.md#kw-printimage) | rejected: SUB '_PRINTIMAGE' is not defined | Printer |
 
 <a id="excluded"></a>
 ## Excluded: OpenGL and native library bindings (ADR-1317)
