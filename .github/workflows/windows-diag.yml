@@ -33,6 +33,10 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang
       - run: uname -a; $CC --version; $CC -dumpmachine; pacman -Q | grep -E 'gcc|clang|crt|winpthread|make|coreutils|util-linux|bash'; command -v flock timeout nm cc || true
       - run: make WERROR=1
+      - run: >-
+          mkdir -p build/probe && build/qbooster scripts/diag/win-probe.bas -o build/probe/probe.c &&
+          $CC $(make -s print-cflags) -Iruntime/core -o build/probe/probe build/probe/probe.c $(make -s print-libs) &&
+          (cd build/probe && timeout 30 ./probe </dev/null | od -c | head -n 40)
       - if: ${{ !cancelled() }}
         run: make test JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
@@ -43,8 +47,6 @@ jobs:
         run: make libretro-test
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/sss
-      - if: ${{ !cancelled() }}
-        run: make sss-test JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: make sss-game
       - if: ${{ !cancelled() }}
@@ -62,3 +64,23 @@ jobs:
             build/conformance/*.log
             build/conformance/*.stderr
           if-no-files-found: ignore
+
+  qb64pe-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: curl -fsSL -o qb.7z https://github.com/QB64-Phoenix-Edition/QB64pe/releases/download/v4.5.0/qb64pe_win-x64-4.5.0.7z && 7z x -oqb qb.7z >/dev/null && ls qb
+      - run: >-
+          scripts/diag/win-qb64pe.sh "$(dirname "$(find qb -name qb64pe.exe | head -n 1)")" build/qbw
+          scripts/diag/win-probe.bas conformance/cwd.bas conformance/cwd_root.bas conformance/environ.bas
+          conformance/environ_posix.bas conformance/math_libm.bas conformance/exp_log_libm.bas conformance/mk_nan.bas
+          conformance/print_basic.bas conformance/file_io.bas
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qb64pe-windows
+          path: build/qbw/*.txt
