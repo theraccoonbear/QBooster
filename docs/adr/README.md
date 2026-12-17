@@ -67,5 +67,6 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
+| [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
 <!-- adr-index:end -->

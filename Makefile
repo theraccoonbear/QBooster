@@ -15,6 +15,8 @@
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
+#   make oracle-test    scripts/oracle-programs.sh (the oracle programs of oracle-programs.ref vs their
+#                       qb64pe builds' transcripts; ratchet in conformance/oracle-passing.txt; ADR-1345)
 #   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
 #   make sss-game       scripts/sss-game.sh (SSS's game and imgdiff built with qbooster: build/sss-game/)
 #   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
@@ -258,7 +260,7 @@ export QBRT_EXEC := host
 endif
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 
 ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
@@ -392,6 +394,7 @@ ifeq ($(TARGET),native)
 	scripts/merge-pr-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+	scripts/oracle-programs-test.sh
 endif
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
@@ -412,6 +415,9 @@ sss-test: all
 
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh
+
+oracle-test: all
+	scripts/oracle-programs.sh
 
 sss-determinism: all
 	scripts/sss-determinism.sh

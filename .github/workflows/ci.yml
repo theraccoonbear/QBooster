@@ -45,6 +45,22 @@ jobs:
           name: sss-test-results
           path: build/sss-tests/results.tsv
 
+  # The oracle programs besides SSS (oracle-programs.ref) built with qbooster against the transcripts
+  # of their qb64pe builds, gated by conformance/oracle-passing.txt (docs/adr/1345-*.md).
+  oracle-programs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/oracle-programs
+      - run: scripts/dev.sh make oracle-test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: oracle-programs
+          path: build/oracle-programs/
+
   # The SDL2 backend (docs/adr/1054-*.md): the same suites as the headless build, with SDL's dummy
   # drivers, then the conformance cases again with real X11 windows under Xvfb. QBRT_WINDOW_REQUIRED=1
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
@@ -497,7 +513,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, ios, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
+    needs: [build-test, sss-tests, oracle-programs, sdl2, sdl2-macos, ios, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -506,6 +522,7 @@ jobs:
           scripts/ci-gate.sh
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
+          oracle-programs=${{ needs.oracle-programs.result }}
           sdl2=${{ needs.sdl2.result }}
           sdl2-macos=${{ needs.sdl2-macos.result }}
           ios=${{ needs.ios.result }}
