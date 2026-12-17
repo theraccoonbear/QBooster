@@ -52,6 +52,11 @@ static File *file_get(int32_t n) {
     return &files[n - 1];
 }
 
+int32_t qbrt_file_column(int32_t fileno) {
+    File *f = file_get(fileno);
+    return f ? f->column : 0;
+}
+
 static File *file_slot(int32_t n) {
     if (n > nfiles) {
         int nn = n + 16;

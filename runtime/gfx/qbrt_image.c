@@ -668,6 +668,36 @@ void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int
     }
 }
 
+int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width) {
+    const qbrt_img *wp;
+    char msg[64];
+    qbrt_gfx_init();
+    wp = qbrt_gfx_wp();
+    if (!wp->console) {
+        snprintf(msg, sizeof msg, "%s on %s", what, wp->text ? "a text page" : "a graphics image");
+        qbrt_unimplemented(msg);
+        return -1;
+    }
+    /* qbs_print (not Windows) writes the console through std::cout and never
+     * moves its page's cursor from row 1, column 1, which LOCATE and CLS
+     * leave too (func_csrlin, func_pos; conformance/print_csrlin_pos) */
+    *column = 1;
+    *width = wp->width;
+    return 1;
+}
+
+int32_t qbrt_csrlin(void) {
+    int32_t column, width;
+    int32_t row = qbrt_gfx_text_cursor("CSRLIN", &column, &width);
+    return row < 0 ? 0 : row;
+}
+
+int32_t qbrt_pos(int32_t ignore) {
+    int32_t column, width;
+    (void)ignore;
+    return qbrt_gfx_text_cursor("POS", &column, &width) < 0 ? 0 : column;
+}
+
 static void cls(uint32_t bg, int32_t passed) {
     const qbrt_img *wp;
     if (qbrt_new_error)
