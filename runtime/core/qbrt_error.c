@@ -117,10 +117,44 @@ static void error_text(const char *s) {
     qbrt_plat_error_write(s, strlen(s));
 }
 
-/* qbrt_arr_check() in qbrt.h records error 9 inline the same way */
+/* The critical errors of error() in error_handle.cpp, with the messages it
+ * passes to gui_alert() (conformance/err_critical_*). */
+static const char *critical_message(int code) {
+    if (code == 257 || (code >= 502 && code <= 518))
+        return "Out of memory";
+    switch (code) {
+    case 11: return "Division by zero";
+    case 256: return "Out of stack space";
+    case 259: return "Cannot find dynamic library file";
+    case 260:
+    case 261: return "Sub/Function does not exist in dynamic library";
+    case 270: return "_GL command called outside of SUB _GL's scope";
+    case 271: return "END/SYSTEM called within SUB _GL's scope";
+    default: return NULL;
+    }
+}
+
+/* qbrt_arr_check() in qbrt.h records error 9 inline the same way.
+ * A critical error ends the program at once, whatever is pending and with
+ * or without ON ERROR, as error() does: gui_alert() writes
+ * "\nRuntime error: MESSAGE\n" to stderr before its dialog. */
 void qbrt_error(int code) {
+    const char *crit = critical_message(code);
+    if (crit) {
+        qbrt_plat_shutdown();
+        error_text("\nRuntime error: ");
+        error_text(crit);
+        error_text("\n");
+        qbrt_exit(1);
+    }
     if (!qbrt_new_error)
         qbrt_new_error = code;
+}
+
+/* qbx.cpp division_by_zero_handler: error(11) */
+void qbrt_div_zero(void) {
+    qbrt_error(11);
+    qbrt_exit(1);
 }
 
 void qbrt_set_error_entry(void (*entry)(void)) {
