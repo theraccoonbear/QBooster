@@ -1,0 +1,35 @@
+ 0 : <1 <>2 <=0
+ 1 : one odd <>2
+ 2 : 2-4 =2
+ 3 : odd 2-4 <>2
+ 4 : 2-4 >3 <>2 4|>5
+ 5 : odd >3 <>2 >=5
+ 6 : >3 <>2 >=5 4|>5
+a 1 
+ab 2 
+b 3 
+else 4 
+alone
+after
+ab a
+ab bc >a b
+bc >a c
+1-2
+1.5
+>1.4
+first
+second
+expr first
+expr third
+str x
+str y
+single 1
+single 2
+elem 1
+inner 4
+inner >0
+plain 3
+five
+big
+small two
+other

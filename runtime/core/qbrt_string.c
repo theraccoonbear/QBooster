@@ -113,6 +113,13 @@ void qbrt_str_set(qbrt_str *dst, qbrt_str *src) {
     dst->len = src->len;
 }
 
+/* swap_string (qb64pe internal/c/qbx.cpp): a copy of a, a = b, b = the copy */
+void qbrt_swap_str(qbrt_str *a, qbrt_str *b) {
+    qbrt_str *c = qbrt_str_tmp_copy(a);
+    qbrt_str_set(a, b);
+    qbrt_str_set(b, c);
+}
+
 static int str_cmp(qbrt_str *a, qbrt_str *b) {
     int32_t n = a->len < b->len ? a->len : b->len;
     int c = n ? memcmp(a->chr, b->chr, (size_t)n) : 0;

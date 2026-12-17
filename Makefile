@@ -608,6 +608,7 @@ ifeq ($(TARGET),native)
 	scripts/lock-test.sh
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
+	scripts/ci-gate-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
 	scripts/oracle-programs-test.sh

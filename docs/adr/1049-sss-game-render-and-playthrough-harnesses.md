@@ -43,3 +43,7 @@ First measurements, SSS at `sss.ref` (f360ad9), with #46, #169, #170 and #172 on
 ## Addendum: the game's compile through a cache (ADR-1307)
 
 With `QBOOSTER_CC_CACHE` set, `scripts/cc-program.sh` (through which `scripts/sss-game.sh` compiles) compiles each part through `scripts/cc-cached.sh`. In CI an object is reused from a content-addressed cache when the preprocessed translation unit, the command line and the toolchain are unchanged; the render scenes and the playthrough always run.
+
+## Addendum: macOS through the SDL2 jobs (ADR-1307, #452)
+
+The portability job no longer runs on macOS. On macOS the three targets run in the two `sdl2-macos` jobs (`BACKEND=sdl2` under SDL's dummy drivers, straight through and host-driven), against the same records and ratchet; Linux arm64 still runs them headless.

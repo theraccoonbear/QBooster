@@ -63,6 +63,7 @@ arrays/nonzero_bounds_positive
 arrays/whole_member_array_ops_nonzero_bounds
 auto_include/debug
 auto_include/no-debug
+cast/cast_test
 console/test
 console_only/data
 console_only/devices
@@ -89,6 +90,7 @@ hash/test
 include_paths/include_relative
 keyboard/devices_windows
 name with spaces/test
+operators_test/op_exp
 parens()/parens()
 precomp-flags/asserts
 precomp-flags/assertscon
@@ -99,6 +101,7 @@ precomp-flags/explicit
 print/auto_semicolon_insertion
 single'quote'test/single'quote'test
 source_ordering/data_positioning
+source_ordering/define
 source_ordering/goto_gosub
 source_ordering/sub_after_main
 source_ordering/sub_before_main

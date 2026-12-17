@@ -1,0 +1,8 @@
+error 9 
+sel two
+sel >1
+error 9 
+case a(8)
+case 7
+error 9 
+only error

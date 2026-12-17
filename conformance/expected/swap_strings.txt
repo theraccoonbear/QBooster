@@ -1,0 +1,14 @@
+[second value] [first]
+[x] [] 1  0 
+sign dollar
+ 4  0  0 [    ]
+[uvwx] [abcd  ]
+[lmno] [ab    ]
+[a mu] [wxyz]
+[1     ] [123456]
+[rstu] [pq  ]
+self
+same
+two one
+[x   ] [four]
+right left left
