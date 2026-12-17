@@ -90,9 +90,9 @@ if [ "$MODE" = qbooster ]; then
     [ -f "$EXPECTED" ] || die "no $EXPECTED; bless it with scripts/dev.sh $0 --bless"
     rec=$(sed -n 's/^# sss: //p' "$EXPECTED")
     [ "$rec" = "$PIN" ] || die "expected.txt was blessed for SSS $rec, sss.ref pins $PIN: re-bless with scripts/dev.sh $0 --bless"
-    timeout 300 make -s all >/dev/null 2>&1 || die "build failed"
-    CFLAGS=$(make -s print-cflags)
-    LIBS=$(make -s print-libs)
+    timeout 300 make --no-print-directory -s all >/dev/null 2>&1 || die "build failed"
+    CFLAGS=$(make --no-print-directory -s print-cflags)
+    LIBS=$(make --no-print-directory -s print-libs)
 else
     QB64PE=${QB64PE:-$(command -v qb64pe || true)}
     [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; set QB64PE=/path/to/qb64pe"

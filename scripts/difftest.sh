@@ -69,9 +69,9 @@ if [ -z "$QB64PE" ] || [ ! -x "$QB64PE" ]; then
 fi
 cd "$ROOT" || exit 2
 mkdir -p "$OUT/run" "$OUT/reduce"
-timeout 300 make -s all difftest >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "difftest: build failed"; exit 2; }
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
+timeout 300 make --no-print-directory -s all difftest >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "difftest: build failed"; exit 2; }
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
 
 # qb64pe_build SRC EXE LOG
 qb64pe_build() {

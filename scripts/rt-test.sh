@@ -20,7 +20,7 @@ RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 MAX_OUTPUT=1048576
 cd "$ROOT" || exit 2
 # make TARGET=wasm (#64): drivers are built with emcc and run with node, in build/rt-test-wasm-<mode>
-target=$(make -s print-target) || exit 2
+target=$(make --no-print-directory -s print-target) || exit 2
 OUT="$ROOT/build/rt-test"
 RUN=()
 if [ "$target" != native ]; then
@@ -30,10 +30,10 @@ if [ "$target" != native ]; then
 fi
 mkdir -p "$OUT"
 
-timeout 600 make -s all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "rt-test: build failed"; exit 2; }
-CC=$(make -s print-cc)
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
+timeout 600 make --no-print-directory -s all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "rt-test: build failed"; exit 2; }
+CC=$(make --no-print-directory -s print-cc)
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
 
 if [ $# -gt 0 ]; then
     names=("$@")
