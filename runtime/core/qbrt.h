@@ -541,6 +541,110 @@ static inline double qbrt_cdbl_float(long double v) {
 static inline uint64_t qbrt_shl(uint64_t v, int32_t n) { return v << (n & 63); }
 static inline uint64_t qbrt_shr(uint64_t v, int32_t n) { return v >> (n & 63); }
 
+/* _SETBIT, _RESETBIT, _TOGGLEBIT, _READBIT (func__setbit & co. in bitops.h: 1ull shifted by
+ * the bit number, masked to 6 bits as for _SHL; conformance/bit_funcs_wide.bas) */
+static inline uint64_t qbrt_setbit(uint64_t v, int32_t n) { return v | 1ull << (n & 63); }
+static inline uint64_t qbrt_resetbit(uint64_t v, int32_t n) { return v & ~(1ull << (n & 63)); }
+static inline uint64_t qbrt_togglebit(uint64_t v, int32_t n) { return v ^ 1ull << (n & 63); }
+static inline int64_t qbrt_readbit(uint64_t v, int32_t n) { return (v & 1ull << (n & 63)) ? -1 : 0; }
+
+/* _ROL, _ROR (func__rol<T>, func__ror<T> in bitops.h: T the unsigned type of the value's
+ * width, the count modulo the width) */
+#define QBRT_ROTATE(bits, T)                                                                \
+    static inline T qbrt_rol##bits(T v, unsigned int c) {                                   \
+        c &= bits - 1;                                                                      \
+        return (T)((v << c) | (v >> (-c & (bits - 1))));                                    \
+    }                                                                                       \
+    static inline T qbrt_ror##bits(T v, unsigned int c) {                                   \
+        c &= bits - 1;                                                                      \
+        return (T)((v >> c) | (v << (-c & (bits - 1))));                                    \
+    }
+QBRT_ROTATE(8, uint8_t)
+QBRT_ROTATE(16, uint16_t)
+QBRT_ROTATE(32, uint32_t)
+QBRT_ROTATE(64, uint64_t)
+#undef QBRT_ROTATE
+
+/* _MIN, _MAX (std::min<T>, std::max<T>) and _CLAMP (func_clamp<T> in extended_math.h: the
+ * limits in either order), T the promoted type of the arguments; one set per QB type, named
+ * by its qt_code letter (compiler/src/types.c) */
+#define QBRT_MINMAX(code, T)                                                                \
+    static inline T qbrt_min_##code(T a, T b) { return b < a ? b : a; }                    \
+    static inline T qbrt_max_##code(T a, T b) { return a < b ? b : a; }                    \
+    static inline T qbrt_clamp_##code(T v, T l1, T l2) {                                    \
+        return l1 > l2 ? (v < l2 ? l2 : (v > l1 ? l1 : v)) : (v < l1 ? l1 : (v > l2 ? l2 : v)); \
+    }
+QBRT_MINMAX(B, int8_t)
+QBRT_MINMAX(C, uint8_t)
+QBRT_MINMAX(I, int16_t)
+QBRT_MINMAX(J, uint16_t)
+QBRT_MINMAX(L, int32_t)
+QBRT_MINMAX(M, uint32_t)
+QBRT_MINMAX(Q, int64_t)
+QBRT_MINMAX(U, uint64_t)
+QBRT_MINMAX(S, float)
+QBRT_MINMAX(D, double)
+QBRT_MINMAX(F, long double)
+QBRT_MINMAX(O, int64_t)
+QBRT_MINMAX(P, uint64_t)
+#undef QBRT_MINMAX
+
+/* _CAST of a float to an integer type. qb64pe emits a C cast, which x86-64 compiles to a
+ * truncating CVTTSS2SI/CVTTSD2SI of 32 or 64 bits (SINGLE, DOUBLE) or an x87 FISTP of 16, 32
+ * or 64 bits under truncation (_FLOAT); a value out of that width's range, or NaN, gives the
+ * width's minimum (the "integer indefinite"), and narrower types keep its low bits. An
+ * unsigned 64-bit result takes the value less 2^63 from 2^63 up. conformance/cast_range.bas */
+static inline int32_t qbrt_cvtt32(double v) {
+    return v > -2147483649.0 && v < 2147483648.0 ? (int32_t)v : INT32_MIN;
+}
+static inline int64_t qbrt_cvtt64(double v) {
+    return v >= -9223372036854775808.0 && v < 9223372036854775808.0 ? (int64_t)v : INT64_MIN;
+}
+static inline uint64_t qbrt_cvttu64(double v) {
+    if (v < 9223372036854775808.0)
+        return (uint64_t)qbrt_cvtt64(v);
+    return (uint64_t)qbrt_cvtt64(v - 9223372036854775808.0) ^ 0x8000000000000000u;
+}
+static inline int16_t qbrt_fistt16(long double v) {
+    return v > -32769.0L && v < 32768.0L ? (int16_t)v : INT16_MIN;
+}
+static inline int32_t qbrt_fistt32(long double v) {
+    return v > -2147483649.0L && v < 2147483648.0L ? (int32_t)v : INT32_MIN;
+}
+static inline int64_t qbrt_fistt64(long double v) {
+    return v >= -9223372036854775808.0L && v < 9223372036854775808.0L ? (int64_t)v : INT64_MIN;
+}
+static inline uint64_t qbrt_fisttu64(long double v) {
+    if (v < 9223372036854775808.0L)
+        return (uint64_t)qbrt_fistt64(v);
+    return (uint64_t)qbrt_fistt64(v - 9223372036854775808.0L) ^ 0x8000000000000000u;
+}
+
+/* _CAST of a float constant expression: g++ folds the cast at compile time, truncating and
+ * saturating to the type's range, NaN to 0 (qb64pe in the reference container, ADR-1331;
+ * conformance/cast_literal.bas) */
+#define QBRT_SATF(code, T, lo, hi)                                    \
+    static inline T qbrt_satf_##code(long double v) {                 \
+        if (v != v)                                                   \
+            return 0;                                                 \
+        if (v <= (long double)(lo))                                   \
+            return (lo);                                              \
+        if (v >= (long double)(hi))                                   \
+            return (hi);                                              \
+        return (T)v;                                                  \
+    }
+QBRT_SATF(B, int8_t, INT8_MIN, INT8_MAX)
+QBRT_SATF(C, uint8_t, 0, UINT8_MAX)
+QBRT_SATF(I, int16_t, INT16_MIN, INT16_MAX)
+QBRT_SATF(J, uint16_t, 0, UINT16_MAX)
+QBRT_SATF(L, int32_t, INT32_MIN, INT32_MAX)
+QBRT_SATF(M, uint32_t, 0, UINT32_MAX)
+QBRT_SATF(Q, int64_t, INT64_MIN, INT64_MAX)
+QBRT_SATF(U, uint64_t, 0, UINT64_MAX)
+QBRT_SATF(O, int64_t, INT64_MIN, INT64_MAX)
+QBRT_SATF(P, uint64_t, 0, UINT64_MAX)
+#undef QBRT_SATF
+
 /* FIX (func_fix_double: truncation toward zero, in the operand's C type) */
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
 static inline double qbrt_fix(double v) { return v < 0 ? ceil(v) : floor(v); }

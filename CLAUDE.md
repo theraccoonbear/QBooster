@@ -97,7 +97,7 @@ scripts/dev.sh scripts/bless.sh --check   # qb64pe from the image (/opt/qb64pe),
 QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh   # the container has no network unless asked
 ```
 
-If native and container results differ, stop and report the difference: which environment is the oracle is a decision for a person, and nothing is re-blessed to make one match the other.
+If native and container results differ, report the difference. The container's qb64pe is the oracle (ADR-1331): such a case is blessed with `scripts/dev.sh scripts/bless.sh`, and the difference is recorded in the PR.
 
 Every change: `make` with no warnings and `make test` passing before each push.
 
