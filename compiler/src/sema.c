@@ -1314,6 +1314,20 @@ void sx_target_as(Sema *s, Expr *t, const char *bare_msg) {
     set_from_var(t, t->var);
 }
 
+void sx_ref(Sema *s, Expr *t, const char *msg) {
+    if (t->kind == EX_VAR) {
+        Var *v = lookup_var(s, t->text, t->suffix, t->line);
+        if (v && v->kind == VK_CONST)
+            fatal_at(t->line, "%s", msg);
+    } else if (t->kind == EX_CALL) {
+        if (!find_array(s, t->text, t->suffix, t->line) && (find_proc(s, t->text) || builtin_named(t->text, t->suffix)))
+            fatal_at(t->line, "%s", msg);
+    } else if (t->kind != EX_FIELD) {
+        fatal_at(t->line, "%s", msg);
+    }
+    sx_target_as(s, t, msg);
+}
+
 /* ---- labels ------------------------------------------------------------------- */
 
 static Label *find_label(Label *l, const char *name);
