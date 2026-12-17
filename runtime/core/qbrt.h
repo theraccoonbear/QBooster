@@ -60,6 +60,13 @@ qbrt_str *qbrt_str_single(float v);
 qbrt_str *qbrt_str_double(double v);
 qbrt_str *qbrt_str_float(long double v);
 
+/* _TOSTR$ (libqb/src/qbs__tostr.cpp qbs__tostr overloads) */
+qbrt_str *qbrt_tostr_i64(int64_t v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_u64(uint64_t v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_single(float v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_double(double v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_float(long double v, int32_t digits, int32_t passed);
+
 /* String functions (libqb qbs.cpp, string_functions.cpp, qbs_val.cpp,
  * hexoctbin.cpp). Results are temporaries. "passed" is a bit mask of the
  * optional arguments that were given. */
@@ -83,6 +90,20 @@ qbrt_str *qbrt_hex(int64_t v, int32_t neg_size);
 qbrt_str *qbrt_hex_float(long double v);
 qbrt_str *qbrt_oct(int64_t v, int32_t neg_bits);
 qbrt_str *qbrt_oct_float(long double v);
+qbrt_str *qbrt_bin(int64_t v, int32_t neg_bits);
+qbrt_str *qbrt_bin_float(long double v);
+qbrt_str *qbrt_trim(qbrt_str *s);
+int32_t qbrt_strcmp(qbrt_str *a, qbrt_str *b);
+int32_t qbrt_stricmp(qbrt_str *a, qbrt_str *b);
+
+/* qbrt_encode.c: Base64, CRC-32, Adler-32, MD5 and URL encoding */
+qbrt_str *qbrt_base64encode(qbrt_str *s);
+qbrt_str *qbrt_base64decode(qbrt_str *s);
+uint32_t qbrt_crc32(qbrt_str *s);
+uint32_t qbrt_adler32(qbrt_str *s);
+qbrt_str *qbrt_md5(qbrt_str *s);
+qbrt_str *qbrt_encodeurl(qbrt_str *s);
+qbrt_str *qbrt_decodeurl(qbrt_str *s);
 
 /* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
 

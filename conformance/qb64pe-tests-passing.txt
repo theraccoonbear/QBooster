@@ -75,6 +75,7 @@ embed_relative/test
 environ/set_environ
 glut/mouseshow
 glut/screenshow
+hash/test
 include_paths/include_relative
 keyboard/devices_windows
 name with spaces/test
