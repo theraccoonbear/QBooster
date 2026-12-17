@@ -22,7 +22,7 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | [Language core: declarations, types, control flow, operators, procedures](#core) | 64 | 3 | 17 | 0 | 0 | 0 | 84 |
 | [Metacommands](#meta) | 12 | 2 | 11 | 0 | 2 | 0 | 27 |
 | [Console and text I/O](#console) | 15 | 1 | 13 | 0 | 4 | 0 | 33 |
-| [Files and directories](#file) | 24 | 0 | 13 | 0 | 1 | 0 | 38 |
+| [Files and directories](#file) | 26 | 0 | 11 | 0 | 1 | 0 | 38 |
 | [Strings and conversions](#string) | 28 | 0 | 18 | 0 | 0 | 0 | 46 |
 | [Math and numeric conversion](#math) | 22 | 0 | 36 | 0 | 0 | 0 | 58 |
 | [Program, environment, time](#system) | 14 | 0 | 6 | 0 | 5 | 0 | 25 |
@@ -36,7 +36,7 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | [Networking](#net) | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Legacy DOS and hardware](#legacy) | 0 | 4 | 18 | 0 | 6 | 0 | 28 |
 | [Excluded: OpenGL and native library bindings (ADR-1317)](#excluded) | 0 | 0 | 0 | 0 | 0 | 343 | 343 |
-| **All** | **261** | **10** | **238** | **1** | **54** | **343** | **907** |
+| **All** | **263** | **10** | **236** | **1** | **54** | **343** | **907** |
 
 Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; the class records what each target can offer, not what qbooster implements. What each target does with them is decided in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md) and listed in [platforms.md](platforms.md).
 
@@ -47,7 +47,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 |---|---|---|---|---|
 | `ALIAS` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) | Only in DECLARE LIBRARY of a runtime shim library (ADR-1048) |
 | `AND` | keyword | supported | [eval_order_and.bas](../conformance/eval_order_and.bas) (+63) |  |
-| `AS` | keyword | supported | [mem_err_put_uninit.bas](../conformance/mem_err_put_uninit.bas) (+344) |  |
+| `AS` | keyword | supported | [mem_err_put_uninit.bas](../conformance/mem_err_put_uninit.bas) (+346) |  |
 | `BASE` | keyword | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) |  |
 | `BYVAL` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) | Only in DECLARE LIBRARY of a runtime shim library (ADR-1048) |
 | `CALL` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) (+3) |  |
@@ -62,24 +62,24 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `DEFLNG` | keyword | missing | rejected: SUB 'DEFLNG' is not defined |  |
 | `DEFSNG` | keyword | missing | rejected: SUB 'DEFSNG' is not defined |  |
 | `DEFSTR` | keyword | missing | rejected: SUB 'DEFSTR' is not defined |  |
-| `DIM` | keyword | supported | [arr_store_wrap.bas](../conformance/arr_store_wrap.bas) (+333) |  |
+| `DIM` | keyword | supported | [arr_store_wrap.bas](../conformance/arr_store_wrap.bas) (+334) |  |
 | `DO` | keyword | supported | [do_loop.bas](../conformance/do_loop.bas) (+59) |  |
 | `DOUBLE` | keyword | supported | [limit_errors.bas](../conformance/limit_errors.bas) (+87) |  |
-| `ELSE` | keyword | supported | [goto_if.bas](../conformance/goto_if.bas) (+66) |  |
+| `ELSE` | keyword | supported | [goto_if.bas](../conformance/goto_if.bas) (+67) |  |
 | `ELSEIF` | keyword | supported | [elseif_err.bas](../conformance/elseif_err.bas) (+22) |  |
-| `END` | statement | supported | [end_prompt.bas](../conformance/end_prompt.bas) (+180) |  |
+| `END` | statement | supported | [end_prompt.bas](../conformance/end_prompt.bas) (+182) |  |
 | `ENDIF` | keyword | untested |  |  |
 | `EQV` | keyword | supported | [bitops.bas](../conformance/bitops.bas) (+5) |  |
 | `ERASE` | keyword | supported | [arr_erase.bas](../conformance/arr_erase.bas) (+13) |  |
 | `EVERYCASE` | keyword | missing | rejected: expected CASE, found 'EVERYCASE' |  |
 | `EXIT` | keyword | supported | [loop_cond_err.bas](../conformance/loop_cond_err.bas) (+39) |  |
 | `FN` | keyword | missing | [static_locals.bas](../conformance/static_locals.bas) (+1); rejected: unsupported statement 'DEF' |  |
-| `FOR` | keyword | supported | [file_errors.bas](../conformance/file_errors.bas) (+184) |  |
+| `FOR` | keyword | supported | [file_errors.bas](../conformance/file_errors.bas) (+186) |  |
 | `FREE` | keyword | untested | implicit variable or array | Neither qb64pe.bas nor subs_functions.bas parses it: an ordinary name in qb64pe 4.5.0 (the probe prints 1 in both) |
-| `FUNCTION` | keyword | supported | [func_return.bas](../conformance/func_return.bas) (+61) |  |
+| `FUNCTION` | keyword | supported | [func_return.bas](../conformance/func_return.bas) (+63) |  |
 | `GOSUB` | keyword | supported | [gosub_forms.bas](../conformance/gosub_forms.bas) (+8) |  |
-| `GOTO` | keyword | supported | [on_goto.bas](../conformance/on_goto.bas) (+113) |  |
-| `IF` | keyword | supported | [include_meta.bas](../conformance/include_meta.bas) (+121) |  |
+| `GOTO` | keyword | supported | [on_goto.bas](../conformance/on_goto.bas) (+115) |  |
+| `IF` | keyword | supported | [include_meta.bas](../conformance/include_meta.bas) (+122) |  |
 | `IMP` | keyword | supported | [bitops.bas](../conformance/bitops.bas) (+5) |  |
 | `INTEGER` | keyword | supported | [arr_dup.bas](../conformance/arr_dup.bas) (+213) |  |
 | `IS` | keyword | supported | [select_case.bas](../conformance/select_case.bas) (+6) |  |
@@ -89,11 +89,11 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `LONG` | keyword | supported | [win_screen_handles.bas](../conformance/win_screen_handles.bas) (+229) |  |
 | `LOOP` | keyword | supported | [do_loop.bas](../conformance/do_loop.bas) (+59) |  |
 | `MOD` | keyword | supported | [arith_int.bas](../conformance/arith_int.bas) (+49) |  |
-| `NEXT` | keyword | supported | [mouse_range.bas](../conformance/mouse_range.bas) (+218) |  |
+| `NEXT` | keyword | supported | [mouse_range.bas](../conformance/mouse_range.bas) (+220) |  |
 | `NOT` | keyword | supported | [not_operand.bas](../conformance/not_operand.bas) (+25) |  |
 | `OPTION` | statement | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) (+2) |  |
 | `OR` | keyword | supported | [bitops.bas](../conformance/bitops.bas) (+32) |  |
-| `READ` | statement | supported | [data_forms.bas](../conformance/data_forms.bas) (+18) |  |
+| `READ` | statement | supported | [data_forms.bas](../conformance/data_forms.bas) (+19) |  |
 | `REDIM` | keyword | supported | [arr_preserve.bas](../conformance/arr_preserve.bas) (+27) |  |
 | `REM` | keyword | supported | [include_meta.bas](../conformance/include_meta.bas) (+2) |  |
 | `RESTORE` | keyword | supported | [data_read.bas](../conformance/data_read.bas) (+14) |  |
@@ -103,11 +103,11 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `SINGLE` | keyword | supported | [win_mouse_text_hidden.bas](../conformance/win_mouse_text_hidden.bas) (+96) |  |
 | `STATIC` | keyword | supported | [static_locals.bas](../conformance/static_locals.bas) (+7) |  |
 | `STEP` | keyword | supported | [gfx_step_forms.bas](../conformance/gfx_step_forms.bas) (+20) |  |
-| `STRING` | keyword | supported | [unused_params.bas](../conformance/unused_params.bas) (+144) |  |
-| `SUB` | keyword | supported | [label_sub_names.bas](../conformance/label_sub_names.bas) (+128) |  |
+| `STRING` | keyword | supported | [unused_params.bas](../conformance/unused_params.bas) (+145) |  |
+| `SUB` | keyword | supported | [label_sub_names.bas](../conformance/label_sub_names.bas) (+129) |  |
 | `SWAP` | statement | missing | rejected: unsupported statement 'SWAP' |  |
-| `THEN` | keyword | supported | [elseif_err.bas](../conformance/elseif_err.bas) (+121) |  |
-| `TO` | keyword | supported | [arr_preserve_multi.bas](../conformance/arr_preserve_multi.bas) (+213) |  |
+| `THEN` | keyword | supported | [elseif_err.bas](../conformance/elseif_err.bas) (+122) |  |
+| `TO` | keyword | supported | [arr_preserve_multi.bas](../conformance/arr_preserve_multi.bas) (+214) |  |
 | `TYPE` | keyword | supported | [type_nested.bas](../conformance/type_nested.bas) (+24) |  |
 | `UBOUND` | function | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) (+32) |  |
 | `UNTIL` | keyword | supported | [do_loop.bas](../conformance/do_loop.bas) (+31) |  |
@@ -116,7 +116,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `XOR` | keyword | supported | [bitops.bas](../conformance/bitops.bas) (+14) |  |
 | `_ANDALSO` | keyword | missing | rejected: expected ';', ',' or end of PRINT, found '_ANDALSO' |  |
 | `_BIT` | keyword | missing | rejected: unsupported type '_BIT' |  |
-| `_BYTE` | keyword | supported | [mem_bytes.bas](../conformance/mem_bytes.bas) (+39) |  |
+| `_BYTE` | keyword | supported | [mem_bytes.bas](../conformance/mem_bytes.bas) (+40) |  |
 | `_CONTINUE` | statement | supported | [continue_loops.bas](../conformance/continue_loops.bas) (+2) |  |
 | `_DEFINE` | keyword | missing | rejected: unexpected 'AS' |  |
 | `_EXPLICIT` | keyword | supported | [commandcount.bas](../conformance/commandcount.bas) (+1) |  |
@@ -128,7 +128,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `_ORELSE` | keyword | missing | rejected: expected ';', ',' or end of PRINT, found '_ORELSE' |  |
 | `_PRESERVE` | keyword | supported | [arr_preserve.bas](../conformance/arr_preserve.bas) (+4) |  |
 | `_RETAIN` | keyword | missing | rejected: REDIM needs array bounds ('_RETAIN') |  |
-| `_UNSIGNED` | keyword | supported | [mem_bytes.bas](../conformance/mem_bytes.bas) (+57) |  |
+| `_UNSIGNED` | keyword | supported | [mem_bytes.bas](../conformance/mem_bytes.bas) (+58) |  |
 
 <a id="meta"></a>
 ## Metacommands
@@ -138,7 +138,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `$ASSERTS` | metacommand | missing | rejected: unsupported metacommand $ASSERTS |  |
 | `$CHECKING` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
 | `$COLOR` | metacommand | missing | rejected: unsupported metacommand $COLOR:32 |  |
-| `$CONSOLE` | metacommand | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+382) |  |
+| `$CONSOLE` | metacommand | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+384) |  |
 | `$DEBUG` | metacommand | missing | rejected: unsupported metacommand $DEBUG | IDE debugger link; no meaning outside the IDE |
 | `$DYNAMIC` | metacommand | supported | [arr_dynamic_meta.bas](../conformance/arr_dynamic_meta.bas) (+1) |  |
 | `$ELSE` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) |  |
@@ -174,19 +174,19 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `CONSOLE` | keyword | untested | implicit variable or array | An ordinary name in qb64pe 4.5.0 outside $CONSOLE (the probe prints 1 in both) |
 | `CSRLIN` | function | supported | [print_csrlin_pos.bas](../conformance/print_csrlin_pos.bas) | On the console only (row 1, as qb64pe on Linux); fails fast on a screen or image |
 | `INKEY$` | function | supported | [console_inkey_end.bas](../conformance/console_inkey_end.bas) (+13) |  |
-| `INPUT` | statement | missing | [input_overflow.bas](../conformance/input_overflow.bas) (+24); rejected: INPUT from the keyboard is not supported yet | INPUT # from files is supported (input_*.bas); keyboard INPUT and LINE INPUT are #290 |
+| `INPUT` | statement | missing | [input_overflow.bas](../conformance/input_overflow.bas) (+25); rejected: INPUT from the keyboard is not supported yet | INPUT # from files is supported (input_*.bas); keyboard INPUT and LINE INPUT are #290 |
 | `INPUT$` | function | supported | [input_dollar_errors.bas](../conformance/input_dollar_errors.bas) (+5) |  |
 | `LOCATE` | statement | supported | [gfx_locate_console.bas](../conformance/gfx_locate_console.bas) (+3) |  |
 | `OFF` | keyword | supported | [console_state.bas](../conformance/console_state.bas) (+6) | Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...) |
-| `ONLY` | keyword | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+340) |  |
+| `ONLY` | keyword | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+342) |  |
 | `POS` | function | supported | [print_csrlin_pos.bas](../conformance/print_csrlin_pos.bas) (+2) | On the console only (column 1, as qb64pe on Linux); fails fast on a screen or image |
-| `PRINT` | statement | supported | [print_separators.bas](../conformance/print_separators.bas) (+384) |  |
+| `PRINT` | statement | supported | [print_separators.bas](../conformance/print_separators.bas) (+386) |  |
 | `SPC` | function | supported | [print_spc.bas](../conformance/print_spc.bas) (+1) | On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING |
 | `TAB` | function | supported | [print_tab.bas](../conformance/print_tab.bas) (+2) | On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING |
 | `USING` | keyword | supported | [print_using_strings.bas](../conformance/print_using_strings.bas) (+14) |  |
 | `VIEW` | statement | missing | rejected: unexpected '1' |  |
 | `WIDTH` | statement | missing | rejected: unsupported statement 'WIDTH' |  |
-| `WRITE` | statement | supported | [write_console.bas](../conformance/write_console.bas) (+7) |  |
+| `WRITE` | statement | supported | [write_console.bas](../conformance/write_console.bas) (+8) |  |
 | `_CONSOLE` | function, statement | supported | [console_state.bas](../conformance/console_state.bas) (+70) |  |
 | `_CONSOLECURSOR` | statement | [platform-limited](platforms.md#kw-consolecursor) | rejected: SUB '_CONSOLECURSOR' is not defined | Native console window (Windows console API) |
 | `_CONSOLEFONT` | statement | [platform-limited](platforms.md#kw-consolefont) | rejected: SUB '_CONSOLEFONT' is not defined | Native console window (Windows console API) |
@@ -207,39 +207,39 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
-| `ACCESS` | keyword | missing | rejected: OPEN with ACCESS, LOCK or SHARED is not supported yet |  |
-| `APPEND` | keyword | supported | [win_noconsole_shown.bas](../conformance/win_noconsole_shown.bas) (+10) |  |
-| `BINARY` | keyword | supported | [line_input_binary_end.bas](../conformance/line_input_binary_end.bas) (+24) |  |
+| `ACCESS` | keyword | supported | [open_access.bas](../conformance/open_access.bas) |  |
+| `APPEND` | keyword | supported | [win_noconsole_shown.bas](../conformance/win_noconsole_shown.bas) (+11) |  |
+| `BINARY` | keyword | supported | [line_input_binary_end.bas](../conformance/line_input_binary_end.bas) (+26) |  |
 | `BLOAD` | statement | missing | rejected: SUB 'BLOAD' is not defined |  |
 | `BSAVE` | statement | missing | rejected: SUB 'BSAVE' is not defined |  |
 | `CHDIR` | statement | supported | [cwd.bas](../conformance/cwd.bas) |  |
-| `CLOSE` | statement | supported | [file_io.bas](../conformance/file_io.bas) (+61) |  |
-| `EOF` | function | supported | [input_dollar_binary.bas](../conformance/input_dollar_binary.bas) (+20) |  |
+| `CLOSE` | statement | supported | [file_io.bas](../conformance/file_io.bas) (+63) |  |
+| `EOF` | function | supported | [input_dollar_binary.bas](../conformance/input_dollar_binary.bas) (+21) |  |
 | `FIELD` | keyword | missing | rejected: expected an expression, found '#' |  |
 | `FILEATTR` | function | missing | rejected: the function FILEATTR is not supported | qb64pe rejects it: Command not implemented (#272) |
 | `FILES` | statement | missing | rejected: SUB 'FILES' is not defined |  |
 | `FREEFILE` | function | supported | [prog_ledger.bas](../conformance/prog_ledger.bas) (+14) |  |
-| `GET` | statement | supported | [put_paren.bas](../conformance/put_paren.bas) (+9) |  |
-| `KILL` | statement | supported | [rmdir_errors.bas](../conformance/rmdir_errors.bas) (+38) |  |
-| `LOC` | function | supported | [seek_modes.bas](../conformance/seek_modes.bas) (+10) |  |
+| `GET` | statement | supported | [put_paren.bas](../conformance/put_paren.bas) (+11) |  |
+| `KILL` | statement | supported | [rmdir_errors.bas](../conformance/rmdir_errors.bas) (+40) |  |
+| `LOC` | function | supported | [seek_modes.bas](../conformance/seek_modes.bas) (+11) |  |
 | `LOCK` | statement | missing | rejected: expected an expression, found '#' |  |
-| `LOF` | function | supported | [random_len.bas](../conformance/random_len.bas) (+16) |  |
+| `LOF` | function | supported | [random_len.bas](../conformance/random_len.bas) (+18) |  |
 | `LSET` | statement | missing | rejected: unsupported statement 'LSET' |  |
-| `MKDIR` | statement | supported | [rmdir_basic.bas](../conformance/rmdir_basic.bas) (+8) |  |
-| `NAME` | statement | missing | [type_byref.bas](../conformance/type_byref.bas); rejected: unexpected 'AS' |  |
-| `OPEN` | statement | supported | [file_errors.bas](../conformance/file_errors.bas) (+61) |  |
-| `OUTPUT` | keyword | supported | [file_errors.bas](../conformance/file_errors.bas) (+41) |  |
-| `PUT` | statement | supported | [put_paren.bas](../conformance/put_paren.bas) (+19) |  |
-| `RANDOM` | keyword | supported | [random_len.bas](../conformance/random_len.bas) (+7) |  |
+| `MKDIR` | statement | supported | [rmdir_basic.bas](../conformance/rmdir_basic.bas) (+9) |  |
+| `NAME` | statement | supported | [name_stmt.bas](../conformance/name_stmt.bas) (+1) |  |
+| `OPEN` | statement | supported | [file_errors.bas](../conformance/file_errors.bas) (+63) |  |
+| `OUTPUT` | keyword | supported | [file_errors.bas](../conformance/file_errors.bas) (+43) |  |
+| `PUT` | statement | supported | [put_paren.bas](../conformance/put_paren.bas) (+20) |  |
+| `RANDOM` | keyword | supported | [random_len.bas](../conformance/random_len.bas) (+8) |  |
 | `RESET` | statement | missing | rejected: SUB 'RESET' is not defined |  |
-| `RMDIR` | statement | supported | [rmdir_errors.bas](../conformance/rmdir_errors.bas) (+4) |  |
+| `RMDIR` | statement | supported | [rmdir_errors.bas](../conformance/rmdir_errors.bas) (+5) |  |
 | `RSET` | statement | missing | rejected: unsupported statement 'RSET' |  |
-| `SEEK` | function, statement | supported | [seek_modes.bas](../conformance/seek_modes.bas) (+10) |  |
+| `SEEK` | function, statement | supported | [seek_modes.bas](../conformance/seek_modes.bas) (+11) |  |
 | `UNLOCK` | statement | missing | rejected: expected an expression, found '#' |  |
 | `_CWD$` | function | supported | [cwd.bas](../conformance/cwd.bas) |  |
 | `_DIR$` | function | [platform-limited](platforms.md#kw-dir) | rejected: Invalid array name | User folder locations; under $HOME on every target but Windows |
-| `_DIREXISTS` | function | supported | [rmdir_basic.bas](../conformance/rmdir_basic.bas) (+6) |  |
-| `_FILEEXISTS` | function | supported | [startdir_exe.bas](../conformance/startdir_exe.bas) (+7) |  |
+| `_DIREXISTS` | function | supported | [rmdir_basic.bas](../conformance/rmdir_basic.bas) (+7) |  |
+| `_FILEEXISTS` | function | supported | [name_stmt.bas](../conformance/name_stmt.bas) (+9) |  |
 | `_FILES$` | function | supported | [file_io.bas](../conformance/file_io.bas) |  |
 | `_FULLPATH$` | function | missing | rejected: Invalid array name |  |
 | `_READFILE$` | function | supported | [writefile.bas](../conformance/writefile.bas) (+12) |  |
@@ -251,8 +251,8 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
-| `ASC` | function, statement | supported | [str_funcs.bas](../conformance/str_funcs.bas) (+39) |  |
-| `CHR$` | function | supported | [line_input_binary_ends.bas](../conformance/line_input_binary_ends.bas) (+58) |  |
+| `ASC` | function, statement | supported | [str_funcs.bas](../conformance/str_funcs.bas) (+40) |  |
+| `CHR$` | function | supported | [line_input_binary_ends.bas](../conformance/line_input_binary_ends.bas) (+59) |  |
 | `CVD` | function | supported | [cv_roundtrip.bas](../conformance/cv_roundtrip.bas) (+1) |  |
 | `CVDMBF` | function | missing | rejected: the function CVDMBF is not supported | #272 |
 | `CVI` | function | supported | [cv_short.bas](../conformance/cv_short.bas) (+4) |  |
@@ -263,8 +263,8 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `INSTR` | function | supported | [str_mid_instr.bas](../conformance/str_mid_instr.bas) (+9) |  |
 | `LCASE$` | function | supported | [str_funcs.bas](../conformance/str_funcs.bas) (+1) |  |
 | `LEFT$` | function | supported | [str_funcs.bas](../conformance/str_funcs.bas) (+19) |  |
-| `LEN` | function | supported | [strings.bas](../conformance/strings.bas) (+90) |  |
-| `LTRIM$` | function | supported | [win_mouse.bas](../conformance/win_mouse.bas) (+30) |  |
+| `LEN` | function | supported | [strings.bas](../conformance/strings.bas) (+91) |  |
+| `LTRIM$` | function | supported | [win_mouse.bas](../conformance/win_mouse.bas) (+31) |  |
 | `MID$` | function, statement | supported | [str_mid_instr.bas](../conformance/str_mid_instr.bas) (+33) |  |
 | `MKD$` | function | supported | [mk_layout.bas](../conformance/mk_layout.bas) (+6) |  |
 | `MKDMBF$` | function | missing | rejected: the function MKDMBF$ is not supported | #272 |
@@ -275,8 +275,8 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `OCT$` | function | supported | [hex_oct_widths.bas](../conformance/hex_oct_widths.bas) (+4) |  |
 | `RIGHT$` | function | supported | [environ.bas](../conformance/environ.bas) (+25) |  |
 | `RTRIM$` | function | supported | [str_funcs.bas](../conformance/str_funcs.bas) (+3) |  |
-| `SPACE$` | function | supported | [put_paren.bas](../conformance/put_paren.bas) (+8) |  |
-| `STR$` | function | supported | [strings.bas](../conformance/strings.bas) (+62) |  |
+| `SPACE$` | function | supported | [put_paren.bas](../conformance/put_paren.bas) (+10) |  |
+| `STR$` | function | supported | [strings.bas](../conformance/strings.bas) (+63) |  |
 | `STRING$` | function | supported | [str_funcs.bas](../conformance/str_funcs.bas) (+14) |  |
 | `UCASE$` | function | supported | [str_funcs.bas](../conformance/str_funcs.bas) (+8) |  |
 | `VAL` | function | supported | [str_val.bas](../conformance/str_val.bas) (+5) |  |
@@ -376,7 +376,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `RUN` | keyword | [platform-limited](platforms.md#kw-run) | rejected: unsupported statement 'RUN' | RUN with a file name starts another program; needs a process model |
 | `SHELL` | function, statement | [platform-limited](platforms.md#kw-shell) | rejected: unsupported statement 'SHELL' | Runs a host command; no shell in the browser, libretro or mobile |
 | `SLEEP` | statement | supported | [sleep_basic.bas](../conformance/sleep_basic.bas) (+1) |  |
-| `SYSTEM` | statement | supported | [display_console.bas](../conformance/display_console.bas) (+379) |  |
+| `SYSTEM` | statement | supported | [display_console.bas](../conformance/display_console.bas) (+381) |  |
 | `TIME$` | function, statement | supported | [clock_set.bas](../conformance/clock_set.bas) (+2) | The statement sets nothing on any target: sub_time is a stub in libqb |
 | `TIMER` | function, statement | supported | [sleep_basic.bas](../conformance/sleep_basic.bas) (+14) | The function is supported; the ON TIMER event statements are not |
 | `_COMMANDCOUNT` | function | supported | [commandcount.bas](../conformance/commandcount.bas) |  |
@@ -399,15 +399,15 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
 | `ERL` | function | supported | [erl.bas](../conformance/erl.bas) (+1) |  |
-| `ERR` | function | supported | [return_label_empty.bas](../conformance/return_label_empty.bas) (+109) |  |
-| `ERROR` | statement | supported | [on_error.bas](../conformance/on_error.bas) (+109) |  |
-| `ON` | keyword | supported | [on_gosub.bas](../conformance/on_gosub.bas) (+111) | ON ERROR, ON GOTO and ON GOSUB are supported; ON TIMER, ON KEY, ON STRIG, ON PLAY, ON COM and ON PEN are not |
-| `RESUME` | keyword | supported | [return_label_empty.bas](../conformance/return_label_empty.bas) (+109) |  |
+| `ERR` | function | supported | [return_label_empty.bas](../conformance/return_label_empty.bas) (+111) |  |
+| `ERROR` | statement | supported | [on_error.bas](../conformance/on_error.bas) (+111) |  |
+| `ON` | keyword | supported | [on_gosub.bas](../conformance/on_gosub.bas) (+113) | ON ERROR, ON GOTO and ON GOSUB are supported; ON TIMER, ON KEY, ON STRIG, ON PLAY, ON COM and ON PEN are not |
+| `RESUME` | keyword | supported | [return_label_empty.bas](../conformance/return_label_empty.bas) (+111) |  |
 | `SIGNAL` | keyword | wrong | implicit variable or array | QuickBASIC OS/2 signal trapping; qb64pe 4.5.0 compiles ON SIGNAL to nothing, qbooster makes SIGNAL an implicit array (the probe prints the same; an index above 10 raises error 9) |
 | `STOP` | keyword | missing | rejected: unsupported statement 'STOP' |  |
 | `UEVENT` | keyword | missing | rejected: SUB 'UEVENT' is not defined | QuickBASIC user-event trapping |
 | `_ASSERT` | statement | missing | rejected: SUB '_ASSERT' is not defined |  |
-| `_ERRORLINE` | function | supported | [on_error.bas](../conformance/on_error.bas) (+20) |  |
+| `_ERRORLINE` | function | supported | [on_error.bas](../conformance/on_error.bas) (+22) |  |
 | `_ERRORMESSAGE$` | function | supported | [on_error.bas](../conformance/on_error.bas) (+3) |  |
 | `_INCLERRORFILE$` | function | supported | [on_error.bas](../conformance/on_error.bas) |  |
 | `_INCLERRORLINE` | function | supported | [on_error.bas](../conformance/on_error.bas) |  |
@@ -421,7 +421,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 |---|---|---|---|---|
 | `CIRCLE` | statement | supported | [gfx_circle_forms.bas](../conformance/gfx_circle_forms.bas) (+1) |  |
 | `DRAW` | statement | missing | rejected: unsupported statement 'DRAW' |  |
-| `LINE` | statement | supported | [gfx_line.bas](../conformance/gfx_line.bas) (+31) | LINE INPUT # from files is supported; keyboard LINE INPUT is #290 (see INPUT) |
+| `LINE` | statement | supported | [gfx_line.bas](../conformance/gfx_line.bas) (+32) | LINE INPUT # from files is supported; keyboard LINE INPUT is #290 (see INPUT) |
 | `PAINT` | statement | missing | rejected: expected ')', found ',' |  |
 | `PALETTE` | statement | missing | rejected: unsupported statement 'PALETTE' |  |
 | `PCOPY` | statement | missing | rejected: SCREEN takes at most 1 argument, got 4 |  |

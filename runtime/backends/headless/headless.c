@@ -1011,6 +1011,15 @@ int qbrt_plat_remove(const char *path) {
     return remove(path) == 0 ? 0 : pe_from_errno(errno);
 }
 
+int qbrt_plat_rename(const char *from, const char *to) {
+    if (rename(from, to) == 0)
+        return 0;
+    return errno == ENOENT ? QBRT_PE_NOT_FOUND
+           : errno == EINVAL ? QBRT_PE_INVALID
+           : errno == EACCES ? QBRT_PE_ACCESS
+                             : QBRT_PE_OTHER;
+}
+
 int qbrt_plat_mkdir(const char *path) {
     return mkdir(path, S_IRWXU | S_IRWXG) == 0 ? 0 : pe_from_errno(errno);
 }

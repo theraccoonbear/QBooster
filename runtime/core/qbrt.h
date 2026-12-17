@@ -358,8 +358,9 @@ void qbrt_screen_shown_size(int32_t *w, int32_t *h);
 /* ---- files, environment --------------------------------------------------- */
 
 /* OPEN modes as libqb numbers them: 1 RANDOM, 2 BINARY, 3 INPUT, 4 OUTPUT,
- * 5 APPEND; reclen is LEN =, used when passed is 1 */
-void qbrt_open(qbrt_str *name, int32_t mode, int32_t fileno, int64_t reclen, int32_t passed);
+ * 5 APPEND; access 0 none, 1 ACCESS READ WRITE, 2 ACCESS READ, 3 ACCESS WRITE;
+ * reclen is LEN =, used when passed is 1 */
+void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int64_t reclen, int32_t passed);
 void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file */
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
 /* The column PRINT # has reached in an open file, or 0 if fileno names none */
@@ -388,6 +389,7 @@ int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
 int32_t qbrt_freefile(void);
 void qbrt_kill(qbrt_str *spec);
+void qbrt_name(qbrt_str *oldname, qbrt_str *newname);
 void qbrt_mkdir(qbrt_str *path);
 void qbrt_rmdir(qbrt_str *path);
 void qbrt_chdir(qbrt_str *path);
