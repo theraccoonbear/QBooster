@@ -3,6 +3,5 @@
 # does not pass, and reports entries that pass but are not listed so they can
 # be added here. Only ever add entries, never remove one unless a pin moved
 # and the program dropped it.
-#
-# None yet: qbooster rejects both entries of ini-manager (ADR-1345 names the
-# gaps).
+ini-manager/ini-tests
+ini-manager/iniman

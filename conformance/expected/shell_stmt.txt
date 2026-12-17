@@ -1,0 +1,33 @@
+before
+one
+after
+pendingtwo
+next
+three
+four
+-- _HIDE
+hidden
+error 5 line 17 
+error 5 line 18 
+-- SHELL()
+ 3 
+ 44 
+ 0 
+ 0 
+ 127 
+out
+ 0 
+ 7 
+ 2 
+-- _SHELLHIDE()
+ 1024 
+ 0 
+shown
+ 0 
+error 5 line 33 
+-- files
+made
+ 0 
+-- stdin
+ 1 
+done

@@ -1,0 +1,160 @@
+' OPEN ... ACCESS READ, ACCESS WRITE and ACCESS READ WRITE in every mode: what opens, what is created or truncated, which reads and writes fail
+$CONSOLE:ONLY
+ON ERROR GOTO handler
+DIM s AS STRING * 3, l$, b AS _UNSIGNED _BYTE
+f$ = "oa_file.txt"
+m$ = "oa_missing.txt"
+IF _FILEEXISTS(m$) THEN KILL m$
+
+PRINT "-- BINARY ACCESS READ"
+Make f$, "abcdef"
+OPEN f$ FOR BINARY ACCESS READ AS #1
+GET #1, 2, s: PRINT s; LOF(1)
+PUT #1, 1, s
+LINE INPUT #1, l$: PRINT l$
+CLOSE #1
+PRINT Content$(f$)
+OPEN m$ FOR BINARY ACCESS READ AS #1
+PRINT _FILEEXISTS(m$); LOF(1); EOF(1)
+CLOSE #1: KILL m$
+
+PRINT "-- BINARY ACCESS WRITE"
+Make f$, "abcdef"
+OPEN f$ FOR BINARY ACCESS WRITE AS #1
+s = "XYZ"
+PUT #1, 2, s
+PRINT LOC(1); SEEK(1); LOF(1)
+GET #1, 1, s
+PUT #1, , s
+CLOSE #1
+PRINT Content$(f$)
+OPEN m$ FOR BINARY ACCESS WRITE AS #1
+PRINT _FILEEXISTS(m$); LOF(1)
+CLOSE #1: KILL m$
+
+PRINT "-- BINARY ACCESS READ WRITE"
+Make f$, "abcdef"
+OPEN f$ FOR BINARY ACCESS READ WRITE AS #1
+s = "123"
+PUT #1, 3, s
+GET #1, 1, s: PRINT s
+CLOSE #1
+PRINT Content$(f$)
+OPEN m$ FOR BINARY ACCESS READ WRITE AS #1
+PRINT _FILEEXISTS(m$); LOF(1)
+CLOSE #1: KILL m$
+
+PRINT "-- RANDOM"
+Make f$, "abcdef"
+OPEN f$ FOR RANDOM ACCESS READ AS #1 LEN = 2
+GET #1, 2, b: PRINT b
+PUT #1, 1, b
+CLOSE #1
+OPEN f$ FOR RANDOM ACCESS WRITE AS #1 LEN = 2
+b = 65
+PUT #1, 1, b
+GET #1, 1, b
+CLOSE #1
+PRINT Content$(f$)
+OPEN f$ FOR RANDOM ACCESS READ WRITE AS #1 LEN = 2
+b = 66
+PUT #1, 1, b
+GET #1, 3, b: PRINT b
+CLOSE #1
+PRINT Content$(f$)
+OPEN f$ ACCESS READ AS #1 LEN = 3
+GET #1, 2, s: PRINT s
+CLOSE #1
+
+PRINT "-- INPUT"
+Make f$, "line1" + CHR$(13) + CHR$(10) + "line2"
+OPEN f$ FOR INPUT ACCESS READ AS #1
+LINE INPUT #1, l$: PRINT l$
+CLOSE #1
+OPEN f$ FOR INPUT ACCESS READ WRITE AS #1
+LINE INPUT #1, l$: PRINT l$
+PRINT #1, "x"
+CLOSE #1
+OPEN m$ FOR INPUT ACCESS READ WRITE AS #1
+PRINT _FILEEXISTS(m$)
+CLOSE #1
+OPEN f$ FOR INPUT ACCESS WRITE AS #1
+PRINT "after open"
+OPEN f$ FOR INPUT AS #1
+LINE INPUT #1, l$: PRINT l$
+CLOSE #1
+PRINT Content$(f$)
+OPEN m$ FOR INPUT ACCESS WRITE AS #1
+PRINT _FILEEXISTS(m$); LOF(1)
+LINE INPUT #1, l$
+CLOSE #1: KILL m$
+
+PRINT "-- OUTPUT"
+Make f$, "abcdef"
+OPEN f$ FOR OUTPUT ACCESS READ AS #1
+PRINT "lof"; LEN(Content$(f$))
+CLOSE #1
+Make f$, "abcdef"
+OPEN f$ FOR OUTPUT ACCESS WRITE AS #1
+PRINT #1, "new"
+CLOSE #1
+PRINT Content$(f$)
+OPEN f$ FOR OUTPUT ACCESS READ WRITE AS #1
+PRINT #1, "rw";
+PRINT LOF(1)
+LINE INPUT #1, l$
+CLOSE #1
+PRINT Content$(f$)
+
+PRINT "-- APPEND"
+Make f$, "abc"
+OPEN f$ FOR APPEND ACCESS READ AS #1
+PRINT LOC(1); LOF(1)
+PRINT #1, "x"
+CLOSE #1
+PRINT Content$(f$)
+OPEN m$ FOR APPEND ACCESS READ AS #1
+PRINT _FILEEXISTS(m$)
+CLOSE #1: KILL m$
+OPEN f$ FOR APPEND ACCESS WRITE AS #1
+PRINT #1, "d";
+CLOSE #1
+PRINT Content$(f$)
+OPEN f$ FOR APPEND ACCESS READ WRITE AS #1
+SEEK #1, 1
+PRINT #1, "Z";
+CLOSE #1
+PRINT Content$(f$)
+
+PRINT "-- errors"
+OPEN "oa_no_dir/x.txt" FOR BINARY ACCESS READ AS #1
+OPEN "oa_no_dir/x.txt" FOR INPUT ACCESS WRITE AS #1
+OPEN "oa_no_dir/x.txt" FOR OUTPUT ACCESS READ AS #1
+OPEN f$ FOR BINARY ACCESS READ AS #1
+OPEN f$ FOR BINARY ACCESS WRITE AS #1
+CLOSE
+KILL f$
+PRINT "done"
+SYSTEM
+
+handler:
+PRINT "error"; ERR; "line"; _ERRORLINE
+RESUME NEXT
+
+SUB Make (n$, t$)
+    OPEN n$ FOR OUTPUT AS #9
+    PRINT #9, t$;
+    CLOSE #9
+END SUB
+
+FUNCTION Content$ (n$)
+    OPEN n$ FOR BINARY AS #9
+    c$ = SPACE$(LOF(9))
+    GET #9, 1, c$
+    CLOSE #9
+    FOR i = 1 TO LEN(c$)
+        ch = ASC(c$, i)
+        IF ch < 32 THEN r$ = r$ + "<" + LTRIM$(STR$(ch)) + ">" ELSE r$ = r$ + CHR$(ch)
+    NEXT
+    Content$ = "[" + r$ + "]"
+END FUNCTION

@@ -2359,6 +2359,7 @@ static int stmt_keeps(Stmt *s) {
     case ST_GOTO:
     case ST_EXIT:
     case ST_CONST:
+    case ST_SHARED:
     case ST_TYPE: return 1;
     default: return 0;
     }
@@ -2406,6 +2407,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         }
         return;
     case ST_CONST:
+    case ST_SHARED:
     case ST_TYPE:
         return;
     case ST_PRINT:
@@ -2614,7 +2616,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             ex_line(E, "goto proc_exit;");
         return;
     case ST_ONERROR:
-        ex_line(E, RT("on_error_goto") "(%d);", s->lab ? s->lab->handler : 0);
+        if (s->mode == 1)
+            ex_line(E, RT("on_error_newhandler") "(%d);", s->lab->handler);
+        else if (s->mode == 2)
+            ex_line(E, RT("on_error_lasthandler") "();");
+        else
+            ex_line(E, RT("on_error_goto") "(%d);", s->lab ? s->lab->handler : 0);
         return;
     case ST_RESUME:
         if (s->resume_next)
