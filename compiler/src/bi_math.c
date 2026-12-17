@@ -401,9 +401,26 @@ static void type_cast(Sema *s, Expr *e) {
     e->ct = qt_value_ctype(e->qt);
 }
 
+/* A float value goes through the conversion x86-64 uses for the C cast, which is undefined
+ * in C out of range (runtime/core/qbrt.h qbrt_cvtt32 & co.) */
 static void emit_cast(StrBuf *b, Expr *e) {
-    sb_printf(b, "((%s)(", qt_ctype(e->qt));
-    ex_expr(b, e->args[1]);
+    Expr *x = e->args[1];
+    const char *conv = NULL;
+    int bits = qt_bits(e->qt), uns = qt_is_unsigned(e->qt);
+    if (x->ct == CT_LDOUBLE)
+        conv = bits == 64 ? (uns ? "fisttu64" : "fistt64")
+             : bits == 32 && uns ? "fistt64"
+             : bits == 32 || (bits == 16 && uns) ? "fistt32" : "fistt16";
+    else if (x->ct == CT_FLOAT || x->ct == CT_DOUBLE)
+        conv = bits == 64 ? (uns ? "cvttu64" : "cvtt64") : bits == 32 && uns ? "cvtt64" : "cvtt32";
+    if (!conv || qt_is_float(e->qt)) {
+        sb_printf(b, "((%s)(", qt_ctype(e->qt));
+        ex_expr(b, x);
+        sb_puts(b, "))");
+        return;
+    }
+    sb_printf(b, "((%s)" RT("%s") "(", qt_ctype(e->qt), conv);
+    ex_expr(b, x);
     sb_puts(b, "))");
 }
 

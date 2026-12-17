@@ -589,6 +589,37 @@ QBRT_MINMAX(O, int64_t)
 QBRT_MINMAX(P, uint64_t)
 #undef QBRT_MINMAX
 
+/* _CAST of a float to an integer type. qb64pe emits a C cast, which x86-64 compiles to a
+ * truncating CVTTSS2SI/CVTTSD2SI of 32 or 64 bits (SINGLE, DOUBLE) or an x87 FISTP of 16, 32
+ * or 64 bits under truncation (_FLOAT); a value out of that width's range, or NaN, gives the
+ * width's minimum (the "integer indefinite"), and narrower types keep its low bits. An
+ * unsigned 64-bit result takes the value less 2^63 from 2^63 up. conformance/cast_range.bas */
+static inline int32_t qbrt_cvtt32(double v) {
+    return v > -2147483649.0 && v < 2147483648.0 ? (int32_t)v : INT32_MIN;
+}
+static inline int64_t qbrt_cvtt64(double v) {
+    return v >= -9223372036854775808.0 && v < 9223372036854775808.0 ? (int64_t)v : INT64_MIN;
+}
+static inline uint64_t qbrt_cvttu64(double v) {
+    if (v < 9223372036854775808.0)
+        return (uint64_t)qbrt_cvtt64(v);
+    return (uint64_t)qbrt_cvtt64(v - 9223372036854775808.0) ^ 0x8000000000000000u;
+}
+static inline int16_t qbrt_fistt16(long double v) {
+    return v > -32769.0L && v < 32768.0L ? (int16_t)v : INT16_MIN;
+}
+static inline int32_t qbrt_fistt32(long double v) {
+    return v > -2147483649.0L && v < 2147483648.0L ? (int32_t)v : INT32_MIN;
+}
+static inline int64_t qbrt_fistt64(long double v) {
+    return v >= -9223372036854775808.0L && v < 9223372036854775808.0L ? (int64_t)v : INT64_MIN;
+}
+static inline uint64_t qbrt_fisttu64(long double v) {
+    if (v < 9223372036854775808.0L)
+        return (uint64_t)qbrt_fistt64(v);
+    return (uint64_t)qbrt_fistt64(v - 9223372036854775808.0L) ^ 0x8000000000000000u;
+}
+
 /* FIX (func_fix_double: truncation toward zero, in the operand's C type) */
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
 static inline double qbrt_fix(double v) { return v < 0 ? ceil(v) : floor(v); }
