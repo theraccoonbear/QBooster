@@ -1139,9 +1139,8 @@ static void call_builtin(Sema *s, Expr *e, const Builtin *b) {
 }
 
 static void type_name(Sema *s, Expr *e) {
-    if (e->var) { /* preset (SELECT CASE temporaries) */
-        e->qt = e->var->type;
-        e->ct = qt_value_ctype(e->qt);
+    if (e->var) { /* preset (SELECT CASE selectors) */
+        set_from_var(e, e->var);
         return;
     }
     Var *v = lookup_var(s, e->text, e->suffix, e->line);
@@ -1793,20 +1792,25 @@ static void sema_select(Sema *s, Stmt *st) {
     type_expr(s, st->sel);
     if (st->sel->qt == QT_UDT)
         fatal_at(st->line, "type mismatch: SELECT CASE of a TYPE value");
-    char name[32];
-    snprintf(name, sizeof name, "$SEL%d", ++s->uid);
     QType t = st->sel->qt;
-    /* qb64pe compares a variable in place and copies anything else into an int32, uint32, int64
-     * or uint64 temporary, so 40000% and an _UNSIGNED INTEGER element compare as 32-bit values
-     * (literal_narrow_suffix) */
+    /* qb64pe compares a variable in place, so a CASE expression's FUNCTION or an EVERYCASE body
+     * that changes it changes the later tests (select_case_live, everycase), and copies anything
+     * else into an int32, uint32, int64 or uint64 temporary, so 40000% and an _UNSIGNED INTEGER
+     * element compare as 32-bit values (literal_narrow_suffix) */
     int in_place = st->sel->kind == EX_VAR && st->sel->var && st->sel->var->kind != VK_CONST;
-    if (!in_place && qt_is_int(t) && !qt_is_offset(t) && qt_bits(t) <= 32)
-        t = qt_is_unsigned(t) ? QT_ULONG : QT_LONG;
-    Var *v = new_var(s, name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
-    snprintf(name, sizeof name, "SEL%d", s->uid);
-    v->cname = xstrdup(name);
-    st->sel_var = v;
-    st->conv_value = store_conv(t, st->sel, st->line);
+    if (in_place) {
+        st->sel_var = st->sel->var;
+    } else {
+        if (qt_is_int(t) && !qt_is_offset(t) && qt_bits(t) <= 32)
+            t = qt_is_unsigned(t) ? QT_ULONG : QT_LONG;
+        char name[32];
+        snprintf(name, sizeof name, "$SEL%d", ++s->uid);
+        Var *v = new_var(s, name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
+        snprintf(name, sizeof name, "SEL%d", s->uid);
+        v->cname = xstrdup(name);
+        st->sel_var = v;
+        st->conv_value = store_conv(t, st->sel, st->line);
+    }
     for (int i = 0; i < st->ncases; i++) {
         CaseClause *c = &st->cases[i];
         for (int j = 0; j < c->nitems; j++) {
