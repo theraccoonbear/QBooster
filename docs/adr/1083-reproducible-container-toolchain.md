@@ -150,7 +150,7 @@ The base image is pulled by its digest from a registry other than Docker Hub, an
 | Fetch | Before | After | Pin | Retries |
 |---|---|---|---|---|
 | Base image `ubuntu:24.04` | `docker.io/library/ubuntu` | `public.ecr.aws/docker/library/ubuntu`, then `mirror.gcr.io/library/ubuntu` (`QBOOSTER_BASE_REGISTRIES`) | index digest `sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391`, unchanged | `scripts/dev.sh` pulls before building: each registry after 5, 15, 45 s |
-| Ubuntu packages | `snapshot.ubuntu.com` (#305) | unchanged | snapshot `UBUNTU_SNAPSHOT`, signed `InRelease`; `pinned-packages.txt` | `Acquire::Retries "5"` |
+| Ubuntu packages | `snapshot.ubuntu.com` (#305) | unchanged | snapshot `UBUNTU_SNAPSHOT`, signed `InRelease`; `pinned-packages.txt` | `Acquire::Retries "5"` (since #358: `"10"`, waits capped at 60 s; see the addendum for #358) |
 | qb64pe release | GitHub API + release asset, unchecked | unchanged source | SHA-256 of `qb64pe_lnx-4.5.0.tar.gz`, `f84c181d…a64c`, in `scripts/install-qb64pe.sh` | `curl --retry 6 --retry-connrefused` (curl's backoff doubles from 1 s) on the API call and the download |
 | Emscripten release (`emscripten` stage) | `storage.googleapis.com` | unchanged | SHA-256 (already) | `curl --retry 3` became `--retry 6 --retry-connrefused` |
 | node (`emscripten` stage) | `nodejs.org` | unchanged | SHA-256 (already) | as Emscripten |
@@ -174,3 +174,42 @@ The base image is pulled by its digest from a registry other than Docker Hub, an
 
 - On the development host (podman), `scripts/dev.sh --build` printed `dev.sh: pulling base public.ecr.aws/docker/library/ubuntu@sha256:168a88cc…`, then `STEP 1/10: FROM public.ecr.aws/docker/library/ubuntu:24.04@sha256:168a88cc…`. The image it produced has the same image ID, `c3de57708650`, as the one built earlier from the `docker.io` base: same base, same layers. `scripts/dev.sh make test` in it: 638 passed, 0 failed, 0 skipped.
 - The downloaded `qb64pe_lnx-4.5.0.tar.gz` hashes to `f84c181dd91f492cfdb72576844898b1600138001034552c3506a0729d2ca64c`, the digest GitHub's release API lists for the asset.
+
+## Addendum: apt's retries outlast a short DNS or mirror outage (#358)
+
+### Context
+
+CI run 49938848636 (PR #350) missed the image cache in three jobs (`wasm (asyncify)`, `web`, `android`), each of which built the image on its own. All three failed in the `dev` stage's apt step, before any project code ran, with `Could not resolve 'snapshot.ubuntu.com'`. In `wasm (asyncify)` the first `apt-get update` had succeeded 7 s into the step; the `ca-certificates` download failed 37 s later. In `web` and `android` every `InRelease` failed about 38 s into the step.
+
+How apt 2.8.4 (the image's) retries, measured in the image against a name that cannot resolve (`snapshot.invalid`):
+
+| Settings | Result | Time |
+|---|---|---|
+| `Acquire::Retries "0"` | `Err`, `Could not resolve` | 0 s |
+| `Acquire::Retries "5"` (before) | 5 `Ign`, then `Err` | 31 s |
+| `Acquire::Retries "5"`, `Acquire::Retries::Delay "false"` | 5 `Ign`, then `Err` | 0 s |
+| `Acquire::Retries "7"`, `Acquire::Retries::Delay::Maximum "4"` | 7 `Ign`, then `Err` | 23 s |
+| `Acquire::Retries "10"`, `Acquire::Retries::Delay::Maximum "60"` (after) | 10 `Ign`, then `Err` | 304 s |
+
+So apt does retry a name that fails to resolve. It waits 1 s before the first retry and doubles the wait each time, up to `Acquire::Retries::Delay::Maximum`. With five retries the whole window is 1 + 2 + 4 + 8 + 16 = 31 s, which matches the failures above: the outage lasted longer than apt kept trying.
+
+### Decision
+
+- `/etc/apt/apt.conf.d/50qbooster` sets `Acquire::Retries "10"` and `Acquire::Retries::Delay::Maximum "60"`. Each failed fetch is retried after 1, 2, 4, 8, 16, 32, 60, 60, 60 and 60 s, about 5 minutes in all, before the build fails.
+- The setting lives in `/etc/apt`, so it covers every `apt-get` in every stage (`dev`, `emscripten`, `android`, `android-emu`) and both downloads of the index and of packages, with no change to the stages.
+- Alternatives considered:
+  - A shell retry loop around the apt step. It would need a script of its own, added to `scripts/dev.sh`'s inputs, and would re-run `dpkg` as well as the downloads; apt's own retries, which are per file, already do the needed part once their window is long enough.
+  - A second source for the same snapshot. No host other than `snapshot.ubuntu.com` was found serving Ubuntu's dated snapshots (Ubuntu's snapshot-service documentation names only it; ordinary archive mirrors track the live archive and keep no dated history). None is configured.
+  - Building the image once per workflow run and sharing it with the other jobs would cut the number of builds on a cache miss, but the jobs use different stages (`dev`, `emscripten`, `android`). It is a larger change to CI and is not part of this one.
+- Reproducibility is unchanged: the sources, the snapshot time and `pinned-packages.txt` are the same, and a retry fetches the same immutable snapshot file, still checked against the signed `InRelease`.
+
+### Consequences
+
+- A DNS or mirror outage shorter than about 5 minutes no longer fails an image build.
+- An outage that lasts longer still fails the build, with the same `Failed to fetch` errors, about 5 minutes later per failing file than before.
+
+### Evidence
+
+- The timings in the table above: the image `localhost/qbooster-dev:bd02ac174e5e1e58` run under podman with network access, a single source `https://snapshot.invalid/ubuntu/20261215T000000Z/ noble main`, `apt-get -o APT::Update::Error-Mode=any update` with the settings shown.
+- The image's `libapt-pkg.so.6.0` contains the option names `Acquire::Retries`, `Acquire::Retries::Delay` and `Acquire::Retries::Delay::Maximum`.
+- Changing the Containerfile changes the image tag, so every CI job that uses the image builds it from nothing in this change's CI run, with the new settings.
