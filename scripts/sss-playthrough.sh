@@ -26,9 +26,9 @@
 #              in its start directory into the launch folder; one app runs at a
 #              time, so the cases run one after another; compared as the
 #              qbooster build is
-#   --steamdeck the Steam Deck tarball's program (docs/adr/1380-*.md),
-#              build/steamdeck/sss/sss as scripts/steamdeck-pack.sh left it,
-#              with its bundled lib/ first on the library path; nothing is
+#   --steamdeck the Linux and Steam Deck download's program (docs/adr/1380-*.md,
+#              docs/adr/1462-*.md), build/steamdeck/dist/sss as
+#              scripts/steamdeck-pack.sh left it, SDL2 linked in; nothing is
 #              built; compared as the qbooster build is
 #   --suspend  5 s into the runs stop every process of the program with
 #              SIGSTOP for 10 s, then continue it (a suspend and resume: the
@@ -97,9 +97,7 @@ SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 SSS=$(cd "$SSS" && pwd -P)
 
 if [ "$BUILDER" = steamdeck ]; then
-    BIN="$ROOT/build/steamdeck/sss/sss"
-    LD_LIBRARY_PATH="$ROOT/build/steamdeck/sss/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    export LD_LIBRARY_PATH
+    BIN="$ROOT/build/steamdeck/dist/sss"
     PATH="$ROOT/scripts/sss-shims:$PATH"
     unset DISPLAY
 elif [ "$BUILDER" != qb64pe ]; then
