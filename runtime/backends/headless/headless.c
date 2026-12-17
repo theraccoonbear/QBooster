@@ -1064,6 +1064,13 @@ int qbrt_plat_getcwd(char *buf, size_t cap) {
     return getcwd(buf, cap) ? 0 : -1;
 }
 
+/* POSIX's chdir("") fails with ENOENT; devkitPro's libsysbase (newlib on the
+ * Switch) takes "" as the current directory, so it is refused here (the
+ * cwd case, docs/adr/1414-*.md). */
 int qbrt_plat_chdir(const char *path) {
+    if (!*path) {
+        errno = ENOENT;
+        return -1;
+    }
     return chdir(path);
 }
