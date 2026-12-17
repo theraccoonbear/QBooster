@@ -848,6 +848,68 @@ jobs:
       - run: scripts/fetch-qemu.sh
       - run: QBOOSTER_DEV_TARGET=vita scripts/dev.sh make TARGET=vita-linux WERROR=1 test JOBS="$(nproc)"
 
+  # The Wii U's C library and byte order off the device (docs/adr/1431-*.md): the runtime and programs
+  # built with devkitPPC, the Wii U's flags and its newlib as static 32-bit big-endian PowerPC Linux
+  # executables (make TARGET=wiiu-linux) in devkitPro's image pinned in tools/wiiu/devkitppc.ref, run
+  # under the qemu-ppc pinned in tools/wiiu/qemu-ppc.ref: every conformance case, and SSS's render
+  # scenes and scripted runs against the qb64pe build's records.
+  wiiu-newlib:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: wiiu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref
+      - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1
+      - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh make TARGET=wiiu-linux sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-playthrough
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: wiiu-newlib-results
+          path: |
+            build/conformance-wiiu-linux/*.txt
+            build/sss-game/cli.txt
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/log/
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/milestones.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-playthrough/qbooster/*/sss_telemetry.csv
+
+  # The Wii U build (docs/adr/1431-*.md): SSS's libretro core built with devkitPPC in devkitPro's image
+  # pinned in tools/wiiu/devkitppc.ref, checked for fused multiply-adds and linked into the pinned
+  # RetroArch's Wii U port as sss.rpx and sss.elf, uploaded with their SD card files as the artifact
+  # sss-wiiu (built, not run: no emulator).
+  wiiu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/retroarch
+          key: retroarch-${{ hashFiles('tools/switch/retroarch.ref') }}
+      - run: scripts/fetch-retroarch.sh
+      - run: >-
+          QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh env WERROR=1 scripts/wiiu-rpx.sh
+          --name sss --sd --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-wiiu
+          path: |
+            build/wiiu/sss/sd/
+            build/wiiu/sss/fma.txt
+
   gate:
     name: All checks pass
     needs:
@@ -879,6 +941,8 @@ jobs:
       - switch-newlib
       - vita
       - vita-newlib
+      - wiiu-newlib
+      - wiiu
       - portability
     runs-on: ubuntu-24.04
     if: always()
@@ -916,4 +980,6 @@ jobs:
           switch-newlib=${{ needs.switch-newlib.result }}
           vita=${{ needs.vita.result }}
           vita-newlib=${{ needs.vita-newlib.result }}
+          wiiu-newlib=${{ needs.wiiu-newlib.result }}
+          wiiu=${{ needs.wiiu.result }}
           portability=${{ needs.portability.result }}

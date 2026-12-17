@@ -63,9 +63,17 @@
 #                       runtime/backends/vita-linux; docs/adr/1430-*.md), run by build/qemu/qemu-arm
 #                       (scripts/fetch-qemu.sh); in vitasdk's image: QBOOSTER_DEV_TARGET=vita
 #                       scripts/dev.sh make TARGET=vita-linux test
+#   make TARGET=wiiu    the runtime for a libretro core linked into RetroArch's Wii U port
+#                       (libretro backend, devkitPPC; docs/adr/1431-*.md); the core and the
+#                       .rpx are built by scripts/wiiu-rpx.sh
+#   make TARGET=wiiu-linux all|test  programs built with devkitPPC, the Wii U's flags and newlib as
+#                       static 32-bit big-endian PowerPC Linux executables (headless backend,
+#                       runtime/backends/wiiu-linux; docs/adr/1431-*.md), run by build/qemu/qemu-ppc
+#                       (scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref); in devkitPPC's image:
+#                       QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh make TARGET=wiiu-linux test
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita or
-#                       vita-linux
+#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita,
+#                       vita-linux, wiiu or wiiu-linux
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -210,6 +218,35 @@ BUILD = build/vita
 ALL_CFLAGS += -march=armv7-a -mfpu=neon -mfloat-abi=hard -mword-relocations -DVITA
 endif
 
+# TARGET=wiiu builds the runtime for a libretro core statically linked into
+# RetroArch's Wii U port (docs/adr/1431-*.md): the libretro backend, devkitPPC
+# from $(DEVKITPPC) (the pinned devkitpro/devkitppc image:
+# QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh) with the CPU flags of RetroArch's
+# Makefile.wiiu, and QBRT_WIIU_OS for the calls into Cafe OS that RetroArch's
+# own import stubs give. Only the runtime is built (build/wiiu/libqbrt.a);
+# scripts/wiiu-rpx.sh builds the core and the .rpx.
+ifeq ($(TARGET),wiiu)
+ifeq ($(strip $(DEVKITPPC)),)
+$(error TARGET=wiiu needs DEVKITPPC; QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh has it)
+endif
+ifneq ($(origin BACKEND),undefined)
+ifneq ($(BACKEND),libretro)
+$(error TARGET=wiiu has the libretro backend only, not BACKEND=$(BACKEND))
+endif
+endif
+ifneq ($(HTTP),)
+ifneq ($(HTTP),none)
+$(error TARGET=wiiu has no HTTP (HTTP=$(HTTP)))
+endif
+endif
+BACKEND = libretro
+CC = $(DEVKITPPC)/bin/powerpc-eabi-gcc
+AR = $(DEVKITPPC)/bin/powerpc-eabi-gcc-ar
+CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) wiiu
+BUILD = build/wiiu
+ALL_CFLAGS += -mcpu=750 -meabi -mhard-float -ffunction-sections -fdata-sections -D__WIIU__ -DQBRT_WIIU_OS
+endif
+
 # The backend linked into the runtime archives (docs/adr/1054-*.md).
 BACKEND ?= headless
 ifeq ($(BACKEND),headless)
@@ -248,6 +285,13 @@ ifneq ($(TARGET),vita)
 ALL_CFLAGS += -fPIC
 endif
 BACKEND_OBJ = $(BUILD)/obj/rt/backends/libretro/libretro.o $(BUILD)/obj/rt/backends/libretro/headless.o
+ifeq ($(TARGET),wiiu)
+# RetroArch's Wii U port compiles and links without PIC (its elf2rpl turns the
+# relocations of absolute code into the RPX's); wiiu.c gives newlib its threads,
+# locks and sleeps over Cafe OS (docs/adr/1431-*.md)
+ALL_CFLAGS := $(filter-out -fPIC,$(ALL_CFLAGS))
+BACKEND_OBJ += $(BUILD)/obj/rt/backends/libretro/wiiu.o
+endif
 else
 $(error BACKEND must be headless, sdl2, libretro or browser, not $(BACKEND))
 endif
@@ -391,6 +435,41 @@ RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -nodefaultlibs -stati
 	-Wl,--start-group -lc -lm -lgcc -Wl,--end-group
 endif
 
+# TARGET=wiiu-linux (docs/adr/1431-*.md): the runtime with the headless
+# backend, compiled by devkitPPC with the Wii U's flags (wut's MACHDEP), and
+# programs linked with the newlib, libm and libsysbase that a Wii U build
+# links, but as static 32-bit big-endian PowerPC Linux executables:
+# runtime/backends/wiiu-linux/linux.c is their entry and gives libsysbase
+# Linux's system calls in place of wut's. They run straight through (no
+# threads) under qemu-ppc (scripts/fetch-qemu.sh puts one in build/qemu).
+# build/qbooster stays native (the host's cc), as under TARGET=wasm; the
+# runtime goes to build/wiiu-linux/.
+ifeq ($(TARGET),wiiu-linux)
+ifeq ($(strip $(DEVKITPPC)),)
+$(error TARGET=wiiu-linux needs DEVKITPPC; QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh has it)
+endif
+ifneq ($(BACKEND),headless)
+$(error TARGET=wiiu-linux has the headless backend only, not BACKEND=$(BACKEND))
+endif
+ifneq ($(HTTP),none)
+$(error TARGET=wiiu-linux has no HTTP (HTTP=$(HTTP)))
+endif
+ifeq ($(EXEC),host)
+$(error TARGET=wiiu-linux runs programs straight through only: it has no threads)
+endif
+XCC = $(DEVKITPPC)/bin/powerpc-eabi-gcc
+XAR = $(DEVKITPPC)/bin/powerpc-eabi-gcc-ar
+XCC_ID := $(shell $(XCC) --version 2>/dev/null | head -n 1) wiiu-linux
+XBUILD = $(BUILD)/wiiu-linux
+XCFLAGS = $(ALL_CFLAGS) -DESPRESSO -mcpu=750 -meabi -mhard-float -D__WIIU__
+XRT_OBJ = $(patsubst runtime/%.c,$(XBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c \
+	runtime/backends/http/qbrt_http_none.c runtime/backends/thread/qbrt_thread.c)
+XSTART_OBJ = $(XBUILD)/obj/rt/backends/wiiu-linux/linux.o
+RT_LIB = $(XBUILD)/libqbrt.a
+# main is in the runtime archive, which the link reads before the entry asks for it
+RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
+endif
+
 .PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 # TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
 # backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
@@ -437,10 +516,12 @@ else ifeq ($(TARGET),switch)
 all: $(RT_LIB)
 else ifeq ($(TARGET),vita)
 all: $(RT_LIB)
-else ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
+else ifeq ($(TARGET),wiiu)
+all: $(RT_LIB)
+else ifneq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 all: $(BUILD)/qbooster $(RT_LIB) $(XSTART_OBJ)
 else
-$(error TARGET must be native, wasm, ios, switch, switch-linux, vita or vita-linux, not '$(TARGET)')
+$(error TARGET must be native, wasm, ios, switch, switch-linux, vita, vita-linux, wiiu or wiiu-linux, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -543,7 +624,13 @@ print-cc:
 
 print-target:
 	@echo vita
-else ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
+else ifeq ($(TARGET),wiiu)
+print-cc:
+	@echo $(CC)
+
+print-target:
+	@echo wiiu
+else ifneq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 print-cc:
 	@echo $(XCC)
 
@@ -577,9 +664,9 @@ $(RT_LIB): $(WASM_RT_OBJ)
 	$(EMAR) rcs $@ $(WASM_RT_OBJ)
 endif
 
-# The runtime for TARGET=switch-linux (devkitA64) and TARGET=vita-linux (vitasdk's GCC):
-# into build/switch-linux/ or build/vita-linux/.
-ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
+# The runtime for TARGET=switch-linux (devkitA64), TARGET=vita-linux (vitasdk's GCC) and
+# TARGET=wiiu-linux (devkitPPC): into build/switch-linux/, build/vita-linux/ or build/wiiu-linux/.
+ifneq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 $(XBUILD)/xcc-id: FORCE
 	@mkdir -p $(XBUILD)
 	@printf '%s\n' '$(XCC_ID)' | cmp -s - $@ || printf '%s\n' '$(XCC_ID)' >$@
@@ -614,7 +701,7 @@ ifeq ($(TARGET),native)
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif
-ifeq ($(filter switch-linux vita-linux,$(TARGET)),)
+ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
 	scripts/midnight-test.sh

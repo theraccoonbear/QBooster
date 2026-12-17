@@ -208,24 +208,118 @@ void *qbrt_memget(const qbrt_mem *m, int64_t off, int64_t bytes) {
     return fail_buffer;
 }
 
-void qbrt_memget_to(const qbrt_mem *m, int64_t off, void *dst, int64_t n) {
+/* The bytes a program sees through a block (docs/adr/1431-*.md). On qb64pe,
+ * always little-endian, they are the memory's. On a big-endian host a block
+ * over numbers (a variable, an array, an element of a TYPE's array, a 32-bit
+ * image: its element size 2, 4 or 8) shows each number's little-endian
+ * bytes, so byte k of the block is byte k of qb64pe's; so does a _MEMNEW
+ * block, whose numbers _MEMPUT writes little-endian. A block over a TYPE value
+ * or from _MEM(offset, size) shows the memory as it is, since the layout of
+ * what it covers is not known. Values are read and written through those
+ * bytes: little-endian where the block shows numbers so, native elsewhere. */
+#if QBRT_BIG_ENDIAN
+static int le_view(const qbrt_mem *m) {
+    return !(m->type & 32768) && !(m->lock && m->lock->type == QBRT_MEM_LOCK_NOSECURITY);
+}
+
+/* the number size the block's bytes reverse in, 1 for none */
+static int64_t view_width(const qbrt_mem *m) {
+    int64_t e = m->elementsize;
+    if (m->type & QBRT_MEMT_STRING)
+        return 1;
+    return e == 2 || e == 4 || e == 8 ? e : 1;
+}
+
+/* the memory of the block's byte at off (in range) */
+static uint8_t *view_byte(const qbrt_mem *m, int64_t off, int64_t e) {
+    int64_t rel = off - m->offset;
+    if (e > 1)
+        rel = rel - rel % e + (e - 1 - rel % e);
+    return (uint8_t *)(uintptr_t)(m->offset + rel);
+}
+
+static void view_read(const qbrt_mem *m, int64_t off, uint8_t *buf, int64_t n) {
+    int64_t e = view_width(m);
+    if (!le_view(m) || e == 1) {
+        memcpy(buf, (const void *)(uintptr_t)off, (size_t)n);
+        return;
+    }
+    for (int64_t i = 0; i < n; i++)
+        buf[i] = *view_byte(m, off + i, e);
+}
+
+static void view_write(const qbrt_mem *m, int64_t off, const uint8_t *buf, int64_t n) {
+    int64_t e = view_width(m);
+    if (!le_view(m) || e == 1) {
+        memcpy((void *)(uintptr_t)off, buf, (size_t)n);
+        return;
+    }
+    for (int64_t i = 0; i < n; i++)
+        *view_byte(m, off + i, e) = buf[i];
+}
+
+/* n bytes of numbers w bytes wide (0: not numbers) between the block at off and v */
+static void view_get(const qbrt_mem *m, int64_t off, void *v, int64_t n, int32_t w) {
+    uint8_t small[32], *t = n <= (int64_t)sizeof small ? small : malloc((size_t)n);
+    if (!t)
+        abort();
+    view_read(m, off, t, n);
+    qbrt_le_copy(v, t, n, le_view(m) && w > 1 && n % w == 0 ? w : 1);
+    if (t != small)
+        free(t);
+}
+
+static void view_put(const qbrt_mem *m, int64_t off, const void *v, int64_t n, int32_t w) {
+    uint8_t small[32], *t = n <= (int64_t)sizeof small ? small : malloc((size_t)n);
+    if (!t)
+        abort();
+    qbrt_le_copy(t, v, n, le_view(m) && w > 1 && n % w == 0 ? w : 1);
+    view_write(m, off, t, n);
+    if (t != small)
+        free(t);
+}
+#endif
+
+void qbrt_memget_to(const qbrt_mem *m, int64_t off, void *dst, int64_t n, int32_t w) {
     const void *p = qbrt_mem_ptr(m, off, n);
-    if (p)
-        memcpy(dst, p, (size_t)n);
+    if (!p)
+        return;
+#if QBRT_BIG_ENDIAN
+    view_get(m, off, dst, n, w);
+#else
+    (void)w;
+    memcpy(dst, p, (size_t)n);
+#endif
 }
 
-void qbrt_memput_from(const qbrt_mem *m, int64_t off, const void *src, int64_t n) {
+void qbrt_memput_from(const qbrt_mem *m, int64_t off, const void *src, int64_t n, int32_t w) {
     void *p = qbrt_mem_ptr(m, off, n);
-    if (p)
-        memcpy(p, src, (size_t)n);
+    if (!p)
+        return;
+#if QBRT_BIG_ENDIAN
+    view_put(m, off, src, n, w);
+#else
+    (void)w;
+    memcpy(p, src, (size_t)n);
+#endif
 }
 
+#if QBRT_BIG_ENDIAN
+#define MEMGET(name, T)                                         \
+    T qbrt_memget_##name(const qbrt_mem *m, int64_t off) {      \
+        T v = 0;                                                \
+        if (qbrt_mem_ptr(m, off, (int64_t)sizeof v))            \
+            view_get(m, off, &v, (int64_t)sizeof v, (int32_t)sizeof v); \
+        return v;                                               \
+    }
+#else
 #define MEMGET(name, T)                                         \
     T qbrt_memget_##name(const qbrt_mem *m, int64_t off) {      \
         T v;                                                    \
         memcpy(&v, qbrt_memget(m, off, (int64_t)sizeof v), sizeof v); \
         return v;                                               \
     }
+#endif
 MEMGET(i8, int8_t)
 MEMGET(u8, uint8_t)
 MEMGET(i16, int16_t)
@@ -251,7 +345,7 @@ static void fill_nochecks(int64_t doff, int64_t dbytes, const uint8_t *src, int6
     }
 }
 
-void qbrt_memfill(const qbrt_mem *m, int64_t doff, int64_t dbytes, const void *src, int64_t sbytes) {
+void qbrt_memfill(const qbrt_mem *m, int64_t doff, int64_t dbytes, const void *src, int64_t sbytes, int32_t w) {
     if (!m->lock) {
         qbrt_error(309);
         return;
@@ -268,6 +362,21 @@ void qbrt_memfill(const qbrt_mem *m, int64_t doff, int64_t dbytes, const void *s
         qbrt_error(300);
         return;
     }
+#if QBRT_BIG_ENDIAN
+    if (le_view(m)) {
+        uint8_t *pat = malloc((size_t)sbytes);
+        if (!pat)
+            abort();
+        qbrt_le_copy(pat, src, sbytes, w > 1 && sbytes % w == 0 ? w : 1);
+        int64_t e = view_width(m);
+        for (int64_t i = 0; i < dbytes; i++)
+            *view_byte(m, doff + i, e) = pat[i % sbytes];
+        free(pat);
+        return;
+    }
+#else
+    (void)w;
+#endif
     fill_nochecks(doff, dbytes, src, sbytes);
 }
 
@@ -294,6 +403,17 @@ void qbrt_memcopy(const qbrt_mem *s, int64_t soff, int64_t bytes, const qbrt_mem
             qbrt_error(303);
         return;
     }
+#if QBRT_BIG_ENDIAN
+    if ((le_view(s) && view_width(s) > 1) || (le_view(d) && view_width(d) > 1)) {
+        uint8_t *t = malloc(bytes ? (size_t)bytes : 1);
+        if (!t)
+            abort();
+        view_read(s, soff, t, bytes);
+        view_write(d, doff, t, bytes);
+        free(t);
+        return;
+    }
+#endif
     memmove((void *)(uintptr_t)doff, (const void *)(uintptr_t)soff, (size_t)bytes);
 }
 
