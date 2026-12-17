@@ -9,7 +9,7 @@
 #   - every input case passes with a 100 ms grain, within the run limit;
 #   - a bad QBRT_SLEEP_GRAIN_MS is refused.
 #
-# The compiler is make's (make -s print-cc). Under make TARGET=wasm the
+# The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
 # programs are built with emcc and run with node (docs/adr/1064-*.md).
 #
 # Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
@@ -20,11 +20,11 @@ RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 cd "$ROOT" || exit 2
-timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "headless-input-test: build failed"; exit 2; }
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
-CC=$(make -s print-cc)
-target=$(make -s print-target)
+timeout 300 make --no-print-directory -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "headless-input-test: build failed"; exit 2; }
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
+CC=$(make --no-print-directory -s print-cc)
+target=$(make --no-print-directory -s print-target)
 RUN=()
 if [ "$target" != native ]; then
     RUN=(node)

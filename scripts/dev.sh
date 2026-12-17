@@ -28,12 +28,18 @@
 #   QBOOSTER_DEV_TIMEOUT   seconds CMD may run (default 3600; 0 = no limit)
 #   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev), or
 #                          an image used unchanged, pulled by the digest in its
-#                          ref file (docs/adr/1380-*.md):
+#                          ref file:
+#                            switch     devkitPro's devkitA64, tools/switch/devkita64.ref
+#                                       (docs/adr/1382-*.md)
 #                            steamrt    Valve's Steam Runtime SDK, tools/steamdeck/steamrt.ref
+#                                       (docs/adr/1380-*.md)
 #                            archlinux  Arch Linux's base, tools/steamdeck/archlinux.ref
+#                                       (docs/adr/1380-*.md)
 #   QBOOSTER_PULL_REGISTRIES  registries tried in order for such an image
-#                          (default: registry.gitlab.steamos.cloud for steamrt,
-#                          mirror.gcr.io docker.io for archlinux)
+#                          (default: mirror.gcr.io docker.io for switch and
+#                          archlinux, registry.gitlab.steamos.cloud for steamrt)
+#   QBOOSTER_SWITCH_REGISTRIES  the same for switch only, when
+#                          QBOOSTER_PULL_REGISTRIES is unset
 #   QBOOSTER_DEV_KVM=1     pass /dev/kvm into the container (the Android emulator)
 #   QBOOSTER_BASE_REGISTRIES  registries tried in order for the base image, by
 #                          its pinned digest (default: public.ecr.aws/docker
@@ -54,6 +60,7 @@ TARGET=${QBOOSTER_DEV_TARGET:-dev}
 # the digest in its ref file and tagged localhost/qbooster-dev:TARGET-<digest>.
 PULL_REF= PULL_REGISTRIES=
 case $TARGET in
+switch) PULL_REF=tools/switch/devkita64.ref PULL_REGISTRIES=${QBOOSTER_SWITCH_REGISTRIES:-mirror.gcr.io docker.io} ;;
 steamrt) PULL_REF=tools/steamdeck/steamrt.ref PULL_REGISTRIES=registry.gitlab.steamos.cloud ;;
 archlinux) PULL_REF=tools/steamdeck/archlinux.ref PULL_REGISTRIES="mirror.gcr.io docker.io" ;;
 esac
@@ -132,6 +139,7 @@ build_image() {
     rm -rf "$ctx"
     return "$status"
 }
+
 # A pulled target: each registry in turn, each pull retried after 5, 15 and 45 s,
 # then tagged as IMAGE.
 pull_image() {

@@ -61,9 +61,9 @@ case ${1:-} in -*) die "usage: $0 [--sss [SCENE ...]]" ;; esac
 cd "$ROOT" || exit 2
 rm -rf "$OUT"
 mkdir -p "$OUT"
-timeout 900 make -s all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; die "make failed"; }
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
+timeout 900 make --no-print-directory -s all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; die "make failed"; }
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
 
 # The frontend: the project's warning flags, and nothing printed.
 FRONTEND=$OUT/retro-frontend

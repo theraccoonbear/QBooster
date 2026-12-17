@@ -1,0 +1,5 @@
+# Oracle programs besides SSS (ADR-1345): NAME SHA URL, one per line.
+# scripts/fetch-oracle.sh clones exactly SHA into build/oracle/NAME; the
+# checkout is read-only. Moving a pin is a separate, deliberate change that
+# re-blesses conformance/oracle-programs/NAME/.
+ini-manager 7918186c654ec1191b10c88a70778292462dfe42 https://github.com/FellippeHeitor/INI-Manager

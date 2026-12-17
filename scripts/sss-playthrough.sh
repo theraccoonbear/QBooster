@@ -124,7 +124,7 @@ if [ "$BUILDER" = libretro ]; then
     scripts/libretro-core.sh -o "$OUT/bin/sss_libretro.so" --name sss "$ROOT/build/sss-game/sss.c" >"$OUT/bin/core.log" 2>&1 ||
         { tail -n 30 "$OUT/bin/core.log"; die "the SSS core does not build"; }
     # shellcheck disable=SC2046 # the flags are a word list
-    timeout 300 "${CC:-cc}" $(make -s print-cflags) -o "$OUT/bin/retro-frontend" runtime/tests/libretro/frontend.c -ldl -lm \
+    timeout 300 "${CC:-cc}" $(make --no-print-directory -s print-cflags) -o "$OUT/bin/retro-frontend" runtime/tests/libretro/frontend.c -ldl -lm \
         </dev/null >"$OUT/bin/frontend.log" 2>&1 || { cat "$OUT/bin/frontend.log"; die "the frontend does not build"; }
     [ ! -s "$OUT/bin/frontend.log" ] || { cat "$OUT/bin/frontend.log"; die "the frontend's compile printed diagnostics"; }
     export QBOOSTER_RETRO_FRONTEND="$OUT/bin/retro-frontend" QBOOSTER_RETRO_CORE="$OUT/bin/sss_libretro.so"

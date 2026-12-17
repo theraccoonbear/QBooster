@@ -1,0 +1,4 @@
+# devkitPro's devkitA64 image for the Nintendo Switch (docs/adr/1382-*.md): the
+# tag it was taken from, then the index digest it is pulled by. Used unchanged by
+# QBOOSTER_DEV_TARGET=switch scripts/dev.sh.
+devkitpro/devkita64:20260219@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282

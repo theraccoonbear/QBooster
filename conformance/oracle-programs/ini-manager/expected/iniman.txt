@@ -1,0 +1,127 @@
+# Written by scripts/oracle-programs.sh --bless from the qb64pe build; never edit by hand.
+# qb64pe: QB64-PE Compiler V4.5.0
+# commit: 7918186c654ec1191b10c88a70778292462dfe42
+# host: Linux x86_64
+== run 1: [cli-test.ini] [-write] [owner] [name] [John Doe]
+John Doe
+== exit 0
+== run 2: [cli-test.ini] [-read] [owner] [name]
+John Doe
+== exit 0
+== run 3: [cli-test.ini] [-read] [owner] [nope]
+ERROR: Key not found
+== exit 3
+== run 4: [does-not-exist] [-read]
+File not found.
+== exit 1
+== run 5: [cli-test.ini] [-write] [owner] [name] [John Doe]
+John Doe
+== exit 0
+== run 6:
+iniman - INI manager
+by Fellippe Heitor, 2017-2026
+
+Usage:
+
+    iniman file.ini -read      [section [key]]
+                    -write     section key [value]
+                    -move      source_section key destination_section
+                    -delete    section [key]
+                    -sort      section
+                    -sections
+
+Use "" as the section name for keys outside any section.
+If a section or key name contains spaces, enclose it in quotation marks.
+
+Exit code: 0 on success, 1 for bad usage or file not found,
+otherwise the INI Manager error code.
+== exit 1
+== run 7: [-help]
+iniman - INI manager
+by Fellippe Heitor, 2017-2026
+
+Usage:
+
+    iniman file.ini -read      [section [key]]
+                    -write     section key [value]
+                    -move      source_section key destination_section
+                    -delete    section [key]
+                    -sort      section
+                    -sections
+
+Use "" as the section name for keys outside any section.
+If a section or key name contains spaces, enclose it in quotation marks.
+
+Exit code: 0 on success, 1 for bad usage or file not found,
+otherwise the INI Manager error code.
+== exit 0
+== run 8: [cli-test] [-write] [database] [server] [192.0.2.62]
+192.0.2.62
+== exit 0
+== run 9: [cli-test] [-write] [database] [port] [143]
+143
+== exit 0
+== run 10: [cli-test] [-write] [database] [file] [payroll.dat]
+payroll.dat
+== exit 0
+== run 11: [cli-test] [-write] [] [top] [level]
+level
+== exit 0
+== run 12: [cli-test.ini] [-read]
+[] top=level
+[owner] name=John Doe
+[database] server=192.0.2.62
+[database] port=143
+[database] file=payroll.dat
+== exit 0
+== run 13: [cli-test.ini] [-read] [database]
+[database] server=192.0.2.62
+[database] port=143
+[database] file=payroll.dat
+== exit 0
+== run 14: [cli-test.ini] [-sections]
+[owner]
+[database]
+== exit 0
+== run 15: [cli-test.ini] [-sort] [database]
+== exit 0
+== run 16: [cli-test.ini] [-move] [database] [file] [owner]
+== exit 0
+== run 17: [cli-test.ini] [-delete] [database] [port]
+== exit 0
+== run 18: [cli-test.ini] [-read]
+[] top=level
+[owner] name=John Doe
+[owner] file=payroll.dat
+[database] server=192.0.2.62
+== exit 0
+== run 19: [cli-test.ini] [-delete] [owner]
+== exit 0
+== run 20: [cli-test.ini] [-delete] [nosuch]
+ERROR: Section not found
+== exit 14
+== run 21: [cli-test.ini] [-bogus]
+iniman - INI manager
+by Fellippe Heitor, 2017-2026
+
+Usage:
+
+    iniman file.ini -read      [section [key]]
+                    -write     section key [value]
+                    -move      source_section key destination_section
+                    -delete    section [key]
+                    -sort      section
+                    -sections
+
+Use "" as the section name for keys outside any section.
+If a section or key name contains spaces, enclose it in quotation marks.
+
+Exit code: 0 on success, 1 for bad usage or file not found,
+otherwise the INI Manager error code.
+== exit 1
+== run 22: [new-file] [-write] [s] [k]
+
+== exit 0
+== files
+f2b5086867cfdd0ed9732206ea51aeac8627fd4c000b792c98baed7aedad3fa2 40 cli-test.ini
+dfa5ca3b5ab8390653f06e34a575c0266dd8be3dfef84cfea75ed2de0cc9f778 7 new-file.ini

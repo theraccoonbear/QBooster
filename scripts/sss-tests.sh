@@ -100,9 +100,9 @@ SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -d "$SSS/tests" ] || { echo "sss-tests: no tests/ in $SSS" >&2; exit 2; }
 SSS=$(cd "$SSS" && pwd -P)
-timeout 300 make -s all >/dev/null 2>&1 || { echo "sss-tests: build failed" >&2; exit 2; }
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
+timeout 300 make --no-print-directory -s all >/dev/null 2>&1 || { echo "sss-tests: build failed" >&2; exit 2; }
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
 
 rm -rf "$OUT"
 mkdir -p "$OUT/res"

@@ -32,7 +32,7 @@ while [ $# -gt 0 ]; do
 done
 OUT="$ROOT/build/asyncify-check"
 rm -rf "$OUT" && mkdir -p "$OUT"
-MK=(make -s TARGET=wasm WASM=asyncify)
+MK=(make --no-print-directory -s TARGET=wasm WASM=asyncify)
 timeout 900 "${MK[@]}" all >"$OUT/make.log" 2>&1 || { tail -n 30 "$OUT/make.log"; echo "asyncify-check: build failed"; exit 2; }
 LIB=$("${MK[@]}" print-libs)
 ADVISE=(-O0 -sASYNCIFY_IGNORE_INDIRECT -sASYNCIFY_ADVISE)

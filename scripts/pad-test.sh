@@ -10,7 +10,7 @@
 # that runtime/tests/pads/touch.bas, run with touch.pads, prints touch.txt
 # (the browser's touch controls, docs/adr/1071-*.md).
 #
-# The compiler is make's (make -s print-cc). Under make TARGET=wasm the driver
+# The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the driver
 # is built with emcc and run with node (docs/adr/1064-*.md).
 #
 # Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10; 30 under TARGET=wasm).
@@ -21,12 +21,12 @@ RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-10}
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 cd "$ROOT" || exit 2
-timeout 300 make -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "pad-test: build failed"; exit 2; }
-CFLAGS=$(make -s print-cflags)
-LIBS=$(make -s print-libs)
-CC=$(make -s print-cc)
+timeout 300 make --no-print-directory -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "pad-test: build failed"; exit 2; }
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
+CC=$(make --no-print-directory -s print-cc)
 RUN=()
-if [ "$(make -s print-target)" != native ]; then
+if [ "$(make --no-print-directory -s print-target)" != native ]; then
     RUN=(node)
     RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
 fi
@@ -64,7 +64,7 @@ run "$T/missing.pads"
 # scripts/web-test.mjs gives, must print touch.txt, which the same program
 # must print in headless Chrome when that sequence is played as touches.
 LISTARG=() LINK=()
-if [ "$(make -s print-target)" = wasm-asyncify ]; then
+if [ "$(make --no-print-directory -s print-target)" = wasm-asyncify ]; then
     LISTARG=(--asyncify-list "$T/touch.only")
     LINK=(scripts/asyncify-link.sh "$T/touch.only")
 fi
