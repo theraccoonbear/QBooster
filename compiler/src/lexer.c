@@ -1184,10 +1184,13 @@ static void lex_file(const char *path, const char *name, int main_line) {
 }
 
 /* What qb64pe's main pass sets: OPTION _EXPLICIT and _EXPLICITARRAY, and the
- * sockets dependency of _OPENHOST and _OPENCLIENT (subs_functions.bas). */
+ * sockets dependency of _OPENHOST and _OPENCLIENT (subs_functions.bas), which
+ * $DEBUG brings in too: its vwatch.bm calls _OPENCLIENT (meta_if_debug_sockets). */
 static void main_pass_states(void) {
     for (int i = 0; i < out.n; i++) {
         const Token *t = &out.toks[i];
+        if (t->kind == TK_META && !strcmp(t->text, "$DEBUG"))
+            rc_set(RC_SOCKETS, 1);
         if (t->kind != TK_IDENT)
             continue;
         if (!strcmp(t->text, "_OPENHOST") || !strcmp(t->text, "_OPENCLIENT"))

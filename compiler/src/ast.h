@@ -357,8 +357,9 @@ typedef struct {
     Proc *procs;
     Udt *udts;       /* TYPEs, in order of definition */
     int option_explicit;
-    int console_only; /* $CONSOLE:ONLY or $CONSOLE: the program has a console */
-    int windowed;     /* $CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
+    int console_only; /* $CONSOLE:ONLY, $CONSOLE or $ASSERTS:CONSOLE: the program has a console */
+    int windowed;     /* $CONSOLE, $ASSERTS:CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
+    int asserts;      /* $ASSERTS or $ASSERTS:CONSOLE: _ASSERT checks its condition */
     int screen_hide;  /* $SCREENHIDE */
     int resize_stretch; /* $RESIZE:STRETCH */
     /* sema */

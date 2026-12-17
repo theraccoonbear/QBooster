@@ -61,6 +61,7 @@ arrays/nested_udt_array_of_udt_with_array
 arrays/nonzero_bounds_negative
 arrays/nonzero_bounds_positive
 arrays/whole_member_array_ops_nonzero_bounds
+auto_include/debug
 auto_include/no-debug
 console/test
 console_only/data
@@ -89,8 +90,11 @@ include_paths/include_relative
 keyboard/devices_windows
 name with spaces/test
 parens()/parens()
+precomp-flags/asserts
+precomp-flags/assertscon
 precomp-flags/console
 precomp-flags/consoleonly
+precomp-flags/debug
 precomp-flags/explicit
 print/auto_semicolon_insertion
 single'quote'test/single'quote'test

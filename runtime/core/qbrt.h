@@ -258,6 +258,8 @@ int32_t qbrt_errorline(void);            /* _ERRORLINE */
 int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
+extern int32_t qbrt_asserts;              /* $ASSERTS: _ASSERT checks its condition */
+void qbrt_assert(int32_t cond, qbrt_str *msg, int32_t passed); /* _ASSERT; passed: 1 = message */
 void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
 /* A condition (IF, DO, CASE): frees the temporaries above mark and handles
  * a pending error; returns v (the generated code passes "expr != 0"), or 1

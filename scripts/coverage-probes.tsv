@@ -20,7 +20,7 @@ $ASSERTS	meta	$ASSERTS\n_ASSERT 1
 $CHECKING	meta	$CHECKING:OFF\nPRINT 1
 $COLOR	meta	$COLOR:32\nPRINT Red
 $CONSOLE	meta	$CONSOLE\nPRINT 1
-$DEBUG	meta	$DEBUG\nPRINT 1		IDE debugger link; no meaning outside the IDE
+$DEBUG	meta	$DEBUG\nPRINT 1		IDE debugger link: outside the IDE it does nothing, so only the _DEBUG_ flag remains
 $DYNAMIC	meta	'$DYNAMIC\nDIM a(5)\nPRINT 1
 $ELSE	meta	$IF X THEN\nPRINT 1\n$ELSE\nPRINT 2\n$END IF
 $ELSEIF	meta	$IF X THEN\nPRINT 1\n$ELSEIF Y THEN\nPRINT 2\n$END IF

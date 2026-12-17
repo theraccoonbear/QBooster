@@ -16,6 +16,7 @@
  * exits with status 1 instead (docs/adr/0006-runtime-errors-reenter-module-code.md). */
 #include "qbrt.h"
 #include "../platform.h"
+#include "../gfx/qbrt_gfx.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -271,6 +272,28 @@ qbrt_str *qbrt_errormessage(int32_t code, int32_t passed) {
     while (m[n])
         n++;
     return qbrt_str_lit(m, n);
+}
+
+int32_t qbrt_asserts;
+
+/* sub__assert: with a console and a message, the message goes to the console
+ * as sub__echo writes it, whatever _DEST is, then error 315; otherwise 314.
+ * Both are critical (conformance/assert_*.bas). */
+void qbrt_assert(int32_t cond, qbrt_str *msg, int32_t passed) {
+    if (!qbrt_asserts || cond)
+        return;
+    if (qbrt_gfx_has_console() && passed) {
+        if (!qbrt_new_error) {
+            int32_t dest = qbrt_dest_get();
+            qbrt_dest(qbrt_console());
+            qbrt_print(msg);
+            qbrt_print_newline();
+            qbrt_dest(dest);
+        }
+        qbrt_error(315);
+        return;
+    }
+    qbrt_error(314);
 }
 
 /* A form the runtime does not implement yet: fail fast rather than behave
