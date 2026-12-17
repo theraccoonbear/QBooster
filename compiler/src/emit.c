@@ -1229,6 +1229,20 @@ static void emit_binary(StrBuf *b, Expr *e) {
         sb_putc(b, ')');
         return;
     }
+    if ((e->op == OP_IDIV || e->op == OP_MOD) && e->div_form != DIV_PLAIN && ct_is_int(e->ct)) {
+        const char *sfx = e->ct == CT_INT ? "i" : e->ct == CT_UINT ? "u" : e->ct == CT_LLONG ? "ll" : "ull";
+        if (e->div_form == DIV_MINUS1) {
+            sb_printf(b, "%s%s(", e->op == OP_IDIV ? RT("idivm1_") : RT("modm1_"), sfx);
+            emit_conv(b, e->conv_a, e->a);
+        } else {
+            sb_printf(b, "%s%s(", e->op == OP_IDIV ? RT("idiv_") : RT("mod_"), sfx);
+            emit_conv(b, e->conv_a, e->a);
+            sb_puts(b, ", ");
+            emit_conv(b, e->conv_b, e->b);
+        }
+        sb_putc(b, ')');
+        return;
+    }
     int rel = e->op >= OP_EQ && e->op <= OP_GE;
     int notl = e->op == OP_EQV || e->op == OP_IMP;
     if (e->round_result) {

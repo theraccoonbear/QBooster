@@ -8,6 +8,7 @@
 #ifndef QBRT_H
 #define QBRT_H
 
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -587,6 +588,63 @@ static inline int32_t qbrt_sgn_ld(long double v) { return (v > 0) - (v < 0); }
 static inline int qbrt_opq_int(int v) { return v; }
 static inline unsigned int qbrt_opq_uint(unsigned int v) { return v; }
 static inline unsigned long long qbrt_opq_ull(unsigned long long v) { return v; }
+
+/* Integer \ and MOD. In qb64pe they are C++ / and %, and the SIGFPE of x86's
+ * divide instruction, on a zero divisor or the most negative value by -1,
+ * becomes the critical error 11 (qbx.cpp division_by_zero_handler;
+ * conformance/idiv_zero_*, mod_zero_*, idiv_ovf_*, mod_ovf_*). The check
+ * makes that the same on every target; on the common path it is one
+ * comparison of the divisor. A constant divisor other than 0 and -1 is
+ * plain C, and a constant -1 the negation and 0 that g++ folds it to
+ * (conformance/int_div_minus1; sema.c div_form). */
+#if defined(__GNUC__)
+__attribute__((noreturn, cold))
+#endif
+void qbrt_div_zero(void);
+static inline int qbrt_idiv_i(int a, int b) {
+    if ((unsigned)b + 1u <= 1u && (b == 0 || a == INT_MIN))
+        qbrt_div_zero();
+    return a / b;
+}
+static inline int qbrt_mod_i(int a, int b) {
+    if ((unsigned)b + 1u <= 1u && (b == 0 || a == INT_MIN))
+        qbrt_div_zero();
+    return a % b;
+}
+static inline long long qbrt_idiv_ll(long long a, long long b) {
+    if ((unsigned long long)b + 1u <= 1u && (b == 0 || a == LLONG_MIN))
+        qbrt_div_zero();
+    return a / b;
+}
+static inline long long qbrt_mod_ll(long long a, long long b) {
+    if ((unsigned long long)b + 1u <= 1u && (b == 0 || a == LLONG_MIN))
+        qbrt_div_zero();
+    return a % b;
+}
+static inline unsigned int qbrt_idiv_u(unsigned int a, unsigned int b) {
+    if (!b)
+        qbrt_div_zero();
+    return a / b;
+}
+static inline unsigned int qbrt_mod_u(unsigned int a, unsigned int b) {
+    if (!b)
+        qbrt_div_zero();
+    return a % b;
+}
+static inline unsigned long long qbrt_idiv_ull(unsigned long long a, unsigned long long b) {
+    if (!b)
+        qbrt_div_zero();
+    return a / b;
+}
+static inline unsigned long long qbrt_mod_ull(unsigned long long a, unsigned long long b) {
+    if (!b)
+        qbrt_div_zero();
+    return a % b;
+}
+static inline int qbrt_idivm1_i(int a) { return -a; }
+static inline long long qbrt_idivm1_ll(long long a) { return -a; }
+static inline int qbrt_modm1_i(int a) { (void)a; return 0; }
+static inline long long qbrt_modm1_ll(long long a) { (void)a; return 0; }
 
 /* _PI (func_pi in libqb/include/extended_math.h) */
 static inline double qbrt_pi(double mult, int32_t passed) {

@@ -151,6 +151,12 @@ void qbrt_error(int code) {
         qbrt_new_error = code;
 }
 
+/* qbx.cpp division_by_zero_handler: error(11) */
+void qbrt_div_zero(void) {
+    qbrt_error(11);
+    qbrt_exit(1);
+}
+
 void qbrt_set_error_entry(void (*entry)(void)) {
     error_entry = entry;
 }
