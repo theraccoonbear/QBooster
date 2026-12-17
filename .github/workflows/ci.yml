@@ -365,6 +365,7 @@ jobs:
   http-macos:
     runs-on: macos-latest
     needs: sss-http
+    timeout-minutes: 20
     env:
       QBOOSTER_TRUST_TEST_CA: "1"
     steps:

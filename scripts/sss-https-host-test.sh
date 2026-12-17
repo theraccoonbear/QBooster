@@ -58,7 +58,7 @@ cleanup() {
     relay_pid=
     if [ "$trusted" -eq 1 ]; then
         case $OS in
-        Darwin) sudo security remove-trusted-cert -d "$OUT/ca/ca.crt" >/dev/null 2>&1 ;;
+        Darwin) timeout 30 sudo security remove-trusted-cert -d "$OUT/ca/ca.crt" </dev/null >/dev/null 2>&1 ;;
         esac
     fi
 }
@@ -78,7 +78,7 @@ fi
 
 case $OS in
 Darwin)
-    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$OUT/ca/ca.crt" ||
+    timeout 60 sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$OUT/ca/ca.crt" </dev/null ||
         die "could not trust the test CA"
     trusted=1
     ;;
