@@ -1388,7 +1388,10 @@ void qbrt_enter_exe_dir(void) {
     const char *slash = exe ? strrchr(exe, '/') : NULL;
     if (!slash)
         return;
-    size_t len = slash == exe ? 1 : (size_t)(slash - exe);
+    /* the root keeps its slash, a device's too ("romfs:/", docs/adr/1383-*.md) */
+    size_t len = (size_t)(slash - exe);
+    if (len == 0 || exe[len - 1] == ':')
+        len++;
     char *dir = malloc(len + 1);
     if (!dir)
         return;

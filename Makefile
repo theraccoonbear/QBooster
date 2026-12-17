@@ -48,8 +48,11 @@
 #   make TARGET=switch  the runtime for a libretro core linked into RetroArch for the Nintendo
 #                       Switch (libretro backend, devkitA64; docs/adr/1382-*.md); the core and
 #                       the .nro are built by scripts/switch-nro.sh
+#   make TARGET=switch BACKEND=sdl2  the runtime for a native Switch homebrew app (sdl2
+#                       backend over devkitPro's switch-sdl2, devkitA64; docs/adr/1383-*.md); apps
+#                       are linked and packaged by scripts/switch-app.sh
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos or switch
+#                       ios-iphonesimulator, ios-iphoneos, switch or switch-sdl2
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -133,25 +136,36 @@ endif
 # QBOOSTER_DEV_TARGET=switch scripts/dev.sh), the CPU flags of libnx's
 # switch_rules and RetroArch's Makefile.libnx. Only the runtime is built
 # (build/switch/libqbrt.a); scripts/switch-nro.sh builds the core and the .nro.
+# TARGET=switch BACKEND=sdl2 builds the runtime for a native homebrew app
+# instead (docs/adr/1383-*.md): the sdl2 backend over devkitPro's switch-sdl2
+# (its sdl2-config), the entry runtime/backends/sdl2/switch_main.c in place of
+# qbrt_entry.c, into build/switch-sdl2/libqbrt.a; scripts/switch-app.sh links
+# and packages a program.
 ifeq ($(TARGET),switch)
 ifeq ($(strip $(DEVKITPRO)),)
 $(error TARGET=switch needs DEVKITPRO; QBOOSTER_DEV_TARGET=switch scripts/dev.sh has it)
 endif
-ifneq ($(origin BACKEND),undefined)
-ifneq ($(BACKEND),libretro)
-$(error TARGET=switch has the libretro backend only, not BACKEND=$(BACKEND))
-endif
+ifeq ($(origin BACKEND),undefined)
+BACKEND = libretro
+else ifeq ($(filter $(BACKEND),libretro sdl2),)
+$(error TARGET=switch has the libretro and sdl2 backends only, not BACKEND=$(BACKEND))
 endif
 ifneq ($(HTTP),)
 ifneq ($(HTTP),none)
 $(error TARGET=switch has no HTTP (HTTP=$(HTTP)))
 endif
 endif
-BACKEND = libretro
 CC = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
 AR = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc-ar
 CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) switch
+ifeq ($(BACKEND),sdl2)
+BUILD = build/switch-sdl2
+SDL2_CONFIG = $(DEVKITPRO)/portlibs/switch/bin/sdl2-config
+RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
+	runtime/backends/sdl2/switch_main.c)
+else
 BUILD = build/switch
+endif
 ALL_CFLAGS += -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -D__SWITCH__
 endif
 
@@ -362,6 +376,10 @@ $(BUILD)/obj/rt/backends/sdl2/touch.o: runtime/backends/sdl2/touch.c $(RT_HEADER
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) $(SDL2_HOST_CFLAGS) -c -o $@ $<
 
+$(BUILD)/obj/rt/backends/sdl2/switch_main.o: runtime/backends/sdl2/switch_main.c $(RT_HEADERS) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(SDL2_CFLAGS) -c -o $@ $<
+
 $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_SDL2_LAYER -include runtime/backends/sdl2/layer.h -c -o $@ $<
@@ -398,7 +416,7 @@ print-cc:
 	@echo $(CC)
 
 print-target:
-	@echo switch
+	@echo switch$(if $(filter sdl2,$(BACKEND)),-sdl2)
 else
 print-cc:
 	@echo $(CC)

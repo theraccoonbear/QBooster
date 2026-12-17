@@ -20,6 +20,9 @@
  * that goes down on the rest is the left mouse button there, with a motion
  * to it first; while it is down no other finger moves the mouse. */
 #include "touch.h"
+#ifdef __SWITCH__
+#include "switch_host.h"
+#endif
 
 #include <math.h>
 #include <stdlib.h>
@@ -134,9 +137,43 @@ static void set_stick(float dx, float dy) {
         }
 }
 
-/* Pixels per density-independent pixel. */
-static float density(void) {
+#ifdef __SWITCH__
+/* On the Switch the controls take their place only in handheld mode and
+ * once the screen has been touched there, so Joy-Cons play on the whole
+ * screen (docs/adr/1383-*.md); docking hides them again and lets go of
+ * whatever they held. */
+static int revealed;
+
+static int shown(void) {
+    if (revealed && !qbrt_switch_handheld()) {
+        int i;
+        revealed = 0;
+        nfingers = 0;
+        stick_held = 0;
+        mouse_held = 0;
+        knob_x = knob_y = 0.0f;
+        set_stick(0.0f, 0.0f);
+        for (i = 0; i < BUTTONS; i++)
+            set_button(i, 0);
+    }
+    return qbrt_sdl2_touch_on() && revealed;
+}
+#else
+static int shown(void) {
+    return qbrt_sdl2_touch_on();
+}
+#endif
+
+/* Pixels per density-independent pixel, in a window ow pixels wide. */
+static float density(int ow) {
     float ddpi;
+#ifdef __SWITCH__
+    /* SDL's Switch port gives no DPI. The window is shown on the handheld
+     * screen, 1280 pixels wide at about 237 dpi (6.2 inches across). */
+    return (float)ow / 1280.0f * (237.0f / 160.0f);
+#else
+    (void)ow;
+#endif
     if (SDL_GetDisplayDPI(0, &ddpi, NULL, NULL) == 0 && ddpi > 160.0f)
         return ddpi / 160.0f;
     return 1.0f;
@@ -148,7 +185,7 @@ static int clampi(int v, int lo, int hi) {
 
 static layout lay(int ow, int oh) {
     layout L;
-    float k = density();
+    float k = density(ow);
     int dw = (int)lroundf((float)ow / k), dh = (int)lroundf((float)oh / k);
     int bd = clampi((int)lroundf((float)(dw < dh ? dw : dh) * 0.16f), 44, 76);
     int gap = (int)lroundf((float)bd * 0.15f);
@@ -211,8 +248,11 @@ static layout lay(int ow, int oh) {
 }
 
 SDL_Rect qbrt_sdl2_touch_game(int ow, int oh) {
-    layout L = lay(ow, oh);
-    SDL_Rect r;
+    layout L;
+    SDL_Rect r = {0, 0, ow, oh};
+    if (!shown())
+        return r;
+    L = lay(ow, oh);
     r.x = L.game.x;
     r.y = L.game.y;
     r.w = L.game.w;
@@ -240,6 +280,14 @@ int qbrt_sdl2_touch_event(const SDL_Event *e, int ow, int oh, void (*mouse)(int 
         return 0;
     if (e->type != SDL_FINGERDOWN && e->type != SDL_FINGERMOTION && e->type != SDL_FINGERUP)
         return 0;
+#ifdef __SWITCH__
+    if (!shown()) {
+        if (e->type != SDL_FINGERDOWN || !qbrt_switch_handheld())
+            return 0;
+        revealed = 1;
+        return 1;
+    }
+#endif
     L = lay(ow, oh);
     x = e->tfinger.x * (float)ow;
     y = e->tfinger.y * (float)oh;
@@ -379,7 +427,7 @@ void qbrt_sdl2_touch_draw(SDL_Renderer *ren, int ow, int oh) {
     int k;
     float cx, cy, r;
     static int logged_w, logged_h;
-    if (!qbrt_sdl2_touch_on())
+    if (!shown())
         return;
     L = lay(ow, oh);
     if (ow != logged_w || oh != logged_h) {
