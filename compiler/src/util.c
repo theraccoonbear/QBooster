@@ -52,6 +52,10 @@ const SrcFile *src_get(int index) {
     return &files[index];
 }
 
+void src_reset(void) {
+    nfiles = 0;
+}
+
 int src_count(void) {
     return nfiles;
 }

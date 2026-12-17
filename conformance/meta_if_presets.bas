@@ -1,0 +1,108 @@
+' $IF predefined names WINDOWS, WIN, LINUX, MAC, MACOSX, 32BIT, 64BIT, VERSION, _QB64PE_, _ARM_: bare, against values, DEFINED
+$CONSOLE:ONLY
+$IF WINDOWS THEN
+    PRINT "WINDOWS true"
+$ELSE
+    PRINT "WINDOWS false"
+$END IF
+$IF WIN THEN
+    PRINT "WIN true"
+$ELSE
+    PRINT "WIN false"
+$END IF
+$IF LINUX THEN
+    PRINT "LINUX true"
+$ELSE
+    PRINT "LINUX false"
+$END IF
+$IF MAC THEN
+    PRINT "MAC true"
+$ELSE
+    PRINT "MAC false"
+$END IF
+$IF MACOSX THEN
+    PRINT "MACOSX true"
+$ELSE
+    PRINT "MACOSX false"
+$END IF
+$IF 32BIT THEN
+    PRINT "32BIT true"
+$ELSE
+    PRINT "32BIT false"
+$END IF
+$IF 64BIT THEN
+    PRINT "64BIT true"
+$ELSE
+    PRINT "64BIT false"
+$END IF
+$IF VERSION THEN
+    PRINT "VERSION true"
+$ELSE
+    PRINT "VERSION false"
+$END IF
+$IF _QB64PE_ THEN
+    PRINT "_QB64PE_ true"
+$ELSE
+    PRINT "_QB64PE_ false"
+$END IF
+$IF _ARM_ THEN
+    PRINT "_ARM_ true"
+$ELSE
+    PRINT "_ARM_ false"
+$END IF
+$IF WINDOWS = 0 THEN
+    PRINT "WINDOWS = 0"
+$END IF
+$IF WIN = 0 THEN
+    PRINT "WIN = 0"
+$END IF
+$IF LINUX = -1 THEN
+    PRINT "LINUX = -1"
+$END IF
+$IF MAC = 0 THEN
+    PRINT "MAC = 0"
+$END IF
+$IF MACOSX = 0 THEN
+    PRINT "MACOSX = 0"
+$END IF
+$IF 32BIT = 0 THEN
+    PRINT "32BIT = 0"
+$END IF
+$IF 64BIT = -1 THEN
+    PRINT "64BIT = -1"
+$END IF
+$IF _QB64PE_ = -1 THEN
+    PRINT "_QB64PE_ = -1"
+$END IF
+$IF _QB64PE_ < 0 THEN
+    PRINT "_QB64PE_ < 0"
+$END IF
+$IF _ARM_ = 0 THEN
+    PRINT "_ARM_ = 0"
+$END IF
+$IF _ARM_ <> 0 THEN
+    PRINT "_ARM_ <> 0"
+$ELSE
+    PRINT "not _ARM_ <> 0"
+$END IF
+$IF WINDOWS = DEFINED THEN
+    PRINT "WINDOWS defined"
+$END IF
+$IF MACOSX = DEFINED THEN
+    PRINT "MACOSX defined"
+$END IF
+$IF _QB64PE_ = DEFINED THEN
+    PRINT "_QB64PE_ defined"
+$END IF
+$IF _ARM_ = DEFINED THEN
+    PRINT "_ARM_ defined"
+$END IF
+$IF _ARM_ = UNDEFINED THEN
+    PRINT "_ARM_ undefined"
+$ELSE
+    PRINT "_ARM_ not undefined"
+$END IF
+$IF _QB64_ = UNDEFINED THEN
+    PRINT "_QB64_ undefined"
+$END IF
+SYSTEM

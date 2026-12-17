@@ -192,6 +192,7 @@ typedef struct Udt {
     int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
     int builtin;     /* _MEM: defined by the runtime (qbrt_mem), no C struct is emitted */
     int fileio;      /* GET/PUT of a value: 1 packed into bytes (PUT), 2 unpacked (GET); emit makes those functions */
+    int layout;      /* _MEM or _OFFSET relies on the C struct being qb64pe's packed layout: emit asserts its size */
     char *cname;
     struct Udt *next;
 } Udt;
