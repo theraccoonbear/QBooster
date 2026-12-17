@@ -41,7 +41,9 @@
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
-#include <SDL_syswm.h>
+#ifdef SDL_VIDEO_DRIVER_X11
+#include <SDL_syswm.h> /* only the X11 key path needs it; on Windows it pulls in windows.h, whose mouse_event clashes with ours */
+#endif
 
 #include "../../platform.h"
 #include "layer.h"

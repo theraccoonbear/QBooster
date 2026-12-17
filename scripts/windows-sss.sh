@@ -34,7 +34,7 @@ SDL_SHA256=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
 SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.tar.gz
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-die() { echo "windows-sss: $*" >&2; exit 2; }
+die() { echo "windows-sss: $*" >&2; [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error::windows-sss: $*"; exit 2; }
 
 [ $# -eq 0 ] || die "usage: $0"
 case $(uname -s) in MINGW* | MSYS*) ;; *) die "needs MSYS2 on Windows" ;; esac
