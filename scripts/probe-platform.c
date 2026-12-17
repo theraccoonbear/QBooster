@@ -14,7 +14,8 @@
  *                    9 ms sleep took 25 to 55 ms on average (#209)
  *   shell            SHELL runs commands through a POSIX shell; a target
  *                    without one (wasm32, docs/adr/1343-*.md; the Vita,
- *                    docs/adr/1430-*.md) gives -1
+ *                    docs/adr/1430-*.md; the Switch's newlib, TARGET=switch-linux,
+ *                    docs/adr/1414-*.md) gives -1
  *   posix-files      the C library's paths and file calls are POSIX ones:
  *                    absolute paths start with "/", rename does not replace
  *                    a directory, rmdir(".") is refused, and a directory
@@ -58,7 +59,7 @@ int main(void) {
 #if defined(__linux__) || defined(__EMSCRIPTEN__)
     puts("fine-sleep");
 #endif
-#if !defined(__EMSCRIPTEN__) && !defined(__vita__)
+#if !defined(__EMSCRIPTEN__) && !defined(__vita__) && !defined(__SWITCH__)
     puts("shell");
 #endif
 #ifndef __vita__

@@ -51,3 +51,24 @@ GitHub's documented limit for standard hosted runners is 20 concurrent jobs per 
   | 49868848187 (this change, filled cache: 67 of 67 sss-tests and 2 of 2 sss-game hits in every job) | 4m43s, of which 37-106 s waiting for runners | portability (macos-latest, all) 3m03s; longest Linux job sdl2 2m52s | 30m | 18 |
 
   Up to the first of these runs no job waited for a runner: every job started within 5 s of its run, also at 25 jobs of this repository running at once (17:02:44Z on 2026-12-16), so the account's limit is above the Free plan's 20. During the second, four pull requests' runs overlapped and this repository's running jobs stayed at exactly 35-36 from 18:11:07Z to 18:14:26Z, a job starting only when another ended: the account's concurrent-job limit (40 on Pro, the rest presumably used elsewhere on the account) was reached, and this run's jobs waited 37-106 s. On the empty cache the sss-test steps took what they took before (95 s against 90 s); on the filled cache they took 13-19 s and `make sss-game` 3 s against 57 s. The cache steps took 3 s or less.
+
+## Addendum: a new push to a pull request cancels its older run
+
+- **Date:** 2026-12-17
+
+### Context
+
+Every `ci.yml` run asks for four macOS jobs (`sdl2-macos (straight)`, `sdl2-macos (host)`, `portability (macos-latest, all)`, `ios`), about 33 runner-minutes, and the account runs at most 5 macOS jobs at once (docs.github.com, "Actions limits", read 2026-12-17: 5 on Free, Pro and Team, shared with larger runners). On 2026-12-17 (UTC) macOS jobs waited up to 62 min for a runner before starting, and at 05:09Z queued ones had waited up to 70 min; Linux jobs' p90 wait over the same 34 h was 1.6 min. A run whose pull request had been pushed again still ran to the end: over 2026-12-15T18:50Z to 2026-12-17T04:56Z, 19 pull request runs were still running when a newer commit of the same pull request started its own run, and they spent 169 macOS runner-minutes after that point on a commit nothing would merge. For example, run 49971367373 (PR branch `test/qb64pe-compile-tests-374`) waited 27-62 min for its macOS jobs and ran all four after run 49972095517 had started for the branch's next commit.
+
+### Decision
+
+- `ci.yml`, `oracle.yml`, `sanitize.yml` and `sss-determinism.yml` have a workflow-level `concurrency` group. For a `pull_request` event the group is the workflow and the pull request number, with `cancel-in-progress: true`: a new run for a pull request cancels that pull request's older run of the same workflow, queued or running, and its jobs give their runners back.
+- Every other event (pushes to `main`, schedules, manual runs) gets a group of its own run ID and `cancel-in-progress: false`, so no such run is ever cancelled or replaced. A plain shared group would not do for `main`: GitHub keeps one running and one pending run per group and cancels the pending one when a third arrives, whatever `cancel-in-progress` says (the same mechanism as #407).
+- Merge-train branches are pull requests like any other: only a train's older commits lose their run; the latest head always runs to the end.
+- The `pages` job keeps its own job-level `gh-pages` group unchanged, and `pages-cleanup.yml` keeps its group. A cancelled run's pending `pages` job leaves that group, so this does not add to #407; a deploy cancelled mid-way is replaced by the newer run's deploy of the same `pr-N/`.
+
+### Consequences
+
+- `scripts/merge-pr.sh` judges only the pull request's head: `gh pr checks` reads the checks of the head commit. On PR #384 (2026-12-17) it listed only run 49972149915 of the head `f7f351e` and its sibling workflow runs, not the earlier failed runs 49968404433 and 49964658552 of older commits. A cancelled older run's checks therefore stay on a commit merge-pr.sh never looks at.
+- The cancelled run's "All checks pass" job (`if: always()`) still runs and fails on the superseded commit; that is not the head, so neither merge-pr.sh nor branch protection on the head sees it. `ci-gate.sh` is unchanged: a job of the head's own run that ends `cancelled` still fails the gate.
+- Re-running an older commit's run of a pull request now cancels the head's run in progress; the head's checks then show `cancelled` and merge-pr.sh refuses to merge until the head is run again.
