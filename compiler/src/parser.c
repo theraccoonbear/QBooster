@@ -725,6 +725,52 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
     return s;
 }
 
+/* SHARED name[()] [AS type], ... or SHARED AS type name[()], ... in a SUB or
+ * FUNCTION; the messages are qb64pe's (source/qb64pe.bas, 'SHARED (SUB)') */
+static Stmt *parse_shared(Parser *p, int line) {
+    if (!p->proc)
+        fatal_at(line, "SHARED must be used within a SUB/FUNCTION");
+    if (at_stmt_end(p))
+        fatal_at(line, "Expected SHARED ...");
+    Stmt *s = new_stmt(ST_SHARED, line);
+    DimDecl list;
+    memset(&list, 0, sizeof list);
+    list.as_type = QT_NONE;
+    int as_list = px_accept_kw(p, "AS");
+    if (as_list)
+        list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+    for (;;) {
+        Token *t = cur(p);
+        if (t->kind != TK_IDENT)
+            fatal_at(t->line, "expected a variable name in SHARED, found %s", tok_desc(t));
+        advance(p);
+        s->decls = xrealloc(s->decls, (size_t)(s->ndecls + 1) * sizeof *s->decls);
+        DimDecl *d = &s->decls[s->ndecls++];
+        *d = list;
+        d->name = t->text;
+        memcpy(d->suffix, t->suffix, sizeof d->suffix);
+        d->line = t->line;
+        if (as_list && d->suffix[0])
+            fatal_at(d->line, "Cannot use type symbol with SHARED AS type variable-list (%s)", d->suffix);
+        if (cur(p)->kind == TK_LPAREN) {
+            advance(p);
+            if (cur(p)->kind != TK_RPAREN)
+                fatal_at(d->line, "Expected ()");
+            advance(p);
+            d->ndims = -1;
+        }
+        if (!as_list && px_accept_kw(p, "AS")) {
+            d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
+            if (d->suffix[0])
+                fatal_at(d->line, "Expected symbol or AS type after variable name");
+        }
+        if (cur(p)->kind != TK_COMMA)
+            break;
+        advance(p);
+    }
+    return s;
+}
+
 /* TYPE name, then one "element[(bounds)] AS type" per statement, END TYPE */
 static Stmt *parse_type(Parser *p, int line) {
     if (p->proc)
@@ -1498,6 +1544,12 @@ static Stmt *parse_statement_raw(Parser *p) {
         if (!strcmp(k, "DIM") || !strcmp(k, "REDIM")) {
             advance(p);
             Stmt *s = parse_dim(p, line, k[0] == 'R', 0);
+            expect_stmt_end(p);
+            return s;
+        }
+        if (!strcmp(k, "SHARED")) {
+            advance(p);
+            Stmt *s = parse_shared(p, line);
             expect_stmt_end(p);
             return s;
         }

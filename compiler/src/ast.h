@@ -225,7 +225,8 @@ typedef enum {
     ST_RETURN,   /* RETURN [label] */
     ST_ON,       /* ON value GOTO/GOSUB labels: one ST_GOTO/ST_GOSUB per label in targets */
     ST_TYPE,     /* TYPE ... END TYPE: udt */
-    ST_EXT       /* a statement from a group's StmtDef table (ext.h) */
+    ST_SHARED,   /* SHARED in a SUB or FUNCTION: decls (ndims -1 for name()) */
+    ST_EXT      /* a statement from a group's StmtDef table (ext.h) */
 } StmtKind;
 
 enum { EXIT_DO, EXIT_FOR, EXIT_SUB, EXIT_FUNCTION, EXIT_CONTINUE };
@@ -330,6 +331,9 @@ typedef struct Proc {
     char *lib_rt;    /* runtime function, without the runtime prefix and "lib_" */
     /* sema */
     Var *locals;    /* parameters, result and locals, in order */
+    struct Var **shares; /* module variables its SHARED statements name, from there on */
+    char *share_as;  /* per share: named with AS, so its name needs no suffix here */
+    int nshares;
     Var *result;     /* FUNCTION result variable */
     Label *labels;
     int exit_used;

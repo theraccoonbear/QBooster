@@ -2345,6 +2345,7 @@ static int stmt_keeps(Stmt *s) {
     case ST_GOTO:
     case ST_EXIT:
     case ST_CONST:
+    case ST_SHARED:
     case ST_TYPE: return 1;
     default: return 0;
     }
@@ -2392,6 +2393,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         }
         return;
     case ST_CONST:
+    case ST_SHARED:
     case ST_TYPE:
         return;
     case ST_PRINT:
