@@ -176,8 +176,8 @@ static void need_layout(Udt *u, int line, const char *what) {
 
 /* ---- _MEM(...) ---------------------------------------------------------------- */
 
-/* MEM_FROM: an element of a TYPE value, the block of the variable or array
- * element holding it from the element on */
+/* MEM_FROM: an element of a TYPE value, the variable or array holding it from
+ * the element on, locked by the scope even in an array (qb64pe: sf_mem_lock) */
 enum { MEM_VAR, MEM_ARRAY, MEM_ELEMENT, MEM_AT, MEM_MEMBER, MEM_IN_PROC = 16, MEM_FROM = 32 };
 
 static void type_mem(Sema *s, Expr *e) {
@@ -234,7 +234,7 @@ static void type_mem(Sema *s, Expr *e) {
         fatal_at(e->line, "_MEM of an array of STRING * n is not supported yet");
     if (v->type == QT_FLOAT)
         fatal_at(e->line, "_MEM of a _FLOAT is not supported (qb64pe's _FLOAT is 32 bytes wide)");
-    if ((e->passed & ~MEM_FROM) == MEM_VAR) {
+    if ((e->passed & ~MEM_FROM) == MEM_VAR || (e->passed & MEM_FROM)) {
         sx_use_mem_lock(s);
         if (sx_in_proc(s))
             e->passed |= MEM_IN_PROC;
@@ -242,6 +242,29 @@ static void type_mem(Sema *s, Expr *e) {
 }
 
 static void mem_block(StrBuf *b, Expr *a, int mode, const char *lock);
+
+/* The byte offset of an element of a TYPE value in the variable or array
+ * holding it: the array element's offset, then offsetof and the subscripts of
+ * each element on the way. */
+static void field_offset(StrBuf *b, Expr *e) {
+    if (e->kind == EX_INDEX) {
+        sb_puts(b, "(");
+        ex_arr_offset(b, e);
+        sb_printf(b, ") * (int64_t)sizeof(%s)", e->udt->cname);
+        return;
+    }
+    if (e->kind != EX_FIELD) {
+        sb_puts(b, "(int64_t)0");
+        return;
+    }
+    field_offset(b, e->a);
+    sb_printf(b, " + (int64_t)offsetof(%s, %s)", e->a->udt->cname, e->field->cname);
+    if (e->field->ndims && e->has_args) {
+        sb_puts(b, " + (");
+        ex_field_index(b, e);
+        sb_printf(b, ") * (int64_t)sizeof(((%s *)0)->%s[0])", e->a->udt->cname, e->field->cname);
+    }
+}
 
 static void emit_mem(StrBuf *b, Expr *e) {
     Expr *a = e->args[0];
@@ -266,16 +289,28 @@ static void emit_mem(StrBuf *b, Expr *e) {
         Expr *root = a;
         while (root->kind == EX_FIELD)
             root = root->a;
-        StrBuf lv;
-        sb_init(&lv);
-        ex_lvalue(&lv, a);
+        StrBuf off;
+        sb_init(&off);
+        field_offset(&off, a);
         sb_puts(b, RT("mem_from") "(");
-        mem_block(b, root, mode & ~MEM_FROM, lock);
+        if (root->kind == EX_INDEX) {
+            ex_array(b, root->var);
+            sb_puts(b, "->data, " RT("arr_bytes") "(");
+            ex_array(b, root->var);
+            sb_puts(b, ")");
+        } else {
+            StrBuf lv;
+            sb_init(&lv);
+            ex_lvalue(&lv, root);
+            sb_printf(b, "&%s, (int64_t)sizeof(%s)", lv.s, lv.s);
+            sb_free(&lv);
+        }
+        sb_printf(b, ", %s, %s, %d, ", off.s, off.s, root->kind == EX_INDEX ? 98304 : 32768);
         if (a->qt == QT_UDT)
-            sb_printf(b, ", &%s, (int64_t)sizeof(%s))", lv.s, a->udt->cname);
+            sb_printf(b, "(int64_t)sizeof(%s), %s)", a->udt->cname, lock);
         else
-            sb_printf(b, ", &%s, 1)", lv.s);
-        sb_free(&lv);
+            sb_printf(b, "1, %s)", lock);
+        sb_free(&off);
         return;
     }
     mem_block(b, a, mode, lock);
@@ -301,10 +336,13 @@ static void mem_block(StrBuf *b, Expr *a, int mode, const char *lock) {
     sb_puts(b, RT("arr_mem") "(");
     ex_array(b, v);
     sb_puts(b, ", ");
-    if (mode == MEM_ELEMENT)
+    if (mode == MEM_ELEMENT) {
         ex_arr_offset(b, a);
-    else
-        sb_putc(b, '0');
+        sb_puts(b, ", ");
+        ex_arr_offset(b, a);
+    } else {
+        sb_puts(b, "0, 0");
+    }
     sb_printf(b, ", %d)", code);
 }
 

@@ -28,18 +28,17 @@ Each TYPE that passes is marked (`Udt.layout`), and the emitter writes a C99 com
 What qb64pe gives, from the blessed cases:
 
 - `_MEM(t)`: SIZE and ELEMENTSIZE the packed size, TYPE 32768; `_MEM(a())` and `_MEM(a(i))`: the array from that element, TYPE 98304, ELEMENTSIZE the packed size (`mem_type_layout`).
-- `_MEM` of an element of a TYPE value (`t.p`, `t.p.y`, `a(i).q(2)`): the block of the variable or array element holding it, from the element on to its end (for an array, the end of the array), TYPE 32768 (98304 in an array), ELEMENTSIZE the TYPE's size for an element that is a TYPE and 1 for any other (`mem_type_element`). The runtime builds it from the holder's block (`qbrt_mem_from`).
+- `_MEM` of an element of a TYPE value (`t.p`, `t.p.y`, `a(i).q(2)`): the block of the variable or array element holding it, from the element on to its end (for an array, the end of the array), TYPE 32768 (98304 in an array), ELEMENTSIZE the TYPE's size for an element that is a TYPE and 1 for any other, locked by the scope even in an array (`mem_type_element`). qb64pe generates `func__mem(base + offset, bytes - offset, ...)` with the element's byte offset written twice, so every subscript in it, of the array and of the element's own array elements, is evaluated twice (`mem_type_element_subscripts`); qbooster emits the offset (from `offsetof` and the subscripts) twice into `qbrt_mem_from` in the same way. `_OFFSET` evaluates each once.
 - `_OFFSET` of a TYPE value or of an element of one is its address (`offset_type`).
 
 ## Consequences
 
 - A padded TYPE stays a compile error for these functions; rearranging its elements (largest first) or adding a filler element makes it pass. Programs that do not use `_MEM` or `_OFFSET` on TYPEs are unaffected, and no TYPE access anywhere becomes unaligned.
-- In `_MEM` of an element of an element of an array of a TYPE (`_MEM(a(f()).p)`), the subscripts of the array are evaluated twice (once for the block, once for the element), so a FUNCTION with side effects there runs twice. Left alone: no known program does it.
 - `_MEM` of a whole array element that is a TYPE or `STRING * n` (`t.q` without subscripts) remains unsupported, as before.
 - `conformance/pending/mem_udt` (a LONG then a DOUBLE: padded) stays pending as the record of a padded TYPE.
 
 ## Evidence
 
-- Cases: `mem_type_layout`, `mem_type_element`, `offset_type`, and the `conformance/errors/` cases above.
+- Cases: `mem_type_layout`, `mem_type_element`, `mem_type_element_subscripts`, `offset_type`, and the `conformance/errors/` cases above.
 - `arrays/46_Mem_Parent` in `conformance/qb64pe-tests-passing.txt`.
 - SSS sizes: its TYPE declarations compiled by qbooster with `sizeof` printed for each struct, against qbooster's packed size.
