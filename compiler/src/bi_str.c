@@ -2,7 +2,8 @@
  * libqb's (runtime/core/qbrt_string.c, qbrt_val.c); argument kinds follow
  * the function table in qb64pe's source/subs_functions/subs_functions.bas.
  * Pinned by conformance/str_funcs.bas, str_mid_instr.bas, str_val.bas and
- * strings.bas. */
+ * strings.bas; the QB64-PE additions by tostr_*.bas, bin_widths.bas,
+ * str_trim_cmp.bas, str_base64.bas, str_hash.bas and str_url.bas. */
 #include "ext.h"
 #include "names.h"
 
@@ -122,6 +123,106 @@ static void emit_hex(StrBuf *b, Expr *e) {
     sb_printf(b, "), %d)", hex ? bits / 4 : bits);
 }
 
+/* _TOSTR$(number[, digits]): qb64pe passes the number cast to its QB type
+ * (the -1 argument code, explicitreference), so the C++ overload of
+ * qbs__tostr follows the QB type: the integer ones, float, double or long
+ * double. digits is a LONG, passed or not (conformance/tostr_*). */
+static void bad_count(Expr *e) {
+    fatal_at(e->line, "Incorrect number of arguments - Reference: %s", bi_reference(e->bi->name));
+}
+
+/* qb64pe's evaluatefunc messages for an argument of the wrong kind: "String required for
+ * function" when the function has one parameter, else "2nd function argument requires a
+ * string" (str_nth$), and the same with "number" (conformance/errors/str_arg_*) */
+static void need_kind(Expr *a, int nth, int nparams, int want_str) {
+    static const char *const nths[] = {"1st", "2nd", "3rd"};
+    int is_str = a->qt == QT_STRING;
+    if (a->qt != QT_UDT && is_str == want_str)
+        return;
+    if (nparams == 1)
+        fatal_at(a->line, "%s required for function", want_str ? "String" : "Number");
+    fatal_at(a->line, "%s function argument requires a %s", nths[nth], want_str ? "string" : "number");
+}
+
+/* _TRIM$, _STRCMP, _STRICMP: fixed string parameters, emitted generically */
+static void type_str_args(Sema *s, Expr *e) {
+    int n = (int)strlen(e->bi->args);
+    if (e->nargs != n)
+        bad_count(e);
+    for (int i = 0; i < n; i++) {
+        if (!e->args[i])
+            bad_count(e);
+        sx_expr(s, e->args[i]);
+        need_kind(e->args[i], i, n, 1);
+    }
+    e->qt = e->bi->ret;
+    e->ct = e->qt == QT_STRING ? CT_STR : qt_value_ctype(e->qt);
+}
+
+static void type_tostr(Sema *s, Expr *e) {
+    if (e->nargs < 1 || e->nargs > 2 || !e->args[0] || (e->nargs == 2 && !e->args[1]))
+        bad_count(e);
+    sx_expr(s, e->args[0]);
+    if (e->args[0]->qt == QT_STRING || e->args[0]->qt == QT_UDT)
+        fatal_at(e->line, "Number required for function");
+    if (e->nargs == 2) {
+        sx_expr(s, e->args[1]);
+        need_kind(e->args[1], 1, 2, 0);
+    }
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+/* _BIN$: qb64pe's special case says "Expected numeric value" for a string */
+static void type_bin(Sema *s, Expr *e) {
+    if (e->nargs != 1 || !e->args[0])
+        bad_count(e);
+    sx_expr(s, e->args[0]);
+    if (e->args[0]->qt == QT_STRING || e->args[0]->qt == QT_UDT)
+        fatal_at(e->line, "Expected numeric value");
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+static void emit_tostr(StrBuf *b, Expr *e) {
+    Expr *x = e->args[0];
+    switch (x->qt) {
+    case QT_SINGLE: sb_puts(b, RT("tostr_single") "((float)("); break;
+    case QT_DOUBLE: sb_puts(b, RT("tostr_double") "((double)("); break;
+    case QT_FLOAT: sb_puts(b, RT("tostr_float") "((long double)("); break;
+    case QT_UINT64:
+    case QT_UOFFSET: sb_puts(b, RT("tostr_u64") "((uint64_t)("); break;
+    default: sb_printf(b, RT("tostr_i64") "((int64_t)(%s)(", qt_ctype(x->qt)); break;
+    }
+    ex_expr(b, x);
+    sb_puts(b, "), ");
+    if (e->nargs == 2) {
+        ex_as(b, e->args[1], 'L');
+        sb_puts(b, ", 1)");
+    } else {
+        sb_puts(b, "0, 0)");
+    }
+}
+
+/* _BIN$: as HEX$ and OCT$, with func__bin's neg_bits the type's width (0 for
+ * a 64-bit value that is not a variable) and func__bin_float for floats */
+static void emit_bin(StrBuf *b, Expr *e) {
+    Expr *x = e->args[0];
+    if (qt_is_float(x->qt)) {
+        sb_puts(b, RT("bin_float") "(");
+        ex_expr(b, x);
+        sb_putc(b, ')');
+        return;
+    }
+    int bits = qt_bits(x->qt);
+    int is_ref = x->kind == EX_VAR && x->var && x->var->kind != VK_CONST;
+    if (bits == 64 && !is_ref)
+        bits = 0;
+    sb_puts(b, RT("bin") "((int64_t)(");
+    ex_expr(b, x);
+    sb_printf(b, "), %d)", bits);
+}
+
 /* VAL(text$[, type]) (qb64pe evaluatefunc, 'VAL support'): qbs_val<long double> without a
  * type and for SINGLE, DOUBLE and _FLOAT, qbs_val<int64_t> for a signed integer type and
  * qbs_val<uint64_t> for an unsigned one, so the result is a _FLOAT, an _INTEGER64 or an
@@ -158,6 +259,18 @@ const Builtin str_funcs[] = {
     {"VAL", "val", "S", QT_FLOAT, 0, type_val, emit_val, 0},
     {"HEX$", "hex", "N", QT_STRING, 0, type_hex, emit_hex, 0},
     {"OCT$", "oct", "N", QT_STRING, 0, type_hex, emit_hex, 0},
+    {"_BIN$", "bin", "N", QT_STRING, 0, type_bin, emit_bin, 0},
+    {"_TOSTR$", "tostr", "Nl", QT_STRING, 0, type_tostr, emit_tostr, 0},
+    {"_TRIM$", "trim", "S", QT_STRING, 0, type_str_args, NULL, 0},
+    {"_STRCMP", "strcmp", "SS", QT_LONG, 0, type_str_args, NULL, 0},
+    {"_STRICMP", "stricmp", "SS", QT_LONG, 0, type_str_args, NULL, 0},
+    {"_BASE64ENCODE$", "base64encode", "S", QT_STRING, 0, type_str_args, NULL, 0},
+    {"_BASE64DECODE$", "base64decode", "S", QT_STRING, 0, type_str_args, NULL, 0},
+    {"_CRC32", "crc32", "S", QT_ULONG, 0, type_str_args, NULL, 0},
+    {"_ADLER32", "adler32", "S", QT_ULONG, 0, type_str_args, NULL, 0},
+    {"_MD5$", "md5", "S", QT_STRING, 0, type_str_args, NULL, 0},
+    {"_ENCODEURL$", "encodeurl", "S", QT_STRING, 0, type_str_args, NULL, 0},
+    {"_DECODEURL$", "decodeurl", "S", QT_STRING, 0, type_str_args, NULL, 0},
     {0},
 };
 
