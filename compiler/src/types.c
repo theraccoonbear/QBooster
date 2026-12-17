@@ -1,12 +1,28 @@
 #include "types.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int qt_is_float(QType t) {
     return t == QT_SINGLE || t == QT_DOUBLE || t == QT_FLOAT;
 }
 
+int qt_is_bit(QType t) {
+    return (t > QT_BIT && t <= QT_BIT + 64) || (t > QT_UBIT && t <= QT_UBIT + 64);
+}
+
+int qt_bit_width(QType t) {
+    return !qt_is_bit(t) ? 0 : t > QT_UBIT ? (int)(t - QT_UBIT) : (int)(t - QT_BIT);
+}
+
+QType qt_bit(int n, int is_unsigned) {
+    return (QType)((is_unsigned ? QT_UBIT : QT_BIT) + n);
+}
+
 int qt_is_int(QType t) {
+    if (qt_is_bit(t))
+        return 1;
     switch (t) {
     case QT_INTEGER:
     case QT_LONG:
@@ -23,7 +39,8 @@ int qt_is_int(QType t) {
 }
 
 int qt_is_unsigned(QType t) {
-    return t == QT_UBYTE || t == QT_UINTEGER || t == QT_ULONG || t == QT_UINT64 || t == QT_UOFFSET;
+    return t == QT_UBYTE || t == QT_UINTEGER || t == QT_ULONG || t == QT_UINT64 || t == QT_UOFFSET ||
+           (qt_is_bit(t) && t > QT_UBIT);
 }
 
 int qt_is_offset(QType t) {
@@ -35,6 +52,8 @@ int ct_is_int(CType t) {
 }
 
 int qt_bits(QType t) {
+    if (qt_is_bit(t))
+        return qt_bit_width(t);
     switch (t) {
     case QT_BYTE:
     case QT_UBYTE: return 8;
@@ -54,6 +73,16 @@ int qt_bits(QType t) {
 }
 
 const char *qt_name(QType t) {
+    if (qt_is_bit(t)) {
+        static char buf[4][32];
+        static int k;
+        k = (k + 1) & 3;
+        int n = qt_bit_width(t);
+        snprintf(buf[k], sizeof buf[k], "%s_BIT", qt_is_unsigned(t) ? "_UNSIGNED " : "");
+        if (n > 1)
+            snprintf(buf[k] + strlen(buf[k]), sizeof buf[k] - strlen(buf[k]), " * %d", n);
+        return buf[k];
+    }
     switch (t) {
     case QT_INTEGER: return "INTEGER";
     case QT_LONG: return "LONG";
@@ -74,7 +103,12 @@ const char *qt_name(QType t) {
     }
 }
 
+/* A _BIT * n variable is an int32 or uint32 up to 32 bits, else an int64 or uint64, as
+ * qb64pe declares it (conformance/bit_*). */
 const char *qt_ctype(QType t) {
+    if (qt_is_bit(t))
+        return qt_bit_width(t) <= 32 ? (qt_is_unsigned(t) ? "uint32_t" : "int32_t")
+                                     : (qt_is_unsigned(t) ? "uint64_t" : "int64_t");
     switch (t) {
     case QT_INTEGER: return "int16_t";
     case QT_LONG: return "int32_t";
@@ -94,6 +128,8 @@ const char *qt_ctype(QType t) {
 }
 
 char qt_code(QType t) {
+    if (qt_is_bit(t))
+        return qt_is_unsigned(t) ? 'v' : 'b'; /* the width follows in names (sema.c) */
     switch (t) {
     case QT_INTEGER: return 'I';
     case QT_LONG: return 'L';
@@ -115,6 +151,9 @@ char qt_code(QType t) {
 }
 
 CType qt_value_ctype(QType t) {
+    if (qt_is_bit(t))
+        return qt_bit_width(t) <= 32 ? (qt_is_unsigned(t) ? CT_UINT : CT_INT)
+                                     : (qt_is_unsigned(t) ? CT_ULLONG : CT_LLONG);
     switch (t) {
     case QT_BYTE:
     case QT_UBYTE:
@@ -135,6 +174,11 @@ CType qt_value_ctype(QType t) {
 
 QType qt_from_suffix(const char *s) {
     if (!*s) return QT_NONE;
+    if (s[0] == '`' || (s[0] == '~' && s[1] == '`')) {
+        const char *d = s + (s[0] == '~' ? 2 : 1);
+        int n = *d ? atoi(d) : 1;
+        return n >= 1 && n <= 64 ? qt_bit(n, s[0] == '~') : QT_NONE;
+    }
     if (!strcmp(s, "%")) return QT_INTEGER;
     if (!strcmp(s, "&")) return QT_LONG;
     if (!strcmp(s, "&&")) return QT_INT64;

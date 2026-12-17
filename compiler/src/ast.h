@@ -117,7 +117,7 @@ typedef struct Expr {
     int negated;      /* integer literal written after a unary minus (see negate in parser.c) */
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
-    char suffix[4];
+    char suffix[8];
     QType deft;       /* EX_VAR / EX_CALL: the type DEFxxx or _DEFINE gives the name here (QT_NONE: SINGLE) */
     /* EX_UNARY / EX_BINARY */
     Op op;
@@ -162,7 +162,7 @@ typedef struct {
 
 typedef struct {
     char *name;
-    char suffix[4];
+    char suffix[8];
     QType deft;    /* the type DEFxxx or _DEFINE gives the name here (QT_NONE: SINGLE) */
     QType as_type; /* QT_NONE without AS */
     int fixlen;    /* STRING * n: n (literal), else 0 */
@@ -316,7 +316,7 @@ struct Stmt {
 
 typedef struct {
     char *name;
-    char suffix[4];
+    char suffix[8];
     QType type;
     int line;
     int is_array;    /* name() */

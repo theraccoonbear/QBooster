@@ -772,6 +772,29 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_na
     Token *ty = cur(p);
     if (ty->kind != TK_IDENT)
         fatal_at(ty->line, "expected a type after AS, found %s", tok_desc(ty));
+    int bit_uns = !strcmp(ty->text, "_UNSIGNED") && !ty->suffix[0] && peek_at(p, 1)->kind == TK_IDENT &&
+                  !peek_at(p, 1)->suffix[0] && !strcmp(peek_at(p, 1)->text, "_BIT");
+    if (bit_uns || (!strcmp(ty->text, "_BIT") && !ty->suffix[0])) {
+        if (bit_uns)
+            advance(p);
+        advance(p);
+        int n = 1;
+        if (is_op(cur(p), "*")) {
+            advance(p);
+            Token *nt = cur(p);
+            if (at_stmt_end(p))
+                fatal_at(nt->line, "Expected _BIT * number");
+            if (nt->kind != TK_NUMBER || !nt->is_int || nt->suffix[0])
+                fatal_at(nt->line, "Number expected after *");
+            if (nt->ival > 64)
+                fatal_at(nt->line, "Cannot create a _BIT variable of size > 64 bits");
+            if (nt->ival < 1)
+                fatal_at(nt->line, "Cannot create a _BIT variable of size 0 bits");
+            n = (int)nt->ival;
+            advance(p);
+        }
+        return qt_bit(n, bit_uns);
+    }
     if (!strcmp(ty->text, "_UNSIGNED") && !ty->suffix[0]) {
         advance(p);
         Token *base = cur(p);
@@ -983,6 +1006,17 @@ static QType define_type(Parser *p, int from, int to, char *text, size_t size, i
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
         if (!strcmp(s, names[i].name))
             r = names[i].t;
+    int uns = !strncmp(s, "_UNSIGNED _BIT", 14);
+    if (uns || !strncmp(s, "_BIT", 4)) {
+        const char *d = s + (uns ? 14 : 4);
+        int n = 0;
+        if (!*d)
+            n = 1;
+        else if (!strncmp(d, " * ", 3) && d[3] && strspn(d + 3, "0123456789") == strlen(d + 3) && strlen(d + 3) < 4)
+            n = atoi(d + 3);
+        if (n >= 1 && n <= 64)
+            r = qt_bit(n, uns);
+    }
     if (r == QT_NONE && !strncmp(s, "STRING * ", 9) && s[9]) {
         const char *d = s + 9;
         while (*d >= '0' && *d <= '9')
@@ -1035,10 +1069,6 @@ static void parse_deftype(Parser *p, const char *kw, int line) {
             int idx = c == '_' ? 26 : c - 'A';
             if (fixed) /* #460 */
                 fatal_at(line, "_DEFINE AS %s is not supported yet", text);
-            if (t == QT_NONE && !strncmp(text, "_BIT", 4))
-                fatal_at(line, "unsupported type '_BIT'");
-            if (t == QT_NONE && !strncmp(text, "_UNSIGNED _BIT", 14))
-                fatal_at(line, "unsupported type '_UNSIGNED _BIT'");
             if (t == QT_NONE)
                 fatal_at(line, "Cannot convert type (%s) to symbol", text);
             if (!range) {
@@ -1127,6 +1157,8 @@ static void parse_type_as_list(Parser *p, Udt *u) {
     if (at_stmt_end(p))
         fatal_at(line, "%s", expected);
     list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+    if (qt_is_bit(list.as_type))
+        fatal_at(line, "Cannot use _BIT inside user defined types");
     for (int first = 1;; first = 0) {
         Token *t = cur(p);
         if (t->kind != TK_IDENT || t->suffix[0])
