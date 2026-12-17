@@ -42,7 +42,10 @@ done
 case $OS in macos | linux | windows) ;; *) die "--os must be macos, linux or windows" ;; esac
 ART=$1
 [ -e "$ART" ] || die "no $ART"
-[ -z "$SAME" ] || [ -x "$SAME" ] || die "no $SAME"
+if [ -n "$SAME" ]; then
+    [ -x "$SAME" ] || die "no $SAME"
+    SAME=$(cd "$(dirname "$SAME")" && pwd -P)/$(basename "$SAME")
+fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/single-binary.XXXXXX") || die "mktemp failed"
 WORK=$(cd "$WORK" && pwd -P)
@@ -117,7 +120,15 @@ if [ -n "$RUN" ]; then
     status=$?
     [ "$status" = 0 ] || check "--frames 300 exited $status: $(grep -v '^dyld' "$WORK/log/frames.err" | head -n 5)"
     if [ "$OS" = macos ]; then
-        loaded=$(sed -n 's/^dyld\[[0-9]*\]: <[^>]*> //p' "$WORK/log/frames.err")
+        # timeout inherits DYLD_PRINT_LIBRARIES too: keep the images listed from the
+        # program's own line on, in its process
+        loaded=$(awk -v exe="$EXE" '
+            match($0, /^dyld\[[0-9]+\]: <[^>]*> /) {
+                pid = substr($1, 6, length($1) - 7); path = substr($0, RLENGTH + 1)
+                if (path == exe) want = pid
+                if (want != "" && pid == want) print path
+            }' "$WORK/log/frames.err")
+        grep -q -F -x "$EXE" <<<"$loaded" || check "DYLD_PRINT_LIBRARIES did not list the program"
         [ -n "$loaded" ] || check "DYLD_PRINT_LIBRARIES listed nothing: $(head -n 3 "$WORK/log/frames.err")"
         outside=$(grep -v -F -x "$EXE" <<<"$loaded" | grep -v -e '^/usr/lib/' -e '^/System/Library/')
         [ -z "$outside" ] || check "loaded from outside the system: $(head -n 5 <<<"$outside")"
