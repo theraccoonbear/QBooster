@@ -1,0 +1,19 @@
+_CONSOLE_ = 2
+_CONSOLE_ true
+_CONSOLE_ > 1
+_EXPLICIT_ false
+_EXPLICIT_ = 0
+_EXPLICITARRAY_ false
+_EXPLICITARRAY_ = 0
+_ASSERTS_ false
+_ASSERTS_ = 0
+_DEBUG_ false
+_DEBUG_ = 0
+_SOCKETS_ false
+_SOCKETS_ = 0
+_CONSOLE_ defined
+_EXPLICIT_ defined
+_EXPLICITARRAY_ defined
+_ASSERTS_ defined
+_DEBUG_ defined
+_SOCKETS_ defined

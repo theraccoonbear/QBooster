@@ -25,6 +25,7 @@ void embed_add(int loc, const char *raw, const char *source_dir);
 Embed *embed_use(int loc, const char *handle);
 
 int embed_count(void);
+void embed_reset(void); /* forget every $EMBED, for a new lexing pass */
 const Embed *embed_at(int index);
 
 #endif

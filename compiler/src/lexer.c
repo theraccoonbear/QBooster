@@ -1,7 +1,7 @@
 /* Lexer. Case-insensitive names, type suffixes, QB numeric literals, and
  * the metacommands that act on the source text itself: '$INCLUDE (spliced
  * in place, the path taken relative to the including file and its case
- * kept), $IF/$ELSEIF/$ELSE/$END IF and $LET (conformance/include_meta.bas).
+ * kept), $IF/$ELSE IF ($ELSEIF)/$ELSE/$END IF and $LET (conformance/include_meta.bas).
  * Other metacommands reach the parser as TK_META tokens. The rest of a DATA
  * statement is one TK_DATA token (lex_data).
  *
@@ -51,12 +51,13 @@ typedef struct {
 } MetaVar;
 
 static MetaVar *meta_vars;
-static int nmeta, meta_cap;
+static int nmeta, meta_cap, npresets;
 
 typedef struct {
-    int active; /* lines are being lexed */
-    int taken;  /* a branch of this $IF has been active */
-    int outer;  /* the enclosing region was active */
+    int active;   /* lines are being lexed */
+    int taken;    /* a branch of this $IF has been active */
+    int outer;    /* the enclosing region was active */
+    int has_else; /* its $ELSE has been seen */
     int loc;
 } Cond;
 
@@ -103,6 +104,57 @@ static void meta_init(void) {
     meta_add("32BIT", sizeof(void *) == 4 ? "-1" : "0", 1);
     meta_add("64BIT", sizeof(void *) == 8 ? "-1" : "0", 1);
     meta_add("VERSION", META_VERSION, 1);
+    meta_add("_QB64PE_", "-1", 1);
+    /* qb64pe on Linux x86-64, as _OS$ (no [ARM]) on every target (ADR-1343) */
+    meta_add("_ARM_", "0", 1);
+    npresets = nmeta;
+}
+
+/* qb64pe's RCStateVars behind the precompiler flags: a metacommand or the main
+ * pass sets the wanted value, and a pass that ends with a wanted value differing
+ * from an unlocked actual one is redone with it (utilities/statevars.bas). */
+typedef struct {
+    int wanted, actual, locked;
+} RCState;
+
+enum { RC_OPT_EXPL, RC_OPT_EXPL_ARR, RC_ASSERTS, RC_CONSOLE, RC_DEBUG, RC_SOCKETS, RC_N };
+
+static RCState rc[RC_N];
+static int recompile;
+
+/* the precompiler names, in setPrecompFlags' order, then each one's state */
+static const char *const flag_names[] = {"_EXPLICIT_", "_EXPLICITARRAY_", "_ASSERTS_", "_CONSOLE_", "_DEBUG_", "_SOCKETS_"};
+static const int flag_state[] = {RC_OPT_EXPL, RC_OPT_EXPL_ARR, RC_ASSERTS, RC_CONSOLE, RC_DEBUG, RC_SOCKETS};
+static int flags_read; /* a $IF looked at one of them during this pass */
+
+static void rc_set(int v, int value) {
+    rc[v].wanted = value;
+    if (rc[v].actual != rc[v].wanted && !rc[v].locked)
+        recompile = 1;
+}
+
+static void rc_execute(int v) {
+    if (!rc[v].locked) {
+        rc[v].actual = rc[v].wanted;
+        if (rc[v].actual)
+            rc[v].locked = 1;
+    }
+}
+
+static void meta_set_int(const char *name, int value) {
+    char buf[16];
+    snprintf(buf, sizeof buf, "%d", value);
+    meta_set(name, buf);
+}
+
+/* qb64pe setPrecompFlags, at the first line of each pass */
+static void set_precomp_flags(void) {
+    for (int i = 0; i < (int)(sizeof flag_names / sizeof flag_names[0]); i++) {
+        int v = rc[flag_state[i]].actual;
+        if (flag_state[i] == RC_OPT_EXPL_ARR)
+            v = rc[RC_OPT_EXPL].actual | v;
+        meta_set_int(flag_names[i], v);
+    }
 }
 
 static int meta_is_version(int i) {
@@ -415,23 +467,48 @@ static int compare_versions(const char *a, const char *b) {
     }
 }
 
-/* qb64pe EvalPreIF, its comparison pass: each NAME op VALUE (op one of = < >
- * <> <= >= and the spellings >< =< =>) becomes -1 or 0. VERSION compares as
- * a version for =, < and >; other names compare as numbers when both sides
- * are LONG decimals and as text otherwise. The AND, OR and XOR pass is not
- * ported: a condition that still has a space is unsupported. */
-static int eval_if(const char *up, int loc) {
-    char *expr = xstrdup(up);
+/* A name or a number as a truth value, as EvalPreIF's AND/OR/XOR pass and its
+ * last step read it: a LONG decimal is true when not 0; a name is true when
+ * any entry of that name has a value other than "0" and "". */
+static int meta_truth(const char *s) {
+    if (meta_number(s))
+        return strtoll(s, NULL, 10) != 0;
+    for (int k = 0; k < nmeta; k++)
+        if (!strcmp(meta_vars[k].name, s)) {
+            char *v = qb_trim(meta_vars[k].value, 1, 1);
+            if (strcmp(v, "0") && v[0])
+                return 1;
+        }
+    return 0;
+}
+
+/* The condition of a $IF line (skip 3, "$IF") or of an $ELSE IF line from its
+ * IF (skip 2): NULL when the line does not end in " THEN", else the text after
+ * the keyword without the THEN, trimmed. */
+static char *if_condition(const char *line, size_t skip) {
+    char *expr = xstrdup(line);
     for (char *c = expr; *c; c++)
         if (*c == '\t')
             *c = ' ';
-    size_t n = strlen(expr);
-    while (n && expr[n - 1] == ' ')
-        expr[--n] = 0;
-    if (n < 4 || strcmp(expr + n - 4, "THEN"))
-        fatal_at(loc, "expected THEN at the end of the $IF condition");
-    expr[n - 4] = 0;
-    char *temp = qb_trim(expr, 1, 1);
+    char *t = qb_trim(expr, 1, 1);
+    size_t n = strlen(t);
+    if (n < 5 || strcmp(t + n - 5, " THEN"))
+        return NULL;
+    t[n - 4] = 0;
+    return qb_trim(t + skip, 1, 1);
+}
+
+/* qb64pe EvalPreIF. First each NAME op VALUE (op one of = < > <> <= >= and
+ * the spellings >< =< =>) becomes -1 or 0: VERSION compares as a version for
+ * =, < and >; other names compare as numbers when both sides are LONG
+ * decimals and as text otherwise. Then AND, OR and XOR (each with a blank on
+ * both sides) combine the words from left to right, without precedence, each
+ * word a number or a name (meta_truth). What is left must be one word. */
+static int eval_if(const char *cond, int loc) {
+    for (size_t f = 0; f < sizeof flag_names / sizeof flag_names[0]; f++)
+        if (strstr(cond, flag_names[f]))
+            flags_read = 1;
+    char *temp = xstrdup(cond);
     static const char ops[3] = {'=', '<', '>'};
     long first;
     do {
@@ -525,17 +602,42 @@ static int eval_if(const char *up, int loc) {
         sb_printf(&b, "%s%s%s", leftside, res ? " -1 " : " 0 ", rightside);
         temp = sb_take(&b);
     } while (first);
-    if (meta_number(temp))
-        return strtoll(temp, NULL, 10) != 0;
-    if (strchr(temp, ' '))
-        fatal_at(loc, "unsupported $IF condition '%s'", up);
-    for (int k = 0; k < nmeta; k++)
-        if (!strcmp(meta_vars[k].name, temp)) {
-            char *v = qb_trim(meta_vars[k].value, 1, 1);
-            if (strcmp(v, "0") && v[0])
-                return 1;
+    static const char *const logic[3] = {" AND ", " OR ", " XOR "};
+    for (;;) {
+        long at = 0;
+        int op = 0;
+        for (int i = 0; i < 3; i++) {
+            char *p = strstr(temp, logic[i]);
+            long t = p ? (long)(p - temp) + 1 : 0;
+            if (t && (!at || t < at)) {
+                at = t;
+                op = i;
+            }
         }
-    return 0;
+        if (!at)
+            break;
+        long oplen = (long)strlen(logic[op]);
+        char *leftside = qb_trim(qb_mid(temp, 1, at - 1), 0, 1);
+        char *t = qb_mid_rest(temp, at + oplen);
+        char *sp = strchr(t, ' ');
+        char *m, *rightside;
+        if (sp) {
+            m = qb_trim(qb_mid(t, 1, (long)(sp - t)), 1, 1);
+            rightside = qb_trim(sp, 1, 0);
+        } else {
+            m = qb_trim(t, 1, 0);
+            rightside = "";
+        }
+        int lr = meta_truth(leftside), rr = meta_truth(m);
+        int res = op == 0 ? lr && rr : op == 1 ? lr || rr : lr != rr;
+        StrBuf b;
+        sb_init(&b);
+        sb_printf(&b, "%s%s", res ? " -1 " : " 0 ", rightside);
+        temp = sb_take(&b);
+    }
+    if (!meta_number(temp) && strchr(temp, ' '))
+        fatal_at(loc, "Invalid Resolution of $IF; check statements");
+    return meta_truth(temp);
 }
 
 /* Handles a metacommand line. Returns 1 if it was consumed here. */
@@ -558,37 +660,58 @@ static int do_meta(Lexer *L, const char *raw, int in_comment) {
             embed_add(loc, raw + 6, dir_of(src_get(0)->path));
         return 1;
     }
+    /* The checks, their order and their messages are qb64pe's prepass. A
+     * condition is evaluated, and can fail, in an inactive region too; only an
+     * $ELSE IF after a taken branch is not (errors/meta_if_inactive). */
     if (!strncmp(up, "$IF ", 4)) {
+        char *cond = if_condition(up, 3);
+        if (!cond)
+            fatal_at(loc, "$IF without THEN");
         if (nconds == (int)(sizeof conds / sizeof conds[0]))
             fatal_at(loc, "$IF nested too deeply");
         int outer = cond_active();
-        int v = outer && eval_if(up + 4, loc);
+        int v = eval_if(cond, loc) && outer;
         conds[nconds].active = v;
         conds[nconds].taken = v;
         conds[nconds].outer = outer;
+        conds[nconds].has_else = 0;
         conds[nconds].loc = loc;
         nconds++;
-        return 1;
-    }
-    if (!strncmp(up, "$ELSEIF ", 8)) {
-        if (!nconds)
-            fatal_at(loc, "$ELSEIF without $IF");
-        Cond *c = &conds[nconds - 1];
-        if (c->taken || !c->outer) {
-            c->active = 0;
-        } else {
-            c->active = eval_if(up + 8, loc);
-            c->taken = c->active;
-        }
         return 1;
     }
     if (!strcmp(up, "$ELSE")) {
         if (!nconds)
             fatal_at(loc, "$ELSE without $IF");
         Cond *c = &conds[nconds - 1];
+        if (c->has_else)
+            fatal_at(loc, "$IF block already has $ELSE statement in it");
+        c->has_else = 1;
         c->active = c->outer && !c->taken;
         c->taken = 1;
         return 1;
+    }
+    if (!strncmp(up, "$ELSE", 5)) {
+        /* $ELSE IF, also spelled $ELSEIF */
+        const char *rest = up + 5;
+        while (*rest == ' ')
+            rest++;
+        if (!strncmp(rest, "IF ", 3)) {
+            if (!nconds)
+                fatal_at(loc, "$ELSE IF without $IF");
+            Cond *c = &conds[nconds - 1];
+            if (c->has_else)
+                fatal_at(loc, "$ELSE IF cannot follow $ELSE");
+            char *cond = if_condition(rest, 2);
+            if (!cond)
+                fatal_at(loc, "$ELSE IF without THEN");
+            if (c->taken) {
+                c->active = 0;
+                return 1;
+            }
+            c->active = eval_if(cond, loc) && c->outer;
+            c->taken = c->active;
+            return 1;
+        }
     }
     if (!strcmp(up, "$END IF") || !strcmp(up, "$ENDIF")) {
         if (!nconds)
@@ -606,6 +729,24 @@ static int do_meta(Lexer *L, const char *raw, int in_comment) {
         char *val = trim_dup(eq + 1, strlen(eq + 1));
         meta_set(name, val);
         return 1;
+    }
+    /* qb64pe's prepass sets the precompiler flags as it meets these; the
+     * parser still sees them */
+    if (!in_comment) {
+        int asserts = !strcmp(up, "$ASSERTS") || !strcmp(up, "$ASSERTS:CONSOLE");
+        int console = !strcmp(up, "$CONSOLE") || !strcmp(up, "$ASSERTS:CONSOLE") ? 1 : !strcmp(up, "$CONSOLE:ONLY") ? 2 : 0;
+        if (asserts) {
+            rc_set(RC_ASSERTS, 1);
+            meta_set("_ASSERTS_", "1");
+        }
+        if (console) {
+            rc_set(RC_CONSOLE, console);
+            meta_set_int("_CONSOLE_", console);
+        }
+        if (!strcmp(up, "$DEBUG")) {
+            rc_set(RC_DEBUG, 1);
+            meta_set("_DEBUG_", "1");
+        }
     }
     return 0;
 }
@@ -642,8 +783,7 @@ static void skip_inactive_line(Lexer *L) {
             n--;
         char *raw = xstrndup(L->s + p, n);
         char *up = upper_dup(raw, n);
-        if (!strncmp(up, "$IF ", 4) || !strncmp(up, "$ELSEIF ", 8) || !strcmp(up, "$ELSE") ||
-            !strcmp(up, "$END IF") || !strcmp(up, "$ENDIF"))
+        if (!strncmp(up, "$IF ", 4) || !strncmp(up, "$ELSE", 5) || !strcmp(up, "$END IF") || !strcmp(up, "$ENDIF"))
             do_meta(L, raw, 0);
     }
     L->pos = p;
@@ -1033,12 +1173,49 @@ static void lex_file(const char *path, const char *name, int main_line) {
     push(&L, TK_EOL);
 }
 
+/* What qb64pe's main pass sets: OPTION _EXPLICIT and _EXPLICITARRAY, and the
+ * sockets dependency of _OPENHOST and _OPENCLIENT (subs_functions.bas). */
+static void main_pass_states(void) {
+    for (int i = 0; i < out.n; i++) {
+        const Token *t = &out.toks[i];
+        if (t->kind != TK_IDENT)
+            continue;
+        if (!strcmp(t->text, "_OPENHOST") || !strcmp(t->text, "_OPENCLIENT"))
+            rc_set(RC_SOCKETS, 1);
+        if (!strcmp(t->text, "OPTION") && i + 1 < out.n && out.toks[i + 1].kind == TK_IDENT) {
+            if (!strcmp(out.toks[i + 1].text, "_EXPLICIT"))
+                rc_set(RC_OPT_EXPL, 1);
+            if (!strcmp(out.toks[i + 1].text, "_EXPLICITARRAY"))
+                rc_set(RC_OPT_EXPL_ARR, 1);
+        }
+    }
+}
+
+/* One pass per qb64pe compile pass: a pass whose metacommands or main-pass
+ * statements change a precompiler flag is redone with the flag's new value
+ * from the first line, as qb64pe recompiles, so $IF _CONSOLE_ above $CONSOLE
+ * sees it (meta_if_flag_order). A pass whose $IFs read no flag is final. */
 TokenList lex_program(const char *path) {
     meta_init();
     const char *base = strrchr(path, '/');
-    lex_file(path, base ? base + 1 : path, 0);
-    if (nconds)
-        fatal_at(conds[nconds - 1].loc, "$IF without $END IF");
+    for (;;) {
+        out.n = 0;
+        nconds = 0;
+        nmeta = npresets;
+        src_reset();
+        embed_reset();
+        recompile = 0;
+        flags_read = 0;
+        set_precomp_flags();
+        lex_file(path, base ? base + 1 : path, 0);
+        if (nconds)
+            fatal_at(conds[nconds - 1].loc, "$IF without $END IF");
+        main_pass_states();
+        if (!recompile || !flags_read)
+            break;
+        for (int v = 0; v < RC_N; v++)
+            rc_execute(v);
+    }
     Lexer L;
     memset(&L, 0, sizeof L);
     L.line = 1;

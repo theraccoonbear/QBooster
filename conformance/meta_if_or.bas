@@ -1,0 +1,66 @@
+' $IF with OR: names, numbers, undefined names, $LET values and comparisons on either side
+$CONSOLE:ONLY
+$LET T = 1
+$LET F = 0
+$LET S = abc
+$IF LINUX OR WIN THEN
+    PRINT "LINUX OR WIN yes"
+$ELSE
+    PRINT "LINUX OR WIN no"
+$END IF
+$IF WIN OR LINUX THEN
+    PRINT "WIN OR LINUX yes"
+$ELSE
+    PRINT "WIN OR LINUX no"
+$END IF
+$IF WIN OR MAC THEN
+    PRINT "WIN OR MAC yes"
+$ELSE
+    PRINT "WIN OR MAC no"
+$END IF
+$IF F OR NOSUCH THEN
+    PRINT "F OR NOSUCH yes"
+$ELSE
+    PRINT "F OR NOSUCH no"
+$END IF
+$IF 0 OR 0 THEN
+    PRINT "0 OR 0 yes"
+$ELSE
+    PRINT "0 OR 0 no"
+$END IF
+$IF 0 OR 7 THEN
+    PRINT "0 OR 7 yes"
+$ELSE
+    PRINT "0 OR 7 no"
+$END IF
+$IF NOSUCH OR S THEN
+    PRINT "NOSUCH OR S yes"
+$ELSE
+    PRINT "NOSUCH OR S no"
+$END IF
+$IF WIN OR VERSION > 4.4 THEN
+    PRINT "WIN OR VERSION > 4.4 yes"
+$ELSE
+    PRINT "WIN OR VERSION > 4.4 no"
+$END IF
+$IF VERSION < 3 OR MAC THEN
+    PRINT "VERSION < 3 OR MAC yes"
+$ELSE
+    PRINT "VERSION < 3 OR MAC no"
+$END IF
+$IF T = 2 OR F = 0 THEN
+    PRINT "T = 2 OR F = 0 yes"
+$ELSE
+    PRINT "T = 2 OR F = 0 no"
+$END IF
+$IF win or mac then
+    PRINT "win or mac yes"
+$ELSE
+    PRINT "win or mac no"
+$END IF
+$IF WIN OR MAC OR LINUX THEN
+    PRINT "WIN OR MAC OR LINUX yes"
+$ELSE
+    PRINT "WIN OR MAC OR LINUX no"
+$END IF
+SYSTEM
