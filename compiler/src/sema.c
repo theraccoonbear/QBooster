@@ -865,7 +865,9 @@ static const char *op_name(Op op) {
     case OP_LT: return "<"; case OP_GT: return ">"; case OP_LE: return "<=";
     case OP_GE: return ">="; case OP_AND: return "AND"; case OP_OR: return "OR";
     case OP_XOR: return "XOR"; case OP_EQV: return "EQV"; case OP_IMP: return "IMP";
-    case OP_NOT: return "NOT"; case OP_NEG: return "-"; default: return "?";
+    case OP_ANDALSO: return "_ANDALSO"; case OP_ORELSE: return "_ORELSE";
+    case OP_NOT: return "NOT"; case OP_NEG: return "-"; case OP_NEGATE: return "_NEGATE";
+    default: return "?";
     }
 }
 
@@ -939,8 +941,12 @@ static void type_binary_typed(Expr *e) {
         }
         fatal_at(e->line, "type mismatch: '%s' is not defined for strings", op_name(e->op));
     }
-    if (type_offset_op(e, is_rel))
+    int short_circuit = e->op == OP_ANDALSO || e->op == OP_ORELSE;
+    if (type_offset_op(e, is_rel)) {
+        if (short_circuit)
+            e->ct = CT_INT;
         return;
+    }
     switch (e->op) {
     case OP_ADD:
     case OP_SUB:
@@ -974,10 +980,14 @@ static void type_binary_typed(Expr *e) {
     case OP_XOR:
     case OP_EQV:
     case OP_IMP:
+    case OP_ANDALSO:
+    case OP_ORELSE:
         e->conv_a = to_int(a);
         e->conv_b = to_int(b);
         e->qt = int_markup(a->qt, e->conv_a, b->qt, e->conv_b);
-        e->ct = ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
+        /* qb64pe writes -(a && b): a C int, typed as the markup (both _UNSIGNED
+         * _INTEGER64 operands give one, so true prints as 18446744073709551615) */
+        e->ct = short_circuit ? CT_INT : ct_max(conv_ct(e->conv_a, a->ct), conv_ct(e->conv_b, b->ct));
         return;
     case OP_EQ:
     case OP_NE:
@@ -1212,14 +1222,15 @@ static void type_expr(Sema *s, Expr *e) {
         /* the result type is qb64pe's markup of the operand alone */
         if (qt_is_offset(e->a->qt)) {
             e->qt = e->a->qt;
-            e->ct = e->a->ct;
+            e->ct = e->op == OP_NEGATE ? CT_INT : e->a->ct;
         } else if (e->op == OP_NEG) {
             e->qt = qt_is_float(e->a->qt) ? e->a->qt : int_markup(e->a->qt, CV_NONE, e->a->qt, CV_NONE);
             e->ct = e->a->ct;
         } else {
             e->conv_a = to_int(e->a);
             e->qt = int_markup(e->a->qt, e->conv_a, e->a->qt, e->conv_a);
-            e->ct = conv_ct(e->conv_a, e->a->ct);
+            /* _NEGATE is -(!a), a C int */
+            e->ct = e->op == OP_NEGATE ? CT_INT : conv_ct(e->conv_a, e->a->ct);
         }
         return;
     case EX_BINARY:
@@ -1621,11 +1632,33 @@ static int const_equal(const ConstVal *old, const ConstVal *nw) {
     }
 }
 
+/* An operator qb64pe's CONST evaluator (const_eval.bas) does not know, or NULL */
+static const char *const_unknown_op(Expr *e) {
+    if (!e)
+        return NULL;
+    if ((e->kind == EX_UNARY || e->kind == EX_BINARY) &&
+        (e->op == OP_ANDALSO || e->op == OP_ORELSE || e->op == OP_NEGATE))
+        return op_name(e->op);
+    const char *r = NULL;
+    if (e->kind == EX_UNARY || e->kind == EX_BINARY) {
+        r = const_unknown_op(e->a);
+        if (!r && e->kind == EX_BINARY)
+            r = const_unknown_op(e->b);
+    } else if (e->kind == EX_CALL) {
+        for (int i = 0; i < e->nargs && !r; i++)
+            r = const_unknown_op(e->args[i]);
+    }
+    return r;
+}
+
 static void sema_const(Sema *s, Stmt *st) {
     for (int i = 0; i < st->ndecls; i++) {
         DimDecl *d = &st->decls[i];
         Expr *v = st->args[i];
         need_not_builtin(d->name, d->suffix, d->line, "Invalid name");
+        const char *bad = const_unknown_op(v);
+        if (bad)
+            fatal_at(d->line, "%s cannot be used in a CONST", bad);
         type_expr(s, v);
         Var *old = find_const(s, d->name);
         if (old && (old->owner == s->proc)) {
