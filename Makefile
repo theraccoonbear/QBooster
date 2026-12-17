@@ -696,6 +696,7 @@ ifeq ($(TARGET),native)
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
+	scripts/ios-sim-timeout-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
 	scripts/oracle-programs-test.sh
