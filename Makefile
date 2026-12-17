@@ -395,7 +395,7 @@ $(BUILD)/cc-id: FORCE
 	@printf '%s\n' '$(CC_ID)' | cmp -s - $@ || printf '%s\n' '$(CC_ID)' >$@
 
 $(BUILD)/qbooster: $(QBOOSTER_OBJ)
-	$(CC) $(ALL_CFLAGS) -o $@ $^
+	$(CC) $(ALL_CFLAGS) -o $@ $^ $(LDLIBS)
 
 $(BUILD)/obj/qbooster/%.o: compiler/src/%.c $(wildcard compiler/src/*.h compiler/src/*.def) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)

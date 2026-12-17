@@ -25,6 +25,7 @@ arrays/05_redim_long
 arrays/06_option_base1_classic_udt_two_dimensions
 arrays/06_redim_ulong
 arrays/06_variable_string
+arrays/07_nested_udt
 arrays/07_option_base1_as_list_udt_two_dimensions
 arrays/07_redim_integer64
 arrays/08_redim_uinteger64
@@ -55,6 +56,7 @@ arrays/35_redim_preserve_deep_nested
 arrays/46_Mem_Parent
 arrays/47_zero_fill_fixed_strings_erase_redim
 arrays/datatype_coverage_strings_and_sizes
+arrays/multiple_arrays_same_type
 arrays/nested_udt_array_of_udt_with_array
 arrays/nonzero_bounds_negative
 arrays/nonzero_bounds_positive
@@ -64,8 +66,10 @@ console/test
 console_only/data
 console_only/devices
 const/comma
+const/const_float
 const/const_replace
 const/const_sub
+const/expression
 const/hex_literals
 data/test
 declare_library_external/test_stripped

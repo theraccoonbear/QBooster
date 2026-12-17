@@ -458,6 +458,8 @@ void ex_array(StrBuf *b, Var *a) {
 /* The element offset, as qb64pe computes it: array_check(subscript - lower
  * bound, count) per dimension, times the dimension's stride. */
 static void emit_offset(StrBuf *b, Expr *e) {
+    if (e->nargs == 0)
+        sb_putc(b, '0');
     for (int d = 0; d < e->nargs; d++) {
         Expr *x = e->args[d];
         if (d)
