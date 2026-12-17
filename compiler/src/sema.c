@@ -26,7 +26,8 @@
  *  _OFFSET   see type_offset_op().
  *
  * Scopes (conformance/sub_scope.bas, sub_byref.bas, const_types.bas):
- * module variables are visible in SUBs and FUNCTIONs only when DIM SHARED;
+ * module variables are visible in SUBs and FUNCTIONs only when DIM SHARED, or
+ * after a SHARED statement in the procedure (sema_shared);
  * names a SUB or FUNCTION uses without declaring them are its own locals;
  * CONSTs of the module are visible everywhere, a SUB's CONSTs only in it.
  * An integer CONST is _INTEGER64 (_UNSIGNED _INTEGER64 when its value is
@@ -99,10 +100,27 @@ static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
     return v;
 }
 
+/* the index of v among the current procedure's SHARED variables, or -1 */
+static int share_index(Sema *s, Var *v) {
+    if (s->proc)
+        for (int i = 0; i < s->proc->nshares; i++)
+            if (s->proc->shares[i] == v)
+                return i;
+    return -1;
+}
+
 static int visible_global(Sema *s, Var *v) {
     if (v->kind == VK_CONST)
         return v->owner == NULL || v->owner == s->proc;
-    return v->kind == VK_GLOBAL && (!s->proc || v->shared);
+    return v->kind == VK_GLOBAL && (!s->proc || v->shared || share_index(s, v) >= 0);
+}
+
+/* Declared AS where the name is used: a SHARED statement decides that for its
+ * procedure, whatever the module's DIM said (qb64pe swaps the variable's
+ * mayhave and musthave for the procedure; source/qb64pe.bas, 'SHARED (SUB)'). */
+static int as_visible(Sema *s, Var *v) {
+    int k = share_index(s, v);
+    return k >= 0 ? s->proc->share_as[k] : v->as_decl;
 }
 
 static Var *find_const(Sema *s, const char *name) {
@@ -124,7 +142,7 @@ static Var *find_as_of(Sema *s, const char *name, int arrays) {
             if (v->as_decl && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->as_decl && v->kind == VK_GLOBAL && !v->ndims == !arrays && visible_global(s, v) &&
+        if (v->kind == VK_GLOBAL && as_visible(s, v) && !v->ndims == !arrays && visible_global(s, v) &&
             !strcmp(v->name, name))
             return v;
     return NULL;
@@ -522,6 +540,48 @@ static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     v->udt = d->udt;
     v->persist = persist;
     v->fixlen = fixlen;
+}
+
+/* SHARED in a SUB or FUNCTION (qb64pe source/qb64pe.bas, 'SHARED (SUB)'): each name
+ * is the module variable of that name and type (its suffix, its AS type, else
+ * SINGLE), an array with () (conformance/shared_stmt). A missing array is an error; a
+ * missing variable is made at module level, unless OPTION _EXPLICIT is on. The name is
+ * the module's from this statement to the end of the procedure, but a local the
+ * procedure used before keeps the name (shared_stmt_forms). */
+static void sema_shared(Sema *s, Stmt *st) {
+    for (int i = 0; i < st->ndecls; i++) {
+        DimDecl *d = &st->decls[i];
+        int arr = d->ndims != 0;
+        need_not_builtin(d->name, d->as_type != QT_NONE ? "" : d->suffix, d->line, "Invalid variable name");
+        if (d->as_type == QT_UDT)
+            d->udt = need_udt(s, d->udt_name, d->line);
+        QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : QT_SINGLE;
+        int fixlen = fixlen_of(s, d);
+        Var *v = NULL;
+        for (Var *g = s->prog->globals; g && !v; g = g->next)
+            if (g->kind == VK_GLOBAL && !g->ndims == !arr && g->type == t && !strcmp(g->name, d->name) &&
+                (t != QT_UDT || g->udt == d->udt) && (d->as_type == QT_NONE || g->fixlen == fixlen))
+                v = g;
+        if (!v) {
+            if (arr)
+                fatal_at(d->line, "Array '%s' not defined", d->name);
+            if (s->prog->option_explicit)
+                fatal_at(d->line, "Variable '%s' (%s) not defined", d->name, type_desc(t, d->udt));
+            v = new_var(s, d->name, t, VK_GLOBAL);
+            v->as_decl = d->as_type != QT_NONE;
+            v->udt = d->udt;
+            v->fixlen = fixlen;
+        }
+        Proc *pr = s->proc;
+        int k = share_index(s, v);
+        if (k < 0) {
+            k = pr->nshares++;
+            pr->shares = xrealloc(pr->shares, (size_t)pr->nshares * sizeof *pr->shares);
+            pr->share_as = xrealloc(pr->share_as, (size_t)pr->nshares);
+        }
+        pr->shares[k] = v;
+        pr->share_as[k] = d->as_type != QT_NONE;
+    }
 }
 
 /* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
@@ -1675,6 +1735,9 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
     }
     case ST_TYPE:
         sema_type(s, st->udt);
+        return;
+    case ST_SHARED:
+        sema_shared(s, st);
         return;
     case ST_CONST:
         sema_const(s, st);
