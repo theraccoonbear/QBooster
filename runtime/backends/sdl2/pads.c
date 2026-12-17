@@ -47,6 +47,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef __SWITCH__
+#include "switch_host.h"
+#endif
+
 #ifdef __linux__
 #include <fcntl.h>
 #include <linux/input.h>
@@ -71,6 +75,8 @@ typedef struct pad {
     Uint8 hat_val[MAX_HATS];
     char name[128];
     int buttons, axes, vendor, product;
+    int sw;             /* a Switch controller, reported as an xpad (switch_layout) */
+    int sw_dpad[4];     /* its d-pad held: left, up, right, down */
 } pad;
 
 static pad **pads;
@@ -279,6 +285,66 @@ static pad *find(SDL_JoystickID id) {
     return NULL;
 }
 
+#ifdef __SWITCH__
+/* SDL's Switch driver (devkitPro's switch-sdl2 2.28.5) lists 8 controllers,
+ * attached or not, each "Switch Controller" with 28 buttons and 4 axes,
+ * its buttons numbered by Nintendo's labels: 0 A, 1 B, 2 X, 3 Y, 4 and 5
+ * the sticks pressed, 6 L, 7 R, 8 ZL, 9 ZR, 10 Plus, 11 Minus, 12 to 15
+ * the d-pad left, up, right, down, then the sticks' directions and SL/SR.
+ * A single sideways Joy-Con is remapped into the same places: its face
+ * buttons by where they sit, its stick as the d-pad, SL and SR as ZL and ZR,
+ * the stick pressed as Plus. Each attached controller is reported as the
+ * touch pad and the libretro core report theirs, an Xbox 360 pad under xpad
+ * (docs/adr/1056-*.md), by position as RetroArch's Switch driver gives the
+ * RetroPad (libretro.c): the bottom face button (B) is button 1 (A), the
+ * right one (A) 2 (B), the left (Y) 3 (X), the top (X) 4 (Y), L and R 5 and
+ * 6, Minus 7 (Back), Plus 8 (Start), the sticks pressed 10 and 11; ZL and
+ * ZR the triggers, axes 3 and 6 (xpad's 0 to 255); the sticks axes 1, 2, 4
+ * and 5; the d-pad axes 7 and 8 (docs/adr/1383-*.md). */
+#define SW_AXIS 0x100
+#define SW_DPAD 0x200
+#define SW_PADS 8
+static const int switch_buttons[16] = {
+    1, 0, 3, 2, 9, 10, 4, 5, SW_AXIS | 2, SW_AXIS | 5, 7, 6, SW_DPAD | 0, SW_DPAD | 1, SW_DPAD | 2, SW_DPAD | 3,
+};
+
+static void switch_layout(pad *p) {
+    static const int axes[4] = {0, 1, 3, 4};
+    for (int i = 0; i < p->nbtn; i++)
+        p->btn_map[i] = -1;
+    for (int i = 0; i < p->nax; i++) {
+        p->ax_map[i] = i < 4 ? axes[i] : -1;
+        p->ax_min[i] = p->ax_max[i] = 0;
+    }
+    snprintf(p->name, sizeof p->name, "%s", "Microsoft X-Box 360 pad");
+    p->buttons = 11;
+    p->axes = 8;
+    p->vendor = 0x045e;
+    p->product = 0x028e;
+    p->sw = 1;
+}
+
+static void switch_button(pad *p, int b, int down) {
+    int m, x, y;
+    if (b < 0 || b >= 16)
+        return;
+    m = switch_buttons[b];
+    if (m & SW_DPAD) {
+        x = p->sw_dpad[2] - p->sw_dpad[0];
+        y = p->sw_dpad[3] - p->sw_dpad[1];
+        p->sw_dpad[m & 3] = down;
+        if (p->sw_dpad[2] - p->sw_dpad[0] != x)
+            push_input(p, QBRT_PAD_AXIS, 6, hat_value(p->sw_dpad[2] - p->sw_dpad[0], -1, 1));
+        if (p->sw_dpad[3] - p->sw_dpad[1] != y)
+            push_input(p, QBRT_PAD_AXIS, 7, hat_value(p->sw_dpad[3] - p->sw_dpad[1], -1, 1));
+    } else if (m & SW_AXIS) {
+        push_input(p, QBRT_PAD_AXIS, m & 0xff, scaled(down ? 255 : 0, 0, 255));
+    } else {
+        push_input(p, QBRT_PAD_BUTTON, m, down ? 1.0f : 0.0f);
+    }
+}
+#endif
+
 static void pad_free(pad *p) {
     SDL_JoystickClose(p->js);
     free(p->btn_map);
@@ -315,6 +381,10 @@ static void pad_open(int device_index) {
         p->hat_x[k] = p->hat_y[k] = -1;
 #ifdef __linux__
     layout = evdev_layout(p);
+#endif
+#ifdef __SWITCH__
+    switch_layout(p);
+    layout = 1;
 #endif
     if (layout < 0) {
         pad_free(p);
@@ -383,12 +453,15 @@ void qbrt_sdl2_pad_event(const SDL_Event *e) {
     if (state != 1)
         return;
     switch (e->type) {
+#ifndef __SWITCH__
+    /* on the Switch, switch_scan opens and closes them */
     case SDL_JOYDEVICEADDED:
         pad_open(e->jdevice.which);
         break;
     case SDL_JOYDEVICEREMOVED:
         pad_close(e->jdevice.which);
         break;
+#endif
     case SDL_JOYAXISMOTION:
         p = find(e->jaxis.which);
         if (p && e->jaxis.timestamp > p->opened && e->jaxis.axis < p->nax && !initial_replay(p, e->jaxis.axis, e->jaxis.value))
@@ -404,11 +477,30 @@ void qbrt_sdl2_pad_event(const SDL_Event *e) {
     case SDL_JOYBUTTONDOWN:
     case SDL_JOYBUTTONUP:
         p = find(e->jbutton.which);
+#ifdef __SWITCH__
+        if (p && e->jbutton.timestamp > p->opened)
+            switch_button(p, e->jbutton.button, e->jbutton.state == SDL_PRESSED);
+#else
         if (p && e->jbutton.timestamp > p->opened && e->jbutton.button < p->nbtn)
             push_input(p, QBRT_PAD_BUTTON, p->btn_map[e->jbutton.button], e->jbutton.state == SDL_PRESSED ? 1.0f : 0.0f);
+#endif
         break;
     }
 }
+
+#ifdef __SWITCH__
+/* Opens SDL's Switch controllers as they are attached and closes them as
+ * they are detached: its driver lists all 8 slots all the time. */
+static void switch_scan(void) {
+    for (int i = 0; i < SW_PADS; i++) {
+        int on = qbrt_switch_pad_connected(i);
+        if (on && !find(i))
+            pad_open(i);
+        else if (!on && find(i))
+            pad_close(i);
+    }
+}
+#endif
 
 static void pads_init(void) {
     if (state)
@@ -433,6 +525,10 @@ void qbrt_sdl2_op_pad_poll(void *arg) {
     qbrt_sdl2_pad *p = arg;
     qbrt_pad_event *ev = p->ev;
     pads_init();
+#ifdef __SWITCH__
+    if (state == 1)
+        switch_scan();
+#endif
     if (!q_len && state == 1)
         qbrt_sdl2_pump_input();
     p->got = q_len != 0;

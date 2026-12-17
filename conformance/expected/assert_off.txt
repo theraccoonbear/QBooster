@@ -1,0 +1,7 @@
+after _ASSERT 0
+after _ASSERT 0 with a message
+msg$ m
+cond 0 
+ncalls: 2 
+after _ASSERT 65536
+after _ASSERT in a SUB

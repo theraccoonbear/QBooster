@@ -18,6 +18,12 @@ on:
 env:
   QBOOSTER_ENGINE: docker
 
+# A new push to a pull request cancels that pull request's older run; scheduled and manual runs
+# are never cancelled (docs/adr/1307-*.md).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   determinism:
     runs-on: ubuntu-24.04

@@ -61,6 +61,7 @@ arrays/nested_udt_array_of_udt_with_array
 arrays/nonzero_bounds_negative
 arrays/nonzero_bounds_positive
 arrays/whole_member_array_ops_nonzero_bounds
+auto_include/debug
 auto_include/no-debug
 cast/cast_test
 console/test
@@ -78,16 +79,26 @@ deviceinput/test
 dollar$sign$test/dollar$sign
 embed_relative/test
 environ/set_environ
+func_tostr/double
+func_tostr/float
+func_tostr/mmLiteral
+func_tostr/mmVariable
+func_tostr/single
 glut/mouseshow
 glut/screenshow
+hash/test
 include_paths/include_relative
 keyboard/devices_windows
 name with spaces/test
 operators_test/op_exp
 parens()/parens()
+precomp-flags/asserts
+precomp-flags/assertscon
 precomp-flags/console
 precomp-flags/consoleonly
+precomp-flags/debug
 precomp-flags/explicit
+print/auto_semicolon_insertion
 single'quote'test/single'quote'test
 source_ordering/data_positioning
 source_ordering/define
@@ -95,3 +106,4 @@ source_ordering/goto_gosub
 source_ordering/sub_after_main
 source_ordering/sub_before_main
 types/nested_udt
+types/udt

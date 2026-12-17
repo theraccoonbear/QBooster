@@ -1,11 +1,12 @@
 /*
- * VAL, HEX$ and OCT$.
+ * VAL, HEX$, OCT$ and _BIN$.
  *
  * qbrt_val, qbrt_val_i64 and qbrt_val_u64 port qbs_val<long double>(),
  * qbs_val<int64_t>() and qbs_val<uint64_t>() in QB64-PE's
- * internal/c/libqb/src/qbs_val.cpp; qbrt_hex, qbrt_hex_float, qbrt_oct and
- * qbrt_oct_float port func_hex(), func_hex_float(), func_oct() and
- * func_oct_float() in libqb/src/hexoctbin.cpp (QB64-PE 4.5.0).
+ * internal/c/libqb/src/qbs_val.cpp; qbrt_hex, qbrt_hex_float, qbrt_oct,
+ * qbrt_oct_float, qbrt_bin and qbrt_bin_float port func_hex(),
+ * func_hex_float(), func_oct(), func_oct_float(), func__bin() and
+ * func__bin_float() in libqb/src/hexoctbin.cpp (QB64-PE 4.5.0).
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License (see
@@ -354,4 +355,53 @@ qbrt_str *qbrt_hex_float(long double value) {
     }
     iv = qbrt_qbr(value);
     return qbrt_hex(iv, 8);
+}
+
+/* func__bin: one character per bit; a negative value takes neg_bits digits,
+ * or the next 16, 32 or 64 when it needs more */
+qbrt_str *qbrt_bin(int64_t value, int32_t neg_bits) {
+    char buf[64];
+    int32_t i, i2 = 0, i3;
+    uint64_t v = (uint64_t)value, v2 = v;
+    if ((v >> 63) & 1) {
+        for (i = 1; i <= 64; i++) {
+            if (!(v2 & 1))
+                i2 = i;
+            v2 >>= 1;
+        }
+        if (i2 >= neg_bits) {
+            i3 = 64;
+            if (i2 < 32)
+                i3 = 32;
+            if (i2 < 16)
+                i3 = 16;
+            i2 = i3;
+        } else {
+            i2 = neg_bits;
+        }
+    } else {
+        for (i = 1; i <= 64; i++) {
+            if (v2 & 1)
+                i2 = i;
+            v2 >>= 1;
+        }
+    }
+    if (!i2)
+        return qbrt_str_lit("0", 1);
+    for (i = i2 - 1; i >= 0; i--) {
+        buf[i] = (char)('0' + (v & 1));
+        v >>= 1;
+    }
+    return qbrt_str_lit(buf, i2);
+}
+
+/* func__bin_float: the bounds are the double 9.223372036854776E18 (2^63); in
+ * range, the value rounded as qbr does (qbr_longdouble_to_uint64 is the same
+ * FISTP on x86-64) and written with 32 bits for a negative value */
+qbrt_str *qbrt_bin_float(long double value) {
+    if (value >= (long double)9.223372036854776E18 || value <= -(long double)9.223372036854776E18) {
+        qbrt_error(6);
+        return qbrt_str_lit("", 0);
+    }
+    return qbrt_bin(qbrt_qbr(value), 32);
 }

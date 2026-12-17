@@ -125,6 +125,18 @@ static const struct {
     {"VAL", "VAL(stringValue$[, numericalType])"},
     {"HEX$", "HEX$(decimalNumber)"},
     {"OCT$", "OCT$(number)"},
+    {"_BIN$", "_BIN$(number)"},
+    {"_TOSTR$", "_TOSTR$(number[,digits])"},
+    {"_TRIM$", "_TRIM$(text$)"},
+    {"_STRCMP", "_STRCMP(string1$, string2$)"},
+    {"_STRICMP", "_STRICMP(string1$, string2$)"},
+    {"_BASE64ENCODE$", "_BASE64ENCODE$(stringToEncode$)"},
+    {"_BASE64DECODE$", "_BASE64DECODE$(stringToDecode$)"},
+    {"_CRC32", "_CRC32(dataString$)"},
+    {"_ADLER32", "_ADLER32(dataString$)"},
+    {"_MD5$", "_MD5$(dataString$)"},
+    {"_ENCODEURL$", "_ENCODEURL$(url$)"},
+    {"_DECODEURL$", "_DECODEURL$(url$)"},
     {"_RGB32", "_RGB32(red&, green&, blue&[, alpha&]) or _RGB32(intensity&[, alpha&])"},
     {NULL, NULL}};
 
