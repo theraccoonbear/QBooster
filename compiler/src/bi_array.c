@@ -61,19 +61,33 @@ const Builtin array_funcs[] = {
     {0},
 };
 
-/* ERASE name[, name ...] */
+/* ERASE name[, name ...]; a name may be an array element of a TYPE
+ * (base.element), whose values are zeroed in place, with qb64pe's messages
+ * (source/qb64pe.bas, 'ERASE') */
 static void sema_erase(Sema *s, Stmt *st) {
     if (st->nargs == 0)
         fatal_at(st->line, "ERASE needs an array name");
     for (int i = 0; i < st->nargs; i++) {
-        if (!st->args[i])
+        Expr *a = st->args[i];
+        if (!a)
             fatal_at(st->line, "ERASE needs an array name");
-        sx_array(s, st->args[i], "ERASE");
+        if (a->kind != EX_FIELD) {
+            sx_array(s, a, "ERASE");
+            continue;
+        }
+        if (a->has_args)
+            fatal_at(a->line, "Incorrect number of arguments");
+        if (!sx_field(s, a)->ndims)
+            fatal_at(a->line, "Undefined array passed to ERASE");
     }
 }
 
 static void emit_erase(Emitter *E, Stmt *st) {
     for (int i = 0; i < st->nargs; i++) {
+        if (st->args[i]->kind == EX_FIELD) {
+            ex_member_clear(E, st->args[i]);
+            continue;
+        }
         StrBuf b;
         sb_init(&b);
         sb_puts(&b, RT("arr_erase") "(");

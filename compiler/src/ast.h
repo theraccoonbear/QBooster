@@ -163,6 +163,7 @@ typedef struct {
     int ndims;     /* array: number of dimensions; 0 scalar */
     Expr **bounds; /* array: lower (NULL: 0) and upper bound per dimension */
     struct Var *var; /* sema: the array */
+    struct Expr *member; /* REDIM of an array element of a TYPE: the element, without subscripts */
 } DimDecl;
 
 /* An element of a TYPE. Array elements have constant bounds; the first

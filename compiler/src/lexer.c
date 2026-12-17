@@ -129,6 +129,19 @@ static int peekc(Lexer *L, size_t off) {
     return L->pos + off < L->len ? (unsigned char)L->s[L->pos + off] : 0;
 }
 
+/* A '.' with blanks around it, after a name or ')' and before a name: qb64pe reads
+ * a . b and x ( 0 ) . b as a.b and x(0).b (conformance/type_dot_spaces). */
+static int spaced_dot(Lexer *L) {
+    size_t k = 1;
+    while (peekc(L, k) == ' ' || peekc(L, k) == '\t')
+        k++;
+    int n = peekc(L, k);
+    if ((!isalpha(n) && n != '_') || !out.n)
+        return 0;
+    TokKind last = out.toks[out.n - 1].kind;
+    return last == TK_IDENT || last == TK_RPAREN;
+}
+
 static char *upper_dup(const char *s, size_t n) {
     char *r = xstrndup(s, n);
     for (size_t i = 0; i < n; i++)
@@ -954,8 +967,9 @@ static void lex_file(const char *path, const char *name, int main_line) {
                 lex_data(&L);
             continue;
         }
-        if (c == '.' && L.pos > 0 && (isalpha(peekc(&L, 1)) || peekc(&L, 1) == '_') &&
-            (isalnum((unsigned char)L.s[L.pos - 1]) || L.s[L.pos - 1] == '_' || L.s[L.pos - 1] == ')')) {
+        if (c == '.' && ((L.pos > 0 && (isalpha(peekc(&L, 1)) || peekc(&L, 1) == '_') &&
+                          (isalnum((unsigned char)L.s[L.pos - 1]) || L.s[L.pos - 1] == '_' || L.s[L.pos - 1] == ')')) ||
+                         spaced_dot(&L))) {
             push(&L, TK_DOT);
             L.pos++;
             continue;
