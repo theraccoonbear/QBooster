@@ -30,9 +30,12 @@
 #              build/steamdeck/sss/sss as scripts/steamdeck-pack.sh left it,
 #              with its bundled lib/ first on the library path; nothing is
 #              built; compared as the qbooster build is
-#   --suspend  20 s into the runs stop every process of the program with
+#   --suspend  5 s into the runs stop every process of the program with
 #              SIGSTOP for 10 s, then continue it (a suspend and resume: the
-#              clock jumps while nothing of the program runs)
+#              clock jumps while nothing of the program runs); fails when no
+#              process was running then. On the CI runner the
+#              playthrough (13100 frames) took 15 s; the waiver and gated runs
+#              (1800 and 1500 frames) may be over by 5 s.
 #   --no-build use the build scripts/sss-game.sh already made (the core and the
 #              frontend, or the app, are built again)
 #
@@ -157,19 +160,19 @@ program_pids() {
     done
 }
 
-# --suspend: 20 s in, SIGSTOP every process of the program for 10 s, then SIGCONT
+# --suspend: 5 s in, SIGSTOP every process of the program for 10 s, then SIGCONT
 suspend_resume() {
     local pids
-    sleep 20
+    sleep 5
     pids=$(program_pids)
-    [ -n "$pids" ] || { echo "no process of $BIN was running at 20 s" >"$OUT/suspend.log"; return; }
+    [ -n "$pids" ] || { echo "no process of $BIN was running at 5 s" >"$OUT/suspend.log"; return; }
     # shellcheck disable=SC2086 # a list of pids
     kill -STOP $pids
-    echo "stopped $(wc -w <<<"$pids") process(es) of $BIN at 20 s" >"$OUT/suspend.log"
+    echo "stopped $(wc -w <<<"$pids") process(es) of $BIN at 5 s" >"$OUT/suspend.log"
     sleep 10
     # shellcheck disable=SC2086
     kill -CONT $pids
-    echo "continued them at 30 s" >>"$OUT/suspend.log"
+    echo "continued them at 15 s" >>"$OUT/suspend.log"
 }
 
 trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
