@@ -76,7 +76,10 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
 | [1374](1374-qb64pe-compile-tests-as-a-ratchet.md) | Accepted | QB64-PE's own compile_tests run through qbooster as a per-test ratchet, fetched each run, with nothing of them committed |
 | [1379](1379-consoles-through-homebrew-stance-routes-and-ranked-targets.md) | Proposed | Consoles through homebrew: open toolchains only, two routes, and the next targets ranked (PS Vita, Wii U, then New 3DS behind a speed check) |
+| [1380](1380-steam-deck-tarball-built-in-the-steam-runtime-sdk.md) | Proposed | Steam Deck: a Linux tarball built in the Steam Runtime 3 (sniper) SDK, with SDL2 built there and bundled; no Steamworks API |
 | [1382](1382-switch-libretro-core-in-retroarch-nro.md) | Proposed | The Nintendo Switch build: the libretro core as a static library linked into a pinned RetroArch, built with devkitA64 in devkitPro's image pinned by digest |
+| [1383](1383-switch-native-sdl2-homebrew-app.md) | Proposed (built in CI; a person's check on a Switch is open on #383) | A native Nintendo Switch homebrew app is the sdl2 backend over devkitPro's switch-sdl2, host-driven, its data in the .nro's RomFS and its files in sdmc:/switch/NAME |
 | [1385](1385-type-layout-check.md) | Accepted | _MEM and _OFFSET of TYPE values only for TYPEs whose C layout is qb64pe's packed one, checked at compile time and asserted in the C |
+| [1414](1414-switch-newlib-checked-off-the-device.md) | Accepted | The Switch's newlib is checked off the device: programs built with devkitA64 and the .nro's newlib run as static aarch64 Linux executables in CI |
 | [1430](1430-vita-libretro-core-in-retroarch-vpk.md) | Proposed | The PS Vita build: the libretro core linked into a pinned RetroArch as a .vpk with vitasdk's image pinned by digest, and the Vita's newlib run on Linux under qemu-arm |
 <!-- adr-index:end -->

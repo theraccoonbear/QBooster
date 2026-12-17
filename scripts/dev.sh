@@ -31,10 +31,15 @@
 #                          ref file:
 #                            switch     devkitPro's devkitA64, tools/switch/devkita64.ref
 #                                       (docs/adr/1382-*.md)
+#                            steamrt    Valve's Steam Runtime SDK, tools/steamdeck/steamrt.ref
+#                                       (docs/adr/1380-*.md)
+#                            archlinux  Arch Linux's base, tools/steamdeck/archlinux.ref
+#                                       (docs/adr/1380-*.md)
 #                            vita       vitasdk's image, tools/vita/vitasdk.ref
 #                                       (docs/adr/1430-*.md)
 #   QBOOSTER_PULL_REGISTRIES  registries tried in order for such an image
-#                          (default: mirror.gcr.io docker.io)
+#                          (default: mirror.gcr.io docker.io for switch, archlinux
+#                          and vita, registry.gitlab.steamos.cloud for steamrt)
 #   QBOOSTER_SWITCH_REGISTRIES  the same for switch only, when
 #                          QBOOSTER_PULL_REGISTRIES is unset
 #   QBOOSTER_DEV_KVM=1     pass /dev/kvm into the container (the Android emulator)
@@ -58,6 +63,8 @@ TARGET=${QBOOSTER_DEV_TARGET:-dev}
 PULL_REF= PULL_REGISTRIES=
 case $TARGET in
 switch) PULL_REF=tools/switch/devkita64.ref PULL_REGISTRIES=${QBOOSTER_SWITCH_REGISTRIES:-mirror.gcr.io docker.io} ;;
+steamrt) PULL_REF=tools/steamdeck/steamrt.ref PULL_REGISTRIES=registry.gitlab.steamos.cloud ;;
+archlinux) PULL_REF=tools/steamdeck/archlinux.ref PULL_REGISTRIES="mirror.gcr.io docker.io" ;;
 vita) PULL_REF=tools/vita/vitasdk.ref PULL_REGISTRIES="mirror.gcr.io docker.io" ;;
 esac
 PULL_REGISTRIES=${QBOOSTER_PULL_REGISTRIES:-$PULL_REGISTRIES}
