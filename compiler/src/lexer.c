@@ -1010,12 +1010,20 @@ static void lex_file(const char *path, const char *name, int main_line) {
         if (c == '(') { push(&L, TK_LPAREN); L.pos++; continue; }
         if (c == ')') { push(&L, TK_RPAREN); L.pos++; continue; }
         if (c == '#') { push(&L, TK_HASH); L.pos++; continue; }
-        if (c == '<' || c == '>') {
-            int c2 = peekc(&L, 1);
+        if (c == '<' || c == '>' || c == '=') {
+            /* qb64pe's lineformat joins two of < = > with only spaces between them and spells
+             * >< as <>, => as >= and =< as <= (compare_spellings) */
+            size_t k = L.pos + 1;
+            while (k < L.len && L.s[k] == ' ')
+                k++;
+            int c2 = k < L.len ? L.s[k] : 0;
+            const char *op = c == '<' ? (c2 == '=' ? "<=" : c2 == '>' ? "<>" : NULL)
+                           : c == '>' ? (c2 == '=' ? ">=" : c2 == '<' ? "<>" : NULL)
+                                      : (c2 == '>' ? ">=" : c2 == '<' ? "<=" : NULL);
             Token *t = push(&L, TK_OP);
-            if ((c == '<' && (c2 == '=' || c2 == '>')) || (c == '>' && c2 == '=')) {
-                t->text = xstrndup(L.s + L.pos, 2);
-                L.pos += 2;
+            if (op) {
+                t->text = xstrndup(op, 2);
+                L.pos = k + 1;
             } else {
                 t->text = xstrndup(L.s + L.pos, 1);
                 L.pos++;
