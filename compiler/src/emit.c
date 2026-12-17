@@ -1155,6 +1155,23 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
 
 static void emit_binary(StrBuf *b, Expr *e);
 
+/* "(opq(x) != 0)" or "(opq(x) == 0)": an operand of _ANDALSO, _ORELSE or
+ * _NEGATE as a truth value. The identity function keeps a constant or
+ * bitwise operand (1 OR 2) from gcc's -Wint-in-bool-context and clang's
+ * -Wconstant-logical-operand and -Wtautological-bitwise-compare. */
+static void emit_truth(StrBuf *b, Conv c, Expr *x, const char *cmp) {
+    CType ct = is_qbr(c) ? CT_LLONG : x->ct;
+    const char *fn = ct == CT_INT ? RT("opq_int") : ct == CT_UINT ? RT("opq_uint") : ct == CT_LLONG ? RT("opq_ll")
+                   : ct == CT_ULLONG ? RT("opq_ull") : NULL;
+    sb_putc(b, '(');
+    if (fn)
+        sb_printf(b, "%s(", fn);
+    else
+        sb_putc(b, '(');
+    emit_conv(b, c, x);
+    sb_printf(b, ") %s 0)", cmp);
+}
+
 /* v converts to a C float (24-bit significand), and so to every wider float type, exactly. */
 static int float_exact(uint64_t v) {
     while (v && !(v & 1))
@@ -1197,9 +1214,9 @@ static void emit_expr(StrBuf *b, Expr *e) {
         return;
     case EX_UNARY:
         if (e->op == OP_NEGATE) {
-            sb_puts(b, "(-((");
-            emit_conv(b, e->conv_a, e->a);
-            sb_puts(b, ") == 0))");
+            sb_puts(b, "(-");
+            emit_truth(b, e->conv_a, e->a, "==");
+            sb_putc(b, ')');
             return;
         }
         sb_puts(b, e->op == OP_NEG ? "(-(" : "(~(");
@@ -1273,13 +1290,12 @@ static void emit_binary(StrBuf *b, Expr *e) {
         return;
     }
     if (e->op == OP_ANDALSO || e->op == OP_ORELSE) {
-        /* qb64pe: -(a && b); each operand compared with 0, which gcc's
-         * -Wint-in-bool-context and clang's -Wconstant-logical-operand accept */
-        sb_puts(b, "(-((");
-        emit_conv(b, e->conv_a, e->a);
-        sb_puts(b, e->op == OP_ANDALSO ? ") != 0 && (" : ") != 0 || (");
-        emit_conv(b, e->conv_b, e->b);
-        sb_puts(b, ") != 0))");
+        /* qb64pe: -(a && b) */
+        sb_puts(b, "(-(");
+        emit_truth(b, e->conv_a, e->a, "!=");
+        sb_puts(b, e->op == OP_ANDALSO ? " && " : " || ");
+        emit_truth(b, e->conv_b, e->b, "!=");
+        sb_puts(b, "))");
         return;
     }
     int rel = e->op >= OP_EQ && e->op <= OP_GE;

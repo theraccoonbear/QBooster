@@ -19,7 +19,7 @@ qb64pe 4.5.0 lists `_ORELSE`, `_ANDALSO`, IMP, EQV, XOR, OR, AND, `_NEGATE`, NOT
 
 - The parser has `_ORELSE` and `_ANDALSO` levels below IMP and a `_NEGATE` level between AND and NOT whose operand is parsed at the NOT level, so the forms qb64pe rejects fail to parse. The words are never names in an expression.
 - Sema types them as AND (float operands rounded with `qbr`, AND's markup, the _OFFSET rules) with the C type `int`.
-- The emitter writes `(-((a) != 0 && (b) != 0))`, `(-((a) != 0 || (b) != 0))` and `(-((a) == 0))`; the comparisons with 0 keep gcc's `-Wint-in-bool-context` and clang's `-Wconstant-logical-operand` quiet. No operand of `_ANDALSO` or `_ORELSE` is hoisted into an evaluation temporary, and a statement that holds one is not pure for kept element addresses (ADR-1220), so no subscript of a skipped operand is checked ahead of time.
+- The emitter writes `(-((qbrt_opq_T(a) != 0) && (qbrt_opq_T(b) != 0)))`, the same with `||`, and `(-(qbrt_opq_T(a) == 0))`, T the operand's C type. The identity function and the comparison with 0 keep constant and bitwise operands (`1 OR 2 _ANDALSO x`) clear of gcc's `-Wint-in-bool-context` and clang's `-Wconstant-logical-operand` and `-Wtautological-bitwise-compare` (the last seen in emcc builds). No operand of `_ANDALSO` or `_ORELSE` is hoisted into an evaluation temporary, and a statement that holds one is not pure for kept element addresses (ADR-1220), so no subscript of a skipped operand is checked ahead of time.
 - ADR-1129 rule 3 also applies when the right operand of AND is a call-free `_ANDALSO`, `_ORELSE` or `_NEGATE`.
 - A CONST using any of the three is rejected.
 - `x _NEGATE y` is rejected (a parse error), not reproduced: it is an accident of qb64pe's block joining, not a documented form.
