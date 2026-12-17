@@ -56,7 +56,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `CONST` | keyword | supported | [const_redef_float.bas](../conformance/const_redef_float.bas) (+35) |  |
 | `DATA` | keyword | supported | [data_forms.bas](../conformance/data_forms.bas) (+18) |  |
 | `DECLARE` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) (+2) |  |
-| `DEF` | statement | missing | rejected: unsupported statement 'DEF' |  |
+| `DEF` | statement | missing | rejected: Command not implemented | qb64pe rejects DEF FN and every DEF but DEF SEG: Command not implemented (#325) |
 | `DEFDBL` | keyword | missing | rejected: SUB 'DEFDBL' is not defined |  |
 | `DEFINT` | keyword | missing | rejected: SUB 'DEFINT' is not defined |  |
 | `DEFLNG` | keyword | missing | rejected: SUB 'DEFLNG' is not defined |  |
@@ -73,7 +73,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 4 today; t
 | `ERASE` | keyword | supported | [arr_erase.bas](../conformance/arr_erase.bas) (+16) |  |
 | `EVERYCASE` | keyword | missing | rejected: expected CASE, found 'EVERYCASE' |  |
 | `EXIT` | keyword | supported | [loop_cond_err.bas](../conformance/loop_cond_err.bas) (+39) |  |
-| `FN` | keyword | missing | [static_locals.bas](../conformance/static_locals.bas) (+1); rejected: unsupported statement 'DEF' |  |
+| `FN` | keyword | missing | [static_locals.bas](../conformance/static_locals.bas) (+1); rejected: Command not implemented | qb64pe rejects DEF FN: Command not implemented (#325) |
 | `FOR` | keyword | supported | [file_errors.bas](../conformance/file_errors.bas) (+193) |  |
 | `FREE` | keyword | untested | implicit variable or array | Neither qb64pe.bas nor subs_functions.bas parses it: an ordinary name in qb64pe 4.5.0 (the probe prints 1 in both) |
 | `FUNCTION` | keyword | supported | [func_return.bas](../conformance/func_return.bas) (+73) |  |
