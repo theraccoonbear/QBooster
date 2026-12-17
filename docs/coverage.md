@@ -46,7 +46,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
 | `ALIAS` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) | Only in DECLARE LIBRARY of a runtime shim library (ADR-1048) |
-| `AND` | keyword | supported | [eval_order_and.bas](../conformance/eval_order_and.bas) (+63) |  |
+| `AND` | keyword | supported | [eval_order_and.bas](../conformance/eval_order_and.bas) (+65) |  |
 | `AS` | keyword | supported | [mem_err_put_uninit.bas](../conformance/mem_err_put_uninit.bas) (+344) |  |
 | `BASE` | keyword | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) |  |
 | `BYVAL` | keyword | supported | [declare_library.bas](../conformance/declare_library.bas) | Only in DECLARE LIBRARY of a runtime shim library (ADR-1048) |
@@ -79,7 +79,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `FUNCTION` | keyword | supported | [func_return.bas](../conformance/func_return.bas) (+61) |  |
 | `GOSUB` | keyword | supported | [gosub_forms.bas](../conformance/gosub_forms.bas) (+8) |  |
 | `GOTO` | keyword | supported | [on_goto.bas](../conformance/on_goto.bas) (+113) |  |
-| `IF` | keyword | supported | [include_meta.bas](../conformance/include_meta.bas) (+121) |  |
+| `IF` | keyword | supported | [include_meta.bas](../conformance/include_meta.bas) (+123) |  |
 | `IMP` | keyword | supported | [bitops.bas](../conformance/bitops.bas) (+5) |  |
 | `INTEGER` | keyword | supported | [arr_dup.bas](../conformance/arr_dup.bas) (+213) |  |
 | `IS` | keyword | supported | [select_case.bas](../conformance/select_case.bas) (+6) |  |
@@ -106,7 +106,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `STRING` | keyword | supported | [unused_params.bas](../conformance/unused_params.bas) (+144) |  |
 | `SUB` | keyword | supported | [label_sub_names.bas](../conformance/label_sub_names.bas) (+128) |  |
 | `SWAP` | statement | missing | rejected: unsupported statement 'SWAP' |  |
-| `THEN` | keyword | supported | [elseif_err.bas](../conformance/elseif_err.bas) (+121) |  |
+| `THEN` | keyword | supported | [elseif_err.bas](../conformance/elseif_err.bas) (+123) |  |
 | `TO` | keyword | supported | [arr_preserve_multi.bas](../conformance/arr_preserve_multi.bas) (+213) |  |
 | `TYPE` | keyword | supported | [type_nested.bas](../conformance/type_nested.bas) (+24) |  |
 | `UBOUND` | function | supported | [arr_option_base.bas](../conformance/arr_option_base.bas) (+32) |  |
@@ -138,21 +138,21 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `$ASSERTS` | metacommand | missing | rejected: unsupported metacommand $ASSERTS |  |
 | `$CHECKING` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
 | `$COLOR` | metacommand | missing | rejected: unsupported metacommand $COLOR:32 |  |
-| `$CONSOLE` | metacommand | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+382) |  |
+| `$CONSOLE` | metacommand | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+384) |  |
 | `$DEBUG` | metacommand | missing | rejected: unsupported metacommand $DEBUG | IDE debugger link; no meaning outside the IDE |
 | `$DYNAMIC` | metacommand | supported | [arr_dynamic_meta.bas](../conformance/arr_dynamic_meta.bas) (+1) |  |
-| `$ELSE` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) |  |
-| `$ELSEIF` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) |  |
+| `$ELSE` | metacommand | supported | [meta_if_compare.bas](../conformance/meta_if_compare.bas) (+2) |  |
+| `$ELSEIF` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
 | `$EMBED` | metacommand | supported | [img_png_forms.bas](../conformance/img_png_forms.bas) (+5) |  |
-| `$END` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
+| `$END` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+3) |  |
 | `$ENDIF` | metacommand | untested |  |  |
 | `$ERROR` | metacommand | untested |  |  |
 | `$EXEICON` | metacommand | [platform-limited](platforms.md#kw-exeicon) | rejected: unsupported metacommand $EXEICON:'./icon.ico' | Windows executable icon; no equivalent on other targets |
 | `$FORMAT` | metacommand | missing | rejected: unsupported metacommand $FORMAT | Source formatting for the qb64pe IDE only |
-| `$IF` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
+| `$IF` | metacommand | supported | [meta_if_version.bas](../conformance/meta_if_version.bas) (+3) |  |
 | `$INCLUDE` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+2) |  |
 | `$INCLUDEONCE` | metacommand | missing | rejected: unsupported metacommand $INCLUDEONCE |  |
-| `$LET` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) |  |
+| `$LET` | metacommand | supported | [include_meta.bas](../conformance/include_meta.bas) (+1) |  |
 | `$MIDISOUNDFONT` | metacommand | missing | rejected: unsupported metacommand $MIDISOUNDFONT:DEFAULT |  |
 | `$NOPREFIX` | metacommand | missing | rejected: unsupported metacommand $NOPREFIX |  |
 | `$RESIZE` | metacommand | missing | [win_resize_stretch.bas](../conformance/win_resize_stretch.bas); rejected: unsupported metacommand $RESIZE:ON |  |
@@ -178,9 +178,9 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `INPUT$` | function | supported | [input_dollar_errors.bas](../conformance/input_dollar_errors.bas) (+5) |  |
 | `LOCATE` | statement | supported | [gfx_locate_console.bas](../conformance/gfx_locate_console.bas) (+3) |  |
 | `OFF` | keyword | supported | [console_state.bas](../conformance/console_state.bas) (+6) | Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...) |
-| `ONLY` | keyword | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+340) |  |
+| `ONLY` | keyword | supported | [end_implicit.bas](../conformance/end_implicit.bas) (+342) |  |
 | `POS` | function | supported | [print_csrlin_pos.bas](../conformance/print_csrlin_pos.bas) (+2) | On the console only (column 1, as qb64pe on Linux); fails fast on a screen or image |
-| `PRINT` | statement | supported | [print_separators.bas](../conformance/print_separators.bas) (+384) |  |
+| `PRINT` | statement | supported | [print_separators.bas](../conformance/print_separators.bas) (+386) |  |
 | `SPC` | function | supported | [print_spc.bas](../conformance/print_spc.bas) (+1) | On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING |
 | `TAB` | function | supported | [print_tab.bas](../conformance/print_tab.bas) (+2) | On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING |
 | `USING` | keyword | supported | [print_using_strings.bas](../conformance/print_using_strings.bas) (+14) |  |
@@ -376,7 +376,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 2 today; t
 | `RUN` | keyword | [platform-limited](platforms.md#kw-run) | rejected: unsupported statement 'RUN' | RUN with a file name starts another program; needs a process model |
 | `SHELL` | function, statement | [platform-limited](platforms.md#kw-shell) | rejected: unsupported statement 'SHELL' | Runs a host command; no shell in the browser, libretro or mobile |
 | `SLEEP` | statement | supported | [sleep_basic.bas](../conformance/sleep_basic.bas) (+1) |  |
-| `SYSTEM` | statement | supported | [display_console.bas](../conformance/display_console.bas) (+379) |  |
+| `SYSTEM` | statement | supported | [display_console.bas](../conformance/display_console.bas) (+381) |  |
 | `TIME$` | function, statement | supported | [clock_set.bas](../conformance/clock_set.bas) (+2) | The statement sets nothing on any target: sub_time is a stub in libqb |
 | `TIMER` | function, statement | supported | [sleep_basic.bas](../conformance/sleep_basic.bas) (+14) | The function is supported; the ON TIMER event statements are not |
 | `_COMMANDCOUNT` | function | supported | [commandcount.bas](../conformance/commandcount.bas) |  |
