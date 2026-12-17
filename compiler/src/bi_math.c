@@ -126,7 +126,7 @@ static void emit_abs(StrBuf *b, Expr *e) {
     case QT_OFFSET: sb_puts(b, RT("abs_i64") "("); break;
     case QT_SINGLE: sb_puts(b, "fabsf("); break;
     case QT_DOUBLE: sb_puts(b, "fabs("); break;
-    /* func_abs((int64)(x)) for a _BIT value (conformance/bit_funcs) */
+    /* func_abs((int64)(x)) for a _BIT value (conformance/bit_type_funcs) */
     default: sb_puts(b, qt_is_bit(x->qt) ? RT("abs_i64") "(" : "fabsl("); break;
     }
     cast_to_qt(b, x);
