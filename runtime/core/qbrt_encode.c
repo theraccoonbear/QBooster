@@ -2,17 +2,22 @@
  * _BASE64ENCODE$, _BASE64DECODE$, _CRC32, _ADLER32, _MD5$, _ENCODEURL$ and
  * _DECODEURL$.
  *
- * Ports of QB64-PE 4.5.0: func__base64encode and func__base64decode
- * (internal/c/parts/data/encoding.cpp over modp_b64.cpp with
- * ModpDecodePolicy::kStrict), func__crc32 and func__adler32
- * (parts/data/compression.cpp over miniz's mz_crc32 and mz_adler32),
- * func__md5 (parts/video/font/hashing.cpp over FreeType's md5.c, written
- * as upper-case hex), and the BASIC FUNCTIONs _IKW_EncodeURL$ and
- * _IKW_DecodeURL$ of internal/support/include/afterlastline.bm.
+ * The behaviour follows QB64-PE 4.5.0's func__base64encode and
+ * func__base64decode (internal/c/parts/data/encoding.cpp, which uses
+ * modp_b64 with ModpDecodePolicy::kStrict), func__crc32 and func__adler32
+ * (parts/data/compression.cpp, which uses miniz's mz_crc32 and mz_adler32)
+ * and func__md5 (parts/video/font/hashing.cpp, which uses FreeType's md5.c;
+ * the result as upper-case hex). The Base64, CRC-32, Adler-32 and MD5 code
+ * here is an independent implementation of those standard algorithms, not
+ * taken from modp_b64, miniz or FreeType.
+ *
+ * qbrt_encodeurl and qbrt_decodeurl are ports of the BASIC FUNCTIONs
+ * _IKW_EncodeURL$ and _IKW_DecodeURL$ of QB64-PE's
+ * internal/support/include/afterlastline.bm.
  * Pinned by conformance/str_base64, str_hash and str_url.
  *
- * Original code: Copyright 2022-2024 QB64 Phoenix Edition Team. MIT License
- * (see qbrt_numfmt.c for the full notice).
+ * Original code (the URL functions): Copyright 2022-2024 QB64 Phoenix
+ * Edition Team. MIT License (see qbrt_numfmt.c for the full notice).
  */
 #include "qbrt.h"
 
