@@ -113,7 +113,7 @@ The facts below were checked during this work. Each one names its source; anythi
    - Job `vita`: in the dev image, `make WERROR=1`, SSS and `scripts/sss-game.sh sss.bas`; then RetroArch from the cache keyed by its ref and `scripts/fetch-retroarch.sh`; then `QBOOSTER_DEV_TARGET=vita scripts/dev.sh env WERROR=1 scripts/vita-vpk.sh --title-id QBSS00001 --name sss --title "Super Spaceguy Shooter" --ux0 --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c`. It uploads `build/vita/sss/ux0/` as the artifact `sss-vita`.
    - Job `vita-newlib`: `scripts/fetch-qemu.sh`, then `QBOOSTER_DEV_TARGET=vita scripts/dev.sh make TARGET=vita-linux WERROR=1 test`.
    - Both jobs are in the gate's `needs`. Neither runs on macOS.
-10. **The native SDL2 `.vpk` is a follow-up.** Building it needs the Vita's pad and touch mapping, an entry point, and the `app0:` directory handling that #413 (ADR-1383) adds for the Switch's native build, so it waits for #413 to land. It is filed as its own issue.
+10. **The native SDL2 `.vpk` is a follow-up.** Building it needs the Vita's pad and touch mapping, an entry point, and the `app0:` directory handling that #413 (ADR-1383) adds for the Switch's native build, so it waits for #413 to land. It is #442.
 
 ## Hand check on a Vita
 
@@ -124,7 +124,7 @@ The steps are posted on #430: install with VitaShell; copy `data/sss/` to `ux0:d
 - **ADR-1065 on this target.** The Vita's libm, libc formatting, integer and float code paths now run off the device: every conformance case passes under `TARGET=vita-linux`, apart from the cases whose `requires` the Vita's newlib does not meet.
   - Those are the x87 and glibc-libm cases, `fine-sleep`, `shell`, `x86-default-nan` and `posix-files`.
   - The glibc-libm cases are skipped, so newlib's libm is compared only where other cases call it, and in those calls the suite found no difference from the blessed output.
-  - SSS's playthrough is not yet run under `TARGET=vita-linux`. Its runners execute the game directly, so it needs binfmt or a launcher prefix, and that is a follow-up issue.
+  - SSS's playthrough is not yet run under `TARGET=vita-linux`. Its runners execute the game directly, so it needs binfmt or a launcher prefix, and that is #443.
   - What remains for the device:
     - the libretro frontend and its thread;
     - FPSCR's state on the program thread (decision 4 sets it, but only a device shows that nothing else changes it);
