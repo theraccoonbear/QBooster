@@ -189,7 +189,7 @@ static void emit_field(StrBuf *b, Expr *e) {
     Field *f = e->field;
     emit_lvalue(b, e->a);
     sb_printf(b, ".%s", f->cname);
-    if (!f->ndims)
+    if (!f->ndims || !e->has_args)
         return;
     sb_putc(b, '[');
     int64_t stride = 1;
@@ -535,10 +535,36 @@ static char *array_setup(Var *a) {
     return sb_take(&b);
 }
 
+/* ERASE, and REDIM without _PRESERVE, of an array element of a TYPE: its values
+ * zeroed in place, its strings emptied (qb64pe source/qb64pe.bas, 'ERASE' and
+ * 'REDIM': memset, ->len=0 and clear_udt_with_varstrings per value). */
+void ex_member_clear(Emitter *E, Expr *e) {
+    Field *f = e->field;
+    StrBuf lv;
+    sb_init(&lv);
+    emit_lvalue(&lv, e);
+    if (f->type == QT_STRING && !f->fixlen)
+        ex_line(E, "{ " RT("str") " **qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) qbmp[i]->len = 0; }", lv.s,
+                f->count);
+    else if (f->type == QT_UDT && f->udt->has_strings)
+        ex_line(E, "{ %s *qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) { %s_free(&qbmp[i]); %s_init(&qbmp[i]); } }",
+                f->udt->cname, lv.s, f->count, f->udt->cname, f->udt->cname);
+    else
+        ex_line(E, "memset(&%s, 0, sizeof(((%s *)0)->%s));", lv.s, e->a->udt->cname, f->cname);
+    sb_free(&lv);
+}
+
 /* DIM or REDIM of the dynamic arrays of a statement; 0 if there are none */
 static int emit_dim(Emitter *E, Stmt *s) {
     int any = 0;
     for (int i = 0; i < s->ndecls; i++) {
+        if (s->decls[i].member) {
+            if (!s->preserve) {
+                ex_member_clear(E, s->decls[i].member);
+                any = 1;
+            }
+            continue;
+        }
         Var *a = s->decls[i].var;
         if (!a || (a->is_static && !s->mode))
             continue;

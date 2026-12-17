@@ -1,0 +1,7 @@
+error 9 
+erase 0  9 
+error 9 
+erase list [] 8  0 
+error 9 
+redim 0  9 
+preserve 8 two
