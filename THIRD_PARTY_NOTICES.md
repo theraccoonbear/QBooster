@@ -184,6 +184,23 @@ GPL obligation: as for sss-switch (RetroArch `v1.22.2`, commit `69a4f0ea`, the s
 
 Not linked: libpng (named on the link line, zero members), libstdc++ (zero members), vitaGL, vitashark, SDL2 and libvita2d. The qemu image used by `vita-newlib` is a test tool and is not in the `.vpk`.
 
+### sss-vita-native (`.vpk` over the SDL2 backend)
+
+Built by `scripts/vita-app.sh` (ADR-1442) in the same vitasdk image as sss-vita. The `.vpk` holds `eboot.bin`, `sce_sys/param.sfo` and `assets/` (SSS data); everything else is statically linked into the eboot. There is no RetroArch in it. Evidence below is the link line (`sdl2-config --static-libs` and the package metadata in the image) and the linked ELF's symbols (`arm-vita-eabi-nm`, `-objdump`) of a local build; the CI artifact itself was not inspected.
+
+| Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
+|---|---|---|---|---|
+| QBooster runtime and generated SSS C | this repository | as above | `qbrt_` symbols in the ELF | repository |
+| SDL2 (vitasdk `sdl2_vitagl`) | 2.32.8-2 | zlib: `/usr/local/vitasdk/arm-vita-eabi/share/licenses/SDL2/LICENSE.txt` in the image, "Copyright (C) 1997-2025 Sam Lantinga"; the package's `%LICENSE%` is `Zlib` | `libSDL2.a` on the link line; `SDL_VITA_JoystickDriver` and `VITA_PollTouch` in the ELF's inputs | the image |
+| vitaGL | `0.0.0.r1574.ga226645-1` (package) | LGPL-3.0 as GitHub reports it for `Rinnegatamante/vitaGL` (`COPYING`); the file's text was not read and the package metadata has no licence field | `-lvitaGL` on the link line; its C++ needs `-lstdc++` to link | GitHub API; the image |
+| vitaShaRK | 1.7-1 | LGPL-3.0: `LICENSE` of `Rinnegatamante/vitaShaRK` read (opens "GNU LESSER GENERAL PUBLIC LICENSE Version 3, 29 June 2007"); that the package is built from that repository's master is unverified | `-lvitashark` | upstream file |
+| libmathneon | `0.0.0.r11.g0faab81-1` (package) | unverified: `Rinnegatamante/math-neon` reports no licence to GitHub and a `LICENSE` file was not found at master | `-lmathneon`; `sincosf_neon_hfp`, `tanf_neon_hfp` in the ELF | package metadata |
+| SceShaccCgExt | 1.0.1-2 | LGPL-2.1: `LICENSE` of `bythos14/SceShaccCgExt` read (opens "GNU LESSER GENERAL PUBLIC LICENSE Version 2.1, February 1999"); that the package is built from that repository's master is unverified | `-lSceShaccCgExt` | upstream file |
+| taiHEN stub, vitasdk system stubs, vitasdk newlib, pthread-embedded, zlib, libgcc | as in sss-vita | as in sss-vita | `-ltaihen_stub`, `-lSce*_stub`, `-lpthread` on the link line | as in sss-vita |
+| libstdc++ | GCC 15.2.0 | GPL-3.0-or-later with the GCC Runtime Library Exception 3.1, as for the Switch entries | `-lstdc++` added by `scripts/vita-app.sh` because vitaGL's objects need it | link failure without it |
+
+The `.vpk` does not contain `libshacccg.suprx`. vitaGL's shader compiler needs it on the console, extracted from the system by the person who installs the app (vitaGL's README, as ADR-1430 records; not checked on a device). Whether the LGPL components' relinking terms are met by a statically linked eboot was not assessed here.
+
 ### web (Emscripten build)
 
 Built by `scripts/web-build.sh` (ADR-1064, ADR-1066) in the image from `tools/container/install-emscripten-image.sh` (Emscripten 7.0.5, release `0c579737`). Output: `index.html`, `page.js`, `config.js`, `jspi/` and `asyncify/` (`NAME.js`, `NAME.wasm`), `NAME.data` and `NAME.data.js` (SSS assets), `sizes.txt`. The browser backend does not use SDL. Linking evidence is from `emcc -v` on a stand-in program, not from the real `.wasm`; which archive members are pulled is unverified.

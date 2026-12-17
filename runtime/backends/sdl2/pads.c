@@ -75,8 +75,9 @@ typedef struct pad {
     Uint8 hat_val[MAX_HATS];
     char name[128];
     int buttons, axes, vendor, product;
-    int sw;             /* a Switch controller, reported as an xpad (switch_layout) */
-    int sw_dpad[4];     /* its d-pad held: left, up, right, down */
+    int mapped;         /* a Switch or Vita controller, reported as an xpad (mapped_layout) */
+    int map_dpad[4];    /* its d-pad held: left, up, right, down */
+    unsigned map_down;  /* its buttons held, by SDL number */
 } pad;
 
 static pad **pads;
@@ -285,6 +286,9 @@ static pad *find(SDL_JoystickID id) {
     return NULL;
 }
 
+#if defined(__SWITCH__) || defined(__vita__)
+#define MAP_AXIS 0x100
+#define MAP_DPAD 0x200
 #ifdef __SWITCH__
 /* SDL's Switch driver (devkitPro's switch-sdl2 2.28.5) lists 8 controllers,
  * attached or not, each "Switch Controller" with 28 buttons and 4 axes,
@@ -301,19 +305,43 @@ static pad *find(SDL_JoystickID id) {
  * 6, Minus 7 (Back), Plus 8 (Start), the sticks pressed 10 and 11; ZL and
  * ZR the triggers, axes 3 and 6 (xpad's 0 to 255); the sticks axes 1, 2, 4
  * and 5; the d-pad axes 7 and 8 (docs/adr/1383-*.md). */
-#define SW_AXIS 0x100
-#define SW_DPAD 0x200
 #define SW_PADS 8
-static const int switch_buttons[16] = {
-    1, 0, 3, 2, 9, 10, 4, 5, SW_AXIS | 2, SW_AXIS | 5, 7, 6, SW_DPAD | 0, SW_DPAD | 1, SW_DPAD | 2, SW_DPAD | 3,
+#define MAP_NBUTTONS 16
+static const int mapped_buttons[MAP_NBUTTONS] = {
+    1, 0, 3, 2, 9, 10, 4, 5, MAP_AXIS | 2, MAP_AXIS | 5, 7, 6, MAP_DPAD | 0, MAP_DPAD | 1, MAP_DPAD | 2, MAP_DPAD | 3,
 };
+/* SDL's axes 0 to 3 as reported (zero-based) */
+static const int mapped_axes[4] = {0, 1, 3, 4};
+#else
+/* SDL's Vita driver (vitasdk's SDL2 2.32.8) lists the built-in controller
+ * "PSVita Controller" and, when the system reports them at start, up to
+ * three more, each with 16 buttons, 6 axes and no hat; its game controller
+ * mapping (libSDL2.a's built-in database) is the order here: 0 triangle,
+ * 1 circle, 2 cross, 3 square, 4 and 5 L1 and R1, 6 down, 7 left, 8 up,
+ * 9 right, 10 select, 11 start, 12 and 13 L2 and R2 as buttons, 14 and 15
+ * the sticks pressed; axes 0 to 3 the left and right sticks, 4 and 5 the
+ * triggers (-32768 released). Each controller is reported as the touch pad
+ * and the libretro core report theirs, an Xbox 360 pad under xpad
+ * (docs/adr/1056-*.md), by position as the Switch's controllers are: cross
+ * (the bottom face button) is button 1 (A), circle 2 (B), square 3 (X),
+ * triangle 4 (Y), L and R 5 and 6, select 7 (Back), start 8 (Start), the
+ * sticks pressed 10 and 11; the triggers axes 3 and 6; the sticks axes 1, 2,
+ * 4 and 5; the d-pad axes 7 and 8. The handheld's own L and R are SCE_CTRL's
+ * L1 and R1 or L2 and R2 (not found out here which the system sets), so both
+ * pairs are L and R: a button is down while either is (docs/adr/1442-*.md). */
+#define MAP_NBUTTONS 16
+static const int mapped_buttons[MAP_NBUTTONS] = {
+    3, 1, 0, 2, 4, 5, MAP_DPAD | 3, MAP_DPAD | 0, MAP_DPAD | 1, MAP_DPAD | 2, 6, 7, 4, 5, 9, 10,
+};
+/* SDL's axes 0 to 5 as reported (zero-based): the triggers are 2 and 5 */
+static const int mapped_axes[6] = {0, 1, 3, 4, 2, 5};
+#endif
 
-static void switch_layout(pad *p) {
-    static const int axes[4] = {0, 1, 3, 4};
+static void mapped_layout(pad *p) {
     for (int i = 0; i < p->nbtn; i++)
         p->btn_map[i] = -1;
     for (int i = 0; i < p->nax; i++) {
-        p->ax_map[i] = i < 4 ? axes[i] : -1;
+        p->ax_map[i] = i < (int)(sizeof mapped_axes / sizeof *mapped_axes) ? mapped_axes[i] : -1;
         p->ax_min[i] = p->ax_max[i] = 0;
     }
     snprintf(p->name, sizeof p->name, "%s", "Microsoft X-Box 360 pad");
@@ -321,26 +349,37 @@ static void switch_layout(pad *p) {
     p->axes = 8;
     p->vendor = 0x045e;
     p->product = 0x028e;
-    p->sw = 1;
+    p->mapped = 1;
 }
 
-static void switch_button(pad *p, int b, int down) {
-    int m, x, y;
-    if (b < 0 || b >= 16)
+/* Whether a reported button is down: any SDL button that maps to it. */
+static int mapped_held(const pad *p, int m) {
+    for (int i = 0; i < MAP_NBUTTONS; i++)
+        if (mapped_buttons[i] == m && (p->map_down >> i & 1))
+            return 1;
+    return 0;
+}
+
+static void mapped_button(pad *p, int b, int down) {
+    int m, x, y, was;
+    if (b < 0 || b >= MAP_NBUTTONS)
         return;
-    m = switch_buttons[b];
-    if (m & SW_DPAD) {
-        x = p->sw_dpad[2] - p->sw_dpad[0];
-        y = p->sw_dpad[3] - p->sw_dpad[1];
-        p->sw_dpad[m & 3] = down;
-        if (p->sw_dpad[2] - p->sw_dpad[0] != x)
-            push_input(p, QBRT_PAD_AXIS, 6, hat_value(p->sw_dpad[2] - p->sw_dpad[0], -1, 1));
-        if (p->sw_dpad[3] - p->sw_dpad[1] != y)
-            push_input(p, QBRT_PAD_AXIS, 7, hat_value(p->sw_dpad[3] - p->sw_dpad[1], -1, 1));
-    } else if (m & SW_AXIS) {
+    m = mapped_buttons[b];
+    if (m & MAP_DPAD) {
+        x = p->map_dpad[2] - p->map_dpad[0];
+        y = p->map_dpad[3] - p->map_dpad[1];
+        p->map_dpad[m & 3] = down;
+        if (p->map_dpad[2] - p->map_dpad[0] != x)
+            push_input(p, QBRT_PAD_AXIS, 6, hat_value(p->map_dpad[2] - p->map_dpad[0], -1, 1));
+        if (p->map_dpad[3] - p->map_dpad[1] != y)
+            push_input(p, QBRT_PAD_AXIS, 7, hat_value(p->map_dpad[3] - p->map_dpad[1], -1, 1));
+    } else if (m & MAP_AXIS) {
         push_input(p, QBRT_PAD_AXIS, m & 0xff, scaled(down ? 255 : 0, 0, 255));
     } else {
-        push_input(p, QBRT_PAD_BUTTON, m, down ? 1.0f : 0.0f);
+        was = mapped_held(p, m);
+        p->map_down = down ? p->map_down | 1u << b : p->map_down & ~(1u << b);
+        if (mapped_held(p, m) != was)
+            push_input(p, QBRT_PAD_BUTTON, m, down ? 1.0f : 0.0f);
     }
 }
 #endif
@@ -382,8 +421,8 @@ static void pad_open(int device_index) {
 #ifdef __linux__
     layout = evdev_layout(p);
 #endif
-#ifdef __SWITCH__
-    switch_layout(p);
+#if defined(__SWITCH__) || defined(__vita__)
+    mapped_layout(p);
     layout = 1;
 #endif
     if (layout < 0) {
@@ -477,9 +516,9 @@ void qbrt_sdl2_pad_event(const SDL_Event *e) {
     case SDL_JOYBUTTONDOWN:
     case SDL_JOYBUTTONUP:
         p = find(e->jbutton.which);
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(__vita__)
         if (p && e->jbutton.timestamp > p->opened)
-            switch_button(p, e->jbutton.button, e->jbutton.state == SDL_PRESSED);
+            mapped_button(p, e->jbutton.button, e->jbutton.state == SDL_PRESSED);
 #else
         if (p && e->jbutton.timestamp > p->opened && e->jbutton.button < p->nbtn)
             push_input(p, QBRT_PAD_BUTTON, p->btn_map[e->jbutton.button], e->jbutton.state == SDL_PRESSED ? 1.0f : 0.0f);

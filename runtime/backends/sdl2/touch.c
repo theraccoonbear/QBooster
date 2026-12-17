@@ -70,7 +70,7 @@ int qbrt_sdl2_touch_on(void) {
         else if (v && !strcmp(v, "0"))
             on = 0;
         else
-            on = QBRT_SDL2_MOBILE;
+            on = QBRT_SDL2_TOUCH_DEFAULT;
         if (on)
             SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     }
