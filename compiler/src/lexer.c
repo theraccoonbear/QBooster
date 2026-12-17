@@ -42,13 +42,16 @@ static int out_cap;
 
 /* ---- $LET variables and $IF state ------------------------------------- */
 
-typedef struct MetaVar {
+/* qb64pe's UserDefine table, in its order: the presets, then each $LET name
+ * once. $LET never changes a preset; a $LET of a preset's name adds an entry. */
+typedef struct {
     char *name;
     char *value;
-    struct MetaVar *next;
+    int preset;
 } MetaVar;
 
 static MetaVar *meta_vars;
+static int nmeta, meta_cap;
 
 typedef struct {
     int active; /* lines are being lexed */
@@ -64,39 +67,46 @@ static int cond_active(void) {
     return nconds == 0 || conds[nconds - 1].active;
 }
 
-static void meta_set(const char *name, const char *value) {
-    for (MetaVar *v = meta_vars; v; v = v->next)
-        if (!strcmp(v->name, name)) {
-            v->value = xstrdup(value);
-            return;
-        }
-    MetaVar *v = xcalloc(1, sizeof *v);
-    v->name = xstrdup(name);
-    v->value = xstrdup(value);
-    v->next = meta_vars;
-    meta_vars = v;
+static void meta_add(const char *name, const char *value, int preset) {
+    if (nmeta == meta_cap) {
+        meta_cap = meta_cap ? meta_cap * 2 : 32;
+        meta_vars = xrealloc(meta_vars, (size_t)meta_cap * sizeof *meta_vars);
+    }
+    meta_vars[nmeta].name = xstrdup(name);
+    meta_vars[nmeta].value = xstrdup(value);
+    meta_vars[nmeta].preset = preset;
+    nmeta++;
 }
 
-static const char *meta_get(const char *name) {
-    for (MetaVar *v = meta_vars; v; v = v->next)
-        if (!strcmp(v->name, name))
-            return v->value;
-    return "UNDEFINED";
+/* qb64pe SetPreLET */
+static void meta_set(const char *name, const char *value) {
+    for (int i = 0; i < nmeta; i++)
+        if (!meta_vars[i].preset && !strcmp(meta_vars[i].name, name)) {
+            meta_vars[i].value = xstrdup(value);
+            return;
+        }
+    meta_add(name, value, 0);
 }
+
+#define META_VERSION "4.5.0"
 
 static void meta_init(void) {
     static int done;
     if (done)
         return;
     done = 1;
-    meta_set("WIN", "0");
-    meta_set("WINDOWS", "0");
-    meta_set("MAC", "0");
-    meta_set("MACOSX", "0");
-    meta_set("LINUX", "-1");
-    meta_set("32BIT", sizeof(void *) == 4 ? "-1" : "0");
-    meta_set("64BIT", sizeof(void *) == 8 ? "-1" : "0");
-    meta_set("VERSION", "4.5.0");
+    meta_add("WINDOWS", "0", 1);
+    meta_add("WIN", "0", 1);
+    meta_add("LINUX", "-1", 1);
+    meta_add("MAC", "0", 1);
+    meta_add("MACOSX", "0", 1);
+    meta_add("32BIT", sizeof(void *) == 4 ? "-1" : "0", 1);
+    meta_add("64BIT", sizeof(void *) == 8 ? "-1" : "0", 1);
+    meta_add("VERSION", META_VERSION, 1);
+}
+
+static int meta_is_version(int i) {
+    return meta_vars[i].preset && !strcmp(meta_vars[i].name, "VERSION");
 }
 
 /* ---- tokens ------------------------------------------------------------- */
@@ -289,33 +299,230 @@ static void do_include(Lexer *L, const char *raw, int loc) {
     lex_file(resolved, base ? base + 1 : written, main_line);
 }
 
-/* "$IF NAME THEN", "$IF NAME = VALUE THEN", "$IF NAME <> VALUE THEN" */
+/* QB string helpers for the $IF port below: 1-based positions, LTRIM$ and
+ * RTRIM$ remove spaces only, MID$ clips as libqb's func_mid does. */
+static char *qb_mid(const char *s, long start, long n) {
+    long len = (long)strlen(s);
+    if (start < 1) {
+        n = n - 1 + start;
+        start = 1;
+    }
+    if (n < 1 || start > len)
+        return xstrdup("");
+    if (start + n > len)
+        n = len - start + 1;
+    return xstrndup(s + start - 1, (size_t)n);
+}
+
+static char *qb_mid_rest(const char *s, long start) {
+    long len = (long)strlen(s);
+    if (start < 1)
+        start = 1;
+    return start > len ? xstrdup("") : xstrdup(s + start - 1);
+}
+
+static char *qb_trim(const char *s, int left, int right) {
+    size_t n = strlen(s);
+    if (left)
+        while (n && *s == ' ') {
+            s++;
+            n--;
+        }
+    if (right)
+        while (n && s[n - 1] == ' ')
+            n--;
+    return xstrndup(s, n);
+}
+
+/* qb64pe VerifyNumber: VAL into a LONG gives the text back, so the trimmed
+ * text is the decimal form of a 32-bit integer. */
+static int meta_number(const char *text) {
+    char *t = qb_trim(text, 1, 1);
+    const char *p = t[0] == '-' ? t + 1 : t;
+    if (!*p || (p[0] == '0' && (p[1] || t[0] == '-')))
+        return 0;
+    for (const char *c = p; *c; c++)
+        if (!isdigit((unsigned char)*c) || c - p > 9)
+            return 0;
+    long long v = strtoll(t, NULL, 10);
+    return v >= -2147483648LL && v <= 2147483647LL;
+}
+
+/* VAL of a version segment, stored into a LONG */
+static long long version_segment(const char *s) {
+    while (*s == ' ')
+        s++;
+    int neg = *s == '-';
+    if (*s == '-' || *s == '+')
+        s++;
+    long long v = 0;
+    for (; isdigit((unsigned char)*s); s++)
+        if (v < 10000000000LL)
+            v = v * 10 + (*s - '0');
+    return neg ? -v : v;
+}
+
+/* qb64pe CompareVersions: -1, 0 or 1 by the dot-separated numbers */
+static int compare_versions(const char *a, const char *b) {
+    char *t = xstrdup(a), *t1 = xstrdup(b);
+    size_t n = strlen(t), n1 = strlen(t1);
+    if (n >= 8 && !strcmp(t + n - 8, "-UNKNOWN"))
+        t[n - 8] = 0;
+    if (n1 >= 8 && !strcmp(t1 + n1 - 8, "-UNKNOWN"))
+        t1[n1 - 8] = 0;
+    for (;;) {
+        char *l = strchr(t, '.'), *l1 = strchr(t1, '.');
+        long long v, v1;
+        if (l) {
+            *l = 0;
+            v = version_segment(t);
+            t = l + 1;
+        } else {
+            v = version_segment(t);
+            t = "";
+        }
+        if (l1) {
+            *l1 = 0;
+            v1 = version_segment(t1);
+            t1 = l1 + 1;
+        } else {
+            v1 = version_segment(t1);
+            t1 = "";
+        }
+        if (v < v1)
+            return -1;
+        if (v > v1)
+            return 1;
+        if (!*t && !*t1)
+            return 0;
+        if (!*t)
+            return -1;
+        if (!*t1)
+            return 1;
+    }
+}
+
+/* qb64pe EvalPreIF, its comparison pass: each NAME op VALUE (op one of = < >
+ * <> <= >= and the spellings >< =< =>) becomes -1 or 0. VERSION compares as
+ * a version for =, < and >; other names compare as numbers when both sides
+ * are LONG decimals and as text otherwise. The AND, OR and XOR pass is not
+ * ported: a condition that still has a space is unsupported. */
 static int eval_if(const char *up, int loc) {
     char *expr = xstrdup(up);
+    for (char *c = expr; *c; c++)
+        if (*c == '\t')
+            *c = ' ';
     size_t n = strlen(expr);
-    while (n && (expr[n - 1] == ' ' || expr[n - 1] == '\t'))
+    while (n && expr[n - 1] == ' ')
         expr[--n] = 0;
     if (n < 4 || strcmp(expr + n - 4, "THEN"))
         fatal_at(loc, "expected THEN at the end of the $IF condition");
     expr[n - 4] = 0;
-    char *op = strstr(expr, "<>");
-    int ne = 0;
-    if (op) {
-        ne = 1;
-        *op = 0;
-        op += 2;
-    } else if ((op = strchr(expr, '='))) {
-        *op++ = 0;
-    }
-    char *name = trim_dup(expr, strlen(expr));
-    if (!name[0] || strpbrk(name, " \t<>"))
+    char *temp = qb_trim(expr, 1, 1);
+    static const char ops[3] = {'=', '<', '>'};
+    long first;
+    do {
+        first = 0;
+        char firstsym = 0;
+        for (int i = 0; i < 3; i++) {
+            char *p = strchr(temp, ops[i]);
+            long t = p ? (long)(p - temp) + 1 : 0;
+            if (first == 0) {
+                first = t;
+                firstsym = ops[i];
+            }
+            if (t != 0 && t < first) {
+                first = t;
+                firstsym = ops[i];
+            }
+        }
+        long second = 0, len = (long)strlen(temp);
+        for (long i = first + 1; i <= len; i++) {
+            char a = temp[i - 1];
+            if (a == ' ')
+                continue;
+            if (a != '=' && a != '<' && a != '>')
+                break;
+            if (a == firstsym)
+                fatal_at(loc, "Duplicate operator (%c)", a);
+            second = i;
+        }
+        if (!first)
+            break;
+        char *l = qb_trim(qb_mid(temp, 1, first - 1), 0, 1);
+        char *r = qb_trim(qb_mid_rest(temp, second ? second + 1 : first + 1), 1, 0);
+        char sym[3] = {temp[first - 1], second ? temp[second - 1] : 0, 0};
+        long ll = (long)strlen(l), i;
+        for (i = ll; i >= 1; i--)
+            if (l[i - 1] == ' ')
+                break;
+        char *leftside = qb_trim(qb_mid(temp, 1, i), 0, 1);
+        l = qb_trim(qb_mid(temp, i + 1, ll - i), 1, 1);
+        long rl = (long)strlen(r);
+        for (i = 1; i <= rl; i++)
+            if (r[i - 1] == ' ')
+                break;
+        char *rightside = qb_trim(qb_mid_rest(r, i + 1), 1, 0);
+        r = qb_trim(qb_mid(r, 1, i - 1), 1, 1);
+        if (!strcmp(sym, "=<"))
+            strcpy(sym, "<=");
+        if (!strcmp(sym, "=>"))
+            strcpy(sym, ">=");
+        if (!strcmp(sym, "><"))
+            strcpy(sym, "<>");
+        int res = 0, is_version = !strcmp(l, "VERSION");
+        if (!strcmp(sym, "<>"))
+            for (int k = 0; k < nmeta && !res; k++)
+                res = !strcmp(meta_vars[k].name, l) && strcmp(meta_vars[k].value, r);
+        if (!res && strchr(sym, '=')) {
+            int found = 0;
+            res = is_version && compare_versions(META_VERSION, r) == 0;
+            for (int k = 0; k < nmeta && !res; k++) {
+                if (meta_is_version(k) || strcmp(meta_vars[k].name, l))
+                    continue;
+                found = 1;
+                res = !strcmp(meta_vars[k].value, r);
+            }
+            char *rt = qb_trim(r, 1, 1);
+            if (!res && !found && !strcmp(rt, "UNDEFINED"))
+                res = 1;
+            if (!res && found && !strcmp(rt, "DEFINED"))
+                res = 1;
+        }
+        for (int dir = 1; dir >= -1; dir -= 2) {
+            if (res || !strchr(sym, dir > 0 ? '>' : '<'))
+                continue;
+            res = is_version && compare_versions(META_VERSION, r) == dir;
+            for (int k = 0; k < nmeta && !res; k++) {
+                if (meta_is_version(k) || strcmp(meta_vars[k].name, l))
+                    continue;
+                int c;
+                if (meta_number(r) && meta_number(meta_vars[k].value)) {
+                    long long a = strtoll(meta_vars[k].value, NULL, 10), b = strtoll(r, NULL, 10);
+                    c = (a > b) - (a < b);
+                } else {
+                    c = strcmp(meta_vars[k].value, r);
+                    c = (c > 0) - (c < 0);
+                }
+                res = c == dir;
+            }
+        }
+        StrBuf b;
+        sb_init(&b);
+        sb_printf(&b, "%s%s%s", leftside, res ? " -1 " : " 0 ", rightside);
+        temp = sb_take(&b);
+    } while (first);
+    if (meta_number(temp))
+        return strtoll(temp, NULL, 10) != 0;
+    if (strchr(temp, ' '))
         fatal_at(loc, "unsupported $IF condition '%s'", up);
-    const char *val = meta_get(name);
-    if (!op)
-        return strcmp(val, "0") != 0 && strcmp(val, "UNDEFINED") != 0;
-    char *want = trim_dup(op, strlen(op));
-    int eq = !strcmp(val, want);
-    return ne ? !eq : eq;
+    for (int k = 0; k < nmeta; k++)
+        if (!strcmp(meta_vars[k].name, temp)) {
+            char *v = qb_trim(meta_vars[k].value, 1, 1);
+            if (strcmp(v, "0") && v[0])
+                return 1;
+        }
+    return 0;
 }
 
 /* Handles a metacommand line. Returns 1 if it was consumed here. */

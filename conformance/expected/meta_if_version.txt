@@ -1,0 +1,24 @@
+version set
+>= 3.14.1 yes
+>= 4.5.0 yes
+>= 4.10.0 no
+=> 4.5.1 no
+> 4.4.99 yes
+> 4.5.0 no
+> 4.5 yes
+< 5 yes
+< 4.5.0 no
+< 4.5.0.1 yes
+<= 4.5.0 yes
+<= 3.14.1 no
+=< 4.6 yes
+= 4.5.0 yes
+= 4.5 no
+= 4.5.0-UNKNOWN yes
+<> 4.5.0 no
+<> 4.5 yes
+>< 3.14.1 yes
+= DEFINED no
+= UNDEFINED yes
+elseif: second
+no spaces yes
