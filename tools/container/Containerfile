@@ -50,7 +50,7 @@ RUN printf '%s\n' 'Acquire::Retries "10";' 'Acquire::Retries::Delay::Maximum "60
  && apt-get install -y -qq --no-install-recommends \
       ca-certificates build-essential pkg-config git gh jq curl xz-utils bsdextrautils \
       libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libpng-dev \
-      libcurl4-openssl-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev \
+      libcurl4-openssl-dev libssl-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev \
       x11-utils mesa-common-dev \
       xvfb xauth libsdl2-dev \
       $(grep -v '^#' /tmp/pinned-packages.txt) \
@@ -60,6 +60,12 @@ COPY install-qb64pe.sh install-qb64pe-image.sh warm.bas /tmp/qb64pe-setup/
 RUN --mount=type=secret,id=gh_token \
     bash /tmp/qb64pe-setup/install-qb64pe-image.sh "$QB64PE_VERSION" /opt/qb64pe \
  && rm -rf /tmp/qb64pe-setup
+
+# The HTTPS test CA (#465, ADR-1465): in the system store, its key in
+# /opt/qbooster-test-ca for scripts/sss-http-test.sh's per-run certificates.
+COPY install-test-ca.sh /tmp/qbooster-ca-setup/
+RUN bash /tmp/qbooster-ca-setup/install-test-ca.sh /opt/qbooster-test-ca \
+ && rm -rf /tmp/qbooster-ca-setup
 
 RUN git config --system --add safe.directory '*' \
  && mkdir -p /tmp/home && chmod 1777 /tmp/home
