@@ -34,7 +34,7 @@
 # line has --expect-window, that the host thread showed frames and read
 # events. Needs SDL2's development files: run it in the dev container.
 #
-# The compiler is make's (make -s print-cc). Under make TARGET=wasm the tests
+# The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the tests
 # are built with emcc and run with node, with the JSPI or Asyncify mechanism
 # of the build (docs/adr/1064-*.md).
 #
@@ -84,19 +84,19 @@ if [ -n "$SDL2" ]; then
     export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
 fi
 [ "$BUILDDIR" != build ] && MAKEARGS+=(BUILD="$BUILDDIR")
-timeout 900 make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "host-test: build failed"; exit 2; }
-CC=$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cc)
-CFLAGS="$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cflags)"
+timeout 900 make --no-print-directory -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "host-test: build failed"; exit 2; }
+CC=$(make --no-print-directory -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cc)
+CFLAGS="$(make --no-print-directory -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-cflags)"
 # make TARGET=wasm (#64): built with emcc, run with node; under WASM=asyncify
 # linked with the list qbooster writes (scripts/asyncify-link.sh). emcc names
 # the module after the output less its extension, so the two executables of a
 # test differ before any dot.
-target=$(make -s print-target)
+target=$(make --no-print-directory -s print-target)
 RUN=()
 [ "$target" = native ] || RUN=(node)
 [ "$target" = native ] || RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-30}
 [ "$target" = native ] || [ -z "$SAN" ] || { echo "host-test: --sanitize is for native builds" >&2; exit 2; }
-LIBS=$(make -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-libs)
+LIBS=$(make --no-print-directory -s ${MAKEARGS[@]+"${MAKEARGS[@]}"} print-libs)
 QB="$BUILDDIR/qbooster"
 if [ -n "$SDL2" ]; then
     # nm -A prints "archive:member: ... U name" for each undefined symbol

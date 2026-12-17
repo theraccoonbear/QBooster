@@ -40,8 +40,8 @@ SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 SSS=$(cd "$SSS" && pwd -P) || die "no SSS checkout"
 PIN=$(grep -v '^#' sss.ref | tr -d '[:space:]')
 
-timeout 300 make -s all >/dev/null 2>&1 || die "build failed"
-CFLAGS=$(make -s print-cflags)
+timeout 300 make --no-print-directory -s all >/dev/null 2>&1 || die "build failed"
+CFLAGS=$(make --no-print-directory -s print-cflags)
 
 rm -rf "$OUT"
 mkdir -p "$OUT"

@@ -434,6 +434,7 @@ ifeq ($(TARGET),native)
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
 	scripts/oracle-programs-test.sh
+	scripts/make-capture-test.sh
 endif
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
