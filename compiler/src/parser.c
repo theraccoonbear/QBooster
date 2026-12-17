@@ -38,7 +38,20 @@ struct Parser {
     int dyn;             /* $DYNAMIC in effect: DIM with constant bounds makes a dynamic array */
     int base;            /* OPTION BASE: the default lower bound, 0 or 1 */
     int in_const;        /* parsing the value of a CONST */
+    QType deft[27];      /* DEFxxx / _DEFINE: the type of an unsuffixed name by its first letter, A-Z and _ */
 };
+
+/* The type DEFxxx and _DEFINE give an unsuffixed name at this point of the source. As in
+ * qb64pe (defineaz, set by the statement as the source is read), the table follows source
+ * order, SUBs and FUNCTIONs included, and is never reset (conformance/deftype_*). */
+static QType deft_of(Parser *p, const Token *t) {
+    char c = t->text[0];
+    if (t->suffix[0])
+        return QT_NONE;
+    if (c == '_')
+        return p->deft[26];
+    return c >= 'A' && c <= 'Z' ? p->deft[c - 'A'] : QT_SINGLE;
+}
 
 void block_push(Block *b, Stmt *s) {
     if (b->n == b->cap) {
@@ -199,6 +212,57 @@ static void memget_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+/* _CAST(type, value...): the first argument names a numeric type, read as qb64pe's
+ * type2symbol$ reads it (source/utilities/type.bas); a STRING or _BIT type is "_CAST TYPE
+ * unsupported". The type goes to e->as_type and args[0] stays NULL. */
+static void cast_args(Parser *p, Expr *e) {
+    static const struct {
+        const char *name;
+        QType qt;
+    } names[] = {
+        {"SINGLE", QT_SINGLE}, {"DOUBLE", QT_DOUBLE}, {"_FLOAT", QT_FLOAT},
+        {"_UNSIGNED _BYTE", QT_UBYTE}, {"_BYTE", QT_BYTE}, {"_UNSIGNED INTEGER", QT_UINTEGER},
+        {"INTEGER", QT_INTEGER}, {"_UNSIGNED LONG", QT_ULONG}, {"LONG", QT_LONG},
+        {"_UNSIGNED _INTEGER64", QT_UINT64}, {"_INTEGER64", QT_INT64},
+        {"_UNSIGNED _OFFSET", QT_UOFFSET}, {"_OFFSET", QT_OFFSET},
+    };
+    int line = cur(p)->line;
+    advance(p); /* ( */
+    StrBuf tb;
+    sb_init(&tb);
+    while (cur(p)->kind != TK_COMMA && cur(p)->kind != TK_RPAREN && cur(p)->kind != TK_EOL && cur(p)->kind != TK_EOF) {
+        Token *t = advance(p);
+        if (tb.len)
+            sb_putc(&tb, ' ');
+        if (t->kind == TK_IDENT)
+            sb_printf(&tb, "%s%s", t->text, t->suffix);
+        else
+            sb_puts(&tb, tok_desc(t));
+    }
+    char *ty = sb_take(&tb);
+    e->as_type = QT_NONE;
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcmp(ty, names[i].name))
+            e->as_type = names[i].qt;
+    if (e->as_type == QT_NONE) {
+        if (!strncmp(ty, "STRING", 6) || !strncmp(ty, "_UNSIGNED _BIT", 14) || !strncmp(ty, "_BIT", 4))
+            fatal_at(line, "_CAST TYPE unsupported");
+        fatal_at(line, "Cannot convert type (%s) to symbol", ty);
+    }
+    free(ty);
+    e->args = xrealloc(e->args, sizeof *e->args);
+    e->args[0] = NULL;
+    e->nargs = 1;
+    while (cur(p)->kind == TK_COMMA) {
+        advance(p);
+        e->args = xrealloc(e->args, (size_t)(e->nargs + 1) * sizeof *e->args);
+        e->args[e->nargs++] = parse_expr(p);
+    }
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of _CAST, found %s", tok_desc(cur(p)));
+    advance(p);
+}
+
 /* VAL(text$[, type]): the type is a numeric type name (qb64pe evaluatefunc, 'VAL support',
  * through type2symbol$ in source/utilities/type.bas; conformance/val_types.bas,
  * errors/val_type_*) */
@@ -330,8 +394,11 @@ static Expr *parse_atom(Parser *p) {
         Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
         e->text = t->text;
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
+        e->deft = deft_of(p, t);
         if (e->kind == EX_CALL && !strcmp(e->text, "_MEMGET") && !e->suffix[0])
             memget_args(p, e);
+        else if (e->kind == EX_CALL && !strcmp(e->text, "_CAST") && !e->suffix[0])
+            cast_args(p, e);
         else if (e->kind == EX_CALL && !strcmp(e->text, "VAL") && !e->suffix[0])
             val_args(p, e);
         else if (e->kind == EX_CALL)
@@ -566,6 +633,7 @@ Expr *px_variable(Parser *p) {
     Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
     e->text = t->text;
     memcpy(e->suffix, t->suffix, sizeof e->suffix);
+    e->deft = deft_of(p, t);
     if (e->kind == EX_CALL)
         call_args(p, e); /* an array element */
     return field_chain(p, e);
@@ -579,10 +647,14 @@ typedef enum {
 
 static int inline_if_depth;
 
-static int at_stmt_end(Parser *p) {
-    Token *t = cur(p);
+static int at_stmt_end_at(Parser *p, int k) {
+    Token *t = peek_at(p, k);
     return t->kind == TK_EOL || t->kind == TK_COLON || t->kind == TK_EOF ||
            (inline_if_depth && is_kw(t, "ELSE"));
+}
+
+static int at_stmt_end(Parser *p) {
+    return at_stmt_end_at(p, 0);
 }
 
 int px_at_end(Parser *p) { return at_stmt_end(p); }
@@ -813,6 +885,7 @@ static void parse_redim_member(Parser *p, DimDecl *d, Token *name) {
     Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, name->line);
     e->text = name->text;
     memcpy(e->suffix, name->suffix, sizeof e->suffix);
+    e->deft = deft_of(p, name);
     if (e->kind == EX_CALL)
         call_args(p, e);
     while (cur(p)->kind == TK_DOT) {
@@ -878,6 +951,7 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         *d = list;
         d->name = t->text;
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
+        d->deft = deft_of(p, t);
         d->line = t->line;
         if (as_list && d->suffix[0])
             fatal_at(d->line, "Cannot use type symbol with %s AS type variable-list (%s)", kw, d->suffix);
@@ -901,6 +975,128 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
         advance(p);
     }
     return s;
+}
+
+/* The type of _DEFINE ... AS type, the tokens [from, to): one of the names qb64pe's
+ * type2symbol knows, compared as text (source/utilities/type.bas). *text gets the type as
+ * written, for its message. Returns QT_NONE for a name type2symbol rejects. */
+static QType define_type(Parser *p, int from, int to, char *text, size_t size, int *fixed) {
+    StrBuf b;
+    sb_init(&b);
+    for (int k = from; k < to; k++) {
+        Token *t = peek_at(p, k);
+        if (k > from)
+            sb_putc(&b, ' ');
+        sb_printf(&b, "%s%s", t->text ? t->text : "", t->kind == TK_IDENT || t->kind == TK_NUMBER ? t->suffix : "");
+    }
+    char *s = sb_take(&b);
+    snprintf(text, size, "%s", s);
+    static const struct {
+        const char *name;
+        QType t;
+    } names[] = {
+        {"SINGLE", QT_SINGLE}, {"DOUBLE", QT_DOUBLE}, {"_FLOAT", QT_FLOAT},
+        {"_UNSIGNED _BYTE", QT_UBYTE}, {"_BYTE", QT_BYTE}, {"_UNSIGNED INTEGER", QT_UINTEGER},
+        {"INTEGER", QT_INTEGER}, {"_UNSIGNED LONG", QT_ULONG}, {"LONG", QT_LONG},
+        {"_UNSIGNED _INTEGER64", QT_UINT64}, {"_INTEGER64", QT_INT64},
+        {"_UNSIGNED _OFFSET", QT_UOFFSET}, {"_OFFSET", QT_OFFSET}, {"STRING", QT_STRING},
+    };
+    QType r = QT_NONE;
+    *fixed = 0;
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcmp(s, names[i].name))
+            r = names[i].t;
+    int uns = !strncmp(s, "_UNSIGNED _BIT", 14);
+    if (uns || !strncmp(s, "_BIT", 4)) {
+        const char *d = s + (uns ? 14 : 4);
+        int n = 0;
+        if (!*d)
+            n = 1;
+        else if (!strncmp(d, " * ", 3) && d[3] && strspn(d + 3, "0123456789") == strlen(d + 3) && strlen(d + 3) < 4)
+            n = atoi(d + 3);
+        if (n >= 1 && n <= 64)
+            r = qt_bit(n, uns);
+    }
+    if (r == QT_NONE && !strncmp(s, "STRING * ", 9) && s[9]) {
+        const char *d = s + 9;
+        while (*d >= '0' && *d <= '9')
+            d++;
+        *fixed = !*d && strspn(s + 9, "0") < strlen(s + 9);
+    }
+    free(s);
+    return r;
+}
+
+/* DEFINT, DEFLNG, DEFSNG, DEFDBL, DEFSTR letters and _DEFINE letters AS type: letters
+ * are single letters or _, alone or as a range (either way round), separated by commas.
+ * They set the type of every unsuffixed name that starts with one of them from here
+ * on (deft_of). The messages are qb64pe's (source/qb64pe.bas, 'predefine:';
+ * conformance/errors/deftype_*). */
+static void parse_deftype(Parser *p, const char *kw, int line) {
+    static const struct {
+        const char *kw;
+        QType t;
+    } defs[] = {{"DEFINT", QT_INTEGER}, {"DEFLNG", QT_LONG}, {"DEFSNG", QT_SINGLE},
+                {"DEFDBL", QT_DOUBLE}, {"DEFSTR", QT_STRING}, {"_DEFINE", QT_NONE}};
+    QType t = QT_NONE;
+    for (size_t i = 0; i < sizeof defs / sizeof defs[0]; i++)
+        if (!strcmp(kw, defs[i].kw))
+            t = defs[i].t;
+    int n = 0, as = -1;
+    while (!at_stmt_end_at(p, n)) {
+        if (is_kw(peek_at(p, n), "AS"))
+            as = n;
+        n++;
+    }
+    if (n == 0)
+        fatal_at(line, "Syntax error");
+    int last = n;
+    char text[200] = "";
+    int fixed = 0;
+    if (t == QT_NONE) {
+        if (as <= 0 || as == n - 1)
+            fatal_at(line, "_DEFINE: Expected ... AS ...");
+        t = define_type(p, as + 1, n, text, sizeof text, &fixed);
+        last = as;
+    }
+    int k = 0, first = -1;
+    for (;;) {
+        for (int range = 0;; range = 1) {
+            Token *e = peek_at(p, k);
+            char c = e->kind == TK_IDENT && !e->suffix[0] && strlen(e->text) == 1 ? e->text[0] : 0;
+            if (!(c == '_' || (c >= 'A' && c <= 'Z')))
+                fatal_at(line, "_DEFINE: Expected an alphabet letter or the underscore character (_)");
+            int idx = c == '_' ? 26 : c - 'A';
+            if (fixed) /* #460 */
+                fatal_at(line, "_DEFINE AS %s is not supported yet", text);
+            if (t == QT_NONE)
+                fatal_at(line, "Cannot convert type (%s) to symbol", text);
+            if (!range) {
+                first = idx;
+                p->deft[idx] = t;
+            } else {
+                for (int i = first < idx ? first : idx; i <= (first < idx ? idx : first); i++)
+                    p->deft[i] = t;
+            }
+            if (++k == last) {
+                p->pos += n;
+                return;
+            }
+            Token *sep = peek_at(p, k);
+            if (range) {
+                if (sep->kind != TK_COMMA)
+                    fatal_at(line, "_DEFINE: Expected ,");
+                break;
+            }
+            if (sep->kind == TK_COMMA)
+                break;
+            if (!is_op(sep, "-"))
+                fatal_at(line, "_DEFINE: Expected - or ,");
+            if (++k == last)
+                fatal_at(line, "_DEFINE: Syntax incomplete");
+        }
+        k++;
+    }
 }
 
 /* SHARED name[()] [AS type], ... or SHARED AS type name[()], ... in a SUB or
@@ -927,6 +1123,7 @@ static Stmt *parse_shared(Parser *p, int line) {
         *d = list;
         d->name = t->text;
         memcpy(d->suffix, t->suffix, sizeof d->suffix);
+        d->deft = deft_of(p, t);
         d->line = t->line;
         if (as_list && d->suffix[0])
             fatal_at(d->line, "Cannot use type symbol with SHARED AS type variable-list (%s)", d->suffix);
@@ -1028,9 +1225,10 @@ static Stmt *parse_type(Parser *p, int line) {
             parse_bounds(p, d, 0);
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
-        d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
-        if (qt_is_bit(d->as_type))
+        Token *bit = is_kw(cur(p), "_UNSIGNED") ? peek_at(p, 1) : cur(p);
+        if (is_kw(bit, "_BIT"))
             fatal_at(t->line, "Cannot use _BIT inside user defined types");
+        d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
         expect_stmt_end(p);
     }
     if (u->ndecls == 0)
@@ -1254,7 +1452,10 @@ static Stmt *parse_while(Parser *p, int line) {
 
 static Stmt *parse_select(Parser *p, int line) {
     Stmt *s = new_stmt(ST_SELECT, line);
-    expect_kw(p, "CASE");
+    if (px_accept_kw(p, "EVERYCASE"))
+        s->mode = 1;
+    else if (!px_accept_kw(p, "CASE"))
+        fatal_at(line, "Expected CASE or EVERYCASE");
     s->sel = parse_expr(p);
     s->uid = ++p->uid;
     int saved = inline_if_depth;
@@ -1486,7 +1687,7 @@ static Proc *parse_proc_head(Parser *p, int is_func, int line, int lib) {
     pr->is_func = is_func;
     pr->line = line;
     if (is_func)
-        pr->ret = n->suffix[0] ? qt_from_suffix(n->suffix) : QT_SINGLE;
+        pr->ret = n->suffix[0] ? qt_from_suffix(n->suffix) : deft_of(p, n);
     else if (n->suffix[0])
         fatal_at(n->line, "a SUB name cannot have a type suffix");
     if (lib) {
@@ -1525,7 +1726,7 @@ static Proc *parse_proc_head(Parser *p, int is_func, int line, int lib) {
             pa->name = a->text;
             memcpy(pa->suffix, a->suffix, sizeof pa->suffix);
             pa->line = a->line;
-            pa->type = a->suffix[0] ? qt_from_suffix(a->suffix) : QT_NONE;
+            pa->type = a->suffix[0] ? qt_from_suffix(a->suffix) : deft_of(p, a);
             if (px_accept_kw(p, "AS")) {
                 if (a->suffix[0])
                     fatal_at(a->line, "'%s%s' has a type suffix and an AS clause", a->text, a->suffix);
@@ -1719,12 +1920,24 @@ static Stmt *parse_statement_raw(Parser *p) {
     int line = t->line;
     if (t->kind == TK_META) {
         advance(p);
-        if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE")) {
+        if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE") || !strcmp(t->text, "$ASSERTS:CONSOLE")) {
             p->prog->console_only = 1;
-            if (!strcmp(t->text, "$CONSOLE"))
+            if (strcmp(t->text, "$CONSOLE:ONLY"))
                 p->prog->windowed = 1;
+            if (t->text[1] == 'A')
+                p->prog->asserts = 1;
             return NULL;
         }
+        if (!strcmp(t->text, "$ASSERTS")) {
+            p->prog->asserts = 1;
+            return NULL;
+        }
+        /* only the precompiler flag: outside the IDE qb64pe's $DEBUG support
+         * (vwatch.bm) does nothing (conformance/meta_debug.bas, ADR-1343) */
+        if (!strcmp(t->text, "$DEBUG"))
+            return NULL;
+        if (!strncmp(t->text, "$ASSERTS:", 9) || !strncmp(t->text, "$DEBUG:", 7))
+            fatal_at(line, "Syntax error");
         if (!strcmp(t->text, "$SCREENHIDE")) {
             p->prog->screen_hide = 1;
             return NULL;
@@ -1780,6 +1993,10 @@ static Stmt *parse_statement_raw(Parser *p) {
             advance(p);
             return parse_print(p, line);
         }
+        /* qb64pe 4.5.0 has no DEF FN: every DEF statement but DEF SEG is this error
+         * (conformance/errors/def_fn_*) */
+        if (!strcmp(k, "DEF") && !is_kw(peek_at(p, 1), "SEG"))
+            fatal_at(line, "Command not implemented");
         if (!strcmp(k, "DIM") || !strcmp(k, "REDIM")) {
             advance(p);
             Stmt *s = parse_dim(p, line, k[0] == 'R', 0);
@@ -1873,6 +2090,12 @@ static Stmt *parse_statement_raw(Parser *p) {
         if (!strcmp(k, "SUB") || !strcmp(k, "FUNCTION")) {
             advance(p);
             parse_proc(p, k[0] == 'F', line);
+            return NULL;
+        }
+        if (!strcmp(k, "DEFINT") || !strcmp(k, "DEFLNG") || !strcmp(k, "DEFSNG") || !strcmp(k, "DEFDBL") ||
+            !strcmp(k, "DEFSTR") || !strcmp(k, "_DEFINE")) {
+            advance(p);
+            parse_deftype(p, k, line);
             return NULL;
         }
         if (!strcmp(k, "DECLARE")) {
@@ -2043,6 +2266,8 @@ Program *parse_program(TokenList *toks) {
     Parser p;
     memset(&p, 0, sizeof p);
     p.tl = toks;
+    for (int i = 0; i < 27; i++)
+        p.deft[i] = QT_SINGLE;
     Program *prog = xcalloc(1, sizeof *prog);
     p.prog = prog;
     print_semicolons(toks);

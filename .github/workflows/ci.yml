@@ -17,6 +17,13 @@ env:
 permissions:
   contents: read
 
+# A new push to a pull request cancels that pull request's older run, freeing its runners (macOS
+# above all); every other run has a group of its own, so a run on main is never cancelled or
+# replaced (docs/adr/1307-*.md).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-test:
     runs-on: ubuntu-24.04
@@ -154,6 +161,8 @@ jobs:
   # dummy drivers, then the window cases with real Cocoa windows. One job per execution mode; the
   # host-driven one also runs host-test.sh --sdl2 and the Cocoa window cases host-driven, where
   # AppKit's main-thread rule fails a window opened off the host thread (docs/adr/1222-*.md).
+  # The straight one also runs the headless build's make test and libretro-test on macOS, which
+  # had a portability job of their own (docs/adr/1307-*.md, addendum).
   sdl2-macos:
     runs-on: macos-latest
     strategy:
@@ -183,14 +192,40 @@ jobs:
         run: $SDL make sss-render JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
         run: $SDL make sss-playthrough
+      # the headless build: same build directory, so after the SDL2 steps
+      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
+        run: make
+      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
+        run: make test JOBS="$(nproc)"
+      # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
+      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
+        run: make libretro-test
+
+  # Whether a pull request changes a path the ios job alone covers (scripts/ci-ios-paths.sh,
+  # docs/adr/1307-*.md, addendum). Off pull requests and on train/* it always says run.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      ios: ${{ steps.ios.outputs.ios }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      - id: ios
+        run: scripts/ci-ios-paths.sh "$EVENT" "$HEAD_REF"
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
 
   # The iOS build (docs/adr/1073-*.md): SDL2 built from source for the iOS simulator and device
   # SDKs (pinned release and checksum, cached), the launch probe as a simulator app straight
   # through and host-driven, the device build of it unsigned, and SSS's playthrough and tutorial
   # runs as a simulator app (host-driven, the app's default) against the qb64pe build's records;
   # SSS's device build is uploaded as an unsigned .ipa for a sideloading tool to sign.
-  # One macOS job per run.
+  # One macOS job per run; on a pull request only when the changes job says an iOS path changed.
   ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -593,8 +628,9 @@ jobs:
 
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment. On arm the cases (part
-  # cases) and SSS's game (part sss) are two jobs side by side; macOS runs both parts in one job,
-  # as macOS runners are the scarcer ones (docs/adr/1307-*.md). No compile cache: the native
+  # cases) and SSS's game (part sss) are two jobs side by side (docs/adr/1307-*.md). macOS's
+  # headless make test and libretro-test run in sdl2-macos (straight), whose two jobs also run the
+  # cases host-driven and SSS's game (docs/adr/1307-*.md, addendum). No compile cache: the native
   # toolchains have no image ID to key it on.
   portability:
     name: portability (${{ matrix.os }}, ${{ matrix.part }})
@@ -603,16 +639,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, part: all }
           - { os: ubuntu-24.04-arm, part: cases }
           - { os: ubuntu-24.04-arm, part: sss }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - if: runner.os == 'macOS'
-        run: scripts/brew-install.sh coreutils && echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-      # SSS's runners and the game scripts need bash 4 or later (mapfile, associative arrays); macOS ships 3.2
-      - if: runner.os == 'macOS'
-        run: scripts/brew-install.sh bash && echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - run: uname -m
       - run: make
       - if: matrix.part != 'sss'
@@ -663,10 +693,57 @@ jobs:
           name: android-emu-results
           path: build/android/emu/
 
+  # The Steam Deck build (docs/adr/1380-*.md): everything in Valve's Steam Runtime 3 (sniper) SDK
+  # image, pinned by digest in tools/steamdeck/steamrt.ref: SDL2 from its release source with
+  # every system library loaded at run time, the compiler, runtime and conformance suite with
+  # the sdl2 backend, SSS's game and render scenes, and the tarball (the game, its launcher and
+  # SDL2). The tarball's own program and library then run SSS's scripted runs with a 10 s
+  # SIGSTOP in the middle, which must give the qb64pe milestones, and start in Arch Linux's bare
+  # base image (tools/steamdeck/archlinux.ref), which has no SDL2. A person checks it on a Deck.
+  steamdeck:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: steamrt
+      DECK: >-
+        env BACKEND=sdl2 PKG_CONFIG_PATH=${{ github.workspace }}/build/steamdeck/sdl2/lib/pkgconfig
+        LD_LIBRARY_PATH=${{ github.workspace }}/build/steamdeck/sdl2/lib
+        SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/sss
+      - run: scripts/steamdeck-sdl2.sh --fetch
+      - run: scripts/dev.sh scripts/steamdeck-sdl2.sh
+      - run: scripts/dev.sh $DECK make WERROR=1
+      - run: scripts/dev.sh $DECK make test JOBS="$(nproc)"
+      - run: scripts/dev.sh $DECK make sss-game
+      - run: scripts/dev.sh $DECK make sss-render JOBS="$(nproc)"
+      - run: scripts/dev.sh $DECK scripts/steamdeck-pack.sh --name sss --arg --no-telem build/sss-game/sss
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-steamdeck
+          path: build/steamdeck/sss-steamdeck-x86_64.tar.gz
+      - run: scripts/dev.sh env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1 scripts/sss-playthrough.sh --steamdeck --suspend
+      - run: QBOOSTER_DEV_TARGET=archlinux scripts/dev.sh build/steamdeck/sss/sss.sh --version
+      - run: >-
+          QBOOSTER_DEV_TARGET=archlinux scripts/dev.sh env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+          QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1 build/steamdeck/sss/sss.sh --frames 300
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: steamdeck-results
+          path: |
+            build/steamdeck/*.log
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/log/
+            build/sss-playthrough/steamdeck/
+
   # The Nintendo Switch build (docs/adr/1382-*.md): SSS's C, translated in the dev image, built
   # as a libretro core in devkitPro's devkitA64 image (pinned by digest) and linked into RetroArch
   # at the commit pinned in tools/switch/retroarch.ref; the .nro and the SD card's files are kept
-  # as an artifact. No emulator runs it: a person checks it on a Switch.
+  # as an artifact. The same C is also built as a native homebrew app through the sdl2 backend
+  # over devkitPro's switch-sdl2, its assets in the .nro's RomFS (docs/adr/1383-*.md), kept as the
+  # artifact sss-switch-native. No emulator runs either: a person checks them on a Switch.
   switch:
     runs-on: ubuntu-24.04
     steps:
@@ -688,6 +765,52 @@ jobs:
         with:
           name: sss-switch
           path: build/switch/sss/sd/
+      - run: >-
+          QBOOSTER_DEV_TARGET=switch scripts/dev.sh env WERROR=1 scripts/switch-app.sh
+          --name sss --title "Super Spaceguy Shooter" --version "$(cat build/sss/VERSION)"
+          --romfs build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-switch-native
+          path: build/switch-sdl2/sss.nro
+      # the newlib archives the .nro files linked are the ones switch-newlib runs (docs/adr/1414-*.md)
+      - run: QBOOSTER_DEV_TARGET=switch scripts/dev.sh sha256sum -c tools/switch/newlib.sha256
+
+  # The Switch's C library off the device (docs/adr/1414-*.md): the runtime and programs built with
+  # devkitA64, the Switch's flags and the newlib libm, printf and libsysbase the .nro files link, as
+  # static aarch64 Linux executables (make TARGET=switch-linux), run natively on an arm64 runner in
+  # the same image's arm64 variant, whose newlib archives are byte-identical to the amd64 one's
+  # (checked against tools/switch/newlib.sha256 here and in the switch job): every conformance case,
+  # and SSS's render scenes and scripted runs against the qb64pe build's records.
+  switch-newlib:
+    runs-on: ubuntu-24.04-arm
+    env:
+      QBOOSTER_DEV_TARGET: switch
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/dev.sh sha256sum -c tools/switch/newlib.sha256
+      - run: scripts/dev.sh make TARGET=switch-linux WERROR=1
+      - run: scripts/dev.sh make TARGET=switch-linux test JOBS="$(nproc)"
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh make TARGET=switch-linux sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=switch-linux sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=switch-linux sss-playthrough
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: switch-newlib-results
+          path: |
+            build/conformance-switch-linux/*.txt
+            build/sss-game/cli.txt
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/log/
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/milestones.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-playthrough/qbooster/*/sss_telemetry.csv
 
   # The PS Vita build (docs/adr/1430-*.md): SSS's C, translated in the dev image, built as a
   # libretro core in vitasdk's image (pinned by digest) and linked into RetroArch at the commit
@@ -735,6 +858,7 @@ jobs:
       - sdl2
       - sdl2-sss
       - sdl2-macos
+      - changes
       - ios
       - sss-game
       - sss-game-sdl2
@@ -750,7 +874,9 @@ jobs:
       - libretro
       - libretro-playthrough
       - android
+      - steamdeck
       - switch
+      - switch-newlib
       - vita
       - vita-newlib
       - portability
@@ -758,8 +884,10 @@ jobs:
     if: always()
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # ios may be skipped only when the changes job said no iOS path changed
       - run: >-
           scripts/ci-gate.sh
+          --filtered ios=${{ needs.changes.outputs.ios }}
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           oracle-programs=${{ needs.oracle-programs.result }}
@@ -767,6 +895,7 @@ jobs:
           sdl2=${{ needs.sdl2.result }}
           sdl2-sss=${{ needs.sdl2-sss.result }}
           sdl2-macos=${{ needs.sdl2-macos.result }}
+          changes=${{ needs.changes.result }}
           ios=${{ needs.ios.result }}
           sss-game=${{ needs.sss-game.result }}
           sss-game-sdl2=${{ needs.sss-game-sdl2.result }}
@@ -782,7 +911,9 @@ jobs:
           libretro=${{ needs.libretro.result }}
           libretro-playthrough=${{ needs.libretro-playthrough.result }}
           android=${{ needs.android.result }}
+          steamdeck=${{ needs.steamdeck.result }}
           switch=${{ needs.switch.result }}
+          switch-newlib=${{ needs.switch-newlib.result }}
           vita=${{ needs.vita.result }}
           vita-newlib=${{ needs.vita-newlib.result }}
           portability=${{ needs.portability.result }}

@@ -27,6 +27,10 @@ typedef enum {
 
 #define AST_MAX_DIMS 8 /* QBRT_ARR_MAXDIMS */
 
+/* How an integer \ or MOD is written: checked by the runtime, as plain C,
+ * or, by a constant -1, as a wrapping negation and 0. */
+typedef enum { DIV_CHECKED = 0, DIV_PLAIN, DIV_MINUS1 } DivForm;
+
 /* Conversion sema asks the emitter to wrap around an operand. */
 typedef enum {
     CV_NONE = 0,
@@ -114,6 +118,7 @@ typedef struct Expr {
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
     char suffix[8];
+    QType deft;       /* EX_VAR / EX_CALL: the type DEFxxx or _DEFINE gives the name here (QT_NONE: SINGLE) */
     /* EX_UNARY / EX_BINARY */
     Op op;
     struct Expr *a, *b;
@@ -128,6 +133,7 @@ typedef struct Expr {
     CType ct;
     Conv conv_a, conv_b;
     int round_result;          /* EX_BINARY: qbr() of the result (_OFFSET * float, _OFFSET /) */
+    DivForm div_form;          /* EX_BINARY \ and MOD: how the division is written (sema.c div_form) */
     Conv *arg_conv;            /* per-argument conversions (user FUNCTION calls) */
     int *arg_ref;              /* per-argument: passed by reference */
     int passed;                /* builtin: bit mask of the optional arguments given */
@@ -157,6 +163,7 @@ typedef struct {
 typedef struct {
     char *name;
     char suffix[8];
+    QType deft;    /* the type DEFxxx or _DEFINE gives the name here (QT_NONE: SINGLE) */
     QType as_type; /* QT_NONE without AS */
     int fixlen;    /* STRING * n: n (literal), else 0 */
     char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */
@@ -301,7 +308,7 @@ struct Stmt {
     Stmt *target_loop;
     /* ST_EXT */
     const struct StmtDef *def;
-    int mode;        /* statement-specific */
+    int mode;        /* statement-specific; ST_SELECT: 1 for SELECT EVERYCASE */
     Expr *a, *b;     /* statement-specific */
     /* conversion for assignment-like stores */
     Conv conv_value;
@@ -352,8 +359,9 @@ typedef struct {
     Proc *procs;
     Udt *udts;       /* TYPEs, in order of definition */
     int option_explicit;
-    int console_only; /* $CONSOLE:ONLY or $CONSOLE: the program has a console */
-    int windowed;     /* $CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
+    int console_only; /* $CONSOLE:ONLY, $CONSOLE or $ASSERTS:CONSOLE: the program has a console */
+    int windowed;     /* $CONSOLE, $ASSERTS:CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
+    int asserts;      /* $ASSERTS or $ASSERTS:CONSOLE: _ASSERT checks its condition */
     int screen_hide;  /* $SCREENHIDE */
     int resize_stretch; /* $RESIZE:STRETCH */
     /* sema */

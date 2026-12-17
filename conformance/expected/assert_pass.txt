@@ -1,0 +1,19 @@
+literal -1
+literal 1 with a message
+INTEGER
+LONG
+DOUBLE 0.6
+SINGLE 2.5
+_BYTE
+_INTEGER64
+comparison
+65537
+LONG 65536
+_INTEGER64 4294967297
+-65535
+1.5
+-0.6
+in SUB 5 
+ 4 
+empty message
+lower case

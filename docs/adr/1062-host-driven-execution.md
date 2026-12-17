@@ -210,3 +210,7 @@ Measurements: Emscripten 7.0.5, node 26.15.0 and the dev image's gcc on the i7-6
 ## Addendum: the input wait never blocks (ADR-1223)
 
 The END prompt no longer reads its line with a blocking call after one wait yield. `platform.h` gained `qbrt_plat_console_line_ready(wait_ns)`, and `qbrt_wait_input` yields `QBRT_WAIT_INPUT` again at every step until it reports a line, the end of input or an error; the read that follows returns at once. Console `INPUT` and `LINE INPUT` take the same wait when they are implemented.
+
+## Addendum: host-driven cases on macOS (ADR-1307, #452)
+
+The portability job no longer runs on macOS, so the headless build's cases no longer run host-driven there; `sdl2-macos (host)` runs `make test` host-driven on the SDL2 build, on the same POSIX threads. Linux arm64 still runs the headless cases host-driven.

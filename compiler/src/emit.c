@@ -257,24 +257,16 @@ static void udt_field_code(StrBuf *out, Field *f, int what) {
 
 /* GET and PUT of a TYPE value (bi_file.c): qb64pe's TYPEs are packed, the
  * elements' bytes one after another with no padding (conformance/random_types),
- * while the C struct is padded. U_<name>_bytes is the packed size, _pack writes
- * a value's bytes and _unpack reads them back; each is made only when used. */
-static int64_t udt_packed_size(Udt *u) {
-    int64_t size = 0;
-    for (int i = 0; i < u->nfields; i++) {
-        Field *f = &u->fields[i];
-        int64_t one = f->type == QT_UDT ? udt_packed_size(f->udt) : f->fixlen ? f->fixlen : qt_bits(f->type) / 8;
-        size += one * f->count;
-    }
-    return size;
-}
+ * while the C struct is padded. U_<name>_bytes is the packed size (sx_udt_bytes),
+ * _pack writes a value's bytes and _unpack reads them back; each is made only when
+ * used. */
 
 /* A program written as one file (types == out) has its TYPE functions static;
  * a split program (see emit_program) has them external, defined in its module
  * part and declared in its header (types). */
 static void emit_udt_bytes(StrBuf *types, StrBuf *out, Udt *u) {
     const char *link = types == out ? "static " : "";
-    sb_printf(types, "enum { %s_bytes = %" PRId64 " };\n", u->cname, udt_packed_size(u));
+    sb_printf(types, "enum { %s_bytes = %" PRId64 " };\n", u->cname, sx_udt_bytes(u));
     for (int dir = 1; dir <= 2; dir++) {
         if (!(u->fileio & dir))
             continue;
@@ -338,7 +330,7 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
          * check that this target lays the struct out so (docs/adr/1385-type-layout-check.md) */
         if (u->layout)
             sb_printf(types, "typedef char %s_layout[sizeof(%s) == %" PRId64 " ? 1 : -1];\n", u->cname, u->cname,
-                      udt_packed_size(u));
+                      sx_udt_bytes(u));
         if (types != out) {
             sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
             if (u->has_strings)
@@ -799,7 +791,7 @@ static int cpp_call_free(Expr *e) {
         Expr *x = e->args[0];
         const char *n = e->bi->name;
         if (!strcmp(n, "LEN"))
-            return x->kind == EX_VAR;
+            return e->ival >= 0 || x->kind == EX_VAR;
         if (!strcmp(n, "INT") || !strcmp(n, "FIX") || !strcmp(n, "CINT") || !strcmp(n, "CLNG") ||
             !strcmp(n, "CSNG") || !strcmp(n, "CDBL"))
             return qt_is_int(x->qt) && cpp_call_free(x);
@@ -1358,6 +1350,20 @@ static void emit_binary(StrBuf *b, Expr *e) {
         sb_puts(b, e->op == OP_ANDALSO ? " && " : " || ");
         emit_truth(b, e->conv_b, e->b, "!=");
         sb_puts(b, "))");
+        return;
+    }
+    if ((e->op == OP_IDIV || e->op == OP_MOD) && e->div_form != DIV_PLAIN && ct_is_int(e->ct)) {
+        const char *sfx = e->ct == CT_INT ? "i" : e->ct == CT_UINT ? "u" : e->ct == CT_LLONG ? "ll" : "ull";
+        if (e->div_form == DIV_MINUS1) {
+            sb_printf(b, "%s%s(", e->op == OP_IDIV ? RT("idivm1_") : RT("modm1_"), sfx);
+            emit_conv(b, e->conv_a, e->a);
+        } else {
+            sb_printf(b, "%s%s(", e->op == OP_IDIV ? RT("idiv_") : RT("mod_"), sfx);
+            emit_conv(b, e->conv_a, e->a);
+            sb_puts(b, ", ");
+            emit_conv(b, e->conv_b, e->b);
+        }
+        sb_putc(b, ')');
         return;
     }
     int rel = e->op >= OP_EQ && e->op <= OP_GE;
@@ -2272,51 +2278,47 @@ static void emit_do(Emitter *E, Stmt *s) {
         ex_line(E, "loop_exit%d:;", s->uid);
 }
 
+static void emit_select_copy(Emitter *E, Stmt *s);
+
 static void emit_select(Emitter *E, Stmt *s) {
     /* With RESUME (retry) each CASE is its own test, as in qb64pe, so that a
-     * retry label sits in front of it; a matched CASE jumps to sel_endN */
-    int flat = E->retry, sel_end = 0;
-    StrBuf b;
-    sb_init(&b);
-    Var *v = s->sel_var;
-    int pure = v->type != QT_STRING && expr_pure(s->sel);
-    if (pure)
-        kept_begin(E, 1);
-    else
-        kept_clear(E);
-    if (v->type == QT_STRING) {
-        sb_printf(&b, RT("str_set") "(%s, ", v->cname);
-        emit_expr(&b, s->sel);
-        sb_puts(&b, ");");
-    } else {
-        sb_printf(&b, "%s = ", v->cname);
-        /* a constant that does not fit wraps (SELECT CASE 5000000000&); the cast keeps
-         * -Woverflow quiet, as for a constant store */
-        if (qt_is_int(v->type) && ((s->sel->kind == EX_NUM && s->sel->is_int) ||
-                                   (s->conv_value == CV_NONE && is_int_ct(s->sel) && !has_var(s->sel))))
-            sb_printf(&b, "(%s)", qt_ctype(v->type));
-        emit_conv(&b, s->conv_value, s->sel);
-        sb_putc(&b, ';');
+     * retry label sits in front of it; a matched CASE jumps to sel_endN.
+     * SELECT EVERYCASE tests every CASE; with a CASE ELSE, one whose block
+     * ran sets qbecN, and CASE ELSE runs while it is 0 (qb64pe's sc_N_var). */
+    int every = s->mode == 1, every_else = 0;
+    int flat = E->retry || every, sel_end = 0;
+    for (int i = 0; every && i < s->ncases; i++)
+        if (s->cases[i].nitems == 0)
+            every_else = 1;
+    if (every_else) {
+        char d[48];
+        snprintf(d, sizeof d, "int32_t qbec%d;", s->uid);
+        add_decl(E, d);
+        ex_line(E, "qbec%d = 0;", s->uid);
     }
-    if (pure)
-        kept_validate(E);
-    char *t = sb_take(&b);
-    ex_line(E, "%s", t);
-    free(t);
-    stmt_end_fx(E, s->line, v->type == QT_STRING ? FX_ALL : expr_fx(s->sel));
+    Var *v = s->sel_var;
+    if (v != s->sel->var) /* a variable is compared in place */
+        emit_select_copy(E, s);
     if (s->body)
         emit_block(E, s->body);
     int first = 1;
     for (int i = 0; i < s->ncases; i++) {
         CaseClause *c = &s->cases[i];
         if (flat && !first) {
-            if (!sel_end)
-                sel_end = ++E->nretry;
-            ex_line(E, "    goto sel_end%d;", sel_end);
+            if (every) {
+                if (every_else)
+                    ex_line(E, "    qbec%d = -1;", s->uid);
+            } else {
+                if (!sel_end)
+                    sel_end = ++E->nretry;
+                ex_line(E, "    goto sel_end%d;", sel_end);
+            }
             ex_line(E, "}");
         }
         if (c->nitems == 0) {
-            if (first || flat) {
+            if (every) {
+                ex_line(E, "if (!qbec%d) {", s->uid);
+            } else if (first || flat) {
                 ex_line(E, "{");
             } else {
                 ex_line(E, "} else {");
@@ -2366,6 +2368,38 @@ static void emit_select(Emitter *E, Stmt *s) {
         ex_line(E, "}");
     if (sel_end)
         emit_c_label(E, "sel_end", sel_end);
+}
+
+/* The selector stored into its temporary */
+static void emit_select_copy(Emitter *E, Stmt *s) {
+    StrBuf b;
+    sb_init(&b);
+    Var *v = s->sel_var;
+    int pure = v->type != QT_STRING && expr_pure(s->sel);
+    if (pure)
+        kept_begin(E, 1);
+    else
+        kept_clear(E);
+    if (v->type == QT_STRING) {
+        sb_printf(&b, RT("str_set") "(%s, ", v->cname);
+        emit_expr(&b, s->sel);
+        sb_puts(&b, ");");
+    } else {
+        sb_printf(&b, "%s = ", v->cname);
+        /* a constant that does not fit wraps (SELECT CASE 5000000000&); the cast keeps
+         * -Woverflow quiet, as for a constant store */
+        if (qt_is_int(v->type) && ((s->sel->kind == EX_NUM && s->sel->is_int) ||
+                                   (s->conv_value == CV_NONE && is_int_ct(s->sel) && !has_var(s->sel))))
+            sb_printf(&b, "(%s)", qt_ctype(v->type));
+        emit_conv(&b, s->conv_value, s->sel);
+        sb_putc(&b, ';');
+    }
+    if (pure)
+        kept_validate(E);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+    stmt_end_fx(E, s->line, v->type == QT_STRING ? FX_ALL : expr_fx(s->sel));
 }
 
 static void emit_label(Emitter *E, Label *l) {
@@ -3141,6 +3175,8 @@ void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_
         sb_printf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
     if (prog->resize_stretch)
         sb_printf(out, "    " RT("resize_stretch") "();\n");
+    if (prog->asserts)
+        sb_printf(out, "    " RT("asserts") " = 1;\n");
     for (Var *v = prog->globals; v; v = v->next)
         if (v->type == QT_STRING && !v->fixlen && !v->ndims)
             sb_printf(out, "    %s = " RT("str_new_var") "();\n", v->cname);

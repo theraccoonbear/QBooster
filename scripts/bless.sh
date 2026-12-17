@@ -37,11 +37,14 @@
 # its reason are printed. --all checks every case regardless.
 #
 # A case whose second line is "' fatal: MESSAGE" ends in a critical runtime
-# error (300 to 315, which ON ERROR cannot trap): qb64pe's console build waits
-# for a key after printing "Runtime error:" and the message, so the run is cut
-# at QBOOSTER_FATAL_TIMEOUT. The case is accepted when stderr ends with MESSAGE
-# (where qb64pe prints it); the stdout before the first blank line is the
-# expected output, so a fatal case prints no blank line.
+# error, which ON ERROR cannot trap: 300 to 315 (fix_error() prints
+# "Runtime error: Line: N (in main module)" and the message on the next line)
+# or 11, 256, 257, 259 to 261, 270, 271, 502 to 518 (error() prints
+# "Runtime error: " and the message on one line, which is then MESSAGE).
+# qb64pe's console build may wait for a key after printing it, so the run is
+# cut at QBOOSTER_FATAL_TIMEOUT. The case is accepted when stderr ends with
+# MESSAGE (where qb64pe prints it); the stdout before the first blank line is
+# the expected output, so a fatal case prints no blank line.
 #
 # A window case (docs/adr/1041-*.md) has the line "' window" among its first
 # five lines. It is a $CONSOLE program (not $CONSOLE:ONLY) that opens a screen
@@ -347,7 +350,7 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     status=${PIPESTATUS[0]}
     set -e
     if [ -n "$fatal" ]; then
-        # A critical error (300-315) ends the program in qb64pe through a dialog
+        # A critical error ends the program in qb64pe through a dialog
         # (tinyfiledialogs) that has no way to return in a console run: with a
         # terminal tool it prints "Runtime error:" and the message to stderr and
         # waits for a key; without one it writes a banner to stdout after a blank

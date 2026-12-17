@@ -1,0 +1,7 @@
+above: _DEBUG_ = 1
+above: _SOCKETS_ = 1
+above: _ASSERTS_ = 1
+_DEBUG_ = 1
+_SOCKETS_ = 1
+_ASSERTS_ = 1
+_CONSOLE_ = 2

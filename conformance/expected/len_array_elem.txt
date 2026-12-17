@@ -1,0 +1,8 @@
+ 1  2  4  8  4  4  8  32  8 
+ 5  8 
+ 3  0  5 
+ 4  5  4 
+Pick called
+ 3 
+error 9 
+done

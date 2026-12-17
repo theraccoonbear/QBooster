@@ -8,6 +8,7 @@
 #ifndef QBRT_H
 #define QBRT_H
 
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -35,6 +36,17 @@ int32_t qbrt_str_gt(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_le(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_ge(qbrt_str *a, qbrt_str *b);
 
+/* SWAP (qb64pe internal/c/qbx.cpp swap_string, swap_8 ... swap_block) */
+void qbrt_swap_str(qbrt_str *a, qbrt_str *b);
+static inline void qbrt_swap_mem(void *a, void *b, size_t n) {
+    unsigned char *p = (unsigned char *)a, *q = (unsigned char *)b;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char t = p[i];
+        p[i] = q[i];
+        q[i] = t;
+    }
+}
+
 /* Statement temporaries. Each generated function takes a mark on entry and
  * frees the temporaries above it after every statement, so a SUB called in
  * the middle of an expression leaves its caller's temporaries alone. These
@@ -59,6 +71,13 @@ qbrt_str *qbrt_str_u64(uint64_t v);
 qbrt_str *qbrt_str_single(float v);
 qbrt_str *qbrt_str_double(double v);
 qbrt_str *qbrt_str_float(long double v);
+
+/* _TOSTR$ (libqb/src/qbs__tostr.cpp qbs__tostr overloads) */
+qbrt_str *qbrt_tostr_i64(int64_t v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_u64(uint64_t v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_single(float v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_double(double v, int32_t digits, int32_t passed);
+qbrt_str *qbrt_tostr_float(long double v, int32_t digits, int32_t passed);
 
 /* String functions (libqb qbs.cpp, string_functions.cpp, qbs_val.cpp,
  * hexoctbin.cpp). Results are temporaries. "passed" is a bit mask of the
@@ -85,6 +104,20 @@ qbrt_str *qbrt_hex(int64_t v, int32_t neg_size);
 qbrt_str *qbrt_hex_float(long double v);
 qbrt_str *qbrt_oct(int64_t v, int32_t neg_bits);
 qbrt_str *qbrt_oct_float(long double v);
+qbrt_str *qbrt_bin(int64_t v, int32_t neg_bits);
+qbrt_str *qbrt_bin_float(long double v);
+qbrt_str *qbrt_trim(qbrt_str *s);
+int32_t qbrt_strcmp(qbrt_str *a, qbrt_str *b);
+int32_t qbrt_stricmp(qbrt_str *a, qbrt_str *b);
+
+/* qbrt_encode.c: Base64, CRC-32, Adler-32, MD5 and URL encoding */
+qbrt_str *qbrt_base64encode(qbrt_str *s);
+qbrt_str *qbrt_base64decode(qbrt_str *s);
+uint32_t qbrt_crc32(qbrt_str *s);
+uint32_t qbrt_adler32(qbrt_str *s);
+qbrt_str *qbrt_md5(qbrt_str *s);
+qbrt_str *qbrt_encodeurl(qbrt_str *s);
+qbrt_str *qbrt_decodeurl(qbrt_str *s);
 
 /* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
 
@@ -236,6 +269,8 @@ int32_t qbrt_errorline(void);            /* _ERRORLINE */
 int32_t qbrt_inclerrorline(void);         /* _INCLERRORLINE */
 qbrt_str *qbrt_inclerrorfile(void);       /* _INCLERRORFILE$ */
 qbrt_str *qbrt_errormessage(int32_t code, int32_t passed);
+extern int32_t qbrt_asserts;              /* $ASSERTS: _ASSERT checks its condition */
+void qbrt_assert(int32_t cond, qbrt_str *msg, int32_t passed); /* _ASSERT; passed: 1 = message */
 void qbrt_unimplemented(const char *what); /* a form not implemented yet: reports and exits 1 */
 /* A condition (IF, DO, CASE): frees the temporaries above mark and handles
  * a pending error; returns v (the generated code passes "expr != 0"), or 1
@@ -541,6 +576,110 @@ static inline double qbrt_cdbl_float(long double v) {
 static inline uint64_t qbrt_shl(uint64_t v, int32_t n) { return v << (n & 63); }
 static inline uint64_t qbrt_shr(uint64_t v, int32_t n) { return v >> (n & 63); }
 
+/* _SETBIT, _RESETBIT, _TOGGLEBIT, _READBIT (func__setbit & co. in bitops.h: 1ull shifted by
+ * the bit number, masked to 6 bits as for _SHL; conformance/bit_funcs_wide.bas) */
+static inline uint64_t qbrt_setbit(uint64_t v, int32_t n) { return v | 1ull << (n & 63); }
+static inline uint64_t qbrt_resetbit(uint64_t v, int32_t n) { return v & ~(1ull << (n & 63)); }
+static inline uint64_t qbrt_togglebit(uint64_t v, int32_t n) { return v ^ 1ull << (n & 63); }
+static inline int64_t qbrt_readbit(uint64_t v, int32_t n) { return (v & 1ull << (n & 63)) ? -1 : 0; }
+
+/* _ROL, _ROR (func__rol<T>, func__ror<T> in bitops.h: T the unsigned type of the value's
+ * width, the count modulo the width) */
+#define QBRT_ROTATE(bits, T)                                                                \
+    static inline T qbrt_rol##bits(T v, unsigned int c) {                                   \
+        c &= bits - 1;                                                                      \
+        return (T)((v << c) | (v >> (-c & (bits - 1))));                                    \
+    }                                                                                       \
+    static inline T qbrt_ror##bits(T v, unsigned int c) {                                   \
+        c &= bits - 1;                                                                      \
+        return (T)((v >> c) | (v << (-c & (bits - 1))));                                    \
+    }
+QBRT_ROTATE(8, uint8_t)
+QBRT_ROTATE(16, uint16_t)
+QBRT_ROTATE(32, uint32_t)
+QBRT_ROTATE(64, uint64_t)
+#undef QBRT_ROTATE
+
+/* _MIN, _MAX (std::min<T>, std::max<T>) and _CLAMP (func_clamp<T> in extended_math.h: the
+ * limits in either order), T the promoted type of the arguments; one set per QB type, named
+ * by its qt_code letter (compiler/src/types.c) */
+#define QBRT_MINMAX(code, T)                                                                \
+    static inline T qbrt_min_##code(T a, T b) { return b < a ? b : a; }                    \
+    static inline T qbrt_max_##code(T a, T b) { return a < b ? b : a; }                    \
+    static inline T qbrt_clamp_##code(T v, T l1, T l2) {                                    \
+        return l1 > l2 ? (v < l2 ? l2 : (v > l1 ? l1 : v)) : (v < l1 ? l1 : (v > l2 ? l2 : v)); \
+    }
+QBRT_MINMAX(B, int8_t)
+QBRT_MINMAX(C, uint8_t)
+QBRT_MINMAX(I, int16_t)
+QBRT_MINMAX(J, uint16_t)
+QBRT_MINMAX(L, int32_t)
+QBRT_MINMAX(M, uint32_t)
+QBRT_MINMAX(Q, int64_t)
+QBRT_MINMAX(U, uint64_t)
+QBRT_MINMAX(S, float)
+QBRT_MINMAX(D, double)
+QBRT_MINMAX(F, long double)
+QBRT_MINMAX(O, int64_t)
+QBRT_MINMAX(P, uint64_t)
+#undef QBRT_MINMAX
+
+/* _CAST of a float to an integer type. qb64pe emits a C cast, which x86-64 compiles to a
+ * truncating CVTTSS2SI/CVTTSD2SI of 32 or 64 bits (SINGLE, DOUBLE) or an x87 FISTP of 16, 32
+ * or 64 bits under truncation (_FLOAT); a value out of that width's range, or NaN, gives the
+ * width's minimum (the "integer indefinite"), and narrower types keep its low bits. An
+ * unsigned 64-bit result takes the value less 2^63 from 2^63 up. conformance/cast_range.bas */
+static inline int32_t qbrt_cvtt32(double v) {
+    return v > -2147483649.0 && v < 2147483648.0 ? (int32_t)v : INT32_MIN;
+}
+static inline int64_t qbrt_cvtt64(double v) {
+    return v >= -9223372036854775808.0 && v < 9223372036854775808.0 ? (int64_t)v : INT64_MIN;
+}
+static inline uint64_t qbrt_cvttu64(double v) {
+    if (v < 9223372036854775808.0)
+        return (uint64_t)qbrt_cvtt64(v);
+    return (uint64_t)qbrt_cvtt64(v - 9223372036854775808.0) ^ 0x8000000000000000u;
+}
+static inline int16_t qbrt_fistt16(long double v) {
+    return v > -32769.0L && v < 32768.0L ? (int16_t)v : INT16_MIN;
+}
+static inline int32_t qbrt_fistt32(long double v) {
+    return v > -2147483649.0L && v < 2147483648.0L ? (int32_t)v : INT32_MIN;
+}
+static inline int64_t qbrt_fistt64(long double v) {
+    return v >= -9223372036854775808.0L && v < 9223372036854775808.0L ? (int64_t)v : INT64_MIN;
+}
+static inline uint64_t qbrt_fisttu64(long double v) {
+    if (v < 9223372036854775808.0L)
+        return (uint64_t)qbrt_fistt64(v);
+    return (uint64_t)qbrt_fistt64(v - 9223372036854775808.0L) ^ 0x8000000000000000u;
+}
+
+/* _CAST of a float constant expression: g++ folds the cast at compile time, truncating and
+ * saturating to the type's range, NaN to 0 (qb64pe in the reference container, ADR-1331;
+ * conformance/cast_literal.bas) */
+#define QBRT_SATF(code, T, lo, hi)                                    \
+    static inline T qbrt_satf_##code(long double v) {                 \
+        if (v != v)                                                   \
+            return 0;                                                 \
+        if (v <= (long double)(lo))                                   \
+            return (lo);                                              \
+        if (v >= (long double)(hi))                                   \
+            return (hi);                                              \
+        return (T)v;                                                  \
+    }
+QBRT_SATF(B, int8_t, INT8_MIN, INT8_MAX)
+QBRT_SATF(C, uint8_t, 0, UINT8_MAX)
+QBRT_SATF(I, int16_t, INT16_MIN, INT16_MAX)
+QBRT_SATF(J, uint16_t, 0, UINT16_MAX)
+QBRT_SATF(L, int32_t, INT32_MIN, INT32_MAX)
+QBRT_SATF(M, uint32_t, 0, UINT32_MAX)
+QBRT_SATF(Q, int64_t, INT64_MIN, INT64_MAX)
+QBRT_SATF(U, uint64_t, 0, UINT64_MAX)
+QBRT_SATF(O, int64_t, INT64_MIN, INT64_MAX)
+QBRT_SATF(P, uint64_t, 0, UINT64_MAX)
+#undef QBRT_SATF
+
 /* FIX (func_fix_double: truncation toward zero, in the operand's C type) */
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
 static inline double qbrt_fix(double v) { return v < 0 ? ceil(v) : floor(v); }
@@ -597,6 +736,63 @@ static inline int32_t qbrt_sgn_ld(long double v) { return (v > 0) - (v < 0); }
 static inline int qbrt_opq_int(int v) { return v; }
 static inline unsigned int qbrt_opq_uint(unsigned int v) { return v; }
 static inline unsigned long long qbrt_opq_ull(unsigned long long v) { return v; }
+
+/* Integer \ and MOD. In qb64pe they are C++ / and %, and the SIGFPE of x86's
+ * divide instruction, on a zero divisor or the most negative value by -1,
+ * becomes the critical error 11 (qbx.cpp division_by_zero_handler;
+ * conformance/idiv_zero_*, mod_zero_*, idiv_ovf_*, mod_ovf_*). The check
+ * makes that the same on every target; on the common path it is one
+ * comparison of the divisor. A constant divisor other than 0 and -1 is
+ * plain C, and a constant -1 the negation and 0 that g++ folds it to
+ * (conformance/int_div_minus1; sema.c div_form). */
+#if defined(__GNUC__)
+__attribute__((noreturn, cold))
+#endif
+void qbrt_div_zero(void);
+static inline int qbrt_idiv_i(int a, int b) {
+    if ((unsigned)b + 1u <= 1u && (b == 0 || a == INT_MIN))
+        qbrt_div_zero();
+    return a / b;
+}
+static inline int qbrt_mod_i(int a, int b) {
+    if ((unsigned)b + 1u <= 1u && (b == 0 || a == INT_MIN))
+        qbrt_div_zero();
+    return a % b;
+}
+static inline long long qbrt_idiv_ll(long long a, long long b) {
+    if ((unsigned long long)b + 1u <= 1u && (b == 0 || a == LLONG_MIN))
+        qbrt_div_zero();
+    return a / b;
+}
+static inline long long qbrt_mod_ll(long long a, long long b) {
+    if ((unsigned long long)b + 1u <= 1u && (b == 0 || a == LLONG_MIN))
+        qbrt_div_zero();
+    return a % b;
+}
+static inline unsigned int qbrt_idiv_u(unsigned int a, unsigned int b) {
+    if (!b)
+        qbrt_div_zero();
+    return a / b;
+}
+static inline unsigned int qbrt_mod_u(unsigned int a, unsigned int b) {
+    if (!b)
+        qbrt_div_zero();
+    return a % b;
+}
+static inline unsigned long long qbrt_idiv_ull(unsigned long long a, unsigned long long b) {
+    if (!b)
+        qbrt_div_zero();
+    return a / b;
+}
+static inline unsigned long long qbrt_mod_ull(unsigned long long a, unsigned long long b) {
+    if (!b)
+        qbrt_div_zero();
+    return a % b;
+}
+static inline int qbrt_idivm1_i(int a) { return -a; }
+static inline long long qbrt_idivm1_ll(long long a) { return -a; }
+static inline int qbrt_modm1_i(int a) { (void)a; return 0; }
+static inline long long qbrt_modm1_ll(long long a) { (void)a; return 0; }
 
 /* _PI (func_pi in libqb/include/extended_math.h) */
 static inline double qbrt_pi(double mult, int32_t passed) {

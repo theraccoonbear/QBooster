@@ -13,10 +13,11 @@
 #include <TargetConditionals.h>
 #endif
 
-/* Android and iOS: the window is the whole screen and stays so, the screen
- * keeps its aspect ratio in it, and the touch controls are on by default
- * (docs/adr/1072-*.md). */
-#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+/* Android, iOS and the Switch: the window is the whole screen and stays so,
+ * the screen keeps its aspect ratio in it, and the touch controls are on by
+ * default (docs/adr/1072-*.md; on the Switch, shown in handheld mode once the
+ * screen is touched, docs/adr/1383-*.md). */
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__SWITCH__)
 #define QBRT_SDL2_MOBILE 1
 #else
 #define QBRT_SDL2_MOBILE 0

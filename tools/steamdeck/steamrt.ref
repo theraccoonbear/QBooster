@@ -1,0 +1,5 @@
+# Valve's Steam Runtime 3 "sniper" SDK image (docs/adr/1380-*.md): the tag it was
+# taken from, then the manifest digest it is pulled by, from Valve's registry
+# (registry.gitlab.steamos.cloud). Used unchanged by
+# QBOOSTER_DEV_TARGET=steamrt scripts/dev.sh.
+steamrt/sniper/sdk:3.0.20261209.273065@sha256:538467fc0dac5d84a4ebea9ca6533605bc2e0afba3b0707b5ac4bb37fbbd19d1
