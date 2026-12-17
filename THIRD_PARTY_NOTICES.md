@@ -243,8 +243,28 @@ Built by `scripts/steamdeck-pack.sh` (ADR-1380) in Valve's Steam Runtime 3 "snip
 
 The archlinux image used to run the tarball in CI contributes nothing to the artifact.
 
+### sss-wiiu (RetroArch `.rpx`/`.elf`)
+
+Built by `scripts/wiiu-rpx.sh` (ADR-1431, PR #456) in the devkitPPC image pinned by `tools/wiiu/devkitppc.ref` (`devkitpro/devkitppc:20261102`, digest prefix `04bab308`). The artifact is `build/wiiu/sss/sd/` (`wiiu/apps/sss/sss.rpx`, `sss.elf` for the Homebrew Launcher, SSS data, `sss.args`) plus `fma.txt`. Evidence is from `Makefile.wiiu` and a linker map of a RetroArch build with the dummy core in place of QBooster's (`HAVE_STATIC_DUMMY=1`) in the pinned image, read from the PR branch; it is not from the CI artifact. The file was written from the PR branch and applies once #456 is on main.
+
+GPL obligation: as for sss-switch (RetroArch `v1.22.2`, commit `69a4f0ea`, GPL-3.0; the `.rpx` is converted by RetroArch's own `elf2rpl`, built from source and not shipped).
+
+| Component | Version | Licence | Linked: evidence (linker map) | Source of the fact |
+|---|---|---|---|---|
+| RetroArch and its Wii U port | v1.22.2 (`69a4f0ea`) | GPL-3.0 (`COPYING`) | `wiiu/main.o`, `wiiu/system/*`, `wiiu/fs/*`, `wiiu/hbl.o` loaded | tag source; map |
+| QBooster core, runtime, generated SSS C | this repository | as above | via `libretro_wiiu.a` | repository |
+| devkitPPC newlib (`libc.a`, `libm.a`, `libsysbase.a`, crt files) | 4.6.0.20260123-4 | per-file collection: `COPYING.NEWLIB` in the upstream tarball opens "The newlib subdirectory is a collection of software from several sources". The image has no licence file for it and devkitPro's patch was not read: unverified | 1386, 471 and 321 member references | `newlib-4.6.0.20260123.tar.gz`; map |
+| libgcc, libstdc++ | GCC 16.2.0-1 | GPL-3.0-or-later with the GCC Runtime Library Exception 3.1 (`COPYING.RUNTIME` at `releases/gcc-16.2.0`; the image has no copy; package metadata `spdx:GPL-3.0-or-later`) | 351 and 1330 member references (libstdc++ through SPIRV-Cross) | upstream file; map |
+| zlib (`libz.a`) | 1.3.1-1 | zlib licence (`portlibs/ppc/licenses/ppc-zlib/LICENSE`, "(C) 1995-2022 Jean-loup Gailly and Mark Adler") | 199 member references | the image; map |
+| SPIRV-Cross (vendored in RetroArch `deps/`) | at the tag | "Apache-2.0 OR MIT" (`spirv_cross.cpp` header, "Copyright 2015-2021 Arm Limited"); `deps/SPIRV-Cross/LICENSE` is Apache-2.0 | 7 objects loaded | tag source; map |
+| libfat (vendored) | at the tag | BSD-style, "Copyright (c) 2006 Michael "Chishm" Chisholm" (`fatfile.c`) | 10 objects loaded | tag source; map |
+| libiosuhax (vendored) | at the tag | zlib-style, "Copyright (C) 2016 by Dimok" (`iosuhax.c`) | 3 objects loaded | tag source; map |
+| rcheevos, 7-Zip/LZMA SDK, yxml, stb headers, libretro-common, video and DSP filters | at the tag | as in sss-vita (including the LGPL-2.1-or-later `snes_ntsc` filter; filter licences were sampled, not all read) | loaded | tag source; map |
+
+Not linked: libpng (named on the link line, zero members), wut 1.9.2 (zlib licence, `LICENSE.txt` at `v1.9.2`; present in the image only) and `wiiu-sdl2` 2.32.10-2 (pacman licence field says `LGPL`; its licence file was not read: unverified; present in the image only). `wut-tools` 1.3.5 (GPL-2.0 per the image's `COPYING`) and the qemu-ppc image used by the `wiiu-linux` harness are build and test tools and are not shipped. The licence of RetroArch's bundled `wiiu/wut/elf2rpl/main.cpp`, a build tool, is unverified (no header).
+
 ### Artifacts not on main
 
-The Wii U (PR #456) and desktop (PR #464) artifacts, and the Windows job (PR #384, which uploads no artifact), are not on `main`. Their sections are added when they merge. Facts gathered from their branches so far (not committed here): the Wii U RetroArch build links devkitPPC newlib 4.6.0.20260123-4, libgcc and libstdc++ 16.2.0 and zlib 1.3.1, with RetroArch's vendored SPIRV-Cross (Apache-2.0 OR MIT), libfat (BSD-style) and libiosuhax (zlib-style), and neither wut nor wiiu-sdl2; the macOS download links SDL2 2.32.10 statically against system frameworks only.
+The desktop download (PR #464) and the Windows job (PR #384, which uploads no artifact) are not on `main`. Their sections are added when they merge. Facts gathered from their branches so far (not committed here): the macOS download links SDL2 2.32.10 statically against system frameworks only.
 
 Programs that qbooster compiles are the program author's; QBooster's `LICENSE` does not cover them. A program linked with `libqbrt.a` includes the runtime, which is MIT-licensed together with the notices above.
