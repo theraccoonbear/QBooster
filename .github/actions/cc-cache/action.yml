@@ -1,0 +1,40 @@
+name: cc-cache
+description: >-
+  Restore or save the object cache of scripts/cc-cached.sh (docs/adr/1307-*.md) for one set of
+  programs, under the ID of the loaded dev image. Restore sets QBOOSTER_CC_CACHE for the later steps.
+
+inputs:
+  name:
+    description: The set of programs (sss-game or sss-tests); its cache is build/cc-cache/NAME.
+    required: true
+  mode:
+    description: >-
+      restore (after the dev-image action, before the builds); then, as the last step, save (report
+      the hits, drop the entries the job did not use and save the rest if the job stored any) or
+      report (the hits only). One job per set saves.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: scripts/ci-cc-cache.sh prefix "${{ inputs.name }}" >> "$GITHUB_OUTPUT"
+    - if: inputs.mode == 'restore'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/cc-cache/${{ inputs.name }}
+        key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    - if: inputs.mode == 'restore'
+      shell: bash
+      run: scripts/ci-cc-cache.sh begin "$PWD/build/cc-cache/${{ inputs.name }}" && echo "QBOOSTER_CC_CACHE=$PWD/build/cc-cache/${{ inputs.name }}" >> "$GITHUB_ENV"
+    - id: end
+      if: inputs.mode != 'restore'
+      shell: bash
+      run: scripts/ci-cc-cache.sh end "$PWD/build/cc-cache/${{ inputs.name }}" >> "$GITHUB_OUTPUT"
+    - if: inputs.mode == 'save' && steps.end.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/cc-cache/${{ inputs.name }}
+        key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
