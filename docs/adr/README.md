@@ -68,4 +68,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
+| [1374](1374-qb64pe-compile-tests-as-a-ratchet.md) | Accepted | QB64-PE's own compile_tests run through qbooster as a per-test ratchet, fetched each run, with nothing of them committed |
 <!-- adr-index:end -->

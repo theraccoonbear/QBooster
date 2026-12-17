@@ -1,0 +1,38 @@
+# Tests of QB64-PE's tests/compile_tests (the commit pinned in qb64pe-tests.ref) that must pass
+# with qbooster: CATEGORY/NAME, one per line. scripts/qb64pe-tests.sh fails if a listed test does
+# not pass, and reports passing tests that are not listed so they can be added here. Names only:
+# nothing else from those tests is kept in this repository (ADR-1374). Only ever add names, never
+# remove one unless the pinned commit dropped the test.
+arrays/01_default_base0_normal_and_classic_udt
+arrays/01_integer_family_1d
+arrays/02_integer_family_2d
+arrays/02_option_base1_only_affects_later_normal_arrays
+arrays/03_integer_family_3d
+arrays/03_option_base1_affects_later_classic_udt_member_arrays
+arrays/06_option_base1_classic_udt_two_dimensions
+auto_include/no-debug
+console/test
+console_only/data
+console_only/devices
+const/comma
+const/const_replace
+const/const_sub
+const/hex_literals
+data/test
+declare_library_external/test_stripped
+deviceinput/test
+dollar$sign$test/dollar$sign
+embed_relative/test
+environ/set_environ
+glut/mouseshow
+glut/screenshow
+include_paths/include_relative
+keyboard/devices_windows
+name with spaces/test
+parens()/parens()
+single'quote'test/single'quote'test
+source_ordering/data_positioning
+source_ordering/goto_gosub
+source_ordering/sub_after_main
+source_ordering/sub_before_main
+types/nested_udt

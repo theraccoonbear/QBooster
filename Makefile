@@ -14,6 +14,8 @@
 #                       --split (every program with a SUB or FUNCTION split into parts compiled apart; ADR-1309)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
+#   make qb64pe-test    scripts/qb64pe-tests.sh (QB64-PE 4.5.0's tests/compile_tests vs qb64pe's output;
+#                       ratchet in conformance/qb64pe-tests-passing.txt; docs/adr/1374-*.md), JOBS at a time
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
 #   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
 #   make sss-game       scripts/sss-game.sh (SSS's game and imgdiff built with qbooster: build/sss-game/)
@@ -258,7 +260,7 @@ export QBRT_EXEC := host
 endif
 endif
 
-.PHONY: all test rt-test sss-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 
 ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
@@ -409,6 +411,9 @@ rt-test: all
 
 sss-test: all
 	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+
+qb64pe-test: all
+	scripts/qb64pe-tests.sh $(if $(JOBS),-j $(JOBS))
 
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh

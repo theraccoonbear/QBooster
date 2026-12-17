@@ -45,6 +45,39 @@ jobs:
           name: sss-test-results
           path: build/sss-tests/results.tsv
 
+  # QB64-PE 4.5.0's tests/compile_tests through qbooster, a per-test ratchet in
+  # conformance/qb64pe-tests-passing.txt (docs/adr/1374-*.md). The tests are fetched at the pinned
+  # commit on every run and nothing of them is committed. qb64pe's output for them is kept in the
+  # Actions cache, keyed by the oracle's inputs (--key: pinned commit and sha256, qb64pe version,
+  # the oracle scripts); on a miss make qb64pe-test regenerates it first and the job saves it.
+  qb64pe-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - run: scripts/fetch-qb64pe-tests.sh
+        env:
+          QB64PE_TESTS_TOKEN: ${{ github.token }}
+      - id: key
+        run: echo "key=qb64pe-tests-expected-$(scripts/dev.sh scripts/qb64pe-tests-oracle.sh --key | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      - id: restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/qb64pe-tests/expected
+          key: ${{ steps.key.outputs.key }}
+      - run: scripts/dev.sh make qb64pe-test JOBS="$(nproc)"
+      - if: ${{ !cancelled() && steps.restore.outputs.cache-hit != 'true' && hashFiles('build/qb64pe-tests/expected/key.txt') != '' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/qb64pe-tests/expected
+          key: ${{ steps.key.outputs.key }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: qb64pe-tests-results
+          path: build/qb64pe-tests/results.tsv
+
   # The SDL2 backend (docs/adr/1054-*.md): the same suites as the headless build, with SDL's dummy
   # drivers, then the conformance cases again with real X11 windows under Xvfb. QBRT_WINDOW_REQUIRED=1
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
@@ -497,7 +530,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, ios, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
+    needs: [build-test, sss-tests, qb64pe-tests, sdl2, sdl2-macos, ios, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -506,6 +539,7 @@ jobs:
           scripts/ci-gate.sh
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
+          qb64pe-tests=${{ needs.qb64pe-tests.result }}
           sdl2=${{ needs.sdl2.result }}
           sdl2-macos=${{ needs.sdl2-macos.result }}
           ios=${{ needs.ios.result }}
