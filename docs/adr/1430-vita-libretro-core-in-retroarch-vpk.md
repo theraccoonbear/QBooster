@@ -131,7 +131,7 @@ The steps are posted on #430: install with VitaShell; copy `data/sss/` to `ux0:d
     - the Vita's own file system and `ux0:` paths;
     - timing.
 - `TARGET=vita-linux` is a test harness, not a platform. `linux.c` stands in for the Vita's kernel only as far as the suite reaches it, and it is never linked into a `.vpk`.
-- **Licences.** The `.vpk` links RetroArch (GPL-3.0) and vitasdk's libraries with SSS (GPL-3.0) and QBooster's runtime, and this repository has no licence file. The artifact is a CI artifact, not a release; publishing a `.vpk` elsewhere is a release and needs its own go-ahead.
+- **Licences.** The `.vpk` links RetroArch (GPL-3.0) and vitasdk's libraries with SSS (GPL-3.0) and QBooster's runtime; this repository is MIT-licensed (`LICENSE`, #451; the notices are in `THIRD_PARTY_NOTICES.md`). The artifact is a CI artifact, not a release; publishing a `.vpk` elsewhere is a release and needs its own go-ahead.
 - `vitasdk/vitasdk` publishes only `latest`. The digest fixes the content as long as the registry keeps the manifest; if it does not, the pin moves to a newer digest, and both jobs must pass again.
 
 ## Evidence

@@ -393,6 +393,16 @@ static int fixlen_of(Sema *s, DimDecl *d) {
     return (int)c->init->ival;
 }
 
+int64_t sx_udt_bytes(const Udt *u) {
+    int64_t size = 0;
+    for (int i = 0; i < u->nfields; i++) {
+        const Field *f = &u->fields[i];
+        int64_t one = f->type == QT_UDT ? sx_udt_bytes(f->udt) : f->fixlen ? f->fixlen : qt_bits(f->type) / 8;
+        size += one * f->count;
+    }
+    return size;
+}
+
 static void sema_type(Sema *s, Udt *u) {
     StrBuf b;
     sb_init(&b);
@@ -922,6 +932,30 @@ static int type_offset_op(Expr *e, int is_rel) {
     return 1;
 }
 
+/* qb64pe writes \ and MOD as C++ / and %, and x86's divide instruction traps
+ * on a zero divisor and on the most negative value by -1; qbx.cpp's
+ * division_by_zero_handler turns the SIGFPE into the critical error 11
+ * (conformance/idiv_zero_*, mod_zero_*, idiv_ovf_*, mod_ovf_*). A divisor
+ * that g++ folds (integer literals and CONSTs combined by + - * \ and
+ * negation) never traps unless it is 0: by -1, g++ writes \ as a negation
+ * that wraps and MOD as 0 (int_div_minus1). Every other divisor, a float
+ * one rounded by qbr() included, goes through the runtime's check. */
+static DivForm div_form(Expr *e) {
+    int64_t v;
+    if (!ct_is_int(e->ct))
+        return DIV_PLAIN;
+    if (e->conv_b != CV_NONE || !const_int(e->b, &v))
+        return DIV_CHECKED;
+    /* a constant the C type of the divisor does not hold: let the check decide */
+    if ((e->b->ct == CT_INT && v != (int32_t)v) || (e->b->ct == CT_UINT && v != (int64_t)(uint32_t)v))
+        return DIV_CHECKED;
+    if (v == 0)
+        return DIV_CHECKED;
+    if (v == -1 && (e->ct == CT_INT || e->ct == CT_LLONG))
+        return DIV_MINUS1;
+    return DIV_PLAIN;
+}
+
 static void type_binary_typed(Expr *e) {
     Expr *a = e->a, *b = e->b;
     int is_rel = e->op >= OP_EQ && e->op <= OP_GE;
@@ -1242,6 +1276,8 @@ static void type_expr(Sema *s, Expr *e) {
         type_expr(s, e->a);
         type_expr(s, e->b);
         type_binary_typed(e);
+        if (e->op == OP_IDIV || e->op == OP_MOD)
+            e->div_form = div_form(e);
         return;
     case EX_CALL:
         type_call(s, e);

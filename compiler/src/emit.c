@@ -249,24 +249,16 @@ static void udt_field_code(StrBuf *out, Field *f, int what) {
 
 /* GET and PUT of a TYPE value (bi_file.c): qb64pe's TYPEs are packed, the
  * elements' bytes one after another with no padding (conformance/random_types),
- * while the C struct is padded. U_<name>_bytes is the packed size, _pack writes
- * a value's bytes and _unpack reads them back; each is made only when used. */
-static int64_t udt_packed_size(Udt *u) {
-    int64_t size = 0;
-    for (int i = 0; i < u->nfields; i++) {
-        Field *f = &u->fields[i];
-        int64_t one = f->type == QT_UDT ? udt_packed_size(f->udt) : f->fixlen ? f->fixlen : qt_bits(f->type) / 8;
-        size += one * f->count;
-    }
-    return size;
-}
+ * while the C struct is padded. U_<name>_bytes is the packed size (sx_udt_bytes),
+ * _pack writes a value's bytes and _unpack reads them back; each is made only when
+ * used. */
 
 /* A program written as one file (types == out) has its TYPE functions static;
  * a split program (see emit_program) has them external, defined in its module
  * part and declared in its header (types). */
 static void emit_udt_bytes(StrBuf *types, StrBuf *out, Udt *u) {
     const char *link = types == out ? "static " : "";
-    sb_printf(types, "enum { %s_bytes = %" PRId64 " };\n", u->cname, udt_packed_size(u));
+    sb_printf(types, "enum { %s_bytes = %" PRId64 " };\n", u->cname, sx_udt_bytes(u));
     for (int dir = 1; dir <= 2; dir++) {
         if (!(u->fileio & dir))
             continue;
@@ -330,7 +322,7 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
          * check that this target lays the struct out so (docs/adr/1385-type-layout-check.md) */
         if (u->layout)
             sb_printf(types, "typedef char %s_layout[sizeof(%s) == %" PRId64 " ? 1 : -1];\n", u->cname, u->cname,
-                      udt_packed_size(u));
+                      sx_udt_bytes(u));
         if (types != out) {
             sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
             if (u->has_strings)
@@ -749,7 +741,7 @@ static int cpp_call_free(Expr *e) {
         Expr *x = e->args[0];
         const char *n = e->bi->name;
         if (!strcmp(n, "LEN"))
-            return x->kind == EX_VAR;
+            return e->ival >= 0 || x->kind == EX_VAR;
         if (!strcmp(n, "INT") || !strcmp(n, "FIX") || !strcmp(n, "CINT") || !strcmp(n, "CLNG") ||
             !strcmp(n, "CSNG") || !strcmp(n, "CDBL"))
             return qt_is_int(x->qt) && cpp_call_free(x);
@@ -1308,6 +1300,20 @@ static void emit_binary(StrBuf *b, Expr *e) {
         sb_puts(b, e->op == OP_ANDALSO ? " && " : " || ");
         emit_truth(b, e->conv_b, e->b, "!=");
         sb_puts(b, "))");
+        return;
+    }
+    if ((e->op == OP_IDIV || e->op == OP_MOD) && e->div_form != DIV_PLAIN && ct_is_int(e->ct)) {
+        const char *sfx = e->ct == CT_INT ? "i" : e->ct == CT_UINT ? "u" : e->ct == CT_LLONG ? "ll" : "ull";
+        if (e->div_form == DIV_MINUS1) {
+            sb_printf(b, "%s%s(", e->op == OP_IDIV ? RT("idivm1_") : RT("modm1_"), sfx);
+            emit_conv(b, e->conv_a, e->a);
+        } else {
+            sb_printf(b, "%s%s(", e->op == OP_IDIV ? RT("idiv_") : RT("mod_"), sfx);
+            emit_conv(b, e->conv_a, e->a);
+            sb_puts(b, ", ");
+            emit_conv(b, e->conv_b, e->b);
+        }
+        sb_putc(b, ')');
         return;
     }
     int rel = e->op >= OP_EQ && e->op <= OP_GE;
@@ -3078,6 +3084,8 @@ void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_
         sb_printf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
     if (prog->resize_stretch)
         sb_printf(out, "    " RT("resize_stretch") "();\n");
+    if (prog->asserts)
+        sb_printf(out, "    " RT("asserts") " = 1;\n");
     for (Var *v = prog->globals; v; v = v->next)
         if (v->type == QT_STRING && !v->fixlen && !v->ndims)
             sb_printf(out, "    %s = " RT("str_new_var") "();\n", v->cname);

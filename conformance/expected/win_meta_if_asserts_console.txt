@@ -1,0 +1,4 @@
+_ASSERTS_ = 1
+_CONSOLE_ = 1
+_DEBUG_ false
+_SOCKETS_ false

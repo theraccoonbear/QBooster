@@ -1,0 +1,26 @@
+' Precompiler flags with $ASSERTS:CONSOLE alone: _ASSERTS_ 1 and _CONSOLE_ 1, _DEBUG_ and _SOCKETS_ 0; results on the console through _DEST _CONSOLE
+' window
+$ASSERTS:CONSOLE
+$SCREENHIDE
+_DEST _CONSOLE
+$IF _ASSERTS_ = 1 THEN
+    PRINT "_ASSERTS_ = 1"
+$ELSE
+    PRINT "_ASSERTS_ <> 1"
+$END IF
+$IF _CONSOLE_ = 1 THEN
+    PRINT "_CONSOLE_ = 1"
+$ELSE
+    PRINT "_CONSOLE_ <> 1"
+$END IF
+$IF _DEBUG_ THEN
+    PRINT "_DEBUG_ true"
+$ELSE
+    PRINT "_DEBUG_ false"
+$END IF
+$IF _SOCKETS_ THEN
+    PRINT "_SOCKETS_ true"
+$ELSE
+    PRINT "_SOCKETS_ false"
+$END IF
+SYSTEM

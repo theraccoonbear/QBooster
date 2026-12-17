@@ -20,7 +20,7 @@ $ASSERTS	meta	$ASSERTS\n_ASSERT 1
 $CHECKING	meta	$CHECKING:OFF\nPRINT 1
 $COLOR	meta	$COLOR:32\nPRINT Red
 $CONSOLE	meta	$CONSOLE\nPRINT 1
-$DEBUG	meta	$DEBUG\nPRINT 1		IDE debugger link; no meaning outside the IDE
+$DEBUG	meta	$DEBUG\nPRINT 1		IDE debugger link: outside the IDE it does nothing, so only the _DEBUG_ flag remains
 $DYNAMIC	meta	'$DYNAMIC\nDIM a(5)\nPRINT 1
 $ELSE	meta	$IF X THEN\nPRINT 1\n$ELSE\nPRINT 2\n$END IF
 $ELSEIF	meta	$IF X THEN\nPRINT 1\n$ELSEIF Y THEN\nPRINT 2\n$END IF
@@ -56,7 +56,7 @@ COMMON	core	COMMON SHARED a\na = 1\nPRINT a
 CONST	core	CONST a = 1\nPRINT a
 DATA	core	READ a\nPRINT a\nDATA 1
 DECLARE	core	DECLARE SUB s (x)\ns 1\nSUB s (x)\nPRINT x\nEND SUB
-DEF	core	DEF FNa (x) = x * 2\nPRINT FNa(2)
+DEF	core	DEF FNa (x) = x * 2\nPRINT FNa(2)		qb64pe rejects DEF FN and every DEF but DEF SEG: Command not implemented (#325)
 DEFDBL	core	DEFDBL A-Z\na = 1 / 3\nPRINT a
 DEFINT	core	DEFINT A-Z\na = 1.6\nPRINT a
 DEFLNG	core	DEFLNG A-Z\na = 1.6\nPRINT a
@@ -73,7 +73,7 @@ EQV	core	PRINT 3 EQV 5
 ERASE	core	DIM a(3)\nERASE a\nPRINT a(1)
 EVERYCASE	core	SELECT EVERYCASE 1\nCASE 1: PRINT 1\nCASE IS > 0: PRINT 2\nEND SELECT
 EXIT	core	DO\nEXIT DO\nLOOP\nPRINT 1
-FN	core	DEF FNa (x) = x * 2\nPRINT FNa(2)
+FN	core	DEF FNa (x) = x * 2\nPRINT FNa(2)		qb64pe rejects DEF FN: Command not implemented (#325)
 FOR	core	FOR i = 1 TO 2: PRINT i: NEXT
 FREE	core	FREE = 1: PRINT FREE	untested	Neither qb64pe.bas nor subs_functions.bas parses it: an ordinary name in qb64pe 4.5.0 (the probe prints 1 in both)
 FUNCTION	core	PRINT f(2)\nFUNCTION f (x)\nf = x * 2\nEND FUNCTION
