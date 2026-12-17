@@ -1753,6 +1753,10 @@ static Stmt *parse_statement_raw(Parser *p) {
             advance(p);
             return parse_print(p, line);
         }
+        /* qb64pe 4.5.0 has no DEF FN: every DEF statement but DEF SEG is this error
+         * (conformance/errors/def_fn_*) */
+        if (!strcmp(k, "DEF") && !is_kw(peek_at(p, 1), "SEG"))
+            fatal_at(line, "Command not implemented");
         if (!strcmp(k, "DIM") || !strcmp(k, "REDIM")) {
             advance(p);
             Stmt *s = parse_dim(p, line, k[0] == 'R', 0);
