@@ -125,6 +125,10 @@ void sx_use_mem_lock(Sema *s);
 Field *sx_field_array(Sema *s, Expr *e, const char *what);
 /* Resolves base.element without checking its subscripts: types the TYPE value and sets e->field. */
 Field *sx_field(Sema *s, Expr *e);
+/* The size of a TYPE's values in qb64pe: its elements' bytes one after another with no
+ * padding, _FLOAT 32 and STRING * n n each (conformance/len_type_var, random_types). Only
+ * meaningful for a TYPE without a variable-length STRING (u->has_strings). */
+int64_t sx_udt_bytes(const Udt *u);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 

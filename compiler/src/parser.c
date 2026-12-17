@@ -1003,6 +1003,9 @@ static Stmt *parse_type(Parser *p, int line) {
             parse_bounds(p, d, 0);
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
+        Token *bit = is_kw(cur(p), "_UNSIGNED") ? peek_at(p, 1) : cur(p);
+        if (is_kw(bit, "_BIT"))
+            fatal_at(t->line, "Cannot use _BIT inside user defined types");
         d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
         expect_stmt_end(p);
     }
@@ -1692,12 +1695,24 @@ static Stmt *parse_statement_raw(Parser *p) {
     int line = t->line;
     if (t->kind == TK_META) {
         advance(p);
-        if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE")) {
+        if (!strcmp(t->text, "$CONSOLE:ONLY") || !strcmp(t->text, "$CONSOLE") || !strcmp(t->text, "$ASSERTS:CONSOLE")) {
             p->prog->console_only = 1;
-            if (!strcmp(t->text, "$CONSOLE"))
+            if (strcmp(t->text, "$CONSOLE:ONLY"))
                 p->prog->windowed = 1;
+            if (t->text[1] == 'A')
+                p->prog->asserts = 1;
             return NULL;
         }
+        if (!strcmp(t->text, "$ASSERTS")) {
+            p->prog->asserts = 1;
+            return NULL;
+        }
+        /* only the precompiler flag: outside the IDE qb64pe's $DEBUG support
+         * (vwatch.bm) does nothing (conformance/meta_debug.bas, ADR-1343) */
+        if (!strcmp(t->text, "$DEBUG"))
+            return NULL;
+        if (!strncmp(t->text, "$ASSERTS:", 9) || !strncmp(t->text, "$DEBUG:", 7))
+            fatal_at(line, "Syntax error");
         if (!strcmp(t->text, "$SCREENHIDE")) {
             p->prog->screen_hide = 1;
             return NULL;
@@ -1753,6 +1768,10 @@ static Stmt *parse_statement_raw(Parser *p) {
             advance(p);
             return parse_print(p, line);
         }
+        /* qb64pe 4.5.0 has no DEF FN: every DEF statement but DEF SEG is this error
+         * (conformance/errors/def_fn_*) */
+        if (!strcmp(k, "DEF") && !is_kw(peek_at(p, 1), "SEG"))
+            fatal_at(line, "Command not implemented");
         if (!strcmp(k, "DIM") || !strcmp(k, "REDIM")) {
             advance(p);
             Stmt *s = parse_dim(p, line, k[0] == 'R', 0);
