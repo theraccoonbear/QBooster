@@ -724,6 +724,33 @@ jobs:
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
 
+  # The Wii U build (docs/adr/1431-*.md): SSS's libretro core built with devkitPPC in devkitPro's image
+  # pinned in tools/wiiu/devkitppc.ref, checked for fused multiply-adds and linked into the pinned
+  # RetroArch's Wii U port as sss.rpx and sss.elf, uploaded with their SD card files as the artifact
+  # sss-wiiu (built, not run: no emulator).
+  wiiu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/retroarch
+          key: retroarch-${{ hashFiles('tools/switch/retroarch.ref') }}
+      - run: scripts/fetch-retroarch.sh
+      - run: >-
+          QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh env WERROR=1 scripts/wiiu-rpx.sh
+          --name sss --sd --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-wiiu
+          path: |
+            build/wiiu/sss/sd/
+            build/wiiu/sss/fma.txt
+
   gate:
     name: All checks pass
     needs:
@@ -751,6 +778,7 @@ jobs:
       - android
       - switch
       - wiiu-newlib
+      - wiiu
       - portability
     runs-on: ubuntu-24.04
     if: always()
@@ -782,4 +810,5 @@ jobs:
           android=${{ needs.android.result }}
           switch=${{ needs.switch.result }}
           wiiu-newlib=${{ needs.wiiu-newlib.result }}
+          wiiu=${{ needs.wiiu.result }}
           portability=${{ needs.portability.result }}
