@@ -214,6 +214,10 @@ docs/platforms.md     what differs between targets (desktop, headless, browser, 
 
 [docs/platforms.md](docs/platforms.md) lists what each target does where they differ: the platform-limited keywords (processes, the window and desktop, clipboard, dialogs, the console window, printers, networking) and the other differences (console input, files, HTTP, full screen). Every target but Windows follows qb64pe on Linux; a target that cannot do something gives the result qb64pe gives on a host without it, and no target adds an API of its own ([ADR-1343](docs/adr/1343-platform-limited-features-follow-qb64pe-on-linux.md)).
 
+## Further reading
+
+[How QBooster was built](docs/process-writeup.md): a first-person account of the process.
+
 ## Semantics and determinism
 
 Expected behaviour comes from running programs compiled by qb64pe, never from recollection of how QBasic behaves. The first goal is to match qb64pe on Linux x86-64 exactly, so SSS's existing pixel-exact golden images stay valid. Transcendental functions use the host libm, as qb64pe does; SSS's gameplay (render scenes, playthrough milestones and frame numbers, telemetry) was measured identical on x86-64 and arm64 Linux, macOS arm64 and wasm32, and CI checks it on the Linux and macOS hosts and under node, while its music renders differ by one LSB in a few samples on macOS and wasm32 ([ADR-1065](docs/adr/1065-host-libm-stays-sss-gameplay-identical-on-every-target.md)). Code is compiled with `-ffp-contract=off` and never `-ffast-math`; on 32-bit x86, SSE2 rather than x87. See [docs/adr/](docs/adr/).
