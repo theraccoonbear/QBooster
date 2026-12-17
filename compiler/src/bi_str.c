@@ -27,6 +27,8 @@ static void type_len(Sema *s, Expr *e) {
     if (e->nargs != 1 || !e->args[0])
         fatal_at(e->line, "LEN takes one argument");
     Expr *x = e->args[0];
+    if (x->kind == EX_CALL && x->nargs == 0)
+        fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", x->text);
     sx_expr(s, x);
     if (x->qt != QT_STRING && x->kind != EX_VAR)
         fatal_at(e->line, "LEN of a numeric expression: use a string or a variable");
