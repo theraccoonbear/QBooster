@@ -42,7 +42,7 @@ The link is about 90 % of a case. `EMCC_DEBUG=1` on one jspi link (3.5 s): JS sy
 
 ## Consequences
 
-- Each mechanism's suites run side by side: the longest wasm job is the plain `cases` job (see Evidence). The assurance is the same: the same cases and script tests, in both settings, for both mechanisms, plus `rt-test` and `asyncify-check`, all gating.
+- Each mechanism's suites run side by side: the longest wasm jobs are now `asyncify-check` and the plain `cases` jobs, about 6 minutes each, against 20 to 22 before (see Evidence). The assurance is the same: the same cases and script tests, in both settings, for both mechanisms, plus `rt-test` and `asyncify-check`, all gating.
 - A `ci.yml` run has 7 more jobs (9 wasm jobs instead of 2), each paying the dev image load (about 70 s). With the account's concurrency limit (ADR-1307: about 40 at once), two runs at once wait for runners sooner.
 - The native jobs still run `make test` without `PART`, unchanged.
 - The link's fixed cost (the JS steps above) stays; it is the cost of building the program that is tested.
@@ -50,8 +50,12 @@ The link is about 90 % of a case. `EMCC_DEBUG=1` on one jspi link (3.5 s): JS sy
 ## Evidence
 
 - `make -n test` without `PART` lists the same commands as before; `PART=scripts`, `cases` and `split` list only theirs; `PART=bogus` stops with `PART must be scripts, cases or split, not 'bogus'`.
-- Run 49960332673 (`main`, before) and the pull request's runs (after):
+- CI, `ci.yml`, job times from start to end:
 
-  | run | longest wasm job | longest other job |
+  | run | longest wasm job | longest other jobs |
   |---|---|---|
-  | 49960332673 (before) | wasm (asyncify) 21m38s | ios 12m57s; macOS portability 6m40s |
+  | 49960332673 (`main` 06bb790, before) | wasm (asyncify) 21m38s, wasm (jspi) 20m13s | ios 12m57s, android 12m51s, portability (macos-latest, all) 6m40s, sdl2-macos (straight) 6m35s |
+  | 49968308432 (this change) | wasm (asyncify, asyncify-check) 6m25s | ios 12m49s, android 10m15s, sdl2-macos (straight) 7m19s, sdl2-macos (host) 6m34s, portability (macos-latest, all) 4m53s |
+
+  The wasm jobs of the second run, start to end: asyncify `asyncify-check` 6m25s, `cases` 5m50s, `cases-stress` 5m52s, `split` 6m01s, `scripts` 4m33s; jspi `cases` 6m16s, `cases-stress` 5m04s, `split` 5m22s, `scripts` 4m27s. Every one ended within 6m28s of the run's creation; the dev image step took 44-71 s of each. The macOS jobs of that run waited 12 to 26 minutes for a runner (other pull requests' runs held the account's macOS runners), so that run's wall clock was set by them.
+- `web`: `make TARGET=wasm web-test` took 257 s before (run 49960332673) and 252 s with this change; SSS's C compile is a small part of it (the cases are built and run in Chrome one after another), so building SSS through `scripts/cc-program.sh` saves little there. On the development host (load average 4 to 19, so only indicative), `make TARGET=wasm web` took 268 s and 340 s at origin/main and 233 s with this change.
