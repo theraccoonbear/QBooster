@@ -35,9 +35,11 @@
 #                                       (docs/adr/1380-*.md)
 #                            archlinux  Arch Linux's base, tools/steamdeck/archlinux.ref
 #                                       (docs/adr/1380-*.md)
+#                            vita       vitasdk's image, tools/vita/vitasdk.ref
+#                                       (docs/adr/1430-*.md)
 #   QBOOSTER_PULL_REGISTRIES  registries tried in order for such an image
-#                          (default: mirror.gcr.io docker.io for switch and
-#                          archlinux, registry.gitlab.steamos.cloud for steamrt)
+#                          (default: mirror.gcr.io docker.io for switch, archlinux
+#                          and vita, registry.gitlab.steamos.cloud for steamrt)
 #   QBOOSTER_SWITCH_REGISTRIES  the same for switch only, when
 #                          QBOOSTER_PULL_REGISTRIES is unset
 #   QBOOSTER_DEV_KVM=1     pass /dev/kvm into the container (the Android emulator)
@@ -63,6 +65,7 @@ case $TARGET in
 switch) PULL_REF=tools/switch/devkita64.ref PULL_REGISTRIES=${QBOOSTER_SWITCH_REGISTRIES:-mirror.gcr.io docker.io} ;;
 steamrt) PULL_REF=tools/steamdeck/steamrt.ref PULL_REGISTRIES=registry.gitlab.steamos.cloud ;;
 archlinux) PULL_REF=tools/steamdeck/archlinux.ref PULL_REGISTRIES="mirror.gcr.io docker.io" ;;
+vita) PULL_REF=tools/vita/vitasdk.ref PULL_REGISTRIES="mirror.gcr.io docker.io" ;;
 esac
 PULL_REGISTRIES=${QBOOSTER_PULL_REGISTRIES:-$PULL_REGISTRIES}
 pull_ref() {
@@ -176,6 +179,8 @@ args=(run --rm --init -e HOME=/tmp/home)
 [ "${QBOOSTER_DEV_KVM:-}" = 1 ] && args+=(--device /dev/kvm)
 if [ "$ENGINE" = podman ]; then
     args+=(--userns=keep-id)
+    # an image whose config names a user (vitasdk's says root) would run as it
+    [ -n "$PULL_REF" ] && args+=(--user "$(id -u):$(id -g)")
 elif ! grep -q rootless <<<"$("$ENGINE" info --format '{{.SecurityOptions}}' 2>/dev/null)"; then
     args+=(--user "$(id -u):$(id -g)")
 fi

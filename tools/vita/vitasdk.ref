@@ -1,0 +1,4 @@
+# vitasdk's image for the PS Vita (docs/adr/1430-*.md): the tag it was taken
+# from, then the index digest it is pulled by. Used unchanged by
+# QBOOSTER_DEV_TARGET=vita scripts/dev.sh.
+vitasdk/vitasdk:latest@sha256:0b197841e8aa7d74bac5dbd44a4812cf6a58cd6191d272a9038cb02f1488b6d4
