@@ -66,8 +66,8 @@ cleanup() {
     relay_pid=
     if [ "$trusted" -eq 1 ]; then
         case $OS in
-        Darwin) sudo security remove-trusted-cert -d "$OUT/ca/ca.crt" >/dev/null 2>&1 ;;
-        MINGW* | MSYS*) certutil -delstore Root "qbooster test CA" >/dev/null 2>&1 ;;
+        Darwin) timeout 30 sudo security remove-trusted-cert -d "$OUT/ca/ca.crt" </dev/null >/dev/null 2>&1 ;;
+        MINGW* | MSYS*) timeout 30 certutil -delstore Root "qbooster test CA" </dev/null >/dev/null 2>&1 ;;
         esac
     fi
 }
@@ -87,12 +87,12 @@ fi
 
 case $OS in
 Darwin)
-    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$OUT/ca/ca.crt" ||
+    timeout 60 sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$OUT/ca/ca.crt" </dev/null ||
         die "could not trust the test CA"
     trusted=1
     ;;
 MINGW* | MSYS*)
-    certutil -addstore -f Root "$(cygpath -w "$OUT/ca/ca.crt")" >"$OUT/certutil.log" 2>&1 ||
+    timeout 60 certutil -addstore -f Root "$(cygpath -w "$OUT/ca/ca.crt")" >"$OUT/certutil.log" 2>&1 ||
         { cat "$OUT/certutil.log" >&2; die "could not trust the test CA"; }
     trusted=1
     ;;
