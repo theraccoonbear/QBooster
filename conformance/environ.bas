@@ -1,4 +1,4 @@
-' _STARTDIR$ format, COMMAND$ and COMMAND$(0), ENVIRON$ and the ENVIRON statement, _OS$, TIMER and TIMER(0.001) (paths from "/": environ_posix)
+' _STARTDIR$ format, COMMAND$ and COMMAND$(0), ENVIRON$ and the ENVIRON statement, _OS$'s word size, TIMER and TIMER(0.001) (paths from "/" and the OS name: environ_unix)
 $CONSOLE:ONLY
 DIM sd AS STRING, t AS SINGLE, t2 AS DOUBLE, d AS DOUBLE, d2 AS DOUBLE
 sd = _STARTDIR$
@@ -11,7 +11,7 @@ ENVIRON "QBTEST_VAR=second"
 PRINT "["; ENVIRON$("QBTEST_VAR"); "]"
 ENVIRON "QBTEST_VAR="
 PRINT "["; ENVIRON$("QBTEST_VAR"); "]"
-PRINT _OS$
+PRINT RIGHT$(_OS$, 7)
 t = TIMER
 PRINT t >= 0; t < 86400.5
 t2 = TIMER(0.001)

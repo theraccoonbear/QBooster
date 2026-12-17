@@ -36,7 +36,10 @@ jobs:
       - run: >-
           mkdir -p build/probe && build/qbooster scripts/diag/win-probe.bas -o build/probe/probe.c &&
           $CC $(make -s print-cflags) -Iruntime/core -o build/probe/probe build/probe/probe.c $(make -s print-libs) &&
-          (cd build/probe && timeout 30 ./probe </dev/null | od -c | head -n 40)
+          (cd build/probe && timeout 30 ./probe </dev/null | od -c | head -n 40) &&
+          for c in math_libm exp_log_libm; do build/qbooster conformance/$c.bas -o build/probe/$c.c &&
+          $CC $(make -s print-cflags) -Iruntime/core -o build/probe/$c build/probe/$c.c $(make -s print-libs) &&
+          (cd build/probe && timeout 30 ./$c </dev/null > $c.txt; diff ../../conformance/expected/$c.txt $c.txt && echo "$c same as expected"); done
       - if: ${{ !cancelled() }}
         run: make test JOBS="$(nproc)"
       - if: ${{ !cancelled() }}
@@ -77,7 +80,7 @@ jobs:
       - run: >-
           scripts/diag/win-qb64pe.sh "$(dirname "$(find qb -name qb64pe.exe | head -n 1)")" build/qbw
           scripts/diag/win-probe.bas conformance/cwd.bas conformance/cwd_root.bas conformance/environ.bas
-          conformance/environ_posix.bas conformance/math_libm.bas conformance/exp_log_libm.bas conformance/mk_nan.bas
+          conformance/environ_unix.bas conformance/math_libm.bas conformance/exp_log_libm.bas conformance/mk_nan.bas
           conformance/print_basic.bas conformance/file_io.bas
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
