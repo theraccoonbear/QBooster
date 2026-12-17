@@ -51,8 +51,12 @@
 #   make TARGET=switch BACKEND=sdl2  the runtime for a native Switch homebrew app (sdl2
 #                       backend over devkitPro's switch-sdl2, devkitA64; docs/adr/1383-*.md); apps
 #                       are linked and packaged by scripts/switch-app.sh
+#   make TARGET=switch-linux all|test  the runtime and programs built with the Switch's compiler,
+#                       flags and newlib (libm, printf), linked as static aarch64 Linux executables
+#                       that run under qemu-aarch64 (binfmt_misc) or on an aarch64 Linux host; build
+#                       and test in QBOOSTER_DEV_TARGET=switch scripts/dev.sh (docs/adr/1414-*.md)
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos, switch or switch-sdl2
+#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2 or switch-linux
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -310,6 +314,40 @@ endif
 endif
 
 .PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+# TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
+# backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
+# programs linked with the newlib, libm and libsysbase that a Switch .nro links,
+# but as static aarch64 Linux executables: runtime/backends/newlib-linux/linux.c
+# is their entry and gives libsysbase Linux's system calls in place of libnx's.
+# They run straight through (no threads) under qemu-aarch64 through
+# binfmt_misc, or on an aarch64 Linux host. build/qbooster stays native (the
+# host's cc), as under TARGET=wasm; the runtime goes to build/switch-linux/.
+ifeq ($(TARGET),switch-linux)
+ifeq ($(strip $(DEVKITPRO)),)
+$(error TARGET=switch-linux needs DEVKITPRO; QBOOSTER_DEV_TARGET=switch scripts/dev.sh has it)
+endif
+ifneq ($(BACKEND),headless)
+$(error TARGET=switch-linux has the headless backend only, not BACKEND=$(BACKEND))
+endif
+ifneq ($(HTTP),none)
+$(error TARGET=switch-linux has no HTTP (HTTP=$(HTTP)))
+endif
+ifeq ($(EXEC),host)
+$(error TARGET=switch-linux runs programs straight through only: it has no threads)
+endif
+XCC = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+XAR = $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc-ar
+XCC_ID := $(shell $(XCC) --version 2>/dev/null | head -n 1) switch-linux
+XBUILD = $(BUILD)/switch-linux
+XCFLAGS = $(ALL_CFLAGS) -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -D__SWITCH__
+XRT_OBJ = $(patsubst runtime/%.c,$(XBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c \
+	runtime/backends/http/qbrt_http_none.c runtime/backends/thread/qbrt_thread.c)
+XSTART_OBJ = $(XBUILD)/obj/rt/backends/newlib-linux/linux.o
+RT_LIB = $(XBUILD)/libqbrt.a
+# main is in the runtime archive, which the link reads before the entry asks for it
+RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
+endif
+
 
 ifeq ($(TARGET),wasm)
 all: $(BUILD)/qbooster $(RT_LIB)
@@ -319,8 +357,10 @@ else ifeq ($(TARGET),ios)
 all: $(RT_LIB)
 else ifeq ($(TARGET),switch)
 all: $(RT_LIB)
+else ifeq ($(TARGET),switch-linux)
+all: $(BUILD)/qbooster $(RT_LIB) $(XSTART_OBJ)
 else
-$(error TARGET must be native, wasm, ios or switch, not '$(TARGET)')
+$(error TARGET must be native, wasm, ios, switch or switch-linux, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -390,7 +430,7 @@ $(BUILD)/obj/rt/backends/libretro/headless.o: runtime/backends/headless/headless
 
 # The flags scripts use to compile generated programs.
 print-cflags:
-	@echo $(ALL_CFLAGS)
+	@echo $(if $(XCFLAGS),$(XCFLAGS),$(ALL_CFLAGS))
 
 # What a generated program links: the runtime library and the libraries it needs.
 print-libs:
@@ -417,6 +457,12 @@ print-cc:
 
 print-target:
 	@echo switch$(if $(filter sdl2,$(BACKEND)),-sdl2)
+else ifeq ($(TARGET),switch-linux)
+print-cc:
+	@echo $(XCC)
+
+print-target:
+	@echo switch-linux
 else
 print-cc:
 	@echo $(CC)
@@ -445,6 +491,21 @@ $(RT_LIB): $(WASM_RT_OBJ)
 	$(EMAR) rcs $@ $(WASM_RT_OBJ)
 endif
 
+# The runtime for TARGET=switch-linux: devkitA64 into build/switch-linux/.
+ifeq ($(TARGET),switch-linux)
+$(XBUILD)/xcc-id: FORCE
+	@mkdir -p $(XBUILD)
+	@printf '%s\n' '$(XCC_ID)' | cmp -s - $@ || printf '%s\n' '$(XCC_ID)' >$@
+
+$(XBUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(XBUILD)/xcc-id
+	@mkdir -p $(dir $@)
+	$(XCC) $(XCFLAGS) -c -o $@ $<
+
+$(RT_LIB): $(XRT_OBJ)
+	@rm -f $@
+	$(XAR) rcs $@ $(XRT_OBJ)
+endif
+
 # Under TARGET=wasm only the tests of what is built for the target run: the
 # others test the scripts themselves, the same for every target.
 # PART=scripts, cases or split runs one part (CI's wasm jobs; ADR-1355);
@@ -465,11 +526,13 @@ ifeq ($(TARGET),native)
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif
+ifneq ($(TARGET),switch-linux)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
 	scripts/midnight-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
+endif
 endif
 ifeq ($(call test_part,cases),1)
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
