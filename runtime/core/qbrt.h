@@ -539,6 +539,54 @@ static inline double qbrt_cdbl_float(long double v) {
 static inline uint64_t qbrt_shl(uint64_t v, int32_t n) { return v << (n & 63); }
 static inline uint64_t qbrt_shr(uint64_t v, int32_t n) { return v >> (n & 63); }
 
+/* _SETBIT, _RESETBIT, _TOGGLEBIT, _READBIT (func__setbit & co. in bitops.h: 1ull shifted by
+ * the bit number, masked to 6 bits as for _SHL; conformance/bit_funcs_wide.bas) */
+static inline uint64_t qbrt_setbit(uint64_t v, int32_t n) { return v | 1ull << (n & 63); }
+static inline uint64_t qbrt_resetbit(uint64_t v, int32_t n) { return v & ~(1ull << (n & 63)); }
+static inline uint64_t qbrt_togglebit(uint64_t v, int32_t n) { return v ^ 1ull << (n & 63); }
+static inline int64_t qbrt_readbit(uint64_t v, int32_t n) { return (v & 1ull << (n & 63)) ? -1 : 0; }
+
+/* _ROL, _ROR (func__rol<T>, func__ror<T> in bitops.h: T the unsigned type of the value's
+ * width, the count modulo the width) */
+#define QBRT_ROTATE(bits, T)                                                                \
+    static inline T qbrt_rol##bits(T v, unsigned int c) {                                   \
+        c &= bits - 1;                                                                      \
+        return (T)((v << c) | (v >> (-c & (bits - 1))));                                    \
+    }                                                                                       \
+    static inline T qbrt_ror##bits(T v, unsigned int c) {                                   \
+        c &= bits - 1;                                                                      \
+        return (T)((v >> c) | (v << (-c & (bits - 1))));                                    \
+    }
+QBRT_ROTATE(8, uint8_t)
+QBRT_ROTATE(16, uint16_t)
+QBRT_ROTATE(32, uint32_t)
+QBRT_ROTATE(64, uint64_t)
+#undef QBRT_ROTATE
+
+/* _MIN, _MAX (std::min<T>, std::max<T>) and _CLAMP (func_clamp<T> in extended_math.h: the
+ * limits in either order), T the promoted type of the arguments; one set per QB type, named
+ * by its qt_code letter (compiler/src/types.c) */
+#define QBRT_MINMAX(code, T)                                                                \
+    static inline T qbrt_min_##code(T a, T b) { return b < a ? b : a; }                    \
+    static inline T qbrt_max_##code(T a, T b) { return a < b ? b : a; }                    \
+    static inline T qbrt_clamp_##code(T v, T l1, T l2) {                                    \
+        return l1 > l2 ? (v < l2 ? l2 : (v > l1 ? l1 : v)) : (v < l1 ? l1 : (v > l2 ? l2 : v)); \
+    }
+QBRT_MINMAX(B, int8_t)
+QBRT_MINMAX(C, uint8_t)
+QBRT_MINMAX(I, int16_t)
+QBRT_MINMAX(J, uint16_t)
+QBRT_MINMAX(L, int32_t)
+QBRT_MINMAX(M, uint32_t)
+QBRT_MINMAX(Q, int64_t)
+QBRT_MINMAX(U, uint64_t)
+QBRT_MINMAX(S, float)
+QBRT_MINMAX(D, double)
+QBRT_MINMAX(F, long double)
+QBRT_MINMAX(O, int64_t)
+QBRT_MINMAX(P, uint64_t)
+#undef QBRT_MINMAX
+
 /* FIX (func_fix_double: truncation toward zero, in the operand's C type) */
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
 static inline double qbrt_fix(double v) { return v < 0 ? ceil(v) : floor(v); }

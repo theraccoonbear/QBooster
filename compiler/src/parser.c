@@ -199,6 +199,57 @@ static void memget_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+/* _CAST(type, value...): the first argument names a numeric type, read as qb64pe's
+ * type2symbol$ reads it (source/utilities/type.bas); a STRING or _BIT type is "_CAST TYPE
+ * unsupported". The type goes to e->as_type and args[0] stays NULL. */
+static void cast_args(Parser *p, Expr *e) {
+    static const struct {
+        const char *name;
+        QType qt;
+    } names[] = {
+        {"SINGLE", QT_SINGLE}, {"DOUBLE", QT_DOUBLE}, {"_FLOAT", QT_FLOAT},
+        {"_UNSIGNED _BYTE", QT_UBYTE}, {"_BYTE", QT_BYTE}, {"_UNSIGNED INTEGER", QT_UINTEGER},
+        {"INTEGER", QT_INTEGER}, {"_UNSIGNED LONG", QT_ULONG}, {"LONG", QT_LONG},
+        {"_UNSIGNED _INTEGER64", QT_UINT64}, {"_INTEGER64", QT_INT64},
+        {"_UNSIGNED _OFFSET", QT_UOFFSET}, {"_OFFSET", QT_OFFSET},
+    };
+    int line = cur(p)->line;
+    advance(p); /* ( */
+    StrBuf tb;
+    sb_init(&tb);
+    while (cur(p)->kind != TK_COMMA && cur(p)->kind != TK_RPAREN && cur(p)->kind != TK_EOL && cur(p)->kind != TK_EOF) {
+        Token *t = advance(p);
+        if (tb.len)
+            sb_putc(&tb, ' ');
+        if (t->kind == TK_IDENT)
+            sb_printf(&tb, "%s%s", t->text, t->suffix);
+        else
+            sb_puts(&tb, tok_desc(t));
+    }
+    char *ty = sb_take(&tb);
+    e->as_type = QT_NONE;
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcmp(ty, names[i].name))
+            e->as_type = names[i].qt;
+    if (e->as_type == QT_NONE) {
+        if (!strncmp(ty, "STRING", 6) || !strncmp(ty, "_UNSIGNED _BIT", 14) || !strncmp(ty, "_BIT", 4))
+            fatal_at(line, "_CAST TYPE unsupported");
+        fatal_at(line, "Cannot convert type (%s) to symbol", ty);
+    }
+    free(ty);
+    e->args = xrealloc(e->args, sizeof *e->args);
+    e->args[0] = NULL;
+    e->nargs = 1;
+    while (cur(p)->kind == TK_COMMA) {
+        advance(p);
+        e->args = xrealloc(e->args, (size_t)(e->nargs + 1) * sizeof *e->args);
+        e->args[e->nargs++] = parse_expr(p);
+    }
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of _CAST, found %s", tok_desc(cur(p)));
+    advance(p);
+}
+
 /* .element[(subscripts)] ... after a name or an array element */
 static Expr *field_chain(Parser *p, Expr *e) {
     while (cur(p)->kind == TK_DOT) {
@@ -292,6 +343,8 @@ static Expr *parse_atom(Parser *p) {
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
         if (e->kind == EX_CALL && !strcmp(e->text, "_MEMGET") && !e->suffix[0])
             memget_args(p, e);
+        else if (e->kind == EX_CALL && !strcmp(e->text, "_CAST") && !e->suffix[0])
+            cast_args(p, e);
         else if (e->kind == EX_CALL)
             call_args(p, e);
         return field_chain(p, e);

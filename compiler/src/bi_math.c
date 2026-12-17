@@ -17,7 +17,10 @@
  *  ABS SGN CINT CLNG on unsigned values: libqb's unsigned overloads (ABS
  *        returns the value, CINT/CLNG of _UNSIGNED _INTEGER64 check the
  *        upper bound only; conformance/int_funcs.bas).
- *  CSNG CDBL _SHL _SHR  see type_cfloat() and type_shift(). */
+ *  CSNG CDBL _SHL _SHR  see type_cfloat() and type_shift().
+ *  _SETBIT _RESETBIT _TOGGLEBIT _READBIT _ROL _ROR _MIN _MAX _CLAMP _ROUND _CEIL _CAST
+ *        see type_bit(), type_rotate(), type_minmax(), type_round(), type_ceil() and
+ *        type_cast(); the messages are qb64pe's (conformance/errors/). */
 #include "ext.h"
 #include "names.h"
 
@@ -279,6 +282,175 @@ static void emit_cfloat(StrBuf *b, Expr *e) {
     sb_putc(b, ')');
 }
 
+/* "Incorrect number of arguments - Reference: ..." unless the call has n arguments */
+static void need_args(Expr *e, int n) {
+    int ok = e->nargs == n;
+    for (int i = 0; ok && i < n; i++)
+        if (!e->args[i] && !(i == 0 && !strcmp(e->bi->name, "_CAST")))
+            ok = 0;
+    if (!ok)
+        fatal_at(e->line, "Incorrect number of arguments - Reference: %s", bi_reference(e->bi->name));
+}
+
+/* An argument typed and checked as qb64pe checks a numeric one: msg for a string or a whole TYPE value. */
+static void num_arg(Sema *s, Expr *x, const char *msg) {
+    sx_expr(s, x);
+    if (x->qt == QT_STRING || x->qt == QT_UDT)
+        fatal_at(x->line, "%s", msg);
+}
+
+/* qb64pe's Type_PromoteArithmeticType (source/utilities/type.bas) as evaluatefunc calls it
+ * for _MIN, _MAX and _CLAMP: the argument types have lost ISPOINTER (refer), so the type
+ * constants it compares with (SINGLETYPE, UOFFSETTYPE, ...) never match and an _OFFSET or a
+ * float meets the general rules (conformance/minmax_types.bas). */
+static QType promote(QType a, QType b) {
+    int fa = qt_is_float(a), fb = qt_is_float(b);
+    int ua = qt_is_unsigned(a), ub = qt_is_unsigned(b);
+    int sa = qt_bits(a), sb = qt_bits(b);
+    if (a == b)
+        return a;
+    if ((fa && fb) || (ua && ub))
+        return sa > sb ? a : b;
+    if (sa == sb) {
+        if (fa != fb)
+            return fa ? a : b;
+        if (ua != ub)
+            return ua ? a : b;
+        return a;
+    }
+    if (sa < sb)
+        return fa && !fb ? a : b;
+    return fb && !fa ? b : a;
+}
+
+/* _MIN(a, b), _MAX(a, b), _CLAMP(v, l1, l2): std::min<T>, std::max<T>, func_clamp<T> with T
+ * the promoted type, each argument converted to it */
+static void type_minmax(Sema *s, Expr *e) {
+    need_args(e, !strcmp(e->bi->name, "_CLAMP") ? 3 : 2);
+    QType t = QT_NONE;
+    for (int i = 0; i < e->nargs; i++) {
+        num_arg(s, e->args[i], "Expected numeric argument");
+        t = i ? promote(t, e->args[i]->qt) : e->args[i]->qt;
+    }
+    e->qt = t;
+    e->ct = qt_value_ctype(t);
+}
+
+static void emit_minmax(StrBuf *b, Expr *e) {
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s_%c(", e->bi->rt, qt_code(e->qt));
+    for (int i = 0; i < e->nargs; i++) {
+        sb_printf(b, "%s(%s)(", i ? ", " : "", qt_ctype(e->qt));
+        ex_expr(b, e->args[i]);
+        sb_putc(b, ')');
+    }
+    sb_putc(b, ')');
+}
+
+/* _ROUND (qb64pe evaluatefunc special case): a float argument goes through func_round_double
+ * or func_round_float, both qbr(long double); an integer one is passed on as it is. The QB
+ * type is _INTEGER64, or the argument's for an _OFFSET (conformance/round_ceil.bas). */
+static void type_round(Sema *s, Expr *e) {
+    need_args(e, 1);
+    Expr *x = e->args[0];
+    num_arg(s, x, "Expected numeric value");
+    if (qt_is_float(x->qt)) {
+        e->qt = QT_INT64;
+        e->ct = CT_LLONG;
+    } else {
+        e->qt = qt_is_offset(x->qt) ? x->qt : QT_INT64;
+        e->ct = x->ct;
+    }
+}
+
+static void emit_round(StrBuf *b, Expr *e) {
+    Expr *x = e->args[0];
+    sb_puts(b, qt_is_float(x->qt) ? RT("qbr") "((long double)(" : "((");
+    ex_expr(b, x);
+    sb_puts(b, "))");
+}
+
+/* _CEIL: QB type _FLOAT, but qb64pe calls std::ceil on the argument as it is, so the C++
+ * overload computes a float argument in its own C type and an integer one in double
+ * (conformance/round_ceil.bas, minmax_x87.bas). */
+static void type_ceil(Sema *s, Expr *e) {
+    need_args(e, 1);
+    num_arg(s, e->args[0], "Number required for function");
+    e->qt = QT_FLOAT;
+    e->ct = float_ct(e->args[0]->ct);
+}
+
+static void emit_ceil(StrBuf *b, Expr *e) {
+    Expr *x = e->args[0];
+    sb_printf(b, "%s(", libm("ceil", e->ct));
+    if (ct_is_int(x->ct)) {
+        sb_puts(b, "(double)(");
+        ex_expr(b, x);
+        sb_putc(b, ')');
+    } else {
+        ex_expr(b, x);
+    }
+    sb_putc(b, ')');
+}
+
+/* _CAST(type, value): the C cast (typ2ctyp) of the value to the type the parser read into
+ * e->as_type (args[0] is NULL); the result has that QB type */
+static void type_cast(Sema *s, Expr *e) {
+    need_args(e, 2);
+    num_arg(s, e->args[1], "Expected numeric argument");
+    e->qt = e->as_type;
+    e->ct = qt_value_ctype(e->qt);
+}
+
+static void emit_cast(StrBuf *b, Expr *e) {
+    sb_printf(b, "((%s)(", qt_ctype(e->qt));
+    ex_expr(b, e->args[1]);
+    sb_puts(b, "))");
+}
+
+/* _SETBIT, _RESETBIT, _TOGGLEBIT, _READBIT(value, bit): func__setbit(uint64_t, int) & co.,
+ * converted as for _SHL; their own messages for a string or a whole TYPE value */
+static void type_bit(Sema *s, Expr *e) {
+    need_args(e, 2);
+    for (int i = 0; i < 2; i++) {
+        Expr *x = e->args[i];
+        sx_expr(s, x);
+        if (x->qt == QT_STRING)
+            fatal_at(x->line, "%s function argument requires a number", i ? "2nd" : "1st");
+        if (x->qt == QT_UDT)
+            fatal_at(x->line, "User defined types in expressions are invalid");
+    }
+    int rd = !strcmp(e->bi->name, "_READBIT");
+    e->qt = rd ? QT_INT64 : QT_UINT64;
+    e->ct = rd ? CT_LLONG : CT_ULLONG;
+}
+
+/* _ROL, _ROR(value, count): func__rol<T>(T, unsigned int), T the unsigned type of the value's
+ * width, which is the result type; both arguments must be integers */
+static void type_rotate(Sema *s, Expr *e) {
+    need_args(e, 2);
+    for (int i = 0; i < 2; i++) {
+        num_arg(s, e->args[i], "Expected non-floating-point numeric argument");
+        if (qt_is_float(e->args[i]->qt))
+            fatal_at(e->args[i]->line, "Expected non-floating-point numeric argument");
+    }
+    switch (qt_bits(e->args[0]->qt)) {
+    case 8: e->qt = QT_UBYTE; break;
+    case 16: e->qt = QT_UINTEGER; break;
+    case 32: e->qt = QT_ULONG; break;
+    default: e->qt = QT_UINT64; break;
+    }
+    e->ct = qt_value_ctype(e->qt);
+}
+
+static void emit_rotate(StrBuf *b, Expr *e) {
+    int bits = qt_bits(e->qt);
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s%d((%s)(", e->bi->rt, bits, qt_ctype(e->qt));
+    ex_expr(b, e->args[0]);
+    sb_puts(b, "), (unsigned int)(");
+    ex_expr(b, e->args[1]);
+    sb_puts(b, "))");
+}
+
 const Builtin math_funcs[] = {
     {"SIN", "sin", "N", QT_SINGLE, 0, type_trig, emit_trig, 0},
     {"COS", "cos", "N", QT_SINGLE, 0, type_trig, emit_trig, 0},
@@ -297,6 +469,18 @@ const Builtin math_funcs[] = {
     {"CDBL", "cdbl", "N", QT_DOUBLE, 0, type_cfloat, emit_cfloat, 0},
     {"_SHL", "shl", "NN", QT_UINT64, 0, type_shift, emit_shift, 0},
     {"_SHR", "shr", "NN", QT_UINT64, 0, type_shift, emit_shift, 0},
+    {"_SETBIT", "setbit", "NN", QT_UINT64, 0, type_bit, emit_shift, 0},
+    {"_RESETBIT", "resetbit", "NN", QT_UINT64, 0, type_bit, emit_shift, 0},
+    {"_TOGGLEBIT", "togglebit", "NN", QT_UINT64, 0, type_bit, emit_shift, 0},
+    {"_READBIT", "readbit", "NN", QT_INT64, 0, type_bit, emit_shift, 0},
+    {"_ROL", "rol", "NN", QT_UINT64, 0, type_rotate, emit_rotate, 0},
+    {"_ROR", "ror", "NN", QT_UINT64, 0, type_rotate, emit_rotate, 0},
+    {"_MIN", "min", "NN", QT_DOUBLE, 0, type_minmax, emit_minmax, 0},
+    {"_MAX", "max", "NN", QT_DOUBLE, 0, type_minmax, emit_minmax, 0},
+    {"_CLAMP", "clamp", "NNN", QT_DOUBLE, 0, type_minmax, emit_minmax, 0},
+    {"_ROUND", "round", "N", QT_INT64, 0, type_round, emit_round, 0},
+    {"_CEIL", "ceil", "N", QT_FLOAT, 0, type_ceil, emit_ceil, 0},
+    {"_CAST", "cast", "", QT_NONE, 0, type_cast, emit_cast, 0},
     {"_ATAN2", "atan2", "NN", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
     {"_ASIN", "asin", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
     {"_PI", "pi", "d", QT_DOUBLE, 1, NULL, NULL, 0},
