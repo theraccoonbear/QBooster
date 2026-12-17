@@ -387,18 +387,24 @@ static void emit_getput(Emitter *E, Stmt *st) {
             sb_printf(&b,
                       "{ unsigned char qbb[%s_bytes]; %s_pack(&(%s), qbb); " RT("put_bytes") "(%s, qbb, %s_bytes, %d); }",
                       u, u, lv.s, fp, u, passed);
+    } else if (v->fixlen) {
+        ex_fixstr_ptr(&lv, v);
+        sb_printf(&b, "%s(%s, %s, %d, %d);", is_get ? RT("get_bytes") : RT("put_bytes"), fp, lv.s, v->fixlen,
+                  passed);
     } else {
-        int len;
-        if (v->fixlen) {
-            ex_fixstr_ptr(&lv, v);
-            len = v->fixlen;
-        } else {
-            sb_puts(&lv, "&(");
-            ex_lvalue(&lv, v);
-            sb_putc(&lv, ')');
-            len = qt_bits(v->qt) / 8;
-        }
-        sb_printf(&b, "%s(%s, %s, %d, %d);", is_get ? RT("get_bytes") : RT("put_bytes"), fp, lv.s, len, passed);
+        /* a number's little-endian bytes, as qb64pe writes them on any host (runtime/core/qbrt.h) */
+        int len = qt_bits(v->qt) / 8;
+        ex_lvalue(&lv, v);
+        if (is_get)
+            sb_printf(&b,
+                      "{ void *qbp = &(%s); unsigned char qbb[%d]; if (" RT("get_bytes") "(%s, qbb, %d, %d)) " RT(
+                          "le_copy") "(qbp, qbb, %d, %d); }",
+                      lv.s, len, fp, len, passed, len, len);
+        else
+            sb_printf(&b,
+                      "{ unsigned char qbb[%d]; " RT("le_copy") "(qbb, &(%s), %d, %d); " RT(
+                          "put_bytes") "(%s, qbb, %d, %d); }",
+                      len, lv.s, len, len, fp, len, passed);
     }
     sb_free(&lv);
     free(fp);

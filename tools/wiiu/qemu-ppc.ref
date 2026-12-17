@@ -1,0 +1,7 @@
+# The qemu-ppc that runs TARGET=wiiu-linux programs (docs/adr/1431-*.md): a
+# static x86-64 build of QEMU 7.2.0's 32-bit PowerPC user-mode emulator, from
+# multiarch/qemu-user-static (github.com/multiarch/qemu-user-static); the tag it
+# was taken from, the index digest it is pulled by (the same on docker.io and
+# mirror.gcr.io), then the file in the image. scripts/fetch-qemu.sh copies it
+# into build/qemu/qemu-ppc.
+multiarch/qemu-user-static:x86_64-ppc-7.2.0-1@sha256:3de964afd7263fbf96ea6cfea705bb4897e91e71494f9caeaccff03c764f38a7 /usr/bin/qemu-ppc-static

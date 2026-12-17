@@ -1,0 +1,4 @@
+# devkitPro's devkitPPC image (devkitPPC, wut, wiiu-sdl2; docs/adr/1431-*.md):
+# the tag it was taken from, then the index digest it is pulled by. The same
+# digest is served by docker.io and mirror.gcr.io.
+devkitpro/devkitppc:20261102@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868

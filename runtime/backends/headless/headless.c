@@ -1096,9 +1096,11 @@ int qbrt_plat_chdir(const char *path) {
     return chdir(path);
 }
 
-/* No shell in the browser, a libretro core, a mobile app or on the Vita (docs/adr/1343-*.md, 1430-*.md). */
+/* No shell in the browser, a libretro core, a mobile app or on the Vita or the Wii U
+ * (docs/adr/1343-*.md, 1430-*.md, 1431-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status) {
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__vita__)
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__vita__) || \
+    defined(__WIIU__)
     (void)cmd;
     (void)exit_status;
     return -1;

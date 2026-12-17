@@ -86,9 +86,11 @@ int32_t qbrt_memexists(const qbrt_mem *m);
 void *qbrt_mem_ptr(const qbrt_mem *m, int64_t off, int64_t bytes);
 /* func__memget: as qbrt_mem_ptr, but a zeroed buffer of 32 bytes on failure. */
 void *qbrt_memget(const qbrt_mem *m, int64_t off, int64_t bytes);
-/* _MEMGET m, off, var and _MEMPUT m, off, value: n bytes, raw. */
-void qbrt_memget_to(const qbrt_mem *m, int64_t off, void *dst, int64_t n);
-void qbrt_memput_from(const qbrt_mem *m, int64_t off, const void *src, int64_t n);
+/* _MEMGET m, off, var and _MEMPUT m, off, value: n bytes of numbers w bytes
+ * wide (1 for STRING * n, 0 for a TYPE value). The bytes are the memory's on
+ * a little-endian host; on a big-endian one see qbrt_mem.c (view_get). */
+void qbrt_memget_to(const qbrt_mem *m, int64_t off, void *dst, int64_t n, int32_t w);
+void qbrt_memput_from(const qbrt_mem *m, int64_t off, const void *src, int64_t n, int32_t w);
 /* _MEMGET(m, off, type) */
 int8_t qbrt_memget_i8(const qbrt_mem *m, int64_t off);
 uint8_t qbrt_memget_u8(const qbrt_mem *m, int64_t off);
@@ -101,9 +103,10 @@ uint64_t qbrt_memget_u64(const qbrt_mem *m, int64_t off);
 float qbrt_memget_f32(const qbrt_mem *m, int64_t off);
 double qbrt_memget_f64(const qbrt_mem *m, int64_t off);
 
-/* sub__memfill: the source pattern (sbytes bytes) repeated over dbytes bytes
- * at doff. Errors 309, 308, 301 (negative size or empty pattern), 300. */
-void qbrt_memfill(const qbrt_mem *m, int64_t doff, int64_t dbytes, const void *src, int64_t sbytes);
+/* sub__memfill: the source pattern (sbytes bytes, numbers w bytes wide as for
+ * qbrt_memput_from) repeated over dbytes bytes at doff. Errors 309, 308, 301
+ * (negative size or empty pattern), 300. */
+void qbrt_memfill(const qbrt_mem *m, int64_t doff, int64_t dbytes, const void *src, int64_t sbytes, int32_t w);
 /* sub__memcopy (memmove): errors 310 to 313, 301 to 306. */
 void qbrt_memcopy(const qbrt_mem *s, int64_t soff, int64_t bytes, const qbrt_mem *d, int64_t doff);
 

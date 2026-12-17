@@ -63,9 +63,14 @@
 #                       runtime/backends/vita-linux; docs/adr/1430-*.md), run by build/qemu/qemu-arm
 #                       (scripts/fetch-qemu.sh); in vitasdk's image: QBOOSTER_DEV_TARGET=vita
 #                       scripts/dev.sh make TARGET=vita-linux test
+#   make TARGET=wiiu-linux all|test  programs built with devkitPPC, the Wii U's flags and newlib as
+#                       static 32-bit big-endian PowerPC Linux executables (headless backend,
+#                       runtime/backends/wiiu-linux; docs/adr/1431-*.md), run by build/qemu/qemu-ppc
+#                       (scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref); in devkitPPC's image:
+#                       QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh make TARGET=wiiu-linux test
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita or
-#                       vita-linux
+#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita,
+#                       vita-linux or wiiu-linux
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -391,6 +396,41 @@ RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -nodefaultlibs -stati
 	-Wl,--start-group -lc -lm -lgcc -Wl,--end-group
 endif
 
+# TARGET=wiiu-linux (docs/adr/1431-*.md): the runtime with the headless
+# backend, compiled by devkitPPC with the Wii U's flags (wut's MACHDEP), and
+# programs linked with the newlib, libm and libsysbase that a Wii U build
+# links, but as static 32-bit big-endian PowerPC Linux executables:
+# runtime/backends/wiiu-linux/linux.c is their entry and gives libsysbase
+# Linux's system calls in place of wut's. They run straight through (no
+# threads) under qemu-ppc (scripts/fetch-qemu.sh puts one in build/qemu).
+# build/qbooster stays native (the host's cc), as under TARGET=wasm; the
+# runtime goes to build/wiiu-linux/.
+ifeq ($(TARGET),wiiu-linux)
+ifeq ($(strip $(DEVKITPPC)),)
+$(error TARGET=wiiu-linux needs DEVKITPPC; QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh has it)
+endif
+ifneq ($(BACKEND),headless)
+$(error TARGET=wiiu-linux has the headless backend only, not BACKEND=$(BACKEND))
+endif
+ifneq ($(HTTP),none)
+$(error TARGET=wiiu-linux has no HTTP (HTTP=$(HTTP)))
+endif
+ifeq ($(EXEC),host)
+$(error TARGET=wiiu-linux runs programs straight through only: it has no threads)
+endif
+XCC = $(DEVKITPPC)/bin/powerpc-eabi-gcc
+XAR = $(DEVKITPPC)/bin/powerpc-eabi-gcc-ar
+XCC_ID := $(shell $(XCC) --version 2>/dev/null | head -n 1) wiiu-linux
+XBUILD = $(BUILD)/wiiu-linux
+XCFLAGS = $(ALL_CFLAGS) -DESPRESSO -mcpu=750 -meabi -mhard-float -D__WIIU__
+XRT_OBJ = $(patsubst runtime/%.c,$(XBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c \
+	runtime/backends/http/qbrt_http_none.c runtime/backends/thread/qbrt_thread.c)
+XSTART_OBJ = $(XBUILD)/obj/rt/backends/wiiu-linux/linux.o
+RT_LIB = $(XBUILD)/libqbrt.a
+# main is in the runtime archive, which the link reads before the entry asks for it
+RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
+endif
+
 .PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 # TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
 # backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
@@ -437,10 +477,10 @@ else ifeq ($(TARGET),switch)
 all: $(RT_LIB)
 else ifeq ($(TARGET),vita)
 all: $(RT_LIB)
-else ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
+else ifneq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 all: $(BUILD)/qbooster $(RT_LIB) $(XSTART_OBJ)
 else
-$(error TARGET must be native, wasm, ios, switch, switch-linux, vita or vita-linux, not '$(TARGET)')
+$(error TARGET must be native, wasm, ios, switch, switch-linux, vita, vita-linux or wiiu-linux, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -543,7 +583,7 @@ print-cc:
 
 print-target:
 	@echo vita
-else ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
+else ifneq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 print-cc:
 	@echo $(XCC)
 
@@ -577,9 +617,9 @@ $(RT_LIB): $(WASM_RT_OBJ)
 	$(EMAR) rcs $@ $(WASM_RT_OBJ)
 endif
 
-# The runtime for TARGET=switch-linux (devkitA64) and TARGET=vita-linux (vitasdk's GCC):
-# into build/switch-linux/ or build/vita-linux/.
-ifneq ($(filter switch-linux vita-linux,$(TARGET)),)
+# The runtime for TARGET=switch-linux (devkitA64), TARGET=vita-linux (vitasdk's GCC) and
+# TARGET=wiiu-linux (devkitPPC): into build/switch-linux/, build/vita-linux/ or build/wiiu-linux/.
+ifneq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 $(XBUILD)/xcc-id: FORCE
 	@mkdir -p $(XBUILD)
 	@printf '%s\n' '$(XCC_ID)' | cmp -s - $@ || printf '%s\n' '$(XCC_ID)' >$@
@@ -613,7 +653,7 @@ ifeq ($(TARGET),native)
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif
-ifeq ($(filter switch-linux vita-linux,$(TARGET)),)
+ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
 	scripts/midnight-test.sh

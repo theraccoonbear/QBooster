@@ -125,6 +125,18 @@ static void bytes_of(StrBuf *b, Expr *e) {
     sb_free(&lv);
 }
 
+/* bytes_of and the width of the numbers in them: 1 for STRING * n, 0 for a
+ * TYPE value (qbrt_memget_to) */
+static void bytes_and_width(StrBuf *b, Expr *e) {
+    int qt = e->qt, fixlen = e->fixlen;
+    if (e->kind == EX_FIELD && e->field->ndims && !e->has_args) {
+        qt = e->field->type;
+        fixlen = e->field->fixlen;
+    }
+    bytes_of(b, e);
+    sb_printf(b, ", %d", qt == QT_UDT ? 0 : fixlen ? 1 : qt_bits(qt) / 8);
+}
+
 /* The packed layout check (docs/adr/1385-type-layout-check.md). qb64pe packs a
  * TYPE: each element right after the one before. qbooster's C struct pads, but
  * when every element starts at a multiple of its alignment (its size for a
@@ -532,7 +544,7 @@ static void emit_memget_stmt(Emitter *E, Stmt *st) {
     sb_puts(&b, ", ");
     ex_as(&b, st->args[1], 'Q');
     sb_puts(&b, ", ");
-    bytes_of(&b, st->args[2]);
+    bytes_and_width(&b, st->args[2]);
     sb_puts(&b, ");");
     emit_stmt_text(E, &b);
 }
@@ -559,9 +571,9 @@ static void emit_memput(Emitter *E, Stmt *st) {
     if (st->as_type != QT_NONE) {
         sb_printf(&b, "&(%s){", qt_ctype(st->as_type));
         value_as(&b, st->args[2], st->as_type);
-        sb_printf(&b, "}, (int64_t)sizeof(%s));", qt_ctype(st->as_type));
+        sb_printf(&b, "}, (int64_t)sizeof(%s), (int32_t)sizeof(%s));", qt_ctype(st->as_type), qt_ctype(st->as_type));
     } else {
-        bytes_of(&b, st->args[2]);
+        bytes_and_width(&b, st->args[2]);
         sb_puts(&b, ");");
     }
     emit_stmt_text(E, &b);
@@ -591,12 +603,12 @@ static void emit_memfill(Emitter *E, Stmt *st) {
     ex_as(&b, st->args[2], 'Q');
     if (st->as_type == QT_NONE) {
         sb_puts(&b, ", ");
-        bytes_of(&b, st->args[3]);
+        bytes_and_width(&b, st->args[3]);
         sb_puts(&b, ");");
     } else {
         sb_printf(&b, ", &(%s){", qt_ctype(st->as_type));
         value_as(&b, st->args[3], st->as_type);
-        sb_printf(&b, "}, (int64_t)sizeof(%s));", qt_ctype(st->as_type));
+        sb_printf(&b, "}, (int64_t)sizeof(%s), (int32_t)sizeof(%s));", qt_ctype(st->as_type), qt_ctype(st->as_type));
     }
     emit_stmt_text(E, &b);
 }
