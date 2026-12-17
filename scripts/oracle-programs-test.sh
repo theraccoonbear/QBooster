@@ -45,7 +45,7 @@ tr="$T/build/qbooster/stand/good.txt"
 grep -qxF '== run 1: [one two] [] [three]' "$tr" && grep -qxF '[one two]' "$tr" && grep -qxF '[]' "$tr"
 check "arguments with spaces and empty arguments reach the program" $?
 grep -qxF '== exit 3' "$tr" && grep -qxF '== no newline at the end' "$tr" &&
-    grep -qE '^[0-9a-f]{64} [0-9]+ made\.txt$' "$tr" && ! grep -q ' good$' "$tr"
+    grep -qE '^[0-9a-f]{64} [0-9]+ made\.txt$' "$tr" && ! grep -qE ' good(\.exe)?$' "$tr"
 check "exit status, a missing final newline and the files left behind (not the executable)" $?
 
 mkdir -p "$T/data/stand/expected"

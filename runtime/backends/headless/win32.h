@@ -9,8 +9,10 @@
 #define QBRT_HEADLESS_WIN32_H
 
 #include <direct.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <io.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,6 +139,38 @@ static inline long qbrt_w32_exe_path(char *buf, size_t cap) {
     qbrt_w32_slashes(buf);
     return (long)n;
 }
+
+/* rename() as POSIX has it (conformance case name_stmt): replaces an existing
+ * file, does nothing when both names are the same file, and gives EINVAL for a
+ * directory moved into itself; the C library's rename() refuses an existing
+ * target. Other failures: ENOENT for a missing name or directory, else EACCES. */
+static inline int qbrt_w32_rename(const char *from, const char *to) {
+    char f[PATH_MAX], t[PATH_MAX];
+    if (!*from || !*to || !_fullpath(f, from, sizeof f) || !_fullpath(t, to, sizeof t)) {
+        errno = ENOENT;
+        return -1;
+    }
+    DWORD attr = GetFileAttributesA(f);
+    if (attr == INVALID_FILE_ATTRIBUTES) {
+        errno = ENOENT;
+        return -1;
+    }
+    qbrt_w32_slashes(f);
+    qbrt_w32_slashes(t);
+    size_t n = strlen(f);
+    if (!_stricmp(f, t))
+        return 0;
+    if ((attr & FILE_ATTRIBUTE_DIRECTORY) && !_strnicmp(f, t, n) && t[n] == '/') {
+        errno = EINVAL;
+        return -1;
+    }
+    if (MoveFileExA(from, to, (attr & FILE_ATTRIBUTE_DIRECTORY) ? 0 : MOVEFILE_REPLACE_EXISTING))
+        return 0;
+    DWORD e = GetLastError();
+    errno = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? ENOENT : EACCES;
+    return -1;
+}
+#define rename(from, to) qbrt_w32_rename((from), (to))
 
 /* >0 when standard input has data (or its end) within wait_ns, 0 when not,
  * <0 on an error. A pipe is polled for data; a file, the null device and a
