@@ -1,0 +1,63 @@
+name: windows-diag
+
+on:
+  push:
+    branches: [feat/windows-344]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            make diffutils git util-linux
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang
+      - run: uname -a; $CC --version; $CC -dumpmachine; pacman -Q | grep -E 'gcc|clang|crt|winpthread|make|coreutils|util-linux|bash'; command -v flock timeout nm cc || true
+      - run: make WERROR=1
+      - if: ${{ !cancelled() }}
+        run: make test JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: make rt-test
+      - if: ${{ !cancelled() }}
+        run: scripts/conformance.sh --host-driven -j "$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: make libretro-test
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/sss
+      - if: ${{ !cancelled() }}
+        run: make sss-test JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: make sss-game
+      - if: ${{ !cancelled() }}
+        run: make sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: make sss-playthrough
+      - if: ${{ !cancelled() }}
+        run: make sss-audio-test
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-diag-${{ matrix.cc }}
+          path: |
+            build/conformance/*.txt
+            build/conformance/*.log
+            build/conformance/*.stderr
+          if-no-files-found: ignore

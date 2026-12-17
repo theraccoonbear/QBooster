@@ -59,8 +59,9 @@
 #
 # A case whose header (first five lines) has "' requires: NAME..." runs only
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
-# "skip NAME (requires ...)". On an x86-64 host a case that would be skipped
-# fails instead: there every case must run (docs/adr/1036-*.md).
+# "skip NAME (requires ...)". On a Linux x86-64 host, the reference, a case that
+# would be skipped fails instead: there every case must run (docs/adr/1036-*.md).
+# Windows x86-64 (MinGW-w64) lacks glibc-libm and skips those cases (docs/adr/1344-*.md).
 #
 # Cases of every kind run N at a time (-j N; default QBOOSTER_JOBS, else the
 # number of CPUs). Each case writes only its own files, and its lines are
@@ -134,6 +135,8 @@ fi
 have=$(timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null | head -n 20)
 arch=$(uname -m)
 [ "$target" = native ] || arch=wasm32
+reference=0
+[ "$arch" = x86_64 ] && [ "$(uname -s)" = Linux ] && reference=1
 echo "conformance: host $arch, platform properties: $(echo $have)"
 echo "conformance: execution $MODE${QB_FLAGS[*]:+, qbooster ${QB_FLAGS[*]}}${QBRT_POLL_BUDGET_NS:+, poll budget ${QBRT_POLL_BUDGET_NS} ns}"
 
@@ -188,8 +191,8 @@ case_main() { # NAME
         grep -qx -- "$r" <<<"$have" || missing="$missing $r"
     done
     if [ -n "$missing" ]; then
-        if [ "$arch" = x86_64 ]; then
-            report_fail "$name" "requires$missing, which this x86-64 host lacks; every case must run on x86-64"
+        if [ "$reference" = 1 ]; then
+            report_fail "$name" "requires$missing, which this Linux x86-64 host lacks; every case must run there"
             return
         fi
         echo "skip $name (requires$missing)"

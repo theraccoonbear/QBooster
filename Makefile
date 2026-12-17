@@ -63,6 +63,13 @@ ifdef WERROR
 WARN += -Werror
 endif
 ALL_CFLAGS = $(CSTD) $(WARN) $(FPFLAGS) $(CFLAGS)
+# Windows with MinGW-w64 (docs/adr/1344-*.md): the printf family is MinGW-w64's
+# own, which takes the x87 long double (UCRT's takes a long double as a double),
+# and programs link statically, so they run with no MinGW DLL beside them.
+ifneq ($(findstring mingw,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+ALL_CFLAGS += -D__USE_MINGW_ANSI_STDIO=1
+WIN_LIBS = -static
+endif
 LDLIBS = -lm
 # build/ is shared by native and scripts/dev.sh container builds: objects depend
 # on $(BUILD)/cc-id, which changes (and so rebuilds them) when the compiler does.
@@ -175,7 +182,7 @@ HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
 # in every archive: POSIX threads, so programs link -lpthread.
 THREAD_OBJ = $(BUILD)/obj/rt/backends/thread/qbrt_thread.o
 RT_LIB = $(BUILD)/libqbrt.a
-RT_LIBS = $(SDL2_LIBS) -lpthread -lm
+RT_LIBS = $(SDL2_LIBS) -lpthread -lm $(WIN_LIBS)
 ifeq ($(HTTP),curl)
 CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
