@@ -1,12 +1,12 @@
 /* Recursive-descent parser: tokens -> AST.
  *
  * Operator precedence follows qb64pe's isoperator() table, lowest first:
- *   IMP, EQV, XOR, OR, AND, NOT, relational (= <> < > <= >=), + -,
- *   MOD, \, * /, unary minus, ^
+ *   _ORELSE, _ANDALSO, IMP, EQV, XOR, OR, AND, _NEGATE, NOT,
+ *   relational (= <> < > <= >=), + -, MOD, \, * /, unary minus, ^
  * All binary operators are left-associative (2 ^ 3 ^ 2 = 64), and unary
  * minus binds looser than ^ (-2 ^ 2 = -4). NOT may also follow a tighter
  * operator or unary minus (a + NOT b); its operand then runs through the
- * relational level.
+ * relational level. _NEGATE may not (qb64pe rejects a + _NEGATE b).
  *
  * Statements that belong to a feature group (file I/O, errors, ...) are
  * found in the groups' tables (ext.h); this file parses the language core:
@@ -336,6 +336,9 @@ static Expr *parse_atom(Parser *p) {
         e->paren = 1;
         return e;
     }
+    if (t->kind == TK_IDENT && !t->suffix[0] &&
+        (!strcmp(t->text, "_ANDALSO") || !strcmp(t->text, "_ORELSE") || !strcmp(t->text, "_NEGATE")))
+        fatal_at(t->line, "expected an expression, found %s", tok_desc(t));
     if (t->kind == TK_IDENT) {
         advance(p);
         Expr *e = new_expr(cur(p)->kind == TK_LPAREN ? EX_CALL : EX_VAR, t->line);
@@ -517,11 +520,28 @@ static Expr *parse_left(Parser *p, ParseFn next, const char *kw, Op op) {
     return e;
 }
 
-static Expr *parse_and(Parser *p) { return parse_left(p, parse_not, "AND", OP_AND); }
+/* _NEGATE ranks between AND and NOT and only opens an operand of AND or a
+ * lower operator: its operand runs through NOT and the comparisons, and
+ * _NEGATE after NOT, a comparison, arithmetic or another _NEGATE is an
+ * error in qb64pe (conformance/negate.bas, errors/negate_*). */
+static Expr *parse_negate(Parser *p) {
+    if (is_kw(cur(p), "_NEGATE")) {
+        int line = advance(p)->line;
+        Expr *e = new_expr(EX_UNARY, line);
+        e->op = OP_NEGATE;
+        e->a = parse_not(p);
+        return e;
+    }
+    return parse_not(p);
+}
+
+static Expr *parse_and(Parser *p) { return parse_left(p, parse_negate, "AND", OP_AND); }
 static Expr *parse_or(Parser *p) { return parse_left(p, parse_and, "OR", OP_OR); }
 static Expr *parse_xor(Parser *p) { return parse_left(p, parse_or, "XOR", OP_XOR); }
 static Expr *parse_eqv(Parser *p) { return parse_left(p, parse_xor, "EQV", OP_EQV); }
-static Expr *parse_expr(Parser *p) { return parse_left(p, parse_eqv, "IMP", OP_IMP); }
+static Expr *parse_imp(Parser *p) { return parse_left(p, parse_eqv, "IMP", OP_IMP); }
+static Expr *parse_andalso(Parser *p) { return parse_left(p, parse_imp, "_ANDALSO", OP_ANDALSO); }
+static Expr *parse_expr(Parser *p) { return parse_left(p, parse_andalso, "_ORELSE", OP_ORELSE); }
 
 QType px_as_type(Parser *p) {
     return parse_as_type(p, NULL, NULL, NULL);
