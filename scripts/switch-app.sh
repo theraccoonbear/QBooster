@@ -40,6 +40,8 @@
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+# shellcheck source=scripts/native-app-lib.sh
+. "$ROOT/scripts/native-app-lib.sh"
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-1800}
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || echo 1)}
 SBUILD=build/switch-sdl2
@@ -79,13 +81,6 @@ esac
 BIN=$DEVKITPRO/devkitA64/bin
 TOOLS=$DEVKITPRO/tools/bin
 
-# A C string literal of $1: backslashes and quotes escaped, other bytes as they are.
-c_string() {
-    local s=${1//\\/\\\\}
-    s=${s//\"/\\\"}
-    printf '"%s"' "$s"
-}
-
 cd "$ROOT" || exit 2
 mkdir -p "$SBUILD"
 mk=(make --no-print-directory -s TARGET=switch BACKEND=sdl2)
@@ -98,16 +93,7 @@ work=$ROOT/$SBUILD/$name
 rm -rf "$work"
 mkdir -p "$work/obj"
 
-{
-    echo "/* written by scripts/switch-app.sh: the app's name and arguments (switch_main.c) */"
-    echo "const char qbrt_switch_name[] = $(c_string "$name");"
-    printf 'const char *const qbrt_switch_args[] = {'
-    for a in "${args[@]}"; do
-        case $a in *[$'\n\r']*) die "an --arg holds a line break" ;; esac
-        printf '%s, ' "$(c_string "$a")"
-    done
-    echo '0};'
-} >"$work/app.c"
+native_write_app_c "$work/app.c" "$name" "${args[@]}" || die "cannot write the app's name and arguments"
 # shellcheck disable=SC2086 # CFLAGS is a word list
 timeout 120 "$CC" $CFLAGS -c -o "$work/app.o" "$work/app.c" </dev/null >"$work/cc.log" 2>&1 ||
     { tail -n 30 "$work/cc.log" >&2; die "the app's name compile failed"; }

@@ -906,6 +906,28 @@ jobs:
           name: sss-vita
           path: build/vita/sss/ux0/
 
+  # The native PS Vita build (docs/adr/1442-*.md): SSS's C, translated in the dev image, built as an
+  # app through the sdl2 backend over vitasdk's SDL2, linked statically in vitasdk's image (pinned
+  # by digest), its assets inside the one .vpk, which is kept as the artifact sss-vita-native.
+  # scripts/vita-app.sh runs the float guard on the program and the runtime. No emulator runs it:
+  # a person checks it on a Vita.
+  vita-native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - run: >-
+          QBOOSTER_DEV_TARGET=vita scripts/dev.sh env WERROR=1 scripts/vita-app.sh
+          --title-id QBSS00002 --name sss --title "Super Spaceguy Shooter"
+          --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-vita-native
+          path: build/vita-sdl2/sss.vpk
+
   # The Vita's C library off the device (docs/adr/1430-*.md): every conformance case built with
   # vitasdk's compiler, flags and newlib as a static 32-bit ARM Linux executable
   # (runtime/backends/vita-linux) and run by qemu-arm from the image pinned in tools/vita/qemu.ref.
@@ -1009,6 +1031,7 @@ jobs:
       - switch-newlib
       - vita
       - vita-newlib
+      - vita-native
       - wiiu-newlib
       - wiiu
       - portability
@@ -1049,6 +1072,7 @@ jobs:
           switch-newlib=${{ needs.switch-newlib.result }}
           vita=${{ needs.vita.result }}
           vita-newlib=${{ needs.vita-newlib.result }}
+          vita-native=${{ needs.vita-native.result }}
           wiiu-newlib=${{ needs.wiiu-newlib.result }}
           wiiu=${{ needs.wiiu.result }}
           portability=${{ needs.portability.result }}
