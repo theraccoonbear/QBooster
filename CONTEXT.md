@@ -31,7 +31,7 @@ runtime/
   core/qbrt_string.c  strings, temporaries (marks), the string functions (libqb ports)
   core/qbrt_val.c     VAL, HEX$, OCT$
   core/qbrt_numfn.c   RND, RANDOMIZE, TIMER, DATE$, TIME$; the DATE$ = and TIME$ = statements set nothing, as libqb's stubs
-  core/qbrt_print.c   PRINT
+  core/qbrt_print.c   PRINT, TAB, SPC
   core/qbrt_using.c   PRINT [#n,] USING (port of libqb print_using and its print_using_* callers)
   core/qbrt_main.c    END, SYSTEM
   core/qbrt_entry.c   main(): straight through, or host-driven with QBRT_EXEC=host; an object of its own, so a host can bring its own entry
@@ -49,7 +49,7 @@ runtime/
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
   core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011); arrays of a TYPE (ADR-0017)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
-  gfx/qbrt_image.c    image store and handles, blend tables, COLOR/_PRINTMODE/_FONT, CLS/LOCATE on the console, _RGB/_RGBA, SCREEN, _DISPLAY, _SCREENSHOW
+  gfx/qbrt_image.c    image store and handles, blend tables, COLOR/_PRINTMODE/_FONT, CLS/LOCATE/CSRLIN/POS on the console, _RGB/_RGBA, SCREEN, _DISPLAY, _SCREENSHOW
   gfx/qbrt_window.c   _FULLSCREEN, Alt+Enter, _SMOOTH, _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY
   gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style), CIRCLE (full circles)
   gfx/qbrt_putimage.c _PUTIMAGE
@@ -241,7 +241,8 @@ Used by audio_rate_test: DATA/READ (supported) and fixed-length strings (`String
 
 - `NOT` is bitwise: `NOT 1` = -2, which is truthy.
 - `DIM` inside a SUB/FUNCTION is local; module-level `DIM` without SHARED is invisible to SUBs.
-- Without OPTION _EXPLICIT an undefined name silently becomes a 0-valued variable (or an implicit array read). SSS uses OPTION _EXPLICIT everywhere.
+- Without OPTION _EXPLICIT an undefined name silently becomes a 0-valued variable (or an implicit array read). SSS uses OPTION _EXPLICIT everywhere. The name of a function qb64pe defines never does: qbooster rejects the ones it does not implement (PEEK, VARPTR, FRE, the MBF conversions...), and a builtin's name with a numeric suffix is "Name already in use", while with a `$` it is a string variable, as in qb64pe (ADR-1272).
+- On the Linux console qb64pe never moves the page's cursor: CSRLIN and POS are always 1, TAB(n) is n - 1 spaces and SPC(n) n spaces, both MOD 80; in PRINT # and WRITE # they count from the file's column (ADR-1272).
 - **ratchet**: `conformance/sss-passing.txt`, the SSS console tests that must pass; `scripts/sss-tests.sh` fails only if one of them does not. `sss.ref` pins the SSS commit.
 - **audio oracle**: SSS's offline renderers `tools/musrender.bas` and `tools/voicerender.bas` built with qbooster must write the same WAVs (and console output) as the qb64pe builds. `scripts/sss-audio-oracle.sh` renders a fixed set (every cue, two cue sequences, a candidate score, `conformance/sss-audio/voice-lines.txt`) and compares SHA-256 sums with `conformance/sss-audio/expected.txt`, which only `--bless` writes, from the qb64pe builds in the dev container; a move of `sss.ref` needs a re-bless.
 - **game oracle**: `conformance/sss-game/`, what the qb64pe 4.5.0 build of SSS's game gives at `sss.ref`, written only by `scripts/sss-game-oracle.sh --bless` in the dev container (under Xvfb): `cli.txt` (`--version`, `--help`), `imgdiff.txt` (imgdiff's verdicts on fixed image pairs), `render-baseline.txt` (which render scenes match SSS's goldens) and `milestones/CASE.log` (the scripted runs' milestone logs). The qbooster build must give the same (ADR-1049).

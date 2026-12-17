@@ -216,6 +216,31 @@ static void reject_gl(const char *name, const char *suffix, int line) {
         fatal_at(line, "%s%s is not supported: OpenGL (_GL) is excluded (ADR-1317)", name, suffix);
 }
 
+/* A function name is never an implicit variable or array (#272). qb64pe 4.5.0 reads the
+ * name of a function without $ with a numeric suffix as the function and reports "Name
+ * already in use (NAME)", and with a $ as a variable (TAB$ and PEEK$ are string arrays);
+ * a function whose name ends in $ is one only with it (conformance/errors/fn_suffix_*,
+ * conformance/fn_names_dollar). The functions qb64pe defines (subs_functions.bas) that
+ * qbooster does not implement are rejected (conformance/errors/unsupported_fn_*). */
+static void reject_function_name(const char *name, const char *suffix, int line) {
+    static const char *const fns[] = {
+        "CVDMBF", "CVSMBF", "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
+        "SCREEN", "SETMEM", "SHELL", "STICK", "STRIG", "VARPTR", "VARSEG",
+        "IOCTL$", "MKDMBF$", "MKSMBF$", "VARPTR$", NULL};
+    int dollar = !strcmp(suffix, "$");
+    size_t n = strlen(name);
+    for (int i = 0; fns[i]; i++) {
+        int str = fns[i][strlen(fns[i]) - 1] == '$';
+        if (strncmp(fns[i], name, n) || strlen(fns[i]) != n + (size_t)str || str != dollar)
+            continue;
+        if (suffix[0] && !dollar)
+            fatal_at(line, "Name already in use (%s)", name);
+        fatal_at(line, "the function %s is not supported", fns[i]);
+    }
+    if (suffix[0] && !dollar && bi_lookup(name))
+        fatal_at(line, "Name already in use (%s)", name);
+}
+
 static const Builtin *builtin_named(const char *text, const char *suffix) {
     char full[96];
     snprintf(full, sizeof full, "%s%s", text, suffix);
@@ -267,6 +292,7 @@ static const char *assign_builtin_msg(const Expr *t) {
 static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
     reject_gl(name, suffix, line);
     need_plain_name(name, line, "Invalid variable name");
+    reject_function_name(name, suffix, line);
     need_not_builtin_stem(name, suffix, line);
     if (s->prog->option_explicit)
         fatal_at(line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", name, suffix);
@@ -624,6 +650,7 @@ static Expr *int_literal(Sema *s, int line, int64_t v) {
 static Var *implicit_array(Sema *s, const char *name, const char *suffix, int ndims, int line) {
     reject_gl(name, suffix, line);
     need_plain_name(name, line, "Invalid array name");
+    reject_function_name(name, suffix, line);
     need_not_builtin_stem(name, suffix, line);
     if (s->prog->option_explicit)
         return NULL;
@@ -1117,6 +1144,15 @@ void sx_expr(Sema *s, Expr *e) {
 
 int sx_in_proc(Sema *s) {
     return s->proc != NULL;
+}
+
+Expr *sx_print_file(Sema *s) {
+    Stmt *st = s->cur;
+    if (!st || !st->a)
+        return NULL;
+    if (st->kind == ST_PRINT || (st->kind == ST_EXT && st->def && !strcmp(st->def->kw, "WRITE")))
+        return st->a;
+    return NULL;
 }
 
 /* A variable that is assigned to: a FUNCTION's own name inside it is its
@@ -1658,6 +1694,10 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
                 type_expr(s, st->items[i].e);
                 if (st->items[i].e->qt == QT_UDT)
                     fatal_at(st->line, "type mismatch: PRINT of a TYPE value");
+                /* qb64pe prints an item that is a TAB or SPC call outside the format */
+                if (st->ufmt && i >= st->ufirst && st->items[i].e->kind == EX_CALL && st->items[i].e->bi &&
+                    (!strcmp(st->items[i].e->bi->name, "TAB") || !strcmp(st->items[i].e->bi->name, "SPC")))
+                    fatal_at(st->line, "%s in PRINT USING is not supported yet", st->items[i].e->bi->name);
             }
         return;
     case ST_ASSIGN:

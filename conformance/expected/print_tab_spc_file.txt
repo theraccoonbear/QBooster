@@ -1,0 +1,17 @@
+error 6 line 17 
+error 6 line 18 
+error 52 line 19 
+ 4  10 
+    a    b<CR><LF>
+abcdef<CR><LF>
+  c<CR><LF>
+ 12    d           e<CR><LF>
+   f                                                                                                    g<CR><LF>
+                                                                                                   h<CR><LF>
+abc 6  90 <CR><LF>
+i<CR><LF>
+j<CR><LF>
+xy   k<CR><LF>
+"  ","  ","w"<CR><LF>
+"abc","<CR><LF>
+  "<CR><LF>
