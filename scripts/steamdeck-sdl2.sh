@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# SDL2 for the Steam Deck tarball (docs/adr/1380-*.md): SDL's release source,
-# the version the Android build uses, built in the Steam Runtime SDK image so
-# that it needs nothing but glibc. SDL's CMake build loads X11, Wayland,
-# PulseAudio, PipeWire, ALSA, libdecor, libudev and D-Bus with dlopen when it
-# finds their headers (the image has them), so the system's copies are used
-# when they exist and none is needed to start. The image's own libSDL2 links
-# X11, Wayland, PulseAudio, libdecor and others directly, which a bundled copy
-# could not rely on.
+# SDL2 for the Linux and Steam Deck download (docs/adr/1380-*.md, docs/adr/1462-*.md):
+# SDL's release source, the version the Android build uses, built in the Steam
+# Runtime SDK image as a static library, so that a program linked with it needs
+# nothing but glibc. SDL's CMake build loads X11, Wayland, PulseAudio, PipeWire,
+# ALSA, libdecor, libudev and D-Bus with dlopen when it finds their headers (the
+# image has them), so the system's copies are used when they exist and none is
+# needed to start. The image's own libSDL2 links X11, Wayland, PulseAudio,
+# libdecor and others directly, which a program could not rely on.
 #
 # usage: scripts/steamdeck-sdl2.sh --fetch   on the host, with network: the source
 #                                            tarball into build/steamdeck/, checked
@@ -15,9 +15,9 @@
 #                                            build and install it into
 #                                            build/steamdeck/sdl2 (idempotent)
 #
-# Builds then use it through
-#   PKG_CONFIG_PATH=$PWD/build/steamdeck/sdl2/lib/pkgconfig
-# and run with build/steamdeck/sdl2/lib on the library path.
+# Builds then link it statically through
+#   SDL2_CONFIG=$PWD/build/steamdeck/sdl2/bin/sdl2-config
+# (the Makefile then links what sdl2-config --static-libs names).
 #
 # A fetch that fails is retried after 10, 30 and 60 s.
 set -euo pipefail
@@ -54,8 +54,8 @@ if [ "${1:-}" = --fetch ]; then
 fi
 [ $# -eq 0 ] || die "usage: $0 [--fetch]"
 
-stamp="$SDL_VERSION $SDL_SHA256 $(cc --version | head -n 1)"
-if [ -f "$PREFIX/lib/libSDL2-2.0.so.0" ] && [ "$(cat "$PREFIX/stamp" 2>/dev/null)" = "$stamp" ]; then
+stamp="$SDL_VERSION $SDL_SHA256 static $(cc --version | head -n 1)"
+if [ -f "$PREFIX/lib/libSDL2.a" ] && [ "$(cat "$PREFIX/stamp" 2>/dev/null)" = "$stamp" ]; then
     echo "steamdeck-sdl2: $PREFIX is current"
     exit 0
 fi
@@ -69,16 +69,17 @@ tar -xzf "$TARBALL" -C "$work/src" --strip-components=1
 log="$OUT/sdl2-build.log"
 {
     cmake -S "$work/src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
-        -DCMAKE_INSTALL_LIBDIR=lib -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF \
+        -DCMAKE_INSTALL_LIBDIR=lib -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF \
         -DSDL_DEPS_SHARED=ON -DSDL_RPATH=OFF &&
         cmake --build "$work/build" -j "$(nproc)" &&
         cmake --install "$work/build"
 } </dev/null >"$log" 2>&1 || { tail -n 40 "$log" >&2; die "the SDL2 build failed (log: $log)"; }
-cp "$work/src/LICENSE.txt" "$PREFIX/LICENSE-SDL2.txt"
 rm -rf "$work"
+[ -f "$PREFIX/lib/libSDL2.a" ] && [ -x "$PREFIX/bin/sdl2-config" ] || die "$PREFIX lacks lib/libSDL2.a or bin/sdl2-config"
 
-bad=$(readelf -d "$PREFIX/lib/libSDL2-2.0.so.0" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' |
-    grep -vxE 'libc\.so\.6|libm\.so\.6|libdl\.so\.2|libpthread\.so\.0|librt\.so\.1|ld-linux-x86-64\.so\.2' || true)
-[ -z "$bad" ] || die "the built libSDL2 links more than glibc: $(echo $bad)"
+# what a program linking it statically needs: glibc's libraries only
+libs=$("$PREFIX/bin/sdl2-config" --static-libs)
+bad=$(tr ' ' '\n' <<<"$libs" | sed -n 's/^-l//p' | grep -vxE 'c|m|dl|pthread|rt|SDL2|SDL2main' || true)
+[ -z "$bad" ] || die "SDL2 linked statically would need more than glibc: $(echo $bad) (sdl2-config --static-libs: $libs)"
 printf '%s\n' "$stamp" >"$PREFIX/stamp"
 echo "steamdeck-sdl2: SDL $SDL_VERSION in $PREFIX"

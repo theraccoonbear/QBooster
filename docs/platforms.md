@@ -20,7 +20,7 @@ The targets:
 | Steam Deck | SteamOS x86_64: a Linux tarball with SDL2 bundled, built in the Steam Runtime SDK, sdl2 backend ([ADR-1380](adr/1380-steam-deck-tarball-built-in-the-steam-runtime-sdk.md)) |
 | Mobile | Android ([ADR-1072](adr/1072-android-build.md)) and iOS ([ADR-1073](adr/1073-ios-app-through-the-sdl2-backend.md)), sdl2 backend |
 
-Windows is planned (#344): it will follow qb64pe on Windows, including the features qb64pe has only there (#365).
+Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows-build-with-mingw-w64-gcc.md)). Until #365 it behaves as the Headless column, as qb64pe on Linux: `_OS$` is `[LINUX][64BIT]`, console and file output end lines as on Linux, `/dev/stdin`, `/dev/stdout` and `/dev/stderr` name the standard streams, and reported paths use `/` (with a drive letter: `D:/a/...`). #365 makes it follow qb64pe on Windows instead, including the features qb64pe has only there.
 
 **Most of these rows are not implemented yet.** The columns give the decided behaviour; the "Today" column gives what QBooster does now, the same on every target, and "Tracked" the issue that closes the gap. "No effect" means the statement returns with nothing done, after checking its arguments as qb64pe does.
 
