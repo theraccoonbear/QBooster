@@ -293,6 +293,11 @@ int qbrt_plat_setenv(const char *name, const char *value);
 int qbrt_plat_getcwd(char *buf, size_t cap);
 /* Make path the current directory; 0 on success. */
 int qbrt_plat_chdir(const char *path);
+/* Run cmd through the host's shell, as system() does, after the console text
+ * written so far has gone out. Returns system()'s wait status and puts the
+ * command's exit status in *exit_status (when not NULL); -1 when no shell
+ * could be started, as on a target that has none (docs/adr/1343-*.md). */
+int qbrt_plat_shell(const char *cmd, int *exit_status);
 
 /* --- 9. host-driven execution (docs/adr/1062-*.md) ------------------------
  *

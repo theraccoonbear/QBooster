@@ -37,8 +37,15 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#define QBRT_IOS TARGET_OS_IPHONE
+#else
+#define QBRT_IOS 0
+#endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten/syscalls.h>
 #include <poll.h>
@@ -1066,4 +1073,19 @@ int qbrt_plat_getcwd(char *buf, size_t cap) {
 
 int qbrt_plat_chdir(const char *path) {
     return chdir(path);
+}
+
+/* No shell in the browser, a libretro core or a mobile app (docs/adr/1343-*.md). */
+int qbrt_plat_shell(const char *cmd, int *exit_status) {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS
+    (void)cmd;
+    (void)exit_status;
+    return -1;
+#else
+    fflush(stdout);
+    int raw = system(cmd);
+    if (exit_status)
+        *exit_status = raw == -1 ? -1 : WEXITSTATUS(raw);
+    return raw;
+#endif
 }
