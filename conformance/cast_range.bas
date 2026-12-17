@@ -1,4 +1,4 @@
-' Probes: _CAST of SINGLE, DOUBLE and _FLOAT values outside the target type's range, to every integer type, from variables and expressions (x86-64's truncating conversions: the width's minimum out of range, then the low bits). Out-of-range literals are left out: g++ folds their cast at compile time, and qb64pe's output for them differs between g++ versions.
+' Probes: _CAST of SINGLE, DOUBLE and _FLOAT values outside the target type's range, to every integer type, from variables and expressions (x86-64's truncating conversions: the width's minimum out of range, then the low bits). Out-of-range literals fold at compile time instead: cast_literal.
 $CONSOLE:ONLY
 DIM v(12) AS DOUBLE
 v(1) = 123456.789#: v(2) = -123456.789#: v(3) = 3000000000#: v(4) = -3000000000#

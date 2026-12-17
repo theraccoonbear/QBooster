@@ -401,11 +401,39 @@ static void type_cast(Sema *s, Expr *e) {
     e->ct = qt_value_ctype(e->qt);
 }
 
+/* An expression qb64pe's C++ spells with literals, constants, arithmetic, floor and casts,
+ * which g++ folds at compile time; a call to a libqb function (ABS, SQR, FIX, ^) it does
+ * not (conformance/cast_literal.bas) */
+static int cast_folds(const Expr *x) {
+    switch (x->kind) {
+    case EX_NUM: return 1;
+    case EX_VAR: return x->var && x->var->kind == VK_CONST;
+    case EX_UNARY: return x->op == OP_NEG && cast_folds(x->a);
+    case EX_BINARY:
+        return (x->op == OP_ADD || x->op == OP_SUB || x->op == OP_MUL || x->op == OP_DIV) &&
+               cast_folds(x->a) && cast_folds(x->b);
+    case EX_CALL:
+        if (!x->bi || x->nargs != 1 || !x->args[0])
+            return 0;
+        return (!strcmp(x->bi->name, "INT") || !strcmp(x->bi->name, "CSNG") ||
+                !strcmp(x->bi->name, "CDBL")) && cast_folds(x->args[0]);
+    default: return 0;
+    }
+}
+
 /* A float value goes through the conversion x86-64 uses for the C cast, which is undefined
- * in C out of range (runtime/core/qbrt.h qbrt_cvtt32 & co.) */
+ * in C out of range (runtime/core/qbrt.h qbrt_cvtt32 & co.); a float constant expression
+ * saturates as g++'s folding does (qbrt_satf_*) */
 static void emit_cast(StrBuf *b, Expr *e) {
     Expr *x = e->args[1];
     const char *conv = NULL;
+    if (!qt_is_float(e->qt) && (x->ct == CT_FLOAT || x->ct == CT_DOUBLE || x->ct == CT_LDOUBLE) &&
+        cast_folds(x)) {
+        sb_printf(b, RT("satf_%c") "((long double)(", qt_code(e->qt));
+        ex_expr(b, x);
+        sb_puts(b, "))");
+        return;
+    }
     int bits = qt_bits(e->qt), uns = qt_is_unsigned(e->qt);
     if (x->ct == CT_LDOUBLE)
         conv = bits == 64 ? (uns ? "fisttu64" : "fistt64")

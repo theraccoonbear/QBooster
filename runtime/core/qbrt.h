@@ -620,6 +620,31 @@ static inline uint64_t qbrt_fisttu64(long double v) {
     return (uint64_t)qbrt_fistt64(v - 9223372036854775808.0L) ^ 0x8000000000000000u;
 }
 
+/* _CAST of a float constant expression: g++ folds the cast at compile time, truncating and
+ * saturating to the type's range, NaN to 0 (qb64pe in the reference container, ADR-1331;
+ * conformance/cast_literal.bas) */
+#define QBRT_SATF(code, T, lo, hi)                                    \
+    static inline T qbrt_satf_##code(long double v) {                 \
+        if (v != v)                                                   \
+            return 0;                                                 \
+        if (v <= (long double)(lo))                                   \
+            return (lo);                                              \
+        if (v >= (long double)(hi))                                   \
+            return (hi);                                              \
+        return (T)v;                                                  \
+    }
+QBRT_SATF(B, int8_t, INT8_MIN, INT8_MAX)
+QBRT_SATF(C, uint8_t, 0, UINT8_MAX)
+QBRT_SATF(I, int16_t, INT16_MIN, INT16_MAX)
+QBRT_SATF(J, uint16_t, 0, UINT16_MAX)
+QBRT_SATF(L, int32_t, INT32_MIN, INT32_MAX)
+QBRT_SATF(M, uint32_t, 0, UINT32_MAX)
+QBRT_SATF(Q, int64_t, INT64_MIN, INT64_MAX)
+QBRT_SATF(U, uint64_t, 0, UINT64_MAX)
+QBRT_SATF(O, int64_t, INT64_MIN, INT64_MAX)
+QBRT_SATF(P, uint64_t, 0, UINT64_MAX)
+#undef QBRT_SATF
+
 /* FIX (func_fix_double: truncation toward zero, in the operand's C type) */
 static inline float qbrt_fixf(float v) { return v < 0 ? ceilf(v) : floorf(v); }
 static inline double qbrt_fix(double v) { return v < 0 ? ceil(v) : floor(v); }
