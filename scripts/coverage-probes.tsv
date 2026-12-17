@@ -213,7 +213,7 @@ RSET	file	a$ = SPACE$(4)\nRSET a$ = "x"\nPRINT a$
 SEEK	file	OPEN "a" FOR BINARY AS #1\nSEEK #1, 2\nPRINT SEEK(1)
 UNLOCK	file	OPEN "a" FOR BINARY AS #1\nLOCK #1\nUNLOCK #1
 _CWD$	file	PRINT LEN(_CWD$) > 0
-_DIR$	file	PRINT LEN(_DIR$("documents")) > 0	platform-limited	User folder locations differ per OS; none in the browser or libretro
+_DIR$	file	PRINT LEN(_DIR$("documents")) > 0	platform-limited	User folder locations; under $HOME on every target but Windows
 _DIREXISTS	file	PRINT _DIREXISTS(".")
 _FILEEXISTS	file	PRINT _FILEEXISTS("a")
 _FILES$	file	PRINT _FILES$("*")
@@ -331,7 +331,7 @@ _TANH	math	PRINT _TANH(1)
 _TOGGLEBIT	math	PRINT _TOGGLEBIT(5, 0)
 
 # ---- program, environment, time ----
-CHAIN	system	CHAIN "b.bas"	platform-limited	Starts another program; needs a process model (not in the browser or libretro)
+CHAIN	system	CHAIN "b.bas"	platform-limited	Starts another program; qb64pe does so on Windows only
 CLEAR	system	CLEAR\nPRINT 1
 COMMAND$	system	PRINT COMMAND$
 DATE$	system	PRINT LEN(DATE$)
@@ -455,13 +455,13 @@ _ALLOWFULLSCREEN	window	_ALLOWFULLSCREEN _OFF
 _CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; the browser allows it only on a user gesture and with permission; none in libretro
 _CLIPBOARDIMAGE	window	PRINT _CLIPBOARDIMAGE	platform-limited	Host clipboard image
 _COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	Native dialog
-_DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; a browser page or libretro frontend has no desktop
-_DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; a browser page or libretro frontend has no desktop
+_DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
+_DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
 _DROPPEDFILE	window	PRINT _DROPPEDFILE	platform-limited	Drag and drop from the desktop
 _DROPPEDFILE$	window	PRINT _DROPPEDFILE$(1)	platform-limited	Drag and drop from the desktop
 _FINISHDROP	window	_FINISHDROP	platform-limited	Drag and drop from the desktop
 _FULLSCREEN	window	_FULLSCREEN\nPRINT _FULLSCREEN
-_ICON	window	_ICON	platform-limited	Window icon; none in the browser (favicon) or libretro
+_ICON	window	_ICON	platform-limited	Window icon; the page's icon in the browser; none in libretro or mobile
 _INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	Native dialog
 _MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	Native dialog
 _MIDDLE	window	_SCREENMOVE _MIDDLE	platform-limited	Clause word of _SCREENMOVE
@@ -478,7 +478,7 @@ _SCREENCLICK	window	_SCREENCLICK 1, 1	platform-limited	Clicks on the host deskto
 _SCREENEXISTS	window	PRINT _SCREENEXISTS
 _SCREENHIDE	window	_SCREENHIDE\nPRINT _SCREENHIDE
 _SCREENICON	window	_SCREENICON\nPRINT _SCREENICON	platform-limited	Minimises the window; no meaning in the browser or libretro
-_SCREENIMAGE	window	PRINT _SCREENIMAGE	platform-limited	Captures the host desktop; not possible in the browser, libretro or mobile
+_SCREENIMAGE	window	PRINT _SCREENIMAGE	platform-limited	Captures the desktop on Windows only; elsewhere a blank image of the desktop's size
 _SCREENMOVE	window	_SCREENMOVE 1, 1	platform-limited	Window position on the desktop
 _SCREENPRINT	window	_SCREENPRINT "x"	platform-limited	Types into another application's window (desktop automation)
 _SCREENSHOW	window	_SCREENSHOW
@@ -572,7 +572,7 @@ _MEMNEW	mem	DIM m AS _MEM\nm = _MEMNEW(4)\nPRINT m.SIZE
 _MEMPUT	mem	DIM m AS _MEM\nm = _MEMNEW(4)\n_MEMPUT m, m.OFFSET, 1 AS LONG
 
 # ---- networking ----
-COM	net	OPEN "COM1:9600" FOR RANDOM AS #1	platform-limited	Serial ports
+COM	net	OPEN "COM1:9600" FOR RANDOM AS #1	platform-limited	Serial ports on Windows; an ordinary file of that name elsewhere
 _CONNECTED	net	PRINT _CONNECTED(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
 _CONNECTIONADDRESS	net	PRINT _CONNECTIONADDRESS(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
 _CONNECTIONADDRESS$	net	PRINT _CONNECTIONADDRESS$(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
