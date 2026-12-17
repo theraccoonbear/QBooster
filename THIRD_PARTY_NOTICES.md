@@ -11,6 +11,7 @@ Source: https://github.com/QB64-Phoenix-Edition/QB64pe, version 4.5.0 (`internal
 Where it is ported: the runtime's behaviour follows libqb throughout, and these files are ports of its code and say so in a header carrying this notice:
 
 - `runtime/core/qbrt_data.c`
+- `runtime/core/qbrt_encode.c`
 - `runtime/core/qbrt_keys.c`
 - `runtime/core/qbrt_mem.c`
 - `runtime/core/qbrt_mouse.c`
