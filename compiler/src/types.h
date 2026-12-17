@@ -20,7 +20,11 @@ typedef enum {
     QT_UINT64,  /* _UNSIGNED _INTEGER64, suffix ~&& */
     QT_OFFSET,  /* _OFFSET, suffix %& (64-bit: ADR-0014) */
     QT_UOFFSET, /* _UNSIGNED _OFFSET, suffix ~%& */
-    QT_UDT      /* a TYPE; which one is in the Var's or Expr's udt */
+    QT_UDT,     /* a TYPE; which one is in the Var's or Expr's udt */
+    /* _BIT * n and _UNSIGNED _BIT * n, n from 1 to 64: QT_BIT + n and QT_UBIT + n
+     * (suffixes `n and ~`n; qt_bit(), qt_is_bit(), qt_bit_width()) */
+    QT_BIT = 0x100,
+    QT_UBIT = 0x200
 } QType;
 
 /* C type of an emitted expression after C's usual promotions. qb64pe emits
@@ -43,5 +47,8 @@ CType qt_value_ctype(QType t);  /* C type of a variable's value in an expression
 QType qt_from_suffix(const char *suffix); /* "" -> QT_NONE */
 QType qt_from_name(const char *upper);    /* "INTEGER" -> QT_INTEGER, else QT_NONE */
 QType qt_unsigned_of(QType t);            /* _UNSIGNED t, or QT_NONE */
+QType qt_bit(int n, int is_unsigned);     /* _BIT * n, n from 1 to 64 */
+int qt_is_bit(QType t);
+int qt_bit_width(QType t);                /* n of _BIT * n, else 0 */
 
 #endif

@@ -700,6 +700,29 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_na
     Token *ty = cur(p);
     if (ty->kind != TK_IDENT)
         fatal_at(ty->line, "expected a type after AS, found %s", tok_desc(ty));
+    int bit_uns = !strcmp(ty->text, "_UNSIGNED") && !ty->suffix[0] && peek_at(p, 1)->kind == TK_IDENT &&
+                  !peek_at(p, 1)->suffix[0] && !strcmp(peek_at(p, 1)->text, "_BIT");
+    if (bit_uns || (!strcmp(ty->text, "_BIT") && !ty->suffix[0])) {
+        if (bit_uns)
+            advance(p);
+        advance(p);
+        int n = 1;
+        if (is_op(cur(p), "*")) {
+            advance(p);
+            Token *nt = cur(p);
+            if (at_stmt_end(p))
+                fatal_at(nt->line, "Expected _BIT * number");
+            if (nt->kind != TK_NUMBER || !nt->is_int || nt->suffix[0])
+                fatal_at(nt->line, "Number expected after *");
+            if (nt->ival > 64)
+                fatal_at(nt->line, "Cannot create a _BIT variable of size > 64 bits");
+            if (nt->ival < 1)
+                fatal_at(nt->line, "Cannot create a _BIT variable of size 0 bits");
+            n = (int)nt->ival;
+            advance(p);
+        }
+        return qt_bit(n, bit_uns);
+    }
     if (!strcmp(ty->text, "_UNSIGNED") && !ty->suffix[0]) {
         advance(p);
         Token *base = cur(p);
@@ -937,6 +960,8 @@ static void parse_type_as_list(Parser *p, Udt *u) {
     if (at_stmt_end(p))
         fatal_at(line, "%s", expected);
     list.as_type = parse_as_type(p, &list.fixlen, &list.fixname, &list.udt_name);
+    if (qt_is_bit(list.as_type))
+        fatal_at(line, "Cannot use _BIT inside user defined types");
     for (int first = 1;; first = 0) {
         Token *t = cur(p);
         if (t->kind != TK_IDENT || t->suffix[0])
@@ -1004,6 +1029,8 @@ static Stmt *parse_type(Parser *p, int line) {
         if (d->suffix[0] || !px_accept_kw(p, "AS"))
             fatal_at(t->line, "an element of a TYPE needs 'AS type' and no suffix ('%s%s')", t->text, t->suffix);
         d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
+        if (qt_is_bit(d->as_type))
+            fatal_at(t->line, "Cannot use _BIT inside user defined types");
         expect_stmt_end(p);
     }
     if (u->ndecls == 0)

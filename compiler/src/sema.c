@@ -80,6 +80,8 @@ static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
     else
         sb_printf(&b, "%c_%s_%c", kind == VK_GLOBAL ? 'V' : kind == VK_CONST ? 'K' : kind == VK_PARAM ? 'P' : 'L',
                   name, qt_code(t));
+    if (qt_is_bit(t))
+        sb_printf(&b, "%d", qt_bit_width(t));
     v->cname = sb_take(&b);
     /* proc-local CONSTs are file-scope in C, so they go on the global list */
     if (s->proc && kind != VK_GLOBAL && kind != VK_CONST) {
@@ -686,6 +688,8 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     if (d->as_type == QT_UDT)
         d->udt = need_udt(s, d->udt_name, d->line);
     QType t = d->as_type != QT_NONE ? d->as_type : array_type(s, d->name, d->suffix, d->line);
+    if (qt_bit_width(t) > 63)
+        fatal_at(d->line, "Cannot create a _BIT array of size > 63 bits");
     Var *a = find_as_of(s, d->name, 1);
     if (d->as_type != QT_NONE && a && (a->type != t || a->udt != d->udt) && (a->owner == s->proc || !s->proc))
         fatal_at(d->line, "array '%s' was declared AS %s", d->name, type_desc(a->type, a->udt));
@@ -791,6 +795,9 @@ static void type_index(Sema *s, Expr *e, Var *v) {
     }
     e->kind = EX_INDEX;
     set_from_var(e, v);
+    /* an element of a _BIT array is read with getbits() or getubits(): an int64 or a uint64 */
+    if (qt_is_bit(v->type))
+        e->ct = qt_is_unsigned(v->type) ? CT_ULLONG : CT_LLONG;
 }
 
 Var *sx_array(Sema *s, Expr *e, const char *what) {
@@ -1033,6 +1040,8 @@ static Conv store_conv(QType t, Expr *v, int line) {
     if (v->qt == QT_STRING)
         fatal_at(line, "type mismatch: assigning a string to a number");
     if (qt_is_int(t) && qt_is_float(v->qt)) {
+        if (qt_is_bit(t))
+            return CV_QBR;
         int bits = qt_bits(t);
         if (bits <= 16) return CV_QBR_F2L;
         if (bits < 32) return CV_QBR_D2L;
@@ -1921,6 +1930,8 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
         return;
     case ST_FOR:
         sx_target_as(s, st->var, "Unsupported variable used in FOR statement");
+        if (qt_is_bit(st->var->qt))
+            fatal_at(st->line, "Unsupported variable used in FOR statement");
         if (st->var->kind == EX_INDEX || st->var->kind == EX_FIELD)
             fatal_at(st->line, "a FOR counter cannot be an array element or a TYPE element");
         if (st->var->qt == QT_STRING || st->var->qt == QT_UDT)
@@ -2041,6 +2052,9 @@ static void sema_proc(Sema *s, Proc *pr) {
         for (int j = 0; j < i; j++)
             if (!strcmp(pr->params[j].name, pa->name))
                 fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
+        /* qb64pe accepts one, but the C++ it generates for it does not compile */
+        if (qt_is_bit(pa->type))
+            fatal_at(pa->line, "a _BIT parameter is not supported ('%s')", pa->name);
         Var *v = pa->is_array ? new_array(s, pa->name, pa->type, VK_PARAM, -1) : new_var(s, pa->name, pa->type, VK_PARAM);
         v->as_decl = as;
         v->udt = pa->udt;

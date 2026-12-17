@@ -131,6 +131,14 @@ void ex_str_of(StrBuf *b, Expr *x) {
     case QT_UINT64:
     case QT_UOFFSET: sb_puts(b, RT("str_u64") "((uint64_t)("); break;
     default:
+        if (qt_is_bit(x->qt)) {
+            /* qbs_str((int64)(x)) whatever the width: -ub is 4294967295 for a 1-bit
+             * _UNSIGNED variable, a uint32 (conformance/bit_arith) */
+            sb_puts(b, RT("str_i64") "((int64_t)(");
+            emit_expr(b, x);
+            sb_puts(b, "))");
+            return;
+        }
         /* qb64pe casts to the QB type first: qbs_str((uint32)(x)) */
         sb_printf(b, RT("str_i64") "((int64_t)(%s)(", qt_ctype(x->qt));
         emit_expr(b, x);
@@ -483,8 +491,40 @@ void ex_arr_offset(StrBuf *b, Expr *elem) {
     emit_offset(b, elem);
 }
 
+/* A value stored into a _BIT * n variable, as qb64pe stores it: the low n bits,
+ * sign-extended for a signed one (conformance/bit_store, bit_widths) */
+static char *bit_value(QType t, const char *v) {
+    StrBuf b;
+    sb_init(&b);
+    int n = qt_bit_width(t);
+    if (n == 64)
+        sb_printf(&b, "(%s)(%s)", qt_ctype(t), v);
+    else if (qt_is_unsigned(t))
+        sb_printf(&b, "(%s)((uint64_t)(%s) & %" PRIu64 "ULL)", qt_ctype(t), v, ((uint64_t)1 << n) - 1);
+    else
+        sb_printf(&b, "(%s)(int64_t)((((uint64_t)(%s) & %" PRIu64 "ULL) ^ %" PRIu64 "ULL) - %" PRIu64 "ULL)",
+                  qt_ctype(t), v, ((uint64_t)1 << n) - 1, (uint64_t)1 << (n - 1), (uint64_t)1 << (n - 1));
+    return sb_take(&b);
+}
+
+/* The store of value into element qbi of a _BIT array */
+static void bit_elem_store(StrBuf *b, Var *a, const char *value) {
+    sb_printf(b, RT("bits_set") "(%d, (uint64_t *)", qt_bit_width(a->type));
+    ex_array(b, a);
+    sb_printf(b, "->data, qbi, (int64_t)(%s));", value);
+}
+
 /* An element of an array; of a STRING * n array, a char * to its bytes */
 static void emit_element(StrBuf *b, Var *a, const char *offset) {
+    if (qt_is_bit(a->type)) {
+        if (qt_is_unsigned(a->type))
+            sb_puts(b, RT("ubits_get") "((uint64_t *)");
+        else
+            sb_printf(b, RT("bits_get") "(%d, (uint64_t *)", qt_bit_width(a->type));
+        ex_array(b, a);
+        sb_printf(b, "->data, %s)", offset);
+        return;
+    }
     if (a->fixlen) {
         sb_puts(b, "((char *)");
         ex_array(b, a);
@@ -536,8 +576,8 @@ static char *array_setup(Var *a) {
     else if (a->fixlen)
         sb_printf(&b, RT("arr_init") "(&%s, %d, %d, 0);", a->cname, a->ndims, a->fixlen);
     else
-        sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims, c_type(a->type),
-                  a->type == QT_STRING);
+        sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims,
+                  qt_is_bit(a->type) ? "uint64_t" : c_type(a->type), a->type == QT_STRING);
     if (a->is_static) {
         /* allocated on entry, but a local array of a SUB is not flagged static (conformance/arr_sub_local) */
         sb_printf(&b, " " RT("arr_dim") "(&%s, %d, ", a->cname, a->kind == VK_LOCAL && !a->persist ? 0 : 1);
@@ -639,12 +679,22 @@ void ex_num_store(StrBuf *b, Expr *e, const char *value) {
         sb_puts(b, "{ int64_t qbi = ");
         emit_offset(b, e);
         sb_puts(b, "; if (!" RT("new_error") ") ");
+        if (qt_is_bit(e->var->type)) {
+            bit_elem_store(b, e->var, value);
+            sb_puts(b, " }");
+            return;
+        }
         emit_element(b, e->var, "qbi");
         sb_printf(b, " = %s; }", value);
     } else if (e->kind == EX_FIELD) {
         sb_printf(b, "{ %s qbv = %s; ", qt_ctype(e->qt), value);
         emit_field(b, e);
         sb_puts(b, " = qbv; }");
+    } else if (qt_is_bit(e->qt)) {
+        char *bv = bit_value(e->qt, value);
+        emit_lvalue(b, e);
+        sb_printf(b, " = %s;", bv);
+        free(bv);
     } else {
         emit_lvalue(b, e);
         sb_printf(b, " = %s;", value);
@@ -1608,7 +1658,8 @@ static int kept_subscript(Expr *x) {
 }
 
 static int kept_candidate(Expr *e) {
-    if (e->kind != EX_INDEX || e->fixlen || !e->var || e->var->type == QT_STRING || e->nargs < 1)
+    if (e->kind != EX_INDEX || e->fixlen || !e->var || e->var->type == QT_STRING || e->nargs < 1 ||
+        qt_is_bit(e->var->type))
         return 0;
     for (int i = 0; i < e->nargs; i++)
         if (!e->args[i] || !kept_subscript(e->args[i]))
@@ -2557,7 +2608,13 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             sb_init(&tb);
             emit_element(&tb, s->target->var, "qbi");
             char *t = sb_take(&tb);
-            if (s->target->fixlen)
+            if (qt_is_bit(s->target->qt)) {
+                StrBuf sb;
+                sb_init(&sb);
+                bit_elem_store(&sb, s->target->var, v);
+                ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") %s }", off, sb.s);
+                sb_free(&sb);
+            } else if (s->target->fixlen)
                 ex_line(E, "{ int64_t qbi = %s; if (!" RT("new_error") ") " RT("fixstr_set") "(%s, %d, %s); }", off, t,
                         s->target->fixlen, v);
             else if (s->target->qt == QT_STRING)
@@ -2578,6 +2635,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         ex_lvalue(&tb, s->target);
         char *t = sb_take(&tb);
         kept_validate(E);
+        if (qt_is_bit(s->target->qt)) {
+            char *bv = bit_value(s->target->qt, v);
+            free(v);
+            v = bv;
+            wrap_const = 0;
+        }
         if (s->target->fixlen)
             ex_line(E, RT("fixstr_set") "(%s, %d, %s);", s->target->var->cname, s->target->fixlen, v);
         else if (s->target->qt == QT_STRING)

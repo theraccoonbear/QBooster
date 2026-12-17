@@ -30,6 +30,8 @@ static void type_len(Sema *s, Expr *e) {
     if (x->kind == EX_CALL && x->nargs == 0)
         fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", x->text);
     sx_expr(s, x);
+    if (qt_is_bit(x->qt))
+        fatal_at(e->line, "Variable/element cannot be _BIT aligned");
     if (x->qt != QT_STRING && x->kind != EX_VAR)
         fatal_at(e->line, "LEN of a numeric expression: use a string or a variable");
     e->qt = QT_LONG;
@@ -119,7 +121,7 @@ static void emit_hex(StrBuf *b, Expr *e) {
     /* no conversion to the QB type: func_hex(70000, 4) for 70000~% (literal_narrow_suffix) */
     sb_printf(b, QBOOSTER_RT_PREFIX "%s((int64_t)(", e->bi->rt);
     ex_expr(b, x);
-    sb_printf(b, "), %d)", hex ? bits / 4 : bits);
+    sb_printf(b, "), %d)", hex ? (bits + 3) / 4 : bits);
 }
 
 /* VAL(text$[, type]) (qb64pe evaluatefunc, 'VAL support'): qbs_val<long double> without a

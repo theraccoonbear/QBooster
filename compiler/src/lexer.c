@@ -800,6 +800,22 @@ static int is_radix_letter(int c) {
 static void read_suffix(Lexer *L, char *suffix) {
     int c = peekc(L, 0), c2 = peekc(L, 1);
     suffix[0] = 0;
+    if (c == '`' || (c == '~' && c2 == '`')) {
+        /* _BIT * n: ` ~` `n ~`n */
+        size_t n = c == '~' ? 2 : 1;
+        while (n < 6 && isdigit(peekc(L, n)))
+            n++;
+        memcpy(suffix, L->s + L->pos, n);
+        suffix[n] = 0;
+        L->pos += n;
+        if (isdigit(peekc(L, 0)) || (suffix[n - 1] != '`' && qt_from_suffix(suffix) == QT_NONE)) {
+            int bits = atoi(suffix + (c == '~' ? 2 : 1));
+            if (bits == 0)
+                fatal_at(LOC(L->file, L->line), "Cannot create a _BIT variable of size 0 bits");
+            fatal_at(LOC(L->file, L->line), "Invalid symbol");
+        }
+        return;
+    }
     if (c == '~') {
         int c3 = peekc(L, 2);
         int n = 0;

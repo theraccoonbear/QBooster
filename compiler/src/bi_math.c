@@ -101,7 +101,7 @@ static void emit_exp(StrBuf *b, Expr *e) {
 
 /* the argument cast to its QB type, as qb64pe's explicitreference does */
 static void cast_to_qt(StrBuf *b, Expr *x) {
-    sb_printf(b, "(%s)(", qt_ctype(x->qt));
+    sb_printf(b, "(%s)(", qt_is_bit(x->qt) ? "int64_t" : qt_ctype(x->qt));
     ex_expr(b, x);
     sb_putc(b, ')');
 }
@@ -126,7 +126,8 @@ static void emit_abs(StrBuf *b, Expr *e) {
     case QT_OFFSET: sb_puts(b, RT("abs_i64") "("); break;
     case QT_SINGLE: sb_puts(b, "fabsf("); break;
     case QT_DOUBLE: sb_puts(b, "fabs("); break;
-    default: sb_puts(b, "fabsl("); break;
+    /* func_abs((int64)(x)) for a _BIT value (conformance/bit_funcs) */
+    default: sb_puts(b, qt_is_bit(x->qt) ? RT("abs_i64") "(" : "fabsl("); break;
     }
     cast_to_qt(b, x);
     sb_putc(b, ')');

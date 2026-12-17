@@ -113,7 +113,7 @@ typedef struct Expr {
     int negated;      /* integer literal written after a unary minus (see negate in parser.c) */
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
-    char suffix[4];
+    char suffix[8];
     /* EX_UNARY / EX_BINARY */
     Op op;
     struct Expr *a, *b;
@@ -156,7 +156,7 @@ typedef struct {
 
 typedef struct {
     char *name;
-    char suffix[4];
+    char suffix[8];
     QType as_type; /* QT_NONE without AS */
     int fixlen;    /* STRING * n: n (literal), else 0 */
     char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */
@@ -309,7 +309,7 @@ struct Stmt {
 
 typedef struct {
     char *name;
-    char suffix[4];
+    char suffix[8];
     QType type;
     int line;
     int is_array;    /* name() */

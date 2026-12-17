@@ -339,6 +339,8 @@ static void sema_getput(Sema *s, Stmt *st) {
         sx_expr(s, v);
     if (!is_var_ref(v))
         fatal_at(st->line, "%s needs a variable or array element", what);
+    if (qt_is_bit(v->qt))
+        fatal_at(st->line, "Variable/element cannot be _BIT aligned");
     if (v->qt == QT_STRING && !v->fixlen)
         return;
     if (v->qt == QT_FLOAT || (v->qt == QT_UDT && !v->udt->builtin && udt_has_float(v->udt)))
