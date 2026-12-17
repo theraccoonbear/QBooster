@@ -151,6 +151,106 @@ else
     failed=1
 fi
 
+# tools/sss-http/curl_qb64_https_probe.bas: the same over HTTPS and the scenarios
+# of tools/sss-http/tls_relay.c, which stands in front of the mock. The test CA
+# is in the dev image's system store (tools/container/install-test-ca.sh), so
+# both builds find it as they would the public roots (ADR-1465).
+CADIR=${QBOOSTER_TEST_CA_DIR:-/opt/qbooster-test-ca}
+if [ ! -r "$CADIR/ca.key" ]; then
+    echo "==> https probe: skipped, no test CA in $CADIR (it is part of the dev image)"
+    [ "${QBOOSTER_HTTPS:-}" != 1 ] || { echo "sss-http-test: QBOOSTER_HTTPS=1 and no test CA" >&2; failed=1; }
+else
+    echo "==> https probe: certificates, relay, qb64pe and qbooster builds"
+    H="$OUT/https"
+    mkdir -p "$H"
+    scripts/sss-https-certs.sh "$H/certs" >/dev/null || die "certificate generation failed"
+    timeout 120 "$CC" -Wall -Wextra -O1 -o "$H/tls_relay" tools/sss-http/tls_relay.c -lssl -lcrypto \
+        </dev/null >"$H/relay-build.log" 2>&1 || { head -n 20 "$H/relay-build.log" >&2; die "cc failed for tls_relay"; }
+    if grep -q . "$H/relay-build.log"; then
+        head -n 20 "$H/relay-build.log" >&2
+        die "tls_relay's C compile printed warnings"
+    fi
+    P0=$((PORT + 2)) PG=$((PORT + 3)) PU=$((PORT + 4)) PM=$((PORT + 5)) PE=$((PORT + 6))
+    cp tools/sss-http/curl_qb64_https_probe.bas "$SSS/src/sys/curl_qb64.h" "$H/"
+    scripts/with-qb64pe-lock.sh timeout "$COMPILE_TIMEOUT" "$QB64PE" -x -q -m "$H/curl_qb64_https_probe.bas" \
+        -o "$H/qb64pe" </dev/null >"$H/qb64pe.log" 2>&1
+    [ -x "$H/qb64pe" ] || { tail -n 20 "$H/qb64pe.log" >&2; die "qb64pe failed for the https probe"; }
+    timeout 60 build/qbooster tools/sss-http/curl_qb64_https_probe.bas -o "$H/qbooster.c" </dev/null \
+        >"$H/qbooster.log" 2>&1 || { head -n 5 "$H/qbooster.log" >&2; die "qbooster rejected the https probe"; }
+    # shellcheck disable=SC2086
+    timeout 300 "$CC" $CFLAGS -Iruntime/core -o "$H/qbooster" "$H/qbooster.c" $LIBS \
+        </dev/null >>"$H/qbooster.log" 2>&1 || { head -n 20 "$H/qbooster.log" >&2; die "cc failed for the https probe"; }
+    if grep -q . "$H/qbooster.log"; then
+        head -n 20 "$H/qbooster.log" >&2
+        die "the https probe's C compile printed warnings"
+    fi
+    timeout 180 "$H/tls_relay" --mock "$PORT" --good-port "$PG" --max-secs 150 \
+        --listen "plain:$P0" \
+        --listen "tls:$PG:$H/certs/good.crt:$H/certs/good.key" \
+        --listen "tls:$PU:$H/certs/untrusted.crt:$H/certs/untrusted.key" \
+        --listen "tls:$PM:$H/certs/mismatch.crt:$H/certs/mismatch.key" \
+        --listen "tls:$PE:$H/certs/expired.crt:$H/certs/expired.key" \
+        </dev/null >"$H/relay.out" 2>"$H/relay.err" &
+    relay_pid=$!
+    stop_relay() {
+        [ -z "$relay_pid" ] || kill "$relay_pid" 2>/dev/null
+        [ -z "$relay_pid" ] || wait "$relay_pid" 2>/dev/null
+        relay_pid=
+    }
+    trap 'stop_relay; stop_mock' EXIT
+    ready=0
+    for _ in $(seq 1 50); do
+        grep -q ready "$H/relay.out" 2>/dev/null && { ready=1; break; }
+        kill -0 "$relay_pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    [ "$ready" -eq 1 ] || { head -n 5 "$H/relay.out" "$H/relay.err" >&2; die "tls_relay not ready"; }
+    for b in qb64pe qbooster; do
+        run "$H/$b" "$H/$b.out" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))"
+        if [ "$status" -ne 0 ]; then
+            echo "sss-http-test: the $b https probe exited $status" >&2
+            failed=1
+        fi
+    done
+    stop_relay
+    if diff "$H/qb64pe.out" "$H/qbooster.out" >"$H/diff.txt"; then
+        echo "    same output: $(wc -l <"$H/qb64pe.out" | tr -d ' ') lines"
+    else
+        echo "sss-http-test: the https probe's output differs (< qb64pe, > qbooster):"
+        head -n 60 "$H/diff.txt"
+        failed=1
+    fi
+    cp "$H/qb64pe.out" "$OUT/https-probe-oracle.txt"
+
+    # the relay's own copy of the mock's routes (--builtin-mock), which the macOS and
+    # Windows jobs use where qb64pe cannot build the mock: the same output again
+    timeout 180 "$H/tls_relay" --builtin-mock --good-port "$PG" --max-secs 150 \
+        --listen "plain:$P0" \
+        --listen "tls:$PG:$H/certs/good.crt:$H/certs/good.key" \
+        --listen "tls:$PU:$H/certs/untrusted.crt:$H/certs/untrusted.key" \
+        --listen "tls:$PM:$H/certs/mismatch.crt:$H/certs/mismatch.key" \
+        --listen "tls:$PE:$H/certs/expired.crt:$H/certs/expired.key" \
+        </dev/null >"$H/relay2.out" 2>"$H/relay2.err" &
+    relay_pid=$!
+    ready=0
+    for _ in $(seq 1 50); do
+        grep -q ready "$H/relay2.out" 2>/dev/null && { ready=1; break; }
+        kill -0 "$relay_pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    [ "$ready" -eq 1 ] || { head -n 5 "$H/relay2.out" "$H/relay2.err" >&2; die "tls_relay --builtin-mock not ready"; }
+    run "$H/qbooster" "$H/qbooster-builtin.out" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))"
+    [ "$status" -eq 0 ] || { echo "sss-http-test: the https probe against --builtin-mock exited $status" >&2; failed=1; }
+    stop_relay
+    if diff "$H/qb64pe.out" "$H/qbooster-builtin.out" >"$H/diff-builtin.txt"; then
+        echo "    same output against --builtin-mock"
+    else
+        echo "sss-http-test: the https probe against --builtin-mock differs (< qb64pe, > qbooster):"
+        head -n 60 "$H/diff-builtin.txt"
+        failed=1
+    fi
+fi
+
 if [ "$failed" -ne 0 ]; then
     echo "sss-http-test: FAIL"
     exit 1

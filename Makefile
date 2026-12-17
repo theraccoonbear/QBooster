@@ -7,6 +7,7 @@
 #                       (docs/adr/1069-*.md); a core is linked per program by scripts/libretro-core.sh
 #   make libretro-test  scripts/libretro-test.sh (a core in a test frontend against the headless backend)
 #   make HTTP=curl      also build build/libqbrt-curl.a (HTTP through libcurl; see HTTP below)
+#   make HTTP=winhttp   Windows (MinGW-w64): build/libqbrt-winhttp.a, HTTP through WinHTTP
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
@@ -318,6 +319,8 @@ endif
 HTTP ?= none
 HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
 HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
+HTTP_WINHTTP_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_winhttp.o
+HTTP_STRERROR_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_strerror.o
 # The program-thread mechanism of host-driven execution (docs/adr/1062-*.md),
 # in every archive: POSIX threads, so programs link -lpthread.
 THREAD_OBJ = $(BUILD)/obj/rt/backends/thread/qbrt_thread.o
@@ -328,8 +331,14 @@ CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
 RT_LIB = $(BUILD)/libqbrt-curl.a
 RT_LIBS = $(SDL2_LIBS) $(CURL_LIBS) -lpthread -lm
+else ifeq ($(HTTP),winhttp)
+ifeq ($(WIN_LIBS),)
+$(error HTTP=winhttp is for Windows (MinGW-w64) only)
+endif
+RT_LIB = $(BUILD)/libqbrt-winhttp.a
+RT_LIBS = $(SDL2_LIBS) -lwinhttp -lpthread -lm $(WIN_LIBS)
 else ifneq ($(HTTP),none)
-$(error HTTP must be none or curl, not '$(HTTP)')
+$(error HTTP must be none, curl or winhttp, not '$(HTTP)')
 endif
 
 # The target the runtime and programs are built for (#64). TARGET=native, the
@@ -558,9 +567,13 @@ $(BUILD)/libqbrt.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_NONE_OBJ) $(BU
 	@rm -f $@
 	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_NONE_OBJ)
 
-$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ) $(BUILD)/backend-id
+$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ) $(HTTP_STRERROR_OBJ) $(BUILD)/backend-id
 	@rm -f $@
-	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ)
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ) $(HTTP_STRERROR_OBJ)
+
+$(BUILD)/libqbrt-winhttp.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_WINHTTP_OBJ) $(HTTP_STRERROR_OBJ) $(BUILD)/backend-id
+	@rm -f $@
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_WINHTTP_OBJ) $(HTTP_STRERROR_OBJ)
 
 $(HTTP_CURL_OBJ): runtime/backends/http/qbrt_http_curl.c runtime/platform.h $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
