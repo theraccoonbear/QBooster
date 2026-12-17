@@ -1,6 +1,5 @@
 ' A program without $CONSOLE: no console image (_CONSOLE is -1, _DEST _CONSOLE fails), startup handles, PRINT to the screen page, results through /dev/stdout
 ' window
-' requires: unix-host
 $SCREENHIDE
 PRINT "first statement, to the screen page"
 DIM SHARED f AS INTEGER

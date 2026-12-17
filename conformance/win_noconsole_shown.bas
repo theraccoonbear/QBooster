@@ -1,6 +1,5 @@
 ' A program without $CONSOLE in a shown window: startup handles, _CONSOLE, _DISPLAY ends automatic display; results through /dev/stdout
 ' window
-' requires: unix-host
 PRINT "first statement, to the screen page"
 DIM f AS INTEGER
 f = FREEFILE

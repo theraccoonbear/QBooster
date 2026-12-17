@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <windows.h>
 
@@ -92,6 +93,30 @@ static inline void qbrt_w32_binary_stdio(void) {
     _setmode(0, _O_BINARY);
     _setmode(1, _O_BINARY);
     _setmode(2, _O_BINARY);
+}
+
+/* fopen, with /dev/stdin, /dev/stdout and /dev/stderr naming the standard
+ * streams as on Linux, the reference (programs write results there:
+ * conformance/win_noconsole.bas, SSS's --version). The stream is a duplicate
+ * of the descriptor, so closing the file leaves the program's own open. */
+static inline FILE *qbrt_w32_fopen(const char *path, const char *mode) {
+    static const char *const dev[] = {"/dev/stdin", "/dev/stdout", "/dev/stderr"};
+    for (int fd = 0; fd < 3; fd++) {
+        if (strcmp(path, dev[fd]) == 0) {
+            int d;
+            FILE *f;
+            fflush(fd == 2 ? stderr : stdout);
+            d = _dup(fd);
+            if (d < 0)
+                return NULL;
+            _setmode(d, _O_BINARY);
+            f = _fdopen(d, mode[0] == 'r' && mode[1] != '+' && mode[2] != '+' ? "rb" : "ab");
+            if (!f)
+                _close(d);
+            return f;
+        }
+    }
+    return fopen(path, mode);
 }
 
 /* Paths the backend reports (the executable's, the current directory) use

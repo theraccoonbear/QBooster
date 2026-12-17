@@ -947,7 +947,11 @@ int qbrt_plat_file_open(const char *path, int flags) {
         mode = (flags & QBRT_FILE_TRUNCATE) ? "wb" : "r+b";
     else
         mode = "rb";
+#ifdef _WIN32
+    FILE *f = qbrt_w32_fopen(path, mode);
+#else
     FILE *f = fopen(path, mode);
+#endif
     if (!f && errno == ENOENT && (flags & QBRT_FILE_CREATE) && !strcmp(mode, "r+b")) {
         FILE *c = fopen(path, "wb");
         if (c) {

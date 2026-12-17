@@ -1,5 +1,5 @@
 ' _CWD$ is an absolute path from the root directory "/"; CHDIR "/" and CHDIR errors from there
-' requires: unix-host
+' requires: posix-paths
 $CONSOLE:ONLY
 DIM c AS STRING
 ON ERROR GOTO handler
