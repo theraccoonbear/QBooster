@@ -16,9 +16,10 @@
 #      game with scripts/sss-game.sh (sss-game/; its --version and --help are
 #      checked against the qb64pe build's there), all with MACOSX_DEPLOYMENT_TARGET;
 #   3. SSS.app: Contents/MacOS/sss, Contents/Frameworks/libSDL2-2.0.0.dylib (its
-#      install name @rpath/..., the program's only rpath @executable_path/../Frameworks),
-#      Contents/Resources with SDL2's and SSS's licences, Info.plist (bundle ID
-#      org.qbooster.sss) and PkgInfo. SSS embeds its data ($EMBED) and has no icon.
+#      install name @rpath/..., the program's only rpath @executable_path/../Frameworks)
+#      and Contents/Info.plist (bundle ID org.qbooster.sss), nothing else: SSS embeds
+#      its data ($EMBED), so the program is as self-contained as qb64pe's build of
+#      it, and SSS has no icon.
 #      The library and the app are signed ad hoc (codesign -s -): arm64 macOS runs
 #      no code without a valid signature, and install_name_tool voids the linker's;
 #   4. SSS-macos-ARCH.zip, written by ditto -c -k --keepParent.
@@ -82,7 +83,6 @@ else
     timeout 300 cmake --install "$BLD" </dev/null >"$TOP/sdl2-install.log" 2>&1 ||
         { tail -n 40 "$TOP/sdl2-install.log" >&2; die "cmake --install failed"; }
     [ -f "$SDL/lib/$SDL_LIB" ] && [ -f "$SDL/lib/pkgconfig/sdl2.pc" ] || die "$SDL lacks lib/$SDL_LIB or lib/pkgconfig/sdl2.pc"
-    cp "$SRC/LICENSE.txt" "$SDL/LICENSE-SDL2.txt"
     rm -rf "$SRC" "$BLD"
     printf '%s\n' "$STAMP" >"$SDL/stamp"
     echo "macos-app: built SDL2 $SDL_VERSION for $ARCH (macOS $MIN) in $SDL" >&2
@@ -104,12 +104,10 @@ VERSION=$(tr -d '[:space:]' <"$SSS/VERSION")
 # 3. SSS.app
 APP=$TOP/SSS.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 cp "$EXE" "$APP/Contents/MacOS/sss"
 cp "$SDL/lib/$SDL_LIB" "$APP/Contents/Frameworks/$SDL_LIB"
 chmod u+w "$APP/Contents/Frameworks/$SDL_LIB"
-cp "$SDL/LICENSE-SDL2.txt" "$APP/Contents/Resources/LICENSE-SDL2.txt"
-[ ! -f "$SSS/LICENSE" ] || cp "$SSS/LICENSE" "$APP/Contents/Resources/LICENSE-SSS.txt"
 
 BIN=$APP/Contents/MacOS/sss
 LIB=$APP/Contents/Frameworks/$SDL_LIB
@@ -146,7 +144,6 @@ cat >"$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 plutil -lint "$APP/Contents/Info.plist" >/dev/null || die "the Info.plist does not parse"
-printf 'APPL????' >"$APP/Contents/PkgInfo"
 
 timeout 120 codesign --force --sign - --timestamp=none "$LIB" </dev/null >"$TOP/sign.log" 2>&1 ||
     { cat "$TOP/sign.log" >&2; die "codesign of $SDL_LIB failed"; }
