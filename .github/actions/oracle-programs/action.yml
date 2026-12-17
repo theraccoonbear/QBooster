@@ -1,0 +1,25 @@
+name: oracle-programs
+description: >-
+  Put the oracle programs pinned in oracle-programs.ref into build/oracle/ (ADR-1345). The
+  checkouts are restored from the cache, keyed by oracle-programs.ref (a pinned commit's content
+  never changes); on a miss scripts/fetch-oracle.sh fetches them with the job's token and retries,
+  and the result is saved at once. Either way scripts/fetch-oracle.sh checks that each HEAD is the
+  pinned commit and that the checkout has no local changes.
+
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: build/oracle
+        key: oracle-programs-${{ runner.os }}-${{ hashFiles('oracle-programs.ref') }}
+    - shell: bash
+      run: scripts/fetch-oracle.sh
+      env:
+        ORACLE_TOKEN: ${{ github.token }}
+    - if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: build/oracle
+        key: ${{ steps.restore.outputs.cache-primary-key }}

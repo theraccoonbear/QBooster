@@ -86,12 +86,12 @@ SDL2=$(scripts/ios-sdl2.sh --sdk "$sdk" --min "$IOS_MIN" | tail -n 1) || die "sc
 MK=(TARGET=ios IOS_SDK="$sdk" IOS_MIN="$IOS_MIN" IOS_SDL2="$SDL2")
 BLD=build/ios/$sdk
 mkdir -p "$BLD"
-timeout 900 make -s "${MK[@]}" all </dev/null >"$BLD/make.log" 2>&1 ||
+timeout 900 make --no-print-directory -s "${MK[@]}" all </dev/null >"$BLD/make.log" 2>&1 ||
     { tail -n 30 "$BLD/make.log" >&2; die "make TARGET=ios failed"; }
 [ ! -s "$BLD/make.log" ] || { head -n 30 "$BLD/make.log" >&2; die "make TARGET=ios printed diagnostics"; }
-CC=$(make -s "${MK[@]}" print-cc)
-CFLAGS=$(make -s "${MK[@]}" print-cflags)
-LIBS=$(make -s "${MK[@]}" print-libs)
+CC=$(make --no-print-directory -s "${MK[@]}" print-cc)
+CFLAGS=$(make --no-print-directory -s "${MK[@]}" print-cflags)
+LIBS=$(make --no-print-directory -s "${MK[@]}" print-libs)
 work=$ROOT/$BLD/work/$name
 mkdir -p "$work"
 

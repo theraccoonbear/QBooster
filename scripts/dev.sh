@@ -26,7 +26,11 @@
 #   QBOOSTER_DEV_NET=1     give the container network access (scripts/fetch-sss.sh, gh)
 #   QBOOSTER_DEV_STDIN=keep  pass stdin through (and a terminal, if there is one)
 #   QBOOSTER_DEV_TIMEOUT   seconds CMD may run (default 3600; 0 = no limit)
-#   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev)
+#   QBOOSTER_DEV_TARGET    Containerfile stage to build and run (default: dev), or
+#                          switch: devkitPro's devkitA64 image, pulled by the digest
+#                          in tools/switch/devkita64.ref and run unchanged
+#   QBOOSTER_SWITCH_REGISTRIES  registries tried in order for that image
+#                          (default: mirror.gcr.io docker.io)
 #   QBOOSTER_DEV_KVM=1     pass /dev/kvm into the container (the Android emulator)
 #   QBOOSTER_BASE_REGISTRIES  registries tried in order for the base image, by
 #                          its pinned digest (default: public.ecr.aws/docker
@@ -43,8 +47,22 @@ INPUTS=(tools/container/Containerfile tools/container/pinned-packages.txt script
     tools/container/install-android-image.sh)
 TARGET=${QBOOSTER_DEV_TARGET:-dev}
 
+# QBOOSTER_DEV_TARGET=switch is not a Containerfile stage: it is devkitPro's
+# devkitA64 image, used unchanged, pulled by the digest in
+# tools/switch/devkita64.ref and tagged localhost/qbooster-dev:switch-<digest>
+# (docs/adr/1382-*.md).
+switch_ref() {
+    grep -v '^#' "$ROOT/tools/switch/devkita64.ref" | tr -d '[:space:]'
+}
+
 image_tag() {
     local f sum
+    if [ "$TARGET" = switch ]; then
+        sum=$(switch_ref)
+        sum=${sum#*@sha256:}
+        printf 'localhost/qbooster-dev:switch-%s\n' "${sum:0:16}"
+        return
+    fi
     sum=$(cd "$ROOT" && for f in "${INPUTS[@]}"; do printf '%s\n' "$f"; cat "$f"; done |
         { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-16)
     if [ "$TARGET" = dev ]; then
@@ -107,7 +125,34 @@ build_image() {
     rm -rf "$ctx"
     return "$status"
 }
-"$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 || build_image
+# The switch target: pull devkitPro's image by digest from each registry in turn,
+# each pull retried after 5, 15 and 45 s, and tag it as IMAGE.
+pull_switch() {
+    local ref repo digest reg delay
+    ref=$(switch_ref)
+    repo=${ref%%[:@]*} digest=${ref#*@}
+    case "$digest" in sha256:*) ;; *) echo "dev.sh: no digest in tools/switch/devkita64.ref" >&2; return 1 ;; esac
+    for reg in ${QBOOSTER_SWITCH_REGISTRIES:-mirror.gcr.io docker.io}; do
+        for delay in 5 15 45 none; do
+            echo "dev.sh: pulling $reg/$repo@$digest" >&2
+            if timeout 1800 "$ENGINE" pull "$reg/$repo@$digest" </dev/null >&2; then
+                "$ENGINE" tag "$reg/$repo@$digest" "$IMAGE" >&2
+                return
+            fi
+            [ "$delay" = none ] && break
+            echo "dev.sh: pull failed; retrying in ${delay}s" >&2
+            sleep "$delay"
+        done
+    done
+    echo "dev.sh: could not pull $repo@$digest from any of: ${QBOOSTER_SWITCH_REGISTRIES:-mirror.gcr.io docker.io}" >&2
+    return 1
+}
+
+if [ "$TARGET" = switch ]; then
+    "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 || pull_switch
+else
+    "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 || build_image
+fi
 
 [ "$1" = --build ] && exit 0
 

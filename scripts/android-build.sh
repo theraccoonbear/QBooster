@@ -102,7 +102,7 @@ mkdir -p "$work" "$(dirname "$out")"
 
 case $src in
 *.bas)
-    timeout 600 make -s all >"$work/make.log" 2>&1 || { tail -n 30 "$work/make.log" >&2; die "make failed"; }
+    timeout 600 make --no-print-directory -s all >"$work/make.log" 2>&1 || { tail -n 30 "$work/make.log" >&2; die "make failed"; }
     (cd "$(dirname "$src")" && timeout 120 "$ROOT/build/qbooster" "$src" -o "$work/$name.c") </dev/null \
         >"$work/qbooster.log" 2>&1 || { cat "$work/qbooster.log" >&2; die "qbooster rejected $src"; }
     [ ! -s "$work/qbooster.log" ] || { cat "$work/qbooster.log" >&2; die "qbooster printed diagnostics for $src"; }
@@ -133,10 +133,10 @@ for abi in $abis; do
     margs=(BACKEND=sdl2 BUILD="$OUTDIR/$abi" CC="$cc" AR="$LLVM/llvm-ar" CFLAGS="-O2 -fPIC"
         SDL2_CFLAGS="-I$SDL/include" SDL2_LIBS="-L$SDL/lib/$abi -lSDL2")
     [ -z "${WERROR:-}" ] || margs+=(WERROR=1)
-    timeout 900 make -s "${margs[@]}" "$OUTDIR/$abi/libqbrt.a" >"$work/make-$abi.log" 2>&1 ||
+    timeout 900 make --no-print-directory -s "${margs[@]}" "$OUTDIR/$abi/libqbrt.a" >"$work/make-$abi.log" 2>&1 ||
         { tail -n 30 "$work/make-$abi.log" >&2; die "make BACKEND=sdl2 for $abi failed"; }
     [ ! -s "$work/make-$abi.log" ] || { cat "$work/make-$abi.log" >&2; die "make BACKEND=sdl2 for $abi printed output"; }
-    read -ra cflags <<<"$(make -s "${margs[@]}" print-cflags)"
+    read -ra cflags <<<"$(make --no-print-directory -s "${margs[@]}" print-cflags)"
     obj=$work/$abi
     mkdir -p "$obj" "$stage/lib/$abi"
     compile "$obj/program.log" $cc "${cflags[@]}" -Iruntime/core -c -o "$obj/program.o" "$csrc"
