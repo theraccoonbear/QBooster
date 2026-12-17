@@ -8,6 +8,7 @@ FOR i = 1 TO 11
     _LIMIT 20
 NEXT i
 d = TIMER - t
+IF d < 0 THEN d = d + 86400
 PRINT "loop"; d >= .35; d < 3
 
 r = 2.5
@@ -16,6 +17,7 @@ FOR i = 1 TO 2
     _LIMIT r
 NEXT i
 d = TIMER - t
+IF d < 0 THEN d = d + 86400
 PRINT "variable"; d >= .3; d < 3
 
 t = TIMER
@@ -23,5 +25,6 @@ FOR i = 1 TO 5
     _LIMIT 5 * 2
 NEXT i
 d = TIMER - t
+IF d < 0 THEN d = d + 86400
 PRINT "expression"; d >= .3; d < 3
 SYSTEM

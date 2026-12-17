@@ -14,6 +14,7 @@ q0 = _SndRawLen
 Print "a second queued"; q0 > .9; q0 <= 1
 _Delay 0.25
 t = Timer(.001) - t0
+If t < 0 Then t = t + 86400
 q = _SndRawLen
 Print "some played"; q < q0
 Print "no faster than the clock"; q0 - q <= t + .05
@@ -28,6 +29,7 @@ Do While q > 0 And n < 300
     n = n + 1
 Loop
 t = Timer(.001) - t0
+If t < 0 Then t = t + 86400
 Print "drained"; q = 0
 Print "only fell"; rose = 0
 Print "took about a second"; t > .9; t < 4
@@ -45,6 +47,7 @@ Do
     If q > qmax Then qmax = q
     _Delay 0.01
     t = Timer(.001) - t0
+    If t < 0 Then t = t + 86400
 Loop Until t >= .5
 q = _SndRawLen
 played = (pushed - q * r) / r

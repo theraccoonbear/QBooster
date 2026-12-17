@@ -9,5 +9,6 @@ FOR i = 1 TO 60
     _LIMIT 60
 NEXT i
 d = TIMER(.001) - t
+IF d < 0 THEN d = d + 86400
 PRINT "60 frames at 60"; d >= .96; d < 8
 SYSTEM

@@ -13,6 +13,7 @@ FOR i = 1 TO 120
     _LIMIT 60
 NEXT i
 d = TIMER(.001) - t
+IF d < 0 THEN d = d + 86400
 _DEST _CONSOLE
 PRINT "120 presented frames at 60"; d >= 1.9; d < 4
 SYSTEM
