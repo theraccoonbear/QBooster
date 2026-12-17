@@ -194,7 +194,8 @@ transcript() {
         [ "$status" -ne 124 ] || echo "oracle-programs: $name/$entry run $n: past the ${RUN_TIMEOUT}s limit" >&2
     done < <(grep -v '^#' "$DATA/$name/runs.tsv")
     echo "== files"
-    (cd "$run" && find . -mindepth 1 ! -path "./$(basename "$exe")" | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r p; do
+    # The executable is not a file the program left; on Windows the linker names it NAME.exe
+    (cd "$run" && find . -mindepth 1 ! -path "./$(basename "$exe")" ! -path "./$(basename "$exe").exe" | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r p; do
         if [ -d "$p" ]; then
             printf 'dir %s\n' "$p"
         else

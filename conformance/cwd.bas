@@ -1,4 +1,4 @@
-' _CWD$ is the current directory with a trailing /: the executable's directory at startup, then wherever CHDIR moves it; CHDIR errors
+' _CWD$ is the current directory with a trailing /: the executable's directory at startup, then wherever CHDIR moves it; CHDIR errors (the root directory: cwd_root)
 $CONSOLE:ONLY
 DIM c AS STRING, d AS STRING, f AS INTEGER
 ON ERROR GOTO handler

@@ -201,6 +201,10 @@ if [ -n "$spid" ]; then
 fi
 secs=$((SECONDS - start))
 
+# The recorded log without its leading # lines, byte for byte: tail, not grep -v
+# or sed, which on MSYS2 (Windows) drop the CR of the log's CR LF line ends.
+recorded() { tail -n +"$(($(grep -c '^#' "$1") + 1))" "$1"; }
+
 fail=0
 if [ -n "$spid" ] && ! grep -q '^continued' "$OUT/suspend.log"; then
     echo "sss-playthrough: --suspend stopped nothing"
@@ -219,11 +223,14 @@ for c in "$@"; do
     if [ ! -f "$LOGS/$c.log" ]; then
         echo "    no $LOGS/$c.log; record it with scripts/dev.sh scripts/sss-game-oracle.sh --bless"
         fail=1
-    elif cmp -s <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
+    elif cmp -s <(recorded "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
         echo "    milestones.log identical to the qb64pe build's ($(grep -vc '^#' "$LOGS/$c.log") lines)"
     else
         echo "    milestones.log differs from the qb64pe build's (< qb64pe, > $BUILDER):"
-        diff <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
+        diff <(recorded "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
+        echo "    first line, bytes (qb64pe, then $BUILDER):"
+        recorded "$LOGS/$c.log" | head -n 1 | od -c | head -n 3 | sed 's/^/    /'
+        head -n 1 "$OUT/$c/milestones.log" | od -c | head -n 3 | sed 's/^/    /'
         fail=1
     fi
 done

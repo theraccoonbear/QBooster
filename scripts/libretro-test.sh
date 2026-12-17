@@ -67,8 +67,10 @@ LIBS=$(make --no-print-directory -s print-libs)
 
 # The frontend: the project's warning flags, and nothing printed.
 FRONTEND=$OUT/retro-frontend
+DL=-ldl
+case $("$CC" -dumpmachine 2>/dev/null) in *-w64-*) DL= ;; esac # Windows: LoadLibrary, in kernel32
 # shellcheck disable=SC2086 # CFLAGS and LIBS are word lists
-timeout 300 "$CC" $CFLAGS -o "$FRONTEND" "$TESTS/frontend.c" -ldl -lm </dev/null >"$OUT/frontend.log" 2>&1 ||
+timeout 300 "$CC" $CFLAGS -o "$FRONTEND" "$TESTS/frontend.c" $DL -lm </dev/null >"$OUT/frontend.log" 2>&1 ||
     { cat "$OUT/frontend.log"; die "the frontend does not build"; }
 [ ! -s "$OUT/frontend.log" ] || { cat "$OUT/frontend.log"; die "the frontend's compile printed diagnostics"; }
 

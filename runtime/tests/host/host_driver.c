@@ -34,6 +34,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#define pipe(fd) _pipe((fd), 4096, _O_BINARY)
+#endif
 
 #define MAX_FEEDS 8
 

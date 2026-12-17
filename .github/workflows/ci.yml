@@ -666,6 +666,52 @@ jobs:
       - if: ${{ matrix.part != 'cases' && !cancelled() && runner.os == 'Linux' }}
         run: make sss-audio-test
 
+  # Windows x86-64 (docs/adr/1344-*.md): MinGW-w64 gcc in MSYS2's UCRT64 environment, packages as
+  # the runner's MSYS2 has them (not updated), the portability jobs' suites. Line endings are kept
+  # as committed, and MSYS2's ln -s makes real links (scripts/lock-test.sh). Cases that need a
+  # property Windows lacks (glibc-libm, fine-sleep, posix-paths, shell, posix-files) are skipped (docs/adr/1036-*.md).
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [cases, sss]
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      CC: gcc
+      MSYS: winsymlinks:nativestrict
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: make diffutils git util-linux mingw-w64-ucrt-x86_64-gcc
+      - run: uname -a && gcc --version | head -n 1
+      - run: make WERROR=1
+      - if: matrix.part == 'cases'
+        run: make test JOBS="$(nproc)"
+      - if: matrix.part == 'cases'
+        run: make rt-test
+      # the cases host-driven: the program thread on winpthreads (docs/adr/1062-*.md)
+      - if: matrix.part == 'cases'
+        run: scripts/conformance.sh --host-driven -j "$(nproc)"
+      # a libretro core as a DLL, loaded by the test frontend (docs/adr/1069-*.md)
+      - if: matrix.part == 'cases'
+        run: make libretro-test
+      - if: matrix.part == 'sss'
+        uses: ./.github/actions/sss
+      - if: matrix.part == 'sss'
+        run: make sss-game
+      - if: ${{ matrix.part == 'sss' && !cancelled() }}
+        run: make sss-render JOBS="$(nproc)"
+      - if: ${{ matrix.part == 'sss' && !cancelled() }}
+        run: make sss-playthrough
+
   # The Android build (docs/adr/1072-*.md), in the dev image's android-emu stage (pinned NDK, build
   # tools, platform, SDL2, emulator and system image): SSS's game as an APK for arm64-v8a and
   # x86_64, kept as an artifact; then, in the emulator with KVM, conformance cases against their
@@ -944,6 +990,7 @@ jobs:
       - wiiu-newlib
       - wiiu
       - portability
+      - windows
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -983,3 +1030,4 @@ jobs:
           wiiu-newlib=${{ needs.wiiu-newlib.result }}
           wiiu=${{ needs.wiiu.result }}
           portability=${{ needs.portability.result }}
+          windows=${{ needs.windows.result }}
