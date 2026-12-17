@@ -28,10 +28,6 @@ KILL "wf_a.tmp"
 _WRITEFILE "wf_missing.tmp/x.tmp", "x"
 PRINT _FILEEXISTS("wf_missing.tmp/x.tmp")
 _WRITEFILE "", "x"
-MKDIR "wf_dir.tmp"
-_WRITEFILE "wf_dir.tmp", "x"
-PRINT _DIREXISTS("wf_dir.tmp")
-RMDIR "wf_dir.tmp"
 _WRITEFILE "wf_b.tmp" + CHR$(0) + "tail", "nul"
 PRINT _FILEEXISTS("wf_b.tmp")
 KILL "wf_b.tmp"

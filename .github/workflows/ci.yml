@@ -689,6 +689,42 @@ jobs:
           name: sss-switch
           path: build/switch/sss/sd/
 
+  # The PS Vita build (docs/adr/1430-*.md): SSS's C, translated in the dev image, built as a
+  # libretro core in vitasdk's image (pinned by digest) and linked into RetroArch at the commit
+  # pinned in tools/switch/retroarch.ref; the .vpk and the files for ux0: are kept as an artifact.
+  # No emulator runs it: a person checks it on a Vita.
+  vita:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/retroarch
+          key: retroarch-${{ hashFiles('tools/switch/retroarch.ref') }}
+      - run: scripts/fetch-retroarch.sh
+      - run: >-
+          QBOOSTER_DEV_TARGET=vita scripts/dev.sh env WERROR=1 scripts/vita-vpk.sh
+          --title-id QBSS00001 --name sss --title "Super Spaceguy Shooter" --ux0
+          --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-vita
+          path: build/vita/sss/ux0/
+
+  # The Vita's C library off the device (docs/adr/1430-*.md): every conformance case built with
+  # vitasdk's compiler, flags and newlib as a static 32-bit ARM Linux executable
+  # (runtime/backends/vita-linux) and run by qemu-arm from the image pinned in tools/vita/qemu.ref.
+  vita-newlib:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/fetch-qemu.sh
+      - run: QBOOSTER_DEV_TARGET=vita scripts/dev.sh make TARGET=vita-linux WERROR=1 test JOBS="$(nproc)"
+
   gate:
     name: All checks pass
     needs:
@@ -715,6 +751,8 @@ jobs:
       - libretro-playthrough
       - android
       - switch
+      - vita
+      - vita-newlib
       - portability
     runs-on: ubuntu-24.04
     if: always()
@@ -745,4 +783,6 @@ jobs:
           libretro-playthrough=${{ needs.libretro-playthrough.result }}
           android=${{ needs.android.result }}
           switch=${{ needs.switch.result }}
+          vita=${{ needs.vita.result }}
+          vita-newlib=${{ needs.vita-newlib.result }}
           portability=${{ needs.portability.result }}

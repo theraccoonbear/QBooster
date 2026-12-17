@@ -48,8 +48,16 @@
 #   make TARGET=switch  the runtime for a libretro core linked into RetroArch for the Nintendo
 #                       Switch (libretro backend, devkitA64; docs/adr/1382-*.md); the core and
 #                       the .nro are built by scripts/switch-nro.sh
+#   make TARGET=vita    the runtime for a libretro core linked into RetroArch for the PS Vita
+#                       (libretro backend, vitasdk; docs/adr/1430-*.md); the core and the .vpk
+#                       are built by scripts/vita-vpk.sh
+#   make TARGET=vita-linux all|test  programs built with vitasdk's compiler, flags and newlib as
+#                       static 32-bit ARM Linux executables (headless backend,
+#                       runtime/backends/vita-linux; docs/adr/1430-*.md), run by build/qemu/qemu-arm
+#                       (scripts/fetch-qemu.sh); in vitasdk's image: QBOOSTER_DEV_TARGET=vita
+#                       scripts/dev.sh make TARGET=vita-linux test
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos or switch
+#                       ios-iphonesimulator, ios-iphoneos, switch, vita or vita-linux
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
 #   make bless          scripts/bless.sh (regenerate conformance/expected/ with qb64pe)
@@ -155,6 +163,34 @@ BUILD = build/switch
 ALL_CFLAGS += -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -D__SWITCH__
 endif
 
+# TARGET=vita builds the runtime for the PS Vita (docs/adr/1430-*.md) with
+# vitasdk's arm-vita-eabi-gcc from $(VITASDK) (the pinned vitasdk image:
+# QBOOSTER_DEV_TARGET=vita scripts/dev.sh) and the CPU flags of RetroArch's
+# Makefile.vita. The libretro backend (the default) is for a core statically
+# linked into RetroArch (build/vita/libqbrt.a; scripts/vita-vpk.sh builds the
+# core and the .vpk). Only the runtime is built.
+ifeq ($(TARGET),vita)
+ifeq ($(strip $(VITASDK)),)
+$(error TARGET=vita needs VITASDK; QBOOSTER_DEV_TARGET=vita scripts/dev.sh has it)
+endif
+ifneq ($(origin BACKEND),undefined)
+ifneq ($(BACKEND),libretro)
+$(error TARGET=vita has the libretro backend only, not BACKEND=$(BACKEND))
+endif
+endif
+ifneq ($(HTTP),)
+ifneq ($(HTTP),none)
+$(error TARGET=vita has no HTTP (HTTP=$(HTTP)))
+endif
+endif
+BACKEND = libretro
+CC = $(VITASDK)/bin/arm-vita-eabi-gcc
+AR = $(VITASDK)/bin/arm-vita-eabi-gcc-ar
+CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) vita
+BUILD = build/vita
+ALL_CFLAGS += -march=armv7-a -mfpu=neon -mfloat-abi=hard -mword-relocations -DVITA
+endif
+
 # The backend linked into the runtime archives (docs/adr/1054-*.md).
 BACKEND ?= headless
 ifeq ($(BACKEND),headless)
@@ -186,8 +222,12 @@ endif
 else ifeq ($(BACKEND),libretro)
 # The libretro backend is the headless backend with a libretro core layered
 # over it, compiled position-independent for a shared library. Its archive is
-# for cores only (scripts/libretro-core.sh), not for executables.
+# for cores only (scripts/libretro-core.sh), not for executables. A Vita
+# executable is not position-independent: vita-elf-create refuses the GOT's
+# relocations.
+ifneq ($(TARGET),vita)
 ALL_CFLAGS += -fPIC
+endif
 BACKEND_OBJ = $(BUILD)/obj/rt/backends/libretro/libretro.o $(BUILD)/obj/rt/backends/libretro/headless.o
 else
 $(error BACKEND must be headless, sdl2, libretro or browser, not $(BACKEND))
@@ -295,6 +335,43 @@ export QBRT_EXEC := host
 endif
 endif
 
+# TARGET=vita-linux (docs/adr/1430-*.md): the runtime with the headless
+# backend, compiled by vitasdk's GCC with the Vita's flags (TARGET=vita's), and
+# programs linked with the libc and libm that a Vita .vpk links, but as static
+# 32-bit ARM Linux executables: runtime/backends/vita-linux/linux.c is their
+# entry and gives vitasdk's newlib the kernel functions it imports from the
+# Vita's system (sceIo*, sceKernel*, sceRtc*), over Linux's system calls. They
+# run straight through (no threads) under qemu-arm (scripts/fetch-qemu.sh puts
+# one in build/qemu) or on a Linux host that runs 32-bit ARM code.
+# build/qbooster stays native (the host's cc), as under TARGET=wasm; the
+# runtime goes to build/vita-linux/.
+ifeq ($(TARGET),vita-linux)
+ifeq ($(strip $(VITASDK)),)
+$(error TARGET=vita-linux needs VITASDK; QBOOSTER_DEV_TARGET=vita scripts/dev.sh has it)
+endif
+ifneq ($(BACKEND),headless)
+$(error TARGET=vita-linux has the headless backend only, not BACKEND=$(BACKEND))
+endif
+ifneq ($(HTTP),none)
+$(error TARGET=vita-linux has no HTTP (HTTP=$(HTTP)))
+endif
+ifeq ($(EXEC),host)
+$(error TARGET=vita-linux runs programs straight through only: it has no threads)
+endif
+XCC = $(VITASDK)/bin/arm-vita-eabi-gcc
+XAR = $(VITASDK)/bin/arm-vita-eabi-gcc-ar
+XCC_ID := $(shell $(XCC) --version 2>/dev/null | head -n 1) vita-linux
+XBUILD = $(BUILD)/vita-linux
+XCFLAGS = $(ALL_CFLAGS) -march=armv7-a -mfpu=neon -mfloat-abi=hard -mword-relocations -DVITA
+XRT_OBJ = $(patsubst runtime/%.c,$(XBUILD)/obj/rt/%.o,$(RT_SRC) runtime/backends/headless/headless.c \
+	runtime/backends/http/qbrt_http_none.c runtime/backends/thread/qbrt_thread.c)
+XSTART_OBJ = $(XBUILD)/obj/rt/backends/vita-linux/linux.o
+RT_LIB = $(XBUILD)/libqbrt.a
+# main is in the runtime archive, which the link reads before the entry asks for it
+RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -nodefaultlibs -static \
+	-Wl,--start-group -lc -lm -lgcc -Wl,--end-group
+endif
+
 .PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 
 ifeq ($(TARGET),wasm)
@@ -305,8 +382,12 @@ else ifeq ($(TARGET),ios)
 all: $(RT_LIB)
 else ifeq ($(TARGET),switch)
 all: $(RT_LIB)
+else ifeq ($(TARGET),vita)
+all: $(RT_LIB)
+else ifeq ($(TARGET),vita-linux)
+all: $(BUILD)/qbooster $(RT_LIB) $(XSTART_OBJ)
 else
-$(error TARGET must be native, wasm, ios or switch, not '$(TARGET)')
+$(error TARGET must be native, wasm, ios, switch, vita or vita-linux, not '$(TARGET)')
 endif
 
 $(BUILD)/cc-id: FORCE
@@ -372,7 +453,7 @@ $(BUILD)/obj/rt/backends/libretro/headless.o: runtime/backends/headless/headless
 
 # The flags scripts use to compile generated programs.
 print-cflags:
-	@echo $(ALL_CFLAGS)
+	@echo $(if $(XCFLAGS),$(XCFLAGS),$(ALL_CFLAGS))
 
 # What a generated program links: the runtime library and the libraries it needs.
 print-libs:
@@ -399,6 +480,18 @@ print-cc:
 
 print-target:
 	@echo switch
+else ifeq ($(TARGET),vita)
+print-cc:
+	@echo $(CC)
+
+print-target:
+	@echo vita
+else ifeq ($(TARGET),vita-linux)
+print-cc:
+	@echo $(XCC)
+
+print-target:
+	@echo vita-linux
 else
 print-cc:
 	@echo $(CC)
@@ -427,6 +520,21 @@ $(RT_LIB): $(WASM_RT_OBJ)
 	$(EMAR) rcs $@ $(WASM_RT_OBJ)
 endif
 
+# The runtime for TARGET=vita-linux: vitasdk's GCC into build/vita-linux/.
+ifeq ($(TARGET),vita-linux)
+$(XBUILD)/xcc-id: FORCE
+	@mkdir -p $(XBUILD)
+	@printf '%s\n' '$(XCC_ID)' | cmp -s - $@ || printf '%s\n' '$(XCC_ID)' >$@
+
+$(XBUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(XBUILD)/xcc-id
+	@mkdir -p $(dir $@)
+	$(XCC) $(XCFLAGS) -c -o $@ $<
+
+$(RT_LIB): $(XRT_OBJ)
+	@rm -f $@
+	$(XAR) rcs $@ $(XRT_OBJ)
+endif
+
 # Under TARGET=wasm only the tests of what is built for the target run: the
 # others test the scripts themselves, the same for every target.
 # PART=scripts, cases or split runs one part (CI's wasm jobs; ADR-1355);
@@ -447,11 +555,13 @@ ifeq ($(TARGET),native)
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif
+ifneq ($(TARGET),vita-linux)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
 	scripts/midnight-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
+endif
 endif
 ifeq ($(call test_part,cases),1)
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
