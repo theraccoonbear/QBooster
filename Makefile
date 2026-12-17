@@ -12,6 +12,8 @@
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
 #                       JOBS cases at a time (make test JOBS=N; default: the number of CPUs), then again with
 #                       --split (every program with a SUB or FUNCTION split into parts compiled apart; ADR-1309)
+#   make test PART=scripts|cases|split  one part of make test: the script tests, the conformance run, or the
+#                       --split run; the three together are make test (CI runs them as jobs side by side; ADR-1355)
 #   make rt-test        scripts/rt-test.sh (runtime C drivers vs blessed output, incl. conformance/pending/)
 #   make sss-test       scripts/sss-tests.sh (SSS console tests; ratchet in conformance/sss-passing.txt)
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
@@ -384,7 +386,14 @@ endif
 
 # Under TARGET=wasm only the tests of what is built for the target run: the
 # others test the scripts themselves, the same for every target.
+# PART=scripts, cases or split runs one part (CI's wasm jobs; ADR-1355);
+# test_part is 1 for the parts PART selects, every part when PART is empty.
+ifneq ($(filter-out scripts cases split,$(PART)),)
+$(error PART must be scripts, cases or split, not '$(PART)')
+endif
+test_part = $(if $(PART),$(if $(filter $(1),$(PART)),1),1)
 test: all
+ifeq ($(call test_part,scripts),1)
 ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
@@ -398,10 +407,17 @@ endif
 	scripts/midnight-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
+endif
+ifeq ($(call test_part,cases),1)
 	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+ifeq ($(call test_part,split),1)
 	scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+ifeq ($(call test_part,scripts),1)
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
+endif
 endif
 
 rt-test: all

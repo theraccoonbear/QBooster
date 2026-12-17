@@ -352,27 +352,45 @@ jobs:
   # The Emscripten build (#64): the runtime and every conformance case built for wasm32 and run
   # host-driven under node, once per yield mechanism (docs/adr/1064-*.md), in the dev image's
   # emscripten stage (pinned emcc and node). Cases that need an x86-64 property are skipped as on
-  # the portability jobs (docs/adr/1036-*.md).
+  # the portability jobs (docs/adr/1036-*.md). Each mechanism's make test, plain and in the stress
+  # setting (a yield at every poll point, and back-edge checks), runs as four jobs side by side, one
+  # per part of make test (PART); asyncify-check is a fifth job for Asyncify (docs/adr/1355-*.md).
   wasm:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         wasm: [jspi, asyncify]
+        part: [cases, cases-stress, split, scripts]
+        include:
+          - wasm: asyncify
+            part: asyncify-check
     env:
       QBOOSTER_DEV_TARGET: emscripten
+      MK: make TARGET=wasm WASM=${{ matrix.wasm }}
+      STRESS: env QBRT_POLL_BUDGET_NS=0 make TARGET=wasm WASM=${{ matrix.wasm }} WATCHDOG=1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
-      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} WERROR=1
-      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} test JOBS="$(nproc)"
-      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} rt-test
-      # the stress setting: a yield at every poll point, and back-edge checks
-      - run: scripts/dev.sh env QBRT_POLL_BUDGET_NS=0 make TARGET=wasm WASM=${{ matrix.wasm }} test JOBS="$(nproc)" WATCHDOG=1
+      - run: scripts/dev.sh $MK WERROR=1
+      - if: matrix.part == 'cases'
+        run: scripts/dev.sh $MK test PART=cases JOBS="$(nproc)"
+      - if: matrix.part == 'cases-stress'
+        run: scripts/dev.sh $STRESS test PART=cases JOBS="$(nproc)"
+      - if: matrix.part == 'split'
+        run: scripts/dev.sh $MK test PART=split JOBS="$(nproc)"
+      - if: matrix.part == 'split' && !cancelled()
+        run: scripts/dev.sh $STRESS test PART=split JOBS="$(nproc)"
+      - if: matrix.part == 'scripts'
+        run: scripts/dev.sh $MK test PART=scripts JOBS="$(nproc)"
+      - if: matrix.part == 'scripts' && !cancelled()
+        run: scripts/dev.sh $MK rt-test
+      - if: matrix.part == 'scripts' && !cancelled()
+        run: scripts/dev.sh $STRESS test PART=scripts JOBS="$(nproc)"
       # qbooster's ASYNCIFY_ONLY lists against Binaryen's own analysis (docs/adr/1064-*.md)
-      - if: matrix.wasm == 'asyncify'
+      - if: matrix.part == 'asyncify-check'
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)"
-      - if: matrix.wasm == 'asyncify'
+      - if: matrix.part == 'asyncify-check' && !cancelled()
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
 
   # SSS's game built for wasm32 and run host-driven under node, once per yield mechanism: the render
