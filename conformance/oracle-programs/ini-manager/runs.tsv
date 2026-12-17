@@ -1,0 +1,33 @@
+# INI-Manager (ADR-1345): what scripts/oracle-programs.sh builds and runs.
+# Fields are separated by single TABs.
+#   entry NAME SOURCE    build SOURCE (relative to the checkout) as NAME
+#   run NAME ARG...      run NAME with these arguments; an entry's runs go in
+#                        order in one directory, which starts empty
+# ini-tests is the library's own regression suite (its exit status is the
+# number of failed checks); iniman's runs are those of the program's
+# tests/run-tests.sh, then one of each of its commands.
+entry	ini-tests	tests/ini-tests.bas
+run	ini-tests
+entry	iniman	iniman.bas
+run	iniman	cli-test.ini	-write	owner	name	John Doe
+run	iniman	cli-test.ini	-read	owner	name
+run	iniman	cli-test.ini	-read	owner	nope
+run	iniman	does-not-exist	-read
+run	iniman	cli-test.ini	-write	owner	name	John Doe
+run	iniman
+run	iniman	-help
+run	iniman	cli-test	-write	database	server	192.0.2.62
+run	iniman	cli-test	-write	database	port	143
+run	iniman	cli-test	-write	database	file	payroll.dat
+run	iniman	cli-test	-write		top	level
+run	iniman	cli-test.ini	-read
+run	iniman	cli-test.ini	-read	database
+run	iniman	cli-test.ini	-sections
+run	iniman	cli-test.ini	-sort	database
+run	iniman	cli-test.ini	-move	database	file	owner
+run	iniman	cli-test.ini	-delete	database	port
+run	iniman	cli-test.ini	-read
+run	iniman	cli-test.ini	-delete	owner
+run	iniman	cli-test.ini	-delete	nosuch
+run	iniman	cli-test.ini	-bogus
+run	iniman	new-file	-write	s	k
