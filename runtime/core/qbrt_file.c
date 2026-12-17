@@ -1453,11 +1453,11 @@ void qbrt_environ_set(qbrt_str *s) {
 }
 
 /* [32BIT] only for a 32-bit native build. A wasm32 program (make TARGET=wasm)
- * or a Vita one (TARGET=vita, vita-linux) is translated by qbooster on its
- * 64-bit host, where $IF 64BIT holds and _OFFSET is 64 bits, so it reports
- * [64BIT] as well (`environ`). */
+ * or a Vita one (TARGET=vita, vita-linux) or a Wii U one (TARGET=wiiu-linux)
+ * is translated by qbooster on its 64-bit host, where $IF 64BIT holds and
+ * _OFFSET is 64 bits, so it reports [64BIT] as well (`environ`). */
 qbrt_str *qbrt_os(void) {
-#if defined(__wasm__) || defined(__vita__)
+#if defined(__wasm__) || defined(__vita__) || defined(__WIIU__)
     return lit("[LINUX][64BIT]");
 #else
     return lit(sizeof(void *) == 8 ? "[LINUX][64BIT]" : "[LINUX][32BIT]");

@@ -846,10 +846,20 @@ int qbrt_plat_storage_write(const char *name, const void *data, size_t len) {
  * sleep is or however loaded it is (docs/adr/1238-*.md). */
 static uint64_t skipped_ns;
 
+#ifdef QBRT_WIIU_OS
+/* RetroArch's Wii U port defines clock_gettime for CLOCK_REALTIME only;
+ * backends/libretro/wiiu.c reads Cafe OS's system clock (docs/adr/1431-*.md) */
+uint64_t qbrt_wiiu_time_ns(void);
+#endif
+
 uint64_t qbrt_plat_time_ns(void) {
+#ifdef QBRT_WIIU_OS
+    return qbrt_wiiu_time_ns() + skipped_ns;
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec + skipped_ns;
+#endif
 }
 
 void qbrt_plat_sleep_ns(uint64_t ns) {
@@ -1096,9 +1106,11 @@ int qbrt_plat_chdir(const char *path) {
     return chdir(path);
 }
 
-/* No shell in the browser, a libretro core, a mobile app or on the Vita (docs/adr/1343-*.md, 1430-*.md). */
+/* No shell in the browser, a libretro core, a mobile app or on the Vita or the Wii U
+ * (docs/adr/1343-*.md, 1430-*.md, 1431-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status) {
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__vita__)
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__vita__) || \
+    defined(__WIIU__)
     (void)cmd;
     (void)exit_status;
     return -1;

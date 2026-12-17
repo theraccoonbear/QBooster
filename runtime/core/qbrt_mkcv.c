@@ -4,6 +4,24 @@
 #include <float.h>
 #include <string.h>
 
+void qbrt_le_copy(void *dst, const void *src, int64_t n, int32_t w) {
+    if (!QBRT_BIG_ENDIAN || w <= 1) {
+        memmove(dst, src, (size_t)n);
+        return;
+    }
+    unsigned char *d = dst;
+    const unsigned char *s = src;
+    for (int64_t i = 0; i + w <= n; i += w) {
+        for (int32_t k = 0; k < w / 2; k++) {
+            unsigned char t = s[i + k];
+            d[i + k] = s[i + w - 1 - k];
+            d[i + w - 1 - k] = t;
+        }
+        if (w & 1)
+            d[i + w / 2] = s[i + w / 2];
+    }
+}
+
 static qbrt_str *pack(uint64_t bits, int32_t width) {
     char b[8];
     for (int32_t i = 0; i < width; i++)

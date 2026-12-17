@@ -139,15 +139,21 @@ elif [ "$BUILDER" = ios ]; then
     BIN="$ROOT/scripts/ios-run.sh"
 fi
 
+# Under make TARGET=wiiu-linux the game runs under qemu-ppc, a few times slower
+# than natively (docs/adr/1431-*.md): the tutorial runner's limit is the
+# playthrough runner's 900 s instead of its own 300 s.
+TUT_LIMIT=${TUTORIAL_TIMEOUT:-300}
+[ "$(make --no-print-directory -s print-target)" != wiiu-linux ] || TUT_LIMIT=${TUTORIAL_TIMEOUT:-900}
+
 run_case() { # CASE
     local c=$1 dir="$OUT/$1"
     case $c in
     playthrough)
         SSS_BIN="$BIN" PLAYTHROUGH_OUT="$dir" timeout 1000 "$SSS/tests/playthrough/run.sh" ;;
     tutorial)
-        SSS_BIN="$BIN" TUTORIAL_OUT="$dir" timeout 400 "$SSS/tests/tutorial/run.sh" ;;
+        SSS_BIN="$BIN" TUTORIAL_OUT="$dir" TUTORIAL_TIMEOUT="$TUT_LIMIT" timeout $((TUT_LIMIT + 100)) "$SSS/tests/tutorial/run.sh" ;;
     *)
-        SSS_BIN="$BIN" TUTORIAL_OUT="$dir" timeout 400 "$SSS/tests/tutorial/run.sh" "$c" ;;
+        SSS_BIN="$BIN" TUTORIAL_OUT="$dir" TUTORIAL_TIMEOUT="$TUT_LIMIT" timeout $((TUT_LIMIT + 100)) "$SSS/tests/tutorial/run.sh" "$c" ;;
     esac
 }
 

@@ -83,4 +83,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1385](1385-type-layout-check.md) | Accepted | _MEM and _OFFSET of TYPE values only for TYPEs whose C layout is qb64pe's packed one, checked at compile time and asserted in the C |
 | [1414](1414-switch-newlib-checked-off-the-device.md) | Accepted | The Switch's newlib is checked off the device: programs built with devkitA64 and the .nro's newlib run as static aarch64 Linux executables in CI |
 | [1430](1430-vita-libretro-core-in-retroarch-vpk.md) | Proposed | The PS Vita build: the libretro core linked into a pinned RetroArch as a .vpk with vitasdk's image pinned by digest, and the Vita's newlib run on Linux under qemu-arm |
+| [1431](1431-wiiu-big-endian-newlib-under-qemu-ppc.md) | Proposed | The Wii U, first the off-device check: devkitPPC's newlib run as big-endian 32-bit PowerPC Linux executables under qemu-ppc, and the bytes of numbers that programs see kept little-endian |
 <!-- adr-index:end -->
