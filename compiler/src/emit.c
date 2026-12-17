@@ -322,7 +322,7 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
          * check that this target lays the struct out so (docs/adr/1385-type-layout-check.md) */
         if (u->layout)
             sb_printf(types, "typedef char %s_layout[sizeof(%s) == %" PRId64 " ? 1 : -1];\n", u->cname, u->cname,
-                      udt_packed_size(u));
+                      sx_udt_bytes(u));
         if (types != out) {
             sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
             if (u->has_strings)

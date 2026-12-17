@@ -99,3 +99,4 @@ source_ordering/goto_gosub
 source_ordering/sub_after_main
 source_ordering/sub_before_main
 types/nested_udt
+types/udt
