@@ -35,6 +35,17 @@ int32_t qbrt_str_gt(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_le(qbrt_str *a, qbrt_str *b);
 int32_t qbrt_str_ge(qbrt_str *a, qbrt_str *b);
 
+/* SWAP (qb64pe internal/c/qbx.cpp swap_string, swap_8 ... swap_block) */
+void qbrt_swap_str(qbrt_str *a, qbrt_str *b);
+static inline void qbrt_swap_mem(void *a, void *b, size_t n) {
+    unsigned char *p = (unsigned char *)a, *q = (unsigned char *)b;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char t = p[i];
+        p[i] = q[i];
+        q[i] = t;
+    }
+}
+
 /* Statement temporaries. Each generated function takes a mark on entry and
  * frees the temporaries above it after every statement, so a SUB called in
  * the middle of an expression leaves its caller's temporaries alone. These
