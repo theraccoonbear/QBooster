@@ -114,6 +114,7 @@ typedef struct Expr {
     char *text;       /* string bytes; name for EX_VAR / EX_CALL */
     size_t len;
     char suffix[4];
+    QType deft;       /* EX_VAR / EX_CALL: the type DEFxxx or _DEFINE gives the name here (QT_NONE: SINGLE) */
     /* EX_UNARY / EX_BINARY */
     Op op;
     struct Expr *a, *b;
@@ -157,6 +158,7 @@ typedef struct {
 typedef struct {
     char *name;
     char suffix[4];
+    QType deft;    /* the type DEFxxx or _DEFINE gives the name here (QT_NONE: SINGLE) */
     QType as_type; /* QT_NONE without AS */
     int fixlen;    /* STRING * n: n (literal), else 0 */
     char *fixname; /* STRING * NAME: the CONST's name (sema resolves it to fixlen) */

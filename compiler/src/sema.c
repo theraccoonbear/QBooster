@@ -175,7 +175,13 @@ static Proc *find_proc(Sema *s, const char *name) {
     return NULL;
 }
 
-static QType name_type(Sema *s, const char *name, const char *suffix, int line) {
+/* The type of an unsuffixed name that was not declared AS: the one DEFxxx or _DEFINE
+ * gave it where it is written (the parser's deft), else SINGLE. */
+static QType def_type(QType deft) {
+    return deft != QT_NONE ? deft : QT_SINGLE;
+}
+
+static QType name_type(Sema *s, const char *name, const char *suffix, QType deft, int line) {
     Var *a = find_as(s, name);
     if (suffix[0]) {
         QType t = qt_from_suffix(suffix);
@@ -184,11 +190,11 @@ static QType name_type(Sema *s, const char *name, const char *suffix, int line) 
                      suffix);
         return t;
     }
-    return a ? a->type : QT_SINGLE;
+    return a ? a->type : def_type(deft);
 }
 
 /* A declared or already used variable (or CONST), or NULL. */
-static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) {
+static Var *lookup_var(Sema *s, const char *name, const char *suffix, QType deft, int line) {
     Var *c = find_const(s, name);
     /* a parameter shadows a module CONST (conformance/shadow_param) */
     if (c && !c->owner && s->proc)
@@ -197,7 +203,7 @@ static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) 
                 c = NULL;
     if (c && (!suffix[0] || qt_from_suffix(suffix) == c->type))
         return c;
-    return find_typed(s, name, name_type(s, name, suffix, line));
+    return find_typed(s, name, name_type(s, name, suffix, deft, line));
 }
 
 /* qb64pe 4.5.0: msg ("Invalid variable name", "Invalid array name" for an implicit
@@ -307,14 +313,14 @@ static const char *assign_builtin_msg(const Expr *t) {
     return "Expected variable =, look for conflict with a CONST name";
 }
 
-static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
+static Var *implicit_var(Sema *s, const char *name, const char *suffix, QType deft, int line) {
     reject_gl(name, suffix, line);
     need_plain_name(name, line, "Invalid variable name");
     reject_function_name(name, suffix, line);
     need_not_builtin_stem(name, suffix, line);
     if (s->prog->option_explicit)
         fatal_at(line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", name, suffix);
-    QType t = name_type(s, name, suffix, line);
+    QType t = name_type(s, name, suffix, deft, line);
     Var *v = new_var(s, name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
     v->persist = s->proc && s->proc->all_static;
     return v;
@@ -558,7 +564,7 @@ static void declare(Sema *s, DimDecl *d, int shared, int persist) {
         fatal_at(d->line, "name '%s' is already a CONST", d->name);
     if (d->as_type == QT_UDT)
         d->udt = need_udt(s, d->udt_name, d->line);
-    QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : QT_SINGLE;
+    QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : def_type(d->deft);
     if (d->as_type != QT_NONE) {
         Var *a = find_as(s, d->name);
         if (a && (a->owner == s->proc || !s->proc))
@@ -589,7 +595,7 @@ static void sema_shared(Sema *s, Stmt *st) {
         need_not_builtin(d->name, d->as_type != QT_NONE ? "" : d->suffix, d->line, "Invalid variable name");
         if (d->as_type == QT_UDT)
             d->udt = need_udt(s, d->udt_name, d->line);
-        QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : QT_SINGLE;
+        QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : def_type(d->deft);
         int fixlen = fixlen_of(s, d);
         Var *v = NULL;
         for (Var *g = s->prog->globals; g && !v; g = g->next)
@@ -624,7 +630,7 @@ static void sema_shared(Sema *s, Stmt *st) {
 
 /* The type an array name refers to: its suffix, else the type of an array
  * of that name declared AS, else SINGLE. */
-static QType array_type(Sema *s, const char *name, const char *suffix, int line) {
+static QType array_type(Sema *s, const char *name, const char *suffix, QType deft, int line) {
     Var *a = find_as_of(s, name, 1);
     if (suffix[0]) {
         QType t = qt_from_suffix(suffix);
@@ -633,11 +639,11 @@ static QType array_type(Sema *s, const char *name, const char *suffix, int line)
                      name, suffix);
         return t;
     }
-    return a ? a->type : QT_SINGLE;
+    return a ? a->type : def_type(deft);
 }
 
-static Var *find_array(Sema *s, const char *name, const char *suffix, int line) {
-    return find_typed_of(s, name, array_type(s, name, suffix, line), 1);
+static Var *find_array(Sema *s, const char *name, const char *suffix, QType deft, int line) {
+    return find_typed_of(s, name, array_type(s, name, suffix, deft, line), 1);
 }
 
 static Var *new_array(Sema *s, const char *name, QType t, VarKind kind, int ndims) {
@@ -685,7 +691,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
         fatal_at(d->line, "a STATIC array with bounds that are not constant is not supported yet ('%s')", d->name);
     if (d->as_type == QT_UDT)
         d->udt = need_udt(s, d->udt_name, d->line);
-    QType t = d->as_type != QT_NONE ? d->as_type : array_type(s, d->name, d->suffix, d->line);
+    QType t = d->as_type != QT_NONE ? d->as_type : array_type(s, d->name, d->suffix, d->deft, d->line);
     Var *a = find_as_of(s, d->name, 1);
     if (d->as_type != QT_NONE && a && (a->type != t || a->udt != d->udt) && (a->owner == s->proc || !s->proc))
         fatal_at(d->line, "array '%s' was declared AS %s", d->name, type_desc(a->type, a->udt));
@@ -741,7 +747,7 @@ static Expr *int_literal(Sema *s, int line, int64_t v) {
  * $DYNAMIC dynamic and allocated just before the statement that first uses
  * it; in a SUB or FUNCTION it is a local array that is not allocated
  * (conformance/arr_implicit, arr_implicit_dynamic, arr_implicit_sub). */
-static Var *implicit_array(Sema *s, const char *name, const char *suffix, int ndims, int line) {
+static Var *implicit_array(Sema *s, const char *name, const char *suffix, QType deft, int ndims, int line) {
     reject_gl(name, suffix, line);
     need_plain_name(name, line, "Invalid array name");
     reject_function_name(name, suffix, line);
@@ -750,7 +756,7 @@ static Var *implicit_array(Sema *s, const char *name, const char *suffix, int nd
         return NULL;
     if (ndims > MAX_ARRAY_DIMS)
         fatal_at(line, "array '%s' has more than %d dimensions", name, MAX_ARRAY_DIMS);
-    Var *v = new_array(s, name, array_type(s, name, suffix, line), s->proc ? VK_LOCAL : VK_GLOBAL, ndims);
+    Var *v = new_array(s, name, array_type(s, name, suffix, deft, line), s->proc ? VK_LOCAL : VK_GLOBAL, ndims);
     if (s->proc)
         return v;
     int base = s->cur ? s->cur->base : 0;
@@ -796,7 +802,7 @@ static void type_index(Sema *s, Expr *e, Var *v) {
 Var *sx_array(Sema *s, Expr *e, const char *what) {
     if (e->kind != EX_VAR)
         fatal_at(e->line, "%s needs an array name", what);
-    Var *v = find_array(s, e->text, e->suffix, e->line);
+    Var *v = find_array(s, e->text, e->suffix, e->deft, e->line);
     if (!v)
         fatal_at(e->line, "array '%s%s' is not declared", e->text, e->suffix);
     set_from_var(e, v);
@@ -807,8 +813,8 @@ Var *sx_array(Sema *s, Expr *e, const char *what) {
 Var *sx_array_implicit(Sema *s, Expr *e, const char *what) {
     if (e->kind != EX_VAR)
         fatal_at(e->line, "%s needs an array name", what);
-    if (!find_array(s, e->text, e->suffix, e->line))
-        implicit_array(s, e->text, e->suffix, 1, e->line);
+    if (!find_array(s, e->text, e->suffix, e->deft, e->line))
+        implicit_array(s, e->text, e->suffix, e->deft, 1, e->line);
     return sx_array(s, e, what);
 }
 
@@ -1053,9 +1059,9 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
             fatal_at(line, "argument %d of %s is missing", i + 1, pr->name);
         QType pt = pr->params[i].type;
         if (pr->params[i].is_array) {
-            Var *v = a->kind == EX_CALL && a->nargs == 0 ? find_array(s, a->text, a->suffix, a->line) : NULL;
+            Var *v = a->kind == EX_CALL && a->nargs == 0 ? find_array(s, a->text, a->suffix, a->deft, a->line) : NULL;
             if (!v && a->kind == EX_CALL && a->nargs == 0)
-                v = implicit_array(s, a->text, a->suffix, 1, a->line);
+                v = implicit_array(s, a->text, a->suffix, a->deft, 1, a->line);
             if (!v)
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
             if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen)
@@ -1152,7 +1158,7 @@ static void type_name(Sema *s, Expr *e) {
         e->ct = qt_value_ctype(e->qt);
         return;
     }
-    Var *v = lookup_var(s, e->text, e->suffix, e->line);
+    Var *v = lookup_var(s, e->text, e->suffix, e->deft, e->line);
     if (!v) {
         Proc *pr = find_proc(s, e->text);
         if (pr && pr->is_func) {
@@ -1166,13 +1172,13 @@ static void type_name(Sema *s, Expr *e) {
             call_builtin(s, e, b);
             return;
         }
-        v = implicit_var(s, e->text, e->suffix, e->line);
+        v = implicit_var(s, e->text, e->suffix, e->deft, e->line);
     }
     set_from_var(e, v);
 }
 
 static void type_call(Sema *s, Expr *e) {
-    Var *arr = find_array(s, e->text, e->suffix, e->line);
+    Var *arr = find_array(s, e->text, e->suffix, e->deft, e->line);
     if (arr) {
         type_index(s, e, arr);
         return;
@@ -1188,7 +1194,7 @@ static void type_call(Sema *s, Expr *e) {
         return;
     }
     if (e->nargs > 0) {
-        Var *v = implicit_array(s, e->text, e->suffix, e->nargs, e->line);
+        Var *v = implicit_array(s, e->text, e->suffix, e->deft, e->nargs, e->line);
         if (v) {
             type_index(s, e, v);
             return;
@@ -1279,9 +1285,9 @@ void sx_target(Sema *s, Expr *t) {
 
 void sx_target_as(Sema *s, Expr *t, const char *bare_msg) {
     if (t->kind == EX_CALL) {
-        Var *v = find_array(s, t->text, t->suffix, t->line);
+        Var *v = find_array(s, t->text, t->suffix, t->deft, t->line);
         if (!v && t->nargs > 0)
-            v = implicit_array(s, t->text, t->suffix, t->nargs, t->line);
+            v = implicit_array(s, t->text, t->suffix, t->deft, t->nargs, t->line);
         if (!v)
             fatal_at(t->line, "array '%s%s' is not declared", t->text, t->suffix);
         type_index(s, t, v);
@@ -1298,7 +1304,7 @@ void sx_target_as(Sema *s, Expr *t, const char *bare_msg) {
         (!t->suffix[0] || qt_from_suffix(t->suffix) == pr->ret)) {
         t->var = pr->result;
     } else {
-        Var *v = lookup_var(s, t->text, t->suffix, t->line);
+        Var *v = lookup_var(s, t->text, t->suffix, t->deft, t->line);
         if (v && v->kind == VK_CONST)
             fatal_at(t->line, "cannot assign to CONST '%s'", t->text);
         if (!v) {
@@ -1307,7 +1313,7 @@ void sx_target_as(Sema *s, Expr *t, const char *bare_msg) {
             if (other)
                 fatal_at(t->line, "cannot assign to %s %s outside it", other->is_func ? "FUNCTION" : "SUB",
                          other->name);
-            v = implicit_var(s, t->text, t->suffix, t->line);
+            v = implicit_var(s, t->text, t->suffix, t->deft, t->line);
         }
         t->var = v;
     }
