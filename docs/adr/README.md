@@ -73,5 +73,6 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
 | [1355](1355-wasm-ci-jobs-split-by-part-of-make-test.md) | Accepted | CI's wasm jobs run one part of make test each |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
+| [1374](1374-qb64pe-compile-tests-as-a-ratchet.md) | Accepted | QB64-PE's own compile_tests run through qbooster as a per-test ratchet, fetched each run, with nothing of them committed |
 | [1382](1382-switch-libretro-core-in-retroarch-nro.md) | Proposed | The Nintendo Switch build: the libretro core as a static library linked into a pinned RetroArch, built with devkitA64 in devkitPro's image pinned by digest |
 <!-- adr-index:end -->
