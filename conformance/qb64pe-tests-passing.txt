@@ -45,6 +45,7 @@ arrays/32_redim_preserve_fixed_string
 arrays/33_redim_preserve_2d_long
 arrays/34_redim_preserve_instance_isolation
 arrays/35_redim_preserve_deep_nested
+arrays/46_Mem_Parent
 arrays/47_zero_fill_fixed_strings_erase_redim
 arrays/datatype_coverage_strings_and_sizes
 arrays/nested_udt_array_of_udt_with_array

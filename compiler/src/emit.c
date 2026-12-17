@@ -321,6 +321,11 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
             sb_printf(types, ";\n");
         }
         sb_printf(types, "} %s;\n", u->cname);
+        /* _MEM or _OFFSET relies on qb64pe's packed layout: a C99 compile-time
+         * check that this target lays the struct out so (docs/adr/1385-type-layout-check.md) */
+        if (u->layout)
+            sb_printf(types, "typedef char %s_layout[sizeof(%s) == %" PRId64 " ? 1 : -1];\n", u->cname, u->cname,
+                      udt_packed_size(u));
         if (types != out) {
             sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
             if (u->has_strings)
