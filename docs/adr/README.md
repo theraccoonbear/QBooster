@@ -73,4 +73,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
 | [1382](1382-switch-libretro-core-in-retroarch-nro.md) | Proposed | The Nintendo Switch build: the libretro core as a static library linked into a pinned RetroArch, built with devkitA64 in devkitPro's image pinned by digest |
+| [1383](1383-switch-native-sdl2-homebrew-app.md) | Proposed (built in CI; a person's check on a Switch is open on #383) | A native Nintendo Switch homebrew app is the sdl2 backend over devkitPro's switch-sdl2, host-driven, its data in the .nro's RomFS and its files in sdmc:/switch/NAME |
 <!-- adr-index:end -->

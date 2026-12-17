@@ -615,7 +615,9 @@ jobs:
   # The Nintendo Switch build (docs/adr/1382-*.md): SSS's C, translated in the dev image, built
   # as a libretro core in devkitPro's devkitA64 image (pinned by digest) and linked into RetroArch
   # at the commit pinned in tools/switch/retroarch.ref; the .nro and the SD card's files are kept
-  # as an artifact. No emulator runs it: a person checks it on a Switch.
+  # as an artifact. The same C is also built as a native homebrew app through the sdl2 backend
+  # over devkitPro's switch-sdl2, its assets in the .nro's RomFS (docs/adr/1383-*.md), kept as the
+  # artifact sss-switch-native. No emulator runs either: a person checks them on a Switch.
   switch:
     runs-on: ubuntu-24.04
     steps:
@@ -637,6 +639,14 @@ jobs:
         with:
           name: sss-switch
           path: build/switch/sss/sd/
+      - run: >-
+          QBOOSTER_DEV_TARGET=switch scripts/dev.sh env WERROR=1 scripts/switch-app.sh
+          --name sss --title "Super Spaceguy Shooter" --version "$(cat build/sss/VERSION)"
+          --romfs build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-switch-native
+          path: build/switch-sdl2/sss.nro
 
   gate:
     name: All checks pass
