@@ -137,8 +137,8 @@ The steps are posted on #430: install with VitaShell; copy `data/sss/` to `ux0:d
 ## Evidence
 
 - `QBOOSTER_DEV_TARGET=vita scripts/dev.sh env WERROR=1 scripts/vita-vpk.sh --title-id QBSS00001 --name sss --title "Super Spaceguy Shooter" --ux0 --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c`, run locally with podman and the pinned image, printed `build/vita/sss.vpk`:
-  - the `.vpk` is 7 942 565 bytes: `sce_sys/param.sfo` (TITLE "Super Spaceguy Shooter", TITLE_ID `QBSS00001`) and `eboot.bin`;
+  - the `.vpk` is 7 942 305 bytes: `sce_sys/param.sfo` (TITLE "Super Spaceguy Shooter", TITLE_ID `QBSS00001`) and `eboot.bin`;
   - the float guard counted 0 fused, 0 NEON and 1677 scalar double instructions;
   - the linked ELF holds `retro_run` and `retro_get_system_info` as `T`, 395 local `qbrt_` symbols, and no fused instruction.
-- `QBOOSTER_DEV_TARGET=vita scripts/dev.sh env TARGET=vita-linux scripts/conformance.sh` passed every case. The skips are listed in Consequences.
+- `QBOOSTER_DEV_TARGET=vita scripts/dev.sh make TARGET=vita-linux WERROR=1 test` ran on this branch before `main` was merged in. It printed `873 passed, 0 failed, 13 skipped`, and `592 passed, 0 failed, 13 skipped` for `--split`. The probe reported no platform properties. The 13 skips are the cases listed in Consequences.
 - Predefined macros: `arm-vita-eabi-gcc -dM -E` in the image. RetroArch's `vmsr fpscr`: `arm-vita-eabi-objdump -d` on the linked ELF. Digests: `skopeo inspect --raw` on both registries.
