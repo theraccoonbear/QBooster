@@ -257,6 +257,43 @@ jobs:
       - if: matrix.wasm == 'asyncify'
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
 
+  # SSS's game built for wasm32 and run host-driven under node, once per yield mechanism: the render
+  # scenes and the scripted runs against the same goldens and records as the sss-game job
+  # (docs/adr/1065-*.md). A job of its own beside wasm, as host-driven-sss is beside host-driven.
+  wasm-sss:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        wasm: [jspi, asyncify]
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} sss-game
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} sss-render JOBS="$(nproc)"
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make TARGET=wasm WASM=${{ matrix.wasm }} sss-playthrough
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: wasm-sss-${{ matrix.wasm }}-results
+          path: |
+            build/sss-game/cli.txt
+            build/sss-game/*.log
+            build/sss-render/qbooster/results.tsv
+            build/sss-render/qbooster/imgdiff.txt
+            build/sss-render/qbooster/log/
+            build/sss-render/qbooster/out/
+            build/sss-playthrough/qbooster/*.log
+            build/sss-playthrough/qbooster/*/milestones.log
+            build/sss-playthrough/qbooster/*/game.out
+            build/sss-playthrough/qbooster/*/sss_telemetry.csv
+
   # The browser page (#66, docs/adr/1066-*.md): input cases and SSS's game built for the browser
   # and run in the emscripten stage's headless Chrome with the JSPI and the Asyncify build; SSS's
   # page (build/web, static files) is kept as a workflow artifact, which the pages job publishes.
@@ -412,7 +449,7 @@ jobs:
 
   gate:
     name: All checks pass
-    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, web, libretro, android, portability]
+    needs: [build-test, sss-tests, sdl2, sdl2-macos, sss-game, sss-game-sdl2, sss-http, host-driven, host-driven-sss, wasm, wasm-sss, web, libretro, android, portability]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -429,6 +466,7 @@ jobs:
           host-driven=${{ needs.host-driven.result }}
           host-driven-sss=${{ needs.host-driven-sss.result }}
           wasm=${{ needs.wasm.result }}
+          wasm-sss=${{ needs.wasm-sss.result }}
           web=${{ needs.web.result }}
           libretro=${{ needs.libretro.result }}
           android=${{ needs.android.result }}
