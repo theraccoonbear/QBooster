@@ -182,14 +182,31 @@ static Var *lookup_var(Sema *s, const char *name, const char *suffix, int line) 
     return find_typed(s, name, name_type(s, name, suffix, line));
 }
 
-/* qb64pe 4.5.0: "Invalid variable name" for a name that starts with one underscore
- * (any spelling, with or without a suffix), which includes _FILLBACKGROUND,
+/* qb64pe 4.5.0: msg ("Invalid variable name", "Invalid array name" for an implicit
+ * array, "Invalid name" in a CONST or parameter list) for a name that starts with one
+ * underscore (any spelling, with or without a suffix), which includes _FILLBACKGROUND,
  * _KEEPBACKGROUND and _ONLYBACKGROUND outside _PRINTMODE; a name that starts with
  * two underscores is an ordinary variable (conformance/errors/gfx_background_*,
  * underscore_name_*, conformance/underscore_names). */
-static void need_plain_name(const char *name, const char *suffix, int line) {
+static void need_plain_name(const char *name, int line, const char *msg) {
     if (name[0] == '_' && name[1] != '_')
-        fatal_at(line, "'%s%s' is not a valid variable name", name, suffix);
+        fatal_at(line, "%s", msg);
+}
+
+/* qb64pe 4.5.0 also rejects a numeric builtin function's name with another suffix
+ * (ERR%, SIN#: the function is a reserved name that only $ may follow), and ENVIRON,
+ * INPUT and STRING, which are statements or a type as well, bare, AS a type or with any
+ * suffix but $: "Name already in use (NAME)", wherever the variable is declared or first used
+ * (conformance/errors/builtin_stem_*, conformance/builtin_stems; #287). */
+static void need_not_builtin_stem(const char *name, const char *suffix, int line) {
+    static const char *const stems[] = {"ENVIRON", "INPUT", "STRING"};
+    if (!strcmp(suffix, "$"))
+        return;
+    int hit = suffix[0] && bi_lookup(name);
+    for (size_t i = 0; !hit && i < sizeof stems / sizeof stems[0]; i++)
+        hit = !strcmp(name, stems[i]);
+    if (hit)
+        fatal_at(line, "Name already in use (%s)", name);
 }
 
 /* An undefined name that starts with _GL is one of qb64pe's OpenGL bindings or
@@ -199,6 +216,31 @@ static void reject_gl(const char *name, const char *suffix, int line) {
         fatal_at(line, "%s%s is not supported: OpenGL (_GL) is excluded (ADR-1317)", name, suffix);
 }
 
+/* A function name is never an implicit variable or array (#272). qb64pe 4.5.0 reads the
+ * name of a function without $ with a numeric suffix as the function and reports "Name
+ * already in use (NAME)", and with a $ as a variable (TAB$ and PEEK$ are string arrays);
+ * a function whose name ends in $ is one only with it (conformance/errors/fn_suffix_*,
+ * conformance/fn_names_dollar). The functions qb64pe defines (subs_functions.bas) that
+ * qbooster does not implement are rejected (conformance/errors/unsupported_fn_*). */
+static void reject_function_name(const char *name, const char *suffix, int line) {
+    static const char *const fns[] = {
+        "CVDMBF", "CVSMBF", "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
+        "SCREEN", "SETMEM", "SHELL", "STICK", "STRIG", "VARPTR", "VARSEG",
+        "IOCTL$", "MKDMBF$", "MKSMBF$", "VARPTR$", NULL};
+    int dollar = !strcmp(suffix, "$");
+    size_t n = strlen(name);
+    for (int i = 0; fns[i]; i++) {
+        int str = fns[i][strlen(fns[i]) - 1] == '$';
+        if (strncmp(fns[i], name, n) || strlen(fns[i]) != n + (size_t)str || str != dollar)
+            continue;
+        if (suffix[0] && !dollar)
+            fatal_at(line, "Name already in use (%s)", name);
+        fatal_at(line, "the function %s is not supported", fns[i]);
+    }
+    if (suffix[0] && !dollar && bi_lookup(name))
+        fatal_at(line, "Name already in use (%s)", name);
+}
+
 static const Builtin *builtin_named(const char *text, const char *suffix) {
     char full[96];
     snprintf(full, sizeof full, "%s%s", text, suffix);
@@ -206,16 +248,15 @@ static const Builtin *builtin_named(const char *text, const char *suffix) {
 }
 
 /* qb64pe 4.5.0 rejects a DIM, REDIM, STATIC, CONST or parameter that is spelled like a
- * builtin function: "Name already in use (NAME)", the name without its suffix, or for a
- * name that starts with one underscore underscore_msg ("Invalid variable name" in DIM,
- * REDIM and STATIC, "Invalid name" in a CONST or parameter list)
- * (conformance/errors/builtin_name_*; #274). */
+ * builtin function, or like its stem as need_not_builtin_stem says: "Name already in use
+ * (NAME)", the name without its suffix, or for any name that starts with one underscore
+ * underscore_msg ("Invalid variable name" in DIM, REDIM and STATIC, "Invalid name" in a
+ * CONST or parameter list) (conformance/errors/builtin_name_*, underscore_name_*; #274, #287). */
 static void need_not_builtin(const char *name, const char *suffix, int line, const char *underscore_msg) {
-    if (!builtin_named(name, suffix))
-        return;
-    if (name[0] == '_' && name[1] != '_')
-        fatal_at(line, "%s", underscore_msg);
-    fatal_at(line, "Name already in use (%s)", name);
+    need_plain_name(name, line, underscore_msg);
+    need_not_builtin_stem(name, suffix, line);
+    if (builtin_named(name, suffix))
+        fatal_at(line, "Name already in use (%s)", name);
 }
 
 /* A builtin function's name written where a variable is stored to: qb64pe 4.5.0 reports
@@ -232,30 +273,27 @@ static void need_not_builtin_target(const char *name, const char *suffix, int li
 }
 
 /* qb64pe 4.5.0's message for "NAME = value" where NAME is a builtin function: MID$, ASC and
- * _MEMGET start their statements; DATE$ and TIME$ (NULL) set the clock there, which qbooster
- * does not do (#286) */
+ * _MEMGET start their statements (DATE$ = and TIME$ = are statements, bi_math.c; with LET
+ * they get the general message) */
 static const char *assign_builtin_msg(const Expr *t) {
     static const char *const msgs[][2] = {
         {"MID$", "Expected ( after MID$"},
         {"ASC", "Expected ( after ASC"},
         {"_MEMGET", "Expected _MEMGET mem-reference, offset, variable"},
-        {"DATE$", NULL},
-        {"TIME$", NULL},
     };
     char full[96];
     snprintf(full, sizeof full, "%s%s", t->text, t->suffix);
     for (size_t i = 0; i < sizeof msgs / sizeof msgs[0]; i++)
-        if (!strcmp(full, msgs[i][0])) {
-            if (msgs[i][1])
-                fatal_at(t->line, "%s", msgs[i][1]);
-            return NULL;
-        }
+        if (!strcmp(full, msgs[i][0]))
+            fatal_at(t->line, "%s", msgs[i][1]);
     return "Expected variable =, look for conflict with a CONST name";
 }
 
 static Var *implicit_var(Sema *s, const char *name, const char *suffix, int line) {
     reject_gl(name, suffix, line);
-    need_plain_name(name, suffix, line);
+    need_plain_name(name, line, "Invalid variable name");
+    reject_function_name(name, suffix, line);
+    need_not_builtin_stem(name, suffix, line);
     if (s->prog->option_explicit)
         fatal_at(line, "variable '%s%s' is not declared (OPTION _EXPLICIT)", name, suffix);
     QType t = name_type(s, name, suffix, line);
@@ -463,7 +501,6 @@ static const char *type_desc(QType t, Udt *u) {
 static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     if (shared && s->proc)
         fatal_at(d->line, "DIM SHARED is only allowed at module level");
-    need_plain_name(d->name, d->suffix, d->line);
     need_not_builtin(d->name, d->suffix, d->line, "Invalid variable name");
     if (find_const(s, d->name))
         fatal_at(d->line, "name '%s' is already a CONST", d->name);
@@ -612,7 +649,9 @@ static Expr *int_literal(Sema *s, int line, int64_t v) {
  * (conformance/arr_implicit, arr_implicit_dynamic, arr_implicit_sub). */
 static Var *implicit_array(Sema *s, const char *name, const char *suffix, int ndims, int line) {
     reject_gl(name, suffix, line);
-    need_plain_name(name, suffix, line);
+    need_plain_name(name, line, "Invalid array name");
+    reject_function_name(name, suffix, line);
+    need_not_builtin_stem(name, suffix, line);
     if (s->prog->option_explicit)
         return NULL;
     if (ndims > MAX_ARRAY_DIMS)
@@ -1105,6 +1144,15 @@ void sx_expr(Sema *s, Expr *e) {
 
 int sx_in_proc(Sema *s) {
     return s->proc != NULL;
+}
+
+Expr *sx_print_file(Sema *s) {
+    Stmt *st = s->cur;
+    if (!st || !st->a)
+        return NULL;
+    if (st->kind == ST_PRINT || (st->kind == ST_EXT && st->def && !strcmp(st->def->kw, "WRITE")))
+        return st->a;
+    return NULL;
 }
 
 /* A variable that is assigned to: a FUNCTION's own name inside it is its
@@ -1646,6 +1694,10 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
                 type_expr(s, st->items[i].e);
                 if (st->items[i].e->qt == QT_UDT)
                     fatal_at(st->line, "type mismatch: PRINT of a TYPE value");
+                /* qb64pe prints an item that is a TAB or SPC call outside the format */
+                if (st->ufmt && i >= st->ufirst && st->items[i].e->kind == EX_CALL && st->items[i].e->bi &&
+                    (!strcmp(st->items[i].e->bi->name, "TAB") || !strcmp(st->items[i].e->bi->name, "SPC")))
+                    fatal_at(st->line, "%s in PRINT USING is not supported yet", st->items[i].e->bi->name);
             }
         return;
     case ST_ASSIGN:

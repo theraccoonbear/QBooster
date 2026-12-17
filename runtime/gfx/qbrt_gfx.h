@@ -105,6 +105,13 @@ void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed);
 /* LOCATE (qbg_sub_locate); passed: 1 = row, 2 = column, 4 = cursor, 8 = start,
  * 16 = stop. Implemented on the console only. */
 void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int32_t stop, int32_t passed);
+/* CSRLIN and POS(n) (func_csrlin, func_pos). Implemented on the console only. */
+int32_t qbrt_csrlin(void);
+int32_t qbrt_pos(int32_t ignore);
+/* The write page's text cursor for CSRLIN, POS, TAB and SPC: returns its row and sets
+ * *column and *width (characters per row); on a page other than the console, reports
+ * "<what> on a text page" or "... on a graphics image" as not implemented and returns -1. */
+int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width);
 /* mode: 1 = _FILLBACKGROUND, 2 = _KEEPBACKGROUND, 3 = _ONLYBACKGROUND; passed: 1 = image */
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */

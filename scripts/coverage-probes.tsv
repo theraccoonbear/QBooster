@@ -152,17 +152,17 @@ _NEWHANDLER	error	ON ERROR GOTO _NEWHANDLER\nPRINT 1
 CLS	console	CLS\nPRINT 1
 COLOR	console	COLOR 14, 1\nPRINT 1
 CONSOLE	console	CONSOLE = 1: PRINT CONSOLE	untested	An ordinary name in qb64pe 4.5.0 outside $CONSOLE (the probe prints 1 in both)
-CSRLIN	console	PRINT CSRLIN		qb64pe prints 1, qbooster 0 (#272)
+CSRLIN	console	PRINT CSRLIN		On the console only (row 1, as qb64pe on Linux); fails fast on a screen or image
 INKEY$	console	PRINT LEN(INKEY$)
 INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT and LINE INPUT are #290
 INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)
 LOCATE	console	LOCATE 2, 3\nPRINT 1
 OFF	console	$CONSOLE\n_CONSOLE OFF		Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...)
 ONLY	console	$CONSOLE:ONLY\nPRINT 1
-POS	console	PRINT POS(0)		qb64pe prints 1, qbooster 0 (#272)
+POS	console	PRINT POS(0)		On the console only (column 1, as qb64pe on Linux); fails fast on a screen or image
 PRINT	console	PRINT 1
-SPC	console	PRINT SPC(3); 1		Inside PRINT too: qb64pe prints three spaces then 1, qbooster an array element 0 then 1
-TAB	console	PRINT TAB(3); 1		Inside PRINT too: qb64pe prints 1 at column 3, qbooster an array element 0 then 1
+SPC	console	PRINT SPC(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
+TAB	console	PRINT TAB(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
 USING	console	PRINT USING "##.#"; 1.25
 VIEW	console	VIEW PRINT 1 TO 10\nPRINT 1
 WIDTH	console	WIDTH 40\nPRINT 1
@@ -213,7 +213,7 @@ RSET	file	a$ = SPACE$(4)\nRSET a$ = "x"\nPRINT a$
 SEEK	file	OPEN "a" FOR BINARY AS #1\nSEEK #1, 2\nPRINT SEEK(1)
 UNLOCK	file	OPEN "a" FOR BINARY AS #1\nLOCK #1\nUNLOCK #1
 _CWD$	file	PRINT LEN(_CWD$) > 0
-_DIR$	file	PRINT LEN(_DIR$("documents")) > 0	platform-limited	User folder locations differ per OS; none in the browser or libretro
+_DIR$	file	PRINT LEN(_DIR$("documents")) > 0	platform-limited	User folder locations; under $HOME on every target but Windows
 _DIREXISTS	file	PRINT _DIREXISTS(".")
 _FILEEXISTS	file	PRINT _FILEEXISTS("a")
 _FILES$	file	PRINT _FILES$("*")
@@ -331,17 +331,17 @@ _TANH	math	PRINT _TANH(1)
 _TOGGLEBIT	math	PRINT _TOGGLEBIT(5, 0)
 
 # ---- program, environment, time ----
-CHAIN	system	CHAIN "b.bas"	platform-limited	Starts another program; needs a process model (not in the browser or libretro)
+CHAIN	system	CHAIN "b.bas"	platform-limited	Starts another program; qb64pe does so on Windows only
 CLEAR	system	CLEAR\nPRINT 1
 COMMAND$	system	PRINT COMMAND$
-DATE$	system	PRINT LEN(DATE$)
+DATE$	system	DATE$ = "01-01-2000"\nPRINT LEN(DATE$)		The statement sets nothing on any target: sub_date is a stub in libqb
 ENVIRON	system	ENVIRON "A=1"
 ENVIRON$	system	PRINT ENVIRON$("HOME") <> ""
 RUN	system	RUN	platform-limited	RUN with a file name starts another program; needs a process model
 SHELL	system	SHELL "true"	platform-limited	Runs a host command; no shell in the browser, libretro or mobile
 SLEEP	system	SLEEP 1
 SYSTEM	system	SYSTEM
-TIME$	system	PRINT LEN(TIME$)
+TIME$	system	TIME$ = "12:00:00"\nPRINT LEN(TIME$)		The statement sets nothing on any target: sub_time is a stub in libqb
 TIMER	system	PRINT TIMER >= 0		The function is supported; the ON TIMER event statements are not
 _COMMANDCOUNT	system	PRINT _COMMANDCOUNT
 _COMPILEDATE$	system	PRINT LEN(_COMPILEDATE$)
@@ -368,7 +368,7 @@ PMAP	gfx	SCREEN 13\nPRINT PMAP(0, 0)		#272
 POINT	gfx	SCREEN 13\nPRINT POINT(0, 0)
 PRESET	gfx	SCREEN 13\nPRESET (1, 1)
 PSET	gfx	SCREEN 13\nPSET (1, 1), 4
-SCREEN	gfx	SCREEN 13\nPRINT 1
+SCREEN	gfx	SCREEN 13\nPRINT 1		The statement; the SCREEN(row, column) function is rejected (#272)
 WINDOW	gfx	SCREEN 13\nWINDOW (0, 0)-(1, 1)
 _ALPHA	gfx	PRINT _ALPHA(1)
 _ALPHA32	gfx	PRINT _ALPHA32(&HFF112233)
@@ -455,13 +455,13 @@ _ALLOWFULLSCREEN	window	_ALLOWFULLSCREEN _OFF
 _CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; the browser allows it only on a user gesture and with permission; none in libretro
 _CLIPBOARDIMAGE	window	PRINT _CLIPBOARDIMAGE	platform-limited	Host clipboard image
 _COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	Native dialog
-_DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; a browser page or libretro frontend has no desktop
-_DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; a browser page or libretro frontend has no desktop
+_DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
+_DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
 _DROPPEDFILE	window	PRINT _DROPPEDFILE	platform-limited	Drag and drop from the desktop
 _DROPPEDFILE$	window	PRINT _DROPPEDFILE$(1)	platform-limited	Drag and drop from the desktop
 _FINISHDROP	window	_FINISHDROP	platform-limited	Drag and drop from the desktop
 _FULLSCREEN	window	_FULLSCREEN\nPRINT _FULLSCREEN
-_ICON	window	_ICON	platform-limited	Window icon; none in the browser (favicon) or libretro
+_ICON	window	_ICON	platform-limited	Window icon; the page's icon in the browser; none in libretro or mobile
 _INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	Native dialog
 _MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	Native dialog
 _MIDDLE	window	_SCREENMOVE _MIDDLE	platform-limited	Clause word of _SCREENMOVE
@@ -478,7 +478,7 @@ _SCREENCLICK	window	_SCREENCLICK 1, 1	platform-limited	Clicks on the host deskto
 _SCREENEXISTS	window	PRINT _SCREENEXISTS
 _SCREENHIDE	window	_SCREENHIDE\nPRINT _SCREENHIDE
 _SCREENICON	window	_SCREENICON\nPRINT _SCREENICON	platform-limited	Minimises the window; no meaning in the browser or libretro
-_SCREENIMAGE	window	PRINT _SCREENIMAGE	platform-limited	Captures the host desktop; not possible in the browser, libretro or mobile
+_SCREENIMAGE	window	PRINT _SCREENIMAGE	platform-limited	Captures the desktop on Windows only; elsewhere a blank image of the desktop's size
 _SCREENMOVE	window	_SCREENMOVE 1, 1	platform-limited	Window position on the desktop
 _SCREENPRINT	window	_SCREENPRINT "x"	platform-limited	Types into another application's window (desktop automation)
 _SCREENSHOW	window	_SCREENSHOW
@@ -529,7 +529,7 @@ _WHEEL	input	PRINT _WHEEL(1)
 
 # ---- sound ----
 BEEP	sound	BEEP
-PLAY	sound	PLAY "c"
+PLAY	sound	PLAY "c"		The PLAY(n) function is rejected too (#272)
 SOUND	sound	SOUND 440, 1
 _MEMSOUND	sound	DIM m AS _MEM\nh& = 1\nm = _MEMSOUND(h&, 1)
 _MIDISOUNDBANK	sound	_MIDISOUNDBANK "a.sf2"
@@ -572,7 +572,7 @@ _MEMNEW	mem	DIM m AS _MEM\nm = _MEMNEW(4)\nPRINT m.SIZE
 _MEMPUT	mem	DIM m AS _MEM\nm = _MEMNEW(4)\n_MEMPUT m, m.OFFSET, 1 AS LONG
 
 # ---- networking ----
-COM	net	OPEN "COM1:9600" FOR RANDOM AS #1	platform-limited	Serial ports
+COM	net	OPEN "COM1:9600" FOR RANDOM AS #1	platform-limited	Serial ports on Windows; an ordinary file of that name elsewhere
 _CONNECTED	net	PRINT _CONNECTED(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
 _CONNECTIONADDRESS	net	PRINT _CONNECTIONADDRESS(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
 _CONNECTIONADDRESS$	net	PRINT _CONNECTIONADDRESS$(1)	platform-limited	TCP/IP; raw sockets do not exist in the browser
@@ -588,13 +588,13 @@ CDECL	legacy	DECLARE SUB s CDECL (x)\nPRINT 1		QuickBASIC mixed-language calling
 ERDEV	legacy	PRINT ERDEV	untested	Not a function in qb64pe 4.5.0: an implicit variable there too, so qbooster matches (#272)
 ERDEV$	legacy	PRINT ERDEV$	untested	Not a function in qb64pe 4.5.0: an implicit variable there too, so qbooster matches (#272)
 FRE	legacy	PRINT FRE(0)		qb64pe rejects it: Command not implemented (#272)
-INP	legacy	PRINT INP(&H60)	platform-limited	Emulated I/O ports (keyboard, VGA palette); qbooster makes it an implicit array (#272)
+INP	legacy	PRINT INP(&H60)	platform-limited	Emulated I/O ports (keyboard, VGA palette); qbooster rejects it (#272)
 INTERRUPT	legacy	DIM r AS LONG\nCALL INTERRUPT(&H21, r, r)		DOS software interrupt
 INTERRUPTX	legacy	DIM r AS LONG\nCALL INTERRUPTX(&H21, r, r)		DOS software interrupt
 IOCTL	legacy	IOCTL #1, "x"		QuickBASIC device control
 IOCTL$	legacy	PRINT IOCTL$(1)		qb64pe rejects it: Command not implemented (#272)
 LIST	legacy	LIST\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
-LPOS	legacy	PRINT LPOS(0)	platform-limited	Printer; qbooster makes it an implicit array (#272)
+LPOS	legacy	PRINT LPOS(0)	platform-limited	Printer; qbooster rejects it (#272)
 LPRINT	legacy	LPRINT 1	platform-limited	Printer
 OUT	legacy	OUT &H3C8, 1	platform-limited	Emulated I/O ports (VGA palette, PC speaker)
 PEEK	legacy	PRINT PEEK(0)		Emulated DOS conventional memory (#272)
