@@ -289,6 +289,8 @@ void qbrt_randomize(double seed, int32_t passed);  /* sub_randomize; passed 3 = 
 double qbrt_timer(double accuracy, int32_t passed); /* func_timer */
 qbrt_str *qbrt_date(void);                         /* DATE$: MM-DD-YYYY */
 qbrt_str *qbrt_time(void);                         /* TIME$: HH:MM:SS */
+void qbrt_date_set(qbrt_str *s);                    /* DATE$ = s: sub_date, a stub in libqb */
+void qbrt_time_set(qbrt_str *s);                    /* TIME$ = s: sub_time, a stub in libqb */
 void qbrt_delay(double seconds);                    /* sub__delay: error 5 below 0 or above 2147483.647 */
 void qbrt_limit(double fps);                        /* sub__limit: error 5 at or below 0 or under 1/60 per second */
 void qbrt_sleep(int32_t seconds, int32_t passed);   /* sub_sleep: 0 or less waits with no limit */

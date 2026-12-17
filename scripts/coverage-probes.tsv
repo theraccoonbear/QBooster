@@ -334,14 +334,14 @@ _TOGGLEBIT	math	PRINT _TOGGLEBIT(5, 0)
 CHAIN	system	CHAIN "b.bas"	platform-limited	Starts another program; needs a process model (not in the browser or libretro)
 CLEAR	system	CLEAR\nPRINT 1
 COMMAND$	system	PRINT COMMAND$
-DATE$	system	PRINT LEN(DATE$)
+DATE$	system	DATE$ = "01-01-2000"\nPRINT LEN(DATE$)		The statement sets nothing on any target: sub_date is a stub in libqb
 ENVIRON	system	ENVIRON "A=1"
 ENVIRON$	system	PRINT ENVIRON$("HOME") <> ""
 RUN	system	RUN	platform-limited	RUN with a file name starts another program; needs a process model
 SHELL	system	SHELL "true"	platform-limited	Runs a host command; no shell in the browser, libretro or mobile
 SLEEP	system	SLEEP 1
 SYSTEM	system	SYSTEM
-TIME$	system	PRINT LEN(TIME$)
+TIME$	system	TIME$ = "12:00:00"\nPRINT LEN(TIME$)		The statement sets nothing on any target: sub_time is a stub in libqb
 TIMER	system	PRINT TIMER >= 0		The function is supported; the ON TIMER event statements are not
 _COMMANDCOUNT	system	PRINT _COMMANDCOUNT
 _COMPILEDATE$	system	PRINT LEN(_COMPILEDATE$)

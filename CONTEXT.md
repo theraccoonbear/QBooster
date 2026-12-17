@@ -30,7 +30,7 @@ runtime/
   core/qbrt_numfmt.c  STR$/PRINT number formatting (port of libqb qbs_str)
   core/qbrt_string.c  strings, temporaries (marks), the string functions (libqb ports)
   core/qbrt_val.c     VAL, HEX$, OCT$
-  core/qbrt_numfn.c   RND, RANDOMIZE, TIMER, DATE$, TIME$
+  core/qbrt_numfn.c   RND, RANDOMIZE, TIMER, DATE$, TIME$; the DATE$ = and TIME$ = statements set nothing, as libqb's stubs
   core/qbrt_print.c   PRINT
   core/qbrt_using.c   PRINT [#n,] USING (port of libqb print_using and its print_using_* callers)
   core/qbrt_main.c    END, SYSTEM

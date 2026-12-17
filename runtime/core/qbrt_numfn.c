@@ -177,6 +177,16 @@ qbrt_str *qbrt_date(void) {
     return qbrt_str_lit(buf, n);
 }
 
+/* libqb's sub_date and sub_time (datetime.cpp) are stubs: the clock is never set, on
+ * any target (conformance/clock_set.bas). */
+void qbrt_date_set(qbrt_str *s) {
+    (void)s;
+}
+
+void qbrt_time_set(qbrt_str *s) {
+    (void)s;
+}
+
 qbrt_str *qbrt_time(void) {
     int y, mo, d, h, mi, sec;
     char buf[16];
