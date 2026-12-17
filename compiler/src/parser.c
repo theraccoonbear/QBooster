@@ -199,6 +199,43 @@ static void memget_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+/* VAL(text$[, type]): the type is a numeric type name (qb64pe evaluatefunc, 'VAL support',
+ * through type2symbol$ in source/utilities/type.bas; conformance/val_types.bas,
+ * errors/val_type_*) */
+static void val_args(Parser *p, Expr *e) {
+    advance(p); /* ( */
+    e->args = xrealloc(e->args, sizeof *e->args);
+    e->args[0] = parse_expr(p);
+    e->nargs = 1;
+    if (cur(p)->kind == TK_COMMA) {
+        advance(p);
+        Token *t = cur(p);
+        int uns = 0;
+        if (t->kind == TK_IDENT && !t->suffix[0] && !strcmp(t->text, "_UNSIGNED")) {
+            uns = 1;
+            advance(p);
+            t = cur(p);
+        }
+        if (t->kind != TK_IDENT || t->suffix[0])
+            fatal_at(t->line, "Cannot convert type (%s%s) to symbol", uns ? "_UNSIGNED " : "",
+                     t->kind == TK_IDENT ? t->text : tok_desc(t));
+        QType qt = qt_from_name(t->text);
+        if (qt == QT_STRING || !strcmp(t->text, "_BIT"))
+            fatal_at(t->line, "VAL TYPE unsupported (%s%s)", uns ? "_UNSIGNED " : "", t->text);
+        if (uns)
+            qt = qt_unsigned_of(qt);
+        if (qt == QT_NONE)
+            fatal_at(t->line, "Cannot convert type (%s%s) to symbol", uns ? "_UNSIGNED " : "", t->text);
+        advance(p);
+        e->as_type = qt;
+    }
+    if (cur(p)->kind == TK_COMMA)
+        fatal_at(cur(p)->line, "Incorrect number of arguments - Reference: VAL(stringValue$[, numericalType])");
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of VAL, found %s", tok_desc(cur(p)));
+    advance(p);
+}
+
 /* .element[(subscripts)] ... after a name or an array element */
 static Expr *field_chain(Parser *p, Expr *e) {
     while (cur(p)->kind == TK_DOT) {
@@ -292,6 +329,8 @@ static Expr *parse_atom(Parser *p) {
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
         if (e->kind == EX_CALL && !strcmp(e->text, "_MEMGET") && !e->suffix[0])
             memget_args(p, e);
+        else if (e->kind == EX_CALL && !strcmp(e->text, "VAL") && !e->suffix[0])
+            val_args(p, e);
         else if (e->kind == EX_CALL)
             call_args(p, e);
         return field_chain(p, e);
