@@ -1,8 +1,8 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: f360ad901d9e48bf7ce9fff970c8e4d804f63f9a
+# sss: a2c98a7ece2a915e5b71f0ac97e182c029b85830
 # host: Linux x86_64
-0 GS_PLAYING 32 tutorial PLAY type=combat script=tutorial mus=lvl1 trigger=3
+0 GS_PLAYING 34 tutorial PLAY type=combat script=tutorial mus=lvl1 trigger=3
 0 STEP line 8 tut_01_welcome_form 
 0 TUT lesson 1 tut_lesson_1_flying_camera
 105 STEP line 9 tut_02_unit_intro 
