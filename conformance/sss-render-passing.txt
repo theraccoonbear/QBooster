@@ -39,7 +39,6 @@ username_pad
 credits
 pup_gallery
 slingshot2_1up
-slingshot2_dive
 slingshot2_lead
 slingshot2_warp
 win_tally
