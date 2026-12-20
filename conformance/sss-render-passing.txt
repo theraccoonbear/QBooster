@@ -36,3 +36,10 @@ title_launch
 title_launch_pad
 title_pad
 username_pad
+credits
+pup_gallery
+slingshot2_1up
+slingshot2_lead
+slingshot2_warp
+win_tally
+win_tally_egg

@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: f360ad901d9e48bf7ce9fff970c8e4d804f63f9a
+# sss: a2c98a7ece2a915e5b71f0ac97e182c029b85830
 # host: Linux x86_64
 about	ui	pass	200:match
 asteroids4	gameplay	pass	700:match 900:match
@@ -10,6 +10,7 @@ boss6	gameplay	pass	360:match 400:match
 consent	ui	pass	30:match 60:match
 consent_pad	ui	pass	30:match
 crawl	gameplay	pass	60:match 240:match 330:match 900:match
+credits	gameplay	pass	1400:match 1500:match
 dock	ui	pass	60:match 90:match
 dock_art	ui	pass	25:match 45:match 75:match 105:match 190:match
 dock_hard	gameplay	pass	60:match
@@ -22,9 +23,17 @@ pause_pad	gameplay	pass	220:match 250:match
 pause_settings	gameplay	pass	215:match 270:match
 pickups	gameplay	pass	15:match 70:match
 playing2	gameplay	pass	800:match
+pup_gallery	ui	pass	20:match 40:match 60:match
 settings_callsign	ui	pass	220:match 250:match
+slingshot2	gameplay	pass	30:match 60:match 105:match 130:match 160:match 190:match 215:match 230:match 250:match 252:match 265:match 285:match 299:match 300:match 308:match 315:match 328:match 340:match 350:match 400:match 480:match 508:match 509:match 510:match 530:match 560:match
+slingshot2_1up	gameplay	pass	200:match 300:match 350:match 370:match 385:match 420:match
+slingshot2_dive	gameplay	pass	250:match 400:match 450:match 600:match 700:match 760:match 790:match
+slingshot2_lead	gameplay	pass	640:match 700:match 820:match 900:match 910:match 911:match 912:match 913:match 914:match 940:match 980:match 1500:match
+slingshot2_warp	gameplay	pass	100:match 165:match 180:match 200:match 260:match 300:match
 title	ui	pass	100:match 160:match
 title_launch	ui	pass	100:match 140:match
 title_launch_pad	ui	pass	100:match
 title_pad	ui	pass	100:match 160:match
 username_pad	ui	pass	40:match
+win_tally	gameplay	pass	2035:match 2100:match
+win_tally_egg	gameplay	pass	60:match 2035:match 2100:match

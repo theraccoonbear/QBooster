@@ -1,11 +1,11 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: f360ad901d9e48bf7ce9fff970c8e4d804f63f9a
+# sss: a2c98a7ece2a915e5b71f0ac97e182c029b85830
 # host: Linux x86_64
 $ sss --version (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+f360ad9
+Super Spaceguy Shooter 0.1.0-dev+a2c98a7
 $ sss --help (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+f360ad9
+Super Spaceguy Shooter 0.1.0-dev+a2c98a7
 
 Usage: sss [options]
 
@@ -32,21 +32,26 @@ Options:
   --backdrop-dev         Matte paintings: show the painting coordinates under the mouse, and R re-reads assets/backdrops.txt from disk (see docs/backdrops.md)
   --explosion-dev        Explosions in play: Z picks a definition, X detonates it ahead of the ship, C re-reads assets/explosions.txt from disk, V stress test (see docs/explosions.md)
   --thruster-dev         Engine sound in play: [ ] pick a row, , . nudge it (readout on screen), V A/B candidate and saved, F1 key to the knobs, \ re-reads and / saves assets/config/thruster.ini (see docs/cli.md)
+  --slingshot-dev        Moon slingshot sound A/B (with --scene slingshot): K switches between the new sound (wind, roar, release crack) and the old (the whooshes alone), a label shows which; L sets the loops to one short of the next 1UP; D hides and shows the waypoint giant behind the moon (see docs/cli.md)
+  --pup-dev              Power-ups in play: P puts one of the selected kind in the ship's path, Y picks the next kind, the 1UP included (and plays its sound), K A/B the pickup sound, new chime or old UI chime (see docs/cli.md)
   --enemy-dev            Enemy attacks in play: T picks an enemy type, F a value, - and = nudge it, L re-reads assets/config/enemies.ini from disk (see docs/cli.md)
   --speech-dev           Voice A/B: I G B H M O toggle each clarity feature, [ all of them, U says the test line, J cycles the narration preset, ; ' pick an intonation knob, , . nudge it, / re-reads assets/config/speech.ini (see docs/cli.md)
   --narrator-dev         Crawls alternate the speaking narrator face paragraph by paragraph (narrator, pilot, ...), to see a speaker switch (see docs/narrator.md)
+  --pilot-dev P          Fuel profiles: the scripted pilot P (clean, average or sloppy) aims in open flight and flies the moon slingshot in place of the arrow keys (see tools/dev fuel)
   --explode name@frame,...  Detonate these explosions ahead of the ship on those frames of play (for render scenes)
   --seed N               Fixed random seed, so a scripted run repeats exactly
   --credits N            Start every run with N credits (whole number, 0 or more; for trying the upgrade dock)
   --ships N              Start every run with N ships (testing)
   --shields N            Start every run with N shield points (testing)
   --fuel N               Start every run with N fuel (testing: a stranded dock)
-  --pup K,K,K            Place power-ups (shield, fuel, points) when play starts: in your path, beside it, off-screen
+  --pup K,K,K            Place power-ups (shield, fuel, points, oneup) when play starts: in your path, beside it, off-screen; --pup gallery puts one of every kind in a row ahead
   --screenshot-at N,N    Save frames N,... as shot-N.png in the launch folder
 
 Scene names:
   crawl[0-6]
-  playing[1-6]
+  playing[1,2,2,3,4,5,6]
+  slingshot
+  slingshot[2]
   boss[3,5,6]
   dock[1,2,3,4,5]
   title

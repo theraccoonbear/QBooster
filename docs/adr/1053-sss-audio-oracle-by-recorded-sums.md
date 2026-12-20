@@ -31,5 +31,6 @@ First comparison (before any change): the qbooster builds matched the qb64pe 4.5
 ## Evidence
 
 - `scripts/dev.sh scripts/sss-audio-oracle.sh --bless`: "blessed 44 files from QB64-PE Compiler V4.5.0, SSS f360ad901d9e48bf7ce9fff970c8e4d804f63f9a"; `--check` afterwards: "qb64pe builds match: 44 files".
+- Re-bless for the pin a2c98a7ece2a915e5b71f0ac97e182c029b85830 (#482), in the container: "blessed 44 files from QB64-PE Compiler V4.5.0, SSS a2c98a7ece2a915e5b71f0ac97e182c029b85830"; only the header line changed, the recorded sums are the same.
 - `scripts/sss-audio-oracle.sh` natively and `scripts/dev.sh scripts/sss-audio-oracle.sh`: "qbooster builds match: 44 files"; `cmp` of each file of `build/sss-audio/qb64pe/out/` against `build/sss-audio/qbooster/out/`: 0 of 44 differ.
 - SSS `tools/buildqb` (the `assets` link), `tools/musrender.bas` (`MR_Render`, `MR_WavHeader$`), `tools/voicerender.bas`.

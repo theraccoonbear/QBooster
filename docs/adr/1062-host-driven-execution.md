@@ -203,7 +203,7 @@ Measurements: Emscripten 7.0.5, node 26.15.0 and the dev image's gcc on the i7-6
 ## Evidence
 
 - Generated code: `build/qbooster` on a probe with a SUB, a recursive FUNCTION, GOSUB, ON ERROR and `_DISPLAY` in a FUNCTION; `runtime/core/qbrt_main.c`, `qbrt_error.c` (`qbrt_check`, `exit(1)`), `runtime/gfx/qbrt_image.c` (`qbrt_display`), `runtime/core/qbrt_numfn.c` (`qbrt_delay`), `runtime/core/qbrt_input.c`.
-- SSS sites: `git grep` at `f360ad901d9e48bf7ce9fff970c8e4d804f63f9a` for `_DISPLAY`, `_LIMIT`, `_DELAY`, `SLEEP`, `INPUT`, `INKEY$`, `_KEYHIT`, `_KEYDOWN`, `_DEVICEINPUT`, `_MOUSEINPUT`, `_SNDRAWLEN`, `TIMER`, outside `tests/`.
+- SSS sites: `git grep` at `a2c98a7ece2a915e5b71f0ac97e182c029b85830` for `_DISPLAY`, `_LIMIT`, `_DELAY`, `SLEEP`, `INPUT`, `INKEY$`, `_KEYHIT`, `_KEYDOWN`, `_DEVICEINPUT`, `_MOUSEINPUT`, `_SNDRAWLEN`, `TIMER`, outside `tests/`.
 - Measurements (throwaway, `build/proto/`, i7-6700, GCC 16.2.1, project flags, `-O2`): `sm.c` + `rt.c` (state machine), `sw.c` (`ucontext` and thread round trips, `clock_gettime`), `be.c` (back-edge check).
 - Documentation, fetched 2026-12-15: emscripten.org `docs/porting/asyncify.html`, `docs/porting/pthreads.html`, `docs/api_reference/fiber.h.html`; v8.dev `blog/jspi`, `blog/jspi-newapi`; web-platform-dx.github.io `web-features-explorer/features/wasm-jspi`; android.googlesource.com `platform/bionic/+/refs/heads/main/libc/libc.map.txt`; github.com/apple-oss-distributions `libplatform/include/ucontext.h`; man7.org `makecontext(3)`; docs.libretro.com `development/cores/developing-cores/`; github.com/libretro `libretro-common/libco`; wiki.libsdl.org `SDL2/README-ios`, `SDL2/README-android`; GCC 16 `sanitizer/common_interface_defs.h`.
 

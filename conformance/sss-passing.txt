@@ -70,3 +70,6 @@ tutorial_run_test
 upgrade_test
 wave_timing_test
 music_test
+fuel_phase_test
+rebase_test
+slingshot_test

@@ -8,8 +8,10 @@
  *        call is std::sin & co. on the argument as it is, so an integer
  *        argument is computed in double (Y# = SIN(1) has double precision)
  *        and a SINGLE one in float. SQR and LOG are func_sqr / func_log(double). EXP: see type_exp.
- *  ABS SGN INT FIX  the argument is first cast to its own QB type
- *        (ABS(-32768) is -32768); ABS, INT and FIX return that type, SGN LONG.
+ *  ABS SGN  the argument is first cast to its own QB type
+ *        (ABS(-32768) is -32768); ABS returns that type, SGN LONG.
+ *  INT FIX  return the argument's QB type; a float argument is floored or
+ *        truncated in its own C type (see emit_int_fix).
  *  _ATAN2 _ASIN  std::atan2/std::asin on the arguments as they are; QB
  *        type _FLOAT.
  *  _PI   func_pi(double), DOUBLE. RND SINGLE (float). TIMER SINGLE, but its
@@ -156,6 +158,20 @@ static void emit_sgn(StrBuf *b, Expr *e) {
     sb_putc(b, ')');
 }
 
+/* INT and FIX of a float operand work on its C type (qb64pe: std::floor and
+ * func_fix_double / _single / _float on the expression as typed), so a SINGLE
+ * times a decimal literal is floored as a double (conformance/int_fix_double_expr) */
+static int int_fix_float_ct(const Expr *x) {
+    return qt_is_float(x->qt) && (x->ct == CT_FLOAT || x->ct == CT_DOUBLE || x->ct == CT_LDOUBLE);
+}
+
+static void type_int_fix(Sema *s, Expr *e) {
+    one_num(s, e);
+    Expr *x = e->args[0];
+    e->qt = x->qt;
+    e->ct = int_fix_float_ct(x) ? x->ct : qt_value_ctype(e->qt);
+}
+
 static void emit_int_fix(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
     if (!qt_is_float(x->qt)) {
@@ -164,14 +180,18 @@ static void emit_int_fix(StrBuf *b, Expr *e) {
     }
     int is_int = !strcmp(e->bi->name, "INT");
     const char *fn;
-    if (x->qt == QT_SINGLE)
+    CType ct = int_fix_float_ct(x) ? x->ct : qt_value_ctype(x->qt);
+    if (ct == CT_FLOAT)
         fn = is_int ? "floorf" : RT("fixf");
-    else if (x->qt == QT_FLOAT)
+    else if (ct == CT_LDOUBLE)
         fn = is_int ? "floorl" : RT("fixl");
     else
         fn = is_int ? "floor" : RT("fix");
     sb_printf(b, "%s(", fn);
-    cast_to_qt(b, x);
+    if (int_fix_float_ct(x))
+        ex_expr(b, x);
+    else
+        cast_to_qt(b, x);
     sb_putc(b, ')');
 }
 
@@ -507,8 +527,8 @@ const Builtin math_funcs[] = {
     {"EXP", "exp", "N", QT_SINGLE, 0, type_exp, emit_exp, 0},
     {"ABS", "abs", "N", QT_SINGLE, 0, type_same, emit_abs, 0},
     {"SGN", "sgn", "N", QT_LONG, 0, type_sgn, emit_sgn, 0},
-    {"INT", "int", "N", QT_SINGLE, 0, type_same, emit_int_fix, 0},
-    {"FIX", "fix", "N", QT_SINGLE, 0, type_same, emit_int_fix, 0},
+    {"INT", "int", "N", QT_SINGLE, 0, type_int_fix, emit_int_fix, 0},
+    {"FIX", "fix", "N", QT_SINGLE, 0, type_int_fix, emit_int_fix, 0},
     {"CINT", "cint", "N", QT_INTEGER, 0, type_cint, emit_cint, 0},
     {"CLNG", "clng", "N", QT_LONG, 0, type_cint, emit_cint, 0},
     {"CSNG", "csng", "N", QT_SINGLE, 0, type_cfloat, emit_cfloat, 0},

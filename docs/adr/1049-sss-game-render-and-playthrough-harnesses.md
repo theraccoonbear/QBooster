@@ -37,6 +37,7 @@ First measurements, SSS at `sss.ref` (f360ad9), with #46, #169, #170 and #172 on
 
 - `make sss-game`, `make sss-render`, `make sss-playthrough`, natively, through `scripts/dev.sh` and in CI on Linux x86-64, Linux arm64 and macOS arm64 (PR #183): "sss --version and --help print what the qb64pe build prints"; "scenes passing: 26 of 26; frames matching: 53 of 53"; "imgdiff: the qbooster build agrees with the qb64pe build on 17 image pairs"; each of the four runs PASSED with "milestones.log identical to the qb64pe build's".
 - `scripts/dev.sh scripts/sss-game-oracle.sh --bless`: "blessed 7 files from QB64-PE Compiler V4.5.0, SSS f360ad901d9e48bf7ce9fff970c8e4d804f63f9a"; the qb64pe build passes 26 of 26 scenes and the four runs.
+- Re-bless for the pin a2c98a7ece2a915e5b71f0ac97e182c029b85830 (the moon slingshot, SSS #528; #482), in the container: "blessed 7 files from QB64-PE Compiler V4.5.0, SSS a2c98a7ece2a915e5b71f0ac97e182c029b85830"; the qb64pe build passes 35 of 35 scenes (120 of 120 frames) and the four runs. The qbooster build passes 34 of 35 scenes: frame 130 of `slingshot2` differs from its golden in one pixel by 1 in one channel (x 120 to 129, y 113 to 119), where the qb64pe build matches.
 - A copy of the SSS checkout with `title-100.png` replaced by `title-160.png`: `scripts/sss-render.sh` reports `title` failing, keeps `diff-100.png` and exits 1.
 - `conformance/commandcount.bas` (`_COMMANDCOUNT`, libqb `func__commandcount`).
 
