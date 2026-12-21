@@ -202,6 +202,9 @@ jobs:
           key: macos-sss-sdl2-${{ runner.arch }}-${{ hashFiles('scripts/macos-sss.sh') }}
       - if: matrix.exec == 'straight'
         run: scripts/macos-sss.sh
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - if: matrix.exec == 'straight'
         run: >-
           scripts/single-binary-check.sh --os macos --same-as build/macos/arm64/sss-game/sss
@@ -264,6 +267,9 @@ jobs:
       - run: scripts/ios-sim-test.sh --host-driven
       - uses: ./.github/actions/sss
       - run: scripts/sss-playthrough.sh --ios
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - run: scripts/ios-build.sh --sdk iphoneos --name sss --ipa build/ios/sss-unsigned.ipa build/sss-game/sss.c
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -548,6 +554,9 @@ jobs:
       - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=asyncify WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh make TARGET=wasm web-test
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -747,6 +756,9 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - run: scripts/dev.sh env WERROR=1 scripts/android-build.sh --name sss --label "Super Spaceguy Shooter" build/sss-game/sss.c
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -782,6 +794,9 @@ jobs:
       - run: scripts/dev.sh $DECK make WERROR=1
       - run: scripts/dev.sh $DECK make test JOBS="$(nproc)"
       - run: scripts/dev.sh $DECK make sss-game
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - run: scripts/dev.sh $DECK make sss-render JOBS="$(nproc)"
       - run: scripts/dev.sh scripts/steamdeck-pack.sh --name sss build/sss-game/sss
       - run: scripts/dev.sh scripts/single-binary-check.sh --os linux --same-as build/sss-game/sss build/steamdeck/sss-linux-x86_64.tar.gz
@@ -820,6 +835,9 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
@@ -892,6 +910,9 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
@@ -963,6 +984,9 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
