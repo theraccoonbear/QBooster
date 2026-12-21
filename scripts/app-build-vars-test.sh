@@ -44,8 +44,14 @@ cmp -s "$T/want" "$T/app/assets/.env"
 check "both variables: exactly the declared lines" $?
 [ ! -s "$T/out" ] && [ ! -s "$T/err" ]
 check "both variables: nothing printed" $?
-[ "$(stat -c %a "$T/app/assets/.env")" = 600 ]
-check "both variables: mode 600" $?
+# a file system that keeps no POSIX modes (Windows under MSYS2) cannot show the mode
+(umask 077 && : >"$T/modeprobe")
+if [ "$(stat -c %a "$T/modeprobe")" = 600 ]; then
+    [ "$(stat -c %a "$T/app/assets/.env")" = 600 ]
+    check "both variables: mode 600" $?
+else
+    echo "skip both variables: mode 600 (no POSIX modes here)"
+fi
 
 fresh
 run SSS_DB_URL=https://example.invalid/api -- "$SSS_MANIFEST" "$T/app"
