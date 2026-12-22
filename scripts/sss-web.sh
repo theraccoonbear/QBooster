@@ -6,7 +6,8 @@
 #
 # --out DIR builds into DIR (an absolute path inside this checkout) instead of
 # build/web; its launch tree is DIR-game. Telemetry credentials come from
-# SSS_DB_URL and SSS_DB_KEY at build time (docs/adr/1486-*.md).
+# SSS_DB_URL and SSS_DB_KEY at build time, and each mode's page carries its own BUILD_TARGET
+# (web-jspi, web-asyncify; docs/adr/1486-*.md).
 #
 # The build runs where emcc is: here when it is on PATH (the dev image's
 # emscripten stage: make TARGET=wasm web), else in that image through
@@ -46,7 +47,7 @@ SSS=$(cd "$SSS" && pwd -P)
 
 if command -v emcc >/dev/null 2>&1; then
     SSS_DIR="$SSS" SSS_GAME_OUT="$GAME" scripts/sss-game.sh --root-only || die "cannot make SSS's launch tree"
-    scripts/web-build.sh --data "$GAME/root/assets@/app/assets" --program /app/sss \
+    scripts/web-build.sh --build-vars "$ROOT/tools/apps/sss/build-vars" --data "$GAME/root/assets@/app/assets" --program /app/sss \
         --title "Super Spaceguy Shooter" "$GAME/root/sss.bas" "$OUT" ||
         die "the build failed (see above)"
 else

@@ -11,6 +11,7 @@ SSS_MANIFEST=$ROOT/tools/apps/sss/build-vars
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail=0
+printf -v UNSET_BUILD 'BUILD_OS=\nBUILD_ARCH=\nBUILD_TARGET=\nBUILD_CC=\n'
 check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
@@ -22,7 +23,7 @@ run() { # ENV... -- ARGS...: the script with a clean environment but the named v
         shift
     done
     shift
-    env -u SSS_DB_URL -u SSS_DB_KEY ${envs[@]+"${envs[@]}"} "$SCRIPT" "$@" </dev/null >"$T/out" 2>"$T/err"
+    env -u SSS_DB_URL -u SSS_DB_KEY -u QBOOSTER_BUILD_OS -u QBOOSTER_BUILD_ARCH -u QBOOSTER_BUILD_TARGET -u QBOOSTER_BUILD_CC ${envs[@]+"${envs[@]}"} "$SCRIPT" "$@" </dev/null >"$T/out" 2>"$T/err"
 }
 
 fresh
@@ -39,7 +40,7 @@ check "empty variables: the file is empty" $?
 fresh
 run SSS_DB_URL=https://example.invalid/api SSS_DB_KEY=k3y-VALUE_1 -- "$SSS_MANIFEST" "$T/app"
 check "both variables: succeeds" $?
-printf 'DB_URL=https://example.invalid/api\nDB_KEY=k3y-VALUE_1\n' >"$T/want"
+printf 'DB_URL=https://example.invalid/api\nDB_KEY=k3y-VALUE_1\n%s' "$UNSET_BUILD" >"$T/want"
 cmp -s "$T/want" "$T/app/assets/.env"
 check "both variables: exactly the declared lines" $?
 [ ! -s "$T/out" ] && [ ! -s "$T/err" ]
@@ -55,14 +56,14 @@ fi
 
 fresh
 run SSS_DB_URL=https://example.invalid/api -- "$SSS_MANIFEST" "$T/app"
-printf 'DB_URL=https://example.invalid/api\nDB_KEY=\n' >"$T/want"
+printf 'DB_URL=https://example.invalid/api\nDB_KEY=\n%s' "$UNSET_BUILD" >"$T/want"
 cmp -s "$T/want" "$T/app/assets/.env"
 check "one variable: the other key is empty" $?
 
 fresh
 printf 'old' >"$T/app/assets/.env"
 run SSS_DB_URL=u -- "$SSS_MANIFEST" "$T/app"
-printf 'DB_URL=u\nDB_KEY=\n' >"$T/want"
+printf 'DB_URL=u\nDB_KEY=\n%s' "$UNSET_BUILD" >"$T/want"
 cmp -s "$T/want" "$T/app/assets/.env"
 check "an existing file is replaced" $?
 
@@ -133,7 +134,7 @@ junk'; do
 done
 
 run -- --names "$SSS_MANIFEST"
-[ "$(cat "$T/out")" = "$(printf 'SSS_DB_KEY\nSSS_DB_URL')" ]
+[ "$(cat "$T/out")" = "$(printf 'QBOOSTER_BUILD_ARCH\nQBOOSTER_BUILD_CC\nQBOOSTER_BUILD_OS\nQBOOSTER_BUILD_TARGET\nSSS_DB_KEY\nSSS_DB_URL')" ]
 check "--names lists the manifest's variables" $?
 run -- --names
 grep -qx SSS_DB_URL "$T/out"

@@ -2,7 +2,8 @@
 # Writes the files an app embeds or reads at build time from environment variables
 # (docs/adr/1486-*.md).
 #
-#   scripts/app-build-vars.sh MANIFEST APPROOT   write each file the manifest declares under APPROOT
+#   scripts/app-build-vars.sh [--platform] MANIFEST APPROOT   write each file the manifest declares
+#                                                under APPROOT
 #   scripts/app-build-vars.sh --names [MANIFEST...]   print the environment variable names the
 #                                                manifests use, one per line (default: every
 #                                                tools/apps/*/build-vars)
@@ -13,6 +14,10 @@
 #   [assets/.env]        a file, relative to the app root (no leading /, no .. component)
 #   DB_URL=SSS_DB_URL    the line DB_URL=<value of $SSS_DB_URL> goes into it
 #   DB_KEY=SSS_DB_KEY
+#
+# --platform first resolves the build's platform and toolchain with scripts/build-platform.sh and
+# sets QBOOSTER_BUILD_OS, QBOOSTER_BUILD_ARCH, QBOOSTER_BUILD_TARGET and QBOOSTER_BUILD_CC from it,
+# for manifest lines that name them (BUILD_OS=QBOOSTER_BUILD_OS ...). Those values are not secrets.
 #
 # KEY and ENVVAR are names (letters, digits, underscore). A variable that is unset or empty gives
 # `KEY=`; when every variable of a file is unset or empty the file is empty, which is what a build
@@ -70,9 +75,21 @@ if [ "${1:-}" = --names ]; then
     exit 0
 fi
 
-[ $# -eq 2 ] || die "usage: app-build-vars.sh MANIFEST APPROOT | --names [MANIFEST...]"
+PLATFORM=0
+if [ "${1:-}" = --platform ]; then
+    PLATFORM=1
+    shift
+fi
+[ $# -eq 2 ] || die "usage: app-build-vars.sh [--platform] MANIFEST APPROOT | --names [MANIFEST...]"
 MANIFEST=$1
 APPROOT=$(cd "$2" 2>/dev/null && pwd -P) || die "no app root $2"
+
+if [ "$PLATFORM" = 1 ]; then
+    plat=$("$(dirname "$0")/build-platform.sh") || die "scripts/build-platform.sh failed"
+    while IFS='=' read -r k v; do
+        export "QBOOSTER_$k=$v"
+    done <<<"$plat"
+fi
 
 # collect the files and their lines first, so a bad manifest or value writes nothing
 FILES=()
