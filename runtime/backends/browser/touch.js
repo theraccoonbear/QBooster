@@ -42,6 +42,37 @@ var qbrtTouch = (() => {
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+  // A browser gamepad whose mapping is "standard" (W3C Gamepad, "Standard
+  // Gamepad" layout) as the pad above: the same buttons and axes in the same
+  // numbers (docs/adr/1056-*.md, amended by docs/adr/1498-*.md). Buttons are
+  // the native ones, 0 or 1: the standard index -> the native one. The
+  // triggers (standard buttons 6 and 7, analog 0 to 1) are the native axes 2
+  // and 5, the raw value round(v * 255) of 0 to 255 scaled as libstem scales
+  // it; the sticks the native axes 0, 1, 3, 4; the d-pad (standard buttons 12
+  // up, 13 down, 14 left, 15 right) the hat axes 6 (x, left -1, right 1) and
+  // 7 (y, up -1, down 1), -1, 0 or 1.
+  const STANDARD_BUTTONS = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [8, 6], [9, 7], [16, 8], [10, 9], [11, 10]];
+  const STANDARD_STICKS = [[0, 0], [1, 1], [2, 3], [3, 4]];
+  const STANDARD_TRIGGERS = [[6, 2], [7, 5]];
+  const down = (g, i) => !!(g.buttons[i] && g.buttons[i].pressed);
+  const triggerAxis = (g, i) => {
+    const b = g.buttons[i];
+    const v = b ? (typeof b.value === 'number' ? b.value : b.pressed ? 1 : 0) : 0;
+    return scaled(Math.round(clamp(v, 0, 1) * 255), 0, 255);
+  };
+  function fromStandard(g) {
+    const buttons = new Array(BUTTONS).fill(0), axes = new Array(AXES).fill(0);
+    for (const [s, n] of STANDARD_BUTTONS)
+      buttons[n] = down(g, s) ? 1 : 0;
+    for (const [s, n] of STANDARD_STICKS)
+      axes[n] = stickAxis(clamp(+g.axes[s] || 0, -1, 1));
+    for (const [s, n] of STANDARD_TRIGGERS)
+      axes[n] = triggerAxis(g, s);
+    axes[6] = (down(g, 15) ? 1 : 0) - (down(g, 14) ? 1 : 0);
+    axes[7] = (down(g, 13) ? 1 : 0) - (down(g, 12) ? 1 : 0);
+    return { buttons, axes };
+  }
+
   // The split of a stage of ow by oh CSS pixels: game is where the screen
   // goes; the rest are the controls' boxes (x, y, w, h; a face button's box
   // is its circle's bounding square).
@@ -297,6 +328,22 @@ var qbrtTouch = (() => {
       }
     }
 
+    // every control let go, as when the page loses focus: the pointers held
+    // are forgotten and the pad reports the release
+    release() {
+      if (!this.enabled)
+        return;
+      this.held.clear();
+      this.origin = null;
+      for (const k in this.el)
+        this.el[k].classList.remove('qbrt-on');
+      if (this.boxes)
+        this.place(null);
+      for (let i = 0; i < BUTTONS; i++)
+        this.pad.button(i, false);
+      this.pad.stick(0, 0);
+    }
+
     // where each control is, in client coordinates, for tests
     rects() {
       const out = {};
@@ -309,7 +356,7 @@ var qbrtTouch = (() => {
     }
   }
 
-  return { NAME, VENDOR, PRODUCT, BUTTONS, AXES, REST, scaled, stickAxis, layout, Pad, Controls };
+  return { NAME, VENDOR, PRODUCT, BUTTONS, AXES, REST, scaled, stickAxis, fromStandard, layout, Pad, Controls };
 })();
 
 if (typeof module !== 'undefined' && module.exports)

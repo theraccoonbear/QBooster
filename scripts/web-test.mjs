@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|run
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|pads|sss|sssnet|persist|run
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -24,6 +24,14 @@
 //         the output must equal the expected file (runtime/tests/pads/
 //         touch.txt, which scripts/pad-test.sh checks against the same
 //         sequence as a QBRT_PADS script; docs/adr/1071-*.md).
+//   pads  runtime/tests/browser/pads.bas, which prints what it sees of the
+//         controllers (_DEVICES, _DEVICE$, _BUTTON, _AXIS), against synthetic
+//         gamepads (navigator.getGamepads replaced): the standard mapping's
+//         translation of every control, a pad that is held at first sight,
+//         disconnect, reconnect and a new pad at the same index with input
+//         held, blur and hiding, and a pad with another mapping (pads()
+//         below; docs/adr/1498-*.md). With --touch 1, on a phone's screen:
+//         the touch controls' numbering equals a standard gamepad's.
 //   sss   SSS's game: it starts, shows frames, takes keys, plays audio and
 //         reports no error over 600 frames, and its settings directory is
 //         in the page's kept files; the frame rate is printed. With
@@ -48,7 +56,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|run [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|pads|sss|sssnet|persist|run [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -75,10 +83,14 @@ async function main() {
           if (new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
           window.qbFetches.push(e);
           return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`);
+    if (opt.check === 'pads')
+      await page.eval(FAKE_PADS);
     await begin(page);
 
     if (opt.check === 'case')
       await runCase(page);
+    else if (opt.check === 'pads')
+      await pads(page);
     else if (opt.check === 'touch')
       await touchPad(page);
     else if (opt.check === 'sss')
@@ -536,6 +548,188 @@ async function sssNet(page) {
   if (p.errors)
     fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
   say(`still running at frame ${p.frames} after the failed request`);
+}
+
+// Synthetic gamepads, the page's side: fp.pads is what navigator.getGamepads
+// returns (4 slots, null where there is none).
+const FAKE_PADS = `(() => {
+  const fp = window.fp = { pads: [null, null, null, null], hidden: false };
+  fp.make = (slot, id, mapping, nb, na) => {
+    fp.pads[slot] = { index: slot, id, connected: true, mapping, timestamp: 0,
+      buttons: Array.from({ length: nb }, () => ({ pressed: false, touched: false, value: 0 })),
+      axes: new Array(na).fill(0) };
+  };
+  fp.button = (slot, i, v) => { const b = fp.pads[slot].buttons[i]; b.value = v; b.pressed = v > 0.5; };
+  fp.axis = (slot, i, v) => { fp.pads[slot].axes[i] = v; };
+  fp.drop = (slot) => { fp.pads[slot] = null; };
+  navigator.getGamepads = () => fp.pads;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => fp.hidden });
+})()`;
+
+// The controllers as pads.bas prints them (see it for the line formats),
+// against synthetic gamepads. Every step does something to a pad and names
+// the lines the program must print for it, no more and no fewer.
+async function pads(page) {
+  let consumed = 0, steps = 0;
+  const step = async (label, act, want, unordered = false) => {
+    const start = consumed;
+    await act;
+    const tail = async () => {
+      const t = await page.eval('qbrtPage.output');
+      return [t, t.slice(start).split('\n').filter(Boolean)];
+    };
+    const t0 = Date.now();
+    while (Date.now() - t0 < 4000 && (await tail())[1].length < want.length)
+      await sleep(30);
+    await sleep(want.length ? 250 : 500);
+    const [t, got] = await tail();
+    consumed = t.length;
+    steps++;
+    const a = unordered ? [...got].sort() : got, b = unordered ? [...want].sort() : want;
+    if (a.length !== b.length || a.some((l, i) => l !== b[i]))
+      fail(`${label}: the program printed\n    ${got.join('\n    ') || '(nothing)'}\n  wanted\n    ${want.join('\n    ') || '(nothing)'}`);
+  };
+  const ev = (js) => page.eval(js);
+  const axes = (o) => Object.keys(o).map(Number).sort((x, y) => x - y).filter((k) => o[k] !== 0).map((k) => `${k}:${o[k]},`).join('');
+  const REST = { 3: -1000, 6: -1000 };
+  const line = (dev, b, a) => `pad ${dev} B=${b} A=${axes(a)}`;
+  const rest = (dev, b = '', extra = {}) => line(dev, b, { ...REST, ...extra });
+  const name = (dev, id, counts, gone = '') => `dev ${dev} [CONTROLLER][[NAME][${id}]][BUTTON][AXIS]${gone} ${counts}`;
+  const ID = 'Test Pad (STANDARD GAMEPAD Vendor: 1234 Product: abcd)';
+  const ID2 = 'Test Pad Two (STANDARD GAMEPAD Vendor: 1234 Product: abcd)';
+  const ID3 = 'Test Pad Three (STANDARD GAMEPAD Vendor: 1234 Product: abcd)';
+  const std = (slot, id, js = '') => ev(`fp.make(${slot}, ${JSON.stringify(id)}, 'standard', 17, 4); ${js}`);
+  const press = (slot, i, v = 1) => ev(`fp.button(${slot}, ${i}, ${v})`);
+  const stick = (slot, i, v) => ev(`fp.axis(${slot}, ${i}, ${v})`);
+
+  if (touch)
+    return padTouch(page, step, { ev, std, press, stick, ID, line, rest });
+
+  // a standard pad at rest: every resting value is reported (the triggers at
+  // -1, the sticks within a hair of 0), and the first line is the first event
+  await step('a standard pad at rest', std(0, ID),
+    [name(3, ID, '11 8'), 'pad 3 B= A=', rest(3).replace('6:-1000,', ''), rest(3)]);
+
+  // every button: the standard index -> the native one, from 1
+  for (const [s, n] of [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [8, 7], [9, 8], [16, 9], [10, 10], [11, 11]]) {
+    await step(`standard button ${s} down`, press(0, s), [rest(3, `${n},`)]);
+    await step(`standard button ${s} up`, press(0, s, 0), [rest(3)]);
+  }
+  // the triggers are axes 3 and 6, from -1 (resting) to 1, 0 to 255 scaled
+  for (const [s, n] of [[6, 3], [7, 6]]) {
+    const other = n === 3 ? 6 : 3;
+    await step(`trigger ${s} full`, press(0, s, 1), [line(3, '', { [other]: -1000, [n]: 1000 })]);
+    await step(`trigger ${s} a fifth`, press(0, s, 0.2), [line(3, '', { [other]: -1000, [n]: -600 })]);
+    await step(`trigger ${s} released`, press(0, s, 0), [rest(3)]);
+  }
+  // the sticks: axes 1 and 2 (left), 4 and 5 (right)
+  for (const [s, n] of [[0, 1], [1, 2], [2, 4], [3, 5]]) {
+    await step(`stick axis ${s} to 1`, stick(0, s, 1), [rest(3, '', { [n]: 1000 })]);
+    await step(`stick axis ${s} to -1`, stick(0, s, -1), [rest(3, '', { [n]: -1000 })]);
+    await step(`stick axis ${s} to a half`, stick(0, s, 0.5), [rest(3, '', { [n]: 500 })]);
+    await step(`stick axis ${s} to -half`, stick(0, s, -0.5), [rest(3, '', { [n]: -500 })]);
+    await step(`stick axis ${s} centred`, stick(0, s, 0), [rest(3)]);
+  }
+  // the d-pad is the hat: axis 7 (left -1, right 1) and 8 (up -1, down 1)
+  for (const [lo, hi, n] of [[14, 15, 7], [12, 13, 8]]) {
+    await step(`d-pad ${lo} down`, press(0, lo), [rest(3, '', { [n]: -1000 })]);
+    await step(`d-pad ${hi} down too`, press(0, hi), [rest(3)]);
+    await step(`d-pad ${lo} up`, press(0, lo, 0), [rest(3, '', { [n]: 1000 })]);
+    await step(`d-pad ${hi} up`, press(0, hi, 0), [rest(3)]);
+    await step(`d-pad ${hi} down`, press(0, hi), [rest(3, '', { [n]: 1000 })]);
+    await step(`d-pad ${hi} up again`, press(0, hi, 0), [rest(3)]);
+  }
+  // the d-pad is not buttons 13 to 16
+  await step('no button for the d-pad', press(0, 12), [rest(3, '', { 8: -1000 })]);
+  await step('the d-pad released', press(0, 12, 0), [rest(3)]);
+
+  // disconnect: the values go back to 0, then the device is disconnected
+  await step('disconnect', ev('fp.drop(0)'),
+    [name(3, ID, '11 8', '[DISCONNECTED]'), rest(3).replace('3:-1000,', ''), 'pad 3 B= A=']);
+  // the same pad again with A, the left trigger and the left stick held at
+  // first sight: it takes its slot back and reports what is held
+  await step('reconnect with input held',
+    std(0, ID, 'fp.button(0, 0, 1); fp.button(0, 6, 1); fp.axis(0, 0, 0.5)'),
+    [name(3, ID, '11 8'), 'pad 3 B=1, A=', 'pad 3 B=1, A=1:500,', 'pad 3 B=1, A=1:500,3:1000,',
+     'pad 3 B=1, A=1:500,3:1000,6:-1000,']);
+  // what was held is released, and the state is the resting one
+  await step('release all', ev('fp.button(0, 0, 0); fp.button(0, 6, 0); fp.axis(0, 0, 0)'),
+    [line(3, '', { 1: 500, 3: 1000, 6: -1000 }), line(3, '', { 3: 1000, 6: -1000 }), rest(3)]);
+
+  // another pad at the same index (another id, the same vendor and product,
+  // so it takes the same device) while A is held: released, then what the new
+  // pad holds
+  await step('A held', press(0, 0), [rest(3, '1,')]);
+  await step('another pad, A held',
+    std(0, ID2, 'fp.button(0, 0, 1)'),
+    [rest(3), line(3, '', { 6: -1000 }), 'pad 3 B= A=', 'pad 3 B=1, A=', line(3, '1,', { 3: -1000 }), rest(3, '1,')]);
+  await step('another pad again, nothing held', std(0, ID3),
+    [rest(3), line(3, '', { 6: -1000 }), 'pad 3 B= A=', line(3, '', { 3: -1000 }), rest(3)]);
+
+  // the page loses focus: everything is released, and nothing is read until it
+  // is back, when what is held is reported again
+  await step('A held before blur', press(0, 0), [rest(3, '1,')]);
+  await step('blur', ev(`window.dispatchEvent(new Event('blur'))`),
+    [rest(3), line(3, '', { 6: -1000 }), 'pad 3 B= A=']);
+  await step('B pressed while blurred', press(0, 1), []);
+  await step('focus', ev(`window.dispatchEvent(new Event('focus'))`),
+    ['pad 3 B=1, A=', 'pad 3 B=1,2, A=', line(3, '1,2,', { 3: -1000 }), rest(3, '1,2,')]);
+  await step('A and B released', ev('fp.button(0, 0, 0); fp.button(0, 1, 0)'), [rest(3, '2,'), rest(3)]);
+  // hidden, as a background tab is
+  await step('A held before hiding', press(0, 0), [rest(3, '1,')]);
+  await step('hidden', ev(`fp.hidden = true; document.dispatchEvent(new Event('visibilitychange'))`),
+    [rest(3), line(3, '', { 6: -1000 }), 'pad 3 B= A=']);
+  await step('shown', ev(`fp.hidden = false; document.dispatchEvent(new Event('visibilitychange'))`),
+    ['pad 3 B=1, A=', line(3, '1,', { 3: -1000 }), rest(3, '1,')]);
+  await step('A released', press(0, 0, 0), [rest(3)]);
+
+  // any other mapping: the browser's own order and values, unchanged
+  const PID = 'Plain Pad (Vendor: 0abc Product: 0def)';
+  await step('a pad with no mapping', ev(`fp.make(1, ${JSON.stringify(PID)}, '', 6, 3)`),
+    [`dev 4 [CONTROLLER][[NAME][${PID}]][BUTTON][AXIS] 6 3`]);
+  await step('its button 5', press(1, 4), ['pad 4 B=5, A=']);
+  await step('its axis 2', stick(1, 1, 0.5), ['pad 4 B=5, A=2:500,']);
+  await step('its axis 3', stick(1, 2, -1), ['pad 4 B=5, A=2:500,3:-1000,']);
+  await step('its button 5 and axes released', ev('fp.button(1, 4, 0); fp.axis(1, 1, 0); fp.axis(1, 2, 0)'),
+    ['pad 4 B= A=2:500,3:-1000,', 'pad 4 B= A=3:-1000,', 'pad 4 B= A=']);
+  // held at first sight, a button's analog value is not its press
+  await step('a pad with no mapping, held at first sight',
+    ev(`fp.make(2, 'Other Pad (Vendor: 0123 Product: 0456)', '', 3, 3); fp.button(2, 0, 1); fp.pads[2].buttons[1].value = 0.9; fp.axis(2, 2, -0.75)`),
+    ['dev 5 [CONTROLLER][[NAME][Other Pad (Vendor: 0123 Product: 0456)]][BUTTON][AXIS] 3 3', 'pad 5 B=1, A=', 'pad 5 B=1, A=3:-750,']);
+  await step('its pad unplugged', ev('fp.drop(2)'),
+    ['dev 5 [CONTROLLER][[NAME][Other Pad (Vendor: 0123 Product: 0456)]][BUTTON][AXIS][DISCONNECTED] 3 3', 'pad 5 B= A=3:-750,', 'pad 5 B= A=']);
+  say(`${steps} steps matched`);
+}
+
+// The touch controls' pad (the first device) beside a standard gamepad (the
+// second): each control is the same button or axis number on both.
+async function padTouch(page, step, { ev, std, press, stick, ID, line, rest }) {
+  const { at, stickR: R } = await controls(page);
+  const TOUCH = 'Microsoft X-Box 360 pad';
+  await step('the touch pad and a standard pad', std(0, ID),
+    [`dev 3 [CONTROLLER][[NAME][${TOUCH}]][BUTTON][AXIS] 11 8`, `dev 4 [CONTROLLER][[NAME][${ID}]][BUTTON][AXIS] 11 8`,
+     'pad 4 B= A=', rest(4).replace('6:-1000,', ''), rest(4)]);
+  for (const [k, s, n] of [['a', 0, 1], ['b', 1, 2], ['x', 2, 3], ['y', 3, 4], ['back', 8, 7], ['start', 9, 8]]) {
+    await step(`touch ${k}`, page.finger('start', 1, ...at[k]), [`pad 3 B=${n}, A=`]);
+    await step(`touch ${k} lifted`, page.finger('end', 1), ['pad 3 B= A=']);
+    await step(`standard button ${s}`, press(0, s), [rest(4, `${n},`)]);
+    await step(`standard button ${s} up`, press(0, s, 0), [rest(4)]);
+  }
+  // the stick: full to the right is axis 1, full up axis 2 (-1)
+  const [sx, sy] = at.stick;
+  await step('touch stick centre', page.finger('start', 2, sx, sy), []);
+  await step('touch stick right', page.finger('move', 2, sx + R, sy), ['pad 3 B= A=1:1000,']);
+  await step('touch stick up', page.finger('move', 2, sx, sy - 2 * R), ['pad 3 B= A=', 'pad 3 B= A=2:-1000,']);
+  await step('touch stick released', page.finger('end', 2), ['pad 3 B= A=']);
+  await step('standard stick right', stick(0, 0, 1), [rest(4, '', { 1: 1000 })]);
+  await step('standard stick up', ev('fp.axis(0, 0, 0); fp.axis(0, 1, -1)'), [rest(4), rest(4, '', { 2: -1000 })]);
+  await step('standard stick released', stick(0, 1, 0), [rest(4)]);
+  // blur releases a touch held down, and the gamepad's triggers
+  await step('touch A held', page.finger('start', 3, ...at.a), ['pad 3 B=1, A=']);
+  await step('blur', ev(`window.dispatchEvent(new Event('blur'))`),
+    ['pad 3 B= A=', line(4, '', { 6: -1000 }), 'pad 4 B= A='], true);
+  await step('the finger lifted after the blur', page.finger('end', 3), []);
+  say('touch and standard pads match');
 }
 
 await main();
