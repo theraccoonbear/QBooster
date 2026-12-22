@@ -1,0 +1,5 @@
+# SSS's build-time variables (docs/adr/1486-*.md; scripts/app-build-vars.sh).
+# sss.bas embeds assets/.env ($EMBED) and src/sys/telemetry.bas reads DB_URL and DB_KEY from it.
+[assets/.env]
+DB_URL=SSS_DB_URL
+DB_KEY=SSS_DB_KEY

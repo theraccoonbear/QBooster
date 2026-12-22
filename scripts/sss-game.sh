@@ -37,7 +37,9 @@
 #     GIT_DIR and GIT_WORK_TREE naming the checkout, so the version names the
 #     checkout's commit (0.1.0-dev+<sha>, "-dirty" if it has local changes) as a
 #     build inside the checkout does;
-#   - assets/.env is empty: no telemetry credentials ($EMBED needs the file).
+#   - assets/.env is written by scripts/app-build-vars.sh from SSS_DB_URL and SSS_DB_KEY
+#     (tools/apps/sss/build-vars; ADR-1486): empty when they are unset, as in every build
+#     without credentials ($EMBED needs the file).
 # tools/bake_speech_dict, tools/buildqb's other pre-build step, is not run: it
 # regenerates assets/speech_dict.txt, which SSS commits, so at a pinned commit it is
 # already current, and running it would write into the checkout.
@@ -126,7 +128,7 @@ link_entries "$SSS" "$SHADOW" .git builds src assets
 link_entries "$SSS/src" "$SHADOW/src" sys
 link_entries "$SSS/src/sys" "$SHADOW/src/sys" version.bas
 link_entries "$SSS/assets" "$SHADOW/assets" .env
-: >"$SHADOW/assets/.env"
+scripts/app-build-vars.sh tools/apps/sss/build-vars "$SHADOW" || die "scripts/app-build-vars.sh failed"
 # tools/make-version.sh finds the repository root from its own path, here root/
 (cd "$SHADOW" && GIT_DIR="$SSS/.git" GIT_WORK_TREE="$SSS" timeout 60 tools/make-version.sh </dev/null) \
     >"$OUT/version.log" 2>&1 || { cat "$OUT/version.log" >&2; die "tools/make-version.sh failed"; }

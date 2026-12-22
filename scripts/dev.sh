@@ -51,7 +51,8 @@
 #   GH_TOKEN              used for the qb64pe download while building; passed
 #                          into the container only with QBOOSTER_DEV_NET=1
 # Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT,
-# QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE.
+# QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE, and the apps' build-time
+# variables (SSS_DB_URL, SSS_DB_KEY; tools/apps/*/build-vars), passed by name.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -200,6 +201,11 @@ for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_
     [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
 done
 [ "${QBOOSTER_DEV_NET:-}" = 1 ] && [ -n "${GH_TOKEN:-}" ] && args+=(-e GH_TOKEN)
+# the apps' build-time variables (tools/apps/*/build-vars; ADR-1486), by name so that a value
+# never appears in the engine's command line
+for v in $("$ROOT/scripts/app-build-vars.sh" --names); do
+    [ -n "${!v:-}" ] && args+=(-e "$v")
+done
 
 limit=${QBOOSTER_DEV_TIMEOUT:-3600}
 cmd=("$@")
