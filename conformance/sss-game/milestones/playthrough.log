@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: b71bee6d18d5ea8ce7d068f8391f42c8cec454c7
+# sss: 738a21ae85212c89018edaf403b57894fc546823
 # host: Linux x86_64
 0 GS_CONSENT -1
 1 GS_USERNAME -1
