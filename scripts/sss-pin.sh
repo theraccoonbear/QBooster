@@ -195,8 +195,11 @@ main() {
 
     local cite=${issue:+; #$issue} sums_changed game_files='' f counts
     sums_changed=$(changed_lines conformance/sss-audio/expected.txt)
-    for f in cli.txt imgdiff.txt render-baseline.txt milestones/*.log; do
-        [ "$(changed_lines "conformance/sss-game/$f")" -eq 0 ] || game_files+=" $f"
+    for f in "$ROOT"/conformance/sss-game/{cli.txt,imgdiff.txt,render-baseline.txt,milestones/*.log}; do
+        f=${f#"$ROOT"/conformance/sss-game/}
+        if [ "$(changed_lines "conformance/sss-game/$f")" -ne 0 ]; then
+            game_files+="${game_files:+,} $f"
+        fi
     done
     counts=$(render_counts)
     set -- $counts
