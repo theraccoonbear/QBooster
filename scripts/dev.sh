@@ -52,7 +52,8 @@
 #                          into the container only with QBOOSTER_DEV_NET=1
 # Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT,
 # QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE, and the apps' build-time
-# variables (SSS_DB_URL, SSS_DB_KEY; tools/apps/*/build-vars), passed by name.
+# variables (SSS_DB_URL, SSS_DB_KEY, QBOOSTER_BUILD_TARGET and the other QBOOSTER_BUILD_* platform
+# lines; tools/apps/*/build-vars), passed by name; QBOOSTER_BUILD_CC is worked out on the host.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -203,6 +204,9 @@ done
 [ "${QBOOSTER_DEV_NET:-}" = 1 ] && [ -n "${GH_TOKEN:-}" ] && args+=(-e GH_TOKEN)
 # the apps' build-time variables (tools/apps/*/build-vars; ADR-1486), by name so that a value
 # never appears in the engine's command line
+# and the non-secret platform lines (QBOOSTER_BUILD_TARGET and the like), with BUILD_CC worked out
+# here, where the checkout's git is
+QBOOSTER_BUILD_CC=$("$ROOT/scripts/build-platform.sh" --cc) && export QBOOSTER_BUILD_CC
 for v in $("$ROOT/scripts/app-build-vars.sh" --names); do
     [ -n "${!v:-}" ] && args+=(-e "$v")
 done

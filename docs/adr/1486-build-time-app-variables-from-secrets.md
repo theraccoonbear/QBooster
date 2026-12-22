@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-21
-- **Related:** #486 (this decision), #465; ADR-0015, ADR-1059, ADR-1066, ADR-1083, ADR-1462
+- **Related:** #486 (this decision), #492 (amendment: platform lines), #465; ADR-0015, ADR-1059, ADR-1066, ADR-1083, ADR-1343, ADR-1462
 
 ## Context
 
@@ -36,3 +36,24 @@ What was established:
 
 - `scripts/app-build-vars-test.sh` (`make test`).
 - `tools/apps/sss/build-vars`, `scripts/sss-game.sh`, `.github/workflows/ci.yml` (steps with `SSS_DB_URL` and `SSS_DB_KEY`).
+
+## Amendment (#492): per-artifact platform and toolchain lines
+
+QBooster builds of SSS report their real platform and toolchain in telemetry. `_OS$` is unchanged (ADR-1343: it matches qb64pe on Linux); each build embeds four more lines in `assets/.env`, the file that holds `DB_URL` and `DB_KEY`. Their names and values are a contract with SSS's parser, which reads them in a separate SSS change; the SSS pinned today ignores keys it does not know.
+
+| Line | Values |
+| --- | --- |
+| `BUILD_OS` | `windows`, `linux`, `macos`, `ios`, `android`, `web`, `switch`, `vita`, `wiiu`, `steamdeck` |
+| `BUILD_ARCH` | `x86_64`, `arm64`, `x86`, `armv7`, `ppc`, `wasm32` |
+| `BUILD_TARGET` | the artifact or flavour: `sss-macos`, `sss-linux-x86_64`, `sss-windows-x86_64`, `sss-apk`, `sss-ios`, `web-jspi`, `web-asyncify`, `sss-switch` (RetroArch core), `sss-switch-native`, `sss-vita` (RetroArch core), `sss-vita-native`, `sss-wiiu`, `libretro`, `host` (a local build) |
+| `BUILD_CC` | `qbooster-` and 12 characters of the QBooster checkout's commit, plus `-dirty` when a tracked file differs from it |
+
+Decisions:
+
+1. **Not secrets.** Unlike `DB_URL` and `DB_KEY` they go into every build, pull requests, previews and local builds included, and may be logged. The guarantees for the secret keys are unchanged: no line break in a value, no value printed.
+2. **`scripts/build-platform.sh`** resolves the four values from `QBOOSTER_BUILD_TARGET` (default `host`: the machine's OS and architecture) and the table in its header. `QBOOSTER_BUILD_OS`, `QBOOSTER_BUILD_ARCH` and `QBOOSTER_BUILD_CC` replace a derived value; an unknown target, or an OS or architecture outside the sets above, is an error. `scripts/app-build-vars.sh --platform` calls it and the manifest names the results (`BUILD_OS=QBOOSTER_BUILD_OS` and so on); without `--platform` the script writes only what the environment holds, so a call with no variables still gives an empty file. `scripts/dev.sh` works `BUILD_CC` out on the host, where the checkout's git is, and passes the `QBOOSTER_BUILD_*` names into the container.
+3. **One translation per artifact.** The values are embedded (`$EMBED`) in the generated C, so artifacts that shared one `sss.c` are translated separately: `scripts/sss-game.sh --translate-only` with its own `SSS_GAME_OUT` (the Switch native build; Android's x86_64 ABI, with `scripts/android-build.sh --abi-c ABI=FILE.c` choosing each ABI's C), and `scripts/web-build.sh --build-vars MANIFEST` for the two web modes. The data package of the web page holds the last mode's copy of the file; the game reads only the embedded one.
+4. **Which build sets the target.** `macos-sss.sh` (`sss-macos`), `sss-playthrough.sh --ios` (`sss-ios`) and `--libretro`, `libretro-test.sh --sss` (`libretro`) set it themselves; `ci.yml` sets `QBOOSTER_BUILD_TARGET` on the Steam Deck job (`sss-linux-x86_64`) and on the SSS build steps of the Android, Switch, Vita and Wii U jobs; `sss-web.sh` passes the manifest to the web build. Every other build is `host`.
+5. **The Steam Deck tarball is `BUILD_OS=steamdeck`.** It is the only Linux artifact CI publishes, built in the Steam Runtime image for the Deck, so `linux` is the value of builds that are not that artifact. No Windows, Vita native or Wii U native artifact is published; their targets are in the table for when one is.
+6. **The oracles keep an empty file.** `scripts/sss-determinism.sh` does not call the script and keeps `assets/.env` empty. The qb64pe builds of `scripts/sss-game.sh` (`--qb64pe`, `--qb64pe-o2`) clear every `QBOOSTER_BUILD_*` and write the lines empty, so the oracle's builds do not claim QBooster's toolchain; the records blessed from them are unaffected. Nothing in the compared output (version and help text, render scenes, milestone logs, audio) contains these lines at the pinned SSS.
+7. **`scripts/build-platform-test.sh`**, part of `make test`, checks the exact `assets/.env` for every target above, a local build, the unchanged secret behaviour, the refusals, and `BUILD_CC` for a clean, a modified and an untracked-file tree.

@@ -759,7 +759,18 @@ jobs:
         env:
           SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
           SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
-      - run: scripts/dev.sh env WERROR=1 scripts/android-build.sh --name sss --label "Super Spaceguy Shooter" build/sss-game/sss.c
+          QBOOSTER_BUILD_TARGET: sss-apk
+          QBOOSTER_BUILD_ARCH: arm64
+      # one translation per ABI: the embedded assets/.env carries the ABI's BUILD_ARCH (docs/adr/1486-*.md)
+      - run: scripts/dev.sh env SSS_GAME_OUT=${{ github.workspace }}/build/sss-game-x86_64 scripts/sss-game.sh --translate-only sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-apk
+          QBOOSTER_BUILD_ARCH: x86_64
+      - run: >-
+          scripts/dev.sh env WERROR=1 scripts/android-build.sh --name sss --label "Super Spaceguy Shooter"
+          --abi-c arm64-v8a=build/sss-game/sss.c --abi-c x86_64=build/sss-game-x86_64/sss.c build/sss-game/sss.c
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sss-apk
@@ -783,6 +794,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: steamrt
+      QBOOSTER_BUILD_TARGET: sss-linux-x86_64
       DECK: >-
         env BACKEND=sdl2 SDL2_CONFIG=${{ github.workspace }}/build/steamdeck/sdl2/bin/sdl2-config
         SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -838,6 +850,7 @@ jobs:
         env:
           SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
           SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-switch
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
@@ -851,10 +864,16 @@ jobs:
         with:
           name: sss-switch
           path: build/switch/sss/sd/
+      # the native build's own translation: its assets/.env carries BUILD_TARGET sss-switch-native (docs/adr/1486-*.md)
+      - run: scripts/dev.sh env SSS_GAME_OUT=${{ github.workspace }}/build/sss-game-native scripts/sss-game.sh --translate-only sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-switch-native
       - run: >-
           QBOOSTER_DEV_TARGET=switch scripts/dev.sh env WERROR=1 scripts/switch-app.sh
           --name sss --title "Super Spaceguy Shooter" --version "$(cat build/sss/VERSION)"
-          --romfs build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+          --romfs build/sss-game-native/root/assets --arg --no-telem build/sss-game-native/sss.c
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sss-switch-native
@@ -913,6 +932,7 @@ jobs:
         env:
           SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
           SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-vita
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
@@ -987,6 +1007,7 @@ jobs:
         env:
           SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
           SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-wiiu
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
