@@ -87,4 +87,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1431](1431-wiiu-big-endian-newlib-under-qemu-ppc.md) | Proposed | The Wii U, first the off-device check: devkitPPC's newlib run as big-endian 32-bit PowerPC Linux executables under qemu-ppc, and the bytes of numbers that programs see kept little-endian |
 | [1462](1462-desktop-builds-of-sss.md) | Proposed | Each desktop download of SSS is one executable, with SDL2 linked statically and only the operating system's libraries needed |
 | [1486](1486-build-time-app-variables-from-secrets.md) | Proposed | An app's build-time variables come from a manifest and GitHub secrets, on main and manual runs only |
+| [1498](1498-browser-gamepads-native-numbering-and-state.md) | Accepted | Browser gamepads: the native numbering for standard pads, the pad's state always held, releases on every loss |
 <!-- adr-index:end -->

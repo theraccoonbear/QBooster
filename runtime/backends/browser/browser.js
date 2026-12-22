@@ -30,7 +30,7 @@ addToLibrary({
     stretch: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
     audio: null, audioEnd: 0,
-    pads: new Map(), padIds: 0, padEvents: [], touch: null,
+    pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
     waitStart: null, frames: 0, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
   },
@@ -132,7 +132,7 @@ addToLibrary({
     }, () => {});
   },
 
-  $qbrtWebListen__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebPoint', '$qbrtWebLayout', '$qbrtWebFullscreen'],
+  $qbrtWebListen__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebPoint', '$qbrtWebLayout', '$qbrtWebFullscreen', '$qbrtWebPadsHold'],
   $qbrtWebListen: () => {
     var s = qbrtWeb, cv = s.canvas;
     s.keys = new qbrtKeys.State();
@@ -147,8 +147,17 @@ addToLibrary({
     // the page is the program's window: its keys and its focus
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', key);
-    window.addEventListener('focus', () => qbrtWebQueue(2, 0, 1, 0, 0, 0));
-    window.addEventListener('blur', () => qbrtWebQueue(2, 0, 0, 0, 0, 0));
+    window.addEventListener('focus', () => {
+      s.blurred = false;
+      qbrtWebPadsHold();
+      qbrtWebQueue(2, 0, 1, 0, 0, 0);
+    });
+    window.addEventListener('blur', () => {
+      s.blurred = true;
+      qbrtWebPadsHold();
+      qbrtWebQueue(2, 0, 0, 0, 0, 0);
+    });
+    document.addEventListener('visibilitychange', qbrtWebPadsHold);
     // The buttons held, from PointerEvent.buttons (1 left, 2 right, 4 middle,
     // 8 back, 16 forward), as X11's numbers: a pointer event reports a
     // press or release of a second button held with the first only in its
@@ -294,50 +303,88 @@ addToLibrary({
     return 1;
   },
 
-  // Gamepads, as the platform's controller events: a pad that appears is
-  // added with the browser's button and axis counts, then each change of a
-  // button or an axis is an event. Buttons and axes are numbered in the
-  // browser's order (its "standard" layout where it has one), not Linux's
-  // evdev order that qb64pe uses.
-  qbrt_browser_js_pad_poll__deps: ['$qbrtWeb', '$stringToUTF8'],
+  // Each change of a pad's buttons and axes from what the runtime holds (p's
+  // buttons and axes, all zero for a pad just added: the runtime's device
+  // starts there) to now's, as controller events; p then holds now's.
+  // Buttons are 0 or 1.
+  $qbrtWebPadSync__deps: ['$qbrtWeb'],
+  $qbrtWebPadSync: (p, now) => {
+    now.buttons.forEach((v, i) => {
+      if (v !== p.buttons[i]) {
+        p.buttons[i] = v;
+        qbrtWeb.padEvents.push([3, p.id, i, v, 0, 0, 0, 0]);
+      }
+    });
+    now.axes.forEach((v, i) => {
+      if (v !== p.axes[i]) {
+        p.axes[i] = v;
+        qbrtWeb.padEvents.push([4, p.id, i, v, 0, 0, 0, 0]);
+      }
+    });
+  },
+
+  // Everything the runtime holds for p back to zero, as events.
+  $qbrtWebPadRelease__deps: ['$qbrtWebPadSync'],
+  $qbrtWebPadRelease: (p) => {
+    qbrtWebPadSync(p, { buttons: p.buttons.map(() => 0), axes: p.axes.map(() => 0) });
+  },
+
+  // The pads let go (the page lost focus or is hidden) or not (it is back).
+  $qbrtWebPadsHold__deps: ['$qbrtWeb', '$qbrtWebPadRelease'],
+  // (not read again until the page is back: the pad's state is then reported
+  // from zero)
+  $qbrtWebPadsHold: () => {
+    var s = qbrtWeb;
+    s.padsHold = s.blurred || document.hidden;
+    if (!s.padsHold)
+      return;
+    for (var p of s.pads.values())
+      qbrtWebPadRelease(p);
+    if (s.touch)
+      s.touch.release();
+  },
+
+  // Gamepads, as the platform's controller events (docs/adr/1498-*.md): a pad
+  // that appears is added, then everything it holds is reported as changes
+  // from zero, then each change of a button or an axis is an event. A pad
+  // whose mapping is "standard" is the touch controls' pad (touch.js,
+  // fromStandard): 11 buttons and 8 axes numbered as qb64pe numbers an Xbox
+  // 360 pad on Linux. Any other pad keeps the browser's own order and values
+  // (a button 0 or 1 by pressed). A pad that goes, or is replaced by another
+  // with another id at its index, first has everything released; so has every
+  // pad when the page loses focus or is hidden, and nothing is read until it
+  // is back (the pad's held state is then reported afresh).
+  qbrt_browser_js_pad_poll__deps: ['$qbrtWeb', '$stringToUTF8', '$qbrtWebPadSync', '$qbrtWebPadRelease'],
   qbrt_browser_js_pad_poll: (out, name, cap) => {
     var s = qbrtWeb;
-    if (!s.padEvents.length && navigator.getGamepads) {
+    if (!s.padEvents.length && !s.padsHold && navigator.getGamepads) {
       var seen = new Set();
       for (var g of navigator.getGamepads()) {
         if (!g || !g.connected)
           continue;
         seen.add(g.index);
         var p = s.pads.get(g.index);
-        if (!p || p.gid !== g.id) {
-          if (p)
+        var std = g.mapping === 'standard';
+        var now = std ? qbrtTouch.fromStandard(g)
+                      : { buttons: Array.from(g.buttons, (b) => b.pressed ? 1 : 0), axes: Array.from(g.axes) };
+        if (!p || p.gid !== g.id || p.std !== std) {
+          if (p) {
+            qbrtWebPadRelease(p);
             s.padEvents.push([2, p.id, 0, 0, 0, 0, 0, 0]);
+          }
           var m = /Vendor: ([0-9a-f]{4}) Product: ([0-9a-f]{4})/i.exec(g.id) ||
                   /^([0-9a-f]{4})-([0-9a-f]{4})-/i.exec(g.id);
-          p = { id: s.padIds++, gid: g.id, buttons: g.buttons.map((b) => b.value),
-                axes: Array.from(g.axes) };
+          p = { id: s.padIds++, gid: g.id, std: std, buttons: now.buttons.map(() => 0), axes: now.axes.map(() => 0) };
           s.pads.set(g.index, p);
-          s.padEvents.push([1, p.id, 0, 0, g.buttons.length, g.axes.length,
+          s.padEvents.push([1, p.id, 0, 0, now.buttons.length, now.axes.length,
                             m ? parseInt(m[1], 16) : 0, m ? parseInt(m[2], 16) : 0, g.id]);
-          continue;
         }
-        g.buttons.forEach((b, i) => {
-          var v = b.pressed ? 1 : 0;
-          if (v !== p.buttons[i]) {
-            p.buttons[i] = v;
-            s.padEvents.push([3, p.id, i, v, 0, 0, 0, 0]);
-          }
-        });
-        g.axes.forEach((a, i) => {
-          if (a !== p.axes[i]) {
-            p.axes[i] = a;
-            s.padEvents.push([4, p.id, i, a, 0, 0, 0, 0]);
-          }
-        });
+        qbrtWebPadSync(p, now);
       }
-      for (var [idx, p2] of s.pads)
+      for (var [idx, p2] of Array.from(s.pads))
         if (!seen.has(idx)) {
           s.pads.delete(idx);
+          qbrtWebPadRelease(p2);
           s.padEvents.push([2, p2.id, 0, 0, 0, 0, 0, 0]);
         }
     }
