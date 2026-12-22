@@ -77,6 +77,10 @@ void qbrt_plat_fullscreen_request(int mode, int smooth);
 /* The full-screen mode in effect: 0, 1 or 2. */
 int qbrt_plat_fullscreen_mode(void);
 
+/* _DESKTOPWIDTH, _DESKTOPHEIGHT: the display's size in pixels; 0 and 0 when
+ * the backend has no display to ask (headless, a program without a window). */
+void qbrt_plat_desktop_size(int32_t *w, int32_t *h);
+
 /* _EXIT: the close requests (window close button and the like) since the
  * last call, 0 when none. Once it has been called the program handles close
  * requests itself, so the backend no longer ends the program on one. */
