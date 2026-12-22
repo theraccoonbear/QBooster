@@ -127,6 +127,8 @@ for m in jspi asyncify; do
         cdir=$OBJ/c-$m
         QBOOSTER_BUILD_TARGET=web-$m scripts/app-build-vars.sh --platform "$VARS" "$(dirname "$SRC")" ||
             die "scripts/app-build-vars.sh failed for $m"
+        # the platform lines are not secrets: logged, so a build's values can be read from its log
+        echo "web-build: $m: $(grep -h '^BUILD_' "$(dirname "$SRC")/assets/.env" 2>/dev/null | tr '\n' ' ')"
         translate "$cdir"
     fi
     LIBS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" print-libs)

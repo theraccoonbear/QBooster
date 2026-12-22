@@ -142,6 +142,8 @@ if [ "$BUILDER" = qb64pe ]; then
     unset QBOOSTER_BUILD_OS QBOOSTER_BUILD_ARCH QBOOSTER_BUILD_TARGET QBOOSTER_BUILD_CC
 fi
 scripts/app-build-vars.sh ${PLATFORM:+"$PLATFORM"} tools/apps/sss/build-vars "$SHADOW" || die "scripts/app-build-vars.sh failed"
+# the platform lines are not secrets: logged, so a build's values can be read from its log
+[ -z "$PLATFORM" ] || echo "sss-game: $(grep '^BUILD_' "$SHADOW/assets/.env" | tr '\n' ' ')"
 # tools/make-version.sh finds the repository root from its own path, here root/
 (cd "$SHADOW" && GIT_DIR="$SSS/.git" GIT_WORK_TREE="$SSS" timeout 60 tools/make-version.sh </dev/null) \
     >"$OUT/version.log" 2>&1 || { cat "$OUT/version.log" >&2; die "tools/make-version.sh failed"; }
