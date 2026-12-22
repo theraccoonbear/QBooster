@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: a2c98a7ece2a915e5b71f0ac97e182c029b85830
+# sss: b71bee6d18d5ea8ce7d068f8391f42c8cec454c7
 # host: Linux x86_64
 pair same: exit 0, diff none
   imgdiff: 0 of 76800 pixels differ beyond tol 0 (0%, allowed 0%); 0 more within tol; max channel delta 0

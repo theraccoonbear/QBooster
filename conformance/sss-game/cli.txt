@@ -1,11 +1,11 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: a2c98a7ece2a915e5b71f0ac97e182c029b85830
+# sss: b71bee6d18d5ea8ce7d068f8391f42c8cec454c7
 # host: Linux x86_64
 $ sss --version (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+a2c98a7
+Super Spaceguy Shooter 0.1.0-dev+b71bee6
 $ sss --help (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+a2c98a7
+Super Spaceguy Shooter 0.1.0-dev+b71bee6
 
 Usage: sss [options]
 
@@ -19,8 +19,8 @@ Options:
   --difficulty <level>   Play every run at this level (easy, normal or hard), whatever Settings says
   --debug                Enable debug overlay and stdout event logging
   --no-telem             Disable gameplay telemetry for this session
-                         Dev, cheat and test flags imply it: any --...-dev flag, --god, --nerf, --scene, --bench, --input-script, --explode, --seed, --frames, --credits, --ships, --shields, --fuel, --pup, --screenshot-at, --leaderboard-file
-  --telem                Keep telemetry on in a session where a dev or test flag would turn it off (consent still applies; --no-telem wins)
+                         Telemetry is on by default, also with dev, cheat and test flags; session_start names those in flags=
+  --telem                Accepted and changes nothing: telemetry is on by default (consent still applies; --no-telem wins)
   --input-script <file>  Play from a script instead of the keyboard (see src/sys/inputscript.bas)
   --script-override      Let flags here differ from the input script's #! header (this line wins)
   --leaderboard-file <file>  Show this saved top_scores JSON on the leaderboard (no network)

@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: a2c98a7ece2a915e5b71f0ac97e182c029b85830
+# sss: b71bee6d18d5ea8ce7d068f8391f42c8cec454c7
 # host: Linux x86_64
 0 GS_TITLE 2 title TITLE mus=title
 6 GS_PLAYING 34 tutorial PLAY type=combat script=tutorial mus=lvl1 trigger=3
@@ -17,4 +17,5 @@
 196 TUT done
 197 GS_CRAWL 3 level1 CRAWL txt=stage1 mus=crawl
 258 GS_PLAYING 4 level1 PLAY type=combat mus=lvl1 trigger=12 roster=solo,vcol
+1500 FUEL phase=combat chapter=1 used=23.0 frames=1242 boost=0 kills=0
 1500 EXIT

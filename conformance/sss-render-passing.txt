@@ -43,3 +43,5 @@ slingshot2_lead
 slingshot2_warp
 win_tally
 win_tally_egg
+slingshot2
+slingshot2_dive

@@ -49,6 +49,8 @@ int qbrt_browser_js_pad_poll(float *ev, char *name, int name_cap);
 void qbrt_browser_js_resize_stretch(void);
 void qbrt_browser_js_fullscreen_request(int mode, int smooth);
 int qbrt_browser_js_fullscreen_mode(void);
+int qbrt_browser_js_desktop_width(void);
+int qbrt_browser_js_desktop_height(void);
 int qbrt_browser_js_screen_place(float *place);
 double qbrt_browser_js_sleep_end(double ms);
 int qbrt_browser_js_audio_rate(void);
@@ -121,6 +123,11 @@ void qbrt_plat_fullscreen_request(int mode, int smooth) {
 
 int qbrt_plat_fullscreen_mode(void) {
     return qbrt_browser_js_fullscreen_mode();
+}
+
+void qbrt_plat_desktop_size(int32_t *w, int32_t *h) {
+    *w = qbrt_browser_js_desktop_width();
+    *h = qbrt_browser_js_desktop_height();
 }
 
 /* A page has no close button the program can see: leaving it ends it. */
