@@ -40,7 +40,7 @@ CC1=qbooster-0123456789ab
 
 # ---- the contract's values per artifact, as the build of each artifact asks for them -----------
 env_of QBOOSTER_BUILD_CC=$CC1 QBOOSTER_BUILD_TARGET=sss-linux-x86_64 --
-want_env "sss-linux-x86_64: steamdeck, x86_64" steamdeck x86_64 sss-linux-x86_64 $CC1
+want_env "sss-linux-x86_64: linux, x86_64" linux x86_64 sss-linux-x86_64 $CC1
 
 env_of QBOOSTER_BUILD_CC=$CC1 QBOOSTER_BUILD_TARGET=sss-apk QBOOSTER_BUILD_ARCH=arm64 --
 want_env "sss-apk arm64-v8a: android, arm64" android arm64 sss-apk $CC1

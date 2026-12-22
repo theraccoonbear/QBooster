@@ -4,7 +4,7 @@
 #   scripts/build-platform.sh         print BUILD_OS, BUILD_ARCH, BUILD_TARGET and BUILD_CC
 #   scripts/build-platform.sh --cc    print only the BUILD_CC value
 #
-#   BUILD_OS      windows, linux, macos, ios, android, web, switch, vita, wiiu or steamdeck
+#   BUILD_OS      windows, linux, macos, ios, android, web, switch, vita or wiiu
 #   BUILD_ARCH    x86_64, arm64, x86, armv7, ppc or wasm32
 #   BUILD_TARGET  the artifact or flavour (table below); `host` for a build with no target
 #   BUILD_CC      qbooster-<12 characters of this checkout's commit>, plus -dirty when tracked
@@ -16,7 +16,7 @@
 #   host                 this machine's OS and architecture
 #   libretro             this machine's OS and architecture (a core built and tested here)
 #   sss-macos            macos, this machine's architecture
-#   sss-linux-x86_64     steamdeck, x86_64 (the Steam Deck tarball, the only Linux artifact)
+#   sss-linux-x86_64     linux, x86_64 (the Linux and Steam Deck tarball, the only Linux artifact)
 #   sss-windows-x86_64   windows, x86_64
 #   sss-apk              android, the ABI's architecture: QBOOSTER_BUILD_ARCH must be arm64 or x86_64
 #   sss-ios              ios, arm64
@@ -34,7 +34,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 die() { echo "build-platform: $*" >&2; exit 2; }
 
-OS_SET=' windows linux macos ios android web switch vita wiiu steamdeck '
+OS_SET=' windows linux macos ios android web switch vita wiiu '
 ARCH_SET=' x86_64 arm64 x86 armv7 ppc wasm32 '
 
 host_os() {
@@ -83,7 +83,7 @@ target=${QBOOSTER_BUILD_TARGET:-host}
 case "$target" in
 host | libretro) os=$(host_os) arch=$(host_arch) ;;
 sss-macos) os=macos arch=$(host_arch) ;;
-sss-linux-x86_64) os=steamdeck arch=x86_64 ;;
+sss-linux-x86_64) os=linux arch=x86_64 ;;
 sss-windows-x86_64) os=windows arch=x86_64 ;;
 sss-apk)
     os=android
