@@ -35,6 +35,7 @@ title
 title_launch
 title_launch_pad
 title_pad
+username_confirm
 username_pad
 credits
 pup_gallery

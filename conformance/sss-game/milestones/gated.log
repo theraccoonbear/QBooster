@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: 738a21ae85212c89018edaf403b57894fc546823
+# sss: ee7b60bdf34079ef4d1aaea135f153a6d81f6e25
 # host: Linux x86_64
 0 GS_TITLE 2 title TITLE mus=title
 6 GS_PLAYING 34 tutorial PLAY type=combat script=tutorial mus=lvl1 trigger=3

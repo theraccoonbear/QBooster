@@ -7,6 +7,7 @@ asteroid_models_test
 attack_test
 backdrop_test
 callsign_pad_test
+callsign_repeat_test
 cli_telem_test
 dbg_output_test
 enemy_attack_test

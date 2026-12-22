@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: 738a21ae85212c89018edaf403b57894fc546823
+# sss: ee7b60bdf34079ef4d1aaea135f153a6d81f6e25
 # host: Linux x86_64
 about	ui	pass	200:match
 asteroids4	gameplay	pass	700:match 900:match
@@ -34,6 +34,7 @@ title	ui	pass	100:match 160:match
 title_launch	ui	pass	100:match 140:match
 title_launch_pad	ui	pass	100:match
 title_pad	ui	pass	100:match 160:match
+username_confirm	ui	pass	32:match 42:match
 username_pad	ui	pass	40:match
 win_tally	gameplay	pass	2035:match 2100:match
 win_tally_egg	gameplay	pass	60:match 2035:match 2100:match

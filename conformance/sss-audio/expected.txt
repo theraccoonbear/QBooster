@@ -1,6 +1,6 @@
 # Written by scripts/sss-audio-oracle.sh --bless from the qb64pe builds; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: 738a21ae85212c89018edaf403b57894fc546823
+# sss: ee7b60bdf34079ef4d1aaea135f153a6d81f6e25
 # host: Linux x86_64
 f0dcb2c59c32662de34ca28e10973e9cf53ffb78c91b9f6dd7d2986a2e9bfe17 997 mus-all.out
 ec7e0f0ed19155dcf1259354e1ca6dfd18abf4c515a0849f693c7f10d02a5f45 1440044 mus-all/asteroid.wav
