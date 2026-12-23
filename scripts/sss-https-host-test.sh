@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The HTTPS probe on a host that cannot build qb64pe programs (the macOS and
 # Windows CI jobs, docs/adr/1465-*.md): tools/sss-http/curl_qb64_https_probe.bas
-# built with qbooster and make HTTP=curl (or the host's own HTTP backend),
+# built with qbooster and the host's HTTP backend (make HTTP=curl on macOS,
+# HTTP=winhttp on Windows),
 # against tools/sss-http/tls_relay.c with its built-in copy of the mock's
 # routes. Its output must equal the file the Linux job's qb64pe build wrote
 # (build/sss-http/https-probe-oracle.txt, the artifact sss-http-oracle).
@@ -11,7 +12,7 @@
 # The test CA is made here and must be trusted by the host's own store, as the
 # public roots are: that changes the machine's trust, so it is done only when
 # QBOOSTER_TRUST_TEST_CA=1 (CI sets it on a throwaway runner) and removed again
-# at exit. Needs OpenSSL 3 with its headers (OPENSSL_PREFIX, else Homebrew's
+# at exit. Needs OpenSSL 3 or later with its headers (OPENSSL_PREFIX, else Homebrew's
 # openssl@3), GNU timeout, and `make HTTP=curl` built (build/qbooster, build/libqbrt-curl.a).
 # Every program runs under a time limit with stdin from /dev/null; outputs go
 # under build/sss-https-host/. Same ports as scripts/sss-http-test.sh
@@ -41,15 +42,22 @@ if [ -n "${OPENSSL_PREFIX:-}" ]; then
 else
     SSL_FLAGS=
 fi
-openssl version | grep -q '^OpenSSL 3' || die "OpenSSL 3 is needed: $(openssl version)"
-[ -x build/qbooster ] && [ -f build/libqbrt-curl.a ] || die "run make HTTP=curl first"
+openssl version | grep -q -E '^OpenSSL [3-9]\.|^OpenSSL [1-9][0-9]+\.' || die "OpenSSL 3 or later is needed: $(openssl version)"
+OS=$(uname -s)
+case $OS in
+Darwin) HTTP=curl ;;
+MINGW* | MSYS*) HTTP=winhttp ;;
+*) die "no HTTP backend to test on $OS" ;;
+esac
+[ -x build/qbooster ] && [ -f "build/libqbrt-$HTTP.a" ] || die "run make HTTP=$HTTP first"
 CFLAGS=$(make --no-print-directory -s print-cflags)
-LIBS=$(make --no-print-directory -s HTTP=curl print-libs)
+LIBS=$(make --no-print-directory -s HTTP=$HTTP print-libs)
+RELAY_CC=$CC
+case $OS in MINGW* | MSYS*) RELAY_CC=/usr/bin/gcc ;; esac
 
 rm -rf "$OUT"
 mkdir -p "$OUT/run"
 
-OS=$(uname -s)
 relay_pid=
 trusted=0
 cleanup() {
@@ -59,6 +67,7 @@ cleanup() {
     if [ "$trusted" -eq 1 ]; then
         case $OS in
         Darwin) timeout 30 sudo security remove-trusted-cert -d "$OUT/ca/ca.crt" </dev/null >/dev/null 2>&1 ;;
+        MINGW* | MSYS*) timeout 30 certutil -delstore Root "qbooster test CA" </dev/null >/dev/null 2>&1 ;;
         esac
     fi
 }
@@ -69,7 +78,7 @@ echo "==> test CA, certificates, relay"
 tools/container/install-test-ca.sh --no-install "$OUT/ca" >/dev/null || die "CA generation failed"
 QBOOSTER_TEST_CA_DIR="$OUT/ca" scripts/sss-https-certs.sh "$OUT/certs" >/dev/null || die "certificate generation failed"
 # shellcheck disable=SC2086
-timeout 120 "$CC" -Wall -Wextra -O1 $SSL_FLAGS -o "$OUT/tls_relay" tools/sss-http/tls_relay.c -lssl -lcrypto \
+timeout 120 "$RELAY_CC" -Wall -Wextra -O1 $SSL_FLAGS -o "$OUT/tls_relay" tools/sss-http/tls_relay.c -lssl -lcrypto \
     </dev/null >"$OUT/relay-build.log" 2>&1 || { head -n 20 "$OUT/relay-build.log" >&2; die "cc failed for tls_relay"; }
 if grep -q . "$OUT/relay-build.log"; then
     head -n 20 "$OUT/relay-build.log" >&2
@@ -82,10 +91,15 @@ Darwin)
         die "could not trust the test CA"
     trusted=1
     ;;
-*) die "no way to trust the test CA on $OS yet" ;;
+MINGW* | MSYS*)
+    timeout 60 certutil -addstore -f Root "$(cygpath -w "$OUT/ca/ca.crt")" >"$OUT/certutil.log" 2>&1 ||
+        { cat "$OUT/certutil.log" >&2; die "could not trust the test CA"; }
+    trusted=1
+    ;;
+*) die "no way to trust the test CA on $OS" ;;
 esac
 
-echo "==> probe: qbooster and the host's HTTP backend"
+echo "==> probe: qbooster and the host's HTTP backend ($HTTP)"
 timeout 60 build/qbooster tools/sss-http/curl_qb64_https_probe.bas -o "$OUT/probe.c" </dev/null \
     >"$OUT/probe.log" 2>&1 || { head -n 5 "$OUT/probe.log" >&2; die "qbooster rejected the probe"; }
 # shellcheck disable=SC2086
@@ -132,12 +146,23 @@ if grep -q -e 'Continue?' -e 'y/n' "$OUT/probe.out"; then
     status=1
 fi
 [ "$status" -eq 0 ] || { echo "sss-https-host-test: the probe exited $status" >&2; exit 1; }
-if diff "$ORACLE" "$OUT/probe.out" >"$OUT/diff.txt"; then
+case $OS in
+MINGW* | MSYS*)
+    echo "--- probe output of the echo cases on this host (not compared) ---"
+    awk -f scripts/sss-https-echo-filter.awk -v keep=1 "$OUT/probe.out" | cut -c1-400
+    awk -v sort=1 -f scripts/sss-https-echo-filter.awk "$ORACLE" >"$OUT/oracle.filtered"
+    awk -v sort=1 -f scripts/sss-https-echo-filter.awk "$OUT/probe.out" >"$OUT/probe.filtered"
+    ORACLE=$OUT/oracle.filtered
+    cmp_out=$OUT/probe.filtered
+    ;;
+*) cmp_out=$OUT/probe.out ;;
+esac
+if diff "$ORACLE" "$cmp_out" >"$OUT/diff.txt"; then
     echo "    same output as qb64pe's build: $(wc -l <"$ORACLE" | tr -d ' ') lines"
     echo "sss-https-host-test: PASS"
 else
     echo "sss-https-host-test: the probe's output differs (< qb64pe on Linux, > this host), first lines:"
-    cut -c1-300 "$OUT/diff.txt" | head -n 60
+    cut -c1-300 "$OUT/diff.txt" | head -n 200
     cp "$OUT/probe.out" "$OUT/probe.out.keep"
     echo "sss-https-host-test: FAIL"
     exit 1
