@@ -17,6 +17,11 @@
 # build/web-test/touch-pad) against runtime/tests/pads/touch.txt, and SSS on a
 # phone's screen in landscape and portrait with the controls clear of the game.
 #
+# The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
+# in a page whose hiding and showing are emulated, as a visibilitychange and as
+# a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
+# the program step on, with no animation frame given while hidden.
+#
 # Files kept across visits and HTTP (docs/adr/1067-*.md):
 #   - conformance/files_persist.bas, built with its directory under the kept
 #     $HOME and the argument "once", is loaded three times in one browser
@@ -99,6 +104,8 @@ done
 if [ ${#TOUCH[@]} -gt 0 ]; then
     scripts/web-build.sh runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
 fi
+# the page-hidden signal (docs/adr/1511-*.md)
+scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # files kept across reloads: the program's directory under the kept $HOME
 scripts/web-build.sh --program /home/web_user/files_persist/files_persist --args once \
     conformance/files_persist.bas "$OUT/files_persist" >/dev/null || die "cannot build files_persist for the browser"
@@ -193,6 +200,10 @@ for mech in jspi asyncify; do
         check 180 --url "${base}web-test/touch-pad/" --wasm "$mech" \
             --check touch --case runtime/tests/pads/touch.bas --expected runtime/tests/pads/touch.txt
     fi
+    for kind in visibility pagehide; do
+        check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
+            --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt
+    done
     if [ "$SSS" = 1 ]; then
         check 300 --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss --touch 1 --shot "$OUT/sss-touch-$mech.png"
     fi

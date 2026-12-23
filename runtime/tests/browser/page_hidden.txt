@@ -1,0 +1,4 @@
+start: none
+hidden
+stepping while hidden
+visible
