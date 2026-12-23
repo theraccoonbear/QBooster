@@ -3,7 +3,7 @@
 # SSS checkout pinned by sss.ref, with qbooster or, for the oracle, with qb64pe.
 #
 # usage: scripts/sss-game.sh [--qb64pe | --qb64pe-o2] [FILE.bas ...]   (default: sss.bas tools/imgdiff.bas)
-#        scripts/sss-game.sh --root-only
+#        scripts/sss-game.sh --root-only | --translate-only [FILE.bas ...]
 #
 #   qbooster (default)  build/sss-game/NAME (build/sss-game/sss, build/sss-game/imgdiff).
 #                       The generated C must compile with no compiler output at all
@@ -26,6 +26,9 @@
 #   --qb64pe-o2         build/sss-game/qb64pe-o2/NAME, the same with
 #                       -f:OptimizeCppProgram=true (qb64pe then adds -O2), for
 #                       scripts/sss-bench.sh.
+#   --translate-only    translate with qbooster into SSS_GAME_OUT and stop, with no C compile: the
+#                       generated C of one artifact whose lines of assets/.env (below) differ from
+#                       the others', e.g. SSS_GAME_OUT=$PWD/build/sss-game-native.
 #   --root-only         only make root/ (below) and stop, for builds of other kinds
 #                       (scripts/sss-web.sh).
 #
@@ -37,7 +40,11 @@
 #     GIT_DIR and GIT_WORK_TREE naming the checkout, so the version names the
 #     checkout's commit (0.1.0-dev+<sha>, "-dirty" if it has local changes) as a
 #     build inside the checkout does;
-#   - assets/.env is empty: no telemetry credentials ($EMBED needs the file).
+#   - assets/.env is written by scripts/app-build-vars.sh --platform from SSS_DB_URL and SSS_DB_KEY
+#     and from the platform scripts/build-platform.sh resolves (BUILD_OS, BUILD_ARCH, BUILD_TARGET,
+#     BUILD_CC; QBOOSTER_BUILD_TARGET names the artifact, default host; the qb64pe builds keep
+#     those lines empty), per tools/apps/sss/build-vars (ADR-1486). The secrets are empty when
+#     unset, as in every build without credentials ($EMBED needs the file).
 # tools/bake_speech_dict, tools/buildqb's other pre-build step, is not run: it
 # regenerates assets/speech_dict.txt, which SSS commits, so at a pinned commit it is
 # already current, and running it would write into the checkout.
@@ -93,13 +100,15 @@ if [ "${1:-}" = --qb64pe-build ]; then
 fi
 
 BUILDER=qbooster
+TRANSLATE_ONLY=0
 QBDIR=qb64pe
 case "${1:-}" in
 --qb64pe) BUILDER=qb64pe; shift ;;
 --qb64pe-o2) BUILDER=qb64pe; QBDIR=qb64pe-o2; export SSS_GAME_QB64PE_O2=1; shift ;;
 --root-only) BUILDER=none; shift ;;
+--translate-only) TRANSLATE_ONLY=1; shift ;;
 esac
-case "${1:-}" in -*) die "usage: $0 [--qb64pe | --qb64pe-o2 | --root-only] [FILE.bas ...]" ;; esac
+case "${1:-}" in -*) die "usage: $0 [--qb64pe | --qb64pe-o2 | --root-only | --translate-only] [FILE.bas ...]" ;; esac
 [ $# -gt 0 ] || set -- sss.bas tools/imgdiff.bas
 
 cd "$ROOT" || exit 2
@@ -126,7 +135,15 @@ link_entries "$SSS" "$SHADOW" .git builds src assets
 link_entries "$SSS/src" "$SHADOW/src" sys
 link_entries "$SSS/src/sys" "$SHADOW/src/sys" version.bas
 link_entries "$SSS/assets" "$SHADOW/assets" .env
-: >"$SHADOW/assets/.env"
+PLATFORM=--platform
+if [ "$BUILDER" = qb64pe ]; then
+    # the oracle builds keep the lines empty, whatever target the environment names
+    PLATFORM=
+    unset QBOOSTER_BUILD_OS QBOOSTER_BUILD_ARCH QBOOSTER_BUILD_TARGET QBOOSTER_BUILD_CC
+fi
+scripts/app-build-vars.sh ${PLATFORM:+"$PLATFORM"} tools/apps/sss/build-vars "$SHADOW" || die "scripts/app-build-vars.sh failed"
+# the platform lines are not secrets: logged, so a build's values can be read from its log
+[ -z "$PLATFORM" ] || echo "sss-game: $(grep '^BUILD_' "$SHADOW/assets/.env" | tr '\n' ' ')"
 # tools/make-version.sh finds the repository root from its own path, here root/
 (cd "$SHADOW" && GIT_DIR="$SSS/.git" GIT_WORK_TREE="$SSS" timeout 60 tools/make-version.sh </dev/null) \
     >"$OUT/version.log" 2>&1 || { cat "$OUT/version.log" >&2; die "tools/make-version.sh failed"; }
@@ -174,6 +191,12 @@ for src in "$@"; do
             head -n 5 "$log" >&2
             echo "sss-game: qbooster printed diagnostics for $src" >&2
             failed=1
+            continue
+        fi
+        if [ "$TRANSLATE_ONLY" = 1 ]; then
+            rm -f "$BIN/$name.c" "$BIN/$name.h" "$BIN/$name".[0-9]*.c
+            mv -f "$new"/* "$BIN"/ && rmdir "$new"
+            echo "sss-game: translated $src to $BIN/$name.c"
             continue
         fi
         stamp="$CC $CFLAGS $LIBS $(cksum <"${LIBS%% *}")"

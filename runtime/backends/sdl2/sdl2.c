@@ -620,6 +620,19 @@ void qbrt_sdl2_op_fullscreen_mode(void *arg) {
     fs->mode = fs_mode;
 }
 
+/* Only once the window's video is up: a program without a window reads 0
+ * (qb64pe's func__desktopwidth needs a display). */
+void qbrt_sdl2_op_desktop(void *arg) {
+    qbrt_sdl2_size *sz = arg;
+    SDL_DisplayMode m;
+    sz->w = 0;
+    sz->h = 0;
+    if (qbrt_sdl2_video == 1 && SDL_GetDesktopDisplayMode(0, &m) == 0) {
+        sz->w = m.w;
+        sz->h = m.h;
+    }
+}
+
 /* Audio (docs/adr/1057-*.md). The raw queue plays on SDL's default device
  * through SDL_QueueAudio. SDL_GetQueuedAudioSize counts the frames not yet
  * handed to the device callback, which is what qb64pe's _SNDRAWLEN counts

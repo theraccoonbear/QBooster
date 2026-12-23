@@ -151,3 +151,7 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
   - `h& = _OPENCLIENT("TCP/IP:1:127.0.0.1")`, `PRINT h&` → ` 0`;
   - `$EXEICON:'./no_such_343.ico'` → compile error `File '.../no_such_343.ico' not found`; `$EXEICON:'./junk343.ico'` (a 4-byte file that is not an icon) and `$VERSIONINFO:CompanyName=x`, `$VERSIONINFO:FILEVERSION#=1,2,3,4` → compile and run.
 - Target facts: ADR-1064 (wasm32 `_OS$`, one native qbooster), ADR-1066 (one translation per page; no console input), ADR-1067 (`HOME` and kept directories, `fetch`), ADR-1069 (libretro has no console input, files and start directory), ADR-1072 (Android `HOME`), ADR-1073 (iOS `Documents`, no HTTP), `Makefile` (`HTTP` per target).
+
+## Implementation note (#490)
+
+`_DESKTOPWIDTH` and `_DESKTOPHEIGHT` are implemented first, because SSS's system_info telemetry (`src/sys/sysinfo.bas`, pin b71bee6) reads them. `qbrt_plat_desktop_size` (`runtime/platform.h`) gives 0 and 0 in the headless backend, SDL's desktop display mode in the sdl2 backend once the window's video is up (0 before it, and for a program without a window), and `screen.width` and `screen.height` in the browser. `conformance/desktop_size_console.bas` pins the `$CONSOLE:ONLY` rows (0, 0) from qb64pe 4.5.0. The window-program rows stay with #337: qb64pe's values under the conformance X server are not reproducible by the headless backend.

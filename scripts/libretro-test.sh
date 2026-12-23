@@ -130,7 +130,7 @@ if [ "$SSS_MODE" = 1 ]; then
     SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
     [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
     SSS=$(cd "$SSS" && pwd -P)
-    scripts/sss-game.sh sss.bas tools/imgdiff.bas >"$OUT/sss-game.log" 2>&1 ||
+    QBOOSTER_BUILD_TARGET=${QBOOSTER_BUILD_TARGET:-libretro} scripts/sss-game.sh sss.bas tools/imgdiff.bas >"$OUT/sss-game.log" 2>&1 ||
         { tail -n 30 "$OUT/sss-game.log"; die "scripts/sss-game.sh failed"; }
     GAME=$ROOT/build/sss-game
     scripts/libretro-core.sh -o "$OUT/sss_libretro.so" --name sss "$GAME/sss.c" >"$OUT/sss-core.log" 2>&1 ||
