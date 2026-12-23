@@ -698,13 +698,32 @@ int32_t qbrt_pos(int32_t ignore) {
     return qbrt_gfx_text_cursor("POS", &column, &width) < 0 ? 0 : column;
 }
 
-static void cls(uint32_t bg, int32_t passed) {
-    const qbrt_img *wp;
+static void cls(int32_t method, uint32_t bg, int32_t passed) {
+    qbrt_img *wp;
     if (qbrt_new_error)
         return;
     wp = qbrt_gfx_wp();
     if (!wp->console) {
-        qbrt_unimplemented(wp->text ? "CLS on a text page" : "CLS on a graphics image");
+        int32_t n, i;
+        if (wp->text) {
+            qbrt_unimplemented("CLS on a text page");
+            return;
+        }
+        if ((passed & 1) && (method < 0 || method > 1)) {
+            qbrt_unimplemented("CLS with a method other than 0 and 1 on a graphics image");
+            return;
+        }
+        /* sub_cls, 32-bit graphics, methods 0 and 1 (no VIEW, so the viewport
+         * is the whole image): the fill ignores alpha, and the graphics
+         * cursor moves to the centre (conformance/gfx_cls_image,
+         * gfx_cls_image_method) */
+        if (!(passed & 2))
+            bg = wp->background_color;
+        n = wp->width * wp->height;
+        for (i = 0; i < n; i++)
+            wp->px[i] = bg;
+        wp->x = (float)wp->width / 2.0f;
+        wp->y = (float)wp->height / 2.0f;
         return;
     }
     /* sub_cls (not Windows): the method is ignored; a background error still
@@ -717,7 +736,6 @@ static void cls(uint32_t bg, int32_t passed) {
 
 void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed) {
     int32_t sod = 0;
-    (void)method;
     if (qbrt_new_error)
         return;
     qbrt_gfx_init();
@@ -725,7 +743,7 @@ void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed) {
         sod = qbrt_dest_get();
         qbrt_dest(dest);
     }
-    cls(bg, passed & 3);
+    cls(method, bg, passed & 3);
     /* sub_clsDest restores through sub__dest, which does nothing while an
      * error is pending */
     if ((passed & 4) && !qbrt_new_error)

@@ -23,6 +23,8 @@
 #                into the app's internal storage (the program's directory) at
 #                the first start after they change
 #   --abi LIST   the ABIs to build (default "arm64-v8a x86_64")
+#   --abi-c ABI=FILE.c  C for that ABI in place of PROGRAM (may be repeated): a program whose
+#                embedded data differs by ABI (docs/adr/1486-*.md) is translated once per ABI
 #   -o OUT       default build/android/NAME.apk
 #
 # The runtime is built per ABI by `make BACKEND=sdl2` into build/android/ABI/
@@ -46,9 +48,10 @@ TARGET_API=36
 OUTDIR=build/android
 
 die() { echo "android-build: $*" >&2; exit 2; }
-usage="usage: $0 [-o OUT.apk] [--name NAME] [--package ID] [--label LABEL] [--assets DIR] [--abi LIST] PROGRAM.bas|PROGRAM.c"
+usage="usage: $0 [-o OUT.apk] [--name NAME] [--package ID] [--label LABEL] [--assets DIR] [--abi LIST] [--abi-c ABI=FILE.c]... PROGRAM.bas|PROGRAM.c"
 
 out= name= pkg= label= assets= abis="arm64-v8a x86_64"
+ABIC=() # ABI=FILE.c pairs
 while [ $# -gt 0 ]; do
     case $1 in
     -o) [ $# -ge 2 ] || die "-o needs a file"; out=$2; shift ;;
@@ -57,6 +60,8 @@ while [ $# -gt 0 ]; do
     --label) [ $# -ge 2 ] || die "--label needs a label"; label=$2; shift ;;
     --assets) [ $# -ge 2 ] || die "--assets needs a directory"; assets=$2; shift ;;
     --abi) [ $# -ge 2 ] || die "--abi needs a list"; abis=$2; shift ;;
+    --abi-c) [ $# -ge 2 ] && [ -f "${2#*=}" ] && [ "${2%%=*}" != "$2" ] || die "--abi-c needs ABI=FILE.c"
+        ABIC+=("${2%%=*}=$(cd "$(dirname "${2#*=}")" && pwd -P)/$(basename "${2#*=}")"); shift ;;
     -*) die "$usage" ;;
     *) break ;;
     esac
@@ -139,7 +144,9 @@ for abi in $abis; do
     read -ra cflags <<<"$(make --no-print-directory -s "${margs[@]}" print-cflags)"
     obj=$work/$abi
     mkdir -p "$obj" "$stage/lib/$abi"
-    compile "$obj/program.log" $cc "${cflags[@]}" -Iruntime/core -c -o "$obj/program.o" "$csrc"
+    abisrc=$csrc
+    for p in ${ABIC[@]+"${ABIC[@]}"}; do [ "${p%%=*}" = "$abi" ] && abisrc=${p#*=}; done
+    compile "$obj/program.log" $cc "${cflags[@]}" -Iruntime/core -c -o "$obj/program.o" "$abisrc"
     compile "$obj/entry.log" $cc "${cflags[@]}" -I"$SDL/include" "-DQBRT_ANDROID_NAME=\"$name\"" \
         -c -o "$obj/entry.o" runtime/backends/android/qbrt_android.c
     compile "$obj/link.log" $cc -shared -o "$stage/lib/$abi/libmain.so" "$obj/program.o" "$obj/entry.o" \

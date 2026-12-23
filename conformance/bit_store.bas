@@ -1,0 +1,72 @@
+' Probes stores into _BIT and _UNSIGNED _BIT variables of each width: the low n bits kept, sign-extended for a signed one, a float rounded first
+$CONSOLE:ONLY
+DIM pad1 AS LONG
+DIM b AS _BIT, ub AS _UNSIGNED _BIT
+DIM b3 AS _BIT * 3, ub3 AS _UNSIGNED _BIT * 3
+DIM b16 AS _BIT * 16, ub16 AS _UNSIGNED _BIT * 16
+DIM b32 AS _BIT * 32, ub32 AS _UNSIGNED _BIT * 32
+DIM pad2 AS LONG
+DIM b33 AS _BIT * 33
+DIM pad3 AS LONG
+DIM ub33 AS _UNSIGNED _BIT * 33
+DIM pad4 AS LONG
+DIM b63 AS _BIT * 63
+DIM pad5 AS LONG
+DIM ub63 AS _UNSIGNED _BIT * 63
+DIM pad6 AS LONG
+DIM b64 AS _BIT * 64
+DIM pad7 AS LONG
+DIM ub64 AS _UNSIGNED _BIT * 64
+DIM pad8 AS LONG
+b = 0: PRINT b
+b = 1: PRINT b
+b = 2: PRINT b
+b = 3: PRINT b
+b = -1: PRINT b
+b = 1.5: PRINT b
+b = 0.5: PRINT b
+b = 2.5: PRINT b
+ub = 1: PRINT ub
+ub = 2: PRINT ub
+ub = 3: PRINT ub
+ub = -1: PRINT ub
+ub = 0.6: PRINT ub
+b3 = 3: PRINT b3
+b3 = 4: PRINT b3
+b3 = 7: PRINT b3
+b3 = 9: PRINT b3
+b3 = -4: PRINT b3
+b3 = -5: PRINT b3
+b3 = 3.7: PRINT b3
+ub3 = -1: PRINT ub3
+ub3 = 9: PRINT ub3
+ub3 = 7: PRINT ub3
+b16 = 32767: PRINT b16
+b16 = 32768: PRINT b16
+b16 = 65535: PRINT b16
+b16 = 65536: PRINT b16
+ub16 = 65535: PRINT ub16
+ub16 = 65536: PRINT ub16
+ub16 = -1: PRINT ub16
+b32 = 2147483647: PRINT b32
+b32 = 2147483648: PRINT b32
+b32 = -1: PRINT b32
+ub32 = -1: PRINT ub32
+ub32 = 4294967296: PRINT ub32
+ub32 = 2147483648: PRINT ub32
+b33 = 4294967295: PRINT b33
+b33 = 4294967296: PRINT b33
+b33 = -1: PRINT b33
+ub33 = -1: PRINT ub33
+ub33 = 8589934593: PRINT ub33
+b63 = -1: PRINT b63
+b63 = 4611686018427387904: PRINT b63
+ub63 = -1: PRINT ub63
+b64 = -1: PRINT b64
+b64 = 9223372036854775807: PRINT b64
+ub64 = -1: PRINT ub64
+ub64 = 5: PRINT ub64
+x& = 70000: b16 = x&: PRINT b16
+y~& = 4294967295: b3 = y~&: PRINT b3
+z## = 5.5: ub3 = z##: PRINT ub3
+SYSTEM

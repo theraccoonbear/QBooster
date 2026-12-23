@@ -162,7 +162,7 @@ void ex_field_index(StrBuf *b, Expr *e);
 /* ERASE (and REDIM) of a whole array element of a TYPE: its values zeroed in place. */
 void ex_member_clear(Emitter *E, Expr *e);
 #if defined(__GNUC__)
-__attribute__((format(printf, 2, 3)))
+__attribute__((format(QB_PRINTF_FORMAT, 2, 3)))
 #endif
 void ex_line(Emitter *E, const char *fmt, ...);
 

@@ -35,6 +35,8 @@ static void type_len(Sema *s, Expr *e) {
     if (x->kind == EX_CALL && x->nargs == 0)
         fatal_at(e->line, "'%s()' names a whole array, which only a SUB or FUNCTION argument can be", x->text);
     sx_expr(s, x);
+    if (qt_is_bit(x->qt))
+        fatal_at(e->line, "Variable/element cannot be _BIT aligned");
     int ref = x->kind == EX_VAR || x->kind == EX_INDEX || x->kind == EX_FIELD;
     if (x->qt != QT_STRING && !ref)
         fatal_at(e->line, "LEN of a numeric expression: use a string or a variable");
@@ -138,7 +140,7 @@ static void emit_hex(StrBuf *b, Expr *e) {
     /* no conversion to the QB type: func_hex(70000, 4) for 70000~% (literal_narrow_suffix) */
     sb_printf(b, QBOOSTER_RT_PREFIX "%s((int64_t)(", e->bi->rt);
     ex_expr(b, x);
-    sb_printf(b, "), %d)", hex ? bits / 4 : bits);
+    sb_printf(b, "), %d)", hex ? (bits + 3) / 4 : bits);
 }
 
 /* _TOSTR$(number[, digits]): qb64pe passes the number cast to its QB type

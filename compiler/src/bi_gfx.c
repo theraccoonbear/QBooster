@@ -496,6 +496,8 @@ const Builtin gfx_funcs[] = {
     {"_DISPLAY", "display_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_AUTODISPLAY", "autodisplay_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_FULLSCREEN", "fullscreen_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_DESKTOPWIDTH", "desktopwidth", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_DESKTOPHEIGHT", "desktopheight", "", QT_LONG, 1, NULL, NULL, 0},
     {"_SMOOTH", "smooth_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_EXIT", "exit_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_MOUSEINPUT", "mouseinput", "", QT_LONG, 1, NULL, NULL, 0},
