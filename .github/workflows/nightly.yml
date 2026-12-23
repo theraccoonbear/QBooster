@@ -1,0 +1,59 @@
+name: nightly
+
+# The public `nightly` pre-release: the single-file downloads of the latest fully green run of
+# ci on main, under stable names (docs/adr/1506-*.md). Only a completed, successful ci run of a
+# push to main (or a manual ci run on main) starts it; pull requests and forks never do.
+# scripts/nightly-release.sh checks the run again before it publishes anything.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ci run to publish (default: the latest successful push run on main)"
+        required: false
+        type: string
+
+# Nothing by default; the one job below asks for what it needs.
+permissions: {}
+
+# One update at a time, in the order runs finish; a waiting update is never dropped.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-24.04
+    # contents: write moves the nightly tag and edits the release; actions: read downloads another run's artifacts
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # main's own checkout: the script and the notes template are main's, whatever run is published
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+      - if: github.event_name == 'workflow_run'
+        run: scripts/nightly-release.sh --repo "$GITHUB_REPOSITORY" --require-head --run-id "$RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+      - if: github.event_name == 'workflow_dispatch' && inputs.run_id != ''
+        run: scripts/nightly-release.sh --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+      - if: github.event_name == 'workflow_dispatch' && inputs.run_id == ''
+        run: scripts/nightly-release.sh --repo "$GITHUB_REPOSITORY" --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

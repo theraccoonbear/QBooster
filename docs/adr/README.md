@@ -89,4 +89,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1462](1462-desktop-builds-of-sss.md) | Proposed | Each desktop download of SSS is one executable, with SDL2 linked statically and only the operating system's libraries needed |
 | [1465](1465-http-without-libcurl-per-target-backends.md) | Accepted | HTTP(S) without libcurl: a loopback HTTPS test against qb64pe, and per-target backends |
 | [1486](1486-build-time-app-variables-from-secrets.md) | Proposed | An app's build-time variables come from a manifest and GitHub secrets, on main and manual runs only |
+| [1506](1506-nightly-public-release-of-the-single-file-downloads.md) | Proposed | A public `nightly` pre-release holds the single-file downloads of the latest green `main` |
 <!-- adr-index:end -->
