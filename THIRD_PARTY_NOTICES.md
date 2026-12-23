@@ -86,6 +86,12 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+### Mbed TLS 3.6.8
+
+Vendored unmodified in `third_party/mbedtls/` (`include/`, `library/` and `LICENSE`, written by `scripts/vendor-mbedtls.sh`; ADR-1505). Source: https://github.com/Mbed-TLS/mbedtls, release `mbedtls-3.6.8` (the 3.6 long-term-support line), tarball `mbedtls-3.6.8.tar.bz2`, SHA-256 `bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b`. Licence: "Apache-2.0 OR GPL-2.0-or-later" (the SPDX line of every file and the opening of `LICENSE`, which holds both texts); QBooster takes it under Apache-2.0. The release has no `NOTICE` file. Every source file carries "Copyright The Mbed TLS Contributors". Only the configuration (`third_party/mbedtls/qbrt_mbedtls_config.h`, QBooster's own, MIT) and the build rules are QBooster's.
+
+Where it enters: `runtime/backends/http/qbrt_http_mbedtls.c`, the HTTP and HTTPS backend of native Linux builds, which are the default there. A program that makes no HTTP call links none of it. A binary that contains it is a combined work under the Apache-2.0 terms, whose text is `third_party/mbedtls/LICENSE`; the licence requires that text to accompany a redistribution. The notice that travels with the one-file Linux download is the text of this section and a pointer to `third_party/mbedtls/LICENSE`; embedding it in the executable is not done yet.
+
 ## Assets in the repository
 
 `conformance/assets/sss/` holds unmodified PNG copies from Super-Spaceguy-Shooter (SSS) used as test fixtures. They are not part of QBooster's code and are not covered by `LICENSE`: five are SSS original assets under CC BY-SA 4.0 (attribution: Super-Spaceguy-Shooter, theraccoonbear), and `planet-06-clean.png` is CC0 (Voidweaver.space). Per-file detail: `conformance/assets/sss/README.md`.
@@ -120,6 +126,8 @@ What each artifact CI uploads (`.github/workflows/ci.yml`) links or bundles. Fac
 | SSS assets (music, models, PNGs, narrators, `cmudict-0.txt`) | same pin | the game's own about text (`assets/gametext.txt`) credits CC BY 3.0 (asteroid models, via Poly Pizza), CC0 (planet imagery) and the CMU Pronouncing Dictionary ("Copyright (C) 1993-2015 Carnegie Mellon University", BSD-style notice in the head of `cmudict-0.txt`). Per-asset provenance beyond that text is unverified | `assets/gametext.txt` lines 140-190; head of `cmudict-0.txt` in the downloaded `sss-switch` artifact |
 
 An `sss-*` artifact is therefore a combined work containing GPL-3.0 code. Source for it is: QBooster at the commit of the CI run that built it (https://github.com/theraccoonbear/QBooster) and SSS at the commit in `sss.ref` (https://github.com/theraccoonbear/Super-Spaceguy-Shooter). The artifacts do not carry licence texts inside them (the `sss-switch` directory holds no licence, readme or notice file); this file is the notice for them.
+
+The public `nightly` release (ADR-1506) republishes these artifacts under stable names (the tree artifacts as tar.gz archives) with release notes that give the QBooster, SSS and RetroArch source commits above; it adds no component of its own.
 
 ### sss-switch (RetroArch `.nro` with QBooster's libretro core)
 
@@ -246,13 +254,15 @@ Built by `scripts/ios-build.sh` with `scripts/ios-sdl2.sh` and `scripts/macos-io
 | Apple frameworks (CoreVideo, CoreAudio, AudioToolbox, AVFoundation, CoreBluetooth, CoreGraphics, CoreMotion, Foundation, GameController, Metal, OpenGLES, QuartzCore, UIKit, CoreHaptics) and libSystem | Xcode on the runner (not pinned in the repository) | Apple SDK terms; system, not bundled | listed in ADR-1073 from `sdl2-config --static-libs` | ADR-1073 |
 | QBooster runtime, SSS | as above | as above | the executable | as above |
 
-### sss-linux-x86_64 (one executable in a tarball)
+### sss-linux-x86_64 (one executable in a tarball, ADR-1462, ADR-1505)
 
 Built by `scripts/steamdeck-sdl2.sh` and `scripts/steamdeck-pack.sh` (ADR-1380, ADR-1462) in Valve's Steam Runtime 3 "sniper" SDK image (`steamrt/sniper/sdk:3.0.20261209.273065`, digest prefix `538467fc`). The tarball `sss-linux-x86_64.tar.gz` holds one file, `sss`: no launcher, `lib/` directory or `.args`. SDL2 is linked statically (`-DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_DEPS_SHARED=ON`), so SDL2 itself is not a separate file. `steamdeck-pack.sh` fails if the program needs any library other than libc, libm, libdl, libpthread, librt and the loader, and `single-binary-check.sh --os linux` checks the tarball in CI, so no libcurl, OpenSSL, libstdc++ or libgcc_s is shipped. Contents come from reading the scripts and ADR-1462; no built tarball was inspected for this file.
 
 | Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
 |---|---|---|---|---|
 | SDL2 (`libSDL2.a`) | 2.32.10 (SHA-256 `5f5993c5...`, re-checked) | zlib licence, "Copyright (C) 1997-2025 Sam Lantinga" (`LICENSE.txt`); the licence permits static linking and does not require shipping its text in a binary | linked statically into `sss`; built by `steamdeck-sdl2.sh` | the scripts; `LICENSE.txt` |
+| Mbed TLS (TLS 1.2 and 1.3 client, X.509, PSA crypto subset) | 3.6.8 (SHA-256 of the tarball `bc54b818...`) | Apache-2.0 OR GPL-2.0-or-later, taken under Apache-2.0; text in `third_party/mbedtls/LICENSE`; "Copyright The Mbed TLS Contributors" | statically linked: `HTTP=mbedtls` is the default on native Linux (ADR-1505), and SSS's `curl_qb64` calls reference the backend; only the archive members it needs are linked (`mbedtls_` symbols in `nm`) | `third_party/mbedtls/`, `scripts/vendor-mbedtls.sh` |
+| The device's root certificates | the device's | not part of the download | read at run time from `/etc/ssl/certs/ca-certificates.crt` and the other system paths (ADR-1505) | `runtime/backends/http/qbrt_http_mbedtls.c` |
 | Code vendored in SDL2 2.32.10 | same | `src/hidapi` (GPL-3.0, BSD or original HIDAPI licence at the user's choice; "Copyright (c) 2010, Alan Ott, Signal 11 Software"); `src/libm` (Sun fdlibm notice); `src/stdlib/SDL_malloc.c` (public domain, Doug Lea); `src/video/yuv2rgb` (BSD-3-Clause, Adrien Descamps); `src/events/imKStoUCS.c` (MIT-style); Wayland protocol XML (MIT-style, Kristian Hoegsberg and others) | in SDL's build globs; which end up as machine code in `sss` is unverified | SDL tarball |
 | X11, Wayland, libdecor, PulseAudio, PipeWire, ALSA, libudev, D-Bus, JACK, DRM | the device's | system libraries SDL opens with `dlopen`; not bundled | `steamdeck-sdl2.sh` header; ADR-1380 | ADR-1380 |
 | glibc | 2.31-13+deb11u14 in the image | LGPL-2.1 or later; dynamic, supplied by the device | `NEEDED` only | image `/usr/share/doc/libc6/copyright` |

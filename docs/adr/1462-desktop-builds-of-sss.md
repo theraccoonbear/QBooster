@@ -46,6 +46,10 @@ What was established:
 - The CI runs of the pull request for #462: the step summaries of `scripts/macos-sss.sh` and `scripts/single-binary-check.sh`.
 - PR #408 and ADR-1380 for the Linux tarball; PR #384's workflow and description for Windows.
 
+## Addendum: HTTP in the Linux download (ADR-1505)
+
+The HTTP bullet of the Context no longer holds for native Linux: the default `HTTP=mbedtls` (sockets and a vendored Mbed TLS) gives the Linux and Steam Deck download working HTTP and HTTPS, and `scripts/single-binary-check.sh --os linux` still passes, as Mbed TLS adds no library. The macOS download and Windows plan stay without HTTP until their own backends (#465).
+
 ## Amendment: Windows (decision 7 carried out)
 
 After PR #384 and PR #464, the `windows` job's `sss` part builds and checks the Windows download (#462):

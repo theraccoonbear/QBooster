@@ -8,7 +8,9 @@
 #   make libretro-test  scripts/libretro-test.sh (a core in a test frontend against the headless backend)
 #   make HTTP=curl      also build build/libqbrt-curl.a (HTTP through libcurl; see HTTP below)
 #   make HTTP=winhttp   Windows (MinGW-w64): build/libqbrt-winhttp.a, HTTP through WinHTTP
-#                       (the default on macOS is curl and on Windows winhttp; HTTP=none opts out)
+#   make HTTP=none      programs link build/libqbrt.a: no HTTP (the default except on native Linux,
+#                       where HTTP=mbedtls builds build/libqbrt-mbedtls.a: HTTP and HTTPS over the
+#                       vendored Mbed TLS, ADR-1505)
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
@@ -326,24 +328,25 @@ endif
 export QBRT_EXEC := $(EXEC)
 endif
 
-# HTTP for programs (platform.h section 5, docs/adr/1509-*.md). The default is
-# the backend the host's OS has: HTTP=curl on macOS (the SDK's libcurl, which is
-# /usr/lib/libcurl.4.dylib at run time) and HTTP=winhttp on Windows (MinGW-w64),
-# and HTTP=none elsewhere and for every TARGET but native. HTTP=none has none and
-# needs no library. HTTP=curl also builds build/libqbrt-curl.a, the same runtime
-# with HTTP through libcurl, which needs libcurl's headers to build and -lcurl to
-# link (make HTTP=curl print-libs); HTTP=winhttp builds build/libqbrt-winhttp.a.
-ifeq ($(origin HTTP),undefined)
-ifneq ($(or $(TARGET),native),native)
-HTTP = none
-else ifneq ($(WIN_LIBS),)
-HTTP = winhttp
+# HTTP for programs (platform.h section 5, docs/adr/1059-*.md, 1505-*.md).
+# HTTP=mbedtls, the default on native Linux, builds build/libqbrt-mbedtls.a: HTTP
+# and HTTPS over sockets and the vendored Mbed TLS, with no library beyond the C
+# library's. HTTP=curl, the default on macOS (docs/adr/1509-*.md), builds
+# build/libqbrt-curl.a with HTTP through libcurl, which needs libcurl's headers to
+# build and -lcurl to link (make HTTP=curl print-libs); on macOS that is the SDK's,
+# /usr/lib/libcurl.4.dylib at run time. HTTP=winhttp, the default on Windows
+# (MinGW-w64), builds build/libqbrt-winhttp.a. HTTP=none, the default elsewhere and
+# for every TARGET but native, has none and needs no library.
+ifeq ($(TARGET),native)
+ifeq ($(shell uname -s),Linux)
+HTTP ?= mbedtls
 else ifeq ($(shell uname -s),Darwin)
-HTTP = curl
-else
-HTTP = none
+HTTP ?= curl
+else ifneq ($(WIN_LIBS),)
+HTTP ?= winhttp
 endif
 endif
+HTTP ?= none
 HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
 HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
 HTTP_WINHTTP_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_winhttp.o
@@ -370,9 +373,24 @@ $(error HTTP=winhttp is for Windows (MinGW-w64) only)
 endif
 RT_LIB = $(BUILD)/libqbrt-winhttp.a
 RT_LIBS = $(SDL2_LIBS) -lwinhttp -lpthread -lm $(WIN_LIBS)
+else ifeq ($(HTTP),mbedtls)
+RT_LIB = $(BUILD)/libqbrt-mbedtls.a
+RT_LIBS = $(SDL2_LIBS) -lpthread -lm
 else ifneq ($(HTTP),none)
-$(error HTTP must be none, curl or winhttp, not '$(HTTP)')
+$(error HTTP must be none, curl, winhttp or mbedtls, not '$(HTTP)')
 endif
+
+# HTTP=mbedtls: HTTP and HTTPS over sockets and the vendored Mbed TLS
+# (third_party/mbedtls, docs/adr/1505-*.md). The Mbed TLS objects go into the
+# same archive, so only the members a program references are linked.
+HTTP_MBEDTLS_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_mbedtls.o $(BUILD)/obj/rt/backends/http/qbrt_http_strerror.o
+MBEDTLS_DIR = third_party/mbedtls
+MBEDTLS_SRC = $(wildcard $(MBEDTLS_DIR)/library/*.c)
+MBEDTLS_OBJ = $(patsubst $(MBEDTLS_DIR)/library/%.c,$(BUILD)/obj/mbedtls/%.o,$(MBEDTLS_SRC))
+# Mbed TLS is compiled with the project's flags (it is clean under -Wall -Wextra) plus its
+# configuration; _POSIX_C_SOURCE gives it gmtime_r and getrandom under -std=c99.
+MBEDTLS_CFLAGS = -DMBEDTLS_CONFIG_FILE='<qbrt_mbedtls_config.h>' -D_POSIX_C_SOURCE=200809L \
+	-I$(MBEDTLS_DIR) -I$(MBEDTLS_DIR)/include -I$(MBEDTLS_DIR)/library
 
 # The target the runtime and programs are built for (#64). TARGET=native, the
 # default, is the host's C compiler. TARGET=wasm builds the runtime with
@@ -612,6 +630,18 @@ $(HTTP_CURL_OBJ): runtime/backends/http/qbrt_http_curl.c runtime/platform.h $(BU
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) $(CURL_CFLAGS) -c -o $@ $<
 
+$(BUILD)/libqbrt-mbedtls.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_MBEDTLS_OBJ) $(MBEDTLS_OBJ) $(BUILD)/backend-id
+	@rm -f $@
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_MBEDTLS_OBJ) $(MBEDTLS_OBJ)
+
+$(BUILD)/obj/rt/backends/http/qbrt_http_mbedtls.o: runtime/backends/http/qbrt_http_mbedtls.c runtime/platform.h $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(MBEDTLS_CFLAGS) -c -o $@ $<
+
+$(BUILD)/obj/mbedtls/%.o: $(MBEDTLS_DIR)/library/%.c $(wildcard $(MBEDTLS_DIR)/library/*.h $(MBEDTLS_DIR)/include/*/*.h $(MBEDTLS_DIR)/*.h) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(MBEDTLS_CFLAGS) -c -o $@ $<
+
 RT_HEADERS = $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h)
 
 $(BUILD)/obj/rt/%.o: runtime/%.c $(RT_HEADERS) $(BUILD)/cc-id
@@ -755,6 +785,7 @@ ifeq ($(TARGET),native)
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
 	scripts/sss-pin-test.sh
+	scripts/nightly-release-test.sh
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif
