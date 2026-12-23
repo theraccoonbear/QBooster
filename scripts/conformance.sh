@@ -161,6 +161,9 @@ timeout 600 make --no-print-directory -s all >"$OUT/make.log" 2>&1 || { cat "$OU
 CC=$(make --no-print-directory -s print-cc)
 CFLAGS=$(make --no-print-directory -s print-cflags)
 LIBS=$(make --no-print-directory -s print-libs)
+# the failfast cases are about what a build cannot do, so they link the runtime without HTTP, which
+# is the default only where there is no HTTP backend (ADR-1505)
+LIBS_NOHTTP=$(make --no-print-directory -s HTTP=none print-libs)
 
 # under switch-linux, vita-linux and wiiu-linux the probe needs the programs' entry and C library too
 PROBE_LIBS=-lm
@@ -366,6 +369,7 @@ case_failfast() { # SRC
         return
     fi
     one_file "$name" "$OUT/ff_$base.c" && return 4
+    local LIBS=$LIBS_NOHTTP
     cc_cmd "$OUT/ff_$base" "$OUT/ff_$base.c"
     if ! timeout 120 "${CCCMD[@]}" >"$OUT/ff_$base.cc.log" 2>&1 || [ -s "$OUT/ff_$base.cc.log" ]; then
         report_fail "$name" "C compile failed or warned (${OUT#"$ROOT"/}/ff_$base.cc.log)"
