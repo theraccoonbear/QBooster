@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Milestone M4 HTTP oracle (#59): SSS's tests/http_queue_test.bas, built with
-# qbooster and the libcurl runtime (make HTTP=curl), must pass against SSS's
+# qbooster and the HTTP backend named by the argument (make HTTP=mbedtls, the
+# default, or HTTP=curl), must pass against SSS's
 # mock server, tools/http_mock_server.bas built with qb64pe (it uses _OPENHOST,
 # which qbooster does not implement). This is the check SSS's own CI makes on
 # its qb64pe build (.github/scripts/qb64test.sh, run_http_test). Then
@@ -9,7 +10,7 @@
 # build/) and with qbooster, and both builds must print the same against the
 # mock. See docs/adr/1059-*.md.
 #
-# usage: scripts/sss-http-test.sh      (in the dev image: scripts/dev.sh scripts/sss-http-test.sh)
+# usage: scripts/sss-http-test.sh [mbedtls|curl]   (in the dev image: scripts/dev.sh scripts/sss-http-test.sh)
 #
 # Needs libcurl's headers, qb64pe and the curl command, all in the dev image
 # (docs/adr/1083-*.md); no network beyond 127.0.0.1. The mock listens on
@@ -28,6 +29,8 @@ CC=${CC:-cc}
 PORT=${QBOOSTER_HTTP_PORT:-18752}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-60}
+BACKEND=${1:-mbedtls}
+case "$BACKEND" in mbedtls|curl) ;; *) echo "usage: sss-http-test.sh [mbedtls|curl]" >&2; exit 2 ;; esac
 OUT="$ROOT/build/sss-http"
 URL="http://127.0.0.1:$PORT"
 
@@ -43,10 +46,10 @@ QB64PE=${QB64PE:-$(command -v qb64pe || true)}
 export QB64PE
 command -v curl >/dev/null 2>&1 || die "the curl command is needed to wait for the mock server"
 
-timeout 600 make --no-print-directory -s HTTP=curl all </dev/null >/dev/null 2>"$ROOT/build/sss-http-make.log" ||
-    { tail -n 20 "$ROOT/build/sss-http-make.log" >&2; die "make HTTP=curl failed"; }
+timeout 600 make --no-print-directory -s HTTP=$BACKEND all </dev/null >/dev/null 2>"$ROOT/build/sss-http-make.log" ||
+    { tail -n 20 "$ROOT/build/sss-http-make.log" >&2; die "make HTTP=$BACKEND failed"; }
 CFLAGS=$(make --no-print-directory -s print-cflags)
-LIBS=$(make --no-print-directory -s HTTP=curl print-libs)
+LIBS=$(make --no-print-directory -s HTTP=$BACKEND print-libs)
 
 rm -rf "$OUT"
 mkdir -p "$OUT/run"

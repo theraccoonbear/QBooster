@@ -369,7 +369,8 @@ int qbrt_host_stop(void);
  * uses JSPI or Asyncify (runtime/backends/emscripten/, docs/adr/1064-*.md). */
 
 /* Create the program's context with a stack of stack_bytes; entry runs at
- * the first resume. 0, or -1 on failure. */
+ * the first resume. 0, or on failure a negative value: minus the error number
+ * the host reported (the pthread error code), else -1. */
 int qbrt_plat_ctx_start(void (*entry)(void), size_t stack_bytes);
 /* Host side: run the program until it yields or ends; 1 when it has ended
  * (entry returned or qbrt_plat_ctx_exit was called), else 0. */

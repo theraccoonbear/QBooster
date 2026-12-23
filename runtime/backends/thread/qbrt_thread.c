@@ -89,10 +89,12 @@ int qbrt_plat_ctx_start(void (*entry)(void), size_t stack_bytes) {
     program_entry = entry;
     if (pthread_attr_init(&attr))
         return -1;
-    r = pthread_attr_setstacksize(&attr, stack_bytes) || pthread_create(&thread, &attr, thread_main, NULL);
+    r = pthread_attr_setstacksize(&attr, stack_bytes);
+    if (!r)
+        r = pthread_create(&thread, &attr, thread_main, NULL);
     pthread_attr_destroy(&attr);
     created = !r;
-    return r ? -1 : 0;
+    return r ? (r > 0 ? -r : -1) : 0;
 }
 
 int qbrt_plat_ctx_resume(void) {
