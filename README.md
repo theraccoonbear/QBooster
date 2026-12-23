@@ -6,9 +6,29 @@ A transpiler from the QB64 (QB64-PE) dialect of BASIC to C99, plus a small C run
 
 QBooster is the project name, `qbooster` the command-line tool, and `qbrt_` the prefix of runtime symbols (QBooster runtime). The tool name is spelled in one place, `compiler/src/names.h`, for everything the transpiler writes.
 
+## Download
+
+SSS built with qbooster, no GitHub login needed:
+
+- **Browser:** https://theraccoonbear.github.io/QBooster/ (nothing to install).
+- **Everything else:** the [`nightly` release](https://github.com/theraccoonbear/QBooster/releases/tag/nightly), the latest fully green build of `main`, replaced by each green run ([ADR-1506](docs/adr/1506-nightly-public-release-of-the-single-file-downloads.md)). It is not a versioned release. `SHA256SUMS` lists the checksums. A platform is missing from it when the latest run did not build it.
+
+| Platform | Asset | Caveat |
+|---|---|---|
+| macOS (Apple silicon) | `sss-macos-arm64.zip` | Not notarised: right-click `sss`, **Open**. |
+| Linux x86-64, Steam Deck | `sss-linux-x86_64.tar.gz` | Unpack and run `./sss`. |
+| Windows | `sss-windows-x86_64.zip` | Not signed; SmartScreen warns. |
+| Android | `sss-android.apk` | Signed with a debug key; allow installs from unknown sources. |
+| iOS | `sss-ios-unsigned.ipa` | Unsigned: needs sideloading. |
+| Nintendo Switch | `sss-switch-native.nro`, or `sss-switch.zip` (in RetroArch) | Needs homebrew. |
+| PS Vita | `sss-vita-native.vpk`, or `sss-vita.zip` (in RetroArch) | Needs homebrew. |
+| Wii U | `sss-wiiu.zip` (in RetroArch) | Needs homebrew. |
+
+The builds are GPL-3.0 combined works (SSS is GPL-3.0). The release notes name the commits of the source; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists what else is linked. The builds contain the telemetry address and shared key SSS embeds, which anyone can read.
+
 ## Try it
 
-SSS built with qbooster, from CI. Apart from the browser page, every build is a workflow artifact: open [Actions](https://github.com/theraccoonbear/QBooster/actions/workflows/ci.yml), pick a run (a green run on `main` for the latest merged code), and download the artifact from the run's **Artifacts** list at the bottom of its summary page. Downloading artifacts needs a GitHub login, and artifacts expire after the repository's retention period, so an older run may have none left. GitHub wraps each artifact in a zip of its own. None of the builds is signed with a developer identity or notarised. Each desktop download is meant to be one executable file, with SDL2 linked in and only the operating system's own libraries needed ([ADR-1462](docs/adr/1462-desktop-builds-of-sss.md)); none of the desktop builds has HTTP yet (no online telemetry or leaderboard). The browser page has HTTP through `fetch` and starts SSS with no arguments, so it shows the first-run data notice and callsign prompt and sends telemetry and scores as the desktop qb64pe build does, once the telemetry server answers with CORS headers ([ADR-1067](docs/adr/1067-browser-storage-and-http.md)); a request that fails leaves the game playable.
+SSS built with qbooster, from CI. Apart from the browser page and the `nightly` release above, every build is a workflow artifact: open [Actions](https://github.com/theraccoonbear/QBooster/actions/workflows/ci.yml), pick a run (a green run on `main` for the latest merged code), and download the artifact from the run's **Artifacts** list at the bottom of its summary page. Downloading artifacts needs a GitHub login, and artifacts expire after the repository's retention period, so an older run may have none left. GitHub wraps each artifact in a zip of its own. None of the builds is signed with a developer identity or notarised. Each desktop download is meant to be one executable file, with SDL2 linked in and only the operating system's own libraries needed ([ADR-1462](docs/adr/1462-desktop-builds-of-sss.md)); none of the desktop builds has HTTP yet (no online telemetry or leaderboard). The browser page has HTTP through `fetch` and starts SSS with no arguments, so it shows the first-run data notice and callsign prompt and sends telemetry and scores as the desktop qb64pe build does, once the telemetry server answers with CORS headers ([ADR-1067](docs/adr/1067-browser-storage-and-http.md)); a request that fails leaves the game playable.
 
 | Platform | Where | First launch |
 |---|---|---|
