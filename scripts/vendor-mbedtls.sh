@@ -27,7 +27,7 @@ WORK="$ROOT/build/vendor-mbedtls"
 
 die() { echo "vendor-mbedtls: $*" >&2; exit 2; }
 
-mode=write
+mode="write"
 case "${1:-}" in
     "") ;;
     --check) mode=check ;;
