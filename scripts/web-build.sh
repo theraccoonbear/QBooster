@@ -10,6 +10,10 @@
 #                     /app/NAME); its directory is the current one when it starts
 #   --args 'A B'      the arguments the page passes (the page's ?args= overrides)
 #   --title TEXT      the page's title
+#   --build-vars MANIFEST  an app's build-time variables (docs/adr/1486-*.md): before each
+#                     mode's translation, scripts/app-build-vars.sh --platform writes the
+#                     manifest's files into FILE.bas's directory with QBOOSTER_BUILD_TARGET
+#                     web-jspi or web-asyncify, and FILE.bas is translated per mode
 #   --persist DIR     keep the files under DIR across visits (IndexedDB;
 #                     docs/adr/1067-*.md); may be repeated. Always kept:
 #                     /home/web_user, the program's $HOME. A --data PATH may
@@ -17,7 +21,7 @@
 #
 # Runs where emcc is (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh ...).
 # qbooster translates FILE.bas from FILE's directory ($EMBED paths are
-# relative to it) once, writing its ASYNCIFY_ONLY list too; the C is then
+# relative to it) once (once per mode with --build-vars), writing its ASYNCIFY_ONLY list too; the C is then
 # built with the browser backend twice, with make TARGET=wasm BACKEND=browser
 # WASM=jspi and WASM=asyncify, each time through scripts/cc-program.sh (the
 # parts of a split program compiled in parallel; docs/adr/1309-*.md). Every
@@ -41,7 +45,7 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 die() { echo "web-build: $*" >&2; exit 2; }
 
 DATA=()
-PROGRAM= ARGS= TITLE=
+PROGRAM= ARGS= TITLE= VARS=
 PERSIST=(/home/web_user)
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -53,6 +57,7 @@ while [ $# -gt 0 ]; do
     --program) [ $# -ge 2 ] || die "--program needs a path"; PROGRAM=$2; shift 2 ;;
     --args) [ $# -ge 2 ] || die "--args needs a value"; ARGS=$2; shift 2 ;;
     --title) [ $# -ge 2 ] || die "--title needs a value"; TITLE=$2; shift 2 ;;
+    --build-vars) [ $# -ge 2 ] && [ -f "$2" ] || die "--build-vars needs a manifest file"; VARS=$(realpath "$2"); shift 2 ;;
     -*) die "unknown option $1" ;;
     *) break ;;
     esac
@@ -105,19 +110,34 @@ quiet() { # LOG CMD...
 for m in jspi asyncify; do
     quiet "$OBJ/make-$m.log" make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" all
 done
-(cd "$(dirname "$SRC")" && timeout 300 "$ROOT/build/qbooster" "$(basename "$SRC")" -o "$OBJ/$NAME.c" \
-    --asyncify-list "$OBJ/$NAME.only") </dev/null >"$OBJ/qbooster.log" 2>&1
-[ $? -eq 0 ] && [ ! -s "$OBJ/qbooster.log" ] || { head -n 20 "$OBJ/qbooster.log" >&2; die "qbooster failed for $SRC"; }
+# translate DIR: FILE.bas to DIR/NAME.c and DIR/NAME.only
+translate() {
+    mkdir -p "$1" || exit 2
+    (cd "$(dirname "$SRC")" && timeout 300 "$ROOT/build/qbooster" "$(basename "$SRC")" -o "$1/$NAME.c" \
+        --asyncify-list "$1/$NAME.only") </dev/null >"$1/qbooster.log" 2>&1
+    [ $? -eq 0 ] && [ ! -s "$1/qbooster.log" ] || { head -n 20 "$1/qbooster.log" >&2; die "qbooster failed for $SRC"; }
+}
+[ -n "$VARS" ] || translate "$OBJ"
 
 CFLAGS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser print-cflags)
 for m in jspi asyncify; do
+    cdir=$OBJ
+    if [ -n "$VARS" ]; then
+        # the build's own lines in the app's generated files, so the C and the page differ by mode
+        cdir=$OBJ/c-$m
+        QBOOSTER_BUILD_TARGET=web-$m scripts/app-build-vars.sh --platform "$VARS" "$(dirname "$SRC")" ||
+            die "scripts/app-build-vars.sh failed for $m"
+        # the platform lines are not secrets: logged, so a build's values can be read from its log
+        echo "web-build: $m: $(grep -h '^BUILD_' "$(dirname "$SRC")/assets/.env" 2>/dev/null | tr '\n' ' ')"
+        translate "$cdir"
+    fi
     LIBS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" print-libs)
     wrap=()
-    [ "$m" = jspi ] || wrap=(--wrap-link scripts/asyncify-link.sh --wrap-link "$OBJ/$NAME.only")
+    [ "$m" = jspi ] || wrap=(--wrap-link scripts/asyncify-link.sh --wrap-link "$cdir/$NAME.only")
     mkdir -p "$OBJ/obj-$m" || exit 2
     # shellcheck disable=SC2086
     quiet "$OBJ/emcc-$m.log" scripts/cc-program.sh --objdir "$OBJ/obj-$m" ${wrap[@]+"${wrap[@]}"} "$OUT/$m/$NAME.js" \
-        "$OBJ/$NAME.c" emcc $CFLAGS -Iruntime/core -- $LIBS
+        "$cdir/$NAME.c" emcc $CFLAGS -Iruntime/core -- $LIBS
 done
 
 if [ ${#DATA[@]} -gt 0 ]; then

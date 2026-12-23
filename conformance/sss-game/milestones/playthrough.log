@@ -1,48 +1,62 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: f360ad901d9e48bf7ce9fff970c8e4d804f63f9a
+# sss: ee7b60bdf34079ef4d1aaea135f153a6d81f6e25
 # host: Linux x86_64
 0 GS_CONSENT -1
 1 GS_USERNAME -1
-6 GS_LEADIN -1
-9 GS_CRAWL 0 crawl0 CRAWL txt=intro mus=crawl
-75 NARR crawl0 0
-111 NARR crawl0 1
-310 GS_INTRO 1 emperor CARD img=emperor mus=emperor
-312 GS_TITLE 2 title TITLE mus=title
-318 GS_CRAWL 3 level1 CRAWL txt=stage1 mus=crawl
-379 GS_PLAYING 4 level1 PLAY type=combat mus=lvl1 trigger=12 roster=solo,vcol
-904 GS_PLANET 5 level1 ARRIVE mus=planet
-1022 GS_CINEMATIC 5 level1 ARRIVE mus=planet
-1193 GS_DOCK 6 level1 DOCK mus=dock
-1196 GS_CRAWL 7 level2 CRAWL txt=stage2 mus=crawl
-1257 GS_PLAYING 8 level2 PLAY type=combat mus=lvl2 trigger=18 roster=solo,vcol,arrow
-4022 GS_PLANET 9 level2 ARRIVE mus=planet
-4140 GS_CINEMATIC 9 level2 ARRIVE mus=planet
-4311 GS_DOCK 10 level2 DOCK mus=dock
-4314 GS_CRAWL 11 level3 CRAWL txt=stage3 mus=crawl
-4375 GS_PLAYING 12 level3 PLAY type=combat mus=lvl3 trigger=12 roster=solo,vcol,arrow,hline
-5045 GS_PLAYING 13 level3 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.015 attack=laser,spore model=bastion hp=30 secs=22
-6277 GS_PLANET 14 level3 ARRIVE mus=planet
-6395 GS_CINEMATIC 14 level3 ARRIVE mus=planet
-6566 GS_DOCK 15 level3 DOCK mus=dock
-6569 GS_CRAWL 16 level4 CRAWL txt=stage4 mus=crawl
-6630 GS_PLAYING 17 level4 PLAY type=asteroid mus=asteroid trigger=350
-7111 GS_PLANET 18 level4 ARRIVE mus=planet
-7230 GS_CINEMATIC 18 level4 ARRIVE mus=planet
-7401 GS_DOCK 19 level4 DOCK mus=dock
-7404 GS_CRAWL 20 level5 CRAWL txt=stage5 mus=crawl
-7465 GS_PLAYING 21 level5 PLAY type=combat mus=lvl5 trigger=18 roster=solo,vcol,arrow,hline,pincer
-8348 GS_PLAYING 22 level5 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.035 attack=laser,spore,cut model=hydra hp=90 secs=25
-9719 GS_PLANET 23 level5 ARRIVE mus=planet
-9837 GS_CINEMATIC 23 level5 ARRIVE mus=planet
-10008 GS_DOCK 24 level5 DOCK mus=dock
-10011 GS_CRAWL 25 level6 CRAWL txt=stage6 mus=crawl
-10072 GS_PLAYING 26 level6 PLAY type=combat mus=lvl6 trigger=24 roster=solo,vcol,arrow,hline,pincer,vwedge
-10692 GS_PLAYING 27 level6 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.055 attack=laser,spore,cut,devour model=orbiter hp=130 secs=32
-12205 GS_PLANET 28 level6 ARRIVE mus=planet
-12323 GS_CINEMATIC 28 level6 ARRIVE mus=planet
-12494 GS_CRAWL 29 outro CRAWL txt=outro mus=crawl
-12555 GS_CRAWL 30 outro CRAWL txt=credits mus=crawl voice=0
-12625 GS_TITLE 2 title TITLE mus=title
+8 GS_LEADIN -1
+11 GS_CRAWL 0 crawl0 CRAWL txt=intro mus=crawl
+77 NARR crawl0 0
+113 NARR crawl0 1
+312 GS_INTRO 1 emperor CARD img=emperor mus=emperor
+314 GS_TITLE 2 title TITLE mus=title
+320 GS_CRAWL 3 level1 CRAWL txt=stage1 mus=crawl
+381 GS_PLAYING 4 level1 PLAY type=combat mus=lvl1 trigger=12 roster=solo,vcol
+905 FUEL phase=combat chapter=1 used=12.8 frames=524 boost=524 kills=1
+906 GS_PLANET 5 level1 ARRIVE mus=planet
+1024 GS_CINEMATIC 5 level1 ARRIVE mus=planet
+1195 GS_DOCK 6 level1 DOCK mus=dock
+1198 GS_CRAWL 7 level2 CRAWL txt=stage2 mus=crawl
+1259 GS_PLAYING 8 level2 PLAY type=combat mus=lvl2 trigger=8 roster=solo,vcol,arrow bg=waypoint
+2484 FUEL phase=combat chapter=2 used=30.0 frames=1226 boost=1226 kills=1
+2724 FUEL phase=lead chapter=2 used=5.9 frames=239 boost=239 kills=0
+2725 GS_PLAYING 9 level2 PLAY type=slingshot mus=lvl2
+3233 FUEL phase=slingshot chapter=2 used=3.9 frames=510 boost=300 kills=0 loops=0 dives=0
+3234 GS_PLAYING 10 level2 PLAY type=combat mus=lvl2 trigger=5 roster=solo,vcol,arrow
+3890 FUEL phase=combat chapter=2 used=16.1 frames=656 boost=656 kills=1
+3891 GS_PLANET 11 level2 ARRIVE mus=planet
+4009 GS_CINEMATIC 11 level2 ARRIVE mus=planet
+4180 GS_DOCK 12 level2 DOCK mus=dock
+4183 GS_CRAWL 13 level3 CRAWL txt=stage3 mus=crawl
+4244 GS_PLAYING 14 level3 PLAY type=combat mus=lvl3 trigger=12 roster=solo,vcol,arrow,hline
+5043 FUEL phase=combat chapter=3 used=19.6 frames=799 boost=799 kills=1
+5044 GS_PLAYING 15 level3 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.015 attack=laser,spore model=bastion hp=30 secs=22
+6335 FUEL phase=boss chapter=3 used=31.7 frames=1292 boost=1292 kills=0
+6336 GS_PLANET 16 level3 ARRIVE mus=planet
+6454 GS_CINEMATIC 16 level3 ARRIVE mus=planet
+6625 GS_DOCK 17 level3 DOCK mus=dock
+6628 GS_CRAWL 18 level4 CRAWL txt=stage4 mus=crawl
+6689 GS_PLAYING 19 level4 PLAY type=asteroid mus=asteroid trigger=350
+7169 FUEL phase=asteroid chapter=4 used=11.8 frames=481 boost=481 kills=0
+7170 GS_PLANET 20 level4 ARRIVE mus=planet
+7289 GS_CINEMATIC 20 level4 ARRIVE mus=planet
+7460 GS_DOCK 21 level4 DOCK mus=dock
+7463 GS_CRAWL 22 level5 CRAWL txt=stage5 mus=crawl
+7524 GS_PLAYING 23 level5 PLAY type=combat mus=lvl5 trigger=18 roster=solo,vcol,arrow,hline,pincer
+8151 FUEL phase=combat chapter=5 used=15.4 frames=627 boost=627 kills=2
+8152 GS_PLAYING 24 level5 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.035 attack=laser,spore,cut model=hydra hp=90 secs=25
+9528 FUEL phase=boss chapter=5 used=33.7 frames=1377 boost=1377 kills=0
+9529 GS_PLANET 25 level5 ARRIVE mus=planet
+9647 GS_CINEMATIC 25 level5 ARRIVE mus=planet
+9818 GS_DOCK 26 level5 DOCK mus=dock
+9821 GS_CRAWL 27 level6 CRAWL txt=stage6 mus=crawl
+9882 GS_PLAYING 28 level6 PLAY type=combat mus=lvl6 trigger=24 roster=solo,vcol,arrow,hline,pincer,vwedge
+10505 FUEL phase=combat chapter=6 used=15.3 frames=623 boost=623 kills=2
+10506 GS_PLAYING 29 level6 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.055 attack=laser,spore,cut,devour model=orbiter hp=130 secs=32
+12077 FUEL phase=boss chapter=6 used=38.5 frames=1572 boost=1572 kills=2
+12078 GS_PLANET 30 level6 ARRIVE mus=planet
+12196 GS_CINEMATIC 30 level6 ARRIVE mus=planet
+12367 GS_CRAWL 31 outro CRAWL txt=outro mus=crawl
+12428 GS_CRAWL 32 outro CRAWL txt=credits mus=crawl voice=0
+12498 GS_TITLE 2 title TITLE mus=title
 13100 EXIT

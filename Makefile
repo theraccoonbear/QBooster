@@ -703,8 +703,11 @@ ifeq ($(TARGET),native)
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
+	scripts/app-build-vars-test.sh
+	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+	scripts/sss-pin-test.sh
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif

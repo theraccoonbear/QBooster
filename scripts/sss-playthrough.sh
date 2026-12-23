@@ -85,6 +85,11 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+# the artifact whose lines of assets/.env the build carries (docs/adr/1486-*.md)
+case "$BUILDER" in
+ios) export QBOOSTER_BUILD_TARGET=${QBOOSTER_BUILD_TARGET:-sss-ios} ;;
+libretro) export QBOOSTER_BUILD_TARGET=${QBOOSTER_BUILD_TARGET:-libretro} ;;
+esac
 [ $# -gt 0 ] || set -- playthrough tutorial waiver gated
 for c in "$@"; do
     case $c in playthrough | tutorial | waiver | gated) ;; *) die "unknown case $c (playthrough, tutorial, waiver, gated)" ;; esac

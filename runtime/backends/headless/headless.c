@@ -382,6 +382,11 @@ int qbrt_plat_fullscreen_mode(void) {
     return 0;
 }
 
+void qbrt_plat_desktop_size(int32_t *w, int32_t *h) {
+    *w = 0;
+    *h = 0;
+}
+
 int qbrt_plat_exit_requests(void) {
     return 0;
 }
