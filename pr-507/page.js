@@ -3,8 +3,9 @@
 //
 // Two builds of the program sit beside this file: jspi/ (JavaScript Promise
 // Integration) and asyncify/ (for browsers without JSPI). The page loads the
-// JSPI build when the browser has the current JSPI API, which V8 documents
-// as WebAssembly.Suspending being defined, and the Asyncify build otherwise.
+// JSPI build when the browser has the current JSPI API, which V8 documents as
+// WebAssembly.Suspending being defined, and the Asyncify build otherwise; the
+// build's exports are promising, so WebAssembly.promising must be defined too.
 // Page parameters:
 //   ?wasm=jspi|asyncify   use that build whatever the browser has
 //   ?args=A+B             the program's arguments instead of the build's
@@ -22,7 +23,8 @@
   'use strict';
   var cfg = window.qbrtConfig || {};
   var params = new URLSearchParams(location.search);
-  var jspi = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function';
+  var jspi = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' &&
+    typeof WebAssembly.promising === 'function';
   var forced = params.get('wasm');
   var mech = forced === 'jspi' || forced === 'asyncify' ? forced : jspi ? 'jspi' : 'asyncify';
   var args = params.has('args') ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
