@@ -41,7 +41,9 @@
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
-#include <SDL_syswm.h>
+#ifdef SDL_VIDEO_DRIVER_X11
+#include <SDL_syswm.h> /* only the X11 key path needs it; on Windows it pulls in windows.h, whose mouse_event clashes with ours */
+#endif
 
 #include "../../platform.h"
 #include "layer.h"
@@ -88,6 +90,11 @@ static void video_fail(const char *what) {
 static int video_ready(void) {
     if (qbrt_sdl2_video == 0) {
         SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+#ifdef __vita__
+        /* only the front screen makes mouse events (SDL's default; the back
+         * panel is where a hand holds the console, docs/adr/1442-*.md) */
+        SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
+#endif
         SDL_SetMainReady();
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
             video_fail("cannot start video");

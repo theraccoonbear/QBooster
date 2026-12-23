@@ -61,6 +61,9 @@
 #   make TARGET=vita    the runtime for a libretro core linked into RetroArch for the PS Vita
 #                       (libretro backend, vitasdk; docs/adr/1430-*.md); the core and the .vpk
 #                       are built by scripts/vita-vpk.sh
+#   make TARGET=vita BACKEND=sdl2  the runtime for a native Vita app (sdl2 backend over
+#                       vitasdk's SDL2, vitasdk; docs/adr/1442-*.md); apps are linked and
+#                       packaged as a .vpk by scripts/vita-app.sh
 #   make TARGET=vita-linux all|test  programs built with vitasdk's compiler, flags and newlib as
 #                       static 32-bit ARM Linux executables (headless backend,
 #                       runtime/backends/vita-linux; docs/adr/1430-*.md), run by build/qemu/qemu-arm
@@ -75,7 +78,7 @@
 #                       (scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref); in devkitPPC's image:
 #                       QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh make TARGET=wiiu-linux test
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita,
+#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita, vita-sdl2,
 #                       vita-linux, wiiu or wiiu-linux
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
@@ -193,7 +196,7 @@ ifeq ($(BACKEND),sdl2)
 BUILD = build/switch-sdl2
 SDL2_CONFIG = $(DEVKITPRO)/portlibs/switch/bin/sdl2-config
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
-	runtime/backends/sdl2/switch_main.c)
+	runtime/backends/sdl2/switch_main.c runtime/backends/sdl2/native_main.c)
 else
 BUILD = build/switch
 endif
@@ -205,26 +208,36 @@ endif
 # QBOOSTER_DEV_TARGET=vita scripts/dev.sh) and the CPU flags of RetroArch's
 # Makefile.vita. The libretro backend (the default) is for a core statically
 # linked into RetroArch (build/vita/libqbrt.a; scripts/vita-vpk.sh builds the
-# core and the .vpk). Only the runtime is built.
+# core and the .vpk). TARGET=vita BACKEND=sdl2 builds the runtime for a native
+# app instead (docs/adr/1442-*.md): the sdl2 backend over vitasdk's SDL2 (its
+# sdl2-config), the entry runtime/backends/sdl2/vita_main.c in place of
+# qbrt_entry.c, into build/vita-sdl2/libqbrt.a; scripts/vita-app.sh links and
+# packages a program. Neither is position-independent. Only the runtime is built.
 ifeq ($(TARGET),vita)
 ifeq ($(strip $(VITASDK)),)
 $(error TARGET=vita needs VITASDK; QBOOSTER_DEV_TARGET=vita scripts/dev.sh has it)
 endif
-ifneq ($(origin BACKEND),undefined)
-ifneq ($(BACKEND),libretro)
-$(error TARGET=vita has the libretro backend only, not BACKEND=$(BACKEND))
-endif
+ifeq ($(origin BACKEND),undefined)
+BACKEND = libretro
+else ifeq ($(filter $(BACKEND),libretro sdl2),)
+$(error TARGET=vita has the libretro and sdl2 backends only, not BACKEND=$(BACKEND))
 endif
 ifneq ($(HTTP),)
 ifneq ($(HTTP),none)
 $(error TARGET=vita has no HTTP (HTTP=$(HTTP)))
 endif
 endif
-BACKEND = libretro
 CC = $(VITASDK)/bin/arm-vita-eabi-gcc
 AR = $(VITASDK)/bin/arm-vita-eabi-gcc-ar
 CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) vita
+ifeq ($(BACKEND),sdl2)
+BUILD = build/vita-sdl2
+SDL2_CONFIG = $(VITASDK)/arm-vita-eabi/bin/sdl2-config
+RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
+	runtime/backends/sdl2/vita_main.c runtime/backends/sdl2/native_main.c)
+else
 BUILD = build/vita
+endif
 ALL_CFLAGS += -march=armv7-a -mfpu=neon -mfloat-abi=hard -mword-relocations -DVITA
 endif
 
@@ -667,7 +680,7 @@ print-cc:
 	@echo $(CC)
 
 print-target:
-	@echo vita
+	@echo vita$(if $(filter sdl2,$(BACKEND)),-sdl2)
 else ifeq ($(TARGET),wiiu)
 print-cc:
 	@echo $(CC)
@@ -740,6 +753,7 @@ ifeq ($(TARGET),native)
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
+	scripts/ios-sim-timeout-test.sh
 	scripts/app-build-vars-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
