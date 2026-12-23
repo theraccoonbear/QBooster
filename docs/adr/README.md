@@ -90,4 +90,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1465](1465-http-without-libcurl-per-target-backends.md) | Accepted | HTTP(S) without libcurl: a loopback HTTPS test against qb64pe, and per-target backends |
 | [1486](1486-build-time-app-variables-from-secrets.md) | Proposed | An app's build-time variables come from a manifest and GitHub secrets, on main and manual runs only |
 | [1506](1506-nightly-public-release-of-the-single-file-downloads.md) | Proposed | A public `nightly` pre-release holds the single-file downloads of the latest green `main` |
+| [1511](1511-browser-page-hidden-sentinel-file.md) | Accepted | A browser page tells its program that it is hidden with the file /tmp/qbrt_hidden |
 <!-- adr-index:end -->

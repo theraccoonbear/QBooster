@@ -33,6 +33,7 @@ addToLibrary({
     pads: new Map(), padIds: 0, padEvents: [], touch: null,
     waitStart: null, frames: 0, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
+    hidden: false, wake: null,
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -499,6 +500,42 @@ addToLibrary({
     return !st || st.roots.every((r) => !r.mount.idbPersistState);
   },
 
+  // --- the page-hidden signal (docs/adr/1511-*.md) -----------------------------
+
+  // While the page is hidden (visibilitychange to hidden, or pagehide) the
+  // empty file /tmp/qbrt_hidden exists in the program's file system; it is
+  // removed when the page is visible again (visibilitychange to visible,
+  // pageshow). /tmp is made by Emscripten's file system and is never one of
+  // the kept directories, so the file is not written back. The loop is woken
+  // at each change (qbrtWeb.wake), so that a wait for an animation frame,
+  // which a hidden page never gets, ends at once.
+  $qbrtWebHidden__deps: ['$qbrtWeb', '$FS'],
+  $qbrtWebHidden: () => {
+    var s = qbrtWeb, path = '/tmp/qbrt_hidden';
+    var set = (hidden) => {
+      if (hidden === s.hidden)
+        return;
+      s.hidden = hidden;
+      try {
+        FS.mkdirTree('/tmp');
+        if (hidden)
+          FS.writeFile(path, '');
+        else
+          FS.unlink(path);
+      } catch (e) {
+        // the program removed it itself
+      }
+      if (s.wake)
+        s.wake();
+    };
+    var now = () => document.visibilityState === 'hidden';
+    document.addEventListener('visibilitychange', () => set(now()));
+    window.addEventListener('pagehide', () => set(true));
+    window.addEventListener('pageshow', () => set(now()));
+    s.hidden = false;
+    set(now());
+  },
+
   // --- the host loop ---------------------------------------------------------
 
   // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, pollBudgetNs, persist, storageKey,
@@ -509,7 +546,7 @@ addToLibrary({
   // default), 'on' or 'off' (touch.js, Controls.start). persist lists the
   // directories kept across visits (default none), storageKey names their
   // databases ($qbrtWebStorage).
-  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$stringToNewUTF8', '$FS', 'malloc',
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
     var s = qbrtWeb;
@@ -545,6 +582,7 @@ addToLibrary({
     // the program's directory, which it makes current: the data package may
     // not have made it
     FS.mkdirTree(prog.replace(/\/[^/]*$/, '') || '/');
+    qbrtWebHidden();
     var argv = [prog].concat(opts.args || []);
     var ptrs = _malloc(4 * (argv.length + 1));
     argv.forEach((a, i) => { HEAPU32[(ptrs >> 2) + i] = stringToNewUTF8(a); });
@@ -552,7 +590,20 @@ addToLibrary({
     var budget = opts.pollBudgetNs === undefined ? -1 : opts.pollBudgetNs;
     if (_qbrt_browser_start(argv.length, ptrs, budget) !== 0)
       throw new Error('cannot start the program');
-    var frame = () => new Promise((res) => requestAnimationFrame(() => res()));
+    // a hidden page gets no animation frames: its frames are timers
+    var frame = () => new Promise((res) => {
+      var done = () => {
+        if (s.wake === done)
+          s.wake = null;
+        res();
+      };
+      if (s.hidden) {
+        setTimeout(done, 16);
+      } else {
+        s.wake = done;
+        requestAnimationFrame(done);
+      }
+    });
     var later = (ms) => new Promise((res) => setTimeout(res, ms));
     var chan = new MessageChannel(), pending = [];
     chan.port1.onmessage = () => pending.shift()();
