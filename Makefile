@@ -707,6 +707,7 @@ ifeq ($(TARGET),native)
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+	scripts/sss-pin-test.sh
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
 endif
