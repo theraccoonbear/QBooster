@@ -12,7 +12,7 @@
 # The test CA is made here and must be trusted by the host's own store, as the
 # public roots are: that changes the machine's trust, so it is done only when
 # QBOOSTER_TRUST_TEST_CA=1 (CI sets it on a throwaway runner) and removed again
-# at exit. Needs OpenSSL 3 with its headers (OPENSSL_PREFIX, else Homebrew's
+# at exit. Needs OpenSSL 3 or later with its headers (OPENSSL_PREFIX, else Homebrew's
 # openssl@3), GNU timeout, and `make HTTP=curl` built (build/qbooster, build/libqbrt-curl.a).
 # Every program runs under a time limit with stdin from /dev/null; outputs go
 # under build/sss-https-host/. Same ports as scripts/sss-http-test.sh
@@ -42,7 +42,7 @@ if [ -n "${OPENSSL_PREFIX:-}" ]; then
 else
     SSL_FLAGS=
 fi
-openssl version | grep -q '^OpenSSL 3' || die "OpenSSL 3 is needed: $(openssl version)"
+openssl version | grep -q -E '^OpenSSL [3-9]\.|^OpenSSL [1-9][0-9]+\.' || die "OpenSSL 3 or later is needed: $(openssl version)"
 OS=$(uname -s)
 case $OS in
 Darwin) HTTP=curl ;;
