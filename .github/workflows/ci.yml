@@ -262,7 +262,7 @@ jobs:
       - run: scripts/ios-sdl2.sh --sdk iphonesimulator
       - run: scripts/ios-sdl2.sh --sdk iphoneos
       - run: scripts/ios-build.sh --sdk iphoneos runtime/tests/ios/probe.bas runtime/tests/ios/probe.txt
-      - run: echo "QBOOSTER_IOS_DEVICE=$(scripts/ios-sim.sh boot | tail -n 1)" >> "$GITHUB_ENV"
+      - run: scripts/ios-sim.sh boot-env
       - run: scripts/ios-sim-test.sh
       - run: scripts/ios-sim-test.sh --host-driven
       - uses: ./.github/actions/sss
