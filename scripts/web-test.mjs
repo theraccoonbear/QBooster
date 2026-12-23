@@ -66,15 +66,16 @@ const fail = (s) => { failed = true; say('FAIL ' + s); };
 async function main() {
   const b = await Browser.launch(opt.chrome, { log: (s) => logs.push(s) });
   try {
-    const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm);
-    if (touch)
-      await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
-    if (opt.check === 'sssnet')
-      await page.eval(`(() => { const f = window.fetch; window.qbFetches = [];
+    // the request log is installed before the page's own scripts run, in the
+    // document that is loaded (#503)
+    const hook = opt.check !== 'sssnet' ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const e = { url: String(a[0]), method: (a[1] && a[1].method) || 'GET', state: 'pending' };
           if (new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
           window.qbFetches.push(e);
-          return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`);
+          return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`;
+    const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm, hook);
+    if (touch)
+      await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     await begin(page);
 
     if (opt.check === 'case')
