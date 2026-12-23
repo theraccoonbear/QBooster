@@ -26,9 +26,9 @@
 #              in its start directory into the launch folder; one app runs at a
 #              time, so the cases run one after another; compared as the
 #              qbooster build is
-#   --steamdeck the Steam Deck tarball's program (docs/adr/1380-*.md),
-#              build/steamdeck/sss/sss as scripts/steamdeck-pack.sh left it,
-#              with its bundled lib/ first on the library path; nothing is
+#   --steamdeck the Linux and Steam Deck download's program (docs/adr/1380-*.md,
+#              docs/adr/1462-*.md), build/steamdeck/dist/sss as
+#              scripts/steamdeck-pack.sh left it, SDL2 linked in; nothing is
 #              built; compared as the qbooster build is
 #   --suspend  5 s into the runs stop every process of the program with
 #              SIGSTOP for 10 s, then continue it (a suspend and resume: the
@@ -85,6 +85,11 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+# the artifact whose lines of assets/.env the build carries (docs/adr/1486-*.md)
+case "$BUILDER" in
+ios) export QBOOSTER_BUILD_TARGET=${QBOOSTER_BUILD_TARGET:-sss-ios} ;;
+libretro) export QBOOSTER_BUILD_TARGET=${QBOOSTER_BUILD_TARGET:-libretro} ;;
+esac
 [ $# -gt 0 ] || set -- playthrough tutorial waiver gated
 for c in "$@"; do
     case $c in playthrough | tutorial | waiver | gated) ;; *) die "unknown case $c (playthrough, tutorial, waiver, gated)" ;; esac
@@ -97,9 +102,7 @@ SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 SSS=$(cd "$SSS" && pwd -P)
 
 if [ "$BUILDER" = steamdeck ]; then
-    BIN="$ROOT/build/steamdeck/sss/sss"
-    LD_LIBRARY_PATH="$ROOT/build/steamdeck/sss/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    export LD_LIBRARY_PATH
+    BIN="$ROOT/build/steamdeck/dist/sss"
     PATH="$ROOT/scripts/sss-shims:$PATH"
     unset DISPLAY
 elif [ "$BUILDER" != qb64pe ]; then
@@ -201,6 +204,10 @@ if [ -n "$spid" ]; then
 fi
 secs=$((SECONDS - start))
 
+# The recorded log without its leading # lines, byte for byte: tail, not grep -v
+# or sed, which on MSYS2 (Windows) drop the CR of the log's CR LF line ends.
+recorded() { tail -n +"$(($(grep -c '^#' "$1") + 1))" "$1"; }
+
 fail=0
 if [ -n "$spid" ] && ! grep -q '^continued' "$OUT/suspend.log"; then
     echo "sss-playthrough: --suspend stopped nothing"
@@ -219,11 +226,14 @@ for c in "$@"; do
     if [ ! -f "$LOGS/$c.log" ]; then
         echo "    no $LOGS/$c.log; record it with scripts/dev.sh scripts/sss-game-oracle.sh --bless"
         fail=1
-    elif cmp -s <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
+    elif cmp -s <(recorded "$LOGS/$c.log") "$OUT/$c/milestones.log"; then
         echo "    milestones.log identical to the qb64pe build's ($(grep -vc '^#' "$LOGS/$c.log") lines)"
     else
         echo "    milestones.log differs from the qb64pe build's (< qb64pe, > $BUILDER):"
-        diff <(grep -v '^#' "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
+        diff <(recorded "$LOGS/$c.log") "$OUT/$c/milestones.log" | head -n 10 | sed 's/^/    /'
+        echo "    first line, bytes (qb64pe, then $BUILDER):"
+        recorded "$LOGS/$c.log" | head -n 1 | od -c | head -n 3 | sed 's/^/    /'
+        head -n 1 "$OUT/$c/milestones.log" | od -c | head -n 3 | sed 's/^/    /'
         fail=1
     fi
 done

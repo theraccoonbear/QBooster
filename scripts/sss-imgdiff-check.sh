@@ -21,6 +21,8 @@ IMGDIFF=$1 SSS=$2 WORK=$3
 rm -rf "$WORK"
 mkdir -p "$WORK"
 WORK=$(cd "$WORK" && pwd -P)
+# On Windows (MSYS2) imgdiff names the folder with a drive letter: D:/a/... for /d/a/...
+WORK_W=$(cd "$WORK" && pwd -W 2>/dev/null) || WORK_W=$WORK
 ln -s "$SSS/tests/render/golden" "$WORK/golden"
 cp "$SSS/tests/render/scenes/title.txt" "$WORK/not-an-image.png"
 
@@ -55,5 +57,5 @@ for p in "${PAIRS[@]}"; do
         case $a in d-*.png) [ -f "$WORK/$a" ] && diffsum=$(sha256sum "$WORK/$a" | cut -d' ' -f1) ;; esac
     done
     printf 'pair %s: exit %s, diff %s\n' "$name" "$status" "$diffsum"
-    printf '%s\n' "$out" | tr -d '\r' | sed -e "s|$WORK|WORK|g" -e 's/^/  /'
+    printf '%s\n' "$out" | tr -d '\r' | sed -e "s|$WORK_W|WORK|g" -e "s|$WORK|WORK|g" -e 's/^/  /'
 done

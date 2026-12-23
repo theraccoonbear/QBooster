@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|persist|run
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|run
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -31,6 +31,10 @@
 //         the touch controls are on and cover neither the canvas nor each
 //         other, lie inside the viewport, and taps on them are taken; the
 //         screenshot (--shot) is taken in each orientation.
+//   sssnet  SSS built with an unreachable telemetry server and started with
+//         no arguments: it is answered through the data notice and callsign
+//         prompt, its leaderboard request fails in the browser, and it keeps
+//         running without a message on stderr (sssNet() below).
 //   persist  files a program leaves are there after the page is reloaded
 //         (persist() below; docs/adr/1067-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
@@ -44,7 +48,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|persist|run [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|run [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -62,7 +66,14 @@ const fail = (s) => { failed = true; say('FAIL ' + s); };
 async function main() {
   const b = await Browser.launch(opt.chrome, { log: (s) => logs.push(s) });
   try {
-    const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm);
+    // the request log is installed before the page's own scripts run, in the
+    // document that is loaded (#503)
+    const hook = opt.check !== 'sssnet' ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+        window.fetch = (...a) => { const e = { url: String(a[0]), method: (a[1] && a[1].method) || 'GET', state: 'pending' };
+          if (new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
+          window.qbFetches.push(e);
+          return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`;
+    const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm, hook);
     if (touch)
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     await begin(page);
@@ -73,6 +84,8 @@ async function main() {
       await touchPad(page);
     else if (opt.check === 'sss')
       await sss(page);
+    else if (opt.check === 'sssnet')
+      await sssNet(page);
     else if (opt.check === 'persist')
       await persist(page);
     else if (opt.check === 'run')
@@ -481,6 +494,49 @@ async function sss(page) {
     fail(`the canvas has ${colours} colours`);
   say(`${p.frames} frames, ${rate.toFixed(1)} per second; audio ${p.audio} at ${p.rate} Hz, ` +
       `${(p.ahead * 1000).toFixed(0)} ms scheduled; ${colours} colours sampled`);
+}
+
+// SSS built with an unreachable telemetry server (scripts/web-test.sh), started
+// with no arguments: the data notice and the callsign prompt are answered,
+// the game goes on to its title screen, where it asks for the leaderboard,
+// and the request fails in the browser (fetch rejects). The game must still
+// run: no error on stderr, no exit, frames keep coming (docs/adr/1067-*.md).
+async function sssNet(page) {
+  const press = async (code, key, wait = 300) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  await until('120 frames', () => page.eval(`qbrtPage.frames() >= 120 || qbrtPage.phase !== 'running'`), 60000);
+  await press('Space', ' ');
+  for (const c of 'ABC')
+    await press('Key' + c, c.toLowerCase());
+  await press('Enter', 'Enter');
+  // through the lead-in cards and the crawl to the title screen
+  const seen = () => page.eval('qbFetches.filter((e) => e.state !== "pending").length');
+  const t0 = Date.now();
+  while (!(await seen()) && Date.now() - t0 < 120000) {
+    await press('Space', ' ', 700);
+    await press('Escape', 'Escape', 700);
+    if (await page.eval(`qbrtPage.phase !== 'running'`))
+      break;
+  }
+  const reqs = await page.eval('qbFetches');
+  if (!reqs.length)
+    fail('the game made no request');
+  else if (reqs.some((e) => e.state === 'ok'))
+    fail('a request got through: ' + JSON.stringify(reqs));
+  else
+    say(`${reqs.length} request(s), ${reqs.map((e) => `${e.method} ${e.state}`).join(', ')}`);
+  const f0 = await page.eval('qbrtPage.frames()');
+  await until('120 more frames', () => page.eval(`qbrtPage.frames() >= ${f0 + 120} || qbrtPage.phase !== 'running'`), 60000);
+  const p = await page.eval(`({ phase: qbrtPage.phase, frames: qbrtPage.frames(), exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+  if (p.phase !== 'running')
+    fail(`the program is ${p.phase} (status ${p.exit}) after ${p.frames} frames: ${p.errors}`);
+  if (p.errors)
+    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+  say(`still running at frame ${p.frames} after the failed request`);
 }
 
 await main();

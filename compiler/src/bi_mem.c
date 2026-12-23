@@ -236,6 +236,8 @@ static void type_mem(Sema *s, Expr *e) {
             e->passed |= MEM_FROM;
         v = root->var;
     }
+    if (qt_is_bit(v->type))
+        fatal_at(e->line, "Variable/element cannot be _BIT aligned");
     if (v->type == QT_UDT && v->udt->builtin)
         fatal_at(e->line, "_MEM of a _MEM value is not supported (the layout of _MEM differs from qb64pe's)");
     if (v->type == QT_UDT)

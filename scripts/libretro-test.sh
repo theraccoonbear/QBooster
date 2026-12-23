@@ -67,8 +67,10 @@ LIBS=$(make --no-print-directory -s print-libs)
 
 # The frontend: the project's warning flags, and nothing printed.
 FRONTEND=$OUT/retro-frontend
+DL=-ldl
+case $("$CC" -dumpmachine 2>/dev/null) in *-w64-*) DL= ;; esac # Windows: LoadLibrary, in kernel32
 # shellcheck disable=SC2086 # CFLAGS and LIBS are word lists
-timeout 300 "$CC" $CFLAGS -o "$FRONTEND" "$TESTS/frontend.c" -ldl -lm </dev/null >"$OUT/frontend.log" 2>&1 ||
+timeout 300 "$CC" $CFLAGS -o "$FRONTEND" "$TESTS/frontend.c" $DL -lm </dev/null >"$OUT/frontend.log" 2>&1 ||
     { cat "$OUT/frontend.log"; die "the frontend does not build"; }
 [ ! -s "$OUT/frontend.log" ] || { cat "$OUT/frontend.log"; die "the frontend's compile printed diagnostics"; }
 
@@ -128,7 +130,7 @@ if [ "$SSS_MODE" = 1 ]; then
     SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
     [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
     SSS=$(cd "$SSS" && pwd -P)
-    scripts/sss-game.sh sss.bas tools/imgdiff.bas >"$OUT/sss-game.log" 2>&1 ||
+    QBOOSTER_BUILD_TARGET=${QBOOSTER_BUILD_TARGET:-libretro} scripts/sss-game.sh sss.bas tools/imgdiff.bas >"$OUT/sss-game.log" 2>&1 ||
         { tail -n 30 "$OUT/sss-game.log"; die "scripts/sss-game.sh failed"; }
     GAME=$ROOT/build/sss-game
     scripts/libretro-core.sh -o "$OUT/sss_libretro.so" --name sss "$GAME/sss.c" >"$OUT/sss-core.log" 2>&1 ||

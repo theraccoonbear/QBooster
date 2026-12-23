@@ -113,7 +113,7 @@ The facts below were checked during this work. Each one names its source; anythi
    - Job `vita`: in the dev image, `make WERROR=1`, SSS and `scripts/sss-game.sh sss.bas`; then RetroArch from the cache keyed by its ref and `scripts/fetch-retroarch.sh`; then `QBOOSTER_DEV_TARGET=vita scripts/dev.sh env WERROR=1 scripts/vita-vpk.sh --title-id QBSS00001 --name sss --title "Super Spaceguy Shooter" --ux0 --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c`. It uploads `build/vita/sss/ux0/` as the artifact `sss-vita`.
    - Job `vita-newlib`: `scripts/fetch-qemu.sh`, then `QBOOSTER_DEV_TARGET=vita scripts/dev.sh make TARGET=vita-linux WERROR=1 test`.
    - Both jobs are in the gate's `needs`. Neither runs on macOS.
-10. **The native SDL2 `.vpk` is a follow-up.** Building it needs the Vita's pad and touch mapping, an entry point, and the `app0:` directory handling that #413 (ADR-1383) adds for the Switch's native build, so it waits for #413 to land. It is #442.
+10. **The native SDL2 `.vpk` is a follow-up.** It needed the Vita's pad and touch mapping, an entry point and the `app0:` directory handling that #413 (ADR-1383) added for the Switch's native build. It is #442, built as ADR-1442 decides (`make TARGET=vita BACKEND=sdl2`, `scripts/vita-app.sh`).
 
 ## Hand check on a Vita
 

@@ -31,5 +31,9 @@ First comparison (before any change): the qbooster builds matched the qb64pe 4.5
 ## Evidence
 
 - `scripts/dev.sh scripts/sss-audio-oracle.sh --bless`: "blessed 44 files from QB64-PE Compiler V4.5.0, SSS f360ad901d9e48bf7ce9fff970c8e4d804f63f9a"; `--check` afterwards: "qb64pe builds match: 44 files".
+- Re-bless for the pin a2c98a7ece2a915e5b71f0ac97e182c029b85830 (#482), in the container: "blessed 44 files from QB64-PE Compiler V4.5.0, SSS a2c98a7ece2a915e5b71f0ac97e182c029b85830"; only the header line changed, the recorded sums are the same.
+- Re-bless for the pin b71bee6d18d5ea8ce7d068f8391f42c8cec454c7 (#490), in the container: "blessed 44 files from QB64-PE Compiler V4.5.0, SSS b71bee6d18d5ea8ce7d068f8391f42c8cec454c7"; only the header line changed, the recorded sums are the same.
+- Re-bless for the pin 738a21ae85212c89018edaf403b57894fc546823 (#494), in the container: "blessed 44 files from QB64-PE Compiler V4.5.0, SSS 738a21ae85212c89018edaf403b57894fc546823"; only the header line changed, the recorded sums are the same.
+- Re-bless for the pin ee7b60bdf34079ef4d1aaea135f153a6d81f6e25 (#496), in the container: "blessed 44 files from QB64-PE Compiler V4.5.0, SSS ee7b60bdf34079ef4d1aaea135f153a6d81f6e25"; only the header line changed, the recorded sums are the same.
 - `scripts/sss-audio-oracle.sh` natively and `scripts/dev.sh scripts/sss-audio-oracle.sh`: "qbooster builds match: 44 files"; `cmp` of each file of `build/sss-audio/qb64pe/out/` against `build/sss-audio/qbooster/out/`: 0 of 44 differ.
 - SSS `tools/buildqb` (the `assets` link), `tools/musrender.bas` (`MR_Render`, `MR_WavHeader$`), `tools/voicerender.bas`.

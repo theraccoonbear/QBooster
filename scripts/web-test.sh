@@ -110,6 +110,9 @@ server= mock= proxy=()
 trap 'kill $server $mock 2>/dev/null' EXIT
 if [ "$SSS" = 1 ]; then
     scripts/sss-web.sh --build-only || die "cannot build SSS for the browser"
+    # the same game with a telemetry server nothing listens at (port 9), for the failed-request check
+    SSS_DB_URL=http://127.0.0.1:9 SSS_DB_KEY=test scripts/sss-web.sh --build-only --out "$ROOT/build/web-net" ||
+        die "cannot build SSS with an unreachable server for the browser"
 
     # HTTP through fetch against SSS's mock server (built with qb64pe; it uses
     # _OPENHOST), which the page reaches as its own origin under /mock/
@@ -191,7 +194,7 @@ for mech in jspi asyncify; do
             --check touch --case runtime/tests/pads/touch.bas --expected runtime/tests/pads/touch.txt
     fi
     if [ "$SSS" = 1 ]; then
-        check 300 --url "${base}web/" --wasm "$mech" --check sss --touch 1 --shot "$OUT/sss-touch-$mech.png"
+        check 300 --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss --touch 1 --shot "$OUT/sss-touch-$mech.png"
     fi
     if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web-test/files_persist/" --wasm "$mech" \
         --check persist --name files_persist --expected conformance/expected/files_persist.txt \
@@ -201,12 +204,14 @@ for mech in jspi asyncify; do
         failed=$((failed + 1))
     fi
     if [ "$SSS" = 1 ]; then
-        if timeout 300 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web/" --wasm "$mech" --check sss \
+        if timeout 300 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss \
             --shot "$OUT/sss-$mech.png" </dev/null; then
             passed=$((passed + 1))
         else
             failed=$((failed + 1))
         fi
+        # no arguments, an unreachable telemetry server: the game plays on (docs/adr/1067-*.md)
+        check 300 --url "${base}web-net/" --wasm "$mech" --check sssnet
         # the probe's header lines are the browser's view of the headers, not
         # libcurl's (docs/adr/1067-*.md); every other line must be qb64pe's
         if timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --wasm "$mech" --check run --name curl_qb64_probe \

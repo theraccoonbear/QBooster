@@ -59,8 +59,10 @@
 #
 # A case whose header (first five lines) has "' requires: NAME..." runs only
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
-# "skip NAME (requires ...)". On an x86-64 host a case that would be skipped
-# fails instead: there every case must run (docs/adr/1036-*.md).
+# "skip NAME (requires ...)". On a Linux x86-64 host, the reference, a case that
+# would be skipped fails instead: there every case must run (docs/adr/1036-*.md).
+# Windows x86-64 (MinGW-w64) lacks glibc-libm, fine-sleep, posix-paths, shell and posix-files
+# and skips those cases (docs/adr/1344-*.md).
 #
 # Cases of every kind run N at a time (-j N; default QBOOSTER_JOBS, else the
 # number of CPUs). Each case writes only its own files, and its lines are
@@ -77,7 +79,7 @@
 # included, is built with devkitA64, the Switch's flags and newlib as a static
 # aarch64 Linux executable and run as it is (natively on aarch64, elsewhere by
 # qemu-aarch64 through binfmt_misc), in build/conformance-switch-linux/; of the
-# probe's properties newlib has only posix-files: SHELL gives -1 there.
+# probe's properties newlib has only posix-paths and posix-files: SHELL gives -1 there.
 #
 # Under make TARGET=vita-linux (docs/adr/1430-*.md) every program, the probe
 # included, is built with vitasdk's GCC, the Vita's flags and its newlib as a
@@ -172,7 +174,7 @@ if ! timeout 120 "$CC" $CFLAGS -o "$OUT/probe-platform" scripts/probe-platform.c
 fi
 timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null 2>"$OUT/probe.err" | head -n 20 >"$OUT/probe.out"
 st=${PIPESTATUS[0]}
-have=$(cat "$OUT/probe.out")
+have=$(tr -d '\r' <"$OUT/probe.out")
 if [ "$target" = switch-linux ] && [ "$st" != 0 ]; then
     echo "conformance: the platform probe did not run (exit $st): this host runs no aarch64 Linux executable (qemu-aarch64 through binfmt_misc, or an aarch64 host)"
     exit 2
@@ -193,6 +195,8 @@ vita-linux) arch=armv7-vita-newlib ;;
 wiiu-linux) arch=ppc32be-wiiu-newlib ;;
 *) arch=wasm32 ;;
 esac
+reference=0
+[ "$arch" = x86_64 ] && [ "$(uname -s)" = Linux ] && reference=1
 echo "conformance: host $arch, platform properties: $(echo $have)"
 echo "conformance: execution $MODE${QB_FLAGS[*]:+, qbooster ${QB_FLAGS[*]}}${QBRT_POLL_BUDGET_NS:+, poll budget ${QBRT_POLL_BUDGET_NS} ns}"
 
@@ -247,8 +251,8 @@ case_main() { # NAME
         grep -qx -- "$r" <<<"$have" || missing="$missing $r"
     done
     if [ -n "$missing" ]; then
-        if [ "$arch" = x86_64 ]; then
-            report_fail "$name" "requires$missing, which this x86-64 host lacks; every case must run on x86-64"
+        if [ "$reference" = 1 ]; then
+            report_fail "$name" "requires$missing, which this Linux x86-64 host lacks; every case must run there"
             return
         fi
         echo "skip $name (requires$missing)"
