@@ -28,7 +28,7 @@ What was established:
 ## Consequences
 
 - The credentials are in the published binaries and pages and are readable by anyone who downloads them, which SSS accepts for `DB_KEY`. They are never in a pull request's build, a fork's, or a preview.
-- The `web` job builds the page once, with the values on `main`, and runs its tests on that build; the pages job publishes the same files. The macOS, iOS and the other jobs likewise run their SSS tests on the build they publish. Native builds make no request (`HTTP=none`), so the values take effect on each platform as an HTTP backend lands (#465); the browser also needs the Worker to send CORS headers.
+- The `web` job builds the page once, with the values on `main`, and runs its tests on that build; the pages job publishes the same files. The macOS, iOS and the other jobs likewise run their SSS tests on the build they publish. The macOS and Windows downloads have an HTTP backend since ADR-1509, so their values take effect on main builds; the other native builds make no request (`HTTP=none`) until their backends land (#465); the browser also needs the Worker to send CORS headers.
 - A secret that is not set gives an empty value, so a repository without them builds exactly as before.
 - The GitHub secrets are visible to the steps that name them, not to the other steps of the job.
 

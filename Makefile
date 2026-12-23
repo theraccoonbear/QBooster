@@ -331,12 +331,19 @@ endif
 # HTTP for programs (platform.h section 5, docs/adr/1059-*.md, 1505-*.md).
 # HTTP=mbedtls, the default on native Linux, builds build/libqbrt-mbedtls.a: HTTP
 # and HTTPS over sockets and the vendored Mbed TLS, with no library beyond the C
-# library's. HTTP=none, the default elsewhere, has none and needs no library.
-# HTTP=curl builds build/libqbrt-curl.a with HTTP through libcurl, which needs
-# libcurl's headers to build and -lcurl to link (make HTTP=curl print-libs).
+# library's. HTTP=curl, the default on macOS (docs/adr/1509-*.md), builds
+# build/libqbrt-curl.a with HTTP through libcurl, which needs libcurl's headers to
+# build and -lcurl to link (make HTTP=curl print-libs); on macOS that is the SDK's,
+# /usr/lib/libcurl.4.dylib at run time. HTTP=winhttp, the default on Windows
+# (MinGW-w64), builds build/libqbrt-winhttp.a. HTTP=none, the default elsewhere and
+# for every TARGET but native, has none and needs no library.
 ifeq ($(TARGET),native)
 ifeq ($(shell uname -s),Linux)
 HTTP ?= mbedtls
+else ifeq ($(shell uname -s),Darwin)
+HTTP ?= curl
+else ifneq ($(WIN_LIBS),)
+HTTP ?= winhttp
 endif
 endif
 HTTP ?= none
@@ -350,8 +357,14 @@ THREAD_OBJ = $(BUILD)/obj/rt/backends/thread/qbrt_thread.o
 RT_LIB = $(BUILD)/libqbrt.a
 RT_LIBS = $(SDL2_LIBS) -lpthread -lm $(WIN_LIBS)
 ifeq ($(HTTP),curl)
+ifeq ($(shell uname -s),Darwin)
+# the SDK's libcurl, not a Homebrew one that pkg-config may find (docs/adr/1509-*.md)
+CURL_CFLAGS :=
+CURL_LIBS := -lcurl
+else
 CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
+endif
 RT_LIB = $(BUILD)/libqbrt-curl.a
 RT_LIBS = $(SDL2_LIBS) $(CURL_LIBS) -lpthread -lm
 else ifeq ($(HTTP),winhttp)
