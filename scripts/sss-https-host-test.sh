@@ -150,8 +150,8 @@ case $OS in
 MINGW* | MSYS*)
     echo "--- probe output of the echo cases on this host (not compared) ---"
     awk -f scripts/sss-https-echo-filter.awk -v keep=1 "$OUT/probe.out" | cut -c1-400
-    awk -f scripts/sss-https-echo-filter.awk "$ORACLE" >"$OUT/oracle.filtered"
-    awk -f scripts/sss-https-echo-filter.awk "$OUT/probe.out" >"$OUT/probe.filtered"
+    awk -v sort=1 -f scripts/sss-https-echo-filter.awk "$ORACLE" >"$OUT/oracle.filtered"
+    awk -v sort=1 -f scripts/sss-https-echo-filter.awk "$OUT/probe.out" >"$OUT/probe.filtered"
     ORACLE=$OUT/oracle.filtered
     cmp_out=$OUT/probe.filtered
     ;;
@@ -162,7 +162,7 @@ if diff "$ORACLE" "$cmp_out" >"$OUT/diff.txt"; then
     echo "sss-https-host-test: PASS"
 else
     echo "sss-https-host-test: the probe's output differs (< qb64pe on Linux, > this host), first lines:"
-    cut -c1-300 "$OUT/diff.txt" | head -n 60
+    cut -c1-300 "$OUT/diff.txt" | head -n 200
     cp "$OUT/probe.out" "$OUT/probe.out.keep"
     echo "sss-https-host-test: FAIL"
     exit 1

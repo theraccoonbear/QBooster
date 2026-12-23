@@ -11,8 +11,10 @@
  *
  * Differences from libcurl (ADR-1465): no proxy (a request goes direct, as
  * with libcurl and no proxy variable), HTTP/1.1 only, WinHTTP's own request
- * header spelling and order, and with redirects followed the header sink gets
- * the last response's headers only.
+ * header spelling and order, the response's headers in WinHTTP's own order
+ * (Connection, the framing headers, then the rest: the received order is not
+ * available), and with redirects followed the header sink gets the last
+ * response's headers only.
  */
 #include "../../platform.h"
 

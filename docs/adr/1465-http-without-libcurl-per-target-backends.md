@@ -22,6 +22,7 @@ The objective is that SSS plays everywhere as one file with no run-time dependen
 
 - A backend is accepted when its probe output equals qb64pe's. The macOS and Windows jobs take the qb64pe output from the Linux job (it is the oracle); they cannot build qb64pe programs themselves.
 - The dev image changes (a new layer and `libssl-dev`), so it rebuilds once.
+- WinHTTP differs from libcurl in two ways no call can remove, so the Windows job (`scripts/sss-https-host-test.sh`) compares around them and says so: the request as WinHTTP writes it (the `/echo` cases are printed, not compared), and the order of a response's headers (WinHTTP's `WINHTTP_QUERY_RAW_HEADERS_CRLF` gives `Connection`, the framing headers, then the rest, not the received order, as the first CI run showed against the relay's `Content-Type`, `Content-Length`, `Connection`). The compared header lines are put in alphabetical order after the status line on both sides (`scripts/sss-https-echo-filter.awk`, `sort=1`). Every other line, including the CURLcodes, statuses and bodies, is compared byte for byte.
 - Known differences stay documented, not tested byte for byte: HTTP/1.1 only where a backend lacks HTTP/2; proxy environment variables ignored; which pieces are dropped when a body overflows the 32 KiB buffer.
 
 ## Finding: SSS's GET never follows a redirect
