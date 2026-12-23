@@ -20,9 +20,9 @@ SSS built with qbooster, no GitHub login needed:
 | Windows | `sss-windows-x86_64.zip` | Not signed; SmartScreen warns. |
 | Android | `sss-android.apk` | Signed with a debug key; allow installs from unknown sources. |
 | iOS | `sss-ios-unsigned.ipa` | Unsigned: needs sideloading. |
-| Nintendo Switch | `sss-switch-native.nro`, or `sss-switch.zip` (in RetroArch) | Needs homebrew. |
-| PS Vita | `sss-vita-native.vpk`, or `sss-vita.zip` (in RetroArch) | Needs homebrew. |
-| Wii U | `sss-wiiu.zip` (in RetroArch) | Needs homebrew. |
+| Nintendo Switch | `sss-switch-native.nro`, or `sss-switch.tar.gz` (in RetroArch) | Needs homebrew. |
+| PS Vita | `sss-vita-native.vpk`, or `sss-vita.tar.gz` (in RetroArch) | Needs homebrew. |
+| Wii U | `sss-wiiu.tar.gz` (in RetroArch) | Needs homebrew. |
 
 The builds are GPL-3.0 combined works (SSS is GPL-3.0). The release notes name the commits of the source; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists what else is linked. The builds contain the telemetry address and shared key SSS embeds, which anyone can read.
 

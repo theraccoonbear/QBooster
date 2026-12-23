@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests of scripts/nightly-release.sh with fixture artifacts and a stub gh that keeps a release
 # in a directory: no network. Covers the refusals (a run that is not a green push to main),
-# asset naming, the zips of tree artifacts, SHA256SUMS, skipping absent artifacts, the release
+# asset naming, the archives of tree artifacts, SHA256SUMS, skipping absent artifacts, the release
 # notes template, and the publish sequence (a first release; replacing an existing one so that
 # no staging asset is left, an asset no build made any more is removed, and the tag moves last).
 set -uo pipefail
@@ -128,13 +128,13 @@ W=$T/w-all
 out=$(run --run-id 7 --no-publish --work "$W"); st=$?
 check "all: exit" "$st" 0
 check "all: assets" "$(ls "$W/out" | tr '\n' ' ')" \
-    "SHA256SUMS sss-android.apk sss-ios-unsigned.ipa sss-linux-x86_64.tar.gz sss-macos-arm64.zip sss-switch-native.nro sss-switch.zip sss-vita-native.vpk sss-vita.zip sss-wiiu.zip sss-windows-x86_64.zip "
+    "SHA256SUMS sss-android.apk sss-ios-unsigned.ipa sss-linux-x86_64.tar.gz sss-macos-arm64.zip sss-switch-native.nro sss-switch.tar.gz sss-vita-native.vpk sss-vita.tar.gz sss-wiiu.tar.gz sss-windows-x86_64.zip "
 check "all: SHA256SUMS lines" "$(wc -l <"$W/out/SHA256SUMS" | tr -d ' ')" 10
 check "all: SHA256SUMS verify" "$(cd "$W/out" && sha256sum -c SHA256SUMS 2>&1 | grep -c ': OK$')" 10
 check "all: file asset content" "$(cat "$W/out/sss-android.apk")" apk
-check "all: switch zip" "$(unzip -Z1 "$W/out/sss-switch.zip" | tr '\n' ' ')" "switch/sss.nro switch/sss/assets/a.txt switch/sss/sss.args "
-check "all: vita zip" "$(unzip -Z1 "$W/out/sss-vita.zip" | tr '\n' ' ')" "data/sss/b.txt sss.vpk "
-check "all: wiiu zip" "$(unzip -Z1 "$W/out/sss-wiiu.zip" | tr '\n' ' ')" "fma.txt sd/wiiu/apps/sss/sss.rpx "
+check "all: switch tree" "$(tar -tzf "$W/out/sss-switch.tar.gz" | tr '\n' ' ')" "./switch/sss.nro ./switch/sss/assets/a.txt ./switch/sss/sss.args "
+check "all: vita tree" "$(tar -tzf "$W/out/sss-vita.tar.gz" | tr '\n' ' ')" "./data/sss/b.txt ./sss.vpk "
+check "all: wiiu tree" "$(tar -tzf "$W/out/sss-wiiu.tar.gz" | tr '\n' ' ')" "./fma.txt ./sd/wiiu/apps/sss/sss.rpx "
 lacks "all: no skip" "skip:" "$out"
 notes=$(cat "$W/notes.md")
 contains "notes" "[\`0123456789ab\`](https://github.com/theraccoonbear/QBooster/commit/$SHA)" "$notes"
@@ -204,7 +204,7 @@ check "first: uploads" "$(grep -c '^release upload' "$REL/calls.log")" 11
 check "first: published after the uploads" "$(grep -n -E '^release (upload|edit)' "$REL/calls.log" | tail -n 1 | cut -d: -f2- | cut -c 1-12)" "release edit"
 check "first: no longer a draft" "$([ -f "$REL/draft" ] && echo draft || echo published)" published
 check "first: assets" "$(cut -f2 "$REL/assets.tsv" | sort | tr '\n' ' ')" \
-    "SHA256SUMS sss-android.apk sss-ios-unsigned.ipa sss-linux-x86_64.tar.gz sss-macos-arm64.zip sss-switch-native.nro sss-switch.zip sss-vita-native.vpk sss-vita.zip sss-wiiu.zip sss-windows-x86_64.zip "
+    "SHA256SUMS sss-android.apk sss-ios-unsigned.ipa sss-linux-x86_64.tar.gz sss-macos-arm64.zip sss-switch-native.nro sss-switch.tar.gz sss-vita-native.vpk sss-vita.tar.gz sss-wiiu.tar.gz sss-windows-x86_64.zip "
 
 # replacing a release: old assets swapped one by one, a platform no longer built removed, the tag last
 newrel 4
@@ -218,7 +218,7 @@ out=$(run --run-id 7 --work "$T/w-update"); st=$?
 check "update: exit" "$st" 0
 contains "update" "updated release nightly to $SHA" "$out"
 check "update: assets" "$(cut -f2 "$REL/assets.tsv" | sort | tr '\n' ' ')" \
-    "SHA256SUMS sss-android.apk sss-ios-unsigned.ipa sss-linux-x86_64.tar.gz sss-macos-arm64.zip sss-switch-native.nro sss-switch.zip sss-vita-native.vpk sss-vita.zip sss-wiiu.zip "
+    "SHA256SUMS sss-android.apk sss-ios-unsigned.ipa sss-linux-x86_64.tar.gz sss-macos-arm64.zip sss-switch-native.nro sss-switch.tar.gz sss-vita-native.vpk sss-vita.tar.gz sss-wiiu.tar.gz "
 check "update: tag" "$(cat "$REL/tag")" "$SHA"
 check "update: notes" "$(grep -c "Built: 2026-12-23" "$REL/notes")" 1
 check "update: no draft" "$([ -f "$REL/draft" ] && echo draft || echo none)" none

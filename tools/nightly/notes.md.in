@@ -19,10 +19,10 @@ https://theraccoonbear.github.io/QBooster/ needs nothing to install.
 [[sss-android.apk]]- **Android**, `sss-android.apk`: copy it to the device and open it. Android asks once to allow installs from unknown sources for the app that opened the file. The app is signed with a debug key.
 [[sss-ios-unsigned.ipa]]- **iOS**, `sss-ios-unsigned.ipa`: unsigned. It cannot be installed directly; a sideloading tool signs it with an Apple ID and installs it.
 [[sss-switch-native.nro]]- **Nintendo Switch, native**, `sss-switch-native.nro`: needs a Switch that runs homebrew. Copy it to `/switch/` on the SD card and start it from the homebrew menu.
-[[sss-switch.zip]]- **Nintendo Switch, in RetroArch**, `sss-switch.zip`: needs a Switch that runs homebrew. Unzip onto the root of the SD card (`/switch/sss.nro` and `/switch/sss/`) and start SSS from the homebrew menu in title takeover mode (hold R while starting any installed game), not from the Album.
+[[sss-switch.tar.gz]]- **Nintendo Switch, in RetroArch**, `sss-switch.tar.gz`: needs a Switch that runs homebrew. Extract it onto the root of the SD card (`/switch/sss.nro` and `/switch/sss/`) and start SSS from the homebrew menu in title takeover mode (hold R while starting any installed game), not from the Album.
 [[sss-vita-native.vpk]]- **PS Vita, native**, `sss-vita-native.vpk`: needs a Vita that runs homebrew. Install it with VitaShell.
-[[sss-vita.zip]]- **PS Vita, in RetroArch**, `sss-vita.zip`: needs a Vita that runs homebrew, with `libshacccg.suprx` in place. Unzip it; install `sss.vpk` with VitaShell, copy `data/sss/` to `ux0:data/sss/`, then load `ux0:data/sss/sss.args` from RetroArch's Load Content.
-[[sss-wiiu.zip]]- **Wii U, in RetroArch**, `sss-wiiu.zip`: needs a Wii U that runs homebrew. Unzip and copy the contents of `sd/` onto the root of the SD card, then start SSS from the Homebrew Launcher.
+[[sss-vita.tar.gz]]- **PS Vita, in RetroArch**, `sss-vita.tar.gz`: needs a Vita that runs homebrew, with `libshacccg.suprx` in place. Extract it; install `sss.vpk` with VitaShell, copy `data/sss/` to `ux0:data/sss/`, then load `ux0:data/sss/sss.args` from RetroArch's Load Content.
+[[sss-wiiu.tar.gz]]- **Wii U, in RetroArch**, `sss-wiiu.tar.gz`: needs a Wii U that runs homebrew. Extract it and copy the contents of `sd/` onto the root of the SD card, then start SSS from the Homebrew Launcher.
 
 A platform whose line is missing was not built by that run.
 

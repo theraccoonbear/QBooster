@@ -31,17 +31,17 @@ NOTES_TEMPLATE=$ROOT/tools/nightly/notes.md.in
 
 die() { echo "nightly-release: $*" >&2; exit 1; }
 
-# artifact | asset | kind: file = the artifact's one file, tree = a zip of its files
+# artifact | asset | kind: file = the artifact's one file, tree = a tar.gz of its files (zip is not in every image)
 TABLE='sss-macos|sss-macos-arm64.zip|file
 sss-linux-x86_64|sss-linux-x86_64.tar.gz|file
 sss-windows-x86_64|sss-windows-x86_64.zip|file
 sss-apk|sss-android.apk|file
 sss-ios-unsigned-ipa|sss-ios-unsigned.ipa|file
 sss-switch-native|sss-switch-native.nro|file
-sss-switch|sss-switch.zip|tree
+sss-switch|sss-switch.tar.gz|tree
 sss-vita-native|sss-vita-native.vpk|file
-sss-vita|sss-vita.zip|tree
-sss-wiiu|sss-wiiu.zip|tree'
+sss-vita|sss-vita.tar.gz|tree
+sss-wiiu|sss-wiiu.tar.gz|tree'
 
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
@@ -119,8 +119,8 @@ while IFS='|' read -r art asset kind; do
             ;;
         tree)
             [ "$(find "$dir" -type f | wc -l)" -ge 1 ] || die "artifact $art holds no files"
-            (cd "$dir" && find . -type f | LC_ALL=C sort | zip -X -q "$work/out/$asset" -@) \
-                || die "cannot zip artifact $art"
+            (cd "$dir" && find . -type f | LC_ALL=C sort >"$work/$art.list" && tar -czf "$work/out/$asset" -T "$work/$art.list") \
+                || die "cannot archive artifact $art"
             ;;
         *) die "bad table kind '$kind'" ;;
     esac
