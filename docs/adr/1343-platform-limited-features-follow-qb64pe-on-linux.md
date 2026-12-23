@@ -105,7 +105,7 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 | `$EXEICON` | the file must exist when translating; no other effect | the same | the same | the same | the same |
 | `$VERSIONINFO` | accepted, no effect | the same | the same | the same | the same |
 | TCP/IP | sockets (new `platform.h` calls) | as desktop | no sockets: every `_OPENCLIENT("TCP/IP:...")` and `_OPENHOST` gives 0, as a connection that cannot be made; other calls only ever get handles qb64pe calls invalid | sockets, as desktop | sockets, as desktop (what the Android manifest must declare for network use is established by #342) |
-| HTTP (`_OPENCLIENT("HTTP:...")`, `_STATUSCODE`) | `platform.h` section 5 (ADR-1059): libcurl with `HTTP=curl`; with `HTTP=none`, the result of a connection that cannot be made | as desktop | `fetch` (ADR-1067) | as desktop with `HTTP=none` | as desktop with `HTTP=none` until a mobile HTTP backend exists |
+| HTTP (`_OPENCLIENT("HTTP:...")`, `_STATUSCODE`) | `platform.h` section 5 (ADR-1059): libcurl with `HTTP=curl` (the default on macOS, ADR-1509), WinHTTP with `HTTP=winhttp` (the default on Windows, ADR-1509); with `HTTP=none` (Linux until #505), the result of a connection that cannot be made | as desktop | `fetch` (ADR-1067) | as desktop with `HTTP=none` | as desktop with `HTTP=none` until a mobile HTTP backend exists |
 
 ### Known differences from qb64pe, kept
 

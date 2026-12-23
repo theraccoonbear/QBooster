@@ -263,7 +263,7 @@ The archlinux image used to run the tarball in CI contributes nothing to the art
 
 ### sss-macos (one executable in a zip)
 
-Built by `scripts/macos-sss.sh` (ADR-1462) on the `macos-latest` runner (arm64; Xcode on the runner, not pinned in the repository). `sss-macos-arm64.zip` holds one file, `sss`, with only the linker's ad hoc signature; deployment target macOS 11.0. SDL2 2.32.10 (SHA-256 `5f5993c5...`) is built from its release source and linked statically through `SDL2_CONFIG`. Homebrew's SDL2 (sdl2-compat over SDL3) is used by the test suites only and is not in the artifact. HTTP is the default `HTTP=none`: no libcurl.
+Built by `scripts/macos-sss.sh` (ADR-1462) on the `macos-latest` runner (arm64; Xcode on the runner, not pinned in the repository). `sss-macos-arm64.zip` holds one file, `sss`, with only the linker's ad hoc signature; deployment target macOS 11.0. SDL2 2.32.10 (SHA-256 `5f5993c5...`) is built from its release source and linked statically through `SDL2_CONFIG`. Homebrew's SDL2 (sdl2-compat over SDL3) is used by the test suites only and is not in the artifact. HTTP is the default `HTTP=curl` (ADR-1509): it links the macOS SDK's libcurl, which at run time is `/usr/lib/libcurl.4.dylib` of the OS; no libcurl is shipped.
 
 | Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
 |---|---|---|---|---|
@@ -274,7 +274,7 @@ Built by `scripts/macos-sss.sh` (ADR-1462) on the `macos-latest` runner (arm64; 
 
 ### sss-windows-x86_64 (one `sss.exe` in a zip)
 
-Built by `scripts/windows-sss.sh` (ADR-1462) in the CI `windows` job's `sss` part: MSYS2 UCRT64 with MinGW-w64 gcc 16.2.0 (Rev7, Built by MSYS2 project). `sss-windows-x86_64.zip` holds one file, `sss.exe` (22068219 bytes in CI run 50123182642), a console-subsystem program. SDL2 2.32.10 (SHA-256 `5f5993c5...`) is built from its release source with its `configure` script (`--disable-shared --enable-static`) and linked with `-static`, so libgcc and winpthreads, where referenced, are in the executable. HTTP is the default `HTTP=none`: no libcurl. The imports, from `objdump -p` in that run, are Windows' own: ADVAPI32, GDI32, IMM32, KERNEL32, ole32, OLEAUT32, SETUPAPI, SHELL32, USER32, VERSION, WINMM and the `api-ms-win-crt-*` forwarders (convert, environment, filesystem, heap, locale, math, private, runtime, stdio, string, time, utility); no MinGW DLL.
+Built by `scripts/windows-sss.sh` (ADR-1462) in the CI `windows` job's `sss` part: MSYS2 UCRT64 with MinGW-w64 gcc 16.2.0 (Rev7, Built by MSYS2 project). `sss-windows-x86_64.zip` holds one file, `sss.exe` (22068219 bytes in CI run 50123182642), a console-subsystem program. SDL2 2.32.10 (SHA-256 `5f5993c5...`) is built from its release source with its `configure` script (`--disable-shared --enable-static`) and linked with `-static`, so libgcc and winpthreads, where referenced, are in the executable. HTTP is the default `HTTP=winhttp` (ADR-1509): it imports `winhttp.dll` of Windows; no libcurl or TLS library is shipped. The imports, from `objdump -p` in the CI run before ADR-1509, are Windows' own: ADVAPI32, GDI32, IMM32, KERNEL32, ole32, OLEAUT32, SETUPAPI, SHELL32, USER32, VERSION, WINMM and the `api-ms-win-crt-*` forwarders (convert, environment, filesystem, heap, locale, math, private, runtime, stdio, string, time, utility); no MinGW DLL.
 
 The package facts below are the step summary of that run (`pacman -Qi` of the MinGW-w64 packages the build script lists).
 

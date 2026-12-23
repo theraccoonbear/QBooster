@@ -61,6 +61,9 @@
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
 # "skip NAME (requires ...)". On a Linux x86-64 host, the reference, a case that
 # would be skipped fails instead: there every case must run (docs/adr/1036-*.md).
+# Besides the properties scripts/probe-platform.c prints there is no-http: the runtime
+# linked has no HTTP backend (HTTP=none, the default on Linux and every target but
+# native; docs/adr/1509-*.md). A failfast case also takes "' requires:" lines.
 # Windows x86-64 (MinGW-w64) lacks glibc-libm, fine-sleep, posix-paths, shell and posix-files
 # and skips those cases (docs/adr/1344-*.md).
 #
@@ -175,6 +178,11 @@ fi
 timeout 30 ${RUN[@]+"${RUN[@]}"} "$OUT/probe-platform" </dev/null 2>"$OUT/probe.err" | head -n 20 >"$OUT/probe.out"
 st=${PIPESTATUS[0]}
 have=$(tr -d '\r' <"$OUT/probe.out")
+# no-http: the runtime linked has no HTTP backend (docs/adr/1509-*.md); not a probe property
+case $LIBS in
+*libqbrt-curl.a* | *libqbrt-winhttp.a*) ;;
+*) have="$have"$'\n'no-http ;;
+esac
 if [ "$target" = switch-linux ] && [ "$st" != 0 ]; then
     echo "conformance: the platform probe did not run (exit $st): this host runs no aarch64 Linux executable (qemu-aarch64 through binfmt_misc, or an aarch64 host)"
     exit 2
@@ -352,13 +360,25 @@ case_error() { # SRC
 }
 
 case_failfast() { # SRC
-    local src=$1 base name want got status
+    local src=$1 base name want got status missing r
     base=$(basename "$src" .bas)
     name="failfast/$base"
     want=$(sed -n "1s/^' expect: //p" "$src")
     if [ -z "$want" ]; then
         report_fail "$name" "first line must be ' expect: <message>"
         return
+    fi
+    missing=
+    for r in $(sed -n "1,5s/^' requires: //p" "$src"); do
+        grep -qx -- "$r" <<<"$have" || missing="$missing $r"
+    done
+    if [ -n "$missing" ]; then
+        if [ "$reference" = 1 ]; then
+            report_fail "$name" "requires$missing, which this Linux x86-64 host lacks; every case must run there"
+            return
+        fi
+        echo "skip $name (requires$missing)"
+        return 3
     fi
     asyncify "$OUT/ff_$base"
     if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then

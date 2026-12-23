@@ -17,6 +17,8 @@
 #      linux    objdump -p NEEDED: glibc's libc, libm, libdl, libpthread, librt and
 #               the loader only, and no RPATH or RUNPATH;
 #      windows  objdump -p DLL Name: Windows' own DLLs only (the list below);
+#      and on macOS and Windows the list holds the HTTP backend's library
+#      (/usr/lib/libcurl.4.dylib, winhttp.dll; ADR-1509);
 #   3. unless --no-run: from an empty directory, EXE --version exits 0 (and prints
 #      what --same-as prints), and EXE --no-telem --frames 300 under SDL's dummy
 #      drivers, with a window and an audio device required, exits 0; on macOS, every
@@ -92,11 +94,16 @@ linux)
     ;;
 windows)
     libs=$(objdump -p "$EXE" | awk '/DLL Name:/ { print $3 }')
-    bad=$(tr 'A-Z' 'a-z' <<<"$libs" | grep -v -x -E 'api-ms-win-[a-z0-9-]+\.dll|(kernel32|kernelbase|user32|gdi32|winmm|imm32|ole32|oleaut32|version|setupapi|shell32|shlwapi|advapi32|ws2_32|cfgmgr32|hid|dinput8|xinput1_4|msvcrt|ucrtbase|bcrypt|rpcrt4|dwmapi|uxtheme|comdlg32|winspool)\.dll')
+    bad=$(tr 'A-Z' 'a-z' <<<"$libs" | grep -v -x -E 'api-ms-win-[a-z0-9-]+\.dll|(kernel32|kernelbase|user32|gdi32|winmm|imm32|ole32|oleaut32|version|setupapi|shell32|shlwapi|advapi32|ws2_32|cfgmgr32|hid|dinput8|xinput1_4|msvcrt|ucrtbase|bcrypt|rpcrt4|dwmapi|uxtheme|comdlg32|winspool|winhttp)\.dll')
     ;;
 esac
 [ -n "$libs" ] || check "no libraries listed for $files (the listing failed?)"
 [ -z "$bad" ] || check "$files needs libraries outside the system's: $(tr '\n' ' ' <<<"$bad")"
+# the download has HTTP(S) for SSS's telemetry and leaderboard (docs/adr/1509-*.md)
+case $OS in
+macos) grep -qx '/usr/lib/libcurl.4.dylib' <<<"$libs" || check "$files does not name /usr/lib/libcurl.4.dylib: it has no HTTP" ;;
+windows) tr 'A-Z' 'a-z' <<<"$libs" | grep -qx 'winhttp.dll' || check "$files does not name winhttp.dll: it has no HTTP" ;;
+esac
 {
     echo "### $files ($OS): the libraries it names"
     echo

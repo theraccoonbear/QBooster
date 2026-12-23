@@ -95,7 +95,9 @@ make sss-playthrough      # SSS's playthrough and tutorial runs; milestone logs 
 scripts/dev.sh make sss-bench   # SSS's frame-time bench: qbooster build vs the qb64pe builds (M4; a measurement; ADR-1060)
 scripts/dev.sh scripts/sss-game-oracle.sh --bless    # re-record conformance/sss-game/ from the qb64pe build under Xvfb
 make WERROR=1             # warnings as errors (CI)
-make HTTP=curl            # also build/libqbrt-curl.a: HTTP through libcurl (needs its headers; ADR-1059)
+make HTTP=curl            # also build/libqbrt-curl.a: HTTP through libcurl (needs its headers; ADR-1059); the default on macOS (the SDK's libcurl, ADR-1509)
+make HTTP=winhttp         # Windows (MinGW-w64): build/libqbrt-winhttp.a, HTTP through WinHTTP; the default there (ADR-1509)
+make HTTP=none            # no HTTP: the default on Linux and for every TARGET but native
 scripts/dev.sh scripts/sss-http-test.sh  # SSS's http_queue_test against its mock server, and the curl_qb64 probe vs qb64pe
 ```
 
@@ -112,7 +114,7 @@ A program whose SUBs and FUNCTIONs come to more than 256 KiB of C (SSS is about 
 scripts/cc-program.sh prog prog.c cc $(make -s print-cflags) -Iruntime/core -- $(make -s print-libs)
 ```
 
-`make -s print-libs` is `build/libqbrt.a -lpthread -lm` (POSIX threads for host-driven mode, below). The default runtime has no HTTP, so SSS's `curl_qb64` reports no network and telemetry and the leaderboard stay off. With `make HTTP=curl` it is `build/libqbrt-curl.a`, libcurl, `-lpthread` and `-lm`, and `curl_qb64` behaves as in qb64pe's build ([ADR-1059](docs/adr/1059-http-through-platform-and-optional-libcurl.md)). With `BACKEND=sdl2` it adds `-lSDL2`.
+`make -s print-libs` is `build/libqbrt.a -lpthread -lm` (POSIX threads for host-driven mode, below). The default runtime on Linux has no HTTP, so SSS's `curl_qb64` reports no network and telemetry and the leaderboard stay off; on macOS and Windows HTTP is on by default ([ADR-1509](docs/adr/1509-http-on-by-default-where-the-os-has-a-backend.md)), through the OS's own libcurl or WinHTTP. With `make HTTP=curl` it is `build/libqbrt-curl.a`, libcurl, `-lpthread` and `-lm`, and `curl_qb64` behaves as in qb64pe's build ([ADR-1059](docs/adr/1059-http-through-platform-and-optional-libcurl.md)). With `BACKEND=sdl2` it adds `-lSDL2`.
 
 Host-driven execution ([ADR-1062](docs/adr/1062-host-driven-execution.md)): a program runs straight through by default. With `QBRT_EXEC=host` in its environment it runs on a program thread of its own (64 MiB stack) that a host loop steps: the program yields to the host at `_DISPLAY`, at its waits (`_DELAY`, `_LIMIT`, `SLEEP`, the END prompt) and, once the poll budget (`QBRT_POLL_BUDGET_NS`, default one 60 Hz frame; 0 yields at every one) has passed since its last yield, when it reads `TIMER`, keys, devices, the mouse, `_EXIT`, `_SNDRAWLEN` or HTTP. Output and exit status are the same in both modes; the generated C is the same too. `qbooster --watchdog` adds a budget check on every loop back-edge (DO, WHILE, FOR, backward GOTO), so a loop that reads nothing still yields; without it the C has none. The host entry that libretro, the browser and mobile will use is in `runtime/platform.h` section 9. With the sdl2 backend, host-driven, every SDL call (the window, its events and presentation, the audio device, controllers) is made on the host thread, as macOS and the mobile platforms require, and the program sees the same as straight through ([ADR-1222](docs/adr/1222-sdl2-work-on-the-host-thread.md)).
 

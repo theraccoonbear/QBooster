@@ -8,6 +8,7 @@
 #   make libretro-test  scripts/libretro-test.sh (a core in a test frontend against the headless backend)
 #   make HTTP=curl      also build build/libqbrt-curl.a (HTTP through libcurl; see HTTP below)
 #   make HTTP=winhttp   Windows (MinGW-w64): build/libqbrt-winhttp.a, HTTP through WinHTTP
+#                       (the default on macOS is curl and on Windows winhttp; HTTP=none opts out)
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
@@ -325,11 +326,24 @@ endif
 export QBRT_EXEC := $(EXEC)
 endif
 
-# HTTP for programs (platform.h section 5, docs/adr/1059-*.md). HTTP=none, the
-# default, has none and needs no library. HTTP=curl also builds
-# build/libqbrt-curl.a, the same runtime with HTTP through libcurl, which needs
-# libcurl's headers to build and -lcurl to link (make HTTP=curl print-libs).
-HTTP ?= none
+# HTTP for programs (platform.h section 5, docs/adr/1509-*.md). The default is
+# the backend the host's OS has: HTTP=curl on macOS (the SDK's libcurl, which is
+# /usr/lib/libcurl.4.dylib at run time) and HTTP=winhttp on Windows (MinGW-w64),
+# and HTTP=none elsewhere and for every TARGET but native. HTTP=none has none and
+# needs no library. HTTP=curl also builds build/libqbrt-curl.a, the same runtime
+# with HTTP through libcurl, which needs libcurl's headers to build and -lcurl to
+# link (make HTTP=curl print-libs); HTTP=winhttp builds build/libqbrt-winhttp.a.
+ifeq ($(origin HTTP),undefined)
+ifneq ($(or $(TARGET),native),native)
+HTTP = none
+else ifneq ($(WIN_LIBS),)
+HTTP = winhttp
+else ifeq ($(shell uname -s),Darwin)
+HTTP = curl
+else
+HTTP = none
+endif
+endif
 HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
 HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
 HTTP_WINHTTP_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_winhttp.o
@@ -340,8 +354,14 @@ THREAD_OBJ = $(BUILD)/obj/rt/backends/thread/qbrt_thread.o
 RT_LIB = $(BUILD)/libqbrt.a
 RT_LIBS = $(SDL2_LIBS) -lpthread -lm $(WIN_LIBS)
 ifeq ($(HTTP),curl)
+ifeq ($(shell uname -s),Darwin)
+# the SDK's libcurl, not a Homebrew one that pkg-config may find (docs/adr/1509-*.md)
+CURL_CFLAGS :=
+CURL_LIBS := -lcurl
+else
 CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
+endif
 RT_LIB = $(BUILD)/libqbrt-curl.a
 RT_LIBS = $(SDL2_LIBS) $(CURL_LIBS) -lpthread -lm
 else ifeq ($(HTTP),winhttp)
