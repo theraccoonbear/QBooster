@@ -45,3 +45,7 @@ What was established:
 - `scripts/single-binary-check.sh --os linux --same-as build/sss-game/sss DIR` on the development host (Fedora, x86-64) with the headless build of SSS alone in DIR: `NEEDED` `libm.so.6`, `libc.so.6`; `--version` and the 300-frame run passed. With a second file in DIR it fails ("holds 2 entries, not one file").
 - The CI runs of the pull request for #462: the step summaries of `scripts/macos-sss.sh` and `scripts/single-binary-check.sh`.
 - PR #408 and ADR-1380 for the Linux tarball; PR #384's workflow and description for Windows.
+
+## Addendum: HTTP in the Linux download (ADR-1505)
+
+The HTTP bullet of the Context no longer holds for native Linux: the default `HTTP=mbedtls` (sockets and a vendored Mbed TLS) gives the Linux and Steam Deck download working HTTP and HTTPS, and `scripts/single-binary-check.sh --os linux` still passes, as Mbed TLS adds no library. The macOS download and Windows plan stay without HTTP until their own backends (#465).

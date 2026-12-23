@@ -367,18 +367,24 @@ jobs:
         uses: ./.github/actions/cc-cache
         with: { name: sss-game, mode: report }
 
-  # SSS's http_queue_test, built with the libcurl runtime (make HTTP=curl), against SSS's mock
-  # server, plus the curl_qb64 probe against qb64pe (#59, docs/adr/1059-*.md). Linux x86-64 only:
-  # it needs libcurl's headers and qb64pe (the mock uses _OPENHOST), both in the dev image.
-  # The test step runs with no network; the mock listens on 127.0.0.1 inside the container.
+  # SSS's http_queue_test, built with the Mbed TLS runtime (make HTTP=mbedtls, the default on
+  # Linux, docs/adr/1505-*.md) and again with the libcurl one (make HTTP=curl), against SSS's
+  # mock server, plus the curl_qb64 probes, plain and over HTTPS (docs/adr/1465-*.md), against
+  # qb64pe (#59, docs/adr/1059-*.md); then the two backends' own cases against each other
+  # (scripts/http-backend-test.sh). Linux x86-64 only: it needs libcurl's headers and qb64pe
+  # (the mock uses _OPENHOST), both in the dev image. The test steps run with no network; the
+  # mock listens on 127.0.0.1 inside the container.
   sss-http:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1 HTTP=curl
+      - run: scripts/dev.sh make WERROR=1 HTTP=mbedtls
       - uses: ./.github/actions/sss
-      - run: scripts/dev.sh scripts/sss-http-test.sh
+      - run: scripts/dev.sh scripts/sss-http-test.sh mbedtls
+      - run: scripts/dev.sh scripts/sss-http-test.sh curl
+      - run: scripts/dev.sh scripts/http-backend-test.sh --require
 
   # Host-driven execution (docs/adr/1062-*.md): the suites again with every program on a program
   # thread stepped by the desktop host loop (EXEC=host), which must give the same results as

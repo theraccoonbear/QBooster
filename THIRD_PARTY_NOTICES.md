@@ -86,6 +86,12 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+### Mbed TLS 3.6.8
+
+Vendored unmodified in `third_party/mbedtls/` (`include/`, `library/` and `LICENSE`, written by `scripts/vendor-mbedtls.sh`; ADR-1505). Source: https://github.com/Mbed-TLS/mbedtls, release `mbedtls-3.6.8` (the 3.6 long-term-support line), tarball `mbedtls-3.6.8.tar.bz2`, SHA-256 `bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b`. Licence: "Apache-2.0 OR GPL-2.0-or-later" (the SPDX line of every file and the opening of `LICENSE`, which holds both texts); QBooster takes it under Apache-2.0. The release has no `NOTICE` file. Every source file carries "Copyright The Mbed TLS Contributors". Only the configuration (`third_party/mbedtls/qbrt_mbedtls_config.h`, QBooster's own, MIT) and the build rules are QBooster's.
+
+Where it enters: `runtime/backends/http/qbrt_http_mbedtls.c`, the HTTP and HTTPS backend of native Linux builds, which are the default there. A program that makes no HTTP call links none of it. A binary that contains it is a combined work under the Apache-2.0 terms, whose text is `third_party/mbedtls/LICENSE`; the licence requires that text to accompany a redistribution. The notice that travels with the one-file Linux download is the text of this section and a pointer to `third_party/mbedtls/LICENSE`; embedding it in the executable is not done yet.
+
 ## Assets in the repository
 
 `conformance/assets/sss/` holds unmodified PNG copies from Super-Spaceguy-Shooter (SSS) used as test fixtures. They are not part of QBooster's code and are not covered by `LICENSE`: five are SSS original assets under CC BY-SA 4.0 (attribution: Super-Spaceguy-Shooter, theraccoonbear), and `planet-06-clean.png` is CC0 (Voidweaver.space). Per-file detail: `conformance/assets/sss/README.md`.
@@ -229,7 +235,21 @@ Built by `scripts/ios-build.sh` with `scripts/ios-sdl2.sh` and `scripts/macos-io
 | Apple frameworks (CoreVideo, CoreAudio, AudioToolbox, AVFoundation, CoreBluetooth, CoreGraphics, CoreMotion, Foundation, GameController, Metal, OpenGLES, QuartzCore, UIKit, CoreHaptics) and libSystem | Xcode on the runner (not pinned in the repository) | Apple SDK terms; system, not bundled | listed in ADR-1073 from `sdl2-config --static-libs` | ADR-1073 |
 | QBooster runtime, SSS | as above | as above | the executable | as above |
 
-### sss-steamdeck (tarball)
+### sss-linux-x86_64 (one executable, ADR-1462, ADR-1505)
+
+The Linux and Steam Deck download: `sss`, alone in `sss-linux-x86_64.tar.gz`, built by `scripts/steamdeck-sdl2.sh` and `scripts/steamdeck-pack.sh` in the Steam Runtime 3 "sniper" SDK image (as below) and checked by `scripts/single-binary-check.sh --os linux`, which fails unless it names libc, libm, libdl, libpthread, librt and the loader only. It replaces the layout of the next section (program, launcher, `.args` and `lib/`), so the SDL2 and system-library rows there that name `lib/libSDL2-2.0.so.0` no longer apply.
+
+| Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
+|---|---|---|---|---|
+| QBooster runtime and the C that qbooster generates | this repository | MIT, with the notices above | the executable | repository |
+| Mbed TLS (TLS 1.2 and 1.3 client, X.509, PSA crypto subset) | 3.6.8 (SHA-256 of the tarball `bc54b818...`) | Apache-2.0 OR GPL-2.0-or-later, taken under Apache-2.0; text in `third_party/mbedtls/LICENSE`; "Copyright The Mbed TLS Contributors" | statically linked: `HTTP=mbedtls` is the default on native Linux (ADR-1505), and SSS's `curl_qb64` calls reference the backend; only the archive members it needs are linked (`mbedtls_` symbols in `nm`) | `third_party/mbedtls/`, `scripts/vendor-mbedtls.sh` |
+| SDL2 | 2.32.10 | zlib licence, "Copyright (C) 1997-2025 Sam Lantinga" | statically linked (ADR-1462); the vendored parts are as in the next section | `scripts/steamdeck-sdl2.sh` |
+| glibc (libc, libm, libdl, libpthread, librt, loader) | the device's | LGPL-2.1 or later; dynamic, supplied by the device | `NEEDED` only | `scripts/single-binary-check.sh` |
+| The device's root certificates | the device's | not part of the download | read at run time from `/etc/ssl/certs/ca-certificates.crt` and the other system paths (ADR-1505) | `runtime/backends/http/qbrt_http_mbedtls.c` |
+| X11, Wayland, PulseAudio, PipeWire, ALSA, libudev, D-Bus, libdecor | the device's | system libraries SDL opens with `dlopen`; not bundled | ADR-1380 | ADR-1380 |
+| SSS program and assets | pinned by `sss.ref` | as in "Common to every `sss-*` artifact" | the executable | as above |
+
+### sss-steamdeck (tarball, the layout before ADR-1462)
 
 Built by `scripts/steamdeck-pack.sh` (ADR-1380) in Valve's Steam Runtime 3 "sniper" SDK image (`steamrt/sniper/sdk:3.0.20261209.273065`, digest prefix `538467fc`). The tarball holds the program, `NAME.sh` (a copy of `tools/steamdeck/launch.sh`), `NAME.args`, `lib/libSDL2-2.0.so.0` and `lib/LICENSE-SDL2.txt`. `steamdeck-pack.sh` fails if the program or SDL2 needs any library other than libc, libm, libdl, libpthread, librt, the loader and the bundled SDL2, so no libcurl, OpenSSL, libstdc++ or libgcc_s is shipped. Contents come from reading the script; no built tarball was inspected.
 

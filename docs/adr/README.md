@@ -38,7 +38,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1055](1055-keyboard-from-platform-key-events.md) | Accepted | Keyboard and mouse state in the runtime, fed by platform input events; input cases typed into qb64pe's window |
 | [1056](1056-game-controllers-through-libqb-device-table.md) | Accepted | Game controllers go through libqb's device table; backends report them as numbered events |
 | [1057](1057-live-audio-through-the-device-queue.md) | Accepted | Live audio feeds an SDL audio device through SDL_QueueAudio; tests keep the accumulating queue |
-| [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
+| [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted; items 2 and 4 superseded for native Linux by ADR-1505 (HTTP=mbedtls is the default there) | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
 | [1060](1060-sss-frame-time-bench.md) | Accepted | SSS's frame-time bench compares the qbooster build with two qb64pe builds, unpinned, on demand |
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
@@ -87,4 +87,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1431](1431-wiiu-big-endian-newlib-under-qemu-ppc.md) | Proposed | The Wii U, first the off-device check: devkitPPC's newlib run as big-endian 32-bit PowerPC Linux executables under qemu-ppc, and the bytes of numbers that programs see kept little-endian |
 | [1462](1462-desktop-builds-of-sss.md) | Proposed | Each desktop download of SSS is one executable, with SDL2 linked statically and only the operating system's libraries needed |
 | [1486](1486-build-time-app-variables-from-secrets.md) | Proposed | An app's build-time variables come from a manifest and GitHub secrets, on main and manual runs only |
+| [1505](1505-linux-https-with-vendored-mbed-tls.md) | Accepted | Linux HTTP and HTTPS from sockets and a vendored Mbed TLS |
 <!-- adr-index:end -->
