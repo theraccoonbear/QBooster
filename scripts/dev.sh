@@ -59,7 +59,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 INPUTS=(tools/container/Containerfile tools/container/pinned-packages.txt scripts/install-qb64pe.sh
     tools/container/install-qb64pe-image.sh tools/container/warm.bas tools/container/install-emscripten-image.sh
-    tools/container/install-android-image.sh)
+    tools/container/install-android-image.sh tools/container/install-test-ca.sh)
 TARGET=${QBOOSTER_DEV_TARGET:-dev}
 
 # Targets that are not Containerfile stages: an image used unchanged, pulled by
