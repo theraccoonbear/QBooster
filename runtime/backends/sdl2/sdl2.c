@@ -41,7 +41,9 @@
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
-#include <SDL_syswm.h>
+#ifdef SDL_VIDEO_DRIVER_X11
+#include <SDL_syswm.h> /* only the X11 key path needs it; on Windows it pulls in windows.h, whose mouse_event clashes with ours */
+#endif
 
 #include "../../platform.h"
 #include "layer.h"
@@ -88,6 +90,11 @@ static void video_fail(const char *what) {
 static int video_ready(void) {
     if (qbrt_sdl2_video == 0) {
         SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+#ifdef __vita__
+        /* only the front screen makes mouse events (SDL's default; the back
+         * panel is where a hand holds the console, docs/adr/1442-*.md) */
+        SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
+#endif
         SDL_SetMainReady();
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
             video_fail("cannot start video");
@@ -613,6 +620,19 @@ void qbrt_sdl2_op_fullscreen(void *arg) {
 void qbrt_sdl2_op_fullscreen_mode(void *arg) {
     qbrt_sdl2_fullscreen *fs = arg;
     fs->mode = fs_mode;
+}
+
+/* Only once the window's video is up: a program without a window reads 0
+ * (qb64pe's func__desktopwidth needs a display). */
+void qbrt_sdl2_op_desktop(void *arg) {
+    qbrt_sdl2_size *sz = arg;
+    SDL_DisplayMode m;
+    sz->w = 0;
+    sz->h = 0;
+    if (qbrt_sdl2_video == 1 && SDL_GetDesktopDisplayMode(0, &m) == 0) {
+        sz->w = m.w;
+        sz->h = m.h;
+    }
 }
 
 /* Audio (docs/adr/1057-*.md). The raw queue plays on SDL's default device

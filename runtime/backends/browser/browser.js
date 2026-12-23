@@ -364,6 +364,10 @@ addToLibrary({
   qbrt_browser_js_fullscreen_mode__deps: ['$qbrtWeb'],
   qbrt_browser_js_fullscreen_mode: () => qbrtWeb.fsMode,
 
+  // the screen's size (docs/adr/1343-*.md), 0 where there is no screen object (a worker, a test page)
+  qbrt_browser_js_desktop_width: () => (typeof screen !== 'undefined' ? screen.width | 0 : 0),
+  qbrt_browser_js_desktop_height: () => (typeof screen !== 'undefined' ? screen.height | 0 : 0),
+
   // the window pixels are screen pixels ($qbrtWebPoint)
   qbrt_browser_js_screen_place__deps: ['$qbrtWeb'],
   qbrt_browser_js_screen_place: (out) => {

@@ -144,6 +144,13 @@ int qbrt_plat_fullscreen_mode(void) {
     return fs.mode;
 }
 
+void qbrt_plat_desktop_size(int32_t *w, int32_t *h) {
+    qbrt_sdl2_size sz;
+    host(qbrt_sdl2_op_desktop, &sz);
+    *w = sz.w;
+    *h = sz.h;
+}
+
 int qbrt_plat_exit_requests(void) {
     int x;
     exit_blocked = 1;

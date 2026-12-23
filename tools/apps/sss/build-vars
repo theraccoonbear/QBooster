@@ -1,0 +1,11 @@
+# SSS's build-time variables (docs/adr/1486-*.md; scripts/app-build-vars.sh).
+# sss.bas embeds assets/.env ($EMBED) and src/sys/telemetry.bas reads DB_URL and DB_KEY from it.
+# The BUILD_ lines are not secrets: scripts/app-build-vars.sh --platform takes their values from
+# scripts/build-platform.sh, per artifact.
+[assets/.env]
+DB_URL=SSS_DB_URL
+DB_KEY=SSS_DB_KEY
+BUILD_OS=QBOOSTER_BUILD_OS
+BUILD_ARCH=QBOOSTER_BUILD_ARCH
+BUILD_TARGET=QBOOSTER_BUILD_TARGET
+BUILD_CC=QBOOSTER_BUILD_CC

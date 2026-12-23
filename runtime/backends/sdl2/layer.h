@@ -27,6 +27,7 @@
 #define qbrt_plat_window_resize_stretch qbrt_headless_window_resize_stretch
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
+#define qbrt_plat_desktop_size qbrt_headless_desktop_size
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
 #define qbrt_plat_poll_input qbrt_headless_poll_input
 #define qbrt_plat_screen_place qbrt_headless_screen_place
@@ -82,6 +83,9 @@ typedef struct qbrt_sdl2_audio {
 typedef struct qbrt_sdl2_fullscreen {
     int mode, smooth;   /* request: in; mode: out */
 } qbrt_sdl2_fullscreen;
+typedef struct qbrt_sdl2_size {
+    int w, h;           /* out */
+} qbrt_sdl2_size;
 
 void qbrt_sdl2_op_show(void *frame);          /* qbrt_sdl2_frame */
 void qbrt_sdl2_op_pump(void *unused);         /* read the window's events */
@@ -90,6 +94,7 @@ void qbrt_sdl2_op_place(void *place);         /* qbrt_sdl2_place */
 void qbrt_sdl2_op_stretch(void *unused);      /* $RESIZE:STRETCH */
 void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
 void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */
+void qbrt_sdl2_op_desktop(void *size);        /* qbrt_sdl2_size: the display's size, 0 without video */
 void qbrt_sdl2_op_audio_push(void *audio);    /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_rate(void *audio);    /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_queued(void *audio);  /* qbrt_sdl2_audio: rate 0 when there is no device */

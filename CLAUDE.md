@@ -87,6 +87,7 @@ scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local 
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt), N at a time
 make sss-test JOBS=N             # same with N tests at once (default: the number of CPUs; or QBOOSTER_JOBS)
 scripts/sss-tests.sh [-j N] [NAME...] # results and exit status are the same for any N
+scripts/sss-pin.sh SHA           # bump the SSS pin: fetch, re-bless pin-tied files from qb64pe, update citations, run checks
 ```
 
 The same commands run unchanged in the reproducible container (ADR-1083), which is what CI's Linux jobs use and holds qb64pe, Xvfb, SDL2 and libcurl headers:

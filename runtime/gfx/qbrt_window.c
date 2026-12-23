@@ -46,6 +46,18 @@ int32_t qbrt_fullscreen_get(void) {
     return fs_request != -1 ? fs_request : applied;
 }
 
+int32_t qbrt_desktopwidth(void) {
+    int32_t w, h;
+    qbrt_plat_desktop_size(&w, &h);
+    return w;
+}
+
+int32_t qbrt_desktopheight(void) {
+    int32_t w, h;
+    qbrt_plat_desktop_size(&w, &h);
+    return h;
+}
+
 int32_t qbrt_smooth_get(void) {
     return -fs_smooth;
 }

@@ -202,6 +202,9 @@ jobs:
           key: macos-sss-sdl2-${{ runner.arch }}-${{ hashFiles('scripts/macos-sss.sh') }}
       - if: matrix.exec == 'straight'
         run: scripts/macos-sss.sh
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - if: matrix.exec == 'straight'
         run: >-
           scripts/single-binary-check.sh --os macos --same-as build/macos/arm64/sss-game/sss
@@ -264,6 +267,9 @@ jobs:
       - run: scripts/ios-sim-test.sh --host-driven
       - uses: ./.github/actions/sss
       - run: scripts/sss-playthrough.sh --ios
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - run: scripts/ios-build.sh --sdk iphoneos --name sss --ipa build/ios/sss-unsigned.ipa build/sss-game/sss.c
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -604,6 +610,9 @@ jobs:
       - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=asyncify WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh make TARGET=wasm web-test
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -766,7 +775,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: make diffutils git util-linux mingw-w64-ucrt-x86_64-gcc
+          install: make diffutils git util-linux curl zip unzip mingw-w64-ucrt-x86_64-gcc
       - run: uname -a && gcc --version | head -n 1
       - run: make WERROR=1
       - if: matrix.part == 'cases'
@@ -783,6 +792,25 @@ jobs:
         uses: ./.github/actions/sss
       - if: matrix.part == 'sss'
         run: make sss-game
+      # SSS as one sss.exe with SDL2 linked statically, checked from its zip (docs/adr/1462-*.md)
+      - if: matrix.part == 'sss'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/windows/sdl2
+          key: windows-sss-sdl2-${{ runner.arch }}-${{ hashFiles('scripts/windows-sss.sh') }}
+      - if: matrix.part == 'sss'
+        run: scripts/windows-sss.sh
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+      - if: matrix.part == 'sss'
+        run: scripts/single-binary-check.sh --os windows --same-as build/windows/sss-game/sss.exe build/windows/dist/sss-windows-x86_64.zip
+      - if: matrix.part == 'sss'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sss-windows-x86_64
+          path: build/windows/dist/sss-windows-x86_64.zip
+          if-no-files-found: error
       - if: ${{ matrix.part == 'sss' && !cancelled() }}
         run: make sss-render JOBS="$(nproc)"
       - if: ${{ matrix.part == 'sss' && !cancelled() }}
@@ -803,7 +831,21 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
-      - run: scripts/dev.sh env WERROR=1 scripts/android-build.sh --name sss --label "Super Spaceguy Shooter" build/sss-game/sss.c
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-apk
+          QBOOSTER_BUILD_ARCH: arm64
+      # one translation per ABI: the embedded assets/.env carries the ABI's BUILD_ARCH (docs/adr/1486-*.md)
+      - run: scripts/dev.sh env SSS_GAME_OUT=${{ github.workspace }}/build/sss-game-x86_64 scripts/sss-game.sh --translate-only sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-apk
+          QBOOSTER_BUILD_ARCH: x86_64
+      - run: >-
+          scripts/dev.sh env WERROR=1 scripts/android-build.sh --name sss --label "Super Spaceguy Shooter"
+          --abi-c arm64-v8a=build/sss-game/sss.c --abi-c x86_64=build/sss-game-x86_64/sss.c build/sss-game/sss.c
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sss-apk
@@ -827,6 +869,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: steamrt
+      QBOOSTER_BUILD_TARGET: sss-linux-x86_64
       DECK: >-
         env BACKEND=sdl2 SDL2_CONFIG=${{ github.workspace }}/build/steamdeck/sdl2/bin/sdl2-config
         SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -838,6 +881,9 @@ jobs:
       - run: scripts/dev.sh $DECK make WERROR=1
       - run: scripts/dev.sh $DECK make test JOBS="$(nproc)"
       - run: scripts/dev.sh $DECK make sss-game
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - run: scripts/dev.sh $DECK make sss-render JOBS="$(nproc)"
       - run: scripts/dev.sh scripts/steamdeck-pack.sh --name sss build/sss-game/sss
       - run: scripts/dev.sh scripts/single-binary-check.sh --os linux --same-as build/sss-game/sss build/steamdeck/sss-linux-x86_64.tar.gz
@@ -876,6 +922,10 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-switch
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
@@ -889,10 +939,16 @@ jobs:
         with:
           name: sss-switch
           path: build/switch/sss/sd/
+      # the native build's own translation: its assets/.env carries BUILD_TARGET sss-switch-native (docs/adr/1486-*.md)
+      - run: scripts/dev.sh env SSS_GAME_OUT=${{ github.workspace }}/build/sss-game-native scripts/sss-game.sh --translate-only sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-switch-native
       - run: >-
           QBOOSTER_DEV_TARGET=switch scripts/dev.sh env WERROR=1 scripts/switch-app.sh
           --name sss --title "Super Spaceguy Shooter" --version "$(cat build/sss/VERSION)"
-          --romfs build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+          --romfs build/sss-game-native/root/assets --arg --no-telem build/sss-game-native/sss.c
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sss-switch-native
@@ -948,6 +1004,10 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-vita
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
@@ -961,6 +1021,28 @@ jobs:
         with:
           name: sss-vita
           path: build/vita/sss/ux0/
+
+  # The native PS Vita build (docs/adr/1442-*.md): SSS's C, translated in the dev image, built as an
+  # app through the sdl2 backend over vitasdk's SDL2, linked statically in vitasdk's image (pinned
+  # by digest), its assets inside the one .vpk, which is kept as the artifact sss-vita-native.
+  # scripts/vita-app.sh runs the float guard on the program and the runtime. No emulator runs it:
+  # a person checks it on a Vita.
+  vita-native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - run: >-
+          QBOOSTER_DEV_TARGET=vita scripts/dev.sh env WERROR=1 scripts/vita-app.sh
+          --title-id QBSS00002 --name sss --title "Super Spaceguy Shooter"
+          --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-vita-native
+          path: build/vita-sdl2/sss.vpk
 
   # The Vita's C library off the device (docs/adr/1430-*.md): every conformance case built with
   # vitasdk's compiler, flags and newlib as a static 32-bit ARM Linux executable
@@ -1019,6 +1101,10 @@ jobs:
       - run: scripts/dev.sh make WERROR=1
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+          QBOOSTER_BUILD_TARGET: sss-wiiu
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/retroarch
@@ -1067,6 +1153,7 @@ jobs:
       - switch-newlib
       - vita
       - vita-newlib
+      - vita-native
       - wiiu-newlib
       - wiiu
       - portability
@@ -1109,6 +1196,7 @@ jobs:
           switch-newlib=${{ needs.switch-newlib.result }}
           vita=${{ needs.vita.result }}
           vita-newlib=${{ needs.vita-newlib.result }}
+          vita-native=${{ needs.vita-native.result }}
           wiiu-newlib=${{ needs.wiiu-newlib.result }}
           wiiu=${{ needs.wiiu.result }}
           portability=${{ needs.portability.result }}
