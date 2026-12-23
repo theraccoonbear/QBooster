@@ -127,6 +127,8 @@ What each artifact CI uploads (`.github/workflows/ci.yml`) links or bundles. Fac
 
 An `sss-*` artifact is therefore a combined work containing GPL-3.0 code. Source for it is: QBooster at the commit of the CI run that built it (https://github.com/theraccoonbear/QBooster) and SSS at the commit in `sss.ref` (https://github.com/theraccoonbear/Super-Spaceguy-Shooter). The artifacts do not carry licence texts inside them (the `sss-switch` directory holds no licence, readme or notice file); this file is the notice for them.
 
+The public `nightly` release (ADR-1506) republishes these artifacts under stable names (the tree artifacts as tar.gz archives) with release notes that give the QBooster, SSS and RetroArch source commits above; it adds no component of its own.
+
 ### sss-switch (RetroArch `.nro` with QBooster's libretro core)
 
 Built by `scripts/switch-nro.sh` (ADR-1382) in the devkitA64 image pinned by `tools/switch/devkita64.ref` (`devkitpro/devkita64:20260219`, digest prefix `1fc388c3`). Directory contents: `switch/sss.nro`, `switch/sss/sss.args` and `switch/sss/assets/` (SSS data).
