@@ -2,9 +2,7 @@
 var qbrtConfig = {
   "name": "sss",
   "program": "/app/sss",
-  "args": [
-    "--no-telem"
-  ],
+  "args": [],
   "title": "Super Spaceguy Shooter",
   "data": true,
   "persist": [
