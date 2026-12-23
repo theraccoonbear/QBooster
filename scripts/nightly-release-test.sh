@@ -5,6 +5,7 @@
 # notes template, and the publish sequence (a first release; replacing an existing one so that
 # no staging asset is left, an asset no build made any more is removed, and the tag moves last).
 set -uo pipefail
+export LC_ALL=C
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 SCRIPT=$ROOT/scripts/nightly-release.sh
