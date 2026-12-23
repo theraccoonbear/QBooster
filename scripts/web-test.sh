@@ -33,6 +33,11 @@
 #     leaving out the header buffer lines ("hdrs "), which show the browser's
 #     view of the headers. SSS's tests/http_queue_test.bas must pass in the page.
 #     qb64pe is QB64PE, else qb64pe on PATH, else /opt/qb64pe/qb64pe.
+#     runtime/tests/browser/http_keepalive.bas POSTs a small body and one over
+#     64 KiB: the first must reach fetch with keepalive: true, the second
+#     without it (--check keepalive).
+#   - console_end is also loaded once with WebAssembly.promising deleted and no
+#     ?wasm=: the page must take the Asyncify build (docs/adr/1066-*.md).
 #
 # The cases: those whose input the browser can give as a person would. Not
 # run here: the cases that press Caps Lock or Num Lock (the lock state
@@ -133,6 +138,8 @@ if [ "$SSS" = 1 ]; then
         die "cannot build curl_qb64_probe for the browser"
     scripts/web-build.sh "$SSSDIR/tests/http_queue_test.bas" "$OUT/http_queue_test" >/dev/null ||
         die "cannot build http_queue_test for the browser"
+    scripts/web-build.sh runtime/tests/browser/http_keepalive.bas "$OUT/http_keepalive" >/dev/null ||
+        die "cannot build http_keepalive for the browser"
 
     PORT=${QBOOSTER_HTTP_PORT:-18752}
     timeout 1800 "$HOUT/http_mock_server" --port "$PORT" --max-secs 1700 </dev/null >"$HOUT/mock.out" 2>"$HOUT/mock.err" &
@@ -227,7 +234,15 @@ for mech in jspi asyncify; do
         else
             failed=$((failed + 1))
         fi
+        # a POST of a small body is sent with keepalive, one over 64 KiB without (docs/adr/1067-*.md)
+        check 180 --url "${base}web-test/http_keepalive/?args=${base}mock" --wasm "$mech" --check keepalive
     fi
 done
+# A browser with WebAssembly.Suspending but not WebAssembly.promising gets the
+# Asyncify build with no ?wasm= (docs/adr/1066-*.md)
+if [ -d "$OUT/console_end" ]; then
+    check 180 --url "${base}web-test/console_end/" --wasm asyncify --check nopromising --name nopromising \
+        --case runtime/tests/browser/console_end.bas --expected runtime/tests/browser/console_end.txt
+fi
 echo "web-test: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
