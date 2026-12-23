@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|run|nopromising|keepalive
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -37,6 +37,8 @@
 //         running without a message on stderr (sssNet() below).
 //   persist  files a program leaves are there after the page is reloaded
 //         (persist() below; docs/adr/1067-*.md).
+//   hidden  the page-hidden file /tmp/qbrt_hidden (hidden() below; --kind
+//         visibility|pagehide; docs/adr/1511-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
 //         programs against SSS's mock server.
 //   nopromising  the page in a browser that has WebAssembly.Suspending but
@@ -56,7 +58,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|run|nopromising|keepalive [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -79,7 +81,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -107,6 +109,8 @@ async function main() {
       await sssNet(page);
     else if (opt.check === 'persist')
       await persist(page);
+    else if (opt.check === 'hidden')
+      await hidden(page);
     else if (opt.check === 'run')
       await run(page);
     else
@@ -197,6 +201,69 @@ async function persist(page) {
     await until('the files to be written back', () => page.eval('Module.qbrtStorageIdle()'), 30000);
   }
   say(`${loads.length} loads, each printed its run` + (opt.other ? '; the other page directory started afresh' : ''));
+}
+
+// The page's own hiding, emulated in the page before its scripts run: a
+// hidden document reports visibilityState 'hidden' and gets no animation
+// frames (a callback requested before or while it is hidden is held until it
+// is shown), as MDN and the Page Visibility API describe. Headless Chrome has
+// no way to hide a tab (it reports 'visible' whatever the DevTools protocol
+// does to its focus or lifecycle), so the events the page listens to are
+// dispatched by hand: 'visibility' is visibilitychange, 'pagehide' is
+// pagehide followed by pageshow with persisted set.
+const HIDDEN_HOOK = `(() => {
+  const raf = window.requestAnimationFrame.bind(window);
+  const q = window.qbHid = { hidden: false, held: [], heldCalls: 0 };
+  window.requestAnimationFrame = (cb) => {
+    if (q.hidden)
+      q.heldCalls++;
+    return raf((t) => { if (q.hidden) q.held.push(() => cb(t)); else cb(t); });
+  };
+  Object.defineProperty(document, 'visibilityState', { get: () => (q.hidden ? 'hidden' : 'visible'), configurable: true });
+  Object.defineProperty(document, 'hidden', { get: () => q.hidden, configurable: true });
+  q.hide = (kind) => {
+    if (kind === 'pagehide') {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    } else {
+      q.hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+  };
+  q.show = (kind) => {
+    q.hidden = false;
+    if (kind === 'pagehide')
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    else
+      document.dispatchEvent(new Event('visibilitychange'));
+    for (const f of q.held.splice(0))
+      raf(f);
+  };
+})()`;
+
+// hidden: /tmp/qbrt_hidden (docs/adr/1511-*.md) is absent while the page is
+// shown, appears when it is hidden (--kind visibility or pagehide) while the
+// program, which waits for an animation frame at each _DISPLAY, goes on
+// running with no animation frame given, and is gone when it is shown again;
+// the program's own view of the file is its blessed output.
+async function hidden(page) {
+  const kind = opt.kind || 'visibility';
+  const exists = () => page.eval(`Module.qbrtFS.analyzePath('/tmp/qbrt_hidden').exists`);
+  const out = (s) => page.eval(`qbrtPage.output.includes(${JSON.stringify(s)}) || qbrtPage.phase !== 'running'`);
+  await until('the first line', () => out('start: none'));
+  if (await exists())
+    fail('/tmp/qbrt_hidden exists while the page is shown');
+  await page.eval(`qbHid.hide(${JSON.stringify(kind)})`);
+  await until('the file to appear', exists, 5000, 10);
+  await until('the program to step while hidden', () => out('stepping while hidden'), 10000);
+  const held = await page.eval('qbHid.heldCalls');
+  if (kind === 'visibility' && held)
+    fail(`${held} animation frames were requested while the page was hidden`);
+  if (!(await exists()))
+    fail('/tmp/qbrt_hidden went while the page was hidden');
+  await page.eval(`qbHid.show(${JSON.stringify(kind)})`);
+  await until('the file to go', async () => !(await exists()), 5000, 10);
+  await endsWithExpected(page);
+  say(`the file came with the hiding (${kind}), the program kept stepping, the file went with the showing`);
 }
 
 // run: the program runs to its end with status 0 and nothing on stderr; with
