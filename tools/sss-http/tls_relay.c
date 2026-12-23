@@ -4,12 +4,16 @@
  * comes from the dev image's OpenSSL and is independent of every runtime
  * backend under test.
  *
- * usage: tls_relay --mock PORT [--good-port PORT] [--max-secs N]
+ * usage: tls_relay (--mock PORT | --builtin-mock) [--good-port PORT] [--max-secs N]
  *                  --listen plain:PORT | --listen tls:PORT:CERT:KEY ...
  *
  * Every listener serves the same routes, over plain TCP or TLS (no ALPN, so
  * HTTP/1.1). The routes below are the scenarios; any other request is passed
- * to the mock on 127.0.0.1:PORT and its answer returned unchanged.
+ * to the mock on 127.0.0.1:PORT and its answer returned unchanged. With
+ * --builtin-mock the relay answers the mock's routes itself, byte for byte as
+ * SSS's tools/http_mock_server.bas does, for hosts that cannot build the mock
+ * (it needs qb64pe): POST /fast, /fail and /slow/MS, GET /get_ok and
+ * /requests (always []), DELETE /requests, 404 otherwise.
  *
  *   /echo             200, the request exactly as received (head and body)
  *   /redirect/N       302 to /redirect/N-1; /redirect/0 is 200 "landed"
@@ -26,6 +30,7 @@
  * Prints "ready" on stdout once every listener is bound.
  */
 #include <arpa/inet.h>
+#include <ctype.h>
 #include <errno.h>
 #include <netinet/in.h>
 #include <openssl/err.h>
@@ -53,6 +58,7 @@ typedef struct conn {
 } conn;
 
 static int mock_port;
+static int builtin_mock;
 static int good_port;
 
 static int c_read(conn *c, char *buf, int n) {
@@ -127,8 +133,61 @@ static int connect_mock(void) {
     return fd;
 }
 
+/* http_mock_server.bas's Route and BuildResp. */
+static void answer_as_mock(conn *c, const char *req, size_t n, const char *path) {
+    const char *ok = "{\"ok\":true}";
+    const char *body = "{\"error\":\"not found\"}";
+    int code = 404;
+    long delay_ms = 0;
+    size_t ml = 0;
+    while (ml < n && req[ml] != ' ')
+        ml++;
+    if (ml == 4 && strncmp(req, "POST", 4) == 0) {
+        if (strcmp(path, "/fast") == 0) {
+            code = 200;
+            body = ok;
+        } else if (strncmp(path, "/slow/", 6) == 0) {
+            code = 200;
+            body = ok;
+            delay_ms = isdigit((unsigned char)path[6]) ? atol(path + 6) : 100;
+        } else if (strcmp(path, "/fail") == 0) {
+            code = 500;
+            body = "{\"error\":\"mock failure\"}";
+        }
+    } else if (ml == 3 && strncmp(req, "GET", 3) == 0) {
+        if (strcmp(path, "/get_ok") == 0) {
+            code = 200;
+            body = ok;
+        } else if (strcmp(path, "/requests") == 0) {
+            code = 200;
+            body = "[]";
+        }
+    } else if (ml == 6 && strncmp(req, "DELETE", 6) == 0) {
+        if (strcmp(path, "/requests") == 0) {
+            code = 200;
+            body = "{\"reset\":true}";
+        }
+    } else {
+        code = 405;
+        body = "{\"error\":\"method not allowed\"}";
+    }
+    if (delay_ms > 0)
+        usleep((useconds_t)delay_ms * 1000);
+    const char *text = code == 200 ? "OK" : code == 404 ? "Not Found" : code == 405 ? "Method Not Allowed" : "Internal Server Error";
+    char head[256];
+    snprintf(head, sizeof head,
+             "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+             code, text, strlen(body));
+    send_str(c, head);
+    send_str(c, body);
+}
+
 /* The mock's answers go back unchanged; it closes after each one. */
-static void pass_to_mock(conn *c, const char *req, size_t n) {
+static void pass_to_mock(conn *c, const char *req, size_t n, const char *path) {
+    if (builtin_mock) {
+        answer_as_mock(c, req, n, path);
+        return;
+    }
     int m = connect_mock();
     char buf[8192];
     if (m < 0) {
@@ -225,7 +284,7 @@ static void serve(conn *c) {
     } else if (strcmp(path, "/truncated") == 0) {
         send_str(c, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n0123456789");
     } else {
-        pass_to_mock(c, req, n);
+        pass_to_mock(c, req, n, path);
     }
 }
 
@@ -263,6 +322,8 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--mock") == 0 && i + 1 < argc) {
             mock_port = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--builtin-mock") == 0) {
+            builtin_mock = 1;
         } else if (strcmp(argv[i], "--good-port") == 0 && i + 1 < argc) {
             good_port = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--max-secs") == 0 && i + 1 < argc) {
@@ -290,12 +351,12 @@ int main(int argc, char **argv) {
             }
             nl++;
         } else {
-            fprintf(stderr, "usage: tls_relay --mock PORT [--good-port PORT] [--max-secs N] --listen SPEC...\n");
+            fprintf(stderr, "usage: tls_relay (--mock PORT | --builtin-mock) [--good-port PORT] [--max-secs N] --listen SPEC...\n");
             return 2;
         }
     }
-    if (nl == 0 || mock_port == 0) {
-        fprintf(stderr, "tls_relay: --mock and at least one --listen are needed\n");
+    if (nl == 0 || (mock_port == 0 && !builtin_mock)) {
+        fprintf(stderr, "tls_relay: --mock or --builtin-mock and at least one --listen are needed\n");
         return 2;
     }
     signal(SIGCHLD, SIG_IGN);
