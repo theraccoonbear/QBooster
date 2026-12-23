@@ -1,0 +1,37 @@
+Super-Spaceguy-Shooter (SSS) built with QBooster, from the latest fully green run of CI on `main`. This is a rolling pre-release, replaced by each green run; it is not a versioned release.
+
+- QBooster commit: [`@QB_SHORT@`](https://github.com/@REPO@/commit/@QB_COMMIT@)
+- SSS commit (`sss.ref`): [`@SSS_SHORT@`](https://github.com/theraccoonbear/Super-Spaceguy-Shooter/commit/@SSS_COMMIT@)
+- Built: @BUILT@, by [CI run @RUN@](https://github.com/@REPO@/actions/runs/@RUN@)
+- Check a download against `SHA256SUMS`.
+
+None of the builds is signed with a developer identity or notarised. They contain the telemetry address and shared key SSS embeds, which anyone can read; they are not secrets.
+
+## Play in the browser
+
+https://theraccoonbear.github.io/QBooster/ needs nothing to install.
+
+## Downloads and how to run them
+
+[[sss-macos-arm64.zip]]- **macOS (Apple silicon)**, `sss-macos-arm64.zip`: unzip to get `sss`. Right-click (Control-click) it, choose **Open**, then **Open** again. If the dialog has no **Open** button, use **System Settings, Privacy & Security, Open Anyway**.
+[[sss-linux-x86_64.tar.gz]]- **Linux x86-64 and Steam Deck**, `sss-linux-x86_64.tar.gz`: `tar xzf sss-linux-x86_64.tar.gz`, then `./sss`. On a Steam Deck, add `sss` to Steam as a non-Steam game.
+[[sss-windows-x86_64.zip]]- **Windows**, `sss-windows-x86_64.zip`: unzip and run `sss.exe`. Windows SmartScreen may warn about an unrecognised app; choose **More info, Run anyway**.
+[[sss-android.apk]]- **Android**, `sss-android.apk`: copy it to the device and open it. Android asks once to allow installs from unknown sources for the app that opened the file. The app is signed with a debug key.
+[[sss-ios-unsigned.ipa]]- **iOS**, `sss-ios-unsigned.ipa`: unsigned. It cannot be installed directly; a sideloading tool signs it with an Apple ID and installs it.
+[[sss-switch-native.nro]]- **Nintendo Switch, native**, `sss-switch-native.nro`: needs a Switch that runs homebrew. Copy it to `/switch/` on the SD card and start it from the homebrew menu.
+[[sss-switch.tar.gz]]- **Nintendo Switch, in RetroArch**, `sss-switch.tar.gz`: needs a Switch that runs homebrew. Extract it onto the root of the SD card (`/switch/sss.nro` and `/switch/sss/`) and start SSS from the homebrew menu in title takeover mode (hold R while starting any installed game), not from the Album.
+[[sss-vita-native.vpk]]- **PS Vita, native**, `sss-vita-native.vpk`: needs a Vita that runs homebrew. Install it with VitaShell.
+[[sss-vita.tar.gz]]- **PS Vita, in RetroArch**, `sss-vita.tar.gz`: needs a Vita that runs homebrew, with `libshacccg.suprx` in place. Extract it; install `sss.vpk` with VitaShell, copy `data/sss/` to `ux0:data/sss/`, then load `ux0:data/sss/sss.args` from RetroArch's Load Content.
+[[sss-wiiu.tar.gz]]- **Wii U, in RetroArch**, `sss-wiiu.tar.gz`: needs a Wii U that runs homebrew. Extract it and copy the contents of `sd/` onto the root of the SD card, then start SSS from the Homebrew Launcher.
+
+A platform whose line is missing was not built by that run.
+
+## Licence and source
+
+These builds combine QBooster (MIT) with SSS (GPL-3.0), so they are GPL-3.0 combined works; the Switch, Vita and Wii U RetroArch builds also contain RetroArch (GPL-3.0). Their source is:
+
+- QBooster at commit [`@QB_COMMIT@`](https://github.com/@REPO@/tree/@QB_COMMIT@);
+- SSS at commit [`@SSS_COMMIT@`](https://github.com/theraccoonbear/Super-Spaceguy-Shooter/tree/@SSS_COMMIT@);
+- RetroArch @RETROARCH_TAG@, commit [`@RETROARCH_COMMIT@`](https://github.com/libretro/RetroArch/tree/@RETROARCH_COMMIT@), unmodified, for the RetroArch cores.
+
+The licences and versions of everything else linked or bundled, per artifact, are in [THIRD_PARTY_NOTICES.md](https://github.com/@REPO@/blob/@QB_COMMIT@/THIRD_PARTY_NOTICES.md).
