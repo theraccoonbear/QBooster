@@ -1,6 +1,6 @@
 # ADR-1059: curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl)
 
-- **Status:** Accepted
+- **Status:** Accepted; items 2 and 4 superseded for native Linux by ADR-1505 (HTTP=mbedtls is the default there)
 - **Date:** 2026-12-15
 - **Related:** issues #59, #39, #48; ADR-1048, ADR-1083, ADR-0016
 
