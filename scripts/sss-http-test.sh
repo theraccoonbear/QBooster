@@ -223,6 +223,35 @@ else
         head -n 60 "$H/diff.txt"
         failed=1
     fi
+    cp "$H/qb64pe.out" "$OUT/https-probe-oracle.txt"
+
+    # the relay's own copy of the mock's routes (--builtin-mock), which the macOS and
+    # Windows jobs use where qb64pe cannot build the mock: the same output again
+    timeout 180 "$H/tls_relay" --builtin-mock --good-port "$PG" --max-secs 150 \
+        --listen "plain:$P0" \
+        --listen "tls:$PG:$H/certs/good.crt:$H/certs/good.key" \
+        --listen "tls:$PU:$H/certs/untrusted.crt:$H/certs/untrusted.key" \
+        --listen "tls:$PM:$H/certs/mismatch.crt:$H/certs/mismatch.key" \
+        --listen "tls:$PE:$H/certs/expired.crt:$H/certs/expired.key" \
+        </dev/null >"$H/relay2.out" 2>"$H/relay2.err" &
+    relay_pid=$!
+    ready=0
+    for _ in $(seq 1 50); do
+        grep -q ready "$H/relay2.out" 2>/dev/null && { ready=1; break; }
+        kill -0 "$relay_pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    [ "$ready" -eq 1 ] || { head -n 5 "$H/relay2.out" "$H/relay2.err" >&2; die "tls_relay --builtin-mock not ready"; }
+    run "$H/qbooster" "$H/qbooster-builtin.out" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))"
+    [ "$status" -eq 0 ] || { echo "sss-http-test: the https probe against --builtin-mock exited $status" >&2; failed=1; }
+    stop_relay
+    if diff "$H/qb64pe.out" "$H/qbooster-builtin.out" >"$H/diff-builtin.txt"; then
+        echo "    same output against --builtin-mock"
+    else
+        echo "sss-http-test: the https probe against --builtin-mock differs (< qb64pe, > qbooster):"
+        head -n 60 "$H/diff-builtin.txt"
+        failed=1
+    fi
 fi
 
 if [ "$failed" -ne 0 ]; then
