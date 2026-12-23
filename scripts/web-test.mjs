@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -41,6 +41,14 @@
 //         visibility|pagehide; docs/adr/1511-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
 //         programs against SSS's mock server.
+//   nopromising  the page in a browser that has WebAssembly.Suspending but
+//         not WebAssembly.promising (the init script deletes it), loaded with
+//         no ?wasm=: it must load the Asyncify build (--wasm asyncify, the
+//         build the page must report), and the case (--case, --expected)
+//         must run on it (noPromising() below; docs/adr/1066-*.md).
+//   keepalive  runtime/tests/browser/http_keepalive.bas: a POST with a small
+//         body is sent with keepalive: true, one over 64 KiB without it
+//         (keepalive() below; docs/adr/1067-*.md).
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -50,7 +58,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -70,18 +78,29 @@ async function main() {
   try {
     // the request log is installed before the page's own scripts run, in the
     // document that is loaded (#503)
-    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check !== 'sssnet' ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
-        window.fetch = (...a) => { const e = { url: String(a[0]), method: (a[1] && a[1].method) || 'GET', state: 'pending' };
-          if (new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
+    // (sssnet: the page's requests to other origins; keepalive: every one,
+    // with the init's keepalive flag and the body's size in bytes)
+    const recordAll = opt.check === 'keepalive';
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+        window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
+            keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
+          if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
           window.qbFetches.push(e);
           return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`;
-    const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm, hook);
+    // nopromising: a browser with Suspending but not promising, and no ?wasm=
+    const nopromising = opt.check === 'nopromising';
+    const init = nopromising ? 'delete WebAssembly.promising' : hook;
+    const page = await b.page(nopromising ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm, init);
     if (touch)
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     await begin(page);
 
     if (opt.check === 'case')
       await runCase(page);
+    else if (opt.check === 'nopromising')
+      await noPromising(page);
+    else if (opt.check === 'keepalive')
+      await keepalive(page);
     else if (opt.check === 'touch')
       await touchPad(page);
     else if (opt.check === 'sss')
@@ -269,6 +288,44 @@ async function run(page) {
   }
   if (!opt.compare || failed)
     console.log(p.output.split('\n').map((l) => '  | ' + l).join('\n'));
+}
+
+// nopromising: begin() already required the page to report opt.wasm
+// (asyncify) with no ?wasm=; the build it loaded, the page's own report and
+// the program's output must agree.
+async function noPromising(page) {
+  const d = await page.eval(`({ has: typeof WebAssembly.promising, suspending: typeof WebAssembly.Suspending,
+    mech: document.getElementById('mech').textContent, jspiDetected: qbrtPage.jspiDetected,
+    scripts: performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /\\/(jspi|asyncify)\\//.test(n)) })`);
+  if (d.has !== 'undefined' || d.suspending !== 'function')
+    fail(`the browser is not the one this check needs: promising ${d.has}, Suspending ${d.suspending}`);
+  if (d.mech !== 'asyncify' || d.jspiDetected)
+    fail(`#mech says ${d.mech}, jspiDetected ${d.jspiDetected}`);
+  if (!d.scripts.length || d.scripts.some((n) => !n.includes('/asyncify/')))
+    fail('the loaded builds: ' + JSON.stringify(d.scripts));
+  await runCase(page);
+  say(`Suspending without promising: loaded ${d.scripts.map((n) => n.replace(/.*\/(\w+)\/[^/]*$/, '$1')).join(', ')}, #mech ${d.mech}`);
+}
+
+// keepalive: the program's two POSTs reach fetch with the init a small
+// request gets (keepalive: true) and a request over 64 KiB does not. A
+// request the browser refuses with keepalive is sent again without it, so
+// a small one may appear twice, the first with the flag.
+async function keepalive(page) {
+  const p = await ended(page, 60000);
+  if (p.exitCode !== 0 || p.errors)
+    fail(`exit status ${p.exitCode}, stderr ${p.errors}`);
+  const posts = (await page.eval('qbFetches')).filter((e) => e.method === 'POST');
+  const small = posts.filter((e) => e.bytes > 0 && e.bytes <= 65536);
+  const large = posts.filter((e) => e.bytes > 65536);
+  if (!small.length || !large.length)
+    fail('expected a small and a large POST: ' + JSON.stringify(posts));
+  else if (!small[0].keepalive)
+    fail('the small POST (' + small[0].bytes + ' bytes) had no keepalive: ' + JSON.stringify(small));
+  else if (large.some((e) => e.keepalive))
+    fail('the large POST (' + large[0].bytes + ' bytes) had keepalive: ' + JSON.stringify(large));
+  else
+    say(`small POST ${small[0].bytes} bytes: keepalive ${small[0].keepalive}; large POST ${large[0].bytes} bytes: keepalive ${large[0].keepalive}`);
 }
 
 // The page position of screen pixel (x, y): where the canvas draws it.
@@ -596,6 +653,11 @@ async function sssNet(page) {
     fail('a request got through: ' + JSON.stringify(reqs));
   else
     say(`${reqs.length} request(s), ${reqs.map((e) => `${e.method} ${e.state}`).join(', ')}`);
+  // a small POST is first sent with keepalive (docs/adr/1067-*.md); the
+  // keepalive check below covers it whether or not the game makes one
+  const smallPost = reqs.find((e) => e.method === 'POST' && e.bytes > 0 && e.bytes <= 65536);
+  if (smallPost && !smallPost.keepalive)
+    fail('a small POST had no keepalive: ' + JSON.stringify(smallPost));
   const f0 = await page.eval('qbrtPage.frames()');
   await until('120 more frames', () => page.eval(`qbrtPage.frames() >= ${f0 + 120} || qbrtPage.phase !== 'running'`), 60000);
   const p = await page.eval(`({ phase: qbrtPage.phase, frames: qbrtPage.frames(), exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
