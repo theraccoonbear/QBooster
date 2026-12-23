@@ -90,7 +90,7 @@ case $libs in *-mwindows* | *SDL2main*) die "sdl2-config still names -mwindows o
 # 2. the runtime and SSS against it
 cd "$ROOT"
 timeout 600 make --no-print-directory -s build/qbooster </dev/null >/dev/null || die "make build/qbooster failed"
-SSS_GAME_OUT=$TOP/sss-game timeout 3600 make --no-print-directory BUILD="$TOP/rt" BACKEND=sdl2 \
+QBOOSTER_BUILD_TARGET=sss-windows-x86_64 SSS_GAME_OUT=$TOP/sss-game timeout 3600 make --no-print-directory BUILD="$TOP/rt" BACKEND=sdl2 \
     SDL2_CONFIG="$SDL/bin/sdl2-config" WERROR=1 sss-game </dev/null || die "make sss-game failed"
 EXE=$TOP/sss-game/sss.exe
 [ -f "$EXE" ] || die "no $EXE"

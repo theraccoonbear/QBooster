@@ -744,6 +744,9 @@ jobs:
           key: windows-sss-sdl2-${{ runner.arch }}-${{ hashFiles('scripts/windows-sss.sh') }}
       - if: matrix.part == 'sss'
         run: scripts/windows-sss.sh
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - if: matrix.part == 'sss'
         run: scripts/single-binary-check.sh --os windows --same-as build/windows/sss-game/sss.exe build/windows/dist/sss-windows-x86_64.zip
       - if: matrix.part == 'sss'
