@@ -1,5 +1,4 @@
 ' expect: qbrt: not implemented: curl_qb64 curl_multi_perform (no network on this backend)
-' requires: no-http
 $CONSOLE:ONLY
 DECLARE LIBRARY "curl_qb64"
     FUNCTION multi_init%& ALIAS "curl_multi_init"
