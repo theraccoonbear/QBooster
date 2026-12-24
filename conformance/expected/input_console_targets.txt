@@ -9,9 +9,9 @@
 ?  8  9  300 
 ? i= 7 a(3)= 0 a(1)= 8 
 ?  5  200 
-? |error 9 line 55 
+? |error 9 line 56 
 after 0 
-? |error 9 line 57 
+? |error 9 line 58 
 after 0  5 
 ? u2= 6 
 ? 4k= 45 
