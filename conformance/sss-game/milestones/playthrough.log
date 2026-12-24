@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: ee7b60bdf34079ef4d1aaea135f153a6d81f6e25
+# sss: c61dd4123519ae14be9739fc58099aa447d1dce7
 # host: Linux x86_64
 0 GS_CONSENT -1
 1 GS_USERNAME -1
@@ -13,50 +13,75 @@
 320 GS_CRAWL 3 level1 CRAWL txt=stage1 mus=crawl
 381 GS_PLAYING 4 level1 PLAY type=combat mus=lvl1 trigger=12 roster=solo,vcol
 905 FUEL phase=combat chapter=1 used=12.8 frames=524 boost=524 kills=1
+904 CAM phase=combat level=1 frames=524 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0 hand_pos=0 hand_px=0 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 906 GS_PLANET 5 level1 ARRIVE mus=planet
-1024 GS_CINEMATIC 5 level1 ARRIVE mus=planet
-1195 GS_DOCK 6 level1 DOCK mus=dock
-1198 GS_CRAWL 7 level2 CRAWL txt=stage2 mus=crawl
-1259 GS_PLAYING 8 level2 PLAY type=combat mus=lvl2 trigger=8 roster=solo,vcol,arrow bg=waypoint
-2484 FUEL phase=combat chapter=2 used=30.0 frames=1226 boost=1226 kills=1
-2724 FUEL phase=lead chapter=2 used=5.9 frames=239 boost=239 kills=0
-2725 GS_PLAYING 9 level2 PLAY type=slingshot mus=lvl2
-3233 FUEL phase=slingshot chapter=2 used=3.9 frames=510 boost=300 kills=0 loops=0 dives=0
-3234 GS_PLAYING 10 level2 PLAY type=combat mus=lvl2 trigger=5 roster=solo,vcol,arrow
-3890 FUEL phase=combat chapter=2 used=16.1 frames=656 boost=656 kills=1
-3891 GS_PLANET 11 level2 ARRIVE mus=planet
-4009 GS_CINEMATIC 11 level2 ARRIVE mus=planet
-4180 GS_DOCK 12 level2 DOCK mus=dock
-4183 GS_CRAWL 13 level3 CRAWL txt=stage3 mus=crawl
-4244 GS_PLAYING 14 level3 PLAY type=combat mus=lvl3 trigger=12 roster=solo,vcol,arrow,hline
-5043 FUEL phase=combat chapter=3 used=19.6 frames=799 boost=799 kills=1
-5044 GS_PLAYING 15 level3 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.015 attack=laser,spore model=bastion hp=30 secs=22
-6335 FUEL phase=boss chapter=3 used=31.7 frames=1292 boost=1292 kills=0
-6336 GS_PLANET 16 level3 ARRIVE mus=planet
-6454 GS_CINEMATIC 16 level3 ARRIVE mus=planet
-6625 GS_DOCK 17 level3 DOCK mus=dock
-6628 GS_CRAWL 18 level4 CRAWL txt=stage4 mus=crawl
-6689 GS_PLAYING 19 level4 PLAY type=asteroid mus=asteroid trigger=350
-7169 FUEL phase=asteroid chapter=4 used=11.8 frames=481 boost=481 kills=0
-7170 GS_PLANET 20 level4 ARRIVE mus=planet
-7289 GS_CINEMATIC 20 level4 ARRIVE mus=planet
-7460 GS_DOCK 21 level4 DOCK mus=dock
-7463 GS_CRAWL 22 level5 CRAWL txt=stage5 mus=crawl
-7524 GS_PLAYING 23 level5 PLAY type=combat mus=lvl5 trigger=18 roster=solo,vcol,arrow,hline,pincer
-8151 FUEL phase=combat chapter=5 used=15.4 frames=627 boost=627 kills=2
-8152 GS_PLAYING 24 level5 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.035 attack=laser,spore,cut model=hydra hp=90 secs=25
-9528 FUEL phase=boss chapter=5 used=33.7 frames=1377 boost=1377 kills=0
-9529 GS_PLANET 25 level5 ARRIVE mus=planet
-9647 GS_CINEMATIC 25 level5 ARRIVE mus=planet
-9818 GS_DOCK 26 level5 DOCK mus=dock
-9821 GS_CRAWL 27 level6 CRAWL txt=stage6 mus=crawl
-9882 GS_PLAYING 28 level6 PLAY type=combat mus=lvl6 trigger=24 roster=solo,vcol,arrow,hline,pincer,vwedge
-10505 FUEL phase=combat chapter=6 used=15.3 frames=623 boost=623 kills=2
-10506 GS_PLAYING 29 level6 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.055 attack=laser,spore,cut,devour model=orbiter hp=130 secs=32
-12077 FUEL phase=boss chapter=6 used=38.5 frames=1572 boost=1572 kills=2
-12078 GS_PLANET 30 level6 ARRIVE mus=planet
-12196 GS_CINEMATIC 30 level6 ARRIVE mus=planet
-12367 GS_CRAWL 31 outro CRAWL txt=outro mus=crawl
-12428 GS_CRAWL 32 outro CRAWL txt=credits mus=crawl voice=0
-12498 GS_TITLE 2 title TITLE mus=title
+962 CAM phase=arrival level=1 frames=58 yaw_max=4.75 yaw_p95=4.65 pitch_max=0.18 roll_max=0 jump_deg=0.19 jump_pos=0.12 jump_px=0.36 hand_deg=0.03 hand_pos=0.12 hand_px=0.06 off_max=8.99 off_p95=9 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+964 GS_CINEMATIC 5 level1 ARRIVE mus=planet
+1135 GS_DOCK 6 level1 DOCK mus=dock
+1138 GS_CRAWL 7 level2 CRAWL txt=stage2 mus=crawl
+1199 GS_PLAYING 8 level2 PLAY type=combat mus=lvl2 trigger=8 roster=solo,vcol,arrow bg=waypoint
+1133 CAM phase=cinematic level=1 frames=171 yaw_max=0.08 yaw_p95=0.05 pitch_max=0 roll_max=0 jump_deg=0.03 jump_pos=0 jump_px=3.15 hand_deg=0 hand_pos=0 hand_px=0.26 off_max=107.16 off_p95=107 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+2418 FUEL phase=combat chapter=2 used=29.9 frames=1220 boost=1220 kills=1
+2417 CAM phase=combat level=2 frames=1219 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0 hand_pos=0 hand_px=0 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+2658 FUEL phase=lead chapter=2 used=5.9 frames=239 boost=239 kills=0
+2657 CAM phase=lead level=2 frames=240 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0.17 hand_pos=0.09 hand_px=0.4 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+2659 GS_PLAYING 9 level2 PLAY type=slingshot mus=lvl2
+2956 CAM phase=slg_fly level=2 frames=299 yaw_max=11.05 yaw_p95=10.75 pitch_max=15.52 roll_max=40.97 jump_deg=1.89 jump_pos=0.19 jump_px=0.88 hand_deg=0.17 hand_pos=0.09 hand_px=0.4 off_max=44.46 off_p95=45 wrong_way=32 wrong_side=58 sky_px=0 sky_pop=0
+3167 FUEL phase=slingshot chapter=2 used=3.9 frames=510 boost=300 kills=0 loops=0 dives=0
+3166 CAM phase=slg_exit level=2 frames=210 yaw_max=6.13 yaw_p95=5.9 pitch_max=3.1 roll_max=8.86 jump_deg=1.4 jump_pos=0.09 jump_px=0.81 hand_deg=0.19 hand_pos=0.09 hand_px=0.29 off_max=10.11 off_p95=10 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+3168 GS_PLAYING 10 level2 PLAY type=combat mus=lvl2 trigger=5 roster=solo,vcol,arrow
+4355 FUEL phase=combat chapter=2 used=29.1 frames=1187 boost=1187 kills=1
+4354 CAM phase=combat level=2 frames=1188 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0 hand_pos=0 hand_px=0 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+4356 GS_PLANET 11 level2 ARRIVE mus=planet
+4412 CAM phase=arrival level=2 frames=58 yaw_max=4.53 yaw_p95=4.45 pitch_max=0.36 roll_max=0 jump_deg=0.18 jump_pos=0.11 jump_px=0.34 hand_deg=0.04 hand_pos=0.11 hand_px=0.12 off_max=8.61 off_p95=9 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+4414 GS_CINEMATIC 11 level2 ARRIVE mus=planet
+4585 GS_DOCK 12 level2 DOCK mus=dock
+4588 GS_CRAWL 13 level3 CRAWL txt=stage3 mus=crawl
+4649 GS_PLAYING 14 level3 PLAY type=combat mus=lvl3 trigger=12 roster=solo,vcol,arrow,hline
+4583 CAM phase=cinematic level=2 frames=171 yaw_max=0.08 yaw_p95=0.05 pitch_max=0 roll_max=0 jump_deg=0.02 jump_pos=0 jump_px=3.15 hand_deg=0 hand_pos=0 hand_px=0.26 off_max=107.16 off_p95=107 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+5325 FUEL phase=combat chapter=3 used=16.6 frames=676 boost=676 kills=1
+5324 CAM phase=combat level=3 frames=676 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0 hand_pos=0 hand_px=0 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+5326 GS_PLAYING 15 level3 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.015 attack=laser,spore model=bastion hp=30 secs=22
+6432 FUEL phase=boss chapter=3 used=27.1 frames=1107 boost=1107 kills=0
+6431 CAM phase=boss level=3 frames=1107 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0.2 hand_pos=0.09 hand_px=0.47 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+6433 GS_PLANET 16 level3 ARRIVE mus=planet
+6489 CAM phase=arrival level=3 frames=58 yaw_max=0.26 yaw_p95=0.25 pitch_max=3.78 roll_max=0 jump_deg=0.15 jump_pos=0.12 jump_px=0.47 hand_deg=0.03 hand_pos=0.12 hand_px=0.07 off_max=11.73 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+6491 GS_CINEMATIC 16 level3 ARRIVE mus=planet
+6662 GS_DOCK 17 level3 DOCK mus=dock
+6665 GS_CRAWL 18 level4 CRAWL txt=stage4 mus=crawl
+6726 GS_PLAYING 19 level4 PLAY type=asteroid mus=asteroid trigger=350
+6660 CAM phase=cinematic level=3 frames=171 yaw_max=0 yaw_p95=0.05 pitch_max=0.07 roll_max=0 jump_deg=0.03 jump_pos=0 jump_px=3.15 hand_deg=0 hand_pos=0 hand_px=0.3 off_max=107.34 off_p95=107 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+7206 FUEL phase=asteroid chapter=4 used=11.8 frames=481 boost=481 kills=0
+7205 CAM phase=asteroid level=4 frames=480 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0 hand_pos=0 hand_px=0 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+7207 GS_PLANET 20 level4 ARRIVE mus=planet
+7264 CAM phase=arrival level=4 frames=59 yaw_max=0.17 yaw_p95=0.2 pitch_max=3.86 roll_max=0 jump_deg=0.16 jump_pos=0.11 jump_px=0.45 hand_deg=0.07 hand_pos=0.11 hand_px=0.16 off_max=11.34 off_p95=11 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+7266 GS_CINEMATIC 20 level4 ARRIVE mus=planet
+7437 GS_DOCK 21 level4 DOCK mus=dock
+7440 GS_CRAWL 22 level5 CRAWL txt=stage5 mus=crawl
+7501 GS_PLAYING 23 level5 PLAY type=combat mus=lvl5 trigger=18 roster=solo,vcol,arrow,hline,pincer
+7435 CAM phase=cinematic level=4 frames=171 yaw_max=0.01 yaw_p95=0.05 pitch_max=0.06 roll_max=0 jump_deg=0.03 jump_pos=0 jump_px=3.15 hand_deg=0 hand_pos=0 hand_px=0.26 off_max=107.29 off_p95=107 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+8385 FUEL phase=combat chapter=5 used=21.7 frames=884 boost=884 kills=2
+8384 CAM phase=combat level=5 frames=884 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0 hand_pos=0 hand_px=0 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+8386 GS_PLAYING 24 level5 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.035 attack=laser,spore,cut model=hydra hp=90 secs=25
+9745 FUEL phase=boss chapter=5 used=33.3 frames=1360 boost=1360 kills=0
+9744 CAM phase=boss level=5 frames=1360 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0.03 hand_pos=0.12 hand_px=0.06 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+9746 GS_PLANET 25 level5 ARRIVE mus=planet
+9802 CAM phase=arrival level=5 frames=58 yaw_max=1.19 yaw_p95=1.05 pitch_max=3.05 roll_max=0 jump_deg=0.13 jump_pos=0.1 jump_px=0.39 hand_deg=0.12 hand_pos=0.1 hand_px=0.3 off_max=9.68 off_p95=10 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+9804 GS_CINEMATIC 25 level5 ARRIVE mus=planet
+9975 GS_DOCK 26 level5 DOCK mus=dock
+9978 GS_CRAWL 27 level6 CRAWL txt=stage6 mus=crawl
+10039 GS_PLAYING 28 level6 PLAY type=combat mus=lvl6 trigger=24 roster=solo,vcol,arrow,hline,pincer,vwedge
+9973 CAM phase=cinematic level=5 frames=171 yaw_max=0.01 yaw_p95=0.05 pitch_max=0.06 roll_max=0 jump_deg=0.03 jump_pos=0 jump_px=3.15 hand_deg=0 hand_pos=0 hand_px=0.3 off_max=107.32 off_p95=107 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+11021 FUEL phase=combat chapter=6 used=24.1 frames=982 boost=982 kills=2
+11020 CAM phase=combat level=6 frames=982 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.12 jump_px=0.63 hand_deg=0 hand_pos=0 hand_px=0 off_max=12.21 off_p95=12 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+11022 GS_PLAYING 29 level6 PLAY type=boss mus=boss,boss2,boss3 speech=,speech_boss_phase2,speech_boss_phase3 seek=0.055 attack=laser,spore,cut,devour model=orbiter hp=130 secs=32
+12578 FUEL phase=boss chapter=6 used=38.1 frames=1557 boost=1557 kills=0
+12577 CAM phase=boss level=6 frames=1557 yaw_max=4.93 yaw_p95=4.9 pitch_max=3.94 roll_max=0 jump_deg=0.26 jump_pos=0.17 jump_px=3.11 hand_deg=0.14 hand_pos=0.1 hand_px=0.33 off_max=26.26 off_p95=22 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+12579 GS_PLANET 30 level6 ARRIVE mus=planet
+12635 CAM phase=arrival level=6 frames=58 yaw_max=3.33 yaw_p95=3.35 pitch_max=1.38 roll_max=0 jump_deg=0.17 jump_pos=0.09 jump_px=0.4 hand_deg=0.17 hand_pos=0.09 hand_px=0.4 off_max=7.54 off_p95=8 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+12637 GS_CINEMATIC 30 level6 ARRIVE mus=planet
+12808 GS_CRAWL 31 outro CRAWL txt=outro mus=crawl
+12869 GS_CRAWL 32 outro CRAWL txt=credits mus=crawl voice=0
+12939 GS_TITLE 2 title TITLE mus=title
+12806 CAM phase=cinematic level=6 frames=171 yaw_max=0.07 yaw_p95=0.05 pitch_max=0.01 roll_max=0 jump_deg=0.03 jump_pos=0 jump_px=3.14 hand_deg=0.02 hand_pos=0 hand_px=0.29 off_max=107.47 off_p95=107 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 13100 EXIT
