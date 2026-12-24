@@ -1,0 +1,24 @@
+ok 1  1 
+none
+error 5 on line 21 
+commas
+error 5 on line 23 
+commas2
+error 5 on line 25 
+zero
+error 5 on line 27 
+zero rows
+error 5 on line 29 
+zero both
+error 5 on line 31 
+negative
+error 5 on line 33 
+negative rows
+error 5 on line 35 
+negative rows only
+error 5 on line 37 
+round to zero
+error 5 on line 39 
+round down to one
+error 5 on line 41 
+done

@@ -226,6 +226,13 @@ static int statement_start(TokenList tl) {
     return p->kind == TK_EOL || p->kind == TK_COLON || (p->kind == TK_NUMBER && p->line_start);
 }
 
+static int after_then_else(TokenList tl) {
+    if (tl.n == 0)
+        return 0;
+    const Token *p = &tl.toks[tl.n - 1];
+    return p->kind == TK_IDENT && p->text && (!strcmp(p->text, "THEN") || !strcmp(p->text, "ELSE"));
+}
+
 /* The rest of a DATA statement, after the keyword, as one TK_DATA token. The
  * items are cut as qb64pe cuts them (the DATA branch of the line scanner in
  * source/qb64pe.bas, checked in conformance/data_forms.bas): the statement
@@ -1167,6 +1174,13 @@ static void lex_file(const char *path, const char *name, int main_line) {
         if (c == ';') { push(&L, TK_SEMI); L.pos++; continue; }
         if (c == '(') { push(&L, TK_LPAREN); L.pos++; continue; }
         if (c == ')') { push(&L, TK_RPAREN); L.pos++; continue; }
+        if (c == '?' && (statement_start(out) || after_then_else(out))) {
+            /* ? is PRINT where a statement starts (conformance/console_question) */
+            Token *t = push(&L, TK_IDENT);
+            t->text = xstrdup("PRINT");
+            L.pos++;
+            continue;
+        }
         if (c == '#') { push(&L, TK_HASH); L.pos++; continue; }
         if (c == '<' || c == '>' || c == '=') {
             /* qb64pe's lineformat joins two of < = > with only spaces between them and spells

@@ -488,11 +488,94 @@ static void emit_printmode(Emitter *E, Stmt *st) {
     free(t);
 }
 
+/* WIDTH [columns] [, [rows] [, ...]] and WIDTH #file [, columns] (qbsub_width;
+ * conformance/console_width, console_width_file). Mode bit 4 is the #file form. */
+static Stmt *parse_width(Parser *p, const StmtDef *d, int line) {
+    if (!px_accept(p, TK_HASH))
+        return parse_optional_args(p, d, line, 4);
+    Stmt *st = new_gfx_stmt(d, line, 4);
+    st->args[0] = px_expr(p);
+    st->mode = 1 | 16;
+    for (int i = 1; i < 4 && px_accept(p, TK_COMMA); i++) {
+        st->args[i] = px_expr(p);
+        st->mode |= i == 1 ? 2 : 0;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_width(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_width(Emitter *E, Stmt *st) {
+    if (st->mode & 16)
+        emit_call_kinds(E, st, "width_file", "LL", "%d", st->mode & 15);
+    else
+        emit_call_kinds(E, st, "width_set", "LLLL", "%d", st->mode & 15);
+}
+
+/* VIEW PRINT [top TO bottom] */
+static Stmt *parse_view_print(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 2);
+    if (!px_at_end(p)) {
+        st->args[0] = px_expr(p);
+        px_expect_kw(p, "TO");
+        st->args[1] = px_expr(p);
+        st->mode = 3;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_view_print(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_view_print(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "view_print", "LL", "%d", st->mode); }
+
+/* _CONSOLECURSOR {_SHOW | _HIDE} [, size]: mode bit 0 is _SHOW, bit 1 a given size */
+static Stmt *parse_consolecursor(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 1);
+    if (px_accept_kw(p, "_SHOW"))
+        st->mode = 1;
+    else if (!px_accept_kw(p, "_HIDE"))
+        fatal_at(line, "_CONSOLECURSOR needs _SHOW or _HIDE, found %s", px_tok_desc(px_cur(p)));
+    if (px_accept(p, TK_COMMA)) {
+        st->args[0] = px_expr(p);
+        st->mode |= 2;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_consolecursor(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_consolecursor(Emitter *E, Stmt *st) {
+    emit_call_kinds(E, st, "console_cursor", "L", "%d", st->mode);
+}
+
+/* _CONTROLCHR {ON | OFF} */
+static Stmt *parse_controlchr(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = px_new_stmt(ST_EXT, line);
+    st->def = d;
+    if (px_accept_kw(p, "OFF"))
+        st->mode = 1;
+    else if (!px_accept_kw(p, "ON"))
+        fatal_at(line, "_CONTROLCHR needs ON or OFF, found %s", px_tok_desc(px_cur(p)));
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_controlchr(Sema *s, Stmt *st) { (void)s, (void)st; }
+
+static void emit_controlchr(Emitter *E, Stmt *st) { ex_line(E, RT("controlchr_set") "(%d);", st->mode); }
+
 const Builtin gfx_funcs[] = {
     {"_NEWIMAGE", "newimage", "LLl", QT_LONG, 0, NULL, NULL, 0},
     {"_DEST", "dest_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_SOURCE", "source_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_CONSOLE", "console", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_CONTROLCHR", "controlchr", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_LOGMINLEVEL", "logminlevel", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_CONSOLEINPUT", "consoleinput", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_CINP", "cinp", "", QT_LONG, 1, NULL, NULL, 0},
     {"_DISPLAY", "display_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_AUTODISPLAY", "autodisplay_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_FULLSCREEN", "fullscreen_get", "", QT_LONG, 1, NULL, NULL, 0},
@@ -535,6 +618,17 @@ const StmtDef gfx_stmts[] = {
     {"_FONT", NULL, "font_set", "Ll", NULL, NULL, NULL},
     {"_PRINTMODE", NULL, NULL, NULL, parse_printmode, sema_printmode, emit_printmode},
     {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
+    {"_CONSOLECURSOR", NULL, NULL, NULL, parse_consolecursor, sema_consolecursor, emit_consolecursor},
+    {"_CONSOLETITLE", NULL, "console_title", "S", NULL, NULL, NULL},
+    {"_CONSOLEFONT", NULL, "console_font", "SL", NULL, NULL, NULL},
+    {"_CONTROLCHR", NULL, NULL, NULL, parse_controlchr, sema_controlchr, emit_controlchr},
+    {"_ECHO", NULL, "echo", "S", NULL, NULL, NULL},
+    {"_LOGTRACE", NULL, "log_message", "S", NULL, NULL, NULL},
+    {"_LOGINFO", NULL, "log_message", "S", NULL, NULL, NULL},
+    {"_LOGWARN", NULL, "log_message", "S", NULL, NULL, NULL},
+    {"_LOGERROR", NULL, "log_message", "S", NULL, NULL, NULL},
+    {"WIDTH", NULL, NULL, NULL, parse_width, sema_width, emit_width},
+    {"VIEW", "PRINT", NULL, NULL, parse_view_print, sema_view_print, emit_view_print},
     {"SCREEN", NULL, "screen", "L", NULL, NULL, NULL},
     {"_DISPLAY", NULL, "display", "", NULL, NULL, NULL},
     {"_AUTODISPLAY", NULL, "autodisplay", "", NULL, NULL, NULL},

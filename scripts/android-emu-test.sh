@@ -256,6 +256,15 @@ if [ "$touch" = 1 ]; then
         failed=1
     else
         echo "android-emu-test: $layout"
+        # the program ignores touches until it has seen the touch pad as a controller and printed its
+        # first line; a tap before that is lost (seen in CI on a loaded emulator, the first tap missing)
+        ready=0
+        for _ in $(seq 1 60); do
+            pull "$pkg" stdout.txt "$OUT/touch.ready"
+            grep -q '^\[CONTROLLER\]' "$OUT/touch.ready" 2>/dev/null && { ready=1; break; }
+            sleep 1
+        done
+        [ "$ready" = 1 ] || { echo "FAIL touch: the probe never saw the touch pad as a controller"; failed=1; }
         # "qbrt: touch controls in WxH: stick X Y W H r R a X Y b X Y x X Y y X Y back X Y start X Y game X Y W H"
         read -r -a f <<<"$layout"
         sx=$((f[6] + f[8] / 2)) sy=$((f[7] + f[9] / 2)) r=${f[11]}

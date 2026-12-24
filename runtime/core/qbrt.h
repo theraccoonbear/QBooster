@@ -203,6 +203,16 @@ void qbrt_print(qbrt_str *s);     /* the text as is */
 void qbrt_print_num(qbrt_str *s); /* a formatted number: the text plus one space */
 void qbrt_print_tab(void);        /* the ',' separator */
 void qbrt_print_newline(void);
+void qbrt_echo(qbrt_str *s);
+void qbrt_controlchr_set(int32_t off);
+int32_t qbrt_controlchr(void);
+void qbrt_log_message(qbrt_str *s);
+int32_t qbrt_logminlevel(void);
+void qbrt_console_title(qbrt_str *s);
+void qbrt_console_font(qbrt_str *name, int32_t size);
+void qbrt_console_cursor(int32_t size, int32_t passed);
+int32_t qbrt_consoleinput(void);
+int32_t qbrt_cinp(void);
 /* TAB(column) and SPC(count) (func_tab, func_spc): on the write page, or between
  * qbrt_file_ctx_begin and qbrt_file_ctx_end (one PRINT # or WRITE # statement)
  * counting from the column of the file */
@@ -440,6 +450,19 @@ long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags); 
 int64_t qbrt_file_input_int64(int32_t fileno);
 uint64_t qbrt_file_input_uint64(int32_t fileno);
 void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
+/* INPUT and LINE INPUT from the console (qbrt_cinput.c, ADR-1290): one target per variable.
+ * A string target has its variable (STRING * n: its write-back, with fixlen n) in str; a
+ * number is returned in i (integers, any width) or f (SINGLE, DOUBLE, _FLOAT); the caller stores it. */
+#define QBRT_IN_STRING 1
+#define QBRT_IN_FLOAT 2
+#define QBRT_IN_UNSIGNED 4
+typedef struct {
+    int32_t flags, bits, fixlen, set; /* set: the keys reached the number's field */
+    qbrt_str *str;
+    int64_t i;
+    long double f;
+} qbrt_input_target;
+void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_t lineinput);
 qbrt_str *qbrt_input_file(int32_t n, int32_t fileno); /* INPUT$(n, [#]fileno) */
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
