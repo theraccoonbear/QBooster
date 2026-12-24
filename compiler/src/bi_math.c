@@ -12,7 +12,7 @@
  *        (ABS(-32768) is -32768); ABS returns that type, SGN LONG.
  *  INT FIX  return the argument's QB type; a float argument is floored or
  *        truncated in its own C type (see emit_int_fix).
- *  _ATAN2 _ASIN  std::atan2/std::asin on the arguments as they are; QB
+ *  _ATAN2 _ASIN _ACOS _HYPOT _SINH _COSH _TANH _ASINH _ACOSH _ATANH  std::atan2/std::asin etc. on the arguments as they are; QB
  *        type _FLOAT.
  *  _PI   func_pi(double), DOUBLE. RND SINGLE (float). TIMER SINGLE, but its
  *        C value is a double.
@@ -216,7 +216,7 @@ static void emit_cint(StrBuf *b, Expr *e) {
 }
 
 static void type_atan2(Sema *s, Expr *e) {
-    int two = !strcmp(e->bi->name, "_ATAN2");
+    int two = !strcmp(e->bi->name, "_ATAN2") || !strcmp(e->bi->name, "_HYPOT");
     if (e->nargs != (two ? 2 : 1) || !e->args[0] || (two && !e->args[1]))
         fatal_at(e->line, "%s takes %s", e->bi->name, two ? "two arguments" : "one argument");
     CType ct = 0;
@@ -246,6 +246,21 @@ static void emit_atan2(StrBuf *b, Expr *e) {
         }
     }
     sb_putc(b, ')');
+}
+
+/* _D2R _D2G _R2D _R2G _G2D _G2R _ARCSEC _ARCCSC _ARCCOT _SECH _CSCH _COTH _SEC _CSC _COT
+ * are libqb/include/extended_math.h functions of one double: QB type _FLOAT, the C value a
+ * double whatever the argument (conformance/math_extra.bas) */
+static void type_extra(Sema *s, Expr *e) {
+    one_num(s, e);
+    e->qt = QT_FLOAT;
+    e->ct = CT_DOUBLE;
+}
+
+static void emit_extra(StrBuf *b, Expr *e) {
+    sb_printf(b, QBOOSTER_RT_PREFIX "%s((double)(", e->bi->rt);
+    ex_expr(b, e->args[0]);
+    sb_puts(b, "))");
 }
 
 /* _SHL/_SHR(value, count): func__shl(uint64_t, int) in libqb bitops.h, so
@@ -549,6 +564,29 @@ const Builtin math_funcs[] = {
     {"_CAST", "cast", "", QT_NONE, 0, type_cast, emit_cast, 0},
     {"_ATAN2", "atan2", "NN", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
     {"_ASIN", "asin", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_ACOS", "acos", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_HYPOT", "hypot", "NN", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_SINH", "sinh", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_COSH", "cosh", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_TANH", "tanh", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_ASINH", "asinh", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_ACOSH", "acosh", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_ATANH", "atanh", "N", QT_FLOAT, 0, type_atan2, emit_atan2, 0},
+    {"_D2R", "deg2rad", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_D2G", "deg2grad", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_R2D", "rad2deg", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_R2G", "rad2grad", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_G2D", "grad2deg", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_G2R", "grad2rad", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_ARCSEC", "arcsec", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_ARCCSC", "arccsc", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_ARCCOT", "arccot", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_SECH", "sech", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_CSCH", "csch", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_COTH", "coth", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_SEC", "sec", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_CSC", "csc", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
+    {"_COT", "cot", "N", QT_FLOAT, 0, type_extra, emit_extra, 0},
     {"_PI", "pi", "d", QT_DOUBLE, 1, NULL, NULL, 0},
     {"RND", "rnd", "r", QT_SINGLE, 1, NULL, NULL, 0},
     {"TIMER", "timer", "d", QT_SINGLE, 1, NULL, NULL, CT_DOUBLE},
