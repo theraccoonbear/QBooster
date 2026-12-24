@@ -1108,7 +1108,8 @@ static void emit_call(StrBuf *b, Expr *e) {
         return;
     }
     const Builtin *bi = e->bi;
-    int seq = seq_open_rt_args(b, e->args, e->nargs);
+    /* _IIF is a C++ conditional in qb64pe: its parts are never evaluated ahead (conformance/iif_basic) */
+    int seq = !strcmp(bi->name, "_IIF") ? -1 : seq_open_rt_args(b, e->args, e->nargs);
     if (bi->emit)
         bi->emit(b, e);
     else
@@ -2937,9 +2938,11 @@ static void emit_proc(StrBuf *out, Program *prog, Proc *pr) {
     for (int i = 0; i < pr->nparams; i++)
         sb_printf(out, "    (void)%s;\n", pr->params[i].var->cname);
     if (pr->is_func) {
-        if (pr->ret == QT_STRING)
+        if (pr->ret == QT_STRING) {
             sb_printf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
-        else
+            if (pr->retfix)
+                sb_printf(out, "    " RT("str_nul") "(RES, %d);\n", pr->retfix);
+        } else
             sb_printf(out, "    %s RES = 0;\n", qt_ctype(pr->ret));
     }
     for (Var *v = pr->locals; v; v = v->next) {
@@ -3011,7 +3014,9 @@ static void emit_proc(StrBuf *out, Program *prog, Proc *pr) {
             sb_printf(out, "    " RT("str_free") "(%s);\n", v->cname);
         else if (v->type == QT_UDT)
             sb_printf(out, "    %s_free(&%s);\n", v->udt->cname, v->cname);
-    if (pr->is_func)
+    if (pr->is_func && pr->retfix)
+        sb_printf(out, "    return " RT("str_ret_fit") "(RES, %d);\n", pr->retfix);
+    else if (pr->is_func)
         sb_printf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
     sb_printf(out, "}\n");
     sb_free(&body);

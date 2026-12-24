@@ -68,9 +68,20 @@ static void type_expr(Sema *s, Expr *e);
 
 /* ---- symbols ----------------------------------------------------------------- */
 
+/* The type a lookup compares: the QType, plus the length of a _DEFINE ... AS STRING * n name
+ * (QT_DEFFIX + n), which is not the name$ variable. */
+static QType var_key(const Var *v) {
+    return v->deffix ? deft_fix(v->deffix) : v->type;
+}
+
+/* t may be the pseudo type of a _DEFINE ... AS STRING * n name: such a variable holds n bytes
+ * (a parameter keeps a string and only LEN says n). */
 static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
     Var *v = xcalloc(1, sizeof *v);
     v->name = xstrdup(name);
+    v->deffix = deft_fixlen(t);
+    v->fixlen = kind == VK_PARAM ? 0 : v->deffix;
+    t = deft_type(t);
     v->type = t;
     v->kind = kind;
     StrBuf b;
@@ -82,6 +93,8 @@ static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
                   name, qt_code(t));
     if (qt_is_bit(t))
         sb_printf(&b, "%d", qt_bit_width(t));
+    if (v->deffix)
+        sb_printf(&b, "_F%d", v->deffix);
     v->cname = sb_take(&b);
     /* proc-local CONSTs are file-scope in C, so they go on the global list */
     if (s->proc && kind != VK_GLOBAL && kind != VK_CONST) {
@@ -153,10 +166,10 @@ static Var *find_as_of(Sema *s, const char *name, int arrays) {
 static Var *find_typed_of(Sema *s, const char *name, QType t, int arrays) {
     if (s->proc)
         for (Var *v = s->proc->locals; v; v = v->next)
-            if (v->type == t && !v->ndims == !arrays && !strcmp(v->name, name))
+            if (var_key(v) == t && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->kind == VK_GLOBAL && v->type == t && !v->ndims == !arrays && visible_global(s, v) &&
+        if (v->kind == VK_GLOBAL && var_key(v) == t && !v->ndims == !arrays && visible_global(s, v) &&
             !strcmp(v->name, name))
             return v;
     return NULL;
@@ -250,9 +263,9 @@ static void reject_gl(const char *name, const char *suffix, int line) {
  * qbooster does not implement are rejected (conformance/errors/unsupported_fn_*). */
 static void reject_function_name(const char *name, const char *suffix, int line) {
     static const char *const fns[] = {
-        "CVDMBF", "CVSMBF", "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
+        "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
         "SCREEN", "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
-        "IOCTL$", "MKDMBF$", "MKSMBF$", "VARPTR$", NULL};
+        "IOCTL$", "VARPTR$", NULL};
     int dollar = !strcmp(suffix, "$");
     size_t n = strlen(name);
     for (int i = 0; fns[i]; i++) {
@@ -591,7 +604,7 @@ static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     v->as_decl = d->as_type != QT_NONE;
     v->udt = d->udt;
     v->persist = persist;
-    v->fixlen = fixlen;
+    v->fixlen = fixlen ? fixlen : v->deffix;
 }
 
 /* SHARED in a SUB or FUNCTION (qb64pe source/qb64pe.bas, 'SHARED (SUB)'): each name
@@ -611,18 +624,18 @@ static void sema_shared(Sema *s, Stmt *st) {
         int fixlen = fixlen_of(s, d);
         Var *v = NULL;
         for (Var *g = s->prog->globals; g && !v; g = g->next)
-            if (g->kind == VK_GLOBAL && !g->ndims == !arr && g->type == t && !strcmp(g->name, d->name) &&
+            if (g->kind == VK_GLOBAL && !g->ndims == !arr && var_key(g) == t && !strcmp(g->name, d->name) &&
                 (t != QT_UDT || g->udt == d->udt) && (d->as_type == QT_NONE || g->fixlen == fixlen))
                 v = g;
         if (!v) {
             if (arr)
                 fatal_at(d->line, "Array '%s' not defined", d->name);
             if (s->prog->option_explicit)
-                fatal_at(d->line, "Variable '%s' (%s) not defined", d->name, type_desc(t, d->udt));
+                fatal_at(d->line, "Variable '%s' (%s) not defined", d->name, type_desc(deft_type(t), d->udt));
             v = new_var(s, d->name, t, VK_GLOBAL);
             v->as_decl = d->as_type != QT_NONE;
             v->udt = d->udt;
-            v->fixlen = fixlen;
+            v->fixlen = fixlen ? fixlen : v->deffix;
         }
         Proc *pr = s->proc;
         int k = share_index(s, v);
@@ -738,7 +751,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     v->as_decl = d->as_type != QT_NONE;
     v->udt = d->udt;
     v->persist = persist;
-    v->fixlen = fixlen;
+    v->fixlen = fixlen ? fixlen : v->deffix;
     v->is_static = is_const;
     if (is_const)
         v->bounds = d->bounds;
@@ -1107,7 +1120,7 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
                 v = implicit_array(s, a->text, a->suffix, a->deft, 1, a->line);
             if (!v)
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
-            if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen)
+            if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen != pr->params[i].deffix)
                 fatal_at(a->line, "type mismatch: argument %d of %s needs an array of %s", i + 1, pr->name,
                          type_desc(pt, pr->params[i].udt));
             set_from_var(a, v);
@@ -2107,6 +2120,9 @@ static void sema_proc(Sema *s, Proc *pr) {
         if (qt_is_bit(pa->type))
             fatal_at(pa->line, "a _BIT parameter is not supported ('%s')", pa->name);
         Var *v = pa->is_array ? new_array(s, pa->name, pa->type, VK_PARAM, -1) : new_var(s, pa->name, pa->type, VK_PARAM);
+        v->deffix = pa->deffix;
+        if (pa->is_array)
+            v->fixlen = pa->deffix;
         v->as_decl = as;
         v->udt = pa->udt;
         pa->var = v;
@@ -2115,6 +2131,7 @@ static void sema_proc(Sema *s, Proc *pr) {
         Var *r = xcalloc(1, sizeof *r);
         r->name = pr->name;
         r->type = pr->ret;
+        r->deffix = pr->retfix;
         r->kind = VK_RESULT;
         r->owner = pr;
         r->cname = xstrdup("RES");

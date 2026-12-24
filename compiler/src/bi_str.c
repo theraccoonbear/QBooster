@@ -1,4 +1,4 @@
-/* String builtins and the MID$ statement. The runtime functions port
+/* String builtins and the MID$ and ASC statements. The runtime functions port
  * libqb's (runtime/core/qbrt_string.c, qbrt_val.c); argument kinds follow
  * the function table in qb64pe's source/subs_functions/subs_functions.bas.
  * Pinned by conformance/str_funcs.bas, str_mid_instr.bas, str_val.bas and
@@ -50,6 +50,8 @@ static void type_len(Sema *s, Expr *e) {
     } else if (x->qt == QT_STRING) {
         if (ref && x->fixlen)
             e->ival = x->fixlen;
+        else if (x->kind == EX_VAR && x->var && x->var->deffix) /* a parameter typed by _DEFINE AS STRING * n: conformance/define_fixstr_procs */
+            e->ival = x->var->deffix;
     } else {
         e->ival = qt_bits(x->qt) / 8;
     }
@@ -193,6 +195,32 @@ static void type_bin(Sema *s, Expr *e) {
     e->ct = CT_STR;
 }
 
+/* _INFLATE$(data$[, originalSize&&]) */
+static void type_inflate(Sema *s, Expr *e) {
+    if (e->nargs < 1 || e->nargs > 2 || !e->args[0] || (e->nargs == 2 && !e->args[1]))
+        bad_count(e);
+    sx_expr(s, e->args[0]);
+    need_kind(e->args[0], 0, 2, 1);
+    if (e->nargs == 2) {
+        sx_expr(s, e->args[1]);
+        need_kind(e->args[1], 1, 2, 0);
+    }
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+static void emit_inflate(StrBuf *b, Expr *e) {
+    sb_puts(b, RT("inflate") "(");
+    ex_as(b, e->args[0], 'S');
+    if (e->nargs == 2) {
+        sb_puts(b, ", ");
+        ex_as(b, e->args[1], 'Q');
+        sb_puts(b, ", 1)");
+    } else {
+        sb_puts(b, ", 0, 0)");
+    }
+}
+
 static void emit_tostr(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
     switch (x->qt) {
@@ -277,6 +305,7 @@ const Builtin str_funcs[] = {
     {"_BASE64DECODE$", "base64decode", "S", QT_STRING, 0, type_str_args, NULL, 0},
     {"_CRC32", "crc32", "S", QT_ULONG, 0, type_str_args, NULL, 0},
     {"_ADLER32", "adler32", "S", QT_ULONG, 0, type_str_args, NULL, 0},
+    {"_INFLATE$", "inflate", "Sq", QT_STRING, 0, type_inflate, emit_inflate, 0},
     {"_MD5$", "md5", "S", QT_STRING, 0, type_str_args, NULL, 0},
     {"_ENCODEURL$", "encodeurl", "S", QT_STRING, 0, type_str_args, NULL, 0},
     {"_DECODEURL$", "decodeurl", "S", QT_STRING, 0, type_str_args, NULL, 0},
@@ -335,7 +364,72 @@ static void emit_mid_stmt(Emitter *E, Stmt *st) {
     free(t);
 }
 
+/* ASC(var$[, position]) = code (qb64pe.bas, 'ASC statement (fully inline)'; conformance/asc_stmt):
+ * target, position and code are evaluated in that order, each only if no error is pending;
+ * st->target is the string, args[0] the position (NULL: 1), value the code. */
+static Stmt *parse_asc_stmt(Parser *p, const StmtDef *d, int line) {
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    if (!px_accept(p, TK_LPAREN))
+        fatal_at(line, "Expected ( after ASC");
+    if (px_cur(p)->kind == TK_COMMA)
+        fatal_at(line, "Expected ASC ( ... , ... ) = ...");
+    s->target = px_expr(p);
+    Expr *pos = NULL;
+    if (px_accept(p, TK_COMMA)) {
+        if (px_cur(p)->kind == TK_RPAREN)
+            fatal_at(line, "Expected ASC ( ... , ... ) = ...");
+        pos = px_expr(p);
+    }
+    px_expect(p, TK_RPAREN, "')'");
+    Token *t = px_cur(p);
+    if (t->kind != TK_OP || strcmp(t->text, "="))
+        fatal_at(t->line, "Expected =");
+    px_advance(p);
+    if (px_at_end(p))
+        fatal_at(line, "Expected ASC ( ... , ... ) = ...");
+    s->value = px_expr(p);
+    px_add_arg(s, pos);
+    px_expect_end(p);
+    return s;
+}
+
+static void sema_asc_stmt(Sema *s, Stmt *st) {
+    sx_ref(s, st->target, "Expected ASC ( string-variable , ...");
+    if (st->target->qt != QT_STRING)
+        fatal_at(st->line, "Expected ASC ( string-variable , ...");
+    if (st->args[0]) {
+        sx_expr(s, st->args[0]);
+        sx_need_num(st->args[0], "ASC");
+    }
+    sx_expr(s, st->value);
+    sx_need_num(st->value, "ASC");
+}
+
+static void emit_asc_stmt(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, "{ " RT("str") " *qba = ");
+    ex_string_target(&b, st->target);
+    sb_puts(&b, "; int32_t qbp = 1, qbc = 0; if (!" RT("new_error") ") { ");
+    if (st->args[0]) {
+        sb_puts(&b, "qbp = ");
+        ex_as(&b, st->args[0], 'L');
+        sb_puts(&b, "; if (!" RT("new_error") ") { ");
+    }
+    sb_puts(&b, "qbc = ");
+    ex_as(&b, st->value, 'L');
+    sb_puts(&b, "; if (!" RT("new_error") ") " RT("asc_set") "(qba, qbp, qbc); }");
+    if (st->args[0])
+        sb_puts(&b, " }");
+    sb_puts(&b, " }");
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
 const StmtDef str_stmts[] = {
     {"MID$", NULL, NULL, NULL, parse_mid_stmt, sema_mid_stmt, emit_mid_stmt},
+    {"ASC", NULL, NULL, NULL, parse_asc_stmt, sema_asc_stmt, emit_asc_stmt},
     {0},
 };

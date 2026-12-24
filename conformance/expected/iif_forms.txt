@@ -1,0 +1,30 @@
+ 20 
+ 10 
+ 7  .25 
+[abcd] 4 
+[wxy] 3 
+two zero
+ONE
+zzz!
+if true
+if false
+string compare
+ 21 
+-1 -1 
+f
+both
+either
+ 2 
+ 6 
+ 7 -7 
+ 4 
+ 4 
+ell
+ 99  30 
+ 103 
+ 1.5
+  |
+<A><B>
+ 21 
+ 8 
+ 3 
