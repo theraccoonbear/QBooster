@@ -116,6 +116,7 @@ int32_t qbrt_stricmp(qbrt_str *a, qbrt_str *b);
 /* qbrt_encode.c: Base64, CRC-32, Adler-32, MD5 and URL encoding */
 qbrt_str *qbrt_base64encode(qbrt_str *s);
 qbrt_str *qbrt_base64decode(qbrt_str *s);
+qbrt_str *qbrt_inflate(qbrt_str *z, int64_t size, int32_t passed); /* qbrt_inflate.c */
 uint32_t qbrt_crc32(qbrt_str *s);
 uint32_t qbrt_adler32(qbrt_str *s);
 qbrt_str *qbrt_md5(qbrt_str *s);
@@ -141,7 +142,7 @@ void qbrt_le_copy(void *dst, const void *src, int64_t n, int32_t w);
 /* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
 
 /* Little-endian byte layout on every host (qb64pe copies the C value's bytes
- * on x86-64; the _MKSMBF forms in libqb/src/qbs_mk_cv.cpp are not covered). The CV
+ * on x86-64; the Microsoft Binary Format forms below are ports of libqb's). The CV
  * functions raise error 5 when the string is shorter than the width and
  * ignore any bytes past it (conformance/cv_short, cv_roundtrip). */
 qbrt_str *qbrt_mki(int32_t v); /* the low 16 bits */
@@ -158,6 +159,12 @@ int16_t qbrt_cvi(qbrt_str *s);
 int32_t qbrt_cvl(qbrt_str *s);
 float qbrt_cvs(qbrt_str *s);
 double qbrt_cvd(qbrt_str *s);
+/* MKSMBF$, MKDMBF$, CVSMBF, CVDMBF: Microsoft Binary Format; an overflow or a string that is
+ * too short is error 5 (conformance/mbf_single, mbf_double) */
+qbrt_str *qbrt_mksmbf(float v);
+qbrt_str *qbrt_mkdmbf(double v);
+float qbrt_cvsmbf(qbrt_str *s);
+double qbrt_cvdmbf(qbrt_str *s);
 
 /* ---- fixed-length strings (STRING * n) ----------------------------------- */
 
