@@ -83,6 +83,26 @@ qbrt_str *qbrt_str_ret(qbrt_str *var) {
     return var;
 }
 
+/* The result variable of such a FUNCTION starts as n NUL bytes, as a STRING * n variable does */
+void qbrt_str_nul(qbrt_str *var, int32_t n) {
+    qbrt_str *z = str_alloc(n, 1);
+    memset(z->chr, 0, (size_t)n);
+    qbrt_str_set(var, z);
+}
+
+/* The result of a FUNCTION whose name _DEFINE ... AS STRING * n typed: n bytes, padded
+ * with spaces or cut (conformance/define_fixstr_procs) */
+qbrt_str *qbrt_str_ret_fit(qbrt_str *var, int32_t n) {
+    qbrt_str *r = str_alloc(n, 1);
+    int32_t k = var->len < n ? var->len : n;
+    if (k > 0)
+        memcpy(r->chr, var->chr, (size_t)k);
+    if (k < n)
+        memset(r->chr + k, ' ', (size_t)(n - k));
+    tmp_push(var);
+    return r;
+}
+
 /* qbs_add: an empty operand passes the other one on, itself */
 qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b) {
     if (!b->len)

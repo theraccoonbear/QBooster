@@ -75,6 +75,7 @@ typedef struct Var {
     int shared;   /* DIM SHARED: visible in every SUB and FUNCTION */
     int as_decl;  /* declared with AS (the name has no other type in its scope) */
     int fixlen;   /* STRING * n: n bytes of storage (a char array) per value; 0 for other variables */
+    int deffix;   /* typed by _DEFINE ... AS STRING * n (not AS, not a suffix): n; a variable of its own beside NAME$; a parameter's LEN is n, its storage a string */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
     ConstVal *cv;        /* VK_CONST: the folded value, NULL if it is not a simple constant expression */
@@ -324,6 +325,7 @@ typedef struct {
     Udt *udt;        /* sema */
     Var *var;
     int byval;       /* BYVAL (DECLARE LIBRARY only) */
+    int deffix;      /* a name typed by _DEFINE ... AS STRING * n: n (type is QT_STRING) */
 } Param;
 
 typedef struct Proc {
@@ -331,6 +333,7 @@ typedef struct Proc {
     int is_func;
     int all_static;  /* SUB ... STATIC: every local is kept across calls */
     QType ret;       /* FUNCTION result type */
+    int retfix;      /* the name is typed by _DEFINE ... AS STRING * n: n (ret is QT_STRING); the result is n bytes */
     Param *params;
     int nparams;
     Block body;

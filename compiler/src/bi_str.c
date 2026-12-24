@@ -50,6 +50,8 @@ static void type_len(Sema *s, Expr *e) {
     } else if (x->qt == QT_STRING) {
         if (ref && x->fixlen)
             e->ival = x->fixlen;
+        else if (x->kind == EX_VAR && x->var && x->var->deffix) /* a parameter typed by _DEFINE AS STRING * n: conformance/define_fixstr_procs */
+            e->ival = x->var->deffix;
     } else {
         e->ival = qt_bits(x->qt) / 8;
     }
