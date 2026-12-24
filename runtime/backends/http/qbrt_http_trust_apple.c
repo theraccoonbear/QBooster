@@ -14,7 +14,9 @@
 
 /* 1 if the chain der[0..n) (leaf first, each len[i] bytes of DER) is trusted for host, else 0. */
 int qbrt_http_apple_trust(const unsigned char *const *der, const size_t *len, size_t n, const char *host) {
-    int trusted = 0;
+    int trusted = 0; /* set only by a successful SecTrustEvaluateWithError: every other path returns 0 */
+    if (!host || !*host || n == 0)
+        return 0;
     CFMutableArrayRef certs = CFArrayCreateMutable(NULL, (CFIndex)n, &kCFTypeArrayCallBacks);
     CFStringRef name = CFStringCreateWithCString(NULL, host, kCFStringEncodingUTF8);
     SecPolicyRef policy = name ? SecPolicyCreateSSL(true, name) : NULL;

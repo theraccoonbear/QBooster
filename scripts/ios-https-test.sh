@@ -108,6 +108,12 @@ if grep -q -e 'Continue?' -e 'y/n' probe.out; then
     status=1
 fi
 [ "$status" -eq 0 ] || { echo "ios-https-test: the probe exited $status" >&2; head -n 5 probe.err; head -n 10 probe.out; exit 1; }
+# the cases that rely on the OS's judgement alone: a certificate valid for another name, one from a CA
+# the device does not trust, and an expired one must each end with 60 (and never reach the request)
+for c in "GET https untrusted CA (60)" "POST https untrusted CA (60)" "GET https name mismatch (60)" "GET https expired (60)"; do
+    got=$(awk -v c="--- $c" '$0==c{f=1;next} f&&/^curlcode /{print $2;exit}' probe.out)
+    [ "$got" = 60 ] || { echo "ios-https-test: '$c' ended with curlcode '$got', not 60" >&2; exit 1; }
+done
 if diff "$ORACLE" probe.out >diff.txt; then
     echo "    same output as qb64pe's build: $(wc -l <"$ORACLE" | tr -d ' ') lines"
     echo "ios-https-test: PASS"

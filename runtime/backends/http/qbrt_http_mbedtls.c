@@ -679,7 +679,8 @@ static int system_trusts(conn *c, const url *u) {
         der[n] = crt->raw.p;
         len[n] = crt->raw.len;
     }
-    return n > 0 && qbrt_http_apple_trust(der, len, n, u->host);
+    /* fails closed: no chain, a chain cut at 16, or no host name is not trusted */
+    return n > 0 && !crt && u->host[0] && qbrt_http_apple_trust(der, len, n, u->host);
 }
 #endif
 
