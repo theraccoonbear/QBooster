@@ -4,7 +4,7 @@
 # hardware-accelerated with KVM. Run it in the dev image's android-emu stage:
 #   QBOOSTER_DEV_TARGET=android-emu QBOOSTER_DEV_KVM=1 scripts/dev.sh scripts/android-emu-test.sh
 #
-# usage: scripts/android-emu-test.sh [--sss] [--no-cases] [--touch] [CASE ...]
+# usage: scripts/android-emu-test.sh [--sss] [--https] [--no-cases] [--touch] [CASE ...]
 #
 #   CASE       conformance cases (default: the list in CASES below): each built
 #              as an APK, installed, started, and its stdout (the app's
@@ -19,6 +19,12 @@
 #              60 s into the run the app goes to the background (Home) for
 #              10 s and is brought back by the launcher's intent; the
 #              scripted run counts frames, so the log must not change
+#   --https    also the HTTPS probe of docs/adr/1465-*.md as an APK (docs/adr/1520-*.md):
+#              the app's output must equal qb64pe's build of the probe, both against
+#              tools/sss-http/tls_relay.c on the host, with the test CA given by
+#              SSL_CERT_FILE and again by SSL_CERT_DIR in Android's store layout; with
+#              neither, the system store of the image must load (every HTTPS result 60,
+#              none 77). Needs the dev image's test CA, openssl and qb64pe
 #   --no-cases run no conformance case and no touch probe
 #   --touch    run the touch probe and no conformance case
 #
@@ -53,13 +59,14 @@ pause_at=-1 # seconds into a run at which run() sends the app to the background
 
 die() { echo "android-emu-test: $*" >&2; exit 2; }
 
-sss=0 cases=1 touch_only=0
+sss=0 https=0 cases=1 touch_only=0
 while [ $# -gt 0 ]; do
     case $1 in
     --sss) sss=1 ;;
+    --https) https=1 ;;
     --no-cases) cases=0 ;;
     --touch) touch_only=1 ;;
-    -*) die "usage: $0 [--sss] [--no-cases] [--touch] [CASE ...]" ;;
+    -*) die "usage: $0 [--sss] [--https] [--no-cases] [--touch] [CASE ...]" ;;
     *) break ;;
     esac
     shift
@@ -94,7 +101,13 @@ stop_emulator() {
     timeout 20 "$ADB" kill-server </dev/null >/dev/null 2>&1
     emu_pid=
 }
-trap stop_emulator EXIT
+relay_pid=
+stop_relay() {
+    [ -z "$relay_pid" ] || kill "$relay_pid" 2>/dev/null
+    [ -z "$relay_pid" ] || wait "$relay_pid" 2>/dev/null
+    relay_pid=
+}
+trap 'stop_relay; stop_emulator' EXIT
 
 # Build every APK before the emulator starts, so a build failure costs no boot.
 failed=0
@@ -121,6 +134,39 @@ if [ "$sss" = 1 ]; then
     cp "$SSS/tests/playthrough/playthrough.txt" "$OUT/sss-assets/" || die "no SSS checkout with tests/playthrough at $SSS"
     scripts/android-build.sh --abi x86_64 --name sss --assets "$OUT/sss-assets" build/sss-game/sss.c \
         >"$OUT/sss.build.log" 2>&1 || { tail -n 20 "$OUT/sss.build.log"; die "the SSS APK did not build"; }
+fi
+
+if [ "$https" = 1 ]; then
+    # HTTPS (docs/adr/1520-*.md): the probe of docs/adr/1465-*.md as an APK against tools/sss-http/
+    # tls_relay.c on the host (its built-in copy of the mock's routes), reached by `adb reverse`, so
+    # that the probe's 127.0.0.1 and localhost are the host's. qb64pe's build of the same probe against
+    # the same relay is the oracle. The test CA goes to the app as assets in the two forms the backend
+    # reads: one PEM file (SSL_CERT_FILE) and a directory laid out as Android's system store is
+    # (SSL_CERT_DIR: "HASH.0", the certificate and then its text dump).
+    H=$OUT/https
+    CADIR=${QBOOSTER_TEST_CA_DIR:-/opt/qbooster-test-ca}
+    PORT=${QBOOSTER_HTTP_PORT:-18752}
+    P0=$((PORT + 2)) PG=$((PORT + 3)) PU=$((PORT + 4)) PM=$((PORT + 5)) PE=$((PORT + 6)) PC=$((PORT + 1))
+    [ -r "$CADIR/ca.key" ] || die "no test CA in $CADIR (it is part of the dev image)"
+    QB64PE=${QB64PE:-$(command -v qb64pe || true)}
+    [ -n "$QB64PE" ] && [ -x "$QB64PE" ] || die "qb64pe not found; set QB64PE=/path/to/qb64pe"
+    SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
+    [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
+    mkdir -p "$H/assets/cacerts"
+    scripts/sss-https-certs.sh "$H/certs" >/dev/null || die "certificate generation failed"
+    cp "$CADIR/ca.crt" "$H/assets/ca.crt"
+    hash=$(openssl x509 -in "$CADIR/ca.crt" -noout -subject_hash_old)
+    { cat "$CADIR/ca.crt"; openssl x509 -in "$CADIR/ca.crt" -noout -text; } >"$H/assets/cacerts/$hash.0"
+    timeout 120 "${CC:-cc}" -Wall -Wextra -O1 -o "$H/tls_relay" tools/sss-http/tls_relay.c -lssl -lcrypto \
+        </dev/null >"$H/relay-build.log" 2>&1 || { head -n 20 "$H/relay-build.log" >&2; die "cc failed for tls_relay"; }
+    [ ! -s "$H/relay-build.log" ] || { head -n 20 "$H/relay-build.log" >&2; die "tls_relay's C compile printed warnings"; }
+    cp tools/sss-http/curl_qb64_https_probe.bas "$SSS/src/sys/curl_qb64.h" "$H/"
+    scripts/with-qb64pe-lock.sh timeout 300 "$QB64PE" -x -q -m "$H/curl_qb64_https_probe.bas" -o "$H/qb64pe" \
+        </dev/null >"$H/qb64pe.log" 2>&1
+    [ -x "$H/qb64pe" ] || { tail -n 20 "$H/qb64pe.log" >&2; die "qb64pe failed for the https probe"; }
+    scripts/android-build.sh --abi x86_64 --name httpsprobe --assets "$H/assets" \
+        tools/sss-http/curl_qb64_https_probe.bas >"$OUT/httpsprobe.build.log" 2>&1 ||
+        { tail -n 20 "$OUT/httpsprobe.build.log"; die "the https probe's APK did not build"; }
 fi
 
 timeout 3600 "$SDK/emulator/emulator" -avd qbrt -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics \
@@ -241,6 +287,64 @@ if [ "$touch" = 1 ]; then
         fi
     fi
     timeout 20 "$ADB" shell am force-stop "$pkg" </dev/null
+fi
+
+if [ "$https" = 1 ]; then
+    timeout 600 "$H/tls_relay" --builtin-mock --good-port "$PG" --max-secs 560 \
+        --listen "plain:$P0" \
+        --listen "tls:$PG:$H/certs/good.crt:$H/certs/good.key" \
+        --listen "tls:$PU:$H/certs/untrusted.crt:$H/certs/untrusted.key" \
+        --listen "tls:$PM:$H/certs/mismatch.crt:$H/certs/mismatch.key" \
+        --listen "tls:$PE:$H/certs/expired.crt:$H/certs/expired.key" \
+        </dev/null >"$H/relay.out" 2>"$H/relay.err" &
+    relay_pid=$!
+    ready=0
+    for _ in $(seq 1 50); do
+        grep -q ready "$H/relay.out" 2>/dev/null && { ready=1; break; }
+        kill -0 "$relay_pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    [ "$ready" -eq 1 ] || { head -n 5 "$H/relay.out" "$H/relay.err" >&2; die "tls_relay not ready"; }
+    for p in $P0 $PG $PU $PM $PE; do
+        timeout 20 "$ADB" reverse "tcp:$p" "tcp:$p" </dev/null >/dev/null || die "adb reverse tcp:$p failed"
+    done
+    (cd "$H" && timeout 120 ./qb64pe "$P0" "$PG" "$PU" "$PM" "$PE" "$PC" </dev/null 2>&1 | head -c 1048576 >"$H/oracle.out"
+        exit "${PIPESTATUS[0]}") || { echo "FAIL https: the qb64pe probe exited $?"; failed=1; }
+    echo "android-emu-test: https oracle, qb64pe's build of the probe: $(wc -l <"$H/oracle.out") lines"
+    pkg=qbrt.app.httpsprobe
+    probe_args=$P0,$PG,$PU,$PM,$PE,$PC
+    for variant in file dir; do
+        case $variant in
+        file) envs=SSL_CERT_FILE=ca.crt ;;
+        dir) envs=SSL_CERT_DIR=cacerts ;;
+        esac
+        status=$(run httpsprobe "$pkg" "$RUN_TIMEOUT" --esa args "$probe_args" --esa env "$envs")
+        pull "$pkg" stdout.txt "$H/$variant.out"
+        if [ "$status" = 0 ] && cmp -s "$H/oracle.out" "$H/$variant.out"; then
+            echo "pass https probe, $envs (output identical to qb64pe's, $(wc -l <"$H/oracle.out") lines)"
+        else
+            echo "FAIL https probe, $envs (exit $status)"
+            diff -u "$H/oracle.out" "$H/$variant.out" | head -n 40
+            pull "$pkg" stderr.txt "$H/$variant.err"
+            head -n 5 "$H/$variant.err"
+            failed=1
+        fi
+    done
+    # neither override: the system store of the image is read (/apex/com.android.conscrypt/cacerts or
+    # /system/etc/security/cacerts), which does not hold the test CA: 60 where the oracle has a
+    # trusted server, never 77 ("no root certificates")
+    status=$(run httpsprobe "$pkg" "$RUN_TIMEOUT" --esa args "$probe_args")
+    pull "$pkg" stdout.txt "$H/system.out"
+    first=$(awk '/^--- /{n++} n==1 && /^curlcode /{print $2; exit}' "$H/system.out")
+    if [ "$status" = 0 ] && [ "$first" = 60 ] && ! grep -q '^curlcode 77' "$H/system.out"; then
+        echo "pass https probe, system store (a trusted-CA transfer ends with 60, not 77)"
+    else
+        echo "FAIL https probe, system store (exit $status, first transfer's curlcode '$first')"
+        head -n 8 "$H/system.out"
+        failed=1
+    fi
+    timeout 60 "$ADB" uninstall "$pkg" </dev/null >/dev/null 2>&1
+    stop_relay
 fi
 
 if [ "$sss" = 1 ]; then

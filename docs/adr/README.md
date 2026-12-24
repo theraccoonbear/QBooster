@@ -94,4 +94,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1509](1509-http-on-by-default-where-the-os-has-a-backend.md) | Accepted | HTTP is on by default where the OS has a backend: macOS and Windows |
 | [1511](1511-browser-page-hidden-sentinel-file.md) | Accepted | A browser page tells its program that it is hidden with the file /tmp/qbrt_hidden |
 | [1518](1518-reusable-workflow-sss-browser-page.md) | Proposed | A reusable workflow builds SSS's browser page for any SSS commit with a pinned QBooster commit |
+| [1520](1520-android-https-with-mbed-tls-and-the-system-ca-store.md) | Accepted | Android HTTP and HTTPS from sockets and the vendored Mbed TLS, roots from Android's system store |
 <!-- adr-index:end -->
