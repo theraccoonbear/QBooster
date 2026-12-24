@@ -154,7 +154,7 @@ COLOR	console	COLOR 14, 1\nPRINT 1
 CONSOLE	console	CONSOLE = 1: PRINT CONSOLE	untested	An ordinary name in qb64pe 4.5.0 outside $CONSOLE (the probe prints 1 in both)
 CSRLIN	console	PRINT CSRLIN		On the console only (row 1, as qb64pe on Linux); fails fast on a screen or image
 INKEY$	console	PRINT LEN(INKEY$)
-INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT and LINE INPUT are #290
+INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT in a console program is supported (ADR-1290), not from a screen
 INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)
 LOCATE	console	LOCATE 2, 3\nPRINT 1
 OFF	console	$CONSOLE\n_CONSOLE OFF		Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...)
@@ -360,7 +360,7 @@ _SHELLHIDE	system	PRINT _SHELLHIDE("true")	platform-limited	Runs a host command
 # ---- graphics ----
 CIRCLE	gfx	SCREEN 13\nCIRCLE (10, 10), 5, 4
 DRAW	gfx	SCREEN 13\nDRAW "U10 R10"
-LINE	gfx	SCREEN 13\nLINE (0, 0)-(5, 5), 4, BF		LINE INPUT # from files is supported; keyboard LINE INPUT is #290 (see INPUT)
+LINE	gfx	SCREEN 13\nLINE (0, 0)-(5, 5), 4, BF		LINE INPUT # from files is supported; keyboard LINE INPUT in a console program is supported (see INPUT)
 PAINT	gfx	SCREEN 13\nPAINT (10, 10), 4
 PALETTE	gfx	SCREEN 13\nPALETTE 1, 63
 PCOPY	gfx	SCREEN 7, , 0, 0\nPCOPY 1, 0

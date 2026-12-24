@@ -450,6 +450,19 @@ long double qbrt_file_input_float(int32_t fileno, int32_t bits, int32_t flags); 
 int64_t qbrt_file_input_int64(int32_t fileno);
 uint64_t qbrt_file_input_uint64(int32_t fileno);
 void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
+/* INPUT and LINE INPUT from the console (qbrt_cinput.c, ADR-1290): one target per variable.
+ * A string target has its variable (STRING * n: its write-back, with fixlen n) in str; a
+ * number is returned in i (integers, any width) or f (SINGLE, DOUBLE, _FLOAT); the caller stores it. */
+#define QBRT_IN_STRING 1
+#define QBRT_IN_FLOAT 2
+#define QBRT_IN_UNSIGNED 4
+typedef struct {
+    int32_t flags, bits, fixlen, set; /* set: the keys reached the number's field */
+    qbrt_str *str;
+    int64_t i;
+    long double f;
+} qbrt_input_target;
+void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_t lineinput);
 qbrt_str *qbrt_input_file(int32_t n, int32_t fileno); /* INPUT$(n, [#]fileno) */
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);

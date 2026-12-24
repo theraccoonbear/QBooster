@@ -18,7 +18,8 @@
 # translate with qbooster, compile the C with the project CFLAGS into a fresh
 # directory (build/conformance/run/NAME/bin/NAME), launch it from
 # build/conformance/run/NAME (it then makes bin/ current) with
-# stdin from /dev/null under a time limit, and diff its stdout against
+# stdin from /dev/null (or the bytes of its "'< " and "'<x " lines, scripts/case-stdin.sh)
+# under a time limit, and diff its stdout against
 # conformance/expected/NAME.txt (made by scripts/bless.sh).
 #
 # A case can set environment variables for its run (not for qb64pe) with
@@ -283,6 +284,10 @@ case_main() { # NAME
     fi
     case_env="QBRT_AUDIO_DRAIN=never $(head -n 10 "$src" | sed -n "s/^' env: //p")"
     inject=()
+    stdin_file=/dev/null
+    if "$ROOT/scripts/case-stdin.sh" "$src" >"$OUT/run/$name/stdin.txt"; then
+        stdin_file=$OUT/run/$name/stdin.txt
+    fi
     rundir="$OUT/run/$name"
     if grep -q "^'> " "$src"; then
         sed -n "s/^'> //p" "$src" | tr -d '\r' >"$OUT/run/$name/input.txt"
@@ -311,7 +316,7 @@ case_main() { # NAME
         grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')" && case_env="-u DISPLAY $case_env"
     fi
     # shellcheck disable=SC2086
-    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" </dev/null) 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" <"$stdin_file") 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     if grep -q '^xinject:' "$OUT/$name.stderr"; then
         report_fail "$name" "input injection failed: $(grep -m1 '^xinject:' "$OUT/$name.stderr")"

@@ -41,6 +41,7 @@ static const RtYield rt_yields[] = {
     {RT("limit"), {RT("wait_ns"), RT("yield")}},
     {RT("sleep"), {RT("wait_ns"), RT("sleep_break"), RT("input_pump"), RT("yield")}},
     {RT("end"), {RT("wait_input"), RT("yield")}},
+    {RT("console_input"), {RT("wait_input"), RT("yield")}},
     {RT("keydown"), {RT("input_pump"), RT("yield")}},
     {RT("keyhit"), {RT("input_pump"), RT("yield")}},
     {RT("inkey"), {RT("input_pump"), RT("yield")}},
