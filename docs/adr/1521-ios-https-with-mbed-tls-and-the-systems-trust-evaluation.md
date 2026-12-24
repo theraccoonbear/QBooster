@@ -34,4 +34,6 @@ As ADR-1505 (HTTP/1.1 only, no proxy variables, no connection reuse). Additional
 
 ## Evidence
 
-To be filled from the CI run of this branch.
+- CI run 51627579098, job `ios` (macOS runner, Xcode's clang, `-Werror`): the backend, Mbed TLS and `qbrt_http_trust_apple.c` compile for the simulator and the device with no warning (the first run stopped on a redefined `_DARWIN_C_SOURCE`, fixed). `scripts/ios-https-test.sh`: the probe app's `otool -L` names only `/usr/lib` and `/System/Library` libraries, with Security.framework and CoreFoundation among them; its 323 lines are identical to qb64pe's build on Linux, including 60 for the untrusted CA, the name mismatch and the expired certificate, which the script also checks by name. SSS's playthrough and tutorial runs in the simulator still give the qb64pe milestones.
+- Security properties, in the code: the policy is `SecPolicyCreateSSL(true, name)` with the URL's host, so a certificate valid for another name gives 60 (the mismatch case); `system_trusts` is called in `tls_handshake` after the handshake and before `build_request`, and a redirect to another host goes through connect and `tls_handshake` again with that host; no chain, a chain cut at 16, an empty host or any error from `SecTrustEvaluateWithError` is not trusted. No test follows a redirect to a different host: SSS's GET never follows redirects.
+- Size: the `sss-ios-unsigned-ipa` artifact is 4,884,246 bytes against 4,712,920 on `main`'s run 51621860642: +171,326 (+3.6%).
