@@ -223,14 +223,14 @@ _STARTDIR$	file	PRINT LEN(_STARTDIR$) > 0
 _WRITEFILE	file	_WRITEFILE "a", "x"
 
 # ---- strings and conversions ----
-ASC	string	PRINT ASC("A")
+ASC	string	s$ = "A"\nASC(s$, 1) = 66\nPRINT ASC(s$)
 CHR$	string	PRINT CHR$(65)
 CVD	string	PRINT CVD(MKD$(1))
-CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))		#272
+CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))
 CVI	string	PRINT CVI(MKI$(1))
 CVL	string	PRINT CVL(MKL$(1))
 CVS	string	PRINT CVS(MKS$(1))
-CVSMBF	string	PRINT CVSMBF(STRING$(4, 0))		#272
+CVSMBF	string	PRINT CVSMBF(STRING$(4, 0))
 HEX$	string	PRINT HEX$(255)
 INSTR	string	PRINT INSTR("abc", "b")
 LCASE$	string	PRINT LCASE$("A")
@@ -239,11 +239,11 @@ LEN	string	PRINT LEN("abc")
 LTRIM$	string	PRINT LTRIM$("  a")
 MID$	string	PRINT MID$("abc", 2, 1)
 MKD$	string	PRINT LEN(MKD$(1))
-MKDMBF$	string	PRINT LEN(MKDMBF$(1))		#272
+MKDMBF$	string	PRINT LEN(MKDMBF$(1))
 MKI$	string	PRINT LEN(MKI$(1))
 MKL$	string	PRINT LEN(MKL$(1))
 MKS$	string	PRINT LEN(MKS$(1))
-MKSMBF$	string	PRINT LEN(MKSMBF$(1))		#272
+MKSMBF$	string	PRINT LEN(MKSMBF$(1))
 OCT$	string	PRINT OCT$(8)
 RIGHT$	string	PRINT RIGHT$("abc", 2)
 RTRIM$	string	PRINT RTRIM$("a  ")
@@ -261,7 +261,7 @@ _CV	string	PRINT _CV(LONG, _MK$(LONG, 1))
 _DECODEURL$	string	PRINT _DECODEURL$("a%20b")
 _DEFLATE$	string	PRINT LEN(_DEFLATE$("aaaa"))
 _ENCODEURL$	string	PRINT _ENCODEURL$("a b")
-_INFLATE$	string	PRINT _INFLATE$(_DEFLATE$("aaaa"))
+_INFLATE$	string	PRINT LEN(_INFLATE$(CHR$(120) + CHR$(156) + CHR$(3) + CHR$(0) + CHR$(0) + CHR$(0) + CHR$(0) + CHR$(1)))
 _INSTRREV	string	PRINT _INSTRREV("abcb", "b")
 _MD5$	string	PRINT _MD5$("abc")
 _MK$	string	PRINT LEN(_MK$(LONG, 1))

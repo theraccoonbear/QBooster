@@ -27,6 +27,8 @@ void qbrt_str_free(qbrt_str *var);                   /* frees a variable's strin
 qbrt_str *qbrt_str_lit(const char *s, int32_t len); /* temporary copy of a literal */
 qbrt_str *qbrt_str_tmp_copy(qbrt_str *s);            /* temporary copy (a value argument) */
 qbrt_str *qbrt_str_ret(qbrt_str *var);               /* turns a FUNCTION's result variable into a temporary */
+qbrt_str *qbrt_str_ret_fit(qbrt_str *var, int32_t n); /* the same for a result typed STRING * n: n bytes */
+void qbrt_str_nul(qbrt_str *var, int32_t n);          /* var = n NUL bytes */
 qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b);    /* temporary a + b */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src);     /* dst = src (copy) */
 int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b);       /* -1 true, 0 false */
@@ -86,6 +88,7 @@ qbrt_str *qbrt_left(qbrt_str *s, int32_t n);
 qbrt_str *qbrt_right(qbrt_str *s, int32_t n);
 qbrt_str *qbrt_mid(qbrt_str *s, int32_t start, int32_t n, int32_t passed);
 void qbrt_mid_set(qbrt_str *dst, int32_t start, int32_t n, qbrt_str *src, int32_t passed);
+void qbrt_asc_set(qbrt_str *dst, int32_t pos, int32_t code);
 qbrt_str *qbrt_ltrim(qbrt_str *s);
 qbrt_str *qbrt_rtrim(qbrt_str *s);
 qbrt_str *qbrt_ucase(qbrt_str *s);
@@ -113,6 +116,7 @@ int32_t qbrt_stricmp(qbrt_str *a, qbrt_str *b);
 /* qbrt_encode.c: Base64, CRC-32, Adler-32, MD5 and URL encoding */
 qbrt_str *qbrt_base64encode(qbrt_str *s);
 qbrt_str *qbrt_base64decode(qbrt_str *s);
+qbrt_str *qbrt_inflate(qbrt_str *z, int64_t size, int32_t passed); /* qbrt_inflate.c */
 uint32_t qbrt_crc32(qbrt_str *s);
 uint32_t qbrt_adler32(qbrt_str *s);
 qbrt_str *qbrt_md5(qbrt_str *s);
@@ -138,7 +142,7 @@ void qbrt_le_copy(void *dst, const void *src, int64_t n, int32_t w);
 /* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
 
 /* Little-endian byte layout on every host (qb64pe copies the C value's bytes
- * on x86-64; the _MKSMBF forms in libqb/src/qbs_mk_cv.cpp are not covered). The CV
+ * on x86-64; the Microsoft Binary Format forms below are ports of libqb's). The CV
  * functions raise error 5 when the string is shorter than the width and
  * ignore any bytes past it (conformance/cv_short, cv_roundtrip). */
 qbrt_str *qbrt_mki(int32_t v); /* the low 16 bits */
@@ -155,6 +159,12 @@ int16_t qbrt_cvi(qbrt_str *s);
 int32_t qbrt_cvl(qbrt_str *s);
 float qbrt_cvs(qbrt_str *s);
 double qbrt_cvd(qbrt_str *s);
+/* MKSMBF$, MKDMBF$, CVSMBF, CVDMBF: Microsoft Binary Format; an overflow or a string that is
+ * too short is error 5 (conformance/mbf_single, mbf_double) */
+qbrt_str *qbrt_mksmbf(float v);
+qbrt_str *qbrt_mkdmbf(double v);
+float qbrt_cvsmbf(qbrt_str *s);
+double qbrt_cvdmbf(qbrt_str *s);
 
 /* ---- fixed-length strings (STRING * n) ----------------------------------- */
 

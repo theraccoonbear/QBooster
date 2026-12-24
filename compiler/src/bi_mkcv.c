@@ -1,5 +1,5 @@
-/* MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD, and the typed _MK$(type, value)
- * and _CV(type, string). Runtime: runtime/core/qbrt_mkcv.c, a port of
+/* MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD, the Microsoft Binary Format MKSMBF$/MKDMBF$ and
+ * CVSMBF/CVDMBF, and the typed _MK$(type, value) and _CV(type, string). Runtime: runtime/core/qbrt_mkcv.c, a port of
  * libqb/src/qbs_mk_cv.cpp. The MK functions convert their argument as an
  * assignment to the named type would (a float to INTEGER or LONG rounds to
  * even); the CV functions raise error 5 on a string shorter than the type.
@@ -84,6 +84,10 @@ const Builtin mkcv_funcs[] = {
     {"CVL", "cvl", "S", QT_LONG, 0, NULL, NULL, 0},
     {"CVS", "cvs", "S", QT_SINGLE, 0, NULL, NULL, 0},
     {"CVD", "cvd", "S", QT_DOUBLE, 0, NULL, NULL, 0},
+    {"MKSMBF$", "mksmbf", "R", QT_STRING, 0, NULL, NULL, 0},
+    {"MKDMBF$", "mkdmbf", "D", QT_STRING, 0, NULL, NULL, 0},
+    {"CVSMBF", "cvsmbf", "S", QT_SINGLE, 0, NULL, NULL, 0},
+    {"CVDMBF", "cvdmbf", "S", QT_DOUBLE, 0, NULL, NULL, 0},
     {"_MK$", "mk", "", QT_STRING, 0, type_mk, emit_mk, 0},
     {"_CV", "cv", "", QT_NONE, 0, type_cv, emit_cv, 0},
     {0},
