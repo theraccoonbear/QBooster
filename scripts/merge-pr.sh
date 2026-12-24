@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 # Merge a pull request safely, and do nothing else.
 #
-# Usage: scripts/merge-pr.sh [--no-local] N
+# Usage: scripts/merge-pr.sh [--no-local] [--fixes-red RUN_ID] N
 #   N            pull request number (positive integer)
 #   --no-local   skip the local verification of step 5 (CI checks still gate)
+#   --fixes-red RUN_ID
+#                the one way past the red-main stop (step 2b), for the PR that
+#                fixes main: RUN_ID must be main's current red run and the PR
+#                body must contain "Fixes main red run RUN_ID"
 #
 # Steps, stopping at the first failure with a non-zero exit:
 #   1. one argument N, a positive integer
 #   2. the PR is OPEN, not a draft, based on main, and not CONFLICTING
+#   2b. main must be green (CLAUDE.md, CI triage): main's latest completed ci
+#      run and any run in progress are read, and a job that concluded failure,
+#      timed_out or startup_failure refuses the merge, printing the run URL
+#      and the job names (cancelled and skipped jobs do not count). Checked
+#      again right before step 6. Unreadable runs refuse too.
 #   3. fetch origin main and refs/pull/N/head; the branch is behind main when
 #      "git merge-base --is-ancestor origin/main HEAD" fails (git ancestry,
 #      not mergeStateStatus, which reads UNSTABLE instead of BEHIND while any
@@ -40,7 +49,7 @@
 set -eu
 
 usage() {
-    echo "usage: scripts/merge-pr.sh [--no-local] N" >&2
+    echo "usage: scripts/merge-pr.sh [--no-local] [--fixes-red RUN_ID] N" >&2
     exit 2
 }
 die() {
@@ -50,12 +59,20 @@ die() {
 
 local_check=1
 n=
-for a in "$@"; do
-    case $a in
+fixes_red=
+while [ $# -gt 0 ]; do
+    case $1 in
         --no-local) local_check=0 ;;
+        --fixes-red)
+            [ $# -ge 2 ] || usage
+            fixes_red=$2
+            shift
+            case $fixes_red in *[!0-9]* | 0* | "") usage ;; esac
+            ;;
         -*) usage ;;
-        *) [ -z "$n" ] || usage; n=$a ;;
+        *) [ -z "$n" ] || usage; n=$1 ;;
     esac
+    shift
 done
 [ -n "$n" ] || usage
 case $n in
@@ -81,6 +98,66 @@ read_info
 [ "$(field baseRefName)" = main ] || die "PR #$n is based on $(field baseRefName), not main"
 [ "$(field mergeable)" != CONFLICTING ] || die "PR #$n has merge conflicts"
 branch=$(field headRefName)
+
+# Main must be green (CLAUDE.md, CI triage). A job of main's latest completed
+# ci run, or of one still running, that concluded failure, timed_out or
+# startup_failure makes main red; cancelled and skipped jobs do not (the Pages
+# job cancels itself, #407). A run with no jobs that itself failed is red too.
+# Fails closed: if the runs cannot be read, the merge is refused.
+red_id=
+red_url=
+red_jobs=
+runs_of() { # STATUS: tab-separated id, conclusion, url of main's newest run
+    timeout 60 gh run list --branch main --workflow ci.yml --event push --status "$1" --limit 1 \
+        --json databaseId,conclusion,url --jq '.[] | [.databaseId, .conclusion, .url] | @tsv' </dev/null
+}
+bad_jobs_of() { # RUN_ID: names of its failed jobs, one per line
+    timeout 60 gh run view "$1" --json jobs \
+        --jq '.jobs[] | [.name, .conclusion] | @tsv' </dev/null |
+        awk -F '\t' '$2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" { print $1 " (" $2 ")" }'
+}
+find_red() { # sets red_id, red_url, red_jobs; returns 0 when main is red
+    red_id=
+    for st in completed in_progress; do
+        row=$(runs_of "$st") || die "cannot read main's $st ci runs; refusing to merge"
+        [ -n "$row" ] || continue
+        id=$(printf '%s' "$row" | cut -f1)
+        concl=$(printf '%s' "$row" | cut -f2)
+        url=$(printf '%s' "$row" | cut -f3)
+        jobs=$(bad_jobs_of "$id") || die "cannot read the jobs of main's run $id; refusing to merge"
+        if [ -z "$jobs" ]; then
+            case $concl in failure | timed_out | startup_failure) jobs="  (run $concl)" ;; esac
+        fi
+        if [ -n "$jobs" ]; then
+            red_id=$id
+            red_url=$url
+            red_jobs=$jobs
+            return 0
+        fi
+    done
+    return 1
+}
+check_main_green() {
+    find_red || return 0
+    if [ -n "$fixes_red" ] && [ "$fixes_red" = "$red_id" ]; then
+        body=$(timeout 60 gh pr view "$n" --json body --jq .body </dev/null) || die "cannot read the body of PR #$n"
+        if printf '%s\n' "$body" | grep -qF "Fixes main red run $red_id"; then
+            echo "merge-pr: *** RED-MAIN EXCEPTION: merging #$n because it declares 'Fixes main red run $red_id' and main's red run is $red_id ***"
+            return 0
+        fi
+        echo "merge-pr: --fixes-red $fixes_red given, but PR #$n has no line containing 'Fixes main red run $red_id'" >&2
+    elif [ -n "$fixes_red" ]; then
+        echo "merge-pr: --fixes-red $fixes_red given, but main's current red run is $red_id" >&2
+    fi
+    {
+        echo "merge-pr: main is red: merging stops until main is green; see CLAUDE.md CI triage"
+        echo "merge-pr: run $red_url"
+        echo "merge-pr: failed jobs:"
+        printf '%s\n' "$red_jobs" | sed 's/^/  /'
+    } >&2
+    exit 1
+}
+check_main_green
 
 max_updates=3
 updates=0
@@ -113,7 +190,7 @@ wait_registered() { # a fresh head has no checks until GitHub registers them
     i=0
     while :; do
         out=$(timeout 60 gh pr checks "$n" --required </dev/null 2>&1 || true)
-        case $out in *"no checks reported"*) ;; *) return 0 ;; esac
+        case $out in *"checks reported"*) ;; *) return 0 ;; esac
         i=$((i + 1))
         [ "$i" -lt "$reg_tries" ] || die "no required checks registered on the head after $reg_tries tries of ${reg_secs}s"
         echo "merge-pr: no checks reported yet; waiting ${reg_secs}s ($i of $reg_tries)"
@@ -182,6 +259,7 @@ while :; do
     echo "merge-pr: main moved while waiting; updating again"
 done
 
+check_main_green
 echo "merge-pr: merging #$n at $sha"
 timeout 120 gh pr merge "$n" --merge --match-head-commit "$sha" </dev/null || die "merge failed"
 
@@ -201,12 +279,13 @@ holder=$(git_ worktree list --porcelain | awk -v b="refs/heads/$branch" '
     $1 == "branch" && $2 == b { print p; exit }')
 if [ -n "$holder" ] && [ "$holder" != "$main_wt" ]; then
     if [ -z "$(git -C "$holder" status --porcelain --untracked-files=no)" ]; then
-        git_ worktree remove "$holder" || echo "merge-pr: warning: could not remove worktree $holder" >&2
+        git -C "$main_wt" worktree remove "$holder" || echo "merge-pr: warning: could not remove worktree $holder" >&2
     else
         echo "merge-pr: worktree $holder is not clean; left in place" >&2
     fi
 fi
-if git_ show-ref --verify --quiet "refs/heads/$branch"; then
-    git_ branch -d "$branch" || echo "merge-pr: warning: could not delete local branch $branch" >&2
+if git -C "$main_wt" show-ref --verify --quiet "refs/heads/$branch"; then
+    git -C "$main_wt" branch -d "$branch" || echo "merge-pr: warning: could not delete local branch $branch" >&2
 fi
 echo "merge-pr: done"
+exit 0
