@@ -1021,7 +1021,13 @@ static QType define_type(Parser *p, int from, int to, char *text, size_t size, i
         const char *d = s + 9;
         while (*d >= '0' && *d <= '9')
             d++;
-        *fixed = !*d && strspn(s + 9, "0") < strlen(s + 9);
+        if (!*d && strspn(s + 9, "0") < strlen(s + 9)) {
+            /* the symbol is $ and VAL of the digits (type2symbol), so STRING * 007 is STRING * 7 */
+            double v = atof(s + 9);
+            if (v > QB_DEFFIX_MAX)
+                fatal_at(peek_at(p, from)->line, "_DEFINE AS %s is not supported: the length is over %d", s, QB_DEFFIX_MAX);
+            *fixed = (int)v;
+        }
     }
     free(s);
     return r;
@@ -1067,8 +1073,8 @@ static void parse_deftype(Parser *p, const char *kw, int line) {
             if (!(c == '_' || (c >= 'A' && c <= 'Z')))
                 fatal_at(line, "_DEFINE: Expected an alphabet letter or the underscore character (_)");
             int idx = c == '_' ? 26 : c - 'A';
-            if (fixed) /* #460 */
-                fatal_at(line, "_DEFINE AS %s is not supported yet", text);
+            if (fixed)
+                t = deft_fix(fixed);
             if (t == QT_NONE)
                 fatal_at(line, "Cannot convert type (%s) to symbol", text);
             if (!range) {
@@ -1686,9 +1692,11 @@ static Proc *parse_proc_head(Parser *p, int is_func, int line, int lib) {
     pr->name = n->text;
     pr->is_func = is_func;
     pr->line = line;
-    if (is_func)
-        pr->ret = n->suffix[0] ? qt_from_suffix(n->suffix) : deft_of(p, n);
-    else if (n->suffix[0])
+    if (is_func) {
+        QType t = n->suffix[0] ? qt_from_suffix(n->suffix) : deft_of(p, n);
+        pr->ret = deft_type(t);
+        pr->retfix = deft_fixlen(t);
+    } else if (n->suffix[0])
         fatal_at(n->line, "a SUB name cannot have a type suffix");
     if (lib) {
         if (px_accept_kw(p, "ALIAS")) {
@@ -1727,10 +1735,13 @@ static Proc *parse_proc_head(Parser *p, int is_func, int line, int lib) {
             memcpy(pa->suffix, a->suffix, sizeof pa->suffix);
             pa->line = a->line;
             pa->type = a->suffix[0] ? qt_from_suffix(a->suffix) : deft_of(p, a);
+            pa->deffix = deft_fixlen(pa->type);
+            pa->type = deft_type(pa->type);
             if (px_accept_kw(p, "AS")) {
                 if (a->suffix[0])
                     fatal_at(a->line, "'%s%s' has a type suffix and an AS clause", a->text, a->suffix);
                 pa->type = parse_as_type(p, NULL, NULL, &pa->udt_name);
+                pa->deffix = 0;
                 pa->suffix[0] = 0;
                 pa->suffix[1] = 1; /* marks an AS declaration */
             }
