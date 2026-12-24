@@ -137,6 +137,7 @@ static const struct {
     {"_BASE64ENCODE$", "_BASE64ENCODE$(stringToEncode$)"},
     {"_BASE64DECODE$", "_BASE64DECODE$(stringToDecode$)"},
     {"_CRC32", "_CRC32(dataString$)"},
+    {"_INFLATE$", "_INFLATE$(stringToDecompress$[, originalSize&])"},
     {"_ADLER32", "_ADLER32(dataString$)"},
     {"_MD5$", "_MD5$(dataString$)"},
     {"_ENCODEURL$", "_ENCODEURL$(url$)"},

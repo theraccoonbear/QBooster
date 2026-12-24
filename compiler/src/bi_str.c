@@ -204,6 +204,32 @@ static void type_bin(Sema *s, Expr *e) {
     e->ct = CT_STR;
 }
 
+/* _INFLATE$(data$[, originalSize&&]) */
+static void type_inflate(Sema *s, Expr *e) {
+    if (e->nargs < 1 || e->nargs > 2 || !e->args[0] || (e->nargs == 2 && !e->args[1]))
+        bad_count(e);
+    sx_expr(s, e->args[0]);
+    need_kind(e->args[0], 0, 2, 1);
+    if (e->nargs == 2) {
+        sx_expr(s, e->args[1]);
+        need_kind(e->args[1], 1, 2, 0);
+    }
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+static void emit_inflate(StrBuf *b, Expr *e) {
+    sb_puts(b, RT("inflate") "(");
+    ex_as(b, e->args[0], 'S');
+    if (e->nargs == 2) {
+        sb_puts(b, ", ");
+        ex_as(b, e->args[1], 'Q');
+        sb_puts(b, ", 1)");
+    } else {
+        sb_puts(b, ", 0, 0)");
+    }
+}
+
 static void emit_tostr(StrBuf *b, Expr *e) {
     Expr *x = e->args[0];
     switch (x->qt) {
@@ -288,6 +314,7 @@ const Builtin str_funcs[] = {
     {"_BASE64DECODE$", "base64decode", "S", QT_STRING, 0, type_str_args, NULL, 0},
     {"_CRC32", "crc32", "S", QT_ULONG, 0, type_str_args, NULL, 0},
     {"_ADLER32", "adler32", "S", QT_ULONG, 0, type_str_args, NULL, 0},
+    {"_INFLATE$", "inflate", "Sq", QT_STRING, 0, type_inflate, emit_inflate, 0},
     {"_MD5$", "md5", "S", QT_STRING, 0, type_str_args, NULL, 0},
     {"_ENCODEURL$", "encodeurl", "S", QT_STRING, 0, type_str_args, NULL, 0},
     {"_DECODEURL$", "decodeurl", "S", QT_STRING, 0, type_str_args, NULL, 0},

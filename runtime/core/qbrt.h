@@ -113,6 +113,7 @@ int32_t qbrt_stricmp(qbrt_str *a, qbrt_str *b);
 /* qbrt_encode.c: Base64, CRC-32, Adler-32, MD5 and URL encoding */
 qbrt_str *qbrt_base64encode(qbrt_str *s);
 qbrt_str *qbrt_base64decode(qbrt_str *s);
+qbrt_str *qbrt_inflate(qbrt_str *z, int64_t size, int32_t passed); /* qbrt_inflate.c */
 uint32_t qbrt_crc32(qbrt_str *s);
 uint32_t qbrt_adler32(qbrt_str *s);
 qbrt_str *qbrt_md5(qbrt_str *s);
