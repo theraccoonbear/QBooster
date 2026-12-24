@@ -1,4 +1,5 @@
 ' _FULLPATH$: the real path of a file or folder, a folder with a trailing slash, "" for "" and error 76 where nothing is; compared through each other so the answer does not depend on where the program runs
+' requires: posix-paths
 $CONSOLE:ONLY
 DIM here AS STRING, d AS STRING
 ON ERROR GOTO handler

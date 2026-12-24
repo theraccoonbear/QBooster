@@ -1,4 +1,5 @@
 ' FILES where nothing matches: the folder line is printed first, then error 53; a listing itself has the host's folder path, entry order and free space, so it is checked by hand against qb64pe (docs/adr/1328)
+' requires: posix-paths
 $CONSOLE:ONLY
 ON ERROR GOTO handler
 PRINT "missing folder"

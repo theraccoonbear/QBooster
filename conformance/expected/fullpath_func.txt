@@ -12,11 +12,11 @@ empty
 root
 /
 missing
-error 76 on line 24 
+error 76 on line 25 
 []
-error 76 on line 26 
+error 76 on line 27 
 []
-error 76 on line 28 
+error 76 on line 29 
 []
-error 76 on line 32 
+error 76 on line 33 
 []
