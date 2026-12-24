@@ -90,7 +90,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 
 Vendored unmodified in `third_party/mbedtls/` (`include/`, `library/` and `LICENSE`, written by `scripts/vendor-mbedtls.sh`; ADR-1505). Source: https://github.com/Mbed-TLS/mbedtls, release `mbedtls-3.6.8` (the 3.6 long-term-support line), tarball `mbedtls-3.6.8.tar.bz2`, SHA-256 `bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b`. Licence: "Apache-2.0 OR GPL-2.0-or-later" (the SPDX line of every file and the opening of `LICENSE`, which holds both texts); QBooster takes it under Apache-2.0. The release has no `NOTICE` file. Every source file carries "Copyright The Mbed TLS Contributors". Only the configuration (`third_party/mbedtls/qbrt_mbedtls_config.h`, QBooster's own, MIT) and the build rules are QBooster's.
 
-Where it enters: `runtime/backends/http/qbrt_http_mbedtls.c`, the HTTP and HTTPS backend of native Linux builds, which are the default there. A program that makes no HTTP call links none of it. A binary that contains it is a combined work under the Apache-2.0 terms, whose text is `third_party/mbedtls/LICENSE`; the licence requires that text to accompany a redistribution. The notice that travels with the one-file Linux download is the text of this section and a pointer to `third_party/mbedtls/LICENSE`; embedding it in the executable is not done yet.
+Where it enters: `runtime/backends/http/qbrt_http_mbedtls.c`, the HTTP and HTTPS backend of native Linux builds, which are the default there, and of the Android APK (ADR-1520) and the iOS app (ADR-1521). A program that makes no HTTP call links none of it. A binary that contains it is a combined work under the Apache-2.0 terms, whose text is `third_party/mbedtls/LICENSE`; the licence requires that text to accompany a redistribution. The notice that travels with the one-file Linux download is the text of this section and a pointer to `third_party/mbedtls/LICENSE`; embedding it in the executable is not done yet.
 
 ## Assets in the repository
 
@@ -227,7 +227,7 @@ Not linked on the C link line: libc++, libc++abi and libunwind (Apache-2.0 with 
 
 ### sss-apk (Android)
 
-Built by `scripts/android-build.sh` (ADR-1072) from the pinned inputs in `tools/container/install-android-image.sh`: NDK r29 (`29.0.14206865`, SHA-256 `4abbbcdc...`), SDL2 `2.32.10` (SHA-256 `5f5993c5...`; both digests were re-checked against the downloads). The Android image is not present locally, so licence files were read from the downloaded archives and upstream. The APK holds `libmain.so` and `libSDL2.so` per ABI (`arm64-v8a`, `x86_64`), a dex of SDL's Java and `QbrtActivity.java`, and icons; no assets.
+Built by `scripts/android-build.sh` (ADR-1072) from the pinned inputs in `tools/container/install-android-image.sh`: NDK r29 (`29.0.14206865`, SHA-256 `4abbbcdc...`), SDL2 `2.32.10` (SHA-256 `5f5993c5...`; both digests were re-checked against the downloads). The Android image is not present locally, so licence files were read from the downloaded archives and upstream. The APK holds `libmain.so` and `libSDL2.so` per ABI (`arm64-v8a`, `x86_64`), a dex of SDL's Java and `QbrtActivity.java`, and icons; no assets. Since ADR-1520 `libmain.so` contains Mbed TLS.
 
 | Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
 |---|---|---|---|---|
@@ -238,6 +238,8 @@ Built by `scripts/android-build.sh` (ADR-1072) from the pinned inputs in `tools/
 | libc++ (static) | NDK r29's LLVM 21 (`clang-r563880c`, base `386af4a5`) | Apache-2.0 with LLVM Exceptions (`libcxx/LICENSE.TXT` at that commit) | `APP_STL=c++_static`; `libc++_static.a` is in the NDK; `libc++_shared.so` is not shipped | NDK `AndroidVersion.txt`; upstream file |
 | libc++abi, libunwind, compiler-rt builtins | same | Apache-2.0 with LLVM Exceptions | the NDK files exist; the exact link line was not observed (the downloaded NDK was not run): unverified | NDK archive; upstream files |
 | NDK `cpufeatures` | r29 | `NOTICE` says Apache-2.0; `cpu-features.c` carries a BSD-style header; the two disagree | referenced only for 32-bit ARM builds, not for the built ABIs: unverified whether linked | NDK files; `SDL_cpuinfo.c` |
+| Mbed TLS (TLS 1.2 and 1.3 client, X.509, PSA crypto subset) | 3.6.8 (as in the Mbed TLS section above) | Apache-2.0 OR GPL-2.0-or-later, taken under Apache-2.0 | linked into `libmain.so` through `build/android/ABI/libqbrt-mbedtls.a`, only the members a program that calls HTTP references (ADR-1520) | `scripts/android-build.sh`; `third_party/mbedtls/LICENSE` |
+| The device's root certificates | the device's | not part of the APK | read at run time from `/apex/com.android.conscrypt/cacerts`, else `/system/etc/security/cacerts` (ADR-1520) | `runtime/backends/http/qbrt_http_mbedtls.c` |
 | bionic (libc, libm, libdl, liblog, libandroid, OpenSL ES, GLES) | the device's | system, not bundled | `LOCAL_LDLIBS`, `-llog -lm` | build scripts |
 | QBooster runtime, SSS | as above | as above | `libmain.so` | as above |
 
@@ -251,7 +253,8 @@ Built by `scripts/ios-build.sh` with `scripts/ios-sdl2.sh` and `scripts/macos-io
 |---|---|---|---|---|
 | SDL2 (`libSDL2.a`, `libSDL2main.a`) | 2.32.10 (SHA-256 `5f5993c5...`) | zlib licence (as above); `SDL_uikit_main.c` is public domain | static (`-DSDL_STATIC=ON -DSDL_SHARED=OFF`) | `ios-sdl2.sh`; SDL tarball |
 | SDL's vendored files | 2.32.10 | as in sss-apk, plus `src/libm` (Sun fdlibm) and `src/hidapi/ios/hid.m` (Valve, zlib-style) | in SDL's CMake source globs; presence in the executable unverified | `CMakeLists.txt`; file headers |
-| Apple frameworks (CoreVideo, CoreAudio, AudioToolbox, AVFoundation, CoreBluetooth, CoreGraphics, CoreMotion, Foundation, GameController, Metal, OpenGLES, QuartzCore, UIKit, CoreHaptics) and libSystem | Xcode on the runner (not pinned in the repository) | Apple SDK terms; system, not bundled | listed in ADR-1073 from `sdl2-config --static-libs` | ADR-1073 |
+| Mbed TLS (TLS 1.2 and 1.3 client, X.509 parsing, PSA crypto subset) | 3.6.8 (as in the Mbed TLS section above) | Apache-2.0 OR GPL-2.0-or-later, taken under Apache-2.0 | static, in `libqbrt-mbedtls.a`, only the members a program that calls HTTP references (ADR-1521); root certificates are the OS's, judged through Security.framework, not read from a file | `Makefile`; `qbrt_http_trust_apple.c` |
+| Apple frameworks (CoreVideo, CoreAudio, AudioToolbox, AVFoundation, CoreBluetooth, CoreGraphics, CoreMotion, Foundation, GameController, Metal, OpenGLES, QuartzCore, UIKit, CoreHaptics, plus Security and CoreFoundation for HTTPS, ADR-1521) and libSystem | Xcode on the runner (not pinned in the repository) | Apple SDK terms; system, not bundled | listed in ADR-1073 from `sdl2-config --static-libs` | ADR-1073 |
 | QBooster runtime, SSS | as above | as above | the executable | as above |
 
 ### sss-linux-x86_64 (one executable in a tarball, ADR-1462, ADR-1505)
