@@ -1,0 +1,13 @@
+[plain text]
+["quoted", with, commas]
+[]
+p1[semi]
+p2[comma]
+[no newline]
+p3[both forms]
+[1,2]
+fixed-fixed-fixed-fixed-fixed-fixed-fixed-fixed-[fixed-]
+[elem]
+[field]
+a       [a       c]
+[  x  ] 5 
