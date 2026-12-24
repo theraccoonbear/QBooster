@@ -1,0 +1,13 @@
+folder onto empty folder
+ 0 -1 -1 
+empty folder onto empty folder
+ 0 -1 
+empty folder onto folder with a file
+error 5 on line 19 
+-1 -1 
+folder onto a file
+error 5 on line 24 
+-1 -1 
+file onto a folder
+error 5 on line 27 
+-1 -1 
