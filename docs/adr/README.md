@@ -64,12 +64,14 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
 | [1272](1272-function-names-are-never-implicit-variables.md) | Accepted | Function names are never implicit variables; CSRLIN, POS, TAB and SPC follow qb64pe's Linux console |
+| [1290](1290-console-input-and-line-input-from-stdin.md) | Accepted | Console INPUT and LINE INPUT read the console stream as libqb's qbs_input does; conformance cases get stdin from `'<` lines |
 | [1304](1304-sdl2-backend-on-macos.md) | Accepted | The sdl2 backend is built and tested on macOS with Homebrew's SDL2 (sdl2-compat over SDL3) |
 | [1307](1307-parallel-ci-jobs-and-a-content-addressed-compile-cache.md) | Accepted | CI's long jobs run as parallel jobs; the SSS compiles reuse objects from a content-addressed cache |
 | [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
 | [1325](1325-short-circuit-operators-and-negate.md) | Accepted | _ANDALSO and _ORELSE are C's && and ||, _NEGATE is C's !, with qb64pe's precedence and typing |
+| [1327](1327-console-view-print-width-and-diagnostics.md) |  | VIEW PRINT, WIDTH, ?, _ECHO, _CONTROLCHR, _LOG* and the console window rows follow qb64pe's Linux console |
 | [1328](1328-file-io-field-lock-files.md) |  | FIELD, LSET, RSET, LOCK, UNLOCK, FILES, RESET, _FULLPATH$ and _DIR$ follow qb64pe's Linux build |
 | [1331](1331-cast-of-a-float-and-the-container-oracle.md) | Accepted | `_CAST` of a float gives x86-64's result on every target, and the container's qb64pe is the oracle |
 | [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
