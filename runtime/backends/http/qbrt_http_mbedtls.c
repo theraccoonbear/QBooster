@@ -23,7 +23,9 @@
  */
 #define _XOPEN_SOURCE 700
 #ifdef __APPLE__
+#ifndef _DARWIN_C_SOURCE
 #define _DARWIN_C_SOURCE /* SO_NOSIGPIPE */
+#endif
 #include <TargetConditionals.h>
 #endif
 #include "../../platform.h"
