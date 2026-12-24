@@ -1,0 +1,13 @@
+missing folder
+nodir/
+error 53 on line 5 
+missing file in a missing folder
+nodir/
+error 53 on line 7 
+absolute
+/qbooster-no-such-folder/
+error 53 on line 9 
+nested
+a/b/c/
+error 53 on line 11 
+done

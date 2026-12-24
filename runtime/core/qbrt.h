@@ -15,11 +15,14 @@
 
 /* ---- strings ------------------------------------------------------------ */
 
+struct qbrt_field;
+
 typedef struct qbrt_str {
     char *chr;
     int32_t len;
     int32_t cap;
     uint8_t tmp; /* 1 = statement temporary, freed by qbrt_tmp_free_to() */
+    struct qbrt_field *field; /* FIELD: the record buffer window this string mirrors, or NULL */
 } qbrt_str;
 
 qbrt_str *qbrt_str_new_var(void);                    /* empty, owned by a variable */
@@ -443,6 +446,19 @@ void qbrt_file_input_string(int32_t fileno, qbrt_str *dst);
 qbrt_str *qbrt_input_file(int32_t n, int32_t fileno); /* INPUT$(n, [#]fileno) */
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
+void qbrt_lock(int32_t fileno, int64_t start, int64_t end, int32_t passed);
+void qbrt_unlock(int32_t fileno, int64_t start, int64_t end, int32_t passed);
+
+/* FIELD, LSET, RSET (libqb file-fields.cpp, sub_lset, sub_rset; conformance/field_*, lset_rset) */
+void qbrt_field_new(int32_t fileno);                              /* FIELD #n: starts the list */
+void qbrt_field_add(qbrt_str *s, int64_t size);                  /* one `size AS s` */
+void qbrt_field_free(qbrt_str *s);                               /* s goes away or is dropped */
+void qbrt_field_get(int32_t fileno, int64_t record, int32_t passed); /* GET #n[, record] */
+void qbrt_field_put(int32_t fileno, int64_t record, int32_t passed); /* PUT #n[, record] */
+void qbrt_lset(qbrt_str *dst, qbrt_str *src);
+void qbrt_rset(qbrt_str *dst, qbrt_str *src);
+void qbrt_lset_fix(char *buf, int32_t n, qbrt_str *src);       /* STRING * n target */
+void qbrt_rset_fix(char *buf, int32_t n, qbrt_str *src);
 int32_t qbrt_freefile(void);
 void qbrt_kill(qbrt_str *spec);
 void qbrt_name(qbrt_str *oldname, qbrt_str *newname);
@@ -456,6 +472,10 @@ int32_t qbrt_direxists(qbrt_str *path);
 qbrt_str *qbrt_readfile(qbrt_str *path);
 int32_t qbrt_openclient(qbrt_str *spec);
 qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed);
+void qbrt_files_list(qbrt_str *spec, int32_t passed);
+void qbrt_reset(void);
+qbrt_str *qbrt_fullpath(qbrt_str *spec);
+qbrt_str *qbrt_known_dir(qbrt_str *context);
 qbrt_str *qbrt_startdir(void);
 void qbrt_enter_exe_dir(void);
 qbrt_str *qbrt_command(int32_t index, int32_t passed);

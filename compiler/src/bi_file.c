@@ -44,8 +44,17 @@ static Stmt *parse_open(Parser *p, const StmtDef *d, int line) {
         else
             fatal_at(line, "expected READ, WRITE or READ WRITE after ACCESS, found %s", px_tok_desc(px_cur(p)));
     }
-    if (px_is_kw(px_cur(p), "LOCK") || px_is_kw(px_cur(p), "SHARED"))
-        fatal_at(line, "OPEN with LOCK or SHARED is not supported yet");
+    /* SHARED and LOCK READ | WRITE | READ WRITE after ACCESS: libqb's gfs_open
+     * ignores the restrictions on every non-Windows target (GFS_C), so they
+     * are parsed and dropped (conformance/open_lock_clauses, ADR-1328) */
+    if (px_accept_kw(p, "LOCK")) {
+        if (px_accept_kw(p, "READ"))
+            px_accept_kw(p, "WRITE");
+        else if (!px_accept_kw(p, "WRITE"))
+            fatal_at(line, "expected READ, WRITE or READ WRITE after LOCK, found %s", px_tok_desc(px_cur(p)));
+    } else {
+        px_accept_kw(p, "SHARED");
+    }
     px_expect_kw(p, "AS");
     px_accept(p, TK_HASH);
     s->b = px_expr(p);
@@ -84,6 +93,147 @@ static void emit_open(Emitter *E, Stmt *st) {
     else
         sb_putc(&b, '0');
     sb_printf(&b, ", %d);", st->value ? 1 : 0);
+    emit_stmt_text(E, &b);
+}
+
+/* LOCK [#]n [, record | [start] TO end] and UNLOCK, the same forms (sub_lock,
+ * sub_unlock): a is the file, b the start, value the end; mode bit 0 is a given
+ * start, bit 1 a given end. */
+static Stmt *parse_lock(Parser *p, const StmtDef *d, int line) {
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    px_accept(p, TK_HASH);
+    s->a = px_expr(p);
+    if (px_accept(p, TK_COMMA)) {
+        s->b = px_expr(p);
+        s->mode = 1;
+        if (px_accept_kw(p, "TO")) {
+            s->value = px_expr(p);
+            s->mode |= 2;
+        }
+    }
+    px_expect_end(p);
+    return s;
+}
+
+static void sema_lock(Sema *s, Stmt *st) {
+    sx_expr(s, st->a);
+    sx_need_num(st->a, st->def->kw);
+    if (st->b) {
+        sx_expr(s, st->b);
+        sx_need_num(st->b, st->def->kw);
+    }
+    if (st->value) {
+        sx_expr(s, st->value);
+        sx_need_num(st->value, st->def->kw);
+    }
+}
+
+static void emit_lock(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_printf(&b, QBOOSTER_RT_PREFIX "%s(", !strcmp(st->def->kw, "LOCK") ? "lock" : "unlock");
+    ex_as(&b, st->a, 'L');
+    sb_puts(&b, ", ");
+    if (st->b)
+        ex_as(&b, st->b, 'Q');
+    else
+        sb_putc(&b, '0');
+    sb_puts(&b, ", ");
+    if (st->value)
+        ex_as(&b, st->value, 'Q');
+    else
+        sb_putc(&b, '0');
+    sb_printf(&b, ", %d);", st->mode);
+    emit_stmt_text(E, &b);
+}
+
+/* FIELD [#]n, width AS string$ [, width AS string$]... (field_new, field_add;
+ * conformance/field_random): a is the file, args the widths, targets the strings
+ * in order (a variable-length STRING variable or array element only) */
+static Stmt *parse_field(Parser *p, const StmtDef *d, int line) {
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    px_accept(p, TK_HASH);
+    s->a = px_expr(p);
+    do {
+        px_expect(p, TK_COMMA, "','");
+        px_add_arg(s, px_expr(p));
+        px_expect_kw(p, "AS");
+        px_add_arg(s, px_variable(p));
+    } while (px_cur(p)->kind == TK_COMMA);
+    px_expect_end(p);
+    return s;
+}
+
+static void sema_field(Sema *s, Stmt *st) {
+    sx_expr(s, st->a);
+    sx_need_num(st->a, "FIELD");
+    for (int i = 0; i < st->nargs; i += 2) {
+        sx_expr(s, st->args[i]);
+        sx_need_num(st->args[i], "FIELD");
+        sx_target_as(s, st->args[i + 1], "Expected variable-name");
+        sx_need_str(st->args[i + 1], "FIELD");
+        if (st->args[i + 1]->fixlen)
+            fatal_at(st->line, "Fixed length strings cannot be used in a FIELD statement");
+    }
+}
+
+static void emit_field(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, "{ " RT("field_new") "(");
+    ex_as(&b, st->a, 'L');
+    sb_puts(&b, "); ");
+    for (int i = 0; i < st->nargs; i += 2) {
+        sb_puts(&b, RT("field_add") "(");
+        ex_string_target(&b, st->args[i + 1]);
+        sb_puts(&b, ", ");
+        ex_as(&b, st->args[i], 'Q');
+        sb_puts(&b, "); ");
+    }
+    sb_puts(&b, "}");
+    emit_stmt_text(E, &b);
+}
+
+/* LSET string = text and RSET string = text (sub_lset, sub_rset; conformance/lset_rset) */
+static Stmt *parse_lrset(Parser *p, const StmtDef *d, int line) {
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    s->target = px_variable(p);
+    Token *t = px_cur(p);
+    if (t->kind != TK_OP || strcmp(t->text, "="))
+        fatal_at(line, "Expected %s stringvariable=string", d->kw);
+    px_advance(p);
+    s->a = px_expr(p);
+    px_expect_end(p);
+    return s;
+}
+
+static void sema_lrset(Sema *s, Stmt *st) {
+    sx_target_as(s, st->target, "Expected variable-name");
+    if (st->target->qt != QT_STRING)
+        fatal_at(st->line, "LSET/RSET expects a string variable/array-element as its first argument");
+    sx_expr(s, st->a);
+    sx_need_str(st->a, st->def->kw);
+}
+
+static void emit_lrset(Emitter *E, Stmt *st) {
+    int is_l = !strcmp(st->def->kw, "LSET");
+    Expr *v = st->target;
+    StrBuf b;
+    sb_init(&b);
+    if (v->fixlen) {
+        sb_printf(&b, QBOOSTER_RT_PREFIX "%s_fix(", is_l ? "lset" : "rset");
+        ex_fixstr_ptr(&b, v);
+        sb_printf(&b, ", %d, ", v->fixlen);
+    } else {
+        sb_printf(&b, QBOOSTER_RT_PREFIX "%s(", is_l ? "lset" : "rset");
+        ex_string_target(&b, v);
+        sb_puts(&b, ", ");
+    }
+    ex_expr(&b, st->a);
+    sb_puts(&b, ");");
     emit_stmt_text(E, &b);
 }
 
@@ -289,11 +439,15 @@ static Stmt *parse_getput(Parser *p, const StmtDef *d, int line) {
     s->def = d;
     px_accept(p, TK_HASH);
     s->a = px_expr(p);
+    if (px_at_end(p))
+        return s;
     px_expect(p, TK_COMMA, "','");
     if (px_cur(p)->kind != TK_COMMA)
         s->b = px_expr(p);
-    if (!px_accept(p, TK_COMMA))
-        fatal_at(line, "%s without a variable (FIELD records) is not supported", d->kw);
+    if (!px_accept(p, TK_COMMA)) {
+        px_expect_end(p);
+        return s;
+    }
     if (strcmp(d->kw, "GET")) {
         s->value = px_expr(p);
     } else {
@@ -336,6 +490,8 @@ static void sema_getput(Sema *s, Stmt *st) {
         sx_expr(s, st->b);
         sx_need_num(st->b, what);
     }
+    if (!v)
+        return;
     if (v->kind == EX_CALL && v->nargs == 0)
         fatal_at(st->line, "%s of a whole array is not supported", what);
     if (is_get)
@@ -375,7 +531,10 @@ static void emit_getput(Emitter *E, Stmt *st) {
     int passed = st->b ? 1 : 0;
     sb_init(&b);
     sb_init(&lv);
-    if (v->qt == QT_STRING && !v->fixlen) {
+    if (!v) {
+        /* no variable: the record goes through the FIELD buffer (field_get, field_put) */
+        sb_printf(&b, RT("field_%s") "(%s, %d);", is_get ? "get" : "put", fp, passed);
+    } else if (v->qt == QT_STRING && !v->fixlen) {
         sb_printf(&b, is_get ? RT("get_str") "(%s, " : RT("put_str") "(%s, ", fp);
         if (is_get)
             ex_string_target(&b, v);
@@ -479,6 +638,8 @@ const Builtin file_funcs[] = {
     {"_DIREXISTS", "direxists", "S", QT_LONG, 0, NULL, NULL, 0},
     {"_READFILE$", "readfile", "S", QT_STRING, 0, NULL, NULL, 0},
     {"_FILES$", "files", "s", QT_STRING, 1, NULL, NULL, 0},
+    {"_FULLPATH$", "fullpath", "S", QT_STRING, 0, NULL, NULL, 0},
+    {"_DIR$", "known_dir", "S", QT_STRING, 0, NULL, NULL, 0},
     {"_OPENCLIENT", "openclient", "S", QT_LONG, 0, NULL, NULL, 0},
     {0},
 };
@@ -486,6 +647,13 @@ const Builtin file_funcs[] = {
 const StmtDef file_stmts[] = {
     {"OPEN", NULL, NULL, NULL, parse_open, sema_open, emit_open},
     {"CLOSE", NULL, NULL, NULL, parse_close, sema_close, emit_close},
+    {"LOCK", NULL, NULL, NULL, parse_lock, sema_lock, emit_lock},
+    {"UNLOCK", NULL, NULL, NULL, parse_lock, sema_lock, emit_lock},
+    {"FIELD", NULL, NULL, NULL, parse_field, sema_field, emit_field},
+    {"FILES", NULL, "files_list", "s", NULL, NULL, NULL},
+    {"RESET", NULL, "reset", "", NULL, NULL, NULL},
+    {"LSET", NULL, NULL, NULL, parse_lrset, sema_lrset, emit_lrset},
+    {"RSET", NULL, NULL, NULL, parse_lrset, sema_lrset, emit_lrset},
     {"LINE", "INPUT", NULL, NULL, parse_line_input, sema_line_input, emit_line_input},
     {"INPUT", NULL, NULL, NULL, parse_input, sema_input, emit_input},
     {"WRITE", NULL, NULL, NULL, parse_write, sema_write, emit_write},
