@@ -66,8 +66,8 @@ On a Linux desktop with zenity or a similar program installed, qb64pe shows its 
 
 | Keyword | Every target but Windows | Today | Tracked |
 |---|---|---|---|
-| <a id="kw-consoletitle"></a>`_CONSOLETITLE`, <a id="kw-consolecursor"></a>`_CONSOLECURSOR`, <a id="kw-consolefont"></a>`_CONSOLEFONT` | no effect (the Windows console API) | rejected when translating | #327 |
-| <a id="kw-consoleinput"></a>`_CONSOLEINPUT`, <a id="kw-cinp"></a>`_CINP` | 0 | rejected when translating | #327, #338 |
+| <a id="kw-consoletitle"></a>`_CONSOLETITLE`, <a id="kw-consolecursor"></a>`_CONSOLECURSOR`, <a id="kw-consolefont"></a>`_CONSOLEFONT` | no effect (the Windows console API) | as decided (no effect) | #327 |
+| <a id="kw-consoleinput"></a>`_CONSOLEINPUT`, <a id="kw-cinp"></a>`_CINP` | 0 | as decided (0) | #327, #338 |
 
 ## Files and folders
 

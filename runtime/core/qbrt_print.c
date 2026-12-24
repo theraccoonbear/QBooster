@@ -120,3 +120,52 @@ void qbrt_print_newline(void) {
         return;
     qbrt_plat_console_write("\n", 1);
 }
+
+/* _ECHO text$: the text and a newline on the console page whatever _DEST is
+ * (sub__echo; conformance/console_echo) */
+void qbrt_echo(qbrt_str *s) {
+    int32_t prev;
+    if (qbrt_new_error)
+        return;
+    prev = qbrt_dest_get();
+    qbrt_dest(qbrt_console());
+    qbrt_print(s);
+    qbrt_print_newline();
+    qbrt_dest(prev);
+}
+
+/* _CONTROLCHR {ON | OFF}: the flag is kept for _CONTROLCHR; the console
+ * writes control characters through whichever way it is set
+ * (conformance/console_controlchr) */
+static int32_t controlchr_off;
+
+void qbrt_controlchr_set(int32_t off) { controlchr_off = off; }
+
+int32_t qbrt_controlchr(void) { return controlchr_off ? -1 : 0; }
+
+/* _LOGTRACE, _LOGINFO, _LOGWARN, _LOGERROR: logging is off unless the program
+ * is started with a log handler in its environment, which the runtime does not
+ * read, so the message is dropped and _LOGMINLEVEL is 5 (func__logminlevel;
+ * conformance/console_log) */
+void qbrt_log_message(qbrt_str *s) { (void)s; }
+
+int32_t qbrt_logminlevel(void) { return 5; }
+
+/* The native console window rows (docs/platforms.md, ADR-1343): there is no
+ * window to change on a Linux console, so the statements do nothing and the
+ * input functions report no event (conformance/console_window) */
+void qbrt_console_title(qbrt_str *s) { (void)s; }
+
+void qbrt_console_font(qbrt_str *name, int32_t size) {
+    (void)name;
+    (void)size;
+}
+
+void qbrt_console_cursor(int32_t size, int32_t passed) {
+    (void)size;
+    (void)passed;
+}
+
+int32_t qbrt_consoleinput(void) { return 0; }
+
+int32_t qbrt_cinp(void) { return 0; }
