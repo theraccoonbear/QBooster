@@ -668,6 +668,8 @@ void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int
     }
 }
 
+static int32_t console_row = 1;
+
 int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width) {
     const qbrt_img *wp;
     char msg[64];
@@ -680,10 +682,11 @@ int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width) 
     }
     /* qbs_print (not Windows) writes the console through std::cout and never
      * moves its page's cursor from row 1, column 1, which LOCATE and CLS
-     * leave too (func_csrlin, func_pos; conformance/print_csrlin_pos) */
+     * leave too (func_csrlin, func_pos; conformance/print_csrlin_pos); only
+     * VIEW PRINT sets the row (conformance/console_view_print) */
     *column = 1;
     *width = wp->width;
-    return 1;
+    return console_row;
 }
 
 int32_t qbrt_csrlin(void) {
@@ -696,6 +699,51 @@ int32_t qbrt_pos(int32_t ignore) {
     int32_t column, width;
     (void)ignore;
     return qbrt_gfx_text_cursor("POS", &column, &width) < 0 ? 0 : column;
+}
+
+void qbrt_width_set(int32_t columns, int32_t rows, int32_t a, int32_t b, int32_t passed) {
+    (void)a;
+    (void)b;
+    if (qbrt_new_error)
+        return;
+    qbrt_gfx_init();
+    if (!(passed & 3) || ((passed & 1) && columns < 1) || ((passed & 2) && rows < 1)) {
+        qbrt_error(5);
+        return;
+    }
+    if (((passed & 1) && columns != 80) || ((passed & 2) && rows != 25))
+        qbrt_unimplemented("WIDTH to a size other than 80 by 25");
+}
+
+void qbrt_width_file(int32_t fileno, int32_t columns, int32_t passed) {
+    (void)fileno;
+    (void)columns;
+    (void)passed;
+    if (!qbrt_new_error)
+        qbrt_error(5);
+}
+
+void qbrt_view_print(int32_t top, int32_t bottom, int32_t passed) {
+    const qbrt_img *wp;
+    if (qbrt_new_error)
+        return;
+    qbrt_gfx_init();
+    wp = qbrt_gfx_wp();
+    if (!wp->console) {
+        qbrt_unimplemented(wp->text ? "VIEW PRINT on a text page" : "VIEW PRINT on a graphics image");
+        return;
+    }
+    if (!(passed & 3)) {
+        console_row = 1;
+        return;
+    }
+    if (top < 1 || bottom > 25 || top > bottom) {
+        qbrt_error(5);
+        return;
+    }
+    /* the console page's cursor row is its view's top row; PRINT, LOCATE and
+     * CLS never move it (conformance/console_view_print) */
+    console_row = top;
 }
 
 static void cls(int32_t method, uint32_t bg, int32_t passed) {

@@ -165,7 +165,7 @@ SPC	console	PRINT SPC(3); 1		On the console and in files (PRINT #, WRITE #); fai
 TAB	console	PRINT TAB(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
 USING	console	PRINT USING "##.#"; 1.25
 VIEW	console	VIEW PRINT 1 TO 10\nPRINT 1
-WIDTH	console	WIDTH 40\nPRINT 1
+WIDTH	console	WIDTH 80, 25\nPRINT 1
 WRITE	console	WRITE 1, "a"
 _CONSOLE	console	$CONSOLE\n_CONSOLE OFF\nPRINT 1
 _CONSOLECURSOR	console	_CONSOLECURSOR _SHOW\nPRINT 1	platform-limited	Native console window (Windows console API)
