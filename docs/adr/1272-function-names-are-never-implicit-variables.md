@@ -15,7 +15,7 @@ On Linux, libqb's `qbs_print` writes a console page with `std::cout` and returns
 ## Decision
 
 - Before a name becomes an implicit variable or array, `sema.c` (`reject_function_name`) rejects: a function qbooster does not implement (`the function PEEK is not supported`: CVDMBF, CVSMBF, FILEATTR, FRE, INP, IOCTL$, LPOS, MKDMBF$, MKSMBF$, PEEK, PEN, PLAY, PMAP, SADD, SCREEN, SETMEM, SHELL, STICK, STRIG, VARPTR, VARPTR$, VARSEG), and any builtin's or such function's name with a numeric suffix (`Name already in use (NAME)`, qb64pe's message). A `$` on a function name without one stays a variable.
-- CSRLIN and POS(n) are builtins (`bi_gfx.c`, `qbrt_csrlin`, `qbrt_pos`): POS is 1 on the console and CSRLIN is 1 unless VIEW PRINT set it (ADR-1327). TAB and SPC are string builtins (`bi_str.c`; `qbrt_tab`, `qbrt_spc` in `qbrt_print.c`), usable anywhere as in qb64pe: on the console a port of `func_tab` and `func_spc` with the cursor at column 1, error 6 outside -32768 to 32767. A TAB or SPC call inside a PRINT # or WRITE # statement is emitted as `qbrt_tab_file(fileno, n)` or `qbrt_spc_file(n)`, which count from the file's column (`qbrt_file_column`).
+- CSRLIN and POS(n) are builtins (`bi_gfx.c`, `qbrt_csrlin`, `qbrt_pos`): POS is 1 on the console and CSRLIN is 1 unless VIEW PRINT set it (ADR-1327). TAB and SPC are string builtins (`bi_str.c`; `qbrt_tab`, `qbrt_spc` in `qbrt_print.c`), usable anywhere as in qb64pe: on the console a port of `func_tab` and `func_spc` with the cursor at column 1, error 6 outside -32768 to 32767. Inside a PRINT # or WRITE # statement they count from the file's column (`qbrt_file_column`; ADR-1372).
 - On a page other than the console (a SCREEN text page, an image) CSRLIN, POS, TAB and SPC fail fast (`<NAME> on a text page`, `... on a graphics image`; ADR-0016): qbooster does not track a page's text cursor.
 - An item of PRINT [#n,] USING that is a TAB or SPC call, which qb64pe prints outside the format, is rejected: `TAB in PRINT USING is not supported yet`.
 - The real implementations of the rejected functions belong to other packages (PEEK, VARPTR and the memory functions #341, the MBF conversions #329); each removes its name from the list with its cases.
@@ -23,7 +23,7 @@ On Linux, libqb's `qbs_print` writes a console page with `std::cout` and returns
 ## Consequences
 
 - No function name qb64pe defines compiles as a variable or array, so these programs fail at compile time instead of printing a wrong value.
-- The file context of TAB and SPC is decided lexically: a TAB inside a FUNCTION that a PRINT # item calls counts on the console, where qb64pe, whose `tab_spc_cr_size` is a global, counts in the file. No case or SSS code does this.
+- The file context of TAB and SPC follows qb64pe's global for the whole statement (ADR-1372).
 - `DIM PEEK AS LONG` and the like are still accepted (qb64pe: "Name already in use"); the name is then a declared variable, used consistently.
 
 ## Evidence

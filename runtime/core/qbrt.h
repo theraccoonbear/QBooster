@@ -213,12 +213,13 @@ void qbrt_console_font(qbrt_str *name, int32_t size);
 void qbrt_console_cursor(int32_t size, int32_t passed);
 int32_t qbrt_consoleinput(void);
 int32_t qbrt_cinp(void);
-/* TAB(column) and SPC(count) (func_tab, func_spc): on the write page, and the _file forms
- * inside PRINT # and WRITE #, counting from the column of file fileno */
+/* TAB(column) and SPC(count) (func_tab, func_spc): on the write page, or between
+ * qbrt_file_ctx_begin and qbrt_file_ctx_end (one PRINT # or WRITE # statement)
+ * counting from the column of the file */
 qbrt_str *qbrt_tab(int32_t column);
 qbrt_str *qbrt_spc(int32_t count);
-qbrt_str *qbrt_tab_file(int32_t fileno, int32_t column);
-qbrt_str *qbrt_spc_file(int32_t count);
+int32_t qbrt_file_ctx_begin(int32_t fileno);   /* PRINT # / WRITE #: TAB and SPC count in the file; returns fileno */
+void qbrt_file_ctx_end(void);
 
 /* ---- program control and errors ----------------------------------------- */
 

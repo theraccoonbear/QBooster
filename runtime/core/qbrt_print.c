@@ -54,20 +54,38 @@ static qbrt_str *tab_from(int32_t cursor, int32_t w, int32_t pos, const char *cr
     return r;
 }
 
-qbrt_str *qbrt_tab(int32_t pos) {
-    int32_t column, width;
-    if (qbrt_new_error || qbrt_gfx_text_cursor("TAB", &column, &width) < 0)
-        return qbrt_space(0);
-    return tab_from(column, width, pos, "\r");
+/* tab_spc_cr_size 2 and tab_fileno: set for the whole of a PRINT # or WRITE #
+ * statement, so that a TAB or SPC anywhere in it, a FUNCTION an item calls
+ * included, counts in the file (conformance/file_number_once) */
+static int file_ctx;
+static int32_t file_ctx_no;
+
+int32_t qbrt_file_ctx_begin(int32_t fileno) {
+    file_ctx = 1;
+    file_ctx_no = fileno;
+    return fileno;
 }
 
-/* tab_spc_cr_size 2: the file's column, any width; a file number that names no
- * open file counts from column 1 without an error */
-qbrt_str *qbrt_tab_file(int32_t fileno, int32_t pos) {
+void qbrt_file_ctx_end(void) {
+    file_ctx = 0;
+}
+
+/* the file's column, any width; a file number that names no open file counts
+ * from column 1 without an error */
+static qbrt_str *tab_file(int32_t pos) {
+    int32_t column = qbrt_file_column(file_ctx_no);
+    return tab_from(column ? column : 1, 2147483647, pos, "\r\n");
+}
+
+qbrt_str *qbrt_tab(int32_t pos) {
+    int32_t column, width;
     if (qbrt_new_error)
         return qbrt_space(0);
-    int32_t column = qbrt_file_column(fileno);
-    return tab_from(column ? column : 1, 2147483647, pos, "\r\n");
+    if (file_ctx)
+        return tab_file(pos);
+    if (qbrt_gfx_text_cursor("TAB", &column, &width) < 0)
+        return qbrt_space(0);
+    return tab_from(column, width, pos, "\r");
 }
 
 static int32_t spc_count(int32_t spaces) {
@@ -82,7 +100,11 @@ static int32_t spc_count(int32_t spaces) {
  * spaces left over */
 qbrt_str *qbrt_spc(int32_t spaces) {
     int32_t column, width;
-    if (qbrt_new_error || (spaces = spc_count(spaces)) < 0 || qbrt_gfx_text_cursor("SPC", &column, &width) < 0)
+    if (qbrt_new_error || (spaces = spc_count(spaces)) < 0)
+        return qbrt_space(0);
+    if (file_ctx)
+        return qbrt_space(spaces);
+    if (qbrt_gfx_text_cursor("SPC", &column, &width) < 0)
         return qbrt_space(0);
     int32_t left = width - column + 1;
     spaces %= width;
@@ -91,12 +113,6 @@ qbrt_str *qbrt_spc(int32_t spaces) {
     qbrt_str *r = qbrt_space(1 + spaces - left);
     r->chr[0] = '\r';
     return r;
-}
-
-qbrt_str *qbrt_spc_file(int32_t spaces) {
-    if (qbrt_new_error || (spaces = spc_count(spaces)) < 0)
-        return qbrt_space(0);
-    return qbrt_space(spaces);
 }
 
 void qbrt_print_newline(void) {
