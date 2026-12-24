@@ -50,7 +50,7 @@
 #                          mirror.gcr.io; docker.io also serves it)
 #   GH_TOKEN              used for the qb64pe download while building; passed
 #                          into the container only with QBOOSTER_DEV_NET=1
-# Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT,
+# Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT, QBOOSTER_RENDER_TIMEOUT,
 # QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE, and the apps' build-time
 # variables (SSS_DB_URL, SSS_DB_KEY, QBOOSTER_BUILD_TARGET and the other QBOOSTER_BUILD_* platform
 # lines; tools/apps/*/build-vars), passed by name; QBOOSTER_BUILD_CC is worked out on the host.
@@ -198,7 +198,7 @@ esac
 wd=$(pwd -P)
 case "$wd" in "$ROOT" | "$ROOT"/*) ;; *) wd=$ROOT ;; esac
 args+=(-w "$wd")
-for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT QBOOSTER_CC_CACHE; do
+for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_RENDER_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT QBOOSTER_CC_CACHE; do
     [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
 done
 [ "${QBOOSTER_DEV_NET:-}" = 1 ] && [ -n "${GH_TOKEN:-}" ] && args+=(-e GH_TOKEN)
