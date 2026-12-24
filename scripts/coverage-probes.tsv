@@ -223,7 +223,7 @@ _STARTDIR$	file	PRINT LEN(_STARTDIR$) > 0
 _WRITEFILE	file	_WRITEFILE "a", "x"
 
 # ---- strings and conversions ----
-ASC	string	PRINT ASC("A")
+ASC	string	s$ = "A"\nASC(s$, 1) = 66\nPRINT ASC(s$)
 CHR$	string	PRINT CHR$(65)
 CVD	string	PRINT CVD(MKD$(1))
 CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))		#272
