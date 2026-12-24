@@ -16,7 +16,8 @@
  *   60 certificate verification failed
  *   77 no root certificates found     (see load_roots)
  * Root certificates are the system's, read at run time (SSL_CERT_FILE and
- * SSL_CERT_DIR first, then the Linux paths Go's crypto/x509 reads).
+ * SSL_CERT_DIR first, then the Linux paths Go's crypto/x509 reads, or on
+ * Android the directories of its system store, docs/adr/1520-*.md).
  * Known differences from libcurl: HTTP/1.1 only, no proxy variables, no
  * connection reuse, no user:password in the URL, no Expect: 100-continue.
  */
@@ -362,13 +363,25 @@ static mbedtls_x509_crt roots;
 static int roots_loaded;
 static int psa_ready;
 
+#ifdef __ANDROID__
+/* Android keeps its roots as one PEM file per certificate, named by hash
+ * ("HASH.0", a copy and not a link), in the conscrypt APEX (Android 14 and later,
+ * updated by the Play system) and in /system (before that, and still present) */
+static const char *const root_files[] = {NULL};
+static const char *const root_dirs[] = {"/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts",
+                                        NULL};
+#define ROOT_DIR_HAS_HASH_LINKS 0
+#else
 static const char *const root_files[] = {"/etc/ssl/certs/ca-certificates.crt",
                                          "/etc/pki/tls/certs/ca-bundle.crt",
                                          "/etc/ssl/ca-bundle.pem",
                                          "/etc/pki/tls/cacert.pem",
                                          "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-                                         "/etc/ssl/cert.pem"};
-static const char *const root_dirs[] = {"/etc/ssl/certs", "/etc/pki/tls/certs"};
+                                         "/etc/ssl/cert.pem",
+                                         NULL};
+static const char *const root_dirs[] = {"/etc/ssl/certs", "/etc/pki/tls/certs", NULL};
+#define ROOT_DIR_HAS_HASH_LINKS 1
+#endif
 
 /* Reads a whole file into a malloc'd buffer with a NUL after it; NULL if it
  * cannot be read or is over 4 MiB. */
@@ -443,7 +456,7 @@ static int add_roots_dir(const char *dir) {
     int any = 0;
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
-        if (e->d_name[0] == '.' || is_hash_link(e->d_name))
+        if (e->d_name[0] == '.' || (ROOT_DIR_HAS_HASH_LINKS && is_hash_link(e->d_name)))
             continue;
         char path[1024];
         if (snprintf(path, sizeof path, "%s/%s", dir, e->d_name) >= (int)sizeof path)
@@ -467,7 +480,7 @@ static int load_roots(void) {
         if (envf && *envf)
             ok = add_roots_file(envf);
         else
-            for (size_t i = 0; !ok && i < sizeof root_files / sizeof *root_files; i++)
+            for (size_t i = 0; !ok && root_files[i]; i++)
                 ok = add_roots_file(root_files[i]);
         if (!ok && envd && *envd) {
             char *copy = strdup(envd);
@@ -480,7 +493,7 @@ static int load_roots(void) {
             }
             free(copy);
         }
-        for (size_t i = 0; !ok && !(envd && *envd) && i < sizeof root_dirs / sizeof *root_dirs; i++)
+        for (size_t i = 0; !ok && !(envd && *envd) && root_dirs[i]; i++)
             ok = add_roots_dir(root_dirs[i]);
         roots_loaded = ok;
     }
