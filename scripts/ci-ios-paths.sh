@@ -20,7 +20,7 @@
 # failed diff) gives ios=true: the filter only ever skips on a clean "no".
 set -uo pipefail
 
-IOS_PATHS='^(runtime/backends/(sdl2|thread|headless)/|runtime/core/qbrt_(host|entry)\.c$|runtime/platform\.h$|runtime/tests/ios/|scripts/ios-[^/]*$|scripts/macos-ios-deps\.sh$|scripts/(sss-playthrough|sss-game|fetch-sss)\.sh$|conformance/sss-game/|sss\.ref$|tools/ios/|\.github/actions/sss/|\.github/workflows/ci\.yml$|Makefile$)'
+IOS_PATHS='^(runtime/backends/(sdl2|thread|headless)/|runtime/backends/http/qbrt_http_(mbedtls|trust_apple|strerror)\.c$|third_party/mbedtls/|tools/sss-http/|runtime/core/qbrt_(host|entry)\.c$|runtime/platform\.h$|runtime/tests/ios/|scripts/ios-[^/]*$|scripts/macos-ios-deps\.sh$|scripts/(sss-playthrough|sss-game|fetch-sss)\.sh$|conformance/sss-game/|sss\.ref$|tools/ios/|\.github/actions/sss/|\.github/workflows/ci\.yml$|Makefile$)'
 
 match() { grep -E "$IOS_PATHS"; }
 
