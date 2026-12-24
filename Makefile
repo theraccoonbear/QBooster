@@ -781,6 +781,7 @@ ifeq ($(TARGET),native)
 	scripts/ci-gate-test.sh
 	scripts/ios-sim-timeout-test.sh
 	scripts/app-build-vars-test.sh
+	scripts/sss-web-check-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
