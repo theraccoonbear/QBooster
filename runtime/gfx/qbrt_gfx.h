@@ -110,6 +110,16 @@ void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int
 /* CSRLIN and POS(n) (func_csrlin, func_pos). Implemented on the console only. */
 int32_t qbrt_csrlin(void);
 int32_t qbrt_pos(int32_t ignore);
+/* WIDTH [columns] [, rows] (qbsub_width; conformance/console_width): the
+ * console page is 80 by 25; any other size switches the program to a text
+ * page (not implemented), a size below 1 and a call with neither value is
+ * error 5. passed: 1 = columns, 2 = rows; the other two arguments are
+ * accepted and ignored. */
+void qbrt_width_set(int32_t columns, int32_t rows, int32_t a, int32_t b, int32_t passed);
+/* WIDTH #file [, columns]: error 5 whatever the file (conformance/console_width_file) */
+void qbrt_width_file(int32_t fileno, int32_t columns, int32_t passed);
+/* VIEW PRINT [top TO bottom] (conformance/console_view_print); passed: 3 with a range */
+void qbrt_view_print(int32_t top, int32_t bottom, int32_t passed);
 /* The write page's text cursor for CSRLIN, POS, TAB and SPC: returns its row and sets
  * *column and *width (characters per row); on a page other than the console, reports
  * "<what> on a text page" or "... on a graphics image" as not implemented and returns -1. */

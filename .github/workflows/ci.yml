@@ -1116,8 +1116,11 @@ jobs:
       - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh make TARGET=wiiu-linux sss-game
+      # the slingshot2 scenes take most of the default 300 s a scene gets under qemu (#540)
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)"
+        env:
+          QBOOSTER_RENDER_TIMEOUT: "900"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make TARGET=wiiu-linux sss-playthrough
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
