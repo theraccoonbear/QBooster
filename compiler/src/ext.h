@@ -132,6 +132,8 @@ Field *sx_field(Sema *s, Expr *e);
  * padding, _FLOAT 32 and STRING * n n each (conformance/len_type_var, random_types). Only
  * meaningful for a TYPE without a variable-length STRING (u->has_strings). */
 int64_t sx_udt_bytes(const Udt *u);
+/* qb64pe's Type_PromoteArithmeticType as _MIN, _MAX, _CLAMP and _IIF use it (bi_math.c). */
+QType qt_promote_arith(QType a, QType b);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 

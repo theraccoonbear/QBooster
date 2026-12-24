@@ -1,4 +1,4 @@
-/* Language-core statements that need no group of their own: SWAP.
+/* Language-core statements and functions that need no group of their own: SWAP, _IIF.
  *
  * SWAP a, b (qb64pe source/qb64pe.bas, 'SWAP'; conformance/swap_*): both
  * operands are variables, array elements or TYPE elements, parentheses
@@ -75,7 +75,49 @@ static void emit_swap(Emitter *E, Stmt *st) {
     free(t);
 }
 
+/* _IIF(cond, truePart, falsePart) (qb64pe source/qb64pe.bas, evaluatefunc "_IIF"; conformance/iif_*):
+ * the C++ conditional (cond)?(truePart):(falsePart), so only the chosen part runs. The
+ * condition is a number, the parts both strings or both numbers; the result is a string, or
+ * the numbers' Type_PromoteArithmeticType. */
+static void type_iif(Sema *s, Expr *e) {
+    if (e->nargs != 3 || !e->args[0] || !e->args[1] || !e->args[2])
+        fatal_at(e->line, "Incorrect number of arguments - Reference: %s", bi_reference(e->bi->name));
+    for (int i = 0; i < 3; i++) {
+        sx_expr(s, e->args[i]);
+        if (e->args[i]->qt == QT_UDT)
+            fatal_at(e->args[i]->line, "User defined types in expressions are invalid");
+        if (!i && e->args[0]->qt == QT_STRING)
+            fatal_at(e->line, "1st function argument requires a number");
+    }
+    Expr *t = e->args[1], *f = e->args[2];
+    if ((t->qt == QT_STRING) != (f->qt == QT_STRING))
+        fatal_at(e->line, "falsePart and truePart must be of the same type");
+    e->qt = t->qt == QT_STRING ? QT_STRING : qt_promote_arith(t->qt, f->qt);
+    e->ct = qt_value_ctype(e->qt);
+}
+
+static void emit_iif(StrBuf *b, Expr *e) {
+    Expr *c = e->args[0];
+    int fl = qt_is_float(c->qt);
+    /* the identity function keeps a constant condition from -Wint-in-bool-context */
+    const char *id = fl || c->ct == CT_LLONG ? RT("opq_ll") : c->ct == CT_UINT ? RT("opq_uint")
+                   : c->ct == CT_ULLONG ? RT("opq_ull") : RT("opq_int");
+    sb_printf(b, "((%s(", id);
+    if (fl)
+        sb_puts(b, RT("qbr") "((long double)(");
+    ex_expr(b, c);
+    sb_puts(b, fl ? ")))) ? (" : ")) ? (");
+    for (int i = 1; i < 3; i++) {
+        if (e->qt != QT_STRING)
+            sb_printf(b, "(%s)", qt_ctype(e->qt));
+        sb_putc(b, '(');
+        ex_expr(b, e->args[i]);
+        sb_puts(b, i == 1 ? ")) : (" : ")))");
+    }
+}
+
 const Builtin lang_funcs[] = {
+    {"_IIF", "iif", "NNN", QT_DOUBLE, 0, type_iif, emit_iif, 0},
     {0},
 };
 

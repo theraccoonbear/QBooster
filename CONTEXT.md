@@ -19,7 +19,7 @@ compiler/src/
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
   emit.[ch]      C99 output: qb_main(), one C function per SUB/FUNCTION; a large program split into parts (ADR-1309)
   ext.h          how a feature group declares builtins and statements (ADR-0007)
-  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed, gfx, input, mem, lang (SWAP)
+  registry.c, groups.def   the group tables; bi_<group>.c: str, math, err, file, env, array, data, snd, mkcv, embed, gfx, input, mem, lang (SWAP, _IIF)
   embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   libshim.[ch]   the libraries DECLARE LIBRARY may name: each C name and signature the runtime shims (ADR-1048)
   asyncify.[ch]  the ASYNCIFY_ONLY list of a generated program: the functions that can reach a yield, from the C it wrote and a table of the runtime's yielding calls (ADR-1064)

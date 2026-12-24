@@ -1102,7 +1102,8 @@ static void emit_call(StrBuf *b, Expr *e) {
         return;
     }
     const Builtin *bi = e->bi;
-    int seq = seq_open_rt_args(b, e->args, e->nargs);
+    /* _IIF is a C++ conditional in qb64pe: its parts are never evaluated ahead (conformance/iif_basic) */
+    int seq = !strcmp(bi->name, "_IIF") ? -1 : seq_open_rt_args(b, e->args, e->nargs);
     if (bi->emit)
         bi->emit(b, e);
     else

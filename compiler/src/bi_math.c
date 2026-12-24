@@ -324,7 +324,7 @@ static void num_arg(Sema *s, Expr *x, const char *msg) {
  * for _MIN, _MAX and _CLAMP: the argument types have lost ISPOINTER (refer), so the type
  * constants it compares with (SINGLETYPE, UOFFSETTYPE, ...) never match and an _OFFSET or a
  * float meets the general rules (conformance/minmax_types.bas). */
-static QType promote(QType a, QType b) {
+QType qt_promote_arith(QType a, QType b) {
     int fa = qt_is_float(a), fb = qt_is_float(b);
     int ua = qt_is_unsigned(a), ub = qt_is_unsigned(b);
     int sa = qt_bits(a), sb = qt_bits(b);
@@ -351,7 +351,7 @@ static void type_minmax(Sema *s, Expr *e) {
     QType t = QT_NONE;
     for (int i = 0; i < e->nargs; i++) {
         num_arg(s, e->args[i], "Expected numeric argument");
-        t = i ? promote(t, e->args[i]->qt) : e->args[i]->qt;
+        t = i ? qt_promote_arith(t, e->args[i]->qt) : e->args[i]->qt;
     }
     e->qt = t;
     e->ct = qt_value_ctype(t);

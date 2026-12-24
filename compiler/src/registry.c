@@ -88,6 +88,7 @@ static const struct {
     {"_MIN", "_Min(value1, value2)"},
     {"_MAX", "_Max(value1, value2)"},
     {"_CLAMP", "_Clamp(value, minimum, maximum)"},
+    {"_IIF", "_IIF(expression, truePart, falsePart)"},
     {"_ROUND", "_ROUND(number)"},
     {"_CEIL", "_CEIL(expression)"},
     {"_CAST", "_CAST(numericalType, numericalValue)"},
