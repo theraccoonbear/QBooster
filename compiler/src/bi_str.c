@@ -85,28 +85,17 @@ static void emit_string(StrBuf *b, Expr *e) {
 }
 
 /* TAB(column) and SPC(count) (func_tab, func_spc): strings that count from the cursor of
- * the write page, or inside PRINT # and WRITE # from the file's column, which the file
- * number, kept as a second argument, names (conformance/print_tab, print_spc,
- * print_tab_spc_file; ADR-1272). */
+ * the write page, or from the file's column inside a PRINT # or WRITE # statement, a
+ * FUNCTION it calls included (qbrt_file_ctx_begin; conformance/print_tab, print_spc,
+ * print_tab_spc_file, file_number_once; ADR-1272). */
 static void type_tab_spc(Sema *s, Expr *e) {
     e->passed = sx_args(s, &e->args, &e->nargs, "L", e->bi->name, e->line);
-    Expr *file = sx_print_file(s);
-    if (file) {
-        e->args = xrealloc(e->args, 2 * sizeof *e->args);
-        e->args[e->nargs++] = file;
-    }
     e->qt = QT_STRING;
     e->ct = CT_STR;
 }
 
 static void emit_tab_spc(StrBuf *b, Expr *e) {
-    int tab = !strcmp(e->bi->name, "TAB");
-    if (e->nargs == 2 && tab) {
-        Expr *args[2] = {e->args[1], e->args[0]};
-        ex_rt_call(b, "tab_file", args, 2, "LL", 0);
-    } else {
-        ex_rt_call(b, e->nargs == 2 ? "spc_file" : tab ? "tab" : "spc", e->args, 1, "L", 0);
-    }
+    ex_rt_call(b, !strcmp(e->bi->name, "TAB") ? "tab" : "spc", e->args, 1, "L", 0);
 }
 
 /* HEX$ and OCT$: integers keep their width for negative values (func_hex's
