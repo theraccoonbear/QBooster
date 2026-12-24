@@ -5,7 +5,8 @@
 #        scripts/bless.sh --check [--pending] [--all] [NAME...]
 #
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
-# compile it with qb64pe, run it with stdin from /dev/null under a time limit,
+# compile it with qb64pe, run it under a time limit with stdin from /dev/null (or the
+# bytes of its "'< " and "'<x " lines, scripts/case-stdin.sh),
 # and save its stdout. This is the only way expected output is made; never edit
 # conformance/expected/ by hand.
 #
@@ -346,7 +347,11 @@ for entry in ${entries[@]+"${entries[@]}"}; do
         sed -n "s/^'> //p" "$src" | tr -d '\r' >"$rundir/input.txt"
         runner+=("$XINJECT" input.txt --)
     fi
-    (cd "$rundir" && ${runner[@]+"${runner[@]}"} timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
+    stdin_file=/dev/null
+    if "$ROOT/scripts/case-stdin.sh" "$src" >"$rundir/stdin.txt"; then
+        stdin_file=$rundir/stdin.txt
+    fi
+    (cd "$rundir" && ${runner[@]+"${runner[@]}"} timeout "$run_timeout" "$exe" <"$stdin_file") 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
     if [ -n "$fatal" ]; then

@@ -1,0 +1,18 @@
+? a2= 11 
+? a1= 22 s1=[abc]
+? r.n= 33 r.d= 44 
+? hello,worlr.s=[hello] r.f=[worl]
+? rs.n= 55 rs.d= 66 rs.s=[77]
+? abcdefs=[abcde]
+? fx=[ab ][cde]
+? b=-1 
+?  8  9  300 
+? i= 7 a(3)= 0 a(1)= 8 
+?  5  200 
+? |error 9 line 55 
+after 0 
+? |error 9 line 57 
+after 0  5 
+? u2= 6 
+? 4k= 45 
+? 3i= 34 

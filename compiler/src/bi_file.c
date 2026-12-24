@@ -5,6 +5,7 @@
 #include "ext.h"
 #include "names.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -123,12 +124,140 @@ static void emit_close(Emitter *E, Stmt *st) {
     }
 }
 
+/* Console INPUT and LINE INPUT: INPUT [;] ["prompt"{;|,}] var[, var]... and
+ * LINE INPUT [;] ["prompt"{;|,}] var$ (qb64pe's xinput). The prompt is a string
+ * literal in st->b; mode is 1 for a newline (no ';' first, which the console never
+ * writes) plus 2 for the "? " after the prompt (a ';' after it or no prompt; never
+ * for LINE INPUT). The variables are in st->args (conformance/input_console,
+ * line_input_console; ADR-1290). */
+static void parse_kbd_input(Parser *p, Stmt *s, int line, int lineinput) {
+    static const char syntax[] = "Syntax error - Reference: INPUT [;] \"[Question or statement text]\"{,|;} variable[, ...] or INPUT ; variable[, ...]";
+    int question = !lineinput;
+    s->mode = px_accept(p, TK_SEMI) ? 0 : 1;
+    if (px_cur(p)->kind == TK_STRING) {
+        TokKind after = px_peek(p, 1)->kind;
+        if (after != TK_SEMI && after != TK_COMMA)
+            fatal_at(line, "%s", syntax);
+        s->b = px_expr(p);
+        if (px_accept(p, TK_SEMI)) {
+            if (lineinput)
+                question = 0;
+        } else {
+            px_expect(p, TK_COMMA, "','");
+            question = 0;
+        }
+    }
+    if (px_at_end(p))
+        fatal_at(line, "%s", syntax);
+    do
+        px_add_arg(s, px_variable(p));
+    while (px_accept(p, TK_COMMA));
+    px_expect_end(p);
+    if (lineinput && s->nargs > 1)
+        fatal_at(line, "Too many variables");
+    if (question)
+        s->mode |= 2;
+}
+
+static void sema_kbd_input(Sema *s, Stmt *st, int lineinput) {
+    if (st->b)
+        sx_expr(s, st->b);
+    for (int i = 0; i < st->nargs; i++) {
+        Expr *t = st->args[i];
+        sx_target_as(s, t, "Expected variable");
+        if (lineinput && t->qt != QT_STRING)
+            fatal_at(t->line, "Expected string variable");
+        if (t->kind == EX_INDEX && qt_is_bit(t->qt))
+            fatal_at(t->line, "INPUT cannot handle _BIT array elements");
+    }
+}
+
+/* The store of value into number target i of the statement; only if the keys reached its field
+ * when after is set. A _BIT variable is never stored (libqb skips ISOFFSETINBITS). */
+static void kbd_store(Emitter *E, Expr *t, int i, const char *value, int after) {
+    StrBuf b;
+    if (t->qt == QT_STRING || qt_is_bit(t->qt))
+        return;
+    sb_init(&b);
+    if (after)
+        sb_printf(&b, "if (qbt[%d].set) { ", i);
+    if (t->kind == EX_INDEX) {
+        char off[16];
+        snprintf(off, sizeof off, "qbi%d", i);
+        ex_elem_store(&b, t, off, value);
+    } else {
+        ex_num_store(&b, t, value);
+    }
+    if (after)
+        sb_puts(&b, " }");
+    emit_stmt_text(E, &b);
+}
+
+/* The statement as qb64pe lays it out: the prompt, then every variable's reference
+ * (an array element's subscripts are checked here, before any key is read, and an
+ * error pending ends the statement), then the keys; the numbers are stored after
+ * them, a _BIT variable not at all. */
+static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
+    StrBuf b;
+    int n = st->nargs;
+    sb_init(&b);
+    sb_printf(&b, "{ " RT("input_target") " qbt[%d] = {{0}};", n);
+    for (int i = 0; i < n; i++)
+        if (st->args[i]->kind == EX_INDEX && st->args[i]->qt != QT_STRING)
+            sb_printf(&b, " int64_t qbi%d;", i);
+    emit_stmt_text(E, &b);
+    if (st->b) {
+        sb_init(&b);
+        sb_puts(&b, RT("print") "(");
+        ex_expr(&b, st->b);
+        sb_puts(&b, ");");
+        emit_stmt_text(E, &b);
+    }
+    if (st->mode & 2)
+        ex_line(E, RT("print") "(" RT("str_lit") "(\"? \", 2));");
+    for (int i = 0; i < n; i++) {
+        Expr *t = st->args[i];
+        sb_init(&b);
+        if (t->qt == QT_STRING) {
+            sb_printf(&b, "qbt[%d].flags = 1; qbt[%d].fixlen = %d; qbt[%d].str = ", i, i, t->fixlen, i);
+            ex_string_target(&b, t);
+            sb_putc(&b, ';');
+        } else {
+            sb_printf(&b, "qbt[%d].flags = %d; qbt[%d].bits = %d;", i,
+                      (qt_is_float(t->qt) ? 2 : 0) | (qt_is_unsigned(t->qt) ? 4 : 0), i, qt_bits(t->qt));
+            if (t->kind == EX_INDEX) {
+                sb_printf(&b, " qbi%d = ", i);
+                ex_arr_offset(&b, t);
+                sb_putc(&b, ';');
+            }
+        }
+        emit_stmt_text(E, &b);
+    }
+    /* qbs_input clears every variable first, then assigns the fields the text reaches: two
+     * targets that are one variable end with the first field's value or the second's */
+    ex_line(E, "if (!" RT("new_error") ") {");
+    for (int i = 0; i < n; i++)
+        kbd_store(E, st->args[i], i, "0", 0);
+    ex_line(E, "}");
+    ex_line(E, RT("console_input") "(qbt, %d, %d, %d);", n, st->mode & 1, lineinput);
+    ex_line(E, "if (!" RT("new_error") ") {");
+    for (int i = 0; i < n; i++) {
+        Expr *t = st->args[i];
+        char v[64];
+        snprintf(v, sizeof v, "(%s)qbt[%d].%c", qt_ctype(t->qt), i, qt_is_float(t->qt) ? 'f' : 'i');
+        kbd_store(E, t, i, v, 1);
+    }
+    ex_line(E, "} }");
+}
+
 /* LINE INPUT #n, var$ */
 static Stmt *parse_line_input(Parser *p, const StmtDef *d, int line) {
     Stmt *s = px_new_stmt(ST_EXT, line);
     s->def = d;
-    if (!px_accept(p, TK_HASH))
-        fatal_at(line, "LINE INPUT from the keyboard is not supported yet");
+    if (!px_accept(p, TK_HASH)) {
+        parse_kbd_input(p, s, line, 1);
+        return s;
+    }
     s->a = px_expr(p);
     px_expect(p, TK_COMMA, "','");
     s->target = px_variable(p);
@@ -137,6 +266,10 @@ static Stmt *parse_line_input(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_line_input(Sema *s, Stmt *st) {
+    if (!st->a) {
+        sema_kbd_input(s, st, 1);
+        return;
+    }
     sx_expr(s, st->a);
     sx_need_num(st->a, "LINE INPUT #");
     sx_target_as(s, st->target, "Expected variable-name");
@@ -144,6 +277,10 @@ static void sema_line_input(Sema *s, Stmt *st) {
 }
 
 static void emit_line_input(Emitter *E, Stmt *st) {
+    if (!st->a) {
+        emit_kbd_input(E, st, 1);
+        return;
+    }
     StrBuf b;
     sb_init(&b);
     sb_puts(&b, RT("file_line_input") "(");
@@ -158,8 +295,10 @@ static void emit_line_input(Emitter *E, Stmt *st) {
 static Stmt *parse_input(Parser *p, const StmtDef *d, int line) {
     Stmt *s = px_new_stmt(ST_EXT, line);
     s->def = d;
-    if (!px_accept(p, TK_HASH))
-        fatal_at(line, "INPUT from the keyboard is not supported yet");
+    if (!px_accept(p, TK_HASH)) {
+        parse_kbd_input(p, s, line, 0);
+        return s;
+    }
     s->a = px_expr(p);
     px_expect(p, TK_COMMA, "','");
     do
@@ -170,6 +309,10 @@ static Stmt *parse_input(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_input(Sema *s, Stmt *st) {
+    if (!st->a) {
+        sema_kbd_input(s, st, 0);
+        return;
+    }
     sx_expr(s, st->a);
     sx_need_num(st->a, "INPUT #");
     for (int i = 0; i < st->nargs; i++)
@@ -179,6 +322,10 @@ static void sema_input(Sema *s, Stmt *st) {
 /* One read per target, each skipped once an earlier one has raised an error
  * (libqb jumps past the rest); a failed numeric read still stores 0. */
 static void emit_input(Emitter *E, Stmt *st) {
+    if (!st->a) {
+        emit_kbd_input(E, st, 0);
+        return;
+    }
     StrBuf b;
     sb_init(&b);
     sb_puts(&b, "int32_t qbf = ");
