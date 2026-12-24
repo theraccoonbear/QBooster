@@ -26,4 +26,6 @@ As ADR-1505. Android's own system proxy and its network security configuration a
 
 ## Evidence
 
-To be filled from the emulator run and the CI run of this branch.
+- CI run 51614669126, job `android` (emulator: AOSP android-34 x86_64, KVM, no upstream network): the NDK builds Mbed TLS and the backend for both ABIs with no warning; the HTTPS probe's 323-line output differs from qb64pe's in two lines only, in the two unresolved-host cases, where the emulator's resolver times out (28) instead of answering "no such host" (6); every other line, including 60 for untrusted CA, name mismatch and expiry, 22, 28 for the slow case, 35, 52, 7, is equal, with `SSL_CERT_FILE` and with `SSL_CERT_DIR` in Android's layout. With neither override the system store of the image loaded: the trusted-CA transfer ended with 60, not 77 (so Mbed TLS parses the image's `HASH.0` files). SSS's playthrough still gives the qb64pe milestones (58 lines).
+- Because the CI emulator has no DNS upstream, `scripts/android-emu-test.sh --https` reads curlcode 28 in the two unresolved-host cases as 6 and compares everything else exactly. On a device with a network the result is 6 from bionic's resolver; that is the one case this test cannot show.
+- Size: the `sss-apk` artifact (both ABIs, zipped) is 10,534,856 bytes against 10,136,530 on `main`'s run 51604095012: +398,326 (+3.9%).
