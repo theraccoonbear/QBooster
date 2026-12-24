@@ -628,6 +628,36 @@ jobs:
             build/web-test/*.png
           if-no-files-found: error
 
+  # The reusable workflow SSS's CI calls (.github/workflows/sss-web.yml, docs/adr/1518-*.md), called
+  # here with the commit of sss.ref; its artifact is checked and nothing is deployed. The web job
+  # above still builds SSS's page itself, because it also runs web-test and feeds the pages job.
+  sss-web-ref:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.ref.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: ref
+        run: echo "sha=$(grep -v '^#' sss.ref | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+  sss-web-reusable:
+    needs: sss-web-ref
+    uses: ./.github/workflows/sss-web.yml
+    with:
+      sss_ref: ${{ needs.sss-web-ref.outputs.sha }}
+
+  sss-web-reusable-check:
+    needs: sss-web-reusable
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.sss-web-reusable.outputs.artifact }}
+          path: site
+      - run: scripts/sss-web-check.sh --site site
+      - run: ls -R site | head -40
+
   # The web job's page on GitHub Pages (docs/adr/1066-*.md): main's at the root of the gh-pages
   # branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only pushes to
   # main and pull requests from this repository deploy; a fork's never does.
@@ -1151,6 +1181,8 @@ jobs:
       - wasm
       - wasm-sss
       - web
+      - sss-web-reusable
+      - sss-web-reusable-check
       - libretro
       - libretro-playthrough
       - android
@@ -1194,6 +1226,8 @@ jobs:
           wasm=${{ needs.wasm.result }}
           wasm-sss=${{ needs.wasm-sss.result }}
           web=${{ needs.web.result }}
+          sss-web-reusable=${{ needs.sss-web-reusable.result }}
+          sss-web-reusable-check=${{ needs.sss-web-reusable-check.result }}
           libretro=${{ needs.libretro.result }}
           libretro-playthrough=${{ needs.libretro-playthrough.result }}
           android=${{ needs.android.result }}
