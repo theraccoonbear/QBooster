@@ -776,6 +776,7 @@ ifeq ($(call test_part,scripts),1)
 ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
+	scripts/case-stdin-test.sh
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh

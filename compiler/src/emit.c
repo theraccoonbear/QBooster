@@ -664,6 +664,12 @@ void ex_string_target(StrBuf *b, Expr *e) {
     }
 }
 
+void ex_elem_store(StrBuf *b, Expr *e, const char *off, const char *value) {
+    sb_puts(b, "if (!" RT("new_error") ") ");
+    emit_element(b, e->var, off);
+    sb_printf(b, " = %s;", value);
+}
+
 /* A numeric target stored as qb64pe's C++17 stores it (conformance/read_targets,
  * input_more_targets): an array element gets its offset first and the value
  * only if no error is pending, so a failed check reads nothing; a TYPE

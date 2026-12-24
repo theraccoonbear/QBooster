@@ -152,6 +152,9 @@ void ex_string_target(StrBuf *b, Expr *e);
  * array element's offset first, the value only if no error is pending; a
  * TYPE element's value first, then its subscript checks. */
 void ex_num_store(StrBuf *b, Expr *e, const char *value);
+/* The store into an array element whose offset an earlier statement computed into the C
+ * variable off (ex_arr_offset), only if no error is pending (console INPUT). */
+void ex_elem_store(StrBuf *b, Expr *e, const char *off, const char *value);
 /* A qbrt_array * to an array variable's descriptor. */
 void ex_array(StrBuf *b, Var *arr);
 /* The element number (0-based, storage order, subscripts checked) of an array element expression. */
