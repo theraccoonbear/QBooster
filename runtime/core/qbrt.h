@@ -203,6 +203,16 @@ void qbrt_print(qbrt_str *s);     /* the text as is */
 void qbrt_print_num(qbrt_str *s); /* a formatted number: the text plus one space */
 void qbrt_print_tab(void);        /* the ',' separator */
 void qbrt_print_newline(void);
+void qbrt_echo(qbrt_str *s);
+void qbrt_controlchr_set(int32_t off);
+int32_t qbrt_controlchr(void);
+void qbrt_log_message(qbrt_str *s);
+int32_t qbrt_logminlevel(void);
+void qbrt_console_title(qbrt_str *s);
+void qbrt_console_font(qbrt_str *name, int32_t size);
+void qbrt_console_cursor(int32_t size, int32_t passed);
+int32_t qbrt_consoleinput(void);
+int32_t qbrt_cinp(void);
 /* TAB(column) and SPC(count) (func_tab, func_spc): on the write page, or between
  * qbrt_file_ctx_begin and qbrt_file_ctx_end (one PRINT # or WRITE # statement)
  * counting from the column of the file */
