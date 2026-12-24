@@ -27,6 +27,8 @@ void qbrt_str_free(qbrt_str *var);                   /* frees a variable's strin
 qbrt_str *qbrt_str_lit(const char *s, int32_t len); /* temporary copy of a literal */
 qbrt_str *qbrt_str_tmp_copy(qbrt_str *s);            /* temporary copy (a value argument) */
 qbrt_str *qbrt_str_ret(qbrt_str *var);               /* turns a FUNCTION's result variable into a temporary */
+qbrt_str *qbrt_str_ret_fit(qbrt_str *var, int32_t n); /* the same for a result typed STRING * n: n bytes */
+void qbrt_str_nul(qbrt_str *var, int32_t n);          /* var = n NUL bytes */
 qbrt_str *qbrt_str_add(qbrt_str *a, qbrt_str *b);    /* temporary a + b */
 void qbrt_str_set(qbrt_str *dst, qbrt_str *src);     /* dst = src (copy) */
 int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b);       /* -1 true, 0 false */
@@ -86,6 +88,7 @@ qbrt_str *qbrt_left(qbrt_str *s, int32_t n);
 qbrt_str *qbrt_right(qbrt_str *s, int32_t n);
 qbrt_str *qbrt_mid(qbrt_str *s, int32_t start, int32_t n, int32_t passed);
 void qbrt_mid_set(qbrt_str *dst, int32_t start, int32_t n, qbrt_str *src, int32_t passed);
+void qbrt_asc_set(qbrt_str *dst, int32_t pos, int32_t code);
 qbrt_str *qbrt_ltrim(qbrt_str *s);
 qbrt_str *qbrt_rtrim(qbrt_str *s);
 qbrt_str *qbrt_ucase(qbrt_str *s);
@@ -113,6 +116,7 @@ int32_t qbrt_stricmp(qbrt_str *a, qbrt_str *b);
 /* qbrt_encode.c: Base64, CRC-32, Adler-32, MD5 and URL encoding */
 qbrt_str *qbrt_base64encode(qbrt_str *s);
 qbrt_str *qbrt_base64decode(qbrt_str *s);
+qbrt_str *qbrt_inflate(qbrt_str *z, int64_t size, int32_t passed); /* qbrt_inflate.c */
 uint32_t qbrt_crc32(qbrt_str *s);
 uint32_t qbrt_adler32(qbrt_str *s);
 qbrt_str *qbrt_md5(qbrt_str *s);
@@ -138,7 +142,7 @@ void qbrt_le_copy(void *dst, const void *src, int64_t n, int32_t w);
 /* ---- MKI$/MKL$/MKS$/MKD$ and CVI/CVL/CVS/CVD ---------------------------- */
 
 /* Little-endian byte layout on every host (qb64pe copies the C value's bytes
- * on x86-64; the _MKSMBF forms in libqb/src/qbs_mk_cv.cpp are not covered). The CV
+ * on x86-64; the Microsoft Binary Format forms below are ports of libqb's). The CV
  * functions raise error 5 when the string is shorter than the width and
  * ignore any bytes past it (conformance/cv_short, cv_roundtrip). */
 qbrt_str *qbrt_mki(int32_t v); /* the low 16 bits */
@@ -155,6 +159,12 @@ int16_t qbrt_cvi(qbrt_str *s);
 int32_t qbrt_cvl(qbrt_str *s);
 float qbrt_cvs(qbrt_str *s);
 double qbrt_cvd(qbrt_str *s);
+/* MKSMBF$, MKDMBF$, CVSMBF, CVDMBF: Microsoft Binary Format; an overflow or a string that is
+ * too short is error 5 (conformance/mbf_single, mbf_double) */
+qbrt_str *qbrt_mksmbf(float v);
+qbrt_str *qbrt_mkdmbf(double v);
+float qbrt_cvsmbf(qbrt_str *s);
+double qbrt_cvdmbf(qbrt_str *s);
 
 /* ---- fixed-length strings (STRING * n) ----------------------------------- */
 
@@ -833,6 +843,71 @@ static inline int qbrt_idivm1_i(int a) { return -a; }
 static inline long long qbrt_idivm1_ll(long long a) { return -a; }
 static inline int qbrt_modm1_i(int a) { (void)a; return 0; }
 static inline long long qbrt_modm1_ll(long long a) { (void)a; return 0; }
+
+/* _D2R .. _COT (libqb/include/extended_math.h; the error 5 checks and _COTH's body are as qb64pe has them) */
+static inline double qbrt_deg2rad(double v) { return v * 0.01745329251994329576923690768489; }
+static inline double qbrt_rad2deg(double v) { return v * 57.29577951308232; }
+static inline double qbrt_deg2grad(double v) { return v * 1.111111111111111; }
+static inline double qbrt_grad2deg(double v) { return v * 0.9; }
+static inline double qbrt_rad2grad(double v) { return v * 63.66197723675816; }
+static inline double qbrt_grad2rad(double v) { return v * 0.01570796326794896; }
+static inline double qbrt_arcsec(double v) {
+    if (fabs(v) < 1.0) {
+        qbrt_error(5);
+        return 0.0;
+    }
+    return acos(1.0 / v);
+}
+static inline double qbrt_arccsc(double v) {
+    if (fabs(v) < 1.0) {
+        qbrt_error(5);
+        return 0.0;
+    }
+    return asin(1.0 / v);
+}
+static inline double qbrt_arccot(double v) { return 2 * atan(1) - atan(v); }
+static inline double qbrt_sech(double v) {
+    if (v > 88.02969 || exp(v) + exp(-v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 2 / (exp(v) + exp(-v));
+}
+static inline double qbrt_csch(double v) {
+    if (v > 88.02969 || exp(v) - exp(-v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 2 / (exp(v) - exp(-v));
+}
+static inline double qbrt_coth(double v) {
+    if (v > 44.014845 || 2 * exp(v) - 1 == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 2 * exp(v) - 1;
+}
+static inline double qbrt_sec(double v) {
+    if (cos(v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 1 / cos(v);
+}
+static inline double qbrt_csc(double v) {
+    if (sin(v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 1 / sin(v);
+}
+static inline double qbrt_cot(double v) {
+    if (tan(v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 1 / tan(v);
+}
 
 /* _PI (func_pi in libqb/include/extended_math.h) */
 static inline double qbrt_pi(double mult, int32_t passed) {
