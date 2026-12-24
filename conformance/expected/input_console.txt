@@ -1,0 +1,16 @@
+? a= 12 
+two? a= 3 b= 4 
+texts=[hello world]
+pair? s=[a] t=[b]
+? a= 5 
+quoted? s=[q,1] t=[x]
+empty? s=[]
+semi? 7,a= 7 b= 8 
+mixd= 2.5 
+mixed? s=[x y] a= 9 
+short? a= 1 b= 2 d= 0 
+extra commas? 1,2a= 1 b= 23 
+x? a= 4 s=[hello]
+closed quote? "a"s=[a] t=[c]
+inner quote? s=[x"y]
+unclosed? s=[unclosed]

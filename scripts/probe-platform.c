@@ -22,6 +22,10 @@
  *                    docs/adr/1430-*.md; the Switch's newlib, TARGET=switch-linux,
  *                    docs/adr/1414-*.md; the Wii U, docs/adr/1431-*.md) gives -1, and on Windows system()
  *                    runs them through cmd.exe (docs/adr/1344-*.md)
+ *   console-input   the console reads the process's standard input (INPUT and
+ *                    LINE INPUT in a console program, ADR-1290); a page and a
+ *                    libretro core have no console input, and under wasm32 the
+ *                    line read gives the end of input at once (ADR-1223)
  *   posix-files      the C library's paths and file calls are POSIX ones:
  *                    absolute paths start with "/", rename does not replace
  *                    a directory, rmdir(".") is refused, and a directory
@@ -71,6 +75,9 @@ int main(void) {
 #endif
 #if !defined(__EMSCRIPTEN__) && !defined(__vita__) && !defined(__SWITCH__) && !defined(__WIIU__) && !defined(_WIN32)
     puts("shell");
+#endif
+#ifndef __EMSCRIPTEN__
+    puts("console-input");
 #endif
 #if !defined(__vita__) && !defined(_WIN32)
     puts("posix-files");
