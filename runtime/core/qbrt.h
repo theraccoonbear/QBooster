@@ -205,12 +205,13 @@ void qbrt_print(qbrt_str *s);     /* the text as is */
 void qbrt_print_num(qbrt_str *s); /* a formatted number: the text plus one space */
 void qbrt_print_tab(void);        /* the ',' separator */
 void qbrt_print_newline(void);
-/* TAB(column) and SPC(count) (func_tab, func_spc): on the write page, and the _file forms
- * inside PRINT # and WRITE #, counting from the column of file fileno */
+/* TAB(column) and SPC(count) (func_tab, func_spc): on the write page, or between
+ * qbrt_file_ctx_begin and qbrt_file_ctx_end (one PRINT # or WRITE # statement)
+ * counting from the column of the file */
 qbrt_str *qbrt_tab(int32_t column);
 qbrt_str *qbrt_spc(int32_t count);
-qbrt_str *qbrt_tab_file(int32_t fileno, int32_t column);
-qbrt_str *qbrt_spc_file(int32_t count);
+int32_t qbrt_file_ctx_begin(int32_t fileno);   /* PRINT # / WRITE #: TAB and SPC count in the file; returns fileno */
+void qbrt_file_ctx_end(void);
 
 /* ---- program control and errors ----------------------------------------- */
 

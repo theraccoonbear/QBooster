@@ -1325,15 +1325,6 @@ int sx_in_proc(Sema *s) {
     return s->proc != NULL;
 }
 
-Expr *sx_print_file(Sema *s) {
-    Stmt *st = s->cur;
-    if (!st || !st->a)
-        return NULL;
-    if (st->kind == ST_PRINT || (st->kind == ST_EXT && st->def && !strcmp(st->def->kw, "WRITE")))
-        return st->a;
-    return NULL;
-}
-
 /* A variable that is assigned to: a FUNCTION's own name inside it is its
  * result variable. */
 void sx_target(Sema *s, Expr *t) {
