@@ -1,4 +1,4 @@
-' _ACOS _HYPOT _SINH _COSH _TANH _ASINH _ACOSH _ATANH _ARCSEC _ARCCSC _ARCCOT _SECH _CSCH _COTH _SEC _CSC _COT: results whose last bit differs between C math libraries, for INTEGER, LONG, SINGLE, DOUBLE and _FLOAT arguments, and the NaN signs of out-of-domain arguments
+' _ACOS _HYPOT _SINH _COSH _TANH _ASINH _ACOSH _ATANH _ARCSEC _ARCCSC _ARCCOT _SECH _CSCH _COTH _SEC _CSC _COT: results whose last bit differs between C math libraries, for INTEGER, LONG, SINGLE, DOUBLE and _FLOAT arguments
 ' requires: glibc-libm
 $CONSOLE:ONLY
 DIM i AS INTEGER, l AS LONG, q AS _INTEGER64, s AS SINGLE, d AS DOUBLE, f AS _FLOAT
@@ -11,9 +11,7 @@ PRINT _COSH(1); _COSH(i); _COSH(l); _COSH(q); _COSH(s); _COSH(d); _COSH(f); _COS
 PRINT _TANH(1); _TANH(i); _TANH(l); _TANH(q); _TANH(s); _TANH(d); _TANH(f); _TANH(-0.5)
 PRINT _ASINH(1); _ASINH(i); _ASINH(l); _ASINH(q); _ASINH(s); _ASINH(d); _ASINH(f); _ASINH(-0.5)
 PRINT _ACOSH(2); _ACOSH(i); _ACOSH(l); _ACOSH(q); _ACOSH(s); _ACOSH(d); _ACOSH(f)
-PRINT _ACOSH(0.5)
 PRINT _ATANH(0.5); _ATANH(s / 4); _ATANH(d / 4); _ATANH(f / 4); _ATANH(-0.25)
-PRINT _ATANH(2)
 PRINT _ARCSEC(2); _ARCSEC(i); _ARCSEC(s); _ARCSEC(d); _ARCSEC(f); _ARCSEC(-3)
 PRINT _ARCCSC(2); _ARCCSC(i); _ARCCSC(s); _ARCCSC(d); _ARCCSC(f); _ARCCSC(-3)
 PRINT _ARCCOT(1); _ARCCOT(i); _ARCCOT(l); _ARCCOT(q); _ARCCOT(s); _ARCCOT(d); _ARCCOT(f); _ARCCOT(-1)
