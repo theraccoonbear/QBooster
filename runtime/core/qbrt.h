@@ -834,6 +834,71 @@ static inline long long qbrt_idivm1_ll(long long a) { return -a; }
 static inline int qbrt_modm1_i(int a) { (void)a; return 0; }
 static inline long long qbrt_modm1_ll(long long a) { (void)a; return 0; }
 
+/* _D2R .. _COT (libqb/include/extended_math.h; the error 5 checks and _COTH's body are as qb64pe has them) */
+static inline double qbrt_deg2rad(double v) { return v * 0.01745329251994329576923690768489; }
+static inline double qbrt_rad2deg(double v) { return v * 57.29577951308232; }
+static inline double qbrt_deg2grad(double v) { return v * 1.111111111111111; }
+static inline double qbrt_grad2deg(double v) { return v * 0.9; }
+static inline double qbrt_rad2grad(double v) { return v * 63.66197723675816; }
+static inline double qbrt_grad2rad(double v) { return v * 0.01570796326794896; }
+static inline double qbrt_arcsec(double v) {
+    if (fabs(v) < 1.0) {
+        qbrt_error(5);
+        return 0.0;
+    }
+    return acos(1.0 / v);
+}
+static inline double qbrt_arccsc(double v) {
+    if (fabs(v) < 1.0) {
+        qbrt_error(5);
+        return 0.0;
+    }
+    return asin(1.0 / v);
+}
+static inline double qbrt_arccot(double v) { return 2 * atan(1) - atan(v); }
+static inline double qbrt_sech(double v) {
+    if (v > 88.02969 || exp(v) + exp(-v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 2 / (exp(v) + exp(-v));
+}
+static inline double qbrt_csch(double v) {
+    if (v > 88.02969 || exp(v) - exp(-v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 2 / (exp(v) - exp(-v));
+}
+static inline double qbrt_coth(double v) {
+    if (v > 44.014845 || 2 * exp(v) - 1 == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 2 * exp(v) - 1;
+}
+static inline double qbrt_sec(double v) {
+    if (cos(v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 1 / cos(v);
+}
+static inline double qbrt_csc(double v) {
+    if (sin(v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 1 / sin(v);
+}
+static inline double qbrt_cot(double v) {
+    if (tan(v) == 0) {
+        qbrt_error(5);
+        return 0;
+    }
+    return 1 / tan(v);
+}
+
 /* _PI (func_pi in libqb/include/extended_math.h) */
 static inline double qbrt_pi(double mult, int32_t passed) {
     if (passed)
