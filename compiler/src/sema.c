@@ -250,9 +250,9 @@ static void reject_gl(const char *name, const char *suffix, int line) {
  * qbooster does not implement are rejected (conformance/errors/unsupported_fn_*). */
 static void reject_function_name(const char *name, const char *suffix, int line) {
     static const char *const fns[] = {
-        "CVDMBF", "CVSMBF", "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
+        "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
         "SCREEN", "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
-        "IOCTL$", "MKDMBF$", "MKSMBF$", "VARPTR$", NULL};
+        "IOCTL$", "VARPTR$", NULL};
     int dollar = !strcmp(suffix, "$");
     size_t n = strlen(name);
     for (int i = 0; fns[i]; i++) {

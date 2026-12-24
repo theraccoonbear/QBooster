@@ -226,11 +226,11 @@ _WRITEFILE	file	_WRITEFILE "a", "x"
 ASC	string	PRINT ASC("A")
 CHR$	string	PRINT CHR$(65)
 CVD	string	PRINT CVD(MKD$(1))
-CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))		#272
+CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))
 CVI	string	PRINT CVI(MKI$(1))
 CVL	string	PRINT CVL(MKL$(1))
 CVS	string	PRINT CVS(MKS$(1))
-CVSMBF	string	PRINT CVSMBF(STRING$(4, 0))		#272
+CVSMBF	string	PRINT CVSMBF(STRING$(4, 0))
 HEX$	string	PRINT HEX$(255)
 INSTR	string	PRINT INSTR("abc", "b")
 LCASE$	string	PRINT LCASE$("A")
@@ -239,11 +239,11 @@ LEN	string	PRINT LEN("abc")
 LTRIM$	string	PRINT LTRIM$("  a")
 MID$	string	PRINT MID$("abc", 2, 1)
 MKD$	string	PRINT LEN(MKD$(1))
-MKDMBF$	string	PRINT LEN(MKDMBF$(1))		#272
+MKDMBF$	string	PRINT LEN(MKDMBF$(1))
 MKI$	string	PRINT LEN(MKI$(1))
 MKL$	string	PRINT LEN(MKL$(1))
 MKS$	string	PRINT LEN(MKS$(1))
-MKSMBF$	string	PRINT LEN(MKSMBF$(1))		#272
+MKSMBF$	string	PRINT LEN(MKSMBF$(1))
 OCT$	string	PRINT OCT$(8)
 RIGHT$	string	PRINT RIGHT$("abc", 2)
 RTRIM$	string	PRINT RTRIM$("a  ")
