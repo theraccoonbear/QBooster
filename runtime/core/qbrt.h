@@ -86,6 +86,7 @@ qbrt_str *qbrt_left(qbrt_str *s, int32_t n);
 qbrt_str *qbrt_right(qbrt_str *s, int32_t n);
 qbrt_str *qbrt_mid(qbrt_str *s, int32_t start, int32_t n, int32_t passed);
 void qbrt_mid_set(qbrt_str *dst, int32_t start, int32_t n, qbrt_str *src, int32_t passed);
+void qbrt_asc_set(qbrt_str *dst, int32_t pos, int32_t code);
 qbrt_str *qbrt_ltrim(qbrt_str *s);
 qbrt_str *qbrt_rtrim(qbrt_str *s);
 qbrt_str *qbrt_ucase(qbrt_str *s);

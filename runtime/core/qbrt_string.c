@@ -238,6 +238,16 @@ void qbrt_mid_set(qbrt_str *dest, int32_t start, int32_t l, qbrt_str *src, int32
     memmove(dest->chr + start - 1, src->chr + src_offset, (size_t)l);
 }
 
+/* The ASC statement (qb64pe.bas, 'ASC statement (fully inline)'): the byte at pos
+ * (1 when the statement has no position) becomes code & 255; a position outside the
+ * string, an empty string included, is error 5. */
+void qbrt_asc_set(qbrt_str *dst, int32_t pos, int32_t code) {
+    if (pos > 0 && pos <= dst->len)
+        dst->chr[pos - 1] = (char)code;
+    else
+        qbrt_error(5);
+}
+
 /* qbs_ltrim / qbs_rtrim: spaces only */
 qbrt_str *qbrt_ltrim(qbrt_str *s) {
     int32_t i = 0;
