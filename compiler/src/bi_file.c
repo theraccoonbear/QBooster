@@ -393,7 +393,10 @@ static void emit_write(Emitter *E, Stmt *st) {
     if (st->a) {
         sb_init(&fb);
         ex_as(&fb, st->a, 'L');
-        fno = sb_take(&fb);
+        char *fx = sb_take(&fb);
+        ex_line(E, "{ int32_t pfile = " RT("file_ctx_begin") "(%s);", fx);
+        free(fx);
+        fno = xstrdup("pfile");
     }
     if (!st->nargs) {
         if (fno)
@@ -416,6 +419,8 @@ static void emit_write(Emitter *E, Stmt *st) {
         sb_printf(&b, ", %d, %d);", e->qt == QT_STRING, i == st->nargs - 1);
         emit_stmt_text(E, &b);
     }
+    if (fno)
+        ex_line(E, RT("file_ctx_end") "(); }");
     free(fno);
 }
 

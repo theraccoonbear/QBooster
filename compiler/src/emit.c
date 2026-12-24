@@ -2103,12 +2103,17 @@ static void emit_print(Emitter *E, Stmt *s) {
         ex_line(E, RT("print_newline") "();");
 }
 
-/* PRINT #n: sub_file_print(n, text, extraspace, tab, newline) per item */
+/* PRINT #n: the file number is evaluated once into a temporary (tmp_fileno), TAB and SPC count
+ * in the file until the statement ends (tab_fileno, tab_spc_cr_size), and sub_file_print(n,
+ * text, extraspace, tab, newline) runs per item (conformance/file_number_once) */
 static void emit_file_print(Emitter *E, Stmt *s) {
     StrBuf fb;
     sb_init(&fb);
     ex_as(&fb, s->a, 'L');
-    char *fno = sb_take(&fb);
+    char *fx = sb_take(&fb);
+    ex_line(E, "{ int32_t pfile = " RT("file_ctx_begin") "(%s);", fx);
+    free(fx);
+    char *fno = xstrdup("pfile");
     if (s->nitems == 0)
         ex_line(E, RT("file_print") "(%s, " RT("str_lit") "(\"\", 0), 0, 0, 1);", fno);
     int n = s->ufmt ? s->ufirst : s->nitems;
@@ -2136,6 +2141,7 @@ static void emit_file_print(Emitter *E, Stmt *s) {
     }
     if (s->ufmt)
         emit_using(E, s, fno);
+    ex_line(E, RT("file_ctx_end") "(); }");
     free(fno);
 }
 
