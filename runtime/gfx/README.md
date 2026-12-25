@@ -21,7 +21,7 @@ Alpha blending uses libqb's lookup tables (`cblend`, `ablend`), built with the s
 
 ## Palette images
 
-`_NEWIMAGE(w, h, 256)` and `_NEWIMAGE(w, h, 13)` make images of one byte per pixel with the default 256-colour palette (`restorepalette`); mode 13 differs from 256 in its font (8, not 16) and its default `CIRCLE` aspect. `PSET`, `LINE`, `CIRCLE`, `PAINT` and `CLS` store the colour masked to a byte; `COLOR` and `CLS` take a colour up to 255 and give error 5 above it. `PALETTE attr, colour` takes 6 bits per channel and stores an entry without alpha; `_PALETTECOLOR n, colour [, image]` stores the value as given and the function returns it with alpha 255; `_COPYPALETTE` copies a palette; `_RGB` and `_RGBA` with a palette image return the nearest entry. `_PUTIMAGE` copies palette to palette by index and palette to 32-bit through the palette (no blending, the entry's own alpha kept); 32-bit onto palette is error 5. A palette display page is converted to 32-bit pixels, alpha 255, each time a frame is shown (`qbrt_gfx_display_pixels`); `_SAVEIMAGE` writes the entries as they are.
+`_NEWIMAGE(w, h, 256)` and `_NEWIMAGE(w, h, 13)` make images of one byte per pixel with the default 256-colour palette (`restorepalette`); mode 13 differs from 256 in its font (8, not 16) and its default `CIRCLE` aspect. `PSET`, `LINE`, `CIRCLE`, `PAINT` and `CLS` store the colour masked to a byte; `COLOR` and `CLS` take a colour up to 255 and give error 5 above it. `PALETTE attr, colour` takes 6 bits per channel and stores an entry without alpha; `_PALETTECOLOR n, colour [, image]` stores the value as given and the function returns it with alpha 255; `_COPYPALETTE` copies a palette; `_RGB` and `_RGBA` with a palette image return the nearest entry. `_PUTIMAGE` copies palette to palette by index and palette to 32-bit through the palette (no blending, the entry's own alpha kept); 32-bit onto palette is error 5. `_NEWIMAGE(w, h, m)` for m in 1, 2, 7 to 12 makes the same one-byte image with the mode's mask (2, 1, 4, 4, 4, 2, 1, 4 bits), font and default colour; `POINT` returns the stored byte masked, `_PUTIMAGE` between palette images copies the byte unmasked, a tile `PAINT` masks each tile value, and `COLOR` and `PALETTE` follow the per-mode ranges of `qbg_sub_color` and `qbg_palette` (an attribute or colour past the range is error 5; modes 11 and 12 take 6-bit channels; mode 1's background picks one of two palettes). A mode 10 page rewrites entries 0 to 3 from entries 4 to 7 on each frame, in the phase of the clock's bit 9. A palette display page is converted to 32-bit pixels, alpha 255, each time a frame is shown (`qbrt_gfx_display_pixels`); `_SAVEIMAGE` writes the entries as they are.
 
 ## Handles
 
@@ -35,7 +35,7 @@ Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT
 
 These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error_write()`, stderr on the headless backend, exit status 1) instead of behaving differently from qb64pe:
 
-- `_NEWIMAGE` with a mode other than 13, 256 and 32 (the other palette depths, #580 phase 2), and `_PUTIMAGE` from a text image
+- `_NEWIMAGE` with mode 0 (a text image), and `_PUTIMAGE` from a text image
 - `COLOR` on a text destination other than the console, `_PRINTSTRING` on a text image
 - `CLS` and `LOCATE` anywhere but the console (a text page or a 32-bit image), and `CSRLIN`, `POS`, `TAB` and `SPC` there too (ADR-1272)
 - `_PUTIMAGE` with the same image as source and destination
