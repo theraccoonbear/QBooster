@@ -210,13 +210,11 @@ static void sema_paint(Sema *s, Stmt *st) {
         sx_expr(s, st->args[i]);
         if (i == 4)
             sx_need_str(st->args[i], "PAINT background");
-        else if (i != 2)
+        else if (i == 2 && st->args[i]->qt == QT_STRING)
+            st->mode |= PAINT_TILE;
+        else
             sx_need_num(st->args[i], "PAINT");
     }
-    if (st->args[2] && st->args[2]->qt == QT_STRING)
-        st->mode |= PAINT_TILE;
-    else if (st->args[2])
-        sx_need_num(st->args[2], "PAINT");
 }
 
 static void emit_paint(Emitter *E, Stmt *st) {
