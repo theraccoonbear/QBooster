@@ -49,4 +49,11 @@ void qbrt_lib_dls_negate(int16_t *v);
 void qbrt_lib_dls_tick(void);
 int32_t qbrt_lib_dls_ticks(void);
 
+/* The functions an unnamed DECLARE LIBRARY block may declare (ADR-1592):
+ * libqb's getpid (through qbrt_plat_getpid) and two no-ops that qb64pe's IDE
+ * calls on Windows. */
+int32_t qbrt_lib_getpid(void);
+void qbrt_lib_set_foreground_window(int64_t hwnd);
+int32_t qbrt_lib_logical_drives(void);
+
 #endif

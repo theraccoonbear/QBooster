@@ -85,7 +85,7 @@ INTEGER	core	DIM a AS INTEGER\nPRINT a
 IS	core	SELECT CASE 1\nCASE IS > 0: PRINT 1\nEND SELECT
 LBOUND	core	DIM a(3)\nPRINT LBOUND(a)
 LET	core	LET a = 1\nPRINT a
-LIBRARY	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only the libraries the runtime provides as shims (ADR-1048); any other DECLARE LIBRARY is excluded (ADR-1317)
+LIBRARY	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only the libraries the runtime provides as shims (ADR-1048) and an unnamed block of getpid, set_foreground_window and logical_drives (ADR-1592); any other DECLARE LIBRARY is excluded (ADR-1317)
 LONG	core	DIM a AS LONG\nPRINT a
 LOOP	core	DO\nx = x + 1\nLOOP WHILE x < 2\nPRINT x
 MOD	core	PRINT 7 MOD 3
