@@ -108,11 +108,14 @@ timeout 120 "$CC" $CFLAGS -c -o "$work/app.o" "$work/app.c" </dev/null >"$work/c
 
 # the program's parts in parallel, then the link; -Wl,-q keeps the relocations
 # vita-elf-create reads
-# shellcheck disable=SC2086 # CFLAGS and LIBS are word lists
-timeout "$COMPILE_TIMEOUT" scripts/cc-program.sh -j "$JOBS" --objdir "$work/obj" "$work/$name.elf" "$src" "$CC" $CFLAGS \
-    -Iruntime/core -- "$work/app.o" -Wl,-q $LIBS -lstdc++ -lm </dev/null >"$work/program.log" 2>&1 ||
-    { tail -n 30 "$work/program.log" >&2; die "the C compile of $src or the link failed"; }
-[ ! -s "$work/program.log" ] || { head -n 30 "$work/program.log" >&2; die "the compiler or the linker printed diagnostics"; }
+link_program() {
+    # shellcheck disable=SC2086 # CFLAGS and LIBS are word lists
+    timeout "$COMPILE_TIMEOUT" scripts/cc-program.sh -j "$JOBS" --objdir "$work/obj" "$work/$name.elf" "$src" "$CC" $CFLAGS \
+        -Iruntime/core -- "$work/app.o" -Wl,-q $LIBS -lstdc++ -lm "$@" </dev/null >"$work/program.log" 2>&1 ||
+        { tail -n 30 "$work/program.log" >&2; die "the C compile of $src or the link failed"; }
+    [ ! -s "$work/program.log" ] || { head -n 30 "$work/program.log" >&2; die "the compiler or the linker printed diagnostics"; }
+}
+link_program
 
 # QBooster's own code, the program's objects and the runtime: no fused
 # multiply-add, no NEON floating point, and the IEEE mode on the program thread
@@ -129,8 +132,22 @@ fused=$(grep -cE $'\tvf(n)?m[as](\t|\\.)' "$work/all.dis")
 [ "$fused" = 0 ] || die "the linked program holds $fused fused multiply-add instructions"
 rm -f "$work/all.dis"
 
-"$BIN/vita-elf-create" "$work/$name.elf" "$work/$name.velf" </dev/null >"$work/velf.log" 2>&1 ||
-    { tail -n 30 "$work/velf.log" >&2; die "vita-elf-create failed"; }
+# vita-elf-create appends its SCE data to the end of the first segment, and the
+# linker starts the data segment at the next 64 KiB boundary: a program whose
+# code ends within 4312 bytes of that boundary fails with "segment 1 overlaps"
+# (the same ELF layout at any other size links). 8 KiB of read-only padding
+# moves the end by 8 KiB, which puts the next boundary 56 KiB or more away.
+if ! "$BIN/vita-elf-create" "$work/$name.elf" "$work/$name.velf" </dev/null >"$work/velf.log" 2>&1; then
+    grep -q 'segment 1 overlaps' "$work/velf.log" || { tail -n 30 "$work/velf.log" >&2; die "vita-elf-create failed"; }
+    echo "vita-app: the code ends too near a segment boundary for vita-elf-create; relinking with 8 KiB of padding" >&2
+    printf '%s\n' 'const char qbrt_vita_pad[8192] = {1};' >"$work/pad.c"
+    # shellcheck disable=SC2086 # CFLAGS is a word list
+    timeout 120 "$CC" $CFLAGS -c -o "$work/pad.o" "$work/pad.c" </dev/null >"$work/cc.log" 2>&1 ||
+        { tail -n 30 "$work/cc.log" >&2; die "the padding compile failed"; }
+    link_program "$work/pad.o" -Wl,-u,qbrt_vita_pad
+    "$BIN/vita-elf-create" "$work/$name.elf" "$work/$name.velf" </dev/null >"$work/velf.log" 2>&1 ||
+        { tail -n 30 "$work/velf.log" >&2; die "vita-elf-create failed after padding"; }
+fi
 "$BIN/vita-make-fself" -s "$work/$name.velf" "$work/eboot.bin" </dev/null >"$work/fself.log" 2>&1 ||
     { tail -n 30 "$work/fself.log" >&2; die "vita-make-fself failed"; }
 "$BIN/vita-mksfoex" -s "TITLE_ID=$tid" "$title" "$work/param.sfo" </dev/null >"$work/sfo.log" 2>&1 ||
