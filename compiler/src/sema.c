@@ -2138,6 +2138,10 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
             st->lab = use_label(s->prog->labels, st->label, st->line, "");
         return;
     case ST_END:
+        if (st->value) {
+            type_expr(s, st->value);
+            sx_need_num(st->value, "END");
+        }
         return;
     case ST_SYSTEM:
         if (st->value) {
