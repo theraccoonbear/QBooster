@@ -46,7 +46,8 @@ int qbrt_gfx_has_console(void);
 /* SCREEN handle (qbg_screen, custom screen path): the image becomes the
  * screen, _DEST and _SOURCE; the previous pages are freed, a previous custom
  * screen is kept as an ordinary image. A mode number fails fast. */
-void qbrt_screen(int32_t mode);
+void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage, int32_t erase, int32_t passed);
+void qbrt_pcopy(int32_t src, int32_t dst);
 /* _DISPLAY statement (sub__display): nothing with $SCREENHIDE; otherwise
  * automatic display ends and a 32-bit display page goes to
  * qbrt_plat_present_frame. */

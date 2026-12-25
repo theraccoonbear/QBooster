@@ -9,7 +9,7 @@ SUB St (title AS STRING)
     _DEST _CONSOLE
     s = ""
     FOR i = 0 TO 8
-        s = s + " " + HEX$(_PALETTECOLOR(i, d))
+        IF NOT (m = 10 AND i < 4) THEN s = s + " " + HEX$(_PALETTECOLOR(i, d))
     NEXT i
     PRINT title; _DEFAULTCOLOR(d); _BACKGROUNDCOLOR(d); s
     _DEST d

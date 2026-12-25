@@ -394,11 +394,21 @@ static int32_t validatepage(int32_t n) {
     if (!page[n]) {
         qbrt_img *p0 = &qbrt_gfx_imgs[page[0]];
         int32_t w = p0->width, h = p0->height, font = (int32_t)p0->font;
-        int32_t i = new_text_image(w, h);
-        if (i < 0)
+        int32_t mode = p0->compatible_mode, i;
+        /* libqb: imgnew of page 0's size and mode, sharing page 0's palette */
+        if (p0->text)
+            i = new_text_image(w, h);
+        else if (p0->px8)
+            i = new_image8(w, h, mode);
+        else
+            i = new_image32(w, h);
+        if (i <= 0)
             return -1;
         qbrt_gfx_imgs[i].screen = 1;
         qbrt_gfx_imgs[i].font = (uint32_t)font;
+        p0 = &qbrt_gfx_imgs[page[0]];
+        if (p0->px8)
+            memcpy(qbrt_gfx_imgs[i].pal, p0->pal, sizeof p0->pal);
         page[n] = i;
     }
     return page[n];
@@ -604,30 +614,241 @@ int32_t qbrt_display_get(void) {
     return -qbrt_gfx_display_index;
 }
 
-void qbrt_screen(int32_t mode) {
-    int32_t i, n;
+/* defaultcolors(): the write page's colours as a mode starts them. */
+static void default_colors(qbrt_img *wp) {
+    wp->color = 15;
+    wp->background_color = 0;
+    switch (wp->compatible_mode) {
+    case 0: wp->color = 7; break;
+    case 1: wp->color = 3; break;
+    case 2: wp->color = 1; break;
+    case 10: wp->color = 3; break;
+    case 11: wp->color = 1; break;
+    case 32:
+        wp->color = 0xFFFFFFFFu;
+        wp->background_color = 0xFF000000u;
+        break;
+    default: break;
+    }
+    wp->draw_color = wp->color;
+}
+
+/* A character cell's size in pixels: fonts 8, 14 and 16 are 8 wide, the
+ * 40-column fonts 9, 15 and 17 twice that (fontwidth, fontheight). */
+static void cell_size(uint32_t font, int32_t *cw, int32_t *ch) {
+    *cw = (font == 9 || font == 15 || font == 17) ? 16 : 8;
+    *ch = font == 9 ? 8 : font == 15 ? 14 : font == 17 ? 16 : (int32_t)font;
+}
+
+/* The SCREEN 0 pages: eight text images of x by y characters (qbg_screen,
+ * mode 0). */
+static int screen_text_pages(int32_t prev_w, int32_t prev_h) {
+    int32_t x = 80, y = 25, f = 16, n;
+    if (prev_w == 80 && prev_h == 50)
+        y = 50, f = 8;
+    else if (prev_w == 40 && prev_h == 50)
+        x = 40, y = 50, f = 9;
+    else if (prev_w == 80 && prev_h == 43)
+        y = 43, f = 8;
+    else if (prev_w == 40 && prev_h == 43)
+        x = 40, y = 43, f = 9;
+    else if (prev_w == 40 && prev_h == 25)
+        x = 40, f = 17;
+    for (n = 0; n < 8; n++) {
+        int32_t i = new_text_image(x, y);
+        if (i < 0)
+            return 0;
+        qbrt_gfx_imgs[i].font = (uint32_t)f;
+        qbrt_gfx_imgs[i].screen = 1;
+        if (n >= pages) {
+            int32_t *t = xrealloc(page, (size_t)(n + 1) * sizeof *page);
+            if (!t)
+                return 0;
+            page = t;
+            pages = n + 1;
+        }
+        page[n] = i;
+    }
+    return 1;
+}
+
+/* qbg_screen: SCREEN [mode] [, colorswitch] [, apage] [, vpage] [, erase].
+ * passed: 1 mode, 4 apage, 8 vpage (the colour switch and erase are not read). */
+void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage, int32_t erase, int32_t passed) {
+    static int32_t last_active_page;
+    int32_t i, i2, change = 0, n;
+    (void)colorswitch;
+    (void)erase;
     qbrt_gfx_init();
-    if (mode >= 0) {
-        qbrt_unimplemented("SCREEN with a mode number");
+    i2 = page[0];
+    if (passed & 1) {
+        if (mode < 0) {
+            i = qbrt_gfx_resolve(mode);
+            if (i < 0)
+                return;
+            if (i != i2)
+                change = 1;
+        } else {
+            if (mode == 3 || mode == 4 || mode == 5 || mode == 6 || mode > 13) {
+                qbrt_error(5);
+                return;
+            }
+            if (qbrt_gfx_imgs[i2].compatible_mode != mode)
+                change = 1;
+        }
+    }
+    if (passed & 4) {
+        if (apage < 0) {
+            qbrt_error(5);
+            return;
+        }
+        if (!(passed & 8)) {
+            passed |= 8;
+            vpage = apage;
+        }
+        if (!(change & 1)) {
+            i = validatepage(apage);
+            if (i < 0)
+                return;
+            if (i != qbrt_gfx_read_index || i != qbrt_gfx_write_index)
+                change |= 2;
+        }
+    }
+    if (passed & 8) {
+        if (vpage < 0) {
+            qbrt_error(5);
+            return;
+        }
+        if (!(change & 1)) {
+            i = validatepage(vpage);
+            if (i < 0)
+                return;
+            if (i != qbrt_gfx_display_index)
+                change |= 2;
+        }
+    }
+    if (!change)
+        return;
+
+    if ((passed & 1) && (change & 1)) {
+        int32_t prev_w, prev_h, ni = -1;
+        const qbrt_img *cur = &qbrt_gfx_imgs[page[0]];
+        if (cur->compatible_mode == 0) {
+            prev_w = cur->width;
+            prev_h = cur->height;
+        } else {
+            int32_t cw, ch;
+            cell_size(cur->font, &cw, &ch);
+            prev_w = cur->width / cw;
+            prev_h = cur->height / ch;
+        }
+        if (mode < 0)
+            ni = qbrt_gfx_resolve(mode);
+        /* libqb frees the old pages before it makes the new one, which decides
+         * the new image's handle */
+        for (n = 1; n < pages; n++)
+            if (page[n])
+                qbrt_gfx_freeimg(page[n]);
+        if (keep_page0)
+            qbrt_gfx_imgs[page[0]].screen = 0;
+        else
+            qbrt_gfx_freeimg(page[0]);
+        keep_page0 = 0;
+        pages = 1;
+        page[0] = 0;
+        if (mode == 0) {
+            if (!screen_text_pages(prev_w, prev_h))
+                abort();
+            ni = page[0];
+        } else {
+            if (mode > 0) {
+                static const int16_t dims[14][2] = {{0, 0},     {320, 200}, {640, 200}, {0, 0},     {0, 0},
+                                                    {0, 0},     {0, 0},     {320, 200}, {640, 200}, {640, 350},
+                                                    {640, 350}, {640, 480}, {640, 480}, {320, 200}};
+                ni = new_image8(dims[mode][0], dims[mode][1], mode);
+                if (!ni)
+                    abort();
+                if ((mode == 12 || mode == 11) && prev_w == 80 && prev_h == 60)
+                    qbrt_gfx_imgs[ni].font = 8;
+                if ((mode == 10 || mode == 9) && prev_w == 80 && prev_h == 43)
+                    qbrt_gfx_imgs[ni].font = 8;
+            }
+            page[0] = ni;
+            qbrt_gfx_imgs[ni].screen = 1;
+            if (mode < 0)
+                keep_page0 = 1;
+        }
+        qbrt_gfx_display_index = ni;
+        qbrt_gfx_write_index = ni;
+        qbrt_gfx_read_index = ni;
+        last_active_page = 0;
+    }
+
+    if (passed & 4) {
+        i = validatepage(apage);
+        if (i < 0)
+            return;
+        if (qbrt_gfx_write_index != i || qbrt_gfx_read_index != i) {
+            qbrt_img *old = &qbrt_gfx_imgs[page[last_active_page < pages && page[last_active_page] ? last_active_page : 0]];
+            float ox = old->x, oy = old->y;
+            qbrt_gfx_write_index = i;
+            qbrt_gfx_read_index = i;
+            default_colors(&qbrt_gfx_imgs[i]);
+            if (last_active_page != apage) {
+                if (!qbrt_gfx_imgs[i].text) {
+                    qbrt_gfx_imgs[i].x = ox;
+                    qbrt_gfx_imgs[i].y = oy;
+                }
+                last_active_page = apage;
+            }
+        }
+    }
+    if (passed & 8) {
+        i = validatepage(vpage);
+        if (i < 0)
+            return;
+        if (qbrt_gfx_display_index != i) {
+            qbrt_gfx_display_index = i;
+            default_colors(qbrt_gfx_wp());
+        }
+    }
+}
+
+/* sub_pcopy: PCOPY source, destination (SCREEN pages, or image handles) */
+void qbrt_pcopy(int32_t src, int32_t dst) {
+    qbrt_img *s, *d;
+    int32_t si, di;
+    qbrt_gfx_init();
+    /* an image that is not valid is error 5, not 258 (sub_pcopy) */
+    if ((src < 0 && (src == INT32_MIN || -src >= nextimg || !qbrt_gfx_imgs[-src].valid)) ||
+        (dst < 0 && (dst == INT32_MIN || -dst >= nextimg || !qbrt_gfx_imgs[-dst].valid))) {
+        if (src >= 0)
+            validatepage(src);
+        qbrt_error(5);
         return;
     }
-    i = qbrt_gfx_resolve(mode);
-    if (i < 0 || i == page[0])
+    si = qbrt_gfx_resolve(src);
+    if (si < 0)
         return;
-    for (n = 1; n < pages; n++)
-        if (page[n])
-            qbrt_gfx_freeimg(page[n]);
-    if (keep_page0)
-        qbrt_gfx_imgs[page[0]].screen = 0;
-    else
-        qbrt_gfx_freeimg(page[0]);
-    pages = 1;
-    page[0] = i;
-    qbrt_gfx_imgs[i].screen = 1;
-    qbrt_gfx_display_index = i;
-    qbrt_gfx_write_index = i;
-    qbrt_gfx_read_index = i;
-    keep_page0 = 1;
+    di = qbrt_gfx_resolve(dst);
+    if (di < 0)
+        return;
+    if (si == di)
+        return;
+    s = &qbrt_gfx_imgs[si];
+    d = &qbrt_gfx_imgs[di];
+    if ((s->text ? 2 : s->px8 ? 1 : 4) != (d->text ? 2 : d->px8 ? 1 : 4) || s->width != d->width || s->height != d->height) {
+        qbrt_error(5);
+        return;
+    }
+    if (s->px8 && d->mask < s->mask) {
+        qbrt_error(5);
+        return;
+    }
+    if (s->px8)
+        memcpy(d->px8, s->px8, (size_t)d->width * (size_t)d->height);
+    else if (s->px)
+        memcpy(d->px, s->px, (size_t)d->width * (size_t)d->height * 4);
 }
 
 void qbrt_display(void) {
@@ -748,7 +969,7 @@ int32_t qbrt_blend_get(int32_t i, int32_t passed) {
     return 0;
 }
 
-void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed) {
+static void color_impl(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed) {
     int32_t sod = 0;
     qbrt_img *wp;
     (void)border;
@@ -1124,7 +1345,7 @@ uint32_t qbrt_rgba(int32_t r, int32_t g, int32_t b, int32_t a, int32_t i, int32_
  * is 6 bits per channel (blue in bits 16-21, green 8-13, red 0-5), scaled to
  * 8 bits; the stored entry has no alpha, as in libqb. A text page takes an
  * EGA colour number 0-63 for attributes 0-15. */
-void qbrt_palette(uint32_t attribute, uint32_t col, int32_t passed) {
+static void palette_impl(uint32_t attribute, uint32_t col, int32_t passed) {
     qbrt_img *wp;
     int32_t r, g, b;
     if (qbrt_new_error)
@@ -1194,7 +1415,7 @@ void qbrt_palette(uint32_t attribute, uint32_t col, int32_t passed) {
 
 /* sub__palettecolor, func__palettecolor, sub__copypalette: images without a
  * palette (32-bit) are error 5, as is an index outside 0-255. */
-void qbrt_palettecolor_set(int32_t n, uint32_t c, int32_t i, int32_t passed) {
+static void palettecolor_set_impl(int32_t n, uint32_t c, int32_t i, int32_t passed) {
     int32_t k;
     if (qbrt_new_error)
         return;
@@ -1222,7 +1443,7 @@ uint32_t qbrt_palettecolor(int32_t n, int32_t i, int32_t passed) {
     return qbrt_gfx_imgs[k].pal[n] | 0xFF000000u;
 }
 
-void qbrt_copypalette(int32_t i, int32_t i2, int32_t passed) {
+static void copypalette_impl(int32_t i, int32_t i2, int32_t passed) {
     int32_t src, dst;
     if (qbrt_new_error)
         return;
@@ -1242,4 +1463,62 @@ void qbrt_copypalette(int32_t i, int32_t i2, int32_t passed) {
         return;
     }
     memcpy(qbrt_gfx_imgs[dst].pal, qbrt_gfx_imgs[src].pal, sizeof qbrt_gfx_imgs[dst].pal);
+}
+
+/* A screen's pages share one palette in libqb (validatepage links it): after a
+ * call that changed one page's palette, give it to the others. */
+static int share_begin(uint32_t snap[256]) {
+    int32_t n, k = 0;
+    if (!initialised || pages < 2 || !qbrt_gfx_imgs[page[0]].px8)
+        return 0;
+    for (n = 0; n < pages; n++)
+        k += page[n] && qbrt_gfx_imgs[page[n]].px8;
+    if (k < 2)
+        return 0;
+    memcpy(snap, qbrt_gfx_imgs[page[0]].pal, 256 * sizeof *snap);
+    return 1;
+}
+
+static void share_end(const uint32_t snap[256]) {
+    int32_t n, src = -1;
+    for (n = 0; n < pages && src < 0; n++)
+        if (page[n] && qbrt_gfx_imgs[page[n]].px8 && memcmp(qbrt_gfx_imgs[page[n]].pal, snap, 256 * sizeof *snap))
+            src = page[n];
+    if (src < 0)
+        return;
+    for (n = 0; n < pages; n++)
+        if (page[n] && page[n] != src && qbrt_gfx_imgs[page[n]].px8)
+            memcpy(qbrt_gfx_imgs[page[n]].pal, qbrt_gfx_imgs[src].pal, 256 * sizeof(uint32_t));
+}
+
+void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed) {
+    uint32_t snap[256];
+    int sh = share_begin(snap);
+    color_impl(fg, bg, border, i, passed);
+    if (sh)
+        share_end(snap);
+}
+
+void qbrt_palette(uint32_t attribute, uint32_t col, int32_t passed) {
+    uint32_t snap[256];
+    int sh = share_begin(snap);
+    palette_impl(attribute, col, passed);
+    if (sh)
+        share_end(snap);
+}
+
+void qbrt_palettecolor_set(int32_t n, uint32_t c, int32_t i, int32_t passed) {
+    uint32_t snap[256];
+    int sh = share_begin(snap);
+    palettecolor_set_impl(n, c, i, passed);
+    if (sh)
+        share_end(snap);
+}
+
+void qbrt_copypalette(int32_t i, int32_t i2, int32_t passed) {
+    uint32_t snap[256];
+    int sh = share_begin(snap);
+    copypalette_impl(i, i2, passed);
+    if (sh)
+        share_end(snap);
 }

@@ -609,7 +609,7 @@ async function sssTouch(page) {
 // the hero with a link to apps/sss/, and the link and the shared page code load.
 async function gallery(page) {
   const url0 = new URL(opt.url);
-  await until('the gallery to list its programs', () => page.eval(`document.documentElement.dataset.ready === '1'`), 30000);
+  await until('the gallery to list its programs', () => page.eval(`!!document.documentElement && document.documentElement.dataset.ready === '1'`), 30000);
   const g = await page.eval(`({ path: location.pathname + location.search + location.hash, title: document.title,
     h1: document.querySelector('h1').textContent,
     hero: (() => { const a = document.querySelector('#featured a.play'); return a && { name: a.dataset.app, href: a.href, text: a.textContent }; })(),

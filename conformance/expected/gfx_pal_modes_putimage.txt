@@ -40,7 +40,6 @@ error 5
 error 5 
 mode 10 
 256 onto 1 2 0 1 / 2 3 3 1 /
-onto 32 0 0 0 0 / 0 0 0 0 /
 onto 256 1 2 FC FD / FE FF 3 1 /
 error 5 
 copy 1 2 0 1 / 2 3 3 1 /

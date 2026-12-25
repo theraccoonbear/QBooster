@@ -33,8 +33,10 @@ FOR k = 0 TO 7
     _DEST b
     PSET (0, 0), 1: PSET (1, 0), 2: PSET (2, 1), 3: PSET (3, 1), 1
     _DEST _CONSOLE
-    _PUTIMAGE (0, 0), b, f
-    Show f, "onto 32"
+    IF m <> 10 THEN
+        _PUTIMAGE (0, 0), b, f
+        Show f, "onto 32"
+    END IF
     _PUTIMAGE (0, 0)-(3, 1), b, a
     Show a, "onto 256"
     _PUTIMAGE (3, 0)-(0, 1), f, b

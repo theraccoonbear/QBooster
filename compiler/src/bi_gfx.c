@@ -304,6 +304,14 @@ static void sema_palette(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_palette(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "palette", "UU", "%d", st->mode); }
 
+/* SCREEN [mode] [, [colorswitch] [, [apage] [, [vpage] [, erase]]]] (qbg_screen; the mask bit of an
+ * argument is 1 << its position) */
+static Stmt *parse_screen(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 5); }
+
+static void sema_screen(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_screen(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "screen", "LLLLL", "%d", st->mode); }
+
 /* LOCATE [row] [, [column] [, [cursor] [, [start] [, stop]]]] (qbg_sub_locate) */
 static Stmt *parse_locate(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 5); }
 
@@ -700,7 +708,8 @@ const StmtDef gfx_stmts[] = {
     {"_LOGERROR", NULL, "log_message", "S", NULL, NULL, NULL},
     {"WIDTH", NULL, NULL, NULL, parse_width, sema_width, emit_width},
     {"VIEW", "PRINT", NULL, NULL, parse_view_print, sema_view_print, emit_view_print},
-    {"SCREEN", NULL, "screen", "L", NULL, NULL, NULL},
+    {"SCREEN", NULL, NULL, NULL, parse_screen, sema_screen, emit_screen},
+    {"PCOPY", NULL, "pcopy", "LL", NULL, NULL, NULL},
     {"_DISPLAY", NULL, "display", "", NULL, NULL, NULL},
     {"_AUTODISPLAY", NULL, "autodisplay", "", NULL, NULL, NULL},
     {"_FULLSCREEN", NULL, NULL, NULL, parse_fullscreen, sema_fullscreen, emit_fullscreen},
