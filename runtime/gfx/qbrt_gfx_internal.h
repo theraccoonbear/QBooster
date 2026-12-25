@@ -21,13 +21,16 @@ typedef struct qbrt_img {
     uint8_t alpha_disabled;
     uint8_t print_mode; /* 1 keep background, 2 only background, 3 fill */
     int32_t width, height;
-    int32_t compatible_mode; /* 0 text, 32 */
+    int32_t compatible_mode; /* 0 text, 13, 256 (palette), 32 */
     uint32_t color, background_color, draw_color;
     uint32_t font; /* 8, 14, 16 */
     int32_t transparent_color;
     float x, y; /* graphics cursor (STEP) */
     uint32_t *px;     /* 32-bit pixels, 0xAARRGGBB, rows top to bottom */
-    uint32_t pal[16]; /* text images */
+    uint8_t *px8;     /* palette images: one byte per pixel, rows top to bottom */
+    uint32_t mask;    /* palette images: the highest pixel value */
+    uint32_t pal[256]; /* palette images: 0xAARRGGBB per index; text images: the first 16 */
+    uint32_t *conv;             /* palette images: the display conversion buffer */
     struct qbrt_mem_lock *lock; /* _MEMIMAGE: the lock of the block, made on first use */
     int64_t lock_id;            /* its id when made: non-zero once tagged */
 } qbrt_img;
@@ -50,6 +53,19 @@ int qbrt_gfx_screen_shown(void);
 
 static inline qbrt_img *qbrt_gfx_wp(void) { return &qbrt_gfx_imgs[qbrt_gfx_write_index]; }
 static inline qbrt_img *qbrt_gfx_rp(void) { return &qbrt_gfx_imgs[qbrt_gfx_read_index]; }
+
+/* palette_256 and palette_64 (libqb's startup tables, alpha set) and
+ * restorepalette(): the default palette of a palette image. */
+extern const uint8_t qbrt_file_qb64_pal[1024], qbrt_file_qb64ega_pal[256];
+extern uint32_t qbrt_gfx_palette_256[256];
+extern uint32_t qbrt_gfx_palette_64[64];
+void qbrt_gfx_palettes_init(void);
+void qbrt_gfx_restorepalette(qbrt_img *im);
+/* The pixels of a palette image through its palette, as 0xAARRGGBB with the
+ * alpha forced to 255 (the display ignores the palette's alpha). The buffer is
+ * owned by the image and valid until the next call for it. NULL when out of
+ * memory. */
+const uint32_t *qbrt_gfx_display_pixels(qbrt_img *im);
 
 /* Blend tables (init_blend in libqb.cpp). */
 extern uint8_t *qbrt_gfx_cblend;
@@ -83,7 +99,12 @@ static inline void qbrt_gfx_blendpx(uint32_t *o, uint32_t col) {
 
 /* pset() on the destination: no clipping; honours _DONTBLEND. */
 static inline void qbrt_gfx_pset(qbrt_img *im, int32_t x, int32_t y, uint32_t col) {
-    uint32_t *o = im->px + ((intptr_t)y * im->width + x);
+    uint32_t *o;
+    if (im->px8) {
+        im->px8[(intptr_t)y * im->width + x] = (uint8_t)(col & im->mask);
+        return;
+    }
+    o = im->px + ((intptr_t)y * im->width + x);
     if (im->alpha_disabled)
         *o = col;
     else

@@ -52,9 +52,9 @@ runtime/
   snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE
   core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011); arrays of a TYPE (ADR-0017)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
-  gfx/qbrt_image.c    image store and handles, blend tables, COLOR/_PRINTMODE/_FONT, CLS/LOCATE/CSRLIN/POS on the console, _RGB/_RGBA, SCREEN, _DISPLAY, _SCREENSHOW
+  gfx/qbrt_image.c    image store and handles, blend tables, palettes (PALETTE, _PALETTECOLOR, _COPYPALETTE), COLOR/_PRINTMODE/_FONT, CLS/LOCATE/CSRLIN/POS on the console, _RGB/_RGBA, SCREEN, _DISPLAY, _SCREENSHOW
   gfx/qbrt_window.c   _FULLSCREEN, Alt+Enter, _SMOOTH, _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY
-  gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style), CIRCLE (arcs, radius lines, aspect), PAINT (colour, tile pattern)
+  gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style), CIRCLE (arcs, radius lines, aspect), PAINT (colour, tile pattern), on 32-bit and palette images
   gfx/qbrt_putimage.c _PUTIMAGE
   gfx/qbrt_printstring.c, qbrt_font_data.c  _PRINTSTRING with the built-in 8/14/16 fonts
   gfx/qbrt_imagefile.c _LOADIMAGE and _SAVEIMAGE (PNG, 32-bit images; ADR-1042)
