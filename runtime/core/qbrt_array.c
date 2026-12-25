@@ -199,6 +199,12 @@ void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds) {
             qbrt_str **dst = a->data, **src = old.data;
             for (uint64_t i = 0; i < copy; i++)
                 qbrt_str_set(dst[i], src[i]);
+        } else if (copy && a->ops && a->ops->copy) {
+            /* a TYPE with strings: the old values are freed below, so each
+             * surviving one is copied by the TYPE's own copy (#575) */
+            char *dst = a->data, *src = old.data;
+            for (uint64_t i = 0; i < copy; i++)
+                a->ops->copy(dst + i * (uint64_t)a->elsize, src + i * (uint64_t)a->elsize);
         } else if (copy) {
             memcpy(a->data, old.data, (size_t)copy * (size_t)a->elsize);
         }
