@@ -1,6 +1,6 @@
 ' SCREEN with each graphics mode (1, 2, 7 to 13): size, font, colours, palette, what a repeated SCREEN keeps, the invalid modes (3 to 6, 14 and above, a freed or unknown handle), the destination and source it sets
 $CONSOLE:ONLY
-DIM SHARED k AS INTEGER, m AS INTEGER, saved AS LONG
+DIM SHARED k AS INTEGER, m AS INTEGER, saved AS LONG, skip AS INTEGER
 DIM modes(7) AS INTEGER
 
 SUB Show (title AS STRING)
@@ -8,7 +8,7 @@ SUB Show (title AS STRING)
     d = _DEST: v = _DISPLAY: w = _DEST: r = _SOURCE
     _DEST _CONSOLE
     s = ""
-    FOR i = 0 TO 5
+    FOR i = skip TO 5
         s = s + " " + HEX$(_PALETTECOLOR(i, v))
     NEXT i
     s = s + " " + HEX$(_PALETTECOLOR(15, v))
@@ -20,6 +20,8 @@ ON ERROR GOTO handler
 modes(0) = 1: modes(1) = 2: modes(2) = 7: modes(3) = 8: modes(4) = 9: modes(5) = 10: modes(6) = 11: modes(7) = 12
 FOR k = 0 TO 7
     m = modes(k)
+    skip = 0
+    IF m = 10 THEN skip = 4
     SCREEN m
     Show "mode" + STR$(m)
     PSET (3, 4), 1

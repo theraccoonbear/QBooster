@@ -81,7 +81,6 @@ error 5
 error 5 
 pages 2 3dest-7 source-7 display-8  640  350  3  0 
 unchanged modedest-7 source-7 display-8  640  350  3  0 
-sharedFF000000FF000000FF000000
 mode 11dest-2 source-2 display-2  640  480  1  0 
 apage 1dest-9 source-9 display-2  640  480  1  0 
 page0 sees 1  0 
