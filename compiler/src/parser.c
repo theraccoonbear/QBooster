@@ -1961,12 +1961,31 @@ static Stmt *parse_statement_raw(Parser *p) {
             p->prog->screen_hide = 1;
             return NULL;
         }
-        /* Only the window shows it: the screen keeps its size
-         * (conformance/win_resize_stretch.bas). */
-        if (!strcmp(t->text, "$RESIZE:STRETCH")) {
-            p->prog->resize_stretch = 1;
+        /* qb64pe's prepass keeps the last one of these (ResizeOn, ResizeScale,
+         * ScreenHideOn); only the window shows them: the screen keeps its size
+         * (conformance/win_resize_stretch.bas, meta_resize_*, meta_screenshow_*). */
+        if (!strcmp(t->text, "$SCREENSHOW")) {
+            p->prog->screen_hide = 0;
             return NULL;
         }
+        if (!strcmp(t->text, "$RESIZE:OFF")) {
+            p->prog->resize = 0;
+            return NULL;
+        }
+        if (!strcmp(t->text, "$RESIZE:ON")) {
+            p->prog->resize = 1;
+            return NULL;
+        }
+        if (!strcmp(t->text, "$RESIZE:STRETCH")) {
+            p->prog->resize = 2;
+            return NULL;
+        }
+        if (!strcmp(t->text, "$RESIZE:SMOOTH")) {
+            p->prog->resize = 3;
+            return NULL;
+        }
+        if (!strncmp(t->text, "$RESIZE", 7))
+            fatal_at(line, "Syntax error");
         if (!strcmp(t->text, "$CHECKING:ON") || !strcmp(t->text, "$CHECKING:OFF"))
             return NULL;
         if (!strcmp(t->text, "$DYNAMIC") || !strcmp(t->text, "$STATIC")) {

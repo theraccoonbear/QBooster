@@ -27,7 +27,7 @@
 addToLibrary({
   $qbrtWeb: {
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
-    stretch: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
+    stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
     audio: null, audioEnd: 0,
     pads: new Map(), padIds: 0, padEvents: [], touch: null,
@@ -72,7 +72,7 @@ addToLibrary({
     cv.style.top = y + 'px';
     cv.style.width = w + 'px';
     cv.style.height = h + 'px';
-    cv.style.imageRendering = s.fsMode && s.fsSmooth ? 'auto' : 'pixelated';
+    cv.style.imageRendering = s.smooth || s.fsMode && s.fsSmooth ? 'auto' : 'pixelated';
   },
 
   // A pointer position as the program's window pixel. The window is the
@@ -350,9 +350,11 @@ addToLibrary({
     return 1;
   },
 
-  qbrt_browser_js_resize_stretch__deps: ['$qbrtWeb', '$qbrtWebLayout'],
-  qbrt_browser_js_resize_stretch: () => {
-    qbrtWeb.stretch = true;
+  // mode: 1 $RESIZE:ON (the page's canvas is always resizable: nothing to do), 2 STRETCH, 3 SMOOTH (stretch, filtered)
+  qbrt_browser_js_resize__deps: ['$qbrtWeb', '$qbrtWebLayout'],
+  qbrt_browser_js_resize: (mode) => {
+    qbrtWeb.stretch = mode >= 2;
+    qbrtWeb.smooth = mode === 3;
     qbrtWebLayout();
   },
 
