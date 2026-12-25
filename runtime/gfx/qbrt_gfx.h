@@ -72,7 +72,7 @@ int32_t qbrt_desktopwidth(void);   /* _DESKTOPWIDTH */
 int32_t qbrt_desktopheight(void);  /* _DESKTOPHEIGHT */
 int32_t qbrt_smooth_get(void);   /* _SMOOTH function: -1 after _FULLSCREEN ..., _SMOOTH */
 int32_t qbrt_exit_get(void);       /* _EXIT (func__exit) */
-void qbrt_resize_stretch(void);    /* $RESIZE:STRETCH, at startup */
+void qbrt_resize(int mode);        /* $RESIZE:ON, STRETCH or SMOOTH (QBRT_RESIZE_*), at startup */
 void qbrt_mouseshow(void);         /* _MOUSESHOW: no cursor to show headless */
 float qbrt_mousex(void);           /* _MOUSEX */
 float qbrt_mousey(void);           /* _MOUSEY */
