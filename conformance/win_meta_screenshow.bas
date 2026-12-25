@@ -1,0 +1,12 @@
+' $SCREENSHOW after $SCREENHIDE ends it (qb64pe keeps the last of the two): _DISPLAY turns _AUTODISPLAY off, which it does not under $SCREENHIDE
+' window
+$CONSOLE
+$SCREENHIDE
+$SCREENSHOW
+DIM a AS LONG
+SCREEN _NEWIMAGE(64, 48, 32)
+_DISPLAY
+a = _AUTODISPLAY
+_DEST _CONSOLE
+PRINT a
+SYSTEM
