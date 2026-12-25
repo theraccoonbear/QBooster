@@ -272,6 +272,13 @@ int qbrt_plat_file_write(int handle, int64_t pos, const void *buf, size_t len);
 /* Size in bytes, or a QBRT_PE_* error. */
 int64_t qbrt_plat_file_size(int handle);
 
+/* Turn the separators of a file or directory name into the host's, in place,
+ * as libqb's filepath_fix_directory does (docs/adr/1573-backslash-path-separator.md):
+ * '\\' becomes '/' on every host but Windows, where the path is left as it
+ * is. Called on every name a program gives to a file statement or function,
+ * before the name reaches any other call below. */
+void qbrt_plat_path_fix(char *path);
+
 /* 0 nothing there, 1 a regular file, 2 a directory, 3 something else. */
 int qbrt_plat_path_kind(const char *path);
 /* Delete a file: 0 or a QBRT_PE_* error. */
