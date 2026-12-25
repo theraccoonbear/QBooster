@@ -794,6 +794,7 @@ ifeq ($(TARGET),native)
 	scripts/ios-sim-timeout-test.sh
 	scripts/app-build-vars-test.sh
 	scripts/sss-web-check-test.sh
+	scripts/apps-check-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
