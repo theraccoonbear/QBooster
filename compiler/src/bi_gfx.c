@@ -1,4 +1,4 @@
-/* Graphics: image handles, _DEST/_SOURCE/_CONSOLE, COLOR, CLS, LOCATE, PSET, POINT, LINE, CIRCLE,
+/* Graphics: image handles, _DEST/_SOURCE/_CONSOLE, COLOR, CLS, LOCATE, PSET, POINT, LINE, CIRCLE, PAINT,
  * _PUTIMAGE, _PRINTSTRING and the colour functions (runtime/gfx/,
  * runtime/gfx/README.md). Behaviour is pinned by conformance/gfx_*.bas and
  * console_state.bas. Statements with coordinate pairs parse here; the others
@@ -157,29 +157,72 @@ static void emit_line(Emitter *E, Stmt *st) {
     free(t);
 }
 
-/* CIRCLE (x, y), radius [, colour]. STEP, start, end and aspect are rejected
- * until a case needs them (runtime/gfx/README.md). */
+/* The trailing arguments of qb64pe's special formats "[,[?][,[?]...[,?]]]":
+ * n slots from args[first], each after a comma; every slot but the last may
+ * be left empty, the last one may not. A given slot i sets mode bit
+ * (bit << i). */
+static void parse_slots(Parser *p, Stmt *st, int first, int n, int bit) {
+    for (int i = 0; i < n && px_accept(p, TK_COMMA); i++) {
+        if (i < n - 1 && (px_cur(p)->kind == TK_COMMA || px_at_end(p)))
+            continue;
+        st->args[first + i] = px_expr(p);
+        st->mode |= bit << i;
+    }
+}
+
+/* CIRCLE [STEP](x, y), radius [, [colour] [, [start] [, [end] [, aspect]]]]
+ * args: x y radius colour start end aspect; mode: sub_circle's passed mask
+ * (1 STEP, 2 colour, 4 start, 8 end, 16 aspect). */
 static Stmt *parse_circle(Parser *p, const StmtDef *d, int line) {
-    Stmt *st = new_gfx_stmt(d, line, 4);
+    Stmt *st = new_gfx_stmt(d, line, 7);
     if (parse_point(p, st, 0, 1))
-        fatal_at(line, "CIRCLE with STEP is not supported yet");
+        st->mode |= 1;
     px_expect(p, TK_COMMA, "',' after the centre");
     st->args[2] = px_expr(p);
-    if (px_accept(p, TK_COMMA)) {
-        if (px_cur(p)->kind != TK_COMMA) {
-            st->args[3] = px_expr(p);
-            st->mode |= 2;
-        }
-        if (px_cur(p)->kind == TK_COMMA)
-            fatal_at(line, "CIRCLE with start, end or aspect is not supported yet");
-    }
+    parse_slots(p, st, 3, 4, 2);
     px_expect_end(p);
     return st;
 }
 
 static void sema_circle(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
-static void emit_circle(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "circle", "DDDU", "%d", st->mode); }
+static void emit_circle(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "circle", "DDDUDDD", "%d", st->mode); }
+
+/* PAINT [STEP](x, y) [, [paint] [, [border] [, background$]]]
+ * args: x y paint border background; mode: sub_paint's passed mask (1 STEP,
+ * 2 paint, 4 border, 8 background). A string paint argument is a tile
+ * pattern (the qbs* overload of sub_paint), a number a colour. */
+#define PAINT_TILE 256
+
+static Stmt *parse_paint(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 5);
+    if (parse_point(p, st, 0, 1))
+        st->mode |= 1;
+    parse_slots(p, st, 2, 3, 2);
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_paint(Sema *s, Stmt *st) {
+    for (int i = 0; i < st->nargs; i++) {
+        if (!st->args[i])
+            continue;
+        sx_expr(s, st->args[i]);
+        if (i == 4)
+            sx_need_str(st->args[i], "PAINT background");
+        else if (i != 2)
+            sx_need_num(st->args[i], "PAINT");
+    }
+    if (st->args[2] && st->args[2]->qt == QT_STRING)
+        st->mode |= PAINT_TILE;
+    else if (st->args[2])
+        sx_need_num(st->args[2], "PAINT");
+}
+
+static void emit_paint(Emitter *E, Stmt *st) {
+    int tile = st->mode & PAINT_TILE;
+    emit_call_kinds(E, st, tile ? "paint_tile" : "paint", tile ? "RRSUS" : "RRUUS", "%d", st->mode & 15);
+}
 
 /* COLOR [foreground] [, [background] [, border]] */
 static Stmt *parse_color(Parser *p, const StmtDef *d, int line) {
@@ -639,6 +682,7 @@ const StmtDef gfx_stmts[] = {
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
     {"CIRCLE", NULL, NULL, NULL, parse_circle, sema_circle, emit_circle},
+    {"PAINT", NULL, NULL, NULL, parse_paint, sema_paint, emit_paint},
     {"COLOR", NULL, NULL, NULL, parse_color, sema_color, emit_color},
     {"CLS", NULL, NULL, NULL, parse_cls, sema_cls, emit_cls},
     {"LOCATE", NULL, NULL, NULL, parse_locate, sema_locate, emit_locate},
