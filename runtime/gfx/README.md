@@ -1,14 +1,15 @@
 # Headless graphics
 
-Software rendering into 32-bit images (`0xAARRGGBB` per pixel), ported from QB64-PE 4.5.0 `internal/c/libqb.cpp`. The API is `qbrt_gfx.h`, included by `core/qbrt.h`; each call takes the same arguments as the libqb function it ports, including the `passed` bit mask for optional arguments.
+Software rendering into 32-bit images (`0xAARRGGBB` per pixel) and palette images (one byte per pixel and a 256-entry palette, ADR-1580), ported from QB64-PE 4.5.0 `internal/c/libqb.cpp`. The API is `qbrt_gfx.h`, included by `core/qbrt.h`; each call takes the same arguments as the libqb function it ports, including the `passed` bit mask for optional arguments.
 
 | File | Contents | libqb origin |
 |---|---|---|
-| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_COPYIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `SCREEN` with an image handle, the `_DISPLAY` and `_AUTODISPLAY` statements and the `_AUTODISPLAY` function, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `CLS`, `LOCATE`, `CSRLIN` and `POS` on the console, `_PRINTMODE` (statement and function), `_FONT` (statement and function), `_RGB`/`_RGBA`, `_MEMIMAGE` (the pixels as a `_MEM` block, locked until the image is freed; ADR-1015), blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `qbg_screen` (custom-screen path), `sub__display`, `sub__autodisplay`, `func__autodisplay`, `func__newimage`, `func__copyimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub_clsDest`, `sub_cls`, `qbg_sub_locate`, `func_csrlin`, `func_pos`, `sub__printmode`, `func__printmode`, `sub__font`, `func__font`, `matchcol`, `func__rgb`, `func__rgba`, `func__memimage` |
+| `qbrt_image.c` | image store and handles, `_NEWIMAGE`, `_COPYIMAGE`, `_FREEIMAGE`, `_DEST`/`_SOURCE`/`_CONSOLE`/`_DISPLAY`, `SCREEN` with an image handle, the `_DISPLAY` and `_AUTODISPLAY` statements and the `_AUTODISPLAY` function, `_WIDTH`/`_HEIGHT`, `_BLEND`/`_DONTBLEND`, `COLOR`, `CLS`, `LOCATE`, `CSRLIN` and `POS` on the console, `_PRINTMODE` (statement and function), `_FONT` (statement and function), `_RGB`/`_RGBA`, `PALETTE`, `_PALETTECOLOR`, `_COPYPALETTE`, `_MEMIMAGE` (the pixels as a `_MEM` block, locked until the image is freed; ADR-1015), blend tables | `newimg`, `freeimg`, `imgnew`, `validatepage`, `init_blend`, `qbg_screen` (custom-screen path), `sub__display`, `sub__autodisplay`, `func__autodisplay`, `func__newimage`, `func__copyimage`, `sub__freeimage`, `sub__dest`, `func__width`, `sub__blend`, `qbg_sub_color`, `sub_clsDest`, `sub_cls`, `qbg_sub_locate`, `func_csrlin`, `func_pos`, `sub__printmode`, `func__printmode`, `sub__font`, `func__font`, `matchcol`, `restorepalette`, `qbg_palette`, `sub__palettecolor`, `func__palettecolor`, `sub__copypalette`, `func__rgb`, `func__rgba`, `func__memimage` |
 | `qbrt_gfx.h` | `_RGB32`/`_RGBA32`/`_RED32`/`_GREEN32`/`_BLUE32`/`_ALPHA32` (inline) | `func__rgb32` and friends in `libqb/include/graphics.h` |
 | `qbrt_draw.c` | `PSET`, `POINT`, `LINE` (plain, `B`, `BF`, style), `CIRCLE` (every form: `STEP`, arcs, radius lines, aspect), `PAINT` (colour and tile pattern, `STEP`, border, background) | `sub_pset`, `func_point`, `sub_line`, `qb32_line`, `qb32_boxfill`, `lineclip`, `fast_line`, `sub_circle`, `sub_paint` (both overloads), `sub_paint32`, `sub_paint32x`, `getptsize_*`, `getptcol_*` |
-| `qbrt_putimage.c` | `_PUTIMAGE`, every coordinate form, stretching, mirroring, clipping | `sub__putimage` (software 32-bit path) |
+| `qbrt_putimage.c` | `_PUTIMAGE`, every coordinate form, stretching, mirroring, clipping, between 32-bit and palette images | `sub__putimage` (software paths) |
 | `qbrt_printstring.c` | `_PRINTSTRING` with the built-in fonts 8, 14 and 16 | `sub__printstring` |
+| `qbrt_palette_data.c` | the default 256-colour and 64-colour (EGA) palettes | `file_qb64_pal`, `file_qb64ega_pal` |
 | `qbrt_font_data.c` | the 8x8 and 8x16 glyphs, one byte per row | `file_charset8_raw`, `file_chrset16_raw` |
 | `qbrt_window.c` | the `_FULLSCREEN` statement and function, `_SMOOTH`, `_EXIT`, `_MOUSESHOW`, `_MOUSEINPUT`, `_MOUSEX`, `_MOUSEY` | `sub__fullscreen`, `func__fullscreen`, `func__fullscreensmooth`; the mouse values come from cases (see "The window") |
 | `qbrt_imagefile.c` | `_LOADIMAGE` (file and `"memory"` forms, mode 32) and `_SAVEIMAGE` of 32-bit images, PNG only; `qbrt_png_encode_argb`, the same PNG bytes for a backend's frame output | `func__loadimage`, `sub__saveimage` in `parts/video/image/image.cpp` |
@@ -17,6 +18,10 @@ Software rendering into 32-bit images (`0xAARRGGBB` per pixel), ported from QB64
 PNG decoding and encoding are qb64pe's own code (ADR-1042), so loaded pixels match qb64pe for every PNG stb_image accepts (any colour type and bit depth, `tRNS`, Adam7; CRCs are not checked, ancillary chunks such as `gAMA` and `sRGB` are ignored, 16-bit samples keep their high byte), and `_SAVEIMAGE` writes the same file bytes as qb64pe (compression level 100).
 
 Alpha blending uses libqb's lookup tables (`cblend`, `ablend`), built with the same float and double arithmetic when the first 32-bit image is created, and its fast paths: alpha 255 overwrites, 0 does nothing, 127 and 128 average the channels. `_DONTBLEND` on either image of a `_PUTIMAGE` copies pixels unblended.
+
+## Palette images
+
+`_NEWIMAGE(w, h, 256)` and `_NEWIMAGE(w, h, 13)` make images of one byte per pixel with the default 256-colour palette (`restorepalette`); mode 13 differs from 256 in its font (8, not 16) and its default `CIRCLE` aspect. `PSET`, `LINE`, `CIRCLE`, `PAINT` and `CLS` store the colour masked to a byte; `COLOR` and `CLS` take a colour up to 255 and give error 5 above it. `PALETTE attr, colour` takes 6 bits per channel and stores an entry without alpha; `_PALETTECOLOR n, colour [, image]` stores the value as given and the function returns it with alpha 255; `_COPYPALETTE` copies a palette; `_RGB` and `_RGBA` with a palette image return the nearest entry. `_PUTIMAGE` copies palette to palette by index and palette to 32-bit through the palette (no blending, the entry's own alpha kept); 32-bit onto palette is error 5. A palette display page is converted to 32-bit pixels, alpha 255, each time a frame is shown (`qbrt_gfx_display_pixels`); `_SAVEIMAGE` writes the entries as they are.
 
 ## Handles
 
@@ -30,7 +35,7 @@ Text images have no character cells yet: they answer `_WIDTH`, `_HEIGHT`, `_FONT
 
 These fail fast through `qbrt_unimplemented()` (message through `qbrt_plat_error_write()`, stderr on the headless backend, exit status 1) instead of behaving differently from qb64pe:
 
-- `_NEWIMAGE` with a mode other than 32 (palette images), and `_PUTIMAGE` from a text image
+- `_NEWIMAGE` with a mode other than 13, 256 and 32 (the other palette depths, #580 phase 2), and `_PUTIMAGE` from a text image
 - `COLOR` on a text destination other than the console, `_PRINTSTRING` on a text image
 - `CLS` and `LOCATE` anywhere but the console (a text page or a 32-bit image), and `CSRLIN`, `POS`, `TAB` and `SPC` there too (ADR-1272)
 - `_PUTIMAGE` with the same image as source and destination

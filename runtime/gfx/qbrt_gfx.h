@@ -136,6 +136,15 @@ int32_t qbrt_printmode_get(int32_t i, int32_t passed);
 
 /* ---- colour functions --------------------------------------------------- */
 
+/* PALETTE [attribute, colour] (qbg_palette); passed 0 restores the default
+ * palette. _PALETTECOLOR (sub__palettecolor, func__palettecolor) and
+ * _COPYPALETTE (sub__copypalette); passed: 1 = image (_PALETTECOLOR), 1 =
+ * source and 2 = destination (_COPYPALETTE) */
+void qbrt_palette(uint32_t attribute, uint32_t col, int32_t passed);
+void qbrt_palettecolor_set(int32_t n, uint32_t c, int32_t i, int32_t passed);
+uint32_t qbrt_palettecolor(int32_t n, int32_t i, int32_t passed);
+void qbrt_copypalette(int32_t i, int32_t i2, int32_t passed);
+
 /* _RGB / _RGBA (func__rgb, func__rgba): nearest palette entry on a palette
  * image, packed colour on a 32-bit one. passed: 1 = image */
 uint32_t qbrt_rgb(int32_t r, int32_t g, int32_t b, int32_t i, int32_t passed);

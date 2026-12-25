@@ -31,6 +31,26 @@ static void swap32(int32_t *a, int32_t *b) {
     *b = t;
 }
 
+/* One pixel of the copy loops: a 32-bit source is blended (or copied when
+ * either image has alpha off); a palette source is copied by index into a
+ * palette destination, or through its palette into a 32-bit one, skipping
+ * its clear colour (put_8*, put_8_32* in libqb). */
+static inline void xfer(qbrt_img *d, intptr_t di, const qbrt_img *s, intptr_t si) {
+    if (s->px8) {
+        uint32_t c = s->px8[si];
+        if (c == (uint32_t)s->transparent_color)
+            return;
+        if (d->px8)
+            d->px8[di] = (uint8_t)c;
+        else
+            d->px[di] = s->pal[c];
+    } else if (s->alpha_disabled || d->alpha_disabled) {
+        d->px[di] = s->px[si];
+    } else {
+        qbrt_gfx_blendpx(d->px + di, s->px[si]);
+    }
+}
+
 void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32_t src, int32_t dst, double f_sx1,
                    double f_sy1, double f_sx2, double f_sy2, int32_t passed) {
     int32_t si, di;
@@ -41,7 +61,7 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
     int32_t flip = 0, mirror = 0;
     int32_t srcClipX1, srcClipY1, srcClipX2, srcClipY2, dstClipX1, dstClipY1, dstClipX2, dstClipY2;
     double mx, my, fx, fy, fsx1, fsy1, fsx2, fsy2;
-    uint32_t *soff32, *doff32, *ulp;
+    intptr_t soff, doff, srow;
 
     qbrt_gfx_init();
     si = (passed & 8) ? qbrt_gfx_resolve(src) : qbrt_gfx_read_index;
@@ -58,6 +78,10 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
     }
     if (s->text) {
         qbrt_unimplemented("_PUTIMAGE from a text image");
+        return;
+    }
+    if (!s->px8 && d->px8) {
+        qbrt_error(5);
         return;
     }
     if (si == di) {
@@ -303,18 +327,18 @@ stretch_noreverse_noclip:
     h = dy2 - dy1 + 1;
     if (flip) {
         if (mirror) {
-            doff32 = d->px + ((intptr_t)dy2 * dw + dx2);
+            doff = (intptr_t)dy2 * dw + dx2;
             dskip = -dw + w;
         } else {
-            doff32 = d->px + ((intptr_t)dy2 * dw + dx1);
+            doff = (intptr_t)dy2 * dw + dx1;
             dskip = -dw - w;
         }
     } else {
         if (mirror) {
-            doff32 = d->px + ((intptr_t)dy1 * dw + dx2);
+            doff = (intptr_t)dy1 * dw + dx2;
             dskip = dw + w;
         } else {
-            doff32 = d->px + ((intptr_t)dy1 * dw + dx1);
+            doff = (intptr_t)dy1 * dw + dx1;
             dskip = dw - w;
         }
     }
@@ -322,33 +346,18 @@ stretch_noreverse_noclip:
     yy = h;
     fy = fsy1;
     fsx1 -= mx;
-    if (s->alpha_disabled || d->alpha_disabled) {
+    do {
+        xx = w;
+        srow = (intptr_t)sw * qbrt_qbr_double_to_long(fy);
+        fx = fsx1;
         do {
-            xx = w;
-            ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
-            fx = fsx1;
-            do {
-                fx += mx;
-                *doff32 = ulp[qbrt_qbr_double_to_long(fx)];
-                doff32 += xdir;
-            } while (--xx);
-            doff32 += dskip;
-            fy += my;
-        } while (--yy);
-    } else {
-        do {
-            xx = w;
-            ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
-            fx = fsx1;
-            do {
-                fx += mx;
-                qbrt_gfx_blendpx(doff32, ulp[qbrt_qbr_double_to_long(fx)]);
-                doff32 += xdir;
-            } while (--xx);
-            doff32 += dskip;
-            fy += my;
-        } while (--yy);
-    }
+            fx += mx;
+            xfer(d, doff, s, srow + qbrt_qbr_double_to_long(fx));
+            doff += xdir;
+        } while (--xx);
+        doff += dskip;
+        fy += my;
+    } while (--yy);
     return;
 
 reverse:
@@ -431,55 +440,49 @@ clip:
 
     if (mirror) {
         w = dx2 - dx1 + 1;
-        doff32 = d->px + ((intptr_t)dy1 * dw + dx1);
+        doff = (intptr_t)dy1 * dw + dx1;
         dskip = dw - w;
         if (flip) {
-            soff32 = s->px + ((intptr_t)sy2 * sw + sx2);
+            soff = (intptr_t)sy2 * sw + sx2;
             sskip = -sw + w;
         } else {
-            soff32 = s->px + ((intptr_t)sy1 * sw + sx2);
+            soff = (intptr_t)sy1 * sw + sx2;
             sskip = w + sw;
         }
         h = dy2 - dy1 + 1;
         do {
             xx = w;
             do {
-                if (s->alpha_disabled || d->alpha_disabled)
-                    *doff32 = *soff32;
-                else
-                    qbrt_gfx_blendpx(doff32, *soff32);
-                doff32++;
-                soff32--;
+                xfer(d, doff, s, soff);
+                doff++;
+                soff--;
             } while (--xx);
-            soff32 += sskip;
-            doff32 += dskip;
+            soff += sskip;
+            doff += dskip;
         } while (--h);
         return;
     }
 
 noflip:
     w = dx2 - dx1 + 1;
-    doff32 = d->px + ((intptr_t)dy1 * dw + dx1);
+    doff = (intptr_t)dy1 * dw + dx1;
     dskip = dw - w;
     if (flip) {
-        soff32 = s->px + ((intptr_t)sy2 * sw + sx1);
+        soff = (intptr_t)sy2 * sw + sx1;
         sskip = -w - sw;
     } else {
-        soff32 = s->px + ((intptr_t)sy1 * sw + sx1);
+        soff = (intptr_t)sy1 * sw + sx1;
         sskip = sw - w;
     }
     h = dy2 - dy1 + 1;
     do {
         xx = w;
         do {
-            if (s->alpha_disabled || d->alpha_disabled)
-                *doff32 = *soff32;
-            else
-                qbrt_gfx_blendpx(doff32, *soff32);
-            doff32++;
-            soff32++;
+            xfer(d, doff, s, soff);
+            doff++;
+            soff++;
         } while (--xx);
-        soff32 += sskip;
-        doff32 += dskip;
+        soff += sskip;
+        doff += dskip;
     } while (--h);
 }

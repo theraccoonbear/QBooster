@@ -256,7 +256,22 @@ void qbrt_saveimage(qbrt_str *name, int32_t handle, qbrt_str *req, int32_t passe
         return;
     }
 
-    png = qbrt_png_encode_argb(im->px, im->width, im->height, &png_len);
+    if (im->px8) {
+        /* the entries as they are: a PALETTE entry has alpha 0 */
+        size_t n = (size_t)im->width * (size_t)im->height, k;
+        uint32_t *conv = malloc(n * 4);
+        if (!conv) {
+            free(path);
+            qbrt_error(7);
+            return;
+        }
+        for (k = 0; k < n; k++)
+            conv[k] = im->pal[im->px8[k]];
+        png = qbrt_png_encode_argb(conv, im->width, im->height, &png_len);
+        free(conv);
+    } else {
+        png = qbrt_png_encode_argb(im->px, im->width, im->height, &png_len);
+    }
     ok = 0;
     if (png) {
         h = qbrt_plat_file_open(path, QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE);
