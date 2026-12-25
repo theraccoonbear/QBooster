@@ -1234,6 +1234,210 @@ static void main_pass_states(void) {
     }
 }
 
+/* ---- dotted names -------------------------------------------------------- */
+
+/* qb64pe decides statement by statement whether a '.' selects a TYPE element or is part of a
+ * name (source/qb64pe.bas, "convert non-UDT dimensioned periods to _046_"). Each '.' that is
+ * not the last element of its statement is looked at in turn, with the element before it:
+ * after a ')' or after an earlier element selection it selects an element; after a name that
+ * is a TYPE variable (or an array of a TYPE) visible in the scope it selects an element; after
+ * any other name the two names are fused into one, written with _046_ for the period, so
+ * `path.exe$` is a plain variable and so is `t.path.exe$` (the second '.' looks at `path`, the
+ * raw element before it, not at the fused name). The scope is what findid sees: DIM SHARED
+ * names everywhere, other names in the module or in the SUB or FUNCTION that declared them
+ * (parameters and the SHARED statement included). Conformance: dot_names, dot_names_scope. */
+typedef struct {
+    char **v;
+    int n, cap;
+} NameSet;
+
+static void ns_clear(NameSet *s) {
+    for (int i = 0; i < s->n; i++)
+        free(s->v[i]);
+    s->n = 0;
+}
+
+static int ns_has(const NameSet *s, const char *name) {
+    for (int i = 0; i < s->n; i++)
+        if (!strcmp(s->v[i], name))
+            return 1;
+    return 0;
+}
+
+static void ns_add(NameSet *s, const char *name) {
+    if (ns_has(s, name))
+        return;
+    if (s->n == s->cap) {
+        s->cap = s->cap ? s->cap * 2 : 16;
+        s->v = xrealloc(s->v, (size_t)s->cap * sizeof *s->v);
+    }
+    s->v[s->n++] = xstrdup(name);
+}
+
+typedef struct {
+    NameSet types, mod_udt, shared_udt, loc_udt;
+    int in_proc, in_type;
+} DotScope;
+
+static int tok_kw(const Token *t, const char *k) {
+    return t->kind == TK_IDENT && !t->suffix[0] && !strcmp(t->text, k);
+}
+
+static int is_udt_name(const DotScope *d, const char *name) {
+    return ns_has(&d->shared_udt, name) || ns_has(d->in_proc ? &d->loc_udt : &d->mod_udt, name);
+}
+
+static int is_decl_modifier(const Token *t) {
+    return tok_kw(t, "DIM") || tok_kw(t, "REDIM") || tok_kw(t, "SHARED") || tok_kw(t, "STATIC") ||
+           tok_kw(t, "_PRESERVE") || tok_kw(t, "COMMON");
+}
+
+/* The TYPE variables that toks[from, to) declares: `name[(...)] AS type` and `AS type a, b(...)`. */
+static void dot_declare(DotScope *d, const Token *toks, int from, int to, int shared) {
+    NameSet *dst = d->in_proc ? &d->loc_udt : shared ? &d->shared_udt : &d->mod_udt;
+    for (int j = from; j + 1 < to; j++) {
+        if (!tok_kw(&toks[j], "AS") || toks[j + 1].kind != TK_IDENT || !ns_has(&d->types, toks[j + 1].text))
+            continue;
+        const Token *b = j > from ? &toks[j - 1] : NULL;
+        if (b && b->kind == TK_RPAREN) {
+            int depth = 0, k = j - 1;
+            for (; k >= from; k--) {
+                if (toks[k].kind == TK_RPAREN)
+                    depth++;
+                else if (toks[k].kind == TK_LPAREN && --depth == 0)
+                    break;
+            }
+            b = k > from ? &toks[k - 1] : NULL;
+        }
+        if (b && b->kind == TK_IDENT && !is_decl_modifier(b)) {
+            ns_add(dst, b->text);
+            continue;
+        }
+        if (j > from && !is_decl_modifier(&toks[j - 1]))
+            continue;
+        for (int k = j + 2; k < to;) {
+            if (toks[k].kind != TK_IDENT || tok_kw(&toks[k], "AS"))
+                break;
+            ns_add(dst, toks[k].text);
+            k++;
+            if (k < to && toks[k].kind == TK_LPAREN) {
+                int depth = 0;
+                for (; k < to; k++) {
+                    if (toks[k].kind == TK_LPAREN)
+                        depth++;
+                    else if (toks[k].kind == TK_RPAREN && --depth == 0) {
+                        k++;
+                        break;
+                    }
+                }
+            }
+            if (k >= to || toks[k].kind != TK_COMMA)
+                break;
+            k++;
+        }
+    }
+}
+
+/* What one statement, toks[from, to) after its dots are settled, changes in the scope */
+static void dot_statement(DotScope *d, const Token *toks, int from, int to) {
+    if (from < to && toks[from].kind == TK_NUMBER && toks[from].line_start)
+        from++;
+    if (from >= to)
+        return;
+    const Token *f = &toks[from];
+    if (tok_kw(f, "END") && from + 1 < to) {
+        if (tok_kw(&toks[from + 1], "TYPE"))
+            d->in_type = 0;
+        else if (tok_kw(&toks[from + 1], "SUB") || tok_kw(&toks[from + 1], "FUNCTION")) {
+            d->in_proc = 0;
+            ns_clear(&d->loc_udt);
+        }
+        return;
+    }
+    if (tok_kw(f, "TYPE") && from + 1 < to && toks[from + 1].kind == TK_IDENT) {
+        ns_add(&d->types, toks[from + 1].text);
+        d->in_type = 1;
+        return;
+    }
+    if (d->in_type)
+        return;
+    if (tok_kw(f, "SUB") || tok_kw(f, "FUNCTION")) {
+        d->in_proc = 1;
+        ns_clear(&d->loc_udt);
+        dot_declare(d, toks, from, to, 0);
+        return;
+    }
+    for (int k = from; k < to; k++) {
+        const Token *t = &toks[k];
+        if (k != from && !tok_kw(&toks[k - 1], "THEN") && !tok_kw(&toks[k - 1], "ELSE"))
+            continue;
+        if (tok_kw(t, "SHARED") && d->in_proc) {
+            for (int j = k + 1; j < to; j++)
+                if (toks[j].kind == TK_IDENT && !tok_kw(&toks[j - 1], "AS") && ns_has(&d->mod_udt, toks[j].text))
+                    ns_add(&d->loc_udt, toks[j].text);
+            dot_declare(d, toks, k + 1, to, 0);
+        } else if (tok_kw(t, "DIM") || tok_kw(t, "REDIM") || tok_kw(t, "STATIC") || tok_kw(t, "COMMON")) {
+            int shared = 0;
+            for (int j = k + 1; j < to && is_decl_modifier(&toks[j]); j++)
+                shared |= tok_kw(&toks[j], "SHARED");
+            dot_declare(d, toks, k + 1, to, shared);
+        }
+    }
+}
+
+static void fuse_dots(void) {
+    static DotScope d;
+    ns_add(&d.types, "_MEM");
+    Token *toks = out.toks;
+    /* every TYPE is known from the start, wherever it is written (type_in_sub) */
+    for (int i = 0; i + 1 < out.n; i++) {
+        const Token *p = i ? &toks[i - 1] : NULL;
+        int at_start = !p || p->kind == TK_EOL || p->kind == TK_COLON || (p->kind == TK_NUMBER && p->line_start);
+        if (at_start && tok_kw(&toks[i], "TYPE") && toks[i + 1].kind == TK_IDENT)
+            ns_add(&d.types, toks[i + 1].text);
+    }
+    int w = 0, r = 0;
+    while (r < out.n) {
+        int e = r;
+        while (e < out.n && toks[e].kind != TK_COLON && toks[e].kind != TK_EOL && toks[e].kind != TK_EOF)
+            e++;
+        int ws = w, except = 0;
+        TokKind prev_kind = TK_EOL;
+        const char *prev_text = "";
+        for (int i = r; i < e; i++) {
+            Token *t = &toks[i];
+            if (i > r) {
+                if (except == 1)
+                    except = 2;
+                else if (t->kind == TK_DOT && i + 1 < e && toks[i + 1].kind == TK_IDENT) {
+                    if (except == 2 || prev_kind == TK_RPAREN || (prev_kind == TK_IDENT && is_udt_name(&d, prev_text)))
+                        except = 1;
+                    else if (prev_kind == TK_IDENT && w > ws && !toks[w - 1].suffix[0]) {
+                        Token *last = &toks[w - 1], *nx = &toks[i + 1];
+                        size_t la = strlen(last->text), lb = strlen(nx->text);
+                        last->text = xrealloc(last->text, la + lb + 6);
+                        memcpy(last->text + la, "_046_", 5);
+                        memcpy(last->text + la + 5, nx->text, lb + 1);
+                        memcpy(last->suffix, nx->suffix, sizeof last->suffix);
+                        prev_text = nx->text;
+                        i++;
+                        continue;
+                    }
+                } else
+                    except = 0;
+            }
+            toks[w++] = *t;
+            prev_kind = t->kind;
+            prev_text = t->text ? t->text : "";
+        }
+        dot_statement(&d, toks, ws, w);
+        if (e < out.n)
+            toks[w++] = toks[e];
+        r = e + 1;
+    }
+    out.n = w;
+}
+
 /* One pass per qb64pe compile pass: a pass whose metacommands or main-pass
  * statements change a precompiler flag is redone with the flag's new value
  * from the first line, as qb64pe recompiles, so $IF _CONSOLE_ above $CONSOLE
@@ -1259,6 +1463,7 @@ TokenList lex_program(const char *path) {
         for (int v = 0; v < RC_N; v++)
             rc_execute(v);
     }
+    fuse_dots();
     Lexer L;
     memset(&L, 0, sizeof L);
     L.line = 1;
