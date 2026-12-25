@@ -24,7 +24,7 @@
 #define qbrt_plat_time_ns qbrt_headless_time_ns
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_window_show qbrt_headless_window_show
-#define qbrt_plat_window_resize_stretch qbrt_headless_window_resize_stretch
+#define qbrt_plat_window_resize qbrt_headless_window_resize
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_desktop_size qbrt_headless_desktop_size
@@ -91,7 +91,7 @@ void qbrt_sdl2_op_show(void *frame);          /* qbrt_sdl2_frame */
 void qbrt_sdl2_op_pump(void *unused);         /* read the window's events */
 void qbrt_sdl2_op_input(void *input);         /* qbrt_sdl2_input: read the events, fetch one */
 void qbrt_sdl2_op_place(void *place);         /* qbrt_sdl2_place */
-void qbrt_sdl2_op_stretch(void *unused);      /* $RESIZE:STRETCH */
+void qbrt_sdl2_op_resize(void *mode);         /* $RESIZE:ON, STRETCH, SMOOTH: an int * */
 void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
 void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */
 void qbrt_sdl2_op_desktop(void *size);        /* qbrt_sdl2_size: the display's size, 0 without video */

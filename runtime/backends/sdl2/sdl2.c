@@ -14,9 +14,11 @@
  * and when the clock is read (TIMER) at least 4 ms after the last time.
  *
  * Scaling follows libqb's display code: a window shows the screen 1:1 at its
- * own size; with $RESIZE:STRETCH it opens at the largest whole multiple of the
- * screen that fits in three quarters of the desktop, can be resized, and the
- * screen is stretched to fill it. _FULLSCREEN _STRETCH stretches to the whole
+ * own size; with $RESIZE:STRETCH (or SMOOTH, which also filters) it opens at
+ * the largest whole multiple of the screen that fits in three quarters of the
+ * desktop, can be resized, and the screen is stretched to fill it; with
+ * $RESIZE:ON the window can be resized and the screen keeps its size.
+ * _FULLSCREEN _STRETCH stretches to the whole
  * desktop, _FULLSCREEN _SQUAREPIXELS keeps the aspect ratio with black bars,
  * _SMOOTH filters. A full-screen request takes effect at the next presented
  * frame, as libqb applies it in its display callback.
@@ -64,8 +66,8 @@ static SDL_Window *win;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h;
-static int resize_stretch;
-static int fs_mode;      /* full-screen mode in effect: 0, 1 or 2 */
+static int resize_mode;  /* $RESIZE: 0 off, QBRT_RESIZE_ON, _STRETCH or _SMOOTH */
+static int fs_mode;     /* full-screen mode in effect: 0, 1 or 2 */
 static int fs_request = -1, fs_smooth;
 /* Caps Lock as X keeps it: read when the window opens, then toggled by each
  * press of the key (SDL's KMOD_CAPS did not follow it in key events). Num
@@ -117,7 +119,7 @@ static const char *window_title(void) {
 static void window_size(int w, int h, int *ww, int *wh) {
     int k = 1;
     SDL_Rect r;
-    if (resize_stretch && SDL_GetDisplayUsableBounds(0, &r) == 0) {
+    if (resize_mode >= QBRT_RESIZE_STRETCH && SDL_GetDisplayUsableBounds(0, &r) == 0) {
         int kx = r.w * 3 / 4 / w, ky = r.h * 3 / 4 / h;
         k = kx < ky ? kx : ky;
         if (k < 1)
@@ -152,7 +154,7 @@ static int window_for(int w, int h) {
                                SDL_WINDOW_FULLSCREEN_DESKTOP);
 #else
         win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
-                               resize_stretch ? SDL_WINDOW_RESIZABLE : 0);
+                               resize_mode ? SDL_WINDOW_RESIZABLE : 0);
 #endif
         if (!win) {
             video_fail("cannot open a window");
@@ -235,7 +237,7 @@ static void render(void) {
                 d.y = oh / 2 - z / 2;
                 d.h = z;
             }
-        } else if (fs_mode == 1 || resize_stretch) {
+        } else if (fs_mode == 1 || resize_mode >= QBRT_RESIZE_STRETCH) {
             d.w = ow;
             d.h = oh;
         }
@@ -261,7 +263,7 @@ static void render(void) {
         }
     }
 #if SDL_VERSION_ATLEAST(2, 0, 12)
-    SDL_SetTextureScaleMode(tex, fs_mode && fs_smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+    SDL_SetTextureScaleMode(tex, resize_mode == QBRT_RESIZE_SMOOTH || (fs_mode && fs_smooth) ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 #endif
     shown = d;
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -606,9 +608,8 @@ void qbrt_sdl2_op_show(void *arg) {
         pump();
 }
 
-void qbrt_sdl2_op_stretch(void *unused) {
-    (void)unused;
-    resize_stretch = 1;
+void qbrt_sdl2_op_resize(void *mode) {
+    resize_mode = *(int *)mode;
 }
 
 void qbrt_sdl2_op_fullscreen(void *arg) {

@@ -103,8 +103,8 @@ On a Linux desktop with zenity or a similar program installed, qb64pe shows its 
 
 | Keyword | Every target but Windows | Today | Tracked |
 |---|---|---|---|
-| <a id="kw-exeicon"></a>`$EXEICON` | the icon file must exist; no other effect | rejected when translating | #326 |
-| <a id="kw-versioninfo"></a>`$VERSIONINFO` | no effect | rejected when translating | #326 |
+| <a id="kw-exeicon"></a>`$EXEICON` | the icon file must exist; no other effect | accepted on every target with qb64pe's checks and messages (the file, a second `$EXEICON`); no icon is embedded, the Windows build does not use it yet | #326 |
+| <a id="kw-versioninfo"></a>`$VERSIONINFO` | no effect | accepted on every target with qb64pe's checks and messages (the key, the four numbers of `FILEVERSION#` and `PRODUCTVERSION#`); nothing is embedded, and qb64pe's warning for a string value without quotes is not given | #326 |
 
 ## Other differences between targets
 

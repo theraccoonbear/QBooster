@@ -28,7 +28,7 @@ $EMBED	meta	$EMBED:'./a.txt','h'\nPRINT 1
 $END	meta	$IF X THEN\nPRINT 1\n$END IF
 $ENDIF	meta	$IF X THEN\nPRINT 1\n$ENDIF
 $ERROR	meta	$IF X THEN\n$ERROR no\n$END IF\nPRINT 1
-$EXEICON	meta	$EXEICON:'./icon.ico'\nPRINT 1	platform-limited	Windows executable icon; no equivalent on other targets
+$EXEICON	meta	$EXEICON:'./a.txt'\nPRINT 1	platform-limited	Windows executable icon; checked as qb64pe does, not embedded (ADR-1343)
 $FORMAT	meta	$FORMAT\nPRINT 1		Source formatting for the qb64pe IDE only
 $IF	meta	$IF WIN THEN\nPRINT 1\n$END IF
 $INCLUDE	meta	'$INCLUDE: 'x.bi'\nPRINT 1
@@ -42,7 +42,7 @@ $SCREENSHOW	meta	$SCREENSHOW\nPRINT 1
 $STATIC	meta	'$STATIC\nDIM a(5)\nPRINT 1
 $UNSTABLE	meta	$UNSTABLE:MIDI\nPRINT 1
 $USELIBRARY	meta	$USELIBRARY:'a/b'\nPRINT 1		Includes BASIC sources from qb64pe's libraries/ directory, not native code
-$VERSIONINFO	meta	$VERSIONINFO:CompanyName=x\nPRINT 1	platform-limited	Windows executable resource; no equivalent on other targets
+$VERSIONINFO	meta	$VERSIONINFO:CompanyName=x\nPRINT 1	platform-limited	Windows executable resource; checked as qb64pe does, not embedded (ADR-1343)
 
 # ---- language core: declarations, types, control flow, operators, procedures ----
 ALIAS	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only in DECLARE LIBRARY of a runtime shim library (ADR-1048)
