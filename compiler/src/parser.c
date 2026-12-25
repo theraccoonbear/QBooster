@@ -1190,8 +1190,6 @@ static void parse_type_as_list(Parser *p, Udt *u) {
 /* TYPE name, then one "element[(bounds)] AS type" or "AS type element[(bounds)],
  * ..." per statement, END TYPE */
 static Stmt *parse_type(Parser *p, int line) {
-    if (p->proc)
-        fatal_at(line, "TYPE is not allowed in a SUB or FUNCTION");
     Token *n = cur(p);
     if (n->kind != TK_IDENT || n->suffix[0])
         fatal_at(n->line, "expected a TYPE name, found %s", tok_desc(n));
@@ -1200,16 +1198,20 @@ static Stmt *parse_type(Parser *p, int line) {
     Udt *u = xcalloc(1, sizeof *u);
     u->name = n->text;
     u->line = line;
+    int end_line = line;
     for (Udt *o = p->prog->udts; o; o = o->next)
         if (!strcmp(o->name, u->name))
-            fatal_at(line, "TYPE %s is already defined", u->name);
+            fatal_at(line, "Name already in use (%s)", u->name);
     for (;;) {
         while (cur(p)->kind == TK_EOL || cur(p)->kind == TK_COLON)
             advance(p);
         Token *t = cur(p);
         if (t->kind == TK_EOF)
             fatal_at(line, "TYPE without END TYPE");
+        if (is_kw(t, "END") && (is_kw(peek_at(p, 1), "SUB") || is_kw(peek_at(p, 1), "FUNCTION")))
+            fatal_at(t->line, "Expected END TYPE");
         if (is_kw(t, "END") && is_kw(peek_at(p, 1), "TYPE")) {
+            end_line = t->line;
             advance(p);
             advance(p);
             break;
@@ -1238,7 +1240,7 @@ static Stmt *parse_type(Parser *p, int line) {
         expect_stmt_end(p);
     }
     if (u->ndecls == 0)
-        fatal_at(line, "TYPE %s has no elements", u->name);
+        fatal_at(end_line, "No elements defined in TYPE");
     Udt **tail = &p->prog->udts;
     while (*tail)
         tail = &(*tail)->next;
@@ -1281,18 +1283,26 @@ static Stmt *goto_stmt(int line, const char *label) {
     return g;
 }
 
+/* A ':' just before the ELSE of a single-line IF belongs to the branch before it (if_colon_else) */
+static void skip_colon_before_else(Parser *p) {
+    if (cur(p)->kind == TK_COLON && is_kw(peek_at(p, 1), "ELSE"))
+        advance(p);
+}
+
 /* After THEN/ELSE on one line: statements separated by ':'; a line number
  * alone is a GOTO. */
 static void parse_inline(Parser *p, Block *b) {
     if (cur(p)->kind == TK_NUMBER && cur(p)->is_int) {
         Token *n = advance(p);
         block_push(b, goto_stmt(n->line, n->text));
+        skip_colon_before_else(p);
         return;
     }
     for (;;) {
         Stmt *st = parse_statement(p);
         if (st)
             block_push(b, st);
+        skip_colon_before_else(p);
         if (cur(p)->kind == TK_COLON) {
             advance(p);
             continue;
@@ -1304,11 +1314,9 @@ static void parse_inline(Parser *p, Block *b) {
 static Stmt *parse_if(Parser *p, int line) {
     Stmt *s = new_stmt(ST_IF, line);
     Expr *cond = parse_expr(p);
-    if (!px_accept_kw(p, "THEN")) {
-        if (is_kw(cur(p), "GOTO"))
-            fatal_at(line, "IF ... GOTO without THEN is not supported yet");
+    /* IF cond GOTO label: qb64pe takes the GOTO as the whole single-line body (if_goto_nothen) */
+    if (!px_accept_kw(p, "THEN") && !is_kw(cur(p), "GOTO"))
         expect_kw(p, "THEN");
-    }
     s->conds = xmalloc(sizeof *s->conds);
     s->cond_lines = xmalloc(sizeof *s->cond_lines);
     s->blocks = xcalloc(1, sizeof *s->blocks);
