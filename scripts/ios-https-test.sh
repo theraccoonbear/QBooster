@@ -98,9 +98,12 @@ done
 [ "$ready" -eq 1 ] || { head -n 5 "$OUT/relay.out" "$OUT/relay.err" >&2; die "tls_relay not ready"; }
 
 cd "$OUT" || exit 2
+probe_start=$SECONDS
 QBOOSTER_IOS_BUNDLE_ID=org.qbooster.httpsprobe QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
     "$ROOT/scripts/ios-run.sh" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))" >probe.log 2>probe.err
 status=$?
+# each stalled transfer adds its 5 or 10 s timeout to this time (#571)
+echo "    probe ran for $((SECONDS - probe_start)) s"
 # the app's own console lines only: the simulator adds os_log lines with a time stamp and the process name
 grep -v -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ httpsprobe\[' probe.log >probe.out
 if grep -q -e 'Continue?' -e 'y/n' probe.out; then
