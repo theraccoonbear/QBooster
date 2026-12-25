@@ -2829,7 +2829,16 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         stmt_end(E, s->line);
         return;
     case ST_END:
-        ex_line(E, RT("end") "();");
+        if (s->value) {
+            StrBuf b;
+            sb_init(&b);
+            ex_as(&b, s->value, 'L');
+            char *t = sb_take(&b);
+            ex_line(E, RT("end") "(%s);", t);
+            free(t);
+        } else {
+            ex_line(E, RT("end") "(0);");
+        }
         return;
     case ST_SYSTEM:
         if (s->value) {
@@ -3188,7 +3197,7 @@ void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_
     }
     if (body.s)
         sb_puts(out, body.s);
-    sb_printf(out, "    (void)qbm;\n    " RT("end") "();\n}\n");
+    sb_printf(out, "    (void)qbm;\n    " RT("end") "(0);\n}\n");
 
     sb_printf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     if (prog->windowed || prog->screen_hide)

@@ -52,7 +52,7 @@ static void program_entry(void) {
     last_yield_ns = qbrt_plat_time_ns();
     qbrt_enter_exe_dir();
     qbrt_program();
-    qbrt_end(); /* the implicit END, as in main() */
+    qbrt_end(0); /* the implicit END, as in main() */
 }
 
 void qbrt_yield(int kind) {

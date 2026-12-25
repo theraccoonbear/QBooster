@@ -46,6 +46,9 @@
 # (stdin to stdout) first: scripts/browser-keys-test.sh uses it to send
 # the keys through the browser backend's keyboard (docs/adr/1066-*.md).
 #
+# The exit status must be the one scripts/bless.sh recorded from qb64pe in
+# conformance/expected/NAME.status, or 0 where there is no such file (ADR-1557).
+#
 # A case whose second line is "' fatal: MESSAGE" must also exit with status 1
 # and end its stderr with MESSAGE (see scripts/bless.sh).
 #
@@ -243,7 +246,7 @@ asyncify() { # BASE
 }
 
 case_main() { # NAME
-    local name=$1 src expected missing r status case_env fatal
+    local name=$1 src expected missing r status case_env fatal want_status
     src="conformance/$name.bas"
     expected="conformance/expected/$name.txt"
     if [ ! -f "$expected" ]; then
@@ -333,6 +336,13 @@ case_main() { # NAME
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"
         return
+    fi
+    want_status=0
+    [ -n "$fatal" ] && want_status=$status
+    [ -f "${expected%.txt}.status" ] && want_status=$(tr -d '\n' <"${expected%.txt}.status")
+    if [ "$status" != "$want_status" ]; then
+        report_fail "$name" "exit status $status, expected $want_status"
+        return 1
     fi
     if cmp -s "$expected" "$OUT/$name.txt"; then
         echo "pass $name"
