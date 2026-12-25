@@ -156,10 +156,8 @@ CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) $(IOS_TRIPLE)
 BUILD = build/ios/$(IOS_SDK)
 SDL2_CONFIG = $(IOS_SDL2)/bin/sdl2-config
 SDL2_MAIN = $(IOS_SDL2)/lib/libSDL2main.a
-ifneq ($(HTTP),)
-ifneq ($(HTTP),none)
-$(error TARGET=ios has no HTTP yet (HTTP=$(HTTP)))
-endif
+ifneq ($(filter-out none mbedtls,$(HTTP)),)
+$(error TARGET=ios has HTTP=mbedtls (the default) and HTTP=none, not HTTP=$(HTTP))
 endif
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
 	runtime/backends/sdl2/ios_main.c)
@@ -346,6 +344,9 @@ else ifneq ($(WIN_LIBS),)
 HTTP ?= winhttp
 endif
 endif
+ifeq ($(TARGET),ios)
+HTTP ?= mbedtls
+endif
 HTTP ?= none
 HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
 HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
@@ -376,6 +377,10 @@ RT_LIBS = $(SDL2_LIBS) -lwinhttp -lpthread -lm $(WIN_LIBS)
 else ifeq ($(HTTP),mbedtls)
 RT_LIB = $(BUILD)/libqbrt-mbedtls.a
 RT_LIBS = $(SDL2_LIBS) -lpthread -lm
+ifeq ($(TARGET),ios)
+# the OS judges the server's chain (docs/adr/1521-*.md): system frameworks only
+RT_LIBS += -framework Security -framework CoreFoundation
+endif
 else ifneq ($(HTTP),none)
 $(error HTTP must be none, curl, winhttp or mbedtls, not '$(HTTP)')
 endif
@@ -384,6 +389,9 @@ endif
 # (third_party/mbedtls, docs/adr/1505-*.md). The Mbed TLS objects go into the
 # same archive, so only the members a program references are linked.
 HTTP_MBEDTLS_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_mbedtls.o $(BUILD)/obj/rt/backends/http/qbrt_http_strerror.o
+ifeq ($(TARGET),ios)
+HTTP_MBEDTLS_OBJ += $(BUILD)/obj/rt/backends/http/qbrt_http_trust_apple.o
+endif
 MBEDTLS_DIR = third_party/mbedtls
 MBEDTLS_SRC = $(wildcard $(MBEDTLS_DIR)/library/*.c)
 MBEDTLS_OBJ = $(patsubst $(MBEDTLS_DIR)/library/%.c,$(BUILD)/obj/mbedtls/%.o,$(MBEDTLS_SRC))
@@ -391,6 +399,9 @@ MBEDTLS_OBJ = $(patsubst $(MBEDTLS_DIR)/library/%.c,$(BUILD)/obj/mbedtls/%.o,$(M
 # configuration; _POSIX_C_SOURCE gives it gmtime_r and getrandom under -std=c99.
 MBEDTLS_CFLAGS = -DMBEDTLS_CONFIG_FILE='<qbrt_mbedtls_config.h>' -D_POSIX_C_SOURCE=200809L \
 	-I$(MBEDTLS_DIR) -I$(MBEDTLS_DIR)/include -I$(MBEDTLS_DIR)/library
+ifeq ($(TARGET),ios)
+MBEDTLS_CFLAGS += -D_DARWIN_C_SOURCE
+endif
 
 # The target the runtime and programs are built for (#64). TARGET=native, the
 # default, is the host's C compiler. TARGET=wasm builds the runtime with

@@ -247,7 +247,7 @@ jobs:
   # SSS's device build is uploaded as an unsigned .ipa for a sideloading tool to sign.
   # One macOS job per run; on a pull request only when the changes job says an iOS path changed.
   ios:
-    needs: changes
+    needs: [changes, sss-http]
     if: needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
     steps:
@@ -265,6 +265,14 @@ jobs:
       - run: scripts/ios-sim.sh boot-env
       - run: scripts/ios-sim-test.sh
       - run: scripts/ios-sim-test.sh --host-driven
+      # the HTTPS probe in the simulator (Mbed TLS, the chain judged by Security.framework, ADR-1521),
+      # its output equal to the Linux job's qb64pe build; the test CA is trusted in the simulator only
+      - run: scripts/brew-install.sh openssl@3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sss-http-oracle
+          path: build/oracle
+      - run: scripts/ios-https-test.sh --oracle build/oracle/https-probe-oracle.txt
       - uses: ./.github/actions/sss
       - run: scripts/sss-playthrough.sh --ios
         env:
@@ -282,6 +290,8 @@ jobs:
           name: ios-results
           path: |
             build/ios/probe-*/probe.*
+            build/ios/https/probe.*
+            build/ios/https/diff.txt
             build/sss-playthrough/ios/*.log
             build/sss-playthrough/ios/*/milestones.log
             build/sss-playthrough/ios/*/game.out

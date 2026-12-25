@@ -117,7 +117,7 @@ scripts/dev.sh scripts/sss-game-oracle.sh --bless    # re-record conformance/sss
 make WERROR=1             # warnings as errors (CI)
 make HTTP=curl            # also build/libqbrt-curl.a: HTTP through libcurl (needs its headers; ADR-1059); the default on macOS, with the SDK's libcurl (ADR-1509)
 make HTTP=winhttp         # Windows (MinGW-w64): build/libqbrt-winhttp.a, HTTP through WinHTTP; the default there (ADR-1509)
-make HTTP=none            # programs without HTTP (the default for every TARGET but native); HTTP=mbedtls (HTTP and HTTPS over the vendored Mbed TLS) is the default on native Linux (ADR-1505) and in the Android APK (scripts/android-build.sh --http mbedtls, ADR-1520)
+make HTTP=none            # programs without HTTP (the default for every TARGET but native); HTTP=mbedtls (HTTP and HTTPS over the vendored Mbed TLS) is the default on native Linux (ADR-1505) and in the Android APK (scripts/android-build.sh --http mbedtls, ADR-1520) and the iOS app (the chain judged by Security.framework, ADR-1521)
 scripts/dev.sh scripts/sss-http-test.sh  # SSS's http_queue_test against its mock server, and the curl_qb64 probes (plain and HTTPS) vs qb64pe; argument curl for the libcurl backend
 scripts/dev.sh scripts/http-backend-test.sh  # the HTTP backends against each other: libcurl's and Mbed TLS's must print the same for every case
 ```
