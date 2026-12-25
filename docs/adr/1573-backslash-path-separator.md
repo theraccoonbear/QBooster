@@ -32,7 +32,7 @@ The statements of the last table row do not exist in qbooster yet; whoever adds 
 ## Consequences
 
 - A Linux file name cannot hold a backslash through BASIC, as in qb64pe. `"C:\x\y"` is the relative path `C:/x/y`.
-- The cases `path_bs_*` need the host property `posix-paths` (ADR-1036): they are skipped on Windows, where the same names work through the native separator.
+- The cases `path_bs_*` need the host property `posix-paths` (ADR-1036): they are skipped on Windows, where the same names work through the native separator. `path_bs_drive` also needs the new property `plain-colons` (`scripts/probe-platform.c`): on the Switch and the Wii U newlib targets `runtime/backends/newlib-linux/linux.c` drops everything up to a colon from a path (libsysbase's `device:` prefix), so `"C:\x"` is not the relative path `C:/x` there, and the case ended with status 139 under that shim in CI (cause not investigated further); the Vita and Windows have drives.
 - The FILES statement converts its spec in the same code as `_FILES$`; it has no case of its own because its output carries the absolute path and the free space of the host.
 
 ## Evidence

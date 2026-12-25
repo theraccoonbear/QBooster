@@ -1,5 +1,5 @@
 ' A DOS drive path on Linux and macOS: backslashes become slashes, so "C:\x\y" is the relative path "C:/x/y" and nothing is found (libqb filepath_fix_directory); the errors OPEN, MKDIR, KILL and _FILEEXISTS give for it
-' requires: posix-paths
+' requires: posix-paths plain-colons
 $CONSOLE:ONLY
 ON ERROR GOTO handler
 PRINT _FILEEXISTS("C:\x"); _DIREXISTS("C:\x"); _DIREXISTS("C:\")
