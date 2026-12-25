@@ -1,6 +1,6 @@
 /*
  * qbrt_gfx.h - graphics API used by generated code: image handles, colour
- * functions, PSET/POINT, LINE, CIRCLE, _PUTIMAGE, _PRINTSTRING, CLS and
+ * functions, PSET/POINT, LINE, CIRCLE, PAINT, _PUTIMAGE, _PRINTSTRING, CLS and
  * LOCATE on the console.
  *
  * Each call mirrors the libqb function named in its comment (QB64-PE 4.5.0,
@@ -177,9 +177,17 @@ double qbrt_point(float x, float y);
 /* LINE (sub_line). bf: 0 line, 1 B, 2 BF. passed: 1 = first point,
  * 4 = STEP on the first point, 2 = STEP on the second, 8 = colour, 16 = style */
 void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf, uint32_t style, int32_t passed);
-/* CIRCLE (sub_circle) for a full circle; STEP, start, end and aspect are not
- * ported. passed: 2 = colour (libqb's bit) */
-void qbrt_circle(double x, double y, double r, uint32_t col, int32_t passed);
+/* CIRCLE (sub_circle). passed: 1 = STEP, 2 = colour, 4 = start, 8 = end,
+ * 16 = aspect. A negative start or end draws a line from the centre to that
+ * end of the arc; either beyond 2*pi after that is error 5. */
+void qbrt_circle(double x, double y, double r, uint32_t col, double start, double end, double aspect, int32_t passed);
+/* PAINT with a colour (sub_paint, numeric overload). passed: 1 = STEP,
+ * 2 = colour, 4 = border, 8 = background (error 5 with a colour). */
+void qbrt_paint(float x, float y, uint32_t fillcol, uint32_t bordercol, struct qbrt_str *background, int32_t passed);
+/* PAINT with a tile pattern string (sub_paint, qbs* overload); the
+ * background string is ignored, as in libqb. passed as for qbrt_paint. */
+void qbrt_paint_tile(float x, float y, struct qbrt_str *fill, uint32_t bordercol, struct qbrt_str *background,
+                     int32_t passed);
 /* _PUTIMAGE (sub__putimage). passed: 1 = (dx1,dy1), 2 = STEP on it,
  * 4 = (dx2,dy2), 16 = STEP on it, 8 = source, 32 = destination,
  * 64 = (sx1,sy1), 256 = STEP on it, 512 = (sx2,sy2), 1024 = STEP on it,
