@@ -6,7 +6,9 @@ static void finish(int code) {
     qbrt_snd_finish();
     qbrt_tmp_cleanup();
     qbrt_plat_shutdown();
-    qbrt_exit(code);
+    /* the status of qb64pe on Linux is the low 8 bits on every target: a Windows
+     * process keeps all 32 bits, and exit(-1) there is not 255 (CI, windows cases) */
+    qbrt_exit(code & 255);
 }
 
 /* END in a $CONSOLE:ONLY program: qb64pe 4.5.0 writes a newline and

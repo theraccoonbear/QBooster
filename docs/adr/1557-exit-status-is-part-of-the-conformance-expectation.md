@@ -13,7 +13,7 @@
 - `scripts/bless.sh` records a status other than 0 in `conformance/expected/NAME.status` (the number and a newline), next to `NAME.txt`. A status of 0 leaves no file, and blessing removes a stale one. The file is written only by `bless.sh`, from the qb64pe run, like `NAME.txt`. A fatal case (`' fatal:`) has no recorded status; the runner already requires status 1 and the message there. `conformance/pending/expected/` follows the same rule.
 - `bless.sh --check` compares the status of the qb64pe run with the recorded one (absent means 0) as well as the output.
 - `scripts/conformance.sh` requires the program's exit status to equal the recorded one, or 0 where there is no file, for every case.
-- `END` takes an optional numeric expression, as `SYSTEM` does; `qbrt_end(int code)` and `qbrt_system(int code)` both pass it to `qbrt_exit`.
+- `END` takes an optional numeric expression, as `SYSTEM` does; `qbrt_end(int code)` and `qbrt_system(int code)` both pass its low 8 bits to `qbrt_exit`. The mask is explicit because a Windows process keeps all 32 bits (`exit(-1)` ended the Windows cases run with status 127, not 255); qb64pe on Linux, the reference (ADR-1343), gives the low 8 bits.
 
 ## Consequences
 
