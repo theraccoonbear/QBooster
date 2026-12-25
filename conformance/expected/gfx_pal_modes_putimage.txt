@@ -1,0 +1,65 @@
+mode 1 
+256 onto 2 3 0 1 / 2 3 0 1 /
+onto 32 FF00AAAA FFAA00AA 0 0 / 0 0 FFAAAAAA FF00AAAA /
+onto 256 1 2 FC FD / FE FF 3 1 /
+error 5 
+copy 1 2 0 1 / 2 3 3 1 /
+error 5 
+error 5 
+mode 2 
+256 onto 1 0 0 1 / 0 1 1 1 /
+onto 32 FFFFFF 0 0 0 / 0 0 FFFFFF FFFFFF /
+onto 256 1 0 FC FD / FE FF 1 1 /
+error 5 
+copy 1 0 0 1 / 0 1 1 1 /
+error 5 
+error 5 
+mode 7 
+256 onto 1 0 C D / E F 1 1 /
+onto 32 FF0000AA FF00AA00 0 0 / 0 0 FF00AAAA FF0000AA /
+onto 256 1 2 FC FD / FE FF 3 1 /
+error 5 
+copy 1 2 C D / E F 3 1 /
+error 5 
+error 5 
+mode 8 
+256 onto 1 2 C D / E F 3 1 /
+onto 32 FF0000AA FF00AA00 0 0 / 0 0 FF00AAAA FF0000AA /
+onto 256 1 2 FC FD / FE FF 3 1 /
+error 5 
+copy 1 2 C D / E F 3 1 /
+error 5 
+error 5 
+mode 9 
+256 onto 1 2 C D / E F 3 1 /
+onto 32 FF0000AA FF00AA00 0 0 / 0 0 FF00AAAA FF0000AA /
+onto 256 1 2 FC FD / FE FF 3 1 /
+error 5 
+copy 1 2 C D / E F 3 1 /
+error 5 
+error 5 
+mode 10 
+256 onto 1 2 0 1 / 2 3 3 1 /
+onto 32 0 0 0 0 / 0 0 0 0 /
+onto 256 1 2 FC FD / FE FF 3 1 /
+error 5 
+copy 1 2 0 1 / 2 3 3 1 /
+error 5 
+error 5 
+mode 11 
+256 onto 1 0 0 1 / 0 1 1 1 /
+onto 32 FFFFFF 0 0 0 / 0 0 FFFFFF FFFFFF /
+onto 256 1 0 FC FD / FE FF 1 1 /
+error 5 
+copy 1 0 0 1 / 0 1 1 1 /
+error 5 
+error 5 
+mode 12 
+256 onto 1 0 C D / E F 1 1 /
+onto 32 FF0000AA FF00AA00 0 0 / 0 0 FF00AAAA FF0000AA /
+onto 256 1 2 FC FD / FE FF 3 1 /
+error 5 
+copy 1 2 C D / E F 3 1 /
+error 5 
+error 5 
+done

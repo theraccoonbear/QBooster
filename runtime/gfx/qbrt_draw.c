@@ -67,7 +67,7 @@ double qbrt_point(float x, float y) {
     y2 = qbrt_qbr_float_to_long(y);
     if (x2 >= 0 && x2 < rp->width && y2 >= 0 && y2 < rp->height) {
         if (rp->px8)
-            return (double)rp->px8[(intptr_t)y2 * rp->width + x2];
+            return (double)(rp->px8[(intptr_t)y2 * rp->width + x2] & rp->mask);
         return (double)rp->px[(intptr_t)y2 * rp->width + x2];
     }
     return -1;
@@ -737,7 +737,7 @@ void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_
     }
     for (tx = 0; tx < r.sx; ++tx)
         for (ty = 0; ty < r.sy; ++ty)
-            tiles[tx * 64 + ty] = (uint8_t)tile_col(wp->compatible_mode, fill, tx, ty);
+            tiles[tx * 64 + ty] = (uint8_t)(tile_col(wp->compatible_mode, fill, tx, ty) & (wp->px8 ? wp->mask : 255u));
     if (wp->text && !wp->console) {
         qbrt_unimplemented("PAINT with a tile pattern on a text page");
         return;
