@@ -24,7 +24,7 @@ Two routes were weighed.
 
 ## Differences from libcurl, inherent or accepted
 
-As ADR-1505 (HTTP/1.1 only, no proxy variables, no connection reuse). Additionally, a host name that is an IP literal is judged by the OS's rules for it. A revocation check, if the OS makes one for the SSL policy, takes the time the OS takes; the transfer's own timeout applies to it.
+As ADR-1505 (HTTP/1.1 only, no proxy variables, no connection reuse). Additionally, a host name that is an IP literal is judged by the OS's rules for it. The evaluation runs with `SecTrustSetNetworkFetchAllowed(trust, false)` (#571): `SecTrustEvaluateWithError` is a blocking call into trustd that the transfer's deadline cannot interrupt, and when it waited on external data (missing intermediates, revocation data) it stalled consecutive HTTPS transfers of the simulator probe until their timeouts (curlcode 28; CI runs 51792684876 and 51808526656, where the job's HTTPS step took 79 s against 35 s in the passing run 51797397725). A server must therefore send every intermediate of its chain, as for libcurl on Linux with Mbed TLS or OpenSSL, which fetch nothing either. The probe's stalls were not reproduced outside CI: the evidence is the pattern of the failures, and the change is judged by the `ios` job's step time and the absence of further 28s.
 
 ## Consequences
 

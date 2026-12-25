@@ -55,7 +55,7 @@ jobs:
 
 Moving the pin is how an SSS commit adopts a newer QBooster; the page is then reproducible from the two SHAs (`needs.web.outputs.qbooster_sha` records the QBooster one).
 
-**This repository's CI** calls the workflow with the commit in `sss.ref` (jobs `sss-web-reusable`, `sss-web-ref`), downloads `sss-web` and runs `scripts/sss-web-check.sh --site` on it (`sss-web-reusable-check`); the three are in the "All checks pass" gate. Nothing is deployed. The existing `web` job is unchanged: it also runs `web-test` and feeds the pages job, which the reusable workflow does not.
+**This repository's CI** calls the workflow with the commit in `sss.ref` (jobs `sss-web-reusable`, `sss-web-ref`), downloads `sss-web` and runs `scripts/sss-web-check.sh --site` on it (`sss-web-reusable-check`); the three are in the "All checks pass" gate. Nothing is deployed by these jobs; the `site` job (ADR-1550) embeds the same artifact at `apps/sss/` of the Pages site, and `sss-web-reusable` is then given the telemetry secrets on pushes to `main`. The existing `web` job is unchanged: it also runs `web-test` and feeds the pages job, which the reusable workflow does not.
 
 ## Consequences
 

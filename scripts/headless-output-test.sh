@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Frame and audio output of the headless backend (docs/adr/1047-*.md).
 #
-# Builds conformance/win_display_frames.bas and conformance/snd_raw_file.bas
+# Builds conformance/win_display_frames.bas, win_pal_display.bas and conformance/snd_raw_file.bas
 # with qbooster and runs them with QBRT_FRAME_DIR, QBRT_FRAME_EVERY and
 # QBRT_AUDIO_WAV set and unset, as conformance.sh lays a case out (the
 # executable in run/bin/, started from run/). Checks that:
@@ -76,6 +76,7 @@ str4() { dd if="$1" bs=1 skip="$2" count=4 2>/dev/null; }
 
 build win_display_frames; check "win_display_frames builds" $?
 build snd_raw_file; check "snd_raw_file builds" $?
+build win_pal_display; check "win_pal_display builds" $?
 
 # Every frame, into a relative directory taken from the start directory.
 d=$T/all
@@ -87,6 +88,17 @@ for i in 0 1 2 3 4; do
     cmp -s "$d/frames/frame-00000$i.png" "$d/bin/dframe$i.png" || ok=1
 done
 check "frames: each equals _SAVEIMAGE of _DISPLAY" $ok
+
+# A palette display page is presented through its palette (ADR-1580).
+d=$T/pal
+run win_pal_display "$d" QBRT_FRAME_DIR=frames
+same_output "$d" win_pal_display; check "palette frames: output unchanged" $?
+[ "$(ls "$d/frames" 2>/dev/null | wc -l | tr -d ' ')" = 3 ]; check "palette frames: 3 files" $?
+ok=0
+for i in 0 1 2; do
+    cmp -s "$d/frames/frame-00000$i.png" "$d/bin/pframe$i.png" || ok=1
+done
+check "palette frames: each equals _SAVEIMAGE of _DISPLAY" $ok
 
 # Every second frame, into an absolute directory.
 d=$T/every
