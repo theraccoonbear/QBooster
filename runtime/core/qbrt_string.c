@@ -47,6 +47,7 @@ static qbrt_str *str_alloc(int32_t len, int tmp) {
     }
     s->len = len;
     s->tmp = 0;
+    s->field = NULL;
     if (tmp)
         tmp_push(s);
     return s;
@@ -59,6 +60,8 @@ qbrt_str *qbrt_str_new_var(void) {
 void qbrt_str_free(qbrt_str *var) {
     if (!var)
         return;
+    if (var->field)
+        qbrt_field_free(var);
     if (pool_n < POOL_MAX && var->cap == POOL_CAP) {
         pool[pool_n++] = var;
         return;

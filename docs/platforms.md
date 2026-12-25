@@ -73,8 +73,10 @@ On a Linux desktop with zenity or a similar program installed, qb64pe shows its 
 
 | Keyword | Every target but Windows | Today | Tracked |
 |---|---|---|---|
-| <a id="kw-dir"></a>`_DIR$` | under `$HOME` by qb64pe's Linux names (`Desktop`, `Documents`, `Downloads`, `.config`, ...), `$HOME` when that folder does not exist; `$HOME` is `/home/web_user` in the browser (kept across visits), the app's storage on Android and the app's container on iOS (so `_DIR$("documents")` is its `Documents`) | rejected when translating | #328 |
+| <a id="kw-dir"></a>`_DIR$` | under `$HOME` by qb64pe's Linux names (`Desktop`, `Documents`, `Downloads`, `.config`, ...), `$HOME` when that folder does not exist; `$HOME` is `/home/web_user` in the browser (kept across visits), the app's storage on Android and the app's container on iOS (so `_DIR$("documents")` is its `Documents`) | as decided (Windows: the same names under %USERPROFILE%) | #328 |
 | <a id="kw-com"></a>`OPEN "COMn:..."` | an ordinary file of that name, as qb64pe on Linux | as decided (an ordinary file) | #342 |
+| <a id="kw-lock"></a>`LOCK`, `UNLOCK`, `OPEN ... SHARED` and `LOCK READ \| WRITE` | the checks of qb64pe and no lock (libqb locks only on Windows) | the same on every target | #328 |
+| <a id="kw-files"></a>`FILES` | qb64pe's listing; the free space is `statvfs` where there is one, else 0 | the same | #328 |
 
 ## Printers
 

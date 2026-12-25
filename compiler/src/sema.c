@@ -1911,7 +1911,7 @@ static int unsupported_keyword(const char *w) {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
         "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
         "SEEK", "NAME", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
-        "DRAW", "VIEW", "WINDOW", "PALETTE", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
+        "DRAW", "VIEW", "WINDOW", "PALETTE", "LPRINT", "DEF", "ON",
         NULL};
     for (int i = 0; words[i]; i++)
         if (!strcmp(words[i], w))

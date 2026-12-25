@@ -1,0 +1,5 @@
+shared
+lock
+abc
+access
+no mode

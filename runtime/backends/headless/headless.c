@@ -38,6 +38,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+#include <sys/statvfs.h>
+#endif
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -1092,6 +1095,38 @@ const char *qbrt_plat_dir_next(void *dir) {
 void qbrt_plat_dir_close(void *dir) {
     if (dir)
         closedir((DIR *)dir);
+}
+
+int qbrt_plat_realpath(const char *path, char *buf, size_t cap) {
+#ifdef _WIN32
+    if (!_fullpath(buf, path, cap))
+        return -1;
+    qbrt_w32_slashes(buf);
+    return 0;
+#else
+    char tmp[PATH_MAX];
+    if (!realpath(path, tmp) || strlen(tmp) >= cap)
+        return -1;
+    strcpy(buf, tmp);
+    return 0;
+#endif
+}
+
+uint64_t qbrt_plat_free_space(const char *dir) {
+#ifdef _WIN32
+    ULARGE_INTEGER avail, total, free_bytes;
+    if (GetDiskFreeSpaceExA(dir, &avail, &total, &free_bytes))
+        return free_bytes.QuadPart;
+    return 0;
+#elif defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+    struct statvfs st;
+    if (statvfs(dir, &st) == 0)
+        return (uint64_t)st.f_bsize * st.f_bfree;
+    return 0;
+#else
+    (void)dir;
+    return 0; /* no statvfs on this target (docs/platforms.md) */
+#endif
 }
 
 /* ---- process environment ---------------------------------------------------- */

@@ -288,6 +288,12 @@ int qbrt_plat_rmdir(const char *path);
 void *qbrt_plat_dir_open(const char *dir);
 const char *qbrt_plat_dir_next(void *dir);
 void qbrt_plat_dir_close(void *dir);
+/* The absolute, symlink-free form of path as realpath() gives it (on Windows
+ * the full path with '/' separators), into buf; 0, or -1 when it cannot be
+ * made (nothing there, or no such call on the target). */
+int qbrt_plat_realpath(const char *path, char *buf, size_t cap);
+/* Free bytes on the volume that holds dir, 0 when that cannot be told. */
+uint64_t qbrt_plat_free_space(const char *dir);
 
 /* --- 8. process environment ------------------------------------------------ */
 

@@ -1,0 +1,32 @@
+[ab   ] 5 
+[   ab] 5 
+[abcde] 5 
+[abcde] 5 
+[     ] 5 
+[     ] 5 
+[abcde]
+[vwxyz]
+empty target
+[] 0 
+[] 0 
+fixed
+[hi      ]
+[      hi]
+[12345678]
+[12345678]
+[        ]
+[12345678]
+[a]
+[a]
+[  a]
+[a  ]
+elements
+[ab  ][][]
+[  ab]
+[ab  ][  ab]
+expressions
+[xyz12   ]
+[xyz12   ]
+[      42]
+[***     ]
+[   mixed]
