@@ -11,6 +11,7 @@
 # conformance/sss-game/render-baseline.txt, reproduced by
 # scripts/dev.sh scripts/sss-game-oracle.sh --check (written by --bless).
 about
+arrival1
 asteroids4
 boss3
 boss5

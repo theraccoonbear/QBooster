@@ -1,11 +1,11 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: ee7b60bdf34079ef4d1aaea135f153a6d81f6e25
+# sss: c61dd4123519ae14be9739fc58099aa447d1dce7
 # host: Linux x86_64
 $ sss --version (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+ee7b60b
+Super Spaceguy Shooter 0.1.0-dev+c61dd41
 $ sss --help (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+ee7b60b
+Super Spaceguy Shooter 0.1.0-dev+c61dd41
 
 Usage: sss [options]
 
@@ -35,6 +35,7 @@ Options:
   --slingshot-dev        Moon slingshot sound A/B (with --scene slingshot): K switches between the new sound (wind, roar, release crack) and the old (the whooshes alone), a label shows which; L sets the loops to one short of the next 1UP; D hides and shows the waypoint giant behind the moon (see docs/cli.md)
   --pup-dev              Power-ups in play: P puts one of the selected kind in the ship's path, Y picks the next kind, the 1UP included (and plays its sound), K A/B the pickup sound, new chime or old UI chime (see docs/cli.md)
   --enemy-dev            Enemy attacks in play: T picks an enemy type, F a value, - and = nudge it, L re-reads assets/config/enemies.ini from disk (see docs/cli.md)
+  --cam-dev              Camera readout in play: view yaw, pitch, roll and FOV, the largest frame jump, the ship's offset from where it rests; O switches to the camera before #541 and back, L re-reads assets/config/camera.ini from disk (see docs/cli.md)
   --speech-dev           Voice A/B: I G B H M O toggle each clarity feature, [ all of them, U says the test line, J cycles the narration preset, ; ' pick an intonation knob, , . nudge it, / re-reads assets/config/speech.ini (see docs/cli.md)
   --narrator-dev         Crawls alternate the speaking narrator face paragraph by paragraph (narrator, pilot, ...), to see a speaker switch (see docs/narrator.md)
   --pilot-dev P          Fuel profiles: the scripted pilot P (clean, average or sloppy) aims in open flight and flies the moon slingshot in place of the arrow keys (see tools/dev fuel)

@@ -1,55 +1,69 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: ee7b60bdf34079ef4d1aaea135f153a6d81f6e25
+# sss: c61dd4123519ae14be9739fc58099aa447d1dce7
 # host: Linux x86_64
 0 GS_PLAYING 34 tutorial PLAY type=combat script=tutorial mus=lvl1 trigger=3
 0 STEP line 8 tut_01_welcome_form 
 0 TUT lesson 1 tut_lesson_1_flying_camera
 314 STEP line 9 tut_02_unit_intro 
+-9 CAM phase=tutorial level=1 frames=400 yaw_max=4.19 yaw_p95=4.05 pitch_max=3.35 roll_max=0 jump_deg=0.27 jump_pos=0.11 jump_px=0.64 hand_deg=0 hand_pos=0 hand_px=0 off_max=10.44 off_p95=10 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 620 STEP line 10 tut_03_flying_move_ship 
 852 STEP line 11 12 12
 1017 STEP line 12 tut_04_flying_camera_mode 12
 1264 STEP line 13  
 1360 STEP line 14 tut_05_flying_camera_done 
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=6.63 roll_max=0 jump_deg=0.27 jump_pos=0.11 jump_px=1.14 hand_deg=0 hand_pos=0 hand_px=0 off_max=21.75 off_p95=20 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 1608 STEP line 18 tut_06_shooting_hold_fire 
 1608 TUT lesson 2 tut_lesson_2_shooting_aim_assist
 1890 STEP line 19 6 6
 1987 STEP line 22 tut_07_shooting_first_drone 6
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=9.91 roll_max=0 jump_deg=0.27 jump_pos=0.11 jump_px=1.15 hand_deg=0 hand_pos=0 hand_px=0 off_max=32.79 off_p95=31 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 2262 STEP line 23 tut_08_shooting_aim_assist 6
 2551 STEP line 25 tut_09_shooting_drone_down 1
 2796 STEP line 26 tut_10_shooting_other_models 1
 3054 STEP line 30 tut_11_fire_bolts_grow 1
 3054 TUT lesson 3 tut_lesson_3_incoming_fire
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=13.16 roll_max=0 jump_deg=0.26 jump_pos=0.11 jump_px=1.18 hand_deg=0 hand_pos=0 hand_px=0 off_max=44.05 off_p95=42 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 3348 STEP line 31 tut_12_fire_impact_rings 1
 3605 STEP line 33 tut_13_fire_dodge 1
 3877 STEP line 34 2 2
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=16.36 roll_max=0 jump_deg=0.26 jump_pos=0.11 jump_px=1.24 hand_deg=0 hand_pos=0 hand_px=0 off_max=55.76 off_p95=53 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=19.52 roll_max=0 jump_deg=0.28 jump_pos=0.11 jump_px=1.32 hand_deg=0 hand_pos=0 hand_px=0 off_max=68.14 off_p95=64 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 5086 STEP line 35 tut_14_fire_evasion_logged 2
 5331 STEP line 36 tut_15_fire_shoot_remaining 2
 5597 STEP line 38 tut_16_fire_three_down 3
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=22.6 roll_max=0 jump_deg=0.3 jump_pos=0.11 jump_px=1.42 hand_deg=0 hand_pos=0 hand_px=0 off_max=81.53 off_p95=76 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 5895 STEP line 42 tut_17_hud_shield_bar 3
 5895 TUT lesson 4 tut_lesson_4_bars_fuel
 6177 STEP line 43 tut_18_hud_shield_zero 3
 6440 STEP line 45 tut_19_hud_laser_bar 3
 6739 STEP line 46 tut_20_hud_laser_fire_few 3
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=25.6 roll_max=0 jump_deg=0.33 jump_pos=0.11 jump_px=1.57 hand_deg=0 hand_pos=0 hand_px=0 off_max=96.32 off_p95=89 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 6902 STEP line 47 8 8
 7030 STEP line 49 tut_21_hud_fuel_bar 8
 7343 STEP line 50 tut_22_hud_fuel_full_decree 8
 7607 STEP line 52 tut_23_hud_score 8
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=28.48 roll_max=0 jump_deg=0.36 jump_pos=0.11 jump_px=1.78 hand_deg=0 hand_pos=0 hand_px=0 off_max=113.07 off_p95=103 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 7834 STEP line 54 tut_24_hud_hi_score 8
 8098 STEP line 56 tut_25_hud_ship_squares 8
 8368 STEP line 58 tut_26_hud_psc_readout 8
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=31.23 roll_max=0 jump_deg=0.39 jump_pos=0.11 jump_px=2.06 hand_deg=0 hand_pos=0 hand_px=0 off_max=132.61 off_p95=119 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 8687 STEP line 62 tut_27_pickups_fuel_canister 8
 8687 TUT lesson 5 tut_lesson_5_pickups_hazards
 8955 STEP line 63 fuel fuel
 8973 STEP line 64 tut_28_pickups_shield_canister fuel
 9245 STEP line 66 shield fuel
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=33.79 roll_max=0 jump_deg=0.44 jump_pos=0.11 jump_px=2.47 hand_deg=0 hand_pos=0 hand_px=0 off_max=156.16 off_p95=137 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 9969 STEP line 67 tut_29_pickups_points_canister shield
 10234 STEP line 69 points shield
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=36.13 roll_max=0 jump_deg=0.49 jump_pos=0.11 jump_px=3.1 hand_deg=0 hand_pos=0 hand_px=0 off_max=185.68 off_p95=160 wrong_way=0 wrong_side=0 sky_px=0 sky_pop=0
 10943 STEP line 70 tut_30_hazards_asteroid_intro points
 11201 STEP line 72 tut_31_hazards_cannot_shoot points
+-9 CAM phase=tutorial level=1 frames=840 yaw_max=4.19 yaw_p95=3.95 pitch_max=38.16 roll_max=0 jump_deg=0.54 jump_pos=0.11 jump_px=4.12 hand_deg=0 hand_pos=0 hand_px=0 off_max=224.29 off_p95=193 wrong_way=27 wrong_side=0 sky_px=0 sky_pop=0
 11406 STEP line 73  
 11559 STEP line 74 tut_32_hazards_cleared 
 11793 STEP line 75 tut_33_closing_complete 
 12097 TUT done
 12098 GS_TITLE 2 title TITLE mus=title
+12096 CAM phase=tutorial level=1 frames=837 yaw_max=4.19 yaw_p95=4 pitch_max=39.74 roll_max=0 jump_deg=0.61 jump_pos=0.11 jump_px=5.86 hand_deg=0 hand_pos=0 hand_px=0 off_max=276.39 off_p95=239 wrong_way=109 wrong_side=0 sky_px=0 sky_pop=0
 14000 EXIT
