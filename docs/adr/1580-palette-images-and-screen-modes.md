@@ -18,7 +18,7 @@ QB64-PE 4.5.0 (`internal/c/libqb.cpp`, read; behaviour established by the blesse
 - `_PUTIMAGE` copies through one per-pixel transfer for every depth combination (`xfer` in `qbrt_putimage.c`): 32-bit onto 32-bit blends as before, palette onto palette copies the index, palette onto 32-bit reads the palette; an index equal to the source's clear colour is skipped (the clear colour of a palette image is -1 until `_CLEARCOLOR`, #335).
 - `COLOR`, `CLS`, `PAINT` and `PSET` follow `qbg_sub_color`, `sub_cls`, `sub_paint` and `pset` for modes 13 and 256: a colour past 255 is error 5 for `COLOR` and `CLS`, masked for drawing.
 - `PALETTE` (without `USING`), `_PALETTECOLOR` (statement and function) and `_COPYPALETTE` are new; `_PALETTECOLOR` as a function is a LONG, as in qb64pe's table of built-in functions.
-- Phase plan (issue #580): 1 modes 13 and 256 (done, #582); 2 the other `_NEWIMAGE` depths (the legacy modes 1, 2, 7 to 12: masks, `COLOR` and `PALETTE` ranges, tile masking, mode 10 display palette; cases `gfx_pal_modes_*`); 3 `SCREEN mode` and pages; 4 text on graphics images (PRINT, LOCATE, CLS cells); 5 `PALETTE USING` and `GET`/`PUT`.
+- Phase plan (issue #580): 1 modes 13 and 256 (done, #582); 2 the other `_NEWIMAGE` depths (the legacy modes 1, 2, 7 to 12: masks, `COLOR` and `PALETTE` ranges, tile masking, mode 10 display palette; cases `gfx_pal_modes_*`); 3 `SCREEN mode` and pages (done: `SCREEN` with mode, active and visual page, `PCOPY`, SCREEN 0 round trips; cases `gfx_screen_modes`, `gfx_screen_pages`, `gfx_screen_text`); 4 text on graphics images (PRINT, LOCATE, CLS cells); 5 `PALETTE USING` and `GET`/`PUT`.
 
 ## Consequences
 

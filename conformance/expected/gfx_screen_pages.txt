@@ -1,0 +1,121 @@
+mode 1dest-2 source-2 display-2  320  200  3  0 
+apage 1dest-9 source-9 display-2  320  200  3  0 
+page0 sees 1  0 
+page1 sees 0  2 
+vpage 1dest-9 source-9 display-9  320  200  3  0 
+apage 0dest-2 source-2 display-2  320  200  3  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-6  320  200  3  0 
+unchanged modedest-7 source-7 display-6  320  200  3  0 
+sharedFFAA00AAFFAA00AAFFAA00AA
+mode 2dest-2 source-2 display-2  640  200  1  0 
+apage 1dest-8 source-8 display-2  640  200  1  0 
+page0 sees 1  0 
+page1 sees 0  0 
+vpage 1dest-8 source-8 display-8  640  200  1  0 
+apage 0dest-2 source-2 display-2  640  200  1  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-9  640  200  1  0 
+unchanged modedest-7 source-7 display-9  640  200  1  0 
+sharedFFAA00AAFFAA00AAFFAA00AA
+mode 7dest-2 source-2 display-2  320  200  15  0 
+apage 1dest-6 source-6 display-2  320  200  15  0 
+page0 sees 1  0 
+page1 sees 0  2 
+vpage 1dest-6 source-6 display-6  320  200  15  0 
+apage 0dest-2 source-2 display-2  320  200  15  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-8  320  200  15  0 
+unchanged modedest-7 source-7 display-8  320  200  15  0 
+sharedFFAA00AAFFAA00AAFFAA00AA
+mode 8dest-2 source-2 display-2  640  200  15  0 
+apage 1dest-9 source-9 display-2  640  200  15  0 
+page0 sees 1  0 
+page1 sees 0  2 
+vpage 1dest-9 source-9 display-9  640  200  15  0 
+apage 0dest-2 source-2 display-2  640  200  15  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-6  640  200  15  0 
+unchanged modedest-7 source-7 display-6  640  200  15  0 
+sharedFFAA00AAFFAA00AAFFAA00AA
+mode 9dest-2 source-2 display-2  640  350  15  0 
+apage 1dest-8 source-8 display-2  640  350  15  0 
+page0 sees 1  0 
+page1 sees 0  2 
+vpage 1dest-8 source-8 display-8  640  350  15  0 
+apage 0dest-2 source-2 display-2  640  350  15  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-9  640  350  15  0 
+unchanged modedest-7 source-7 display-9  640  350  15  0 
+sharedFFAA00AAFFAA00AAFFAA00AA
+mode 10dest-2 source-2 display-2  640  350  3  0 
+apage 1dest-6 source-6 display-2  640  350  3  0 
+page0 sees 1  0 
+page1 sees 0  2 
+vpage 1dest-6 source-6 display-6  640  350  3  0 
+apage 0dest-2 source-2 display-2  640  350  3  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-8  640  350  3  0 
+unchanged modedest-7 source-7 display-8  640  350  3  0 
+sharedFF000000FF000000FF000000
+mode 11dest-2 source-2 display-2  640  480  1  0 
+apage 1dest-9 source-9 display-2  640  480  1  0 
+page0 sees 1  0 
+page1 sees 0  0 
+vpage 1dest-9 source-9 display-9  640  480  1  0 
+apage 0dest-2 source-2 display-2  640  480  1  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-6  640  480  1  0 
+unchanged modedest-7 source-7 display-6  640  480  1  0 
+sharedFF140000FF140000FF140000
+mode 12dest-2 source-2 display-2  640  480  15  0 
+apage 1dest-8 source-8 display-2  640  480  15  0 
+page0 sees 1  0 
+page1 sees 0  2 
+vpage 1dest-8 source-8 display-8  640  480  15  0 
+apage 0dest-2 source-2 display-2  640  480  15  0 
+copied 1  0 
+error 5 
+error 5 
+error 5 
+error 5 
+pages 2 3dest-7 source-7 display-9  640  480  15  0 
+unchanged modedest-7 source-7 display-9  640  480  15  0 
+sharedFF140000FF140000FF140000
+images
+error 5 
+from 256 0 
+error 5 
+error 5 
+error 5 
+error 5 
+32-bit screen-1 
+done
