@@ -87,8 +87,10 @@ func_tostr/single
 glut/mouseshow
 glut/screenshow
 hash/test
+iif/iif_test
 include_paths/include_relative
 keyboard/devices_windows
+logging/commands
 name with spaces/test
 operators_test/op_exp
 parens()/parens()
@@ -99,6 +101,14 @@ precomp-flags/consoleonly
 precomp-flags/debug
 precomp-flags/explicit
 print/auto_semicolon_insertion
+qb64pe/element
+qb64pe/element_createElementString
+qb64pe/element_getStringValue
+qb64pe/element_getnextelement
+qb64pe/element_getprevelement
+qb64pe/file
+qb64pe/hasFunctionElement
+rotations/test
 single'quote'test/single'quote'test
 source_ordering/data_positioning
 source_ordering/define
