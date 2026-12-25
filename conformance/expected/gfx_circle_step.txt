@@ -1,0 +1,8 @@
+after PSET 18 470922
+chained 69 765853
+after LINE, then LINE -STEP 49 223080
+off the image and back 22 262757
+expressions 19 835765
+after PAINT 2304 899753
+error 5 
+error keeps the cursor 2 60754
