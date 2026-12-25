@@ -1,10 +1,11 @@
 /*
- * PSET, POINT, LINE and CIRCLE on 32-bit images.
+ * PSET, POINT, LINE, CIRCLE and PAINT on 32-bit images.
  *
- * Port of sub_pset, func_point, sub_line, qb32_line, qb32_boxfill, lineclip
- * and sub_circle from QB64-PE 4.5.0 internal/c/libqb.cpp, without the VIEW
- * and WINDOW branches (not implemented). Pinned by conformance/gfx_pset.bas,
- * gfx_line.bas, gfx_circle.bas and gfx_circle_forms.bas.
+ * Port of sub_pset, func_point, sub_line, qb32_line, qb32_boxfill, lineclip,
+ * fast_line, sub_circle, sub_paint (both overloads), sub_paint32 and
+ * sub_paint32x from QB64-PE 4.5.0 internal/c/libqb.cpp, without the VIEW and
+ * WINDOW branches (not implemented). Pinned by conformance/gfx_pset.bas,
+ * gfx_line.bas, gfx_circle*.bas and gfx_paint*.bas.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:
@@ -275,31 +276,133 @@ static void boxfill32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, 
     }
 }
 
-/* sub_circle for a full circle: no STEP, arc or aspect (qbooster rejects
- * them), so start = 0, end = 2*pi and every arc test of the port passes;
- * the aspect of a 32-bit image is 1. Points are plotted per quadrant with
- * pset_and_clip, so a point can be plotted more than once (visible with
- * translucent colours: gfx_circle_forms). */
-void qbrt_circle(double x, double y, double r, uint32_t col, int32_t passed) {
+/* fast_line: a solid line between integer points, clipped to the image,
+ * plotted with pset() (blending, no style). CIRCLE draws its radius lines
+ * with it. */
+static void fast_line(qbrt_img *wp, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t col) {
+    int32_t l, l2, mi = 1;
+    float m = 0, x1f, y1f;
+    clipped_line c = lineclip(x1, y1, x2, y2, 0, 0, wp->width - 1, wp->height - 1);
+    if (!c.draw)
+        return;
+    l = abs(c.x1 - c.x2);
+    l2 = abs(c.y1 - c.y2);
+    if (l > l2) {
+        y1f = (float)c.y1;
+        if (l) {
+            m = ((float)c.y2 - (float)c.y1) / (float)l;
+            mi = c.x2 >= c.x1 ? 1 : -1;
+        }
+        l++;
+        while (l--) {
+            c.y1 = qbrt_gfx_trunc(y1f < 0 ? y1f - 0.5f : y1f + 0.5f);
+            qbrt_gfx_pset(wp, c.x1, c.y1, col);
+            c.x1 += mi;
+            y1f += m;
+        }
+    } else {
+        x1f = (float)c.x1;
+        if (l2) {
+            m = ((float)c.x2 - (float)c.x1) / (float)l2;
+            mi = c.y2 >= c.y1 ? 1 : -1;
+        }
+        l2++;
+        while (l2--) {
+            c.x1 = qbrt_gfx_trunc(x1f < 0 ? x1f - 0.5f : x1f + 0.5f);
+            qbrt_gfx_pset(wp, c.x1, c.y1, col);
+            c.y1 += mi;
+            x1f += m;
+        }
+    }
+}
+
+/* sub_circle. One quarter is computed by rotating a unit vector and each
+ * point is mirrored into the four quadrants with pset_and_clip, so a point
+ * can be plotted more than once (visible with translucent colours:
+ * gfx_circle_forms); each quadrant's copy is kept only when its running
+ * angle lies inside the arc (or outside it when end < start). */
+void qbrt_circle(double x, double y, double r, uint32_t col, double start, double end, double aspect, int32_t passed) {
     static const double pi = 3.1415926535897932, pi2 = 6.2831853071795865;
     qbrt_img *wp;
-    int32_t ix, iy, pixels, i, x2, y2;
-    int32_t lastplotted_x2, lastplotted_y2, lastchecked_x2 = 0, lastchecked_y2 = 0;
-    double c, px, py, px2, sinb, cosb, arcinc;
+    int32_t line_to_start, line_from_end, ix, iy, pixels, i, tmpi, exclusive, x2, y2;
+    int32_t lastplotted_x2, lastplotted_y2 = 0, lastchecked_x2, lastchecked_y2 = 0;
+    double xspan, yspan, c, px, py, px2, sinb, cosb, tmp, arc1, arc2, arc3, arc4, arcinc;
     qbrt_gfx_init();
     wp = qbrt_gfx_wp();
     if (wp->text) {
         qbrt_error(5);
         return;
     }
+
+    if (!(passed & 4))
+        start = 0;
+    if (!(passed & 8))
+        end = pi2;
+    line_to_start = 0;
+    if (start < 0) {
+        line_to_start = 1;
+        start = -start;
+    }
+    line_from_end = 0;
+    if (end < 0) {
+        line_from_end = 1;
+        end = -end;
+    }
+    if (start > pi2 || end > pi2) {
+        qbrt_error(5);
+        return;
+    }
+    exclusive = 0;
+    if (end < start) {
+        tmp = start;
+        start = end;
+        end = tmp;
+        tmpi = line_to_start;
+        line_to_start = line_from_end;
+        line_from_end = tmpi;
+        exclusive = 1;
+    }
+
+    if (passed & 1) {
+        x = wp->x + x;
+        y = wp->y + y;
+    }
     wp->x = (float)x;
     wp->y = (float)y;
+
     r = x + r;
     ix = qbrt_gfx_trunc(x < 0 ? x - 0.5 : x + 0.5);
     iy = qbrt_gfx_trunc(y < 0 ? y - 0.5 : y + 0.5);
     r = fabs(r - x);
 
-    if (x + r + 0.5 < 0 || y + r + 0.5 < 0 || x - r - 0.5 > wp->width - 1 || y - r - 0.5 > wp->height - 1)
+    xspan = r;
+    yspan = r;
+    if (!(passed & 16)) {
+        aspect = 1;
+        switch (wp->compatible_mode) {
+        case 1:
+        case 7:
+        case 13: aspect = 4.0 * (200.0 / 320.0) / 3.0; break;
+        case 2:
+        case 8: aspect = 4.0 * (200.0 / 640.0) / 3.0; break;
+        case 9:
+        case 10: aspect = 4.0 * (350.0 / 640.0) / 3.0; break;
+        case 11:
+        case 12: aspect = 4.0 * (480.0 / 640.0) / 3.0; break;
+        default: break;
+        }
+    }
+    if (aspect >= 0) {
+        if (aspect < 1)
+            yspan *= aspect;
+        if (aspect > 1)
+            xspan /= aspect;
+    } else if (aspect > -1) {
+        yspan *= (1 + aspect);
+    }
+
+    if (x + xspan + 0.5 < 0 || y + yspan + 0.5 < 0 || x - xspan - 0.5 > wp->width - 1 ||
+        y - yspan - 0.5 > wp->height - 1)
         return;
 
     if (!(passed & 2))
@@ -308,44 +411,332 @@ void qbrt_circle(double x, double y, double r, uint32_t col, int32_t passed) {
 
     c = pi2 * r;
     pixels = qbrt_gfx_trunc(c / 4.0 + 0.5);
+    arc1 = 0;
+    arc2 = pi;
+    arc3 = pi;
+    arc4 = pi2;
     arcinc = (pi / 2) / (double)pixels;
     sinb = sin(arcinc);
     cosb = cos(arcinc);
     lastplotted_x2 = -1;
-    lastplotted_y2 = 0;
+    lastchecked_x2 = -1;
     i = 0;
+
+    if (line_to_start) {
+        px = cos(start);
+        py = sin(start);
+        x2 = qbrt_gfx_trunc(px * xspan + 0.5);
+        y2 = qbrt_gfx_trunc(py * yspan - 0.5);
+        fast_line(wp, ix, iy, ix + x2, iy - y2, col);
+    }
+
     px = 1;
     py = 0;
 
-    for (;;) {
-        x2 = qbrt_gfx_trunc(px * r + 0.5);
-        y2 = qbrt_gfx_trunc(py * r - 0.5);
-        if (i == 0) {
-            lastchecked_x2 = x2;
-            lastchecked_y2 = y2;
-        }
-        if (i == 0 || abs(x2 - lastplotted_x2) >= 2 || abs(y2 - lastplotted_y2) >= 2) {
-        plot:
-            qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
-            qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
-            qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
-            qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
-            if (i > pixels)
-                return;
-            lastplotted_x2 = lastchecked_x2;
-            lastplotted_y2 = lastchecked_y2;
-        }
+drawcircle:
+    x2 = qbrt_gfx_trunc(px * xspan + 0.5);
+    y2 = qbrt_gfx_trunc(py * yspan - 0.5);
+    if (i == 0) {
         lastchecked_x2 = x2;
         lastchecked_y2 = y2;
+        goto plot;
+    }
+    if (abs(x2 - lastplotted_x2) >= 2 || abs(y2 - lastplotted_y2) >= 2) {
+    plot:
+        if (exclusive) {
+            if (arc1 <= start || arc1 >= end)
+                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
+            if (arc2 <= start || arc2 >= end)
+                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
+            if (arc3 <= start || arc3 >= end)
+                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
+            if (arc4 <= start || arc4 >= end)
+                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
+        } else {
+            if (arc1 >= start && arc1 <= end)
+                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
+            if (arc2 >= start && arc2 <= end)
+                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
+            if (arc3 >= start && arc3 <= end)
+                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
+            if (arc4 >= start && arc4 <= end)
+                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
+        }
         if (i > pixels)
-            return;
+            goto allplotted;
+        lastplotted_x2 = lastchecked_x2;
+        lastplotted_y2 = lastchecked_y2;
+    }
+    lastchecked_x2 = x2;
+    lastchecked_y2 = y2;
+    if (i <= pixels) {
         i++;
         if (i > pixels)
             goto plot;
         px2 = px * cosb + py * sinb;
         py = py * cosb - px * sinb;
         px = px2;
+        arc1 += arcinc;
+        arc2 -= arcinc;
+        arc3 += arcinc;
+        arc4 -= arcinc;
+        goto drawcircle;
     }
+allplotted:
+    if (line_from_end) {
+        px = cos(end);
+        py = sin(end);
+        x2 = qbrt_gfx_trunc(px * xspan + 0.5);
+        y2 = qbrt_gfx_trunc(py * yspan - 0.5);
+        fast_line(wp, ix, iy, ix + x2, iy - y2, col);
+    }
+}
+
+/* ---- PAINT ----------------------------------------------------------------
+ * libqb fills breadth first from the start pixel, one pass per ring, each
+ * node remembering which neighbours to look at; a pixel is looked at once.
+ * The colour fills (sub_paint32, sub_paint32x) stop at the border colour
+ * (the fill colour when none is given), comparing whole 32-bit values, alpha
+ * included. */
+
+typedef struct {
+    int32_t *x, *y;
+    uint8_t *t;
+    size_t n, cap;
+} paint_nodes;
+
+static void paint_push(paint_nodes *b, int32_t x, int32_t y, uint8_t t) {
+    if (b->n == b->cap) {
+        b->cap = b->cap ? b->cap * 2 : 1024;
+        b->x = realloc(b->x, b->cap * sizeof *b->x);
+        b->y = realloc(b->y, b->cap * sizeof *b->y);
+        b->t = realloc(b->t, b->cap);
+        if (!b->x || !b->y || !b->t)
+            abort();
+    }
+    b->x[b->n] = x;
+    b->y[b->n] = y;
+    b->t[b->n] = t;
+    b->n++;
+}
+
+static void paint_free(paint_nodes *b) {
+    free(b->x);
+    free(b->y);
+    free(b->t);
+}
+
+/* The pixel store a fill works on: 32-bit pixels, or (the tile fill on a
+ * 32-bit image, whose libqb code indexes the pixel buffer as bytes) the
+ * bytes of the first width*height of them in memory order, little-endian as
+ * on the x86 qb64pe runs on. */
+typedef struct {
+    qbrt_img *im;
+    int bytes;
+} paint_surface;
+
+static uint32_t surf_get(const paint_surface *s, uint32_t k) {
+    if (s->bytes)
+        return (s->im->px[k >> 2] >> ((k & 3) * 8)) & 0xFF;
+    return s->im->px[k];
+}
+
+static void surf_put(const paint_surface *s, uint32_t k, uint32_t v) {
+    if (s->bytes) {
+        int sh = (int)(k & 3) * 8;
+        s->im->px[k >> 2] = (s->im->px[k >> 2] & ~(0xFFu << sh)) | ((v & 0xFF) << sh);
+    } else if (s->im->alpha_disabled) {
+        s->im->px[k] = v;
+    } else {
+        qbrt_gfx_blendpx(s->im->px + k, v);
+    }
+}
+
+/* How a fill decides and what it writes: the colour fills write col and
+ * stop at border; the tile fill writes the tile's value for the pixel and
+ * stops at border when one is given, else where the value differs from the
+ * start pixel's. */
+typedef struct {
+    uint32_t col, border;
+    int tile, border_given;
+    uint32_t start_value;
+    const uint8_t *tiles; /* tile[x][y] at tiles[x * 64 + y] */
+    int32_t sx, sy;
+} paint_rule;
+
+static uint32_t rule_value(const paint_rule *r, int32_t x, int32_t y) {
+    return r->tile ? r->tiles[(x % r->sx) * 64 + y % r->sy] : r->col;
+}
+
+static int rule_fills(const paint_rule *r, uint32_t v) {
+    if (r->tile && !r->border_given)
+        return v == r->start_value;
+    return v != r->border;
+}
+
+static void flood(const paint_surface *s, const paint_rule *r, int32_t ix, int32_t iy) {
+    static const int32_t dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
+    static const uint8_t next[4] = {13, 14, 7, 11}; /* every direction but the one back */
+    int32_t w = s->im->width, h = s->im->height;
+    paint_nodes a = {0}, b = {0}, t;
+    uint8_t *done = calloc((size_t)w * (size_t)h, 1);
+    size_t i;
+    int k;
+    if (!done)
+        abort();
+    paint_push(&a, ix, iy, 15);
+    surf_put(s, (uint32_t)(iy * w + ix), rule_value(r, ix, iy));
+    done[iy * w + ix] = 1;
+    while (a.n) {
+        b.n = 0;
+        for (i = 0; i < a.n; i++) {
+            for (k = 0; k < 4; k++) {
+                int32_t x2, y2;
+                uint32_t off;
+                if (!(a.t[i] & (1 << k)))
+                    continue;
+                x2 = a.x[i] + dx[k];
+                y2 = a.y[i] + dy[k];
+                if (x2 < 0 || x2 >= w || y2 < 0 || y2 >= h)
+                    continue;
+                off = (uint32_t)(y2 * w + x2);
+                if (done[off])
+                    continue;
+                done[off] = 1;
+                if (rule_fills(r, surf_get(s, off))) {
+                    surf_put(s, off, rule_value(r, x2, y2));
+                    paint_push(&b, x2, y2, next[k]);
+                }
+            }
+        }
+        t = a;
+        a = b;
+        b = t;
+    }
+    paint_free(&a);
+    paint_free(&b);
+    free(done);
+}
+
+/* The STEP and cursor update shared by both overloads; returns 0 when the
+ * start pixel is off the image. */
+static int paint_start(qbrt_img *wp, float x, float y, int32_t passed, int32_t *ix, int32_t *iy) {
+    if (passed & 1) {
+        wp->x += x;
+        wp->y += y;
+    } else {
+        wp->x = x;
+        wp->y = y;
+    }
+    *ix = qbrt_qbr_float_to_long(wp->x);
+    *iy = qbrt_qbr_float_to_long(wp->y);
+    return *ix >= 0 && *iy >= 0 && *ix < wp->width && *iy < wp->height;
+}
+
+/* sub_paint (numeric overload), sub_paint32 and sub_paint32x */
+void qbrt_paint(float x, float y, uint32_t fillcol, uint32_t bordercol, qbrt_str *background, int32_t passed) {
+    qbrt_img *wp;
+    paint_surface s;
+    paint_rule r = {0};
+    int32_t ix, iy;
+    (void)background;
+    qbrt_gfx_init();
+    wp = qbrt_gfx_wp();
+    if (wp->text || (passed & 8)) {
+        qbrt_error(5);
+        return;
+    }
+    if (!(passed & 2))
+        fillcol = wp->color;
+    if (!(passed & 4))
+        bordercol = fillcol;
+    wp->draw_color = fillcol;
+    if (!paint_start(wp, x, y, passed, &ix, &iy))
+        return;
+    if (wp->px[(intptr_t)iy * wp->width + ix] == bordercol)
+        return;
+    s.im = wp;
+    s.bytes = 0;
+    r.col = fillcol;
+    r.border = bordercol;
+    flood(&s, &r, ix, iy);
+}
+
+/* The tile pattern's pixel values (getptsize_* and getptcol_*): per mode,
+ * bits per pixel 1 (mode 2), 2 (mode 1), 8 (mode 13), else 4 planes of
+ * one byte each per row. */
+static void tile_size(int32_t mode, const qbrt_str *pt, int32_t *sx, int32_t *sy) {
+    switch (mode) {
+    case 1: *sx = 4, *sy = pt->len; break;
+    case 2: *sx = 8, *sy = pt->len; break;
+    case 13: *sx = 1, *sy = pt->len; break;
+    default:
+        *sx = 8;
+        *sy = pt->len >> 2;
+        if ((*sy << 2) < pt->len)
+            ++*sy;
+        break;
+    }
+}
+
+static uint32_t tile_col(int32_t mode, const qbrt_str *pt, int32_t x, int32_t y) {
+    const uint8_t *c = (const uint8_t *)pt->chr;
+    uint32_t clr = 0;
+    int i;
+    switch (mode) {
+    case 1: return (c[y] >> ((3 - x) << 1)) & 0x03;
+    case 2: return (c[y] >> (7 - x)) & 1;
+    case 13: return c[y];
+    default:
+        for (i = 0; i < 4; ++i) {
+            uint8_t byte = (i + (y << 2)) >= pt->len ? 0 : c[i + (y << 2)];
+            if (byte & (1 << (7 - x)))
+                clr |= 1u << i;
+        }
+        return clr;
+    }
+}
+
+/* sub_paint (qbs* overload). On a 32-bit image libqb fills the bytes of the
+ * pixel buffer (paint_surface); a text image has no bytes qbooster keeps, so
+ * the console only takes the cursor move and a SCREEN page fails fast. */
+void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_str *background, int32_t passed) {
+    qbrt_img *wp;
+    paint_surface s;
+    paint_rule r = {0};
+    uint8_t tiles[8 * 64];
+    int32_t ix, iy, tx, ty;
+    (void)background;
+    qbrt_gfx_init();
+    wp = qbrt_gfx_wp();
+    if (!(passed & 2) || fill->len == 0) {
+        qbrt_error(5);
+        return;
+    }
+    tile_size(wp->compatible_mode, fill, &r.sx, &r.sy);
+    if (r.sy > 64) {
+        qbrt_unimplemented("PAINT with a tile pattern of more than 64 rows");
+        return;
+    }
+    for (tx = 0; tx < r.sx; ++tx)
+        for (ty = 0; ty < r.sy; ++ty)
+            tiles[tx * 64 + ty] = (uint8_t)tile_col(wp->compatible_mode, fill, tx, ty);
+    if (wp->text && !wp->console) {
+        qbrt_unimplemented("PAINT with a tile pattern on a text page");
+        return;
+    }
+    if (!paint_start(wp, x, y, passed, &ix, &iy) || wp->text)
+        return;
+    s.im = wp;
+    s.bytes = 1;
+    r.tile = 1;
+    r.tiles = tiles;
+    r.border = bordercol;
+    r.border_given = (passed & 4) != 0;
+    r.start_value = surf_get(&s, (uint32_t)(iy * wp->width + ix));
+    if (r.border_given && r.start_value == bordercol)
+        return;
+    flood(&s, &r, ix, iy);
 }
 
 void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf, uint32_t style, int32_t passed) {
