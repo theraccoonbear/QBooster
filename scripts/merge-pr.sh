@@ -13,7 +13,8 @@
 #   1. one argument N, a positive integer
 #   2. the PR is OPEN, not a draft, based on main, and not CONFLICTING
 #   2b. main must be green (CLAUDE.md, CI triage): main's latest completed ci
-#      run and any run in progress are read, and a job that concluded failure,
+#      run that was not cancelled or skipped (the newest 20 are walked; none
+#      judgeable refuses) and any run in progress are read, and a job that concluded failure,
 #      timed_out or startup_failure refuses the merge, printing the run URL
 #      and the job names (cancelled and skipped jobs do not count). Checked
 #      again right before step 6. Unreadable runs refuse too.
@@ -99,16 +100,20 @@ read_info
 [ "$(field mergeable)" != CONFLICTING ] || die "PR #$n has merge conflicts"
 branch=$(field headRefName)
 
-# Main must be green (CLAUDE.md, CI triage). A job of main's latest completed
-# ci run, or of one still running, that concluded failure, timed_out or
-# startup_failure makes main red; cancelled and skipped jobs do not (the Pages
-# job cancels itself, #407). A run with no jobs that itself failed is red too.
-# Fails closed: if the runs cannot be read, the merge is refused.
+# Main must be green (CLAUDE.md, CI triage). A job of main's latest judgeable
+# completed ci run, or of one still running, that concluded failure, timed_out
+# or startup_failure makes main red; cancelled and skipped jobs do not (the
+# Pages job cancels itself, #407). A run with no jobs that itself failed is red
+# too. A run cancelled by a later push says nothing about main, so the newest
+# completed runs are walked (window of 20) past cancelled and skipped ones to
+# the first that can be judged; none in the window refuses. Fails closed: if
+# the runs cannot be read, the merge is refused.
 red_id=
 red_url=
 red_jobs=
-runs_of() { # STATUS: tab-separated id, conclusion, url of main's newest run
-    timeout 60 gh run list --branch main --workflow ci.yml --event push --status "$1" --limit 1 \
+runs_window=20
+runs_of() { # STATUS LIMIT: tab-separated id, conclusion, url of main's newest runs
+    timeout 60 gh run list --branch main --workflow ci.yml --event push --status "$1" --limit "$2" \
         --json databaseId,conclusion,url --jq '.[] | [.databaseId, .conclusion, .url] | @tsv' </dev/null
 }
 bad_jobs_of() { # RUN_ID: names of its failed jobs, one per line
@@ -116,25 +121,35 @@ bad_jobs_of() { # RUN_ID: names of its failed jobs, one per line
         --jq '.jobs[] | [.name, .conclusion] | @tsv' </dev/null |
         awk -F '\t' '$2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" { print $1 " (" $2 ")" }'
 }
+judge_run() { # ID CONCLUSION URL: sets red_* and returns 0 when the run is red
+    jobs=$(bad_jobs_of "$1") || die "cannot read the jobs of main's run $1; refusing to merge"
+    if [ -z "$jobs" ]; then
+        case $2 in failure | timed_out | startup_failure) jobs="  (run $2)" ;; esac
+    fi
+    [ -n "$jobs" ] || return 1
+    red_id=$1
+    red_url=$3
+    red_jobs=$jobs
+}
 find_red() { # sets red_id, red_url, red_jobs; returns 0 when main is red
     red_id=
-    for st in completed in_progress; do
-        row=$(runs_of "$st") || die "cannot read main's $st ci runs; refusing to merge"
-        [ -n "$row" ] || continue
+    rows=$(runs_of completed "$runs_window") || die "cannot read main's completed ci runs; refusing to merge"
+    judged=0
+    while IFS=$'\t' read -r id concl url; do
+        [ -n "$id" ] || continue
+        case $concl in cancelled | skipped) continue ;; esac
+        judged=1
+        if judge_run "$id" "$concl" "$url"; then return 0; fi
+        break
+    done <<<"$rows"
+    [ "$judged" -eq 1 ] || die "main has no judgeable completed ci run in its newest $runs_window (all cancelled or none); refusing to merge"
+    row=$(runs_of in_progress 1) || die "cannot read main's in_progress ci runs; refusing to merge"
+    if [ -n "$row" ]; then
         id=$(printf '%s' "$row" | cut -f1)
         concl=$(printf '%s' "$row" | cut -f2)
         url=$(printf '%s' "$row" | cut -f3)
-        jobs=$(bad_jobs_of "$id") || die "cannot read the jobs of main's run $id; refusing to merge"
-        if [ -z "$jobs" ]; then
-            case $concl in failure | timed_out | startup_failure) jobs="  (run $concl)" ;; esac
-        fi
-        if [ -n "$jobs" ]; then
-            red_id=$id
-            red_url=$url
-            red_jobs=$jobs
-            return 0
-        fi
-    done
+        if judge_run "$id" "$concl" "$url"; then return 0; fi
+    fi
     return 1
 }
 check_main_green() {
