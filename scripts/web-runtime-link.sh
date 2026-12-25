@@ -33,10 +33,12 @@ for f in index.html page.js config.js; do
 done
 grep -q '<script src="page.js"></script>' "$DIR/index.html" || die "$DIR/index.html does not load page.js itself"
 
-sed -i "s|<script src=\"page.js\"></script>|<script src=\"$URL/page.js\"></script>|" "$DIR/index.html" || exit 2
+# no sed -i: its argument differs between GNU and BSD
+sed "s|<script src=\"page.js\"></script>|<script src=\"$URL/page.js\"></script>|" "$DIR/index.html" >"$DIR/index.html.new" &&
+    mv "$DIR/index.html.new" "$DIR/index.html" || exit 2
 rm "$DIR/page.js" || exit 2
 if [ -f "$DIR/sizes.txt" ]; then
-    sed -i '/ page\.js$/d' "$DIR/sizes.txt" || exit 2
+    sed '/ page\.js$/d' "$DIR/sizes.txt" >"$DIR/sizes.txt.new" && mv "$DIR/sizes.txt.new" "$DIR/sizes.txt" || exit 2
 fi
 if [ -n "$UP" ]; then
     echo "qbrtConfig.storageUp = $UP;" >>"$DIR/config.js" || exit 2

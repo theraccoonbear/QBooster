@@ -99,7 +99,7 @@ pub=$(jq -r '.apps[] | select(.publishable == true) | .name' "$MANIFEST" | sort)
 listed=$(jq -r '.apps[].name' "$SITE/apps.json" 2>/dev/null | sort) || die "$SITE/apps.json is not the gallery's list"
 [ "$listed" = "$pub" ] || die "$SITE/apps.json lists [$(echo $listed)], the publishable apps are [$(echo $pub)]"
 [ -d "$SITE/apps" ] || die "no $SITE/apps"
-present=$(find "$SITE/apps" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+present=$(ls -A "$SITE/apps" | sort)
 [ "$present" = "$pub" ] || die "$SITE/apps holds [$(echo $present)], the publishable apps are [$(echo $pub)]"
 for name in $pub; do
     d=$SITE/apps/$name
@@ -108,10 +108,10 @@ for name in $pub; do
     done
     [ ! -e "$d/page.js" ] || die "$d/page.js: an app of the site loads /runtime/page.js"
     grep -q '<script src="\.\./\.\./runtime/page\.js"></script>' "$d/index.html" || die "$d/index.html does not load ../../runtime/page.js"
-    bytes=$(find "$d" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')
+    bytes=$(find "$d" -type f -exec cat {} + | wc -c | tr -d ' ')
     budget=$(jq -r ".apps[] | select(.name == \"$name\") | .size_budget_mb" "$MANIFEST")
     awk -v b="$bytes" -v m="$budget" 'BEGIN { exit !(b <= m * 1048576) }' || die "$d is $bytes bytes, over its budget of $budget MB"
 done
-total=$(find "$SITE" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')
+total=$(find "$SITE" -type f -exec cat {} + | wc -c | tr -d ' ')
 awk -v b="$total" -v m="${SITE_MAX_MB:-400}" 'BEGIN { exit !(b <= m * 1048576) }' || die "$SITE is $total bytes, over ${SITE_MAX_MB:-400} MB"
 echo "apps-check: site $SITE ok ($(echo $pub | wc -w) apps, $total bytes)"
