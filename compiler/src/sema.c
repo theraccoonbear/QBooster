@@ -44,6 +44,7 @@
  * TYPE values are passed by reference only. STATIC, and every local of a
  * SUB ... STATIC, marks a local as kept across calls (Var.persist). */
 #include "sema.h"
+#include "builtin_consts.h"
 #include "ext.h"
 #include "names.h"
 #include "util.h"
@@ -206,6 +207,50 @@ static QType name_type(Sema *s, const char *name, const char *suffix, QType deft
     return a ? a->type : def_type(deft);
 }
 
+static ConstVal *const_fold(Expr *v, QType sfx);
+
+/* One of the constants qb64pe defines in every program (builtin_consts.c), or NULL. It becomes a
+ * CONST of the module scope when first used, once for each type its suffixes give it: the
+ * value converts as in `CONST c% = ...`, and a string one takes no numeric suffix and a numeric
+ * one no `$` ("Type mismatch", conformance/errors/builtin_const_string_suffix). */
+static Var *builtin_const(Sema *s, const char *name, const char *suffix, int line) {
+    const BuiltinConst *bc = bconst_lookup(name);
+    if (!bc)
+        return NULL;
+    int is_str = bc->kind != BC_INT;
+    QType t = suffix[0] ? qt_from_suffix(suffix) : is_str ? QT_STRING : QT_INT64;
+    if ((t == QT_STRING) != is_str)
+        fatal_at(line, "Type mismatch");
+    for (Var *v = s->prog->globals; v; v = v->next)
+        if (v->kind == VK_CONST && !v->owner && v->type == t && !strcmp(v->name, name))
+            return v;
+    Expr *lit = xcalloc(1, sizeof *lit);
+    lit->line = line;
+    if (is_str) {
+        lit->kind = EX_STR;
+        lit->len = bc->kind == BC_CHAR ? 1 : bc->len;
+        lit->text = xmalloc(lit->len + 1);
+        if (bc->kind == BC_CHAR)
+            lit->text[0] = (char)bc->value;
+        else
+            memcpy(lit->text, bc->text, lit->len);
+        lit->text[lit->len] = 0;
+    } else {
+        lit->kind = EX_NUM;
+        lit->is_int = 1;
+        lit->ival = bc->value;
+        lit->lit_type = QT_INT64;
+    }
+    type_expr(s, lit);
+    Proc *outer = s->proc;
+    s->proc = NULL;
+    Var *c = new_var(s, name, t, VK_CONST);
+    s->proc = outer;
+    c->init = lit;
+    c->cv = const_fold(lit, suffix[0] ? t : QT_NONE);
+    return c;
+}
+
 /* A declared or already used variable (or CONST), or NULL. */
 static Var *lookup_var(Sema *s, const char *name, const char *suffix, QType deft, int line) {
     Var *c = find_const(s, name);
@@ -216,7 +261,8 @@ static Var *lookup_var(Sema *s, const char *name, const char *suffix, QType deft
                 c = NULL;
     if (c && (!suffix[0] || qt_from_suffix(suffix) == c->type))
         return c;
-    return find_typed(s, name, name_type(s, name, suffix, deft, line));
+    Var *v = find_typed(s, name, name_type(s, name, suffix, deft, line));
+    return v ? v : builtin_const(s, name, suffix, line);
 }
 
 /* qb64pe 4.5.0: msg ("Invalid variable name", "Invalid array name" for an implicit
@@ -412,6 +458,8 @@ static int fixlen_of(Sema *s, DimDecl *d) {
     if (!d->fixname)
         return d->fixlen;
     Var *c = find_const(s, d->fixname);
+    if (!c)
+        c = builtin_const(s, d->fixname, "", d->line);
     if (!c || !c->init || c->init->kind != EX_NUM || !c->init->is_int || c->init->ival <= 0 ||
         c->init->ival >= 1000000000)
         fatal_at(d->line, "STRING * %s: '%s' is not a positive integer CONST", d->fixname, d->fixname);
