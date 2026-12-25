@@ -650,11 +650,17 @@ jobs:
       - id: ref
         run: echo "sha=$(grep -v '^#' sss.ref | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
 
+  # Also the page the site job embeds at apps/sss/ (docs/adr/1550-*.md), so a push to main
+  # builds it with the telemetry credentials, as the web job's page was built, and a pull
+  # request without (docs/adr/1486-*.md).
   sss-web-reusable:
     needs: sss-web-ref
     uses: ./.github/workflows/sss-web.yml
     with:
       sss_ref: ${{ needs.sss-web-ref.outputs.sha }}
+    secrets:
+      SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+      SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
 
   sss-web-reusable-check:
     needs: sss-web-reusable
@@ -668,11 +674,42 @@ jobs:
       - run: scripts/sss-web-check.sh --site site
       - run: ls -R site | head -40
 
-  # The web job's page on GitHub Pages (docs/adr/1066-*.md): main's at the root of the gh-pages
-  # branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only pushes to
-  # main and pull requests from this repository deploy; a fork's never does.
+  # The site (docs/adr/1550-*.md): the gallery, the shared page code in runtime/ and each
+  # publishable app of apps/apps.json under apps/NAME/ (SSS: the reusable workflow's page).
+  # scripts/apps-check.sh --site verifies it; headless Chrome then loads the gallery, follows an
+  # old-style SSS link and runs SSS from apps/sss/ (scripts/web-site-test.sh). The artifact `site`
+  # is what the pages job publishes.
+  site:
+    needs: sss-web-reusable
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.sss-web-reusable.outputs.artifact }}
+          path: build/sss-web-page
+      - run: scripts/web-site.sh sss=build/sss-web-page
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh scripts/web-site-test.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site
+          path: build/site/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: site-test
+          path: build/site-test/*.png
+
+  # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
+  # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only
+  # pushes to main and pull requests from this repository deploy; a fork's never does. The web job
+  # (SSS's own page, web-test) must pass too.
   pages:
-    needs: web
+    needs: [web, site]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
@@ -685,14 +722,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: web
+          name: site
           path: site
       # keep_files: a deploy adds and replaces files and never removes another's directory
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
-          publish_dir: site/web
+          publish_dir: site
           destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
           keep_files: true
           user_name: github-actions[bot]
@@ -1196,6 +1233,7 @@ jobs:
       - web
       - sss-web-reusable
       - sss-web-reusable-check
+      - site
       - libretro
       - libretro-playthrough
       - android
@@ -1241,6 +1279,7 @@ jobs:
           web=${{ needs.web.result }}
           sss-web-reusable=${{ needs.sss-web-reusable.result }}
           sss-web-reusable-check=${{ needs.sss-web-reusable-check.result }}
+          site=${{ needs.site.result }}
           libretro=${{ needs.libretro.result }}
           libretro-playthrough=${{ needs.libretro-playthrough.result }}
           android=${{ needs.android.result }}

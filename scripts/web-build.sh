@@ -14,6 +14,10 @@
 #                     mode's translation, scripts/app-build-vars.sh --platform writes the
 #                     manifest's files into FILE.bas's directory with QBOOSTER_BUILD_TARGET
 #                     web-jspi or web-asyncify, and FILE.bas is translated per mode
+#   --runtime-dir URL  the page loads URL/page.js (a URL relative to the page; the
+#                     shared copy at the site's /runtime/, docs/adr/1550-*.md)
+#                     instead of its own page.js, which OUT then lacks. Default:
+#                     the page's own copy, as a stand-alone build has it
 #   --persist DIR     keep the files under DIR across visits (IndexedDB;
 #                     docs/adr/1067-*.md); may be repeated. Always kept:
 #                     /home/web_user, the program's $HOME. A --data PATH may
@@ -30,6 +34,7 @@
 # OUT gets:
 #   index.html, page.js   the page (runtime/backends/browser/), which picks the
 #                         build: jspi/ when the browser has JSPI, else asyncify/
+#                         (page.js is left out with --runtime-dir)
 #   config.js             the program's name, path, arguments, title and the
 #                         directories kept across visits
 #   jspi/NAME.js, jspi/NAME.wasm, asyncify/NAME.js, asyncify/NAME.wasm
@@ -45,7 +50,7 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 die() { echo "web-build: $*" >&2; exit 2; }
 
 DATA=()
-PROGRAM= ARGS= TITLE= VARS=
+PROGRAM= ARGS= TITLE= VARS= RUNTIME=
 PERSIST=(/home/web_user)
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -54,6 +59,7 @@ while [ $# -gt 0 ]; do
         case "$2" in /*) ;; *) die "--persist $2: not an absolute path" ;; esac
         PERSIST+=("${2%/}"); shift 2 ;;
     --data) [ $# -ge 2 ] || die "--data needs DIR@PATH"; DATA+=("$2"); shift 2 ;;
+    --runtime-dir) [ $# -ge 2 ] || die "--runtime-dir needs a URL"; RUNTIME=$2; shift 2 ;;
     --program) [ $# -ge 2 ] || die "--program needs a path"; PROGRAM=$2; shift 2 ;;
     --args) [ $# -ge 2 ] || die "--args needs a value"; ARGS=$2; shift 2 ;;
     --title) [ $# -ge 2 ] || die "--title needs a value"; TITLE=$2; shift 2 ;;
@@ -62,7 +68,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
-[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--persist DIR]... FILE.bas OUT"
+[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--persist DIR]... [--runtime-dir URL] FILE.bas OUT"
 # a kept directory is mounted over what is there when the program starts, so
 # it would hide packaged files inside it; and one is never inside another
 for p in "${PERSIST[@]}"; do
@@ -161,6 +167,10 @@ const cfg = { name: e.NAME, program: e.PROGRAM, args: e.ARGS.split(" ").filter(B
               title: e.TITLE, data: e.DATA !== "0", persist: e.PERSIST.split("\n").filter(Boolean) };
 process.stdout.write("// written by scripts/web-build.sh\nvar qbrtConfig = " + JSON.stringify(cfg, null, 2) + ";\n");
 ' >"$OUT/config.js" </dev/null || die "cannot write config.js"
+
+if [ -n "$RUNTIME" ]; then
+    scripts/web-runtime-link.sh "$OUT" "$RUNTIME" || die "cannot link $OUT to $RUNTIME"
+fi
 
 (cd "$OUT" && find . -type f ! -name sizes.txt -printf '%s %P\n' | sort -k2 >sizes.txt)
 total=$(awk '{ s += $1 } END { print s }' "$OUT/sizes.txt")

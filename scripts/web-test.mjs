@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -49,6 +49,14 @@
 //   keepalive  runtime/tests/browser/http_keepalive.bas: a POST with a small
 //         body is sent with keepalive: true, one over 64 KiB without it
 //         (keepalive() below; docs/adr/1067-*.md).
+//   gallery  the Pages site's front page (scripts/web-site-test.sh; docs/adr/1550-*.md):
+//         with no page parameter it stays and lists SSS as the hero with a link
+//         to apps/sss/ that loads (gallery() below). The URL is used as given.
+//   redirect  an old-style SSS link, the site's root with page parameters
+//         (--url has ?args=..., the harness adds ?wasm=): it must end up at
+//         apps/sss/ with every parameter, the page must start, its saves must
+//         keep the databases of the site's root, and a link with only a
+//         fragment must go to apps/sss/ with the fragment (redirect() below).
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -58,7 +66,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -90,10 +98,13 @@ async function main() {
     // nopromising: a browser with Suspending but not promising, and no ?wasm=
     const nopromising = opt.check === 'nopromising';
     const init = nopromising ? 'delete WebAssembly.promising' : hook;
-    const page = await b.page(nopromising ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm, init);
+    const page = await b.page(nopromising || opt.check === 'gallery' ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm, init);
     if (touch)
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
-    await begin(page);
+    if (opt.check === 'redirect')
+      await settled(page, `location.pathname.endsWith('/apps/sss/')`, 'the old link to reach apps/sss/');
+    if (opt.check !== 'gallery')
+      await begin(page);
 
     if (opt.check === 'case')
       await runCase(page);
@@ -113,6 +124,10 @@ async function main() {
       await hidden(page);
     else if (opt.check === 'run')
       await run(page);
+    else if (opt.check === 'gallery')
+      await gallery(page);
+    else if (opt.check === 'redirect')
+      await redirect(page);
     else
       throw new Error('no check ' + opt.check);
 
@@ -130,6 +145,18 @@ async function main() {
     console.log(logs.slice(-20).map((l) => '  ' + l).join('\n'));
   say(failed ? 'failed' : `passed (${b.version.Browser})`);
   process.exit(failed ? 1 : 0);
+}
+
+// Waits for expr to be truthy in a page that is navigating: an evaluation
+// that fails because the document went away is tried again.
+function settled(page, expr, what) {
+  return until(what, async () => {
+    try {
+      return await page.eval(expr);
+    } catch {
+      return false;
+    }
+  }, 30000);
 }
 
 // Waits for the page to load its build, then starts the program as a person
@@ -576,6 +603,58 @@ async function sssTouch(page) {
     if (opt.shot)
       await shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`));
   }
+}
+
+// gallery: the front page with no parameters stays where it is, shows SSS as
+// the hero with a link to apps/sss/, and the link and the shared page code load.
+async function gallery(page) {
+  const url0 = new URL(opt.url);
+  await until('the gallery to list its programs', () => page.eval(`document.documentElement.dataset.ready === '1'`), 30000);
+  const g = await page.eval(`({ path: location.pathname + location.search + location.hash, title: document.title,
+    h1: document.querySelector('h1').textContent,
+    hero: (() => { const a = document.querySelector('#featured a.play'); return a && { name: a.dataset.app, href: a.href, text: a.textContent }; })(),
+    statusHidden: document.getElementById('status').hidden,
+    unnamed: [...document.querySelectorAll('a')].filter((a) => !a.textContent.trim()).length,
+    main: document.querySelectorAll('main').length })`);
+  if (g.path !== url0.pathname + url0.search + url0.hash)
+    fail(`the gallery moved to ${g.path}`);
+  if (!g.hero || g.hero.name !== 'sss')
+    fail('the hero is not SSS: ' + JSON.stringify(g.hero));
+  else if (new URL(g.hero.href).pathname !== url0.pathname + 'apps/sss/')
+    fail('the hero links to ' + g.hero.href);
+  if (!g.statusHidden || g.unnamed || g.main !== 1)
+    fail('the page structure: ' + JSON.stringify(g));
+  for (const rel of g.hero ? [g.hero.href, new URL('runtime/page.js', url0).href, new URL('apps/sss/config.js', url0).href] : []) {
+    const ok = await page.eval(`fetch(${JSON.stringify(rel)}).then((r) => r.status)`);
+    if (ok !== 200)
+      fail(`${rel} answered ${ok}`);
+  }
+  say(`"${g.h1}"; hero ${g.hero ? g.hero.name : 'none'} -> ${g.hero ? new URL(g.hero.href).pathname : ''}`);
+}
+
+// redirect: begin() has waited for the program page after the old-style link
+// (a query with page parameters on the site's root) was followed.
+async function redirect(page) {
+  const want = new URL(opt.url);
+  const here = await page.eval('({ path: location.pathname, search: location.search })');
+  if (here.path !== want.pathname + 'apps/sss/')
+    fail(`the old link ended at ${here.path}, not ${want.pathname}apps/sss/`);
+  const got = new URLSearchParams(here.search);
+  const wanted = new URLSearchParams(want.search);
+  wanted.set('wasm', opt.wasm);
+  for (const [k, v] of wanted)
+    if (got.get(k) !== v)
+      fail(`the parameter ${k} is '${got.get(k)}', not '${v}' (${here.search})`);
+  // the saves keep the names they had when SSS's page was the site's root
+  await until('the saves to be kept', () => page.eval(`Module.qbrtState().storage && Module.qbrtState().storage.state === 'persistent'`), 30000);
+  const names = await page.eval(`indexedDB.databases().then((l) => l.map((d) => d.name))`);
+  const root = `qbooster:${want.pathname}:/home/web_user`;
+  if (!names.includes(root))
+    fail(`no database ${root} among ${JSON.stringify(names)}`);
+  // a fragment alone (a link such as /#x) goes to SSS too, and is kept
+  await page.send('Page.navigate', { url: new URL('#top', want.origin + want.pathname).href });
+  const frag = await settled(page, `location.pathname.endsWith('/apps/sss/') && location.hash === '#top' && location.href`, 'the fragment link to reach SSS');
+  say(`${here.path}${here.search} kept its parameters; saves in ${root}; ${frag} reached from a fragment`);
 }
 
 async function sss(page) {
