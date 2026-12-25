@@ -37,6 +37,12 @@
 # ref (a detached or shallow checkout without origin/main). The selection and
 # its reason are printed. --all checks every case regardless.
 #
+# The program's exit status is part of the expectation (ADR-1557): a status other
+# than 0 is recorded as conformance/expected/NAME.status (the number and a
+# newline), a status of 0 leaves no such file (and removes a stale one);
+# --check compares it with the committed file (absent means 0). A fatal case
+# (below) has no recorded status.
+#
 # A case whose second line is "' fatal: MESSAGE" ends in a critical runtime
 # error, which ON ERROR cannot trap: 300 to 315 (fix_error() prints
 # "Runtime error: Line: N (in main module)" and the message on the next line)
@@ -396,8 +402,22 @@ for entry in ${entries[@]+"${entries[@]}"}; do
         failed=$((failed + 1))
         continue
     fi
+    if [ "$status" = fatal ]; then
+        want_status=
+    else
+        want_status=$status
+        [ "$status" -ne 0 ] && printf '%s\n' "$status" >"$OUT/$tag.status"
+    fi
     if [ "$CHECK" -eq 1 ]; then
-        if cmp -s "$EXPECTED/$name.txt" "$OUT/$tag.txt"; then
+        have_status=
+        if [ -n "$want_status" ]; then
+            have_status=0
+            [ -f "$EXPECTED/$name.status" ] && have_status=$(tr -d '\n' <"$EXPECTED/$name.status")
+        fi
+        if [ "$want_status" != "$have_status" ]; then
+            echo "DIFF $label: qb64pe exit status $want_status differs from the recorded ${have_status}"
+            failed=$((failed + 1))
+        elif cmp -s "$EXPECTED/$name.txt" "$OUT/$tag.txt"; then
             echo "same $label"
         else
             echo "DIFF $label: qb64pe output differs from ${EXPECTED#"$ROOT"/}/$name.txt"
@@ -407,6 +427,8 @@ for entry in ${entries[@]+"${entries[@]}"}; do
         continue
     fi
     mv "$OUT/$tag.txt" "$EXPECTED/$name.txt"
+    rm -f "$EXPECTED/$name.status"
+    [ -n "$want_status" ] && [ "$want_status" -ne 0 ] && mv "$OUT/$tag.status" "$EXPECTED/$name.status"
     echo "blessed $label (exit $status)"
 done
 
