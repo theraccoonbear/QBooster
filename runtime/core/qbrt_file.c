@@ -100,6 +100,30 @@ static int gfs_flags(int access, int how) {
  * (conformance/open_access). LEN = 0 or below -1 is error 5 before anything
  * else, in any mode; a RANDOM file's records are 128 bytes unless LEN gives
  * another length (-1 keeps 128). */
+/* OPEN mode$, [#]n, name$ [, reclen] (libqb sub_open_gwbasic): the first
+ * character of mode$, case-folded by clearing bit 5, is R, B, I, O or A (the
+ * numbers 1 to 5 of sub_open's types); an empty or any other mode$ is error 54
+ * (conformance/open_legacy_mode_errors). */
+void qbrt_open_gw(qbrt_str *modestr, int32_t fileno, qbrt_str *name, int64_t reclen, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    int mode = 0;
+    if (modestr->len) {
+        switch (modestr->chr[0] & 223) {
+        case 'R': mode = 1; break;
+        case 'B': mode = 2; break;
+        case 'I': mode = 3; break;
+        case 'O': mode = 4; break;
+        case 'A': mode = 5; break;
+        }
+    }
+    if (!mode) {
+        qbrt_error(54);
+        return;
+    }
+    qbrt_open(name, mode, 0, fileno, reclen, passed);
+}
+
 void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int64_t reclen, int32_t passed) {
     if (qbrt_new_error)
         return;

@@ -12,7 +12,7 @@ static void finish(int code) {
 /* END in a $CONSOLE:ONLY program: qb64pe 4.5.0 writes a newline and
  * "Press enter to continue", then waits for a line of input
  * (conformance/end_prompt.bas). */
-void qbrt_end(void) {
+void qbrt_end(int code) {
     static const char msg[] = "\nPress enter to continue";
     char line[256];
     /* without a console, qb64pe's END waits for a key in the window */
@@ -21,7 +21,7 @@ void qbrt_end(void) {
     qbrt_plat_console_write(msg, sizeof msg - 1);
     qbrt_wait_input();
     qbrt_plat_console_read_line(line, sizeof line);
-    finish(0);
+    finish(code);
 }
 
 void qbrt_system(int code) {

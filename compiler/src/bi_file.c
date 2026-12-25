@@ -15,6 +15,7 @@ static void emit_stmt_text(Emitter *E, StrBuf *b) {
     free(t);
 }
 
+/* OPEN mode$, [#]n, name$ [, reclen] is the legacy form (qbrt_open_gw). */
 /* OPEN name$ [FOR RANDOM|BINARY|INPUT|OUTPUT|APPEND] [ACCESS READ|WRITE|READ WRITE]
  * AS [#]n [LEN = reclen]; without FOR the file is RANDOM (libqb sub_open: type 0
  * is 1). The LEN expression is in value; mode is the file type plus 16 times the
@@ -24,6 +25,20 @@ static Stmt *parse_open(Parser *p, const StmtDef *d, int line) {
     Stmt *s = px_new_stmt(ST_EXT, line);
     s->def = d;
     s->a = px_expr(p);
+    if (px_accept(p, TK_COMMA)) {
+        /* the legacy form OPEN mode$, [#]n, name$ [, reclen]: mode 64, a is mode$,
+         * b the file number, cond the name, value the record length */
+        s->mode = 64;
+        px_accept(p, TK_HASH);
+        s->b = px_expr(p);
+        if (!px_accept(p, TK_COMMA))
+            fatal_at(line, "expected ',' and the file name after the file number, found %s", px_tok_desc(px_cur(p)));
+        s->cond = px_expr(p);
+        if (px_accept(p, TK_COMMA))
+            s->value = px_expr(p);
+        px_expect_end(p);
+        return s;
+    }
     if (px_accept_kw(p, "FOR")) {
         static const char *const modes[] = {"RANDOM", "BINARY", "INPUT", "OUTPUT", "APPEND", NULL};
         for (int i = 0; modes[i]; i++)
@@ -75,6 +90,10 @@ static void sema_open(Sema *s, Stmt *st) {
     sx_need_str(st->a, "OPEN");
     sx_expr(s, st->b);
     sx_need_num(st->b, "OPEN");
+    if (st->cond) {
+        sx_expr(s, st->cond);
+        sx_need_str(st->cond, "OPEN");
+    }
     if (st->value) {
         sx_expr(s, st->value);
         sx_need_num(st->value, "OPEN ... LEN =");
@@ -84,6 +103,22 @@ static void sema_open(Sema *s, Stmt *st) {
 static void emit_open(Emitter *E, Stmt *st) {
     StrBuf b;
     sb_init(&b);
+    if (st->mode == 64) {
+        sb_puts(&b, RT("open_gw") "(");
+        ex_expr(&b, st->a);
+        sb_puts(&b, ", ");
+        ex_as(&b, st->b, 'L');
+        sb_puts(&b, ", ");
+        ex_expr(&b, st->cond);
+        sb_puts(&b, ", ");
+        if (st->value)
+            ex_as(&b, st->value, 'Q');
+        else
+            sb_putc(&b, '0');
+        sb_printf(&b, ", %d);", st->value ? 1 : 0);
+        emit_stmt_text(E, &b);
+        return;
+    }
     sb_puts(&b, RT("open") "(");
     ex_expr(&b, st->a);
     sb_printf(&b, ", %d, %d, ", st->mode & 15, st->mode >> 4);

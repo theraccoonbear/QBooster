@@ -97,7 +97,7 @@ The container is the reproducible path, not a requirement: the native commands b
 make                      # build/qbooster and build/libqbrt.a
 make test                 # scripts/conformance.sh: qbooster -> C -> cc -> run -> diff
 make rt-test                # scripts/rt-test.sh: runtime C drivers (runtime/tests) vs blessed output, incl. conformance/pending/
-scripts/bless.sh          # regenerate conformance/expected/ from qb64pe (needs qb64pe)
+scripts/bless.sh          # regenerate conformance/expected/ (output, and .status where the exit status is not 0) from qb64pe (needs qb64pe)
 scripts/bless.sh --check  # re-run qb64pe and diff against conformance/expected/ and conformance/pending/expected/ (changes nothing)
 scripts/bless.sh --pending NAME  # bless conformance/pending/NAME.bas
 make sss-test             # SSS console tests (M2); fetches SSS at the commit in sss.ref into build/sss
