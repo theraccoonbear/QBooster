@@ -198,14 +198,12 @@ static QType def_type(QType deft) {
 }
 
 static QType name_type(Sema *s, const char *name, const char *suffix, QType deft, int line) {
+    (void)line;
+    /* A suffix of another type than the AS type names another variable: findid matches a
+     * suffix against the AS type's own (as_and_suffix_param, as_and_suffix_local) */
+    if (suffix[0])
+        return qt_from_suffix(suffix);
     Var *a = find_as(s, name);
-    if (suffix[0]) {
-        QType t = qt_from_suffix(suffix);
-        if (a && a->type != t)
-            fatal_at(line, "'%s' was declared AS %s; '%s%s' has a different type", name, qt_name(a->type), name,
-                     suffix);
-        return t;
-    }
     return a ? a->type : def_type(deft);
 }
 
@@ -403,11 +401,17 @@ static void set_from_var(Expr *e, Var *v) {
 
 /* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
 
+static void sema_type(Sema *s, Udt *u);
+
+/* A TYPE is known wherever the program is, whatever its place in the source, also one written in
+ * a SUB or FUNCTION: qb64pe reads every TYPE before it translates (type_in_sub) */
 static Udt *need_udt(Sema *s, const char *name, int line) {
     for (Udt *u = s->prog->udts; u; u = u->next)
         if (!strcmp(u->name, name)) {
-            if (!u->resolved)
+            if (u->resolving)
                 fatal_at(line, "TYPE %s is used before its definition", name);
+            if (!u->resolved)
+                sema_type(s, u);
             return u;
         }
     fatal_at(line, "TYPE %s is not defined", name);
@@ -473,6 +477,7 @@ int64_t sx_udt_bytes(const Udt *u) {
 }
 
 static void sema_type(Sema *s, Udt *u) {
+    u->resolving = 1;
     StrBuf b;
     sb_init(&b);
     sb_printf(&b, "U_%s", u->name);
@@ -522,6 +527,7 @@ static void sema_type(Sema *s, Udt *u) {
         f->cname = sb_take(&b);
     }
     u->nfields = u->ndecls;
+    u->resolving = 0;
     u->resolved = 1;
 }
 
@@ -535,12 +541,15 @@ static Field *find_field(Udt *u, const char *name) {
 /* base.element: types the base and finds the element */
 static Field *field_of(Sema *s, Expr *e) {
     type_expr(s, e->a);
+    /* qb64pe: "Invalid . after element" after an element that is not a TYPE, "Invalid expression"
+     * after an array element or a FUNCTION result that is not one, "Element not defined" for a
+     * missing element (errors/type_element, type_dot_*) */
     if (e->a->qt != QT_UDT)
-        fatal_at(e->line, "'.%s' needs a TYPE variable on its left", e->text);
+        fatal_at(e->line, e->a->kind == EX_FIELD ? "Invalid . after element" : "Invalid expression");
     Udt *u = e->a->udt;
     Field *f = find_field(u, e->text);
     if (!f)
-        fatal_at(e->line, "TYPE %s has no element '%s'", u->name, e->text);
+        fatal_at(e->line, "Element not defined");
     if (e->suffix[0] && (f->type == QT_UDT || qt_from_suffix(e->suffix) != f->type))
         fatal_at(e->line, "element '%s' of TYPE %s is %s; '%s%s' has a different type", f->name, u->name,
                  f->type == QT_UDT ? f->udt->name : qt_name(f->type), e->text, e->suffix);
@@ -704,14 +713,10 @@ static void sema_shared(Sema *s, Stmt *st) {
 /* The type an array name refers to: its suffix, else the type of an array
  * of that name declared AS, else SINGLE. */
 static QType array_type(Sema *s, const char *name, const char *suffix, QType deft, int line) {
+    (void)line;
+    if (suffix[0])
+        return qt_from_suffix(suffix);
     Var *a = find_as_of(s, name, 1);
-    if (suffix[0]) {
-        QType t = qt_from_suffix(suffix);
-        if (a && a->type != t)
-            fatal_at(line, "array '%s' was declared AS %s; '%s%s' has a different type", name, qt_name(a->type),
-                     name, suffix);
-        return t;
-    }
     return a ? a->type : def_type(deft);
 }
 
@@ -1993,7 +1998,8 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
         return;
     }
     case ST_TYPE:
-        sema_type(s, st->udt);
+        if (!st->udt->resolved)
+            sema_type(s, st->udt);
         return;
     case ST_SHARED:
         sema_shared(s, st);
