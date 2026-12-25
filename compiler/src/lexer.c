@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 typedef struct {
     const char *s;
@@ -369,6 +370,89 @@ static void do_include(Lexer *L, const char *raw, int loc) {
     const char *base = strrchr(written, '/');
     int main_line = L->file == 0 ? L->line : src_get(L->file)->main_line;
     lex_file(resolved, base ? base + 1 : written, main_line);
+}
+
+static int is_regular_file(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static int is_directory(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* $EXEICON:'file' as qb64pe's prepass checks it (qb64pe.bas, "$EXEICON"):
+ * the checks and messages are qb64pe's on every platform; the icon itself is
+ * only used in a Windows executable and is not embedded here (ADR-1343).
+ * A name starting "./" or ".\" is taken from the main source's directory, any
+ * other from the current directory; one with a directory part needs that
+ * directory. qb64pe words the missing-file message with the absolute path
+ * where a directory part is given: here the path as joined is written. */
+static void do_exeicon(Lexer *L, const char *raw, int loc) {
+    static int seen_line;
+    const char *q1 = strchr(raw, '\'');
+    const char *q2 = q1 ? strchr(q1 + 1, '\'') : NULL;
+    if (seen_line)
+        fatal_at(loc, "$EXEICON already defined in line %d", seen_line);
+    if (!q2)
+        fatal_at(loc, "Expected $EXEICON:'filename'");
+    char *file = trim_dup(q1 + 1, (size_t)(q2 - q1 - 1));
+    if (!*file)
+        fatal_at(loc, "Expected $EXEICON:'filename'");
+    StrBuf b;
+    sb_init(&b);
+    if (file[0] == '.' && (file[1] == '/' || file[1] == '\\')) {
+        sb_printf(&b, "%s%s", dir_of(src_get(0)->path), file + 2);
+    } else {
+        const char *cut = NULL;
+        for (const char *c = file; *c; c++)
+            if (*c == '/' || *c == '\\')
+                cut = c;
+        if (cut) {
+            char *dir = xstrndup(file, (size_t)(cut - file + 1));
+            if (!is_directory(dir))
+                fatal_at(loc, "File '%s' not found", cut + 1);
+        }
+        sb_printf(&b, "%s", file);
+    }
+    char *path = sb_take(&b);
+    if (!is_regular_file(path))
+        fatal_at(loc, "File '%s' not found", path);
+    seen_line = L->file == 0 ? L->line : src_get(L->file)->main_line;
+}
+
+/* $VERSIONINFO:key=value as qb64pe's prepass checks it; the resource only
+ * goes into a Windows executable and is not written here (ADR-1343). Its
+ * warning for a string value without quotes is not reproduced. */
+static void do_versioninfo(const char *raw, const char *up, int loc) {
+    static const char *const strings[] = {"COMPANYNAME", "FILEDESCRIPTION", "FILEVERSION", "INTERNALNAME", "LEGALCOPYRIGHT", "LEGALTRADEMARKS",
+                                          "ORIGINALFILENAME", "PRODUCTNAME", "PRODUCTVERSION", "COMMENTS", "WEB"};
+    const char *colon = strchr(up, ':');
+    const char *eq = colon ? strchr(colon + 1, '=') : NULL;
+    if (!eq || eq == colon + 1)
+        fatal_at(loc, "Expected $VERSIONINFO:key=value");
+    char *key = trim_dup(colon + 1, (size_t)(eq - colon - 1));
+    char *value = trim_dup(raw + (eq - up) + 1, strlen(raw + (eq - up) + 1));
+    if (!strcmp(key, "FILEVERSION#") || !strcmp(key, "PRODUCTVERSION#")) {
+        size_t n = strlen(value);
+        int commas = 0, bad = n == 0 || value[n - 1] == ',';
+        for (size_t i = 0; i < n && !bad; i++) {
+            if (value[i] == ',')
+                commas++;
+            if (!strchr("0123456789,", value[i]) || (i == n - 1 && commas != 3))
+                bad = 1;
+        }
+        if (bad)
+            fatal_at(loc, "Expected $VERSIONINFO:%s=#,#,#,# (4 comma-separated numeric values: major, minor, revision and build)", key);
+        return;
+    }
+    for (size_t i = 0; i < sizeof strings / sizeof strings[0]; i++)
+        if (!strcmp(key, strings[i]))
+            return;
+    fatal_at(loc,
+             "Invalid key. (Use FILEVERSION#, PRODUCTVERSION#, CompanyName, FileDescription, FileVersion, InternalName, LegalCopyright, "
+             "LegalTrademarks, OriginalFilename, ProductName, ProductVersion, Comments or Web)");
 }
 
 /* QB string helpers for the $IF port below: 1-based positions, LTRIM$ and
@@ -728,6 +812,14 @@ static int do_meta(Lexer *L, const char *raw, int in_comment) {
     }
     if (!cond_active())
         return 1;
+    if (!strncmp(up, "$VERSIONINFO", 12)) {
+        do_versioninfo(raw, up, loc);
+        return 1;
+    }
+    if (!strncmp(up, "$EXEICON", 8)) {
+        do_exeicon(L, raw, loc);
+        return 1;
+    }
     if (!strncmp(up, "$LET ", 5)) {
         char *eq = strchr(up + 5, '=');
         if (!eq)

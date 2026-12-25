@@ -1,4 +1,4 @@
-' expect: conformance/errors/meta.bas:3: error: unsupported metacommand $RESIZE:ON
+' expect: conformance/errors/meta.bas:3: error: unsupported metacommand $MIDISOUNDFONT:'x.sf2'
 $CONSOLE:ONLY
-$RESIZE:ON
+$MIDISOUNDFONT:'x.sf2'
 PRINT 1
