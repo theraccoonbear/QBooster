@@ -278,6 +278,32 @@ static void sema_cls(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_cls(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "cls", "LUL", "%d", st->mode); }
 
+/* _COPYPALETTE [source] [, destination] (sub__copypalette) */
+static Stmt *parse_copypalette(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 2); }
+
+static void sema_copypalette(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_copypalette(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "copypalette", "LL", "%d", st->mode); }
+
+/* PALETTE [attribute, colour] (qbg_palette) */
+static Stmt *parse_palette(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 2);
+    if (px_is_kw(px_cur(p), "USING"))
+        fatal_at(line, "PALETTE USING is not supported");
+    if (!px_at_end(p)) {
+        st->args[0] = px_expr(p);
+        px_expect(p, TK_COMMA, "',' after the attribute");
+        st->args[1] = px_expr(p);
+        st->mode = 3;
+    }
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_palette(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_palette(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "palette", "UU", "%d", st->mode); }
+
 /* LOCATE [row] [, [column] [, [cursor] [, [start] [, stop]]]] (qbg_sub_locate) */
 static Stmt *parse_locate(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 5); }
 
@@ -639,6 +665,7 @@ const Builtin gfx_funcs[] = {
     {"CSRLIN", "csrlin", "", QT_LONG, 1, NULL, NULL, 0},
     {"POS", "pos", "L", QT_LONG, 0, NULL, NULL, 0},
     {"_LOADIMAGE", "loadimage", "Sls", QT_LONG, 0, type_loadimage, NULL, 0},
+    {"_PALETTECOLOR", "palettecolor", "Ll", QT_LONG, 0, NULL, NULL, 0},
     {"_RGB", "rgb", "LLLl", COLOUR_QT, 0, NULL, NULL, 0},
     {"_RGBA", "rgba", "LLLLl", COLOUR_QT, 0, NULL, NULL, 0},
     {"_RGB32", NULL, "", COLOUR_QT, 0, type_rgb32, emit_rgb32, 0},
@@ -659,6 +686,9 @@ const StmtDef gfx_stmts[] = {
     {"_FONT", NULL, "font_set", "Ll", NULL, NULL, NULL},
     {"_PRINTMODE", NULL, NULL, NULL, parse_printmode, sema_printmode, emit_printmode},
     {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
+    {"_PALETTECOLOR", NULL, "palettecolor_set", "LLl", NULL, NULL, NULL},
+    {"_COPYPALETTE", NULL, NULL, NULL, parse_copypalette, sema_copypalette, emit_copypalette},
+    {"PALETTE", NULL, NULL, NULL, parse_palette, sema_palette, emit_palette},
     {"_CONSOLECURSOR", NULL, NULL, NULL, parse_consolecursor, sema_consolecursor, emit_consolecursor},
     {"_CONSOLETITLE", NULL, "console_title", "S", NULL, NULL, NULL},
     {"_CONSOLEFONT", NULL, "console_font", "SL", NULL, NULL, NULL},

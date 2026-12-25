@@ -25,6 +25,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 void qbrt_pset(float x, float y, uint32_t col, int32_t passed) {
     qbrt_img *wp;
@@ -64,8 +65,11 @@ double qbrt_point(float x, float y) {
     }
     x2 = qbrt_qbr_float_to_long(x);
     y2 = qbrt_qbr_float_to_long(y);
-    if (x2 >= 0 && x2 < rp->width && y2 >= 0 && y2 < rp->height)
+    if (x2 >= 0 && x2 < rp->width && y2 >= 0 && y2 < rp->height) {
+        if (rp->px8)
+            return (double)rp->px8[(intptr_t)y2 * rp->width + x2];
         return (double)rp->px[(intptr_t)y2 * rp->width + x2];
+    }
     return -1;
 }
 
@@ -265,6 +269,11 @@ static void boxfill32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, 
         x2 = xmax;
     if (y2 > ymax)
         y2 = ymax;
+    if (wp->px8) {
+        for (y = y1; y <= y2; y++)
+            memset(wp->px8 + (intptr_t)y * wp->width + x1, (int)(col & wp->mask), (size_t)(x2 - x1 + 1));
+        return;
+    }
     for (y = y1; y <= y2; y++) {
         uint32_t *o = wp->px + (intptr_t)y * wp->width + x1;
         for (x = x1; x <= x2; x++, o++) {
@@ -536,13 +545,17 @@ typedef struct {
 } paint_surface;
 
 static uint32_t surf_get(const paint_surface *s, uint32_t k) {
+    if (s->im->px8)
+        return s->im->px8[k];
     if (s->bytes)
         return (s->im->px[k >> 2] >> ((k & 3) * 8)) & 0xFF;
     return s->im->px[k];
 }
 
 static void surf_put(const paint_surface *s, uint32_t k, uint32_t v) {
-    if (s->bytes) {
+    if (s->im->px8) {
+        s->im->px8[k] = (uint8_t)v;
+    } else if (s->bytes) {
         int sh = (int)(k & 3) * 8;
         s->im->px[k >> 2] = (s->im->px[k >> 2] & ~(0xFFu << sh)) | ((v & 0xFF) << sh);
     } else if (s->im->alpha_disabled) {
@@ -650,13 +663,17 @@ void qbrt_paint(float x, float y, uint32_t fillcol, uint32_t bordercol, qbrt_str
         fillcol = wp->color;
     if (!(passed & 4))
         bordercol = fillcol;
+    if (wp->px8) {
+        fillcol &= wp->mask;
+        bordercol &= wp->mask;
+    }
     wp->draw_color = fillcol;
     if (!paint_start(wp, x, y, passed, &ix, &iy))
         return;
-    if (wp->px[(intptr_t)iy * wp->width + ix] == bordercol)
-        return;
     s.im = wp;
     s.bytes = 0;
+    if (surf_get(&s, (uint32_t)(iy * wp->width + ix)) == bordercol)
+        return;
     r.col = fillcol;
     r.border = bordercol;
     flood(&s, &r, ix, iy);
@@ -731,10 +748,10 @@ void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_
     s.bytes = 1;
     r.tile = 1;
     r.tiles = tiles;
-    r.border = bordercol;
+    r.border = wp->px8 ? bordercol & wp->mask : bordercol;
     r.border_given = (passed & 4) != 0;
     r.start_value = surf_get(&s, (uint32_t)(iy * wp->width + ix));
-    if (r.border_given && r.start_value == bordercol)
+    if (r.border_given && r.start_value == r.border)
         return;
     flood(&s, &r, ix, iy);
 }
