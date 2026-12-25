@@ -3202,8 +3202,8 @@ void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_
     sb_printf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     if (prog->windowed || prog->screen_hide)
         sb_printf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
-    if (prog->resize_stretch)
-        sb_printf(out, "    " RT("resize_stretch") "();\n");
+    if (prog->resize)
+        sb_printf(out, "    " RT("resize") "(%d);\n", prog->resize);
     if (prog->asserts)
         sb_printf(out, "    " RT("asserts") " = 1;\n");
     for (Var *v = prog->globals; v; v = v->next)
