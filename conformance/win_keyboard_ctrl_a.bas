@@ -213,11 +213,11 @@ DO
     READ nm
     IF nm = "" THEN EXIT DO
     i = i + 1
-    Collect
+    Collect 1
     s = s + nm + ":" + hits + " |" + ink + " |" + downs + " |" + stuck + CHR$(10)
     OPEN "k" + LTRIM$(STR$(i)) FOR OUTPUT AS #1: CLOSE #1
 LOOP
-Collect
+Collect 0
 s = s + "end:" + hits + " |" + ink + " |" + downs + " |" + stuck + CHR$(10)
 _DEST _CONSOLE
 PRINT "complete"; timedout = 0; i
@@ -234,9 +234,9 @@ DATA bracketright, backslash, semicolon, apostrophe, comma, period, slash, less
 DATA space
 DATA ""
 
-' Reads _KEYHIT, INKEY$ and the mouse until the pointer move that marks the key has arrived and both key buffers are empty;
+' Reads _KEYHIT, INKEY$ and the mouse until the pointer move that marks the key has arrived, the key's own press has been read and both key buffers are empty;
 ' then _KEYDOWN of each code pressed, and the previous key's pressed codes that are still down.
-SUB Collect
+SUB Collect (needpress AS LONG)
     DIM k AS LONG, n AS LONG, got AS LONG, c AS STRING, j AS LONG
     hits = "": ink = "": downs = "": stuck = "": ncur = 0
     DO
@@ -250,7 +250,7 @@ SUB Collect
         IF LEN(c) = 2 THEN ink = ink + " 0+" + LTRIM$(STR$(ASC(c, 2)))
         DO WHILE _MOUSEINPUT: got = -1: LOOP
         IF k = 0 AND c = "" THEN
-            IF got THEN EXIT DO
+            IF got AND (ncur > 0 OR needpress = 0) THEN EXIT DO
             _DELAY 0.01
             n = n + 1
             IF n > 300 THEN timedout = timedout + 1: EXIT DO
