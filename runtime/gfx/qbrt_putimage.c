@@ -24,6 +24,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void swap32(int32_t *a, int32_t *b) {
     int32_t t = *a;
@@ -346,6 +347,38 @@ stretch_noreverse_noclip:
     yy = h;
     fy = fsy1;
     fsx1 -= mx;
+    if (!s->px8) {
+        const uint32_t *ulp;
+        uint32_t *dp = d->px + doff;
+        if (s->alpha_disabled || d->alpha_disabled) {
+            do {
+                xx = w;
+                ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
+                fx = fsx1;
+                do {
+                    fx += mx;
+                    *dp = ulp[qbrt_qbr_double_to_long(fx)];
+                    dp += xdir;
+                } while (--xx);
+                dp += dskip;
+                fy += my;
+            } while (--yy);
+        } else {
+            do {
+                xx = w;
+                ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
+                fx = fsx1;
+                do {
+                    fx += mx;
+                    qbrt_gfx_blendpx(dp, ulp[qbrt_qbr_double_to_long(fx)]);
+                    dp += xdir;
+                } while (--xx);
+                dp += dskip;
+                fy += my;
+            } while (--yy);
+        }
+        return;
+    }
     do {
         xx = w;
         srow = (intptr_t)sw * qbrt_qbr_double_to_long(fy);
@@ -450,6 +483,25 @@ clip:
             sskip = w + sw;
         }
         h = dy2 - dy1 + 1;
+        if (!s->px8) {
+            const uint32_t *sp = s->px + soff;
+            uint32_t *dp = d->px + doff;
+            int copy = s->alpha_disabled || d->alpha_disabled;
+            do {
+                xx = w;
+                do {
+                    if (copy)
+                        *dp = *sp;
+                    else
+                        qbrt_gfx_blendpx(dp, *sp);
+                    dp++;
+                    sp--;
+                } while (--xx);
+                sp += sskip;
+                dp += dskip;
+            } while (--h);
+            return;
+        }
         do {
             xx = w;
             do {
@@ -475,6 +527,29 @@ noflip:
         sskip = sw - w;
     }
     h = dy2 - dy1 + 1;
+    if (!s->px8) {
+        const uint32_t *sp = s->px + soff;
+        uint32_t *dp = d->px + doff;
+        if (s->alpha_disabled || d->alpha_disabled) {
+            do {
+                memcpy(dp, sp, (size_t)w * sizeof *dp);
+                sp += w + sskip;
+                dp += w + dskip;
+            } while (--h);
+        } else {
+            do {
+                xx = w;
+                do {
+                    qbrt_gfx_blendpx(dp, *sp);
+                    dp++;
+                    sp++;
+                } while (--xx);
+                sp += sskip;
+                dp += dskip;
+            } while (--h);
+        }
+        return;
+    }
     do {
         xx = w;
         do {
