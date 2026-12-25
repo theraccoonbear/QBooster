@@ -1058,6 +1058,17 @@ int qbrt_plat_path_kind(const char *path) {
     return 3;
 }
 
+/* libqb filepath_fix_directory(char *): '\\' to '/' unless QB64_WINDOWS. */
+void qbrt_plat_path_fix(char *path) {
+#ifndef _WIN32
+    for (; *path; path++)
+        if (*path == '\\')
+            *path = '/';
+#else
+    (void)path;
+#endif
+}
+
 int qbrt_plat_remove(const char *path) {
     return remove(path) == 0 ? 0 : pe_from_errno(errno);
 }

@@ -103,5 +103,6 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1521](1521-ios-https-with-mbed-tls-and-the-systems-trust-evaluation.md) | Accepted | iOS HTTP and HTTPS from sockets and Mbed TLS, the server's chain judged by Security.framework |
 | [1550](1550-browser-gallery-site-layout-and-apps-manifest.md) | Accepted | The Pages site is a gallery of apps: layout, the apps manifest, the shared runtime and the redirect for old SSS links |
 | [1557](1557-exit-status-is-part-of-the-conformance-expectation.md) | Accepted | The exit status of a program is part of its conformance expectation |
+| [1573](1573-backslash-path-separator.md) | Accepted | File and directory names take backslash as a separator on every host but Windows |
 | [1580](1580-palette-images-and-screen-modes.md) | Accepted | Palette images and SCREEN modes |
 <!-- adr-index:end -->
