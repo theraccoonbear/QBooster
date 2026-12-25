@@ -17,6 +17,7 @@ After each merge, check `main`'s CI run for the merge commit. A red run is class
 - **Code-red:** a step that builds or tests the project's code failed. All merging stops until `main` is green again. The failure is fixed at its root and never re-run to get green; a flaky test is a defect.
 - **Infra-red:** the run failed before the project's code ran (network fetch, image build, runner or GitHub-side refusal). The failed job is re-run at once to restore green and confirm the code; the root cause is filed as an issue and fixed at normal priority. If the re-run fails again, the failure is treated as not transient and investigated. Merging continues for PRs whose own runs, which include current `main`, are fully green.
 - When the classification is unclear, it is code-red.
+- `scripts/merge-pr.sh` enforces the stop: it refuses to merge, before waiting and again just before the merge call, while a job of `main`'s latest completed or in-progress `ci` run concluded failure, timed_out or startup_failure (cancelled and skipped jobs do not count). The one exception is the PR that fixes the red: its body contains `Fixes main red run RUN_ID` and it merges with `scripts/merge-pr.sh --fixes-red RUN_ID N`, accepted only when RUN_ID is main's current red run.
 
 A known or pre-existing code failure is fixed first, or, when it comes from the host (ADR-1036), the affected lines move into a case marked `' requires:`; it is never waved through. No job may be `continue-on-error`, and a PR merges only with every job of its own run green.
 
