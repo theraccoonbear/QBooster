@@ -237,7 +237,7 @@ void qbrt_file_ctx_end(void);
 /* ---- program control and errors ----------------------------------------- */
 
 void qbrt_program(void);   /* defined by the generated code */
-void qbrt_end(void);       /* END */
+void qbrt_end(int code);   /* END [code] */
 void qbrt_system(int code); /* SYSTEM */
 
 /* Host-driven execution (core/qbrt_host.c, docs/adr/1062-*.md). In the
@@ -440,6 +440,7 @@ void qbrt_screen_shown_size(int32_t *w, int32_t *h);
  * 5 APPEND; access 0 none, 1 ACCESS READ WRITE, 2 ACCESS READ, 3 ACCESS WRITE;
  * reclen is LEN =, used when passed is 1 */
 void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int64_t reclen, int32_t passed);
+void qbrt_open_gw(qbrt_str *modestr, int32_t fileno, qbrt_str *name, int64_t reclen, int32_t passed);
 void qbrt_close(int32_t fileno, int32_t passed);  /* passed 0: close every file */
 void qbrt_file_print(int32_t fileno, qbrt_str *s, int32_t extraspace, int32_t tab, int32_t newline);
 /* The column PRINT # has reached in an open file, or 0 if fileno names none */

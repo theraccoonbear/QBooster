@@ -2140,10 +2140,14 @@ static Stmt *parse_statement_raw(Parser *p) {
         }
         if (!strcmp(k, "END")) {
             advance(p);
-            if (cur(p)->kind == TK_IDENT && !is_kw(cur(p), "ELSE"))
+            Stmt *s = new_stmt(ST_END, line);
+            if (cur(p)->kind == TK_IDENT &&
+                (is_kw(cur(p), "IF") || is_kw(cur(p), "SELECT") || is_kw(cur(p), "SUB") ||
+                 is_kw(cur(p), "FUNCTION") || is_kw(cur(p), "TYPE") || is_kw(cur(p), "DECLARE")))
                 fatal_at(line, "END %s without a matching block", cur(p)->text);
-            expect_stmt_end(p);
-            return new_stmt(ST_END, line);
+            if (!at_stmt_end(p))
+                s->value = parse_expr(p);
+            return s;
         }
         if (!strcmp(k, "SYSTEM")) {
             advance(p);
