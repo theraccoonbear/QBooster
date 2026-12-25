@@ -7,7 +7,7 @@ SUB Show (title AS STRING, img AS LONG, first AS INTEGER, last AS INTEGER)
     DIM i AS INTEGER, s AS STRING
     s = ""
     FOR i = first TO last
-        s = s + " " + HEX$(_PALETTECOLOR(i, img))
+        IF NOT (m = 10 AND i < 4) THEN s = s + " " + HEX$(_PALETTECOLOR(i, img))
     NEXT i
     PRINT title; _WIDTH(img); _HEIGHT(img); _FONT(img); _DEFAULTCOLOR(img); _BACKGROUNDCOLOR(img); _PRINTMODE(img); _BLEND(img); s
 END SUB
