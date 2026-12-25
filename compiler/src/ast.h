@@ -200,6 +200,7 @@ typedef struct Udt {
     Field *fields;
     int nfields;
     int resolved;
+    int resolving;   /* sema is resolving it: a TYPE that needs itself is used before its definition */
     int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
     int builtin;     /* _MEM: defined by the runtime (qbrt_mem), no C struct is emitted */
     int fileio;      /* GET/PUT of a value: 1 packed into bytes (PUT), 2 unpacked (GET); emit makes those functions */
