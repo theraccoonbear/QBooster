@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Checks for the apps manifest, apps/apps.json, and the site built from it
+# (docs/adr/1550-*.md).
+#
+# usage: scripts/apps-check.sh [--manifest FILE]            the manifest
+#        scripts/apps-check.sh [--manifest FILE] --site DIR the assembled site
+#
+# The manifest: every app has a unique name of lower-case letters, digits and
+# hyphens, a title, a description, a boolean publishable, a size_budget_mb and
+# a source of kind pin (ref_file holding a 40-digit commit SHA), reusable
+# (a workflow of .github/workflows and a ref_file with a 40-digit SHA) or
+# in-repo (an existing path). An entry with publishable true carries the
+# licence line quoted from the program's licence (licence.text) and its https
+# address (licence.url): nothing is published without one.
+#
+# The site (scripts/web-site.sh's output): index.html, gallery.js, gallery.css,
+# apps.json and runtime/page.js are present; every publishable app has
+# apps/NAME/index.html, config.js and sizes.txt, no page.js of its own, and is
+# within its size budget; no other directory is under apps/, so a
+# non-publishable app is absent, and so is it from the site's apps.json; the
+# whole site is below SITE_MAX_MB (default 400) megabytes.
+#
+# Nothing is written. The first problem found is printed on standard error and
+# the exit status is 1 (2 for a usage error).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+MANIFEST=$ROOT/apps/apps.json
+SITE=
+die() { echo "apps-check: $*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --manifest) [ $# -ge 2 ] || { echo "usage: $0 [--manifest FILE] [--site DIR]" >&2; exit 2; }; MANIFEST=$2; shift 2 ;;
+    --site) [ $# -ge 2 ] || { echo "usage: $0 [--manifest FILE] [--site DIR]" >&2; exit 2; }; SITE=$2; shift 2 ;;
+    *) echo "usage: $0 [--manifest FILE] [--site DIR]" >&2; exit 2 ;;
+    esac
+done
+command -v jq >/dev/null 2>&1 || die "jq is needed"
+[ -f "$MANIFEST" ] || die "no manifest $MANIFEST"
+jq -e '.apps | type == "array" and length > 0' "$MANIFEST" >/dev/null 2>&1 || die "$MANIFEST: not JSON, or no non-empty apps array"
+
+# a ref file's first line that is not a comment, trimmed
+ref_of() { grep -v '^#' "$1" | tr -d '[:space:]'; }
+
+names=$(jq -r '.apps[].name // ""' "$MANIFEST")
+dups=$(echo "$names" | sort | uniq -d)
+[ -z "$dups" ] || die "$MANIFEST: name used twice: $dups"
+
+n=$(jq '.apps | length' "$MANIFEST")
+for ((i = 0; i < n; i++)); do
+    field() { jq -r ".apps[$i]$1 // empty" "$MANIFEST"; }
+    name=$(field .name)
+    [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "app $i: name '$name' is not lower-case letters, digits and hyphens"
+    at="app $name"
+    for k in title description; do
+        [ -n "$(field ".$k")" ] || die "$at: no $k"
+    done
+    [ "$(jq -r ".apps[$i].publishable | type" "$MANIFEST")" = boolean ] || die "$at: publishable must be true or false"
+    jq -e ".apps[$i].size_budget_mb | type == \"number\" and . > 0" "$MANIFEST" >/dev/null || die "$at: size_budget_mb must be a positive number"
+    kind=$(field .source.kind)
+    case "$kind" in
+    pin | reusable)
+        rf=$(field .source.ref_file)
+        [ -n "$rf" ] && [ -f "$ROOT/$rf" ] || die "$at: source.ref_file '$rf' is not a file of this repository"
+        [[ $(ref_of "$ROOT/$rf") =~ ^[0-9a-f]{40}$ ]] || die "$at: $rf does not hold a 40-digit commit SHA"
+        if [ "$kind" = reusable ]; then
+            wf=$(field .source.workflow)
+            [ -n "$wf" ] && [ -f "$ROOT/.github/workflows/$wf" ] || die "$at: source.workflow '$wf' is not in .github/workflows"
+        else
+            [ -n "$(field .source.fetch)" ] || die "$at: a pinned source needs source.fetch"
+        fi
+        ;;
+    in-repo)
+        p=$(field .source.path)
+        [ -n "$p" ] && [ -e "$ROOT/$p" ] || die "$at: source.path '$p' does not exist"
+        ;;
+    *) die "$at: source.kind must be pin, reusable or in-repo, not '$kind'" ;;
+    esac
+    if [ "$(field .publishable)" = true ]; then
+        [ -n "$(field .licence.text)" ] || die "$at: publishable but no licence.text (the quoted licence line)"
+        case "$(field .licence.url)" in
+        https://?*) ;;
+        *) die "$at: publishable but licence.url is not an https address" ;;
+        esac
+    fi
+done
+
+if [ -z "$SITE" ]; then
+    echo "apps-check: $MANIFEST ok ($n apps)"
+    exit 0
+fi
+
+[ -d "$SITE" ] || die "no site directory $SITE"
+for f in index.html gallery.js gallery.css apps.json runtime/page.js; do
+    [ -s "$SITE/$f" ] || die "$SITE/$f is missing or empty"
+done
+pub=$(jq -r '.apps[] | select(.publishable == true) | .name' "$MANIFEST" | sort)
+listed=$(jq -r '.apps[].name' "$SITE/apps.json" 2>/dev/null | sort) || die "$SITE/apps.json is not the gallery's list"
+[ "$listed" = "$pub" ] || die "$SITE/apps.json lists [$(echo $listed)], the publishable apps are [$(echo $pub)]"
+[ -d "$SITE/apps" ] || die "no $SITE/apps"
+present=$(find "$SITE/apps" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+[ "$present" = "$pub" ] || die "$SITE/apps holds [$(echo $present)], the publishable apps are [$(echo $pub)]"
+for name in $pub; do
+    d=$SITE/apps/$name
+    for f in index.html config.js sizes.txt; do
+        [ -s "$d/$f" ] || die "$d/$f is missing or empty"
+    done
+    [ ! -e "$d/page.js" ] || die "$d/page.js: an app of the site loads /runtime/page.js"
+    grep -q '<script src="\.\./\.\./runtime/page\.js"></script>' "$d/index.html" || die "$d/index.html does not load ../../runtime/page.js"
+    bytes=$(find "$d" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')
+    budget=$(jq -r ".apps[] | select(.name == \"$name\") | .size_budget_mb" "$MANIFEST")
+    awk -v b="$bytes" -v m="$budget" 'BEGIN { exit !(b <= m * 1048576) }' || die "$d is $bytes bytes, over its budget of $budget MB"
+done
+total=$(find "$SITE" -type f -printf '%s\n' | awk '{ s += $1 } END { print s + 0 }')
+awk -v b="$total" -v m="${SITE_MAX_MB:-400}" 'BEGIN { exit !(b <= m * 1048576) }' || die "$SITE is $total bytes, over ${SITE_MAX_MB:-400} MB"
+echo "apps-check: site $SITE ok ($(echo $pub | wc -w) apps, $total bytes)"
