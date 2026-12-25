@@ -1,0 +1,9 @@
+none open
+ 3 
+ 1 
+reset
+error 52 on line 14 
+error 52 on line 15 
+[x]
+error 52 on line 22 
+twice

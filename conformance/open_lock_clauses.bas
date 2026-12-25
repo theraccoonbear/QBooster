@@ -1,0 +1,33 @@
+' OPEN with SHARED and LOCK READ, WRITE and READ WRITE after the mode and ACCESS: accepted in every position, and the file is opened again freely (qb64pe ignores the restrictions on Linux)
+$CONSOLE:ONLY
+DIM a AS STRING
+ON ERROR GOTO handler
+OPEN "ol.tmp" FOR OUTPUT AS #1
+PRINT #1, "abc"
+CLOSE #1
+OPEN "ol.tmp" FOR INPUT SHARED AS #1
+OPEN "ol.tmp" FOR INPUT SHARED AS #2
+PRINT "shared"
+OPEN "ol.tmp" FOR INPUT LOCK READ AS #3
+OPEN "ol.tmp" FOR INPUT LOCK WRITE AS #4
+OPEN "ol.tmp" FOR INPUT LOCK READ WRITE AS #5
+PRINT "lock"
+LINE INPUT #5, a
+PRINT a
+CLOSE
+OPEN "ol.tmp" FOR APPEND ACCESS WRITE SHARED AS #1
+OPEN "ol.tmp" FOR BINARY ACCESS READ WRITE LOCK WRITE AS #2
+OPEN "ol.tmp" FOR RANDOM ACCESS READ LOCK READ WRITE AS #3 LEN = 5
+OPEN "ol.tmp" FOR RANDOM ACCESS READ WRITE SHARED AS #4 LEN = 5
+PRINT "access"
+OPEN "ol.tmp" SHARED AS #5
+OPEN "ol.tmp" LOCK READ AS #6
+OPEN "ol.tmp" ACCESS READ LOCK WRITE AS #7
+PRINT "no mode"
+CLOSE
+CLOSE
+KILL "ol.tmp"
+SYSTEM
+handler:
+PRINT "error"; ERR; "on line"; _ERRORLINE
+RESUME NEXT

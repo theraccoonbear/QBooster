@@ -72,6 +72,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
 | [1325](1325-short-circuit-operators-and-negate.md) | Accepted | _ANDALSO and _ORELSE are C's && and ||, _NEGATE is C's !, with qb64pe's precedence and typing |
 | [1327](1327-console-view-print-width-and-diagnostics.md) |  | VIEW PRINT, WIDTH, ?, _ECHO, _CONTROLCHR, _LOG* and the console window rows follow qb64pe's Linux console |
+| [1328](1328-file-io-field-lock-files.md) |  | FIELD, LSET, RSET, LOCK, UNLOCK, FILES, RESET, _FULLPATH$ and _DIR$ follow qb64pe's Linux build |
 | [1331](1331-cast-of-a-float-and-the-container-oracle.md) | Accepted | `_CAST` of a float gives x86-64's result on every target, and the container's qb64pe is the oracle |
 | [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
 | [1344](1344-windows-build-with-mingw-w64-gcc.md) | Accepted | Windows builds with MinGW-w64 gcc (MSYS2 UCRT64), checked by a gating `windows` CI job |
@@ -98,4 +99,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1511](1511-browser-page-hidden-sentinel-file.md) | Accepted | A browser page tells its program that it is hidden with the file /tmp/qbrt_hidden |
 | [1518](1518-reusable-workflow-sss-browser-page.md) | Proposed | A reusable workflow builds SSS's browser page for any SSS commit with a pinned QBooster commit |
 | [1520](1520-android-https-with-mbed-tls-and-the-system-ca-store.md) | Accepted | Android HTTP and HTTPS from sockets and the vendored Mbed TLS, roots from Android's system store |
+| [1521](1521-ios-https-with-mbed-tls-and-the-systems-trust-evaluation.md) | Accepted | iOS HTTP and HTTPS from sockets and Mbed TLS, the server's chain judged by Security.framework |
 <!-- adr-index:end -->

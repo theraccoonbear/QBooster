@@ -22,6 +22,12 @@
  * connection reuse, no user:password in the URL, no Expect: 100-continue.
  */
 #define _XOPEN_SOURCE 700
+#ifdef __APPLE__
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE /* SO_NOSIGPIPE */
+#endif
+#include <TargetConditionals.h>
+#endif
 #include "../../platform.h"
 
 #include <dirent.h>
@@ -48,6 +54,21 @@
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include "psa/crypto.h"
+
+/* iOS has no file of root certificates to read: the server's chain is judged by the OS
+ * (qbrt_http_trust_apple.c, docs/adr/1521-*.md) once the handshake has proved the server holds the
+ * key of its certificate, and before a byte of the request is sent. */
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+#define SYSTEM_TRUST 1
+int qbrt_http_apple_trust(const unsigned char *const *der, const size_t *len, size_t n, const char *host);
+#else
+#define SYSTEM_TRUST 0
+#endif
+
+/* Darwin has no MSG_NOSIGNAL: each socket has SO_NOSIGPIPE instead */
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
 
 #define PIECE 16384           /* libcurl's CURL_MAX_WRITE_SIZE */
 #define MAX_QUEUED (1 << 20)  /* bytes the worker may queue ahead of the program */
@@ -359,9 +380,11 @@ static char *url_resolve(const url *base, const char *loc) {
 /* ---- root certificates --------------------------------------------------- */
 
 static pthread_mutex_t roots_mu = PTHREAD_MUTEX_INITIALIZER;
+static int psa_ready;
+
+#if !SYSTEM_TRUST
 static mbedtls_x509_crt roots;
 static int roots_loaded;
-static int psa_ready;
 
 #ifdef __ANDROID__
 /* Android keeps its roots as one PEM file per certificate, named by hash
@@ -501,6 +524,7 @@ static int load_roots(void) {
     pthread_mutex_unlock(&roots_mu);
     return ok ? 0 : E_SSL_CACERT_BADFILE;
 }
+#endif /* !SYSTEM_TRUST */
 
 static int init_psa(void) {
     pthread_mutex_lock(&roots_mu);
@@ -619,6 +643,9 @@ static int tcp_connect(conn *c, const url *u, uint64_t deadline) {
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
         int one = 1;
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+#ifdef SO_NOSIGPIPE
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
         c->fd = fd;
         int r = connect(fd, a->ai_addr, a->ai_addrlen);
         if (r != 0 && errno != EINPROGRESS) {
@@ -656,12 +683,30 @@ static int tcp_connect(conn *c, const url *u, uint64_t deadline) {
     return -1;
 }
 
+#if SYSTEM_TRUST
+/* The chain the server sent, handed to the OS with the name the URL gave. */
+static int system_trusts(conn *c, const url *u) {
+    const mbedtls_x509_crt *crt = mbedtls_ssl_get_peer_cert(&c->ssl);
+    const unsigned char *der[16];
+    size_t len[16];
+    size_t n = 0;
+    for (; crt && n < 16; crt = crt->next, n++) {
+        der[n] = crt->raw.p;
+        len[n] = crt->raw.len;
+    }
+    /* fails closed: no chain, a chain cut at 16, or no host name is not trusted */
+    return n > 0 && !crt && u->host[0] && qbrt_http_apple_trust(der, len, n, u->host);
+}
+#endif
+
 static int tls_handshake(conn *c, const url *u, uint64_t deadline) {
+#if !SYSTEM_TRUST
     int rc = load_roots();
     if (rc) {
         c->err = rc;
         return -1;
     }
+#endif
     if (!init_psa()) {
         c->err = E_SSL_CONNECT_ERROR;
         return -1;
@@ -678,9 +723,14 @@ static int tls_handshake(conn *c, const url *u, uint64_t deadline) {
         return -1;
     }
     mbedtls_ssl_conf_min_tls_version(&c->conf, MBEDTLS_SSL_VERSION_TLS1_2);
+#if SYSTEM_TRUST
+    mbedtls_ssl_conf_authmode(&c->conf, MBEDTLS_SSL_VERIFY_NONE); /* system_trusts, after the handshake */
+    mbedtls_ssl_conf_rng(&c->conf, mbedtls_ctr_drbg_random, &c->drbg);
+#else
     mbedtls_ssl_conf_authmode(&c->conf, MBEDTLS_SSL_VERIFY_REQUIRED);
     mbedtls_ssl_conf_rng(&c->conf, mbedtls_ctr_drbg_random, &c->drbg);
     mbedtls_ssl_conf_ca_chain(&c->conf, &roots, NULL);
+#endif
     if (mbedtls_ssl_setup(&c->ssl, &c->conf) != 0 || mbedtls_ssl_set_hostname(&c->ssl, u->host) != 0) {
         c->err = E_SSL_CONNECT_ERROR;
         return -1;
@@ -688,8 +738,15 @@ static int tls_handshake(conn *c, const url *u, uint64_t deadline) {
     mbedtls_ssl_set_bio(&c->ssl, c, bio_send, bio_recv, NULL);
     for (;;) {
         int r = mbedtls_ssl_handshake(&c->ssl);
-        if (r == 0)
+        if (r == 0) {
+#if SYSTEM_TRUST
+            if (!system_trusts(c, u)) {
+                c->err = E_PEER_FAILED_VERIFICATION;
+                return -1;
+            }
+#endif
             return 0;
+        }
         if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) {
             int w = wait_fd(c, r == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT, deadline);
             if (w == 1)
