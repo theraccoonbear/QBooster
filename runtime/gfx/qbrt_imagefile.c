@@ -19,15 +19,14 @@
 /* qb64pe's INVALID_IMAGE_HANDLE */
 #define INVALID_HANDLE (-1)
 
-/* A NUL-terminated copy of s with '\' turned into '/' (filepath_fix_directory). */
+/* A NUL-terminated copy of s with its separators made the host's (filepath_fix_directory). */
 static char *fixed_path(const qbrt_str *s) {
     char *p = malloc((size_t)s->len + 1);
-    int32_t i;
     if (!p)
         abort();
-    for (i = 0; i < s->len; i++)
-        p[i] = s->chr[i] == '\\' ? '/' : s->chr[i];
+    memcpy(p, s->chr, (size_t)s->len);
     p[s->len] = 0;
+    qbrt_plat_path_fix(p);
     return p;
 }
 

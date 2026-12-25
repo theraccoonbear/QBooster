@@ -37,6 +37,11 @@
  *                    directory opens it as one (libc/sys/vita fs.c and
  *                    syscalls.c). Windows has none of them either: its
  *                    paths start at a drive (docs/adr/1344-*.md)
+ *   plain-colons     a colon in a file name is an ordinary character, so
+ *                    "C:/x" is the relative path "C:" then "x", as on Linux.
+ *                    libsysbase (the Switch's and the Wii U's newlib) reads
+ *                    "name:" as a device prefix, and the Vita and Windows
+ *                    have drives (docs/adr/1573-*.md)
  *
  * wasm32 has none of the first three: long double is IEEE binary128
  * (soft-float), the C library is musl, and the sign of a NaN an operation
@@ -81,6 +86,9 @@ int main(void) {
 #endif
 #if !defined(__vita__) && !defined(_WIN32)
     puts("posix-files");
+#endif
+#if !defined(__vita__) && !defined(_WIN32) && !defined(__SWITCH__) && !defined(__WIIU__)
+    puts("plain-colons");
 #endif
     return 0;
 }

@@ -53,6 +53,15 @@ static char *cstr(qbrt_str *s) {
     return p;
 }
 
+/* A file or directory name for the host: the name with its separators made
+ * the host's, as libqb's filepath_fix_directory does for every file statement
+ * and function (docs/adr/1573-backslash-path-separator.md). */
+static char *path_cstr(qbrt_str *s) {
+    char *p = cstr(s);
+    qbrt_plat_path_fix(p);
+    return p;
+}
+
 static File *file_get(int32_t n) {
     if (n < 1 || n > nfiles || !files[n - 1].used)
         return NULL;
@@ -146,7 +155,7 @@ void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int
     if (access && how == 3)
         how = 1;
     int flags = gfs_flags(g_access, how);
-    char *path = cstr(name);
+    char *path = path_cstr(name);
     int h = QBRT_PE_NOT_FOUND;
     if (name->len) {
         if (flags >= 0)
@@ -1472,7 +1481,7 @@ static char *join(const char *dir, const char *name) {
 void qbrt_kill(qbrt_str *spec) {
     if (qbrt_new_error)
         return;
-    char *s = cstr(spec);
+    char *s = path_cstr(spec);
     char *dir, *pat;
     split_path(s, &dir, &pat);
     int found = 0, err = 0;
@@ -1507,7 +1516,7 @@ void qbrt_kill(qbrt_str *spec) {
 void qbrt_name(qbrt_str *oldname, qbrt_str *newname) {
     if (qbrt_new_error)
         return;
-    char *o = cstr(oldname), *n = cstr(newname);
+    char *o = path_cstr(oldname), *n = path_cstr(newname);
     int r = qbrt_plat_rename(o, n);
     free(o);
     free(n);
@@ -1518,7 +1527,7 @@ void qbrt_name(qbrt_str *oldname, qbrt_str *newname) {
 void qbrt_mkdir(qbrt_str *path) {
     if (qbrt_new_error)
         return;
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int r = qbrt_plat_mkdir(p);
     free(p);
     if (r == QBRT_PE_EXISTS)
@@ -1531,7 +1540,7 @@ void qbrt_mkdir(qbrt_str *path) {
 void qbrt_rmdir(qbrt_str *path) {
     if (qbrt_new_error)
         return;
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int r = qbrt_plat_rmdir(p);
     free(p);
     if (r == QBRT_PE_NOT_EMPTY)
@@ -1544,7 +1553,7 @@ void qbrt_rmdir(qbrt_str *path) {
 void qbrt_chdir(qbrt_str *path) {
     if (qbrt_new_error)
         return;
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int r = qbrt_plat_chdir(p);
     free(p);
     if (r)
@@ -1581,7 +1590,7 @@ qbrt_str *qbrt_cwd(void) {
 
 /* sub__writefile: no error-pending check, as in libqb; 76 when the file cannot be opened */
 void qbrt_writefile(qbrt_str *path, qbrt_str *contents) {
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int h = qbrt_plat_file_open(p, QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE);
     free(p);
     if (h < 0) {
@@ -1594,14 +1603,14 @@ void qbrt_writefile(qbrt_str *path, qbrt_str *contents) {
 }
 
 int32_t qbrt_fileexists(qbrt_str *path) {
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int k = qbrt_plat_path_kind(p);
     free(p);
     return k == 1 ? -1 : 0;
 }
 
 int32_t qbrt_direxists(qbrt_str *path) {
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int k = qbrt_plat_path_kind(p);
     free(p);
     return k == 2 ? -1 : 0;
@@ -1610,7 +1619,7 @@ int32_t qbrt_direxists(qbrt_str *path) {
 qbrt_str *qbrt_readfile(qbrt_str *path) {
     if (qbrt_new_error)
         return qbrt_str_lit("", 0);
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int h = qbrt_plat_file_open(p, QBRT_FILE_READ);
     free(p);
     if (h < 0) {
@@ -1648,7 +1657,7 @@ qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed) {
     if (qbrt_new_error)
         return qbrt_str_lit("", 0);
     if (passed) {
-        char *s = spec->len ? cstr(spec) : NULL;
+        char *s = spec->len ? path_cstr(spec) : NULL;
         if (!s) {
             s = malloc(2);
             if (!s)
@@ -1727,7 +1736,7 @@ static char *fqn(const char *path) {
 qbrt_str *qbrt_fullpath(qbrt_str *spec) {
     if (qbrt_new_error || !spec->len)
         return qbrt_str_lit("", 0);
-    char *s = cstr(spec);
+    char *s = path_cstr(spec);
     int kind = qbrt_plat_path_kind(s);
     if (kind != 1 && kind != 2) {
         free(s);
@@ -1753,7 +1762,7 @@ void qbrt_reset(void) { qbrt_close(0, 0); }
 void qbrt_files_list(qbrt_str *spec, int32_t passed) {
     if (qbrt_new_error)
         return;
-    char *fs = passed && spec->len ? cstr(spec) : NULL;
+    char *fs = passed && spec->len ? path_cstr(spec) : NULL;
     if (!fs) {
         fs = malloc(3);
         if (!fs)
