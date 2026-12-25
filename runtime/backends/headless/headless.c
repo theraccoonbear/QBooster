@@ -373,7 +373,8 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
 void qbrt_plat_window_show(void) {
 }
 
-void qbrt_plat_window_resize_stretch(void) {
+void qbrt_plat_window_resize(int mode) {
+    (void)mode;
 }
 
 void qbrt_plat_fullscreen_request(int mode, int smooth) {

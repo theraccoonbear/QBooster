@@ -66,9 +66,14 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h);
 /* _SCREENSHOW: show the program's window ($SCREENHIDE starts it hidden). */
 void qbrt_plat_window_show(void);
 
-/* $RESIZE:STRETCH, called once at startup: the window may be resized and the
- * screen is stretched to fill it. The screen's size does not change. */
-void qbrt_plat_window_resize_stretch(void);
+/* $RESIZE:ON, :STRETCH and :SMOOTH (the last one in effect; :OFF is the
+ * default and is not reported), called once at startup. The window may be
+ * resized; with STRETCH the screen is stretched to fill it, with SMOOTH
+ * stretched and filtered. The screen's size does not change. */
+#define QBRT_RESIZE_ON 1
+#define QBRT_RESIZE_STRETCH 2
+#define QBRT_RESIZE_SMOOTH 3
+void qbrt_plat_window_resize(int mode);
 
 /* _FULLSCREEN: ask for mode 0 (a window), 1 (stretched) or 2 (square
  * pixels), smooth 1 for filtered scaling. The backend applies it when it

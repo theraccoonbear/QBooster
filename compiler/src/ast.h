@@ -367,7 +367,7 @@ typedef struct {
     int windowed;     /* $CONSOLE, $ASSERTS:CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
     int asserts;      /* $ASSERTS or $ASSERTS:CONSOLE: _ASSERT checks its condition */
     int screen_hide;  /* $SCREENHIDE */
-    int resize_stretch; /* $RESIZE:STRETCH */
+    int resize;       /* $RESIZE: 0 OFF (or none), 1 ON, 2 STRETCH, 3 SMOOTH; the last one wins */
     /* sema */
     Var *globals;    /* module variables and every CONST, in order */
     Label *labels;   /* module-level labels */
