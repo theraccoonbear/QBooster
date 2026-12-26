@@ -35,7 +35,7 @@ runtime/
   core/qbrt_numfn.c   RND, RANDOMIZE, TIMER, DATE$, TIME$; the DATE$ = and TIME$ = statements set nothing, as libqb's stubs
   core/qbrt_print.c   PRINT (items fitted with makefit, ',' as tab(), qbrt_print_raw for WRITE/USING/INPUT prompts), TAB, SPC
   core/qbrt_using.c   PRINT [#n,] USING (port of libqb print_using and its print_using_* callers)
-  core/qbrt_main.c    END [code], SYSTEM [code] (exit status: the low 8 bits, a float rounded to even; ADR-1557)
+  core/qbrt_main.c    END [code], SYSTEM [code], STOP [value] (as SYSTEM with status 0: no prompt, the value checked and ignored; exit status: the low 8 bits, a float rounded to even; ADR-1557)
   core/qbrt_entry.c   main(): straight through, or host-driven with QBRT_EXEC=host; an object of its own, so a host can bring its own entry
   core/qbrt_host.c    host-driven execution (ADR-1062): qbrt_yield, qbrt_wait_ns, qbrt_wait_input (yields until a console line is there; ADR-1223), qbrt_exit, the host entry of platform.h section 9, the desktop host loop, the watchdog
   core/qbrt_error.c   runtime errors, ON ERROR / RESUME, messages (ADR-0006); qbrt_unimplemented()
