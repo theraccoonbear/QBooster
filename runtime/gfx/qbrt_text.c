@@ -541,6 +541,15 @@ int qbrt_gfx_end_prompt(void) {
     qbrt_print_raw(qbrt_str_lit("", 0), 1);
     qbrt_print_raw(qbrt_str_lit(msg, (int32_t)sizeof msg - 1), 0);
     qbrt_autodisplay();
+    /* qb64pe's window exists from the start and takes the key; a window
+     * backend opens its own at the first frame, which a program that ends
+     * before its first timed call has not shown yet (ADR-1655) */
+    {
+        const uint32_t *px;
+        int w, h, autodisp;
+        if (qbrt_gfx_window_page(&px, &w, &h, &autodisp))
+            qbrt_plat_present_window(px, w, h);
+    }
     return 1;
 }
 
