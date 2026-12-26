@@ -730,3 +730,15 @@ The keywords that each oracle program besides SSS ([ADR-1345](adr/1345-further-o
 |---|---:|---|
 | supported | 90 | `$CONSOLE`, `$ELSE`, `$END`, `$IF`, `$INCLUDE`, `$LET`, `ACCESS`, `AND`, `APPEND`, `AS`, `ASC`, `BINARY`, `CASE`, `CHR$`, `CLOSE`, `COMMAND$`, `CVL`, `DIM`, `DO`, `ELSE`, `ELSEIF`, `END`, `ERR`, `ERROR`, `EXIT`, `FOR`, `FREEFILE`, `FUNCTION`, `GET`, `GOTO`, `IF`, `INSTR`, `INT`, `KILL`, `LBOUND`, `LCASE$`, `LEFT$`, `LEN`, `LOF`, `LOOP`, `LTRIM$`, `MID$`, `MKDIR`, `MKL$`, `NAME`, `NEXT`, `NOT`, `ON`, `ONLY`, `OPEN`, `OPTION`, `OR`, `OUTPUT`, `PRINT`, `PUT`, `RANDOMIZE`, `READ`, `REDIM`, `RESUME`, `RIGHT$`, `RMDIR`, `RND`, `SELECT`, `SHARED`, `SPACE$`, `STEP`, `STR$`, `STRING`, `STRING$`, `SUB`, `SYSTEM`, `THEN`, `TO`, `UBOUND`, `USING`, `WEND`, `WHILE`, `_BYTE`, `_COMMANDCOUNT`, `_CONSOLE`, `_DEST`, `_DIREXISTS`, `_ERRORLINE`, `_EXPLICIT`, `_FILEEXISTS`, `_HIDE`, `_INSTRREV`, `_LASTHANDLER`, `_NEWHANDLER`, `_PRESERVE` |
 | platform-limited | 1 | `SHELL` |
+
+### mars-rescue (c5d5e5ebcdd8)
+
+| Class | Count | Keywords |
+|---|---:|---|
+| supported | 52 | `ABS`, `AND`, `AS`, `CALL`, `CASE`, `CHR$`, `CIRCLE`, `CLS`, `COLOR`, `DECLARE`, `DIM`, `DO`, `ELSE`, `END`, `EXIT`, `FOR`, `FUNCTION`, `IF`, `INKEY$`, `INT`, `INTEGER`, `LINE`, `LOCATE`, `LOOP`, `NEXT`, `OR`, `PAINT`, `PCOPY`, `PLAY`, `POINT`, `PRINT`, `PSET`, `RANDOMIZE`, `RND`, `SCREEN`, `SELECT`, `SHARED`, `SINGLE`, `SLEEP`, `SOUND`, `STEP`, `SUB`, `THEN`, `TIMER`, `TO`, `TYPE`, `UCASE$`, `UNTIL`, `USING`, `WEND`, `WHILE`, `WIDTH` |
+
+### qtrek (2b4177699406)
+
+| Class | Count | Keywords |
+|---|---:|---|
+| supported | 63 | `ABS`, `AND`, `APPEND`, `AS`, `CASE`, `CHR$`, `CINT`, `CLNG`, `CLOSE`, `CLS`, `COLOR`, `CONST`, `DECLARE`, `DIM`, `DO`, `DRAW`, `ELSE`, `END`, `EOF`, `ERROR`, `EXIT`, `FOR`, `GOTO`, `IF`, `INKEY$`, `INPUT`, `INT`, `LEN`, `LINE`, `LOCATE`, `LOOP`, `MOD`, `NEXT`, `NOT`, `ON`, `OPEN`, `OR`, `OUTPUT`, `PAINT`, `PALETTE`, `PLAY`, `POINT`, `PRINT`, `PSET`, `RANDOMIZE`, `RESUME`, `RND`, `SCREEN`, `SELECT`, `SHARED`, `SINGLE`, `SQR`, `STEP`, `STR$`, `SUB`, `SYSTEM`, `THEN`, `TIMER`, `TO`, `UNTIL`, `WEND`, `WHILE`, `WIDTH` |

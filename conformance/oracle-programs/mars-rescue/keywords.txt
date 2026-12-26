@@ -1,0 +1,57 @@
+# Written by scripts/oracle-programs.sh --keywords; never edit by hand.
+# The qb64pe keywords (scripts/coverage-probes.tsv) that the sources of mars-rescue's entries use,
+# for docs/coverage.md (scripts/coverage.sh).
+# commit: c5d5e5ebcdd8950fda5cc2ada5390e761b9428d1
+# source: mars22.bas
+ABS
+AND
+AS
+CALL
+CASE
+CHR$
+CIRCLE
+CLS
+COLOR
+DECLARE
+DIM
+DO
+ELSE
+END
+EXIT
+FOR
+FUNCTION
+IF
+INKEY$
+INT
+INTEGER
+LINE
+LOCATE
+LOOP
+NEXT
+OR
+PAINT
+PCOPY
+PLAY
+POINT
+PRINT
+PSET
+RANDOMIZE
+RND
+SCREEN
+SELECT
+SHARED
+SINGLE
+SLEEP
+SOUND
+STEP
+SUB
+THEN
+TIMER
+TO
+TYPE
+UCASE$
+UNTIL
+USING
+WEND
+WHILE
+WIDTH
