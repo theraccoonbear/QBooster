@@ -1368,7 +1368,7 @@ static void ns_add(NameSet *s, const char *name) {
 
 typedef struct {
     NameSet types, mod_udt, shared_udt, loc_udt;
-    int in_proc, in_type;
+    int in_proc, in_type, in_decl;
 } DotScope;
 
 static int tok_kw(const Token *t, const char *k) {
@@ -1440,6 +1440,8 @@ static void dot_statement(DotScope *d, const Token *toks, int from, int to) {
     if (tok_kw(f, "END") && from + 1 < to) {
         if (tok_kw(&toks[from + 1], "TYPE"))
             d->in_type = 0;
+        else if (tok_kw(&toks[from + 1], "DECLARE"))
+            d->in_decl = 0;
         else if (tok_kw(&toks[from + 1], "SUB") || tok_kw(&toks[from + 1], "FUNCTION")) {
             d->in_proc = 0;
             ns_clear(&d->loc_udt);
@@ -1451,8 +1453,14 @@ static void dot_statement(DotScope *d, const Token *toks, int from, int to) {
         d->in_type = 1;
         return;
     }
-    if (d->in_type)
+    if (d->in_type || d->in_decl)
         return;
+    if (tok_kw(f, "DECLARE") && from + 1 < to &&
+        (tok_kw(&toks[from + 1], "LIBRARY") || tok_kw(&toks[from + 1], "DYNAMIC") ||
+         tok_kw(&toks[from + 1], "CUSTOMTYPE") || tok_kw(&toks[from + 1], "STATIC"))) {
+        d->in_decl = 1;
+        return;
+    }
     if (tok_kw(f, "SUB") || tok_kw(f, "FUNCTION")) {
         d->in_proc = 1;
         ns_clear(&d->loc_udt);
