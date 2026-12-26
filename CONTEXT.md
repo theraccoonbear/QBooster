@@ -13,7 +13,7 @@ compiler/src/
   names.h        every product name the transpiler writes (tool name, runtime prefix)
   util.[ch]      allocation, StrBuf, diagnostics (file:line: error: message)
   types.[ch]     QType (QB types) and CType (C types of emitted expressions)
-  lexer.[ch]     tokens; literal typing; dotted names fused unless a TYPE variable precedes the dot (fuse_dots); '$INCLUDE, $IF/$ELSE IF/$ELSE/$LET (qb64pe's EvalPreIF, presets and precompiler flags); REM/' comments; _ continuation
+  lexer.[ch]     tokens; literal typing; dotted names fused unless a TYPE variable precedes the dot (fuse_dots; a SUB or FUNCTION line inside DECLARE LIBRARY ... END DECLARE opens no procedure scope, #634); '$INCLUDE, $IF/$ELSE IF/$ELSE/$LET (qb64pe's EvalPreIF, presets and precompiler flags); REM/' comments; _ continuation
   ast.h          Expr / Stmt / Block / Program; Udt and Field (TYPEs); Conv (operand conversions)
   parser.[ch]    recursive descent, qb64pe precedence
   sema.[ch]      scopes, CONSTs, labels, QB and C types, conversions (the qb64pe typing rules)
