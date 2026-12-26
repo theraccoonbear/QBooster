@@ -113,4 +113,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1628](1628-end-waits-for-a-key-in-a-shown-window.md) | Accepted | END waits for a key in a shown window; with no key able to arrive it stops with status 1 |
 | [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
 | [1642](1642-ios-https-probe-warms-up-in-its-own-process.md) | Accepted | the iOS HTTPS probe warms up the trust evaluation in its own process, and records where a stall sits |
+| [1644](1644-sound-oracle-device-paced-in-real-time.md) | Accepted | the sound oracle drains qb64pe's capture device at the pace of a real device |
 <!-- adr-index:end -->
