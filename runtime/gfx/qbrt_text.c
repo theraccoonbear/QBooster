@@ -30,6 +30,7 @@
 #include "../platform.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* width8050switch: until the first SCREEN (other than a lone SCREEN 0) or
@@ -522,6 +523,57 @@ uint32_t qbrt_screen_fn(int32_t y, int32_t x, int32_t returncol, int32_t passed)
             return returncol ? firstcol : (uint32_t)i;
     }
     return returncol ? 0 : 32;
+}
+
+/* libqb's glyph tables as flat arrays of 0 and 1 (charset8x8[256][8][8] and
+ * charset8x16[256][16][8]), read idx entries past the start of a glyph (a
+ * font 14 glyph starts one row into the 8x16 one). sub__putimage reads a
+ * 40-column font's glyph at 16 entries a row, so idx can pass the glyph's end,
+ * into the next glyphs; past the table it reads 0 (libqb reads whatever
+ * follows). */
+int qbrt_gfx_glyph_bit(int32_t fontheight, int ch, int64_t idx) {
+    const uint8_t *tab;
+    int64_t p, total;
+    if (fontheight == 8) {
+        tab = &qbrt_font8[0][0];
+        p = (int64_t)ch * 64 + idx;
+        total = 256 * 64;
+    } else {
+        tab = &qbrt_font16[0][0];
+        p = (int64_t)ch * 128 + (fontheight == 14 ? 8 : 0) + idx;
+        total = 256 * 128;
+    }
+    if (p < 0 || p >= total)
+        return 0;
+    return (tab[p >> 3] >> (7 - (p & 7))) & 1;
+}
+
+/* The text surface of a text image as pixels (sub__saveimage in
+ * parts/video/image/image.cpp): 8 pixels a cell across, the font's height
+ * down (16 for any font but 8 and 14), the foreground and background of each
+ * cell's attribute through the image's palette, blink ignored. The result is
+ * 0xAARRGGBB, malloc'ed, NULL when out of memory. */
+uint32_t *qbrt_gfx_text_pixels(const qbrt_img *im, int32_t *w, int32_t *h) {
+    const int32_t fw = 8;
+    int32_t fh = (im->font == 8 || im->font == 14) ? (int32_t)im->font : 16;
+    int32_t cx, cy, px, py;
+    uint32_t *out;
+    *w = fw * im->width;
+    *h = fh * im->height;
+    out = malloc((size_t)*w * (size_t)*h * 4 + 4);
+    if (!out)
+        return NULL;
+    for (cy = 0; cy < im->height; cy++)
+        for (cx = 0; cx < im->width; cx++) {
+            const uint8_t *cell = im->cells + ((size_t)cy * (size_t)im->width + (size_t)cx) * 2;
+            uint8_t fc = cell[1] & 0x0F;
+            uint8_t bc = (uint8_t)(((cell[1] >> 4) & 7) + ((cell[1] >> 7) << 3));
+            for (py = 0; py < fh; py++)
+                for (px = 0; px < fw; px++)
+                    out[((size_t)cy * (size_t)fh + (size_t)py) * (size_t)*w + (size_t)cx * (size_t)fw + (size_t)px] =
+                        qbrt_gfx_glyph_bit(fh, cell[0], (int64_t)py * fw + px) ? im->pal[fc] : im->pal[bc];
+        }
+    return out;
 }
 
 void qbrt_view_print(int32_t top, int32_t bottom, int32_t passed) {
