@@ -1,0 +1,40 @@
+' _CV(type, string) for _BYTE, the _UNSIGNED types, _OFFSET and _UNSIGNED _OFFSET: round trips through _MK$, raw byte strings, bytes beyond the width ignored, the result type. _BIT types: cv_typed_bit.
+$CONSOLE:ONLY
+Dim ub As _Unsigned _Byte, u64 As _Unsigned _Integer64, o As _Offset, uo As _Unsigned _Offset
+
+Print "round trips"
+Print _CV(_BYTE, _MK$(_BYTE, 0)); _CV(_BYTE, _MK$(_BYTE, -5)); _CV(_BYTE, _MK$(_BYTE, 127)); _CV(_BYTE, _MK$(_BYTE, -128))
+Print _CV(_UNSIGNED _BYTE, _MK$(_UNSIGNED _BYTE, 0)); _CV(_UNSIGNED _BYTE, _MK$(_UNSIGNED _BYTE, 255)); _CV(_UNSIGNED _BYTE, _MK$(_UNSIGNED _BYTE, 200))
+Print _CV(_UNSIGNED INTEGER, _MK$(_UNSIGNED INTEGER, 0)); _CV(_UNSIGNED INTEGER, _MK$(_UNSIGNED INTEGER, 65535)); _CV(_UNSIGNED INTEGER, _MK$(_UNSIGNED INTEGER, 40000))
+Print _CV(_UNSIGNED LONG, _MK$(_UNSIGNED LONG, 0)); _CV(_UNSIGNED LONG, _MK$(_UNSIGNED LONG, 4294967295)); _CV(_UNSIGNED LONG, _MK$(_UNSIGNED LONG, 3000000000))
+Print _CV(_UNSIGNED _INTEGER64, _MK$(_UNSIGNED _INTEGER64, 0)); _CV(_UNSIGNED _INTEGER64, _MK$(_UNSIGNED _INTEGER64, -1)); _CV(_UNSIGNED _INTEGER64, _MK$(_UNSIGNED _INTEGER64, 9223372036854775807))
+Print _CV(_OFFSET, _MK$(_OFFSET, 0)); _CV(_OFFSET, _MK$(_OFFSET, -5)); _CV(_OFFSET, _MK$(_OFFSET, 9223372036854775807))
+Print _CV(_UNSIGNED _OFFSET, _MK$(_UNSIGNED _OFFSET, 0)); _CV(_UNSIGNED _OFFSET, _MK$(_UNSIGNED _OFFSET, -1)); _CV(_UNSIGNED _OFFSET, _MK$(_UNSIGNED _OFFSET, 77))
+
+Print "raw byte strings"
+Print _CV(_BYTE, Chr$(65)); _CV(_BYTE, Chr$(255)); _CV(_BYTE, Chr$(128)); _CV(_BYTE, Chr$(127))
+Print _CV(_UNSIGNED _BYTE, Chr$(65)); _CV(_UNSIGNED _BYTE, Chr$(255)); _CV(_UNSIGNED _BYTE, Chr$(128))
+Print _CV(_UNSIGNED INTEGER, "AB"); _CV(_UNSIGNED INTEGER, Chr$(255) + Chr$(255)); _CV(_UNSIGNED INTEGER, Chr$(0) + Chr$(128))
+Print _CV(_UNSIGNED LONG, "ABCD"); _CV(_UNSIGNED LONG, Chr$(255) + Chr$(255) + Chr$(255) + Chr$(255)); _CV(_UNSIGNED LONG, Chr$(0) + Chr$(0) + Chr$(0) + Chr$(128))
+Print _CV(_UNSIGNED _INTEGER64, "ABCDEFGH"); _CV(_UNSIGNED _INTEGER64, String$(8, 255)); _CV(_UNSIGNED _INTEGER64, String$(7, 0) + Chr$(128))
+Print _CV(_OFFSET, "ABCDEFGH"); _CV(_OFFSET, String$(8, 255)); _CV(_OFFSET, String$(7, 0) + Chr$(128))
+Print _CV(_UNSIGNED _OFFSET, "ABCDEFGH"); _CV(_UNSIGNED _OFFSET, String$(8, 255)); _CV(_UNSIGNED _OFFSET, String$(7, 0) + Chr$(128))
+
+Print "longer than the width"
+Print _CV(_BYTE, "ABCD"); _CV(_UNSIGNED _BYTE, "ABCD"); _CV(_UNSIGNED INTEGER, "ABCD"); _CV(_UNSIGNED LONG, "ABCDEFGH"); _CV(_UNSIGNED _INTEGER64, "ABCDEFGHIJ"); _CV(_OFFSET, "ABCDEFGHIJ"); _CV(_UNSIGNED _OFFSET, "ABCDEFGHIJ")
+
+Print "result types"
+ub = _CV(_UNSIGNED _BYTE, Chr$(255))
+u64 = _CV(_UNSIGNED _INTEGER64, String$(8, 255))
+o = _CV(_OFFSET, _MK$(_OFFSET, -9))
+uo = _CV(_UNSIGNED _OFFSET, _MK$(_UNSIGNED _OFFSET, 9))
+Print ub, u64, o, uo
+Print _CV(_BYTE, Chr$(255)) + 1, _CV(_UNSIGNED _BYTE, Chr$(255)) + 1, _CV(_UNSIGNED INTEGER, MKI$(-1)) + 1, _CV(_UNSIGNED LONG, MKL$(-1)) + 1
+Print _CV(_UNSIGNED _INTEGER64, String$(8, 255)) / 2, _CV(_UNSIGNED _INTEGER64, String$(8, 255)) \ 2, _CV(_UNSIGNED _INTEGER64, String$(8, 255)) > 0, _CV(_BYTE, Chr$(255)) < 0
+Print Len(Str$(_CV(_UNSIGNED _INTEGER64, String$(8, 255))))
+
+Print "records"
+t$ = _MK$(_BYTE, -3) + _MK$(_UNSIGNED INTEGER, 50000) + _MK$(_UNSIGNED LONG, 4000000000) + _MK$(_UNSIGNED _INTEGER64, -2) + _MK$(_OFFSET, -7) + _MK$(_UNSIGNED _OFFSET, 7)
+Print Len(t$)
+Print _CV(_BYTE, Mid$(t$, 1, 1)); _CV(_UNSIGNED INTEGER, Mid$(t$, 2, 2)); _CV(_UNSIGNED LONG, Mid$(t$, 4, 4)); _CV(_UNSIGNED _INTEGER64, Mid$(t$, 8, 8)); _CV(_OFFSET, Mid$(t$, 16, 8)); _CV(_UNSIGNED _OFFSET, Mid$(t$, 24, 8))
+SYSTEM

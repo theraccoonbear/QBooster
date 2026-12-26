@@ -162,6 +162,28 @@ int16_t qbrt_cvi(qbrt_str *s);
 int32_t qbrt_cvl(qbrt_str *s);
 float qbrt_cvs(qbrt_str *s);
 double qbrt_cvd(qbrt_str *s);
+/* _MK$/_CV with _BYTE, the unsigned types, _OFFSET (8 bytes on every target, ADR-0014) and
+ * _BIT (the low bit in one byte; _CV gives -1 or 0, or 1 or 0 unsigned, as a 64-bit integer; a
+ * _BIT * n is refused by qb64pe, conformance/errors/mk_bit_size). conformance/mk_typed_more,
+ * cv_typed_more. */
+qbrt_str *qbrt_mkb(int8_t v);
+qbrt_str *qbrt_mkub(uint8_t v);
+qbrt_str *qbrt_mkui(uint16_t v);
+qbrt_str *qbrt_mkul(uint32_t v);
+qbrt_str *qbrt_mkui64(uint64_t v);
+qbrt_str *qbrt_mko(int64_t v);
+qbrt_str *qbrt_mkuo(uint64_t v);
+qbrt_str *qbrt_mkbit(int64_t v);
+qbrt_str *qbrt_mkubit(uint64_t v);
+int8_t qbrt_cvb(qbrt_str *s);
+uint8_t qbrt_cvub(qbrt_str *s);
+uint16_t qbrt_cvui(qbrt_str *s);
+uint32_t qbrt_cvul(qbrt_str *s);
+uint64_t qbrt_cvui64(qbrt_str *s);
+int64_t qbrt_cvo(qbrt_str *s);
+uint64_t qbrt_cvuo(qbrt_str *s);
+int64_t qbrt_cvbit(qbrt_str *s);
+uint64_t qbrt_cvubit(qbrt_str *s);
 /* MKSMBF$, MKDMBF$, CVSMBF, CVDMBF: Microsoft Binary Format; an overflow or a string that is
  * too short is error 5 (conformance/mbf_single, mbf_double) */
 qbrt_str *qbrt_mksmbf(float v);
