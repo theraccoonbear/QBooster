@@ -1,0 +1,26 @@
+line one
+line two
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Press any key to continue
+attr 30  30 

@@ -44,7 +44,7 @@ static const RtYield rt_yields[] = {
     {RT("wave"), {"psg_get", RT("timer"), RT("yield")}},
     {RT("sound"), {"resume_voices", "psg_get", RT("timer"), "psg_sound", "psg_await", RT("delay"), RT("wait_ns"), RT("yield")}},
     {RT("sleep"), {RT("wait_ns"), RT("sleep_break"), RT("input_pump"), RT("yield")}},
-    {RT("end"), {RT("wait_input"), RT("yield")}},
+    {RT("end"), {RT("wait_input"), RT("inkey"), RT("input_pump"), RT("wait_ns"), RT("yield")}},
     {RT("console_input"), {RT("wait_input"), RT("yield")}},
     {RT("keydown"), {RT("input_pump"), RT("yield")}},
     {RT("keyhit"), {RT("input_pump"), RT("yield")}},
@@ -67,7 +67,7 @@ static const RtYield rt_yields[] = {
  * (runtime/backends/emscripten/ctx.c), program_entry in qbrt_host.c (through
  * a pointer), and the implicit END after the program. */
 static const char *const rt_base[] = {
-    RT("em_program"), "program_entry", RT("end"), RT("wait_input"), RT("yield"),
+    RT("em_program"), "program_entry", RT("end"), RT("wait_input"), RT("inkey"), RT("input_pump"), RT("wait_ns"), RT("yield"),
 };
 
 #define RT_CHECK RT("check")
