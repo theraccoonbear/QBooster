@@ -390,9 +390,14 @@ void qbrt_circle(double x, double y, double r, uint32_t col, double start, doubl
     qbrt_img *wp;
     int32_t line_to_start, line_from_end, ix, iy, pixels, i, tmpi, exclusive, x2, y2;
     int32_t lastplotted_x2, lastplotted_y2 = 0, lastchecked_x2, lastchecked_y2 = 0;
+    int32_t vx1, vy1, vx2, vy2;
     double xspan, yspan, c, px, py, px2, sinb, cosb, tmp, arc1, arc2, arc3, arc4, arcinc;
     qbrt_gfx_init();
     wp = qbrt_gfx_wp();
+    vx1 = wp->view_x1;
+    vy1 = wp->view_y1;
+    vx2 = wp->view_x2;
+    vy2 = wp->view_y2;
     if (wp->text) {
         qbrt_error(5);
         return;
@@ -518,22 +523,22 @@ drawcircle:
     plot:
         if (exclusive) {
             if (arc1 <= start || arc1 >= end)
-                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix + lastchecked_x2, iy + lastchecked_y2, col, vx1, vy1, vx2, vy2);
             if (arc2 <= start || arc2 >= end)
-                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix - lastchecked_x2, iy + lastchecked_y2, col, vx1, vy1, vx2, vy2);
             if (arc3 <= start || arc3 >= end)
-                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix - lastchecked_x2, iy - lastchecked_y2, col, vx1, vy1, vx2, vy2);
             if (arc4 <= start || arc4 >= end)
-                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix + lastchecked_x2, iy - lastchecked_y2, col, vx1, vy1, vx2, vy2);
         } else {
             if (arc1 >= start && arc1 <= end)
-                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix + lastchecked_x2, iy + lastchecked_y2, col, vx1, vy1, vx2, vy2);
             if (arc2 >= start && arc2 <= end)
-                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix - lastchecked_x2, iy + lastchecked_y2, col, vx1, vy1, vx2, vy2);
             if (arc3 >= start && arc3 <= end)
-                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix - lastchecked_x2, iy - lastchecked_y2, col, vx1, vy1, vx2, vy2);
             if (arc4 >= start && arc4 <= end)
-                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_box(wp, ix + lastchecked_x2, iy - lastchecked_y2, col, vx1, vy1, vx2, vy2);
         }
         if (i > pixels)
             goto allplotted;
