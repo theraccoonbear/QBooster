@@ -24,7 +24,21 @@ Two routes were weighed.
 
 ## Differences from libcurl, inherent or accepted
 
-As ADR-1505 (HTTP/1.1 only, no proxy variables, no connection reuse). Additionally, a host name that is an IP literal is judged by the OS's rules for it. The evaluation runs with `SecTrustSetNetworkFetchAllowed(trust, false)` (#571): `SecTrustEvaluateWithError` is a blocking call into trustd that the transfer's deadline cannot interrupt, and when it waited on external data (missing intermediates, revocation data) it stalled consecutive HTTPS transfers of the simulator probe until their timeouts (curlcode 28; CI runs 51792684876 and 51808526656, where the job's HTTPS step took 79 s against 35 s in the passing run 51797397725). A server must therefore send every intermediate of its chain, as for libcurl on Linux with Mbed TLS or OpenSSL, which fetch nothing either. The probe's stalls were not reproduced outside CI: the evidence is the pattern of the failures, and the change is judged by the `ios` job's step time and the absence of further 28s.
+As ADR-1505 (HTTP/1.1 only, no proxy variables, no connection reuse). Additionally, a host name that is an IP literal is judged by the OS's rules for it. The evaluation runs with `SecTrustSetNetworkFetchAllowed(trust, false)` (#571): `SecTrustEvaluateWithError` is a blocking call into trustd that the transfer's deadline cannot interrupt, and when it waited on external data (missing intermediates, revocation data) it stalled consecutive HTTPS transfers of the simulator probe until their timeouts (curlcode 28; CI runs 51792684876 and 51808526656, where the job's HTTPS step took 79 s against 35 s in the passing run 51797397725). A server must therefore send every intermediate of its chain, as for libcurl on Linux with Mbed TLS or OpenSSL, which fetch nothing either. That setting did not remove the stalls (run 51860620518, #596 closed as a duplicate of #571); the cause found afterwards is in the next section.
+
+## The simulator's trust daemon stalls after a boot (#571)
+
+Evidence, from the diagnostic branch `diag/ios-https-571` (instrumentation around connect, handshake and `SecTrustEvaluateWithError`; the probe repeated on freshly created and booted simulator devices within one job):
+
+- A rejected chain is judged in 1 to 100 ms once trustd answers (runs 51864160441, 51865649826, 51871729248). Rejection itself is not slow, and the transfers do not wait on a network of their own.
+- On a freshly booted device the first evaluations block: the first one to three HTTPS transfers of the probe ended at their 5 s limit (curlcode 28) in 3 of 4 runs of 51865649826, and the first evaluation of an untrusted chain took up to 4.8 s in 51864160441.
+- In run 1 of 51871729248 the evaluations of all four rejected chains began and none returned during the probe, so each ended with 28 where the probe requires 60: the failure of run 51860620518 (PR #593), reproduced. The evaluation is a blocking call into trustd, so the transfer's deadline ends the transfer (28) while the evaluation is still pending.
+- trustd's log shows it setting up its networking background session (`com.apple.trustd.networking.background`, `validupdate`) through nsurlsessiond after the first request. The window of its log for the stalled evaluations was not captured, so this is the likely cause, not a proven one.
+- With the warm-up below, in run 51881363088 (5 fresh devices) the good chain needed 1 to 14 s and 1 to 2 attempts to answer, and each rejected chain then answered 60 at once, in the first attempt; the probe's four 60 cases passed every time.
+
+On a device trustd runs long before an app asks; the stall belongs to a just-booted simulator. A program on a device that makes its first HTTPS call within seconds of a boot may still see a timeout, which is the transfer's own deadline working as documented.
+
+Fix: `scripts/ios-https-test.sh` runs `tools/sss-http/ios_trust_warmup.bas` as a second app before the probe. It fetches a good chain and each rejected chain (12 attempts at most each) until each ends as the probe expects (0, then 60), prints the attempts and seconds, and fails the job when trustd never answers, which is the check that catches a persistent stall. The `simctl keychain add-root-cert` call is retried for the same reason (one run of 51881363088 stopped there, with a single attempt of 60 s).
 
 ## Consequences
 
