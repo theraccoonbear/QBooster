@@ -456,6 +456,74 @@ int32_t qbrt_pos(int32_t ignore) {
     return wp->holding_cursor ? 1 : wp->cursor_x;
 }
 
+/* func_screen: the character code (or attribute) at row y, column x of the
+ * read page. A text image answers from its cells; a graphics image matches the
+ * glyph at that cell against the 8x8, 8x14 and 8x16 fonts, as libqb does
+ * (conformance/screen_fn_*). */
+uint32_t qbrt_screen_fn(int32_t y, int32_t x, int32_t returncol, int32_t passed) {
+    const qbrt_img *rp;
+    uint8_t chr[16 * 8];
+    uint32_t firstcol = 0;
+    int32_t fw, fh, cx, cy, i, n, any = 0, x3, y3;
+    if (qbrt_new_error)
+        return 0;
+    qbrt_gfx_init();
+    rp = qbrt_gfx_rp();
+    if (!passed)
+        returncol = 0;
+    if (rp->text) {
+        if (y < 1 || y > rp->height || x < 1 || x > rp->width) {
+            qbrt_error(5);
+            return 0;
+        }
+        return rp->cells[((int64_t)(y - 1) * rp->width + x - 1) * 2 + (returncol ? 1 : 0)];
+    }
+    if (rp->font != 8 && rp->font != 14 && rp->font != 16) {
+        qbrt_error(5);
+        return 0;
+    }
+    fw = qbrt_gfx_fontwidth(rp->font);
+    fh = qbrt_gfx_fontheight(rp->font);
+    cx = rp->width / fw;
+    cy = rp->height / fh;
+    if (y < 1 || y > cy || x < 1 || x > cx) {
+        qbrt_error(5);
+        return 0;
+    }
+    n = 0;
+    y3 = (y - 1) * fh;
+    for (i = 0; i < fh; i++, y3++) {
+        x3 = (x - 1) * fw;
+        for (int32_t j = 0; j < fw; j++, x3++) {
+            int64_t at = (int64_t)y3 * rp->width + x3;
+            uint32_t col = rp->px8 ? (uint32_t)(rp->px8[at] & rp->mask) : rp->px[at];
+            if (col) {
+                if (!any) {
+                    any = 1;
+                    firstcol = col;
+                }
+                col = 255;
+            }
+            chr[n++] = (uint8_t)col;
+        }
+    }
+    if (!any)
+        return returncol ? 1 : 32;
+    for (i = 0; i <= 255; i++) {
+        const uint8_t *glyph = rp->font == 8 ? qbrt_font8[i] : rp->font == 14 ? qbrt_font16[i] + 1 : qbrt_font16[i];
+        int ok = 1;
+        for (int32_t r = 0; ok && r < fh; r++)
+            for (int32_t c = 0; c < 8; c++)
+                if (chr[r * 8 + c] != (((glyph[r] >> (7 - c)) & 1) ? 255 : 0)) {
+                    ok = 0;
+                    break;
+                }
+        if (ok)
+            return returncol ? firstcol : (uint32_t)i;
+    }
+    return returncol ? 0 : 32;
+}
+
 void qbrt_view_print(int32_t top, int32_t bottom, int32_t passed) {
     qbrt_img *wp;
     int32_t maxrows;

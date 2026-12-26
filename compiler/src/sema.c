@@ -308,7 +308,7 @@ static void reject_gl(const char *name, const char *suffix, int line) {
 static void reject_function_name(const char *name, const char *suffix, int line) {
     static const char *const fns[] = {
         "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "SADD",
-        "SCREEN", "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
+        "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
         "IOCTL$", NULL};
     int dollar = !strcmp(suffix, "$");
     size_t n = strlen(name);
