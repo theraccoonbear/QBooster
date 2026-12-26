@@ -1,0 +1,23 @@
+/* The gallery page (docs/adr/1550-*.md): the dark look of the program page
+   (runtime/backends/browser/index.html). */
+html { background: #000; color: #ccc; font: 16px/1.5 sans-serif; }
+body { margin: 0; }
+main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+h1 { font-size: 1.6rem; margin: 0 0 0.5rem; color: #eee; }
+h2 { font-size: 1.15rem; margin: 2rem 0 0.75rem; color: #eee; }
+a { color: #8ab4ff; }
+a:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+.lead { margin: 0 0 1.5rem; }
+.card { border: 1px solid #333; border-radius: 6px; padding: 1rem 1.25rem; background: #111; }
+.card h3 { margin: 0 0 0.5rem; font-size: 1.2rem; color: #eee; }
+.card p { margin: 0 0 0.75rem; }
+.hero { border-color: #8ab4ff; padding: 1.5rem; }
+.hero h2 { margin: 0 0 0.5rem; font-size: 1.6rem; }
+.play { display: inline-block; padding: 0.5rem 1.25rem; border-radius: 4px; background: #8ab4ff; color: #000;
+        font-weight: bold; text-decoration: none; }
+.play:hover { background: #b3ceff; }
+.play:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+.meta { font-size: 0.85rem; color: #999; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) { .play { transition: background 0.15s; } }
