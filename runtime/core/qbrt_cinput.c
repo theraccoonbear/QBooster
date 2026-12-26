@@ -597,7 +597,7 @@ void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_
     if (qbrt_new_error)
         return;
     if (!qbrt_gfx_print_to_console())
-        qbrt_unimplemented("INPUT on a text page");
+        qbrt_unimplemented(qbrt_gfx_dest_is_text() ? "INPUT on a text page" : "INPUT on a graphics image");
     args = calloc((size_t)n + 2, sizeof *args);
     if (!args)
         abort();

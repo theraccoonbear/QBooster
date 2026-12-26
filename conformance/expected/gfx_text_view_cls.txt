@@ -1,0 +1,80 @@
+view print 2 to 4 2  1 
+after scrolling 4  1 
+scrolled inside the view
+|AAAAAAAA|
+|v 3 DDDD|
+|v 4     |
+|        |
+|EEEEEEEE|
+|FFFFFFFF|
+error 5 line 55 
+error 5 line 56 
+error 5 line 57 
+error 5 line 58 
+view print 6 to 6 6  1 
+one-row view
+|AAAAAAAA|
+|v 3 DDDD|
+|v 4     |
+|        |
+|EEEEEEEE|
+|        |
+view print 1  1 
+view print with no range scrolls every row
+|w 3     |
+|w 4     |
+|w 5 EEEE|
+|w 6     |
+|w 7     |
+|        |
+cls 2  1 
+cls: the view and the last row
+|AAAAAAAA|
+|        |
+|        |
+|        |
+|EEEEEEEE|
+|        |
+cls 2 2  1 
+cls 2: the view
+|AAAAAAAA|
+|        |
+|        |
+|        |
+|EEEEEEEE|
+|FFFFFFFF|
+cls 1 2  1 
+cls 1: nothing
+|AAAAAAAA|
+|BBBBBBBB|
+|CCCCCCCC|
+|DDDDDDDD|
+|EEEEEEEE|
+|FFFFFFFF|
+cls 0, 3 2  1 
+cls 0 with background 3
+|        | 3232323232323232
+|        | 3232323232323232
+|        | 3232323232323232
+|        | 3232323232323232
+|        | 3232323232323232
+|        | 3232323232323232
+cls with background 13
+|AAAAAAAA| 0202020202020202
+|        | 5252525252525252
+|        | 5252525252525252
+|        | 5252525252525252
+|EEEEEEEE| 0202020202020202
+|        | 5252525252525252
+cls 2 with background 65535
+|AAAAAAAA| 0202020202020202
+|        | 7272727272727272
+|        | 7272727272727272
+|        | 7272727272727272
+|EEEEEEEE| 0202020202020202
+|FFFFFFFF| 0202020202020202
+error 5 line 104 
+error 5 line 105 
+error 5 line 106 
+after errors 2  1 
+ 0 

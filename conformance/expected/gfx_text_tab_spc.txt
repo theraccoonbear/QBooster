@@ -1,0 +1,32 @@
+tab spc commas 7  1 
+tab, spc and commas on 40 columns
+|  c d                                   |
+|e    f          gh                      |
+|i                                    jk |
+|x             y                         |
+|z                                       |
+|------------------------------         w|
+held cursor 7  1 
+tab, spc and comma with the cursor held
+|  t                                     |
+|ssssssssssssssssssssssssssssssssssssssss|
+|                                        |
+| u                                      |
+|cccccccccccccccccccccccccccccccccccccccc|
+|v                                       |
+write and using 7  3 
+write and print using are not fitted
+|,12                                     |
+|...................................  3.1|
+|4                                       |
+|...................................     |
+|abcdef                                  |
+|...................................... 7|
+| 8                                      |
+|                                        |
+22 columns 3  1 
+22 columns
+|       w             e|
+|   s                  |
+|                      |
+|                      |

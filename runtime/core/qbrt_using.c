@@ -584,11 +584,9 @@ void qbrt_using_print(qbrt_using *u, int32_t newline) {
     qbrt_str s = {u->out, u->olen, u->ocap, 0, NULL};
     int32_t e = qbrt_new_error;
     qbrt_new_error = 0;
-    qbrt_print(&s);
+    qbrt_print_raw(&s, e ? 0 : newline);
     if (e)
         qbrt_new_error = e;
-    else if (newline)
-        qbrt_print_newline();
     using_free(u);
 }
 
