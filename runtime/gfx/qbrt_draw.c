@@ -3,8 +3,8 @@
  *
  * Port of sub_pset, func_point, sub_line, qb32_line, qb32_boxfill, lineclip,
  * fast_line, sub_circle, sub_paint (both overloads), sub_paint32 and
- * sub_paint32x from QB64-PE 4.5.0 internal/c/libqb.cpp, without the VIEW and
- * WINDOW branches (not implemented). Pinned by conformance/gfx_pset.bas,
+ * sub_paint32x from QB64-PE 4.5.0 internal/c/libqb.cpp, with their VIEW and
+ * WINDOW branches (ADR-1334). Pinned by conformance/gfx_pset.bas,
  * gfx_line.bas, gfx_circle*.bas and gfx_paint*.bas.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
@@ -46,6 +46,17 @@ void qbrt_pset(float x, float y, uint32_t col, int32_t passed) {
     if (!(passed & 2))
         col = wp->color;
     wp->draw_color = col;
+    if (wp->clipping_or_scaling) {
+        if (wp->clipping_or_scaling == 2) {
+            x2 = (int32_t)(qbrt_qbr(wp->x * wp->scaling_x + wp->scaling_offset_x) + wp->view_offset_x);
+            y2 = (int32_t)(qbrt_qbr(wp->y * wp->scaling_y + wp->scaling_offset_y) + wp->view_offset_y);
+        } else {
+            x2 = (int32_t)(qbrt_qbr(wp->x) + wp->view_offset_x);
+            y2 = (int32_t)(qbrt_qbr(wp->y) + wp->view_offset_y);
+        }
+        qbrt_gfx_pset_view(wp, x2, y2, col);
+        return;
+    }
     x2 = (int32_t)qbrt_qbr(wp->x);
     if (x2 >= 0 && x2 < wp->width) {
         y2 = (int32_t)qbrt_qbr(wp->y);
@@ -54,21 +65,39 @@ void qbrt_pset(float x, float y, uint32_t col, int32_t passed) {
     }
 }
 
+/* sub_preset: PSET in the background colour unless one is given. */
+void qbrt_preset(float x, float y, uint32_t col, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    qbrt_gfx_init();
+    if (!(passed & 2)) {
+        col = qbrt_gfx_wp()->background_color;
+        passed |= 2;
+    }
+    qbrt_pset(x, y, col, passed);
+}
+
 double qbrt_point(float x, float y, int32_t passed) {
     qbrt_img *rp;
     int32_t x2, y2;
     qbrt_gfx_init();
     if (!passed) {
-        /* POINT(n): the graphics cursor of the write page, 0 and 1 rounded,
-         * 2 and 3 as they are (the same without WINDOW) */
+        /* POINT(n): the graphics cursor of the write page, 0 and 1 rounded
+         * (in the pixels of the window), 2 and 3 as they are */
         qbrt_img *wp = qbrt_gfx_wp();
         if (wp->text) {
             qbrt_error(5);
             return 0;
         }
         switch (qbrt_qbr_float_to_long(x)) {
-        case 0: return qbrt_qbr_float_to_long(wp->x);
-        case 1: return qbrt_qbr_float_to_long(wp->y);
+        case 0:
+            if (wp->clipping_or_scaling == 2)
+                return qbrt_qbr_float_to_long(wp->x * wp->scaling_x + wp->scaling_offset_x);
+            return qbrt_qbr_float_to_long(wp->x);
+        case 1:
+            if (wp->clipping_or_scaling == 2)
+                return qbrt_qbr_float_to_long(wp->y * wp->scaling_y + wp->scaling_offset_y);
+            return qbrt_qbr_float_to_long(wp->y);
         case 2: return wp->x;
         case 3: return wp->y;
         default: qbrt_error(5); return 0;
@@ -79,9 +108,8 @@ double qbrt_point(float x, float y, int32_t passed) {
         qbrt_error(5);
         return 0;
     }
-    x2 = qbrt_qbr_float_to_long(x);
-    y2 = qbrt_qbr_float_to_long(y);
-    if (x2 >= 0 && x2 < rp->width && y2 >= 0 && y2 < rp->height) {
+    qbrt_gfx_map(rp, x, y, &x2, &y2);
+    if (x2 >= rp->view_x1 && x2 <= rp->view_x2 && y2 >= rp->view_y1 && y2 <= rp->view_y2) {
         if (rp->px8)
             return (double)(rp->px8[(intptr_t)y2 * rp->width + x2] & rp->mask);
         return (double)rp->px[(intptr_t)y2 * rp->width + x2];
@@ -218,10 +246,12 @@ static uint32_t rotl32(uint32_t v, int32_t n) {
 
 /* qb32_line */
 static void line32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, uint32_t col, uint32_t style) {
-    int32_t l, l2, mi = 1;
+    int32_t l, l2, mi = 1, x1, y1, x2, y2;
     float m = 0;
-    clipped_line c = lineclip(qbrt_qbr_float_to_long(x1f), qbrt_qbr_float_to_long(y1f), qbrt_qbr_float_to_long(x2f),
-                              qbrt_qbr_float_to_long(y2f), 0, 0, wp->width - 1, wp->height - 1);
+    clipped_line c;
+    qbrt_gfx_map(wp, x1f, y1f, &x1, &y1);
+    qbrt_gfx_map(wp, x2f, y2f, &x2, &y2);
+    c = lineclip(x1, y1, x2, y2, wp->view_x1, wp->view_y1, wp->view_x2, wp->view_y2);
 
     style = (style & 65535) + (style << 16);
     style = rotl32(style, c.skippixels & 15);
@@ -261,10 +291,11 @@ static void line32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, uin
 }
 
 /* qb32_boxfill */
-static void boxfill32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, uint32_t col) {
-    int32_t x1 = qbrt_qbr_float_to_long(x1f), y1 = qbrt_qbr_float_to_long(y1f);
-    int32_t x2 = qbrt_qbr_float_to_long(x2f), y2 = qbrt_qbr_float_to_long(y2f);
-    int32_t t, x, y, xmax = wp->width - 1, ymax = wp->height - 1;
+void qbrt_gfx_boxfill(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, uint32_t col) {
+    int32_t x1, y1, x2, y2;
+    int32_t t, x, y, xmin = wp->view_x1, ymin = wp->view_y1, xmax = wp->view_x2, ymax = wp->view_y2;
+    qbrt_gfx_map(wp, x1f, y1f, &x1, &y1);
+    qbrt_gfx_map(wp, x2f, y2f, &x2, &y2);
     if (x1 > x2) {
         t = x1;
         x1 = x2;
@@ -275,12 +306,20 @@ static void boxfill32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, 
         y1 = y2;
         y2 = t;
     }
-    if (x2 < 0 || x1 > xmax || y2 < 0 || y1 > ymax)
+    if (x2 < xmin || x1 > xmax || y2 < ymin || y1 > ymax)
         return;
-    if (x1 < 0)
-        x1 = 0;
-    if (y1 < 0)
-        y1 = 0;
+    if (x1 < xmin)
+        x1 = xmin;
+    if (y1 < ymin)
+        y1 = ymin;
+    if (x1 > xmax)
+        x1 = xmax;
+    if (y1 > ymax)
+        y1 = ymax;
+    if (x2 < xmin)
+        x2 = xmin;
+    if (y2 < ymin)
+        y2 = ymin;
     if (x2 > xmax)
         x2 = xmax;
     if (y2 > ymax)
@@ -307,7 +346,7 @@ static void boxfill32(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, 
 static void fast_line(qbrt_img *wp, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t col) {
     int32_t l, l2, mi = 1;
     float m = 0, x1f, y1f;
-    clipped_line c = lineclip(x1, y1, x2, y2, 0, 0, wp->width - 1, wp->height - 1);
+    clipped_line c = lineclip(x1, y1, x2, y2, wp->view_x1, wp->view_y1, wp->view_x2, wp->view_y2);
     if (!c.draw)
         return;
     l = abs(c.x1 - c.x2);
@@ -396,6 +435,15 @@ void qbrt_circle(double x, double y, double r, uint32_t col, double start, doubl
     wp->y = (float)y;
 
     r = x + r;
+    if (wp->clipping_or_scaling == 2) {
+        x = x * wp->scaling_x + wp->scaling_offset_x + wp->view_offset_x;
+        y = y * wp->scaling_y + wp->scaling_offset_y + wp->view_offset_y;
+        r = r * wp->scaling_x + wp->scaling_offset_x + wp->view_offset_x;
+    } else if (wp->clipping_or_scaling) {
+        x = x + wp->view_offset_x;
+        y = y + wp->view_offset_y;
+        r = r + wp->view_offset_x;
+    }
     ix = qbrt_gfx_trunc(x < 0 ? x - 0.5 : x + 0.5);
     iy = qbrt_gfx_trunc(y < 0 ? y - 0.5 : y + 0.5);
     r = fabs(r - x);
@@ -426,8 +474,8 @@ void qbrt_circle(double x, double y, double r, uint32_t col, double start, doubl
         yspan *= (1 + aspect);
     }
 
-    if (x + xspan + 0.5 < 0 || y + yspan + 0.5 < 0 || x - xspan - 0.5 > wp->width - 1 ||
-        y - yspan - 0.5 > wp->height - 1)
+    if (x + xspan + 0.5 < wp->view_x1 || y + yspan + 0.5 < wp->view_y1 || x - xspan - 0.5 > wp->view_x2 ||
+        y - yspan - 0.5 > wp->view_y2)
         return;
 
     if (!(passed & 2))
@@ -470,22 +518,22 @@ drawcircle:
     plot:
         if (exclusive) {
             if (arc1 <= start || arc1 >= end)
-                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
             if (arc2 <= start || arc2 >= end)
-                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
             if (arc3 <= start || arc3 >= end)
-                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
             if (arc4 <= start || arc4 >= end)
-                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
         } else {
             if (arc1 >= start && arc1 <= end)
-                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy + lastchecked_y2, col);
             if (arc2 >= start && arc2 <= end)
-                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy + lastchecked_y2, col);
             if (arc3 >= start && arc3 <= end)
-                qbrt_gfx_pset_clip(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix - lastchecked_x2, iy - lastchecked_y2, col);
             if (arc4 >= start && arc4 <= end)
-                qbrt_gfx_pset_clip(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
+                qbrt_gfx_pset_view(wp, ix + lastchecked_x2, iy - lastchecked_y2, col);
         }
         if (i > pixels)
             goto allplotted;
@@ -607,6 +655,7 @@ static void flood(const paint_surface *s, const paint_rule *r, int32_t ix, int32
     static const int32_t dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
     static const uint8_t next[4] = {13, 14, 7, 11}; /* every direction but the one back */
     int32_t w = s->im->width, h = s->im->height;
+    int32_t vx1 = s->im->view_x1, vy1 = s->im->view_y1, vx2 = s->im->view_x2, vy2 = s->im->view_y2;
     paint_nodes a = {0}, b = {0}, t;
     uint8_t *done = calloc((size_t)w * (size_t)h, 1);
     size_t i;
@@ -626,7 +675,7 @@ static void flood(const paint_surface *s, const paint_rule *r, int32_t ix, int32
                     continue;
                 x2 = a.x[i] + dx[k];
                 y2 = a.y[i] + dy[k];
-                if (x2 < 0 || x2 >= w || y2 < 0 || y2 >= h)
+                if (x2 < vx1 || x2 > vx2 || y2 < vy1 || y2 > vy2)
                     continue;
                 off = (uint32_t)(y2 * w + x2);
                 if (done[off])
@@ -657,9 +706,8 @@ static int paint_start(qbrt_img *wp, float x, float y, int32_t passed, int32_t *
         wp->x = x;
         wp->y = y;
     }
-    *ix = qbrt_qbr_float_to_long(wp->x);
-    *iy = qbrt_qbr_float_to_long(wp->y);
-    return *ix >= 0 && *iy >= 0 && *ix < wp->width && *iy < wp->height;
+    qbrt_gfx_map(wp, wp->x, wp->y, ix, iy);
+    return *ix >= wp->view_x1 && *iy >= wp->view_y1 && *ix <= wp->view_x2 && *iy <= wp->view_y2;
 }
 
 /* sub_paint (numeric overload), sub_paint32 and sub_paint32x */
@@ -759,6 +807,10 @@ void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_
         /* libqb fills the cell bytes as pixels inside the image's view, which
          * imgframe leaves at (0, 0)-(0, 0) on a text image: only a start at
          * (0, 0) writes, one byte, the character of the first cell */
+        if (wp->view_x2 || wp->view_y2 || wp->view_x1 || wp->view_y1) {
+            qbrt_unimplemented("PAINT with a tile pattern on a text image after VIEW");
+            return;
+        }
         if (ix || iy || ((passed & 4) && wp->cells[0] == (bordercol & 0xFFFFu)))
             return;
         wp->cells[0] = tiles[0];
@@ -815,7 +867,7 @@ void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf,
         line32(wp, x2, y2, x1, y2, col, style);
         line32(wp, x1, y2, x1, y1, col, style);
     } else if (bf == 2) {
-        boxfill32(wp, x1, y1, x2, y2, col);
+        qbrt_gfx_boxfill(wp, x1, y1, x2, y2, col);
     }
 }
 
@@ -996,7 +1048,21 @@ static int64_t trunc64(double d) {
     return (int64_t)d;
 }
 
-/* sub_draw, without the VIEW and WINDOW branches. */
+/* The graphics cursor a pixel position stands for (sub_draw's "revert px,py"). */
+static void draw_unmap(const qbrt_img *wp, double px, double py, double *x, double *y) {
+    if (wp->clipping_or_scaling == 2) {
+        *x = (px - wp->view_offset_x - wp->scaling_offset_x) / wp->scaling_x;
+        *y = (py - wp->view_offset_y - wp->scaling_offset_y) / wp->scaling_y;
+    } else if (wp->clipping_or_scaling) {
+        *x = px - wp->view_offset_x;
+        *y = py - wp->view_offset_y;
+    } else {
+        *x = px;
+        *y = py;
+    }
+}
+
+/* sub_draw */
 void qbrt_draw(qbrt_str *s) {
     qbrt_img *wp;
     double r = 1, ir = 1, vx, vy, hx, hy, ex, ey, fx, fy, xx, yy, px, py, px2, py2, d;
@@ -1031,8 +1097,17 @@ void qbrt_draw(qbrt_str *s) {
     ir = 1 / r;
     draw_vectors(r, draw_ta, &vx, &vy, &hx, &hy, &ex, &ey, &fx, &fy);
 
-    px = wp->x;
-    py = wp->y;
+    /* the position in pixels of the image, as the viewport and window put it */
+    if (wp->clipping_or_scaling == 2) {
+        px = wp->x * wp->scaling_x + wp->scaling_offset_x + wp->view_offset_x;
+        py = wp->y * wp->scaling_y + wp->scaling_offset_y + wp->view_offset_y;
+    } else if (wp->clipping_or_scaling) {
+        px = wp->x + wp->view_offset_x;
+        py = wp->y + wp->view_offset_y;
+    } else {
+        px = wp->x;
+        py = wp->y;
+    }
     col = wp->draw_color;
 
     ds.cp = (const uint8_t *)s->chr;
@@ -1048,6 +1123,7 @@ void qbrt_draw(qbrt_str *s) {
                 ds.i = stack_i[stacksize];
                 continue;
             }
+            draw_unmap(wp, px, py, &px, &py);
             wp->x = (float)px;
             wp->y = (float)py;
             return;
@@ -1201,7 +1277,8 @@ void qbrt_draw(qbrt_str *s) {
                 qbrt_error(5);
                 return;
             }
-            qbrt_paint((float)px, (float)py, (uint32_t)c64c, (uint32_t)c64, NULL, 2 + 4);
+            draw_unmap(wp, px, py, &xx, &yy);
+            qbrt_paint((float)xx, (float)yy, (uint32_t)c64c, (uint32_t)c64, NULL, 2 + 4);
             col = (uint32_t)c64c;
             continue;
         case 'X': {

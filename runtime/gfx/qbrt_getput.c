@@ -96,10 +96,8 @@ void qbrt_graphics_get(float x1f, float y1f, float x2f, float y2f, void *base, i
     }
     rp->x = x2f;
     rp->y = y2f;
-    x1 = qbrt_qbr_float_to_long(x1f);
-    y1 = qbrt_qbr_float_to_long(y1f);
-    x2 = qbrt_qbr_float_to_long(x2f);
-    y2 = qbrt_qbr_float_to_long(y2f);
+    qbrt_gfx_map(rp, x1f, y1f, &x1, &y1);
+    qbrt_gfx_map(rp, x2f, y2f, &x2, &y2);
     if (x2 < x1) {
         z = x1;
         x1 = x2;
@@ -335,8 +333,7 @@ void qbrt_graphics_put(float x1f, float y1f, void *base, int64_t len, int32_t w8
         wp->x = x1f;
         wp->y = y1f;
     }
-    x1 = qbrt_qbr_float_to_long(x1f);
-    y1 = qbrt_qbr_float_to_long(y1f);
+    qbrt_gfx_map(wp, x1f, y1f, &x1, &y1);
     sx = wp->width;
     sy = wp->height;
     bits = bits_per_pixel(wp);

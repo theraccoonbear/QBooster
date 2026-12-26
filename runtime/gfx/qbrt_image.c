@@ -311,6 +311,7 @@ static int32_t new_image32(int32_t w, int32_t h) {
     im->print_mode = 3;
     im->x = (float)((double)w / 2.0);
     im->y = (float)((double)h / 2.0);
+    qbrt_gfx_view_init(im);
     qbrt_gfx_text_home(im);
     return i;
 }
@@ -353,6 +354,7 @@ static int32_t new_image8(int32_t w, int32_t h, int32_t mode) {
     qbrt_gfx_restorepalette(im);
     im->x = (float)((double)w / 2.0);
     im->y = (float)((double)h / 2.0);
+    qbrt_gfx_view_init(im);
     qbrt_gfx_text_home(im);
     return i;
 }
@@ -835,18 +837,35 @@ void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage
             return;
         if (qbrt_gfx_write_index != i || qbrt_gfx_read_index != i) {
             qbrt_img *old = &qbrt_gfx_imgs[page[last_active_page < pages && page[last_active_page] ? last_active_page : 0]];
-            float ox = old->x, oy = old->y;
-            double ota = old->draw_ta, osc = old->draw_scale;
+            qbrt_img apm = *old;
             qbrt_gfx_write_index = i;
             qbrt_gfx_read_index = i;
             default_colors(&qbrt_gfx_imgs[i]);
             page_view_print(&qbrt_gfx_imgs[i]);
             if (last_active_page != apage) {
                 if (!qbrt_gfx_imgs[i].text) {
-                    qbrt_gfx_imgs[i].x = ox;
-                    qbrt_gfx_imgs[i].y = oy;
-                    qbrt_gfx_imgs[i].draw_ta = ota;
-                    qbrt_gfx_imgs[i].draw_scale = osc;
+                    /* libqb's apm block: the graphics cursor, DRAW's angle and
+                     * scale, the viewport and the window */
+                    qbrt_img *d = &qbrt_gfx_imgs[i];
+                    d->x = apm.x;
+                    d->y = apm.y;
+                    d->draw_ta = apm.draw_ta;
+                    d->draw_scale = apm.draw_scale;
+                    d->view_x1 = apm.view_x1;
+                    d->view_y1 = apm.view_y1;
+                    d->view_x2 = apm.view_x2;
+                    d->view_y2 = apm.view_y2;
+                    d->view_offset_x = apm.view_offset_x;
+                    d->view_offset_y = apm.view_offset_y;
+                    d->clipping_or_scaling = apm.clipping_or_scaling;
+                    d->scaling_x = apm.scaling_x;
+                    d->scaling_y = apm.scaling_y;
+                    d->scaling_offset_x = apm.scaling_offset_x;
+                    d->scaling_offset_y = apm.scaling_offset_y;
+                    d->window_x1 = apm.window_x1;
+                    d->window_y1 = apm.window_y1;
+                    d->window_x2 = apm.window_x2;
+                    d->window_y2 = apm.window_y2;
                 }
                 last_active_page = apage;
             }
