@@ -229,6 +229,12 @@ void qbrt_png_free(void *p);
 char *qbrt_gfx_fixed_path(const qbrt_str *s);
 unsigned char *qbrt_gfx_read_file(const char *path, size_t *len);
 
+/* qbrt_text.c: one entry of libqb's flat glyph tables, and a text image drawn
+ * as 32-bit pixels, free()d by the caller (_SAVEIMAGE; _PUTIMAGE draws cells
+ * by the same glyph tables). */
+int qbrt_gfx_glyph_bit(int32_t fontheight, int ch, int64_t idx);
+uint32_t *qbrt_gfx_text_pixels(const qbrt_img *im, int32_t *w, int32_t *h);
+
 extern const uint8_t qbrt_font8[256][8];
 extern const uint8_t qbrt_font16[256][16];
 
