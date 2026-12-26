@@ -35,8 +35,8 @@
 # generated configuration), so the device writes every frame it is given, as
 # 32-bit float stereo, to a FIFO that scripts/sound-pace.c drains into a file
 # at the rate of a real device (the `null` slave never makes the device thread
-# wait, and a device thread that runs thousands of times faster than a card
-# starts the voices of one PLAY a period apart in one capture in several:
+# wait, and a device thread that runs ahead of real time starts the voices of
+# one PLAY a period apart in one capture in several:
 # ADR-1644, #644); no sound card is needed. The qbooster build
 # writes the frames it queues with QBRT_AUDIO_WAV. scripts/sound-trim.c drops
 # the all-zero frames before the first and after the last non-zero frame (the

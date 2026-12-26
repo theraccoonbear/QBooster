@@ -2,10 +2,11 @@
  * FIFO (scripts/sound-oracle.sh), and copies what the program writes there to
  * OUT at the pace of a real device: RATE frames a second of 8-byte frames
  * (stereo 32-bit float). ALSA's `null` slave never makes the device wait, so
- * an unpaced device thread runs thousands of times faster than a sound card
- * and calls back thousands of times between two statements of the program
- * (#644); with the FIFO held at one page and drained at the real rate, the
- * device thread calls back once per period, as it does on a card.
+ * an unpaced device thread runs ahead of real time and calls back far more
+ * often than once per period, so a callback can land between the two
+ * un-pauses of a multi-voice PLAY (#644); with the FIFO held at one page and
+ * drained at the real rate, the device thread calls back once per period, as
+ * it does on a card.
  *
  * Exits with the status of the program (128 + the signal it died of), 124 when
  * terminated while the program was still running (after killing it).
