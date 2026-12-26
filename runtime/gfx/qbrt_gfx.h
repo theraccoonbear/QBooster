@@ -195,6 +195,18 @@ static inline int32_t qbrt_blue32(uint32_t c) { return (int32_t)(c & 0xFF); }
 
 /* PSET (sub_pset). passed: 1 = STEP, 2 = colour */
 void qbrt_pset(float x, float y, uint32_t col, int32_t passed);
+/* PRESET (sub_preset): PSET in the background colour unless one is given. passed as for qbrt_pset. */
+void qbrt_preset(float x, float y, uint32_t col, int32_t passed);
+/* VIEW [[SCREEN] (x1, y1)-(x2, y2) [, [fill] [, border]]] (qbg_sub_view).
+ * passed: 1 = the rectangle, 2 = SCREEN, 4 = fill colour, 8 = border colour;
+ * without the rectangle the viewport is the whole image and error 5 follows
+ * from SCREEN, fill or border. */
+void qbrt_view(int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t fillcolor, uint32_t bordercolor, int32_t passed);
+/* WINDOW [[SCREEN] (x1, y1)-(x2, y2)] (qbg_sub_window). passed: 1 = the
+ * rectangle, 2 = SCREEN. */
+void qbrt_window(float x1, float y1, float x2, float y2, int32_t passed);
+/* PMAP(coordinate, option) (func_pmap), option 0 to 3. */
+float qbrt_pmap(float val, int32_t option);
 /* POINT (func_point). passed 1: POINT(x, y), the pixel of the source, or -1
  * off the image; passed 0: POINT(x) for x 0 to 3, the graphics cursor of the
  * destination (error 5 for another x or a text destination) */
