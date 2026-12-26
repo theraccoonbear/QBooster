@@ -89,6 +89,39 @@ h ""
 [ "$st" -eq 2 ] && grep -q 'has local changes' "$T/out.txt"; check "a checkout with local changes is refused" $?
 rm -f "$P/stray"
 
+# a program that lives in this repository (ADR-1639): built unmodified from a copy, its pin a hash of its
+# files, the files named by the entry's keys field copied next to the executable
+I="$T/inrepo-src"
+mkdir -p "$I" "$T/idata/inrepo"
+printf '$CONSOLE:ONLY\nOPEN COMMAND$(1) FOR INPUT AS #1\nLINE INPUT #1, a$\nPRINT "read:"; a$\nSYSTEM\n' >"$I/p.bas"
+printf 'source\tin-repo\t%s\nentry\tmain\tp.bas\t\t*.keys.txt\nrun\tmain\tone.keys.txt\n' "$I" >"$T/idata/inrepo/runs.tsv"
+printf 'hello\n' >"$T/idata/inrepo/one.keys.txt"
+hi() { # PASSING-CONTENT
+    printf '%s\n' "$1" >"$T/passing.txt"
+    QBOOSTER_ORACLE_DATA="$T/idata" QBOOSTER_ORACLE_PASSING="$T/passing.txt" QBOOSTER_ORACLE_OUT="$T/ibuild" \
+        timeout 600 "$ROOT/scripts/oracle-programs.sh" inrepo </dev/null >"$T/out.txt" 2>&1
+    st=$?
+}
+hi ""
+tri="$T/ibuild/qbooster/inrepo/main.txt"
+awk '$1 == "inrepo/main" { print $2 }' "$T/out.txt" | grep -qx differs &&
+    grep -qxF 'read:hello' "$tri" && grep -qE '^[0-9a-f]{64} [0-9]+ one\.keys\.txt$' "$tri"
+check "an in-repo program is built from a copy and runs with its keys file beside it" $?
+[ -z "$(find "$I" -type f ! -name p.bas)" ]; check "the in-repo source tree is untouched" $?
+mkdir -p "$T/idata/inrepo/expected"
+cp "$tri" "$T/inrepo-transcript.txt"
+{ echo "# commit: stale"; cat "$T/inrepo-transcript.txt"; } >"$T/idata/inrepo/expected/main.txt"
+hi ""
+[ "$st" -eq 2 ] && grep -q 'blessed for inrepo stale' "$T/out.txt"; check "an in-repo program's transcripts blessed for another pin are refused" $?
+pin=$(sed -n 's/.*the pin is \(in-repo sha256:[0-9a-f]*\):.*/\1/p' "$T/out.txt")
+[ -n "$pin" ]; check "the refusal names the in-repo pin" $?
+{ echo "# commit: $pin"; cat "$T/inrepo-transcript.txt"; } >"$T/idata/inrepo/expected/main.txt"
+hi "inrepo/main"
+[ "$st" -eq 0 ] && awk '$1 == "inrepo/main" { print $2 }' "$T/out.txt" | grep -qx pass; check "an in-repo entry passes against transcripts blessed for its pin" $?
+printf "' changed\n" >>"$I/p.bas"
+hi ""
+[ "$st" -eq 2 ] && grep -q 'blessed for inrepo in-repo sha256' "$T/out.txt"; check "changing the in-repo source needs a re-bless" $?
+
 if [ "$fail" -gt 0 ]; then
     echo "oracle-programs-test: $fail failed"
     exit 1

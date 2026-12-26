@@ -685,11 +685,18 @@ static void page_view_print(qbrt_img *wp) {
         wp->bottom_row = 1;
 }
 
+/* The size WIDTH asks SCREEN 0 for (libqb's sub_screen_width_in_characters,
+ * sub_screen_height_in_characters and sub_screen_font); -1 when none. */
+static int32_t wanted_w = -1, wanted_h = -1, wanted_f = -1;
+
 /* The SCREEN 0 pages: eight text images of x by y characters (qbg_screen,
  * mode 0). */
 static int screen_text_pages(int32_t prev_w, int32_t prev_h) {
     int32_t x = 80, y = 25, f = 16, n;
-    if (prev_w == 80 && prev_h == 50)
+    if (wanted_w != -1 && wanted_h != -1 && wanted_f != -1) {
+        x = wanted_w, y = wanted_h, f = wanted_f;
+        wanted_w = wanted_h = wanted_f = -1;
+    } else if (prev_w == 80 && prev_h == 50)
         y = 50, f = 8;
     else if (prev_w == 40 && prev_h == 50)
         x = 40, y = 50, f = 9;
@@ -741,6 +748,9 @@ void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage
                 return;
             }
             if (qbrt_gfx_imgs[i2].compatible_mode != mode)
+                change = 1;
+            /* a size asked for by WIDTH forces the update */
+            if (wanted_w != -1)
                 change = 1;
         }
     }
@@ -1157,6 +1167,7 @@ static void color_impl(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int
 }
 
 void qbrt_width_set(int32_t columns, int32_t rows, int32_t a, int32_t b, int32_t passed) {
+    qbrt_img *wp;
     (void)a;
     (void)b;
     if (qbrt_new_error)
@@ -1165,6 +1176,20 @@ void qbrt_width_set(int32_t columns, int32_t rows, int32_t a, int32_t b, int32_t
     qbrt_gfx_width8050_off();
     if (!(passed & 3) || ((passed & 1) && columns < 1) || ((passed & 2) && rows < 1)) {
         qbrt_error(5);
+        return;
+    }
+    wp = qbrt_gfx_wp();
+    if (wp->text && wp->compatible_mode == 0 && !wp->console) {
+        /* qbsub_width, mode 0: the font follows the height (16 to 42 rows, 14
+         * to 49, else 8) and 40 columns or fewer take the double-width one */
+        int32_t w = (passed & 1) ? columns : wp->width, h = (passed & 2) ? rows : wp->height;
+        int32_t f = h <= 42 ? 16 : h <= 49 ? 14 : 8;
+        if (w <= 40)
+            f++;
+        if (wp->font == (uint32_t)f && wp->width == w && wp->height == h)
+            return;
+        wanted_w = w, wanted_h = h, wanted_f = f;
+        qbrt_screen(0, 0, 0, 0, 0, 1);
         return;
     }
     if (((passed & 1) && columns != 80) || ((passed & 2) && rows != 25))

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Assemble the Pages site from built apps (docs/adr/1550-*.md).
 #
-# usage: scripts/web-site.sh [--out DIR] [--manifest FILE] NAME=PAGE_DIR...
+# usage: scripts/web-site.sh [--out DIR] [--manifest FILE] [--pages DIR] NAME=PAGE_DIR...
 #   --out DIR      the site (default build/site); it is emptied first
+#   --pages DIR    every DIR/web-app-NAME/ is the page directory of the app NAME (the artifacts
+#                  of the CI jobs that run scripts/web-app.sh)
 #   NAME=PAGE_DIR  the page directory built for the manifest's app NAME: a
 #                  scripts/web-build.sh output, or the sss-web artifact
 #                  (docs/adr/1518-*.md)
@@ -23,12 +25,14 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 OUT=$ROOT/build/site
 MANIFEST=$ROOT/apps/apps.json
+PAGES=
 die() { echo "web-site: $*" >&2; exit 2; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
     --out) [ $# -ge 2 ] || die "--out needs a directory"; OUT=$2; shift 2 ;;
     --manifest) [ $# -ge 2 ] || die "--manifest needs a file"; MANIFEST=$2; shift 2 ;;
+    --pages) [ $# -ge 2 ] || die "--pages needs a directory"; PAGES=$2; shift 2 ;;
     -*) die "unknown option $1" ;;
     *) break ;;
     esac
@@ -37,6 +41,16 @@ command -v jq >/dev/null 2>&1 || die "jq is needed"
 "$ROOT/scripts/apps-check.sh" --manifest "$MANIFEST" >/dev/null || die "the manifest is not valid (scripts/apps-check.sh)"
 
 declare -A PAGE
+# --pages DIR: DIR/web-app-NAME is the page directory of the app NAME (the artifacts of the CI
+# jobs that run scripts/web-app.sh), for every such directory
+if [ -n "$PAGES" ]; then
+    [ -d "$PAGES" ] || die "no directory $PAGES"
+    for d in "$PAGES"/web-app-*/; do
+        [ -d "$d" ] || continue
+        n=$(basename "$d")
+        set -- "$@" "${n#web-app-}=${d%/}"
+    done
+fi
 for a in "$@"; do
     [[ $a =~ ^([a-z0-9][a-z0-9-]*)=(.+)$ ]] || die "expected NAME=PAGE_DIR, not '$a'"
     jq -e --arg n "${BASH_REMATCH[1]}" '.apps | map(.name) | index($n)' "$MANIFEST" >/dev/null || die "${BASH_REMATCH[1]} is not in the manifest"

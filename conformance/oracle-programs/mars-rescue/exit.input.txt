@@ -1,0 +1,5 @@
+# Mars-Rescue exit (ADR-1629, ADR-1628): the program makes exitready just before its END, which
+# waits for a key in the window; the first key can fall in END's buffer clearing, so two are typed.
+wait exitready
+tap Return
+tap Return
