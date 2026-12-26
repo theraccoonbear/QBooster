@@ -2242,6 +2242,13 @@ static Stmt *parse_statement_raw(Parser *p) {
                 s->value = parse_expr(p);
             return s;
         }
+        if (!strcmp(k, "STOP")) {
+            advance(p);
+            Stmt *s = new_stmt(ST_STOP, line);
+            if (!at_stmt_end(p))
+                s->value = parse_expr(p);
+            return s;
+        }
         if (!strcmp(k, "OPTION")) {
             advance(p);
             if (is_kw(cur(p), "_EXPLICIT")) {
