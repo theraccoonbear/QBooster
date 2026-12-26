@@ -112,4 +112,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1609](1609-text-images-render-to-pixels.md) | Accepted | a text image is drawn to pixels by _SAVEIMAGE and _PUTIMAGE |
 | [1628](1628-end-waits-for-a-key-in-a-shown-window.md) | Accepted | END waits for a key in a shown window; with no key able to arrive it stops with status 1 |
 | [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
+| [1644](1644-sound-oracle-device-paced-in-real-time.md) | Accepted | the sound oracle drains qb64pe's capture device at the pace of a real device |
 <!-- adr-index:end -->

@@ -1,7 +1,7 @@
 ' Styles and chords on different voices
 $CONSOLE:ONLY
 PLAY "MB T120 L4 MS C D E MN F MN G", "MB T120 L4 ML C,E,G O4 C,E,G", "MB T120 L4 N30 N40 N50 N60"
-DO WHILE PLAY(0) > 0
+DO WHILE PLAY(0) + PLAY(1) + PLAY(2) + PLAY(3) > 0
     _DELAY .01
 LOOP
 _DELAY .1

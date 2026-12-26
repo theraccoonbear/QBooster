@@ -11,6 +11,7 @@ on:
       - "scripts/sss-audio-oracle.sh"
       - "scripts/sound-oracle.sh"
       - "scripts/sound-trim.c"
+      - "scripts/sound-pace.c"
       - "scripts/oracle-programs.sh"
       - "scripts/fetch-oracle.sh"
       - "oracle-programs.ref"
