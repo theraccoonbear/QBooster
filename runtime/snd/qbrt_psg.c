@@ -471,14 +471,14 @@ static int psg_get(unsigned voice) {
    float midpoint is nudged by that error so the single rounding to float is
    the correctly rounded result. */
 static float fma_float(float a, float b, float c) {
-    volatile double p = (double)a * (double)b;
+    double p = (double)a * (double)b;
     double dc = (double)c;
-    volatile double s = p + dc;
+    double s = p + dc;
     double t = s - p;
     double err = (p - (s - t)) + (dc - t);
     if (err != 0.0 && s == s && s - s == 0.0) {
         uint64_t bits;
-        memcpy(&bits, (const double *)&s, sizeof bits);
+        memcpy(&bits, &s, sizeof bits);
         if ((bits & 0x1FFFFFFFull) == 0x10000000ull) {
             int up = ((err > 0.0) == (s > 0.0));
             bits = up ? bits + 1 : bits - 1;
