@@ -13,8 +13,9 @@
 #     with both parameters, the page starts, its saves keep the databases they had
 #     when SSS's page was the root, and a link with only a fragment reaches SSS;
 #   - sss, with each build: /site/apps/sss/ runs SSS for 600 frames with audio;
-#   - deepcable, with each build: /site/apps/deepcable/ starts, takes its keys on the title and the
-#     splash, and keeps running with the cave's colours on the canvas; the gallery's grid links to it.
+#   - each in-repo app of apps/apps.json (deepcable: keys on the title and the splash, keeps
+#     running with the cave's colours), with each build, through the web-test.mjs check of its
+#     name; the gallery's grid links resolve.
 #
 # Runs in the dev image's emscripten stage, which has node, python3 and Chrome's
 # headless shell (QBOOSTER_CHROME):
@@ -59,7 +60,10 @@ check 120 --url "${base}site/" --wasm jspi --check gallery --shot "$OUT/gallery.
 for mech in jspi asyncify; do
     check 300 --url "${base}site/?args=--no-telem" --wasm "$mech" --check redirect --name "old link"
     check 300 --url "${base}site/apps/sss/?args=--no-telem" --wasm "$mech" --check sss --shot "$OUT/sss-$mech.png"
-    check 120 --url "${base}site/apps/deepcable/" --wasm "$mech" --check deepcable --shot "$OUT/deepcable-$mech.png"
+    # every in-repo app of the manifest, with the check of its name in web-test.mjs
+    for app in $(jq -r '.apps[] | select(.source.kind == "in-repo") | .name' "$ROOT/apps/apps.json"); do
+        check 120 --url "${base}site/apps/$app/" --wasm "$mech" --check "$app" --shot "$OUT/$app-$mech.png"
+    done
 done
 echo "web-site-test: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

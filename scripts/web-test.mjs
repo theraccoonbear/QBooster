@@ -628,8 +628,14 @@ async function gallery(page) {
     fail('the page structure: ' + JSON.stringify(g));
   // the other apps are in the grid, each linking to its own directory
   const others = await page.eval(`[...document.querySelectorAll('#list a.play')].map((a) => new URL(a.href).pathname)`);
-  if (!others.includes(url0.pathname + 'apps/deepcable/'))
-    fail('the grid does not link to apps/deepcable/: ' + JSON.stringify(others));
+  if (!others.length)
+    fail('the grid lists no app besides the hero');
+  for (const p of others) {
+    if (!p.startsWith(url0.pathname + 'apps/'))
+      fail('the grid links outside apps/: ' + p);
+    else if ((await page.eval(`fetch(${JSON.stringify(p)}).then((r) => r.status)`)) !== 200)
+      fail(p + ' does not answer 200');
+  }
   for (const rel of g.hero ? [g.hero.href, new URL('runtime/page.js', url0).href, new URL('apps/sss/config.js', url0).href] : []) {
     const ok = await page.eval(`fetch(${JSON.stringify(rel)}).then((r) => r.status)`);
     if (ok !== 200)
