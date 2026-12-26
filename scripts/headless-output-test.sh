@@ -14,7 +14,10 @@
 #     that a BACKEND=sdl2 build opens no device: with one, the rate is the
 #     device's, 44100 Hz under SDL3's dummy driver; docs/adr/1304-*.md);
 #   - nothing is written when the options are unset, and a bad
-#     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused.
+#     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused;
+#   - a SCREEN 10 page is presented with its blink in both phases of the
+#     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
+#     expectations come from libqb's source, docs/adr/1580-*.md).
 #
 # The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
 # programs are built with emcc and run with node (docs/adr/1064-*.md).
@@ -99,6 +102,15 @@ for i in 0 1 2; do
     cmp -s "$d/frames/frame-00000$i.png" "$d/bin/pframe$i.png" || ok=1
 done
 check "palette frames: each equals _SAVEIMAGE of _DISPLAY" $ok
+
+# The SCREEN 10 blink in both phases of the clock, from libqb's formula
+# (runtime/tests/gfx/mode10_blink.c: qb64pe's own frames depend on wall time).
+out=$(timeout 120 "$CC" $CFLAGS -Iruntime/core -Iruntime/gfx -o "$T/mode10_blink" runtime/tests/gfx/mode10_blink.c $LIBS 2>&1)
+[ -f "$T/mode10_blink" ] && [ -z "$out" ]; check "mode10_blink builds without warnings" $?
+[ -n "$out" ] && printf '%s\n' "$out" | head -n 20
+timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/mode10_blink" </dev/null 2>"$T/blink.err" | head -c 65536 >"$T/blink.txt"
+[ "${PIPESTATUS[0]}" = 0 ] && grep -qx 'mode10_blink: all passed (324 pixels)' "$T/blink.txt"; check "mode 10 blink: entries 0-3 from 4-7 in both clock phases" $?
+grep -v '^mode10_blink' "$T/blink.txt" | head -n 10
 
 # Every second frame, into an absolute directory.
 d=$T/every

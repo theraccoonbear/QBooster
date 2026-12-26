@@ -6,9 +6,9 @@
  * Each call mirrors the libqb function named in its comment (QB64-PE 4.5.0,
  * internal/c/libqb.cpp), including the `passed` bit mask that tells which
  * optional arguments the program gave. Behaviour is pinned by the cases in
- * conformance/pending/gfx_*.bas. Only 32-bit images are drawn on; the text
- * images that exist at startup (SCREEN 0 pages and the console) answer the
- * handle, size and colour queries.
+ * conformance/gfx_*.bas. 32-bit and palette images are drawn on; text images
+ * (SCREEN 0 pages, the console, _NEWIMAGE mode 0) answer the handle, size and
+ * colour queries.
  */
 #ifndef QBRT_GFX_H
 #define QBRT_GFX_H
@@ -46,7 +46,8 @@ int qbrt_gfx_has_console(void);
 /* SCREEN handle (qbg_screen, custom screen path): the image becomes the
  * screen, _DEST and _SOURCE; the previous pages are freed, a previous custom
  * screen is kept as an ordinary image. A mode number fails fast. */
-void qbrt_screen(int32_t mode);
+void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage, int32_t erase, int32_t passed);
+void qbrt_pcopy(int32_t src, int32_t dst);
 /* _DISPLAY statement (sub__display): nothing with $SCREENHIDE; otherwise
  * automatic display ends and a 32-bit display page goes to
  * qbrt_plat_present_frame. */
@@ -85,9 +86,20 @@ void qbrt_png_free(void *p);
 
 int32_t qbrt_width(int32_t i, int32_t passed);
 int32_t qbrt_height(int32_t i, int32_t passed);
-/* PRINT: 1 when the destination is the console, 0 when it is a text page
- * (the text is dropped: conformance/console_state.bas); a 32-bit image fails fast. */
+int32_t qbrt_pixelsize(int32_t i, int32_t passed); /* _PIXELSIZE (func__pixelsize): 0 text, 1 palette, 4 32-bit */
+/* PRINT: 1 when the destination is the console (the text goes to the stream),
+ * 0 for any other page or image (the text goes through its cursor with the
+ * qbrt_gfx_page_* calls). */
 int qbrt_gfx_print_to_console(void);
+/* 1 when the destination is a text page or image (or the console) */
+int qbrt_gfx_dest_is_text(void);
+/* qbs_print on the destination when it is not the console: the text through
+ * the cursor, then a new line when finish is set. */
+void qbrt_gfx_page_print(const char *s, int32_t len, int finish);
+/* makefit: a new row first when an item of len characters does not fit. */
+void qbrt_gfx_page_makefit(int32_t len);
+/* tab(): PRINT's ',' on the destination. */
+void qbrt_gfx_page_tab(void);
 void qbrt_blend(int32_t i, int32_t passed);       /* _BLEND statement */
 void qbrt_dontblend(int32_t i, int32_t passed);   /* _DONTBLEND statement */
 int32_t qbrt_blend_get(int32_t i, int32_t passed); /* _BLEND function */
@@ -101,15 +113,16 @@ struct qbrt_mem qbrt_memimage(int32_t i, int32_t passed);
 
 /* passed: 1 = foreground, 2 = background, 4 = border, 8 = image */
 void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed);
-/* CLS (sub_clsDest, sub_cls); passed: 1 = method, 2 = background, 4 = dest.
- * Implemented on the console only. */
+/* CLS (sub_clsDest, sub_cls); passed: 1 = method, 2 = background, 4 = dest. */
 void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed);
 /* LOCATE (qbg_sub_locate); passed: 1 = row, 2 = column, 4 = cursor, 8 = start,
- * 16 = stop. Implemented on the console only. */
+ * 16 = stop. */
 void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int32_t stop, int32_t passed);
-/* CSRLIN and POS(n) (func_csrlin, func_pos). Implemented on the console only. */
+/* CSRLIN and POS(n) (func_csrlin, func_pos). */
 int32_t qbrt_csrlin(void);
 int32_t qbrt_pos(int32_t ignore);
+/* SCREEN(row, column[, colorflag]) (func_screen). */
+uint32_t qbrt_screen_fn(int32_t y, int32_t x, int32_t returncol, int32_t passed);
 /* WIDTH [columns] [, rows] (qbsub_width; conformance/console_width): the
  * console page is 80 by 25; any other size switches the program to a text
  * page (not implemented), a size below 1 and a call with neither value is
@@ -120,9 +133,10 @@ void qbrt_width_set(int32_t columns, int32_t rows, int32_t a, int32_t b, int32_t
 void qbrt_width_file(int32_t fileno, int32_t columns, int32_t passed);
 /* VIEW PRINT [top TO bottom] (conformance/console_view_print); passed: 3 with a range */
 void qbrt_view_print(int32_t top, int32_t bottom, int32_t passed);
-/* The write page's text cursor for CSRLIN, POS, TAB and SPC: returns its row and sets
- * *column and *width (characters per row); on a page other than the console, reports
- * "<what> on a text page" or "... on a graphics image" as not implemented and returns -1. */
+/* The write page's text cursor for TAB and SPC: sets *column (cursor_x, a held
+ * cursor included) and *width (characters per row) and returns 0; on an image
+ * narrower than one character, reports "<what> on an image narrower than one
+ * character" as not implemented and returns -1. */
 int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width);
 /* mode: 1 = _FILLBACKGROUND, 2 = _KEEPBACKGROUND, 3 = _ONLYBACKGROUND; passed: 1 = image */
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
@@ -181,8 +195,22 @@ static inline int32_t qbrt_blue32(uint32_t c) { return (int32_t)(c & 0xFF); }
 
 /* PSET (sub_pset). passed: 1 = STEP, 2 = colour */
 void qbrt_pset(float x, float y, uint32_t col, int32_t passed);
-/* POINT(x, y) (func_point with passed = 1): the pixel, or -1 off the image */
-double qbrt_point(float x, float y);
+/* PRESET (sub_preset): PSET in the background colour unless one is given. passed as for qbrt_pset. */
+void qbrt_preset(float x, float y, uint32_t col, int32_t passed);
+/* VIEW [[SCREEN] (x1, y1)-(x2, y2) [, [fill] [, border]]] (qbg_sub_view).
+ * passed: 1 = the rectangle, 2 = SCREEN, 4 = fill colour, 8 = border colour;
+ * without the rectangle the viewport is the whole image and error 5 follows
+ * from SCREEN, fill or border. */
+void qbrt_view(int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t fillcolor, uint32_t bordercolor, int32_t passed);
+/* WINDOW [[SCREEN] (x1, y1)-(x2, y2)] (qbg_sub_window). passed: 1 = the
+ * rectangle, 2 = SCREEN. */
+void qbrt_window(float x1, float y1, float x2, float y2, int32_t passed);
+/* PMAP(coordinate, option) (func_pmap), option 0 to 3. */
+float qbrt_pmap(float val, int32_t option);
+/* POINT (func_point). passed 1: POINT(x, y), the pixel of the source, or -1
+ * off the image; passed 0: POINT(x) for x 0 to 3, the graphics cursor of the
+ * destination (error 5 for another x or a text destination) */
+double qbrt_point(float x, float y, int32_t passed);
 /* LINE (sub_line). bf: 0 line, 1 B, 2 BF. passed: 1 = first point,
  * 4 = STEP on the first point, 2 = STEP on the second, 8 = colour, 16 = style */
 void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf, uint32_t style, int32_t passed);
@@ -197,12 +225,35 @@ void qbrt_paint(float x, float y, uint32_t fillcol, uint32_t bordercol, struct q
  * background string is ignored, as in libqb. passed as for qbrt_paint. */
 void qbrt_paint_tile(float x, float y, struct qbrt_str *fill, uint32_t bordercol, struct qbrt_str *background,
                      int32_t passed);
+/* DRAW (sub_draw): the command string of QuickBASIC's graphics macro language.
+ * A text destination is error 5, as is a bad command; the graphics cursor and
+ * the colour set by C and P stay as the command left them up to the error. */
+void qbrt_draw(struct qbrt_str *commands);
+/* VARPTR$(variable) (func_varptr_helper): a 3 byte string naming a variable for
+ * DRAW's "=" and X commands. type is the type byte (3 for a string), p the
+ * address of the variable (of the qbrt_str * for a string; of the bytes of a
+ * STRING * n, fixlen long). The 16-bit offset in the string is a handle for p. */
+struct qbrt_str *qbrt_varptr_str(int32_t type, void *p, int32_t fixlen);
 /* _PUTIMAGE (sub__putimage). passed: 1 = (dx1,dy1), 2 = STEP on it,
  * 4 = (dx2,dy2), 16 = STEP on it, 8 = source, 32 = destination,
  * 64 = (sx1,sy1), 256 = STEP on it, 512 = (sx2,sy2), 1024 = STEP on it,
  * 128 = _SMOOTH (ignored by software images, as in libqb) */
 void qbrt_putimage(double dx1, double dy1, double dx2, double dy2, int32_t src, int32_t dst, double sx1, double sy1,
                    double sx2, double sy2, int32_t passed);
+/* GET (x1, y1)-(x2, y2), array and PUT (x, y), array (sub_graphics_get,
+ * sub_graphics_put): base and len are the bytes from the array element given
+ * to the end of the array, w the width of its numbers in bytes (the buffer
+ * holds little-endian numbers on any host). GET passed: 1 = STEP on the first
+ * point, 2 = STEP on the second, 4 = colour of pixels off the image. PUT
+ * option: 0 none, 1 PSET, 2 PRESET, 3 AND, 4 OR, 5 XOR; passed: 1 = STEP,
+ * 2 = _CLIP, 4 = colour left out. */
+void qbrt_graphics_get(float x1, float y1, float x2, float y2, void *base, int64_t len, int32_t w, uint32_t mask,
+                       int32_t passed);
+void qbrt_graphics_put(float x, float y, void *base, int64_t len, int32_t w, int32_t option, uint32_t mask,
+                       int32_t passed);
+/* PALETTE USING array (sub_paletteusing): base and len as for GET, bits 16
+ * for an INTEGER array, 32 for a LONG one. */
+void qbrt_palette_using(const void *base, int64_t len, int32_t bits);
 /* _PRINTSTRING (sub__printstring) with the built-in fonts 8, 14 and 16.
  * passed: 1 = STEP, 2 = image */
 void qbrt_printstring(float x, float y, struct qbrt_str *text, int32_t i, int32_t passed);

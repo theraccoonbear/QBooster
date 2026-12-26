@@ -102,6 +102,8 @@ static void sema_pset(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_pset(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "pset", "RRU", "%d", st->mode); }
 
+static void emit_preset(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "preset", "RRU", "%d", st->mode); }
+
 /* LINE [[STEP](x1, y1)] - [STEP](x2, y2) [, [colour] [, [B | BF] [, style]]] */
 static Stmt *parse_line(Parser *p, const StmtDef *d, int line) {
     Stmt *st = new_gfx_stmt(d, line, 6);
@@ -285,11 +287,57 @@ static void sema_copypalette(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_copypalette(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "copypalette", "LL", "%d", st->mode); }
 
-/* PALETTE [attribute, colour] (qbg_palette) */
+/* The array argument of GET and PUT with coordinates and of PALETTE USING
+ * (qb64pe's argument type -3: the bytes from an element to the end of its
+ * array): NAME, NAME() or NAME(subscripts). Returns the array. */
+static Var *sema_array_bytes(Sema *s, Expr *e, const char *what) {
+    if (e->kind == EX_CALL && e->nargs == 0)
+        e->kind = EX_VAR;
+    if (e->kind == EX_VAR)
+        return sx_array(s, e, what);
+    sx_expr(s, e);
+    if (e->kind != EX_INDEX)
+        fatal_at(e->line, "%s needs an array or an array element", what);
+    return e->var;
+}
+
+/* Opens a block that sets qbo to the byte offset of the element in its
+ * array (0 for a whole array); then base_len() gives the call's base and
+ * length arguments. */
+static void open_array_bytes(StrBuf *b, Expr *e, Var *v) {
+    sb_puts(b, "{ int64_t qbo = ");
+    if (e->kind == EX_INDEX) {
+        sb_puts(b, "(int64_t)(");
+        ex_arr_offset(b, e);
+        sb_printf(b, ") * (int64_t)sizeof(%s)", qt_ctype(v->type));
+    } else {
+        sb_putc(b, '0');
+    }
+    sb_puts(b, "; ");
+}
+
+static void base_len(StrBuf *b, Var *v) {
+    sb_puts(b, "(void *)((char *)");
+    ex_array(b, v);
+    sb_puts(b, "->data + qbo), " RT("arr_bytes") "(");
+    ex_array(b, v);
+    sb_puts(b, ") - qbo");
+}
+
+/* PALETTE [attribute, colour] (qbg_palette); PALETTE USING array
+ * (sub_paletteusing): args[0] is the array, mode PALETTE_USING */
+#define PALETTE_USING 256
+
 static Stmt *parse_palette(Parser *p, const StmtDef *d, int line) {
     Stmt *st = new_gfx_stmt(d, line, 2);
-    if (px_is_kw(px_cur(p), "USING"))
-        fatal_at(line, "PALETTE USING is not supported");
+    if (px_accept_kw(p, "USING")) {
+        if (px_at_end(p))
+            fatal_at(line, "Expected PALETTE USING array-name");
+        st->args[0] = px_expr(p);
+        st->mode = PALETTE_USING;
+        px_expect_end(p);
+        return st;
+    }
     if (!px_at_end(p)) {
         st->args[0] = px_expr(p);
         px_expect(p, TK_COMMA, "',' after the attribute");
@@ -300,9 +348,130 @@ static Stmt *parse_palette(Parser *p, const StmtDef *d, int line) {
     return st;
 }
 
-static void sema_palette(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+static void sema_palette(Sema *s, Stmt *st) {
+    if (st->mode == PALETTE_USING) {
+        Var *v = sema_array_bytes(s, st->args[0], "PALETTE USING");
+        if (v->type != QT_INTEGER && v->type != QT_LONG)
+            fatal_at(st->line, "Array must be of type INTEGER or LONG");
+        return;
+    }
+    sema_given(s, st, -1);
+}
 
-static void emit_palette(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "palette", "UU", "%d", st->mode); }
+static void emit_palette(Emitter *E, Stmt *st) {
+    if (st->mode == PALETTE_USING) {
+        Expr *e = st->args[0];
+        Var *v = e->var;
+        StrBuf b;
+        sb_init(&b);
+        open_array_bytes(&b, e, v);
+        sb_puts(&b, RT("palette_using") "(");
+        base_len(&b, v);
+        sb_printf(&b, ", %d); }", v->type == QT_INTEGER ? 16 : 32);
+        char *t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+        return;
+    }
+    emit_call_kinds(E, st, "palette", "UU", "%d", st->mode);
+}
+
+/* GET [STEP](x1, y1)-[STEP](x2, y2), array [, colour] (sub_graphics_get):
+ * args x1 y1 x2 y2 array colour; PUT [STEP](x, y), array [, [_CLIP]
+ * [PSET | PRESET | AND | OR | XOR] [, colour]] (sub_graphics_put): args x y
+ * array colour, the verb's number (1 to 5, 0 for none) in mode bits 8-10.
+ * mode bits 0-2: libqb's passed mask; GETPUT_GFX tells the file forms'
+ * hooks in bi_file.c to hand the statement here. */
+Stmt *gfx_getput_parse(Parser *p, const StmtDef *d, int line) {
+    int is_get = !strcmp(d->kw, "GET");
+    Stmt *st = new_gfx_stmt(d, line, is_get ? 6 : 4);
+    st->mode = GETPUT_GFX;
+    if (parse_point(p, st, 0, 1))
+        st->mode |= 1;
+    if (is_get) {
+        if (!is_minus(px_cur(p)))
+            fatal_at(line, "GET needs -(x, y), found %s", px_tok_desc(px_cur(p)));
+        px_advance(p);
+        if (parse_point(p, st, 2, 3))
+            st->mode |= 2;
+        px_expect(p, TK_COMMA, "','");
+        st->args[4] = px_expr(p);
+        if (px_accept(p, TK_COMMA)) {
+            st->args[5] = px_expr(p);
+            st->mode |= 4;
+        }
+        px_expect_end(p);
+        return st;
+    }
+    px_expect(p, TK_COMMA, "','");
+    st->args[2] = px_expr(p);
+    if (px_accept(p, TK_COMMA)) {
+        static const char *const verbs[] = {"PSET", "PRESET", "AND", "OR", "XOR"};
+        if (px_accept_kw(p, "_CLIP"))
+            st->mode |= 2;
+        for (int i = 0; i < 5; i++)
+            if (px_accept_kw(p, verbs[i])) {
+                st->mode |= (i + 1) << 8;
+                break;
+            }
+        if (px_accept(p, TK_COMMA)) {
+            st->args[3] = px_expr(p);
+            st->mode |= 4;
+        }
+    }
+    px_expect_end(p);
+    return st;
+}
+
+void gfx_getput_sema(Sema *s, Stmt *st) {
+    int is_get = !strcmp(st->def->kw, "GET");
+    int ai = is_get ? 4 : 2;
+    const char *what = is_get ? "GET" : "PUT";
+    for (int i = 0; i < st->nargs; i++) {
+        if (i == ai || !st->args[i])
+            continue;
+        sx_expr(s, st->args[i]);
+        sx_need_num(st->args[i], what);
+    }
+    Var *v = sema_array_bytes(s, st->args[ai], what);
+    if (qt_is_bit(v->type))
+        fatal_at(st->line, "Variable/element cannot be _BIT aligned");
+    if (v->type == QT_STRING || v->type == QT_UDT || v->type == QT_FLOAT)
+        fatal_at(st->line, "%s with coordinates into an array of %s is not supported", what,
+                 v->type == QT_UDT ? "a TYPE" : qt_name(v->type));
+}
+
+void gfx_getput_emit(Emitter *E, Stmt *st) {
+    int is_get = !strcmp(st->def->kw, "GET");
+    int ai = is_get ? 4 : 2;
+    Expr *e = st->args[ai];
+    Var *v = e->var;
+    StrBuf b;
+    sb_init(&b);
+    open_array_bytes(&b, e, v);
+    sb_puts(&b, is_get ? RT("graphics_get") "(" : RT("graphics_put") "(");
+    for (int i = 0; i < ai; i++) {
+        put_arg(&b, st->args[i], 'R');
+        sb_puts(&b, ", ");
+    }
+    base_len(&b, v);
+    sb_printf(&b, ", %d, ", qt_bits(v->type) / 8);
+    if (!is_get)
+        sb_printf(&b, "%d, ", st->mode >> 8 & 7);
+    put_arg(&b, st->args[ai + 1], 'U');
+    sb_printf(&b, ", %d); }", st->mode & 7);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
+/* SCREEN [mode] [, [colorswitch] [, [apage] [, [vpage] [, erase]]]] (qbg_screen; the mask bit of an
+ * argument is 1 << its position) */
+static Stmt *parse_screen(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 5); }
+
+static void sema_screen(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_screen(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "screen", "LLLLL", "%d", st->mode); }
 
 /* LOCATE [row] [, [column] [, [cursor] [, [start] [, stop]]]] (qbg_sub_locate) */
 static Stmt *parse_locate(Parser *p, const StmtDef *d, int line) { return parse_optional_args(p, d, line, 5); }
@@ -464,6 +633,22 @@ static void type_rgb32(Sema *s, Expr *e) {
     e->ct = CT_UINT;
 }
 
+/* PMAP(coordinate, option): qb64pe names the reference for a wrong count of
+ * arguments (also none) and the place of a string argument
+ * (conformance/errors/pmap_*). */
+static void type_pmap(Sema *s, Expr *e) {
+    static const char *const ord[] = {"1st", "2nd"};
+    if (e->nargs != 2 || !e->args[0] || !e->args[1])
+        fatal_at(e->line, "Incorrect number of arguments - Reference: %s", bi_reference("PMAP"));
+    for (int i = 0; i < 2; i++) {
+        sx_expr(s, e->args[i]);
+        if (e->args[i]->qt == QT_STRING || e->args[i]->qt == QT_UDT)
+            fatal_at(e->line, "%s function argument requires a number", ord[i]);
+    }
+    e->qt = QT_SINGLE;
+    e->ct = CT_FLOAT;
+}
+
 static void emit_rgb32(StrBuf *b, Expr *e) {
     sb_printf(b, QBOOSTER_RT_PREFIX "rgb32_%d(", e->nargs);
     for (int i = 0; i < e->nargs; i++) {
@@ -597,6 +782,106 @@ static void sema_view_print(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_view_print(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "view_print", "LL", "%d", st->mode); }
 
+#define VIEW_SYNTAX "Syntax error - Reference: VIEW [SCREEN] (column1, row1)-(column2, row2)[, color][, border]"
+#define WINDOW_SYNTAX "Syntax error - Reference: WINDOW [[SCREEN] (x1!, y1!) - (x2!, y2!)]"
+#define PRESET_SYNTAX "Syntax error - Reference: PRESET [STEP](column%, row%)[, colorAttribute]"
+
+/* One token of a statement's fixed syntax, or qb64pe's syntax error for it. */
+static void need_tok(Parser *p, TokKind k, int line, const char *syntax) {
+    if (!px_accept(p, k))
+        fatal_at(line, "%s", syntax);
+}
+
+/* (x1, y1) - (x2, y2) into args[first] to args[first + 3]; no STEP */
+static void parse_corners(Parser *p, Stmt *st, int first, const char *syntax) {
+    need_tok(p, TK_LPAREN, st->line, syntax);
+    st->args[first] = px_expr(p);
+    need_tok(p, TK_COMMA, st->line, syntax);
+    st->args[first + 1] = px_expr(p);
+    need_tok(p, TK_RPAREN, st->line, syntax);
+    if (!is_minus(px_cur(p)))
+        fatal_at(st->line, "%s", syntax);
+    px_advance(p);
+    need_tok(p, TK_LPAREN, st->line, syntax);
+    st->args[first + 2] = px_expr(p);
+    need_tok(p, TK_COMMA, st->line, syntax);
+    st->args[first + 3] = px_expr(p);
+    need_tok(p, TK_RPAREN, st->line, syntax);
+}
+
+/* VIEW [[SCREEN] (x1, y1)-(x2, y2) [, [fill] [, border]]] (qbg_sub_view):
+ * args x1 y1 x2 y2 fill border; mode: its passed mask (1 the rectangle,
+ * 2 SCREEN, 4 fill, 8 border). SCREEN needs the rectangle, a comma needs
+ * what follows it (conformance/errors/view_*). */
+static Stmt *parse_view(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 6);
+    int screen = px_accept_kw(p, "SCREEN");
+    if (screen || !px_at_end(p)) {
+        parse_corners(p, st, 0, VIEW_SYNTAX);
+        st->mode = 1 | (screen ? 2 : 0);
+        if (px_accept(p, TK_COMMA)) {
+            if (px_cur(p)->kind != TK_COMMA) {
+                if (px_at_end(p))
+                    fatal_at(line, VIEW_SYNTAX);
+                st->args[4] = px_expr(p);
+                st->mode |= 4;
+            }
+            if (px_accept(p, TK_COMMA)) {
+                if (px_at_end(p))
+                    fatal_at(line, VIEW_SYNTAX);
+                st->args[5] = px_expr(p);
+                st->mode |= 8;
+            }
+        }
+    }
+    if (!px_at_end(p))
+        fatal_at(line, VIEW_SYNTAX);
+    return st;
+}
+
+static void sema_view(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_view(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "view", "LLLLUU", "%d", st->mode); }
+
+/* WINDOW [[SCREEN] (x1, y1)-(x2, y2)] (qbg_sub_window): args x1 y1 x2 y2;
+ * mode: 1 the rectangle, 2 SCREEN. */
+static Stmt *parse_window(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 4);
+    int screen = px_accept_kw(p, "SCREEN");
+    if (screen || !px_at_end(p)) {
+        parse_corners(p, st, 0, WINDOW_SYNTAX);
+        st->mode = 1 | (screen ? 2 : 0);
+    }
+    if (!px_at_end(p))
+        fatal_at(line, WINDOW_SYNTAX);
+    return st;
+}
+
+/* PRESET [STEP](x, y) [, colour]: PSET's form, with qb64pe's own syntax error */
+static Stmt *parse_preset(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 3);
+    if (px_accept_kw(p, "STEP"))
+        st->mode |= 1;
+    need_tok(p, TK_LPAREN, line, PRESET_SYNTAX);
+    st->args[0] = px_expr(p);
+    need_tok(p, TK_COMMA, line, PRESET_SYNTAX);
+    st->args[1] = px_expr(p);
+    need_tok(p, TK_RPAREN, line, PRESET_SYNTAX);
+    if (px_accept(p, TK_COMMA)) {
+        if (px_at_end(p))
+            fatal_at(line, "%s", PRESET_SYNTAX);
+        st->args[2] = px_expr(p);
+        st->mode |= 2;
+    }
+    if (!px_at_end(p))
+        fatal_at(line, "%s", PRESET_SYNTAX);
+    return st;
+}
+
+static void sema_window(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_window(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "window", "RRRR", "%d", st->mode); }
+
 /* _CONSOLECURSOR {_SHOW | _HIDE} [, size]: mode bit 0 is _SHOW, bit 1 a given size */
 static Stmt *parse_consolecursor(Parser *p, const StmtDef *d, int line) {
     Stmt *st = new_gfx_stmt(d, line, 1);
@@ -634,7 +919,65 @@ static void sema_controlchr(Sema *s, Stmt *st) { (void)s, (void)st; }
 
 static void emit_controlchr(Emitter *E, Stmt *st) { ex_line(E, RT("controlchr_set") "(%d);", st->mode); }
 
+/* VARPTR$(variable): the 3 byte string DRAW reads with "=" and X (runtime/gfx/qbrt_draw.c).
+ * qb64pe takes a numeric variable or a variable-length string or element of
+ * one (the elements of any other array are "VARPTR$ only accepts variable-length
+ * string arrays"); anything else that is not a variable is "Expected reference to
+ * a variable/array" (conformance/errors/varptr_*). */
+static void type_varptr_str(Sema *s, Expr *e) {
+    if (e->nargs != 1 || !e->args[0])
+        fatal_at(e->line, "Incorrect number of arguments - Reference: VARPTR(variable_name[(reference_index%%)])");
+    Expr *a = e->args[0];
+    sx_expr(s, a);
+    if ((a->kind == EX_VAR || a->kind == EX_INDEX) && a->var && a->var->kind == VK_PARAM)
+        fatal_at(e->line, "VARPTR$ of a SUB or FUNCTION parameter is not supported: qb64pe cannot compile it");
+    if ((a->kind == EX_VAR || a->kind == EX_INDEX) && a->var && a->var->kind == VK_RESULT)
+        fatal_at(e->line, "VARPTR$ of a FUNCTION result is not supported");
+    if (a->kind == EX_FIELD)
+        fatal_at(e->line, "VARPTR$ of a TYPE element is not supported: qb64pe gives the offset of the TYPE variable, not of the element");
+    int elem = a->kind == EX_INDEX;
+    int ref = (a->kind == EX_VAR && a->var && a->var->kind != VK_CONST) || elem;
+    if (!ref)
+        fatal_at(e->line, "Expected reference to a variable/array");
+    if (elem && (a->qt != QT_STRING || a->fixlen))
+        fatal_at(e->line, "VARPTR$ only accepts variable-length string arrays");
+    if (a->qt == QT_UDT)
+        fatal_at(e->line, "VARPTR$ of a TYPE value is not supported");
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+/* The type byte VARPTR$ puts first: 1 BYTE, 2 INTEGER, 3 STRING, 4 SINGLE, 5
+ * _INTEGER64 and _OFFSET, 6 _FLOAT, 8 DOUBLE, 20 LONG, plus 128 for _UNSIGNED */
+static int varptr_type_byte(QType t) {
+    int code;
+    if (t == QT_STRING)
+        return 3;
+    if (qt_is_float(t))
+        code = t == QT_SINGLE ? 4 : t == QT_DOUBLE ? 8 : 6;
+    else
+        code = qt_bits(t) == 8 ? 1 : qt_bits(t) == 16 ? 2 : qt_bits(t) == 32 ? 20 : 5;
+    return code + (qt_is_unsigned(t) ? 128 : 0);
+}
+
+static void emit_varptr_str(StrBuf *b, Expr *e) {
+    Expr *a = e->args[0];
+    sb_printf(b, RT("varptr_str") "(%d, (void *)", varptr_type_byte(a->qt));
+    if (a->qt != QT_STRING) {
+        sb_putc(b, '&');
+        ex_lvalue(b, a);
+        sb_puts(b, ", 0)");
+    } else if (a->fixlen) {
+        ex_fixstr_ptr(b, a);
+        sb_printf(b, ", %d)", a->fixlen);
+    } else {
+        ex_lvalue(b, a);
+        sb_puts(b, ", 0)");
+    }
+}
+
 const Builtin gfx_funcs[] = {
+    {"VARPTR$", NULL, "", QT_STRING, 0, type_varptr_str, emit_varptr_str, 0},
     {"_NEWIMAGE", "newimage", "LLl", QT_LONG, 0, NULL, NULL, 0},
     {"_DEST", "dest_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_SOURCE", "source_get", "", QT_LONG, 1, NULL, NULL, 0},
@@ -655,15 +998,18 @@ const Builtin gfx_funcs[] = {
     {"_MOUSEY", "mousey", "", QT_SINGLE, 1, NULL, NULL, 0},
     {"_WIDTH", "width", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_HEIGHT", "height", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_PIXELSIZE", "pixelsize", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_BLEND", "blend_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_FONT", "font_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_PRINTMODE", "printmode_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_COPYIMAGE", "copyimage", "Ll", QT_LONG, 0, NULL, NULL, 0},
     {"_DEFAULTCOLOR", "defaultcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
     {"_BACKGROUNDCOLOR", "backgroundcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
-    {"POINT", "point", "RR", QT_DOUBLE, 0, NULL, NULL, 0},
+    {"POINT", "point", "Rr", QT_DOUBLE, 0, NULL, NULL, 0},
+    {"PMAP", "pmap", "RL", QT_SINGLE, 1, type_pmap, NULL, 0},
     {"CSRLIN", "csrlin", "", QT_LONG, 1, NULL, NULL, 0},
     {"POS", "pos", "L", QT_LONG, 0, NULL, NULL, 0},
+    {"SCREEN", "screen_fn", "LLl", QT_ULONG, 0, NULL, NULL, 0},
     {"_LOADIMAGE", "loadimage", "Sls", QT_LONG, 0, type_loadimage, NULL, 0},
     {"_PALETTECOLOR", "palettecolor", "Ll", QT_LONG, 0, NULL, NULL, 0},
     {"_RGB", "rgb", "LLLl", COLOUR_QT, 0, NULL, NULL, 0},
@@ -700,7 +1046,10 @@ const StmtDef gfx_stmts[] = {
     {"_LOGERROR", NULL, "log_message", "S", NULL, NULL, NULL},
     {"WIDTH", NULL, NULL, NULL, parse_width, sema_width, emit_width},
     {"VIEW", "PRINT", NULL, NULL, parse_view_print, sema_view_print, emit_view_print},
-    {"SCREEN", NULL, "screen", "L", NULL, NULL, NULL},
+    {"VIEW", NULL, NULL, NULL, parse_view, sema_view, emit_view},
+    {"WINDOW", NULL, NULL, NULL, parse_window, sema_window, emit_window},
+    {"SCREEN", NULL, NULL, NULL, parse_screen, sema_screen, emit_screen},
+    {"PCOPY", NULL, "pcopy", "LL", NULL, NULL, NULL},
     {"_DISPLAY", NULL, "display", "", NULL, NULL, NULL},
     {"_AUTODISPLAY", NULL, "autodisplay", "", NULL, NULL, NULL},
     {"_FULLSCREEN", NULL, NULL, NULL, parse_fullscreen, sema_fullscreen, emit_fullscreen},
@@ -708,9 +1057,11 @@ const StmtDef gfx_stmts[] = {
     {"_MOUSESHOW", NULL, "mouseshow", "", NULL, NULL, NULL},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
+    {"PRESET", NULL, NULL, NULL, parse_preset, sema_pset, emit_preset},
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
     {"CIRCLE", NULL, NULL, NULL, parse_circle, sema_circle, emit_circle},
     {"PAINT", NULL, NULL, NULL, parse_paint, sema_paint, emit_paint},
+    {"DRAW", NULL, "draw", "S", NULL, NULL, NULL},
     {"COLOR", NULL, NULL, NULL, parse_color, sema_color, emit_color},
     {"CLS", NULL, NULL, NULL, parse_cls, sema_cls, emit_cls},
     {"LOCATE", NULL, NULL, NULL, parse_locate, sema_locate, emit_locate},

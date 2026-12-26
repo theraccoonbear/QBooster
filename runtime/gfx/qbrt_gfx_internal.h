@@ -3,13 +3,14 @@
  *
  * The layout follows libqb's img_struct (QB64-PE 4.5.0,
  * libqb/include/graphics.h), reduced to what the implemented statements
- * read. VIEW and WINDOW are not implemented, so every image's clipping
- * rectangle is the whole image.
+ * read. A graphics image starts with its viewport the whole image and no
+ * window (imgnew); VIEW and WINDOW change them (qbrt_view.c).
  */
 #ifndef QBRT_GFX_INTERNAL_H
 #define QBRT_GFX_INTERNAL_H
 
 #include "qbrt_gfx.h"
+#include "../core/qbrt.h"
 
 #include <stdint.h>
 
@@ -26,14 +27,45 @@ typedef struct qbrt_img {
     uint32_t font; /* 8, 14, 16 */
     int32_t transparent_color;
     float x, y; /* graphics cursor (STEP) */
-    uint32_t *px;     /* 32-bit pixels, 0xAARRGGBB, rows top to bottom */
+    double draw_ta, draw_scale; /* DRAW's TA angle and S scale, kept per image */
+    uint32_t *px;    /* 32-bit pixels, 0xAARRGGBB, rows top to bottom */
     uint8_t *px8;     /* palette images: one byte per pixel, rows top to bottom */
     uint32_t mask;    /* palette images: the highest pixel value */
     uint32_t pal[256]; /* palette images: 0xAARRGGBB per index; text images: the first 16 */
     uint32_t *conv;             /* palette images: the display conversion buffer */
+    uint8_t *cells;  /* text images: a character byte and an attribute byte per cell, rows top to bottom */
+    int32_t cursor_x, cursor_y; /* the text cursor, in character cells from 1 */
+    int32_t top_row, bottom_row; /* VIEW PRINT rows */
+    uint8_t holding_cursor;      /* 1 or 2: the cursor waits past the last column */
+    uint8_t cursor_show, cursor_first, cursor_last; /* LOCATE's cursor arguments */
     struct qbrt_mem_lock *lock; /* _MEMIMAGE: the lock of the block, made on first use */
     int64_t lock_id;            /* its id when made: non-zero once tagged */
+    /* VIEW and WINDOW (the apm block of libqb's img_struct, which an active
+     * page change carries over with x, y, draw_ta and draw_scale): the
+     * viewport, the origin its coordinates are relative to, and the scaling
+     * a WINDOW sets. clipping_or_scaling: 0 none, 1 viewport, 2 viewport and
+     * scaling. Text images keep all of it zero. Last, so the fields every
+     * drawing call reads keep their offsets. */
+    int32_t view_x1, view_y1, view_x2, view_y2;
+    int32_t view_offset_x, view_offset_y;
+    uint8_t clipping_or_scaling;
+    float scaling_x, scaling_y, scaling_offset_x, scaling_offset_y;
+    float window_x1, window_y1, window_x2, window_y2;
 } qbrt_img;
+
+/* imgnew's graphics part: the viewport is the whole image, the window its
+ * pixels. */
+static inline void qbrt_gfx_view_init(qbrt_img *im) {
+    im->view_x1 = im->view_y1 = im->view_offset_x = im->view_offset_y = 0;
+    im->view_x2 = im->width - 1;
+    im->view_y2 = im->height - 1;
+    im->clipping_or_scaling = 0;
+    im->scaling_x = im->scaling_y = 1;
+    im->scaling_offset_x = im->scaling_offset_y = 0;
+    im->window_x1 = im->window_y1 = 0;
+    im->window_x2 = (float)im->view_x2;
+    im->window_y2 = (float)im->view_y2;
+}
 
 /* The store. Indexes are -handle; pointers into it are invalidated when an
  * image is created, so take them after any qbrt_gfx_newimg() call. */
@@ -51,6 +83,24 @@ void qbrt_gfx_freeimg(int32_t i);
  * is not in effect (or _SCREENSHOW ended it). */
 int qbrt_gfx_screen_shown(void);
 
+/* A character cell's size in pixels: fonts 8, 14 and 16 are 8 wide, the
+ * 40-column fonts 9, 15 and 17 twice that (fontwidth, fontheight). */
+static inline int32_t qbrt_gfx_fontwidth(uint32_t font) { return (font == 9 || font == 15 || font == 17) ? 16 : 8; }
+static inline int32_t qbrt_gfx_fontheight(uint32_t font) {
+    return font == 9 ? 8 : font == 15 ? 14 : font == 17 ? 16 : (int32_t)font;
+}
+
+/* The text cursor at the top left and VIEW PRINT on every row but the last
+ * (the "text" part of imgframe, and selectfont, which also sets the font). */
+void qbrt_gfx_text_home(qbrt_img *im);
+void qbrt_gfx_selectfont(qbrt_img *im, uint32_t font);
+/* width8050switch cleared (SCREEN, WIDTH) */
+void qbrt_gfx_width8050_off(void);
+/* Every cell a blank in attribute 7 (imgnew of a text image). */
+void qbrt_gfx_cells_blank(qbrt_img *im);
+/* The CLS methods on a page or image that is not the console (sub_cls). */
+void qbrt_gfx_page_cls(int32_t method, uint32_t bg, int32_t passed);
+
 static inline qbrt_img *qbrt_gfx_wp(void) { return &qbrt_gfx_imgs[qbrt_gfx_write_index]; }
 static inline qbrt_img *qbrt_gfx_rp(void) { return &qbrt_gfx_imgs[qbrt_gfx_read_index]; }
 
@@ -66,6 +116,11 @@ void qbrt_gfx_restorepalette(qbrt_img *im);
  * owned by the image and valid until the next call for it. NULL when out of
  * memory. */
 const uint32_t *qbrt_gfx_display_pixels(qbrt_img *im);
+/* The clock that picks the phase of the SCREEN 10 blink in
+ * qbrt_gfx_display_pixels, in milliseconds (libqb's GetTicks()): the
+ * monotonic platform clock. A test driver may point it elsewhere
+ * (runtime/tests/gfx/mode10_blink.c). */
+extern uint64_t (*qbrt_gfx_ticks_ms)(void);
 
 /* Blend tables (init_blend in libqb.cpp). */
 extern uint8_t *qbrt_gfx_cblend;
@@ -116,6 +171,32 @@ static inline void qbrt_gfx_pset_clip(qbrt_img *im, int32_t x, int32_t y, uint32
     if (x >= 0 && x < im->width && y >= 0 && y < im->height)
         qbrt_gfx_pset(im, x, y, col);
 }
+
+/* pset_and_clip() on the destination: clipped to the viewport. */
+static inline void qbrt_gfx_pset_view(qbrt_img *im, int32_t x, int32_t y, uint32_t col) {
+    if (x >= im->view_x1 && x <= im->view_x2 && y >= im->view_y1 && y <= im->view_y2)
+        qbrt_gfx_pset(im, x, y, col);
+}
+
+/* The pixel a point maps to under VIEW and WINDOW, as the "resolve
+ * coordinates" blocks of qb32_line, qb32_boxfill, sub_paint, GET and PUT
+ * write it (qbr_float_to_long, then the viewport origin). */
+static inline void qbrt_gfx_map(const qbrt_img *im, float x, float y, int32_t *ox, int32_t *oy) {
+    if (im->clipping_or_scaling == 2) {
+        *ox = qbrt_qbr_float_to_long(x * im->scaling_x + im->scaling_offset_x) + im->view_offset_x;
+        *oy = qbrt_qbr_float_to_long(y * im->scaling_y + im->scaling_offset_y) + im->view_offset_y;
+    } else if (im->clipping_or_scaling) {
+        *ox = qbrt_qbr_float_to_long(x) + im->view_offset_x;
+        *oy = qbrt_qbr_float_to_long(y) + im->view_offset_y;
+    } else {
+        *ox = qbrt_qbr_float_to_long(x);
+        *oy = qbrt_qbr_float_to_long(y);
+    }
+}
+
+/* qb32_boxfill on the destination, in the coordinates of VIEW and WINDOW
+ * (qbrt_draw.c). */
+void qbrt_gfx_boxfill(qbrt_img *wp, float x1f, float y1f, float x2f, float y2f, uint32_t col);
 
 /* C++ float-to-int conversion as the x86-64 cvtt* instructions do it:
  * truncation, INT32_MIN when out of range. */

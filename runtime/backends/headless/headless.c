@@ -57,6 +57,9 @@
 #else
 #define QBRT_IOS 0
 #endif
+#if defined(__SWITCH__) || defined(__WIIU__)
+#include <sys/iosupport.h>
+#endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten/syscalls.h>
 #include <poll.h>
@@ -1073,7 +1076,22 @@ int qbrt_plat_remove(const char *path) {
     return remove(path) == 0 ? 0 : pe_from_errno(errno);
 }
 
+/* devkitPro's libsysbase mkdir() and rename() index devoptab_list with
+ * FindDevice()'s result without testing it for -1 (rename compares the two
+ * results with each other only), so a "name:" prefix no device has crashes
+ * them where every other call fails with ENODEV (#594, ADR-1573). */
+static int no_device(const char *path) {
+#if defined(__SWITCH__) || defined(__WIIU__)
+    return FindDevice(path) < 0;
+#else
+    (void)path;
+    return 0;
+#endif
+}
+
 int qbrt_plat_rename(const char *from, const char *to) {
+    if (no_device(from) || no_device(to))
+        return pe_from_errno(ENODEV);
     if (rename(from, to) == 0)
         return 0;
     return errno == ENOENT ? QBRT_PE_NOT_FOUND
@@ -1083,6 +1101,8 @@ int qbrt_plat_rename(const char *from, const char *to) {
 }
 
 int qbrt_plat_mkdir(const char *path) {
+    if (no_device(path))
+        return pe_from_errno(ENODEV);
     return mkdir(path, S_IRWXU | S_IRWXG) == 0 ? 0 : pe_from_errno(errno);
 }
 

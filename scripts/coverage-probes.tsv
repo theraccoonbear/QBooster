@@ -152,17 +152,17 @@ _NEWHANDLER	error	ON ERROR GOTO _NEWHANDLER h\nPRINT 1\nSYSTEM\nh:\nRESUME NEXT
 CLS	console	CLS\nPRINT 1
 COLOR	console	COLOR 14, 1\nPRINT 1
 CONSOLE	console	CONSOLE = 1: PRINT CONSOLE	untested	An ordinary name in qb64pe 4.5.0 outside $CONSOLE (the probe prints 1 in both)
-CSRLIN	console	PRINT CSRLIN		On the console only (row 1, as qb64pe on Linux); fails fast on a screen or image
+CSRLIN	console	PRINT CSRLIN		Row 1 on the console, as qb64pe on Linux; the cursor row on a screen page or image
 INKEY$	console	PRINT LEN(INKEY$)
 INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT in a console program is supported (ADR-1290), not from a screen
 INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)
 LOCATE	console	LOCATE 2, 3\nPRINT 1
 OFF	console	$CONSOLE\n_CONSOLE OFF		Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...)
 ONLY	console	$CONSOLE:ONLY\nPRINT 1
-POS	console	PRINT POS(0)		On the console only (column 1, as qb64pe on Linux); fails fast on a screen or image
+POS	console	PRINT POS(0)		Column 1 on the console, as qb64pe on Linux; the cursor column on a screen page or image
 PRINT	console	PRINT 1
-SPC	console	PRINT SPC(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
-TAB	console	PRINT TAB(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
+SPC	console	PRINT SPC(3); 1		On the console, screen pages, images and in files (PRINT #, WRITE #); fails fast on an image narrower than one character; not in PRINT USING
+TAB	console	PRINT TAB(3); 1		On the console, screen pages, images and in files (PRINT #, WRITE #); fails fast on an image narrower than one character; not in PRINT USING
 USING	console	PRINT USING "##.#"; 1.25
 VIEW	console	VIEW PRINT 1 TO 10\nPRINT 1
 WIDTH	console	WIDTH 80, 25\nPRINT 1
@@ -368,7 +368,7 @@ PMAP	gfx	SCREEN 13\nPRINT PMAP(0, 0)		#272
 POINT	gfx	SCREEN 13\nPRINT POINT(0, 0)
 PRESET	gfx	SCREEN 13\nPRESET (1, 1)
 PSET	gfx	SCREEN 13\nPSET (1, 1), 4
-SCREEN	gfx	SCREEN 13\nPRINT 1		The statement; the SCREEN(row, column) function is rejected (#272)
+SCREEN	gfx	SCREEN 13\nPRINT 1		The statement and the SCREEN(row, column[, colorflag]) function (#590)
 WINDOW	gfx	SCREEN 13\nWINDOW (0, 0)-(1, 1)
 _ALPHA	gfx	PRINT _ALPHA(1)
 _ALPHA32	gfx	PRINT _ALPHA32(&HFF112233)
@@ -383,7 +383,7 @@ _BLUE32	gfx	PRINT _BLUE32(&HFF112233)
 _BRIGHTNESS32	gfx	PRINT _BRIGHTNESS32(&HFF112233)
 _CLEAR	gfx	_DEPTHBUFFER _CLEAR		Clause word of _DEPTHBUFFER
 _CLEARCOLOR	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_CLEARCOLOR _RGB32(0, 0, 0)\nPRINT _CLEARCOLOR
-_CLIP	gfx	SCREEN _NEWIMAGE(64, 64, 32)\ni& = _NEWIMAGE(8, 8, 32)\n_PUTIMAGE (-4, -4), i&, , , _CLIP		Clause word of _PUTIMAGE and graphics PUT
+_CLIP	gfx	SCREEN 13\nDIM a(9) AS INTEGER\nGET (0, 0)-(1, 1), a\nPUT (-1, -1), a, _CLIP		Clause word of graphics PUT
 _CLOCKWISE	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE _CLOCKWISE (0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1)		Clause word of _MAPTRIANGLE
 _COPYPALETTE	gfx	SCREEN 13\n_COPYPALETTE 0
 _DEFAULTCOLOR	gfx	PRINT _DEFAULTCOLOR
@@ -606,7 +606,7 @@ SETMEM	legacy	PRINT SETMEM(0)		qb64pe rejects it: Command not implemented (#272)
 TROFF	legacy	TRON\nTROFF\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
 TRON	legacy	TRON\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
 VARPTR	legacy	PRINT VARPTR(x)		Emulated DOS conventional memory (#272)
-VARPTR$	legacy	PRINT LEN(VARPTR$(x))		Emulated DOS conventional memory (#272)
+VARPTR$	legacy	PRINT LEN(VARPTR$(x))		For DRAW's = and X: the offset is a handle, not a DOS offset; not of a parameter or a TYPE element (ADR-1597)
 VARSEG	legacy	PRINT VARSEG(x)		Emulated DOS conventional memory (#272)
 WAIT	legacy	WAIT &H3DA, 8	platform-limited	Waits on an emulated I/O port
 _PRINTIMAGE	legacy	_PRINTIMAGE 0	platform-limited	Printer

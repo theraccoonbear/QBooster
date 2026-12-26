@@ -307,9 +307,9 @@ static void reject_gl(const char *name, const char *suffix, int line) {
  * qbooster does not implement are rejected (conformance/errors/unsupported_fn_*). */
 static void reject_function_name(const char *name, const char *suffix, int line) {
     static const char *const fns[] = {
-        "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
-        "SCREEN", "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
-        "IOCTL$", "VARPTR$", NULL};
+        "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "SADD",
+        "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
+        "IOCTL$", NULL};
     int dollar = !strcmp(suffix, "$");
     size_t n = strlen(name);
     for (int i = 0; fns[i]; i++) {
@@ -2171,9 +2171,15 @@ static void sema_proc(Sema *s, Proc *pr) {
         Param *pa = &pr->params[i];
         int as = pa->suffix[1] == 1;
         need_not_builtin(pa->name, as ? "" : pa->suffix, pa->line, "Invalid name");
-        for (int j = 0; j < i; j++)
-            if (!strcmp(pr->params[j].name, pa->name))
-                fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
+        /* qb64pe (source/qb64pe.bas, 'conflict with variable?'): two names of one scope
+         * clash when both are AS-declared or both have the same type; a suffix, a
+         * DEFtype or SINGLE gives the type of the rest. Arrays and scalars are apart. */
+        for (int j = 0; j < i; j++) {
+            Param *pb = &pr->params[j];
+            if (!strcmp(pb->name, pa->name) && !pb->is_array == !pa->is_array &&
+                ((pb->suffix[1] == 1 && as) || (pb->type == pa->type && pb->udt == pa->udt)))
+                fatal_at(pa->line, "Name already in use (%s)", pa->name);
+        }
         /* qb64pe accepts one, but the C++ it generates for it does not compile */
         if (qt_is_bit(pa->type))
             fatal_at(pa->line, "a _BIT parameter is not supported ('%s')", pa->name);

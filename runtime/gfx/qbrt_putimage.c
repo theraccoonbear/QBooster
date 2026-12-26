@@ -1,10 +1,10 @@
 /*
- * _PUTIMAGE between 32-bit images.
+ * _PUTIMAGE between 32-bit and palette images.
  *
  * Port of sub__putimage from QB64-PE 4.5.0 internal/c/libqb.cpp: the
- * software path for distinct 32-bit source and destination images, without
- * hardware images, text sources, palette images, VIEW and WINDOW. Pinned by
- * conformance/gfx_putimage.bas.
+ * software paths, an image onto itself included, without hardware images,
+ * text sources, VIEW and WINDOW. Pinned by conformance/gfx_putimage.bas,
+ * gfx_pal_putimage*.bas.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:
@@ -86,9 +86,19 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
         return;
     }
     if (si == di) {
-        /* libqb copies the image (func__copyimage) and puts the copy, but
-         * passes it the destination index where a handle is expected. */
-        qbrt_unimplemented("_PUTIMAGE with the same source and destination");
+        /* libqb puts a copy (func__copyimage) and frees it, but passes the
+         * destination index where a handle is expected: a destination image
+         * -k names SCREEN page k, made if missing, and the copy goes there;
+         * without a destination argument the copy is of page 0. Only a page
+         * given by number is put onto itself (conformance/gfx_pal_putimage_self). */
+        int32_t d0 = (passed & 32) && dst < 0 ? -dst : dst;
+        int32_t t = qbrt_copyimage(d0, 0, 0);
+        if (qbrt_new_error)
+            return;
+        qbrt_putimage(f_dx1, f_dy1, f_dx2, f_dy2, t, d0, f_sx1, f_sy1, f_sx2, f_sy2, passed | 8);
+        /* sub__freeimage does nothing while an error is pending */
+        if (!qbrt_new_error)
+            qbrt_freeimage(t, 1);
         return;
     }
 
