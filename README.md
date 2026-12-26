@@ -106,7 +106,7 @@ scripts/fetch-qb64pe-tests.sh && scripts/dev.sh make qb64pe-test   # QB64-PE 4.5
                           # output in build/qb64pe-tests/expected, about 7 minutes at 8 compiles at once
 make sss-audio-test       # SSS's musrender and voicerender: WAVs vs the qb64pe builds' sums (M4)
 scripts/dev.sh scripts/sss-audio-oracle.sh --bless   # re-record those sums from the qb64pe builds
-make oracle-test          # the oracle programs of oracle-programs.ref (INI-Manager) vs their qb64pe builds (ratchet: conformance/oracle-passing.txt)
+make oracle-test          # the oracle programs of oracle-programs.ref (INI-Manager, qtrek, Mars-Rescue; the last two as instrumented copies compared frame by frame, ADR-1629) vs their qb64pe builds (ratchet: conformance/oracle-passing.txt)
 scripts/dev.sh scripts/oracle-programs.sh --bless   # re-record their transcripts from the qb64pe builds
 make sss-determinism      # SSS's playthrough flat out vs --realtime with the qbooster build (M4; about 4 minutes)
 make sss-game             # SSS's game and imgdiff built with qbooster (build/sss-game/); --version/--help vs the qb64pe build

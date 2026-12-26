@@ -1,0 +1,89 @@
+' Scripted keys and frame capture for the instrumented oracle programs (ADR-1629).
+' scripts/oracle-programs.sh appends this text to a copy of the program's source,
+' after the program's instrument.sed has declared the QB variables below, called QBInit
+' and routed the key polls through QBKey$ (and, where a program has a blocking key wait,
+' QBWait$). The same text is built by qb64pe and by qbooster.
+'
+' keys.txt, in the program's directory, has one directive per line:
+'   max N          after the Nth QBKey$ call: save final.png and end with SYSTEM
+'   every K        save fNNNNN.png at every Kth QBKey$ call
+'   key CALL TOKEN QBKey$ returns TOKEN at call number CALL (empty at every other call)
+'   wait TOKEN     the next QBWait$ call returns TOKEN (in order); each call saves wNNN.png,
+'                  and a call past the last token saves waitend.png and ends with SYSTEM 3
+' TOKEN is esc, space, enter, up, down, left, right, f9, f10, or the character itself.
+' Counting calls instead of reading the clock makes a run the same in any build, however
+' it is paced.
+
+SUB QBInit
+    qbMax& = 0: qbEvery& = 0: qbNK% = 0: qbWN% = 0: qbWI% = 0
+    OPEN "keys.txt" FOR INPUT AS #9
+    DO WHILE NOT EOF(9)
+        LINE INPUT #9, qbl$
+        qbl$ = LTRIM$(RTRIM$(qbl$))
+        IF LEN(qbl$) > 0 THEN
+            qbp1% = INSTR(qbl$, " ")
+            qbcmd$ = LEFT$(qbl$, qbp1% - 1)
+            qbrest$ = MID$(qbl$, qbp1% + 1)
+            IF qbcmd$ = "max" THEN qbMax& = VAL(qbrest$)
+            IF qbcmd$ = "every" THEN qbEvery& = VAL(qbrest$)
+            IF qbcmd$ = "key" THEN
+                qbp2% = INSTR(qbrest$, " ")
+                qbNK% = qbNK% + 1
+                qbKF&(qbNK%) = VAL(LEFT$(qbrest$, qbp2% - 1))
+                qbKV$(qbNK%) = QBTok$(MID$(qbrest$, qbp2% + 1))
+            END IF
+            IF qbcmd$ = "wait" THEN
+                qbWN% = qbWN% + 1
+                qbWK$(qbWN%) = QBTok$(qbrest$)
+            END IF
+        END IF
+    LOOP
+    CLOSE #9
+END SUB
+
+FUNCTION QBTok$ (qbt$)
+    SELECT CASE qbt$
+        CASE "esc": QBTok$ = CHR$(27)
+        CASE "space": QBTok$ = " "
+        CASE "enter": QBTok$ = CHR$(13)
+        CASE "up": QBTok$ = CHR$(0) + CHR$(72)
+        CASE "down": QBTok$ = CHR$(0) + CHR$(80)
+        CASE "left": QBTok$ = CHR$(0) + CHR$(75)
+        CASE "right": QBTok$ = CHR$(0) + CHR$(77)
+        CASE "f10": QBTok$ = CHR$(0) + "D"
+        CASE "f9": QBTok$ = CHR$(0) + "C"
+        CASE ELSE: QBTok$ = qbt$
+    END SELECT
+END FUNCTION
+
+SUB QBDump (qbtag$)
+    _SAVEIMAGE qbtag$ + ".png"
+END SUB
+
+FUNCTION QBKey$
+    qbFr& = qbFr& + 1
+    qbk$ = ""
+    FOR qbi% = 1 TO qbNK%
+        IF qbKF&(qbi%) = qbFr& THEN qbk$ = qbKV$(qbi%)
+    NEXT
+    IF qbEvery& > 0 THEN
+        IF qbFr& MOD qbEvery& = 0 THEN QBDump "f" + RIGHT$("00000" + LTRIM$(STR$(qbFr&)), 5)
+    END IF
+    IF qbMax& > 0 THEN
+        IF qbFr& >= qbMax& THEN
+            QBDump "final"
+            SYSTEM
+        END IF
+    END IF
+    QBKey$ = qbk$
+END FUNCTION
+
+FUNCTION QBWait$
+    qbWI% = qbWI% + 1
+    QBDump "w" + RIGHT$("00" + LTRIM$(STR$(qbWI%)), 3)
+    IF qbWI% > qbWN% THEN
+        QBDump "waitend"
+        SYSTEM 3
+    END IF
+    QBWait$ = qbWK$(qbWI%)
+END FUNCTION

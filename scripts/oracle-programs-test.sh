@@ -17,10 +17,17 @@ mkdir -p "$P/sub" "$T/data/stand"
 printf '$CONSOLE:ONLY\nPRINT "args:"; _COMMANDCOUNT\nFOR i = 1 TO _COMMANDCOUNT: PRINT "["; COMMAND$(i); "]": NEXT\nOPEN "made.txt" FOR OUTPUT AS #1\nPRINT #1, "hello"\nCLOSE #1\nPRINT "no newline";\nSYSTEM 3\n' >"$P/sub/good.bas"
 printf '$CONSOLE:ONLY\na = 1: b = 2\n_GLRENDER _BEHIND\nPRINT a\nSYSTEM\n' >"$P/rejected.bas"
 printf '$CONSOLE:ONLY\nPRINT "same"\nSYSTEM\n' >"$P/other.bas"
+printf '$CONSOLE:ONLY\nPRINT "clock"\nSYSTEM\n' >"$P/inst.bas"
 git -C "$P" init -q
 git -C "$P" add -A
 git -C "$P" -c user.name=t -c user.email=t@t commit -q -m t
 printf '# test\nentry\tgood\tsub/good.bas\nrun\tgood\tone two\t\tthree\nrun\tgood\nentry\trejected\trejected.bas\nrun\trejected\nentry\tother\tother.bas\nrun\tother\n' >"$T/data/stand/runs.tsv"
+# an instrumented entry (ADR-1629): a sed script, a keys file and a stand-in helper
+printf 'entry\tinst\tinst.bas\tinst.sed\tk.txt\nrun\tinst\nentry\tnosed\tinst.bas\tnothing.sed\tk.txt\nrun\tnosed\n' >>"$T/data/stand/runs.tsv"
+printf 's/^PRINT "clock"$/PRINT "fixed": QBInit/\n' >"$T/data/stand/inst.sed"
+printf 's/^NOT PRESENT$/x/\n' >"$T/data/stand/nothing.sed"
+printf 'hello\n' >"$T/data/stand/k.txt"
+printf 'SUB QBInit\n    OPEN "keys.txt" FOR INPUT AS #9\n    LINE INPUT #9, k$\n    CLOSE #9\n    PRINT "keys:"; k$\nEND SUB\n' >"$T/data/frames-helper.bas"
 
 h() { # PASSING-CONTENT: run the harness, output in $T/out.txt, exit status in $st
     printf '%s\n' "$1" >"$T/passing.txt"
@@ -47,6 +54,13 @@ check "arguments with spaces and empty arguments reach the program" $?
 grep -qxF '== exit 3' "$tr" && grep -qxF '== no newline at the end' "$tr" &&
     grep -qE '^[0-9a-f]{64} [0-9]+ made\.txt$' "$tr" && ! grep -qE ' good(\.exe)?$' "$tr"
 check "exit status, a missing final newline and the files left behind (not the executable)" $?
+
+tri="$T/build/qbooster/stand/inst.txt"
+grep -qxF 'fixed' "$tri" && grep -qxF 'keys:hello' "$tri" && grep -qE '^[0-9a-f]{64} [0-9]+ keys\.txt$' "$tri"
+check "an instrumented entry runs the sed-edited copy with the helper and its keys file" $?
+[ "$(result nosed)" = transpile-fail ] && grep -q 'changed nothing' "$T/out.txt"
+check "an instrumentation script that changes nothing fails the entry" $?
+[ -z "$(git -C "$P" status --porcelain --untracked-files=all)" ]; check "the checkout is untouched by an instrumented build" $?
 
 mkdir -p "$T/data/stand/expected"
 head=$(git -C "$P" rev-parse HEAD)

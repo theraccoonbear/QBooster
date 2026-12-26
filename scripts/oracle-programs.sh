@@ -10,7 +10,7 @@
 # NAME defaults to every program with a conformance/oracle-programs/NAME/runs.tsv.
 # That file lists the program's entries (a source file in the checkout, built
 # as one executable) and the runs of each, in order (its header gives the
-# format). Each entry runs in a directory of its own that starts empty and
+# format; instrumented entries are described further down). Each entry runs in a directory of its own that starts empty and
 # holds its executable, so the files the program writes next to itself (it
 # makes its executable's directory current) stay out of the checkout. Every
 # run has a wall-clock limit, stdin from /dev/null and at most 1 MiB of
@@ -24,6 +24,19 @@
 # the qb64pe build; it is only ever written by --bless, and its header names
 # the qb64pe version and the program's commit. A qbooster run of a program
 # whose transcripts were blessed for another commit than the pinned one fails.
+#
+# An entry that draws to a window and polls the keyboard in real time cannot be
+# compared as it is: it seeds from the clock, paces itself by the clock, and
+# neither build can capture its screen from outside (ADR-1629). Such an entry
+# has two more fields, an instrument.sed and a keys.txt (both under
+# conformance/oracle-programs/NAME/). The checkout is copied into build/, the
+# copy's source is passed through the sed script and conformance/oracle-programs/
+# frames-helper.bas is appended to it; the copy is what both builders compile,
+# so they build the same text. The program then reads its keys from keys.txt
+# (copied to the run directory) by call count, not by clock, and saves its
+# screen with _SAVEIMAGE at fixed calls. The frames are files left in the run
+# directory, so the transcript holds their sha256 and the goldens are hashes.
+# qb64pe runs such an entry under xvfb-run. The checkout itself is never written.
 #
 # Each entry ends as one of:
 #   pass            the transcript is the expected one
@@ -173,10 +186,35 @@ build() {
     echo "built"
 }
 
+# instrument NAME SRC SOURCE SED DEST: DEST is a copy of the checkout SRC (without .git)
+# whose SOURCE went through the entry's sed script and has the frames helper appended
+instrument() {
+    local name=$1 from=$2 source=$3 sedf="$DATA/$1/$4" dest=$5 out
+    [ -f "$sedf" ] || { echo "no $sedf"; return 1; }
+    [ -f "$DATA/frames-helper.bas" ] || { echo "no $DATA/frames-helper.bas"; return 1; }
+    rm -rf "$dest"
+    cp -R "$from" "$dest" && rm -rf "$dest/.git" || return 1
+    out="$dest/$source.instrumented"
+    sed -f "$sedf" "$from/$source" >"$out" || return 1
+    if cmp -s "$out" "$from/$source"; then
+        echo "$sedf changed nothing in $source"
+        return 1
+    fi
+    # the helper has the source's line endings
+    { printf '\n'
+      if grep -q $'\r' "$from/$source"; then sed 's/$/\r/' "$DATA/frames-helper.bas"; else cat "$DATA/frames-helper.bas"; fi
+    } >>"$out"
+    mv "$out" "$dest/$source"
+}
+
 # transcript NAME ENTRY RUNDIR EXE: run the entry's runs; the transcript on stdout
 transcript() {
     local name=$1 entry=$2 run=$3 exe=$4 n=0 line status
-    local -a f
+    local -a f wrap=()
+    # an instrumented entry draws to a window: qb64pe needs an X server (a private one per run)
+    if [ -n "$5" ] && [ "$BUILDER" = qb64pe ]; then
+        wrap=(timeout $((RUN_TIMEOUT + 30)) xvfb-run -a -s "-screen 0 1280x1024x24")
+    fi
     while IFS= read -r line; do
         IFS=$US read -r -a f <<<"${line//$'\t'/$US}"
         [ "${f[0]}" = run ] && [ "${f[1]}" = "$entry" ] || continue
@@ -184,10 +222,12 @@ transcript() {
         printf '== run %d:' "$n"
         [ ${#f[@]} -le 2 ] || printf ' [%s]' "${f[@]:2}"
         printf '\n'
-        (cd "$run" && timeout "$RUN_TIMEOUT" "$exe" "${f[@]:2}" </dev/null 2>>"$run.err" | head -c 1048576 >"$run.raw"
+        (cd "$run" && "${wrap[@]}" timeout "$RUN_TIMEOUT" "$exe" "${f[@]:2}" </dev/null 2>>"$run.err" | head -c 1048576 >"$run.raw"
             exit "${PIPESTATUS[0]}")
         status=$?
-        sed -e "s|$run|RUN|g" "$run.raw"
+        # xvfb-run folds the program's standard error into its standard output, where the dev
+        # image's libasound reports the missing sound card
+        sed -e "s|$run|RUN|g" ${wrap[@]+-e '/^ALSA lib /d'} "$run.raw"
         [ -z "$(tail -c 1 "$run.raw")" ] || printf '\n== no newline at the end\n'
         rm -f "$run.raw"
         echo "== exit $status"
@@ -222,22 +262,34 @@ for name in "$@"; do
     while IFS= read -r line; do
         IFS=$US read -r -a f <<<"${line//$'\t'/$US}"
         [ "${f[0]}" = entry ] || continue
-        entry=${f[1]} source=${f[2]}
+        entry=${f[1]} source=${f[2]} sedname=${f[3]:-} keys=${f[4]:-}
         id="$name/$entry"
         ENTRIES+=("$id")
         run="$OUT/$name/$entry"
         mkdir -p "$run"
         exe="$run/$entry"
-        res=$(build "$src" "$source" "$exe" "$run.build.log")
+        bsrc=$src
+        : >"$run.build.log"
+        if [ -n "$sedname" ]; then
+            bsrc="$run.src"
+            if [ ! -f "$DATA/$name/$keys" ] || ! instrument "$name" "$src" "$source" "$sedname" "$bsrc" >"$run.build.log" 2>&1; then
+                [ -f "$DATA/$name/$keys" ] || echo "no $DATA/$name/$keys" >>"$run.build.log"
+                RESULT[$id]=transpile-fail
+                DETAIL[$id]="instrumentation: $(head -n 1 "$run.build.log" | head -c 200)"
+                continue
+            fi
+            cp "$DATA/$name/$keys" "$run/keys.txt"
+        fi
+        res=$(build "$bsrc" "$source" "$exe" "$run.build.log")
         if [ "$res" != built ]; then
             RESULT[$id]=$res
             DETAIL[$id]=$(grep -m1 -E 'error' "$run.build.log" | head -c 200)
             [ -n "${DETAIL[$id]}" ] || DETAIL[$id]=$(head -n 1 "$run.build.log" | head -c 200)
             continue
         fi
-        rm -f "$exe.c" "$exe.o" "$run".*.o
+        rm -f "$exe.c" "$exe.o" "$run".*.o "$exe.h" "$exe".[0-9]*.c "$exe".[0-9]*.o
         : >"$run.err"
-        transcript "$name" "$entry" "$run" "$exe" >"$run.txt"
+        transcript "$name" "$entry" "$run" "$exe" "$sedname" >"$run.txt"
         if [ "$MODE" = bless ]; then
             if grep -q '^== exit 124$' "$run.txt"; then
                 die "$id: a run of the qb64pe build hit the time limit; nothing blessed for it"

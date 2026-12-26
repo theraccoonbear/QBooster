@@ -1,0 +1,74 @@
+# Mars-Rescue script "quit" (ADR-1629): intro, difficulty 3, wave 1 flown with the thrusters in all
+# directions, ESC in the game (score screen), ESC at its prompt.
+every 15
+max 600
+wait enter
+wait 3
+wait esc
+key 2 up
+key 5 up
+key 8 up
+key 11 up
+key 14 up
+key 17 up
+key 20 right
+key 23 right
+key 26 right
+key 29 up
+key 32 up
+key 35 up
+key 38 left
+key 41 left
+key 44 left
+key 47 up
+key 50 up
+key 53 up
+key 56 down
+key 59 down
+key 62 down
+key 65 right
+key 68 right
+key 71 right
+key 74 up
+key 77 up
+key 80 up
+key 83 left
+key 86 left
+key 89 left
+key 92 up
+key 95 up
+key 98 up
+key 101 up
+key 104 up
+key 107 up
+key 110 right
+key 113 right
+key 116 right
+key 119 up
+key 122 up
+key 125 up
+key 128 left
+key 131 left
+key 134 left
+key 137 up
+key 140 up
+key 143 up
+key 146 down
+key 149 down
+key 152 down
+key 155 right
+key 158 right
+key 161 right
+key 164 up
+key 167 up
+key 170 up
+key 173 left
+key 176 left
+key 179 left
+key 182 up
+key 185 up
+key 188 up
+key 191 up
+key 194 up
+key 197 up
+key 200 esc

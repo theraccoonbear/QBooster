@@ -1,0 +1,10 @@
+# Mars-Rescue (ADR-1629): the game, instrumented (mars-rescue/instrument.sed and frames-helper.bas) so that its
+# keys come by call count and its screen is saved at fixed calls. Fields are separated by single TABs.
+#   entry NAME SOURCE SED KEYS
+#   run NAME
+entry	win	mars22.bas	instrument.sed	win.keys.txt
+run	win
+entry	quit	mars22.bas	instrument.sed	quit.keys.txt
+run	quit
+entry	unmodified	mars22.bas
+# unmodified: compile only. Both builds wait on the intro screen for a key that nothing sends, so there is no run to record.

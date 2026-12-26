@@ -1,0 +1,12 @@
+# qtrek (ADR-1629): the game, instrumented (qtrek/instrument.sed and frames-helper.bas) so that its keys
+# come by call count and its screen is saved at fixed calls. Fields are separated by single TABs.
+#   entry NAME SOURCE SED KEYS
+#   run NAME
+entry	play	qtrek.bas	instrument.sed	play.keys.txt
+run	play
+entry	sweep	qtrek.bas	instrument.sed	sweep.keys.txt
+run	sweep
+entry	fire	qtrek.bas	instrument.sed	fire.keys.txt
+run	fire
+entry	unmodified	qtrek.bas
+# unmodified: compile only. Both builds wait on the title screen for a key that nothing sends, so there is no run to record.

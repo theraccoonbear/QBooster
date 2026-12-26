@@ -5,3 +5,10 @@
 # and the program dropped it.
 ini-manager/ini-tests
 ini-manager/iniman
+qtrek/unmodified
+qtrek/play
+qtrek/sweep
+qtrek/fire
+mars-rescue/unmodified
+mars-rescue/win
+mars-rescue/quit
