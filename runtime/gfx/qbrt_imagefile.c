@@ -20,7 +20,7 @@
 #define INVALID_HANDLE (-1)
 
 /* A NUL-terminated copy of s with its separators made the host's (filepath_fix_directory). */
-static char *fixed_path(const qbrt_str *s) {
+char *qbrt_gfx_fixed_path(const qbrt_str *s) {
     char *p = malloc((size_t)s->len + 1);
     if (!p)
         abort();
@@ -45,7 +45,7 @@ static char *case_copy(const qbrt_str *s, int upper) {
 }
 
 /* Reads a whole file; NULL if it cannot be opened or read. */
-static unsigned char *read_file(const char *path, size_t *len) {
+unsigned char *qbrt_gfx_read_file(const char *path, size_t *len) {
     int h = qbrt_plat_file_open(path, QBRT_FILE_READ);
     int64_t size;
     unsigned char *buf;
@@ -139,8 +139,8 @@ int32_t qbrt_loadimage(qbrt_str *name, int32_t bpp, qbrt_str *req, int32_t passe
         data = (const unsigned char *)name->chr;
         len = (size_t)name->len;
     } else {
-        char *path = fixed_path(name);
-        file = read_file(path, &len);
+        char *path = qbrt_gfx_fixed_path(name);
+        file = qbrt_gfx_read_file(path, &len);
         free(path);
         if (!file)
             return INVALID_HANDLE;
@@ -223,7 +223,7 @@ void qbrt_saveimage(qbrt_str *name, int32_t handle, qbrt_str *req, int32_t passe
         free(r);
     }
 
-    path = fixed_path(name);
+    path = qbrt_gfx_fixed_path(name);
     flen = strlen(path);
     for (i = 0; flen > 4 && i < NFORMATS; i++) {
         size_t k;

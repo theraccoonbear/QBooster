@@ -60,6 +60,14 @@ SUB QBDump (qbtag$)
     _SAVEIMAGE qbtag$ + ".png"
 END SUB
 
+' The program's own END (its exit path) waits for a key in the window, which the run's
+' exit-input script types once exitready exists (scripts/oracle-programs.sh).
+SUB QBExit
+    QBDump "exit"
+    OPEN "exitready" FOR OUTPUT AS #99
+    CLOSE #99
+END SUB
+
 FUNCTION QBKey$
     qbFr& = qbFr& + 1
     qbk$ = ""

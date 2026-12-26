@@ -1859,8 +1859,7 @@ static void parse_declare_library(Parser *p, int line) {
     if (is_kw(cur(p), "DYNAMIC") || is_kw(cur(p), "CUSTOMTYPE") || is_kw(cur(p), "STATIC"))
         fatal_at(line, "DECLARE %s LIBRARY is not supported: native library bindings are excluded (ADR-1317)", cur(p)->text);
     expect_kw(p, "LIBRARY");
-    if (p->proc)
-        fatal_at(line, "DECLARE LIBRARY inside a SUB or FUNCTION is not supported");
+    /* inside a SUB or FUNCTION too: the names are global as in qb64pe (case declare_library_in_proc) */
     /* without a name the block holds only the allowlisted C functions (ADR-1592) */
     int unnamed = cur(p)->kind != TK_STRING;
     char *lib = unnamed ? xstrdup("") : xstrndup(cur(p)->text, cur(p)->len);

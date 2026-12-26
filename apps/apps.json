@@ -24,6 +24,28 @@
       "args": [],
       "storage_key_up": 2,
       "size_budget_mb": 30
+    },
+    {
+      "name": "deepcable",
+      "title": "Deepcable",
+      "description": "An original game for this project: a survey drone lays fibre cable through cave chambers, collecting ore and avoiding rock and its own cable. Arrow keys or WASD steer, P pauses, M toggles sound.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/639",
+      "publishable": true,
+      "licence": {
+        "text": "MIT License",
+        "url": "https://github.com/theraccoonbear/QBooster/blob/main/LICENSE"
+      },
+      "source": {
+        "kind": "in-repo",
+        "path": "apps/deepcable"
+      },
+      "entry": "deepcable.bas",
+      "data": [],
+      "program": "/app/deepcable",
+      "persist": [],
+      "args": [],
+      "size_budget_mb": 20
     }
   ]
 }

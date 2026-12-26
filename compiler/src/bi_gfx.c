@@ -698,6 +698,39 @@ static void type_loadimage(Sema *s, Expr *e) {
     e->ct = CT_INT;
 }
 
+/* _LOADFONT(file$, size& [, requirements$] [, index&]) (id.specialformat ?,?[,[?][,[?]]]):
+ * positional, as libqb's passed mask: 1 = requirements, 2 = index */
+static void type_loadfont(Sema *s, Expr *e) {
+    e->passed = positional_args(s, &e->args, &e->nargs, "SLsl", "_LOADFONT", e->line);
+    e->qt = QT_LONG;
+    e->ct = CT_INT;
+}
+
+/* _MAPUNICODE unicode TO ascii (id.specialformat ?{To}?) */
+static Stmt *parse_mapunicode(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 2);
+    st->args[0] = px_expr(p);
+    px_expect_kw(p, "TO");
+    st->args[1] = px_expr(p);
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_mapunicode(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_mapunicode(Emitter *E, Stmt *st) {
+    StrBuf b;
+    sb_init(&b);
+    sb_puts(&b, RT("mapunicode") "(");
+    put_arg(&b, st->args[0], 'L');
+    sb_puts(&b, ", ");
+    put_arg(&b, st->args[1], 'L');
+    sb_puts(&b, ");");
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
+
 /* _SAVEIMAGE file$ [, image [, requirements$]] */
 static void sema_saveimage(Sema *s, Stmt *st) {
     st->mode = positional_args(s, &st->args, &st->nargs, "Sls", "_SAVEIMAGE", st->line);
@@ -1002,6 +1035,10 @@ const Builtin gfx_funcs[] = {
     {"_BLEND", "blend_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_FONT", "font_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_PRINTMODE", "printmode_get", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_FONTWIDTH", "fontwidth", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_FONTHEIGHT", "fontheight", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_MAPUNICODE", "mapunicode_get", "L", QT_LONG, 0, NULL, NULL, 0},
+    {"_LOADFONT", "loadfont", "SLsl", QT_LONG, 0, type_loadfont, NULL, 0},
     {"_COPYIMAGE", "copyimage", "Ll", QT_LONG, 0, NULL, NULL, 0},
     {"_DEFAULTCOLOR", "defaultcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
     {"_BACKGROUNDCOLOR", "backgroundcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
@@ -1030,6 +1067,8 @@ const StmtDef gfx_stmts[] = {
     {"_BLEND", NULL, "blend", "l", NULL, NULL, NULL},
     {"_DONTBLEND", NULL, "dontblend", "l", NULL, NULL, NULL},
     {"_FONT", NULL, "font_set", "Ll", NULL, NULL, NULL},
+    {"_FREEFONT", NULL, "freefont", "L", NULL, NULL, NULL},
+    {"_MAPUNICODE", NULL, NULL, NULL, parse_mapunicode, sema_mapunicode, emit_mapunicode},
     {"_PRINTMODE", NULL, NULL, NULL, parse_printmode, sema_printmode, emit_printmode},
     {"_CONSOLE", NULL, NULL, NULL, parse_console, sema_console, emit_console},
     {"_PALETTECOLOR", NULL, "palettecolor_set", "LLl", NULL, NULL, NULL},
