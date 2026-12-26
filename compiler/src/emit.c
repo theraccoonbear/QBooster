@@ -2852,6 +2852,10 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             ex_line(E, RT("system") "(0);");
         }
         return;
+    case ST_STOP:
+        /* the value is checked and not evaluated (qb64pe.bas, STOP) */
+        ex_line(E, RT("system") "(0);");
+        return;
     case ST_EXT:
         if (s->def->emit) {
             s->def->emit(E, s);
