@@ -27,16 +27,16 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | [Math and numeric conversion](#math) | 58 | 0 | 0 | 0 | 0 | 0 | 58 |
 | [Program, environment, time](#system) | 14 | 0 | 6 | 0 | 5 | 0 | 25 |
 | [Error handling and event trapping](#error) | 12 | 0 | 2 | 1 | 0 | 0 | 15 |
-| [Graphics](#gfx) | 29 | 0 | 34 | 0 | 0 | 0 | 63 |
+| [Graphics](#gfx) | 36 | 0 | 27 | 0 | 0 | 0 | 63 |
 | [Images and fonts](#image) | 11 | 0 | 11 | 0 | 0 | 0 | 22 |
 | [Window, desktop, dialogs, clipboard](#window) | 5 | 0 | 14 | 0 | 26 | 0 | 45 |
 | [Keyboard, mouse, game controllers](#input) | 19 | 0 | 11 | 0 | 2 | 0 | 32 |
 | [Sound](#sound) | 4 | 0 | 26 | 0 | 0 | 0 | 30 |
 | [Memory (_MEM)](#mem) | 9 | 0 | 1 | 0 | 0 | 0 | 10 |
 | [Networking](#net) | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
-| [Legacy DOS and hardware](#legacy) | 0 | 4 | 18 | 0 | 6 | 0 | 28 |
+| [Legacy DOS and hardware](#legacy) | 1 | 4 | 17 | 0 | 6 | 0 | 28 |
 | [Excluded: OpenGL and native library bindings (ADR-1317)](#excluded) | 0 | 0 | 0 | 0 | 0 | 343 | 343 |
-| **All** | **360** | **10** | **139** | **1** | **54** | **343** | **907** |
+| **All** | **368** | **10** | **131** | **1** | **54** | **343** | **907** |
 
 Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; the class records what each target can offer, not what qbooster implements. What each target does with them is decided in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md) and listed in [platforms.md](platforms.md).
 
@@ -420,17 +420,17 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; 
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
 | `CIRCLE` | statement | supported | [gfx_pal_circle.bas](../conformance/gfx_pal_circle.bas) (+16) |  |
-| `DRAW` | statement | missing | [draw_prefix.bas](../conformance/draw_prefix.bas) (+19); rejected: unsupported statement 'DRAW' |  |
+| `DRAW` | statement | supported | [draw_prefix.bas](../conformance/draw_prefix.bas) (+19) |  |
 | `LINE` | statement | supported | [line_input_console.bas](../conformance/line_input_console.bas) (+79) | LINE INPUT # from files is supported; keyboard LINE INPUT in a console program is supported (see INPUT) |
 | `PAINT` | statement | supported | [gfx_paint_forms.bas](../conformance/gfx_paint_forms.bas) (+12) |  |
 | `PALETTE` | statement | supported | [gfx_pal_modes_color.bas](../conformance/gfx_pal_modes_color.bas) (+6) |  |
-| `PCOPY` | statement | missing | [gfx_screen_pages.bas](../conformance/gfx_screen_pages.bas) (+2); rejected: SCREEN takes at most 1 argument, got 4 |  |
-| `PMAP` | function | missing | [gfx_pmap.bas](../conformance/gfx_pmap.bas) (+2); rejected: the function PMAP is not supported | #272 |
+| `PCOPY` | statement | supported | [gfx_screen_pages.bas](../conformance/gfx_screen_pages.bas) (+2) |  |
+| `PMAP` | function | supported | [gfx_pmap.bas](../conformance/gfx_pmap.bas) (+2) | #272 |
 | `POINT` | function | supported | [gfx_cls_image.bas](../conformance/gfx_cls_image.bas) (+79) |  |
-| `PRESET` | statement | missing | [gfx_preset.bas](../conformance/gfx_preset.bas) (+4); rejected: expected ')', found ',' |  |
+| `PRESET` | statement | supported | [gfx_preset.bas](../conformance/gfx_preset.bas) (+4) |  |
 | `PSET` | statement | supported | [gfx_pal_pset.bas](../conformance/gfx_pal_pset.bas) (+64) |  |
 | `SCREEN` | function, statement | supported | [screen_fn_console.bas](../conformance/screen_fn_console.bas) (+78) | The statement and the SCREEN(row, column[, colorflag]) function (#590) |
-| `WINDOW` | statement | missing | [gfx_window_basic.bas](../conformance/gfx_window_basic.bas) (+12); rejected: expected ')', found ',' |  |
+| `WINDOW` | statement | supported | [gfx_window_basic.bas](../conformance/gfx_window_basic.bas) (+12) |  |
 | `_ALPHA` | function | missing | rejected: Invalid array name |  |
 | `_ALPHA32` | function | supported | [gfx_rgb_unsigned.bas](../conformance/gfx_rgb_unsigned.bas) (+11) |  |
 | `_ANTICLOCKWISE` | keyword | missing | rejected: expected ')', found ',' | Clause word of _MAPTRIANGLE |
@@ -444,7 +444,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; 
 | `_BRIGHTNESS32` | function | missing | rejected: Invalid array name |  |
 | `_CLEAR` | keyword | missing | rejected: SUB '_DEPTHBUFFER' is not defined | Clause word of _DEPTHBUFFER |
 | `_CLEARCOLOR` | function, statement | missing | rejected: SUB '_CLEARCOLOR' is not defined |  |
-| `_CLIP` | keyword | missing | [gfx_getput_pal13.bas](../conformance/gfx_getput_pal13.bas) (+3); rejected: expected ')', found ',' | Clause word of graphics PUT |
+| `_CLIP` | keyword | supported | [gfx_getput_pal13.bas](../conformance/gfx_getput_pal13.bas) (+3) | Clause word of graphics PUT |
 | `_CLOCKWISE` | keyword | missing | rejected: expected ')', found ',' | Clause word of _MAPTRIANGLE |
 | `_COPYPALETTE` | statement | supported | [gfx_pal_palette.bas](../conformance/gfx_pal_palette.bas) |  |
 | `_DEFAULTCOLOR` | function | supported | [gfx_defaultcolor.bas](../conformance/gfx_defaultcolor.bas) (+15) |  |
@@ -467,7 +467,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; 
 | `_NONE` | keyword | missing | rejected: SUB '_CLEARCOLOR' is not defined | Clause word of _CLEARCOLOR |
 | `_ONLYBACKGROUND` | keyword | supported | [gfx_font_printmode.bas](../conformance/gfx_font_printmode.bas) (+3) |  |
 | `_PALETTECOLOR` | function, statement | supported | [gfx_pal_image.bas](../conformance/gfx_pal_image.bas) (+11) |  |
-| `_PIXELSIZE` | function | missing | [gfx_pixelsize.bas](../conformance/gfx_pixelsize.bas) (+2); rejected: Invalid variable name |  |
+| `_PIXELSIZE` | function | supported | [gfx_pixelsize.bas](../conformance/gfx_pixelsize.bas) (+2) |  |
 | `_PRINTMODE` | function, statement | supported | [gfx_font_printmode.bas](../conformance/gfx_font_printmode.bas) (+8) |  |
 | `_RED` | function | missing | rejected: Invalid array name |  |
 | `_RED32` | function | supported | [gfx_rgb_unsigned.bas](../conformance/gfx_rgb_unsigned.bas) (+10) |  |
@@ -695,7 +695,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; 
 | `TROFF` | statement | missing | rejected: SUB 'TRON' is not defined | qb64pe compiles it as a no-op (sub_stub) |
 | `TRON` | statement | missing | rejected: SUB 'TRON' is not defined | qb64pe compiles it as a no-op (sub_stub) |
 | `VARPTR` | function | missing | rejected: the function VARPTR is not supported | Emulated DOS conventional memory (#272) |
-| `VARPTR$` | function | missing | [draw_vars.bas](../conformance/draw_vars.bas) (+2); rejected: the function VARPTR$ is not supported | For DRAW's = and X: the offset is a handle, not a DOS offset; not of a parameter or a TYPE element (ADR-1597) |
+| `VARPTR$` | function | supported | [draw_vars.bas](../conformance/draw_vars.bas) (+2) | For DRAW's = and X: the offset is a handle, not a DOS offset; not of a parameter or a TYPE element (ADR-1597) |
 | `VARSEG` | function | missing | rejected: the function VARSEG is not supported | Emulated DOS conventional memory (#272) |
 | `WAIT` | statement | [platform-limited](platforms.md#kw-wait) | rejected: SUB 'WAIT' is not defined | Waits on an emulated I/O port |
 | `_PRINTIMAGE` | statement | [platform-limited](platforms.md#kw-printimage) | rejected: SUB '_PRINTIMAGE' is not defined | Printer |
