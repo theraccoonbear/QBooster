@@ -1,0 +1,4 @@
+returned 1
+dh_out1: released hide-dontwait
+returned 2
+dh_out2: released dontwait-hide

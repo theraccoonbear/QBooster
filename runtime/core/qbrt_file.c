@@ -2104,6 +2104,27 @@ void qbrt_shell_hidden(qbrt_str *cmd, int32_t passed) {
     shell_run(cmd, NULL);
 }
 
+/* sub_shell3 and sub_shell4 (SHELL _DONTWAIT, and with _HIDE in either order): the
+ * command is started and the program goes on; with _HIDE a missing or empty command
+ * is error 5 (libqb has no console to launch). */
+void qbrt_shell_dontwait(qbrt_str *cmd, int32_t passed) {
+    if (qbrt_new_error || !passed || !cmd->len)
+        return;
+    char *c = cstr(cmd);
+    qbrt_plat_shell_nowait(c);
+    free(c);
+}
+
+void qbrt_shell_dontwait_hidden(qbrt_str *cmd, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    if (!passed || !cmd->len) {
+        qbrt_error(5);
+        return;
+    }
+    qbrt_shell_dontwait(cmd, passed);
+}
+
 int64_t qbrt_shell_func(qbrt_str *cmd) {
     if (qbrt_new_error)
         return 1;
