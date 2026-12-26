@@ -1,0 +1,8 @@
+console:-11  5  3  16  7  0  0  3  0 
+mode 0:-12  7  2  16  7  0  0 
+text page:-13  3  9  7  0 
+[38;5;4m[48;5;2m[38;5;7m[48;5;0mafter COLOR on the console: 7  0  7 
+PSET
+error 5 
+copy:-15  3  9  7 
+after free:-12 

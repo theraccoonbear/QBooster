@@ -1,0 +1,7 @@
+no handle first: 0 
+page 0:-2  64000  1  77 
+no handle on page 0 after an image:-1  64000 
+error 258 
+invalid handle:-1  0 
+no handle after an invalid one:-12345  25 
+page 1: 307200  9 page 0: 307200  0  0 

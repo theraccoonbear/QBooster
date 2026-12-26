@@ -90,6 +90,11 @@ void qbrt_gfx_restorepalette(qbrt_img *im);
  * owned by the image and valid until the next call for it. NULL when out of
  * memory. */
 const uint32_t *qbrt_gfx_display_pixels(qbrt_img *im);
+/* The clock that picks the phase of the SCREEN 10 blink in
+ * qbrt_gfx_display_pixels, in milliseconds (libqb's GetTicks()): the
+ * monotonic platform clock. A test driver may point it elsewhere
+ * (runtime/tests/gfx/mode10_blink.c). */
+extern uint64_t (*qbrt_gfx_ticks_ms)(void);
 
 /* Blend tables (init_blend in libqb.cpp). */
 extern uint8_t *qbrt_gfx_cblend;
