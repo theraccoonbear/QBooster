@@ -1,0 +1,18 @@
+base 777 
+unicode -1 5  777 
+unicode 65536 5  777 
+unicode 65535.6 5  777 
+ascii -1 5  777 
+ascii 256 5  777 
+ascii 255.6 5  160 
+both bad 5 
+huge 5  777 
+ok after 0  5 
+fn -1 5  0 
+fn 256 5  0 
+fn 255.6 5  0 
+fn -0.4 0  0 
+fn ok 0  5 
+subscript in unicode 9  101 
+subscript in ascii 9  101  0 
+subscript in function 9  0 

@@ -223,6 +223,12 @@ unsigned char *qbrt_png_decode(const unsigned char *data, int len, int *w, int *
 unsigned char *qbrt_png_encode(const unsigned char *rgba, int w, int h, int *len);
 void qbrt_png_free(void *p);
 
+/* qbrt_imagefile.c: a NUL-terminated copy of s with the host's path separators
+ * (filepath_fix_directory); a whole file read through platform.h, NULL when it
+ * cannot be opened or read. Free both with free(). */
+char *qbrt_gfx_fixed_path(const qbrt_str *s);
+unsigned char *qbrt_gfx_read_file(const char *path, size_t *len);
+
 extern const uint8_t qbrt_font8[256][8];
 extern const uint8_t qbrt_font16[256][16];
 
