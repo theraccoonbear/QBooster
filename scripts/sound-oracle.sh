@@ -13,7 +13,9 @@
 # pauses and resumes the voices itself), so that qb64pe hands them to its
 # device as one block (a device that runs dry between two statements would
 # insert silence at a moment that depends on timing), and ends by waiting for
-# PLAY(0) to reach 0.
+# the four voices to run dry (PLAY(0) + PLAY(1) + PLAY(2) + PLAY(3) = 0): the
+# device is paced like a real one (below), so a program that ended with sound
+# still queued would have it cut off.
 #
 # A program whose first lines read "' dc: 0.25" and "' ref: NAME2" mixes sounds
 # with the default raw queue, which it fills with 0.25 (_SNDRAW). NAME2 is the
@@ -22,15 +24,20 @@
 # and run dry at moments of their own), so the check is that the frames of
 # NAME2 are in the capture, each as they are or summed with the DC, at least
 # 32 of them summed (scripts/sound-mixcheck.c); the line recorded for the
-# program is NAME2's. qb64pe's own runs are not stable either: a voice may
-# start a device period late, and a run may crash at its end, so a qb64pe run
-# is repeated (--bless: two of three captures must agree; --check: up to four
-# captures, until the recorded sum).
+# program is NAME2's. A qb64pe run may crash at its end, so a run that exits
+# non-zero is run again (up to three times); --bless takes the sum two of
+# three captures agree on. --check takes one capture per case: the device is
+# paced (below), so a capture that differs is a failure, not a reason to
+# capture again.
 #
 # qb64pe's console build plays through miniaudio's ALSA backend. Here ALSA's
 # default PCM is a `file` plugin over a `null` slave (ALSA_CONFIG_PATH names a
 # generated configuration), so the device writes every frame it is given, as
-# 32-bit float stereo, to a file; no sound card is needed. The qbooster build
+# 32-bit float stereo, to a FIFO that scripts/sound-pace.c drains into a file
+# at the rate of a real device (the `null` slave never makes the device thread
+# wait, and a device thread that runs thousands of times faster than a card
+# starts the voices of one PLAY a period apart in one capture in several:
+# ADR-1644, #644); no sound card is needed. The qbooster build
 # writes the frames it queues with QBRT_AUDIO_WAV. scripts/sound-trim.c drops
 # the all-zero frames before the first and after the last non-zero frame (the
 # device writes silence while it is idle) and the script records the frame
@@ -53,6 +60,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 CC=${CC:-cc}
 RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-60}
 COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
+DEVICE_RATE=48000
 DATA="$ROOT/conformance/sound"
 EXPECTED="$DATA/expected.txt"
 
@@ -96,6 +104,10 @@ fi
 mkdir -p "$OUT/bin" "$OUT/frames"
 TRIM="$OUT/bin/sound-trim"
 "$CC" -std=c99 -Wall -Wextra -O2 -o "$TRIM" scripts/sound-trim.c || die "cannot build scripts/sound-trim.c"
+PACE="$OUT/bin/sound-pace"
+if [ "$BUILDER" = qb64pe ]; then
+    "$CC" -std=c99 -Wall -Wextra -O2 -o "$PACE" scripts/sound-pace.c || die "cannot build scripts/sound-pace.c"
+fi
 MIXCHECK="$OUT/bin/sound-mixcheck"
 "$CC" -std=c99 -Wall -Wextra -O2 -o "$MIXCHECK" scripts/sound-mixcheck.c || die "cannot build scripts/sound-mixcheck.c"
 
@@ -124,6 +136,7 @@ capture_case() {
         "$TRIM" wav "$OUT/frames/$name.wav" "$trimmed" >/dev/null || return 1
         rm -f "$OUT/frames/$name.wav"
     else
+        # the file plugin writes to a FIFO that scripts/sound-pace.c drains at the pace of a real device (ADR-1644)
         cat >"$conf" <<EOF
 pcm.qbooster_null {
     type null
@@ -131,14 +144,14 @@ pcm.qbooster_null {
 pcm.!default {
     type file
     slave.pcm "qbooster_null"
-    file "$OUT/frames/$name.raw"
+    file "$OUT/frames/$name.fifo"
     format "raw"
 }
 EOF
         # a qb64pe run that crashes at its end (its raw stream and the device thread race) is run again
         local run
         for run in 1 2 3; do
-            (cd "$OUT" && ALSA_CONFIG_PATH="$conf" timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$exe.err" | head -c 65536 >"$exe.out"
+            (cd "$OUT" && ALSA_CONFIG_PATH="$conf" timeout "$RUN_TIMEOUT" "$PACE" "$OUT/frames/$name.fifo" "$OUT/frames/$name.raw" "$DEVICE_RATE" -- "$exe" </dev/null 2>"$exe.err" | head -c 65536 >"$exe.out"
                 exit "${PIPESTATUS[0]}") && break
             [ "$run" -lt 3 ] || { echo "sound-oracle: $name: run failed" >&2; tail -n 5 "$exe.err" >&2; return 1; }
         done
@@ -151,13 +164,9 @@ EOF
 frames_of() { echo $(( $(wc -c <"$OUT/frames/$1.f32") / 8 )); }
 sum_of() { sha256sum "$OUT/frames/$1.f32" | cut -d' ' -f1; }
 
-# qb64pe's voices can start one device period apart (the streams of a PLAY with several strings
-# are started one after the other, and a device callback may fall between two starts), so a
-# qb64pe capture is repeated: --bless takes the sum two of three runs agree on, --check runs
-# until the sum is the recorded one (at most 4 times). The qbooster build is deterministic and
-# runs once.
+# --bless takes the sum two of three runs agree on; --check, and the qbooster build, capture once
+# (ADR-1644).
 ATTEMPTS=1
-[ "$BUILDER" = qbooster ] || ATTEMPTS=4
 
 : >"$OUT/sums.txt"
 failed=0
