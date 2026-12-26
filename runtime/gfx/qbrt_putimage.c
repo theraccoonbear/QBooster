@@ -52,6 +52,158 @@ static inline void xfer(qbrt_img *d, intptr_t di, const qbrt_img *s, intptr_t si
     }
 }
 
+/* The text-source branch of sub__putimage: cells of the source, copy only (no
+ * scaling). Onto a text image the cells are copied, a cell equal to the
+ * source's clear colour (_CLEARCOLOR) skipped, inside the destination's VIEW
+ * PRINT rows. Onto a graphics image each cell is drawn with the font of the
+ * source: its character's glyph, foreground and background from the attribute
+ * through the source's palette (the colour itself on a 32-bit image, the
+ * palette index on a palette one), with no blending, clipped to the
+ * destination's view. The 40-column fonts read their glyph at 16 entries a row
+ * as libqb does (qbrt_gfx_glyph_bit). conformance/gfx_putimage_text*.bas. */
+static void text_put(const qbrt_img *s, qbrt_img *d, int32_t passed, int32_t sx1, int32_t sy1, int32_t sx2,
+                     int32_t sy2, int32_t dx1, int32_t dy1, int32_t dx2, int32_t dy2) {
+    int32_t srcStepX = 1, srcStepY = 1, dstStepX = 1, dstStepY = 1;
+    int32_t sw = s->width, sh = s->height;
+    int32_t cellsW, cellsH, fw, fh, expW, expH;
+    int32_t leadX = 0, trailX = 0, leadY = 0, trailY = 0;
+    int32_t clipX1, clipY1, clipX2, clipY2, cx, cy, clippedW, clippedH, unitX, unitY;
+    uint32_t transparent = (uint32_t)s->transparent_color;
+
+    if (passed & 64) {
+        if (passed & 512) {
+            srcStepX = sx2 >= sx1 ? 1 : -1;
+            srcStepY = sy2 >= sy1 ? 1 : -1;
+        } else {
+            sx2 = sw - 1;
+            sy2 = sh - 1;
+        }
+    } else {
+        sx1 = 0;
+        sy1 = 0;
+        sx2 = sw - 1;
+        sy2 = sh - 1;
+    }
+    cellsW = abs(sx2 - sx1) + 1;
+    cellsH = abs(sy2 - sy1) + 1;
+    fw = qbrt_gfx_fontwidth(s->font);
+    fh = qbrt_gfx_fontheight(s->font);
+    expW = d->text ? cellsW : cellsW * fw;
+    expH = d->text ? cellsH : cellsH * fh;
+    if (passed & 1) {
+        if (passed & 4) {
+            dstStepX = dx2 >= dx1 ? 1 : -1;
+            dstStepY = dy2 >= dy1 ? 1 : -1;
+            if (abs(dx2 - dx1) + 1 != expW || abs(dy2 - dy1) + 1 != expH) {
+                qbrt_error(5);
+                return;
+            }
+        } else {
+            dx2 = dx1 + expW - 1;
+            dy2 = dy1 + expH - 1;
+        }
+    } else {
+        dx1 = 0;
+        dy1 = 0;
+        dx2 = expW - 1;
+        dy2 = expH - 1;
+    }
+
+    clipX1 = s->clipping_or_scaling ? s->view_x1 : 0;
+    clipY1 = s->clipping_or_scaling ? s->view_y1 : 0;
+    clipX2 = s->clipping_or_scaling ? s->view_x2 : sw - 1;
+    clipY2 = s->clipping_or_scaling ? s->view_y2 : sh - 1;
+    if (srcStepX > 0) {
+        if (sx1 < clipX1)
+            leadX = clipX1 - sx1;
+        if (sx2 > clipX2)
+            trailX = sx2 - clipX2;
+    } else {
+        if (sx1 > clipX2)
+            leadX = sx1 - clipX2;
+        if (sx2 < clipX1)
+            trailX = clipX1 - sx2;
+    }
+    if (srcStepY > 0) {
+        if (sy1 < clipY1)
+            leadY = clipY1 - sy1;
+        if (sy2 > clipY2)
+            trailY = sy2 - clipY2;
+    } else {
+        if (sy1 > clipY2)
+            leadY = sy1 - clipY2;
+        if (sy2 < clipY1)
+            trailY = clipY1 - sy2;
+    }
+    if (leadX + trailX >= cellsW || leadY + trailY >= cellsH)
+        return;
+    sx1 += srcStepX * leadX;
+    sy1 += srcStepY * leadY;
+    sx2 -= srcStepX * trailX;
+    sy2 -= srcStepY * trailY;
+    unitX = d->text ? 1 : fw;
+    unitY = d->text ? 1 : fh;
+    dx1 += dstStepX * leadX * unitX;
+    dy1 += dstStepY * leadY * unitY;
+    dx2 -= dstStepX * trailX * unitX;
+    dy2 -= dstStepY * trailY * unitY;
+    clippedW = abs(sx2 - sx1) + 1;
+    clippedH = abs(sy2 - sy1) + 1;
+
+    if (d->text) {
+        int32_t top = d->top_row - 1, bottom = d->bottom_row - 1;
+        for (cy = 0; cy < clippedH; cy++) {
+            int32_t srcY = sy1 + cy * srcStepY, dstY = dy1 + cy * dstStepY;
+            if (dstY < 0 || dstY >= d->height || dstY < top || dstY > bottom)
+                continue;
+            for (cx = 0; cx < clippedW; cx++) {
+                int32_t srcX = sx1 + cx * srcStepX, dstX = dx1 + cx * dstStepX;
+                const uint8_t *cell;
+                if (dstX < 0 || dstX >= d->width)
+                    continue;
+                cell = s->cells + ((size_t)srcY * (size_t)sw + (size_t)srcX) * 2;
+                if ((uint32_t)(cell[0] | (cell[1] << 8)) != transparent) {
+                    uint8_t *to = d->cells + ((size_t)dstY * (size_t)d->width + (size_t)dstX) * 2;
+                    to[0] = cell[0];
+                    to[1] = cell[1];
+                }
+            }
+        }
+        return;
+    }
+
+    clipX1 = d->clipping_or_scaling ? d->view_x1 : 0;
+    clipY1 = d->clipping_or_scaling ? d->view_y1 : 0;
+    clipX2 = d->clipping_or_scaling ? d->view_x2 : d->width - 1;
+    clipY2 = d->clipping_or_scaling ? d->view_y2 : d->height - 1;
+    for (cy = 0; cy < clippedH; cy++) {
+        for (cx = 0; cx < clippedW; cx++) {
+            int32_t srcX = sx1 + cx * srcStepX, srcY = sy1 + cy * srcStepY, py, px;
+            const uint8_t *cell = s->cells + ((size_t)srcY * (size_t)sw + (size_t)srcX) * 2;
+            uint8_t ch = cell[0], attr = cell[1];
+            uint8_t fc = attr & 0x0F, bc = (uint8_t)(((attr >> 4) & 7) + ((attr >> 7) << 3));
+            if ((uint32_t)(ch | (attr << 8)) == transparent)
+                continue;
+            for (py = 0; py < fh; py++) {
+                int32_t dstY = dy1 + dstStepY * (cy * fh + py);
+                if (dstY < clipY1 || dstY > clipY2)
+                    continue;
+                for (px = 0; px < fw; px++) {
+                    int32_t dstX = dx1 + dstStepX * (cx * fw + px);
+                    int bit;
+                    if (dstX < clipX1 || dstX > clipX2)
+                        continue;
+                    bit = qbrt_gfx_glyph_bit(fh, ch, (int64_t)py * fw + px);
+                    if (d->px8)
+                        d->px8[(size_t)dstY * (size_t)d->width + (size_t)dstX] = bit ? fc : bc;
+                    else
+                        d->px[(size_t)dstY * (size_t)d->width + (size_t)dstX] = bit ? s->pal[fc] : s->pal[bc];
+                }
+            }
+        }
+    }
+}
+
 void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32_t src, int32_t dst, double f_sx1,
                    double f_sy1, double f_sx2, double f_sy2, int32_t passed) {
     int32_t si, di;
@@ -77,11 +229,12 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
         qbrt_error(5);
         return;
     }
-    if (s->text) {
-        qbrt_unimplemented("_PUTIMAGE from a text image");
+    /* glyphs use up to 16 palette indexes: a destination of fewer bits cannot hold them */
+    if (s->text && d->px8 && d->mask < 15) {
+        qbrt_error(5);
         return;
     }
-    if (!s->px8 && d->px8) {
+    if (!s->text && !s->px8 && d->px8) {
         qbrt_error(5);
         return;
     }
@@ -165,6 +318,11 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
             sx2 = qbrt_qbr_float_to_long((float)f_sx2);
             sy2 = qbrt_qbr_float_to_long((float)f_sy2);
         }
+    }
+
+    if (s->text) {
+        text_put(s, d, passed, sx1, sy1, sx2, sy2, dx1, dy1, dx2, dy2);
+        return;
     }
 
     srcClipX1 = 0;
