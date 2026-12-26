@@ -29,7 +29,7 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 | Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |
 |---|---|---|---|---|---|---|---|
 | <a id="kw-shell"></a>`SHELL` (statement and function, `_HIDE`), <a id="kw-shellhide"></a>`_SHELLHIDE` | runs the command as qb64pe on Linux does: the function returns its exit status, `_SHELLHIDE` the raw wait status | as Desktop | no shell: the statement has no effect, `SHELL(...)` and `_SHELLHIDE(...)` return -1 | as Browser | as Browser | as decided (`shell_stmt`) | #396 |
-| <a id="kw-dontwait"></a>`SHELL _DONTWAIT` | runs the command as qb64pe on Linux does, without waiting | as Desktop | no shell: no effect | as Browser | as Browser | rejected when translating | #332 |
+| <a id="kw-dontwait"></a>`SHELL _DONTWAIT` | runs the command as qb64pe on Linux does, without waiting (`_HIDE` in either order; no command is error 5 with `_HIDE`, a translation error without it, where qb64pe crashes); Windows through `cmd.exe /c` | as Desktop | no shell: no effect | as Browser | as Browser | as decided (`shell_dontwait_*`; the Switch, the Vita and the Wii U have no processes: no effect) | #332 |
 | <a id="kw-chain"></a>`CHAIN` | no effect (qb64pe chains on Windows only) | no effect | no effect | no effect | no effect | rejected when translating | #332 |
 | <a id="kw-run"></a>`RUN file$` | runs `file$`, then the program ends | as Desktop | the program ends | the program ends | the program ends | rejected when translating | #332 |
 
