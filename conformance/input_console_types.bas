@@ -1,4 +1,4 @@
-' Console INPUT per type: a key that makes the field invalid for its type is dropped and the text typed so far is written again; limits, signs, & notation, exponents, precision of SINGLE and DOUBLE
+' Console INPUT per type: a key that makes the field invalid for its type is dropped and the text typed so far is written again; limits, signs, & notation, exponents, precision of SINGLE and DOUBLE; 64-bit &H &O &B values stay below 2^41 because qb64pe compares them with an unset limit (ADR-1290)
 ' requires: console-input
 $CONSOLE:ONLY
 '< 42
@@ -66,10 +66,10 @@ $CONSOLE:ONLY
 '< -9223372036854775808
 '< -9223372036854775809
 '< &HFF
-'< &H7FFFFFFFFFFFFFF
-'< &HFFFFFFFFFFFFFFF
-'< &H1FFFFFFFFFFFFFFF
-'< &O777777777777777
+'< &H7FFFFFFFFF
+'< &HFFFFFFFFFF
+'< &H1FFFFFFFFF
+'< &O7777777777777
 '< &B1111111111111111111111111111111111111111
 '< 00
 '< -
@@ -77,7 +77,7 @@ $CONSOLE:ONLY
 '< 18446744073709551615
 '< 18446744073709551616
 '< -5
-'< &HFFFFFFFFFFFFFFF
+'< &HFFFFFFFFFF
 '< 0
 '<
 '< 1.5
