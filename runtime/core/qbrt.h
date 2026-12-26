@@ -531,6 +531,8 @@ void qbrt_environ_set(qbrt_str *s);
 qbrt_str *qbrt_os(void);
 void qbrt_shell(qbrt_str *cmd, int32_t passed);        /* SHELL [cmd$] */
 void qbrt_shell_hidden(qbrt_str *cmd, int32_t passed); /* SHELL _HIDE [cmd$] */
+void qbrt_shell_dontwait(qbrt_str *cmd, int32_t passed);        /* SHELL _DONTWAIT cmd$ */
+void qbrt_shell_dontwait_hidden(qbrt_str *cmd, int32_t passed); /* SHELL _HIDE _DONTWAIT cmd$ */
 int64_t qbrt_shell_func(qbrt_str *cmd);                /* SHELL(cmd$): the exit status */
 int64_t qbrt_shellhide_func(qbrt_str *cmd);            /* _SHELLHIDE(cmd$): the wait status */
 
