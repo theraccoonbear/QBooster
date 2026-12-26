@@ -65,6 +65,14 @@ const StmtDef *stmt_lookup(const char *kw, const char *next_kw);
 int kinds_min(const char *kinds);
 int kinds_max(const char *kinds);
 
+/* GET and PUT with coordinates (bi_gfx.c): the file forms' hooks in
+ * bi_file.c parse here when the statement opens with ( or STEP, and hand
+ * over a statement whose mode has GETPUT_GFX. */
+#define GETPUT_GFX (1 << 16)
+Stmt *gfx_getput_parse(Parser *p, const StmtDef *d, int line);
+void gfx_getput_sema(Sema *s, Stmt *st);
+void gfx_getput_emit(Emitter *E, Stmt *st);
+
 /* ---- parser hooks (parser.c) ---------------------------------------------- */
 
 Token *px_cur(Parser *p);
