@@ -117,7 +117,8 @@ jobs:
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
   # a silent fallback; sdl2-audio-test checks what the device plays (docs/adr/1057-*.md). Last, the
   # key cases typed into the SDL2 window with XTest (scripts/xinject.c, docs/adr/1055-*.md) to test
-  # the SDL2 key mapping. SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
+  # the SDL2 key mapping; before them, the window of a text page against qb64pe's
+  # (scripts/window-text-test.sh, docs/adr/1655-*.md). SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
   # development files; the portability jobs keep the C-compiler-only build, and sdl2-macos runs the
   # backend on macOS.
   sdl2:
@@ -134,6 +135,7 @@ jobs:
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
+      - run: scripts/dev.sh scripts/window-text-test.sh
       - run: scripts/dev.sh cc -std=c99 -Wall -Wextra -Werror -o build/xinject scripts/xinject.c -lX11 -l:libXtst.so.6
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -295,6 +297,7 @@ jobs:
             build/ios/probe-*/probe.*
             build/ios/https/probe.*
             build/ios/https/diff.txt
+            build/ios/https/simlog.txt
             build/sss-playthrough/ios/*.log
             build/sss-playthrough/ios/*/milestones.log
             build/sss-playthrough/ios/*/game.out
@@ -641,7 +644,7 @@ jobs:
             build/web-test/*.png
           if-no-files-found: error
 
-  # The in-repo apps of apps/apps.json (docs/adr/1550-*.md, docs/adr/1639-*.md), one job each: the
+  # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
   # assembles. An app that does not build fails here, by name.
   web-apps-list:
@@ -665,6 +668,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
+      # the pinned third-party apps are built from their checkouts at the commits of oracle-programs.ref
+      - uses: ./.github/actions/oracle-programs
       - run: scripts/dev.sh scripts/web-app.sh ${{ matrix.app }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -4,6 +4,8 @@
 
 **Also on the gallery: Deepcable**, a game written for this project (`apps/deepcable/deepcable.bas`): a survey drone lays cable through cave chambers, collecting ore and avoiding rock and its own cable. Arrow keys or WASD steer, P pauses, M toggles sound, ESC leaves. Built natively with `build/qbooster apps/deepcable/deepcable.bas` (`--seed N` fixes the random numbers); it is also an oracle program whose scripted runs are compared with its qb64pe build ([ADR-1639](docs/adr/1639-deepcable-an-original-game-as-oracle-program-and-gallery-app.md)).
 
+**Third-party games on the gallery: qTrek** (Johann Philipp Strathausen, [strathausen/qtrek.bas](https://github.com/strathausen/qtrek.bas)) **and Mars Rescue** (Kronoman, [alvarogonzalezferrer/Mars-Rescue](https://github.com/alvarogonzalezferrer/Mars-Rescue)), both MIT-licensed: built by qbooster from the commits pinned in `oracle-programs.ref`, with no change to their sources; each page carries the licence text and a credits page ([ADR-1654](docs/adr/1654-qtrek-and-mars-rescue-in-the-browser-gallery.md)).
+
 A transpiler from the QB64 (QB64-PE) dialect of BASIC to C99, plus a small C runtime that talks to the host only through a narrow platform interface.
 
 QBooster is the project name, `qbooster` the command-line tool, and `qbrt_` the prefix of runtime symbols (QBooster runtime). The tool name is spelled in one place, `compiler/src/names.h`, for everything the transpiler writes.

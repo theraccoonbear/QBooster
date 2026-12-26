@@ -541,6 +541,15 @@ int qbrt_gfx_end_prompt(void) {
     qbrt_print_raw(qbrt_str_lit("", 0), 1);
     qbrt_print_raw(qbrt_str_lit(msg, (int32_t)sizeof msg - 1), 0);
     qbrt_autodisplay();
+    /* qb64pe's window exists from the start and takes the key; a window
+     * backend opens its own at the first frame, which a program that ends
+     * before its first timed call has not shown yet (ADR-1655) */
+    {
+        const uint32_t *px;
+        int w, h, autodisp;
+        if (qbrt_gfx_window_page(&px, &w, &h, &autodisp))
+            qbrt_plat_present_window(px, w, h);
+    }
     return 1;
 }
 
@@ -567,6 +576,16 @@ int qbrt_gfx_glyph_bit(int32_t fontheight, int ch, int64_t idx) {
     return (tab[p >> 3] >> (7 - (p & 7))) & 1;
 }
 
+/* One cell as pixels: glyph pixel column x >> shift of the ch row of font
+ * gh (8, 14 or 16 rows), cw by ch pixels at out, rows stride pixels apart. */
+static void draw_cell(uint32_t *out, size_t stride, int32_t cw, int32_t ch, int32_t gh, int shift, int chr, uint32_t fg,
+                      uint32_t bg) {
+    int32_t px, py;
+    for (py = 0; py < ch; py++)
+        for (px = 0; px < cw; px++)
+            out[(size_t)py * stride + (size_t)px] = qbrt_gfx_glyph_bit(gh, chr, (int64_t)py * 8 + (px >> shift)) ? fg : bg;
+}
+
 /* The text surface of a text image as pixels (sub__saveimage in
  * parts/video/image/image.cpp): 8 pixels a cell across, the font's height
  * down (16 for any font but 8 and 14), the foreground and background of each
@@ -575,7 +594,7 @@ int qbrt_gfx_glyph_bit(int32_t fontheight, int ch, int64_t idx) {
 uint32_t *qbrt_gfx_text_pixels(const qbrt_img *im, int32_t *w, int32_t *h) {
     const int32_t fw = 8;
     int32_t fh = (im->font == 8 || im->font == 14) ? (int32_t)im->font : 16;
-    int32_t cx, cy, px, py;
+    int32_t cx, cy;
     uint32_t *out;
     *w = fw * im->width;
     *h = fh * im->height;
@@ -587,12 +606,150 @@ uint32_t *qbrt_gfx_text_pixels(const qbrt_img *im, int32_t *w, int32_t *h) {
             const uint8_t *cell = im->cells + ((size_t)cy * (size_t)im->width + (size_t)cx) * 2;
             uint8_t fc = cell[1] & 0x0F;
             uint8_t bc = (uint8_t)(((cell[1] >> 4) & 7) + ((cell[1] >> 7) << 3));
-            for (py = 0; py < fh; py++)
-                for (px = 0; px < fw; px++)
-                    out[((size_t)cy * (size_t)fh + (size_t)py) * (size_t)*w + (size_t)cx * (size_t)fw + (size_t)px] =
-                        qbrt_gfx_glyph_bit(fh, cell[0], (int64_t)py * fw + px) ? im->pal[fc] : im->pal[bc];
+            draw_cell(out + (size_t)cy * (size_t)fh * (size_t)*w + (size_t)cx * (size_t)fw, (size_t)*w, fw, fh, fh, 0, cell[0],
+                      im->pal[fc], im->pal[bc]);
         }
     return out;
+}
+
+/* The cursor of a text page in the window (display() in libqb.cpp, "draw
+ * cursor?"): scan lines from LOCATE's start and stop values, drawn in the
+ * cell's foreground. */
+static void draw_cursor(uint32_t *out, size_t stride, int32_t cw, int32_t ch, int v1, int v2, uint32_t colour) {
+    int32_t y3, x3, size = 0, begin = 0, from_bottom = 0, half_cursor = 0;
+    if (v2 == 0) {
+        if (v1 != 0)
+            return;
+        size = 1;
+    } else if (v2 < v1) {
+        begin = v2;
+        size = 255;
+    } else if (v1 == v2) {
+        if (v1 <= 3)
+            begin = v1;
+        else
+            from_bottom = 1;
+        size = 1;
+    } else if (v1 >= 3) {
+        if (v2 - v1 == 1) {
+            from_bottom = 1;
+            size = 2;
+        } else if (v2 - v1 == 2) {
+            from_bottom = 1;
+            size = 3;
+        } else {
+            half_cursor = 1;
+        }
+    } else if (v1 <= 1) {
+        begin = v1;
+        size = v2 <= 3 ? v2 - v1 + 1 : 255;
+    } else if (v2 == 3) {
+        begin = 2;
+        size = 2;
+    } else if (v2 == 4) {
+        from_bottom = 1;
+        size = 3;
+    } else {
+        begin = 2;
+        size = 255;
+    }
+    if (half_cursor) {
+        y3 = ch - 1;
+        size = ch / 2;
+    } else if (from_bottom) {
+        y3 = ch - 1;
+        if (y3 == 15)
+            y3 = 14;
+    } else {
+        if (begin >= ch)
+            return;
+        y3 = begin;
+        if (size == 255)
+            size = ch - begin;
+    }
+    for (; size > 0; size--) {
+        for (x3 = 0; x3 < cw; x3++)
+            out[(size_t)y3 * stride + (size_t)x3] = colour;
+        y3 += (half_cursor || from_bottom) ? -1 : 1;
+    }
+}
+
+/* What the window shows of a text page (display() in libqb.cpp, the text
+ * branch): cells of the font's size (8 wide, or 16 for the 40-column fonts 9,
+ * 15 and 17, whose glyph pixels are doubled), the foreground and background 3
+ * bits of each attribute through the page's palette, a set attribute bit 7
+ * showing the background colour as foreground while the flash is on, and the
+ * cursor while its half of the blink is on. libqb ticks a frame counter about
+ * 32 times a second and tests its bit 3 for both: 250 ms on, 250 ms off, off
+ * first. The picture is kept until the cells, the palette, the cursor or the
+ * phases change; the pointer is valid until the next call. */
+const uint32_t *qbrt_gfx_text_window(const qbrt_img *im, int32_t *w, int32_t *h) {
+    static uint32_t *buf, *key_pal;
+    static uint8_t *key_cells;
+    static size_t buf_cap, cells_cap;
+    static int32_t key[9] = {-1};
+    int32_t cur[9], cw, ch, gh, shift, cx, cy, cursor_x, cursor_y;
+    int phase = (int)((qbrt_gfx_ticks_ms() * 32u / 1000u) & 8u) ? 1 : 0;
+    size_t ncell = (size_t)im->width * (size_t)im->height, need;
+    uint32_t *out;
+    uint32_t pal_now[256], f;
+    f = (im->font == 8 || im->font == 9 || im->font == 14 || im->font == 15 || im->font == 17) ? im->font : 16;
+    cw = qbrt_gfx_fontwidth(f);
+    ch = qbrt_gfx_fontheight(f);
+    shift = cw == 16 ? 1 : 0;
+    gh = ch;
+    *w = cw * im->width;
+    *h = ch * im->height;
+    cursor_x = im->cursor_x - 1;
+    cursor_y = im->cursor_y - 1;
+    if (im->holding_cursor == 2 && cursor_y < im->height - 1) {
+        cursor_y++;
+        cursor_x = 0;
+    }
+    cur[0] = im->width;
+    cur[1] = im->height;
+    cur[2] = (int32_t)im->font;
+    cur[3] = phase;
+    cur[4] = im->cursor_show && phase;
+    cur[5] = cursor_x;
+    cur[6] = cursor_y;
+    cur[7] = im->cursor_first;
+    cur[8] = im->cursor_last;
+    memcpy(pal_now, im->pal, sizeof pal_now);
+    if (buf && key_cells && key_pal && !memcmp(key, cur, sizeof cur) && !memcmp(key_cells, im->cells, ncell * 2) &&
+        !memcmp(key_pal, pal_now, sizeof pal_now))
+        return buf;
+    need = (size_t)*w * (size_t)*h;
+    if (need > buf_cap) {
+        free(buf);
+        buf = malloc(need * 4);
+        buf_cap = buf ? need : 0;
+    }
+    if (ncell * 2 > cells_cap) {
+        free(key_cells);
+        key_cells = malloc(ncell * 2);
+        cells_cap = key_cells ? ncell * 2 : 0;
+    }
+    if (!key_pal)
+        key_pal = malloc(sizeof pal_now);
+    if (!buf || !key_cells || !key_pal)
+        return NULL;
+    out = buf;
+    for (cy = 0; cy < im->height; cy++)
+        for (cx = 0; cx < im->width; cx++) {
+            const uint8_t *cell = im->cells + ((size_t)cy * (size_t)im->width + (size_t)cx) * 2;
+            int fc = cell[1] & 0x0F, bc = (cell[1] >> 4) & 7;
+            uint32_t *at = out + (size_t)cy * (size_t)ch * (size_t)*w + (size_t)cx * (size_t)cw;
+            if ((cell[1] >> 7) && phase)
+                fc = bc;
+            draw_cell(at, (size_t)*w, cw, ch, gh, shift, cell[0], im->pal[fc], im->pal[bc]);
+            if (cur[4] && cx == cursor_x && cy == cursor_y)
+                draw_cursor(at, (size_t)*w, cw, ch, im->cursor_first, im->cursor_last, im->pal[cell[1] & 0x0F]);
+        }
+    memcpy(key, cur, sizeof key);
+    memcpy(key_cells, im->cells, ncell * 2);
+    memcpy(key_pal, pal_now, sizeof pal_now);
+    return buf;
 }
 
 void qbrt_view_print(int32_t top, int32_t bottom, int32_t passed) {

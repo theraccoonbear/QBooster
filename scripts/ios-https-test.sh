@@ -8,6 +8,10 @@
 # Before the probe, tools/sss-http/ios_trust_warmup.bas runs as a second app until the simulator's
 # trust daemon answers a good and each rejected chain as expected (#571, docs/adr/1521-*.md).
 #
+# The probe warms up the trust evaluation in its own process too, and runs with QBRT_HTTP_TRACE=1:
+# its per-phase trace is kept as probe.trace, and a differing output prints the long phases and
+# saves the simulator's trust-related log as simlog.txt (docs/adr/1642-*.md, #642).
+#
 # usage: QBOOSTER_IOS_DEVICE=UDID scripts/ios-https-test.sh --oracle FILE
 #
 # The test CA is made here and added to the simulator device's trusted roots
@@ -124,14 +128,15 @@ if [ "$warm_status" -ne 0 ] || ! grep -q '^trust warm-up ok' warm.log; then
     exit 1
 fi
 probe_start=$SECONDS
-QBOOSTER_IOS_BUNDLE_ID=org.qbooster.httpsprobe QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
-    "$ROOT/scripts/ios-run.sh" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))" >probe.log 2>probe.err
+QBRT_HTTP_TRACE=1 QBOOSTER_IOS_BUNDLE_ID=org.qbooster.httpsprobe QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
+    "$ROOT/scripts/ios-run.sh" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))" warm >probe.log 2>probe.err
 status=$?
+grep -E '^qbrt-http-trace ' probe.log >probe.trace || true
 # each stalled transfer adds its 5 or 10 s timeout to this time (#571); the app's launch adds a
 # variable part of its own, so the time is reported and not bounded
 echo "    probe ran for $((SECONDS - probe_start)) s"
 # the app's own console lines only: the simulator adds os_log lines with a time stamp and the process name
-grep -v -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ httpsprobe\[' probe.log >probe.out
+grep -v -E -e '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ httpsprobe\[' -e '^qbrt-http-trace ' probe.log >probe.out
 if grep -q -e 'Continue?' -e 'y/n' probe.out; then
     echo "ios-https-test: the probe stopped at a runtime error prompt" >&2
     status=1
@@ -149,6 +154,11 @@ if diff "$ORACLE" probe.out >diff.txt; then
 else
     echo "ios-https-test: the probe's output differs (< qb64pe on Linux, > the simulator), first lines:"
     cut -c1-300 diff.txt | head -n 200
+    echo "ios-https-test: phases of the transfers that took 1 s or more (the trace, probe.trace):"
+    "$ROOT/scripts/ios-trace-gaps.sh" probe.trace | head -n 40
+    timeout 120 xcrun simctl spawn "$DEV" log show --last 10m --style compact \
+        --predicate 'process == "trustd" OR process == "mDNSResponder" OR process == "nsurlsessiond"' \
+        </dev/null 2>&1 | head -n 6000 >simlog.txt
     echo "ios-https-test: FAIL"
     exit 1
 fi

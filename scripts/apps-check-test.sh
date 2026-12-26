@@ -53,8 +53,22 @@ sed 's/"path": "README.md"/"path": "no-such-file"/' "$T/m.json" >"$T/m-path.json
 check "manifest: in-repo path missing" 1 "$CHK" --manifest "$T/m-path.json"
 sed 's/"kind": "in-repo", "path": "README.md"/"kind": "reusable", "workflow": "sss-web.yml", "ref_file": "README.md"/' "$T/m.json" >"$T/m-ref.json"
 check "manifest: ref file without a SHA" 1 "$CHK" --manifest "$T/m-ref.json"
-sed 's/"kind": "in-repo", "path": "README.md"/"kind": "pin", "ref_file": "sss.ref", "fetch": "scripts\/fetch-sss.sh"/' "$T/m.json" >"$T/m-pin.json"
-check "manifest: pinned source with a SHA" 0 "$CHK" --manifest "$T/m-pin.json"
+# a pinned source: a line of oracle-programs.ref, its fetch script and the credit that is published with it
+PIN='"kind": "pin", "ref_file": "oracle-programs.ref", "name": "qtrek", "fetch": "scripts\/fetch-oracle.sh"'
+CREDIT='"credit": { "author": "An Author", "repo": "https:\/\/example.org\/repo", "licence_file": "LICENSE" },'
+sed "/\"name\": \"b\"/,\$ s/\"kind\": \"in-repo\", \"path\": \"README.md\"/$PIN/; s/\"publishable\": false,/$CREDIT \"publishable\": false,/" "$T/m.json" >"$T/m-pin.json"
+check "manifest: pinned source with a SHA and a credit" 0 "$CHK" --manifest "$T/m-pin.json"
+sed 's/"name": "qtrek"/"name": "no-such-line"/' "$T/m-pin.json" >"$T/m-pin-name.json"
+check "manifest: pinned source whose name is not in the ref file" 1 "$CHK" --manifest "$T/m-pin-name.json"
+sed 's/"licence_file": "LICENSE"/"licence_file": ""/' "$T/m-pin.json" >"$T/m-pin-lic.json"
+check "manifest: pinned source without a licence file" 1 "$CHK" --manifest "$T/m-pin-lic.json"
+sed 's/"repo": "https:\/\/example.org\/repo"/"repo": "http:\/\/example.org\/repo"/' "$T/m-pin.json" >"$T/m-pin-repo.json"
+check "manifest: pinned source with a credit repo that is not https" 1 "$CHK" --manifest "$T/m-pin-repo.json"
+sed 's/"fetch": "scripts\/fetch-oracle.sh"/"fetch": "scripts\/no-such.sh"/' "$T/m-pin.json" >"$T/m-pin-fetch.json"
+check "manifest: pinned source with no fetch script" 1 "$CHK" --manifest "$T/m-pin-fetch.json"
+check "app-pin: the commit of a listed program" 0 test "$("$ROOT/scripts/app-pin.sh" --manifest "$T/m-pin.json" b)" = "$(awk '$1 == "qtrek" { print $2 }' "$ROOT/oracle-programs.ref")"
+check "app-pin: an app that is not pinned" 1 "$ROOT/scripts/app-pin.sh" --manifest "$T/m-pin.json" a
+check "app-pin: a name that is not in the ref file" 1 "$ROOT/scripts/app-pin.sh" --manifest "$T/m-pin-name.json" b
 sed 's/"size_budget_mb": 1 }/"size_budget_mb": 0 }/' "$T/m.json" >"$T/m-budget.json"
 check "manifest: zero size budget" 1 "$CHK" --manifest "$T/m-budget.json"
 echo '{ "apps": [] }' >"$T/m-empty.json"
@@ -95,7 +109,7 @@ check "site: --pages takes the artifacts' directories" 0 "$SITE" --out "$T/site3
 [ -f "$T/site3/apps/a/index.html" ] && [ ! -e "$T/site3/apps/b" ]
 check "site: --pages layout" 0 test $? -eq 0
 check "site: --pages directory missing" 2 "$SITE" --out "$T/site3" --manifest "$T/m.json" --pages "$T/no-pages"
-check "web-app: the in-repo apps as a matrix" 0 test "$("$ROOT/scripts/web-app.sh" --list)" = 'matrix=["deepcable"]'
+check "web-app: the in-repo apps as a matrix" 0 test "$("$ROOT/scripts/web-app.sh" --list)" = 'matrix=["deepcable","qtrek","mars-rescue"]'
 check "web-app: an app that is not in-repo" 2 "$ROOT/scripts/web-app.sh" sss
 check "web-app: an unknown app" 2 "$ROOT/scripts/web-app.sh" no-such-app
 check "site: no page for a publishable app" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json"
@@ -104,6 +118,13 @@ echo '// another page.js' >>"$T/page-b/page.js"
 check "site: page.js not this checkout's" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json" "a=$T/page-b"
 
 # the checks on a site
+sed "s/\"licence\": { \"text\": \"MIT License\"/$CREDIT \"licence\": { \"text\": \"MIT License\"/" "$T/m.json" >"$T/m-credit.json"
+check "site: assembly stops on an app with a credit but no credit files" 1 "$SITE" --out "$T/site-c" --manifest "$T/m-credit.json" "a=$T/page-a"
+check "site check: an app with a credit lacks credits.html and LICENSE.txt" 1 "$CHK" --manifest "$T/m-credit.json" --site "$T/site-c"
+echo "<html></html>" >"$T/site-c/apps/a/credits.html"
+check "site check: credits.html without LICENSE.txt" 1 "$CHK" --manifest "$T/m-credit.json" --site "$T/site-c"
+echo "licence text" >"$T/site-c/apps/a/LICENSE.txt"
+check "site check: credits.html and LICENSE.txt present" 0 "$CHK" --manifest "$T/m-credit.json" --site "$T/site-c"
 cp -r "$T/site" "$T/bad" || exit 2
 mkdir "$T/bad/apps/b" || exit 2
 check "site check: a non-publishable app present" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"

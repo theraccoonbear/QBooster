@@ -7,16 +7,19 @@
 #
 # The manifest: every app has a unique name of lower-case letters, digits and
 # hyphens, a title, a description, a boolean publishable, a size_budget_mb and
-# a source of kind pin (ref_file holding a 40-digit commit SHA), reusable
+# a source of kind pin (ref_file holding a 40-digit commit SHA, or, with source.name, a
+# "NAME SHA URL" line of that name, as oracle-programs.ref has; and a fetch script), reusable
 # (a workflow of .github/workflows and a ref_file with a 40-digit SHA) or
 # in-repo (an existing path). An entry with publishable true carries the
 # licence line quoted from the program's licence (licence.text) and its https
-# address (licence.url): nothing is published without one.
+# address (licence.url): nothing is published without one. A pinned program also names its
+# credit: author, repo (https) and licence_file, the file of its repository that holds the
+# licence text, which is published with it.
 #
 # The site (scripts/web-site.sh's output): index.html, gallery.js, gallery.css,
 # apps.json and runtime/page.js are present; every publishable app has
 # apps/NAME/index.html, config.js and sizes.txt, no page.js of its own, and is
-# within its size budget; no other directory is under apps/, so a
+# within its size budget, and, when it has a credit, credits.html and LICENSE.txt; no other directory is under apps/, so a
 # non-publishable app is absent, and so is it from the site's apps.json; the
 # whole site is below SITE_MAX_MB (default 400) megabytes.
 #
@@ -40,9 +43,6 @@ command -v jq >/dev/null 2>&1 || die "jq is needed"
 [ -f "$MANIFEST" ] || die "no manifest $MANIFEST"
 jq -e '.apps | type == "array" and length > 0' "$MANIFEST" >/dev/null 2>&1 || die "$MANIFEST: not JSON, or no non-empty apps array"
 
-# a ref file's first line that is not a comment, trimmed
-ref_of() { grep -v '^#' "$1" | tr -d '[:space:]'; }
-
 names=$(jq -r '.apps[].name // ""' "$MANIFEST")
 dups=$(echo "$names" | sort | uniq -d)
 [ -z "$dups" ] || die "$MANIFEST: name used twice: $dups"
@@ -63,12 +63,21 @@ for ((i = 0; i < n; i++)); do
     pin | reusable)
         rf=$(field .source.ref_file)
         [ -n "$rf" ] && [ -f "$ROOT/$rf" ] || die "$at: source.ref_file '$rf' is not a file of this repository"
-        [[ $(ref_of "$ROOT/$rf") =~ ^[0-9a-f]{40}$ ]] || die "$at: $rf does not hold a 40-digit commit SHA"
+        listed=$(field .source.name)
+        "$ROOT/scripts/app-pin.sh" --manifest "$MANIFEST" "$name" >/dev/null 2>&1 || die "$at: $rf does not hold a 40-digit commit SHA${listed:+ for $listed}"
         if [ "$kind" = reusable ]; then
             wf=$(field .source.workflow)
             [ -n "$wf" ] && [ -f "$ROOT/.github/workflows/$wf" ] || die "$at: source.workflow '$wf' is not in .github/workflows"
         else
-            [ -n "$(field .source.fetch)" ] || die "$at: a pinned source needs source.fetch"
+            [ -n "$(field .source.fetch)" ] && [ -f "$ROOT/$(field .source.fetch)" ] || die "$at: a pinned source needs source.fetch, a script of this repository"
+            [ -n "$(field .source.name)" ] || die "$at: a pinned source needs source.name, its name in $rf"
+            for k in author licence_file; do
+                [ -n "$(field ".credit.$k")" ] || die "$at: a pinned source needs credit.$k"
+            done
+            case "$(field .credit.repo)" in
+            https://?*) ;;
+            *) die "$at: credit.repo is not an https address" ;;
+            esac
         fi
         ;;
     in-repo)
@@ -106,6 +115,11 @@ for name in $pub; do
     for f in index.html config.js sizes.txt; do
         [ -s "$d/$f" ] || die "$d/$f is missing or empty"
     done
+    if [ "$(jq -r ".apps[] | select(.name == \"$name\") | .credit | type" "$MANIFEST")" = object ]; then
+        for f in credits.html LICENSE.txt; do
+            [ -s "$d/$f" ] || die "$d/$f is missing or empty (the app has a credit)"
+        done
+    fi
     [ ! -e "$d/page.js" ] || die "$d/page.js: an app of the site loads /runtime/page.js"
     grep -q '<script src="\.\./\.\./runtime/page\.js"></script>' "$d/index.html" || die "$d/index.html does not load ../../runtime/page.js"
     bytes=$(find "$d" -type f -exec cat {} + | wc -c | tr -d ' ')

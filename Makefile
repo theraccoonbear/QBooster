@@ -549,7 +549,7 @@ RT_LIB = $(XBUILD)/libqbrt.a
 RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
 endif
 
-.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target print-backend difftest FORCE
 # TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
 # backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
 # programs linked with the newlib, libm and libsysbase that a Switch .nro links,
@@ -683,6 +683,10 @@ $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $
 $(BUILD)/obj/rt/backends/libretro/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_LIBRETRO_LAYER -include runtime/backends/libretro/layer.h -c -o $@ $<
+
+# The backend the runtime is built with (scripts/conformance.sh skips a failfast case that names it).
+print-backend:
+	@echo $(BACKEND)
 
 # The flags scripts use to compile generated programs.
 print-cflags:

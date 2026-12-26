@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -66,7 +66,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -120,6 +120,8 @@ async function main() {
       await deepcable(page);
     else if (opt.check === 'artillery')
       await artillery(page);
+    else if (opt.check in PINNED)
+      await pinned(page, opt.check);
     else if (opt.check === 'sssnet')
       await sssNet(page);
     else if (opt.check === 'persist')
@@ -638,6 +640,26 @@ async function gallery(page) {
     else if ((await page.eval(`fetch(${JSON.stringify(p)}).then((r) => r.status)`)) !== 200)
       fail(p + ' does not answer 200');
   }
+  // a third-party program's card names the author, links the upstream repository and the pinned
+  // commit, says that QBooster compiled it, and the licence text and credits page ship with the page
+  const listed = await page.eval(`fetch('apps.json').then((r) => r.json())`);
+  for (const a of listed.apps.filter((x) => x.credit)) {
+    const text = await page.eval(`(document.getElementById('app-${a.name}').closest('article') || {}).textContent || ''`);
+    const links = await page.eval(`[...document.getElementById('app-${a.name}').closest('article').querySelectorAll('a')].map((x) => x.href)`);
+    for (const want of [a.title, a.credit.author, 'compiled by QBooster', a.credit.commit.slice(0, 7)])
+      if (!text.includes(want))
+        fail(`${a.name}: its card lacks "${want}"`);
+    for (const want of [a.credit.repo, `${a.credit.repo}/tree/${a.credit.commit}`, new URL(`apps/${a.name}/LICENSE.txt`, url0).href])
+      if (!links.includes(want))
+        fail(`${a.name}: its card does not link ${want}`);
+    const lic = await page.eval(`fetch('apps/${a.name}/LICENSE.txt').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
+    if (!/Permission is hereby granted, free of charge/.test(lic) || !lic.includes(a.licence.text.split(' Copyright ')[1] || '\0'))
+      fail(`${a.name}: apps/${a.name}/LICENSE.txt is not the licence text with its copyright line: ${lic.slice(0, 60)}`);
+    const cr = await page.eval(`fetch('apps/${a.name}/credits.html').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
+    for (const want of [a.credit.author, a.credit.commit, a.credit.repo, 'QBooster'])
+      if (!cr.includes(want))
+        fail(`${a.name}: credits.html lacks "${want}"`);
+  }
   for (const rel of g.hero ? [g.hero.href, new URL('runtime/page.js', url0).href, new URL('apps/sss/config.js', url0).href] : []) {
     const ok = await page.eval(`fetch(${JSON.stringify(rel)}).then((r) => r.status)`);
     if (ok !== 200)
@@ -741,6 +763,96 @@ async function deepcable(page) {
   if (title < 6 || dive < 6)
     fail(`the canvas has ${title} colours on the title and ${dive} in the chamber`);
   say(`running after the title, the splash and a dive; ${title} colours on the title, ${dive} in the chamber`);
+}
+
+// The pinned third-party games of the gallery (qtrek, mars-rescue: unmodified sources of
+// oracle-programs.ref, docs/adr/1654-*.md), from their own pages, as a person plays them. Each step
+// presses a key and then requires the canvas to hold at least `min` pixels of each colour of `has`
+// and fewer than `max` of each colour of `lacks` (counts over the whole canvas, which is the program's
+// screen at its own resolution). The colours are those the games draw: qtrek's palette on SCREEN 13,
+// Mars-Rescue's EGA colours on SCREEN 7. The program must be running after every step but a final
+// one that makes it end, and stderr must stay empty.
+const PINNED = {
+  qtrek: {
+    steps: [
+      { what: 'the title screen', has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
+      { what: 'Space: the first level, with its status bar', key: ['Space', ' '], has: { ff4100: 100, '0000ff': 60 }, lacks: { aaaaaa: 100 } },
+      { what: 'a turn and the phaser', key: ['ArrowUp', 'ArrowUp'], then: ['KeyH', 'h'], has: { ff4100: 100, '0000ff': 60 }, lacks: { aaaaaa: 100 } },
+      { what: 'Esc: back to the title screen', key: ['Escape', 'Escape'], has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
+      { what: 'Esc: leaves the game (SYSTEM)', key: ['Escape', 'Escape'], ends: 0 },
+    ],
+  },
+  'mars-rescue': {
+    steps: [
+      { what: 'the intro text', has: { ff5555: 500, '55ff55': 200, ffff55: 1000 } },
+      { what: 'a key: the difficulty choice', key: ['Enter', 'Enter'], has: { ffff55: 500 }, lacks: { '55ff55': 20, ff5555: 20 } },
+      { what: '2: wave 1 over the surface of Mars', key: ['Digit2', '2'], has: { aa0000: 5000 } },
+      { what: 'thrusters', key: ['ArrowUp', 'ArrowUp'], then: ['ArrowRight', 'ArrowRight'], has: { aa0000: 2000 } },
+      { what: 'Esc: the score screen of a failed mission', key: ['Escape', 'Escape'], has: { aaaaaa: 1000 }, lacks: { aa0000: 1000 } },
+      { what: 'a key: the intro again', key: ['Space', ' '], has: { ff5555: 500, '55ff55': 200 } },
+      // END (ADR-1628): exitGame ends with END, which waits for a key, so the program keeps running
+      // until one comes. The thanks screen is a text page (ADR-1655): 80 by 25 cells of 8 by 16
+      // pixels, "THANKS FOR PLAYING!" in light red, the credits in white and light green, and END's
+      // prompt on the last row
+      { what: 'Esc: exitGame, whose END waits for a key', key: ['Escape', 'Escape'], stays: true, size: [640, 400],
+        has: { ff5555: 100, ffffff: 100, '55ff55': 150, '55ffff': 20 }, lacks: { aa0000: 1 } },
+      { what: 'a key ends END and the program', key: ['Space', ' '], ends: 0 },
+    ],
+  },
+};
+
+async function pinned(page, name) {
+  const press = async (code, key, wait) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  const count = (hex) => page.eval(`(() => { const c = document.getElementById('canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const want = 0x${hex}; let n = 0;
+    for (let i = 0; i < d.length; i += 4) if ((d[i] << 16 | d[i + 1] << 8 | d[i + 2]) === want) n++;
+    return n; })()`);
+  await sleep(1500);
+  let seen = 0;
+  for (const st of PINNED[name].steps) {
+    if (st.key) {
+      await press(...st.key, 1200);
+      if (st.then)
+        await press(...st.then, 800);
+    }
+    const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+    if (st.ends !== undefined) {
+      if (p.phase !== 'ended' || p.exit !== st.ends)
+        fail(`${st.what}: the program is ${p.phase} (status ${p.exit}), not ended with status ${st.ends}`);
+    } else if (p.phase !== 'running') {
+      fail(`${st.what}: the program is ${p.phase} (status ${p.exit}): ${p.errors}`);
+      break;
+    }
+    if (p.errors)
+      fail(`${st.what}: stderr: ` + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+    if (st.stays) {
+      await sleep(1500);
+      if ((await page.eval('qbrtPage.phase')) !== 'running')
+        fail(`${st.what}: the program did not wait`);
+    }
+    if (st.size) {
+      const s = await page.eval(`(() => { const c = document.getElementById('canvas'); return [c.width, c.height]; })()`);
+      if (s[0] !== st.size[0] || s[1] !== st.size[1])
+        fail(`${st.what}: the canvas is ${s[0]} by ${s[1]}, ${st.size[0]} by ${st.size[1]} expected`);
+    }
+    for (const [hex, min] of Object.entries(st.has || {})) {
+      const n = await count(hex);
+      if (n < min)
+        fail(`${st.what}: ${n} pixels of #${hex}, at least ${min} expected`);
+    }
+    for (const [hex, max] of Object.entries(st.lacks || {})) {
+      const n = await count(hex);
+      if (n >= max)
+        fail(`${st.what}: ${n} pixels of #${hex}, fewer than ${max} expected`);
+    }
+    seen++;
+  }
+  say(`${seen} of ${PINNED[name].steps.length} steps as expected (${PINNED[name].steps.map((s) => s.what).join('; ')})`);
 }
 
 // artillery: the gallery app (apps/artillery, Hoverlob) from its own page: Space on the title, then

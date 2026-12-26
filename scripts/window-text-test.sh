@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# A text page is drawn in the window as qb64pe draws it (docs/adr/1655-*.md).
+# Each program of conformance/window-text/ is built by qb64pe and by qbooster's
+# sdl2 backend; both run under their own Xvfb through scripts/xshot.c, which
+# reads the program's window while it waits for a file, and the pictures they
+# show must be the same set: the same sizes and the same pixels, the cursor's
+# and the flash's two phases included (the clock picks the phase, so a program
+# is read 30 times over 1.2 s, which holds both phases, and each side keeps one
+# picture of each content).
+#
+#   scripts/window-text-test.sh [-j N] [NAME...]   every program, or the named ones
+#
+# A program writes the file "ready" when its screen is drawn and waits for the
+# file "done" (xshot makes it once the pictures are taken) before SYSTEM. Its
+# second line may be "' args: A | B | C": the program then runs once for each
+# of the words, which it reads as COMMAND$. A line "' xshot: FLAGS" among the
+# first four gives xshot flags (-k: the program waits in END and is ended).
+# A mismatch prints both lists of pictures (hash, size, reads). N runs
+# (a program with one of its words, both builds) go at once; the default is the
+# number of CPUs, at most 4.
+#
+# It needs what the dev image holds (qb64pe, xvfb-run, the X11 and SDL2
+# headers): scripts/dev.sh scripts/window-text-test.sh. The pictures are in
+# build/window-text/NAME-WORD/{oracle,prog}/pics (binary PPM).
+# Environment: QB64PE (default qb64pe on PATH), CC, QBOOSTER_RUN_TIMEOUT
+# (seconds per program run, default 60), XSHOT_FLAGS (default -n 30 -i 40).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+cd "$ROOT" || exit 2
+OUT="$ROOT/build/window-text"
+QB64PE=${QB64PE:-$(command -v qb64pe || true)}
+XVFB_RUN=${QBOOSTER_XVFB_RUN:-xvfb-run}
+SHOT_FLAGS=${XSHOT_FLAGS:--n 30 -i 40}
+RUN_LIMIT=${QBOOSTER_RUN_TIMEOUT:-60}
+JOBS=$(nproc 2>/dev/null || echo 2)
+[ "$JOBS" -gt 4 ] && JOBS=4
+
+if [ "${1:-}" = "-j" ]; then
+    JOBS=${2:?usage: window-text-test.sh [-j N] [NAME...]}
+    shift 2
+fi
+if [ -z "$QB64PE" ] || [ ! -x "$QB64PE" ]; then
+    echo "window-text-test: qb64pe not found; set QB64PE" >&2
+    exit 2
+fi
+if ! command -v "$XVFB_RUN" >/dev/null 2>&1; then
+    echo "window-text-test: $XVFB_RUN not found (run it in the dev image: scripts/dev.sh scripts/window-text-test.sh)" >&2
+    exit 2
+fi
+
+mkdir -p "$OUT"
+BUILD=build/sdl2
+timeout 900 make --no-print-directory -s BACKEND=sdl2 BUILD="$BUILD" all >"$OUT/make.log" 2>&1 || {
+    tail -n 30 "$OUT/make.log"
+    echo "window-text-test: sdl2 build failed"
+    exit 2
+}
+CC=${CC:-$(make --no-print-directory -s BACKEND=sdl2 BUILD="$BUILD" print-cc)}
+CFLAGS=$(make --no-print-directory -s BACKEND=sdl2 BUILD="$BUILD" print-cflags)
+LIBS=$(make --no-print-directory -s BACKEND=sdl2 BUILD="$BUILD" print-libs)
+QBOOSTER="$ROOT/$BUILD/../qbooster"
+[ -x "$QBOOSTER" ] || QBOOSTER="$ROOT/build/qbooster"
+timeout 120 "$CC" -std=c99 -Wall -Wextra -o "$OUT/xshot" scripts/xshot.c -lX11 </dev/null >"$OUT/xshot.log" 2>&1 || {
+    cat "$OUT/xshot.log"
+    echo "window-text-test: cannot build scripts/xshot.c"
+    exit 2
+}
+
+if [ $# -gt 0 ]; then
+    names=("$@")
+else
+    names=()
+    for f in conformance/window-text/*.bas; do
+        n=${f##*/}
+        names+=("${n%.bas}")
+    done
+fi
+
+# run_side DIR XFLAGS ARG: the pictures of the program DIR/prog into DIR/pics and DIR/shots.txt; 0 when it was read
+run_side() {
+    local dir=$1 xflags=$2 arg=$3 status
+    mkdir -p "$dir/pics"
+    rm -f "$dir/ready" "$dir/done"
+    (
+        cd "$dir" || exit 2
+        export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1
+        # shellcheck disable=SC2086
+        timeout "$RUN_LIMIT" "$XVFB_RUN" -a -s "-screen 0 1280x1024x24" \
+            "$OUT/xshot" $SHOT_FLAGS $xflags -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- "$dir/prog" ${arg:+"$arg"} \
+            </dev/null >"$dir/stdout.txt" 2>"$dir/stderr.txt"
+    )
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "run ended with status $status: $(grep -v '^ALSA lib\|^MESA\|^libGL' "$dir/stderr.txt" "$dir/stdout.txt" | head -n 3 | tr '\n' ' ')"
+        return 1
+    fi
+    awk '{print $1, $2}' "$dir/shots.txt" >"$dir/set.txt"
+    if [ ! -s "$dir/set.txt" ]; then
+        echo "showed no picture"
+        return 1
+    fi
+    return 0
+}
+
+# run_arg NAME ARG XFLAGS: the verdict of one run of a program, into $OUT/NAME-TAG/verdict.txt
+run_arg() {
+    local name=$1 arg=$2 xflags=$3 tag dir r1 r2 m1 m2
+    tag=${arg:-run}
+    tag=${tag//[^A-Za-z0-9_-]/_}
+    dir="$OUT/$name-$tag"
+    rm -rf "$dir"
+    mkdir -p "$dir/oracle" "$dir/prog"
+    cp "$OUT/$name-build/oracle" "$dir/oracle/prog"
+    cp "$OUT/$name-build/prog" "$dir/prog/prog"
+    run_side "$dir/oracle" "$xflags" "$arg" >"$dir/oracle.msg" &
+    r1=$!
+    run_side "$dir/prog" "$xflags" "$arg" >"$dir/prog.msg" &
+    r2=$!
+    wait "$r1"
+    wait "$r2"
+    m1=$(cat "$dir/oracle.msg")
+    m2=$(cat "$dir/prog.msg")
+    rm -f "$dir/oracle/prog" "$dir/prog/prog"
+    {
+        if [ -n "$m1" ] || [ -n "$m2" ]; then
+            echo "FAIL $name${arg:+ [$arg]}: qb64pe: ${m1:-read}; qbooster: ${m2:-read}"
+        elif cmp -s "$dir/oracle/set.txt" "$dir/prog/set.txt"; then
+            echo "ok   $name${arg:+ [$arg]} ($(wc -l <"$dir/oracle/set.txt") pictures, $(awk 'NR==1{print $2}' "$dir/oracle/set.txt"))"
+        else
+            echo "FAIL $name${arg:+ [$arg]}: the windows differ"
+            echo "  qb64pe:"
+            sed 's/^/    /' "$dir/oracle/shots.txt"
+            echo "  qbooster:"
+            sed 's/^/    /' "$dir/prog/shots.txt"
+        fi
+    } >"$dir/verdict.txt"
+}
+
+fail=0
+verdicts=()
+for name in "${names[@]}"; do
+    src="conformance/window-text/$name.bas"
+    if [ ! -f "$src" ]; then
+        echo "FAIL $name: no such file $src"
+        fail=$((fail + 1))
+        continue
+    fi
+    argline=$(sed -n "2s/^' args: //p" "$src")
+    xflags=$(sed -n "1,4s/^' xshot: //p" "$src")
+    if [ -n "$argline" ]; then
+        IFS='|' read -r -a args <<<"$argline"
+    else
+        args=("")
+    fi
+    base="$OUT/$name-build"
+    rm -rf "$base"
+    mkdir -p "$base"
+    if ! QB64PE="$QB64PE" scripts/with-qb64pe-lock.sh timeout 300 "$QB64PE" -x -q -m "$src" -o "$base/oracle" \
+        </dev/null >"$base/qb64pe.log" 2>&1 || [ ! -x "$base/oracle" ]; then
+        echo "FAIL $name: qb64pe compile failed"
+        tail -n 5 "$base/qb64pe.log"
+        fail=$((fail + 1))
+        continue
+    fi
+    if ! timeout 60 "$QBOOSTER" "$src" -o "$base/prog.c" </dev/null >"$base/qbooster.log" 2>&1 ||
+        ! timeout 300 "$CC" $CFLAGS -Iruntime/core -Iruntime/gfx -o "$base/prog" "$base/prog.c" $LIBS </dev/null >>"$base/qbooster.log" 2>&1; then
+        echo "FAIL $name: qbooster build failed"
+        tail -n 8 "$base/qbooster.log"
+        fail=$((fail + 1))
+        continue
+    fi
+    for arg in "${args[@]}"; do
+        arg=$(echo "$arg" | sed 's/^ *//; s/ *$//')
+        tag=${arg:-run}
+        tag=${tag//[^A-Za-z0-9_-]/_}
+        while [ "$(jobs -r | wc -l)" -ge "$JOBS" ]; do
+            wait -n
+        done
+        run_arg "$name" "$arg" "$xflags" &
+        verdicts+=("$OUT/$name-$tag/verdict.txt")
+    done
+    wait
+    rm -f "$base/oracle" "$base/prog"
+done
+wait
+
+for v in ${verdicts[@]+"${verdicts[@]}"}; do
+    cat "$v"
+    grep -q '^FAIL' "$v" && fail=$((fail + 1))
+done
+
+if [ "$fail" -ne 0 ]; then
+    echo "window-text-test: $fail failed"
+    exit 1
+fi
+echo "window-text-test: all passed"

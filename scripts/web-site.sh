@@ -62,7 +62,14 @@ rm -rf "$OUT" || exit 2
 mkdir -p "$OUT/runtime" "$OUT/apps" || exit 2
 cp "$ROOT/apps/gallery/index.html" "$ROOT/apps/gallery/gallery.js" "$ROOT/apps/gallery/gallery.css" "$OUT/" || exit 2
 cp "$ROOT/runtime/backends/browser/page.js" "$OUT/runtime/" || exit 2
-jq '{apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue, licence}]}' \
+# a pinned app's credit in the gallery's list carries the commit it was built from
+pins='{}'
+for name in $(jq -r '.apps[] | select(.source.kind == "pin") | .name' "$MANIFEST"); do
+    sha=$("$ROOT/scripts/app-pin.sh" --manifest "$MANIFEST" "$name") || die "$name: no pinned commit"
+    pins=$(jq -c --arg n "$name" --arg s "$sha" '. + {($n): $s}' <<<"$pins")
+done
+jq --argjson pins "$pins" '{apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue, licence}
+    + (if .credit then {credit: (.credit + {commit: $pins[.name]})} else {} end)]}' \
     "$MANIFEST" >"$OUT/apps.json" || exit 2
 
 for name in $(jq -r '.apps[].name' "$MANIFEST"); do

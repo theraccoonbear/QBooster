@@ -18,6 +18,7 @@
 #ifdef QBRT_LIBRETRO_LAYER
 #define qbrt_plat_init qbrt_headless_init
 #define qbrt_plat_present_frame qbrt_headless_present_frame
+#define qbrt_plat_present_window qbrt_headless_present_window
 #define qbrt_plat_time_ns qbrt_headless_time_ns
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_console_read_line qbrt_headless_console_read_line
@@ -32,6 +33,7 @@
 #else
 void qbrt_headless_init(int argc, char **argv);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
+void qbrt_headless_present_window(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);
 int qbrt_headless_poll_input(qbrt_input_event *ev);
