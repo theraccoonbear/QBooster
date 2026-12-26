@@ -112,4 +112,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1609](1609-text-images-render-to-pixels.md) | Accepted | a text image is drawn to pixels by _SAVEIMAGE and _PUTIMAGE |
 | [1628](1628-end-waits-for-a-key-in-a-shown-window.md) | Accepted | END waits for a key in a shown window; with no key able to arrive it stops with status 1 |
 | [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
+| [1642](1642-ios-https-probe-warms-up-in-its-own-process.md) | Accepted | the iOS HTTPS probe warms up the trust evaluation in its own process, and records where a stall sits |
 <!-- adr-index:end -->

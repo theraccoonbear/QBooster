@@ -46,6 +46,12 @@ expired$ = "https://localhost:" + p$(5)
 closed$ = p$(6)
 
 multiH = http_multi_init%&
+' The first HTTPS evaluations of a process on the iOS Simulator may block in its trust daemon for
+' a minute (docs/adr/1642-*.md); the cases below must not be the ones that wait for it. Prints nothing.
+WarmUp "good", good$ + "/get_ok", 0
+WarmUp "untrusted CA", untrusted$ + "/get_ok", 60
+WarmUp "name mismatch", mismatch$ + "/get_ok", 60
+WarmUp "expired", expired$ + "/get_ok", 60
 PRINT "multi nonzero"; multiH <> 0
 
 Transfer "POST https /fast", 0, good$ + "/fast", "{" + CHR$(34) + "a" + CHR$(34) + ":1}"
@@ -80,6 +86,33 @@ Transfer "GET http closed port (7)", 1, "http://127.0.0.1:" + closed$ + "/get_ok
 Transfer "GET unresolved host (6)", 1, "https://nosuch.invalid/get_ok", ""
 Transfer "POST unresolved host (6)", 0, "http://nosuch.invalid/fast", "{}"
 SYSTEM
+
+' GETs of url$ until the CURLcode is want&, at most 12 times (each ends at the GET's own 10 s limit);
+' a CURLcode that never comes ends the program with status 1, so a broken path fails here by name
+SUB WarmUp (label$, url$, want AS LONG)
+    DIM e AS _OFFSET, r AS LONG, n AS LONG, k$, t AS DOUBLE, tries AS LONG, got AS LONG
+    k$ = "mock-key"
+    got = -1
+    DO WHILE tries < 12 AND got <> want
+        tries = tries + 1
+        e = http_curl_init%&
+        r = http_get_setup&(e, multiH, url$, LEN(url$), k$, LEN(k$))
+        t = TIMER
+        DO
+            http_multi_perform multiH, n
+            IF n = 0 THEN EXIT DO
+            _DELAY 0.005
+        LOOP UNTIL TIMER - t > 15
+        got = http_last_curlcode&(multiH)
+        http_multi_remove multiH, e
+        http_curl_cleanup e
+        http_cleanup_slist
+    LOOP
+    IF got <> want THEN
+        PRINT "warm-up FAILED: "; label$; ": curlcode"; got; "after"; tries; "attempts, wanted"; want
+        SYSTEM 1
+    END IF
+END SUB
 
 SUB Transfer (label$, isGet AS INTEGER, url$, body$)
     DIM e AS _OFFSET, r AS LONG, n AS LONG, k$, t AS DOUBLE, s$
