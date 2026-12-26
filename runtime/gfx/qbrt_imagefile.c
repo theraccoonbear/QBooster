@@ -250,12 +250,18 @@ void qbrt_saveimage(qbrt_str *name, int32_t handle, qbrt_str *req, int32_t passe
     }
     im = &qbrt_gfx_imgs[idx];
     if (im->text) {
-        free(path);
-        qbrt_unimplemented("_SAVEIMAGE of a text image");
-        return;
-    }
-
-    if (im->px8) {
+        /* the cells drawn with the font and the palette, as libqb's
+         * sub__saveimage does (conformance/gfx_saveimage_text*.bas) */
+        int32_t tw, th;
+        uint32_t *conv = qbrt_gfx_text_pixels(im, &tw, &th);
+        if (!conv) {
+            free(path);
+            qbrt_error(7);
+            return;
+        }
+        png = qbrt_png_encode_argb(conv, tw, th, &png_len);
+        free(conv);
+    } else if (im->px8) {
         /* the entries as they are: a PALETTE entry has alpha 0 */
         size_t n = (size_t)im->width * (size_t)im->height, k;
         uint32_t *conv = malloc(n * 4);
