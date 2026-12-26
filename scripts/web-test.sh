@@ -50,7 +50,7 @@
 # script's lock presses: win_keys_caps saw Caps Lock still on after its second
 # press; keys.js follows the browser's lock state, and
 # scripts/browser-keys-test.sh checks it with every lock case), the
-# cases on text screens (no backend draws a text page in a window yet), and
+# cases on text screens, and
 # the cases whose window behaviour a page does not have (a close button for
 # _EXIT, full screen without a user's gesture).
 #

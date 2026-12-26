@@ -60,6 +60,9 @@
 # runtime does not implement (ADR-0016): it must exit with status 1 and write
 # the message after "' expect: " as the first line of stderr. It runs in its
 # own empty directory, build/conformance/run/ff_NAME.
+# A failfast case whose second line is "' not-backend: NAME" is skipped when the
+# runtime is built with that backend (make print-backend): end_no_console is the
+# headless backend's stop, since a window can always take a key (ADR-1655).
 #
 # A case whose header (first five lines) has "' requires: NAME..." runs only
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
@@ -110,6 +113,7 @@ cd "$ROOT" || exit 2
 # build/conformance-wasm-<mode>; the platform probe is built and run the same
 # way, so it reports wasm's properties, not the build host's
 target=$(make --no-print-directory -s print-target) || exit 2
+backend=$(make --no-print-directory -s print-backend) || exit 2
 OUT="$ROOT/build/conformance"
 RUN=()
 if [ "$target" = switch-linux ]; then
@@ -377,6 +381,10 @@ case_failfast() { # SRC
     if [ -z "$want" ]; then
         report_fail "$name" "first line must be ' expect: <message>"
         return
+    fi
+    if [ "$(sed -n "2s/^' not-backend: //p" "$src")" = "$backend" ]; then
+        echo "skip $name (not on the $backend backend)"
+        return 3
     fi
     asyncify "$OUT/ff_$base"
     if ! timeout 30 build/qbooster ${QB_FLAGS[@]+"${QB_FLAGS[@]}"} ${LISTARG[@]+"${LISTARG[@]}"} "$src" -o "$OUT/ff_$base.c" 2>"$OUT/ff_$base.qbooster.log"; then

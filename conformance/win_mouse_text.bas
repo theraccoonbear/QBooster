@@ -1,4 +1,4 @@
-' _MOUSEX and _MOUSEY on a SCREEN 0 window give the character cell: pixels inside, on and either side of cell borders, and the last cell; input injected (docs/adr/1055-*.md), read until the release of Escape
+' _MOUSEX and _MOUSEY on a SCREEN 0 window give the character cell: pixels inside, on and either side of cell borders, and the last cell; input injected (docs/adr/1055-*.md), read after a _DISPLAY has shown a frame, until the release of Escape
 ' window
 '> wait ready
 '> move 1 2
@@ -11,8 +11,10 @@
 $CONSOLE
 DIM SHARED c AS LONG, s AS STRING
 DIM k AS LONG, n AS LONG
+_DISPLAY
 DO WHILE _MOUSEINPUT: LOOP
 OPEN "ready" FOR OUTPUT AS #1: CLOSE #1
+n = 0
 DO
     k = _KEYHIT
     Messages

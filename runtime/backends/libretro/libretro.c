@@ -249,6 +249,12 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     last_stage_ns = qbrt_headless_time_ns();
 }
 
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
+    stage_frame(bgra, w, h);
+    frame_auto = 0;
+    last_stage_ns = qbrt_headless_time_ns();
+}
+
 static void auto_display(uint64_t now) {
     const uint32_t *px;
     int w, h, autodisp;

@@ -13,6 +13,8 @@
 #   - with no key to come (no script, or only steps that are not keys) it
 #     stops with the message and status 1;
 #   - a key already buffered when END begins does not end it (END drops it).
+# With BACKEND=sdl2 the programs' text page is shown in a window (ADR-1655), which can always take a
+# key, so the checks of the stop with no key to come expect END to wait instead.
 #
 # The compiler is make's (make --no-print-directory -s print-cc).
 # Environment: QBOOSTER_RUN_TIMEOUT (seconds, default 10).
@@ -33,6 +35,11 @@ if [ "$target" != native ]; then
     echo "end-wait-test: native only"
     exit 0
 fi
+# A window backend (BACKEND=sdl2) shows the text page of these programs (ADR-1655), so its window can
+# always take a key, as qb64pe's: END waits where the headless backend stops with no key to come. The
+# checks of that stop expect the wait (status 124 at the limit) there.
+WINDOW=0
+[ "${BACKEND:-}" = sdl2 ] && WINDOW=1
 
 fail=0
 check() { # NAME CONDITION-EXIT-STATUS
@@ -79,16 +86,27 @@ run key 3 $'wait never-created\ntap Escape\n'
 run key "$RUN_TIMEOUT" $'wait ready\ntap Escape\ntap Escape\n'
 [ "$(status key)" = 0 ] && cmp -s "$T/key/out" conformance/expected/win_end_key.txt
 check "a key from the script ends END with status 0 and the output before it" $?
-run key "$RUN_TIMEOUT" ''
-[ "$(status key)" = 1 ] && [ "$(head -n 1 "$T/key/err")" = 'qbrt: END in a program without $CONSOLE: no key can arrive to end its wait' ]
-check "an empty script: the message and status 1" $?
-run key "$RUN_TIMEOUT" $'move 1 1\n'
-[ "$(status key)" = 1 ] && grep -q 'no key can arrive' "$T/key/err"
-check "a script of no key presses: the message and status 1" $?
+if [ "$WINDOW" -eq 0 ]; then
+    run key "$RUN_TIMEOUT" ''
+    [ "$(status key)" = 1 ] && [ "$(head -n 1 "$T/key/err")" = 'qbrt: END in a program without $CONSOLE: no key can arrive to end its wait' ]
+    check "an empty script: the message and status 1" $?
+    run key "$RUN_TIMEOUT" $'move 1 1\n'
+    [ "$(status key)" = 1 ] && grep -q 'no key can arrive' "$T/key/err"
+    check "a script of no key presses: the message and status 1" $?
+else
+    run key 3 $'move 1 1\n'
+    [ "$(status key)" = 124 ] && ! grep -q 'no key can arrive' "$T/key/err"
+    check "a window and a script of no key presses: END waits for a key (status 124)" $?
+fi
 run key "$RUN_TIMEOUT" $'wait ready\ntap a\ntap a\n'
 [ "$(status key)" = 0 ]; check "any key ends END" $?
-run key "$RUN_TIMEOUT" $'wait ready\ntap Escape\n'
-[ "$(status key)" = 1 ]; check "the only key, arriving as END begins, is dropped (status $(status key), want 1)" $?
+if [ "$WINDOW" -eq 0 ]; then
+    run key "$RUN_TIMEOUT" $'wait ready\ntap Escape\n'
+    [ "$(status key)" = 1 ]; check "the only key, arriving as END begins, is dropped (status 1)" $?
+else
+    run key 3 $'wait ready\ntap Escape\n'
+    [ "$(status key)" = 124 ]; check "the only key, arriving as END begins, is dropped and the window's END waits (status 124)" $?
+fi
 
 # the exit code after the key
 build conformance/win_end_code.bas code; check "win_end_code builds" $?
@@ -97,9 +115,15 @@ run code "$RUN_TIMEOUT" $'wait ready\ntap Escape\ntap Escape\n'
 
 # a key buffered before END is dropped: _KEYHIT reads it, INKEY$ still holds it
 build conformance/win_end_key_drop.bas drop; check "win_end_key_drop builds" $?
-run drop "$RUN_TIMEOUT" $'wait r1\ntap a\nwait r2\n'
-[ "$(status drop)" = 1 ] && grep -q 'no key can arrive' "$T/drop/err" && cmp -s "$T/drop/out" conformance/expected/win_end_key_drop.txt
-check "the key buffered before END does not end it (END drops it)" $?
+if [ "$WINDOW" -eq 0 ]; then
+    run drop "$RUN_TIMEOUT" $'wait r1\ntap a\nwait r2\n'
+    [ "$(status drop)" = 1 ] && grep -q 'no key can arrive' "$T/drop/err" && cmp -s "$T/drop/out" conformance/expected/win_end_key_drop.txt
+    check "the key buffered before END does not end it (END drops it)" $?
+else
+    run drop 3 $'wait r1\ntap a\nwait r2\n'
+    [ "$(status drop)" = 124 ] && cmp -s "$T/drop/out" conformance/expected/win_end_key_drop.txt
+    check "the key buffered before END does not end it (END drops it, and the window's END waits)" $?
+fi
 run drop "$RUN_TIMEOUT" $'wait r1\ntap a\nwait r2\ntap Escape\ntap Escape\n'
 [ "$(status drop)" = 0 ]; check "a key after END began ends it" $?
 

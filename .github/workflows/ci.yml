@@ -117,7 +117,8 @@ jobs:
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
   # a silent fallback; sdl2-audio-test checks what the device plays (docs/adr/1057-*.md). Last, the
   # key cases typed into the SDL2 window with XTest (scripts/xinject.c, docs/adr/1055-*.md) to test
-  # the SDL2 key mapping. SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
+  # the SDL2 key mapping; before them, the window of a text page against qb64pe's
+  # (scripts/window-text-test.sh, docs/adr/1655-*.md). SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
   # development files; the portability jobs keep the C-compiler-only build, and sdl2-macos runs the
   # backend on macOS.
   sdl2:
@@ -134,6 +135,7 @@ jobs:
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
+      - run: scripts/dev.sh scripts/window-text-test.sh
       - run: scripts/dev.sh cc -std=c99 -Wall -Wextra -Werror -o build/xinject scripts/xinject.c -lX11 -l:libXtst.so.6
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1

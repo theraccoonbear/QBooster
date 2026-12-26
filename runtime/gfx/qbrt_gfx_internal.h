@@ -234,6 +234,10 @@ unsigned char *qbrt_gfx_read_file(const char *path, size_t *len);
  * by the same glyph tables). */
 int qbrt_gfx_glyph_bit(int32_t fontheight, int ch, int64_t idx);
 uint32_t *qbrt_gfx_text_pixels(const qbrt_img *im, int32_t *w, int32_t *h);
+/* What a window shows of a text display page (cursor and flash by the clock
+ * qbrt_gfx_ticks_ms), owned by qbrt_text.c and valid until the next call;
+ * NULL when out of memory. */
+const uint32_t *qbrt_gfx_text_window(const qbrt_img *im, int32_t *w, int32_t *h);
 
 extern const uint8_t qbrt_font8[256][8];
 extern const uint8_t qbrt_font16[256][16];

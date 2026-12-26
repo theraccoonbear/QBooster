@@ -61,6 +61,11 @@ int qbrt_plat_console_line_ready(uint64_t wait_ns);
  * during the call. */
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h);
 
+/* The same for a window only: a _DISPLAY frame of a text page, drawn with the
+ * cursor and flash phases of the clock (ADR-1655), so it is no frame file of
+ * the headless output. A backend with no window does nothing. */
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h);
+
 /* --- 1b. window ---------------------------------------------------------- */
 
 /* _SCREENSHOW: show the program's window ($SCREENHIDE starts it hidden). */
