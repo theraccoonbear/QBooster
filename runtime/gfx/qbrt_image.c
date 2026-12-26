@@ -118,6 +118,10 @@ void qbrt_gfx_restorepalette(qbrt_img *im) {
     }
 }
 
+static uint64_t plat_ticks_ms(void) { return qbrt_plat_time_ns() / 1000000u; }
+
+uint64_t (*qbrt_gfx_ticks_ms)(void) = plat_ticks_ms;
+
 const uint32_t *qbrt_gfx_display_pixels(qbrt_img *im) {
     size_t n = (size_t)im->width * (size_t)im->height, i;
     if (im->compatible_mode == 10) {
@@ -129,7 +133,7 @@ const uint32_t *qbrt_gfx_display_pixels(qbrt_img *im) {
             {0, 0, 0, 0x808080, 0x808080, 0x808080, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF},
             {0, 0x808080, 0xFFFFFF, 0, 0x808080, 0xFFFFFF, 0, 0x808080, 0xFFFFFF},
         };
-        int phase = (qbrt_plat_time_ns() / 1000000u & 512u) ? 1 : 0, k;
+        int phase = (qbrt_gfx_ticks_ms() & 512u) ? 1 : 0, k;
         for (k = 0; k < 4; k++)
             im->pal[k] = pal_mode10[phase][im->pal[k + 4] % 9];
     }
@@ -453,8 +457,11 @@ static int32_t resolve_opt(int32_t handle, int32_t passed) {
 }
 
 qbrt_mem qbrt_memimage(int32_t i, int32_t passed) {
+    /* static in func__memimage: without a handle, the IMAGE field is the
+     * handle of the last call that gave one (0 before any) */
+    static int32_t handle;
     qbrt_mem b;
-    int32_t k, handle;
+    int32_t k;
     qbrt_img *im;
     qbrt_gfx_init();
     memset(&b, 0, sizeof b);
@@ -464,13 +471,14 @@ qbrt_mem qbrt_memimage(int32_t i, int32_t passed) {
     if (qbrt_new_error)
         return b;
     if (passed) {
+        if (i < 0)
+            handle = i;
         k = qbrt_gfx_resolve(i);
         if (k < 0)
             return b;
         handle = i >= 0 ? -k : i;
     } else {
         k = qbrt_gfx_write_index;
-        handle = -k;
     }
     im = &qbrt_gfx_imgs[k];
     if (!im->lock_id) {
@@ -979,6 +987,17 @@ int32_t qbrt_width(int32_t i, int32_t passed) {
     return k < 0 ? 0 : qbrt_gfx_imgs[k].width;
 }
 
+/* func__pixelsize: 4 for a 32-bit image, 0 for a text image, else 1 */
+int32_t qbrt_pixelsize(int32_t i, int32_t passed) {
+    int32_t k;
+    if (qbrt_new_error)
+        return 0;
+    k = resolve_opt(i, passed);
+    if (k < 0)
+        return 0;
+    return qbrt_gfx_imgs[k].compatible_mode == 32 ? 4 : qbrt_gfx_imgs[k].compatible_mode ? 1 : 0;
+}
+
 int32_t qbrt_height(int32_t i, int32_t passed) {
     int32_t k = resolve_opt(i, passed);
     return k < 0 ? 0 : qbrt_gfx_imgs[k].height;
@@ -1449,6 +1468,51 @@ void qbrt_palette(uint32_t attribute, uint32_t col, int32_t passed) {
     uint32_t snap[256];
     int sh = share_begin(snap);
     palette_impl(attribute, col, passed);
+    if (sh)
+        share_end(snap);
+}
+
+/* sub_paletteusing: PALETTE attr, element for attr 0 to the write page's
+ * highest pixel value (65535 on a text page), from an INTEGER (bits 16) or
+ * LONG (bits 32) array; -1 skips an entry, below -1 is error 5, as is an
+ * array too short, an INTEGER array in modes 11, 12, 13 and 256 and a 32-bit
+ * page. An entry in error stops the statement, the earlier ones kept. */
+static void palette_using_impl(const void *base, int64_t len, int32_t bits) {
+    qbrt_img *wp;
+    int64_t last, i;
+    int32_t mode;
+    if (qbrt_new_error)
+        return;
+    qbrt_gfx_init();
+    wp = qbrt_gfx_wp();
+    if (wp->compatible_mode == 32) {
+        qbrt_error(5);
+        return;
+    }
+    last = wp->text ? 65535 : (int64_t)wp->mask;
+    mode = wp->compatible_mode;
+    if (len < bits / 8 * (last + 1) || (bits == 16 && (mode == 11 || mode == 12 || mode == 13 || mode == 256))) {
+        qbrt_error(5);
+        return;
+    }
+    for (i = 0; i <= last; i++) {
+        int32_t c = bits == 16 ? ((const int16_t *)base)[i] : ((const int32_t *)base)[i];
+        if (c < -1) {
+            qbrt_error(5);
+            return;
+        }
+        if (c != -1) {
+            palette_impl((uint32_t)i, (uint32_t)c, 1);
+            if (qbrt_new_error)
+                return;
+        }
+    }
+}
+
+void qbrt_palette_using(const void *base, int64_t len, int32_t bits) {
+    uint32_t snap[256];
+    int sh = share_begin(snap);
+    palette_using_impl(base, len, bits);
     if (sh)
         share_end(snap);
 }
