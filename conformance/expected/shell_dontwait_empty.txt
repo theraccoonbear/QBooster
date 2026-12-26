@@ -1,0 +1,10 @@
+a
+b
+error 5 line 8 
+c
+error 5 line 10 
+d
+error 5 line 12 
+e
+error 5 line 14 
+f

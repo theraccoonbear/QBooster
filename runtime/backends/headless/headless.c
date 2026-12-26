@@ -1230,6 +1230,55 @@ int qbrt_plat_shell(const char *cmd, int *exit_status) {
 #endif
 }
 
+/* SHELL _DONTWAIT: sub_shell3 in libqb/src/shell.cpp forks and runs system() in the
+ * child, and the program goes on. The command here is started through a second
+ * fork so that the program never has a child to reap; its output goes where the
+ * program's does. The same targets as qbrt_plat_shell have no shell, and the Switch
+ * has no fork: nothing starts and -1 is returned. */
+int qbrt_plat_shell_nowait(const char *cmd) {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__vita__) || \
+    defined(__WIIU__) || defined(__SWITCH__)
+    (void)cmd;
+    return -1;
+#elif defined(_WIN32)
+    fflush(stdout);
+    char *line = malloc(strlen(cmd) + 16);
+    if (!line)
+        return -1;
+    strcpy(line, "cmd.exe /c ");
+    strcat(line, cmd);
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    memset(&pi, 0, sizeof pi);
+    BOOL ok = CreateProcessA(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+    free(line);
+    if (!ok)
+        return -1;
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    return 0;
+#else
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        pid_t grandchild = fork();
+        if (grandchild == 0) {
+            execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+            _exit(127);
+        }
+        _exit(0);
+    }
+    int st;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
+        ;
+    return 0;
+#endif
+}
+
 /* The browser and the newlib device targets (Switch, Vita, Wii U) have no
  * processes of their own: 1 (docs/adr/1592-*.md). */
 int qbrt_plat_getpid(void) {
