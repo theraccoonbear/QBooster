@@ -336,11 +336,25 @@ void qbrt_gfx_page_cls(int32_t method, uint32_t bg, int32_t passed) {
         fill_pixel_rows(wp, fh * (wp->top_row - 1), fh * (wp->bottom_row - wp->top_row + 1), bg);
         return;
     }
-    /* no method, 0 and 1: the whole image (no VIEW), and the graphics cursor to
-     * its centre (conformance/gfx_cls_image, gfx_cls_image_method) */
-    fill_pixel_rows(wp, 0, wp->height, bg);
-    wp->x = (float)wp->width / 2.0f;
-    wp->y = (float)wp->height / 2.0f;
+    /* no method, 0 and 1: the whole image, or with a VIEW or WINDOW (no
+     * method and 1) the window's rectangle, which the viewport clips; the
+     * graphics cursor goes to the centre of the viewport
+     * (conformance/gfx_cls_image, gfx_cls_image_method, gfx_view_cls) */
+    if (wp->clipping_or_scaling && (!(passed & 1) || method == 1)) {
+        uint8_t alpha_disabled = wp->alpha_disabled;
+        wp->alpha_disabled = 1;
+        qbrt_gfx_boxfill(wp, wp->window_x1, wp->window_y1, wp->window_x2, wp->window_y2, bg);
+        wp->alpha_disabled = alpha_disabled;
+    } else {
+        fill_pixel_rows(wp, 0, wp->height, bg);
+    }
+    if (wp->clipping_or_scaling == 2) {
+        wp->x = (float)(wp->view_x2 - wp->view_x1 + 1) / wp->scaling_x / 2.0f + wp->scaling_offset_x;
+        wp->y = (float)(wp->view_y2 - wp->view_y1 + 1) / wp->scaling_y / 2.0f + wp->scaling_offset_y;
+    } else {
+        wp->x = (float)(wp->view_x2 - wp->view_x1 + 1) / 2.0f;
+        wp->y = (float)(wp->view_y2 - wp->view_y1 + 1) / 2.0f;
+    }
 }
 
 void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int32_t stop, int32_t passed) {
