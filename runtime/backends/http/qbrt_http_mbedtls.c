@@ -139,6 +139,16 @@ static uint64_t now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
 }
 
+/* QBRT_HTTP_TRACE=1: one line per phase of a transfer on stderr (#642 diagnosis) */
+static void trace(const void *job_id, const char *phase, const char *what) {
+    static int on = -1;
+    if (on < 0)
+        on = getenv("QBRT_HTTP_TRACE") != NULL;
+    if (on)
+        fprintf(stderr, "qbrt-http-trace %llu job %p %s %s\n", (unsigned long long)now_ms(), job_id, phase,
+                what ? what : "");
+}
+
 static void sleep_ms(long ms) {
     struct timespec ts;
     ts.tv_sec = ms / 1000;
@@ -626,7 +636,10 @@ static int tcp_connect(conn *c, const url *u, uint64_t deadline) {
     memset(&hints, 0, sizeof hints);
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(u->host, portstr, &hints, &res) != 0 || !res) {
+    trace(c->j, "resolve-begin", u->host);
+    int gai = getaddrinfo(u->host, portstr, &hints, &res);
+    trace(c->j, "resolve-end", gai ? "failed" : "ok");
+    if (gai != 0 || !res) {
         c->err = E_COULDNT_RESOLVE_HOST;
         return -1;
     }
@@ -695,7 +708,10 @@ static int system_trusts(conn *c, const url *u) {
         len[n] = crt->raw.len;
     }
     /* fails closed: no chain, a chain cut at 16, or no host name is not trusted */
-    return n > 0 && !crt && u->host[0] && qbrt_http_apple_trust(der, len, n, u->host);
+    trace(c->j, "trust-begin", u->host);
+    int trusted = n > 0 && !crt && u->host[0] && qbrt_http_apple_trust(der, len, n, u->host);
+    trace(c->j, "trust-end", trusted ? "trusted" : "rejected");
+    return trusted;
 }
 #endif
 
@@ -707,6 +723,7 @@ static int tls_handshake(conn *c, const url *u, uint64_t deadline) {
         return -1;
     }
 #endif
+    trace(c->j, "tls-init-begin", NULL);
     if (!init_psa()) {
         c->err = E_SSL_CONNECT_ERROR;
         return -1;
@@ -736,6 +753,7 @@ static int tls_handshake(conn *c, const url *u, uint64_t deadline) {
         return -1;
     }
     mbedtls_ssl_set_bio(&c->ssl, c, bio_send, bio_recv, NULL);
+    trace(c->j, "handshake-begin", NULL);
     for (;;) {
         int r = mbedtls_ssl_handshake(&c->ssl);
         if (r == 0) {
@@ -1048,6 +1066,7 @@ static int transfer(job *j) {
     }
     c->j = j;
     c->fd = -1;
+    trace(j, "start", j->url);
     for (;;) {
         c->err = 0;
         c->timed_out = 0;
@@ -1057,10 +1076,13 @@ static int transfer(job *j) {
             break;
         }
         c->tls = u.tls;
+        trace(j, "connected", NULL);
         if (u.tls && tls_handshake(c, &u, deadline) != 0) {
+            trace(j, "handshake-failed", NULL);
             rc = c->err;
             break;
         }
+        trace(j, "handshake-done", NULL);
         size_t rl;
         char *req = build_request(j, &u, &rs, &rl);
         if (!req) {

@@ -295,6 +295,7 @@ jobs:
             build/ios/probe-*/probe.*
             build/ios/https/probe.*
             build/ios/https/diff.txt
+            build/ios/https/simlog.txt
             build/sss-playthrough/ios/*.log
             build/sss-playthrough/ios/*/milestones.log
             build/sss-playthrough/ios/*/game.out
