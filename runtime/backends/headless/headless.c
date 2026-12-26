@@ -461,6 +461,10 @@ size_t qbrt_plat_audio_queued(void) {
     return (size_t)audio_queued;
 }
 
+/* BEEP: nothing is played or printed, as qb64pe's console build prints nothing. */
+void qbrt_plat_beep(void) {
+}
+
 /* Input: none, unless QBRT_INPUT names an input script, the same script
  * scripts/xinject.c feeds to qb64pe's window when blessing an input case
  * (docs/adr/1055-*.md): one step per line, '#' starts a comment,

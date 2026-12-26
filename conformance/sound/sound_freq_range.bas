@@ -1,0 +1,16 @@
+' SOUND frequency limits: 20 and 32767 are accepted, 0 and 20000 or more are silent with the same length
+$CONSOLE:ONLY
+SOUND WAIT
+SOUND 20, 4
+SOUND 0, 3
+SOUND 440, 3
+SOUND 19999, 3
+SOUND 20000, 3
+SOUND 32767, 3
+SOUND 440, 3
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

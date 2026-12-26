@@ -1,0 +1,11 @@
+' SOUND waveform 6 (pink noise); the parameter is the generator's seed
+$CONSOLE:ONLY
+SOUND WAIT
+SOUND 300, 4, 1, 0, 6, 77
+SOUND 300, 4, 1, 0, 6, 4321
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

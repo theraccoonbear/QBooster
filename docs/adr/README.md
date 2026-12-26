@@ -75,6 +75,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1327](1327-console-view-print-width-and-diagnostics.md) |  | VIEW PRINT, WIDTH, ?, _ECHO, _CONTROLCHR, _LOG* and the console window rows follow qb64pe's Linux console |
 | [1328](1328-file-io-field-lock-files.md) |  | FIELD, LSET, RSET, LOCK, UNLOCK, FILES, RESET, _FULLPATH$ and _DIR$ follow qb64pe's Linux build |
 | [1331](1331-cast-of-a-float-and-the-container-oracle.md) | Accepted | `_CAST` of a float gives x86-64's result on every target, and the container's qb64pe is the oracle |
+| [1339](1339-sound-and-play-port-the-psg-and-compare-frames-with-qb64pe.md) | Accepted | SOUND, PLAY and BEEP port qb64pe's PSG; their frames are compared with the qb64pe build's |
 | [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
 | [1344](1344-windows-build-with-mingw-w64-gcc.md) | Accepted | Windows builds with MinGW-w64 gcc (MSYS2 UCRT64), checked by a gating `windows` CI job |
 | [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |

@@ -1,0 +1,14 @@
+idle: 0  0  0  0  0 
+quarter note queued:-1 -1 
+bare PLAY:-1 
+PLAY(4) is voice 0:-1 
+PLAY(-1) is voice 0:-1 
+voices 1 to 3 idle: 0  0  0 
+expression argument:-1 
+drained: 0 -1 
+took about the note's length:-1 -1 
+one second of SOUND:-1 -1 
+drained again: 0 
+paused: nothing queued: 0 
+resumed: one second:-1 -1 
+queued behind the rest:-1 -1 

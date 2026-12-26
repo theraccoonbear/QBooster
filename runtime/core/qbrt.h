@@ -208,6 +208,12 @@ void qbrt_sndraw(float left, float right);
 void qbrt_sndraw_mono(float v);
 double qbrt_sndrawlen(void); /* seconds of audio queued and not yet played */
 void qbrt_sndrawdone(void);
+void qbrt_snd_push_stereo(const float *lr, size_t frames); /* interleaved stereo frames of SOUND and PLAY */
+void qbrt_beep(void);                                      /* BEEP */
+void qbrt_play(qbrt_str *voice1);                          /* PLAY a$ */
+double qbrt_play_func(uint32_t voice, int32_t passed);     /* PLAY(n): seconds still to play */
+void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t waveform, float param, uint32_t voice,
+                int32_t option, int32_t passed);           /* SOUND; passed: 1 f and ticks, 2 volume, 4 pan, 8 waveform, 16 parameter, 32 voice; option 1 WAIT, 2 RESUME */
 void qbrt_snd_finish(void); /* at END and SYSTEM: hands the staged samples to the backend */
 
 /* ---- console PRINT ------------------------------------------------------ */

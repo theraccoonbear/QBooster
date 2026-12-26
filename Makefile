@@ -23,6 +23,7 @@
 #   make qb64pe-test    scripts/qb64pe-tests.sh (QB64-PE 4.5.0's tests/compile_tests vs qb64pe's output;
 #                       ratchet in conformance/qb64pe-tests-passing.txt; docs/adr/1374-*.md), JOBS at a time
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
+#   make sound-test     scripts/sound-oracle.sh (the frames SOUND and PLAY queue vs the qb64pe builds'; ADR-1339)
 #   make oracle-test    scripts/oracle-programs.sh (the oracle programs of oracle-programs.ref vs their
 #                       qb64pe builds' transcripts; ratchet in conformance/oracle-passing.txt; ADR-1345)
 #   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
@@ -548,7 +549,7 @@ RT_LIB = $(XBUILD)/libqbrt.a
 RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
 endif
 
-.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
 # TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
 # backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
 # programs linked with the newlib, libm and libsysbase that a Switch .nro links,
@@ -834,6 +835,9 @@ qb64pe-test: all
 
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh
+
+sound-test: all
+	scripts/sound-oracle.sh
 
 oracle-test: all
 	scripts/oracle-programs.sh

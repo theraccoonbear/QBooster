@@ -72,6 +72,15 @@ void qbrt_sndrawdone(void) {
     flush();
 }
 
+/* Frames from SOUND and PLAY (qbrt_psg.c): appended to the stage behind the
+ * raw samples already there and handed to the backend at once, so that a
+ * short sound does not wait in the stage for a poll. */
+void qbrt_snd_push_stereo(const float *lr, size_t frames) {
+    for (size_t i = 0; i < frames; i++)
+        qbrt_sndraw(lr[i * 2], lr[i * 2 + 1]);
+    flush();
+}
+
 void qbrt_snd_finish(void) {
     flush();
 }

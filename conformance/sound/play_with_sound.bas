@@ -1,0 +1,13 @@
+' PLAY and SOUND sharing voice 0's volume and waveform
+$CONSOLE:ONLY
+SOUND WAIT
+PLAY "MB T240 L8 V30 @3 C"
+SOUND 440, 3
+PLAY "D"
+SOUND 440, 3, .8, 0, 1
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM
