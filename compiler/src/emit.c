@@ -1054,6 +1054,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
     }
 }
 
+void ex_conv(StrBuf *b, Conv c, Expr *e) {
+    emit_conv(b, c, e);
+}
+
 void ex_as(StrBuf *b, Expr *e, char kind) {
     switch (kind) {
     case 'S':
