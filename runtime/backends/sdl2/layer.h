@@ -21,6 +21,7 @@
 #ifdef QBRT_SDL2_LAYER
 #define qbrt_plat_shutdown qbrt_headless_shutdown
 #define qbrt_plat_present_frame qbrt_headless_present_frame
+#define qbrt_plat_present_window qbrt_headless_present_window
 #define qbrt_plat_time_ns qbrt_headless_time_ns
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_window_show qbrt_headless_window_show
@@ -47,6 +48,7 @@ int qbrt_headless_poll_input(qbrt_input_event *ev);
 int qbrt_headless_key_can_arrive(void);
 int qbrt_headless_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
+void qbrt_headless_present_window(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);
 size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);

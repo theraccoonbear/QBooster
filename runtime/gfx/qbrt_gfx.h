@@ -56,10 +56,10 @@ void qbrt_autodisplay(void);         /* _AUTODISPLAY statement */
 int32_t qbrt_autodisplay_get(void);  /* _AUTODISPLAY function: -1 or 0 */
 /* _SCREENSHOW (sub__screenshow): ends $SCREENHIDE, so _DISPLAY presents. */
 void qbrt_screenshow(void);
-/* For a window backend: 1 when the program has a shown window whose display
- * page is a 32-bit image, with its pixels and size; *autodisplay is 1 while
- * automatic display is on. 0 otherwise ($CONSOLE:ONLY, $SCREENHIDE, a text
- * display page). */
+/* For a window backend: 1 when the program has a shown window, with the
+ * pixels and size of the display page (a text page drawn as libqb's display
+ * does, with its cursor and flash by the clock, ADR-1655); *autodisplay is 1
+ * while automatic display is on. 0 otherwise ($CONSOLE:ONLY, $SCREENHIDE). */
 int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisplay);
 
 /* END's "Press any key to continue" on the display page of a shown window (sub_end);

@@ -55,7 +55,7 @@ runtime/
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
   gfx/qbrt_image.c    image store and handles, blend tables, palettes (PALETTE, PALETTE USING, _PALETTECOLOR, _COPYPALETTE), COLOR/_PRINTMODE/_FONT, CLS on the console, _RGB/_RGBA, _PIXELSIZE, SCREEN, _DISPLAY, _SCREENSHOW
   gfx/qbrt_getput.c   GET and PUT with coordinates (graphics arrays) on palette and 32-bit images
-  gfx/qbrt_text.c     text on every page and image but the console stream: the cursor and VIEW PRINT rows of every image, character cells of text images, glyphs on graphics images, scrolling, LOCATE, CSRLIN, POS, SCREEN(row, column), VIEW PRINT, the CLS methods (ADR-1580)
+  gfx/qbrt_text.c     text on every page and image but the console stream: the cursor and VIEW PRINT rows of every image, character cells of text images, glyphs on graphics images, scrolling, LOCATE, CSRLIN, POS, SCREEN(row, column), VIEW PRINT, the CLS methods (ADR-1580); what a window shows of a text page: cells, flash and cursor (ADR-1655)
   gfx/qbrt_font.c     _MAPUNICODE (libqb's code page 437 table), _FONTWIDTH, _FONTHEIGHT, _FREEFONT, and _LOADFONT's checks: no font file is loaded (readable ones are "not implemented", #336)
   gfx/qbrt_view.c     VIEW, WINDOW, PMAP; every image carries libqb's viewport and window state that PSET, PRESET, LINE, CIRCLE, PAINT, DRAW, GET, PUT and POINT map through (ADR-1334)
   gfx/qbrt_window.c   _FULLSCREEN, Alt+Enter, _SMOOTH, _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY

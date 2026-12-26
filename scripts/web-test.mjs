@@ -789,8 +789,11 @@ const PINNED = {
       { what: 'Esc: the score screen of a failed mission', key: ['Escape', 'Escape'], has: { aaaaaa: 1000 }, lacks: { aa0000: 1000 } },
       { what: 'a key: the intro again', key: ['Space', ' '], has: { ff5555: 500, '55ff55': 200 } },
       // END (ADR-1628): exitGame ends with END, which waits for a key, so the program keeps running
-      // until one comes. The thanks screen is a text page, which the browser window does not show
-      { what: 'Esc: exitGame, whose END waits for a key', key: ['Escape', 'Escape'], stays: true },
+      // until one comes. The thanks screen is a text page (ADR-1655): 80 by 25 cells of 8 by 16
+      // pixels, "THANKS FOR PLAYING!" in light red, the credits in white and light green, and END's
+      // prompt on the last row
+      { what: 'Esc: exitGame, whose END waits for a key', key: ['Escape', 'Escape'], stays: true, size: [640, 400],
+        has: { ff5555: 100, ffffff: 100, '55ff55': 150, '55ffff': 20 }, lacks: { aa0000: 1 } },
       { what: 'a key ends END and the program', key: ['Space', ' '], ends: 0 },
     ],
   },
@@ -829,6 +832,11 @@ async function pinned(page, name) {
       await sleep(1500);
       if ((await page.eval('qbrtPage.phase')) !== 'running')
         fail(`${st.what}: the program did not wait`);
+    }
+    if (st.size) {
+      const s = await page.eval(`(() => { const c = document.getElementById('canvas'); return [c.width, c.height]; })()`);
+      if (s[0] !== st.size[0] || s[1] !== st.size[1])
+        fail(`${st.what}: the canvas is ${s[0]} by ${s[1]}, ${st.size[0]} by ${st.size[1]} expected`);
     }
     for (const [hex, min] of Object.entries(st.has || {})) {
       const n = await count(hex);

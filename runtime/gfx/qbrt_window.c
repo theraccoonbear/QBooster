@@ -129,8 +129,8 @@ static void shown_screen(int32_t *w, int32_t *h, int32_t *x1, int32_t *y1, float
     *w = *h = 0;
     if (!qbrt_gfx_screen_shown() || !shown)
         return;
-    *w = d->text ? d->width * 8 : d->width;
-    *h = d->text ? d->height * (int32_t)d->font : d->height;
+    *w = d->text ? d->width * qbrt_gfx_fontwidth(d->font) : d->width;
+    *h = d->text ? d->height * qbrt_gfx_fontheight(d->font) : d->height;
 }
 
 void qbrt_screen_shown_size(int32_t *w, int32_t *h) {
@@ -148,7 +148,7 @@ float qbrt_mousex(void) {
     d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
     qbrt_mouse_pos(&x, &y);
     shown_screen(&w, &h, &x1, &y1, &xs, &ys);
-    return mouse_coord(x, x1, xs, w, d->width, d->text ? 8 : 0);
+    return mouse_coord(x, x1, xs, w, d->width, d->text ? qbrt_gfx_fontwidth(d->font) : 0);
 }
 
 float qbrt_mousey(void) {
@@ -159,5 +159,5 @@ float qbrt_mousey(void) {
     d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
     qbrt_mouse_pos(&x, &y);
     shown_screen(&w, &h, &x1, &y1, &xs, &ys);
-    return mouse_coord(y, y1, ys, h, d->height, d->text ? (int32_t)d->font : 0);
+    return mouse_coord(y, y1, ys, h, d->height, d->text ? qbrt_gfx_fontheight(d->font) : 0);
 }

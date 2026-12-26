@@ -118,7 +118,19 @@ void qbrt_gfx_restorepalette(qbrt_img *im) {
     }
 }
 
-static uint64_t plat_ticks_ms(void) { return qbrt_plat_time_ns() / 1000000u; }
+/* qbrt_plat_time_ns of the browser and libretro backends shows the display
+ * page (auto_display), which asks for this clock again to pick a phase: the
+ * nested ask gets the last time read. */
+static uint64_t plat_ticks_ms(void) {
+    static int busy;
+    static uint64_t last;
+    if (busy)
+        return last;
+    busy = 1;
+    last = qbrt_plat_time_ns() / 1000000u;
+    busy = 0;
+    return last;
+}
 
 uint64_t (*qbrt_gfx_ticks_ms)(void) = plat_ticks_ms;
 
@@ -944,6 +956,11 @@ void qbrt_display(void) {
             const uint32_t *conv = qbrt_gfx_display_pixels(im);
             if (conv)
                 qbrt_plat_present_frame(conv, im->width, im->height);
+        } else if (im->text && qbrt_gfx_screen_shown()) {
+            int32_t tw, th;
+            const uint32_t *conv = qbrt_gfx_text_window(im, &tw, &th);
+            if (conv)
+                qbrt_plat_present_window(conv, tw, th);
         }
     }
     qbrt_yield(QBRT_YIELD_FRAME);
@@ -971,17 +988,24 @@ int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisp) {
     if (!initialised || !windowed || screen_hide)
         return 0;
     im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    *w = im->width;
+    *h = im->height;
     if (im->compatible_mode == 32) {
         *px = im->px;
     } else if (im->px8) {
         *px = qbrt_gfx_display_pixels(im);
         if (!*px)
             return 0;
+    } else if (im->text) {
+        int32_t tw, th;
+        *px = qbrt_gfx_text_window(im, &tw, &th);
+        if (!*px)
+            return 0;
+        *w = tw;
+        *h = th;
     } else {
         return 0;
     }
-    *w = im->width;
-    *h = im->height;
     *autodisp = autodisplay;
     return 1;
 }

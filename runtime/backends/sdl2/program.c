@@ -129,6 +129,15 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     host(qbrt_sdl2_op_show, &f);
 }
 
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
+    qbrt_sdl2_frame f;
+    f.px = bgra;
+    f.w = w;
+    f.h = h;
+    f.pump = 1;
+    host(qbrt_sdl2_op_show, &f);
+}
+
 void qbrt_plat_window_show(void) {
 }
 

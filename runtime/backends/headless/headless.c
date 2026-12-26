@@ -372,6 +372,12 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     free(path);
 }
 
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
+    (void)bgra;
+    (void)w;
+    (void)h;
+}
+
 /* The window: never shown, never full screen, no close request, no mouse. */
 void qbrt_plat_window_show(void) {
 }
