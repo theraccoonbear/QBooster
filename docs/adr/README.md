@@ -106,4 +106,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1557](1557-exit-status-is-part-of-the-conformance-expectation.md) | Accepted | The exit status of a program is part of its conformance expectation |
 | [1573](1573-backslash-path-separator.md) | Accepted | File and directory names take backslash as a separator on every host but Windows |
 | [1580](1580-palette-images-and-screen-modes.md) | Accepted | Palette images and SCREEN modes |
+| [1597](1597-draw-and-varptr-string.md) | Accepted | DRAW is a port of sub_draw; VARPTR$ names a variable through a handle |
 <!-- adr-index:end -->
