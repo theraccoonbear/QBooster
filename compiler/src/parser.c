@@ -212,10 +212,31 @@ static void memget_args(Parser *p, Expr *e) {
     advance(p);
 }
 
-/* _CAST(type, value...): the first argument names a numeric type, read as qb64pe's
- * type2symbol$ reads it (source/utilities/type.bas); a STRING or _BIT type is "_CAST TYPE
- * unsupported". The type goes to e->as_type and args[0] stays NULL. */
-static void cast_args(Parser *p, Expr *e) {
+/* The tokens of a type name argument up to the next comma or the closing parenthesis, joined
+ * by single spaces ("_UNSIGNED _BIT * 3"), as qb64pe hands them to type2symbol$. */
+static char *type_text(Parser *p) {
+    StrBuf tb;
+    sb_init(&tb);
+    while (cur(p)->kind != TK_COMMA && cur(p)->kind != TK_RPAREN && cur(p)->kind != TK_EOL && cur(p)->kind != TK_EOF) {
+        Token *t = advance(p);
+        if (tb.len)
+            sb_putc(&tb, ' ');
+        if (t->kind == TK_IDENT)
+            sb_printf(&tb, "%s%s", t->text, t->suffix);
+        else if ((t->kind == TK_OP || t->kind == TK_NUMBER) && t->text)
+            sb_puts(&tb, t->text);
+        else
+            sb_puts(&tb, tok_desc(t));
+    }
+    return sb_take(&tb);
+}
+
+/* type2symbol$ (source/utilities/type.bas): the QB type a type name written as text stands for,
+ * or QT_NONE for a name it does not know. *kind is 1 for a bare STRING, which type2symbol$
+ * accepts and the callers refuse, and 2 for STRING, _BIT or _UNSIGNED _BIT with a length: qb64pe
+ * reads the length as a literal with a type suffix, so that no such name converts there
+ * (probe, conformance/errors/mk_bit_size). _BIT and _UNSIGNED _BIT alone are one bit. */
+static QType type_from_text(const char *ty, int *kind) {
     static const struct {
         const char *name;
         QType qt;
@@ -225,30 +246,37 @@ static void cast_args(Parser *p, Expr *e) {
         {"INTEGER", QT_INTEGER}, {"_UNSIGNED LONG", QT_ULONG}, {"LONG", QT_LONG},
         {"_UNSIGNED _INTEGER64", QT_UINT64}, {"_INTEGER64", QT_INT64},
         {"_UNSIGNED _OFFSET", QT_UOFFSET}, {"_OFFSET", QT_OFFSET},
+        {"_UNSIGNED _BIT", QT_UBIT + 1}, {"_BIT", QT_BIT + 1},
     };
-    int line = cur(p)->line;
-    advance(p); /* ( */
-    StrBuf tb;
-    sb_init(&tb);
-    while (cur(p)->kind != TK_COMMA && cur(p)->kind != TK_RPAREN && cur(p)->kind != TK_EOL && cur(p)->kind != TK_EOF) {
-        Token *t = advance(p);
-        if (tb.len)
-            sb_putc(&tb, ' ');
-        if (t->kind == TK_IDENT)
-            sb_printf(&tb, "%s%s", t->text, t->suffix);
-        else
-            sb_puts(&tb, tok_desc(t));
-    }
-    char *ty = sb_take(&tb);
-    e->as_type = QT_NONE;
+    *kind = 0;
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
         if (!strcmp(ty, names[i].name))
-            e->as_type = names[i].qt;
-    if (e->as_type == QT_NONE) {
-        if (!strncmp(ty, "STRING", 6) || !strncmp(ty, "_UNSIGNED _BIT", 14) || !strncmp(ty, "_BIT", 4))
-            fatal_at(line, "_CAST TYPE unsupported");
-        fatal_at(line, "Cannot convert type (%s) to symbol", ty);
+            return names[i].qt;
+    static const char *const sized[] = {"STRING", "_UNSIGNED _BIT", "_BIT"};
+    for (size_t i = 0; i < sizeof sized / sizeof sized[0]; i++) {
+        size_t n = strlen(sized[i]);
+        if (strncmp(ty, sized[i], n))
+            continue;
+        *kind = ty[n] ? 2 : 1;
+        return QT_NONE;
     }
+    return QT_NONE;
+}
+
+/* _CAST(type, value...): the first argument names a numeric type, read as qb64pe's
+ * type2symbol$ reads it (source/utilities/type.bas); a STRING or _BIT type is "_CAST TYPE
+ * unsupported". The type goes to e->as_type and args[0] stays NULL. */
+static void cast_args(Parser *p, Expr *e) {
+    int line = cur(p)->line;
+    advance(p); /* ( */
+    char *ty = type_text(p);
+    int kind;
+    QType qt = type_from_text(ty, &kind);
+    if (kind || qt_is_bit(qt))
+        fatal_at(line, "_CAST TYPE unsupported");
+    if (qt == QT_NONE)
+        fatal_at(line, "Cannot convert type (%s) to symbol", ty);
+    e->as_type = qt;
     free(ty);
     e->args = xrealloc(e->args, sizeof *e->args);
     e->args[0] = NULL;
@@ -260,6 +288,35 @@ static void cast_args(Parser *p, Expr *e) {
     }
     if (cur(p)->kind != TK_RPAREN)
         fatal_at(cur(p)->line, "expected ')' after the arguments of _CAST, found %s", tok_desc(cur(p)));
+    advance(p);
+}
+
+/* _MK$(type, value) and _CV(type, string): the type is a type name read as for _CAST
+ * (qb64pe: type2symbol$ in evaluatefunc), with STRING and _BIT too; it goes to
+ * e->as_type (QT_STRING for STRING) and args[0] stays NULL. Anything after the second
+ * argument is left to the call's own count check. */
+static void mkcv_args(Parser *p, Expr *e) {
+    int line = cur(p)->line;
+    advance(p); /* ( */
+    char *ty = type_text(p);
+    int kind;
+    QType qt = type_from_text(ty, &kind);
+    if (kind == 1)
+        qt = QT_STRING;
+    else if (qt == QT_NONE)
+        fatal_at(line, "Cannot convert type (%s) to symbol", ty);
+    e->as_type = qt;
+    free(ty);
+    e->args = xrealloc(e->args, sizeof *e->args);
+    e->args[0] = NULL;
+    e->nargs = 1;
+    while (cur(p)->kind == TK_COMMA) {
+        advance(p);
+        e->args = xrealloc(e->args, (size_t)(e->nargs + 1) * sizeof *e->args);
+        e->args[e->nargs++] = parse_expr(p);
+    }
+    if (cur(p)->kind != TK_RPAREN)
+        fatal_at(cur(p)->line, "expected ')' after the arguments of %s, found %s", e->text, tok_desc(cur(p)));
     advance(p);
 }
 
@@ -399,6 +456,10 @@ static Expr *parse_atom(Parser *p) {
             memget_args(p, e);
         else if (e->kind == EX_CALL && !strcmp(e->text, "_CAST") && !e->suffix[0])
             cast_args(p, e);
+        else if (e->kind == EX_CALL && !strcmp(e->text, "_MK") && !strcmp(e->suffix, "$"))
+            mkcv_args(p, e);
+        else if (e->kind == EX_CALL && !strcmp(e->text, "_CV") && !e->suffix[0])
+            mkcv_args(p, e);
         else if (e->kind == EX_CALL && !strcmp(e->text, "VAL") && !e->suffix[0])
             val_args(p, e);
         else if (e->kind == EX_CALL)
