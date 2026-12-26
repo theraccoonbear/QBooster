@@ -41,7 +41,8 @@
  *                    "C:/x" is the relative path "C:" then "x", as on Linux.
  *                    libsysbase (the Switch's and the Wii U's newlib) reads
  *                    "name:" as a device prefix, and the Vita and Windows
- *                    have drives (docs/adr/1573-*.md)
+ *                    have drives; there such a name fails with an error
+ *                    (docs/adr/1573-*.md)
  *
  * wasm32 has none of the first three: long double is IEEE binary128
  * (soft-float), the C library is musl, and the sign of a NaN an operation
