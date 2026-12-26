@@ -38,6 +38,17 @@
 # directory, so the transcript holds their sha256 and the goldens are hashes.
 # qb64pe runs such an entry under xvfb-run. The checkout itself is never written.
 #
+# A program written for this repository (apps/NAME/, the gallery's own apps) is not
+# fetched: its runs.tsv has a "source<TAB>in-repo<TAB>PATH" line (PATH relative to the
+# repository). The program that is built, run and shipped is that source, unmodified:
+# it takes its own test hooks from its arguments (a key script and a seed, listed in the
+# run lines), so there is no instrument.sed. Its pin, recorded in the expected
+# transcripts' "commit" line, is "in-repo sha256:" and a hash of the files under PATH,
+# so any change to the program needs a re-bless in the same change. Each entry is built
+# from a copy of PATH, and its fifth field (here the fourth is empty) names the files of
+# conformance/oracle-programs/NAME/ (a glob, e.g. *.keys.txt) copied next to the
+# executable for the runs to read; qb64pe runs such an entry under xvfb-run too.
+#
 # Each entry ends as one of:
 #   pass            the transcript is the expected one
 #   transpile-fail  qbooster rejected the source (first diagnostic shown)
@@ -93,9 +104,28 @@ if [ $# -eq 0 ]; then
     [ $# -gt 0 ] || die "no programs under $DATA"
 fi
 
-# checkout NAME: sets src (the program's checkout) and pin (its pinned commit)
+# tree_hash DIR: a hash of the files under DIR (names and contents), the pin of an in-repo program
+tree_hash() {
+    (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do
+        printf '%s %s\n' "$({ sha256sum 2>/dev/null || shasum -a 256; } <"$f" | cut -d' ' -f1)" "$f"
+    done | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)
+}
+
+# checkout NAME: sets src (the program's checkout) and pin (its pinned commit); inrepo is 1 for a program
+# that lives in this repository (a "source<TAB>in-repo<TAB>PATH" line of its runs.tsv: PATH relative to the
+# repository, or absolute), whose pin is a hash of its files, so that changing the game re-blesses
 checkout() {
     [ -f "$DATA/$1/runs.tsv" ] || die "no $DATA/$1/runs.tsv"
+    inrepo=0
+    local rel
+    rel=$(awk -F'\t' '$1 == "source" && $2 == "in-repo" { print $3 }' "$DATA/$1/runs.tsv")
+    if [ -n "$rel" ]; then
+        case "$rel" in /*) src=$rel ;; *) src=$ROOT/$rel ;; esac
+        [ -d "$src" ] || die "$1: in-repo source $rel is not a directory"
+        inrepo=1
+        pin="in-repo sha256:$(tree_hash "$src")"
+        return
+    fi
     if [ -n "${QBOOSTER_ORACLE_CHECKOUT:-}" ]; then
         src=$(cd "$QBOOSTER_ORACLE_CHECKOUT" && pwd -P)
         pin=$(git -C "$src" rev-parse HEAD) || die "$src is not a git checkout"
@@ -270,6 +300,17 @@ for name in "$@"; do
         exe="$run/$entry"
         bsrc=$src
         : >"$run.build.log"
+        if [ "$inrepo" = 1 ]; then
+            # built from a copy, so that no builder leaves anything in the source tree; the entry's
+            # keys field names the files of the program's data directory that its runs read
+            bsrc="$run.src"
+            rm -rf "$bsrc"
+            cp -R "$src" "$bsrc" || { RESULT[$id]=transpile-fail; DETAIL[$id]="cannot copy $src"; continue; }
+            if [ -n "$keys" ]; then
+                # shellcheck disable=SC2086
+                cp "$DATA/$name"/$keys "$run/" 2>>"$run.build.log" || { RESULT[$id]=transpile-fail; DETAIL[$id]="no $keys in $DATA/$name"; continue; }
+            fi
+        fi
         if [ -n "$sedname" ]; then
             bsrc="$run.src"
             if [ ! -f "$DATA/$name/$keys" ] || ! instrument "$name" "$src" "$source" "$sedname" "$bsrc" >"$run.build.log" 2>&1; then
@@ -289,7 +330,7 @@ for name in "$@"; do
         fi
         rm -f "$exe.c" "$exe.o" "$run".*.o "$exe.h" "$exe".[0-9]*.c "$exe".[0-9]*.o
         : >"$run.err"
-        transcript "$name" "$entry" "$run" "$exe" "$sedname" >"$run.txt"
+        transcript "$name" "$entry" "$run" "$exe" "$sedname$keys" >"$run.txt"
         if [ "$MODE" = bless ]; then
             if grep -q '^== exit 124$' "$run.txt"; then
                 die "$id: a run of the qb64pe build hit the time limit; nothing blessed for it"
@@ -315,8 +356,12 @@ for name in "$@"; do
         fi
     done < <(grep -v '^#' "$DATA/$name/runs.tsv")
 
-    [ "$(git -C "$src" rev-parse HEAD)" = "$pin" ] && [ -z "$(git -C "$src" status --porcelain --untracked-files=all)" ] ||
-        die "$name: the build or a run changed $src"
+    if [ "$inrepo" = 1 ]; then
+        [ "in-repo sha256:$(tree_hash "$src")" = "$pin" ] || die "$name: the build or a run changed $src"
+    else
+        [ "$(git -C "$src" rev-parse HEAD)" = "$pin" ] && [ -z "$(git -C "$src" status --porcelain --untracked-files=all)" ] ||
+            die "$name: the build or a run changed $src"
+    fi
 done
 
 echo "Oracle programs ($BUILDER builds${QVER:+, $QVER})"

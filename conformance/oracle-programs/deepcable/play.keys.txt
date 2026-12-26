@@ -1,0 +1,29 @@
+' deepcable script "play" (seed 7): title, splash, turns, pickups with growth, a gem, pause, sound off and
+' on, the chamber cleared, the next chamber, a crash into rock, the splash again, leave to the title, quit.
+' Keys are by poll number. Once the dive starts, every poll is one tick (the pause costs three polls).
+prefix play-
+marks
+trace
+every 25
+max 150
+key 3 enter
+key 6 enter
+key 9 down
+key 19 right
+key 31 up
+key 36 left
+key 48 down
+key 49 left
+key 54 up
+key 57 right
+key 68 p
+key 70 p
+key 72 m
+key 74 m
+key 82 up
+key 89 right
+key 97 down
+key 106 left
+key 119 enter
+key 125 esc
+key 126 esc

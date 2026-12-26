@@ -1,0 +1,22 @@
+' deepcable script "over" (seed 11): three crashes into the pillar, game over, dive again, WASD and the
+' no-reverse rule, pause, leave to the title, quit. Keys are by poll number; the dive starts at poll 7.
+prefix over-
+marks
+trace
+every 20
+max 120
+key 3 space
+key 6 enter
+key 20 enter
+key 34 enter
+key 48 enter
+key 49 enter
+key 52 a
+key 53 s
+key 55 a
+key 57 w
+key 60 d
+key 62 p
+key 65 p
+key 70 esc
+key 71 esc
