@@ -1,7 +1,7 @@
 # Written by scripts/oracle-programs.sh --keywords; never edit by hand.
 # The qb64pe keywords (scripts/coverage-probes.tsv) that the sources of artillery's entries use,
 # for docs/coverage.md (scripts/coverage.sh).
-# commit: 35f4f37ecfe18ee070368cd5489049b4ae599a2d
+# commit: in-repo sha256:229b81d68b30346828011157ae6e3a8066a77b5cc335ea1720e3bc1abdc6c8c5
 # source: artillery.bas
 ABS
 AND

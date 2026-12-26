@@ -1,6 +1,10 @@
-# artillery (ADR-1638): the shipped game, driven by its own --replay option (keys by poll number, frames saved with _SAVEIMAGE). Fields are separated by single TABs.
+# artillery (ADR-1638): the shipped game, built unmodified from apps/artillery and driven by its own --replay option
+# (keys by poll number, frames saved with _SAVEIMAGE; the format is in the header of artillery.bas). Fields are separated by single TABs.
+#   source in-repo PATH
+#   entry NAME SOURCE SED KEYS    (SED empty; KEYS: files of this directory copied next to the executable)
+#   run NAME ARGUMENT...
 source	in-repo	apps/artillery
-entry	match	artillery.bas	-	match.keys.txt
-run	match	--replay	keys.txt	--seed	7	--to	2
-entry	duel	artillery.bas	-	duel.keys.txt
-run	duel	--replay	keys.txt	--seed	3	--to	2
+entry	match	artillery.bas		*.keys.txt
+run	match	--replay	match.keys.txt	--seed	7	--to	2
+entry	duel	artillery.bas		*.keys.txt
+run	duel	--replay	duel.keys.txt	--seed	3	--to	2

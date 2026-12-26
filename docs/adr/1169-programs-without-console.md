@@ -22,7 +22,7 @@ END (and falling off the end) shows "Press any key to continue" in the window an
 
 - A program without `$CONSOLE` compiles as a windowed program without a console: the generated code calls `qbrt_gfx_startup(1, screen_hide, 0)`, which sets up the screen pages and no console image, and `_CONSOLE` answers -1.
 - `qbrt_gfx_startup` sets up the image store at once for a windowed program, so PRINT as its first statement already goes to the screen page (before, PRINT before any graphics call reached stdout).
-- END in such a program fails fast through `qbrt_unimplemented()` (ADR-0016). SYSTEM exits silently as before.
+- END in such a program fails fast through `qbrt_unimplemented()` (ADR-0016). SYSTEM exits silently as before. (Superseded for END: ADR-1628 waits for a key.)
 - Window cases without `$CONSOLE` report through `OPEN "/dev/stdout"` (`win_noconsole`, `win_noconsole_shown`). The former `conformance/errors/no_console.bas` is removed.
 
 ## Consequences

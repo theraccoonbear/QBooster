@@ -1,0 +1,12 @@
+# deepcable (ADR-1639): the game written for this repository, built unmodified from apps/deepcable and run with
+# its own test hooks (--seed N, --script FILE: keys by poll number, frames and a state trace saved in the run
+# directory; the format is in the header of deepcable.bas). Fields are separated by single TABs.
+#   source in-repo PATH
+#   entry NAME SOURCE SED KEYS    (SED empty; KEYS: files of this directory copied next to the executable)
+#   run NAME ARGUMENT...
+source	in-repo	apps/deepcable
+entry	main	deepcable.bas		*.keys.txt
+run	main	--seed	3	--script	title.keys.txt
+run	main	--seed	7	--script	play.keys.txt
+run	main	--seed	11	--script	over.keys.txt
+run	main	--seed	7	--script	deep.keys.txt

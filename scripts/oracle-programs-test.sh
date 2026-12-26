@@ -89,33 +89,38 @@ h ""
 [ "$st" -eq 2 ] && grep -q 'has local changes' "$T/out.txt"; check "a checkout with local changes is refused" $?
 rm -f "$P/stray"
 
-# a program of this repository (runs.tsv: "source in-repo DIR"): no checkout and no sed script; its pin is
-# a hash of the files under DIR, the keys file is copied and the run's arguments reach the program
-mkdir -p "$T/repo/app" "$T/data2/own"
-printf '$CONSOLE:ONLY\nOPEN "keys.txt" FOR INPUT AS #1\nLINE INPUT #1, k$\nCLOSE #1\nPRINT "keys:"; k$; " args:"; COMMAND$\nSYSTEM\n' >"$T/repo/app/own.bas"
-printf 'source\tin-repo\tapp\nentry\town\town.bas\t-\tk.txt\nrun\town\t--seed\t3\n' >"$T/data2/own/runs.tsv"
-printf 'hello\n' >"$T/data2/own/k.txt"
-h2() { # PASSING-CONTENT
+# a program that lives in this repository (ADR-1639): built unmodified from a copy, its pin a hash of its
+# files, the files named by the entry's keys field copied next to the executable
+I="$T/inrepo-src"
+mkdir -p "$I" "$T/idata/inrepo"
+printf '$CONSOLE:ONLY\nOPEN COMMAND$(1) FOR INPUT AS #1\nLINE INPUT #1, a$\nPRINT "read:"; a$\nSYSTEM\n' >"$I/p.bas"
+printf 'source\tin-repo\t%s\nentry\tmain\tp.bas\t\t*.keys.txt\nrun\tmain\tone.keys.txt\n' "$I" >"$T/idata/inrepo/runs.tsv"
+printf 'hello\n' >"$T/idata/inrepo/one.keys.txt"
+hi() { # PASSING-CONTENT
     printf '%s\n' "$1" >"$T/passing.txt"
-    QBOOSTER_ORACLE_DATA="$T/data2" QBOOSTER_ORACLE_PASSING="$T/passing.txt" QBOOSTER_ORACLE_OUT="$T/build2" \
-        QBOOSTER_ORACLE_INREPO_ROOT="$T/repo" timeout 600 "$ROOT/scripts/oracle-programs.sh" </dev/null >"$T/out.txt" 2>&1
+    QBOOSTER_ORACLE_DATA="$T/idata" QBOOSTER_ORACLE_PASSING="$T/passing.txt" QBOOSTER_ORACLE_OUT="$T/ibuild" \
+        timeout 600 "$ROOT/scripts/oracle-programs.sh" inrepo </dev/null >"$T/out.txt" 2>&1
     st=$?
 }
-h2 ""
-tro="$T/build2/qbooster/own/own.txt"
-[ "$st" -eq 0 ] && grep -qxF 'keys:hello args:--seed 3' "$tro" && grep -qE '^[0-9a-f]{64} [0-9]+ keys\.txt$' "$tro"
-check "an in-repo program runs with its keys file and arguments, with no checkout" $?
-mkdir -p "$T/data2/own/expected"
-{ echo "# commit: 0000000000000000000000000000000000000000"; cat "$tro"; } >"$T/data2/own/expected/own.txt"
-h2 ""
-pin=$(sed -n 's/.*the pin is \([0-9a-f]*\):.*/\1/p' "$T/out.txt")
-[ "$st" -eq 2 ] && [ "${#pin}" -eq 40 ]; check "an in-repo program's pin is a 40-digit hash of its files" $?
-edit "s/^# commit: .*/# commit: $pin/" "$T/data2/own/expected/own.txt"
-h2 "own/own"
-[ "$st" -eq 0 ] && [ "$(awk '$1 == "own/own" { print $2 }' "$T/out.txt")" = pass ]; check "an in-repo program passes against a transcript blessed for its files" $?
-edit 's/^PRINT "keys:"/PRINT "keys! "/' "$T/repo/app/own.bas"
-h2 ""
-[ "$st" -eq 2 ] && grep -q 'was blessed for' "$T/out.txt"; check "a change to an in-repo program's files requires a new bless" $?
+hi ""
+tri="$T/ibuild/qbooster/inrepo/main.txt"
+awk '$1 == "inrepo/main" { print $2 }' "$T/out.txt" | grep -qx differs &&
+    grep -qxF 'read:hello' "$tri" && grep -qE '^[0-9a-f]{64} [0-9]+ one\.keys\.txt$' "$tri"
+check "an in-repo program is built from a copy and runs with its keys file beside it" $?
+[ -z "$(find "$I" -type f ! -name p.bas)" ]; check "the in-repo source tree is untouched" $?
+mkdir -p "$T/idata/inrepo/expected"
+cp "$tri" "$T/inrepo-transcript.txt"
+{ echo "# commit: stale"; cat "$T/inrepo-transcript.txt"; } >"$T/idata/inrepo/expected/main.txt"
+hi ""
+[ "$st" -eq 2 ] && grep -q 'blessed for inrepo stale' "$T/out.txt"; check "an in-repo program's transcripts blessed for another pin are refused" $?
+pin=$(sed -n 's/.*the pin is \(in-repo sha256:[0-9a-f]*\):.*/\1/p' "$T/out.txt")
+[ -n "$pin" ]; check "the refusal names the in-repo pin" $?
+{ echo "# commit: $pin"; cat "$T/inrepo-transcript.txt"; } >"$T/idata/inrepo/expected/main.txt"
+hi "inrepo/main"
+[ "$st" -eq 0 ] && awk '$1 == "inrepo/main" { print $2 }' "$T/out.txt" | grep -qx pass; check "an in-repo entry passes against transcripts blessed for its pin" $?
+printf "' changed\n" >>"$I/p.bas"
+hi ""
+[ "$st" -eq 2 ] && grep -q 'blessed for inrepo in-repo sha256' "$T/out.txt"; check "changing the in-repo source needs a re-bless" $?
 
 if [ "$fail" -gt 0 ]; then
     echo "oracle-programs-test: $fail failed"

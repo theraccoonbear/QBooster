@@ -1,0 +1,19 @@
+empty 0  0 
+empty, size 0 0  0 
+missing 0  0 
+missing monospace 0  0 
+missing flags 0  0 
+missing index 0  0 
+missing flags index 0  0 
+size 0 0  5 
+size -5 0  5 
+size 0.4 0  5 
+size 0.6 0  0 
+directory 0  0 
+nul 0  0 
+expr size 0  0 
+empty file 0  0 
+free 16 258 
+free 32 258 
+free result 258 
+free 1000 258 

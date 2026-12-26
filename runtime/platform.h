@@ -153,6 +153,13 @@ enum { QBRT_MOD_SHIFT = 1, QBRT_MOD_CTRL = 2, QBRT_MOD_ALT = 4, QBRT_MOD_CAPS = 
  * has no input unless QBRT_INPUT names an input script (docs/adr/1055-*.md). */
 int qbrt_plat_poll_input(qbrt_input_event *ev);
 
+/* 1 when a key press can still arrive through qbrt_plat_poll_input, 0 when
+ * none ever will: a window or a frontend (the sdl2 backend with a window, the
+ * browser, a libretro core) always can; the headless backend only while its
+ * input script (QBRT_INPUT) has steps left. END in a program without $CONSOLE
+ * waits for a key only while this is 1 (docs/adr/1628-*.md). */
+int qbrt_plat_key_can_arrive(void);
+
 /* Game controllers (_DEVICES, _DEVICEINPUT, _BUTTON, _AXIS; docs/adr/1056-*.md).
  * The runtime keeps the device table and its event queues; the backend
  * reports each controller and its input as events, which the runtime fetches

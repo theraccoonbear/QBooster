@@ -90,6 +90,14 @@ check "site: check" 0 "$CHK" --manifest "$T/m.json" --site "$T/site"
     [ "$(jq -r '[.apps[].name] | join(",")' "$T/site/apps.json")" = a ] && grep -q 'storageUp = 2' "$T/site/apps/a/config.js"
 check "site: layout, apps.json lists only the publishable app, storage setting" 0 test $? -eq 0
 check "site: the built page directory is untouched" 0 test -f "$T/page-a/page.js"
+mkdir -p "$T/pages" && cp -r "$T/page-a" "$T/pages/web-app-a" || exit 2
+check "site: --pages takes the artifacts' directories" 0 "$SITE" --out "$T/site3" --manifest "$T/m.json" --pages "$T/pages"
+[ -f "$T/site3/apps/a/index.html" ] && [ ! -e "$T/site3/apps/b" ]
+check "site: --pages layout" 0 test $? -eq 0
+check "site: --pages directory missing" 2 "$SITE" --out "$T/site3" --manifest "$T/m.json" --pages "$T/no-pages"
+check "web-app: the in-repo apps as a matrix" 0 test "$("$ROOT/scripts/web-app.sh" --list)" = 'matrix=["deepcable"]'
+check "web-app: an app that is not in-repo" 2 "$ROOT/scripts/web-app.sh" sss
+check "web-app: an unknown app" 2 "$ROOT/scripts/web-app.sh" no-such-app
 check "site: no page for a publishable app" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json"
 check "site: unknown app" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json" "a=$T/page-a" "zz=$T/page-b"
 echo '// another page.js' >>"$T/page-b/page.js"

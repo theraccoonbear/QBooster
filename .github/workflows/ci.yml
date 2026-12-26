@@ -641,6 +641,37 @@ jobs:
             build/web-test/*.png
           if-no-files-found: error
 
+  # The in-repo apps of apps/apps.json (docs/adr/1550-*.md, docs/adr/1639-*.md), one job each: the
+  # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
+  # assembles. An app that does not build fails here, by name.
+  web-apps-list:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: list
+        run: scripts/web-app.sh --list >> "$GITHUB_OUTPUT"
+
+  web-apps:
+    needs: web-apps-list
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.web-apps-list.outputs.matrix) }}
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh scripts/web-app.sh ${{ matrix.app }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-app-${{ matrix.app }}
+          path: build/web-apps/${{ matrix.app }}/
+          if-no-files-found: error
+
   # The reusable workflow SSS's CI calls (.github/workflows/sss-web.yml, docs/adr/1518-*.md), called
   # here with the commit of sss.ref; its artifact is checked and nothing is deployed. The web job
   # above still builds SSS's page itself, because it also runs web-test and feeds the pages job.
@@ -677,26 +708,6 @@ jobs:
       - run: scripts/sss-web-check.sh --site site
       - run: ls -R site | head -40
 
-  # The in-repo apps of apps/apps.json (docs/adr/1638-*.md), one job each, built for the browser by
-  # scripts/web-app.sh; the site job assembles them. A new app is one more matrix entry.
-  web-apps:
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [artillery]
-    env:
-      QBOOSTER_DEV_TARGET: emscripten
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/dev-image
-      - run: scripts/web-app.sh ${{ matrix.app }} build/web-app
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: web-app-${{ matrix.app }}
-          path: build/web-app/
-          if-no-files-found: error
-
   # The site (docs/adr/1550-*.md): the gallery, the shared page code in runtime/ and each
   # publishable app of apps/apps.json under apps/NAME/ (SSS: the reusable workflow's page).
   # scripts/apps-check.sh --site verifies it; headless Chrome then loads the gallery, follows an
@@ -717,7 +728,7 @@ jobs:
         with:
           pattern: web-app-*
           path: build/web-apps
-      - run: scripts/web-site.sh --apps-dir build/web-apps sss=build/sss-web-page
+      - run: scripts/web-site.sh --pages build/web-apps sss=build/sss-web-page
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh scripts/web-site-test.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1258,9 +1269,10 @@ jobs:
       - wasm
       - wasm-sss
       - web
+      - web-apps-list
+      - web-apps
       - sss-web-reusable
       - sss-web-reusable-check
-      - web-apps
       - site
       - libretro
       - libretro-playthrough
@@ -1305,9 +1317,10 @@ jobs:
           wasm=${{ needs.wasm.result }}
           wasm-sss=${{ needs.wasm-sss.result }}
           web=${{ needs.web.result }}
+          web-apps-list=${{ needs.web-apps-list.result }}
+          web-apps=${{ needs.web-apps.result }}
           sss-web-reusable=${{ needs.sss-web-reusable.result }}
           sss-web-reusable-check=${{ needs.sss-web-reusable-check.result }}
-          web-apps=${{ needs.web-apps.result }}
           site=${{ needs.site.result }}
           libretro=${{ needs.libretro.result }}
           libretro-playthrough=${{ needs.libretro-playthrough.result }}

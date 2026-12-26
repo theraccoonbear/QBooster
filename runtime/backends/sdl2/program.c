@@ -77,6 +77,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     return qbrt_headless_poll_input(ev);
 }
 
+/* A window's keys can always arrive; with no window, the input script's. */
+int qbrt_plat_key_can_arrive(void) {
+    return qbrt_sdl2_video == 1 || qbrt_headless_key_can_arrive();
+}
+
 int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
     qbrt_sdl2_pad p;
     if (qbrt_headless_pad_poll(ev))

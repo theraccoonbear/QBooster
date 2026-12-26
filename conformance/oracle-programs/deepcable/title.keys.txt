@@ -1,0 +1,11 @@
+' deepcable script "title" (seed 3): the title screen idling (the drone crawling along the cable, the palette
+' glow), sound toggled off and on (BEEP), a key that does nothing, then ESC leaves the program.
+prefix title-
+marks
+trace
+every 15
+max 200
+key 20 m
+key 40 m
+key 50 x
+key 90 esc

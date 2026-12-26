@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect|app
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -57,9 +57,6 @@
 //         apps/sss/ with every parameter, the page must start, its saves must
 //         keep the databases of the site's root, and a link with only a
 //         fragment must go to apps/sss/ with the fragment (redirect() below).
-//   app   an app of the site (--url its page, --name its name): it starts, runs
-//         for 300 frames with a key sent partway, reports nothing on stderr, and
-//         its canvas shows more than a few colours (app() below).
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -69,7 +66,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect|app [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -119,6 +116,10 @@ async function main() {
       await touchPad(page);
     else if (opt.check === 'sss')
       await sss(page);
+    else if (opt.check === 'deepcable')
+      await deepcable(page);
+    else if (opt.check === 'artillery')
+      await artillery(page);
     else if (opt.check === 'sssnet')
       await sssNet(page);
     else if (opt.check === 'persist')
@@ -131,8 +132,6 @@ async function main() {
       await gallery(page);
     else if (opt.check === 'redirect')
       await redirect(page);
-    else if (opt.check === 'app')
-      await app(page);
     else
       throw new Error('no check ' + opt.check);
 
@@ -629,11 +628,16 @@ async function gallery(page) {
     fail('the hero links to ' + g.hero.href);
   if (!g.statusHidden || g.unnamed || g.main !== 1)
     fail('the page structure: ' + JSON.stringify(g));
-  // every publishable app of the manifest has its card
-  const listed = await page.eval(`fetch('apps.json').then((r) => r.json()).then((d) => d.apps.map((a) => a.name))`);
-  const cards = await page.eval(`[...document.querySelectorAll('a.play')].map((a) => a.dataset.app)`);
-  if (JSON.stringify([...cards].sort()) !== JSON.stringify([...listed].sort()))
-    fail(`the gallery shows ${JSON.stringify(cards)}, apps.json lists ${JSON.stringify(listed)}`);
+  // the other apps are in the grid, each linking to its own directory
+  const others = await page.eval(`[...document.querySelectorAll('#list a.play')].map((a) => new URL(a.href).pathname)`);
+  if (!others.length)
+    fail('the grid lists no app besides the hero');
+  for (const p of others) {
+    if (!p.startsWith(url0.pathname + 'apps/'))
+      fail('the grid links outside apps/: ' + p);
+    else if ((await page.eval(`fetch(${JSON.stringify(p)}).then((r) => r.status)`)) !== 200)
+      fail(p + ' does not answer 200');
+  }
   for (const rel of g.hero ? [g.hero.href, new URL('runtime/page.js', url0).href, new URL('apps/sss/config.js', url0).href] : []) {
     const ok = await page.eval(`fetch(${JSON.stringify(rel)}).then((r) => r.status)`);
     if (ok !== 200)
@@ -665,27 +669,6 @@ async function redirect(page) {
   await page.send('Page.navigate', { url: new URL('#top', want.origin + want.pathname).href });
   const frag = await settled(page, `location.pathname.endsWith('/apps/sss/') && location.hash === '#top' && location.href`, 'the fragment link to reach SSS');
   say(`${here.path}${here.search} kept its parameters; saves in ${root}; ${frag} reached from a fragment`);
-}
-
-// app: a program of the site other than SSS starts and keeps running with a key
-// pressed partway; nothing on stderr; the canvas is not blank.
-async function app(page) {
-  await until('120 frames', () => page.eval(`qbrtPage.frames() >= 120 || qbrtPage.phase !== 'running'`), 60000);
-  await page.key('keyDown', 'Space', ' ');
-  await sleep(80);
-  await page.key('keyUp', 'Space', ' ');
-  await until('300 frames', () => page.eval(`qbrtPage.frames() >= 300 || qbrtPage.phase !== 'running'`), 60000);
-  const p = await page.eval(`({ phase: qbrtPage.phase, frames: qbrtPage.frames(), exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
-  if (p.phase !== 'running')
-    fail(`the program is ${p.phase} (status ${p.exit}) after ${p.frames} frames: ${p.errors}`);
-  if (p.errors)
-    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
-  const colours = await page.eval(`(() => { const c = document.getElementById('canvas');
-    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
-    for (let i = 0; i < d.length; i += 4 * 7) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; })()`);
-  if (colours < 8)
-    fail(`the canvas has ${colours} colours`);
-  say(`${p.frames} frames; ${colours} colours sampled`);
 }
 
 async function sss(page) {
@@ -728,6 +711,66 @@ async function sss(page) {
     fail(`the canvas has ${colours} colours`);
   say(`${p.frames} frames, ${rate.toFixed(1)} per second; audio ${p.audio} at ${p.rate} Hz, ` +
       `${(p.ahead * 1000).toFixed(0)} ms scheduled; ${colours} colours sampled`);
+}
+
+// deepcable: the gallery app (apps/deepcable) from its own page, as a person starts it: Enter on the
+// title and on the chamber's splash, turns, pause and resume. It must keep running with nothing
+// on stderr, and the canvas must show its screen (more than a few colours: the cave palette).
+async function deepcable(page) {
+  const press = async (code, key, wait = 250) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  await sleep(1500);
+  const colours = () => page.eval(`(() => { const c = document.getElementById('canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
+    for (let i = 0; i < d.length; i += 4 * 5) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; })()`);
+  const title = await colours();
+  for (const [code, key] of [['Enter', 'Enter'], ['Enter', 'Enter'], ['ArrowDown', 'ArrowDown'], ['ArrowRight', 'ArrowRight'],
+    ['KeyP', 'p'], ['KeyP', 'p'], ['ArrowUp', 'ArrowUp']])
+    await press(code, key);
+  await sleep(1500);
+  const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+  if (p.phase !== 'running')
+    fail(`the program is ${p.phase} (status ${p.exit}): ${p.errors}`);
+  if (p.errors)
+    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+  const dive = await colours();
+  if (title < 6 || dive < 6)
+    fail(`the canvas has ${title} colours on the title and ${dive} in the chamber`);
+  say(`running after the title, the splash and a dive; ${title} colours on the title, ${dive} in the chamber`);
+}
+
+// artillery: the gallery app (apps/artillery, Hoverlob) from its own page: Space on the title, then
+// the barrel and power keys and Space to fire a shot. It must keep running with nothing on stderr, and
+// the canvas must show the dusk sky and hills (more than a few colours) both on the title and after the shot.
+async function artillery(page) {
+  const press = async (code, key, wait = 200) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  await until('120 frames', () => page.eval(`qbrtPage.frames() >= 120 || qbrtPage.phase !== 'running'`), 60000);
+  const colours = () => page.eval(`(() => { const c = document.getElementById('canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
+    for (let i = 0; i < d.length; i += 4 * 5) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; })()`);
+  const title = await colours();
+  for (const [code, key] of [['Space', ' '], ['ArrowLeft', 'ArrowLeft'], ['ArrowUp', 'ArrowUp'], ['PageUp', 'PageUp'], ['Space', ' ']])
+    await press(code, key);
+  const f0 = await page.eval('qbrtPage.frames()');
+  await until('60 frames of the shot', () => page.eval(`qbrtPage.frames() >= ${f0 + 60} || qbrtPage.phase !== 'running'`), 60000);
+  const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+  if (p.phase !== 'running')
+    fail(`the program is ${p.phase} (status ${p.exit}): ${p.errors}`);
+  if (p.errors)
+    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+  const shot = await colours();
+  if (title < 8 || shot < 8)
+    fail(`the canvas has ${title} colours on the title and ${shot} after a shot`);
+  say(`running after the title and a shot; ${title} colours on the title, ${shot} after the shot`);
 }
 
 // SSS built with an unreachable telemetry server (scripts/web-test.sh), started

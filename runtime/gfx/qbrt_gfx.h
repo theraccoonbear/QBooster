@@ -62,6 +62,10 @@ void qbrt_screenshow(void);
  * display page). */
 int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisplay);
 
+/* END's "Press any key to continue" on the display page of a shown window (sub_end);
+ * 0 with nothing printed when there is no shown window. */
+int qbrt_gfx_end_prompt(void);
+
 /* ---- the window (qbrt_window.c) ------------------------------------------ */
 
 /* _FULLSCREEN statement (sub__fullscreen): method 0 none, 1 _OFF, 2 _STRETCH,
@@ -142,6 +146,15 @@ int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width);
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed); /* passed: 1 = image */
 int32_t qbrt_font_get(int32_t i, int32_t passed);
+/* qbrt_font.c: _MAPUNICODE unicode TO ascii and _MAPUNICODE(ascii); _FONTWIDTH, _FONTHEIGHT
+ * (passed: 1 = a font handle); _LOADFONT (passed: 1 = requirements, 2 = font index) and
+ * _FREEFONT. A readable font file is reported as not implemented (#336). */
+void qbrt_mapunicode(int32_t unicode, int32_t ascii);
+int32_t qbrt_mapunicode_get(int32_t ascii);
+int32_t qbrt_fontwidth(int32_t f, int32_t passed);
+int32_t qbrt_fontheight(int32_t f, int32_t passed);
+int32_t qbrt_loadfont(struct qbrt_str *name, int32_t size, struct qbrt_str *req, int32_t index, int32_t passed);
+void qbrt_freefont(int32_t f);
 /* _DEFAULTCOLOR, _BACKGROUNDCOLOR (func__defaultcolor, func__backgroundcolor). passed: 1 = image */
 uint32_t qbrt_defaultcolor(int32_t i, int32_t passed);
 uint32_t qbrt_backgroundcolor(int32_t i, int32_t passed);

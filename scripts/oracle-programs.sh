@@ -37,6 +37,22 @@
 # screen with _SAVEIMAGE at fixed calls. The frames are files left in the run
 # directory, so the transcript holds their sha256 and the goldens are hashes.
 # qb64pe runs such an entry under xvfb-run. The checkout itself is never written.
+# An entry may name a sixth field, an exit-input script (an input script as in
+# scripts/xinject.c and QBRT_INPUT, ADR-1055): the program's END waits for a key in a window
+# (ADR-1628), so its keys are typed after it, by xinject under qb64pe and by the headless
+# backend's QBRT_INPUT under qbooster. The program makes the file the script waits for just
+# before END, so keys sent earlier cannot be dropped by END.
+#
+# A program written for this repository (apps/NAME/, the gallery's own apps) is not
+# fetched: its runs.tsv has a "source<TAB>in-repo<TAB>PATH" line (PATH relative to the
+# repository). The program that is built, run and shipped is that source, unmodified:
+# it takes its own test hooks from its arguments (a key script and a seed, listed in the
+# run lines), so there is no instrument.sed. Its pin, recorded in the expected
+# transcripts' "commit" line, is "in-repo sha256:" and a hash of the files under PATH,
+# so any change to the program needs a re-bless in the same change. Each entry is built
+# from a copy of PATH, and its fifth field (here the fourth is empty) names the files of
+# conformance/oracle-programs/NAME/ (a glob, e.g. *.keys.txt) copied next to the
+# executable for the runs to read; qb64pe runs such an entry under xvfb-run too.
 #
 # Each entry ends as one of:
 #   pass            the transcript is the expected one
@@ -49,13 +65,6 @@
 # compile yet is reported on every run, never skipped silently. --check exits
 # 1 when a qb64pe transcript differs from the expected one.
 #
-# A program of this repository (runs.tsv has "source<TAB>in-repo<TAB>DIR", DIR relative
-# to the checkout) has no pin and no fetch: its checkout is DIR itself and its "commit"
-# is a 40-digit hash of the names and contents of the files under DIR, so any change to
-# the program needs a new bless (ADR-1638). Its game is the shipped one, not an
-# instrumented copy: an entry's sed field is "-" and only the keys file is copied to
-# keys.txt in the run directory, for the program's own replay option.
-#
 # Every mode exits 2 when a checkout is not at its pinned commit or has local
 # changes afterwards: the programs are read-only. --bless and --check need
 # qb64pe (scripts/dev.sh has it); its compiles run under
@@ -66,8 +75,7 @@
 # For scripts/oracle-programs-test.sh: QBOOSTER_ORACLE_DATA (instead of
 # conformance/oracle-programs), QBOOSTER_ORACLE_PASSING (instead of
 # conformance/oracle-passing.txt), QBOOSTER_ORACLE_OUT (instead of
-# build/oracle-programs), QBOOSTER_ORACLE_INREPO_ROOT (the directory an in-repo
-# program's DIR is relative to, instead of the checkout), QBOOSTER_ORACLE_CHECKOUT (a git checkout used for
+# build/oracle-programs), QBOOSTER_ORACLE_CHECKOUT (a git checkout used for
 # every NAME, pinned at its own HEAD, instead of fetching).
 set -uo pipefail
 
@@ -78,7 +86,6 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
 DATA=${QBOOSTER_ORACLE_DATA:-$ROOT/conformance/oracle-programs}
 PASSING=${QBOOSTER_ORACLE_PASSING:-$ROOT/conformance/oracle-passing.txt}
 OUTBASE=${QBOOSTER_ORACLE_OUT:-$ROOT/build/oracle-programs}
-INREPO_ROOT=${QBOOSTER_ORACLE_INREPO_ROOT:-$ROOT}
 US=$'\x1f'
 
 die() { echo "oracle-programs: $*" >&2; exit 2; }
@@ -102,30 +109,26 @@ if [ $# -eq 0 ]; then
     [ $# -gt 0 ] || die "no programs under $DATA"
 fi
 
-# tree_id DIR: a 40-digit id of the files under DIR (names and contents), for a program in this repository
-tree_id() {
+# tree_hash DIR: a hash of the files under DIR (names and contents), the pin of an in-repo program
+tree_hash() {
     (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do
         printf '%s %s\n' "$({ sha256sum 2>/dev/null || shasum -a 256; } <"$f" | cut -d' ' -f1)" "$f"
-    done | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-40)
+    done | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)
 }
 
-# unchanged NAME: the checkout is still at its pin and has no local changes
-unchanged() {
-    if [ -n "$INREPO" ]; then
-        [ "$(tree_id "$src")" = "$pin" ]
-    else
-        [ "$(git -C "$src" rev-parse HEAD)" = "$pin" ] && [ -z "$(git -C "$src" status --porcelain --untracked-files=all)" ]
-    fi
-}
-
-# checkout NAME: sets src (the program's checkout) and pin (its pinned commit)
+# checkout NAME: sets src (the program's checkout) and pin (its pinned commit); inrepo is 1 for a program
+# that lives in this repository (a "source<TAB>in-repo<TAB>PATH" line of its runs.tsv: PATH relative to the
+# repository, or absolute), whose pin is a hash of its files, so that changing the game re-blesses
 checkout() {
     [ -f "$DATA/$1/runs.tsv" ] || die "no $DATA/$1/runs.tsv"
-    INREPO=$(awk -F'\t' '$1 == "source" && $2 == "in-repo" { print $3 }' "$DATA/$1/runs.tsv")
-    if [ -n "$INREPO" ]; then
-        src="$INREPO_ROOT/$INREPO"
-        [ -d "$src" ] || die "$1: no directory $src"
-        pin=$(tree_id "$src")
+    inrepo=0
+    local rel
+    rel=$(awk -F'\t' '$1 == "source" && $2 == "in-repo" { print $3 }' "$DATA/$1/runs.tsv")
+    if [ -n "$rel" ]; then
+        case "$rel" in /*) src=$rel ;; *) src=$ROOT/$rel ;; esac
+        [ -d "$src" ] || die "$1: in-repo source $rel is not a directory"
+        inrepo=1
+        pin="in-repo sha256:$(tree_hash "$src")"
         return
     fi
     if [ -n "${QBOOSTER_ORACLE_CHECKOUT:-}" ]; then
@@ -241,11 +244,26 @@ instrument() {
 
 # transcript NAME ENTRY RUNDIR EXE: run the entry's runs; the transcript on stdout
 transcript() {
-    local name=$1 entry=$2 run=$3 exe=$4 n=0 line status
-    local -a f wrap=()
+    local name=$1 entry=$2 run=$3 exe=$4 n=0 line status xinject
+    local -a f wrap=() envp=()
     # an instrumented entry draws to a window: qb64pe needs an X server (a private one per run)
     if [ -n "$5" ] && [ "$BUILDER" = qb64pe ]; then
         wrap=(timeout $((RUN_TIMEOUT + 30)) xvfb-run -a -s "-screen 0 1280x1024x24")
+    fi
+    # an entry with an exit-input script has its keys typed after the program's END: qb64pe's
+    # window receives them from scripts/xinject.c, the headless backend reads the same script
+    if [ -n "$6" ]; then
+        if [ "$BUILDER" = qb64pe ]; then
+            xinject="$OUTBASE/xinject"
+            if [ ! "$xinject" -nt "$ROOT/scripts/xinject.c" ] && ! timeout 120 "$CC" -std=c99 -Wall -Wextra -o "$xinject" "$ROOT/scripts/xinject.c" -lX11 -l:libXtst.so.6 \
+                </dev/null >"$xinject.log" 2>&1; then
+                echo "oracle-programs: cannot build scripts/xinject.c (it needs the X11 headers of the dev image)" >&2
+                return 1
+            fi
+            wrap+=(env "XINJECT_WAIT_SECS=$RUN_TIMEOUT" "$xinject" exit-input.txt --)
+        else
+            envp=(env QBRT_INPUT=exit-input.txt)
+        fi
     fi
     while IFS= read -r line; do
         IFS=$US read -r -a f <<<"${line//$'\t'/$US}"
@@ -254,11 +272,15 @@ transcript() {
         printf '== run %d:' "$n"
         [ ${#f[@]} -le 2 ] || printf ' [%s]' "${f[@]:2}"
         printf '\n'
-        (cd "$run" && "${wrap[@]}" timeout "$RUN_TIMEOUT" "$exe" "${f[@]:2}" </dev/null 2>>"$run.err" | head -c 1048576 >"$run.raw"
+        (cd "$run" && "${wrap[@]}" ${envp[@]+"${envp[@]}"} timeout "$RUN_TIMEOUT" "$exe" "${f[@]:2}" </dev/null 2>>"$run.err" | head -c 1048576 >"$run.raw"
             exit "${PIPESTATUS[0]}")
         status=$?
         # xvfb-run folds the program's standard error into its standard output, where the dev
         # image's libasound reports the missing sound card
+        if grep -q '^xinject:' "$run.raw"; then
+            echo "oracle-programs: $name/$entry run $n: $(grep -m1 '^xinject:' "$run.raw")" >&2
+            return 1
+        fi
         sed -e "s|$run|RUN|g" ${wrap[@]+-e '/^ALSA lib /d'} "$run.raw"
         [ -z "$(tail -c 1 "$run.raw")" ] || printf '\n== no newline at the end\n'
         rm -f "$run.raw"
@@ -294,7 +316,7 @@ for name in "$@"; do
     while IFS= read -r line; do
         IFS=$US read -r -a f <<<"${line//$'\t'/$US}"
         [ "${f[0]}" = entry ] || continue
-        entry=${f[1]} source=${f[2]} sedname=${f[3]:-} keys=${f[4]:-}
+        entry=${f[1]} source=${f[2]} sedname=${f[3]:-} keys=${f[4]:-} exitin=${f[5]:-}
         id="$name/$entry"
         ENTRIES+=("$id")
         run="$OUT/$name/$entry"
@@ -302,21 +324,34 @@ for name in "$@"; do
         exe="$run/$entry"
         bsrc=$src
         : >"$run.build.log"
-        if [ -n "$sedname" ]; then
-            prep=0
-            if [ ! -f "$DATA/$name/$keys" ]; then
-                echo "no $DATA/$name/$keys" >>"$run.build.log"
-                prep=1
-            elif [ "$sedname" != - ]; then
-                bsrc="$run.src"
-                instrument "$name" "$src" "$source" "$sedname" "$bsrc" >"$run.build.log" 2>&1 || prep=1
+        if [ "$inrepo" = 1 ]; then
+            # built from a copy, so that no builder leaves anything in the source tree; the entry's
+            # keys field names the files of the program's data directory that its runs read
+            bsrc="$run.src"
+            rm -rf "$bsrc"
+            cp -R "$src" "$bsrc" || { RESULT[$id]=transpile-fail; DETAIL[$id]="cannot copy $src"; continue; }
+            if [ -n "$keys" ]; then
+                # shellcheck disable=SC2086
+                cp "$DATA/$name"/$keys "$run/" 2>>"$run.build.log" || { RESULT[$id]=transpile-fail; DETAIL[$id]="no $keys in $DATA/$name"; continue; }
             fi
-            if [ "$prep" -ne 0 ]; then
+        fi
+        if [ -n "$sedname" ]; then
+            bsrc="$run.src"
+            if [ ! -f "$DATA/$name/$keys" ] || ! instrument "$name" "$src" "$source" "$sedname" "$bsrc" >"$run.build.log" 2>&1; then
+                [ -f "$DATA/$name/$keys" ] || echo "no $DATA/$name/$keys" >>"$run.build.log"
                 RESULT[$id]=transpile-fail
                 DETAIL[$id]="instrumentation: $(head -n 1 "$run.build.log" | head -c 200)"
                 continue
             fi
             cp "$DATA/$name/$keys" "$run/keys.txt"
+        fi
+        if [ -n "$exitin" ]; then
+            if [ -z "$sedname" ] || [ ! -f "$DATA/$name/$exitin" ]; then
+                RESULT[$id]=transpile-fail
+                DETAIL[$id]="no $DATA/$name/$exitin (the exit-input script of an instrumented entry)"
+                continue
+            fi
+            cp "$DATA/$name/$exitin" "$run/exit-input.txt"
         fi
         res=$(build "$bsrc" "$source" "$exe" "$run.build.log")
         if [ "$res" != built ]; then
@@ -327,7 +362,7 @@ for name in "$@"; do
         fi
         rm -f "$exe.c" "$exe.o" "$run".*.o "$exe.h" "$exe".[0-9]*.c "$exe".[0-9]*.o
         : >"$run.err"
-        transcript "$name" "$entry" "$run" "$exe" "$sedname" >"$run.txt"
+        transcript "$name" "$entry" "$run" "$exe" "$sedname$keys" "$exitin" >"$run.txt" || die "$id: the run could not be set up"
         if [ "$MODE" = bless ]; then
             if grep -q '^== exit 124$' "$run.txt"; then
                 die "$id: a run of the qb64pe build hit the time limit; nothing blessed for it"
@@ -353,7 +388,12 @@ for name in "$@"; do
         fi
     done < <(grep -v '^#' "$DATA/$name/runs.tsv")
 
-    unchanged || die "$name: the build or a run changed $src"
+    if [ "$inrepo" = 1 ]; then
+        [ "in-repo sha256:$(tree_hash "$src")" = "$pin" ] || die "$name: the build or a run changed $src"
+    else
+        [ "$(git -C "$src" rev-parse HEAD)" = "$pin" ] && [ -z "$(git -C "$src" status --porcelain --untracked-files=all)" ] ||
+            die "$name: the build or a run changed $src"
+    fi
 done
 
 echo "Oracle programs ($BUILDER builds${QVER:+, $QVER})"
