@@ -24,7 +24,7 @@ Probes with the container's qb64pe: `conformance/input_console*`, `line_input_co
 
 ## Consequences
 
-- The INT64 hex path of qb64pe tests `hexvalue > max` with a variable it never sets (stack garbage that differs between programs: `&H8000000000000000` was accepted in one and dropped in another). qbooster uses the largest INTEGER64; no case depends on a hex value above 15 digits.
+- The INT64 hex path of qb64pe tests `hexvalue > max` with a variable it never sets (stack garbage that differs between programs: `&H8000000000000000` was accepted in one and dropped in another). qbooster uses the largest INTEGER64; no case depends on a 64-bit &H, &O or &B value of 2^41 or more: with such values qb64pe's output varied from run to run (issue #616).
 - The cursor of the console page is not touched (ADR-1272: it stays at column 1).
 - Screen-mode `INPUT` is not implemented.
 
