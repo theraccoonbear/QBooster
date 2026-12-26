@@ -121,6 +121,8 @@ void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int
 /* CSRLIN and POS(n) (func_csrlin, func_pos). */
 int32_t qbrt_csrlin(void);
 int32_t qbrt_pos(int32_t ignore);
+/* SCREEN(row, column[, colorflag]) (func_screen). */
+uint32_t qbrt_screen_fn(int32_t y, int32_t x, int32_t returncol, int32_t passed);
 /* WIDTH [columns] [, rows] (qbsub_width; conformance/console_width): the
  * console page is 80 by 25; any other size switches the program to a text
  * page (not implemented), a size below 1 and a call with neither value is
