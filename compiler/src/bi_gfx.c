@@ -730,6 +730,7 @@ const Builtin gfx_funcs[] = {
     {"POINT", "point", "RR", QT_DOUBLE, 0, NULL, NULL, 0},
     {"CSRLIN", "csrlin", "", QT_LONG, 1, NULL, NULL, 0},
     {"POS", "pos", "L", QT_LONG, 0, NULL, NULL, 0},
+    {"SCREEN", "screen_fn", "LLl", QT_ULONG, 0, NULL, NULL, 0},
     {"_LOADIMAGE", "loadimage", "Sls", QT_LONG, 0, type_loadimage, NULL, 0},
     {"_PALETTECOLOR", "palettecolor", "Ll", QT_LONG, 0, NULL, NULL, 0},
     {"_RGB", "rgb", "LLLl", COLOUR_QT, 0, NULL, NULL, 0},

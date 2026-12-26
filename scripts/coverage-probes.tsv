@@ -368,7 +368,7 @@ PMAP	gfx	SCREEN 13\nPRINT PMAP(0, 0)		#272
 POINT	gfx	SCREEN 13\nPRINT POINT(0, 0)
 PRESET	gfx	SCREEN 13\nPRESET (1, 1)
 PSET	gfx	SCREEN 13\nPSET (1, 1), 4
-SCREEN	gfx	SCREEN 13\nPRINT 1		The statement; the SCREEN(row, column) function is rejected (#272)
+SCREEN	gfx	SCREEN 13\nPRINT 1		The statement and the SCREEN(row, column[, colorflag]) function (#590)
 WINDOW	gfx	SCREEN 13\nWINDOW (0, 0)-(1, 1)
 _ALPHA	gfx	PRINT _ALPHA(1)
 _ALPHA32	gfx	PRINT _ALPHA32(&HFF112233)

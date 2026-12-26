@@ -53,7 +53,7 @@ runtime/
   core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011); arrays of a TYPE (ADR-0017)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
   gfx/qbrt_image.c    image store and handles, blend tables, palettes (PALETTE, _PALETTECOLOR, _COPYPALETTE), COLOR/_PRINTMODE/_FONT, CLS on the console, _RGB/_RGBA, SCREEN, _DISPLAY, _SCREENSHOW
-  gfx/qbrt_text.c     text on every page and image but the console stream: the cursor and VIEW PRINT rows of every image, character cells of text images, glyphs on graphics images, scrolling, LOCATE, CSRLIN, POS, VIEW PRINT, the CLS methods (ADR-1580)
+  gfx/qbrt_text.c     text on every page and image but the console stream: the cursor and VIEW PRINT rows of every image, character cells of text images, glyphs on graphics images, scrolling, LOCATE, CSRLIN, POS, SCREEN(row, column), VIEW PRINT, the CLS methods (ADR-1580)
   gfx/qbrt_window.c   _FULLSCREEN, Alt+Enter, _SMOOTH, _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY
   gfx/qbrt_draw.c     PSET, POINT, LINE (B, BF, style), CIRCLE (arcs, radius lines, aspect), PAINT (colour, tile pattern), DRAW and VARPTR$, on 32-bit and palette images
   gfx/qbrt_putimage.c _PUTIMAGE
