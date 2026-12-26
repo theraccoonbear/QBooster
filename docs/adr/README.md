@@ -110,6 +110,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1592](1592-unnamed-declare-library-allowlist.md) | Accepted | An unnamed DECLARE LIBRARY block is accepted only for a fixed allowlist |
 | [1597](1597-draw-and-varptr-string.md) | Accepted | DRAW is a port of sub_draw; VARPTR$ names a variable through a handle |
 | [1609](1609-text-images-render-to-pixels.md) | Accepted | a text image is drawn to pixels by _SAVEIMAGE and _PUTIMAGE |
+| [1628](1628-end-waits-for-a-key-in-a-shown-window.md) | Accepted | END waits for a key in a shown window; with no key able to arrive it stops with status 1 |
 | [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
 | [1639](1639-deepcable-an-original-game-as-oracle-program-and-gallery-app.md) | Accepted | Deepcable, a game written for this project, is an oracle program (built unmodified, scripted runs) and a gallery app |
 <!-- adr-index:end -->

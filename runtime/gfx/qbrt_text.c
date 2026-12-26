@@ -525,6 +525,25 @@ uint32_t qbrt_screen_fn(int32_t y, int32_t x, int32_t returncol, int32_t passed)
     return returncol ? 0 : 32;
 }
 
+/* The screen part of sub_end (libqb.cpp), steps 1 to 4 and 6: the display
+ * page becomes the destination, VIEW PRINT is its last row, a PRINT clears the
+ * row (it scrolls the one-row view) and the prompt is printed without a
+ * newline, then automatic display is on. Returns 0, doing nothing, when the
+ * program has no shown window (a $CONSOLE:ONLY program, $SCREENHIDE). */
+int qbrt_gfx_end_prompt(void) {
+    static const char msg[] = "Press any key to continue";
+    int32_t y;
+    if (!qbrt_gfx_screen_shown())
+        return 0;
+    qbrt_dest(qbrt_display_get());
+    y = rows(qbrt_gfx_wp());
+    qbrt_view_print(y, y, 3);
+    qbrt_print_raw(qbrt_str_lit("", 0), 1);
+    qbrt_print_raw(qbrt_str_lit(msg, (int32_t)sizeof msg - 1), 0);
+    qbrt_autodisplay();
+    return 1;
+}
+
 /* libqb's glyph tables as flat arrays of 0 and 1 (charset8x8[256][8][8] and
  * charset8x16[256][16][8]), read idx entries past the start of a glyph (a
  * font 14 glyph starts one row into the 8x16 one). sub__putimage reads a
