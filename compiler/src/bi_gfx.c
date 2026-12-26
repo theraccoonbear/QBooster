@@ -285,11 +285,57 @@ static void sema_copypalette(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_copypalette(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "copypalette", "LL", "%d", st->mode); }
 
-/* PALETTE [attribute, colour] (qbg_palette) */
+/* The array argument of GET and PUT with coordinates and of PALETTE USING
+ * (qb64pe's argument type -3: the bytes from an element to the end of its
+ * array): NAME, NAME() or NAME(subscripts). Returns the array. */
+static Var *sema_array_bytes(Sema *s, Expr *e, const char *what) {
+    if (e->kind == EX_CALL && e->nargs == 0)
+        e->kind = EX_VAR;
+    if (e->kind == EX_VAR)
+        return sx_array(s, e, what);
+    sx_expr(s, e);
+    if (e->kind != EX_INDEX)
+        fatal_at(e->line, "%s needs an array or an array element", what);
+    return e->var;
+}
+
+/* Opens a block that sets qbo to the byte offset of the element in its
+ * array (0 for a whole array); then base_len() gives the call's base and
+ * length arguments. */
+static void open_array_bytes(StrBuf *b, Expr *e, Var *v) {
+    sb_puts(b, "{ int64_t qbo = ");
+    if (e->kind == EX_INDEX) {
+        sb_puts(b, "(int64_t)(");
+        ex_arr_offset(b, e);
+        sb_printf(b, ") * (int64_t)sizeof(%s)", qt_ctype(v->type));
+    } else {
+        sb_putc(b, '0');
+    }
+    sb_puts(b, "; ");
+}
+
+static void base_len(StrBuf *b, Var *v) {
+    sb_puts(b, "(void *)((char *)");
+    ex_array(b, v);
+    sb_puts(b, "->data + qbo), " RT("arr_bytes") "(");
+    ex_array(b, v);
+    sb_puts(b, ") - qbo");
+}
+
+/* PALETTE [attribute, colour] (qbg_palette); PALETTE USING array
+ * (sub_paletteusing): args[0] is the array, mode PALETTE_USING */
+#define PALETTE_USING 256
+
 static Stmt *parse_palette(Parser *p, const StmtDef *d, int line) {
     Stmt *st = new_gfx_stmt(d, line, 2);
-    if (px_is_kw(px_cur(p), "USING"))
-        fatal_at(line, "PALETTE USING is not supported");
+    if (px_accept_kw(p, "USING")) {
+        if (px_at_end(p))
+            fatal_at(line, "Expected PALETTE USING array-name");
+        st->args[0] = px_expr(p);
+        st->mode = PALETTE_USING;
+        px_expect_end(p);
+        return st;
+    }
     if (!px_at_end(p)) {
         st->args[0] = px_expr(p);
         px_expect(p, TK_COMMA, "',' after the attribute");
@@ -300,9 +346,122 @@ static Stmt *parse_palette(Parser *p, const StmtDef *d, int line) {
     return st;
 }
 
-static void sema_palette(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+static void sema_palette(Sema *s, Stmt *st) {
+    if (st->mode == PALETTE_USING) {
+        Var *v = sema_array_bytes(s, st->args[0], "PALETTE USING");
+        if (v->type != QT_INTEGER && v->type != QT_LONG)
+            fatal_at(st->line, "Array must be of type INTEGER or LONG");
+        return;
+    }
+    sema_given(s, st, -1);
+}
 
-static void emit_palette(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "palette", "UU", "%d", st->mode); }
+static void emit_palette(Emitter *E, Stmt *st) {
+    if (st->mode == PALETTE_USING) {
+        Expr *e = st->args[0];
+        Var *v = e->var;
+        StrBuf b;
+        sb_init(&b);
+        open_array_bytes(&b, e, v);
+        sb_puts(&b, RT("palette_using") "(");
+        base_len(&b, v);
+        sb_printf(&b, ", %d); }", v->type == QT_INTEGER ? 16 : 32);
+        char *t = sb_take(&b);
+        ex_line(E, "%s", t);
+        free(t);
+        return;
+    }
+    emit_call_kinds(E, st, "palette", "UU", "%d", st->mode);
+}
+
+/* GET [STEP](x1, y1)-[STEP](x2, y2), array [, colour] (sub_graphics_get):
+ * args x1 y1 x2 y2 array colour; PUT [STEP](x, y), array [, [_CLIP]
+ * [PSET | PRESET | AND | OR | XOR] [, colour]] (sub_graphics_put): args x y
+ * array colour, the verb's number (1 to 5, 0 for none) in mode bits 8-10.
+ * mode bits 0-2: libqb's passed mask; GETPUT_GFX tells the file forms'
+ * hooks in bi_file.c to hand the statement here. */
+Stmt *gfx_getput_parse(Parser *p, const StmtDef *d, int line) {
+    int is_get = !strcmp(d->kw, "GET");
+    Stmt *st = new_gfx_stmt(d, line, is_get ? 6 : 4);
+    st->mode = GETPUT_GFX;
+    if (parse_point(p, st, 0, 1))
+        st->mode |= 1;
+    if (is_get) {
+        if (!is_minus(px_cur(p)))
+            fatal_at(line, "GET needs -(x, y), found %s", px_tok_desc(px_cur(p)));
+        px_advance(p);
+        if (parse_point(p, st, 2, 3))
+            st->mode |= 2;
+        px_expect(p, TK_COMMA, "','");
+        st->args[4] = px_expr(p);
+        if (px_accept(p, TK_COMMA)) {
+            st->args[5] = px_expr(p);
+            st->mode |= 4;
+        }
+        px_expect_end(p);
+        return st;
+    }
+    px_expect(p, TK_COMMA, "','");
+    st->args[2] = px_expr(p);
+    if (px_accept(p, TK_COMMA)) {
+        static const char *const verbs[] = {"PSET", "PRESET", "AND", "OR", "XOR"};
+        if (px_accept_kw(p, "_CLIP"))
+            st->mode |= 2;
+        for (int i = 0; i < 5; i++)
+            if (px_accept_kw(p, verbs[i])) {
+                st->mode |= (i + 1) << 8;
+                break;
+            }
+        if (px_accept(p, TK_COMMA)) {
+            st->args[3] = px_expr(p);
+            st->mode |= 4;
+        }
+    }
+    px_expect_end(p);
+    return st;
+}
+
+void gfx_getput_sema(Sema *s, Stmt *st) {
+    int is_get = !strcmp(st->def->kw, "GET");
+    int ai = is_get ? 4 : 2;
+    const char *what = is_get ? "GET" : "PUT";
+    for (int i = 0; i < st->nargs; i++) {
+        if (i == ai || !st->args[i])
+            continue;
+        sx_expr(s, st->args[i]);
+        sx_need_num(st->args[i], what);
+    }
+    Var *v = sema_array_bytes(s, st->args[ai], what);
+    if (qt_is_bit(v->type))
+        fatal_at(st->line, "Variable/element cannot be _BIT aligned");
+    if (v->type == QT_STRING || v->type == QT_UDT || v->type == QT_FLOAT)
+        fatal_at(st->line, "%s with coordinates into an array of %s is not supported", what,
+                 v->type == QT_UDT ? "a TYPE" : qt_name(v->type));
+}
+
+void gfx_getput_emit(Emitter *E, Stmt *st) {
+    int is_get = !strcmp(st->def->kw, "GET");
+    int ai = is_get ? 4 : 2;
+    Expr *e = st->args[ai];
+    Var *v = e->var;
+    StrBuf b;
+    sb_init(&b);
+    open_array_bytes(&b, e, v);
+    sb_puts(&b, is_get ? RT("graphics_get") "(" : RT("graphics_put") "(");
+    for (int i = 0; i < ai; i++) {
+        put_arg(&b, st->args[i], 'R');
+        sb_puts(&b, ", ");
+    }
+    base_len(&b, v);
+    sb_printf(&b, ", %d, ", qt_bits(v->type) / 8);
+    if (!is_get)
+        sb_printf(&b, "%d, ", st->mode >> 8 & 7);
+    put_arg(&b, st->args[ai + 1], 'U');
+    sb_printf(&b, ", %d); }", st->mode & 7);
+    char *t = sb_take(&b);
+    ex_line(E, "%s", t);
+    free(t);
+}
 
 /* SCREEN [mode] [, [colorswitch] [, [apage] [, [vpage] [, erase]]]] (qbg_screen; the mask bit of an
  * argument is 1 << its position) */
@@ -663,13 +822,14 @@ const Builtin gfx_funcs[] = {
     {"_MOUSEY", "mousey", "", QT_SINGLE, 1, NULL, NULL, 0},
     {"_WIDTH", "width", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_HEIGHT", "height", "l", QT_LONG, 1, NULL, NULL, 0},
+    {"_PIXELSIZE", "pixelsize", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_BLEND", "blend_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_FONT", "font_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_PRINTMODE", "printmode_get", "l", QT_LONG, 1, NULL, NULL, 0},
     {"_COPYIMAGE", "copyimage", "Ll", QT_LONG, 0, NULL, NULL, 0},
     {"_DEFAULTCOLOR", "defaultcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
     {"_BACKGROUNDCOLOR", "backgroundcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
-    {"POINT", "point", "RR", QT_DOUBLE, 0, NULL, NULL, 0},
+    {"POINT", "point", "Rr", QT_DOUBLE, 0, NULL, NULL, 0},
     {"CSRLIN", "csrlin", "", QT_LONG, 1, NULL, NULL, 0},
     {"POS", "pos", "L", QT_LONG, 0, NULL, NULL, 0},
     {"_LOADIMAGE", "loadimage", "Sls", QT_LONG, 0, type_loadimage, NULL, 0},

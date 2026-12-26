@@ -617,6 +617,9 @@ static void emit_write(Emitter *E, Stmt *st) {
  * anything else as its bytes through sub_get and sub_put: a number as it is
  * stored, a STRING * n as its n bytes, a TYPE packed (emit.c, U_<name>_pack). */
 static Stmt *parse_getput(Parser *p, const StmtDef *d, int line) {
+    /* ( or STEP first: the graphics forms (qb64pe's secondargmustbe) */
+    if (px_cur(p)->kind == TK_LPAREN || px_is_kw(px_cur(p), "STEP"))
+        return gfx_getput_parse(p, d, line);
     Stmt *s = px_new_stmt(ST_EXT, line);
     s->def = d;
     px_accept(p, TK_HASH);
@@ -666,6 +669,10 @@ static void sema_getput(Sema *s, Stmt *st) {
     const char *what = st->def->kw;
     int is_get = !strcmp(what, "GET");
     Expr *v = st->value;
+    if (st->mode & GETPUT_GFX) {
+        gfx_getput_sema(s, st);
+        return;
+    }
     sx_expr(s, st->a);
     sx_need_num(st->a, what);
     if (st->b) {
@@ -702,6 +709,10 @@ static void emit_getput(Emitter *E, Stmt *st) {
     int is_get = !strcmp(st->def->kw, "GET");
     Expr *v = st->value;
     StrBuf args, b, lv;
+    if (st->mode & GETPUT_GFX) {
+        gfx_getput_emit(E, st);
+        return;
+    }
     sb_init(&args);
     ex_as(&args, st->a, 'L');
     sb_puts(&args, ", ");

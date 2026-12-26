@@ -1,0 +1,20 @@
+new 13: 20  15  20  15 
+new 32: 20  15  20  15 
+PSET 2.5 3.5: 2  4  2.5  3.5 
+PSET 1.5 6.25: 2  6  1.5  6.25 
+PSET STEP: 2  5  2.25  4.75 
+LINE 32: 10  21  10.39999961853027  20.60000038146973 
+CIRCLE 12: 15  12  15  12 
+PSET off image:-4  100 -3.5  100.5 
+dest 32, source 13: 10  21  10.39999961853027  20.60000038146973 
+0.4 and 2.6: 2  4.75 
+POINT(4)
+error 5 
+POINT(-1)
+error 5 
+POINT(3.5)
+error 5 
+text destination
+error 5 
+text page
+error 5 

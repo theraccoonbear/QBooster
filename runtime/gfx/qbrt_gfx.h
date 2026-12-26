@@ -6,9 +6,9 @@
  * Each call mirrors the libqb function named in its comment (QB64-PE 4.5.0,
  * internal/c/libqb.cpp), including the `passed` bit mask that tells which
  * optional arguments the program gave. Behaviour is pinned by the cases in
- * conformance/pending/gfx_*.bas. Only 32-bit images are drawn on; the text
- * images that exist at startup (SCREEN 0 pages and the console) answer the
- * handle, size and colour queries.
+ * conformance/gfx_*.bas. 32-bit and palette images are drawn on; text images
+ * (SCREEN 0 pages, the console, _NEWIMAGE mode 0) answer the handle, size and
+ * colour queries.
  */
 #ifndef QBRT_GFX_H
 #define QBRT_GFX_H
@@ -86,6 +86,7 @@ void qbrt_png_free(void *p);
 
 int32_t qbrt_width(int32_t i, int32_t passed);
 int32_t qbrt_height(int32_t i, int32_t passed);
+int32_t qbrt_pixelsize(int32_t i, int32_t passed); /* _PIXELSIZE (func__pixelsize): 0 text, 1 palette, 4 32-bit */
 /* PRINT: 1 when the destination is the console, 0 when it is a text page
  * (the text is dropped: conformance/console_state.bas); a 32-bit image fails fast. */
 int qbrt_gfx_print_to_console(void);
@@ -182,8 +183,10 @@ static inline int32_t qbrt_blue32(uint32_t c) { return (int32_t)(c & 0xFF); }
 
 /* PSET (sub_pset). passed: 1 = STEP, 2 = colour */
 void qbrt_pset(float x, float y, uint32_t col, int32_t passed);
-/* POINT(x, y) (func_point with passed = 1): the pixel, or -1 off the image */
-double qbrt_point(float x, float y);
+/* POINT (func_point). passed 1: POINT(x, y), the pixel of the source, or -1
+ * off the image; passed 0: POINT(x) for x 0 to 3, the graphics cursor of the
+ * destination (error 5 for another x or a text destination) */
+double qbrt_point(float x, float y, int32_t passed);
 /* LINE (sub_line). bf: 0 line, 1 B, 2 BF. passed: 1 = first point,
  * 4 = STEP on the first point, 2 = STEP on the second, 8 = colour, 16 = style */
 void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf, uint32_t style, int32_t passed);
@@ -204,6 +207,20 @@ void qbrt_paint_tile(float x, float y, struct qbrt_str *fill, uint32_t bordercol
  * 128 = _SMOOTH (ignored by software images, as in libqb) */
 void qbrt_putimage(double dx1, double dy1, double dx2, double dy2, int32_t src, int32_t dst, double sx1, double sy1,
                    double sx2, double sy2, int32_t passed);
+/* GET (x1, y1)-(x2, y2), array and PUT (x, y), array (sub_graphics_get,
+ * sub_graphics_put): base and len are the bytes from the array element given
+ * to the end of the array, w the width of its numbers in bytes (the buffer
+ * holds little-endian numbers on any host). GET passed: 1 = STEP on the first
+ * point, 2 = STEP on the second, 4 = colour of pixels off the image. PUT
+ * option: 0 none, 1 PSET, 2 PRESET, 3 AND, 4 OR, 5 XOR; passed: 1 = STEP,
+ * 2 = _CLIP, 4 = colour left out. */
+void qbrt_graphics_get(float x1, float y1, float x2, float y2, void *base, int64_t len, int32_t w, uint32_t mask,
+                       int32_t passed);
+void qbrt_graphics_put(float x, float y, void *base, int64_t len, int32_t w, int32_t option, uint32_t mask,
+                       int32_t passed);
+/* PALETTE USING array (sub_paletteusing): base and len as for GET, bits 16
+ * for an INTEGER array, 32 for a LONG one. */
+void qbrt_palette_using(const void *base, int64_t len, int32_t bits);
 /* _PRINTSTRING (sub__printstring) with the built-in fonts 8, 14 and 16.
  * passed: 1 = STEP, 2 = image */
 void qbrt_printstring(float x, float y, struct qbrt_str *text, int32_t i, int32_t passed);

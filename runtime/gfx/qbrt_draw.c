@@ -54,10 +54,26 @@ void qbrt_pset(float x, float y, uint32_t col, int32_t passed) {
     }
 }
 
-double qbrt_point(float x, float y) {
+double qbrt_point(float x, float y, int32_t passed) {
     qbrt_img *rp;
     int32_t x2, y2;
     qbrt_gfx_init();
+    if (!passed) {
+        /* POINT(n): the graphics cursor of the write page, 0 and 1 rounded,
+         * 2 and 3 as they are (the same without WINDOW) */
+        qbrt_img *wp = qbrt_gfx_wp();
+        if (wp->text) {
+            qbrt_error(5);
+            return 0;
+        }
+        switch (qbrt_qbr_float_to_long(x)) {
+        case 0: return qbrt_qbr_float_to_long(wp->x);
+        case 1: return qbrt_qbr_float_to_long(wp->y);
+        case 2: return wp->x;
+        case 3: return wp->y;
+        default: qbrt_error(5); return 0;
+        }
+    }
     rp = qbrt_gfx_rp();
     if (rp->text) {
         qbrt_error(5);
