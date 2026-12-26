@@ -147,6 +147,8 @@ void ex_expr(StrBuf *b, Expr *e);
 void ex_str_of(StrBuf *b, Expr *x);
 /* The expression converted to a parameter kind (S L Q R D F N). */
 void ex_as(StrBuf *b, Expr *e, char kind);
+/* e under the conversion c of an assignment (CV_QBR ...), as emit_conv does */
+void ex_conv(StrBuf *b, Conv c, Expr *e);
 /* qbrt_<fn>(args converted to kinds, passed-mask if kinds has optionals) */
 void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed);
 /* The C lvalue of a variable (numeric: the value; string: the qbrt_str *). */

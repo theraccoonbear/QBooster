@@ -70,6 +70,29 @@ qbrt_str *qbrt_mkf(long double v) {
     return qbrt_str_lit(b, 32);
 }
 
+qbrt_str *qbrt_mkb(int8_t v) { return pack((uint8_t)v, 1); }
+qbrt_str *qbrt_mkub(uint8_t v) { return pack(v, 1); }
+qbrt_str *qbrt_mkui(uint16_t v) { return pack(v, 2); }
+qbrt_str *qbrt_mkul(uint32_t v) { return pack(v, 4); }
+qbrt_str *qbrt_mkui64(uint64_t v) { return pack(v, 8); }
+qbrt_str *qbrt_mko(int64_t v) { return pack((uint64_t)v, 8); }
+qbrt_str *qbrt_mkuo(uint64_t v) { return pack(v, 8); }
+
+/* bit2string and string2bit of a width of 1 */
+qbrt_str *qbrt_mkbit(int64_t v) { return pack((uint64_t)v & 1, 1); }
+qbrt_str *qbrt_mkubit(uint64_t v) { return pack(v & 1, 1); }
+
+int8_t qbrt_cvb(qbrt_str *s) { return (int8_t)(uint8_t)unpack(s, 1); }
+uint8_t qbrt_cvub(qbrt_str *s) { return (uint8_t)unpack(s, 1); }
+uint16_t qbrt_cvui(qbrt_str *s) { return (uint16_t)unpack(s, 2); }
+uint32_t qbrt_cvul(qbrt_str *s) { return (uint32_t)unpack(s, 4); }
+uint64_t qbrt_cvui64(qbrt_str *s) { return unpack(s, 8); }
+int64_t qbrt_cvo(qbrt_str *s) { return (int64_t)unpack(s, 8); }
+uint64_t qbrt_cvuo(qbrt_str *s) { return unpack(s, 8); }
+
+uint64_t qbrt_cvubit(qbrt_str *s) { return unpack(s, 1) & 1; }
+int64_t qbrt_cvbit(qbrt_str *s) { return -(int64_t)(unpack(s, 1) & 1); }
+
 int64_t qbrt_cvi64(qbrt_str *s) { return (int64_t)unpack(s, 8); }
 
 long double qbrt_cvf(qbrt_str *s) {
