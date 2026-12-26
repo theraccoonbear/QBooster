@@ -801,7 +801,65 @@ static void sema_controlchr(Sema *s, Stmt *st) { (void)s, (void)st; }
 
 static void emit_controlchr(Emitter *E, Stmt *st) { ex_line(E, RT("controlchr_set") "(%d);", st->mode); }
 
+/* VARPTR$(variable): the 3 byte string DRAW reads with "=" and X (runtime/gfx/qbrt_draw.c).
+ * qb64pe takes a numeric variable or a variable-length string or element of
+ * one (the elements of any other array are "VARPTR$ only accepts variable-length
+ * string arrays"); anything else that is not a variable is "Expected reference to
+ * a variable/array" (conformance/errors/varptr_*). */
+static void type_varptr_str(Sema *s, Expr *e) {
+    if (e->nargs != 1 || !e->args[0])
+        fatal_at(e->line, "Incorrect number of arguments - Reference: VARPTR(variable_name[(reference_index%%)])");
+    Expr *a = e->args[0];
+    sx_expr(s, a);
+    if ((a->kind == EX_VAR || a->kind == EX_INDEX) && a->var && a->var->kind == VK_PARAM)
+        fatal_at(e->line, "VARPTR$ of a SUB or FUNCTION parameter is not supported: qb64pe cannot compile it");
+    if ((a->kind == EX_VAR || a->kind == EX_INDEX) && a->var && a->var->kind == VK_RESULT)
+        fatal_at(e->line, "VARPTR$ of a FUNCTION result is not supported");
+    if (a->kind == EX_FIELD)
+        fatal_at(e->line, "VARPTR$ of a TYPE element is not supported: qb64pe gives the offset of the TYPE variable, not of the element");
+    int elem = a->kind == EX_INDEX;
+    int ref = (a->kind == EX_VAR && a->var && a->var->kind != VK_CONST) || elem;
+    if (!ref)
+        fatal_at(e->line, "Expected reference to a variable/array");
+    if (elem && (a->qt != QT_STRING || a->fixlen))
+        fatal_at(e->line, "VARPTR$ only accepts variable-length string arrays");
+    if (a->qt == QT_UDT)
+        fatal_at(e->line, "VARPTR$ of a TYPE value is not supported");
+    e->qt = QT_STRING;
+    e->ct = CT_STR;
+}
+
+/* The type byte VARPTR$ puts first: 1 BYTE, 2 INTEGER, 3 STRING, 4 SINGLE, 5
+ * _INTEGER64 and _OFFSET, 6 _FLOAT, 8 DOUBLE, 20 LONG, plus 128 for _UNSIGNED */
+static int varptr_type_byte(QType t) {
+    int code;
+    if (t == QT_STRING)
+        return 3;
+    if (qt_is_float(t))
+        code = t == QT_SINGLE ? 4 : t == QT_DOUBLE ? 8 : 6;
+    else
+        code = qt_bits(t) == 8 ? 1 : qt_bits(t) == 16 ? 2 : qt_bits(t) == 32 ? 20 : 5;
+    return code + (qt_is_unsigned(t) ? 128 : 0);
+}
+
+static void emit_varptr_str(StrBuf *b, Expr *e) {
+    Expr *a = e->args[0];
+    sb_printf(b, RT("varptr_str") "(%d, (void *)", varptr_type_byte(a->qt));
+    if (a->qt != QT_STRING) {
+        sb_putc(b, '&');
+        ex_lvalue(b, a);
+        sb_puts(b, ", 0)");
+    } else if (a->fixlen) {
+        ex_fixstr_ptr(b, a);
+        sb_printf(b, ", %d)", a->fixlen);
+    } else {
+        ex_lvalue(b, a);
+        sb_puts(b, ", 0)");
+    }
+}
+
 const Builtin gfx_funcs[] = {
+    {"VARPTR$", NULL, "", QT_STRING, 0, type_varptr_str, emit_varptr_str, 0},
     {"_NEWIMAGE", "newimage", "LLl", QT_LONG, 0, NULL, NULL, 0},
     {"_DEST", "dest_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_SOURCE", "source_get", "", QT_LONG, 1, NULL, NULL, 0},
@@ -880,6 +938,7 @@ const StmtDef gfx_stmts[] = {
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
     {"CIRCLE", NULL, NULL, NULL, parse_circle, sema_circle, emit_circle},
     {"PAINT", NULL, NULL, NULL, parse_paint, sema_paint, emit_paint},
+    {"DRAW", NULL, "draw", "S", NULL, NULL, NULL},
     {"COLOR", NULL, NULL, NULL, parse_color, sema_color, emit_color},
     {"CLS", NULL, NULL, NULL, parse_cls, sema_cls, emit_cls},
     {"LOCATE", NULL, NULL, NULL, parse_locate, sema_locate, emit_locate},

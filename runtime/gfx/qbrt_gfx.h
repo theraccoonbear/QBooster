@@ -201,6 +201,15 @@ void qbrt_paint(float x, float y, uint32_t fillcol, uint32_t bordercol, struct q
  * background string is ignored, as in libqb. passed as for qbrt_paint. */
 void qbrt_paint_tile(float x, float y, struct qbrt_str *fill, uint32_t bordercol, struct qbrt_str *background,
                      int32_t passed);
+/* DRAW (sub_draw): the command string of QuickBASIC's graphics macro language.
+ * A text destination is error 5, as is a bad command; the graphics cursor and
+ * the colour set by C and P stay as the command left them up to the error. */
+void qbrt_draw(struct qbrt_str *commands);
+/* VARPTR$(variable) (func_varptr_helper): a 3 byte string naming a variable for
+ * DRAW's "=" and X commands. type is the type byte (3 for a string), p the
+ * address of the variable (of the qbrt_str * for a string; of the bytes of a
+ * STRING * n, fixlen long). The 16-bit offset in the string is a handle for p. */
+struct qbrt_str *qbrt_varptr_str(int32_t type, void *p, int32_t fixlen);
 /* _PUTIMAGE (sub__putimage). passed: 1 = (dx1,dy1), 2 = STEP on it,
  * 4 = (dx2,dy2), 16 = STEP on it, 8 = source, 32 = destination,
  * 64 = (sx1,sy1), 256 = STEP on it, 512 = (sx2,sy2), 1024 = STEP on it,
