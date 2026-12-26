@@ -5,8 +5,8 @@
  * internal/c/parts/audio/miniaudio/miniaudio.h) written out, so that the
  * float frames are those of the qb64pe build (docs/adr/1339-*.md).
  *
- * Voice 0 only (the voices of PLAY and SOUND are a later phase). The frames
- * go to the backend through qbrt_snd_push_stereo (qbrt_snd.c).
+ * The four voices each have a PSG; their frames are summed with each other
+ * and with the raw queue's samples by qbrt_snd_mix (qbrt_snd.c).
  *
  * Time. qb64pe's PLAY(n) and the wait of MF read the length of the voice's
  * RawStream, which a device drains in real time. The headless queue does not
@@ -25,6 +25,7 @@
 #define TAU_D 6.28318530717958647693
 
 #define PSG_VOICES 4
+#define CUSTOM_WAVEFORM_FRAMES_MIN 2
 
 /* PSG::WaveformType */
 enum {
@@ -296,6 +297,21 @@ static void custom_default(Custom *c) {
     custom_update(c);
 }
 
+/* CustomWaveform::SetWaveform */
+static int custom_set(Custom *c, const int8_t *data, size_t n) {
+    float *w = malloc(n * sizeof *w);
+    if (!w)
+        return 0;
+    for (size_t i = 0; i < n; i++)
+        w[i] = (float)data[i] / 128.0f;
+    free(c->wave);
+    c->wave = w;
+    c->n = n;
+    c->phase = 0.0f;
+    custom_update(c);
+    return 1;
+}
+
 static float custom_sample(Custom *c) {
     size_t index = (size_t)c->phase;
     float fraction = c->phase - (float)index;
@@ -461,6 +477,7 @@ static int psg_get(unsigned voice) {
     p->waveform_type = WF_SQUARE;
     psg_set_pan(p, PAN_CENTER);
     p->init = 1;
+    qbrt_snd_attach(voice);
     return 1;
 }
 
@@ -553,7 +570,7 @@ static void push_frames(Psg *p, const float (*lr)[2], size_t n) {
     if (p->end_s < now)
         p->end_s = now;
     p->end_s += (double)n / (double)p->rate;
-    qbrt_snd_push_stereo(&lr[0][0], n);
+    qbrt_snd_mix((unsigned)(p - psgs), &lr[0][0], n);
 }
 
 /* PSG::PushBufferForPlayback */
@@ -613,6 +630,19 @@ static void psg_pause(Psg *p, int state) {
             push_frames(p, (const float (*)[2])p->paused, p->paused_len);
         p->paused_len = 0;
     }
+}
+
+/* AudioEngine::PausePSGs and ResumePSGs: every voice, in order */
+static void pause_voices(void) {
+    for (unsigned v = 0; v < PSG_VOICES; v++)
+        if (psg_get(v))
+            psg_pause(&psgs[v], 1);
+}
+
+static void resume_voices(void) {
+    for (unsigned v = 0; v < PSG_VOICES; v++)
+        if (psg_get(v))
+            psg_pause(&psgs[v], 0);
 }
 
 /* PSG::Sound */
@@ -1054,12 +1084,45 @@ void qbrt_beep(void) {
     qbrt_plat_beep();
 }
 
-/* sub_play (voice 0 only; the strings of the other voices are rejected by the compiler) */
-void qbrt_play(qbrt_str *s1) {
+/* AudioEngine::PlayMML: with a string for a further voice, every voice is paused, the strings are
+ * played from voice 3 down to voice 0, and every voice is resumed together */
+void qbrt_play(qbrt_str *s1, qbrt_str *s2, qbrt_str *s3, qbrt_str *s4, int32_t passed) {
     if (qbrt_new_error)
         return;
+    if (!passed) {
+        if (psg_get(0))
+            psg_play(&psgs[0], s1);
+        return;
+    }
+    pause_voices();
+    if ((passed & 4) && psg_get(3))
+        psg_play(&psgs[3], s4);
+    if ((passed & 2) && psg_get(2))
+        psg_play(&psgs[2], s3);
+    if ((passed & 1) && psg_get(1))
+        psg_play(&psgs[1], s2);
     if (psg_get(0))
         psg_play(&psgs[0], s1);
+    resume_voices();
+}
+
+/* AudioEngine::DefineWaveform: the bytes of a _BYTE array, or the first frames of them, are voice's waveform */
+void qbrt_wave(uint32_t voice, const void *data, int64_t bytes, uint32_t frames, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    if (voice >= PSG_VOICES) {
+        qbrt_error(5);
+        return;
+    }
+    uint32_t length = bytes > 0 ? (uint32_t)bytes : 0;
+    if (passed && frames <= length)
+        length = frames;
+    if (length < CUSTOM_WAVEFORM_FRAMES_MIN) {
+        qbrt_error(5);
+        return;
+    }
+    if (psg_get(voice) && !custom_set(&psgs[voice].custom, (const int8_t *)data, length))
+        oom();
 }
 
 /* func_play: the seconds still to play of a voice (0 when the voice is out of range) */
@@ -1067,6 +1130,7 @@ double qbrt_play_func(uint32_t voice, int32_t passed) {
     if (qbrt_new_error)
         return 0.0;
     voice = (passed && voice < PSG_VOICES) ? voice : 0;
+    qbrt_snd_poll();
     if (!psg_get(voice))
         return 0.0;
     return remaining(&psgs[voice]);
@@ -1082,8 +1146,8 @@ void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t w
         qbrt_error(5);
         return;
     }
-    if (option == 1 && psg_get(0))
-        psg_pause(&psgs[0], 1);
+    if (option == 1)
+        pause_voices();
     if (passed & 1) {
         if (frequency == 0.0f)
             frequency = FREQUENCY_LIMIT;
@@ -1133,6 +1197,6 @@ void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t w
         if (ticks > 0.0f)
             psg_sound(p, frequency, ticks);
     }
-    if (option == 2 && psg_get(0))
-        psg_pause(&psgs[0], 0);
+    if (option == 2)
+        resume_voices();
 }

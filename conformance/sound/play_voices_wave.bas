@@ -1,0 +1,8 @@
+' Waveform commands on each voice
+$CONSOLE:ONLY
+PLAY "MB T120 L4 W1 C D E F", "MB T120 L4 W2 C D E F", "MB T120 L4 W3 C D E F", "MB T120 L4 W4 C D E F"
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

@@ -49,8 +49,8 @@ runtime/
   core/qbrt_fixstr.c  STRING * n storage helpers and the write-back of a fixed string passed to a SUB
   core/qbrt_data.c    READ from the DATA stream (ports of libqb's readers; ADR-0013)
   core/qbrt_mem.[ch]  _MEM blocks and locks, _MEMNEW/_MEMFREE/_MEMGET/_MEMFILL/_MEMCOPY (port of libqb memblock.cpp; ADR-1015)
-  snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE; qbrt_snd_push_stereo, the way SOUND and PLAY frames reach the backend
-  snd/qbrt_psg.c      SOUND, PLAY, PLAY(n), BEEP: a port of qb64pe's AudioEngine::PSG and its MML parser with the miniaudio generators; voice 0; PLAY(n) and the MF wait run on the platform clock, not the backend queue (ADR-1339)
+  snd/qbrt_snd.c      _SNDRATE, _SNDRAW, _SNDRAWLEN, _SNDRAWDONE; qbrt_snd_mix and qbrt_snd_poll, the mixer that sums the four voices of SOUND and PLAY with the raw samples before the backend gets them
+  snd/qbrt_psg.c      SOUND, PLAY, PLAY(n), _WAVE, BEEP: a port of qb64pe's AudioEngine::PSG and its MML parser with the miniaudio generators; four voices; PLAY(n) and the MF wait run on the platform clock, not the backend queue (ADR-1339)
   core/qbrt_array.c   array descriptors: DIM, REDIM, ERASE, LBOUND/UBOUND (ADR-0011); arrays of a TYPE (ADR-0017)
   gfx/qbrt_gfx.h      graphics API (included by core/qbrt.h); _RGB32 family inline
   gfx/qbrt_image.c    image store and handles, blend tables, palettes (PALETTE, PALETTE USING, _PALETTECOLOR, _COPYPALETTE), COLOR/_PRINTMODE/_FONT, CLS on the console, _RGB/_RGBA, _PIXELSIZE, SCREEN, _DISPLAY, _SCREENSHOW

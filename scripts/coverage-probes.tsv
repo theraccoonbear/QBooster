@@ -529,8 +529,8 @@ _WHEEL	input	PRINT _WHEEL(1)
 
 # ---- sound ----
 BEEP	sound	BEEP
-PLAY	sound	PLAY "c"		Voice strings 2 to 4 and the X and = (VARPTR$) commands are not supported yet (#339); ON PLAY needs #333
-SOUND	sound	SOUND 440, 1		The voice argument is not supported yet (#339)
+PLAY	sound	PLAY "c"		The X and = (VARPTR$) commands are not supported yet (#339); ON PLAY needs #333
+SOUND	sound	SOUND 440, 1
 _MEMSOUND	sound	DIM m AS _MEM\nh& = 1\nm = _MEMSOUND(h&, 1)
 _MIDISOUNDBANK	sound	_MIDISOUNDBANK "a.sf2"
 _SNDBAL	sound	h& = 1\n_SNDBAL h&, 0

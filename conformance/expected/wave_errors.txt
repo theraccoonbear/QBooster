@@ -1,0 +1,12 @@
+voice 0: 0 
+voice 3: 0 
+voice 4: 5 
+voice -1: 5 
+one frame: 5 
+two frames: 0 
+frame count 1: 5 
+frame count 2: 0 
+frame count 0: 5 
+frame count 100: 0 
+frame count -5: 0 
+array without parentheses: 0 

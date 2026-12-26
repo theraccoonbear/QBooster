@@ -9,9 +9,23 @@
 #                                                    writing nothing
 #
 # The programs are conformance/sound/NAME.bas. Each wraps its sounds in
-# SOUND WAIT ... SOUND RESUME, so that qb64pe hands them to its device as one
-# block (a device that runs dry between two statements would insert silence at
-# a moment that depends on timing), and ends by waiting for PLAY(0) to reach 0.
+# SOUND WAIT ... SOUND RESUME (or is one PLAY with several strings, which
+# pauses and resumes the voices itself), so that qb64pe hands them to its
+# device as one block (a device that runs dry between two statements would
+# insert silence at a moment that depends on timing), and ends by waiting for
+# PLAY(0) to reach 0.
+#
+# A program whose first lines read "' dc: 0.25" and "' ref: NAME2" mixes sounds
+# with the default raw queue, which it fills with 0.25 (_SNDRAW). NAME2 is the
+# same program without the raw samples. Neither a frame count nor a sum of
+# such a capture is stable under qb64pe (the raw stream and the voices start
+# and run dry at moments of their own), so the check is that the frames of
+# NAME2 are in the capture, each as they are or summed with the DC, at least
+# 32 of them summed (scripts/sound-mixcheck.c); the line recorded for the
+# program is NAME2's. qb64pe's own runs are not stable either: a voice may
+# start a device period late, and a run may crash at its end, so a qb64pe run
+# is repeated (--bless: two of three captures must agree; --check: up to four
+# captures, until the recorded sum).
 #
 # qb64pe's console build plays through miniaudio's ALSA backend. Here ALSA's
 # default PCM is a `file` plugin over a `null` slave (ALSA_CONFIG_PATH names a
@@ -82,26 +96,34 @@ fi
 mkdir -p "$OUT/bin" "$OUT/frames"
 TRIM="$OUT/bin/sound-trim"
 "$CC" -std=c99 -Wall -Wextra -O2 -o "$TRIM" scripts/sound-trim.c || die "cannot build scripts/sound-trim.c"
+MIXCHECK="$OUT/bin/sound-mixcheck"
+"$CC" -std=c99 -Wall -Wextra -O2 -o "$MIXCHECK" scripts/sound-mixcheck.c || die "cannot build scripts/sound-mixcheck.c"
 
-: >"$OUT/sums.txt"
-failed=0
-for name in "${CASES[@]}"; do
-    src="$DATA/$name.bas"
-    [ -f "$src" ] || { echo "sound-oracle: no case $name" >&2; failed=1; continue; }
-    exe="$OUT/bin/$name"
-    rm -f "$exe" "$exe.log" "$OUT/frames/$name.raw"
-    trimmed="$OUT/frames/$name.f32"
+# build NAME: the program of the case, ready to run
+build_case() {
+    local name=$1 src="$DATA/$1.bas" exe="$OUT/bin/$1"
+    rm -f "$exe" "$exe.log"
     if [ "$BUILDER" = qbooster ]; then
-        timeout 60 build/qbooster "$src" -o "$exe.c" </dev/null >"$exe.log" 2>&1 || { head -n 5 "$exe.log" >&2; echo "sound-oracle: $name: qbooster rejected it" >&2; failed=1; continue; }
+        timeout 60 build/qbooster "$src" -o "$exe.c" </dev/null >"$exe.log" 2>&1 || { head -n 5 "$exe.log" >&2; echo "sound-oracle: $name: qbooster rejected it" >&2; return 1; }
         # shellcheck disable=SC2086
         timeout 300 scripts/cc-program.sh "$exe" "$exe.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS </dev/null >>"$exe.log" 2>&1 ||
-            { head -n 20 "$exe.log" >&2; echo "sound-oracle: $name: cc failed" >&2; failed=1; continue; }
+            { head -n 20 "$exe.log" >&2; echo "sound-oracle: $name: cc failed" >&2; return 1; }
+    else
+        timeout "$COMPILE_TIMEOUT" "$ROOT/scripts/with-qb64pe-lock.sh" "$QB64PE" -x -q "$src" -o "$exe" </dev/null >"$exe.log" 2>&1
+        [ -x "$exe" ] || { tail -n 20 "$exe.log" >&2; echo "sound-oracle: $name: qb64pe compile failed" >&2; return 1; }
+    fi
+}
+
+# capture NAME: runs the built program once and writes its trimmed frames to build/.../frames/NAME.f32
+capture_case() {
+    local name=$1 exe="$OUT/bin/$1" trimmed="$OUT/frames/$1.f32" conf="$OUT/frames/$1.conf"
+    rm -f "$OUT/frames/$name.raw" "$OUT/frames/$name.wav"
+    if [ "$BUILDER" = qbooster ]; then
         (cd "$OUT" && QBRT_AUDIO_WAV="$OUT/frames/$name.wav" timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$exe.err" | head -c 65536 >"$exe.out"
-            exit "${PIPESTATUS[0]}") || { echo "sound-oracle: $name: run failed" >&2; tail -n 5 "$exe.err" >&2; failed=1; continue; }
-        frames=$("$TRIM" wav "$OUT/frames/$name.wav" "$trimmed") || { failed=1; continue; }
+            exit "${PIPESTATUS[0]}") || { echo "sound-oracle: $name: run failed" >&2; tail -n 5 "$exe.err" >&2; return 1; }
+        "$TRIM" wav "$OUT/frames/$name.wav" "$trimmed" >/dev/null || return 1
         rm -f "$OUT/frames/$name.wav"
     else
-        conf="$OUT/frames/$name.conf"
         cat >"$conf" <<EOF
 pcm.qbooster_null {
     type null
@@ -113,15 +135,87 @@ pcm.!default {
     format "raw"
 }
 EOF
-        timeout "$COMPILE_TIMEOUT" "$ROOT/scripts/with-qb64pe-lock.sh" "$QB64PE" -x -q "$src" -o "$exe" </dev/null >"$exe.log" 2>&1
-        [ -x "$exe" ] || { tail -n 20 "$exe.log" >&2; echo "sound-oracle: $name: qb64pe compile failed" >&2; failed=1; continue; }
-        (cd "$OUT" && ALSA_CONFIG_PATH="$conf" timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$exe.err" | head -c 65536 >"$exe.out"
-            exit "${PIPESTATUS[0]}") || { echo "sound-oracle: $name: run failed" >&2; tail -n 5 "$exe.err" >&2; failed=1; continue; }
-        [ -f "$OUT/frames/$name.raw" ] || { echo "sound-oracle: $name: the device wrote no capture" >&2; failed=1; continue; }
-        frames=$("$TRIM" raw "$OUT/frames/$name.raw" "$trimmed") || { failed=1; continue; }
+        # a qb64pe run that crashes at its end (its raw stream and the device thread race) is run again
+        local run
+        for run in 1 2 3; do
+            (cd "$OUT" && ALSA_CONFIG_PATH="$conf" timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$exe.err" | head -c 65536 >"$exe.out"
+                exit "${PIPESTATUS[0]}") && break
+            [ "$run" -lt 3 ] || { echo "sound-oracle: $name: run failed" >&2; tail -n 5 "$exe.err" >&2; return 1; }
+        done
+        [ -f "$OUT/frames/$name.raw" ] || { echo "sound-oracle: $name: the device wrote no capture" >&2; return 1; }
+        "$TRIM" raw "$OUT/frames/$name.raw" "$trimmed" >/dev/null || return 1
         rm -f "$OUT/frames/$name.raw"
     fi
-    printf '%s %s %s\n' "$name" "$frames" "$(sha256sum "$trimmed" | cut -d' ' -f1)" >>"$OUT/sums.txt"
+}
+
+frames_of() { echo $(( $(wc -c <"$OUT/frames/$1.f32") / 8 )); }
+sum_of() { sha256sum "$OUT/frames/$1.f32" | cut -d' ' -f1; }
+
+# qb64pe's voices can start one device period apart (the streams of a PLAY with several strings
+# are started one after the other, and a device callback may fall between two starts), so a
+# qb64pe capture is repeated: --bless takes the sum two of three runs agree on, --check runs
+# until the sum is the recorded one (at most 4 times). The qbooster build is deterministic and
+# runs once.
+ATTEMPTS=1
+[ "$BUILDER" = qbooster ] || ATTEMPTS=4
+
+: >"$OUT/sums.txt"
+failed=0
+MIX=()
+for name in "${CASES[@]}"; do
+    src="$DATA/$name.bas"
+    [ -f "$src" ] || { echo "sound-oracle: no case $name" >&2; failed=1; continue; }
+    if grep -q -m1 "^' ref:" "$src"; then
+        MIX+=("$name")
+        continue
+    fi
+    build_case "$name" || { failed=1; continue; }
+    if [ "$MODE" = bless ]; then
+        declare -A seen=()
+        best=""
+        for _ in 1 2 3; do
+            capture_case "$name" || break
+            sum=$(sum_of "$name")
+            seen[$sum]=$(( ${seen[$sum]:-0} + 1 ))
+            if [ "${seen[$sum]}" -ge 2 ]; then best=$sum; break; fi
+        done
+        if [ -z "$best" ]; then echo "sound-oracle: $name: no two of three qb64pe captures agree" >&2; failed=1; unset seen; continue; fi
+        unset seen
+        want_sum=$best
+    else
+        want=$(grep -v '^#' "$EXPECTED" 2>/dev/null | grep -m1 "^$name ")
+        want_sum=${want##* }
+    fi
+    ok=0
+    for ((try = 1; try <= ATTEMPTS; try++)); do
+        capture_case "$name" || break
+        ok=1
+        if [ "$MODE" = bless ]; then [ "$(sum_of "$name")" = "$want_sum" ] && break; ok=0
+        else [ "$(sum_of "$name")" = "$want_sum" ] && break; fi
+    done
+    [ "$MODE" = bless ] || [ "$ok" = 1 ] || { failed=1; continue; }
+    printf '%s %s %s\n' "$name" "$(frames_of "$name")" "$(sum_of "$name")" >>"$OUT/sums.txt"
+done
+# A program with a ref line keeps DC playing on the raw queue under the sounds of the ref program
+# (the program of that name, without the raw samples): the sounds must be in its capture, frame for
+# frame, each as they are or summed with the DC (qb64pe's raw stream and voices start and run dry at
+# moments of their own, so no frame count or sum of the capture itself is stable). The line recorded
+# for it is the ref's.
+for name in "${MIX[@]}"; do
+    src="$DATA/$name.bas"
+    ref=$(sed -n "1,4s/^' ref: *\\([A-Za-z0-9_]*\\).*/\\1/p" "$src" | head -n 1)
+    dc=$(sed -n "1,4s/^' dc: *\\([-0-9.]*\\).*/\\1/p" "$src" | head -n 1)
+    [ -f "$OUT/frames/$ref.f32" ] || { echo "sound-oracle: $name needs its ref $ref in the same run" >&2; failed=1; continue; }
+    build_case "$name" || { failed=1; continue; }
+    summed=""
+    for ((try = 1; try <= ATTEMPTS; try++)); do
+        capture_case "$name" || break
+        summed=$("$MIXCHECK" "$OUT/frames/$name.f32" "$OUT/frames/$ref.f32" "$dc" 32) && break
+        summed=""
+    done
+    [ -n "$summed" ] || { echo "sound-oracle: $name ($BUILDER): the frames of $ref are not in its capture, each as they are or summed with $dc" >&2; failed=1; continue; }
+    echo "sound-oracle: $name: $summed frames summed with the raw samples" >&2
+    printf '%s %s %s\n' "$name" "$(frames_of "$ref")" "$(sum_of "$ref")" >>"$OUT/sums.txt"
 done
 [ "$failed" -eq 0 ] || exit 1
 n=$(wc -l <"$OUT/sums.txt" | tr -d ' ')
