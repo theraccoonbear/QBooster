@@ -1,7 +1,7 @@
 100024 asyncify/sss.js
 6025128 asyncify/sss.wasm
 206 config.js
-1488 index.html
+1714 index.html
 96212 jspi/sss.js
 5266836 jspi/sss.wasm
 7250674 sss.data

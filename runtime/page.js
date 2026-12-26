@@ -40,6 +40,9 @@
   document.getElementById('mech').textContent = mech;
   if (cfg.title)
     document.title = cfg.title;
+  // credits.html beside the page: a third-party program's credit and licence (scripts/web-app.sh)
+  if (cfg.credits)
+    document.getElementById('credits').hidden = false;
 
   var page = window.qbrtPage = {
     mechanism: mech, jspiDetected: jspi, phase: 'loading', exitCode: null,
