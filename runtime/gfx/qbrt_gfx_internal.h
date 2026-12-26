@@ -32,6 +32,11 @@ typedef struct qbrt_img {
     uint32_t mask;    /* palette images: the highest pixel value */
     uint32_t pal[256]; /* palette images: 0xAARRGGBB per index; text images: the first 16 */
     uint32_t *conv;             /* palette images: the display conversion buffer */
+    uint8_t *cells;  /* text images: a character byte and an attribute byte per cell, rows top to bottom */
+    int32_t cursor_x, cursor_y; /* the text cursor, in character cells from 1 */
+    int32_t top_row, bottom_row; /* VIEW PRINT rows */
+    uint8_t holding_cursor;      /* 1 or 2: the cursor waits past the last column */
+    uint8_t cursor_show, cursor_first, cursor_last; /* LOCATE's cursor arguments */
     struct qbrt_mem_lock *lock; /* _MEMIMAGE: the lock of the block, made on first use */
     int64_t lock_id;            /* its id when made: non-zero once tagged */
 } qbrt_img;
@@ -51,6 +56,24 @@ void qbrt_gfx_freeimg(int32_t i);
 /* 1 when the program has a window ($CONSOLE:ONLY has none) and $SCREENHIDE
  * is not in effect (or _SCREENSHOW ended it). */
 int qbrt_gfx_screen_shown(void);
+
+/* A character cell's size in pixels: fonts 8, 14 and 16 are 8 wide, the
+ * 40-column fonts 9, 15 and 17 twice that (fontwidth, fontheight). */
+static inline int32_t qbrt_gfx_fontwidth(uint32_t font) { return (font == 9 || font == 15 || font == 17) ? 16 : 8; }
+static inline int32_t qbrt_gfx_fontheight(uint32_t font) {
+    return font == 9 ? 8 : font == 15 ? 14 : font == 17 ? 16 : (int32_t)font;
+}
+
+/* The text cursor at the top left and VIEW PRINT on every row but the last
+ * (the "text" part of imgframe, and selectfont, which also sets the font). */
+void qbrt_gfx_text_home(qbrt_img *im);
+void qbrt_gfx_selectfont(qbrt_img *im, uint32_t font);
+/* width8050switch cleared (SCREEN, WIDTH) */
+void qbrt_gfx_width8050_off(void);
+/* Every cell a blank in attribute 7 (imgnew of a text image). */
+void qbrt_gfx_cells_blank(qbrt_img *im);
+/* The CLS methods on a page or image that is not the console (sub_cls). */
+void qbrt_gfx_page_cls(int32_t method, uint32_t bg, int32_t passed);
 
 static inline qbrt_img *qbrt_gfx_wp(void) { return &qbrt_gfx_imgs[qbrt_gfx_write_index]; }
 static inline qbrt_img *qbrt_gfx_rp(void) { return &qbrt_gfx_imgs[qbrt_gfx_read_index]; }

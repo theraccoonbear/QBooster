@@ -152,17 +152,17 @@ _NEWHANDLER	error	ON ERROR GOTO _NEWHANDLER h\nPRINT 1\nSYSTEM\nh:\nRESUME NEXT
 CLS	console	CLS\nPRINT 1
 COLOR	console	COLOR 14, 1\nPRINT 1
 CONSOLE	console	CONSOLE = 1: PRINT CONSOLE	untested	An ordinary name in qb64pe 4.5.0 outside $CONSOLE (the probe prints 1 in both)
-CSRLIN	console	PRINT CSRLIN		On the console only (row 1, as qb64pe on Linux); fails fast on a screen or image
+CSRLIN	console	PRINT CSRLIN		Row 1 on the console, as qb64pe on Linux; the cursor row on a screen page or image
 INKEY$	console	PRINT LEN(INKEY$)
 INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT in a console program is supported (ADR-1290), not from a screen
 INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)
 LOCATE	console	LOCATE 2, 3\nPRINT 1
 OFF	console	$CONSOLE\n_CONSOLE OFF		Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...)
 ONLY	console	$CONSOLE:ONLY\nPRINT 1
-POS	console	PRINT POS(0)		On the console only (column 1, as qb64pe on Linux); fails fast on a screen or image
+POS	console	PRINT POS(0)		Column 1 on the console, as qb64pe on Linux; the cursor column on a screen page or image
 PRINT	console	PRINT 1
-SPC	console	PRINT SPC(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
-TAB	console	PRINT TAB(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
+SPC	console	PRINT SPC(3); 1		On the console, screen pages, images and in files (PRINT #, WRITE #); fails fast on an image narrower than one character; not in PRINT USING
+TAB	console	PRINT TAB(3); 1		On the console, screen pages, images and in files (PRINT #, WRITE #); fails fast on an image narrower than one character; not in PRINT USING
 USING	console	PRINT USING "##.#"; 1.25
 VIEW	console	VIEW PRINT 1 TO 10\nPRINT 1
 WIDTH	console	WIDTH 80, 25\nPRINT 1

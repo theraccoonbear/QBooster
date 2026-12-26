@@ -22,6 +22,7 @@ Where it is ported: the runtime's behaviour follows libqb throughout, and these 
 - `runtime/gfx/qbrt_image.c`
 - `runtime/gfx/qbrt_printstring.c`
 - `runtime/gfx/qbrt_putimage.c`
+- `runtime/gfx/qbrt_text.c`
 - `runtime/gfx/qbrt_window.c`
 
 Other runtime files (for example `runtime/core/qbrt_file.c`, `qbrt_input.c`, `qbrt_error.c`, `qbrt_array.c`, `qbrt_string.c`, `qbrt_gosub.c`) reproduce libqb's logic and error behaviour and cite the libqb functions they follow; `runtime/gfx/qbrt_font_data.c` holds libqb's built-in 8x8 and 8x16 font bitmaps (`file_charset8_raw`, `file_chrset16_raw`) and `runtime/gfx/qbrt_palette_data.c` its default 256-colour and EGA palettes (`file_qb64_pal`, `file_qb64ega_pal`). The same notice applies to all of them.

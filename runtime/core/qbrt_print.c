@@ -1,27 +1,52 @@
-/* Console PRINT. Behaviour of qb64pe 4.5.0 $CONSOLE:ONLY on Linux:
- * no wrapping at 80 columns, and the ',' separator writes one space
- * (conformance/print_separators.bas). Like qbs_print(), nothing is written
- * while an error is pending, and the text ends at its first NUL byte
- * (qbs_print hands a C string to std::cout; conformance/string_compare.bas). */
+/* PRINT, as qb64pe compiles it (xprint in qb64pe.bas): each item is fitted on
+ * the row (makefit) and printed (qbs_print), ',' is tab(), and the statement
+ * ends with a new line unless it ends with ';' or ','. Like qbs_print(),
+ * nothing is written while an error is pending.
+ *
+ * On the console (qb64pe 4.5.0 $CONSOLE:ONLY on Linux) the text goes to the
+ * stream: no wrapping at 80 columns, the ',' separator writes one space
+ * (conformance/print_separators.bas), and the text ends at its first NUL byte
+ * (qbs_print hands a C string to std::cout; conformance/string_compare.bas).
+ * On any other page or image it goes through the image's text cursor
+ * (runtime/gfx/qbrt_text.c). */
 #include "qbrt.h"
 #include "../platform.h"
 #include "../gfx/qbrt_gfx.h"
 
 #include <string.h>
 
-void qbrt_print(qbrt_str *s) {
-    if (qbrt_new_error || !s->len || !qbrt_gfx_print_to_console())
-        return;
+static void console_text(const qbrt_str *s) {
     const char *nul = memchr(s->chr, 0, (size_t)s->len);
     size_t n = nul ? (size_t)(nul - s->chr) : (size_t)s->len;
     if (n)
         qbrt_plat_console_write(s->chr, n);
 }
 
-void qbrt_print_num(qbrt_str *s) {
-    if (qbrt_new_error || !qbrt_gfx_print_to_console())
+void qbrt_print(qbrt_str *s) {
+    if (qbrt_new_error)
         return;
-    qbrt_print(s);
+    if (qbrt_gfx_print_to_console()) {
+        if (s->len)
+            console_text(s);
+        return;
+    }
+    qbrt_gfx_page_makefit(s->len);
+    qbrt_gfx_page_print(s->chr, s->len, 0);
+}
+
+void qbrt_print_num(qbrt_str *s) {
+    if (qbrt_new_error)
+        return;
+    if (!qbrt_gfx_print_to_console()) {
+        /* the number and its space are one item; printing them in two calls
+         * leaves the cursor where one call does */
+        qbrt_gfx_page_makefit(s->len + 1);
+        qbrt_gfx_page_print(s->chr, s->len, 0);
+        qbrt_gfx_page_print(" ", 1, 0);
+        return;
+    }
+    if (s->len)
+        console_text(s);
     /* qb64pe prints qbs_str(x) + " " as one string: a NUL inside the number
      * text (infinities and NaN, whose formatter output carries NULs from its
      * work buffer) hides the space too (conformance/pow_inf_print.bas). */
@@ -30,9 +55,25 @@ void qbrt_print_num(qbrt_str *s) {
 }
 
 void qbrt_print_tab(void) {
-    if (qbrt_new_error || !qbrt_gfx_print_to_console())
+    if (qbrt_new_error)
         return;
-    qbrt_plat_console_write(" ", 1);
+    if (qbrt_gfx_print_to_console())
+        qbrt_plat_console_write(" ", 1);
+    else
+        qbrt_gfx_page_tab();
+}
+
+void qbrt_print_raw(qbrt_str *s, int32_t newline) {
+    if (qbrt_new_error)
+        return;
+    if (!qbrt_gfx_print_to_console()) {
+        qbrt_gfx_page_print(s->chr, s->len, newline);
+        return;
+    }
+    if (s->len)
+        console_text(s);
+    if (newline)
+        qbrt_plat_console_write("\n", 1);
 }
 
 /* func_tab: spaces up to column pos, on the next line (CR first) when the cursor
@@ -116,9 +157,12 @@ qbrt_str *qbrt_spc(int32_t spaces) {
 }
 
 void qbrt_print_newline(void) {
-    if (qbrt_new_error || !qbrt_gfx_print_to_console())
+    if (qbrt_new_error)
         return;
-    qbrt_plat_console_write("\n", 1);
+    if (qbrt_gfx_print_to_console())
+        qbrt_plat_console_write("\n", 1);
+    else
+        qbrt_gfx_page_print("", 0, 1);
 }
 
 /* _ECHO text$: the text and a newline on the console page whatever _DEST is

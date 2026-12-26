@@ -216,12 +216,14 @@ void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t w
                 int32_t option, int32_t passed);           /* SOUND; passed: 1 f and ticks, 2 volume, 4 pan, 8 waveform, 16 parameter, 32 voice; option 1 WAIT, 2 RESUME */
 void qbrt_snd_finish(void); /* at END and SYSTEM: hands the staged samples to the backend */
 
-/* ---- console PRINT ------------------------------------------------------ */
+/* ---- PRINT -------------------------------------------------------------- */
 
-void qbrt_print(qbrt_str *s);     /* the text as is */
-void qbrt_print_num(qbrt_str *s); /* a formatted number: the text plus one space */
+void qbrt_print(qbrt_str *s);     /* a PRINT item: the text as is, on a new row first when it does not fit */
+void qbrt_print_num(qbrt_str *s); /* a formatted number: the text plus one space, as one item */
 void qbrt_print_tab(void);        /* the ',' separator */
 void qbrt_print_newline(void);
+/* qbs_print(s, newline) without the fitting of an item: INPUT's prompt, WRITE, PRINT USING, FILES */
+void qbrt_print_raw(qbrt_str *s, int32_t newline);
 void qbrt_echo(qbrt_str *s);
 void qbrt_controlchr_set(int32_t off);
 int32_t qbrt_controlchr(void);
