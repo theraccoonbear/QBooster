@@ -113,6 +113,10 @@ int qbrt_plat_audio_rate(void);
 /* Frames pushed and not yet played (_SNDRAWLEN reports it in seconds). */
 size_t qbrt_plat_audio_queued(void);
 
+/* BEEP: the host's alert sound, outside the audio queue (qb64pe: the operating
+ * system's beep, which does not touch the audio engine). */
+void qbrt_plat_beep(void);
+
 /* --- 3. input ------------------------------------------------------------ */
 
 /* The backend reports raw events; the runtime keeps all input state

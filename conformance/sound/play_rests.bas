@@ -1,0 +1,10 @@
+' PLAY rests with P and R, lengths 1 to 64 and the default length
+$CONSOLE:ONLY
+SOUND WAIT
+PLAY "MB T240 C P1 C P2 C P4 C P8 C P16 C P32 C P64 C P C R4 C R C"
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

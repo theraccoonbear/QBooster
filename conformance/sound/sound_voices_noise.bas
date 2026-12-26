@@ -1,0 +1,12 @@
+' Noise on one voice over a tone on another
+$CONSOLE:ONLY
+SOUND WAIT
+SOUND 440, 6, .3, 0, 5, 0, 0
+SOUND 1000, 6, .3, 0, 6, 0, 1
+SOUND 100, 6, .3, 0, 7, 0, 2
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

@@ -1,0 +1,11 @@
+' SOUND on voice 3 and on voice 2
+$CONSOLE:ONLY
+SOUND WAIT
+SOUND 300, 5, .5, 0, 3, 0, 3
+SOUND 500, 3, .5, 0, 1, 0, 2
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

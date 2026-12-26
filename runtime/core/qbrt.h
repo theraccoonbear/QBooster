@@ -208,6 +208,16 @@ void qbrt_sndraw(float left, float right);
 void qbrt_sndraw_mono(float v);
 double qbrt_sndrawlen(void); /* seconds of audio queued and not yet played */
 void qbrt_sndrawdone(void);
+void qbrt_snd_mix(unsigned stream, const float *lr, size_t frames); /* frames of SOUND and PLAY voice 0 to 3, summed with the other streams */
+void qbrt_snd_attach(unsigned stream);                             /* a voice (0 to 3) is made: the order streams are made in is the order the mixer adds them in */
+void qbrt_snd_poll(void);                                          /* hands the mixed streams and the raw samples to the backend */
+void qbrt_beep(void);                                      /* BEEP */
+void qbrt_play(qbrt_str *voice1, qbrt_str *voice2, qbrt_str *voice3, qbrt_str *voice4,
+               int32_t passed);                            /* PLAY a$ [, b$ [, c$ [, d$]]]; passed: 1 b$, 2 c$, 4 d$ */
+void qbrt_wave(uint32_t voice, const void *data, int64_t bytes, uint32_t frames, int32_t passed); /* _WAVE voice, array() [, frames] */
+double qbrt_play_func(uint32_t voice, int32_t passed);     /* PLAY(n): seconds still to play */
+void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t waveform, float param, uint32_t voice,
+                int32_t option, int32_t passed);           /* SOUND; passed: 1 f and ticks, 2 volume, 4 pan, 8 waveform, 16 parameter, 32 voice; option 1 WAIT, 2 RESUME */
 void qbrt_snd_finish(void); /* at END and SYSTEM: hands the staged samples to the backend */
 
 /* ---- PRINT -------------------------------------------------------------- */

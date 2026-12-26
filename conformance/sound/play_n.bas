@@ -1,0 +1,11 @@
+' PLAY N with a note number: 0 is a rest, 1 to 84 are the notes of the seven octaves
+$CONSOLE:ONLY
+SOUND WAIT
+PLAY "MB T240 L16 N1 N12 N25 N37 N38 N49 N60 N72 N84 N0 N40"
+PLAY "MB T240 N40 N40. N40.. L32 N40"
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

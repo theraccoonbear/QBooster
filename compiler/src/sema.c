@@ -307,7 +307,7 @@ static void reject_gl(const char *name, const char *suffix, int line) {
  * qbooster does not implement are rejected (conformance/errors/unsupported_fn_*). */
 static void reject_function_name(const char *name, const char *suffix, int line) {
     static const char *const fns[] = {
-        "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "SADD",
+        "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "SADD",
         "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
         "IOCTL$", NULL};
     int dollar = !strcmp(suffix, "$");

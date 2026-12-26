@@ -529,7 +529,7 @@ _WHEEL	input	PRINT _WHEEL(1)
 
 # ---- sound ----
 BEEP	sound	BEEP
-PLAY	sound	PLAY "c"		The PLAY(n) function is rejected too (#272)
+PLAY	sound	PLAY "c"		The X and = (VARPTR$) commands are not supported yet (#621); ON PLAY needs #333
 SOUND	sound	SOUND 440, 1
 _MEMSOUND	sound	DIM m AS _MEM\nh& = 1\nm = _MEMSOUND(h&, 1)
 _MIDISOUNDBANK	sound	_MIDISOUNDBANK "a.sf2"
