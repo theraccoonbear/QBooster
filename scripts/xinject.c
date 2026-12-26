@@ -33,7 +33,7 @@
  * moved the focus out, gives it the focus. Once a window has been found, key
  * and button steps no longer wait for one (a program ending on a key closes
  * its window before the script ends). A wait, or finding the window,
- * that takes longer than 10 s ends the run with a line starting "xinject:" on
+ * that takes longer than 10 s (a wait for a file: XINJECT_WAIT_SECS seconds, when set) ends the run with a line starting "xinject:" on
  * stderr, the child is stopped and the exit status is 125. Otherwise the exit
  * status is the child's.
  */
@@ -286,8 +286,11 @@ static void send_button(const char *name, int press, int line) {
 
 static void wait_file(const char *path, int line) {
     struct stat st;
-    int t;
-    for (t = 0; t < LIMIT_MS; t += 5) {
+    long t, limit = LIMIT_MS;
+    const char *env = getenv("XINJECT_WAIT_SECS");
+    if (env && strtol(env, NULL, 10) > 0)
+        limit = strtol(env, NULL, 10) * 1000;
+    for (t = 0; t < limit; t += 5) {
         if (stat(path, &st) == 0)
             return;
         if (child_gone())
@@ -295,7 +298,7 @@ static void wait_file(const char *path, int line) {
         try_window();
         nap_ms(5);
     }
-    fail("%s did not appear within 10 s", path, line);
+    fail("%s did not appear in time", path, line);
 }
 
 static void run_script(FILE *f) {

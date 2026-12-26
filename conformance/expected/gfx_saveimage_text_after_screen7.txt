@@ -1,0 +1,8 @@
+screen 7: width 320 height 200 font 8 
+screen 0: width 40 height 25 font 17 
+width 80, 25: width 80 height 25 font 16 
+t7a.png: bytes 11205 crc 96591D48
+width 40, 25: width 40 height 25 font 17 
+t7b.png: bytes 5436 crc 73599167
+screen 0 again: width 40 height 25 font 17 
+t7c.png: bytes 5436 crc 73599167
