@@ -1,0 +1,6 @@
+# artillery (ADR-1638): the shipped game, driven by its own --replay option (keys by poll number, frames saved with _SAVEIMAGE). Fields are separated by single TABs.
+source	in-repo	apps/artillery
+entry	match	artillery.bas	-	match.keys.txt
+run	match	--replay	keys.txt	--seed	7	--to	2
+entry	duel	artillery.bas	-	duel.keys.txt
+run	duel	--replay	keys.txt	--seed	3	--to	2

@@ -49,6 +49,13 @@
 # compile yet is reported on every run, never skipped silently. --check exits
 # 1 when a qb64pe transcript differs from the expected one.
 #
+# A program of this repository (runs.tsv has "source<TAB>in-repo<TAB>DIR", DIR relative
+# to the checkout) has no pin and no fetch: its checkout is DIR itself and its "commit"
+# is a 40-digit hash of the names and contents of the files under DIR, so any change to
+# the program needs a new bless (ADR-1638). Its game is the shipped one, not an
+# instrumented copy: an entry's sed field is "-" and only the keys file is copied to
+# keys.txt in the run directory, for the program's own replay option.
+#
 # Every mode exits 2 when a checkout is not at its pinned commit or has local
 # changes afterwards: the programs are read-only. --bless and --check need
 # qb64pe (scripts/dev.sh has it); its compiles run under
@@ -59,7 +66,8 @@
 # For scripts/oracle-programs-test.sh: QBOOSTER_ORACLE_DATA (instead of
 # conformance/oracle-programs), QBOOSTER_ORACLE_PASSING (instead of
 # conformance/oracle-passing.txt), QBOOSTER_ORACLE_OUT (instead of
-# build/oracle-programs), QBOOSTER_ORACLE_CHECKOUT (a git checkout used for
+# build/oracle-programs), QBOOSTER_ORACLE_INREPO_ROOT (the directory an in-repo
+# program's DIR is relative to, instead of the checkout), QBOOSTER_ORACLE_CHECKOUT (a git checkout used for
 # every NAME, pinned at its own HEAD, instead of fetching).
 set -uo pipefail
 
@@ -70,6 +78,7 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-300}
 DATA=${QBOOSTER_ORACLE_DATA:-$ROOT/conformance/oracle-programs}
 PASSING=${QBOOSTER_ORACLE_PASSING:-$ROOT/conformance/oracle-passing.txt}
 OUTBASE=${QBOOSTER_ORACLE_OUT:-$ROOT/build/oracle-programs}
+INREPO_ROOT=${QBOOSTER_ORACLE_INREPO_ROOT:-$ROOT}
 US=$'\x1f'
 
 die() { echo "oracle-programs: $*" >&2; exit 2; }
@@ -93,9 +102,32 @@ if [ $# -eq 0 ]; then
     [ $# -gt 0 ] || die "no programs under $DATA"
 fi
 
+# tree_id DIR: a 40-digit id of the files under DIR (names and contents), for a program in this repository
+tree_id() {
+    (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do
+        printf '%s %s\n' "$({ sha256sum 2>/dev/null || shasum -a 256; } <"$f" | cut -d' ' -f1)" "$f"
+    done | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-40)
+}
+
+# unchanged NAME: the checkout is still at its pin and has no local changes
+unchanged() {
+    if [ -n "$INREPO" ]; then
+        [ "$(tree_id "$src")" = "$pin" ]
+    else
+        [ "$(git -C "$src" rev-parse HEAD)" = "$pin" ] && [ -z "$(git -C "$src" status --porcelain --untracked-files=all)" ]
+    fi
+}
+
 # checkout NAME: sets src (the program's checkout) and pin (its pinned commit)
 checkout() {
     [ -f "$DATA/$1/runs.tsv" ] || die "no $DATA/$1/runs.tsv"
+    INREPO=$(awk -F'\t' '$1 == "source" && $2 == "in-repo" { print $3 }' "$DATA/$1/runs.tsv")
+    if [ -n "$INREPO" ]; then
+        src="$INREPO_ROOT/$INREPO"
+        [ -d "$src" ] || die "$1: no directory $src"
+        pin=$(tree_id "$src")
+        return
+    fi
     if [ -n "${QBOOSTER_ORACLE_CHECKOUT:-}" ]; then
         src=$(cd "$QBOOSTER_ORACLE_CHECKOUT" && pwd -P)
         pin=$(git -C "$src" rev-parse HEAD) || die "$src is not a git checkout"
@@ -271,9 +303,15 @@ for name in "$@"; do
         bsrc=$src
         : >"$run.build.log"
         if [ -n "$sedname" ]; then
-            bsrc="$run.src"
-            if [ ! -f "$DATA/$name/$keys" ] || ! instrument "$name" "$src" "$source" "$sedname" "$bsrc" >"$run.build.log" 2>&1; then
-                [ -f "$DATA/$name/$keys" ] || echo "no $DATA/$name/$keys" >>"$run.build.log"
+            prep=0
+            if [ ! -f "$DATA/$name/$keys" ]; then
+                echo "no $DATA/$name/$keys" >>"$run.build.log"
+                prep=1
+            elif [ "$sedname" != - ]; then
+                bsrc="$run.src"
+                instrument "$name" "$src" "$source" "$sedname" "$bsrc" >"$run.build.log" 2>&1 || prep=1
+            fi
+            if [ "$prep" -ne 0 ]; then
                 RESULT[$id]=transpile-fail
                 DETAIL[$id]="instrumentation: $(head -n 1 "$run.build.log" | head -c 200)"
                 continue
@@ -315,8 +353,7 @@ for name in "$@"; do
         fi
     done < <(grep -v '^#' "$DATA/$name/runs.tsv")
 
-    [ "$(git -C "$src" rev-parse HEAD)" = "$pin" ] && [ -z "$(git -C "$src" status --porcelain --untracked-files=all)" ] ||
-        die "$name: the build or a run changed $src"
+    unchanged || die "$name: the build or a run changed $src"
 done
 
 echo "Oracle programs ($BUILDER builds${QVER:+, $QVER})"

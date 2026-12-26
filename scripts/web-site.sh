@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Assemble the Pages site from built apps (docs/adr/1550-*.md).
 #
-# usage: scripts/web-site.sh [--out DIR] [--manifest FILE] NAME=PAGE_DIR...
+# usage: scripts/web-site.sh [--out DIR] [--manifest FILE] [--apps-dir DIR] NAME=PAGE_DIR...
 #   --out DIR      the site (default build/site); it is emptied first
+#   --apps-dir DIR every directory web-app-NAME of DIR (the artifacts that CI's
+#                  web-apps job uploads, scripts/web-app.sh) is the page of app NAME
 #   NAME=PAGE_DIR  the page directory built for the manifest's app NAME: a
 #                  scripts/web-build.sh output, or the sss-web artifact
 #                  (docs/adr/1518-*.md)
@@ -29,6 +31,12 @@ while [ $# -gt 0 ]; do
     case "$1" in
     --out) [ $# -ge 2 ] || die "--out needs a directory"; OUT=$2; shift 2 ;;
     --manifest) [ $# -ge 2 ] || die "--manifest needs a file"; MANIFEST=$2; shift 2 ;;
+    --apps-dir)
+        [ $# -ge 2 ] && [ -d "$2" ] || die "--apps-dir needs a directory"
+        for d in "$2"/web-app-*; do
+            [ -d "$d" ] && set -- "$@" "${d##*/web-app-}=$d"
+        done
+        shift 2 ;;
     -*) die "unknown option $1" ;;
     *) break ;;
     esac

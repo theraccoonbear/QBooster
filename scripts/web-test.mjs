@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect|app
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //
@@ -57,6 +57,9 @@
 //         apps/sss/ with every parameter, the page must start, its saves must
 //         keep the databases of the site's root, and a link with only a
 //         fragment must go to apps/sss/ with the fragment (redirect() below).
+//   app   an app of the site (--url its page, --name its name): it starts, runs
+//         for 300 frames with a key sent partway, reports nothing on stderr, and
+//         its canvas shows more than a few colours (app() below).
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -66,7 +69,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect|app [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -128,6 +131,8 @@ async function main() {
       await gallery(page);
     else if (opt.check === 'redirect')
       await redirect(page);
+    else if (opt.check === 'app')
+      await app(page);
     else
       throw new Error('no check ' + opt.check);
 
@@ -624,6 +629,11 @@ async function gallery(page) {
     fail('the hero links to ' + g.hero.href);
   if (!g.statusHidden || g.unnamed || g.main !== 1)
     fail('the page structure: ' + JSON.stringify(g));
+  // every publishable app of the manifest has its card
+  const listed = await page.eval(`fetch('apps.json').then((r) => r.json()).then((d) => d.apps.map((a) => a.name))`);
+  const cards = await page.eval(`[...document.querySelectorAll('a.play')].map((a) => a.dataset.app)`);
+  if (JSON.stringify([...cards].sort()) !== JSON.stringify([...listed].sort()))
+    fail(`the gallery shows ${JSON.stringify(cards)}, apps.json lists ${JSON.stringify(listed)}`);
   for (const rel of g.hero ? [g.hero.href, new URL('runtime/page.js', url0).href, new URL('apps/sss/config.js', url0).href] : []) {
     const ok = await page.eval(`fetch(${JSON.stringify(rel)}).then((r) => r.status)`);
     if (ok !== 200)
@@ -655,6 +665,27 @@ async function redirect(page) {
   await page.send('Page.navigate', { url: new URL('#top', want.origin + want.pathname).href });
   const frag = await settled(page, `location.pathname.endsWith('/apps/sss/') && location.hash === '#top' && location.href`, 'the fragment link to reach SSS');
   say(`${here.path}${here.search} kept its parameters; saves in ${root}; ${frag} reached from a fragment`);
+}
+
+// app: a program of the site other than SSS starts and keeps running with a key
+// pressed partway; nothing on stderr; the canvas is not blank.
+async function app(page) {
+  await until('120 frames', () => page.eval(`qbrtPage.frames() >= 120 || qbrtPage.phase !== 'running'`), 60000);
+  await page.key('keyDown', 'Space', ' ');
+  await sleep(80);
+  await page.key('keyUp', 'Space', ' ');
+  await until('300 frames', () => page.eval(`qbrtPage.frames() >= 300 || qbrtPage.phase !== 'running'`), 60000);
+  const p = await page.eval(`({ phase: qbrtPage.phase, frames: qbrtPage.frames(), exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+  if (p.phase !== 'running')
+    fail(`the program is ${p.phase} (status ${p.exit}) after ${p.frames} frames: ${p.errors}`);
+  if (p.errors)
+    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+  const colours = await page.eval(`(() => { const c = document.getElementById('canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
+    for (let i = 0; i < d.length; i += 4 * 7) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; })()`);
+  if (colours < 8)
+    fail(`the canvas has ${colours} colours`);
+  say(`${p.frames} frames; ${colours} colours sampled`);
 }
 
 async function sss(page) {

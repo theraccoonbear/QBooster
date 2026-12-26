@@ -110,4 +110,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1592](1592-unnamed-declare-library-allowlist.md) | Accepted | An unnamed DECLARE LIBRARY block is accepted only for a fixed allowlist |
 | [1597](1597-draw-and-varptr-string.md) | Accepted | DRAW is a port of sub_draw; VARPTR$ names a variable through a handle |
 | [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
+| [1638](1638-original-artillery-game-as-oracle-program-and-gallery-app.md) | Accepted | Hoverlob, an original artillery game, is an oracle program and a gallery app |
 <!-- adr-index:end -->

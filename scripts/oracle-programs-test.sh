@@ -89,6 +89,34 @@ h ""
 [ "$st" -eq 2 ] && grep -q 'has local changes' "$T/out.txt"; check "a checkout with local changes is refused" $?
 rm -f "$P/stray"
 
+# a program of this repository (runs.tsv: "source in-repo DIR"): no checkout and no sed script; its pin is
+# a hash of the files under DIR, the keys file is copied and the run's arguments reach the program
+mkdir -p "$T/repo/app" "$T/data2/own"
+printf '$CONSOLE:ONLY\nOPEN "keys.txt" FOR INPUT AS #1\nLINE INPUT #1, k$\nCLOSE #1\nPRINT "keys:"; k$; " args:"; COMMAND$\nSYSTEM\n' >"$T/repo/app/own.bas"
+printf 'source\tin-repo\tapp\nentry\town\town.bas\t-\tk.txt\nrun\town\t--seed\t3\n' >"$T/data2/own/runs.tsv"
+printf 'hello\n' >"$T/data2/own/k.txt"
+h2() { # PASSING-CONTENT
+    printf '%s\n' "$1" >"$T/passing.txt"
+    QBOOSTER_ORACLE_DATA="$T/data2" QBOOSTER_ORACLE_PASSING="$T/passing.txt" QBOOSTER_ORACLE_OUT="$T/build2" \
+        QBOOSTER_ORACLE_INREPO_ROOT="$T/repo" timeout 600 "$ROOT/scripts/oracle-programs.sh" </dev/null >"$T/out.txt" 2>&1
+    st=$?
+}
+h2 ""
+tro="$T/build2/qbooster/own/own.txt"
+[ "$st" -eq 0 ] && grep -qxF 'keys:hello args:--seed 3' "$tro" && grep -qE '^[0-9a-f]{64} [0-9]+ keys\.txt$' "$tro"
+check "an in-repo program runs with its keys file and arguments, with no checkout" $?
+mkdir -p "$T/data2/own/expected"
+{ echo "# commit: 0000000000000000000000000000000000000000"; cat "$tro"; } >"$T/data2/own/expected/own.txt"
+h2 ""
+pin=$(sed -n 's/.*the pin is \([0-9a-f]*\):.*/\1/p' "$T/out.txt")
+[ "$st" -eq 2 ] && [ "${#pin}" -eq 40 ]; check "an in-repo program's pin is a 40-digit hash of its files" $?
+edit "s/^# commit: .*/# commit: $pin/" "$T/data2/own/expected/own.txt"
+h2 "own/own"
+[ "$st" -eq 0 ] && [ "$(awk '$1 == "own/own" { print $2 }' "$T/out.txt")" = pass ]; check "an in-repo program passes against a transcript blessed for its files" $?
+edit 's/^PRINT "keys:"/PRINT "keys! "/' "$T/repo/app/own.bas"
+h2 ""
+[ "$st" -eq 2 ] && grep -q 'was blessed for' "$T/out.txt"; check "a change to an in-repo program's files requires a new bless" $?
+
 if [ "$fail" -gt 0 ]; then
     echo "oracle-programs-test: $fail failed"
     exit 1
