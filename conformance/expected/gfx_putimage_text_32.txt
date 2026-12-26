@@ -1,0 +1,24 @@
+whole: checksum 419320 touched 3072 
+point: checksum 646854126 touched 3072 
+rect: checksum 646854126 touched 3072 
+rect reversed: checksum 880895709 touched 3072 
+rect mirrored: checksum 138717878 touched 3072 
+rect flipped: checksum 666129695 touched 3072 
+source rect: checksum 295544887 touched 768 
+source rect reversed: checksum 370717484 touched 768 
+both rects: checksum 295544887 touched 768 
+source rect, no destination: checksum 615383900 touched 2048 
+clipped top left: checksum 469894855 touched 1584 
+clipped bottom right: checksum 69078619 touched 400 
+off the image: checksum 875642325 touched 0 
+source rect past the cells: checksum 298923822 touched 3072 
+STEP: checksum 875642325 touched 0 
+default destination: checksum 611500065 touched 3072 
+scaling: error 5 
+after the error: checksum 611500065 touched 3072 
+font 8: checksum 709383244 touched 1536 
+font 14: checksum 951774198 touched 2688 
+font 16: checksum 513816218 touched 3072 
+font 9: checksum 588220502 touched 3072 
+font 15: checksum 984628649 touched 5376 
+font 17: checksum 341975651 touched 6144 
