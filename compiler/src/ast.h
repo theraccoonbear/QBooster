@@ -227,7 +227,7 @@ typedef struct {
 struct StmtDef;
 
 typedef enum {
-    ST_PRINT, ST_ASSIGN, ST_DIM, ST_IF, ST_FOR, ST_END, ST_SYSTEM,
+    ST_PRINT, ST_ASSIGN, ST_DIM, ST_IF, ST_FOR, ST_END, ST_SYSTEM, ST_STOP,
     ST_CALL,     /* SUB call */
     ST_LABEL, ST_GOTO,
     ST_DO,       /* DO/LOOP and WHILE/WEND */

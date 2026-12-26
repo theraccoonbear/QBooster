@@ -1962,7 +1962,7 @@ static void sema_select(Sema *s, Stmt *st) {
 static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
-        "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
+        "BEEP", "SOUND", "PLAY", "SWAP", "WRITE", "GET",
         "SEEK", "NAME", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
         "DRAW", "VIEW", "WINDOW", "PALETTE", "LPRINT", "DEF", "ON",
         NULL};
@@ -2147,6 +2147,12 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
         if (st->value) {
             type_expr(s, st->value);
             sx_need_num(st->value, "SYSTEM");
+        }
+        return;
+    case ST_STOP:
+        if (st->value) {
+            type_expr(s, st->value);
+            sx_need_num(st->value, "STOP");
         }
         return;
     case ST_EXT:
