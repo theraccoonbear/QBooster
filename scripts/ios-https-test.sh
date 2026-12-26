@@ -129,7 +129,7 @@ if [ "$warm_status" -ne 0 ] || ! grep -q '^trust warm-up ok' warm.log; then
 fi
 probe_start=$SECONDS
 QBRT_HTTP_TRACE=1 QBOOSTER_IOS_BUNDLE_ID=org.qbooster.httpsprobe QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
-    "$ROOT/scripts/ios-run.sh" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))" >probe.log 2>probe.err
+    "$ROOT/scripts/ios-run.sh" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))" warm >probe.log 2>probe.err
 status=$?
 grep -E '^qbrt-http-trace ' probe.log >probe.trace || true
 # each stalled transfer adds its 5 or 10 s timeout to this time (#571); the app's launch adds a

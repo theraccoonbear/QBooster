@@ -7,7 +7,7 @@
 ' SSS's GET never follows a redirect: curl_qb64.h sets option 80, CURLOPT_HTTPGET, where
 ' its comment says FOLLOWLOCATION (52). So the redirect cases show the 302 itself and
 ' CURLcode 47 cannot occur.
-' usage: curl_qb64_https_probe PLAIN_PORT GOOD_PORT UNTRUSTED_PORT MISMATCH_PORT EXPIRED_PORT CLOSED_PORT
+' usage: curl_qb64_https_probe PLAIN_PORT GOOD_PORT UNTRUSTED_PORT MISMATCH_PORT EXPIRED_PORT CLOSED_PORT [warm]
 $CONSOLE:ONLY
 OPTION _EXPLICIT
 
@@ -47,11 +47,15 @@ closed$ = p$(6)
 
 multiH = http_multi_init%&
 ' The first HTTPS evaluations of a process on the iOS Simulator may block in its trust daemon for
-' a minute (docs/adr/1642-*.md); the cases below must not be the ones that wait for it. Prints nothing.
-WarmUp "good", good$ + "/get_ok", 0
-WarmUp "untrusted CA", untrusted$ + "/get_ok", 60
-WarmUp "name mismatch", mismatch$ + "/get_ok", 60
-WarmUp "expired", expired$ + "/get_ok", 60
+' a minute (docs/adr/1642-*.md); the cases below must not be the ones that wait for it. With a seventh
+' argument, "warm", it first GETs each server until it answers as the cases expect; it prints nothing.
+' (Without it the probe runs the cases at once: the Android system-store run has no trusted test CA.)
+IF LEFT$(cmd$, 4) = "warm" THEN
+    WarmUp "good", good$ + "/get_ok", 0
+    WarmUp "untrusted CA", untrusted$ + "/get_ok", 60
+    WarmUp "name mismatch", mismatch$ + "/get_ok", 60
+    WarmUp "expired", expired$ + "/get_ok", 60
+END IF
 PRINT "multi nonzero"; multiH <> 0
 
 Transfer "POST https /fast", 0, good$ + "/fast", "{" + CHR$(34) + "a" + CHR$(34) + ":1}"
