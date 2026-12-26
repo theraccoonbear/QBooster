@@ -166,6 +166,7 @@ static const struct {
     {"_MD5$", "_MD5$(dataString$)"},
     {"_ENCODEURL$", "_ENCODEURL$(url$)"},
     {"_DECODEURL$", "_DECODEURL$(url$)"},
+    {"PMAP", "PMAP(coordinate, function_number%)"},
     {"_RGB32", "_RGB32(red&, green&, blue&[, alpha&]) or _RGB32(intensity&[, alpha&])"},
     {NULL, NULL}};
 

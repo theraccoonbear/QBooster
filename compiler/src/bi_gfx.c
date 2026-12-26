@@ -102,6 +102,8 @@ static void sema_pset(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_pset(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "pset", "RRU", "%d", st->mode); }
 
+static void emit_preset(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "preset", "RRU", "%d", st->mode); }
+
 /* LINE [[STEP](x1, y1)] - [STEP](x2, y2) [, [colour] [, [B | BF] [, style]]] */
 static Stmt *parse_line(Parser *p, const StmtDef *d, int line) {
     Stmt *st = new_gfx_stmt(d, line, 6);
@@ -631,6 +633,22 @@ static void type_rgb32(Sema *s, Expr *e) {
     e->ct = CT_UINT;
 }
 
+/* PMAP(coordinate, option): qb64pe names the reference for a wrong count of
+ * arguments (also none) and the place of a string argument
+ * (conformance/errors/pmap_*). */
+static void type_pmap(Sema *s, Expr *e) {
+    static const char *const ord[] = {"1st", "2nd"};
+    if (e->nargs != 2 || !e->args[0] || !e->args[1])
+        fatal_at(e->line, "Incorrect number of arguments - Reference: %s", bi_reference("PMAP"));
+    for (int i = 0; i < 2; i++) {
+        sx_expr(s, e->args[i]);
+        if (e->args[i]->qt == QT_STRING || e->args[i]->qt == QT_UDT)
+            fatal_at(e->line, "%s function argument requires a number", ord[i]);
+    }
+    e->qt = QT_SINGLE;
+    e->ct = CT_FLOAT;
+}
+
 static void emit_rgb32(StrBuf *b, Expr *e) {
     sb_printf(b, QBOOSTER_RT_PREFIX "rgb32_%d(", e->nargs);
     for (int i = 0; i < e->nargs; i++) {
@@ -764,6 +782,106 @@ static void sema_view_print(Sema *s, Stmt *st) { sema_given(s, st, -1); }
 
 static void emit_view_print(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "view_print", "LL", "%d", st->mode); }
 
+#define VIEW_SYNTAX "Syntax error - Reference: VIEW [SCREEN] (column1, row1)-(column2, row2)[, color][, border]"
+#define WINDOW_SYNTAX "Syntax error - Reference: WINDOW [[SCREEN] (x1!, y1!) - (x2!, y2!)]"
+#define PRESET_SYNTAX "Syntax error - Reference: PRESET [STEP](column%, row%)[, colorAttribute]"
+
+/* One token of a statement's fixed syntax, or qb64pe's syntax error for it. */
+static void need_tok(Parser *p, TokKind k, int line, const char *syntax) {
+    if (!px_accept(p, k))
+        fatal_at(line, "%s", syntax);
+}
+
+/* (x1, y1) - (x2, y2) into args[first] to args[first + 3]; no STEP */
+static void parse_corners(Parser *p, Stmt *st, int first, const char *syntax) {
+    need_tok(p, TK_LPAREN, st->line, syntax);
+    st->args[first] = px_expr(p);
+    need_tok(p, TK_COMMA, st->line, syntax);
+    st->args[first + 1] = px_expr(p);
+    need_tok(p, TK_RPAREN, st->line, syntax);
+    if (!is_minus(px_cur(p)))
+        fatal_at(st->line, "%s", syntax);
+    px_advance(p);
+    need_tok(p, TK_LPAREN, st->line, syntax);
+    st->args[first + 2] = px_expr(p);
+    need_tok(p, TK_COMMA, st->line, syntax);
+    st->args[first + 3] = px_expr(p);
+    need_tok(p, TK_RPAREN, st->line, syntax);
+}
+
+/* VIEW [[SCREEN] (x1, y1)-(x2, y2) [, [fill] [, border]]] (qbg_sub_view):
+ * args x1 y1 x2 y2 fill border; mode: its passed mask (1 the rectangle,
+ * 2 SCREEN, 4 fill, 8 border). SCREEN needs the rectangle, a comma needs
+ * what follows it (conformance/errors/view_*). */
+static Stmt *parse_view(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 6);
+    int screen = px_accept_kw(p, "SCREEN");
+    if (screen || !px_at_end(p)) {
+        parse_corners(p, st, 0, VIEW_SYNTAX);
+        st->mode = 1 | (screen ? 2 : 0);
+        if (px_accept(p, TK_COMMA)) {
+            if (px_cur(p)->kind != TK_COMMA) {
+                if (px_at_end(p))
+                    fatal_at(line, VIEW_SYNTAX);
+                st->args[4] = px_expr(p);
+                st->mode |= 4;
+            }
+            if (px_accept(p, TK_COMMA)) {
+                if (px_at_end(p))
+                    fatal_at(line, VIEW_SYNTAX);
+                st->args[5] = px_expr(p);
+                st->mode |= 8;
+            }
+        }
+    }
+    if (!px_at_end(p))
+        fatal_at(line, VIEW_SYNTAX);
+    return st;
+}
+
+static void sema_view(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_view(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "view", "LLLLUU", "%d", st->mode); }
+
+/* WINDOW [[SCREEN] (x1, y1)-(x2, y2)] (qbg_sub_window): args x1 y1 x2 y2;
+ * mode: 1 the rectangle, 2 SCREEN. */
+static Stmt *parse_window(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 4);
+    int screen = px_accept_kw(p, "SCREEN");
+    if (screen || !px_at_end(p)) {
+        parse_corners(p, st, 0, WINDOW_SYNTAX);
+        st->mode = 1 | (screen ? 2 : 0);
+    }
+    if (!px_at_end(p))
+        fatal_at(line, WINDOW_SYNTAX);
+    return st;
+}
+
+/* PRESET [STEP](x, y) [, colour]: PSET's form, with qb64pe's own syntax error */
+static Stmt *parse_preset(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 3);
+    if (px_accept_kw(p, "STEP"))
+        st->mode |= 1;
+    need_tok(p, TK_LPAREN, line, PRESET_SYNTAX);
+    st->args[0] = px_expr(p);
+    need_tok(p, TK_COMMA, line, PRESET_SYNTAX);
+    st->args[1] = px_expr(p);
+    need_tok(p, TK_RPAREN, line, PRESET_SYNTAX);
+    if (px_accept(p, TK_COMMA)) {
+        if (px_at_end(p))
+            fatal_at(line, "%s", PRESET_SYNTAX);
+        st->args[2] = px_expr(p);
+        st->mode |= 2;
+    }
+    if (!px_at_end(p))
+        fatal_at(line, "%s", PRESET_SYNTAX);
+    return st;
+}
+
+static void sema_window(Sema *s, Stmt *st) { sema_given(s, st, -1); }
+
+static void emit_window(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "window", "RRRR", "%d", st->mode); }
+
 /* _CONSOLECURSOR {_SHOW | _HIDE} [, size]: mode bit 0 is _SHOW, bit 1 a given size */
 static Stmt *parse_consolecursor(Parser *p, const StmtDef *d, int line) {
     Stmt *st = new_gfx_stmt(d, line, 1);
@@ -888,6 +1006,7 @@ const Builtin gfx_funcs[] = {
     {"_DEFAULTCOLOR", "defaultcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
     {"_BACKGROUNDCOLOR", "backgroundcolor", "l", COLOUR_QT, 1, NULL, NULL, 0},
     {"POINT", "point", "Rr", QT_DOUBLE, 0, NULL, NULL, 0},
+    {"PMAP", "pmap", "RL", QT_SINGLE, 1, type_pmap, NULL, 0},
     {"CSRLIN", "csrlin", "", QT_LONG, 1, NULL, NULL, 0},
     {"POS", "pos", "L", QT_LONG, 0, NULL, NULL, 0},
     {"SCREEN", "screen_fn", "LLl", QT_ULONG, 0, NULL, NULL, 0},
@@ -927,6 +1046,8 @@ const StmtDef gfx_stmts[] = {
     {"_LOGERROR", NULL, "log_message", "S", NULL, NULL, NULL},
     {"WIDTH", NULL, NULL, NULL, parse_width, sema_width, emit_width},
     {"VIEW", "PRINT", NULL, NULL, parse_view_print, sema_view_print, emit_view_print},
+    {"VIEW", NULL, NULL, NULL, parse_view, sema_view, emit_view},
+    {"WINDOW", NULL, NULL, NULL, parse_window, sema_window, emit_window},
     {"SCREEN", NULL, NULL, NULL, parse_screen, sema_screen, emit_screen},
     {"PCOPY", NULL, "pcopy", "LL", NULL, NULL, NULL},
     {"_DISPLAY", NULL, "display", "", NULL, NULL, NULL},
@@ -936,6 +1057,7 @@ const StmtDef gfx_stmts[] = {
     {"_MOUSESHOW", NULL, "mouseshow", "", NULL, NULL, NULL},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
+    {"PRESET", NULL, NULL, NULL, parse_preset, sema_pset, emit_preset},
     {"LINE", NULL, NULL, NULL, parse_line, sema_line, emit_line},
     {"CIRCLE", NULL, NULL, NULL, parse_circle, sema_circle, emit_circle},
     {"PAINT", NULL, NULL, NULL, parse_paint, sema_paint, emit_paint},

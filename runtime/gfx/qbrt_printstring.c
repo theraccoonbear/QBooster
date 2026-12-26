@@ -78,15 +78,15 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
                 int on = (rows[row] >> (7 - col)) & 1;
                 switch (im->print_mode) {
                 case 3:
-                    qbrt_gfx_pset_clip(im, px, py, on ? color : background_color);
+                    qbrt_gfx_pset_view(im, px, py, on ? color : background_color);
                     break;
                 case 1:
                     if (on)
-                        qbrt_gfx_pset_clip(im, px, py, color);
+                        qbrt_gfx_pset_view(im, px, py, color);
                     break;
                 case 2:
                     if (!on)
-                        qbrt_gfx_pset_clip(im, px, py, background_color);
+                        qbrt_gfx_pset_view(im, px, py, background_color);
                     break;
                 default:
                     break;
