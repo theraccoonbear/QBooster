@@ -465,6 +465,31 @@ static int psg_get(unsigned voice) {
 }
 
 /* PSG::GenerateWaveform */
+/* std::fmaf of audio.cpp (PSG::GenerateWaveform, mixing), written without a
+   fused instruction (ADR-0002): the float product is exact in a double, TwoSum
+   gives the rounding error of the double sum, and a sum that lies exactly on a
+   float midpoint is nudged by that error so the single rounding to float is
+   the correctly rounded result. */
+static float fma_float(float a, float b, float c) {
+    volatile double p = (double)a * (double)b;
+    double dc = (double)c;
+    volatile double s = p + dc;
+    double t = s - p;
+    double err = (p - (s - t)) + (dc - t);
+    if (err != 0.0 && s == s && s - s == 0.0) {
+        uint64_t bits;
+        memcpy(&bits, (const double *)&s, sizeof bits);
+        if ((bits & 0x1FFFFFFFull) == 0x10000000ull) {
+            int up = ((err > 0.0) == (s > 0.0));
+            bits = up ? bits + 1 : bits - 1;
+            double adj;
+            memcpy(&adj, &bits, sizeof adj);
+            return (float)adj;
+        }
+    }
+    return (float)s;
+}
+
 static void psg_generate(Psg *p, double wave_duration, int mix) {
     uint64_t needed = (uint64_t)(wave_duration * p->rate);
     if (!needed || p->wave.frequency >= FREQUENCY_LIMIT || p->mix_cursor + needed > p->buf_len)
@@ -516,7 +541,7 @@ static void psg_generate(Psg *p, double wave_duration, int mix) {
     float *dest = p->buf + p->mix_cursor;
     if (mix) {
         for (uint64_t i = 0; i < needed; i++)
-            dest[i] = fmaf(p->note[i], (float)env_volume(&p->env, i), dest[i]);
+            dest[i] = fma_float(p->note[i], (float)env_volume(&p->env, i), dest[i]);
     } else {
         for (uint64_t i = 0; i < needed; i++)
             dest[i] = (float)(p->note[i] * env_volume(&p->env, i));
