@@ -1,0 +1,43 @@
+# Mars-Rescue script "win" (ADR-1629): intro, difficulty 2, a few flights of wave 1, then the other
+# 11 waves skipped with the F10 cheat, the win screen, and ESC at the restart prompt.
+every 20
+max 600
+wait space
+wait 2
+wait esc
+key 3 up
+key 7 up
+key 11 right
+key 15 up
+key 19 left
+key 23 up
+key 27 down
+key 31 right
+key 35 up
+key 39 left
+key 43 up
+key 47 up
+key 51 right
+key 55 up
+key 59 left
+key 63 up
+key 67 down
+key 71 right
+key 75 up
+key 79 left
+key 83 up
+key 87 up
+key 91 right
+key 95 up
+key 100 f10
+key 101 f10
+key 102 f10
+key 103 f10
+key 104 f10
+key 105 f10
+key 106 f10
+key 107 f10
+key 108 f10
+key 109 f10
+key 110 f10
+key 111 f10
