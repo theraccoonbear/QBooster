@@ -1229,3 +1229,15 @@ int qbrt_plat_shell(const char *cmd, int *exit_status) {
     return raw;
 #endif
 }
+
+/* The browser and the newlib device targets (Switch, Vita, Wii U) have no
+ * processes of their own: 1 (docs/adr/1592-*.md). */
+int qbrt_plat_getpid(void) {
+#if defined(__EMSCRIPTEN__) || defined(__SWITCH__) || defined(__vita__) || defined(__WIIU__)
+    return 1;
+#elif defined(_WIN32)
+    return (int)GetCurrentProcessId();
+#else
+    return (int)getpid();
+#endif
+}

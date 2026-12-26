@@ -1800,12 +1800,16 @@ static void parse_declare_library(Parser *p, int line) {
     expect_kw(p, "LIBRARY");
     if (p->proc)
         fatal_at(line, "DECLARE LIBRARY inside a SUB or FUNCTION is not supported");
-    if (cur(p)->kind != TK_STRING)
-        fatal_at(line, "DECLARE LIBRARY without a library name is not supported: native library bindings are excluded (ADR-1317)");
-    char *lib = xstrndup(cur(p)->text, cur(p)->len);
-    advance(p);
+    /* without a name the block holds only the allowlisted C functions (ADR-1592) */
+    int unnamed = cur(p)->kind != TK_STRING;
+    char *lib = unnamed ? xstrdup("") : xstrndup(cur(p)->text, cur(p)->len);
+    if (!unnamed)
+        advance(p);
     expect_stmt_end(p);
-    libshim_check_library(lib, line);
+    if (!unnamed)
+        libshim_check_library(lib, line);
+    Proc **held = NULL;
+    int nheld = 0;
     for (;;) {
         while (cur(p)->kind == TK_EOL || cur(p)->kind == TK_COLON)
             advance(p);
@@ -1816,6 +1820,14 @@ static void parse_declare_library(Parser *p, int line) {
             advance(p);
             advance(p);
             expect_stmt_end(p);
+            if (unnamed) {
+                libshim_unnamed_check(held, nheld, line);
+                for (int i = 0; i < nheld; i++) {
+                    libshim_resolve(held[i], held[i]->line);
+                    proc_append(p, held[i]);
+                }
+                free(held);
+            }
             return;
         }
         int is_func = is_kw(t, "FUNCTION");
@@ -1825,6 +1837,11 @@ static void parse_declare_library(Parser *p, int line) {
         Proc *pr = parse_proc_head(p, is_func, t->line, 1);
         expect_stmt_end(p);
         pr->lib = lib;
+        if (unnamed) {
+            held = xrealloc(held, (size_t)(nheld + 1) * sizeof *held);
+            held[nheld++] = pr;
+            continue;
+        }
         libshim_resolve(pr, t->line);
         proc_append(p, pr);
     }

@@ -342,6 +342,7 @@ typedef struct Proc {
     char *cname;
     /* declared in DECLARE LIBRARY: no body; calls go to the runtime's shim (libshim.h) */
     char *lib;       /* the library name, or NULL */
+    int lib_unnamed; /* declared in a DECLARE LIBRARY without a name (lib is "") */
     char *lib_cname; /* the C name: the ALIAS, else the SUB or FUNCTION name */
     int lib_alias;   /* lib_cname came from ALIAS (matched exactly) */
     char *lib_rt;    /* runtime function, without the runtime prefix and "lib_" */

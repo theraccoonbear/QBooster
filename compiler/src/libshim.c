@@ -47,6 +47,16 @@ static const LibFn lib_fns[] = {
     {0},
 };
 
+/* The declarations an unnamed DECLARE LIBRARY block may hold (ADR-1592): C
+ * functions that libqb links into every qb64pe program and that qb64pe.bas
+ * itself declares. lib is unused. */
+static const LibFn unnamed_fns[] = {
+    {"", "getpid", "L"},                 /* source/qb64pe.bas */
+    {"", "set_foreground_window", "vO"}, /* source/ide/ide_methods.bas: libqb.cpp, a no-op off Windows */
+    {"", "logical_drives", "L"},         /* source/ide/ide_methods.bas: qbx.cpp, 0 off Windows */
+    {0},
+};
+
 static char type_letter(QType t) {
     switch (t) {
     case QT_INTEGER: return 'I';
@@ -76,15 +86,37 @@ void libshim_check_library(const char *lib, int line) {
     fatal_at(line, "DECLARE LIBRARY \"%s\": the runtime has no library of that name; native library bindings are excluded (ADR-1317)", lib);
 }
 
+static const LibFn *find_fn(const Proc *pr) {
+    const LibFn *table = pr->lib_unnamed ? unnamed_fns : lib_fns;
+    for (const LibFn *f = table; f->lib; f++)
+        if ((pr->lib_unnamed || !strcmp(f->lib, pr->lib)) && same_name(f->cname, pr->lib_cname, pr->lib_alias))
+            return f;
+    return NULL;
+}
+
+void libshim_unnamed_check(Proc **procs, int n, int line) {
+    int first_bad = -1, allowed = 0;
+    for (int i = 0; i < n; i++) {
+        procs[i]->lib_unnamed = 1;
+        if (find_fn(procs[i]))
+            allowed++;
+        else if (first_bad < 0)
+            first_bad = i;
+    }
+    if (first_bad < 0 && n)
+        return;
+    if (!allowed)
+        fatal_at(line, "DECLARE LIBRARY without a library name is not supported: native library bindings are excluded (ADR-1317)");
+    Proc *bad = procs[first_bad];
+    fatal_at(bad->line,
+             "DECLARE LIBRARY without a library name: %s %s is not allowed; only getpid, set_foreground_window and "
+             "logical_drives are (ADR-1592)",
+             bad->is_func ? "FUNCTION" : "SUB", bad->lib_cname);
+}
+
 void libshim_resolve(Proc *pr, int line) {
     const char *what = pr->is_func ? "FUNCTION" : "SUB";
-    const LibFn *fn = NULL;
-    for (const LibFn *f = lib_fns; f->lib; f++) {
-        if (!strcmp(f->lib, pr->lib) && same_name(f->cname, pr->lib_cname, pr->lib_alias)) {
-            fn = f;
-            break;
-        }
-    }
+    const LibFn *fn = find_fn(pr);
     if (!fn)
         fatal_at(line, "DECLARE LIBRARY \"%s\": the runtime's library has no %s", pr->lib, pr->lib_cname);
     char sig[64];
@@ -100,8 +132,12 @@ void libshim_resolve(Proc *pr, int line) {
             sig[n++] = pa->byval ? c : (char)tolower((unsigned char)c);
     }
     sig[n] = 0;
-    if (!ok || strcmp(sig, fn->sig))
+    if (!ok || strcmp(sig, fn->sig)) {
+        if (pr->lib_unnamed)
+            fatal_at(line, "DECLARE LIBRARY without a library name: %s %s does not match the parameters of the runtime's %s",
+                     what, pr->name, fn->cname);
         fatal_at(line, "DECLARE LIBRARY \"%s\": %s %s does not match the parameters of the runtime's %s", pr->lib,
                  what, pr->name, fn->cname);
+    }
     pr->lib_rt = xstrdup(fn->cname);
 }

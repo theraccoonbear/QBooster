@@ -328,6 +328,9 @@ int qbrt_plat_chdir(const char *path);
  * command's exit status in *exit_status (when not NULL); -1 when no shell
  * could be started, as on a target that has none (docs/adr/1343-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status);
+/* The process id of the program, as getpid() gives it (GetCurrentProcessId on
+ * Windows). A target with no processes gives 1 (docs/adr/1592-*.md). */
+int qbrt_plat_getpid(void);
 
 /* --- 9. host-driven execution (docs/adr/1062-*.md) ------------------------
  *
