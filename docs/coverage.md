@@ -26,7 +26,7 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | [Strings and conversions](#string) | 45 | 0 | 1 | 0 | 0 | 0 | 46 |
 | [Math and numeric conversion](#math) | 58 | 0 | 0 | 0 | 0 | 0 | 58 |
 | [Program, environment, time](#system) | 14 | 0 | 6 | 0 | 5 | 0 | 25 |
-| [Error handling and event trapping](#error) | 12 | 0 | 2 | 1 | 0 | 0 | 15 |
+| [Error handling and event trapping](#error) | 13 | 0 | 1 | 1 | 0 | 0 | 15 |
 | [Graphics](#gfx) | 36 | 0 | 27 | 0 | 0 | 0 | 63 |
 | [Images and fonts](#image) | 11 | 0 | 11 | 0 | 0 | 0 | 22 |
 | [Window, desktop, dialogs, clipboard](#window) | 5 | 0 | 14 | 0 | 26 | 0 | 45 |
@@ -36,7 +36,7 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | [Networking](#net) | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Legacy DOS and hardware](#legacy) | 1 | 4 | 17 | 0 | 6 | 0 | 28 |
 | [Excluded: OpenGL and native library bindings (ADR-1317)](#excluded) | 0 | 0 | 0 | 0 | 0 | 343 | 343 |
-| **All** | **372** | **10** | **127** | **1** | **54** | **343** | **907** |
+| **All** | **373** | **10** | **126** | **1** | **54** | **343** | **907** |
 
 Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; the class records what each target can offer, not what qbooster implements. What each target does with them is decided in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md) and listed in [platforms.md](platforms.md).
 
@@ -404,7 +404,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; 
 | `ON` | keyword | supported | [error_handler_history.bas](../conformance/error_handler_history.bas) (+274) | ON ERROR, ON GOTO and ON GOSUB are supported; ON TIMER, ON KEY, ON STRIG, ON PLAY, ON COM and ON PEN are not |
 | `RESUME` | keyword | supported | [err_critical_11.bas](../conformance/err_critical_11.bas) (+264) |  |
 | `SIGNAL` | keyword | wrong | implicit variable or array | QuickBASIC OS/2 signal trapping; qb64pe 4.5.0 compiles ON SIGNAL to nothing, qbooster makes SIGNAL an implicit array (the probe prints the same; an index above 10 raises error 9) |
-| `STOP` | keyword | missing | [stop_basic.bas](../conformance/stop_basic.bas) (+8); rejected: unsupported statement 'STOP' |  |
+| `STOP` | keyword | supported | [stop_basic.bas](../conformance/stop_basic.bas) (+8) |  |
 | `UEVENT` | keyword | missing | rejected: SUB 'UEVENT' is not defined | QuickBASIC user-event trapping |
 | `_ASSERT` | statement | supported | [assert_pass.bas](../conformance/assert_pass.bas) (+10) |  |
 | `_ERRORLINE` | function | supported | [files_errors.bas](../conformance/files_errors.bas) (+47) |  |
