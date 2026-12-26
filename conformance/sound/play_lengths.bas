@@ -1,0 +1,11 @@
+' PLAY note lengths with L and after a note, including 0 (the default length)
+$CONSOLE:ONLY
+SOUND WAIT
+PLAY "MB T200 L1 C L2 C L4 C L8 C L16 C L32 C L64 C"
+PLAY "MB T200 L8 C1 C2 C4 C16 C32 C64 C0 C"
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

@@ -1,0 +1,13 @@
+' SOUND WAIT and RESUME nested in a WAIT: the first RESUME starts every sound queued since the first WAIT
+$CONSOLE:ONLY
+SOUND WAIT
+SOUND 523, 3
+SOUND WAIT
+SOUND 660, 3
+SOUND RESUME
+SOUND RESUME
+DO WHILE PLAY(0) > 0
+    _DELAY .01
+LOOP
+_DELAY .1
+SYSTEM

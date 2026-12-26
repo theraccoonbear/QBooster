@@ -68,6 +68,7 @@ void qbrt_yield(int kind) {
 }
 
 void qbrt_wait_ns(uint64_t ns) {
+    qbrt_snd_poll(); /* what SOUND and PLAY queued is heard while the program waits */
     if (host_mode) {
         yield_wait_ns = ns;
         qbrt_yield(QBRT_YIELD_WAIT);
