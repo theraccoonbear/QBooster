@@ -293,6 +293,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     return got || qbrt_headless_poll_input(ev);
 }
 
+/* The frontend's keys can always arrive. */
+int qbrt_plat_key_can_arrive(void) {
+    return 1;
+}
+
 int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
     if (padq_n) {
         *ev = padq[padq_head];

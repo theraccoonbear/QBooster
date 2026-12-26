@@ -169,6 +169,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     return qbrt_headless_poll_input(ev);
 }
 
+/* The page's keys can always arrive. */
+int qbrt_plat_key_can_arrive(void) {
+    return 1;
+}
+
 /* Gamepads (navigator.getGamepads) first, then the headless pad script. */
 int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
     static char name[256];
