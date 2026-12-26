@@ -317,6 +317,8 @@ void qbrt_gfx_page_cls(int32_t method, uint32_t bg, int32_t passed) {
     }
     wp->cursor_y = wp->top_row;
     wp->cursor_x = 1;
+    wp->draw_ta = 0.0;
+    wp->draw_scale = 1.0;
     if (wp->text) {
         attr = text_attr(wp, bg);
         if (!(passed & 1)) {

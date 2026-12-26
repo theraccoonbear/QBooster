@@ -180,6 +180,7 @@ int32_t qbrt_gfx_newimg(void) {
     }
     memset(&qbrt_gfx_imgs[i], 0, sizeof qbrt_gfx_imgs[i]);
     qbrt_gfx_imgs[i].valid = 1;
+    qbrt_gfx_imgs[i].draw_scale = 1.0;
     return i;
 }
 
@@ -815,6 +816,8 @@ void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage
         qbrt_gfx_display_index = ni;
         qbrt_gfx_write_index = ni;
         qbrt_gfx_read_index = ni;
+        qbrt_gfx_imgs[ni].draw_ta = 0.0;
+        qbrt_gfx_imgs[ni].draw_scale = 1.0;
         last_active_page = 0;
     }
 
@@ -825,6 +828,7 @@ void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage
         if (qbrt_gfx_write_index != i || qbrt_gfx_read_index != i) {
             qbrt_img *old = &qbrt_gfx_imgs[page[last_active_page < pages && page[last_active_page] ? last_active_page : 0]];
             float ox = old->x, oy = old->y;
+            double ota = old->draw_ta, osc = old->draw_scale;
             qbrt_gfx_write_index = i;
             qbrt_gfx_read_index = i;
             default_colors(&qbrt_gfx_imgs[i]);
@@ -833,6 +837,8 @@ void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage
                 if (!qbrt_gfx_imgs[i].text) {
                     qbrt_gfx_imgs[i].x = ox;
                     qbrt_gfx_imgs[i].y = oy;
+                    qbrt_gfx_imgs[i].draw_ta = ota;
+                    qbrt_gfx_imgs[i].draw_scale = osc;
                 }
                 last_active_page = apage;
             }

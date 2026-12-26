@@ -26,6 +26,7 @@ typedef struct qbrt_img {
     uint32_t font; /* 8, 14, 16 */
     int32_t transparent_color;
     float x, y; /* graphics cursor (STEP) */
+    double draw_ta, draw_scale; /* DRAW's TA angle and S scale, kept per image */
     uint32_t *px;     /* 32-bit pixels, 0xAARRGGBB, rows top to bottom */
     uint8_t *px8;     /* palette images: one byte per pixel, rows top to bottom */
     uint32_t mask;    /* palette images: the highest pixel value */

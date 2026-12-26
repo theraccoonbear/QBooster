@@ -316,7 +316,7 @@ compiler/src/              transpiler: lexer, parser (AST), sema (types), emitte
 runtime/platform.h    the platform interface (the only way out to the host)
 runtime/core/         strings, number formatting, PRINT, END/SYSTEM, errors and ON ERROR, files and environment, arrays, input devices and keys
 runtime/tests/        C drivers for pending cases (make rt-test)
-runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE/PAINT, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG, SCREEN/_DISPLAY and the window statements (runtime/gfx/README.md)
+runtime/gfx/          headless graphics: 32-bit images, PSET/POINT/LINE/CIRCLE/PAINT/DRAW, _PUTIMAGE, _PRINTSTRING, colour functions, _LOADIMAGE/_SAVEIMAGE of PNG, SCREEN/_DISPLAY and the window statements (runtime/gfx/README.md)
 runtime/snd/          sound: the raw queue (_SNDRAW and friends); mixing later
 runtime/lib/          DECLARE LIBRARY shims (ADR-1048); curl_qb64 over the platform's HTTP calls (ADR-1059)
 runtime/math/         empty: the host libm stays (ADR-1065)

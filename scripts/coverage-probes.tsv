@@ -606,7 +606,7 @@ SETMEM	legacy	PRINT SETMEM(0)		qb64pe rejects it: Command not implemented (#272)
 TROFF	legacy	TRON\nTROFF\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
 TRON	legacy	TRON\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
 VARPTR	legacy	PRINT VARPTR(x)		Emulated DOS conventional memory (#272)
-VARPTR$	legacy	PRINT LEN(VARPTR$(x))		Emulated DOS conventional memory (#272)
+VARPTR$	legacy	PRINT LEN(VARPTR$(x))		For DRAW's = and X: the offset is a handle, not a DOS offset; not of a parameter or a TYPE element (ADR-1597)
 VARSEG	legacy	PRINT VARSEG(x)		Emulated DOS conventional memory (#272)
 WAIT	legacy	WAIT &H3DA, 8	platform-limited	Waits on an emulated I/O port
 _PRINTIMAGE	legacy	_PRINTIMAGE 0	platform-limited	Printer
