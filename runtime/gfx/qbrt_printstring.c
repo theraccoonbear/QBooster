@@ -26,7 +26,7 @@
 #include "../core/qbrt.h"
 
 void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passed) {
-    int32_t old_dest, k, c, row, col, h;
+    int32_t old_dest, k, c, row, col, h, vx1, vy1, vx2, vy2;
     qbrt_img *im;
     uint32_t color, background_color;
 
@@ -62,6 +62,10 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
     color = im->color;
     background_color = im->background_color;
     h = (int32_t)im->font;
+    vx1 = im->view_x1;
+    vy1 = im->view_y1;
+    vx2 = im->view_x2;
+    vy2 = im->view_y2;
     for (c = 0; c < text->len; c++) {
         const uint8_t *rows;
         int ch = (unsigned char)text->chr[c];
@@ -78,15 +82,15 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
                 int on = (rows[row] >> (7 - col)) & 1;
                 switch (im->print_mode) {
                 case 3:
-                    qbrt_gfx_pset_view(im, px, py, on ? color : background_color);
+                    qbrt_gfx_pset_box(im, px, py, on ? color : background_color, vx1, vy1, vx2, vy2);
                     break;
                 case 1:
                     if (on)
-                        qbrt_gfx_pset_view(im, px, py, color);
+                        qbrt_gfx_pset_box(im, px, py, color, vx1, vy1, vx2, vy2);
                     break;
                 case 2:
                     if (!on)
-                        qbrt_gfx_pset_view(im, px, py, background_color);
+                        qbrt_gfx_pset_box(im, px, py, background_color, vx1, vy1, vx2, vy2);
                     break;
                 default:
                     break;
