@@ -123,19 +123,17 @@ void qbrt_graphics_get(float x1f, float y1f, float x2f, float y2f, void *base, i
     bits = bits_per_pixel(rp);
 
     /* bytes: libqb's size check; real: what the loops write */
+    z = (w + 7) >> 3;
     switch (bits) {
     case 1:
-        z = (w + 7) >> 3;
         bytes = (int64_t)z * h + 4;
         real = bytes;
         break;
     case 2:
-        z = (w + 7) >> 3;
         bytes = (int64_t)z * h + 4;
         real = (int64_t)((w + 3) >> 2) * h + 4;
         break;
     case 4:
-        z = (w + 7) >> 3;
         bytes = (int64_t)z * 4 * h + 4;
         real = bytes;
         break;
