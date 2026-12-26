@@ -5,6 +5,8 @@
 # against tools/sss-http/tls_relay.c with its built-in copy of the mock's routes, on the host's
 # loopback (the simulator shares the host's network). Its output must equal the file the Linux
 # job's qb64pe build wrote (build/sss-http/https-probe-oracle.txt, the artifact sss-http-oracle).
+# Before the probe, tools/sss-http/ios_trust_warmup.bas runs as a second app until the simulator's
+# trust daemon answers a good and each rejected chain as expected (#571, docs/adr/1521-*.md).
 #
 # usage: QBOOSTER_IOS_DEVICE=UDID scripts/ios-https-test.sh --oracle FILE
 #
@@ -64,12 +66,21 @@ if grep -q . "$OUT/relay-build.log"; then
     head -n 20 "$OUT/relay-build.log" >&2
     die "tls_relay's C compile printed warnings"
 fi
-timeout 60 xcrun simctl keychain "$DEV" add-root-cert "$OUT/ca/ca.crt" </dev/null || die "could not trust the test CA in the simulator"
+# the simulator's security daemons may still be starting (#571): retry before giving up
+trusted_ca=0
+for _ in 1 2 3 4; do
+    timeout 120 xcrun simctl keychain "$DEV" add-root-cert "$OUT/ca/ca.crt" </dev/null && { trusted_ca=1; break; }
+done
+[ "$trusted_ca" -eq 1 ] || die "could not trust the test CA in the simulator"
 
 echo "==> probe app: qbooster, the Mbed TLS backend and Security.framework"
 app=$(scripts/ios-build.sh --name httpsprobe -o "$OUT/httpsprobe.app" tools/sss-http/curl_qb64_https_probe.bas | tail -n 1) ||
     die "scripts/ios-build.sh failed"
 timeout 300 xcrun simctl install "$DEV" "$app" </dev/null || die "simctl install failed"
+echo "==> trust warm-up app"
+warm=$(scripts/ios-build.sh --name trustwarm -o "$OUT/trustwarm.app" tools/sss-http/ios_trust_warmup.bas | tail -n 1) ||
+    die "scripts/ios-build.sh failed for the warm-up"
+timeout 300 xcrun simctl install "$DEV" "$warm" </dev/null || die "simctl install failed for the warm-up"
 
 # the libraries and frameworks the app names: the OS's own only (#465), Security.framework among them
 otool -L "$app/httpsprobe" | tail -n +2 | awk '{print $1}' >"$OUT/otool.txt"
@@ -98,11 +109,26 @@ done
 [ "$ready" -eq 1 ] || { head -n 5 "$OUT/relay.out" "$OUT/relay.err" >&2; die "tls_relay not ready"; }
 
 cd "$OUT" || exit 2
+# trustd answers nothing for a while after a simulator boots (#571), and a SecTrust evaluation cannot
+# be interrupted: the probe's transfers that wait on it end with 28 where 60 is expected. Fetch a good
+# chain and each rejected one first, until each ends as the probe expects (the app's own limit: 12 tries).
+warm_start=$SECONDS
+QBOOSTER_IOS_BUNDLE_ID=org.qbooster.trustwarm QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
+    "$ROOT/scripts/ios-run.sh" "$PG" "$PU" "$PM" "$PE" >warm.log 2>warm.err
+warm_status=$?
+sed 's/^/    /' warm.log | head -n 10
+echo "    trust warm-up took $((SECONDS - warm_start)) s"
+if [ "$warm_status" -ne 0 ] || ! grep -q '^trust warm-up ok' warm.log; then
+    echo "ios-https-test: the simulator's trust evaluation did not answer as expected (exit $warm_status)" >&2
+    head -n 5 warm.err >&2
+    exit 1
+fi
 probe_start=$SECONDS
 QBOOSTER_IOS_BUNDLE_ID=org.qbooster.httpsprobe QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
     "$ROOT/scripts/ios-run.sh" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))" >probe.log 2>probe.err
 status=$?
-# each stalled transfer adds its 5 or 10 s timeout to this time (#571)
+# each stalled transfer adds its 5 or 10 s timeout to this time (#571); the app's launch adds a
+# variable part of its own, so the time is reported and not bounded
 echo "    probe ran for $((SECONDS - probe_start)) s"
 # the app's own console lines only: the simulator adds os_log lines with a time stamp and the process name
 grep -v -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ httpsprobe\[' probe.log >probe.out
