@@ -70,6 +70,10 @@ echo "==> probe app: qbooster, the Mbed TLS backend and Security.framework"
 app=$(scripts/ios-build.sh --name httpsprobe -o "$OUT/httpsprobe.app" tools/sss-http/curl_qb64_https_probe.bas | tail -n 1) ||
     die "scripts/ios-build.sh failed"
 timeout 300 xcrun simctl install "$DEV" "$app" </dev/null || die "simctl install failed"
+echo "==> trust warm-up app"
+warm=$(scripts/ios-build.sh --name trustwarm -o "$OUT/trustwarm.app" tools/sss-http/ios_trust_warmup.bas | tail -n 1) ||
+    die "scripts/ios-build.sh failed for the warm-up"
+timeout 300 xcrun simctl install "$DEV" "$warm" </dev/null || die "simctl install failed for the warm-up"
 
 # the libraries and frameworks the app names: the OS's own only (#465), Security.framework among them
 otool -L "$app/httpsprobe" | tail -n +2 | awk '{print $1}' >"$OUT/otool.txt"
@@ -98,12 +102,30 @@ done
 [ "$ready" -eq 1 ] || { head -n 5 "$OUT/relay.out" "$OUT/relay.err" >&2; die "tls_relay not ready"; }
 
 cd "$OUT" || exit 2
+# trustd answers nothing for a while after a simulator boots (#571), and a SecTrust evaluation cannot
+# be interrupted: the probe's transfers that wait on it end with 28 where 60 is expected. Fetch a good
+# chain and each rejected one first, until each ends as the probe expects (the app's own limit: 12 tries).
+warm_start=$SECONDS
+QBOOSTER_IOS_BUNDLE_ID=org.qbooster.trustwarm QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
+    "$ROOT/scripts/ios-run.sh" "$PG" "$PU" "$PM" "$PE" >warm.log 2>warm.err
+warm_status=$?
+sed 's/^/    /' warm.log | head -n 10
+echo "    trust warm-up took $((SECONDS - warm_start)) s"
+if [ "$warm_status" -ne 0 ] || ! grep -q '^trust warm-up ok' warm.log; then
+    echo "ios-https-test: the simulator's trust evaluation did not answer as expected (exit $warm_status)" >&2
+    head -n 5 warm.err >&2
+    exit 1
+fi
 probe_start=$SECONDS
 QBOOSTER_IOS_BUNDLE_ID=org.qbooster.httpsprobe QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
     "$ROOT/scripts/ios-run.sh" "$P0" "$PG" "$PU" "$PM" "$PE" "$((PORT + 1))" >probe.log 2>probe.err
 status=$?
-# each stalled transfer adds its 5 or 10 s timeout to this time (#571)
-echo "    probe ran for $((SECONDS - probe_start)) s"
+probe_secs=$((SECONDS - probe_start))
+# each stalled transfer adds its 5 or 10 s timeout to this time (#571): the probe's own timeouts sum to
+# about 25 s, so a run past the bound had transfers waiting on the trust daemon
+echo "    probe ran for $probe_secs s"
+[ "$probe_secs" -le "${QBOOSTER_HTTPS_PROBE_MAX_SECS:-60}" ] ||
+    { echo "ios-https-test: the probe took $probe_secs s, over the bound of ${QBOOSTER_HTTPS_PROBE_MAX_SECS:-60} s: transfers stalled" >&2; exit 1; }
 # the app's own console lines only: the simulator adds os_log lines with a time stamp and the process name
 grep -v -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ httpsprobe\[' probe.log >probe.out
 if grep -q -e 'Continue?' -e 'y/n' probe.out; then
