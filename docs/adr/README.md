@@ -109,4 +109,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1580](1580-palette-images-and-screen-modes.md) | Accepted | Palette images and SCREEN modes |
 | [1592](1592-unnamed-declare-library-allowlist.md) | Accepted | An unnamed DECLARE LIBRARY block is accepted only for a fixed allowlist |
 | [1597](1597-draw-and-varptr-string.md) | Accepted | DRAW is a port of sub_draw; VARPTR$ names a variable through a handle |
+| [1628](1628-end-waits-for-a-key-in-a-shown-window.md) | Accepted | END waits for a key in a shown window; with no key able to arrive it stops with status 1 |
 <!-- adr-index:end -->

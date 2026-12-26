@@ -62,6 +62,10 @@ void qbrt_screenshow(void);
  * display page). */
 int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisplay);
 
+/* END's "Press any key to continue" on the display page of a shown window (sub_end);
+ * 0 with nothing printed when there is no shown window. */
+int qbrt_gfx_end_prompt(void);
+
 /* ---- the window (qbrt_window.c) ------------------------------------------ */
 
 /* _FULLSCREEN statement (sub__fullscreen): method 0 none, 1 _OFF, 2 _STRETCH,

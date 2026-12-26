@@ -714,6 +714,13 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     return 1;
 }
 
+/* A key can still arrive while the input script has steps left. */
+int qbrt_plat_key_can_arrive(void) {
+    if (!input_loaded)
+        input_load();
+    return next_step < n_steps;
+}
+
 /* Game controllers: none, unless QBRT_PADS names an event script, read at
  * startup. One event per line; '#' starts a comment. Button and axis
  * numbers count from 1, as the program sees them:
