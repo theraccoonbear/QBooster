@@ -26,6 +26,24 @@
     play.href = 'apps/' + app.name + '/';
     play.dataset.app = app.name;
     c.appendChild(play);
+    if (app.credit) {
+      // a third-party program: author, upstream repository, the pinned commit and the licence text
+      var cr = el('p', 'meta credit');
+      cr.appendChild(document.createTextNode('By ' + app.credit.author + '. Source: '));
+      var u = el('a', '', app.credit.repo.replace(/^https:\/\//, ''));
+      u.href = app.credit.repo;
+      cr.appendChild(u);
+      cr.appendChild(document.createTextNode(' at commit '));
+      var cm = el('a', '', String(app.credit.commit).slice(0, 7));
+      cm.href = app.credit.repo + '/tree/' + app.credit.commit;
+      cr.appendChild(cm);
+      cr.appendChild(document.createTextNode(', unmodified, compiled by QBooster. '));
+      var lt = el('a', '', 'Licence text');
+      lt.href = 'apps/' + app.name + '/LICENSE.txt';
+      cr.appendChild(lt);
+      cr.appendChild(document.createTextNode('.'));
+      c.appendChild(cr);
+    }
     if (app.licence && app.licence.url) {
       var m = el('p', 'meta');
       m.appendChild(document.createTextNode('Licence: '));
