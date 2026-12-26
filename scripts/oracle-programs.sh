@@ -37,6 +37,11 @@
 # screen with _SAVEIMAGE at fixed calls. The frames are files left in the run
 # directory, so the transcript holds their sha256 and the goldens are hashes.
 # qb64pe runs such an entry under xvfb-run. The checkout itself is never written.
+# An entry may name a sixth field, an exit-input script (an input script as in
+# scripts/xinject.c and QBRT_INPUT, ADR-1055): the program's END waits for a key in a window
+# (ADR-1628), so its keys are typed after it, by xinject under qb64pe and by the headless
+# backend's QBRT_INPUT under qbooster. The program makes the file the script waits for just
+# before END, so keys sent earlier cannot be dropped by END.
 #
 # Each entry ends as one of:
 #   pass            the transcript is the expected one
@@ -209,11 +214,26 @@ instrument() {
 
 # transcript NAME ENTRY RUNDIR EXE: run the entry's runs; the transcript on stdout
 transcript() {
-    local name=$1 entry=$2 run=$3 exe=$4 n=0 line status
-    local -a f wrap=()
+    local name=$1 entry=$2 run=$3 exe=$4 n=0 line status xinject
+    local -a f wrap=() envp=()
     # an instrumented entry draws to a window: qb64pe needs an X server (a private one per run)
     if [ -n "$5" ] && [ "$BUILDER" = qb64pe ]; then
         wrap=(timeout $((RUN_TIMEOUT + 30)) xvfb-run -a -s "-screen 0 1280x1024x24")
+    fi
+    # an entry with an exit-input script has its keys typed after the program's END: qb64pe's
+    # window receives them from scripts/xinject.c, the headless backend reads the same script
+    if [ -n "$6" ]; then
+        if [ "$BUILDER" = qb64pe ]; then
+            xinject="$OUTBASE/xinject"
+            if [ ! "$xinject" -nt "$ROOT/scripts/xinject.c" ] && ! timeout 120 "$CC" -std=c99 -Wall -Wextra -o "$xinject" "$ROOT/scripts/xinject.c" -lX11 -l:libXtst.so.6 \
+                </dev/null >"$xinject.log" 2>&1; then
+                echo "oracle-programs: cannot build scripts/xinject.c (it needs the X11 headers of the dev image)" >&2
+                return 1
+            fi
+            wrap+=(env "XINJECT_WAIT_SECS=$RUN_TIMEOUT" "$xinject" exit-input.txt --)
+        else
+            envp=(env QBRT_INPUT=exit-input.txt)
+        fi
     fi
     while IFS= read -r line; do
         IFS=$US read -r -a f <<<"${line//$'\t'/$US}"
@@ -222,11 +242,15 @@ transcript() {
         printf '== run %d:' "$n"
         [ ${#f[@]} -le 2 ] || printf ' [%s]' "${f[@]:2}"
         printf '\n'
-        (cd "$run" && "${wrap[@]}" timeout "$RUN_TIMEOUT" "$exe" "${f[@]:2}" </dev/null 2>>"$run.err" | head -c 1048576 >"$run.raw"
+        (cd "$run" && "${wrap[@]}" ${envp[@]+"${envp[@]}"} timeout "$RUN_TIMEOUT" "$exe" "${f[@]:2}" </dev/null 2>>"$run.err" | head -c 1048576 >"$run.raw"
             exit "${PIPESTATUS[0]}")
         status=$?
         # xvfb-run folds the program's standard error into its standard output, where the dev
         # image's libasound reports the missing sound card
+        if grep -q '^xinject:' "$run.raw"; then
+            echo "oracle-programs: $name/$entry run $n: $(grep -m1 '^xinject:' "$run.raw")" >&2
+            return 1
+        fi
         sed -e "s|$run|RUN|g" ${wrap[@]+-e '/^ALSA lib /d'} "$run.raw"
         [ -z "$(tail -c 1 "$run.raw")" ] || printf '\n== no newline at the end\n'
         rm -f "$run.raw"
@@ -262,7 +286,7 @@ for name in "$@"; do
     while IFS= read -r line; do
         IFS=$US read -r -a f <<<"${line//$'\t'/$US}"
         [ "${f[0]}" = entry ] || continue
-        entry=${f[1]} source=${f[2]} sedname=${f[3]:-} keys=${f[4]:-}
+        entry=${f[1]} source=${f[2]} sedname=${f[3]:-} keys=${f[4]:-} exitin=${f[5]:-}
         id="$name/$entry"
         ENTRIES+=("$id")
         run="$OUT/$name/$entry"
@@ -280,6 +304,14 @@ for name in "$@"; do
             fi
             cp "$DATA/$name/$keys" "$run/keys.txt"
         fi
+        if [ -n "$exitin" ]; then
+            if [ -z "$sedname" ] || [ ! -f "$DATA/$name/$exitin" ]; then
+                RESULT[$id]=transpile-fail
+                DETAIL[$id]="no $DATA/$name/$exitin (the exit-input script of an instrumented entry)"
+                continue
+            fi
+            cp "$DATA/$name/$exitin" "$run/exit-input.txt"
+        fi
         res=$(build "$bsrc" "$source" "$exe" "$run.build.log")
         if [ "$res" != built ]; then
             RESULT[$id]=$res
@@ -289,7 +321,7 @@ for name in "$@"; do
         fi
         rm -f "$exe.c" "$exe.o" "$run".*.o "$exe.h" "$exe".[0-9]*.c "$exe".[0-9]*.o
         : >"$run.err"
-        transcript "$name" "$entry" "$run" "$exe" "$sedname" >"$run.txt"
+        transcript "$name" "$entry" "$run" "$exe" "$sedname" "$exitin" >"$run.txt" || die "$id: the run could not be set up"
         if [ "$MODE" = bless ]; then
             if grep -q '^== exit 124$' "$run.txt"; then
                 die "$id: a run of the qb64pe build hit the time limit; nothing blessed for it"
