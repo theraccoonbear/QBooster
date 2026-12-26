@@ -31,12 +31,12 @@ A keyword is one row however many forms it has: a row marked supported has at le
 | [Images and fonts](#image) | 11 | 0 | 11 | 0 | 0 | 0 | 22 |
 | [Window, desktop, dialogs, clipboard](#window) | 5 | 0 | 14 | 0 | 26 | 0 | 45 |
 | [Keyboard, mouse, game controllers](#input) | 19 | 0 | 11 | 0 | 2 | 0 | 32 |
-| [Sound](#sound) | 4 | 0 | 26 | 0 | 0 | 0 | 30 |
+| [Sound](#sound) | 8 | 0 | 22 | 0 | 0 | 0 | 30 |
 | [Memory (_MEM)](#mem) | 9 | 0 | 1 | 0 | 0 | 0 | 10 |
 | [Networking](#net) | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Legacy DOS and hardware](#legacy) | 1 | 4 | 17 | 0 | 6 | 0 | 28 |
 | [Excluded: OpenGL and native library bindings (ADR-1317)](#excluded) | 0 | 0 | 0 | 0 | 0 | 343 | 343 |
-| **All** | **368** | **10** | **131** | **1** | **54** | **343** | **907** |
+| **All** | **372** | **10** | **127** | **1** | **54** | **343** | **907** |
 
 Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; the class records what each target can offer, not what qbooster implements. What each target does with them is decided in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md) and listed in [platforms.md](platforms.md).
 
@@ -605,9 +605,9 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; 
 
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
-| `BEEP` | statement | missing | [sound_beep.bas](../conformance/sound_beep.bas); rejected: unsupported statement 'BEEP' |  |
-| `PLAY` | function, statement | missing | [play_voices_func.bas](../conformance/play_voices_func.bas) (+7); rejected: unsupported statement 'PLAY' | The X and = (VARPTR$) commands are not supported yet (#621); ON PLAY needs #333 |
-| `SOUND` | statement | missing | [sound_lfsr.bas](../conformance/sound_lfsr.bas) (+6); rejected: unsupported statement 'SOUND' |  |
+| `BEEP` | statement | supported | [sound_beep.bas](../conformance/sound_beep.bas) |  |
+| `PLAY` | function, statement | supported | [play_voices_func.bas](../conformance/play_voices_func.bas) (+7) | The X and = (VARPTR$) commands are not supported yet (#621); ON PLAY needs #333 |
+| `SOUND` | statement | supported | [sound_lfsr.bas](../conformance/sound_lfsr.bas) (+6) |  |
 | `_MEMSOUND` | function | missing | rejected: Invalid array name |  |
 | `_MIDISOUNDBANK` | statement | missing | rejected: SUB '_MIDISOUNDBANK' is not defined |  |
 | `_SNDBAL` | statement | missing | rejected: SUB '_SNDBAL' is not defined |  |
@@ -634,7 +634,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 14 today; 
 | `_SNDSETPOS` | statement | missing | rejected: SUB '_SNDSETPOS' is not defined |  |
 | `_SNDSTOP` | statement | missing | rejected: SUB '_SNDSTOP' is not defined |  |
 | `_SNDVOL` | statement | missing | rejected: SUB '_SNDVOL' is not defined |  |
-| `_WAVE` | statement | missing | [wave_errors.bas](../conformance/wave_errors.bas); rejected: SUB '_WAVE' is not defined |  |
+| `_WAVE` | statement | supported | [wave_errors.bas](../conformance/wave_errors.bas) |  |
 
 <a id="mem"></a>
 ## Memory (_MEM)
@@ -730,3 +730,15 @@ The keywords that each oracle program besides SSS ([ADR-1345](adr/1345-further-o
 |---|---:|---|
 | supported | 90 | `$CONSOLE`, `$ELSE`, `$END`, `$IF`, `$INCLUDE`, `$LET`, `ACCESS`, `AND`, `APPEND`, `AS`, `ASC`, `BINARY`, `CASE`, `CHR$`, `CLOSE`, `COMMAND$`, `CVL`, `DIM`, `DO`, `ELSE`, `ELSEIF`, `END`, `ERR`, `ERROR`, `EXIT`, `FOR`, `FREEFILE`, `FUNCTION`, `GET`, `GOTO`, `IF`, `INSTR`, `INT`, `KILL`, `LBOUND`, `LCASE$`, `LEFT$`, `LEN`, `LOF`, `LOOP`, `LTRIM$`, `MID$`, `MKDIR`, `MKL$`, `NAME`, `NEXT`, `NOT`, `ON`, `ONLY`, `OPEN`, `OPTION`, `OR`, `OUTPUT`, `PRINT`, `PUT`, `RANDOMIZE`, `READ`, `REDIM`, `RESUME`, `RIGHT$`, `RMDIR`, `RND`, `SELECT`, `SHARED`, `SPACE$`, `STEP`, `STR$`, `STRING`, `STRING$`, `SUB`, `SYSTEM`, `THEN`, `TO`, `UBOUND`, `USING`, `WEND`, `WHILE`, `_BYTE`, `_COMMANDCOUNT`, `_CONSOLE`, `_DEST`, `_DIREXISTS`, `_ERRORLINE`, `_EXPLICIT`, `_FILEEXISTS`, `_HIDE`, `_INSTRREV`, `_LASTHANDLER`, `_NEWHANDLER`, `_PRESERVE` |
 | platform-limited | 1 | `SHELL` |
+
+### mars-rescue (c5d5e5ebcdd8)
+
+| Class | Count | Keywords |
+|---|---:|---|
+| supported | 52 | `ABS`, `AND`, `AS`, `CALL`, `CASE`, `CHR$`, `CIRCLE`, `CLS`, `COLOR`, `DECLARE`, `DIM`, `DO`, `ELSE`, `END`, `EXIT`, `FOR`, `FUNCTION`, `IF`, `INKEY$`, `INT`, `INTEGER`, `LINE`, `LOCATE`, `LOOP`, `NEXT`, `OR`, `PAINT`, `PCOPY`, `PLAY`, `POINT`, `PRINT`, `PSET`, `RANDOMIZE`, `RND`, `SCREEN`, `SELECT`, `SHARED`, `SINGLE`, `SLEEP`, `SOUND`, `STEP`, `SUB`, `THEN`, `TIMER`, `TO`, `TYPE`, `UCASE$`, `UNTIL`, `USING`, `WEND`, `WHILE`, `WIDTH` |
+
+### qtrek (2b4177699406)
+
+| Class | Count | Keywords |
+|---|---:|---|
+| supported | 63 | `ABS`, `AND`, `APPEND`, `AS`, `CASE`, `CHR$`, `CINT`, `CLNG`, `CLOSE`, `CLS`, `COLOR`, `CONST`, `DECLARE`, `DIM`, `DO`, `DRAW`, `ELSE`, `END`, `EOF`, `ERROR`, `EXIT`, `FOR`, `GOTO`, `IF`, `INKEY$`, `INPUT`, `INT`, `LEN`, `LINE`, `LOCATE`, `LOOP`, `MOD`, `NEXT`, `NOT`, `ON`, `OPEN`, `OR`, `OUTPUT`, `PAINT`, `PALETTE`, `PLAY`, `POINT`, `PRINT`, `PSET`, `RANDOMIZE`, `RESUME`, `RND`, `SCREEN`, `SELECT`, `SHARED`, `SINGLE`, `SQR`, `STEP`, `STR$`, `SUB`, `SYSTEM`, `THEN`, `TIMER`, `TO`, `UNTIL`, `WEND`, `WHILE`, `WIDTH` |
