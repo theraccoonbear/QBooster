@@ -641,7 +641,7 @@ jobs:
             build/web-test/*.png
           if-no-files-found: error
 
-  # The in-repo apps of apps/apps.json (docs/adr/1550-*.md, docs/adr/1639-*.md), one job each: the
+  # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
   # assembles. An app that does not build fails here, by name.
   web-apps-list:
@@ -665,6 +665,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
+      # the pinned third-party apps are built from their checkouts at the commits of oracle-programs.ref
+      - uses: ./.github/actions/oracle-programs
       - run: scripts/dev.sh scripts/web-app.sh ${{ matrix.app }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

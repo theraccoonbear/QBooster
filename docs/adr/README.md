@@ -115,4 +115,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
 | [1639](1639-deepcable-an-original-game-as-oracle-program-and-gallery-app.md) | Accepted | Deepcable, a game written for this project, is an oracle program (built unmodified, scripted runs) and a gallery app |
 | [1644](1644-sound-oracle-device-paced-in-real-time.md) | Accepted | the sound oracle drains qb64pe's capture device at the pace of a real device |
+| [1654](1654-qtrek-and-mars-rescue-in-the-browser-gallery.md) | Accepted | qtrek and Mars-Rescue, third-party MIT games, are gallery apps built unmodified from their pinned commits |
 <!-- adr-index:end -->

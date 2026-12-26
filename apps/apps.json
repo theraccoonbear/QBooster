@@ -46,6 +46,64 @@
       "persist": [],
       "args": [],
       "size_budget_mb": 20
+    },
+    {
+      "name": "qtrek",
+      "title": "qTrek",
+      "description": "A Star Trek themed space game for DOS written in QBasic in the late nineties. Third-party program, published unmodified from its pinned commit.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/654",
+      "publishable": true,
+      "licence": {
+        "text": "The MIT License (MIT) Copyright (c) 2014 Johann Philipp Strathausen",
+        "url": "https://github.com/strathausen/qtrek.bas/blob/2b4177699406c02c952c4bcbe03e10a0c4f95013/LICENSE"
+      },
+      "credit": {
+        "author": "Johann Philipp Strathausen",
+        "repo": "https://github.com/strathausen/qtrek.bas",
+        "licence_file": "LICENSE"
+      },
+      "source": {
+        "kind": "pin",
+        "ref_file": "oracle-programs.ref",
+        "name": "qtrek",
+        "fetch": "scripts/fetch-oracle.sh"
+      },
+      "entry": "qtrek.bas",
+      "data": [],
+      "program": "/app/qtrek",
+      "persist": [],
+      "args": [],
+      "size_budget_mb": 20
+    },
+    {
+      "name": "mars-rescue",
+      "title": "Mars Rescue",
+      "description": "A retro rescue game made for a 2022 game jam: fly the lander, pick up the astronauts, watch fuel and oxygen. Third-party program, published unmodified from its pinned commit.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/654",
+      "publishable": true,
+      "licence": {
+        "text": "MIT License Copyright (c) 2022 Kronoman",
+        "url": "https://github.com/alvarogonzalezferrer/Mars-Rescue/blob/c5d5e5ebcdd8950fda5cc2ada5390e761b9428d1/LICENSE"
+      },
+      "credit": {
+        "author": "Kronoman (alvarogonzalezferrer)",
+        "repo": "https://github.com/alvarogonzalezferrer/Mars-Rescue",
+        "licence_file": "LICENSE"
+      },
+      "source": {
+        "kind": "pin",
+        "ref_file": "oracle-programs.ref",
+        "name": "mars-rescue",
+        "fetch": "scripts/fetch-oracle.sh"
+      },
+      "entry": "mars22.bas",
+      "data": [],
+      "program": "/app/mars22",
+      "persist": [],
+      "args": [],
+      "size_budget_mb": 20
     }
   ]
 }
