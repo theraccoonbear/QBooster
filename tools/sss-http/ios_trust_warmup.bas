@@ -68,6 +68,12 @@ FUNCTION Attempt& (url$)
         _DELAY 0.005
     LOOP UNTIL TIMER - t > 15
     Attempt& = http_last_curlcode&(multiH)
+    ' the GET's own limit is 10 s (curl_qb64.h): a transfer that waits on the trust evaluation
+    ' still ends at it (28), so an attempt past the limit and a margin is a defect
+    IF TIMER - t > 12 THEN
+        PRINT "attempt overran its deadline: seconds"; INT(TIMER - t + .5)
+        failed = 1
+    END IF
     http_multi_remove multiH, e
     http_curl_cleanup e
     http_cleanup_slist
