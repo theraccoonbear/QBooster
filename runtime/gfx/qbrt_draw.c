@@ -731,8 +731,7 @@ static uint32_t tile_col(int32_t mode, const qbrt_str *pt, int32_t x, int32_t y)
 }
 
 /* sub_paint (qbs* overload). On a 32-bit image libqb fills the bytes of the
- * pixel buffer (paint_surface); a text image has no bytes qbooster keeps, so
- * the console only takes the cursor move and a SCREEN page fails fast. */
+ * pixel buffer (paint_surface), and on a text image the bytes of its cells. */
 void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_str *background, int32_t passed) {
     qbrt_img *wp;
     paint_surface s;
@@ -754,12 +753,17 @@ void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_
     for (tx = 0; tx < r.sx; ++tx)
         for (ty = 0; ty < r.sy; ++ty)
             tiles[tx * 64 + ty] = (uint8_t)(tile_col(wp->compatible_mode, fill, tx, ty) & (wp->px8 ? wp->mask : 255u));
-    if (wp->text && !wp->console) {
-        qbrt_unimplemented("PAINT with a tile pattern on a text page");
+    if (!paint_start(wp, x, y, passed, &ix, &iy))
+        return;
+    if (wp->text) {
+        /* libqb fills the cell bytes as pixels inside the image's view, which
+         * imgframe leaves at (0, 0)-(0, 0) on a text image: only a start at
+         * (0, 0) writes, one byte, the character of the first cell */
+        if (ix || iy || ((passed & 4) && wp->cells[0] == (bordercol & 0xFFFFu)))
+            return;
+        wp->cells[0] = tiles[0];
         return;
     }
-    if (!paint_start(wp, x, y, passed, &ix, &iy) || wp->text)
-        return;
     s.im = wp;
     s.bytes = 1;
     r.tile = 1;

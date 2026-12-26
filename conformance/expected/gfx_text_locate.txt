@@ -1,0 +1,41 @@
+row 3 3  1 
+column 7 3  7 
+last row, last column 6  10 
+printed at the last cell 5  1 
+cursor arguments 1  1 
+placed
+|          |
+| c        |
+|a     b   |
+|          |
+|          |
+|         d|
+error forms 1  1 
+error 5 line 59 
+error 5 line 60 
+error 5 line 61 
+error 5 line 62 
+error 5 line 63 
+error 5 line 64 
+error 5 line 65 
+error 5 line 66 
+error 5 line 67 
+error 5 line 68 
+after errors 1  1 
+error 5 line 72 
+error 5 line 73 
+view print 2 to 4, row 6 6  1 
+row 4 4  1 
+held 3  1 
+held after LOCATE with no position 3  1 
+printed 3  2 
+held on the bottom view row 6  1 
+printed after LOCATE , , 1 6  2 
+held, then a column 3  4 
+held
+|          |
+|hhhhhhhhhh|
+|kkkzkkkkkk|
+|          |
+|jjjjjjjjjj|
+|y         |

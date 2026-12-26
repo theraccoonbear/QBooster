@@ -87,9 +87,19 @@ void qbrt_png_free(void *p);
 int32_t qbrt_width(int32_t i, int32_t passed);
 int32_t qbrt_height(int32_t i, int32_t passed);
 int32_t qbrt_pixelsize(int32_t i, int32_t passed); /* _PIXELSIZE (func__pixelsize): 0 text, 1 palette, 4 32-bit */
-/* PRINT: 1 when the destination is the console, 0 when it is a text page
- * (the text is dropped: conformance/console_state.bas); a 32-bit image fails fast. */
+/* PRINT: 1 when the destination is the console (the text goes to the stream),
+ * 0 for any other page or image (the text goes through its cursor with the
+ * qbrt_gfx_page_* calls). */
 int qbrt_gfx_print_to_console(void);
+/* 1 when the destination is a text page or image (or the console) */
+int qbrt_gfx_dest_is_text(void);
+/* qbs_print on the destination when it is not the console: the text through
+ * the cursor, then a new line when finish is set. */
+void qbrt_gfx_page_print(const char *s, int32_t len, int finish);
+/* makefit: a new row first when an item of len characters does not fit. */
+void qbrt_gfx_page_makefit(int32_t len);
+/* tab(): PRINT's ',' on the destination. */
+void qbrt_gfx_page_tab(void);
 void qbrt_blend(int32_t i, int32_t passed);       /* _BLEND statement */
 void qbrt_dontblend(int32_t i, int32_t passed);   /* _DONTBLEND statement */
 int32_t qbrt_blend_get(int32_t i, int32_t passed); /* _BLEND function */
@@ -103,13 +113,12 @@ struct qbrt_mem qbrt_memimage(int32_t i, int32_t passed);
 
 /* passed: 1 = foreground, 2 = background, 4 = border, 8 = image */
 void qbrt_color(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int32_t passed);
-/* CLS (sub_clsDest, sub_cls); passed: 1 = method, 2 = background, 4 = dest.
- * Implemented on the console only. */
+/* CLS (sub_clsDest, sub_cls); passed: 1 = method, 2 = background, 4 = dest. */
 void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed);
 /* LOCATE (qbg_sub_locate); passed: 1 = row, 2 = column, 4 = cursor, 8 = start,
- * 16 = stop. Implemented on the console only. */
+ * 16 = stop. */
 void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int32_t stop, int32_t passed);
-/* CSRLIN and POS(n) (func_csrlin, func_pos). Implemented on the console only. */
+/* CSRLIN and POS(n) (func_csrlin, func_pos). */
 int32_t qbrt_csrlin(void);
 int32_t qbrt_pos(int32_t ignore);
 /* WIDTH [columns] [, rows] (qbsub_width; conformance/console_width): the
@@ -122,9 +131,10 @@ void qbrt_width_set(int32_t columns, int32_t rows, int32_t a, int32_t b, int32_t
 void qbrt_width_file(int32_t fileno, int32_t columns, int32_t passed);
 /* VIEW PRINT [top TO bottom] (conformance/console_view_print); passed: 3 with a range */
 void qbrt_view_print(int32_t top, int32_t bottom, int32_t passed);
-/* The write page's text cursor for CSRLIN, POS, TAB and SPC: returns its row and sets
- * *column and *width (characters per row); on a page other than the console, reports
- * "<what> on a text page" or "... on a graphics image" as not implemented and returns -1. */
+/* The write page's text cursor for TAB and SPC: sets *column (cursor_x, a held
+ * cursor included) and *width (characters per row) and returns 0; on an image
+ * narrower than one character, reports "<what> on an image narrower than one
+ * character" as not implemented and returns -1. */
 int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width);
 /* mode: 1 = _FILLBACKGROUND, 2 = _KEEPBACKGROUND, 3 = _ONLYBACKGROUND; passed: 1 = image */
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed);

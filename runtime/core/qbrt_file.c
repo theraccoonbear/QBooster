@@ -750,9 +750,7 @@ void qbrt_file_write(int32_t fileno, qbrt_str *item, int32_t is_str, int32_t las
 void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last) {
     if (qbrt_new_error)
         return;
-    qbrt_print(write_text(item, is_str, last));
-    if (last)
-        qbrt_print_newline();
+    qbrt_print_raw(write_text(item, is_str, last), last);
 }
 
 /* file_input_skip1310: a CR or LF was just read; skip its LF or CR partner. */
@@ -1779,8 +1777,7 @@ void qbrt_files_list(qbrt_str *spec, int32_t passed) {
         free(dir_part);
         free(pat);
     }
-    qbrt_print(dup_str(directory));
-    qbrt_print_newline();
+    qbrt_print_raw(dup_str(directory), 1);
     /* FS_GetDirectoryEntryName: the entries, with "." and ".." first */
     char **names = NULL;
     int n = 0, cap = 0;
@@ -1875,8 +1872,7 @@ void qbrt_files_list(qbrt_str *spec, int32_t passed) {
             qbrt_print_newline();
         char line[64];
         snprintf(line, sizeof line, " %llu Bytes free", (unsigned long long)qbrt_plat_free_space(directory));
-        qbrt_print(dup_str(line));
-        qbrt_print_newline();
+        qbrt_print_raw(dup_str(line), 1);
     }
     for (int i = 0; i < n; i++)
         free(names[i]);

@@ -215,8 +215,10 @@ void *qbrt_memget(const qbrt_mem *m, int64_t off, int64_t bytes) {
  * bytes, so byte k of the block is byte k of qb64pe's; so does a _MEMNEW
  * block, whose numbers _MEMPUT writes little-endian. A block over a TYPE value
  * or from _MEM(offset, size) shows the memory as it is, since the layout of
- * what it covers is not known. Values are read and written through those
- * bytes: little-endian where the block shows numbers so, native elsewhere. */
+ * what it covers is not known, and so does a text image's block (element size
+ * 2), whose cells are a character byte and an attribute byte. Values are read
+ * and written through those bytes: little-endian where the block shows numbers
+ * so, native elsewhere. */
 #if QBRT_BIG_ENDIAN
 static int le_view(const qbrt_mem *m) {
     return !(m->type & 32768) && !(m->lock && m->lock->type == QBRT_MEM_LOCK_NOSECURITY);
@@ -225,7 +227,8 @@ static int le_view(const qbrt_mem *m) {
 /* the number size the block's bytes reverse in, 1 for none */
 static int64_t view_width(const qbrt_mem *m) {
     int64_t e = m->elementsize;
-    if (m->type & QBRT_MEMT_STRING)
+    /* a text image's cells are byte pairs (character, attribute) in memory order */
+    if ((m->type & QBRT_MEMT_STRING) || ((m->type & QBRT_MEMT_PIXELS) && e == 2))
         return 1;
     return e == 2 || e == 4 || e == 8 ? e : 1;
 }

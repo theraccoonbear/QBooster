@@ -1,0 +1,28 @@
+after (5, 3) 2  3 
+after wrapping text 2  3 
+after scrolling text 2  3 
+printed
+|    ab    |
+|       wra|
+|pping     |
+|rolls     |
+|        sc|
+held 4  1 
+after printstring 4  1 
+error 5 line 55 
+error 5 line 56 
+error 5 line 57 
+error 5 line 58 
+after errors 4  1 
+the destination after printing to another image 4  1 
+other image
+|      |
+| img  |
+|      |
+-1 
+page 0
+|   page                                                                         |
+|                                                                                |
+console
+[2;3Hon the console[1;1H
+end

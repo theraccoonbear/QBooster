@@ -1,0 +1,73 @@
+start 1  1 
+after hello; 1  6 
+after world 2  1 
+numbers 3  1 
+commas 5  1 
+items
+|hello world         |
+| 12 -3.5 x 7        |
+|a                  b|
+|c                   |
+|                    |
+|                    |
+wrapped 25 3  1 
+moved item 5  1 
+moved number 5  1 
+fitting
+|wwwww               |
+|abc                 |
+|qqqqqqqqqqqqqqqqqq  |
+|abc 123456789012345 |
+|                    |
+|                    |
+held 2  1 
+after held 3  1 
+full row 4  1 
+number at the edge 5  1 
+held then newline 5  1 
+held cursor
+|kkkkkkkkkkkkkkkkkkkk|
+|mmmmmmmmmmmmmmmmmmm |
+| 5                  |
+|nnnnnnnnnnnnnnnnnnnn|
+|                    |
+|                    |
+scrolled 5  1 
+on the last row 6  5 
+scrolling
+|line 5              |
+|line 6              |
+|line 7              |
+|line 8              |
+|                    |
+|last                |
+newline from the last row 5  1 
+scrolled from the last row
+|line 6              |
+|line 7              |
+|line 8              |
+|                    |
+|                    |
+|last                |
+error 5 line 95 
+error 5 line 96 
+colours
+|colblinkx           | 1E1E1E9494949494FF0707070707070707070707
+|                    |
+|end                 |
+|border              | 4343434343430707070707070707070707070707
+|                    |
+|                    |
+scrolled in colour
+|                    |
+|end                 |
+|border              | 4343434343430707070707070707070707070707
+|                    |
+|                    | 4343434343434343434343434343434343434343
+|                    |
+ 3  4 
+page 0
+|page 1                                                                          |
+|zero          x                                                                 |
+|                                                                                |
+page cursor 3  1 

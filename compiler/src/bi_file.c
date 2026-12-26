@@ -393,13 +393,13 @@ static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
     emit_stmt_text(E, &b);
     if (st->b) {
         sb_init(&b);
-        sb_puts(&b, RT("print") "(");
+        sb_puts(&b, RT("print_raw") "(");
         ex_expr(&b, st->b);
-        sb_puts(&b, ");");
+        sb_puts(&b, ", 0);");
         emit_stmt_text(E, &b);
     }
     if (st->mode & 2)
-        ex_line(E, RT("print") "(" RT("str_lit") "(\"? \", 2));");
+        ex_line(E, RT("print_raw") "(" RT("str_lit") "(\"? \", 2), 0);");
     for (int i = 0; i < n; i++) {
         Expr *t = st->args[i];
         sb_init(&b);
