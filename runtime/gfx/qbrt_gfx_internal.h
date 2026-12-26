@@ -21,7 +21,15 @@ typedef struct qbrt_img {
     uint8_t screen;  /* a SCREEN page: cannot be freed (IMG_SCREEN) */
     uint8_t alpha_disabled;
     uint8_t print_mode; /* 1 keep background, 2 only background, 3 fill */
+    /* VIEW and WINDOW state that every drawing call reads (the rest is below):
+     * next to the size, so a statement that clips to the viewport touches the
+     * cache line it reads width and height from. clipping_or_scaling: 0 none,
+     * 1 viewport, 2 viewport and scaling. Without VIEW and WINDOW the viewport
+     * is the whole image. */
+    uint8_t clipping_or_scaling;
     int32_t width, height;
+    int32_t view_x1, view_y1, view_x2, view_y2;
+    int32_t view_offset_x, view_offset_y;
     int32_t compatible_mode; /* 0 text, 13, 256 (palette), 32 */
     uint32_t color, background_color, draw_color;
     uint32_t font; /* 8, 14, 16 */
@@ -41,14 +49,9 @@ typedef struct qbrt_img {
     struct qbrt_mem_lock *lock; /* _MEMIMAGE: the lock of the block, made on first use */
     int64_t lock_id;            /* its id when made: non-zero once tagged */
     /* VIEW and WINDOW (the apm block of libqb's img_struct, which an active
-     * page change carries over with x, y, draw_ta and draw_scale): the
-     * viewport, the origin its coordinates are relative to, and the scaling
-     * a WINDOW sets. clipping_or_scaling: 0 none, 1 viewport, 2 viewport and
-     * scaling. Text images keep all of it zero. Last, so the fields every
-     * drawing call reads keep their offsets. */
-    int32_t view_x1, view_y1, view_x2, view_y2;
-    int32_t view_offset_x, view_offset_y;
-    uint8_t clipping_or_scaling;
+     * page change carries over with x, y, draw_ta and draw_scale; the
+     * viewport and clipping_or_scaling are above): the scaling a WINDOW sets.
+     * Text images keep all of it zero. */
     float scaling_x, scaling_y, scaling_offset_x, scaling_offset_y;
     float window_x1, window_y1, window_x2, window_y2;
 } qbrt_img;
@@ -172,7 +175,14 @@ static inline void qbrt_gfx_pset_clip(qbrt_img *im, int32_t x, int32_t y, uint32
         qbrt_gfx_pset(im, x, y, col);
 }
 
-/* pset_and_clip() on the destination: clipped to the viewport. */
+/* pset_and_clip() on the destination: clipped to the viewport. The _box form
+ * takes the viewport's bounds, which a loop reads once instead of per pixel. */
+static inline void qbrt_gfx_pset_box(qbrt_img *im, int32_t x, int32_t y, uint32_t col, int32_t x1, int32_t y1, int32_t x2,
+                                     int32_t y2) {
+    if (x >= x1 && x <= x2 && y >= y1 && y <= y2)
+        qbrt_gfx_pset(im, x, y, col);
+}
+
 static inline void qbrt_gfx_pset_view(qbrt_img *im, int32_t x, int32_t y, uint32_t col) {
     if (x >= im->view_x1 && x <= im->view_x2 && y >= im->view_y1 && y <= im->view_y2)
         qbrt_gfx_pset(im, x, y, col);
