@@ -1,5 +1,6 @@
 /*
- * _PRINTSTRING on 32-bit images with the built-in fonts 8, 14 and 16.
+ * _PRINTSTRING with the built-in fonts 8, 14 and 16 on graphics images; on a
+ * text image (the console included) the text goes through LOCATE and PRINT.
  *
  * Port of the default-font path of sub__printstring from QB64-PE 4.5.0
  * internal/c/libqb.cpp. Pixels go through pset_and_clip at (x + column,
@@ -43,7 +44,12 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
     if (!text->len)
         goto done;
     if (im->text) {
-        qbrt_unimplemented("_PRINTSTRING on a text image");
+        /* the image is the destination here: LOCATE to (y, x), the text, and
+         * LOCATE back to POS and CSRLIN as they were */
+        int32_t oldx = qbrt_pos(0), oldy = qbrt_csrlin();
+        qbrt_locate(qbrt_gfx_trunc(y), qbrt_gfx_trunc(x), 0, 0, 0, 3);
+        qbrt_print_raw(text, 0);
+        qbrt_locate(oldy, oldx, 0, 0, 0, 3);
         goto done;
     }
     if (passed & 1) {
