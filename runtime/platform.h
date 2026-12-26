@@ -335,6 +335,10 @@ int qbrt_plat_chdir(const char *path);
  * command's exit status in *exit_status (when not NULL); -1 when no shell
  * could be started, as on a target that has none (docs/adr/1343-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status);
+/* Start cmd through the host's shell and return at once, without waiting for it
+ * or reaping it (SHELL _DONTWAIT); 0 when it was started, -1 when it could not be,
+ * as on a target that has no shell (docs/adr/1343-*.md). */
+int qbrt_plat_shell_nowait(const char *cmd);
 /* The process id of the program, as getpid() gives it (GetCurrentProcessId on
  * Windows). A target with no processes gives 1 (docs/adr/1592-*.md). */
 int qbrt_plat_getpid(void);

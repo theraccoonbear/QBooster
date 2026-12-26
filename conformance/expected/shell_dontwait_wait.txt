@@ -1,0 +1,4 @@
+returned 1
+dw_out1: released
+returned 2
+dw_out2: released again
