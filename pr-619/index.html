@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- The gallery: the front page of the Pages site (docs/adr/1550-*.md). Every
+     URL is relative, so it works at the site's root and in a preview's pr-N/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QBooster programs in the browser</title>
+<script>
+  // Links made before the gallery existed point at the site's root, which then
+  // was SSS's page: a page parameter or a fragment sends the visitor to SSS at
+  // apps/sss/ with the same query and fragment (docs/adr/1550-*.md). Kept for good.
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var named = ['wasm', 'args', 'console', 'scale', 'touch'].some(function (k) { return p.has(k); });
+    if (named || location.hash.length > 1)
+      location.replace('apps/sss/' + location.search + location.hash);
+  })();
+</script>
+<link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+<main>
+  <h1>QBooster programs in the browser</h1>
+  <p class="lead">QB64-PE programs translated to C by <a href="https://github.com/theraccoonbear/QBooster">QBooster</a>
+    and compiled to WebAssembly. Each one runs here, in your browser, from its own page.</p>
+  <section id="featured" aria-labelledby="featured-title" hidden></section>
+  <section id="others" aria-labelledby="others-title" hidden>
+    <h2 id="others-title">More programs</h2>
+    <ul id="list"></ul>
+  </section>
+  <p id="status" role="status">Loading the list of programs…</p>
+  <noscript><p><a href="apps/sss/">Super Spaceguy Shooter</a></p></noscript>
+</main>
+<script src="gallery.js"></script>
+</body>
+</html>
