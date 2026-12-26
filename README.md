@@ -2,6 +2,8 @@
 
 **Play SSS in your browser:** https://theraccoonbear.github.io/QBooster/apps/sss/ (main's build, featured on the gallery at https://theraccoonbear.github.io/QBooster/; each open pull request's preview of the whole site is at `https://theraccoonbear.github.io/QBooster/pr-N/`, linked from the pull request; links made before the gallery, the root with `?args=`, `?wasm=` and the like, still reach SSS: [ADR-1550](docs/adr/1550-browser-gallery-site-layout-and-apps-manifest.md))
 
+**Also on the gallery: Deepcable**, a game written for this project (`apps/deepcable/deepcable.bas`): a survey drone lays cable through cave chambers, collecting ore and avoiding rock and its own cable. Arrow keys or WASD steer, P pauses, M toggles sound, ESC leaves. Built natively with `build/qbooster apps/deepcable/deepcable.bas` (`--seed N` fixes the random numbers); it is also an oracle program whose scripted runs are compared with its qb64pe build ([ADR-1639](docs/adr/1639-deepcable-an-original-game-as-oracle-program-and-gallery-app.md)).
+
 A transpiler from the QB64 (QB64-PE) dialect of BASIC to C99, plus a small C runtime that talks to the host only through a narrow platform interface.
 
 QBooster is the project name, `qbooster` the command-line tool, and `qbrt_` the prefix of runtime symbols (QBooster runtime). The tool name is spelled in one place, `compiler/src/names.h`, for everything the transpiler writes.
@@ -106,7 +108,7 @@ scripts/fetch-qb64pe-tests.sh && scripts/dev.sh make qb64pe-test   # QB64-PE 4.5
                           # output in build/qb64pe-tests/expected, about 7 minutes at 8 compiles at once
 make sss-audio-test       # SSS's musrender and voicerender: WAVs vs the qb64pe builds' sums (M4)
 scripts/dev.sh scripts/sss-audio-oracle.sh --bless   # re-record those sums from the qb64pe builds
-make oracle-test          # the oracle programs of oracle-programs.ref (INI-Manager, qtrek, Mars-Rescue; the last two as instrumented copies compared frame by frame, ADR-1629) vs their qb64pe builds (ratchet: conformance/oracle-passing.txt)
+make oracle-test          # the oracle programs of oracle-programs.ref (INI-Manager, qtrek, Mars-Rescue; the last two as instrumented copies compared frame by frame, ADR-1629) and Deepcable, the game in apps/deepcable (built unmodified, scripted runs compared frame by frame, ADR-1639), vs their qb64pe builds (ratchet: conformance/oracle-passing.txt)
 scripts/dev.sh scripts/oracle-programs.sh --bless   # re-record their transcripts from the qb64pe builds
 make sss-determinism      # SSS's playthrough flat out vs --realtime with the qbooster build (M4; about 4 minutes)
 make sss-game             # SSS's game and imgdiff built with qbooster (build/sss-game/); --version/--help vs the qb64pe build
