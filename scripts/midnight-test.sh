@@ -61,7 +61,8 @@ build "$T/tod.bas" tod; check "tod builds" $?
 
 run tod QBRT_TIME_OF_DAY_MS=3600000
 [ "$(cat "$T/status")" = 0 ] && [ "$(cat "$T/tod.out")" = "-1 -1 " ]
-check "QBRT_TIME_OF_DAY_MS=3600000: TIMER starts at 3600 s ($(cat "$T/tod.out"))" $?
+rc=$?
+check "QBRT_TIME_OF_DAY_MS=3600000: TIMER starts at 3600 s ($(cat "$T/tod.out"))" $rc
 
 run tod QBRT_TIME_OF_DAY_MS=86400000
 [ "$(cat "$T/status")" = 2 ] && grep -q QBRT_TIME_OF_DAY_MS "$T/err.txt"; check "QBRT_TIME_OF_DAY_MS=86400000 is refused" $?
