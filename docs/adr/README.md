@@ -125,4 +125,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1670](1670-keys-before-a-program-polls.md) | Accepted | Keys that arrive before a program polls |
 | [1680](1680-argument-order-and-fixed-string-write-back.md) | Accepted | argument order and write-back of `STRING * n` arguments |
 | [1691](1691-window-icon.md) | Accepted | _ICON checks its handles as libqb does and tells the backend the main image |
+| [1711](1711-browser-ide-shell-backend-and-build-time-insertions.md) | Accepted (not implemented: #714) | In a browser build of the QB64-PE IDE, the runtime serves the IDE's SHELL commands and two build-time insertions carry the source text and the error line |
 <!-- adr-index:end -->
