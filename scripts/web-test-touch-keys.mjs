@@ -200,13 +200,34 @@ export async function keyTouch(page, name, { say, fail, sizes, shot }) {
 // steers to the nearest ore core by the d-pad until the score changes, and Esc
 // back to the title and out.
 async function deepcable(t) {
-  const { tap, click, tapUntil, settle, counts, region, phase, fatal, step, pointOf, page } = t;
+  const { tap, click, hold, takeKeys, tapUntil, settle, counts, region, phase, fatal, step, pointOf, page } = t;
   const HEX = ['ffcb20', '142834', '49cbe3', '7920ba', '613c28', 'eb7920'];
   t.setProbe(async () => (await counts(HEX)).n);
   const title = (n) => n.ffcb20 >= 2000 && n['142834'] < 100;
   const splash = (n) => n['142834'] >= 20000 && n.ffcb20 < 1000 && n['49cbe3'] < 200;
   const dive = (n) => n['142834'] >= 40000 && n['49cbe3'] >= 100 && n['7920ba'] >= 8;
   await settle('the title screen', title);
+
+  // a key held on the screen is let go when the page loses focus or is hidden, and the finger's own
+  // lift is then no event (docs/adr/1498-*.md); the title takes no arrow
+  const vis = `document.dispatchEvent(new Event('visibilitychange'))`;
+  for (const [what, away, back] of [
+    ['the focus was lost', `window.dispatchEvent(new Event('blur'))`, `window.dispatchEvent(new Event('focus'))`],
+    ['the page was hidden', `Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); ${vis}`,
+      `delete document.visibilityState; ${vis}`]]) {
+    await takeKeys();
+    const finger = await hold('left');
+    await page.eval(away);
+    const got = await takeKeys();
+    if (got[0] !== U.left + ':1' || got.at(-1) !== U.left + ':0')
+      fatal(`the d-pad's left held when ${what} gave the key events [${got.join(' ')}]`);
+    await finger.lift();
+    const late = await takeKeys();
+    if (late.length)
+      fatal(`the finger lifted after ${what} gave the key events [${late.join(' ')}]`);
+    await page.eval(back);
+  }
+  step('a held key is released on blur and on hiding');
 
   const sound = () => region(80, 160, 72, 8);
   const s0 = await sound();
