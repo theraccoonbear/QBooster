@@ -10,10 +10,10 @@ later "ab"
 wider "ab"
 plain "ab"
 lens "abcdefgh", "abcdefgh", "abcdefgh", "abcdefgh"
-DIM fx AS STRING * 6
-fx = "123456"
-lens fx, fx, fx, fx
-PRINT "["; fx; "]"
+DIM f1 AS STRING * 6, f2 AS STRING * 6, f3 AS STRING * 6, f4 AS STRING * 6
+f1 = "123456": f2 = f1: f3 = f1: f4 = f1
+lens f1, f2, f3, f4
+PRINT "["; f1; "]["; f2; "]["; f3; "]["; f4; "]"
 SYSTEM
 
 SUB lens (p AS STRING * A, q AS STRING * B, r AS STRING * C, s AS STRING * 7)

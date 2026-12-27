@@ -5,4 +5,4 @@ plain 2
 [abcdefgh][abcdefgh][abcdefgh][abcdefgh]
  2  4  3  7 
 [123456][123456][123456][123456]
-[123456]
+[xxxxxx][123456][123456][123456]
