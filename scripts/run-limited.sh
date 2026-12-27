@@ -47,12 +47,20 @@ dump_process() { # PID
             "wchan $(cat "$t/wchan" 2>/dev/null), syscall $(cat "$t/syscall" 2>/dev/null)"
         head -n 12 "$t/stack" 2>/dev/null | sed 's/^/    kernel /'
     done
+    local tool=none out
     if command -v eu-stack >/dev/null 2>&1; then
-        timeout 20 eu-stack -p "$p" 2>&1 </dev/null | head -n 40
+        tool=eu-stack
+        out=$(timeout 20 eu-stack -p "$p" 2>&1 </dev/null | head -n 40)
     elif command -v gdb >/dev/null 2>&1; then
-        timeout 30 gdb -batch -p "$p" -ex "thread apply all bt" 2>&1 </dev/null | grep -E '^(Thread|#)' | head -n 40
-    else
+        tool=gdb
+        out=$(timeout 30 gdb -batch -p "$p" -ex "thread apply all bt" 2>&1 </dev/null | grep -E '^(Thread|#)' | head -n 40)
+    fi
+    if [ "$tool" = none ]; then
         echo "  (neither eu-stack nor gdb is installed: no user-space stacks)"
+    elif [ -z "$out" ]; then
+        echo "  ($tool printed no stack, perhaps ptrace is not allowed)"
+    else
+        echo "$out"
     fi
 }
 

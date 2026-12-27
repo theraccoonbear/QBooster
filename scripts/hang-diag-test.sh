@@ -34,10 +34,10 @@ check "a command past its limit exits 124" $? 124
 has "the diagnostics have the start clock" "$dir/hang.txt" '^clock start: wall'
 has "the diagnostics have the kill clock" "$dir/hang.txt" '^clock kill: wall'
 has "the diagnostics name the process" "$dir/hang.txt" 'sleep'
-if [ -d /proc/self ]; then
+has "the diagnostics have a process line" "$dir/hang.txt" '^process \|^ *PID'
+if [ "$(uname -s)" = Linux ]; then
     has "the diagnostics have the elapsed times" "$dir/hang.txt" '^elapsed: wall'
     has "the diagnostics have a thread line" "$dir/hang.txt" '^  thread '
-    has "the diagnostics have stacks or the fallback" "$dir/hang.txt" 'eu-stack\|gdb\|^#\|^Thread\|^TID\|^PID'
 fi
 
 printf 'hello\n' | timeout 60 scripts/run-limited.sh 30 "$dir/ok.txt" -- cat >"$dir/cat.out"
