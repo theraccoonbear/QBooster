@@ -45,6 +45,15 @@
       "program": "/app/deepcable",
       "persist": [],
       "args": [],
+      "touch": {
+        "dpad": true,
+        "buttons": [
+        { "label": "Pause", "code": "KeyP" },
+        { "label": "Sound", "code": "KeyM" },
+        { "label": "Enter", "code": "Enter" },
+        { "label": "Esc", "code": "Escape" }
+        ]
+      },
       "size_budget_mb": 20
     },
     {
@@ -74,6 +83,18 @@
       "program": "/app/qtrek",
       "persist": [],
       "args": [],
+      "touch": {
+        "dpad": true,
+        "buttons": [
+        { "label": "Phaser", "code": "KeyH" },
+        { "label": "Plasma", "code": "KeyG" },
+        { "label": "Torpedo", "code": "KeyN" },
+        { "label": "Space", "code": "Space" },
+        { "label": "Pause", "code": "KeyP" },
+        { "label": "Sound", "code": "KeyS" },
+        { "label": "Esc", "code": "Escape" }
+        ]
+      },
       "size_budget_mb": 20
     },
     {
@@ -103,6 +124,17 @@
       "program": "/app/mars22",
       "persist": [],
       "args": [],
+      "touch": {
+        "dpad": true,
+        "buttons": [
+        { "label": "1", "code": "Digit1" },
+        { "label": "2", "code": "Digit2" },
+        { "label": "3", "code": "Digit3" },
+        { "label": "4", "code": "Digit4" },
+        { "label": "Any key", "code": "Space" },
+        { "label": "Esc", "code": "Escape" }
+        ]
+      },
       "size_budget_mb": 20
     }
   ]

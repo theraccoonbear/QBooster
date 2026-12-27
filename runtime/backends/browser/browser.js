@@ -17,7 +17,8 @@
 //   input: keydown/keyup through keys.js; pointer and wheel events on the
 //     canvas as X11 buttons (a touch on it as the left button); focus
 //     changes; gamepads by navigator.getGamepads; the touch controls
-//     (touch.js) as one more gamepad, beside the part of the stage the
+//     (touch.js) as one more gamepad, or for a program with a touch layout as
+//     on-screen keys (docs/adr/1668-*.md), beside the part of the stage the
 //     canvas is placed in.
 //   audio: each pushed block becomes an AudioBuffer scheduled right after the
 //     one before; the frames still scheduled are _SNDRAWLEN's queue.
@@ -540,15 +541,16 @@ addToLibrary({
 
   // --- the host loop ---------------------------------------------------------
 
-  // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, pollBudgetNs, persist, storageKey,
+  // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, touchKeys, pollBudgetNs, persist, storageKey,
   // onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
-  // default), 'on' or 'off' (touch.js, Controls.start). persist lists the
+  // default), 'on' or 'off' (touch.js, Controls.start); touchKeys is the program's
+  // on-screen keys, config.js's touch (touch.js, checkSpec). persist lists the
   // directories kept across visits (default none), storageKey names their
   // databases ($qbrtWebStorage).
-  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
     var s = qbrtWeb;
@@ -570,13 +572,29 @@ addToLibrary({
       }
     }
     qbrtWebListen();
-    // the touch controls' pad is attached when they come on, and its events
-    // go in the pad queue as a gamepad's do
-    s.touch = new qbrtTouch.Controls(s.stage, new qbrtTouch.Pad((ev) => s.padEvents.push(ev)), () => {
-      s.touch.pad.attach(s.padIds++);
-      s.stage.style.touchAction = 'none';
-      qbrtWebLayout();
-    });
+    // A program with a touch layout in its config (opts.touchKeys, touch.js,
+    // docs/adr/1668-*.md) gets on-screen keys instead: they are key events,
+    // through the same State as the page's own.
+    if (opts.touchKeys) {
+      var err = qbrtTouch.checkSpec(opts.touchKeys, qbrtKeys.usage);
+      if (err)
+        throw new Error('the touch layout: ' + err);
+      s.touch = new qbrtTouch.KeyControls(s.stage, new qbrtTouch.KeyPad((e) => {
+        for (var k of s.keys.event(e))
+          qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
+      }), opts.touchKeys, () => {
+        s.stage.style.touchAction = 'none';
+        qbrtWebLayout();
+      });
+    } else {
+      // the touch controls' pad is attached when they come on, and its events
+      // go in the pad queue as a gamepad's do
+      s.touch = new qbrtTouch.Controls(s.stage, new qbrtTouch.Pad((ev) => s.padEvents.push(ev)), () => {
+        s.touch.pad.attach(s.padIds++);
+        s.stage.style.touchAction = 'none';
+        qbrtWebLayout();
+      });
+    }
     s.touch.start(opts.touch || 'auto');
     // after the AudioContext, which must be made during the gesture
     await qbrtWebStorage(opts.persist || [], opts.storageKey || '');

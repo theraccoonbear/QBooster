@@ -17,7 +17,11 @@
 #     check of its name (deepcable: keys on the title and the splash, keeps running with the
 #     cave's colours; qtrek and mars-rescue, the third-party games: their screens by colour from
 #     the title to leaving the game, Mars-Rescue's END waiting for a key); the gallery's grid
-#     links resolve and a third-party card's credit, licence text and credits page are served.
+#     links resolve and a third-party card's credit, licence text and credits page are served;
+#   - each of those apps that has a touch layout in the manifest, with each build, on a phone's
+#     screen (--touch 1): played by touch on its on-screen keys, in landscape and portrait, with the
+#     controls clear of the canvas (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md); the same with
+#     a wrong mapping, which must fail; and ?touch=0, which must show no controls.
 #
 # Runs in the dev image's emscripten stage, which has node, python3 and Chrome's
 # headless shell (QBOOSTER_CHROME):
@@ -66,6 +70,17 @@ for mech in jspi asyncify; do
     for app in $(jq -r '.apps[] | select(.source.kind == "in-repo" or .source.kind == "pin") | .name' "$ROOT/apps/apps.json"); do
         check 180 --url "${base}site/apps/$app/" --wasm "$mech" --check "$app" --shot "$OUT/$app-$mech.png"
     done
+    # the games with a touch layout, played on a phone's screen by their on-screen keys (docs/adr/1668-*.md)
+    for app in $(jq -r '.apps[] | select(.touch != null and (.source.kind == "in-repo" or .source.kind == "pin")) | .name' "$ROOT/apps/apps.json"); do
+        check 300 --url "${base}site/apps/$app/" --wasm "$mech" --check "$app" --touch 1 --shot "$OUT/$app-touch-$mech.png"
+    done
 done
+# a wrong mapping must be found: the same play with the buttons' codes rotated and the d-pad's directions
+# swapped fails (one build is enough), and ?touch=0 gives a touch screen no controls
+for app in $(jq -r '.apps[] | select(.touch != null and (.source.kind == "in-repo" or .source.kind == "pin")) | .name' "$ROOT/apps/apps.json"); do
+    check 300 --url "${base}site/apps/$app/" --wasm jspi --check "$app" --touch 1 --mutate 1 --expect-fail 1 --name "$app wrong mapping"
+done
+touchapp=$(jq -r '[.apps[] | select(.touch != null and .source.kind == "in-repo") | .name][0]' "$ROOT/apps/apps.json")
+check 120 --url "${base}site/apps/$touchapp/?touch=0" --wasm jspi --check touchoff --touch 1 --name "$touchapp touch=0"
 echo "web-site-test: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
