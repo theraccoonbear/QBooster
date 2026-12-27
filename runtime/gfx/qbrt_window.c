@@ -72,8 +72,9 @@ qbrt_str *qbrt_title_get(void) {
 
 /* sub__filedrop, func__filedrop, sub__finishdrop, func__totaldroppedfiles,
  * func__droppedfile, func__screenx, func__screeny and func__windowhandle:
- * libqb's bodies are inside #ifdef QB64_WINDOWS (_SCREENX and _SCREENY also on
- * macOS), and what is left elsewhere is these results, with or without a
+ * only on Windows does libqb take drops and read the window's handle (its place
+ * also on macOS). func__filedrop is compiled everywhere, but the flag it returns
+ * is set on Windows only. So elsewhere these are the results, with or without a
  * window (filedrop_console, filedrop_window). */
 void qbrt_acceptfiledrop(int32_t on_off) {
     (void)on_off;

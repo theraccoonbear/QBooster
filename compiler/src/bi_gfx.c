@@ -758,7 +758,9 @@ static void type_droppedfile(Sema *s, Expr *e) {
         fatal_at(e->line, "Incorrect number of arguments - Reference: _DROPPEDFILE$ or _DROPPEDFILE$(index&)");
     if (e->nargs) {
         sx_expr(s, e->args[0]);
-        if (e->args[0]->qt == QT_STRING || e->args[0]->qt == QT_UDT)
+        if (e->args[0]->qt == QT_UDT)
+            fatal_at(e->line, "User defined types in expressions are invalid");
+        if (e->args[0]->qt == QT_STRING)
             fatal_at(e->line, "Number required for function");
     }
     e->passed = sx_args(s, &e->args, &e->nargs, e->bi->args, e->bi->name, e->line);
