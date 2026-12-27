@@ -8,5 +8,38 @@ var qbrtConfig = {
   "persist": [
     "/home/web_user"
   ],
-  "credits": true
+  "credits": true,
+  "touch": {
+    "dpad": true,
+    "buttons": [
+      {
+        "label": "Phaser",
+        "code": "KeyH"
+      },
+      {
+        "label": "Plasma",
+        "code": "KeyG"
+      },
+      {
+        "label": "Torpedo",
+        "code": "KeyN"
+      },
+      {
+        "label": "Space",
+        "code": "Space"
+      },
+      {
+        "label": "Pause",
+        "code": "KeyP"
+      },
+      {
+        "label": "Sound",
+        "code": "KeyS"
+      },
+      {
+        "label": "Esc",
+        "code": "Escape"
+      }
+    ]
+  }
 };

@@ -8,5 +8,34 @@ var qbrtConfig = {
   "persist": [
     "/home/web_user"
   ],
-  "credits": true
+  "credits": true,
+  "touch": {
+    "dpad": true,
+    "buttons": [
+      {
+        "label": "1",
+        "code": "Digit1"
+      },
+      {
+        "label": "2",
+        "code": "Digit2"
+      },
+      {
+        "label": "3",
+        "code": "Digit3"
+      },
+      {
+        "label": "4",
+        "code": "Digit4"
+      },
+      {
+        "label": "Any key",
+        "code": "Space"
+      },
+      {
+        "label": "Esc",
+        "code": "Escape"
+      }
+    ]
+  }
 };

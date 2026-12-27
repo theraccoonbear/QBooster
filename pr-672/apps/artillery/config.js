@@ -7,5 +7,26 @@ var qbrtConfig = {
   "data": false,
   "persist": [
     "/home/web_user"
-  ]
+  ],
+  "touch": {
+    "dpad": true,
+    "buttons": [
+      {
+        "label": "PgUp",
+        "code": "PageUp"
+      },
+      {
+        "label": "PgDn",
+        "code": "PageDown"
+      },
+      {
+        "label": "Fire",
+        "code": "Space"
+      },
+      {
+        "label": "Esc",
+        "code": "Escape"
+      }
+    ]
+  }
 };
