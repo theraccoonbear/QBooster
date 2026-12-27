@@ -50,12 +50,16 @@ int32_t qbrt_fullscreen_get(void) {
 
 /* sub__title and func__title: libqb keeps the text with one NUL added and
  * reads it back as a C string, so a title is cut at its first NUL byte
- * (title_nul). Every backend gets that C string; with no window it is only
- * remembered. */
+ * (title_basic). With an error pending the title stays as it was
+ * (title_arg_error). Every backend gets that C string; with no window it is
+ * only remembered. */
 static char *title;
 
 void qbrt_title(qbrt_str *t) {
-    char *copy = malloc((size_t)t->len + 1);
+    char *copy;
+    if (qbrt_new_error)
+        return;
+    copy = malloc((size_t)t->len + 1);
     if (!copy)
         return;
     memcpy(copy, t->chr, (size_t)t->len);

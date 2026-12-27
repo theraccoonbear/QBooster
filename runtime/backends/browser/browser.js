@@ -357,6 +357,12 @@ addToLibrary({
     return 1;
   },
 
+  // _TITLE: the page's title, in place of the one page.js took from config.js (docs/adr/1337-*.md)
+  qbrt_browser_js_title__deps: ['$UTF8ToString'],
+  qbrt_browser_js_title: (title) => {
+    document.title = UTF8ToString(title);
+  },
+
   // _ICON: the page's favicon, a PNG of the image (BGRA, 0xAARRGGBB little-endian, to RGBA with its alpha)
   qbrt_browser_js_icon__deps: ['$qbrtWeb'],
   qbrt_browser_js_icon: (bgra, w, h) => {
