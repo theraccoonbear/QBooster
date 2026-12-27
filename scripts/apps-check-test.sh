@@ -72,15 +72,15 @@ check "app-pin: a name that is not in the ref file" 1 "$ROOT/scripts/app-pin.sh"
 sed 's/"size_budget_mb": 1 }/"size_budget_mb": 0 }/' "$T/m.json" >"$T/m-budget.json"
 check "manifest: zero size budget" 1 "$CHK" --manifest "$T/m-budget.json"
 echo '{ "apps": [] }' >"$T/m-empty.json"
-# a touch layout (docs/adr/1668-*.md)
-TOUCH='"touch": { "dpad": true, "buttons": [ { "label": "Fire", "code": "Space" } ] },'
-sed "0,/\"publishable\": true,/ s/\"publishable\": true,/$TOUCH \"publishable\": true,/" "$T/m-two.json" >"$T/m-touch.json"
+# a touch layout (docs/adr/1668-*.md), put in the first app with jq (the same on every platform's sed)
+touch() { jq --argjson t "$1" '.apps[0].touch = $t' "$T/m-two.json"; }
+touch '{ "dpad": true, "buttons": [ { "label": "Fire", "code": "Space" } ] }' >"$T/m-touch.json"
 check "manifest: a touch layout" 0 "$CHK" --manifest "$T/m-touch.json"
-sed 's/"label": "Fire"/"label": ""/' "$T/m-touch.json" >"$T/m-touch-label.json"
+touch '{ "dpad": true, "buttons": [ { "label": "", "code": "Space" } ] }' >"$T/m-touch-label.json"
 check "manifest: a touch button with no label" 1 "$CHK" --manifest "$T/m-touch-label.json"
-sed 's/"dpad": true,/"dpad": false,/' "$T/m-touch.json" >"$T/m-touch-dpad.json"
+touch '{ "dpad": false, "buttons": [ { "label": "Fire", "code": "Space" } ] }' >"$T/m-touch-dpad.json"
 check "manifest: a touch d-pad of false" 1 "$CHK" --manifest "$T/m-touch-dpad.json"
-sed 's/"dpad": true, "buttons": \[ { "label": "Fire", "code": "Space" } \]/"extra": 1/' "$T/m-touch.json" >"$T/m-touch-empty.json"
+touch '{ "extra": 1 }' >"$T/m-touch-empty.json"
 check "manifest: a touch layout with an unknown field and no controls" 1 "$CHK" --manifest "$T/m-touch-empty.json"
 check "manifest: no apps" 1 "$CHK" --manifest "$T/m-empty.json"
 echo 'not json' >"$T/m-bad.json"
