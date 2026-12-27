@@ -83,6 +83,14 @@ void qbrt_plat_window_title(const char *title);
  * icon when it opens it. */
 void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h);
 
+/* _SCREENMOVE: the window's top left corner to x, y on the desktop, or with
+ * middle 1 (x and y unused) the window to the middle of the display. A backend
+ * whose window has no place of its own does nothing, and one with a window
+ * not yet open opens it at the last place asked for. */
+void qbrt_plat_window_move(int32_t x, int32_t y, int middle);
+/* _SCREENICON: minimise the window; the same rules. */
+void qbrt_plat_window_minimise(void);
+
 /* $RESIZE:ON, :STRETCH and :SMOOTH (the last one in effect; :OFF is the
  * default and is not reported), called once at startup. The window may be
  * resized; with STRETCH the screen is stretched to fill it, with SMOOTH

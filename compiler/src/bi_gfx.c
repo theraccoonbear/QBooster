@@ -717,6 +717,67 @@ static void sema_icon(Sema *s, Stmt *st) {
 
 static void emit_icon(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "icon", "LL", "%d", st->mode); }
 
+/* A function without arguments, and a statement without them, with qb64pe's messages for a
+ * call that has some (conformance/errors/screenicon_*, screenexists_arg). */
+static void type_no_args(Sema *s, Expr *e) {
+    (void)s;
+    if (e->nargs)
+        fatal_at(e->line, "Incorrect number of arguments - Reference: %s", e->bi->name);
+    e->qt = e->bi->ret;
+    e->ct = qt_value_ctype(e->bi->ret);
+}
+
+static Stmt *parse_no_args(Parser *p, const StmtDef *d, int line) {
+    if (!px_at_end(p))
+        fatal_at(line, "SUB does not require any arguments");
+    return new_gfx_stmt(d, line, 0);
+}
+
+#define SCREENMOVE_SYNTAX "Syntax error - Reference: _SCREENMOVE x, y or _SCREENMOVE _Middle"
+
+/* _SCREENMOVE [_MIDDLE] [x, y]: mode bit 0 _MIDDLE, bit 1 x and y. qb64pe compiles neither
+ * and both as well, and each is error 5 when it runs (screenmove_forms). */
+static Stmt *parse_screenmove(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 2);
+    if (px_accept_kw(p, "_MIDDLE"))
+        st->mode = 1;
+    if (px_at_end(p))
+        return st;
+    /* one comma outside parentheses, so "(1, 2)" is a syntax error and not a bad expression */
+    int depth = 0, commas = 0;
+    for (int i = 0;; i++) {
+        TokKind k = px_peek(p, i)->kind;
+        if (k == TK_EOF || k == TK_EOL || k == TK_COLON || px_is_kw(px_peek(p, i), "ELSE"))
+            break;
+        depth += (k == TK_LPAREN) - (k == TK_RPAREN);
+        commas += k == TK_COMMA && depth == 0;
+    }
+    if (commas != 1 || px_cur(p)->kind == TK_COMMA)
+        fatal_at(line, SCREENMOVE_SYNTAX);
+    st->args[0] = px_expr(p);
+    if (!px_accept(p, TK_COMMA) || px_at_end(p))
+        fatal_at(line, SCREENMOVE_SYNTAX);
+    st->args[1] = px_expr(p);
+    st->mode |= 2;
+    if (px_is_kw(px_cur(p), "_MIDDLE"))
+        fatal_at(line, "Invalid variable name");
+    px_expect_end(p);
+    return st;
+}
+
+static void sema_screenmove(Sema *s, Stmt *st) {
+    static const char *const ord[] = {"1st", "2nd"};
+    for (int i = 0; i < 2; i++) {
+        if (!st->args[i])
+            continue;
+        sx_expr(s, st->args[i]);
+        if (st->args[i]->qt == QT_STRING || st->args[i]->qt == QT_UDT)
+            fatal_at(st->line, "%s sub argument requires a number", ord[i]);
+    }
+}
+
+static void emit_screenmove(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "screenmove", "LL", "%d", st->mode); }
+
 static void emit_rgb32(StrBuf *b, Expr *e) {
     sb_printf(b, QBOOSTER_RT_PREFIX "rgb32_%d(", e->nargs);
     for (int i = 0; i < e->nargs; i++) {
@@ -1093,6 +1154,8 @@ const Builtin gfx_funcs[] = {
     {"_TITLE$", "title_get", "", QT_STRING, 1, type_title_get, NULL, 0},
     {"_DESKTOPWIDTH", "desktopwidth", "", QT_LONG, 1, NULL, NULL, 0},
     {"_DESKTOPHEIGHT", "desktopheight", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_SCREENICON", "screenicon_get", "", QT_LONG, 1, type_no_args, NULL, 0},
+    {"_SCREENEXISTS", "screenexists", "", QT_LONG, 1, type_no_args, NULL, 0},
     {"_SMOOTH", "smooth_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_EXIT", "exit_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_MOUSEINPUT", "mouseinput", "", QT_LONG, 1, NULL, NULL, 0},
@@ -1164,6 +1227,8 @@ const StmtDef gfx_stmts[] = {
     {"_SCREENSHOW", NULL, "screenshow", "", NULL, NULL, NULL},
     {"_TITLE", NULL, "title", "S", parse_title, sema_title, NULL},
     {"_ICON", NULL, NULL, NULL, parse_icon, sema_icon, emit_icon},
+    {"_SCREENMOVE", NULL, NULL, NULL, parse_screenmove, sema_screenmove, emit_screenmove},
+    {"_SCREENICON", NULL, "screenicon", "", parse_no_args, NULL, NULL},
     {"_MOUSESHOW", NULL, "mouseshow", "", NULL, NULL, NULL},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},

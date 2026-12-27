@@ -108,6 +108,10 @@ static int video_ready(void) {
 
 static char *set_title; /* _TITLE, kept for a window not yet open */
 static SDL_Surface *set_icon; /* _ICON, kept for a window not yet open */
+#if !QBRT_SDL2_MOBILE
+/* _SCREENMOVE and _SCREENICON before the window opens (docs/adr/1700-*.md) */
+static int first_x = SDL_WINDOWPOS_CENTERED, first_y = SDL_WINDOWPOS_CENTERED, first_minimised;
+#endif
 
 /* qb64pe opens its window as "Untitled" until _TITLE sets another
  * (libqb glut-main-thread.cpp; conformance/window-text/default.bas). */
@@ -153,8 +157,7 @@ static int window_for(int w, int h) {
         win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
                                SDL_WINDOW_FULLSCREEN_DESKTOP);
 #else
-        win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
-                               resize_mode ? SDL_WINDOW_RESIZABLE : 0);
+        win = SDL_CreateWindow(window_title(), first_x, first_y, ww, wh, resize_mode ? SDL_WINDOW_RESIZABLE : 0);
 #endif
         if (!win) {
             video_fail("cannot open a window");
@@ -168,6 +171,10 @@ static int window_for(int w, int h) {
         }
         if (set_icon)
             SDL_SetWindowIcon(win, set_icon);
+#if !QBRT_SDL2_MOBILE
+        if (first_minimised)
+            SDL_MinimizeWindow(win);
+#endif
         raw_keys_start();
         caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
         num_lock = (SDL_GetModState() & KMOD_NUM) != 0;
@@ -635,6 +642,28 @@ void qbrt_sdl2_op_icon(void *arg) {
     set_icon = s;
     if (win)
         SDL_SetWindowIcon(win, set_icon);
+}
+
+void qbrt_sdl2_op_move(void *arg) {
+#if !QBRT_SDL2_MOBILE
+    const qbrt_sdl2_move *m = arg;
+    first_x = m->middle ? (int)SDL_WINDOWPOS_CENTERED : m->x;
+    first_y = m->middle ? (int)SDL_WINDOWPOS_CENTERED : m->y;
+    if (win)
+        SDL_SetWindowPosition(win, first_x, first_y);
+#else
+    (void)arg;
+#endif
+}
+
+void qbrt_sdl2_op_minimise(void *unused) {
+    (void)unused;
+#if !QBRT_SDL2_MOBILE
+    if (win)
+        SDL_MinimizeWindow(win);
+    else
+        first_minimised = 1;
+#endif
 }
 
 void qbrt_sdl2_op_resize(void *mode) {

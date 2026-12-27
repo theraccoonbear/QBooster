@@ -154,6 +154,18 @@ void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
     host(qbrt_sdl2_op_icon, &f);
 }
 
+void qbrt_plat_window_move(int32_t x, int32_t y, int middle) {
+    qbrt_sdl2_move m;
+    m.x = x;
+    m.y = y;
+    m.middle = middle;
+    host(qbrt_sdl2_op_move, &m);
+}
+
+void qbrt_plat_window_minimise(void) {
+    host(qbrt_sdl2_op_minimise, NULL);
+}
+
 void qbrt_plat_window_resize(int mode) {
     host(qbrt_sdl2_op_resize, &mode);
 }

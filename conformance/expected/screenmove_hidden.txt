@@ -1,0 +1,18 @@
+ 0  0  0 -1 
+ 0  0  2147483647 
+no window
+move x, y: error 5 
+move expressions: error 5 
+move singles: error 5 
+move negative: error 5 
+move _MIDDLE: error 5 
+move x error: error 9 
+move y error: error 9 
+icon: error 5 
+icon 0  1 
+not minimised
+shown
+ 1  10 
+move y error: error 9 
+icon 0 
+end

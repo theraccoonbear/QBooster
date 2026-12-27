@@ -4,7 +4,7 @@
  * with "cc -o xshot xshot.c -lX11" and runs the same program built by qb64pe
  * and by qbooster's sdl2 backend through it.
  *
- *   xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]
+ *   xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] [-p PLACE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]
  *
  * COMMAND runs as a child with the caller's stdin, stdout and stderr. Once the
  * file READY exists (the program writes it when its screen is drawn) and
@@ -22,6 +22,8 @@
  * image) is written to the file ICON: a line "WIDTH HEIGHT", then a line of 8 hex
  * digits (ARGB) for each pixel, rows top to bottom; the single word none when the
  * window has no icon.
+ * With -p PLACE the window's place on the root window at the first read, before
+ * the move below, is written to the file PLACE: a line "X Y".
  * The window is the largest viewable child of the root window; the server has
  * no window manager, so it is the program's own window and nothing around it.
  * qb64pe puts its window at -1,-1, where the server refuses to read it, so a
@@ -156,12 +158,12 @@ static void read_title(Display *dpy, Window win, char *out, size_t cap) {
 int main(int argc, char **argv) {
     int count = 40, interval = 60, i, k, ndist = 0, status, seen[MAX_DISTINCT], dw[MAX_DISTINCT], dh[MAX_DISTINCT];
     uint64_t dist[MAX_DISTINCT];
-    const char *dir = NULL, *list = NULL, *title_file = NULL, *icon_file = NULL, *ready, *done, *wait_env = getenv("XSHOT_WAIT_SECS");
+    const char *dir = NULL, *list = NULL, *title_file = NULL, *icon_file = NULL, *place_file = NULL, *ready, *done, *wait_env = getenv("XSHOT_WAIT_SECS");
     double limit = wait_env ? atof(wait_env) : 20, t0;
     Display *dpy;
     Window root, win;
     static char title[8192];
-    int icon_seen = 0;
+    int icon_seen = 0, placed = 0, place_x = 0, place_y = 0;
     int a = 1, kill_child = 0;
     while (a < argc && argv[a][0] == '-' && strcmp(argv[a], "--")) {
         if (!strcmp(argv[a], "-n") && a + 1 < argc)
@@ -174,16 +176,18 @@ int main(int argc, char **argv) {
             title_file = argv[++a];
         else if (!strcmp(argv[a], "-I") && a + 1 < argc)
             icon_file = argv[++a];
+        else if (!strcmp(argv[a], "-p") && a + 1 < argc)
+            place_file = argv[++a];
         else if (!strcmp(argv[a], "-l") && a + 1 < argc)
             list = argv[++a];
         else if (!strcmp(argv[a], "-o") && a + 1 < argc)
             dir = argv[++a];
         else
-            die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
+            die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] [-p PLACE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
         a++;
     }
     if (!dir || !list || a + 3 >= argc || strcmp(argv[a + 2], "--"))
-        die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
+        die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] [-p PLACE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
     ready = argv[a];
     done = argv[a + 1];
     if (mkdir(dir, 0777) && errno != EEXIST)
@@ -226,6 +230,11 @@ int main(int argc, char **argv) {
         XGetWindowAttributes(dpy, win, &at);
         read_title(dpy, win, title, sizeof title);
         icon_seen = 1;
+        if (!placed) {
+            placed = 1;
+            place_x = at.x;
+            place_y = at.y;
+        }
         if (at.x < 0 || at.y < 0) {
             /* qb64pe places its window at -1,-1, so the first row and column
              * cannot be read; the server has no window manager to object */
@@ -281,6 +290,13 @@ int main(int argc, char **argv) {
             seen[k]++;
         XDestroyImage(img);
         nap(interval);
+    }
+    if (place_file) {
+        FILE *f = fopen(place_file, "w");
+        if (!f)
+            die("cannot write the place file");
+        fprintf(f, "%d %d\n", place_x, place_y);
+        fclose(f);
     }
     if (icon_file) {
         FILE *f = fopen(icon_file, "w");
