@@ -50,6 +50,8 @@
 #                          mirror.gcr.io; docker.io also serves it)
 #   GH_TOKEN              used for the qb64pe download while building; passed
 #                          into the container only with QBOOSTER_DEV_NET=1
+# Set in the container, for the Containerfile's stages: QBOOSTER_DEV_IMAGE (the stage), by which
+# scripts/hang-diag-test.sh knows that eu-stack must be there.
 # Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT, QBOOSTER_RENDER_TIMEOUT,
 # QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE, and the apps' build-time
 # variables (SSS_DB_URL, SSS_DB_KEY, QBOOSTER_BUILD_TARGET and the other QBOOSTER_BUILD_* platform
@@ -198,6 +200,8 @@ esac
 wd=$(pwd -P)
 case "$wd" in "$ROOT" | "$ROOT"/*) ;; *) wd=$ROOT ;; esac
 args+=(-w "$wd")
+# the Containerfile's stages only: a pulled image has its own tools
+[ -n "$PULL_REF" ] || args+=(-e "QBOOSTER_DEV_IMAGE=$TARGET")
 for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_RENDER_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT QBOOSTER_CC_CACHE; do
     [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
 done
