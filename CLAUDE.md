@@ -76,6 +76,7 @@ make                     # build/qbooster, build/libqbrt.a
 make test                # script tests, then scripts/conformance.sh: every case of every kind, N at a time
 make test JOBS=N                 # same with N cases at once (default: the number of CPUs; or QBOOSTER_JOBS)
 scripts/conformance.sh [-j N] NAME...   # selected cases; output and exit status are the same for any N
+# make test, rt-test, oracle-test and sss-test print their elapsed time last ("make test: N s (...), load L, swap M MB"); reports quote it
 scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
 scripts/bless.sh --pending NAME... # same for conformance/pending/
 make rt-test                     # runtime C drivers vs blessed output

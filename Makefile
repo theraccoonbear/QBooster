@@ -788,8 +788,25 @@ ifneq ($(filter-out scripts cases split,$(PART)),)
 $(error PART must be scripts, cases or split, not '$(PART)')
 endif
 test_part = $(if $(PART),$(if $(filter $(1),$(PART)),1),1)
+TIMED = scripts/timed.sh
+
+# test runs the phases through test-phases so that scripts/timed.sh prints one total
+# line, pass or fail; each phase is a sub-make of its own that prints its time.
 test: all
+	$(TIMED) --total "make test" $(MAKE) --no-print-directory test-phases
+
+test-phases:
 ifeq ($(call test_part,scripts),1)
+	$(TIMED) scripts $(MAKE) --no-print-directory test-scripts
+endif
+ifeq ($(call test_part,cases),1)
+	$(TIMED) cases scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+ifeq ($(call test_part,split),1)
+	$(TIMED) split scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+
+test-scripts:
 ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
@@ -808,6 +825,7 @@ ifeq ($(TARGET),native)
 	scripts/nightly-release-test.sh
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
+	scripts/timed-test.sh
 endif
 ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/headless-output-test.sh
@@ -817,25 +835,16 @@ ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/pad-test.sh
 	scripts/host-test.sh
 endif
-endif
-ifeq ($(call test_part,cases),1)
-	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
-endif
-ifeq ($(call test_part,split),1)
-	scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
-endif
-ifeq ($(call test_part,scripts),1)
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
 	scripts/browser-touch-keys-test.sh
 endif
-endif
 
 rt-test: all
-	scripts/rt-test.sh
+	$(TIMED) --total "make rt-test" scripts/rt-test.sh
 
 sss-test: all
-	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+	$(TIMED) --total "make sss-test" scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 
 qb64pe-test: all
 	scripts/qb64pe-tests.sh $(if $(JOBS),-j $(JOBS))
@@ -847,7 +856,7 @@ sound-test: all
 	scripts/sound-oracle.sh
 
 oracle-test: all
-	scripts/oracle-programs.sh
+	$(TIMED) --total "make oracle-test" scripts/oracle-programs.sh
 
 sss-determinism: all
 	scripts/sss-determinism.sh
