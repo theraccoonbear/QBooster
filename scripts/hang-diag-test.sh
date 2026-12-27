@@ -3,7 +3,7 @@
 # outlives its limit exits 124 with the clocks and the process state saved, a command that does not
 # keeps its status and its stdin, and a conformance case that hangs shows the diagnostics. In the dev
 # container (scripts/dev.sh sets QBOOSTER_DEV_IMAGE), which has eu-stack (#689), both must also have
-# user-space stacks; elsewhere the tool may be missing and they are not checked.
+# user-space stacks, if ptrace is allowed; elsewhere the tool may be missing and they are not checked.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$ROOT" || exit 2
@@ -30,12 +30,21 @@ has() { # description file pattern
         fail=1
     fi
 }
-stacks() { # description file pattern: eu-stack's frames, in the dev container only
+# eu-stack's frames, in the dev container only. Where the kernel lets a process trace only its own
+# children (kernel.yama.ptrace_scope not 0, as on CI's runners), eu-stack must have run and been refused.
+stacks() { # description file pattern
+    local scope
+    scope=$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)
     if [ -z "${QBOOSTER_DEV_IMAGE:-}" ]; then
         echo "skip $1 (not in the dev container)"
+    elif [ "$scope" != 0 ] && grep -q '^eu-stack: .*Operation not permitted' "$2"; then
+        echo "ok   eu-stack ran, but ptrace is not allowed here (ptrace_scope $scope): not checked: $1"
+    elif grep -q -- "$3" "$2"; then
+        echo "ok   $1"
     else
-        has "$1" "$2" "$3"
-        [ "$fail" = 0 ] || tail -n 45 "$2" | cut -c 1-200 | sed 's/^/    /'
+        echo "FAIL $1: no '$3' in $2"
+        tail -n 45 "$2" | cut -c 1-200 | sed 's/^/    /'
+        fail=1
     fi
 }
 
