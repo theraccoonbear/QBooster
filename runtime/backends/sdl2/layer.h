@@ -26,6 +26,7 @@
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_window_show qbrt_headless_window_show
 #define qbrt_plat_window_title qbrt_headless_window_title
+#define qbrt_plat_window_icon qbrt_headless_window_icon
 #define qbrt_plat_window_resize qbrt_headless_window_resize
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
@@ -97,6 +98,7 @@ void qbrt_sdl2_op_pump(void *unused);         /* read the window's events */
 void qbrt_sdl2_op_input(void *input);         /* qbrt_sdl2_input: read the events, fetch one */
 void qbrt_sdl2_op_place(void *place);         /* qbrt_sdl2_place */
 void qbrt_sdl2_op_title(void *title);         /* _TITLE: a const char * */
+void qbrt_sdl2_op_icon(void *frame);          /* _ICON: a qbrt_sdl2_frame (px, w, h) */
 void qbrt_sdl2_op_resize(void *mode);         /* $RESIZE:ON, STRETCH, SMOOTH: an int * */
 void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
 void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */

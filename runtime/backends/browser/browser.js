@@ -357,6 +357,31 @@ addToLibrary({
     return 1;
   },
 
+  // _ICON: the page's favicon, a PNG of the image (BGRA, 0xAARRGGBB little-endian, to RGBA with its alpha)
+  qbrt_browser_js_icon__deps: ['$qbrtWeb'],
+  qbrt_browser_js_icon: (bgra, w, h) => {
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var ctx = c.getContext('2d');
+    var image = ctx.createImageData(w, h);
+    var src = HEAPU32.subarray(bgra >> 2, (bgra >> 2) + w * h);
+    var dst = new Uint32Array(image.data.buffer);
+    for (var i = 0; i < src.length; i++) {
+      var p = src[i];
+      dst[i] = (p & 0xFF000000) | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
+    }
+    ctx.putImageData(image, 0, 0);
+    var link = document.querySelector("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.type = 'image/png';
+    link.href = c.toDataURL('image/png');
+  },
+
   // mode: 1 $RESIZE:ON (the page's canvas is always resizable: nothing to do), 2 STRETCH, 3 SMOOTH (stretch, filtered)
   qbrt_browser_js_resize__deps: ['$qbrtWeb', '$qbrtWebLayout'],
   qbrt_browser_js_resize: (mode) => {

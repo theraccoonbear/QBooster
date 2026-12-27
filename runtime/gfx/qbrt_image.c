@@ -979,6 +979,10 @@ void qbrt_screenshow(void) {
     qbrt_plat_window_show();
 }
 
+int qbrt_gfx_has_window(void) {
+    return windowed;
+}
+
 int qbrt_gfx_screen_shown(void) {
     return windowed && !screen_hide;
 }
