@@ -120,7 +120,7 @@ jobs:
   # the SDL2 key mapping; before them, the window of a text page against qb64pe's
   # (scripts/window-text-test.sh, docs/adr/1655-*.md). SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
   # development files; the portability jobs keep the C-compiler-only build, and sdl2-macos runs the
-  # backend on macOS.
+  # backend on macOS. When a step fails, the conformance outputs, stderr and logs are uploaded.
   sdl2:
     runs-on: ubuntu-24.04
     env:
@@ -143,6 +143,15 @@ jobs:
           win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_mouse_touch win_alt_enter win_keydown win_sleep_key win_keys_early
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: sdl2-conformance-outputs
+          path: |
+            build/conformance/*.stderr
+            build/conformance/*.txt
+            build/conformance/*.log
+          if-no-files-found: warn
 
   # SSS's console tests on the SDL2 backend, with the sdl2 job's dummy drivers.
   sdl2-sss:
