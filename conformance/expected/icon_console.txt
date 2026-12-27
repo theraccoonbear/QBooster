@@ -1,0 +1,15 @@
+image-11 
+none 0 
+next image-12 
+one 0 
+two 0 
+parenthesised 0 
+expressions 0 
+bad one 0 
+bad second 0 
+bad first 0 
+page 0 0 
+page 7 0 
+floats 0 
+colons 0 
+last image-13 

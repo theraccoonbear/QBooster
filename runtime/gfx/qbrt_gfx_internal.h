@@ -85,6 +85,8 @@ void qbrt_gfx_freeimg(int32_t i);
 /* 1 when the program has a window ($CONSOLE:ONLY has none) and $SCREENHIDE
  * is not in effect (or _SCREENSHOW ended it). */
 int qbrt_gfx_screen_shown(void);
+/* 1 when the program has a window: 0 only under $CONSOLE:ONLY. */
+int qbrt_gfx_has_window(void);
 
 /* A character cell's size in pixels: fonts 8, 14 and 16 are 8 wide, the
  * 40-column fonts 9, 15 and 17 twice that (fontwidth, fontheight). */

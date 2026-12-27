@@ -77,6 +77,12 @@ void qbrt_plat_window_show(void);
  * with a window not yet open uses the last title when it opens it. */
 void qbrt_plat_window_title(const char *title);
 
+/* _ICON: the window's icon, w by h pixels of 0xAARRGGBB, rows top to bottom,
+ * read only during the call (the backend keeps its own copy). A backend with
+ * no window does nothing, and one with a window not yet open uses the last
+ * icon when it opens it. */
+void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h);
+
 /* $RESIZE:ON, :STRETCH and :SMOOTH (the last one in effect; :OFF is the
  * default and is not reported), called once at startup. The window may be
  * resized; with STRETCH the screen is stretched to fill it, with SMOOTH

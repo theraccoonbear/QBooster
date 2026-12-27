@@ -1,0 +1,26 @@
+images-11 -2 -9 -8 
+one 0 
+two 0 
+parenthesised 0 
+expressions 0 
+palette image 0 
+palette small 0 
+screen page 0 0 
+page 0.4 0 
+small page 0 0 
+before page 3-7 
+page 3 0 
+after page 3-6 
+bad one 258 
+bad small 258 
+bad first 258 
+both bad 258 
+text image 5 
+text small 5 
+text first 5 
+text then bad 5 
+bad then text 258 
+freed image 258 
+freed small 258 
+reused handle-2 
+freed handle taken by another image 0 

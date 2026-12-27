@@ -258,6 +258,7 @@ int32_t qbrt_logminlevel(void);
 void qbrt_console_title(qbrt_str *s);
 void qbrt_title(qbrt_str *title);   /* _TITLE (gfx/qbrt_window.c) */
 qbrt_str *qbrt_title_get(void);     /* _TITLE$ */
+void qbrt_icon(int32_t icon, int32_t small, int32_t passed); /* _ICON (gfx/qbrt_icon.c); passed: 1 = icon, 2 = small */
 void qbrt_console_font(qbrt_str *name, int32_t size);
 void qbrt_console_cursor(int32_t size, int32_t passed);
 int32_t qbrt_consoleinput(void);
