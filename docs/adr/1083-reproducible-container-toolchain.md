@@ -36,6 +36,7 @@ Installing everything from `snapshot.ubuntu.com` at a fixed timestamp would pin 
      - the C toolchain (`build-essential`, the gcc CI uses);
      - qb64pe v4.5.0 in `/opt/qb64pe`, installed by `scripts/install-qb64pe.sh` through a thin wrapper (`tools/container/install-qb64pe-image.sh`: non-root user, move, permissions, one warm-up compile);
      - Xvfb, `libsdl2-dev`, `libcurl4-openssl-dev` and `pkg-config`;
+     - `elfutils` (`eu-stack`, #689), so a hung case's diagnostics include user-space thread stacks (`scripts/hang-diag-test.sh` requires them where `scripts/dev.sh` sets `QBOOSTER_DEV_IMAGE`). They need `kernel.yama.ptrace_scope` 0 on the host: on CI's runners the kernel refuses eu-stack (`Operation not permitted`), and the record has only the `/proc` state;
      - git, gh, jq, curl.
    - Changing the digest, a pinned version or the qb64pe version is a deliberate change. It is made together with `scripts/bless.sh --check` and `--check --pending` runs in the new image.
 2. **SSS's dev image is matched, not reused.**
