@@ -129,4 +129,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1699](1699-file-drop.md) | Accepted | File drops, _SCREENX, _SCREENY and _WINDOWHANDLE answer as qb64pe on Linux does |
 | [1700](1700-screenmove.md) | Accepted | _SCREENMOVE and _SCREENICON act on the window; error 5 before it is started |
 | [1710](1710-desktop-dialogs-through-system-tools.md) | Accepted | Desktop dialogs are shown through the system's dialog tool; with none, the answer is cancelled |
+| [1711](1711-browser-ide-shell-backend-and-build-time-insertions.md) | Accepted (not implemented: #714) | In a browser build of the QB64-PE IDE, the runtime serves the IDE's SHELL commands and two build-time insertions carry the source text and the error line |
 <!-- adr-index:end -->

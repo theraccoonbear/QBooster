@@ -75,7 +75,7 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 
 | Feature | desktop | headless | browser | libretro | mobile |
 |---|---|---|---|---|---|
-| `SHELL`, `_SHELLHIDE`, `_HIDE`, `_DONTWAIT` | as qb64pe: `system` (through a new `platform.h` call) | as desktop | no shell: statement no effect, `SHELL(...)` and `_SHELLHIDE(...)` -1 | as browser | as browser |
+| `SHELL`, `_SHELLHIDE`, `_HIDE`, `_DONTWAIT` | as qb64pe: `system` (through a new `platform.h` call) | as desktop | no shell: statement no effect, `SHELL(...)` and `_SHELLHIDE(...)` -1 (exception, not implemented: ADR-1711 has the page of the QB64-PE IDE, by a switch per page, serve a fixed list of commands) | as browser | as browser |
 | `CHAIN` | no effect | no effect | no effect | no effect | no effect |
 | `RUN file$` | runs `file$` as qb64pe does, then ends | as desktop | ends the program as after a command that cannot run | as browser | as browser |
 | `_SCREENMOVE`, `_MIDDLE` (error 5 on every target under `$SCREENHIDE` until `_SCREENSHOW`: ADR-1700) | moves the window | no effect | no effect | no effect | no effect |
