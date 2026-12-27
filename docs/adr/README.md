@@ -79,7 +79,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1336](1336-font-handles-and-code-page-table.md) | Accepted | _MAPUNICODE, the font metrics and _LOADFONT's checks without a font renderer |
 | [1337](1337-window-title.md) | Accepted | _TITLE and _TITLE$ keep the title in the runtime and tell the backend |
 | [1339](1339-sound-and-play-port-the-psg-and-compare-frames-with-qb64pe.md) | Accepted | SOUND, PLAY, _WAVE and BEEP port qb64pe's PSG; their frames are compared with the qb64pe build's |
-| [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
+| [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available) | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
 | [1344](1344-windows-build-with-mingw-w64-gcc.md) | Accepted | Windows builds with MinGW-w64 gcc (MSYS2 UCRT64), checked by a gating `windows` CI job |
 | [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
 | [1355](1355-wasm-ci-jobs-split-by-part-of-make-test.md) | Accepted | CI's wasm jobs run one part of make test each |
@@ -128,4 +128,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1691](1691-window-icon.md) | Accepted | _ICON checks its handles as libqb does and tells the backend the main image |
 | [1699](1699-file-drop.md) | Accepted | File drops, _SCREENX, _SCREENY and _WINDOWHANDLE answer as qb64pe on Linux does |
 | [1700](1700-screenmove.md) | Accepted | _SCREENMOVE and _SCREENICON act on the window; error 5 before it is started |
+| [1710](1710-desktop-dialogs-through-system-tools.md) | Accepted | Desktop dialogs are shown through the system's dialog tool; with none, the answer is cancelled |
 <!-- adr-index:end -->
