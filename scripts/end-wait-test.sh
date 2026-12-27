@@ -101,11 +101,11 @@ fi
 run key "$RUN_TIMEOUT" $'wait ready\ntap a\ntap a\n'
 [ "$(status key)" = 0 ]; check "any key ends END" $?
 if [ "$WINDOW" -eq 0 ]; then
-    run key "$RUN_TIMEOUT" $'wait ready\ntap Escape\n'
-    [ "$(status key)" = 1 ]; check "the only key, arriving as END begins, is dropped (status 1)" $?
+    run key "$RUN_TIMEOUT" $'tap Escape\n'
+    [ "$(status key)" = 1 ]; check "the only key, arriving before END begins, is dropped (status 1)" $?
 else
-    run key 3 $'wait ready\ntap Escape\n'
-    [ "$(status key)" = 124 ]; check "the only key, arriving as END begins, is dropped and the window's END waits (status 124)" $?
+    run key 3 $'tap Escape\n'
+    [ "$(status key)" = 124 ]; check "the only key, arriving before END begins, is dropped and the window's END waits (status 124)" $?
 fi
 
 # the exit code after the key

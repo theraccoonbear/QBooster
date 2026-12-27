@@ -19,6 +19,7 @@
 #include "libshim.h"
 #include "util.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +39,7 @@ struct Parser {
     int dyn;             /* $DYNAMIC in effect: DIM with constant bounds makes a dynamic array */
     int base;            /* OPTION BASE: the default lower bound, 0 or 1 */
     int in_const;        /* parsing the value of a CONST */
+    int fixctx;          /* where parse_as_type reads STRING * n: FIX_DIM, FIX_PARAM or FIX_TYPE (qb64pe words each one's errors) */
     QType deft[27];      /* DEFxxx / _DEFINE: the type of an unsuffixed name by its first letter, A-Z and _ */
 };
 
@@ -191,6 +193,7 @@ static void call_args(Parser *p, Expr *e) {
     advance(p);
 }
 
+enum { FIX_DIM, FIX_PARAM, FIX_TYPE };
 static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_name);
 
 /* _MEMGET(mem, offset, type): the last argument names a type */
@@ -879,12 +882,22 @@ static QType parse_as_type(Parser *p, int *fixlen, char **fixname, char **udt_na
             fatal_at(ty->line, "STRING * n is not allowed here");
         advance(p);
         Token *n = cur(p);
-        if (n->kind == TK_NUMBER && n->is_int && n->ival > 0 && n->ival < 1000000000) {
+        int ctx = p->fixctx;
+        int plain = n->kind == TK_NUMBER && n->is_int && !n->suffix[0] && isdigit((unsigned char)n->text[0]);
+        if (plain && n->ival > 0 && n->ival < 1000000000) {
             *fixlen = (int)n->ival;
         } else if (n->kind == TK_IDENT && !n->suffix[0]) {
             *fixname = n->text;
+        } else if (plain && n->ival == 0) {
+            fatal_at(n->line, ctx == FIX_DIM ? "Cannot create a fixed string of length 0" : "Invalid number after STRING * type");
+        } else if (ctx == FIX_PARAM && (at_stmt_end(p) || n->kind == TK_RPAREN || n->kind == TK_COMMA)) {
+            fatal_at(n->line, "Illegal SUB/FUNCTION parameter");
+        } else if (ctx == FIX_TYPE && at_stmt_end(p)) {
+            fatal_at(n->line, "Undefined type");
+        } else if (ctx == FIX_DIM && at_stmt_end(p)) {
+            fatal_at(n->line, "Expected STRING * number/constant");
         } else {
-            fatal_at(n->line, "expected a length after STRING *, found %s", tok_desc(n));
+            fatal_at(n->line, ctx == FIX_DIM ? "Number/Constant expected after *" : "Invalid number/constant after STRING * type");
         }
         advance(p);
     }
@@ -1297,7 +1310,9 @@ static Stmt *parse_type(Parser *p, int line) {
         Token *bit = is_kw(cur(p), "_UNSIGNED") ? peek_at(p, 1) : cur(p);
         if (is_kw(bit, "_BIT"))
             fatal_at(t->line, "Cannot use _BIT inside user defined types");
+        p->fixctx = FIX_TYPE;
         d->as_type = parse_as_type(p, &d->fixlen, &d->fixname, &d->udt_name);
+        p->fixctx = FIX_DIM;
         expect_stmt_end(p);
     }
     if (u->ndecls == 0)
@@ -1809,8 +1824,15 @@ static Proc *parse_proc_head(Parser *p, int is_func, int line, int lib) {
             if (px_accept_kw(p, "AS")) {
                 if (a->suffix[0])
                     fatal_at(a->line, "'%s%s' has a type suffix and an AS clause", a->text, a->suffix);
-                pa->type = parse_as_type(p, NULL, NULL, &pa->udt_name);
-                pa->deffix = 0;
+                int fl = 0;
+                p->fixctx = FIX_PARAM;
+                pa->type = parse_as_type(p, &fl, &pa->fixname, &pa->udt_name);
+                p->fixctx = FIX_DIM;
+                pa->deffix = fl;
+                if (lib && pa->fixname)
+                    fatal_at(a->line, "Cannot convert type (STRING * %s) to symbol", pa->fixname);
+                if (lib && fl)
+                    fatal_at(a->line, "Cannot convert type ($%d) to symbol", fl);
                 pa->suffix[0] = 0;
                 pa->suffix[1] = 1; /* marks an AS declaration */
             }
@@ -1820,6 +1842,9 @@ static Proc *parse_proc_head(Parser *p, int is_func, int line, int lib) {
         }
         px_expect(p, TK_RPAREN, "')' after the parameters");
     }
+    /* a FUNCTION's result type is its name's suffix or DEF type: qb64pe has no AS here (conformance/errors/fixstr_func_result) */
+    if (is_func && !lib && is_kw(cur(p), "AS"))
+        fatal_at(cur(p)->line, pr->nparams ? "Expected )" : "Expected (");
     return pr;
 }
 

@@ -43,7 +43,7 @@ static const RtYield rt_yields[] = {
     {RT("play_func"), {"psg_get", RT("timer"), RT("yield")}},
     {RT("wave"), {"psg_get", RT("timer"), RT("yield")}},
     {RT("sound"), {"resume_voices", "psg_get", RT("timer"), "psg_sound", "psg_await", RT("delay"), RT("wait_ns"), RT("yield")}},
-    {RT("sleep"), {RT("wait_ns"), RT("sleep_break"), RT("input_pump"), RT("yield")}},
+    {RT("sleep"), {RT("wait_ns"), RT("sleep_break_clear"), RT("sleep_break"), RT("input_pump"), RT("yield")}},
     {RT("end"), {RT("wait_input"), RT("inkey"), RT("input_pump"), RT("wait_ns"), RT("yield")}},
     {RT("console_input"), {RT("wait_input"), RT("yield")}},
     {RT("keydown"), {RT("input_pump"), RT("yield")}},

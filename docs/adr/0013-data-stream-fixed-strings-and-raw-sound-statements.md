@@ -26,7 +26,7 @@ qb64pe compiles every DATA line, in source order across the module and all SUBs,
 
 ## Consequences
 
-- `STRING * n` is supported for DIM'd scalars, and since ADR-1084 for TYPE elements and array elements. Not supported: `STRING * n` parameters (qb64pe rejects them too). `MID$` and `LINE INPUT #` into a fixed string go through `qbrt_fixstr_ref` like a SUB argument (`input_targets`).
+- `STRING * n` is supported for DIM'd scalars, and since ADR-1084 for TYPE elements and array elements. `STRING * n` parameters: ADR-1534 (an earlier version of this line said qb64pe rejects them; it accepts them). `MID$` and `LINE INPUT #` into a fixed string go through `qbrt_fixstr_ref` like a SUB argument (`input_targets`).
 - READ into unsigned, _BYTE and _OFFSET targets, array elements and TYPE elements: ADR-1084.
 - A fractional magnitude below 0.1 read into a 64-bit integer is 0 here; libqb reads `n_digit[-1]` there.
 - `snd_raw_drain` stays pending: it needs `_DELAY` and `QBRT_AUDIO_DRAIN=realtime`, and its output depends on timing.

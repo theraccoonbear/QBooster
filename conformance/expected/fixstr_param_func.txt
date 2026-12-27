@@ -1,0 +1,8 @@
+[ab-cd 5]
+[abcd-pq 5]
+[abcdefgh-ij 5]
+ 17 
+ 126468 
+[abcd]
+[WXYZ] 4 
+[WX]

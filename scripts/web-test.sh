@@ -17,6 +17,10 @@
 # build/web-test/touch-pad) against runtime/tests/pads/touch.txt, and SSS on a
 # phone's screen in landscape and portrait with the controls clear of the game.
 #
+# Keys that arrive before a program polls (docs/adr/1670-*.md): win_keys_early (taps during a busy
+# wait and a _DELAY, SLEEP after a tap) is played as Chrome key events like the other input cases;
+# runtime/tests/browser/early_keys.bas gets 600 taps with no pause and must read all of them.
+#
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
 # a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
@@ -74,7 +78,7 @@ fi
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
-        win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end)
+        win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
@@ -109,6 +113,7 @@ done
 if [ ${#TOUCH[@]} -gt 0 ]; then
     scripts/web-build.sh runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
 fi
+scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # files kept across reloads: the program's directory under the kept $HOME
@@ -207,6 +212,9 @@ for mech in jspi asyncify; do
         check 180 --url "${base}web-test/touch-pad/" --wasm "$mech" \
             --check touch --case runtime/tests/pads/touch.bas --expected runtime/tests/pads/touch.txt
     fi
+    # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
+    check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
+        --name early_keys --expected runtime/tests/browser/early_keys.txt
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt

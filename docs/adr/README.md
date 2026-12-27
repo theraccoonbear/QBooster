@@ -104,6 +104,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1518](1518-reusable-workflow-sss-browser-page.md) | Proposed | A reusable workflow builds SSS's browser page for any SSS commit with a pinned QBooster commit |
 | [1520](1520-android-https-with-mbed-tls-and-the-system-ca-store.md) | Accepted | Android HTTP and HTTPS from sockets and the vendored Mbed TLS, roots from Android's system store |
 | [1521](1521-ios-https-with-mbed-tls-and-the-systems-trust-evaluation.md) | Accepted | iOS HTTP and HTTPS from sockets and Mbed TLS, the server's chain judged by Security.framework |
+| [1534](1534-fixed-string-parameters.md) | Accepted | `STRING * n` in SUB and FUNCTION parameters |
 | [1550](1550-browser-gallery-site-layout-and-apps-manifest.md) | Accepted | The Pages site is a gallery of apps: layout, the apps manifest, the shared runtime and the redirect for old SSS links |
 | [1557](1557-exit-status-is-part-of-the-conformance-expectation.md) | Accepted | The exit status of a program is part of its conformance expectation |
 | [1573](1573-backslash-path-separator.md) | Accepted | File and directory names take backslash as a separator on every host but Windows |
@@ -120,4 +121,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1654](1654-qtrek-and-mars-rescue-in-the-browser-gallery.md) | Accepted | qtrek and Mars-Rescue, third-party MIT games, are gallery apps built unmodified from their pinned commits |
 | [1655](1655-window-shows-a-text-page.md) | Accepted | a window shows a text page as qb64pe does, drawn by the ADR-1609 cell renderer with libqb's cursor and flash |
 | [1668](1668-touch-keys-for-keyboard-only-gallery-games.md) | Accepted | Touch controls as keyboard keys, per app, for the gallery's keyboard-only games |
+| [1670](1670-keys-before-a-program-polls.md) | Accepted | Keys that arrive before a program polls |
 <!-- adr-index:end -->
