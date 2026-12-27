@@ -1,0 +1,17 @@
+[abcdef][uvwxyz] 3  3 
+[a#cdef]
+[L     ]
+[     R]
+[     R][a#cdef]
+[     Rtail] 3 
+ 32   il 7 
+[dollar][dollar] 3 
+[dollar][a#cdef]
+[q][r] 3  3 
+[q]
+[L]
+[R]
+[R][q]
+[Rtail] 3 
+ 82 Rtil 2 
+[dollar][dollar] 3 

@@ -326,7 +326,8 @@ typedef struct {
     Udt *udt;        /* sema */
     Var *var;
     int byval;       /* BYVAL (DECLARE LIBRARY only) */
-    int deffix;      /* a name typed by _DEFINE ... AS STRING * n: n (type is QT_STRING) */
+    int deffix;      /* a name typed by _DEFINE ... AS STRING * n or declared AS STRING * n: n (type is QT_STRING) */
+    char *fixname;   /* AS STRING * NAME (a CONST): resolved into deffix by sema (param_fix) */
 } Param;
 
 typedef struct Proc {
