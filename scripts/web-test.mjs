@@ -817,8 +817,12 @@ const PINNED = {
   qtrek: {
     steps: [
       { what: 'the title screen', has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
-      { what: 'Space: the first level, with its status bar', key: ['Space', ' '], has: { ff4100: 100, '0000ff': 60 }, lacks: { aaaaaa: 100 } },
-      { what: 'a turn and the phaser', key: ['ArrowUp', 'ArrowUp'], then: ['KeyH', 'h'], has: { ff4100: 100, '0000ff': 60 }, lacks: { aaaaaa: 100 } },
+      // The status bar: its frame (#0000ff, #000071) and labels (#ffbe00) are drawn the same on every
+      // run. The two shield bars (#ff4100) are not: qtrek seeds its random numbers from the clock, so
+      // hits taken and given change them (235 to 272 pixels in 50 runs here; CI saw 80 once), and
+      // only that some are drawn is required (#662)
+      { what: 'Space: the first level, with its status bar', key: ['Space', ' '], has: { ff4100: 10, '0000ff': 100, '000071': 100, ffbe00: 150 }, lacks: { aaaaaa: 100 } },
+      { what: 'a turn and the phaser', key: ['ArrowUp', 'ArrowUp'], then: ['KeyH', 'h'], has: { ff4100: 10, '0000ff': 100, '000071': 100, ffbe00: 150 }, lacks: { aaaaaa: 100 } },
       { what: 'Esc: back to the title screen', key: ['Escape', 'Escape'], has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
       { what: 'Esc: leaves the game (SYSTEM)', key: ['Escape', 'Escape'], ends: 0 },
     ],
@@ -849,18 +853,40 @@ async function pinned(page, name) {
     await page.key('keyUp', code, key);
     await sleep(wait);
   };
-  const count = (hex) => page.eval(`(() => { const c = document.getElementById('canvas');
-    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const want = 0x${hex}; let n = 0;
-    for (let i = 0; i < d.length; i += 4) if ((d[i] << 16 | d[i + 1] << 8 | d[i + 2]) === want) n++;
-    return n; })()`);
+  const look = (st) => {
+    const hexes = [...Object.keys(st.has || {}), ...Object.keys(st.lacks || {})];
+    return page.eval(`(() => { const c = document.getElementById('canvas');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const hexes = ${JSON.stringify(hexes)};
+      const want = hexes.map((h) => parseInt(h, 16)); const n = hexes.map(() => 0);
+      for (let i = 0; i < d.length; i += 4) { const k = want.indexOf(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); if (k >= 0) n[k]++; }
+      return { w: c.width, h: c.height, n: Object.fromEntries(hexes.map((h, k) => [h, n[k]])) }; })()`);
+  };
+  const wrong = (st, seen) => {
+    const bad = [];
+    if (st.size && (seen.w !== st.size[0] || seen.h !== st.size[1]))
+      bad.push(`the canvas is ${seen.w} by ${seen.h}, ${st.size[0]} by ${st.size[1]} expected`);
+    for (const [hex, min] of Object.entries(st.has || {}))
+      if (seen.n[hex] < min)
+        bad.push(`${seen.n[hex]} pixels of #${hex}, at least ${min} expected`);
+    for (const [hex, max] of Object.entries(st.lacks || {}))
+      if (seen.n[hex] >= max)
+        bad.push(`${seen.n[hex]} pixels of #${hex}, fewer than ${max} expected`);
+    return bad;
+  };
+  const counts = [];
+  // The games clear their key buffers and start reading keys some time after a screen appears, and
+  // nothing on the page says when, so a key is given that time (the pauses of a person's turns)
   await sleep(1500);
-  let seen = 0;
   for (const st of PINNED[name].steps) {
     if (st.key) {
       await press(...st.key, 1200);
       if (st.then)
         await press(...st.then, 800);
     }
+    // the screen reaches the step's colours and the program its phase: waited for, not slept
+    // for, so what is measured does not depend on how many frames the browser ran by now
+    if (st.ends !== undefined)
+      await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`), 20000).catch(() => {});
     const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
     if (st.ends !== undefined) {
       if (p.phase !== 'ended' || p.exit !== st.ends)
@@ -876,24 +902,16 @@ async function pinned(page, name) {
       if ((await page.eval('qbrtPage.phase')) !== 'running')
         fail(`${st.what}: the program did not wait`);
     }
-    if (st.size) {
-      const s = await page.eval(`(() => { const c = document.getElementById('canvas'); return [c.width, c.height]; })()`);
-      if (s[0] !== st.size[0] || s[1] !== st.size[1])
-        fail(`${st.what}: the canvas is ${s[0]} by ${s[1]}, ${st.size[0]} by ${st.size[1]} expected`);
+    let seen = await look(st);
+    try {
+      await until('the screen of the step', async () => !wrong(st, (seen = await look(st))).length, 20000);
+    } catch (e) {
+      for (const m of wrong(st, seen))
+        fail(`${st.what}: ${m}`);
     }
-    for (const [hex, min] of Object.entries(st.has || {})) {
-      const n = await count(hex);
-      if (n < min)
-        fail(`${st.what}: ${n} pixels of #${hex}, at least ${min} expected`);
-    }
-    for (const [hex, max] of Object.entries(st.lacks || {})) {
-      const n = await count(hex);
-      if (n >= max)
-        fail(`${st.what}: ${n} pixels of #${hex}, fewer than ${max} expected`);
-    }
-    seen++;
+    counts.push(`${st.what}${Object.keys(seen.n).length ? ' [' + Object.entries(seen.n).map(([h, n]) => `#${h} ${n}`).join(', ') + ']' : ''}`);
   }
-  say(`${seen} of ${PINNED[name].steps.length} steps as expected (${PINNED[name].steps.map((s) => s.what).join('; ')})`);
+  say(`${counts.length} of ${PINNED[name].steps.length} steps as expected (${counts.join('; ')})`);
 }
 
 // SSS built with an unreachable telemetry server (scripts/web-test.sh), started
