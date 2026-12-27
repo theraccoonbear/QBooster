@@ -321,12 +321,15 @@ async function qtrek(t) {
   await settle('the title screen', title);
   await tapUntil('Space', [U.space], game, 'the first level');
 
-  // the player's ship: the left and top of the rows of the left part of the screen that hold
-  // a ship's width of pixels (a star is one or two); the enemy is further right at first
+  // the player's ship: the top is the first row of the left part of the screen that holds a ship's
+  // width of pixels (a star is one or two), the left the first column with two lit pixels in the
+  // rows below it (a star beside the ship is one); the enemy is further right at first
   const ship = () => page.eval(`(() => { const d = document.getElementById('canvas').getContext('2d').getImageData(0, 0, 130, 170).data;
-    let top = -1, l = 999; for (let y = 0; y < 170; y++) { let n = 0, lo = 999;
-      for (let x = 0; x < 130; x++) { const i = (y * 130 + x) * 4; if (d[i] | d[i + 1] | d[i + 2]) { n++; lo = Math.min(lo, x); } }
-      if (n >= 6) { if (top < 0) top = y; l = Math.min(l, lo); } } return [l, top]; })()`);
+    const lit = (x, y) => (d[(y * 130 + x) * 4] | d[(y * 130 + x) * 4 + 1] | d[(y * 130 + x) * 4 + 2]) !== 0; let top = -1;
+    for (let y = 0; y < 170 && top < 0; y++) { let n = 0; for (let x = 0; x < 130; x++) if (lit(x, y)) n++; if (n >= 6) top = y; }
+    if (top < 0) return [-1, -1];
+    for (let x = 0; x < 130; x++) { let n = 0; for (let y = top; y < top + 9; y++) if (lit(x, y)) n++; if (n >= 2) return [x, top]; }
+    return [-1, top]; })()`);
   const at0 = await ship();
   let at = at0;
   const move = async (what, usages, dx, dy) => {
