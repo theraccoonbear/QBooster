@@ -23,6 +23,17 @@
       }
     },
     {
+      "name": "artillery",
+      "title": "Hoverlob",
+      "description": "Two hovercraft lob plasma orbs across procedurally generated hills under a wind sock. Pick the angle and power, allow for the wind, dig craters, first to the score wins. An original game of this project, also an oracle program: its frames are compared with qb64pe's.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/638",
+      "licence": {
+        "text": "MIT License",
+        "url": "https://github.com/theraccoonbear/QBooster/blob/main/LICENSE"
+      }
+    },
+    {
       "name": "qtrek",
       "title": "qTrek",
       "description": "A Star Trek themed space game for DOS written in QBasic in the late nineties. Third-party program, published unmodified from its pinned commit.",
