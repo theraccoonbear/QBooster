@@ -54,7 +54,8 @@
 # "skip NAME (needs keys that arrive in real time)" (docs/adr/1670-*.md).
 #
 # A case that fails after running (exit status, output, timeout) is followed by the first 20 lines
-# of its stderr.
+# of its stderr. A case that hits the time limit is also followed by what scripts/run-limited.sh
+# saw of its processes and clocks at that moment (about 40 lines; saved in NAME.hang).
 #
 # The exit status must be the one scripts/bless.sh recorded from qb64pe in
 # conformance/expected/NAME.status, or 0 where there is no such file (ADR-1557).
@@ -236,6 +237,14 @@ show_stderr() { # NAME
     head -n 20 "$OUT/$1.stderr" | cut -c 1-300 | sed 's/^/    /'
 }
 
+# What scripts/run-limited.sh recorded when a case hit the time limit: the clocks and the state of
+# its processes and threads (build/conformance/NAME.hang, uploaded by CI with the stderr files).
+show_hang() { # NAME
+    [ -s "$OUT/$1.hang" ] || return 0
+    echo "  hang diagnostics of $1 (first 40 lines; all in ${OUT#"$ROOT"/}/$1.hang):"
+    head -n 40 "$OUT/$1.hang" | cut -c 1-300 | sed 's/^/    /'
+}
+
 # Under --split, a program qbooster wrote as one file (it has no SUB or
 # FUNCTION) was run as such by the plain run: it is counted as not split.
 one_file() { # NAME C
@@ -345,7 +354,7 @@ case_main() { # NAME
         grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')" && case_env="-u DISPLAY $case_env"
     fi
     # shellcheck disable=SC2086
-    (cd "$rundir" && timeout "$RUN_TIMEOUT" ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" <"$stdin_file") 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
+    (cd "$rundir" && "$ROOT/scripts/run-limited.sh" "$RUN_TIMEOUT" "$OUT/$name.hang" -- ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" <"$stdin_file") 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"
     status=${PIPESTATUS[0]}
     if grep -q '^xinject:' "$OUT/$name.stderr"; then
         report_fail "$name" "input injection failed: $(grep -m1 '^xinject:' "$OUT/$name.stderr")"
@@ -361,6 +370,7 @@ case_main() { # NAME
     fi
     if [ "$status" -eq 124 ]; then
         report_fail "$name" "timed out after ${RUN_TIMEOUT}s"
+        show_hang "$name"
         show_stderr "$name"
         return 1
     fi

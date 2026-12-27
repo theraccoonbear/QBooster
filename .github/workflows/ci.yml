@@ -34,6 +34,8 @@ jobs:
       - run: scripts/dev.sh make WERROR=1 difftest
       - run: scripts/dev.sh make test JOBS="$(nproc)"
       - run: scripts/dev.sh make rt-test
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   sss-tests:
     runs-on: ubuntu-24.04
@@ -120,7 +122,7 @@ jobs:
   # the SDL2 key mapping; before them, the window of a text page against qb64pe's
   # (scripts/window-text-test.sh, docs/adr/1655-*.md). SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
   # development files; the portability jobs keep the C-compiler-only build, and sdl2-macos runs the
-  # backend on macOS. When a step fails, the conformance outputs, stderr and logs are uploaded.
+  # backend on macOS.
   sdl2:
     runs-on: ubuntu-24.04
     env:
@@ -143,15 +145,8 @@ jobs:
           win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_mouse_touch win_alt_enter win_keydown win_sleep_key win_keys_early
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
-        with:
-          name: sdl2-conformance-outputs
-          path: |
-            build/conformance/*.stderr
-            build/conformance/*.txt
-            build/conformance/*.log
-          if-no-files-found: warn
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # SSS's console tests on the SDL2 backend, with the sdl2 job's dummy drivers.
   sdl2-sss:
@@ -237,6 +232,8 @@ jobs:
       # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
       - if: ${{ matrix.exec == 'straight' && !cancelled() }}
         run: make libretro-test
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # Whether a pull request changes a path the ios job alone covers (scripts/ci-ios-paths.sh,
   # docs/adr/1307-*.md, addendum). Off pull requests and on train/* it always says run.
@@ -482,6 +479,8 @@ jobs:
       - run: scripts/dev.sh make rt-test EXEC=host
       - run: scripts/dev.sh scripts/host-test.sh --sanitize thread
       - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The cases host-driven with a zero poll budget (a yield at every poll point) and qbooster --watchdog.
   host-driven-watchdog:
@@ -491,6 +490,8 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - run: scripts/dev.sh env QBRT_POLL_BUDGET_NS=0 make test EXEC=host WATCHDOG=1 JOBS="$(nproc)"
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The SDL2 build host-driven, with SDL's dummy drivers: the suites and the handshake tests.
   host-driven-sdl2:
@@ -507,6 +508,8 @@ jobs:
       - run: scripts/dev.sh scripts/host-test.sh --sdl2
       - run: scripts/dev.sh scripts/host-test.sh --sanitize thread --sdl2
       - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined --sdl2
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # SSS in host-driven mode: the console tests (same ratchet) and the audio oracle, against the
   # same records as straight through. The game's render scenes and playthrough are host-driven-sss-game.
@@ -589,6 +592,8 @@ jobs:
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)"
       - if: matrix.part == 'asyncify-check' && !cancelled()
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # SSS's game built for wasm32 and run host-driven under node, once per yield mechanism: the render
   # scenes and the scripted runs against the same goldens and records as the sss-game job
@@ -885,6 +890,8 @@ jobs:
       # the audio renders match x86-64's on glibc arm64, not on Apple's libm (docs/adr/1065-*.md)
       - if: ${{ matrix.part != 'cases' && !cancelled() && runner.os == 'Linux' }}
         run: make sss-audio-test
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # Windows x86-64 (docs/adr/1344-*.md): MinGW-w64 gcc in MSYS2's UCRT64 environment, packages as
   # the runner's MSYS2 has them (not updated), the portability jobs' suites. Line endings are kept
@@ -950,6 +957,8 @@ jobs:
         run: make sss-render JOBS="$(nproc)"
       - if: ${{ matrix.part == 'sss' && !cancelled() }}
         run: make sss-playthrough
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The Android build (docs/adr/1072-*.md), in the dev image's android-emu stage (pinned NDK, build
   # tools, platform, SDL2, emulator and system image): SSS's game as an APK for arm64-v8a and
@@ -1126,6 +1135,8 @@ jobs:
             build/sss-playthrough/qbooster/*/milestones.log
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The PS Vita build (docs/adr/1430-*.md): SSS's C, translated in the dev image, built as a
   # libretro core in vitasdk's image (pinned by digest) and linked into RetroArch at the commit
@@ -1188,6 +1199,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: scripts/fetch-qemu.sh
       - run: QBOOSTER_DEV_TARGET=vita scripts/dev.sh make TARGET=vita-linux WERROR=1 test JOBS="$(nproc)"
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The Wii U's C library and byte order off the device (docs/adr/1431-*.md): the runtime and programs
   # built with devkitPPC, the Wii U's flags and its newlib as static 32-bit big-endian PowerPC Linux
@@ -1226,6 +1239,8 @@ jobs:
             build/sss-playthrough/qbooster/*/milestones.log
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The Wii U build (docs/adr/1431-*.md): SSS's libretro core built with devkitPPC in devkitPro's image
   # pinned in tools/wiiu/devkitppc.ref, checked for fused multiply-adds and linked into the pinned
