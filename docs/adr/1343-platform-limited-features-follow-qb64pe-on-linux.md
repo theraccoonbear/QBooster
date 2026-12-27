@@ -78,9 +78,9 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 | `SHELL`, `_SHELLHIDE`, `_HIDE`, `_DONTWAIT` | as qb64pe: `system` (through a new `platform.h` call) | as desktop | no shell: statement no effect, `SHELL(...)` and `_SHELLHIDE(...)` -1 | as browser | as browser |
 | `CHAIN` | no effect | no effect | no effect | no effect | no effect |
 | `RUN file$` | runs `file$` as qb64pe does, then ends | as desktop | ends the program as after a command that cannot run | as browser | as browser |
-| `_SCREENMOVE`, `_MIDDLE` | moves the window | no effect | no effect | no effect | no effect |
+| `_SCREENMOVE`, `_MIDDLE` (error 5 on every target under `$SCREENHIDE` until `_SCREENSHOW`: ADR-1700) | moves the window | no effect | no effect | no effect | no effect |
 | `_SCREENX`, `_SCREENY` | 0 | 0 | 0 | 0 | 0 |
-| `_SCREENICON` statement | minimises the window | no effect | no effect | no effect | no effect |
+| `_SCREENICON` statement (error 5 as `_SCREENMOVE`: ADR-1700) | minimises the window | no effect | no effect | no effect | no effect |
 | `_SCREENICON` function | 0 | 0 | 0 | 0 | 0 |
 | `_DESKTOPWIDTH`, `_DESKTOPHEIGHT` | the display's size | 0 for a `$CONSOLE:ONLY` program; a window program sees what qb64pe sees under the conformance X server (ADR-1041, pinned by #337) | the screen's size (`screen.width`, `screen.height`) | 0 | the display's size |
 | `_ICON` | sets the window icon | no effect | sets the page's icon | no effect | no effect |
