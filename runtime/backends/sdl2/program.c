@@ -145,6 +145,15 @@ void qbrt_plat_window_title(const char *title) {
     host(qbrt_sdl2_op_title, (void *)title);
 }
 
+void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
+    qbrt_sdl2_frame f;
+    f.px = bgra;
+    f.w = w;
+    f.h = h;
+    f.pump = 0;
+    host(qbrt_sdl2_op_icon, &f);
+}
+
 void qbrt_plat_window_resize(int mode) {
     host(qbrt_sdl2_op_resize, &mode);
 }

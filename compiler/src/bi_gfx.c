@@ -680,6 +680,43 @@ static void sema_title(Sema *s, Stmt *st) {
         fatal_at(st->line, "String required for sub");
 }
 
+#define ICON_SYNTAX "Syntax error - Reference: _ICON [mainImageHandle&[, smallImageHandle&]]"
+
+/* _ICON [mainImageHandle&[, smallImageHandle&]]: mode bit 0 a main handle, bit 1 a small one;
+ * a comma before the first, after the last or a third argument is qb64pe's syntax error. */
+static Stmt *parse_icon(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = new_gfx_stmt(d, line, 2);
+    if (px_at_end(p))
+        return st;
+    if (px_cur(p)->kind == TK_COMMA)
+        fatal_at(line, ICON_SYNTAX);
+    st->args[0] = px_expr(p);
+    st->mode = 1;
+    if (px_accept(p, TK_COMMA)) {
+        if (px_at_end(p) || px_cur(p)->kind == TK_COMMA)
+            fatal_at(line, ICON_SYNTAX);
+        st->args[1] = px_expr(p);
+        st->mode |= 2;
+    }
+    if (!px_at_end(p))
+        fatal_at(line, ICON_SYNTAX);
+    return st;
+}
+
+static void sema_icon(Sema *s, Stmt *st) {
+    static const char *const ord[] = {"1st", "2nd"};
+    for (int i = 0; i < 2; i++) {
+        if (!st->args[i])
+            continue;
+        sx_expr(s, st->args[i]);
+        if (st->args[i]->qt == QT_STRING)
+            fatal_at(st->line, "%s sub argument requires a number", ord[i]);
+        sx_need_num(st->args[i], "_ICON");
+    }
+}
+
+static void emit_icon(Emitter *E, Stmt *st) { emit_call_kinds(E, st, "icon", "LL", "%d", st->mode); }
+
 static void emit_rgb32(StrBuf *b, Expr *e) {
     sb_printf(b, QBOOSTER_RT_PREFIX "rgb32_%d(", e->nargs);
     for (int i = 0; i < e->nargs; i++) {
@@ -1126,6 +1163,7 @@ const StmtDef gfx_stmts[] = {
     {"_FULLSCREEN", NULL, NULL, NULL, parse_fullscreen, sema_fullscreen, emit_fullscreen},
     {"_SCREENSHOW", NULL, "screenshow", "", NULL, NULL, NULL},
     {"_TITLE", NULL, "title", "S", parse_title, sema_title, NULL},
+    {"_ICON", NULL, NULL, NULL, parse_icon, sema_icon, emit_icon},
     {"_MOUSESHOW", NULL, "mouseshow", "", NULL, NULL, NULL},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},

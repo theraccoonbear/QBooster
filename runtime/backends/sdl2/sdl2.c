@@ -107,6 +107,7 @@ static int video_ready(void) {
 }
 
 static char *set_title; /* _TITLE, kept for a window not yet open */
+static SDL_Surface *set_icon; /* _ICON, kept for a window not yet open */
 
 /* qb64pe opens its window as "Untitled" until _TITLE sets another
  * (libqb glut-main-thread.cpp; conformance/window-text/default.bas). */
@@ -165,6 +166,8 @@ static int window_for(int w, int h) {
             destroy_window();
             return 0;
         }
+        if (set_icon)
+            SDL_SetWindowIcon(win, set_icon);
         raw_keys_start();
         caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
         num_lock = (SDL_GetModState() & KMOD_NUM) != 0;
@@ -617,6 +620,21 @@ void qbrt_sdl2_op_title(void *title) {
     set_title = copy;
     if (win)
         SDL_SetWindowTitle(win, set_title);
+}
+
+void qbrt_sdl2_op_icon(void *arg) {
+    const qbrt_sdl2_frame *f = arg;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, f->w, f->h, 32, SDL_PIXELFORMAT_ARGB8888);
+    int y;
+    if (!s)
+        return;
+    for (y = 0; y < f->h; y++)
+        memcpy((uint8_t *)s->pixels + (size_t)y * (size_t)s->pitch, f->px + (size_t)y * (size_t)f->w, (size_t)f->w * 4);
+    if (set_icon)
+        SDL_FreeSurface(set_icon);
+    set_icon = s;
+    if (win)
+        SDL_SetWindowIcon(win, set_icon);
 }
 
 void qbrt_sdl2_op_resize(void *mode) {

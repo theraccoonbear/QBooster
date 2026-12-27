@@ -47,6 +47,7 @@ void qbrt_browser_js_present(const uint32_t *bgra, int w, int h);
 int qbrt_browser_js_poll_input(int *ev);
 int qbrt_browser_js_pad_poll(float *ev, char *name, int name_cap);
 void qbrt_browser_js_title(const char *title);
+void qbrt_browser_js_icon(const uint32_t *bgra, int w, int h);
 void qbrt_browser_js_resize(int mode);
 void qbrt_browser_js_fullscreen_request(int mode, int smooth);
 int qbrt_browser_js_fullscreen_mode(void);
@@ -120,6 +121,10 @@ void qbrt_plat_window_show(void) {
 
 void qbrt_plat_window_title(const char *title) {
     qbrt_browser_js_title(title);
+}
+
+void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
+    qbrt_browser_js_icon(bgra, w, h);
 }
 
 void qbrt_plat_window_resize(int mode) {

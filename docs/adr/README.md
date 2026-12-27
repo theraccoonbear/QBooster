@@ -124,4 +124,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1668](1668-touch-keys-for-keyboard-only-gallery-games.md) | Accepted | Touch controls as keyboard keys, per app, for the gallery's keyboard-only games |
 | [1670](1670-keys-before-a-program-polls.md) | Accepted | Keys that arrive before a program polls |
 | [1680](1680-argument-order-and-fixed-string-write-back.md) | Accepted | argument order and write-back of `STRING * n` arguments |
+| [1691](1691-window-icon.md) | Accepted | _ICON checks its handles as libqb does and tells the backend the main image |
 <!-- adr-index:end -->

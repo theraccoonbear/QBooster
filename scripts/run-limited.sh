@@ -12,7 +12,7 @@
 #   - for every process of the command's tree and every thread: its name, state, wchan and syscall
 #     (/proc, Linux);
 #   - the thread stacks, from eu-stack, else gdb, when either is installed (the dev container has
-#     neither; /proc/PID/task/TID/stack is read as well, which needs root);
+#     eu-stack) and ptrace is allowed; /proc/PID/task/TID/stack is read as well, which needs root;
 #   - on a host without /proc, the process list.
 # Used by scripts/conformance.sh, which prints the first lines of DIAG_FILE with the failure.
 set -u
