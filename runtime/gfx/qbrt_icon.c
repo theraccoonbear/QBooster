@@ -7,7 +7,8 @@
  * handle both icons are that image, with two the second is the small one.
  * Each handle is checked first: a handle that is not an image is error 258, a
  * text image error 5. A $CONSOLE:ONLY program has no window, so libqb compiles
- * the body out and the call does nothing, bad handles included.
+ * the body out and the call does nothing, bad handles included. Nor does it do
+ * anything when evaluating an argument raised an error (icon_arg_error).
  *
  * libqb applies the icon only on Windows. Here the backend is told through
  * qbrt_plat_window_icon with the main image (the small icon is checked and
@@ -38,7 +39,7 @@ void qbrt_icon(int32_t icon, int32_t small, int32_t passed) {
     int32_t handle[2], idx[2], k;
     qbrt_img *im;
     const uint32_t *px;
-    if (!qbrt_gfx_has_window())
+    if (qbrt_new_error || !qbrt_gfx_has_window())
         return;
     if (!(passed & 2))
         small = icon;

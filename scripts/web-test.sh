@@ -21,6 +21,9 @@
 # wait and a _DELAY, SLEEP after a tap) is played as Chrome key events like the other input cases;
 # runtime/tests/browser/early_keys.bas gets 600 taps with no pause and must read all of them.
 #
+# _ICON (docs/adr/1691-*.md): runtime/tests/browser/icon.bas sets the page's favicon twice; each time
+# the favicon must have the image's pixels. icon.txt is the program's output from qb64pe.
+#
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
 # a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
@@ -114,6 +117,8 @@ if [ ${#TOUCH[@]} -gt 0 ]; then
     scripts/web-build.sh runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
 fi
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
+# _ICON as the page's favicon (docs/adr/1691-*.md)
+scripts/web-build.sh runtime/tests/browser/icon.bas "$OUT/icon" >/dev/null || die "cannot build icon for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # files kept across reloads: the program's directory under the kept $HOME
@@ -215,6 +220,9 @@ for mech in jspi asyncify; do
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
         --name early_keys --expected runtime/tests/browser/early_keys.txt
+    # _ICON sets the page's favicon (docs/adr/1691-*.md)
+    check 120 --url "${base}web-test/icon/?scale=1" --wasm "$mech" --check icon \
+        --name icon --expected runtime/tests/browser/icon.txt
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt

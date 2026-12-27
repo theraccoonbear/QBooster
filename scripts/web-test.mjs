@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|icon|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]]
@@ -21,6 +21,8 @@
 //         cannot be played so.
 //   earlykeys  runtime/tests/browser/early_keys.bas: 600 taps are sent while the program does not
 //         read keys and all wait in the page's key queue (earlyKeys() below; docs/adr/1670-*.md).
+//   icon  runtime/tests/browser/icon.bas: the page has no favicon before the program runs, then each
+//         image given to _ICON is its favicon, pixel for pixel (icon() below; docs/adr/1691-*.md).
 //   touch runtime/tests/pads/touch.bas on a phone's screen (844 by 390, in
 //         landscape): the touch controls come on by themselves, a sequence
 //         of taps on them and drags of the stick is played as touches, and
@@ -77,7 +79,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|icon|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -124,7 +126,7 @@ async function main() {
     if (opt.check === 'redirect')
       await settled(page, `location.pathname.endsWith('/apps/sss/')`, 'the old link to reach apps/sss/');
     if (opt.check !== 'gallery')
-      await begin(page);
+      await begin(page, opt.check === 'icon' && noFavicon);
 
     if (opt.check === 'case')
       await runCase(page);
@@ -134,6 +136,8 @@ async function main() {
       await keepalive(page);
     else if (opt.check === 'earlykeys')
       await earlyKeys(page);
+    else if (opt.check === 'icon')
+      await icon(page);
     else if (opt.check === 'touch')
       await touchPad(page);
     else if (opt.check === 'sss')
@@ -197,14 +201,16 @@ function settled(page, expr, what) {
 }
 
 // Waits for the page to load its build, then starts the program as a person
-// would: a click on the overlay.
-async function begin(page) {
+// would: a click on the overlay; before(page) runs just before that.
+async function begin(page, before) {
   await until('the page to be ready', () => page.eval(`window.qbrtPage && (qbrtPage.phase === 'ready' || qbrtPage.phase === 'error')`), 60000);
   const p0 = await page.eval('qbrtPage');
   if (p0.phase === 'error')
     throw new Error('the page failed: ' + p0.errors);
   if (p0.mechanism !== opt.wasm)
     fail(`the page loaded ${p0.mechanism}, not ${opt.wasm}`);
+  if (before)
+    await before(page);
   // the user's gesture: a click on the overlay, or a tap on a touch screen
   if (touch) {
     await page.finger('start', 0, 5, 5);
@@ -348,6 +354,62 @@ async function earlyKeys(page) {
   if (left)
     fail(`${left} events are still in the key queue after the program read its keys`);
   say(`600 taps waited in the queue (${queued} events there when the program was let go) and were all read`);
+}
+
+// The page's favicon: how many icon links there are and the first one's type and pixels, decoded
+// by the browser, in the form runtime/tests/browser/icon.bas prints an image: "icon W H", then a
+// line of ARGB pixels for each row.
+function favicon(page) {
+  return page.eval(`(async () => {
+    const l = document.querySelectorAll("link[rel~='icon']");
+    if (!l.length)
+      return { links: 0 };
+    const im = new Image();
+    im.src = l[0].href;
+    await im.decode();
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth;
+    c.height = im.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(im, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let text = 'icon ' + c.width + '  ' + c.height + ' \\n';
+    for (let i = 0; i < d.length; i += 4)
+      text += ' ' + [d[i + 3], d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase() +
+        ((i / 4 + 1) % c.width ? '' : '\\n');
+    return { links: l.length, type: l[0].type, png: l[0].href.startsWith('data:image/png;base64,'), text };
+  })()`);
+}
+
+async function noFavicon(page) {
+  const f = await favicon(page);
+  if (f.links)
+    fail('the page has a favicon before the program runs: ' + JSON.stringify(f));
+}
+
+// icon: after the program's first _ICON the page has one favicon with that image's pixels, and
+// after its second, which waits for the file "go", still one, with the second image's; the pixels
+// are those of the expected file (qb64pe's output), which the program's output must equal too.
+async function icon(page) {
+  const want = readFileSync(opt.expected, 'utf8').split(/^(?=icon)/m);
+  if (want.length !== 2)
+    throw new Error(opt.expected + ' has not two icons');
+  const check = async (n) => {
+    const f = await favicon(page);
+    if (f.links !== 1 || f.type !== 'image/png' || !f.png)
+      fail(`_ICON call ${n}: not one PNG favicon: ${JSON.stringify(f)}`);
+    else if (f.text !== want[n - 1]) {
+      fail(`_ICON call ${n}: the favicon is not the image`);
+      console.log('--- favicon\n' + f.text + '--- image\n' + want[n - 1] + '---');
+    }
+  };
+  await until('ready in /app', () => page.eval(`Module.qbrtFS.analyzePath('/app/ready').exists || qbrtPage.phase !== 'running'`), 30000, 10);
+  await check(1);
+  await page.eval(`Module.qbrtFS.writeFile('/app/go', '')`);
+  await endsWithExpected(page);
+  await check(2);
+  if (!failed)
+    say('no favicon before the program, then the first image, then the second in its place');
 }
 
 // run: the program runs to its end with status 0 and nothing on stderr; with
