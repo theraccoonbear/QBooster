@@ -6,7 +6,7 @@
 
 ## Context
 
-ADR-1071's touch controls are an Xbox 360 pad: a program sees game controller events and nothing else. SSS reads a pad; the gallery's other games read only the keyboard (`INKEY$`): Deepcable (ADR-1639), qTrek and Mars-Rescue (ADR-1654), and Hoverlob (#641). On a phone or tablet they cannot be played. qTrek and Mars-Rescue are pinned third-party sources that stay unmodified, and the rule of ADR-1071 holds: a program sees the standard devices exactly as qb64pe gives them, and a platform's input is translated into those.
+ADR-1071's touch controls are an Xbox 360 pad: a program sees game controller events and nothing else. SSS reads a pad; the gallery's other games read only the keyboard (`INKEY$`): Deepcable (ADR-1639), qTrek and Mars-Rescue (ADR-1654), and Hoverlob (ADR-1638). On a phone or tablet they cannot be played. qTrek and Mars-Rescue are pinned third-party sources that stay unmodified, and the rule of ADR-1071 holds: a program sees the standard devices exactly as qb64pe gives them, and a platform's input is translated into those.
 
 What each game reads, from its source at the pinned commit (`INKEY$`; arrows arrive as `CHR$(0)` plus the scan code):
 
@@ -28,20 +28,9 @@ What each game reads, from its source at the pinned commit (`INKEY$`; arrows arr
 | Deepcable | arrows | Pause: P, Sound: M, Enter: Enter, Esc: Escape |
 | qTrek | arrows | Phaser: H, Plasma: G, Torpedo: N, Space: Space, Pause: P, Sound: S, Esc: Escape |
 | Mars Rescue | arrows | 1, 2, 3, 4: Digit1 to Digit4, Any key: Space, Esc: Escape |
+| Hoverlob | arrows | PgUp: PageUp, PgDn: PageDown, Fire: Space, Esc: Escape |
 
-6. **Hoverlob** (#641) is not in the manifest on `main` yet. Its entry, to add to the `artillery` app when #641 lands, with the same checks run on it by adding `artillery` to `KEY_GAMES` and a flow to `scripts/web-test-touch-keys.mjs`:
-
-```json
-"touch": {
-  "dpad": true,
-  "buttons": [
-    { "label": "PgUp", "code": "PageUp" },
-    { "label": "PgDn", "code": "PageDown" },
-    { "label": "Fire", "code": "Space" },
-    { "label": "Esc", "code": "Escape" }
-  ]
-}
-```
+6. **Hoverlob** (`artillery`, #641) has the same d-pad and the buttons PgUp: PageUp, PgDn: PageDown, Fire: Space, Esc: Escape (its Left and Right set the barrel, Up and Down the power).
 
 ## Tests
 
@@ -49,6 +38,7 @@ What each game reads, from its source at the pinned commit (`INKEY$`; arrows arr
 - `scripts/web-site-test.sh` (CI job `site`, each build): `scripts/web-test.mjs --check APP --touch 1` for each app with a layout (`scripts/web-test-touch-keys.mjs`), in headless Chrome on a phone's screen (coarse pointer, `Input.dispatchTouchEvent` fingers), in landscape, portrait and landscape again: the controls are inside the viewport, clear of the canvas and of each other, big enough, say what the manifest says, and a touch at the centre of each lands on it. The game is then played by touch only. Every tap must give exactly the key events of the game's key (down, up; a repeat is tolerated), and the program must react, read from the canvas by waiting for its state (a tap is repeated while the screen has not changed; no wait is a time):
   - Deepcable (`?args=--seed 7`): Sound changes the title line and back, by touch and by a mouse click; Enter to the splash and to the dive; Pause shows its footer and the second tap takes it away; a bot reads the cave from the canvas and steers to the nearest ore core with the d-pad alone until the score and the ore bar change; Esc to the title and out (status 0).
   - qTrek: Space starts level 1; Up, Up, Down, Left, Right and Up with Right together (one finger, two keys) move the ship by exactly the expected pixels; each weapon changes the score; Pause then a second tap resumes (the ship still answers); Esc to the title and out.
+  - Hoverlob (`?args=--seed 5`): Space on the title to the first aim; left, right, up, down, PgUp and PgDn each change the ANGLE and POWER line; Fire shoots and the turn passes; Esc quits.
   - Mars-Rescue: Any key to the difficulty choice, 2 to wave 1; thrust up, right and left each spend fuel; a held up-and-right keeps spending fuel (repeat); a second finger's Esc leaves the wave while the d-pad is held; Esc and a key leave through END.
 - The same play with `--mutate 1 --expect-fail 1` (the page's config gets the buttons' codes rotated and the d-pad's directions swapped before it loads) must fail, for each game (one build).
 - `touchoff` with `?touch=0` on a touch screen: no controls, the canvas placed as without them.

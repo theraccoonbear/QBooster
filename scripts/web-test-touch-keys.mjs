@@ -18,7 +18,7 @@ const U = { up: 0x52, down: 0x51, left: 0x50, right: 0x4F, enter: 0x28, esc: 0x2
   h: 0x0B, g: 0x0A, n: 0x11, p: 0x13, s: 0x16, m: 0x10, 1: 0x1E, 2: 0x1F, 3: 0x20, 4: 0x21 };
 
 // the page parameter a game is started with (page.js ?args=)
-export const ARGS = { deepcable: '--seed 7' };
+export const ARGS = { deepcable: '--seed 7', artillery: '--seed 5' };
 
 const hex = (n) => n.toString(16);
 
@@ -418,5 +418,33 @@ async function marsRescue(t) {
   step('Esc and a key leave through END');
 }
 
-const GAMES = { deepcable, qtrek, 'mars-rescue': marsRescue };
+// Hoverlob: the title, Space to the first aim, each direction and each power key changes the
+// ANGLE and POWER line, Space fires and the turn passes, Esc quits.
+async function artillery(t) {
+  const { tap, tapUntil, settle, counts, region, phase, fatal, step } = t;
+  t.setProbe(async () => (await counts(['000000'])).n);
+  // the title is a black box over the dusk scene (21000 pixels), the aim has little black
+  await settle('the title screen', (n) => n['000000'] >= 20000);
+  await tapUntil('Fire', [U.space], (n) => n['000000'] < 15000, 'the first aim');
+  const line = () => region(8, 184, 292, 8);
+  for (const [what, usages] of [['left', [U.left]], ['right', [U.right]], ['up', [U.up]], ['down', [U.down]],
+    ['PgUp', [0x4B]], ['PgDn', [0x4E]]]) {
+    const l0 = await line();
+    await tap(what, usages);
+    await settle(`the angle and power line to change after ${what}`, async () => (await line()) !== l0);
+  }
+  step('left, right, up, down, PgUp and PgDn each changed the angle and power line');
+  const l1 = await line();
+  await tap('Fire', [U.space]);
+  await settle('the turn to pass after the shot', async () => (await line()) !== l1);
+  step('Fire shot and the turn passed');
+  await tap('Esc', [U.esc]);
+  await until('the program to end', async () => (await phase()).phase !== 'running', 20000).catch(() => fatal('Esc did not end the program'));
+  const p = await phase();
+  if (p.phase !== 'ended' || p.exit !== 0)
+    fatal(`the program is ${p.phase} (status ${p.exit}), not ended with status 0`);
+  step('Esc quits');
+}
+
+const GAMES = { deepcable, artillery, qtrek, 'mars-rescue': marsRescue };
 export const KEY_GAMES = Object.keys(GAMES);

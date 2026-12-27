@@ -30,6 +30,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ARROW_USAGES = { up: 0x52, down: 0x51, left: 0x50, right: 0x4F };
 const EXPECT = {
   deepcable: { dpad: ARROW_USAGES, Pause: 0x13, Sound: 0x10, Enter: 0x28, Esc: 0x29 },
+  artillery: { dpad: ARROW_USAGES, PgUp: 0x4B, PgDn: 0x4E, Fire: 0x2C, Esc: 0x29 },
   qtrek: { dpad: ARROW_USAGES, Phaser: 0x0B, Plasma: 0x0A, Torpedo: 0x11, Space: 0x2C, Pause: 0x13, Sound: 0x16, Esc: 0x29 },
   'mars-rescue': { dpad: ARROW_USAGES, 1: 0x1E, 2: 0x1F, 3: 0x20, 4: 0x21, 'Any key': 0x2C, Esc: 0x29 },
 };

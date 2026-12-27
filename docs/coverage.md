@@ -724,6 +724,12 @@ The 338 OpenGL names (`_GL*`, from qb64pe's OpenGL line of the keyword table; `_
 
 The keywords that each oracle program besides SSS ([ADR-1345](adr/1345-further-oracle-programs.md)) uses in the sources of its entries, by class: a token match as above, from `conformance/oracle-programs/NAME/keywords.txt` (`scripts/oracle-programs.sh --keywords`). Which entries pass is in `conformance/oracle-passing.txt`.
 
+### artillery (in-repo sha2)
+
+| Class | Count | Keywords |
+|---|---:|---|
+| supported | 73 | `ABS`, `AND`, `AS`, `CASE`, `CHR$`, `CIRCLE`, `CLOSE`, `CLS`, `COLOR`, `COMMAND$`, `CONST`, `COS`, `DATA`, `DIM`, `DO`, `DRAW`, `ELSE`, `ELSEIF`, `END`, `EOF`, `EXIT`, `FOR`, `FUNCTION`, `GET`, `IF`, `INKEY$`, `INPUT`, `INSTR`, `INT`, `LEFT$`, `LEN`, `LINE`, `LOCATE`, `LOOP`, `LTRIM$`, `MID$`, `MOD`, `NEXT`, `NOT`, `OPEN`, `OR`, `PAINT`, `PALETTE`, `PLAY`, `POINT`, `PRINT`, `PSET`, `PUT`, `RANDOMIZE`, `READ`, `RIGHT$`, `RND`, `RTRIM$`, `SCREEN`, `SELECT`, `SHARED`, `SIN`, `SOUND`, `SQR`, `STEP`, `STR$`, `SUB`, `SYSTEM`, `THEN`, `TIMER`, `TO`, `UNTIL`, `VAL`, `WHILE`, `XOR`, `_DISPLAY`, `_LIMIT`, `_SAVEIMAGE` |
+
 ### deepcable (in-repo sha2)
 
 | Class | Count | Keywords |

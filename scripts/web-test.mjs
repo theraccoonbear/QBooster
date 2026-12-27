@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]]
@@ -75,7 +75,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -141,6 +141,8 @@ async function main() {
         shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) });
     else if (opt.check === 'deepcable')
       await deepcable(page);
+    else if (opt.check === 'artillery')
+      await artillery(page);
     else if (opt.check in PINNED)
       await pinned(page, opt.check);
     else if (opt.check === 'sssnet')
@@ -912,6 +914,36 @@ async function pinned(page, name) {
     counts.push(`${st.what}${Object.keys(seen.n).length ? ' [' + Object.entries(seen.n).map(([h, n]) => `#${h} ${n}`).join(', ') + ']' : ''}`);
   }
   say(`${counts.length} of ${PINNED[name].steps.length} steps as expected (${counts.join('; ')})`);
+}
+
+// artillery: the gallery app (apps/artillery, Hoverlob) from its own page: Space on the title, then
+// the barrel and power keys and Space to fire a shot. It must keep running with nothing on stderr, and
+// the canvas must show the dusk sky and hills (more than a few colours) both on the title and after the shot.
+async function artillery(page) {
+  const press = async (code, key, wait = 200) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  await until('120 frames', () => page.eval(`qbrtPage.frames() >= 120 || qbrtPage.phase !== 'running'`), 60000);
+  const colours = () => page.eval(`(() => { const c = document.getElementById('canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
+    for (let i = 0; i < d.length; i += 4 * 5) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; })()`);
+  const title = await colours();
+  for (const [code, key] of [['Space', ' '], ['ArrowLeft', 'ArrowLeft'], ['ArrowUp', 'ArrowUp'], ['PageUp', 'PageUp'], ['Space', ' ']])
+    await press(code, key);
+  const f0 = await page.eval('qbrtPage.frames()');
+  await until('60 frames of the shot', () => page.eval(`qbrtPage.frames() >= ${f0 + 60} || qbrtPage.phase !== 'running'`), 60000);
+  const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+  if (p.phase !== 'running')
+    fail(`the program is ${p.phase} (status ${p.exit}): ${p.errors}`);
+  if (p.errors)
+    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+  const shot = await colours();
+  if (title < 8 || shot < 8)
+    fail(`the canvas has ${title} colours on the title and ${shot} after a shot`);
+  say(`running after the title and a shot; ${title} colours on the title, ${shot} after the shot`);
 }
 
 // SSS built with an unreachable telemetry server (scripts/web-test.sh), started
