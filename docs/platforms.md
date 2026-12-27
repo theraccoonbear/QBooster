@@ -38,11 +38,11 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 | Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |
 |---|---|---|---|---|---|---|---|
 | <a id="kw-screenmove"></a>`_SCREENMOVE`, <a id="kw-middle"></a>`_MIDDLE` | moves the window | no effect | no effect | no effect | no effect | rejected when translating | #337 |
-| <a id="kw-screenx"></a>`_SCREENX`, <a id="kw-screeny"></a>`_SCREENY` | 0 | 0 | 0 | 0 | 0 | rejected when translating | #337 |
+| <a id="kw-screenx"></a>`_SCREENX`, <a id="kw-screeny"></a>`_SCREENY` | 0 | 0 | 0 | 0 | 0 | as decided (`window_place_*`) | #699 |
 | <a id="kw-screenicon"></a>`_SCREENICON` | statement minimises the window; function 0 | no effect; 0 | no effect; 0 | no effect; 0 | no effect; 0 | rejected when translating | #337 |
 | <a id="kw-desktopwidth"></a>`_DESKTOPWIDTH`, <a id="kw-desktopheight"></a>`_DESKTOPHEIGHT` | the display's size | 0 in a `$CONSOLE:ONLY` program; in a window program, what qb64pe reports under the test X server | the screen's size | 0 | the display's size | rejected when translating | #337, #366 |
-| <a id="kw-icon"></a>`_ICON` | sets the window icon | no effect | sets the page's icon | no effect | no effect | rejected when translating | #337, #366 |
-| <a id="kw-windowhandle"></a>`_WINDOWHANDLE` | 0 | 0 | 0 | 0 | 0 | rejected when translating | #337 |
+| <a id="kw-icon"></a>`_ICON` | sets the window icon | no effect | sets the page's icon | no effect | no effect | as decided (`icon_*`, `window-text/icon*`) | #691 |
+| <a id="kw-windowhandle"></a>`_WINDOWHANDLE` | 0 | 0 | 0 | 0 | 0 | as decided (`window_place_*`) | #699 |
 | <a id="kw-screenimage"></a>`_SCREENIMAGE` | a blank image of the desktop's size (no capture) | error 5 | a blank image of the screen's size | error 5 | a blank image of the display's size | rejected when translating | #337, #366 |
 | <a id="kw-screenclick"></a>`_SCREENCLICK`, <a id="kw-screenprint"></a>`_SCREENPRINT` | no effect | no effect | no effect | no effect | no effect | rejected when translating | #337 |
 | <a id="kw-mousemove"></a>`_MOUSEMOVE` | moves the pointer | moves the runtime's pointer as qb64pe's window does | no effect | no effect | no effect | rejected when translating | #338 |
@@ -58,7 +58,7 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 | <a id="kw-openfiledialog"></a>`_OPENFILEDIALOG$`, <a id="kw-savefiledialog"></a>`_SAVEFILEDIALOG$`, <a id="kw-selectfolderdialog"></a>`_SELECTFOLDERDIALOG$` | "" (cancelled) | "" | "" | "" | "" | rejected when translating | #337 |
 | <a id="kw-colorchooserdialog"></a>`_COLORCHOOSERDIALOG` | 0 (cancelled) | 0 | 0 | 0 | 0 | rejected when translating | #337 |
 | <a id="kw-notifypopup"></a>`_NOTIFYPOPUP` | no effect | no effect | no effect | no effect | no effect | rejected when translating | #337 |
-| <a id="kw-acceptfiledrop"></a>`_ACCEPTFILEDROP`, <a id="kw-totaldroppedfiles"></a>`_TOTALDROPPEDFILES`, <a id="kw-droppedfile"></a>`_DROPPEDFILE$`, <a id="kw-finishdrop"></a>`_FINISHDROP` | no effect; 0 and "" (qb64pe takes drops on Windows only) | the same | the same | the same | the same | rejected when translating | #337 |
+| <a id="kw-acceptfiledrop"></a>`_ACCEPTFILEDROP`, <a id="kw-totaldroppedfiles"></a>`_TOTALDROPPEDFILES`, <a id="kw-droppedfile"></a>`_DROPPEDFILE$`, <a id="kw-finishdrop"></a>`_FINISHDROP` | no effect; 0 and "" (qb64pe takes drops on Windows only) | the same | the same | the same | the same | as decided (`filedrop_*`) | #699 |
 
 On a Linux desktop with zenity or a similar program installed, qb64pe shows its dialogs through it; QBooster shows SDL's message box for `_MESSAGEBOX` and answers the other dialogs as cancelled.
 

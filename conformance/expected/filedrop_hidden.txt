@@ -1,0 +1,14 @@
+ 0  0 []
+no word 0 
+on 0 
+off 0 
+-1 [] 0 
+ 0 [] 0 
+ 1 [] 0 
+ 2 [] 0 
+xy 0 
+index error 9 []
+no files
+finished 0  0 []
+not accepting
+end 0  0 

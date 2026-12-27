@@ -1,6 +1,7 @@
 /*
  * The window: _FULLSCREEN (statement and function), Alt+Enter, _SMOOTH,
- * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$.
+ * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$; the file drop words,
+ * _SCREENX, _SCREENY and _WINDOWHANDLE.
  *
  * sub__fullscreen, func__fullscreen, func__fullscreensmooth, func__mousex
  * and func__mousey are ports of QB64-PE 4.5.0 internal/c/libqb.cpp; the
@@ -71,6 +72,45 @@ void qbrt_title(qbrt_str *t) {
 
 qbrt_str *qbrt_title_get(void) {
     return title ? qbrt_str_lit(title, (int32_t)strlen(title)) : qbrt_str_lit("", 0);
+}
+
+/* sub__filedrop, func__filedrop, sub__finishdrop, func__totaldroppedfiles,
+ * func__droppedfile, func__screenx, func__screeny and func__windowhandle:
+ * only on Windows does libqb take drops and read the window's handle (its place
+ * also on macOS). func__filedrop is compiled everywhere, but the flag it returns
+ * is set on Windows only. So elsewhere these are the results, with or without a
+ * window (filedrop_console, filedrop_window). */
+void qbrt_acceptfiledrop(int32_t on_off) {
+    (void)on_off;
+}
+
+int32_t qbrt_acceptfiledrop_get(void) {
+    return 0;
+}
+
+void qbrt_finishdrop(void) {
+}
+
+int32_t qbrt_totaldroppedfiles(void) {
+    return 0;
+}
+
+qbrt_str *qbrt_droppedfile(int32_t index, int32_t passed) {
+    (void)index;
+    (void)passed;
+    return qbrt_str_lit("", 0);
+}
+
+int32_t qbrt_screenx(void) {
+    return 0;
+}
+
+int32_t qbrt_screeny(void) {
+    return 0;
+}
+
+uint64_t qbrt_windowhandle(void) {
+    return 0;
 }
 
 int32_t qbrt_desktopwidth(void) {
