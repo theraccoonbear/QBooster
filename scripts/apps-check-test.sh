@@ -109,7 +109,7 @@ check "site: --pages takes the artifacts' directories" 0 "$SITE" --out "$T/site3
 [ -f "$T/site3/apps/a/index.html" ] && [ ! -e "$T/site3/apps/b" ]
 check "site: --pages layout" 0 test $? -eq 0
 check "site: --pages directory missing" 2 "$SITE" --out "$T/site3" --manifest "$T/m.json" --pages "$T/no-pages"
-check "web-app: the in-repo apps as a matrix" 0 test "$("$ROOT/scripts/web-app.sh" --list)" = 'matrix=["deepcable","qtrek","mars-rescue"]'
+check "web-app: the in-repo apps as a matrix" 0 test "$("$ROOT/scripts/web-app.sh" --list)" = 'matrix=["deepcable","artillery","qtrek","mars-rescue"]'
 check "web-app: an app that is not in-repo" 2 "$ROOT/scripts/web-app.sh" sss
 check "web-app: an unknown app" 2 "$ROOT/scripts/web-app.sh" no-such-app
 check "site: no page for a publishable app" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json"

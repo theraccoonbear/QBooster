@@ -12,4 +12,6 @@ qtrek/fire
 mars-rescue/unmodified
 mars-rescue/win
 mars-rescue/quit
+artillery/match
+artillery/duel
 deepcable/main
