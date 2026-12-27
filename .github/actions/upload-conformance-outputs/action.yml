@@ -1,0 +1,18 @@
+name: upload-conformance-outputs
+description: >-
+  Upload what scripts/conformance.sh left of its cases (stderr, output, logs and the hang
+  diagnostics of scripts/run-limited.sh) from every build/conformance* directory. Used as the last
+  step of a job with if: failure(), so that a case that failed on a runner can be read afterwards.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: conformance-outputs-${{ github.job }}-${{ strategy.job-index }}
+        path: |
+          build/conformance*/*.stderr
+          build/conformance*/*.hang
+          build/conformance*/*.txt
+          build/conformance*/*.log
+        if-no-files-found: ignore
