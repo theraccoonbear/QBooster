@@ -46,6 +46,13 @@
 # (stdin to stdout) first: scripts/browser-keys-test.sh uses it to send
 # the keys through the browser backend's keyboard (docs/adr/1066-*.md).
 #
+# An input case whose header (first five lines) has "' realtime-input" needs its
+# keys to arrive while the program does not read them, as a window's do: the
+# headless backend hands a script's steps out as the program polls, so the case
+# runs only where a real source delivers them (QBOOSTER_INPUT_INJECT, and
+# scripts/web-test.sh in a browser) and elsewhere prints
+# "skip NAME (needs keys that arrive in real time)" (docs/adr/1670-*.md).
+#
 # The exit status must be the one scripts/bless.sh recorded from qb64pe in
 # conformance/expected/NAME.status, or 0 where there is no such file (ADR-1557).
 #
@@ -267,6 +274,10 @@ case_main() { # NAME
             return
         fi
         echo "skip $name (requires$missing)"
+        return 3
+    fi
+    if [ -z "${QBOOSTER_INPUT_INJECT:-}" ] && grep -qx "' realtime-input" <<<"$(head -n 5 "$src" | tr -d '\r')"; then
+        echo "skip $name (needs keys that arrive in real time)"
         return 3
     fi
     asyncify "$OUT/$name"

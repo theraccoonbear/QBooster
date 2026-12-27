@@ -1,0 +1,2 @@
+inkey 15 
+keyhit 1200 presses 600 releases 600 out of order 0 

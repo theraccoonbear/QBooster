@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]]
@@ -19,6 +19,8 @@
 //         lifts on "release 1"; a script that moves the pointer with no
 //         button held except right before a press, or uses another button,
 //         cannot be played so.
+//   earlykeys  runtime/tests/browser/early_keys.bas: 600 taps are sent while the program does not
+//         read keys and all wait in the page's key queue (earlyKeys() below; docs/adr/1670-*.md).
 //   touch runtime/tests/pads/touch.bas on a phone's screen (844 by 390, in
 //         landscape): the touch controls come on by themselves, a sequence
 //         of taps on them and drags of the stick is played as touches, and
@@ -75,7 +77,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -94,8 +96,8 @@ const what = (opt.name || (opt.check !== 'touch' && opt.case ? opt.case.replace(
   (touch && opt.check !== 'touch' ? ' (touch)' : '');
 const logs = [];
 const say = (s) => console.log(`web-test ${what} ${opt.wasm}: ${s}`);
-let failed = false;
-const fail = (s) => { failed = true; say('FAIL ' + s); };
+let failed = false, fails = 0;
+const fail = (s) => { failed = true; fails++; say('FAIL ' + s); };
 
 // After the tables below are defined: see the end of the file.
 async function main() {
@@ -130,6 +132,8 @@ async function main() {
       await noPromising(page);
     else if (opt.check === 'keepalive')
       await keepalive(page);
+    else if (opt.check === 'earlykeys')
+      await earlyKeys(page);
     else if (opt.check === 'touch')
       await touchPad(page);
     else if (opt.check === 'sss')
@@ -324,6 +328,26 @@ async function hidden(page) {
   await until('the file to go', async () => !(await exists()), 5000, 10);
   await endsWithExpected(page);
   say(`the file came with the hiding (${kind}), the program kept stepping, the file went with the showing`);
+}
+
+// earlykeys: 600 taps go to the page while the program (runtime/tests/browser/early_keys.bas)
+// waits without reading input, as fast as DevTools sends them. Every one waits in the page's key queue
+// (the queue once stopped taking events at 1024, 512 taps, and its taps after that were lost, where
+// qb64pe's buffers keep all 1200 codes), and the program, told by the file "go", reads them all and
+// prints what it got; the queue must be empty by then (docs/adr/1670-*.md).
+async function earlyKeys(page) {
+  await until('ready in /app', () => page.eval(`Module.qbrtFS.analyzePath('/app/ready').exists || qbrtPage.phase !== 'running'`), 30000, 10);
+  for (let i = 0; i < 600; i++) {
+    await page.key('keyDown', 'KeyA', 'a');
+    await page.key('keyUp', 'KeyA', 'a');
+  }
+  const queued = await page.eval('qbrtWeb.events.length');
+  await page.eval(`Module.qbrtFS.writeFile('/app/go', '')`);
+  await endsWithExpected(page);
+  const left = await page.eval('qbrtWeb.events.length');
+  if (left)
+    fail(`${left} events are still in the key queue after the program read its keys`);
+  say(`600 taps waited in the queue (${queued} events there when the program was let go) and were all read`);
 }
 
 // run: the program runs to its end with status 0 and nothing on stderr; with
@@ -830,6 +854,7 @@ const PINNED = {
     ],
   },
   'mars-rescue': {
+    settle: 400,
     steps: [
       { what: 'the intro text', has: { ff5555: 500, '55ff55': 200, ffff55: 1000 } },
       { what: 'a key: the difficulty choice', key: ['Enter', 'Enter'], has: { ffff55: 500 }, lacks: { '55ff55': 20, ff5555: 20 } },
@@ -876,14 +901,20 @@ async function pinned(page, name) {
     return bad;
   };
   const counts = [];
-  // The games clear their key buffers and start reading keys some time after a screen appears, and
-  // nothing on the page says when, so a key is given that time (the pauses of a person's turns)
-  await sleep(1500);
+  let good = 0;
+  // A step's key is sent when the screen of the step before has its colours, after the game's
+  // `settle` time if it has one. Keys that arrive before the program reads them wait in the page's
+  // queue (docs/adr/1670-*.md), so no pause is needed for that; what a game does with them is its
+  // own: Mars-Rescue's waitForKey flushes INKEY$ for 0.3 s before it waits for a key, so a key
+  // within that time of a screen is read and dropped, as it is in qb64pe (without the 0.4 s its
+  // first key was lost in 3 of 3 runs). The press is held for 80 ms, as a finger holds a key.
   for (const st of PINNED[name].steps) {
+    const before = fails;
     if (st.key) {
-      await press(...st.key, 1200);
+      await sleep(PINNED[name].settle || 0);
+      await press(...st.key, 0);
       if (st.then)
-        await press(...st.then, 800);
+        await press(...st.then, 0);
     }
     // the screen reaches the step's colours and the program its phase: waited for, not slept
     // for, so what is measured does not depend on how many frames the browser ran by now
@@ -911,9 +942,11 @@ async function pinned(page, name) {
       for (const m of wrong(st, seen))
         fail(`${st.what}: ${m}`);
     }
+    if (fails === before)
+      good++;
     counts.push(`${st.what}${Object.keys(seen.n).length ? ' [' + Object.entries(seen.n).map(([h, n]) => `#${h} ${n}`).join(', ') + ']' : ''}`);
   }
-  say(`${counts.length} of ${PINNED[name].steps.length} steps as expected (${counts.join('; ')})`);
+  say(`${good} of ${PINNED[name].steps.length} steps as expected (${counts.join('; ')})`);
 }
 
 // artillery: the gallery app (apps/artillery, Hoverlob) from its own page: Space on the title, then
