@@ -1,0 +1,27 @@
+start (40 columns after SCREEN 7): width 40 height 25 font 17 csr 1  1 
+80, 25: width 80 height 25 font 16 csr 1  1 
+80, 25 (current size): width 80 height 25 font 16 csr 1  1 
+40, 25: width 40 height 25 font 17 csr 1  1 
+80 (height kept): width 80 height 25 font 16 csr 1  1 
+80, 43: width 80 height 43 font 14 csr 1  1 
+40 (height kept): width 40 height 43 font 15 csr 1  1 
+80, 50: width 80 height 50 font 8 csr 1  1 
+, 25 (width kept): width 80 height 25 font 16 csr 1  1 
+40, 50: width 40 height 50 font 9 csr 1  1 
+, 43: width 40 height 43 font 15 csr 1  1 
+80, 42: width 80 height 42 font 16 csr 1  1 
+80, 49: width 80 height 49 font 14 csr 1  1 
+100, 25: width 100 height 25 font 16 csr 1  1 
+20, 10: width 20 height 10 font 17 csr 1  1 
+before WIDTH: char 107 attr 30 default colour 14  1 
+80, 30 after COLOR 14, 1: width 80 height 30 font 16 csr 1  1 
+after WIDTH: char 32 attr 7 default colour 7  0 
+PRINT after WIDTH: char 120 attr 7 default colour 7  0 
+error 5 at line 44 
+error 5 at line 45 
+error 5 at line 46 
+error 5 at line 47 
+error 5 at line 48 
+screen 7: width 320 height 200 font 8 csr 1  1 
+screen 0 after 7: width 40 height 25 font 17 csr 1  1 
+80, 25 after 7: width 80 height 25 font 16 csr 1  1 

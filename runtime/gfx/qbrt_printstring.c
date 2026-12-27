@@ -1,5 +1,6 @@
 /*
- * _PRINTSTRING on 32-bit images with the built-in fonts 8, 14 and 16.
+ * _PRINTSTRING with the built-in fonts 8, 14 and 16 on graphics images; on a
+ * text image (the console included) the text goes through LOCATE and PRINT.
  *
  * Port of the default-font path of sub__printstring from QB64-PE 4.5.0
  * internal/c/libqb.cpp. Pixels go through pset_and_clip at (x + column,
@@ -25,7 +26,7 @@
 #include "../core/qbrt.h"
 
 void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passed) {
-    int32_t old_dest, k, c, row, col, h;
+    int32_t old_dest, k, c, row, col, h, vx1, vy1, vx2, vy2;
     qbrt_img *im;
     uint32_t color, background_color;
 
@@ -43,7 +44,12 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
     if (!text->len)
         goto done;
     if (im->text) {
-        qbrt_unimplemented("_PRINTSTRING on a text image");
+        /* the image is the destination here: LOCATE to (y, x), the text, and
+         * LOCATE back to POS and CSRLIN as they were */
+        int32_t oldx = qbrt_pos(0), oldy = qbrt_csrlin();
+        qbrt_locate(qbrt_gfx_trunc(y), qbrt_gfx_trunc(x), 0, 0, 0, 3);
+        qbrt_print_raw(text, 0);
+        qbrt_locate(oldy, oldx, 0, 0, 0, 3);
         goto done;
     }
     if (passed & 1) {
@@ -56,6 +62,10 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
     color = im->color;
     background_color = im->background_color;
     h = (int32_t)im->font;
+    vx1 = im->view_x1;
+    vy1 = im->view_y1;
+    vx2 = im->view_x2;
+    vy2 = im->view_y2;
     for (c = 0; c < text->len; c++) {
         const uint8_t *rows;
         int ch = (unsigned char)text->chr[c];
@@ -72,15 +82,15 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
                 int on = (rows[row] >> (7 - col)) & 1;
                 switch (im->print_mode) {
                 case 3:
-                    qbrt_gfx_pset_clip(im, px, py, on ? color : background_color);
+                    qbrt_gfx_pset_box(im, px, py, on ? color : background_color, vx1, vy1, vx2, vy2);
                     break;
                 case 1:
                     if (on)
-                        qbrt_gfx_pset_clip(im, px, py, color);
+                        qbrt_gfx_pset_box(im, px, py, color, vx1, vy1, vx2, vy2);
                     break;
                 case 2:
                     if (!on)
-                        qbrt_gfx_pset_clip(im, px, py, background_color);
+                        qbrt_gfx_pset_box(im, px, py, background_color, vx1, vy1, vx2, vy2);
                     break;
                 default:
                     break;

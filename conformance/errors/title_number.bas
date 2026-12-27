@@ -1,0 +1,4 @@
+' expect: conformance/errors/title_number.bas:3: error: String required for sub
+$CONSOLE:ONLY
+_TITLE 5
+SYSTEM

@@ -77,6 +77,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     return qbrt_headless_poll_input(ev);
 }
 
+/* A window's keys can always arrive; with no window, the input script's. */
+int qbrt_plat_key_can_arrive(void) {
+    return qbrt_sdl2_video == 1 || qbrt_headless_key_can_arrive();
+}
+
 int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
     qbrt_sdl2_pad p;
     if (qbrt_headless_pad_poll(ev))
@@ -124,11 +129,33 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     host(qbrt_sdl2_op_show, &f);
 }
 
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
+    qbrt_sdl2_frame f;
+    f.px = bgra;
+    f.w = w;
+    f.h = h;
+    f.pump = 1;
+    host(qbrt_sdl2_op_show, &f);
+}
+
 void qbrt_plat_window_show(void) {
 }
 
-void qbrt_plat_window_resize_stretch(void) {
-    host(qbrt_sdl2_op_stretch, NULL);
+void qbrt_plat_window_title(const char *title) {
+    host(qbrt_sdl2_op_title, (void *)title);
+}
+
+void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
+    qbrt_sdl2_frame f;
+    f.px = bgra;
+    f.w = w;
+    f.h = h;
+    f.pump = 0;
+    host(qbrt_sdl2_op_icon, &f);
+}
+
+void qbrt_plat_window_resize(int mode) {
+    host(qbrt_sdl2_op_resize, &mode);
 }
 
 void qbrt_plat_fullscreen_request(int mode, int smooth) {

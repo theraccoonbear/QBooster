@@ -46,7 +46,9 @@
 void qbrt_browser_js_present(const uint32_t *bgra, int w, int h);
 int qbrt_browser_js_poll_input(int *ev);
 int qbrt_browser_js_pad_poll(float *ev, char *name, int name_cap);
-void qbrt_browser_js_resize_stretch(void);
+void qbrt_browser_js_title(const char *title);
+void qbrt_browser_js_icon(const uint32_t *bgra, int w, int h);
+void qbrt_browser_js_resize(int mode);
 void qbrt_browser_js_fullscreen_request(int mode, int smooth);
 int qbrt_browser_js_fullscreen_mode(void);
 int qbrt_browser_js_desktop_width(void);
@@ -110,11 +112,23 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
         show(bgra, w, h);
 }
 
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
+    show(bgra, w, h);
+}
+
 void qbrt_plat_window_show(void) {
 }
 
-void qbrt_plat_window_resize_stretch(void) {
-    qbrt_browser_js_resize_stretch();
+void qbrt_plat_window_title(const char *title) {
+    qbrt_browser_js_title(title);
+}
+
+void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
+    qbrt_browser_js_icon(bgra, w, h);
+}
+
+void qbrt_plat_window_resize(int mode) {
+    qbrt_browser_js_resize(mode);
 }
 
 void qbrt_plat_fullscreen_request(int mode, int smooth) {
@@ -167,6 +181,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
         return 1;
     }
     return qbrt_headless_poll_input(ev);
+}
+
+/* The page's keys can always arrive. */
+int qbrt_plat_key_can_arrive(void) {
+    return 1;
 }
 
 /* Gamepads (navigator.getGamepads) first, then the headless pad script. */

@@ -4,7 +4,8 @@
 //
 //   const b = await Browser.launch(chromePath, { log });
 //   const page = await b.page(url);      // a new tab at url
-//   await page.eval('1 + 1');            // Runtime.evaluate, awaited, by value
+//   const page = await b.page(url, src); // the same, src run first in the page
+//   await page.eval('1 + 1');           // Runtime.evaluate, awaited, by value
 //   await page.key('keyDown', 'KeyA', 'a');
 //   await page.touchScreen(844, 390);   // a phone's touch screen
 //   await page.finger('start', 1, x, y); // a finger down; 'move', 'end'
@@ -128,8 +129,11 @@ export class Browser {
     return b;
   }
 
-  async page(url) {
-    const r = await fetch(this.httpBase + '/json/new?' + encodeURIComponent(url), { method: 'PUT' });
+  // init, a script's source, runs in the page before any of its own scripts,
+  // in the document at url: the tab opens blank, so that a navigation still
+  // under way cannot replace the document the script was run in
+  async page(url, init) {
+    const r = await fetch(this.httpBase + '/json/new?' + encodeURIComponent(init ? 'about:blank' : url), { method: 'PUT' });
     const t = await r.json();
     const ws = new WebSocket(t.webSocketDebuggerUrl);
     await new Promise((res, rej) => {
@@ -147,6 +151,11 @@ export class Browser {
     // a headless tab has no focus of its own: without this it gets no key
     // events and reports blur
     await s.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    if (init) {
+      await s.send('Page.enable');
+      await s.send('Page.addScriptToEvaluateOnNewDocument', { source: init });
+      await s.send('Page.navigate', { url });
+    }
     return s;
   }
 

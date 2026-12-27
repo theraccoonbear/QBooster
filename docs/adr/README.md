@@ -38,7 +38,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1055](1055-keyboard-from-platform-key-events.md) | Accepted | Keyboard and mouse state in the runtime, fed by platform input events; input cases typed into qb64pe's window |
 | [1056](1056-game-controllers-through-libqb-device-table.md) | Accepted | Game controllers go through libqb's device table; backends report them as numbered events |
 | [1057](1057-live-audio-through-the-device-queue.md) | Accepted | Live audio feeds an SDL audio device through SDL_QueueAudio; tests keep the accumulating queue |
-| [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
+| [1059](1059-http-through-platform-and-optional-libcurl.md) | Accepted; items 2 and 4 superseded for native Linux by ADR-1505 (HTTP=mbedtls is the default there) and for macOS and Windows by ADR-1509 (the OS's own backend) | curl_qb64 runs over platform.h's HTTP calls; libcurl is an optional build (make HTTP=curl) |
 | [1060](1060-sss-frame-time-bench.md) | Accepted | SSS's frame-time bench compares the qbooster build with two qb64pe builds, unpinned, on demand |
 | [1062](1062-host-driven-execution.md) | Accepted | Host-driven execution: the program yields through a runtime call; the stack is switched per host, the generated C is unchanged |
 | [1064](1064-emscripten-target.md) | Accepted | `make TARGET=wasm`: the runtime and programs for wasm32 under node, host-driven through JSPI or Asyncify with qbooster's exact `ASYNCIFY_ONLY` list |
@@ -64,18 +64,27 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1232](1232-random-files-get-put-seek.md) | Accepted | RANDOM files, GET/PUT, SEEK and LOC follow libqb's gfs layer; TYPEs are packed for GET/PUT |
 | [1238](1238-headless-input-script-counts-sleeps.md) | Accepted | While the headless input script plays, sleeps are counted on the clock, not slept |
 | [1272](1272-function-names-are-never-implicit-variables.md) | Accepted | Function names are never implicit variables; CSRLIN, POS, TAB and SPC follow qb64pe's Linux console |
+| [1290](1290-console-input-and-line-input-from-stdin.md) | Accepted | Console INPUT and LINE INPUT read the console stream as libqb's qbs_input does; conformance cases get stdin from `'<` lines |
 | [1304](1304-sdl2-backend-on-macos.md) | Accepted | The sdl2 backend is built and tested on macOS with Homebrew's SDL2 (sdl2-compat over SDL3) |
 | [1307](1307-parallel-ci-jobs-and-a-content-addressed-compile-cache.md) | Accepted | CI's long jobs run as parallel jobs; the SSS compiles reuse objects from a content-addressed cache |
 | [1309](1309-split-programs.md) | Accepted | A large program is written as several C files that compile in parallel |
 | [1317](1317-exclude-opengl-and-native-library-bindings.md) | Accepted | _GL and native library bindings are excluded and rejected at compile time |
 | [1319](1319-limit-cases-start-past-the-first-millisecond.md) | Accepted | `_LIMIT` cases start after the program's first millisecond |
 | [1325](1325-short-circuit-operators-and-negate.md) | Accepted | _ANDALSO and _ORELSE are C's && and ||, _NEGATE is C's !, with qb64pe's precedence and typing |
+| [1326](1326-resize-screenshow-exeicon-versioninfo-metacommands.md) | Accepted | $RESIZE, $SCREENSHOW, $EXEICON and $VERSIONINFO follow qb64pe's prepass |
+| [1327](1327-console-view-print-width-and-diagnostics.md) |  | VIEW PRINT, WIDTH, ?, _ECHO, _CONTROLCHR, _LOG* and the console window rows follow qb64pe's Linux console |
+| [1328](1328-file-io-field-lock-files.md) |  | FIELD, LSET, RSET, LOCK, UNLOCK, FILES, RESET, _FULLPATH$ and _DIR$ follow qb64pe's Linux build |
 | [1331](1331-cast-of-a-float-and-the-container-oracle.md) | Accepted | `_CAST` of a float gives x86-64's result on every target, and the container's qb64pe is the oracle |
+| [1334](1334-view-window-pmap-preset.md) | Accepted | VIEW, WINDOW, PMAP and PRESET are ports of libqb's viewport and window state |
+| [1336](1336-font-handles-and-code-page-table.md) | Accepted | _MAPUNICODE, the font metrics and _LOADFONT's checks without a font renderer |
+| [1337](1337-window-title.md) | Accepted | _TITLE and _TITLE$ keep the title in the runtime and tell the backend |
+| [1339](1339-sound-and-play-port-the-psg-and-compare-frames-with-qb64pe.md) | Accepted | SOUND, PLAY, _WAVE and BEEP port qb64pe's PSG; their frames are compared with the qb64pe build's |
 | [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
 | [1344](1344-windows-build-with-mingw-w64-gcc.md) | Accepted | Windows builds with MinGW-w64 gcc (MSYS2 UCRT64), checked by a gating `windows` CI job |
 | [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
 | [1355](1355-wasm-ci-jobs-split-by-part-of-make-test.md) | Accepted | CI's wasm jobs run one part of make test each |
 | [1359](1359-timing-cases-allow-for-midnight.md) | Accepted | Timing cases allow for TIMER's midnight wrap |
+| [1372](1372-print-file-number-evaluated-once.md) | Accepted | PRINT # and WRITE # evaluate the file number once; TAB and SPC count in the file for the whole statement |
 | [1374](1374-qb64pe-compile-tests-as-a-ratchet.md) | Accepted | QB64-PE's own compile_tests run through qbooster as a per-test ratchet, fetched each run, with nothing of them committed |
 | [1379](1379-consoles-through-homebrew-stance-routes-and-ranked-targets.md) | Proposed | Consoles through homebrew: open toolchains only, two routes, and the next targets ranked (PS Vita, Wii U, then New 3DS behind a speed check) |
 | [1380](1380-steam-deck-tarball-built-in-the-steam-runtime-sdk.md) | Proposed | Steam Deck: a Linux tarball built in the Steam Runtime 3 (sniper) SDK, with SDL2 built there and bundled; no Steamworks API |
@@ -85,7 +94,36 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1414](1414-switch-newlib-checked-off-the-device.md) | Accepted | The Switch's newlib is checked off the device: programs built with devkitA64 and the .nro's newlib run as static aarch64 Linux executables in CI |
 | [1430](1430-vita-libretro-core-in-retroarch-vpk.md) | Proposed | The PS Vita build: the libretro core linked into a pinned RetroArch as a .vpk with vitasdk's image pinned by digest, and the Vita's newlib run on Linux under qemu-arm |
 | [1431](1431-wiiu-big-endian-newlib-under-qemu-ppc.md) | Proposed | The Wii U, first the off-device check: devkitPPC's newlib run as big-endian 32-bit PowerPC Linux executables under qemu-ppc, and the bytes of numbers that programs see kept little-endian |
+| [1442](1442-vita-native-sdl2-vpk.md) | Proposed (built in CI; a person's check on a Vita is open on #442) | A native PS Vita app is the sdl2 backend over vitasdk's SDL2 linked statically, host-driven through the Switch app's shared entry, its data in the .vpk's app0: and its files in ux0:data/NAME |
 | [1462](1462-desktop-builds-of-sss.md) | Proposed | Each desktop download of SSS is one executable, with SDL2 linked statically and only the operating system's libraries needed |
+| [1465](1465-http-without-libcurl-per-target-backends.md) | Accepted | HTTP(S) without libcurl: a loopback HTTPS test against qb64pe, and per-target backends |
 | [1486](1486-build-time-app-variables-from-secrets.md) | Proposed | An app's build-time variables come from a manifest and GitHub secrets, on main and manual runs only |
 | [1498](1498-browser-gamepads-native-numbering-and-state.md) | Accepted | Browser gamepads: the native numbering for standard pads, the pad's state always held, releases on every loss |
+| [1505](1505-linux-https-with-vendored-mbed-tls.md) | Accepted | Linux HTTP and HTTPS from sockets and a vendored Mbed TLS |
+| [1506](1506-nightly-public-release-of-the-single-file-downloads.md) | Proposed | A public `nightly` pre-release holds the single-file downloads of the latest green `main` |
+| [1509](1509-http-on-by-default-where-the-os-has-a-backend.md) | Accepted | HTTP is on by default where the OS has a backend: macOS and Windows |
+| [1511](1511-browser-page-hidden-sentinel-file.md) | Accepted | A browser page tells its program that it is hidden with the file /tmp/qbrt_hidden |
+| [1518](1518-reusable-workflow-sss-browser-page.md) | Proposed | A reusable workflow builds SSS's browser page for any SSS commit with a pinned QBooster commit |
+| [1520](1520-android-https-with-mbed-tls-and-the-system-ca-store.md) | Accepted | Android HTTP and HTTPS from sockets and the vendored Mbed TLS, roots from Android's system store |
+| [1521](1521-ios-https-with-mbed-tls-and-the-systems-trust-evaluation.md) | Accepted | iOS HTTP and HTTPS from sockets and Mbed TLS, the server's chain judged by Security.framework |
+| [1534](1534-fixed-string-parameters.md) | Accepted | `STRING * n` in SUB and FUNCTION parameters |
+| [1550](1550-browser-gallery-site-layout-and-apps-manifest.md) | Accepted | The Pages site is a gallery of apps: layout, the apps manifest, the shared runtime and the redirect for old SSS links |
+| [1557](1557-exit-status-is-part-of-the-conformance-expectation.md) | Accepted | The exit status of a program is part of its conformance expectation |
+| [1573](1573-backslash-path-separator.md) | Accepted | File and directory names take backslash as a separator on every host but Windows |
+| [1580](1580-palette-images-and-screen-modes.md) | Accepted | Palette images and SCREEN modes |
+| [1592](1592-unnamed-declare-library-allowlist.md) | Accepted | An unnamed DECLARE LIBRARY block is accepted only for a fixed allowlist |
+| [1597](1597-draw-and-varptr-string.md) | Accepted | DRAW is a port of sub_draw; VARPTR$ names a variable through a handle |
+| [1609](1609-text-images-render-to-pixels.md) | Accepted | a text image is drawn to pixels by _SAVEIMAGE and _PUTIMAGE |
+| [1628](1628-end-waits-for-a-key-in-a-shown-window.md) | Accepted | END waits for a key in a shown window; with no key able to arrive it stops with status 1 |
+| [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
+| [1638](1638-original-artillery-game-as-oracle-program-and-gallery-app.md) | Accepted | Hoverlob, an original artillery game, is an oracle program and a gallery app |
+| [1639](1639-deepcable-an-original-game-as-oracle-program-and-gallery-app.md) | Accepted | Deepcable, a game written for this project, is an oracle program (built unmodified, scripted runs) and a gallery app |
+| [1642](1642-ios-https-probe-warms-up-in-its-own-process.md) | Accepted | the iOS HTTPS probe warms up the trust evaluation in its own process, and records where a stall sits |
+| [1644](1644-sound-oracle-device-paced-in-real-time.md) | Accepted | the sound oracle drains qb64pe's capture device at the pace of a real device |
+| [1654](1654-qtrek-and-mars-rescue-in-the-browser-gallery.md) | Accepted | qtrek and Mars-Rescue, third-party MIT games, are gallery apps built unmodified from their pinned commits |
+| [1655](1655-window-shows-a-text-page.md) | Accepted | a window shows a text page as qb64pe does, drawn by the ADR-1609 cell renderer with libqb's cursor and flash |
+| [1668](1668-touch-keys-for-keyboard-only-gallery-games.md) | Accepted | Touch controls as keyboard keys, per app, for the gallery's keyboard-only games |
+| [1670](1670-keys-before-a-program-polls.md) | Accepted | Keys that arrive before a program polls |
+| [1680](1680-argument-order-and-fixed-string-write-back.md) | Accepted | argument order and write-back of `STRING * n` arguments |
+| [1691](1691-window-icon.md) | Accepted | _ICON checks its handles as libqb does and tells the backend the main image |
 <!-- adr-index:end -->

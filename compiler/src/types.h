@@ -24,8 +24,18 @@ typedef enum {
     /* _BIT * n and _UNSIGNED _BIT * n, n from 1 to 64: QT_BIT + n and QT_UBIT + n
      * (suffixes `n and ~`n; qt_bit(), qt_is_bit(), qt_bit_width()) */
     QT_BIT = 0x100,
-    QT_UBIT = 0x200
+    QT_UBIT = 0x200,
+    /* _DEFINE ... AS STRING * n names a QT_STRING typed by its letter, which qb64pe's symbol $n
+     * keeps apart from `$`: the pseudo type QT_DEFFIX + n stands for it in a default type
+     * (Expr.deft, DimDecl.deft, Param.type, Proc.ret) and in variable lookups, and is decoded
+     * to QT_STRING with Var.deffix = n when a Var is made (deft_fixlen(), deft_type()) */
+    QT_DEFFIX = 0x40000000
 } QType;
+
+#define QB_DEFFIX_MAX 999999999
+static inline QType deft_fix(int n) { return (QType)(QT_DEFFIX + n); }
+static inline int deft_fixlen(QType t) { return t > QT_DEFFIX ? (int)(t - QT_DEFFIX) : 0; }
+static inline QType deft_type(QType t) { return t > QT_DEFFIX ? QT_STRING : t; }
 
 /* C type of an emitted expression after C's usual promotions. qb64pe emits
  * C++ whose arithmetic happens in these types, so qbooster tracks them to pick

@@ -1,0 +1,3 @@
+before
+from the command
+after-1 

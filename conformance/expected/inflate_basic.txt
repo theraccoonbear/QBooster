@@ -1,0 +1,35 @@
+payload 1568  2165353998  711400488 
+stored block (level 0)
+[hello hello hello hello hello world]
+fixed Huffman block (level 1)
+[hello hello hello hello hello world]
+dynamic Huffman block (level 6)
+[hello hello hello hello hello world]
+ 100 -1 
+empty and one byte
+ 0 
+[a] 1 
+payload at level 1, 6 and 10
+ 357  1568  2165353998 -1 
+ 300  1568  2165353998 -1 
+ 300  1568  2165353998 -1 
+expected size
+ 1568 -1 
+ 100 -1 
+ 0 
+ 0 
+ 0 
+ 1568  711400488 
+ 1  108 
+ 1567 -1 
+[hel]
+[hello hello hello hello hello world]
+bytes after the end of the stream
+[hello hello hello hello hello world]
+[hello hello hello hello hello world]
+stored blocks built here
+ 70019 
+-1  70003 -1 
+more than the first 10 MB buffer
+ 11000846  55655 
+ 11000000 -1 

@@ -249,6 +249,12 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     last_stage_ns = qbrt_headless_time_ns();
 }
 
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
+    stage_frame(bgra, w, h);
+    frame_auto = 0;
+    last_stage_ns = qbrt_headless_time_ns();
+}
+
 static void auto_display(uint64_t now) {
     const uint32_t *px;
     int w, h, autodisp;
@@ -291,6 +297,11 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     }
     pthread_mutex_unlock(&evq_mu);
     return got || qbrt_headless_poll_input(ev);
+}
+
+/* The frontend's keys can always arrive. */
+int qbrt_plat_key_can_arrive(void) {
+    return 1;
 }
 
 int qbrt_plat_pad_poll(qbrt_pad_event *ev) {

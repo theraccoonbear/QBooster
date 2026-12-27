@@ -1,0 +1,45 @@
+mode 256 
+cls sum 0 range 0  0 colours 15  0 
+cls 5 sum 16066560 range 5  5 colours 15  0 
+cls 0 sum 0 range 0  0 colours 15  0 
+cls 1,6 sum 2502656 range 6  6 colours 15  0 
+cls 255 sum 14088192 range 255  255 colours 15  0 
+error 5 
+error 5 
+error 5 
+cls errors sum 12142592 range 9  9 colours 15  0 
+cursor after cls 4  0  0  0 
+color 5 5  0 
+color ,6 5  6 
+color 7,8 7  8 
+color 255 255  255 
+error 5 
+error 5 
+error 5 
+error 5 
+error 5 
+unchanged 255  255 
+cls uses background sum 14088192 range 255  255 colours 255  255 
+mode 13 
+cls sum 0 range 0  0 colours 15  0 
+cls 5 sum 16066560 range 5  5 colours 15  0 
+cls 0 sum 0 range 0  0 colours 15  0 
+cls 1,6 sum 2502656 range 6  6 colours 15  0 
+cls 255 sum 14088192 range 255  255 colours 15  0 
+error 5 
+error 5 
+error 5 
+cls errors sum 12142592 range 9  9 colours 15  0 
+cursor after cls 4  0  0  0 
+color 5 5  0 
+color ,6 5  6 
+color 7,8 7  8 
+color 255 255  255 
+error 5 
+error 5 
+error 5 
+error 5 
+error 5 
+unchanged 255  255 
+cls uses background sum 14088192 range 255  255 colours 255  255 
+done

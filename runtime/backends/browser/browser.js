@@ -17,7 +17,8 @@
 //   input: keydown/keyup through keys.js; pointer and wheel events on the
 //     canvas as X11 buttons (a touch on it as the left button); focus
 //     changes; gamepads by navigator.getGamepads; the touch controls
-//     (touch.js) as one more gamepad, beside the part of the stage the
+//     (touch.js) as one more gamepad, or for a program with a touch layout as
+//     on-screen keys (docs/adr/1668-*.md), beside the part of the stage the
 //     canvas is placed in.
 //   audio: each pushed block becomes an AudioBuffer scheduled right after the
 //     one before; the frames still scheduled are _SNDRAWLEN's queue.
@@ -27,12 +28,13 @@
 addToLibrary({
   $qbrtWeb: {
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
-    stretch: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
+    stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
     audio: null, audioEnd: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
     waitStart: null, frames: 0, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
+    hidden: false, wake: null,
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -71,7 +73,7 @@ addToLibrary({
     cv.style.top = y + 'px';
     cv.style.width = w + 'px';
     cv.style.height = h + 'px';
-    cv.style.imageRendering = s.fsMode && s.fsSmooth ? 'auto' : 'pixelated';
+    cv.style.imageRendering = s.smooth || s.fsMode && s.fsSmooth ? 'auto' : 'pixelated';
   },
 
   // A pointer position as the program's window pixel. The window is the
@@ -89,9 +91,15 @@ addToLibrary({
             Math.floor((e.clientY - r.top) * cv.height / r.height)];
   },
 
+  // The events wait here until the program reads input, as a window's wait in
+  // the program's own buffers (libqb's, which hold 8191 _KEYHIT codes, so the
+  // queue must not be the smaller one: runtime/tests/browser/early_keys.bas).
+  // Pointer moves, which a pointer over the page makes without end, stop being
+  // taken at 1024 waiting events so that they cannot crowd keys out.
   $qbrtWebQueue__deps: ['$qbrtWeb'],
   $qbrtWebQueue: (type, code, value, mods, x, y) => {
-    if (qbrtWeb.events.length < 1024)
+    var n = qbrtWeb.events.length;
+    if (n < (type === 3 ? 1024 : 65536))
       qbrtWeb.events.push([type, code, value, mods, x | 0, y | 0]);
   },
 
@@ -157,7 +165,6 @@ addToLibrary({
       qbrtWebPadsHold();
       qbrtWebQueue(2, 0, 0, 0, 0, 0);
     });
-    document.addEventListener('visibilitychange', qbrtWebPadsHold);
     // The buttons held, from PointerEvent.buttons (1 left, 2 right, 4 middle,
     // 8 back, 16 forward), as X11's numbers: a pointer event reports a
     // press or release of a second button held with the first only in its
@@ -329,13 +336,13 @@ addToLibrary({
     qbrtWebPadSync(p, { buttons: p.buttons.map(() => 0), axes: p.axes.map(() => 0) });
   },
 
-  // The pads let go (the page lost focus or is hidden) or not (it is back).
+  // The pads and the touch controls let go (the page lost focus or is hidden:
+  // $qbrtWebListen, $qbrtWebHidden) or not (it is back). The pads are not read
+  // again until the page is back: their state is then reported from zero.
   $qbrtWebPadsHold__deps: ['$qbrtWeb', '$qbrtWebPadRelease'],
-  // (not read again until the page is back: the pad's state is then reported
-  // from zero)
   $qbrtWebPadsHold: () => {
     var s = qbrtWeb;
-    s.padsHold = s.blurred || document.hidden;
+    s.padsHold = s.blurred || s.hidden;
     if (!s.padsHold)
       return;
     for (var p of s.pads.values())
@@ -396,9 +403,36 @@ addToLibrary({
     return 1;
   },
 
-  qbrt_browser_js_resize_stretch__deps: ['$qbrtWeb', '$qbrtWebLayout'],
-  qbrt_browser_js_resize_stretch: () => {
-    qbrtWeb.stretch = true;
+  // _ICON: the page's favicon, a PNG of the image (BGRA, 0xAARRGGBB little-endian, to RGBA with its alpha)
+  qbrt_browser_js_icon__deps: ['$qbrtWeb'],
+  qbrt_browser_js_icon: (bgra, w, h) => {
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var ctx = c.getContext('2d');
+    var image = ctx.createImageData(w, h);
+    var src = HEAPU32.subarray(bgra >> 2, (bgra >> 2) + w * h);
+    var dst = new Uint32Array(image.data.buffer);
+    for (var i = 0; i < src.length; i++) {
+      var p = src[i];
+      dst[i] = (p & 0xFF000000) | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
+    }
+    ctx.putImageData(image, 0, 0);
+    var link = document.querySelector("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.type = 'image/png';
+    link.href = c.toDataURL('image/png');
+  },
+
+  // mode: 1 $RESIZE:ON (the page's canvas is always resizable: nothing to do), 2 STRETCH, 3 SMOOTH (stretch, filtered)
+  qbrt_browser_js_resize__deps: ['$qbrtWeb', '$qbrtWebLayout'],
+  qbrt_browser_js_resize: (mode) => {
+    qbrtWeb.stretch = mode >= 2;
+    qbrtWeb.smooth = mode === 3;
     qbrtWebLayout();
   },
 
@@ -473,13 +507,13 @@ addToLibrary({
   // Every program links this call, so it carries what the page uses:
   // Module.qbrtStart (the host loop, below), Module.qbrtState() (this file's
   // state), Module.qbrtFS (the program's file system, where the tests
-  // look for the files input cases make) and Module.qbrtStorageIdle() (no
+  // look for the files input cases make and make one the program waits for) and Module.qbrtStorageIdle() (no
   // write-back of the kept directories pending).
   qbrt_browser_js_shutdown__deps: ['$qbrtWeb', '$qbrtWebStart', '$qbrtWebStorageIdle', '$FS'],
   qbrt_browser_js_shutdown__postset: `
     Module['qbrtStart'] = (opts) => qbrtWebStart(opts);
     Module['qbrtState'] = () => qbrtWeb;
-    Module['qbrtFS'] = { analyzePath: (p) => FS.analyzePath(p) };
+    Module['qbrtFS'] = { analyzePath: (p) => FS.analyzePath(p), writeFile: (p, d) => FS.writeFile(p, d) };
     Module['qbrtStorageIdle'] = () => qbrtWebStorageIdle();
   `,
   qbrt_browser_js_shutdown: () => {
@@ -546,17 +580,55 @@ addToLibrary({
     return !st || st.roots.every((r) => !r.mount.idbPersistState);
   },
 
+  // --- the page-hidden signal (docs/adr/1511-*.md) -----------------------------
+
+  // While the page is hidden (visibilitychange to hidden, or pagehide) the
+  // empty file /tmp/qbrt_hidden exists in the program's file system; it is
+  // removed when the page is visible again (visibilitychange to visible,
+  // pageshow). /tmp is made by Emscripten's file system and is never one of
+  // the kept directories, so the file is not written back. The loop is woken
+  // at each change (qbrtWeb.wake), so that a wait for an animation frame,
+  // which a hidden page never gets, ends at once.
+  $qbrtWebHidden__deps: ['$qbrtWeb', '$qbrtWebPadsHold', '$FS'],
+  $qbrtWebHidden: () => {
+    var s = qbrtWeb, path = '/tmp/qbrt_hidden';
+    var set = (hidden) => {
+      if (hidden === s.hidden)
+        return;
+      s.hidden = hidden;
+      try {
+        FS.mkdirTree('/tmp');
+        if (hidden)
+          FS.writeFile(path, '');
+        else
+          FS.unlink(path);
+      } catch (e) {
+        // the program removed it itself
+      }
+      qbrtWebPadsHold();
+      if (s.wake)
+        s.wake();
+    };
+    var now = () => document.visibilityState === 'hidden';
+    document.addEventListener('visibilitychange', () => set(now()));
+    window.addEventListener('pagehide', () => set(true));
+    window.addEventListener('pageshow', () => set(now()));
+    s.hidden = false;
+    set(now());
+  },
+
   // --- the host loop ---------------------------------------------------------
 
-  // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, pollBudgetNs, persist, storageKey,
+  // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, touchKeys, pollBudgetNs, persist, storageKey,
   // onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
-  // default), 'on' or 'off' (touch.js, Controls.start). persist lists the
+  // default), 'on' or 'off' (touch.js, Controls.start); touchKeys is the program's
+  // on-screen keys, config.js's touch (touch.js, checkSpec). persist lists the
   // directories kept across visits (default none), storageKey names their
   // databases ($qbrtWebStorage).
-  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$stringToNewUTF8', '$FS', 'malloc',
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
     var s = qbrtWeb;
@@ -578,13 +650,29 @@ addToLibrary({
       }
     }
     qbrtWebListen();
-    // the touch controls' pad is attached when they come on, and its events
-    // go in the pad queue as a gamepad's do
-    s.touch = new qbrtTouch.Controls(s.stage, new qbrtTouch.Pad((ev) => s.padEvents.push(ev)), () => {
-      s.touch.pad.attach(s.padIds++);
-      s.stage.style.touchAction = 'none';
-      qbrtWebLayout();
-    });
+    // A program with a touch layout in its config (opts.touchKeys, touch.js,
+    // docs/adr/1668-*.md) gets on-screen keys instead: they are key events,
+    // through the same State as the page's own.
+    if (opts.touchKeys) {
+      var err = qbrtTouch.checkSpec(opts.touchKeys, qbrtKeys.usage);
+      if (err)
+        throw new Error('the touch layout: ' + err);
+      s.touch = new qbrtTouch.KeyControls(s.stage, new qbrtTouch.KeyPad((e) => {
+        for (var k of s.keys.event(e))
+          qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
+      }), opts.touchKeys, () => {
+        s.stage.style.touchAction = 'none';
+        qbrtWebLayout();
+      });
+    } else {
+      // the touch controls' pad is attached when they come on, and its events
+      // go in the pad queue as a gamepad's do
+      s.touch = new qbrtTouch.Controls(s.stage, new qbrtTouch.Pad((ev) => s.padEvents.push(ev)), () => {
+        s.touch.pad.attach(s.padIds++);
+        s.stage.style.touchAction = 'none';
+        qbrtWebLayout();
+      });
+    }
     s.touch.start(opts.touch || 'auto');
     // after the AudioContext, which must be made during the gesture
     await qbrtWebStorage(opts.persist || [], opts.storageKey || '');
@@ -592,6 +680,7 @@ addToLibrary({
     // the program's directory, which it makes current: the data package may
     // not have made it
     FS.mkdirTree(prog.replace(/\/[^/]*$/, '') || '/');
+    qbrtWebHidden();
     var argv = [prog].concat(opts.args || []);
     var ptrs = _malloc(4 * (argv.length + 1));
     argv.forEach((a, i) => { HEAPU32[(ptrs >> 2) + i] = stringToNewUTF8(a); });
@@ -599,7 +688,20 @@ addToLibrary({
     var budget = opts.pollBudgetNs === undefined ? -1 : opts.pollBudgetNs;
     if (_qbrt_browser_start(argv.length, ptrs, budget) !== 0)
       throw new Error('cannot start the program');
-    var frame = () => new Promise((res) => requestAnimationFrame(() => res()));
+    // a hidden page gets no animation frames: its frames are timers
+    var frame = () => new Promise((res) => {
+      var done = () => {
+        if (s.wake === done)
+          s.wake = null;
+        res();
+      };
+      if (s.hidden) {
+        setTimeout(done, 16);
+      } else {
+        s.wake = done;
+        requestAnimationFrame(done);
+      }
+    });
     var later = (ms) => new Promise((res) => setTimeout(res, ms));
     var chan = new MessageChannel(), pending = [];
     chan.port1.onmessage = () => pending.shift()();

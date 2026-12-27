@@ -2,7 +2,9 @@
 <!-- The manifest of a program built by scripts/android-build.sh
      (docs/adr/1072-*.md): SDL's android-project manifest with QbrtActivity
      as the activity. The script fills in the package and the label;
-     aapt2 sets the version and the SDK levels. Landscape, as a desktop
+     aapt2 sets the version and the SDK levels, and @INTERNET@ is the INTERNET
+     permission of a build with an HTTP backend (docs/adr/1520-*.md) or nothing.
+     Landscape, as a desktop
      window is; full screen; the native libraries are extracted at install. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="@PACKAGE@"
@@ -16,6 +18,7 @@
     <uses-feature android:name="android.hardware.type.pc" android:required="false" />
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    @INTERNET@
 
     <application android:label="@LABEL@"
         android:icon="@mipmap/ic_launcher"

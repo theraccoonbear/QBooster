@@ -1,0 +1,33 @@
+whole
+record
+range
+below one
+error 5 on line 28 
+error 5 on line 29 
+error 5 on line 30 
+error 5 on line 31 
+error 5 on line 32 
+error 5 on line 33 
+error 5 on line 34 
+error 5 on line 35 
+error 5 on line 36 
+binary
+error 5 on line 39 
+error 5 on line 41 
+error 5 on line 42 
+sequential
+variables
+closed
+error 52 on line 59 
+error 52 on line 60 
+error 52 on line 61 
+error 52 on line 62 
+error 52 on line 63 
+error 52 on line 64 
+error 52 on line 65 
+error 52 on line 67 
+error 52 on line 68 
+error first
+error 52 on line 70 
+error 52 on line 72 
+error 52 on line 73 

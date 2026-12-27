@@ -17,10 +17,17 @@ mkdir -p "$P/sub" "$T/data/stand"
 printf '$CONSOLE:ONLY\nPRINT "args:"; _COMMANDCOUNT\nFOR i = 1 TO _COMMANDCOUNT: PRINT "["; COMMAND$(i); "]": NEXT\nOPEN "made.txt" FOR OUTPUT AS #1\nPRINT #1, "hello"\nCLOSE #1\nPRINT "no newline";\nSYSTEM 3\n' >"$P/sub/good.bas"
 printf '$CONSOLE:ONLY\na = 1: b = 2\n_GLRENDER _BEHIND\nPRINT a\nSYSTEM\n' >"$P/rejected.bas"
 printf '$CONSOLE:ONLY\nPRINT "same"\nSYSTEM\n' >"$P/other.bas"
+printf '$CONSOLE:ONLY\nPRINT "clock"\nSYSTEM\n' >"$P/inst.bas"
 git -C "$P" init -q
 git -C "$P" add -A
 git -C "$P" -c user.name=t -c user.email=t@t commit -q -m t
 printf '# test\nentry\tgood\tsub/good.bas\nrun\tgood\tone two\t\tthree\nrun\tgood\nentry\trejected\trejected.bas\nrun\trejected\nentry\tother\tother.bas\nrun\tother\n' >"$T/data/stand/runs.tsv"
+# an instrumented entry (ADR-1629): a sed script, a keys file and a stand-in helper
+printf 'entry\tinst\tinst.bas\tinst.sed\tk.txt\nrun\tinst\nentry\tnosed\tinst.bas\tnothing.sed\tk.txt\nrun\tnosed\n' >>"$T/data/stand/runs.tsv"
+printf 's/^PRINT "clock"$/PRINT "fixed": QBInit/\n' >"$T/data/stand/inst.sed"
+printf 's/^NOT PRESENT$/x/\n' >"$T/data/stand/nothing.sed"
+printf 'hello\n' >"$T/data/stand/k.txt"
+printf 'SUB QBInit\n    OPEN "keys.txt" FOR INPUT AS #9\n    LINE INPUT #9, k$\n    CLOSE #9\n    PRINT "keys:"; k$\nEND SUB\n' >"$T/data/frames-helper.bas"
 
 h() { # PASSING-CONTENT: run the harness, output in $T/out.txt, exit status in $st
     printf '%s\n' "$1" >"$T/passing.txt"
@@ -48,6 +55,13 @@ grep -qxF '== exit 3' "$tr" && grep -qxF '== no newline at the end' "$tr" &&
     grep -qE '^[0-9a-f]{64} [0-9]+ made\.txt$' "$tr" && ! grep -qE ' good(\.exe)?$' "$tr"
 check "exit status, a missing final newline and the files left behind (not the executable)" $?
 
+tri="$T/build/qbooster/stand/inst.txt"
+grep -qxF 'fixed' "$tri" && grep -qxF 'keys:hello' "$tri" && grep -qE '^[0-9a-f]{64} [0-9]+ keys\.txt$' "$tri"
+check "an instrumented entry runs the sed-edited copy with the helper and its keys file" $?
+[ "$(result nosed)" = transpile-fail ] && grep -q 'changed nothing' "$T/out.txt"
+check "an instrumentation script that changes nothing fails the entry" $?
+[ -z "$(git -C "$P" status --porcelain --untracked-files=all)" ]; check "the checkout is untouched by an instrumented build" $?
+
 mkdir -p "$T/data/stand/expected"
 head=$(git -C "$P" rev-parse HEAD)
 for e in good other; do
@@ -74,6 +88,39 @@ touch "$P/stray"
 h ""
 [ "$st" -eq 2 ] && grep -q 'has local changes' "$T/out.txt"; check "a checkout with local changes is refused" $?
 rm -f "$P/stray"
+
+# a program that lives in this repository (ADR-1639): built unmodified from a copy, its pin a hash of its
+# files, the files named by the entry's keys field copied next to the executable
+I="$T/inrepo-src"
+mkdir -p "$I" "$T/idata/inrepo"
+printf '$CONSOLE:ONLY\nOPEN COMMAND$(1) FOR INPUT AS #1\nLINE INPUT #1, a$\nPRINT "read:"; a$\nSYSTEM\n' >"$I/p.bas"
+printf 'source\tin-repo\t%s\nentry\tmain\tp.bas\t\t*.keys.txt\nrun\tmain\tone.keys.txt\n' "$I" >"$T/idata/inrepo/runs.tsv"
+printf 'hello\n' >"$T/idata/inrepo/one.keys.txt"
+hi() { # PASSING-CONTENT
+    printf '%s\n' "$1" >"$T/passing.txt"
+    QBOOSTER_ORACLE_DATA="$T/idata" QBOOSTER_ORACLE_PASSING="$T/passing.txt" QBOOSTER_ORACLE_OUT="$T/ibuild" \
+        timeout 600 "$ROOT/scripts/oracle-programs.sh" inrepo </dev/null >"$T/out.txt" 2>&1
+    st=$?
+}
+hi ""
+tri="$T/ibuild/qbooster/inrepo/main.txt"
+awk '$1 == "inrepo/main" { print $2 }' "$T/out.txt" | grep -qx differs &&
+    grep -qxF 'read:hello' "$tri" && grep -qE '^[0-9a-f]{64} [0-9]+ one\.keys\.txt$' "$tri"
+check "an in-repo program is built from a copy and runs with its keys file beside it" $?
+[ -z "$(find "$I" -type f ! -name p.bas)" ]; check "the in-repo source tree is untouched" $?
+mkdir -p "$T/idata/inrepo/expected"
+cp "$tri" "$T/inrepo-transcript.txt"
+{ echo "# commit: stale"; cat "$T/inrepo-transcript.txt"; } >"$T/idata/inrepo/expected/main.txt"
+hi ""
+[ "$st" -eq 2 ] && grep -q 'blessed for inrepo stale' "$T/out.txt"; check "an in-repo program's transcripts blessed for another pin are refused" $?
+pin=$(sed -n 's/.*the pin is \(in-repo sha256:[0-9a-f]*\):.*/\1/p' "$T/out.txt")
+[ -n "$pin" ]; check "the refusal names the in-repo pin" $?
+{ echo "# commit: $pin"; cat "$T/inrepo-transcript.txt"; } >"$T/idata/inrepo/expected/main.txt"
+hi "inrepo/main"
+[ "$st" -eq 0 ] && awk '$1 == "inrepo/main" { print $2 }' "$T/out.txt" | grep -qx pass; check "an in-repo entry passes against transcripts blessed for its pin" $?
+printf "' changed\n" >>"$I/p.bas"
+hi ""
+[ "$st" -eq 2 ] && grep -q 'blessed for inrepo in-repo sha256' "$T/out.txt"; check "changing the in-repo source needs a re-bless" $?
 
 if [ "$fail" -gt 0 ]; then
     echo "oracle-programs-test: $fail failed"

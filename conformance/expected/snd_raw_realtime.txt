@@ -8,4 +8,4 @@ took about a second-1 -1
 reached the target-1 -1 
 at most the target-1 
 played no faster than the clock-1 
-played at least half the time-1 
+played something-1 

@@ -581,19 +581,17 @@ static void using_free(qbrt_using *u) {
 /* With an error pending, the text so far is still written, without a line
  * end, and the error stays pending (skip_pu in xprint). */
 void qbrt_using_print(qbrt_using *u, int32_t newline) {
-    qbrt_str s = {u->out, u->olen, u->ocap, 0};
+    qbrt_str s = {u->out, u->olen, u->ocap, 0, NULL};
     int32_t e = qbrt_new_error;
     qbrt_new_error = 0;
-    qbrt_print(&s);
+    qbrt_print_raw(&s, e ? 0 : newline);
     if (e)
         qbrt_new_error = e;
-    else if (newline)
-        qbrt_print_newline();
     using_free(u);
 }
 
 void qbrt_using_file_print(qbrt_using *u, int32_t fileno, int32_t newline) {
-    qbrt_str s = {u->out, u->olen, u->ocap, 0};
+    qbrt_str s = {u->out, u->olen, u->ocap, 0, NULL};
     int32_t e = qbrt_new_error;
     qbrt_new_error = 0;
     qbrt_file_print(fileno, &s, 0, 0, e ? 0 : newline);

@@ -1,0 +1,11 @@
+[abcd] 4 
+[ab  ] 4 
+[hello] 5 
+[ab  ] 4 
+[xy  ] 4 
+[xy  ] 4 [xyz] 3 
+ 7 ab  
+ 1235 
+aZ  
+[aZ  ] 4 
+ 5.5 

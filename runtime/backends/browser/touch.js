@@ -18,6 +18,9 @@
 // (32768 / 65535) * 2 - 1, not 0. Like libstem, the pad reports nothing
 // until a value changes.
 //
+// Programs that read only the keyboard get on-screen keys instead of the pad
+// (KeyControls, below; docs/adr/1668-*.md).
+//
 // Layout: the controls take a band of the stage that the screen is not
 // placed in, so they never cover the game: the side columns in landscape,
 // a band at the bottom in portrait. layout() gives that split; browser.js
@@ -356,7 +359,320 @@ var qbrtTouch = (() => {
     }
   }
 
-  return { NAME, VENDOR, PRODUCT, BUTTONS, AXES, REST, scaled, stickAxis, fromStandard, layout, Pad, Controls };
+
+  // --- keys for keyboard programs (docs/adr/1668-*.md) ----------------------
+  //
+  // A program that reads only the keyboard gets on-screen keys instead of the
+  // pad: a d-pad and labelled buttons, set per app in the manifest
+  // (apps/apps.json, "touch"; scripts/web-build.sh puts it in config.js):
+  //   { "dpad": true | { "up": CODE, "down": CODE, "left": CODE, "right": CODE },
+  //     "buttons": [ { "label": TEXT, "code": CODE }, ... ] }
+  // CODE is a KeyboardEvent.code (keys.js's table); true is the arrow keys.
+  // A touch on a control is a key down and its release a key up, the events a
+  // keyboard gives, so INKEY$, _KEYHIT and _KEYDOWN see them; a key held long
+  // enough repeats as a held key does.
+
+  const ARROWS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+  const MAX_BUTTONS = 8;
+
+  const dpadMap = (spec) => (spec.dpad === true ? ARROWS : spec.dpad) || null;
+
+  // The reason a spec is not usable, or null. known(code) says whether a
+  // KeyboardEvent.code has a key (qbrtKeys.usage).
+  function checkSpec(spec, known) {
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec))
+      return 'not an object';
+    for (const k of Object.keys(spec))
+      if (k !== 'dpad' && k !== 'buttons')
+        return `unknown field ${k}`;
+    const d = spec.dpad;
+    if (d !== undefined && d !== true) {
+      if (!d || typeof d !== 'object')
+        return 'dpad must be true or an object of up, down, left, right';
+      for (const dir of Object.keys(ARROWS))
+        if (typeof d[dir] !== 'string' || !known(d[dir]))
+          return `dpad.${dir} is not a key code`;
+      for (const k of Object.keys(d))
+        if (!(k in ARROWS))
+          return `unknown dpad field ${k}`;
+    }
+    const b = spec.buttons === undefined ? [] : spec.buttons;
+    if (!Array.isArray(b) || b.length > MAX_BUTTONS)
+      return `buttons must be a list of at most ${MAX_BUTTONS}`;
+    for (const [i, x] of b.entries()) {
+      if (!x || typeof x.label !== 'string' || !x.label.trim())
+        return `button ${i + 1} has no label`;
+      if (typeof x.code !== 'string' || !known(x.code))
+        return `button ${x.label}: ${x.code} is not a key code`;
+      for (const k of Object.keys(x))
+        if (k !== 'label' && k !== 'code')
+          return `button ${x.label}: unknown field ${k}`;
+    }
+    if (!dpadMap(spec) && !b.length)
+      return 'no d-pad and no buttons';
+    return null;
+  }
+
+  // The keys a finger at (dx, dy) from the d-pad's centre holds, in units of
+  // its radius, y down: none inside the dead zone, else eight directions,
+  // each diagonal holding two keys (an axis counts when its share of the
+  // distance is over sin 22.5 degrees).
+  function dpadDirs(dx, dy) {
+    const m = Math.hypot(dx, dy);
+    if (m < 0.2)
+      return [];
+    const t = 0.3827 * m, out = [];
+    if (dy < -t) out.push('up');
+    if (dy > t) out.push('down');
+    if (dx < -t) out.push('left');
+    if (dx > t) out.push('right');
+    return out;
+  }
+
+  const real = { after: (ms, fn) => setTimeout(fn, ms), every: (ms, fn) => setInterval(fn, ms),
+                 cancel: (h) => { clearTimeout(h); clearInterval(h); } };
+  const REPEAT_DELAY = 500, REPEAT_EVERY = 33;
+
+  // The keys the on-screen controls hold. emit(e) gets what a page's
+  // keydown and keyup listener gets: { type, code, repeat }. Each owner (a
+  // finger) holds a set of codes; a key is down while any owner holds it.
+  class KeyPad {
+    constructor(emit, clock = real) {
+      this.emit = emit;
+      this.clock = clock;
+      this.owners = new Map();   // owner -> array of codes
+      this.down = new Map();     // code -> repeat timer handles
+    }
+
+    set(owner, codes) {
+      if (codes.length)
+        this.owners.set(owner, codes);
+      else
+        this.owners.delete(owner);
+      const want = new Set([].concat(...this.owners.values()));
+      for (const code of [...this.down.keys()])
+        if (!want.has(code))
+          this.release(code);
+      for (const code of want)
+        if (!this.down.has(code))
+          this.press(code);
+    }
+
+    press(code) {
+      const h = { delay: null, every: null };
+      this.down.set(code, h);
+      this.emit({ type: 'keydown', code, repeat: false });
+      h.delay = this.clock.after(REPEAT_DELAY, () => {
+        this.emit({ type: 'keydown', code, repeat: true });
+        h.every = this.clock.every(REPEAT_EVERY, () => this.emit({ type: 'keydown', code, repeat: true }));
+      });
+    }
+
+    release(code) {
+      const h = this.down.get(code);
+      this.clock.cancel(h.delay);
+      if (h.every !== null)
+        this.clock.cancel(h.every);
+      this.down.delete(code);
+      this.emit({ type: 'keyup', code, repeat: false });
+    }
+
+    releaseAll() {
+      this.owners.clear();
+      for (const code of [...this.down.keys()])
+        this.release(code);
+    }
+  }
+
+  // The split of a stage of ow by oh for a spec, as layout() gives it for the
+  // pad: game is where the screen goes; dpad is the d-pad's square and
+  // buttons the buttons' boxes, each { x, y, w, h }, in the bands outside it:
+  // a column on each side in landscape (the d-pad left, the buttons right), a
+  // band at the bottom in portrait.
+  function keyLayout(ow, oh, spec) {
+    const n = (spec.buttons || []).length, hasD = !!dpadMap(spec);
+    const bd = Math.round(clamp(Math.min(ow, oh) * 0.16, 44, 76));
+    const gap = Math.round(bd * 0.15);
+    const cols = Math.max(1, Math.ceil(n / 4)), rows = Math.max(1, Math.ceil(n / cols));
+    let game, left, right;
+    if (ow > oh) {
+      const cw = Math.min(3 * bd + 4 * gap, Math.floor(ow * 0.3));
+      const lw = hasD ? cw : 0, rw = n ? cw : 0;
+      game = { x: lw, y: 0, w: ow - lw - rw, h: oh };
+      left = { x: 0, y: 0, w: lw, h: oh };
+      right = { x: ow - rw, y: 0, w: rw, h: oh };
+    } else {
+      const need = Math.max(hasD ? 3 * bd + 4 * gap : 0, n ? rows * Math.round(bd * 0.9) + (rows + 1) * gap : 0);
+      const bh = Math.min(need, Math.floor(oh * 0.45));
+      const half = Math.floor(ow / 2);
+      const lw = hasD && n ? half : hasD ? ow : 0, rw = n ? ow - lw : 0;
+      game = { x: 0, y: 0, w: ow, h: oh - bh };
+      left = { x: 0, y: oh - bh, w: lw, h: bh };
+      right = { x: lw, y: oh - bh, w: rw, h: bh };
+    }
+    const out = { game, bd, buttons: [] };
+    if (hasD) {
+      const s = Math.max(48, Math.min(left.w - 2 * gap, left.h - 2 * gap, 3 * bd + 2 * gap));
+      out.dpad = { x: left.x + Math.round((left.w - s) / 2), y: left.y + Math.round((left.h - s) / 2), w: s, h: s };
+    }
+    if (n) {
+      const cw = Math.min(Math.floor((right.w - (cols + 1) * gap) / cols), Math.round(bd * 2.6));
+      const ch = Math.min(Math.floor((right.h - (rows + 1) * gap) / rows), Math.round(bd * 1.3));
+      const top = right.y + Math.round((right.h - rows * ch - (rows - 1) * gap) / 2);
+      const side = right.x + Math.round((right.w - cols * cw - (cols - 1) * gap) / 2);
+      for (let i = 0; i < n; i++)
+        out.buttons.push({ x: side + (i % cols) * (cw + gap), y: top + Math.floor(i / cols) * (ch + gap), w: cw, h: ch });
+    }
+    return out;
+  }
+
+  const KEY_CSS = `
+.qbrt-touch .qbrt-key { border-radius: 14px; text-align: center; line-height: 1.1; padding: 0 2px; }
+.qbrt-touch .qbrt-dpad { border: 2px solid rgba(255,255,255,0.30); background: rgba(255,255,255,0.05); border-radius: 50%; }
+.qbrt-touch .qbrt-dpad > i { position: absolute; width: 0; height: 0; border: solid transparent; pointer-events: none;
+  opacity: 0.55; }
+.qbrt-touch .qbrt-dpad > i.qbrt-on { opacity: 1; }
+`;
+
+  // The on-screen keys on a stage: the same interface as Controls (start,
+  // enable, layout, release, rects), with a KeyPad where Controls has a pad.
+  class KeyControls extends Controls {
+    constructor(stage, keypad, spec, onEnable) {
+      super(stage, null, onEnable);
+      this.keypad = keypad;
+      this.spec = spec;
+      this.dirs = dpadMap(spec);
+      this.arrows = {};
+    }
+
+    build() {
+      const style = document.createElement('style');
+      style.textContent = CSS + KEY_CSS;
+      document.head.appendChild(style);
+      const root = this.root = document.createElement('div');
+      root.className = 'qbrt-touch';
+      this.el = {};
+      const add = (key, cls, label) => {
+        const d = document.createElement('div');
+        d.className = cls;
+        d.dataset.control = key;
+        if (label)
+          d.textContent = label;
+        root.appendChild(d);
+        this.el[key] = d;
+        return d;
+      };
+      if (this.dirs) {
+        const d = add('dpad', 'qbrt-dpad');
+        for (const dir of Object.keys(ARROWS)) {
+          const a = document.createElement('i');
+          d.appendChild(a);
+          this.arrows[dir] = a;
+        }
+      }
+      (this.spec.buttons || []).forEach((b, i) => add('key' + i, 'qbrt-btn qbrt-key', b.label));
+      this.stage.appendChild(root);
+      root.addEventListener('pointerdown', (e) => this.down(e));
+      window.addEventListener('pointermove', (e) => this.move(e));
+      window.addEventListener('pointerup', (e) => this.up(e));
+      window.addEventListener('pointercancel', (e) => this.up(e));
+      root.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    layout(ow, oh) {
+      const L = this.boxes = keyLayout(ow, oh, this.spec);
+      const put = (el, b) => Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+      if (L.dpad) {
+        put(this.el.dpad, L.dpad);
+        // an arrow is a triangle at the edge of the circle's square
+        const s = L.dpad.w, t = Math.round(s * 0.11), off = Math.round(s * 0.1);
+        const c = Math.round(s / 2) - 2;
+        const set = (a, css) => Object.assign(a.style, css);
+        set(this.arrows.up, { left: c - t + 'px', top: off + 'px', borderWidth: `0 ${t}px ${t * 1.4}px`, borderBottomColor: '#fff' });
+        set(this.arrows.down, { left: c - t + 'px', bottom: off + 'px', borderWidth: `${t * 1.4}px ${t}px 0`, borderTopColor: '#fff' });
+        set(this.arrows.left, { top: c - t + 'px', left: off + 'px', borderWidth: `${t}px ${t * 1.4}px ${t}px 0`, borderRightColor: '#fff' });
+        set(this.arrows.right, { top: c - t + 'px', right: off + 'px', borderWidth: `${t}px 0 ${t}px ${t * 1.4}px`, borderLeftColor: '#fff' });
+      }
+      (this.spec.buttons || []).forEach((b, i) => {
+        const r = L.buttons[i], el = this.el['key' + i];
+        put(el, r);
+        const fit = Math.min(r.h * 0.36, (r.w - 8) / (Math.max(3, b.label.length) * 0.72), 22);
+        el.style.fontSize = Math.max(11, Math.round(fit)) + 'px';
+      });
+      return L.game;
+    }
+
+    down(e) {
+      const key = e.target.dataset && e.target.dataset.control;
+      if (!key || this.held.has(e.pointerId))
+        return;
+      e.preventDefault();
+      this.held.set(e.pointerId, key);
+      this.apply(e.pointerId, e);
+    }
+
+    move(e) {
+      if (this.held.get(e.pointerId) === 'dpad') {
+        e.preventDefault();
+        this.apply(e.pointerId, e);
+      }
+    }
+
+    up(e) {
+      const key = this.held.get(e.pointerId);
+      if (!key)
+        return;
+      this.held.delete(e.pointerId);
+      this.keypad.set(e.pointerId, []);
+      this.show();
+    }
+
+    // the keys the pointer's control holds now
+    apply(id, e) {
+      const key = this.held.get(id);
+      let codes;
+      if (key === 'dpad') {
+        const r = this.el.dpad.getBoundingClientRect(), h = r.width / 2;
+        codes = dpadDirs((e.clientX - r.left - h) / h, (e.clientY - r.top - h) / h).map((d) => this.dirs[d]);
+      } else {
+        codes = [this.spec.buttons[+key.slice(3)].code];
+      }
+      this.keypad.set(id, codes);
+      this.show();
+    }
+
+    // what is lit: the buttons and arrows whose keys are down
+    show() {
+      const down = new Set(this.keypad.down.keys());
+      (this.spec.buttons || []).forEach((b, i) => this.el['key' + i].classList.toggle('qbrt-on', down.has(b.code)));
+      if (this.dirs)
+        for (const dir of Object.keys(ARROWS))
+          this.arrows[dir].classList.toggle('qbrt-on', down.has(this.dirs[dir]));
+      this.el.dpad && this.el.dpad.classList.toggle('qbrt-on', [...this.held.values()].includes('dpad'));
+    }
+
+    // every key let go, as Controls.release: browser.js calls it when the page
+    // loses focus or is hidden, whether or not the controls are on
+    release() {
+      if (!this.enabled)
+        return;
+      this.held.clear();
+      this.keypad.releaseAll();
+      this.show();
+    }
+
+    rects() {
+      const out = {};
+      for (const k in this.el) {
+        const r = this.el[k].getBoundingClientRect();
+        out[k] = { x: r.left, y: r.top, w: r.width, h: r.height };
+      }
+      return out;
+    }
+  }
+
+  return { NAME, VENDOR, PRODUCT, BUTTONS, AXES, REST, scaled, stickAxis, fromStandard, layout, Pad, Controls,
+           ARROWS, MAX_BUTTONS, checkSpec, dpadDirs, keyLayout, KeyPad, KeyControls };
 })();
 
 if (typeof module !== 'undefined' && module.exports)

@@ -2,8 +2,11 @@
 # Tests of scripts/merge-pr.sh with a stand-in gh on PATH: argument validation
 # and the precondition checks that stop before any check-wait, local build or
 # merge, the behind-main decision (git ancestry, in a scratch repo), and that
-# any check that is not passing blocks the merge. The stand-in refuses every
-# gh call other than "pr view" and, when a test sets them up, "pr checks".
+# any check that is not passing blocks the merge, and the red-main stop. The
+# stand-in refuses every gh call other than "pr view", "run list", "run view"
+# and, when a test sets them up, "pr checks" and "pr merge". Main's runs come
+# from $T/done[.N] (completed runs; N is the call number) and $T/prog, one
+# "id<TAB>conclusion<TAB>url" row each, and their jobs from $T/jobs.ID.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -15,7 +18,29 @@ cat >"$T/bin/gh" <<'STUB'
 #!/bin/sh
 echo "$*" >>"$STUB_LOG"
 if [ "$1 $2" = "pr view" ]; then
+    case "$*" in
+        *--jq*) cat "$STUB_BODY"; exit 0 ;;
+    esac
     cat "$STUB_JSON"
+    exit 0
+fi
+if [ "$1 $2" = "run list" ]; then
+    case "$*" in
+        *"--status completed"*)
+            c=$(cat "$STUB_DIR/calls" 2>/dev/null || echo 0)
+            c=$((c + 1))
+            echo "$c" >"$STUB_DIR/calls"
+            if [ -f "$STUB_DIR/done.$c" ]; then cat "$STUB_DIR/done.$c"; else cat "$STUB_DIR/done"; fi ;;
+        *) cat "$STUB_DIR/prog" ;;
+    esac
+    exit 0
+fi
+if [ "$1 $2" = "run view" ]; then
+    cat "$STUB_DIR/jobs.$3"
+    exit 0
+fi
+if [ "$1 $2" = "pr merge" ] && [ -n "${STUB_MERGE_OK:-}" ]; then
+    printf '{"state":"MERGED","mergeCommit":{"oid":"deadbeef"}}\n' >"$STUB_JSON"
     exit 0
 fi
 if [ "$1 $2" = "pr checks" ] && [ -n "${STUB_ALL_CHECKS:-}" ]; then
@@ -33,7 +58,7 @@ echo "stub gh: unexpected call: $*" >&2
 exit 99
 STUB
 chmod +x "$T/bin/gh"
-export PATH="$T/bin:$PATH" STUB_LOG="$T/log" STUB_JSON="$T/json"
+export PATH="$T/bin:$PATH" STUB_LOG="$T/log" STUB_JSON="$T/json" STUB_DIR="$T" STUB_BODY="$T/body"
 
 fail=0
 check() {
@@ -53,6 +78,15 @@ pr() { # STATE DRAFT BASE MERGEABLE
 [ "$(status -5)" = 2 ]; check "negative number is a usage error" $?
 [ "$(status --force 5)" = 2 ]; check "unknown option is a usage error" $?
 [ ! -s "$T/log" ]; check "usage errors make no gh call" $?
+
+green() { # main is green: a successful completed run, nothing in progress
+    rm -f "$T"/done.* "$T"/calls
+    printf '900\tsuccess\thttps://example.invalid/runs/900\n' >"$T/done"
+    : >"$T/prog"
+    printf 'build-test\tsuccess\npages\tcancelled\nios\tskipped\n' >"$T/jobs.900"
+}
+green
+: >"$T/body"
 
 pr MERGED false main MERGEABLE
 [ "$(status 7)" = 1 ] && grep -q "not open" "$T/out"; check "closed PR is refused" $?
@@ -116,5 +150,162 @@ printf 'build-test\tpass\t1m\turl\t\nportability (macos-latest)\tpending\t0\turl
 STUB_ALL_CHECKS="$T/checks" MERGE_PR_ALL_CHECKS_SECS=1 runin --no-local 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "portability (macos-latest) (pending)" "$T/out" && ! grep -q '^pr merge' "$T/log"
 check "a check still pending at the timeout blocks the merge" $?
+
+# Red main. After the precondition checks and before any check-wait.
+red() { # RUN_ID CONCLUSION JOB-CONCLUSION
+    printf '%s\t%s\thttps://example.invalid/runs/%s\n' "$1" "$2" "$1" >"$T/done"
+    printf 'build-test\tsuccess\ncontainer\t%s\n' "$3" >"$T/jobs.$1"
+}
+pr OPEN false main MERGEABLE
+red 901 failure failure
+: >"$T/log"
+[ "$(status 7)" = 1 ] && grep -q "main is red: merging stops until main is green; see CLAUDE.md CI triage" "$T/out" &&
+    grep -q "runs/901" "$T/out" && grep -q "container (failure)" "$T/out" && ! grep -q 'build-test (' "$T/out" &&
+    ! grep -q -e '^pr checks' -e '^pr merge' "$T/log"
+check "main red (failure) refuses, naming the run and the failed job" $?
+
+red 902 failure timed_out
+[ "$(status 7)" = 1 ] && grep -q "container (timed_out)" "$T/out"
+check "main red via timed_out refuses" $?
+
+red 903 startup_failure startup_failure
+[ "$(status 7)" = 1 ] && grep -q "container (startup_failure)" "$T/out"
+check "main red via startup_failure refuses" $?
+
+printf '904\tfailure\thttps://example.invalid/runs/904\n' >"$T/done"
+: >"$T/jobs.904"
+[ "$(status 7)" = 1 ] && grep -q "run failure" "$T/out"
+check "a failed run with no jobs is red" $?
+
+green
+printf '910\tsuccess\thttps://example.invalid/runs/910\n' >"$T/done"
+printf 'build-test\tsuccess\npages\tcancelled\n' >"$T/jobs.910"
+: >"$T/log"
+[ "$(runin 7)" = 1 ] && ! grep -q "main is red" "$T/out" && grep -q '^pr checks' "$T/log"
+check "main with only a cancelled pages job is not red" $?
+
+green
+printf '911\t\thttps://example.invalid/runs/911\n' >"$T/prog"
+printf 'build-test\tfailure\nportability\t\n' >"$T/jobs.911"
+[ "$(status 7)" = 1 ] && grep -q "main is red" "$T/out" && grep -q "build-test (failure)" "$T/out"
+check "an in-progress main run with a failed job is red" $?
+
+green
+printf '912\t\thttps://example.invalid/runs/912\n' >"$T/prog"
+printf 'build-test\tsuccess\nportability\t\n' >"$T/jobs.912"
+[ "$(runin 7)" = 1 ] && ! grep -q "main is red" "$T/out" && grep -q "required checks did not pass" "$T/out"
+check "an in-progress main run with no failed job is not red" $?
+
+# A run cancelled by a later push says nothing about main: the red run behind
+# it still counts, and --fixes-red must name that red run.
+behind_cancelled() { # CANCELLED-ID RUN-ID RUN-CONCLUSION JOB-CONCLUSION
+    red "$2" "$3" "$4"
+    printf '%s\tcancelled\thttps://example.invalid/runs/%s\n%s\t%s\thttps://example.invalid/runs/%s\n' \
+        "$1" "$1" "$2" "$3" "$2" >"$T/done"
+}
+green
+behind_cancelled 941 940 failure failure
+printf 'build-test\tpass\t1m\turl\t\n' >"$T/checks"
+printf '942\t\thttps://example.invalid/runs/942\n' >"$T/prog"
+printf 'build-test\t\n' >"$T/jobs.942"
+[ "$(status 7)" = 1 ] && grep -q "main is red" "$T/out" && grep -q "runs/940" "$T/out" && grep -q "container (failure)" "$T/out"
+check "a red run behind a cancelled run still refuses" $?
+
+pr OPEN false main MERGEABLE
+printf 'Fixes main red run 940\n' >"$T/body"
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 940 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 0 ] && grep -q "RED-MAIN EXCEPTION" "$T/out"
+check "--fixes-red names the red run behind a cancelled run" $?
+
+pr OPEN false main MERGEABLE
+printf 'Fixes main red run 941\n' >"$T/body"
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 941 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "current red run is 940" "$T/out" && ! grep -q '^pr merge' "$T/log"
+check "--fixes-red naming the cancelled run refuses" $?
+: >"$T/body"
+
+green
+behind_cancelled 943 944 success success
+pr OPEN false main MERGEABLE
+[ "$(runin 7)" = 1 ] && ! grep -q "main is red" "$T/out" && grep -q "required checks did not pass" "$T/out"
+check "a green run behind a cancelled run is not red" $?
+
+green
+printf '945\tcancelled\thttps://example.invalid/runs/945\n946\tcancelled\thttps://example.invalid/runs/946\n' >"$T/done"
+: >"$T/log"
+[ "$(status 7)" = 1 ] && grep -q "no judgeable completed ci run" "$T/out" && ! grep -q -e '^pr checks' -e '^pr merge' "$T/log"
+check "a window of only cancelled runs refuses" $?
+
+green
+: >"$T/done"
+[ "$(status 7)" = 1 ] && grep -q "no judgeable completed ci run" "$T/out"
+check "no completed run refuses" $?
+green
+
+# Up-to-date head, every check green, merge allowed: the full path.
+git -C "$G" push -q -f origin main:refs/pull/7/head
+printf 'build-test\tpass\t1m\turl\t\n' >"$T/checks"
+pr OPEN false main MERGEABLE
+green
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 0 ] && grep -q "merge-pr: done" "$T/out" && grep -q '^pr merge 7 --merge' "$T/log"
+check "main green: a verified PR merges and the script exits 0" $?
+
+pr OPEN false main MERGEABLE
+green
+red 920 failure failure
+rm -f "$T/calls"
+printf '900\tsuccess\thttps://example.invalid/runs/900\n' >"$T/done.1"
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "main is red" "$T/out" && grep -q "runs/920" "$T/out" &&
+    grep -q '^pr checks' "$T/log" && ! grep -q '^pr merge' "$T/log"
+check "main going red during the wait refuses at the second check" $?
+
+# --fixes-red
+red 930 failure failure
+pr OPEN false main MERGEABLE
+: >"$T/body"
+printf 'Closes #1\nFixes main red run 930\n' >"$T/body"
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 930 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 0 ] && grep -q "RED-MAIN EXCEPTION" "$T/out" && grep -q '^pr merge 7 --merge' "$T/log"
+check "--fixes-red with the red run and the PR text merges, loudly" $?
+
+pr OPEN false main MERGEABLE
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 931 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "current red run is 930" "$T/out" && grep -q "main is red" "$T/out" && ! grep -q '^pr merge' "$T/log"
+check "--fixes-red with another run id refuses" $?
+
+printf 'Closes #1\n' >"$T/body"
+pr OPEN false main MERGEABLE
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 930 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "has no line containing" "$T/out" && ! grep -q '^pr merge' "$T/log"
+check "--fixes-red without the PR text refuses" $?
+
+printf 'Fixes main red run 930\n' >"$T/body"
+green
+pr OPEN false main MERGEABLE
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 930 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 0 ] && ! grep -q "RED-MAIN EXCEPTION" "$T/out"
+check "--fixes-red on a green main is not an exception" $?
+
+[ "$(status --fixes-red)" = 2 ]; check "--fixes-red needs a run id" $?
+[ "$(status --fixes-red abc 7)" = 2 ]; check "--fixes-red needs a numeric run id" $?
+
+# Friction: gh words the empty required list "no required checks reported".
+green
+pr OPEN false main MERGEABLE
+: >"$T/log"
+STUB_CHECKS_OUT="no required checks reported on the 'x' branch" MERGE_PR_REGISTER_TRIES=3 MERGE_PR_REGISTER_SECS=0 \
+    runin 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "no required checks registered" "$T/out" && [ "$(grep -c '^pr checks' "$T/log")" = 3 ]
+check "'no required checks reported' is waited for, bounded" $?
 
 [ "$fail" -eq 0 ]

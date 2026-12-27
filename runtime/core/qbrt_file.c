@@ -18,6 +18,7 @@
 #include "../platform.h"
 #include "qbrt_number.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -33,8 +34,13 @@ typedef struct {
     int64_t pos;
     int column;
     int eof_passed;
+    int64_t id;                /* unique per OPEN: a FIELD link names it */
+    unsigned char *fbuf;       /* RANDOM: the record buffer of FIELD, GET and PUT without a variable */
+    struct qbrt_str **fstr;    /* the strings FIELD mirrors */
+    int nfstr, cfstr;
 } File;
 
+static int64_t file_ids;
 static File *files;
 static int nfiles;
 
@@ -44,6 +50,15 @@ static char *cstr(qbrt_str *s) {
         abort();
     memcpy(p, s->chr, (size_t)s->len);
     p[s->len] = 0;
+    return p;
+}
+
+/* A file or directory name for the host: the name with its separators made
+ * the host's, as libqb's filepath_fix_directory does for every file statement
+ * and function (docs/adr/1573-backslash-path-separator.md). */
+static char *path_cstr(qbrt_str *s) {
+    char *p = cstr(s);
+    qbrt_plat_path_fix(p);
     return p;
 }
 
@@ -94,6 +109,30 @@ static int gfs_flags(int access, int how) {
  * (conformance/open_access). LEN = 0 or below -1 is error 5 before anything
  * else, in any mode; a RANDOM file's records are 128 bytes unless LEN gives
  * another length (-1 keeps 128). */
+/* OPEN mode$, [#]n, name$ [, reclen] (libqb sub_open_gwbasic): the first
+ * character of mode$, case-folded by clearing bit 5, is R, B, I, O or A (the
+ * numbers 1 to 5 of sub_open's types); an empty or any other mode$ is error 54
+ * (conformance/open_legacy_mode_errors). */
+void qbrt_open_gw(qbrt_str *modestr, int32_t fileno, qbrt_str *name, int64_t reclen, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    int mode = 0;
+    if (modestr->len) {
+        switch (modestr->chr[0] & 223) {
+        case 'R': mode = 1; break;
+        case 'B': mode = 2; break;
+        case 'I': mode = 3; break;
+        case 'O': mode = 4; break;
+        case 'A': mode = 5; break;
+        }
+    }
+    if (!mode) {
+        qbrt_error(54);
+        return;
+    }
+    qbrt_open(name, mode, 0, fileno, reclen, passed);
+}
+
 void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int64_t reclen, int32_t passed) {
     if (qbrt_new_error)
         return;
@@ -116,7 +155,7 @@ void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int
     if (access && how == 3)
         how = 1;
     int flags = gfs_flags(g_access, how);
-    char *path = cstr(name);
+    char *path = path_cstr(name);
     int h = QBRT_PE_NOT_FOUND;
     if (name->len) {
         if (flags >= 0)
@@ -138,6 +177,7 @@ void qbrt_open(qbrt_str *name, int32_t mode, int32_t access, int32_t fileno, int
     File *f = file_slot(fileno);
     memset(f, 0, sizeof *f);
     f->used = 1;
+    f->id = ++file_ids;
     f->handle = h;
     f->type = mode == 5 ? T_OUTPUT : mode;
     f->append = (flags & QBRT_FILE_APPEND) != 0;
@@ -165,6 +205,11 @@ static void set_pos(File *f, int64_t pos) {
 
 static void close_one(File *f) {
     qbrt_plat_file_close(f->handle);
+    free(f->fbuf);
+    free(f->fstr);
+    f->fbuf = NULL;
+    f->fstr = NULL;
+    f->nfstr = f->cfstr = 0;
     f->used = 0;
 }
 
@@ -705,9 +750,7 @@ void qbrt_file_write(int32_t fileno, qbrt_str *item, int32_t is_str, int32_t las
 void qbrt_write(qbrt_str *item, int32_t is_str, int32_t last) {
     if (qbrt_new_error)
         return;
-    qbrt_print(write_text(item, is_str, last));
-    if (last)
-        qbrt_print_newline();
+    qbrt_print_raw(write_text(item, is_str, last), last);
 }
 
 /* file_input_skip1310: a CR or LF was just read; skip its LF or CR partner. */
@@ -1078,6 +1121,306 @@ int32_t qbrt_freefile(void) {
     return n;
 }
 
+/* LOCK and UNLOCK (sub_lock, sub_unlock, gfs_lock, gfs_unlock): the range
+ * checks of libqb and then nothing, as libqb does on every target but
+ * Windows (GFS_C); a sequential file always locks whole, a RANDOM file's
+ * records count in record lengths (conformance/lock_unlock) */
+static void lock_range(int32_t fileno, int64_t start, int64_t end, int32_t passed) {
+    File *f;
+    if (qbrt_new_error)
+        return;
+    f = file_get(fileno);
+    if (!f) {
+        qbrt_error(52);
+        return;
+    }
+    if (f->type > T_BINARY)
+        passed = 0;
+    if (passed & 1) {
+        start--;
+        if (start < 0) {
+            qbrt_error(5);
+            return;
+        }
+        if (f->type == T_RANDOM)
+            start *= f->reclen;
+    } else {
+        start = -1;
+    }
+    if (passed & 2) {
+        end--;
+        if (end < 0) {
+            qbrt_error(5);
+            return;
+        }
+        if (f->type == T_RANDOM)
+            end = end * f->reclen + f->reclen - 1;
+    } else {
+        end = start;
+        if (f->type == T_RANDOM)
+            end = start + f->reclen - 1;
+        if (!(passed & 1))
+            end = -1;
+    }
+    if (start < -1 || end < -1)
+        qbrt_error(5);
+}
+
+void qbrt_lock(int32_t fileno, int64_t start, int64_t end, int32_t passed) { lock_range(fileno, start, end, passed); }
+
+void qbrt_unlock(int32_t fileno, int64_t start, int64_t end, int32_t passed) { lock_range(fileno, start, end, passed); }
+
+/* ---- FIELD (libqb file-fields.cpp) ----------------------------------------- */
+
+/* The window of a RANDOM file's record buffer that a string mirrors. The
+ * string keeps its link when the file closes; a later LSET or FIELD finds the
+ * file gone or reopened (another id) and drops it. */
+struct qbrt_field {
+    int32_t fileno;
+    int64_t fileid;
+    int64_t size;
+    int64_t offset;
+};
+
+static int field_failed = 1;
+static int32_t field_fileno;
+static int64_t field_total, field_max;
+
+static unsigned char *field_buffer(File *f) {
+    if (!f->fbuf) {
+        f->fbuf = calloc(f->reclen > 0 ? (size_t)f->reclen : 1, 1);
+        if (!f->fbuf)
+            abort();
+    }
+    return f->fbuf;
+}
+
+/* The file of a link, or NULL when it is closed, reopened or not RANDOM */
+static File *field_link_file(const struct qbrt_field *l) {
+    File *f = file_get(l->fileno);
+    return f && f->type == T_RANDOM && f->id == l->fileid ? f : NULL;
+}
+
+static void field_unlink(qbrt_str *s) {
+    free(s->field);
+    s->field = NULL;
+}
+
+/* field_update: every string of the file takes the size of its field and the
+ * record buffer's bytes */
+static void field_update(File *f) {
+    unsigned char *buf = field_buffer(f);
+    for (int i = 0; i < f->nfstr; i++) {
+        qbrt_str *s = f->fstr[i];
+        if (s->len != s->field->size) {
+            if (s->len > s->field->size)
+                s->len = (int32_t)s->field->size;
+            else
+                qbrt_str_set(s, qbrt_space((int32_t)s->field->size));
+        }
+        memmove(s->chr, buf + s->field->offset, (size_t)s->field->size);
+    }
+}
+
+void qbrt_field_free(qbrt_str *s) {
+    File *f = field_link_file(s->field);
+    if (f)
+        for (int i = 0; i < f->nfstr; i++)
+            if (f->fstr[i] == s) {
+                memmove(&f->fstr[i], &f->fstr[i + 1], (size_t)(f->nfstr - i - 1) * sizeof *f->fstr);
+                f->nfstr--;
+                break;
+            }
+    field_unlink(s);
+}
+
+/* file_get plus the errors of field_new and field_get: a negative number is
+ * error 54 (the TCP/IP exclusion), a closed file 52, a file that is not
+ * RANDOM 54 */
+static File *field_file(int32_t fileno) {
+    File *f;
+    if (fileno < 0) {
+        qbrt_error(54);
+        return NULL;
+    }
+    f = file_get(fileno);
+    if (!f) {
+        qbrt_error(52);
+        return NULL;
+    }
+    if (f->type != T_RANDOM) {
+        qbrt_error(54);
+        return NULL;
+    }
+    return f;
+}
+
+void qbrt_field_new(int32_t fileno) {
+    File *f;
+    field_failed = 1;
+    if (qbrt_new_error)
+        return;
+    f = field_file(fileno);
+    if (!f)
+        return;
+    field_fileno = fileno;
+    field_total = 0;
+    field_max = f->reclen;
+    field_failed = 0;
+}
+
+void qbrt_field_add(qbrt_str *s, int64_t size) {
+    File *f;
+    if (field_failed)
+        return;
+    if (qbrt_new_error) {
+        field_failed = 1;
+        return;
+    }
+    if (size < 0) {
+        qbrt_error(5);
+        field_failed = 1;
+        return;
+    }
+    if (field_total + size > field_max) {
+        qbrt_error(50);
+        field_failed = 1;
+        return;
+    }
+    f = field_file(field_fileno);
+    if (!f) {
+        field_failed = 1;
+        return;
+    }
+    if (s->field)
+        qbrt_field_free(s);
+    s->field = malloc(sizeof *s->field);
+    if (!s->field)
+        abort();
+    s->field->fileno = field_fileno;
+    s->field->fileid = f->id;
+    s->field->size = size;
+    s->field->offset = field_total;
+    if (f->nfstr == f->cfstr) {
+        f->cfstr = f->cfstr ? f->cfstr * 2 : 8;
+        f->fstr = realloc(f->fstr, (size_t)f->cfstr * sizeof *f->fstr);
+        if (!f->fstr)
+            abort();
+    }
+    f->fstr[f->nfstr++] = s;
+    field_update(f);
+    field_total += size;
+}
+
+/* GET #n[, record] and PUT #n[, record] move the whole record through the
+ * buffer; a record past the end reads as zeros (field_get, field_put) */
+void qbrt_field_get(int32_t fileno, int64_t record, int32_t passed) {
+    File *f;
+    if (qbrt_new_error)
+        return;
+    f = field_file(fileno);
+    if (!f)
+        return;
+    if (!f->can_read) {
+        qbrt_error(75);
+        return;
+    }
+    if (passed) {
+        if (--record < 0) {
+            qbrt_error(63);
+            return;
+        }
+        set_pos(f, record * f->reclen);
+    }
+    if (read_here(f, field_buffer(f), f->reclen) < 0)
+        return;
+    field_update(f);
+}
+
+void qbrt_field_put(int32_t fileno, int64_t record, int32_t passed) {
+    File *f;
+    if (qbrt_new_error)
+        return;
+    f = field_file(fileno);
+    if (!f)
+        return;
+    if (!f->can_write) {
+        qbrt_error(75);
+        return;
+    }
+    if (passed) {
+        if (--record < 0) {
+            qbrt_error(63);
+            return;
+        }
+        set_pos(f, record * f->reclen);
+    }
+    write_bytes(f, field_buffer(f), (size_t)f->reclen);
+}
+
+/* sub_lset, sub_rset: the text goes into the string without changing its length,
+ * padded with spaces or cut off; a FIELD string then writes through to the
+ * record buffer (lrset_field) */
+static void lrset_field(qbrt_str *s) {
+    File *f = field_link_file(s->field);
+    unsigned char *buf;
+    if (!f) {
+        field_unlink(s);
+        return;
+    }
+    buf = field_buffer(f);
+    if (s->field->size <= s->len) {
+        memmove(buf + s->field->offset, s->chr, (size_t)s->field->size);
+    } else {
+        memmove(buf + s->field->offset, s->chr, (size_t)s->len);
+        memset(buf + s->field->offset + s->len, 32, (size_t)(s->field->size - s->len));
+    }
+    field_update(f);
+}
+
+static void lrset_bytes(char *dst, int32_t n, qbrt_str *src, int right) {
+    if (src->len >= n) {
+        if (n)
+            memcpy(dst, src->chr, (size_t)n);
+        return;
+    }
+    if (right) {
+        if (src->len)
+            memcpy(dst + n - src->len, src->chr, (size_t)src->len);
+        memset(dst, 32, (size_t)(n - src->len));
+    } else {
+        if (src->len)
+            memcpy(dst, src->chr, (size_t)src->len);
+        memset(dst + src->len, 32, (size_t)(n - src->len));
+    }
+}
+
+void qbrt_lset(qbrt_str *dst, qbrt_str *src) {
+    if (qbrt_new_error)
+        return;
+    lrset_bytes(dst->chr, dst->len, src, 0);
+    if (dst->field)
+        lrset_field(dst);
+}
+
+void qbrt_rset(qbrt_str *dst, qbrt_str *src) {
+    if (qbrt_new_error)
+        return;
+    lrset_bytes(dst->chr, dst->len, src, 1);
+    if (dst->field)
+        lrset_field(dst);
+}
+
+void qbrt_lset_fix(char *buf, int32_t n, qbrt_str *src) {
+    if (!qbrt_new_error)
+        lrset_bytes(buf, n, src, 0);
+}
+
+void qbrt_rset_fix(char *buf, int32_t n, qbrt_str *src) {
+    if (!qbrt_new_error)
+        lrset_bytes(buf, n, src, 1);
+}
+
 /* ---- names and directories ------------------------------------------------- */
 
 /* '*' and '?' wildcards (FS_IsPatternMatching) */
@@ -1136,7 +1479,7 @@ static char *join(const char *dir, const char *name) {
 void qbrt_kill(qbrt_str *spec) {
     if (qbrt_new_error)
         return;
-    char *s = cstr(spec);
+    char *s = path_cstr(spec);
     char *dir, *pat;
     split_path(s, &dir, &pat);
     int found = 0, err = 0;
@@ -1171,7 +1514,7 @@ void qbrt_kill(qbrt_str *spec) {
 void qbrt_name(qbrt_str *oldname, qbrt_str *newname) {
     if (qbrt_new_error)
         return;
-    char *o = cstr(oldname), *n = cstr(newname);
+    char *o = path_cstr(oldname), *n = path_cstr(newname);
     int r = qbrt_plat_rename(o, n);
     free(o);
     free(n);
@@ -1182,7 +1525,7 @@ void qbrt_name(qbrt_str *oldname, qbrt_str *newname) {
 void qbrt_mkdir(qbrt_str *path) {
     if (qbrt_new_error)
         return;
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int r = qbrt_plat_mkdir(p);
     free(p);
     if (r == QBRT_PE_EXISTS)
@@ -1195,7 +1538,7 @@ void qbrt_mkdir(qbrt_str *path) {
 void qbrt_rmdir(qbrt_str *path) {
     if (qbrt_new_error)
         return;
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int r = qbrt_plat_rmdir(p);
     free(p);
     if (r == QBRT_PE_NOT_EMPTY)
@@ -1208,7 +1551,7 @@ void qbrt_rmdir(qbrt_str *path) {
 void qbrt_chdir(qbrt_str *path) {
     if (qbrt_new_error)
         return;
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int r = qbrt_plat_chdir(p);
     free(p);
     if (r)
@@ -1245,7 +1588,7 @@ qbrt_str *qbrt_cwd(void) {
 
 /* sub__writefile: no error-pending check, as in libqb; 76 when the file cannot be opened */
 void qbrt_writefile(qbrt_str *path, qbrt_str *contents) {
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int h = qbrt_plat_file_open(p, QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE);
     free(p);
     if (h < 0) {
@@ -1258,14 +1601,14 @@ void qbrt_writefile(qbrt_str *path, qbrt_str *contents) {
 }
 
 int32_t qbrt_fileexists(qbrt_str *path) {
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int k = qbrt_plat_path_kind(p);
     free(p);
     return k == 1 ? -1 : 0;
 }
 
 int32_t qbrt_direxists(qbrt_str *path) {
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int k = qbrt_plat_path_kind(p);
     free(p);
     return k == 2 ? -1 : 0;
@@ -1274,7 +1617,7 @@ int32_t qbrt_direxists(qbrt_str *path) {
 qbrt_str *qbrt_readfile(qbrt_str *path) {
     if (qbrt_new_error)
         return qbrt_str_lit("", 0);
-    char *p = cstr(path);
+    char *p = path_cstr(path);
     int h = qbrt_plat_file_open(p, QBRT_FILE_READ);
     free(p);
     if (h < 0) {
@@ -1312,7 +1655,7 @@ qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed) {
     if (qbrt_new_error)
         return qbrt_str_lit("", 0);
     if (passed) {
-        char *s = spec->len ? cstr(spec) : NULL;
+        char *s = spec->len ? path_cstr(spec) : NULL;
         if (!s) {
             s = malloc(2);
             if (!s)
@@ -1364,6 +1707,276 @@ qbrt_str *qbrt_files(qbrt_str *spec, int32_t passed) {
     if (is_dir)
         r = qbrt_str_add(r, qbrt_str_lit("/", 1));
     return r;
+}
+
+/* ---- FILES, RESET, _FULLPATH$, _DIR$ ------------------------------------------ */
+
+static qbrt_str *dup_str(const char *s) { return qbrt_str_lit(s, (int32_t)strlen(s)); }
+
+/* FS_GetFQN: the real path, with a '/' after a directory; the path itself
+ * when it cannot be resolved */
+static char *fqn(const char *path) {
+    char buf[4096];
+    const char *r = qbrt_plat_realpath(path, buf, sizeof buf) == 0 ? buf : path;
+    size_t n = strlen(r);
+    char *out = malloc(n + 2);
+    if (!out)
+        abort();
+    memcpy(out, r, n + 1);
+    if (qbrt_plat_path_kind(out) == 2 && (!n || out[n - 1] != '/')) {
+        out[n] = '/';
+        out[n + 1] = 0;
+    }
+    return out;
+}
+
+/* func__fullpath: error 76 where nothing is, "" for "" */
+qbrt_str *qbrt_fullpath(qbrt_str *spec) {
+    if (qbrt_new_error || !spec->len)
+        return qbrt_str_lit("", 0);
+    char *s = path_cstr(spec);
+    int kind = qbrt_plat_path_kind(s);
+    if (kind != 1 && kind != 2) {
+        free(s);
+        qbrt_error(76);
+        return qbrt_str_lit("", 0);
+    }
+    char *f = fqn(s);
+    qbrt_str *r = dup_str(f);
+    free(f);
+    free(s);
+    return r;
+}
+
+/* RESET closes every open file, as CLOSE does */
+void qbrt_reset(void) { qbrt_close(0, 0); }
+
+/* sub_files: the directory of the listing and a line of 12-column names (an
+ * 8.3 layout, whatever the name: the '.' of a name under 12 characters moves
+ * to column 9, so ".hidden" prints as 8 spaces and ".hid"), "<DIR> " or 6
+ * spaces after each, run together on the console, then the free space
+ * (conformance/files_errors, scripts/files-test.sh). A listing with nothing in
+ * it is error 53 after the directory line. */
+void qbrt_files_list(qbrt_str *spec, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    char *fs = passed && spec->len ? path_cstr(spec) : NULL;
+    if (!fs) {
+        fs = malloc(3);
+        if (!fs)
+            abort();
+        strcpy(fs, "./");
+    }
+    char *dir_part, *pat;
+    char *directory;
+    if (qbrt_plat_path_kind(fs) == 2) {
+        directory = fqn(fs);
+    } else {
+        split_path(fs, &dir_part, &pat);
+        directory = fqn(dir_part);
+        free(dir_part);
+        free(pat);
+    }
+    qbrt_print_raw(dup_str(directory), 1);
+    /* FS_GetDirectoryEntryName: the entries, with "." and ".." first */
+    char **names = NULL;
+    int n = 0, cap = 0;
+    const char *lit_pat = NULL;
+    char *scan_dir = NULL, *scan_pat = NULL, *single = NULL;
+    if (strchr(fs, '*') || strchr(fs, '?')) {
+        split_path(fs, &scan_dir, &scan_pat);
+    } else if (qbrt_plat_path_kind(fs) == 1) {
+        const char *slash = strrchr(fs, '/');
+        single = malloc(strlen(slash ? slash + 1 : fs) + 1);
+        if (!single)
+            abort();
+        strcpy(single, slash ? slash + 1 : fs);
+    } else {
+        scan_dir = malloc(strlen(fs) + 1);
+        scan_pat = malloc(2);
+        if (!scan_dir || !scan_pat)
+            abort();
+        strcpy(scan_dir, fs);
+        strcpy(scan_pat, "*");
+    }
+    (void)lit_pat;
+    if (single) {
+        names = malloc(sizeof *names);
+        if (!names)
+            abort();
+        names[n++] = single;
+    } else {
+        void *d = qbrt_plat_dir_open(scan_dir);
+        if (d) {
+            static const char *const dots[] = {".", ".."};
+            for (int i = 0; i < 2; i++) {
+                if (!match(scan_pat, dots[i]))
+                    continue;
+                if (n == cap) {
+                    cap = cap ? cap * 2 : 16;
+                    names = realloc(names, (size_t)cap * sizeof *names);
+                    if (!names)
+                        abort();
+                }
+                names[n] = malloc(3);
+                if (!names[n])
+                    abort();
+                strcpy(names[n++], dots[i]);
+            }
+            const char *e;
+            while ((e = qbrt_plat_dir_next(d)) != NULL) {
+                if (!match(scan_pat, e))
+                    continue;
+                if (n == cap) {
+                    cap = cap ? cap * 2 : 16;
+                    names = realloc(names, (size_t)cap * sizeof *names);
+                    if (!names)
+                        abort();
+                }
+                names[n] = malloc(strlen(e) + 1);
+                if (!names[n])
+                    abort();
+                strcpy(names[n++], e);
+            }
+            qbrt_plat_dir_close(d);
+        }
+    }
+    if (!n) {
+        qbrt_error(53);
+    } else {
+        for (int i = 0; i < n; i++) {
+            char row[4200];
+            size_t len = strlen(names[i]);
+            if (len > 4000)
+                len = 4000;
+            memcpy(row, names[i], len);
+            if (len < 12) {
+                memset(row + len, ' ', 12 - len);
+                for (int k = 0; k < 12; k++)
+                    if (row[k] == '.') {
+                        if (k <= 8) {
+                            memmove(row + 8, row + k, 4);
+                            memset(row + k, ' ', (size_t)(8 - k));
+                        }
+                        break;
+                    }
+                len = 12;
+            }
+            char *p = join(directory, names[i]);
+            int is_dir = qbrt_plat_path_kind(p) == 2;
+            free(p);
+            memcpy(row + len, is_dir ? "<DIR> " : "      ", 6);
+            qbrt_print(qbrt_str_lit(row, (int32_t)len + 6));
+        }
+        if (qbrt_pos(0) > 1)
+            qbrt_print_newline();
+        char line[64];
+        snprintf(line, sizeof line, " %llu Bytes free", (unsigned long long)qbrt_plat_free_space(directory));
+        qbrt_print_raw(dup_str(line), 1);
+    }
+    for (int i = 0; i < n; i++)
+        free(names[i]);
+    free(names);
+    free(scan_dir);
+    free(scan_pat);
+    free(directory);
+    free(fs);
+}
+
+/* func__dir: qb64pe's known folders, on its Linux names under $HOME (Windows
+ * asks the shell there; here its names under %USERPROFILE%), the folder
+ * missing meaning $HOME, and the Desktop for any other name */
+qbrt_str *qbrt_known_dir(qbrt_str *context) {
+    static const struct {
+        const char *names; /* '|' separated, upper case */
+        const char *under; /* below $HOME, or NULL */
+        const char *alt;
+    } kinds[] = {
+        {"TEXT|DOCUMENT|DOCUMENTS|MY DOCUMENTS", "Documents", NULL},
+        {"MUSIC|AUDIO|SOUND|SOUNDS|MY MUSIC", "Music", NULL},
+        {"PICTURE|PICTURES|IMAGE|IMAGES|MY PICTURES|DCIM|CAMERA|CAMERA ROLL|PHOTO|PHOTOS", "Pictures", NULL},
+        {"MOVIE|MOVIES|VIDEO|VIDEOS|MY VIDEOS", "Videos", NULL},
+        {"DOWNLOAD|DOWNLOADS", "Downloads", NULL},
+        {"DESKTOP", "Desktop", NULL},
+        {"APPDATA|APPLICATION DATA|PROGRAM DATA|DATA", ".config", NULL},
+        {"LOCALAPPDATA|LOCAL APPLICATION DATA|LOCAL PROGRAM DATA|LOCAL DATA", ".local/share", NULL},
+        {"PROGRAMDATA|COMMON PROGRAM DATA", ".local/share", NULL},
+        {"USERFONT|USER FONT|USERFONTS|USER FONTS", ".local/share/fonts", ".fonts"},
+        {"HOME|USER|PROFILE|USERPROFILE|USER PROFILE", NULL, NULL},
+        {NULL, NULL, NULL}};
+    static const struct {
+        const char *names;
+        const char *first, *second;
+    } absolute[] = {{"PROGRAMFILES|PROGRAM FILES|PROGRAMFILESX86|PROGRAMFILES X86|PROGRAM FILES X86|PROGRAM FILES 86|"
+                     "PROGRAM FILES (X86)|PROGRAMFILES (X86)|PROGRAM FILES(X86)|PROGRAMFILES(X86)",
+                     "/opt", NULL},
+                    {"TMP|TEMP|TEMP FILES", "/var/tmp", "/tmp"},
+                    {"FONT|FONTS", "/usr/share/fonts", "/usr/local/share/fonts"},
+                    {NULL, NULL, NULL}};
+    char *c = cstr(context);
+    for (char *p = c; *p; p++)
+        if (*p >= 'a' && *p <= 'z')
+            *p = (char)(*p - 32);
+    const char *home = qbrt_plat_getenv("HOME");
+    char path[4096] = "";
+    int found = 0;
+    for (int i = 0; kinds[i].names && !found; i++) {
+        const char *s = kinds[i].names;
+        while (*s && !found) {
+            const char *e = strchr(s, '|');
+            size_t n = e ? (size_t)(e - s) : strlen(s);
+            if (strlen(c) == n && !strncmp(c, s, n))
+                found = i + 1;
+            s += n + (e ? 1 : 0);
+        }
+    }
+    if (found) {
+        const char *under = kinds[found - 1].under, *alt = kinds[found - 1].alt;
+        if (under && home) {
+            snprintf(path, sizeof path, "%s/%s", home, under);
+            if (qbrt_plat_path_kind(path) != 2) {
+                path[0] = 0;
+                if (alt) {
+                    snprintf(path, sizeof path, "%s/%s", home, alt);
+                    if (qbrt_plat_path_kind(path) != 2)
+                        path[0] = 0;
+                }
+            }
+        } else if (!under && home) {
+            snprintf(path, sizeof path, "%s", home);
+        }
+    } else {
+        for (int i = 0; absolute[i].names && !found; i++) {
+            const char *s = absolute[i].names;
+            while (*s && !found) {
+                const char *e = strchr(s, '|');
+                size_t n = e ? (size_t)(e - s) : strlen(s);
+                if (strlen(c) == n && !strncmp(c, s, n))
+                    found = 1;
+                s += n + (e ? 1 : 0);
+            }
+            if (found) {
+                snprintf(path, sizeof path, "%s", absolute[i].first);
+                if (qbrt_plat_path_kind(path) != 2 && absolute[i].second) {
+                    snprintf(path, sizeof path, "%s", absolute[i].second);
+                }
+                if (qbrt_plat_path_kind(path) != 2)
+                    path[0] = 0;
+            }
+        }
+        if (!found && home) {
+            snprintf(path, sizeof path, "%s/Desktop", home);
+            if (qbrt_plat_path_kind(path) != 2)
+                path[0] = 0;
+        }
+    }
+    free(c);
+    if (!path[0])
+        snprintf(path, sizeof path, "%s", home ? home : "./");
+    size_t n = strlen(path);
+    if (!n || path[n - 1] != '/')
+        strcat(path, "/");
+    return dup_str(path);
 }
 
 /* ---- environment -------------------------------------------------------------- */
@@ -1489,6 +2102,27 @@ void qbrt_shell_hidden(qbrt_str *cmd, int32_t passed) {
         return;
     }
     shell_run(cmd, NULL);
+}
+
+/* sub_shell3 and sub_shell4 (SHELL _DONTWAIT, and with _HIDE in either order): the
+ * command is started and the program goes on; with _HIDE a missing or empty command
+ * is error 5 (libqb has no console to launch). */
+void qbrt_shell_dontwait(qbrt_str *cmd, int32_t passed) {
+    if (qbrt_new_error || !passed || !cmd->len)
+        return;
+    char *c = cstr(cmd);
+    qbrt_plat_shell_nowait(c);
+    free(c);
+}
+
+void qbrt_shell_dontwait_hidden(qbrt_str *cmd, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    if (!passed || !cmd->len) {
+        qbrt_error(5);
+        return;
+    }
+    qbrt_shell_dontwait(cmd, passed);
 }
 
 int64_t qbrt_shell_func(qbrt_str *cmd) {

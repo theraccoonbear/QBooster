@@ -50,7 +50,9 @@
 #                          mirror.gcr.io; docker.io also serves it)
 #   GH_TOKEN              used for the qb64pe download while building; passed
 #                          into the container only with QBOOSTER_DEV_NET=1
-# Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT,
+# Set in the container, for the Containerfile's stages: QBOOSTER_DEV_IMAGE (the stage), by which
+# scripts/hang-diag-test.sh knows that eu-stack must be there.
+# Passed through when set: CC, SSS_DIR, QBOOSTER_RUN_TIMEOUT, QBOOSTER_RENDER_TIMEOUT,
 # QBOOSTER_COMPILE_TIMEOUT, QBOOSTER_LOCK_TIMEOUT, QBOOSTER_CC_CACHE, and the apps' build-time
 # variables (SSS_DB_URL, SSS_DB_KEY, QBOOSTER_BUILD_TARGET and the other QBOOSTER_BUILD_* platform
 # lines; tools/apps/*/build-vars), passed by name; QBOOSTER_BUILD_CC is worked out on the host.
@@ -59,7 +61,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 INPUTS=(tools/container/Containerfile tools/container/pinned-packages.txt scripts/install-qb64pe.sh
     tools/container/install-qb64pe-image.sh tools/container/warm.bas tools/container/install-emscripten-image.sh
-    tools/container/install-android-image.sh)
+    tools/container/install-android-image.sh tools/container/install-test-ca.sh)
 TARGET=${QBOOSTER_DEV_TARGET:-dev}
 
 # Targets that are not Containerfile stages: an image used unchanged, pulled by
@@ -198,7 +200,9 @@ esac
 wd=$(pwd -P)
 case "$wd" in "$ROOT" | "$ROOT"/*) ;; *) wd=$ROOT ;; esac
 args+=(-w "$wd")
-for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT QBOOSTER_CC_CACHE; do
+# the Containerfile's stages only: a pulled image has its own tools
+[ -n "$PULL_REF" ] || args+=(-e "QBOOSTER_DEV_IMAGE=$TARGET")
+for v in CC SSS_DIR QBOOSTER_RUN_TIMEOUT QBOOSTER_RENDER_TIMEOUT QBOOSTER_COMPILE_TIMEOUT QBOOSTER_LOCK_TIMEOUT QBOOSTER_CC_CACHE; do
     [ -n "${!v:-}" ] && args+=(-e "$v=${!v}")
 done
 [ "${QBOOSTER_DEV_NET:-}" = 1 ] && [ -n "${GH_TOKEN:-}" ] && args+=(-e GH_TOKEN)

@@ -1,0 +1,43 @@
+right and left 1  4 
+down and up 1  6 
+left and up at the top left 1  2 
+right at the last column 3  2 
+right at the end of the last view row 4  12 
+down and up below the view 5  3 
+left at a row start 2  12 
+cursor moves
+|gbdcf       |
+|   e        |
+|h           |
+|            |
+|            |
+tabs 4  10 
+tabs
+|        c   |
+|1234567 x   |
+|12345678    |
+|        y   |
+|            |
+cr lf 3  6 
+home 1  2 
+bell 1  6 
+cr lf home bell
+|Hbell       |
+|two         |
+|three       |
+|            |
+|            |
+form feed 1  9 
+form feed
+|after ff    |
+|            |
+|            |
+|            |
+|            |
+cr then newline 3  1 
+cr at the edge 4  1 
+controlchr off 1  12 
+glyphs
+|~~~~~~~~~~~ |
+|            |
+ 0 

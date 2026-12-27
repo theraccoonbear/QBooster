@@ -129,8 +129,8 @@ junk'; do
     printf '%s\n' "$bad" >"$T/m"
     fresh
     run -- "$T/m" "$T/app"
-    [ $? -ne 0 ]
-    check "bad manifest rejected: $(printf '%s' "$bad" | tr '\n' '|')" $?
+    [ $? -ne 0 ]; rc=$?
+    check "bad manifest rejected: $(printf '%s' "$bad" | tr '\n' '|')" $rc
 done
 
 run -- --names "$SSS_MANIFEST"

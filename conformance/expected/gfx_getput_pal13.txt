@@ -1,0 +1,74 @@
+name: 20 2 605 0 0 C807
+swapped: 20 2 605 0 0 C807
+element: 20 2 605 0 0 C807
+step: 10 2 C8 0 0
+cursor after GET 5  3 
+off image: 18 3 909 909 0 9 5
+off image colour masked: 20 2 0 2C2C 0 2C2C
+long: 20020 605 C8070000
+off image without colour
+error 5 
+array too small
+error 5 
+element too late
+error 5 
+PSET
+   0   0   0   0   0   0
+   0   5   6   0   0   0
+   0   0   0   7 200   0
+default (XOR)
+   0   0   0   0   0   0
+   0   0   0   0   0   0
+   0   0   0   0   0   0
+AND
+   3   3   3   3   3   3
+   3   1   2   0   0   3
+   3   0   0   3   0   3
+OR
+   8   8   8   8   8   8
+   8  13  14   8   8   8
+   8   8   8  15 200   8
+XOR
+   8   8   8   8   8   8
+   8   8   8   8   8   8
+   8   8   8   8   0   8
+PRESET
+   8   8   8   8   8   8
+   8 250 249 255 255   8
+   8 255 255 248  55   8
+_CLIP PSET, colour left out
+   0   0   0   0   0   0
+   0   5   0   0   0   0
+   0   0   0   7 200   0
+_CLIP off the edge
+   0   0   0   0
+   0   0   0   0
+   0   0   5   6
+   0   0   0   0
+default verb, colour left out
+   1   1   1   1   1   1
+   1   4   7   1   1   1
+   1   1   1   6 201   1
+_CLIP, colour left out
+   0   0   0
+   5   0   0
+   0   0   0
+STEP
+  15   0   0   0   0   0
+   0   5   6   0   0   0
+   0   0   0   7 200   0
+cursor after PUT STEP 6  6 
+cursor after PUT 6  6 
+off image without _CLIP
+error 5 
+width not a multiple of 8
+error 5 
+array too small for its size
+error 5 
+fewer than 4 bytes
+error 5 
+mode 256: 40 4 280A 0 0
+  10  40   0   0   0   0   0   0
+   0   0  70 100   0   0   0   0
+   0   0   0   0 130 160   0   0
+   0   0   0   0   0   0 190 220

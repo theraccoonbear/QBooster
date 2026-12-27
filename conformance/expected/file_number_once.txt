@@ -1,0 +1,27 @@
+f
+f
+f
+f
+f
+f
+f
+f
+f
+f
+f
+f
+f
+a 1 b<CR><LF>
+a             b 2 <CR><LF>
+<CR><LF>
+ 1.5 x 2.5 y<CR><LF>
+  7<CR><LF>
+1,2<CR><LF>
+"s"<CR><LF>
+<CR><LF>
+ab         k<CR><LF>
+x    y<CR><LF>
+    t<CR><LF>
+  s<CR><LF>
+"   ","   "<CR><LF>
+ 4  3 

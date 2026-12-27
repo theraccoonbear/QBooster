@@ -1,0 +1,42 @@
+ 1 [st1] 1 [st-inner1]
+ 2 [st2] 2 [st-inner2]
+ 3 [st3] 3 [st-inner3]
+--
+ 1 [dy1] 1 [dy-inner1]
+ 2 [dy2] 2 [dy-inner2]
+ 3 [dy3] 3 [dy-inner3]
+--
+ 1 [st3] 3 [st-inner3]
+ 2 [st2] 2 [st-inner2]
+ 3 [st1] 1 [st-inner1]
+--
+ 1 [dy2] 2 [dy-inner2]
+ 2 [dy1] 1 [dy-inner1]
+ 3 [dy3] 3 [dy-inner3]
+--
+ 1 [] 0 []
+ 2 [] 0 []
+ 3 [] 0 []
+--
+ 1 [] 0 []
+ 2 [] 0 []
+--
+ 1 [more1] 1 [more-inner1]
+ 2 [more2] 2 [more-inner2]
+ 3 [more3] 3 [more-inner3]
+--
+ 1 [again1] 1 [again-inner1]
+ 2 [again2] 2 [again-inner2]
+--
+ 1 [more1] 1 [more-inner1]
+ 2 [] 0 []
+ 3 [] 0 []
+--
+ 1 [over1] 1 [over-inner1]
+ 2 [over2] 2 [over-inner2]
+ 3 [over3] 3 [over-inner3]
+--
+ 1 [] 0 []
+ 2 [] 0 []
+ 3 [] 0 []
+--

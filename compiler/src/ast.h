@@ -75,6 +75,7 @@ typedef struct Var {
     int shared;   /* DIM SHARED: visible in every SUB and FUNCTION */
     int as_decl;  /* declared with AS (the name has no other type in its scope) */
     int fixlen;   /* STRING * n: n bytes of storage (a char array) per value; 0 for other variables */
+    int deffix;   /* typed by _DEFINE ... AS STRING * n (not AS, not a suffix): n; a variable of its own beside NAME$; a parameter's LEN is n, its storage a string */
     char *cname;  /* C identifier */
     struct Expr *init;   /* VK_CONST: the value */
     ConstVal *cv;        /* VK_CONST: the folded value, NULL if it is not a simple constant expression */
@@ -199,6 +200,7 @@ typedef struct Udt {
     Field *fields;
     int nfields;
     int resolved;
+    int resolving;   /* sema is resolving it: a TYPE that needs itself is used before its definition */
     int has_strings; /* a STRING anywhere inside: init, free and copy are not plain memory */
     int builtin;     /* _MEM: defined by the runtime (qbrt_mem), no C struct is emitted */
     int fileio;      /* GET/PUT of a value: 1 packed into bytes (PUT), 2 unpacked (GET); emit makes those functions */
@@ -225,7 +227,7 @@ typedef struct {
 struct StmtDef;
 
 typedef enum {
-    ST_PRINT, ST_ASSIGN, ST_DIM, ST_IF, ST_FOR, ST_END, ST_SYSTEM,
+    ST_PRINT, ST_ASSIGN, ST_DIM, ST_IF, ST_FOR, ST_END, ST_SYSTEM, ST_STOP,
     ST_CALL,     /* SUB call */
     ST_LABEL, ST_GOTO,
     ST_DO,       /* DO/LOOP and WHILE/WEND */
@@ -324,6 +326,8 @@ typedef struct {
     Udt *udt;        /* sema */
     Var *var;
     int byval;       /* BYVAL (DECLARE LIBRARY only) */
+    int deffix;      /* a name typed by _DEFINE ... AS STRING * n or declared AS STRING * n: n (type is QT_STRING) */
+    char *fixname;   /* AS STRING * NAME (a CONST): resolved into deffix by sema (param_fix) */
 } Param;
 
 typedef struct Proc {
@@ -331,6 +335,7 @@ typedef struct Proc {
     int is_func;
     int all_static;  /* SUB ... STATIC: every local is kept across calls */
     QType ret;       /* FUNCTION result type */
+    int retfix;      /* the name is typed by _DEFINE ... AS STRING * n: n (ret is QT_STRING); the result is n bytes */
     Param *params;
     int nparams;
     Block body;
@@ -338,6 +343,7 @@ typedef struct Proc {
     char *cname;
     /* declared in DECLARE LIBRARY: no body; calls go to the runtime's shim (libshim.h) */
     char *lib;       /* the library name, or NULL */
+    int lib_unnamed; /* declared in a DECLARE LIBRARY without a name (lib is "") */
     char *lib_cname; /* the C name: the ALIAS, else the SUB or FUNCTION name */
     int lib_alias;   /* lib_cname came from ALIAS (matched exactly) */
     char *lib_rt;    /* runtime function, without the runtime prefix and "lib_" */
@@ -363,7 +369,7 @@ typedef struct {
     int windowed;     /* $CONSOLE, $ASSERTS:CONSOLE, or no $CONSOLE at all: it has a window (docs/adr/1041-*.md) */
     int asserts;      /* $ASSERTS or $ASSERTS:CONSOLE: _ASSERT checks its condition */
     int screen_hide;  /* $SCREENHIDE */
-    int resize_stretch; /* $RESIZE:STRETCH */
+    int resize;       /* $RESIZE: 0 OFF (or none), 1 ON, 2 STRETCH, 3 SMOOTH; the last one wins */
     /* sema */
     Var *globals;    /* module variables and every CONST, in order */
     Label *labels;   /* module-level labels */

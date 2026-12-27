@@ -1,0 +1,30 @@
+without a size
+empty: len 10485760 first NUL at 1 []rest is NULs:-1 
+one byte: len 10485760 first NUL at 1 []rest is NULs:-1 
+text: len 10485760 first NUL at 1 []rest is NULs:-1 
+bad header: len 10485760 first NUL at 1 []rest is NULs:-1 
+header only: len 10485760 first NUL at 1 []rest is NULs:-1 
+bad compression method: len 10485760 first NUL at 1 []rest is NULs:-1 
+truncated in the data: len 10485760 first NUL at 8 [hello h]rest is NULs:-1 
+truncated before the checksum: len 10485760 first NUL at 36 [hello hello hello hello hello world]rest is NULs:-1 
+truncated in the checksum: len 10485760 first NUL at 36 [hello hello hello hello hello world]rest is NULs:-1 
+wrong checksum: len 10485760 first NUL at 36 [hello hello hello hello hello world]rest is NULs:-1 
+block type 3: len 10485760 first NUL at 1 []rest is NULs:-1 
+stored block, bad length check: len 10485760 first NUL at 1 []rest is NULs:-1 
+stored block, cut short: len 10485760 first NUL at 4 [hel]rest is NULs:-1 
+stored block, valid: len 5 first NUL at 6 [hello]rest is NULs:-1 
+stored block, wrong checksum: len 10485760 first NUL at 6 [hello]rest is NULs:-1 
+stored block, not final, cut short: len 10485760 first NUL at 6 [hello]rest is NULs:-1 
+dynamic block, cut short: len 10485760 first NUL at 1 []rest is NULs:-1 
+with a size
+empty: len 10 first NUL at 1 []rest is NULs:-1 
+text: len 10 first NUL at 1 []rest is NULs:-1 
+bad header: len 10 first NUL at 1 []rest is NULs:-1 
+truncated in the data: len 40 first NUL at 8 [hello h]rest is NULs:-1 
+truncated before the checksum: len 40 first NUL at 36 [hello hello hello hello hello world]rest is NULs:-1 
+wrong checksum: len 40 first NUL at 36 [hello hello hello hello hello world]rest is NULs:-1 
+wrong checksum, exact size: len 35 first NUL at 36 [hello hello hello hello hello world]rest is NULs:-1 
+wrong checksum, short size: len 20 first NUL at 21 [hello hello hello he]rest is NULs:-1 
+valid, short size: len 20 first NUL at 21 [hello hello hello he]rest is NULs:-1 
+valid, long size: len 50 first NUL at 36 [hello hello hello hello hello world]rest is NULs:-1 
+valid, size 1: len 1 first NUL at 2 [h]rest is NULs:-1 

@@ -19,15 +19,14 @@
 /* qb64pe's INVALID_IMAGE_HANDLE */
 #define INVALID_HANDLE (-1)
 
-/* A NUL-terminated copy of s with '\' turned into '/' (filepath_fix_directory). */
-static char *fixed_path(const qbrt_str *s) {
+/* A NUL-terminated copy of s with its separators made the host's (filepath_fix_directory). */
+char *qbrt_gfx_fixed_path(const qbrt_str *s) {
     char *p = malloc((size_t)s->len + 1);
-    int32_t i;
     if (!p)
         abort();
-    for (i = 0; i < s->len; i++)
-        p[i] = s->chr[i] == '\\' ? '/' : s->chr[i];
+    memcpy(p, s->chr, (size_t)s->len);
     p[s->len] = 0;
+    qbrt_plat_path_fix(p);
     return p;
 }
 
@@ -46,7 +45,7 @@ static char *case_copy(const qbrt_str *s, int upper) {
 }
 
 /* Reads a whole file; NULL if it cannot be opened or read. */
-static unsigned char *read_file(const char *path, size_t *len) {
+unsigned char *qbrt_gfx_read_file(const char *path, size_t *len) {
     int h = qbrt_plat_file_open(path, QBRT_FILE_READ);
     int64_t size;
     unsigned char *buf;
@@ -140,8 +139,8 @@ int32_t qbrt_loadimage(qbrt_str *name, int32_t bpp, qbrt_str *req, int32_t passe
         data = (const unsigned char *)name->chr;
         len = (size_t)name->len;
     } else {
-        char *path = fixed_path(name);
-        file = read_file(path, &len);
+        char *path = qbrt_gfx_fixed_path(name);
+        file = qbrt_gfx_read_file(path, &len);
         free(path);
         if (!file)
             return INVALID_HANDLE;
@@ -224,7 +223,7 @@ void qbrt_saveimage(qbrt_str *name, int32_t handle, qbrt_str *req, int32_t passe
         free(r);
     }
 
-    path = fixed_path(name);
+    path = qbrt_gfx_fixed_path(name);
     flen = strlen(path);
     for (i = 0; flen > 4 && i < NFORMATS; i++) {
         size_t k;
@@ -251,12 +250,33 @@ void qbrt_saveimage(qbrt_str *name, int32_t handle, qbrt_str *req, int32_t passe
     }
     im = &qbrt_gfx_imgs[idx];
     if (im->text) {
-        free(path);
-        qbrt_unimplemented("_SAVEIMAGE of a text image");
-        return;
+        /* the cells drawn with the font and the palette, as libqb's
+         * sub__saveimage does (conformance/gfx_saveimage_text*.bas) */
+        int32_t tw, th;
+        uint32_t *conv = qbrt_gfx_text_pixels(im, &tw, &th);
+        if (!conv) {
+            free(path);
+            qbrt_error(7);
+            return;
+        }
+        png = qbrt_png_encode_argb(conv, tw, th, &png_len);
+        free(conv);
+    } else if (im->px8) {
+        /* the entries as they are: a PALETTE entry has alpha 0 */
+        size_t n = (size_t)im->width * (size_t)im->height, k;
+        uint32_t *conv = malloc(n * 4);
+        if (!conv) {
+            free(path);
+            qbrt_error(7);
+            return;
+        }
+        for (k = 0; k < n; k++)
+            conv[k] = im->pal[im->px8[k]];
+        png = qbrt_png_encode_argb(conv, im->width, im->height, &png_len);
+        free(conv);
+    } else {
+        png = qbrt_png_encode_argb(im->px, im->width, im->height, &png_len);
     }
-
-    png = qbrt_png_encode_argb(im->px, im->width, im->height, &png_len);
     ok = 0;
     if (png) {
         h = qbrt_plat_file_open(path, QBRT_FILE_WRITE | QBRT_FILE_CREATE | QBRT_FILE_TRUNCATE);

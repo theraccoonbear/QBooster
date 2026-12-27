@@ -51,3 +51,7 @@ So every form but `SUB _GL` was already rejected, but the messages did not say t
 - `conformance/errors/gl_*.bas` and `conformance/errors/declare_library_*.bas`.
 - `source/qb64pe.bas` (`SUB _GL` registration, `DECLARE LIBRARY` branch), `source/subs_functions/extensions/opengl/`, `source/subs_functions/syntax_highlighter_list.bas` in the qb64pe 4.5.0 install.
 - `scripts/coverage.sh`, `scripts/coverage-probes.tsv` and the generated `docs/coverage.md` (the excluded rows and the count of rejected `_GL` names).
+
+## Addendum: unnamed DECLARE LIBRARY (ADR-1592)
+
+ADR-1592 amends the rule for `DECLARE LIBRARY` without a library name: such a block is accepted when every declaration in it is `getpid`, `set_foreground_window` or `logical_drives` with the signature qb64pe's own source writes. Every other unnamed block keeps the rejection and message above.

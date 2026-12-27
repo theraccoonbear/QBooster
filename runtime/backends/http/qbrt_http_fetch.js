@@ -70,7 +70,33 @@ addToLibrary({
         x.timedOut = true;
         x.abort.abort();
       }, timeoutS * 1000);
-    fetch(target, init).then(async (r) => {
+    // A small request outlives the page: one started just before a tab is
+    // hidden or closed still goes out. Browsers keep keepalive bodies to a
+    // quota (64 KiB in all), so one they refuse is sent again without it.
+    var keep = init.body !== undefined && init.body.byteLength <= 65536;
+    var send = () => {
+      if (!keep)
+        return fetch(target, init);
+      init.keepalive = true;
+      var p;
+      try {
+        p = fetch(target, init);
+      } catch (e) {
+        if (!(e instanceof TypeError))
+          throw e;
+        keep = false;
+        delete init.keepalive;
+        return fetch(target, init);
+      }
+      return p.catch((e) => {
+        if (!(e instanceof TypeError) || x.abort.signal.aborted)
+          throw e;
+        keep = false;
+        delete init.keepalive;
+        return fetch(target, init);
+      });
+    };
+    send().then(async (r) => {
       // a redirect not followed: the browser shows neither its status nor
       // its headers
       if (r.type === 'opaqueredirect') {

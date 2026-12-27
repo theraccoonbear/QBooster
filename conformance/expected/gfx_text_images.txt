@@ -1,0 +1,42 @@
+ 6  3  16  7  0  3 
+image mem 36  3202  2 -1 
+new text image
+|      |
+|      |
+|      |
+page mem 4000  3202  2 -1 
+console mem 4000  3202  2 -1 
+console cells
+|                                                                                |
+console 1  1 
+no mode from the console 5  2  16  7 
+no mode from a text image 5  2  16  4  1 
+adopted image
+|     |
+|     |
+copy cursor 1  4 
+copy
+|abcd  | 141414140707
+|      |
+|      |
+original
+|abc   | 141414070707
+|      |
+|      |
+after _FONT 8 1  1 
+after _FONT
+|ebc   | 141414070707
+|      |
+|      |
+ 2  3  4 
+colour of the copy
+|abcd  | 141414140707
+|f     | 320707070707
+|      |
+page change 1  1  9  7 
+row 25 on page 1 25  2 
+pcopy of page 1
+|page one                                                                        |
+|                                                                                |
+|                                                                                |
+visual page change 4  4 

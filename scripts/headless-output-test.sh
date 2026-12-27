@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Frame and audio output of the headless backend (docs/adr/1047-*.md).
 #
-# Builds conformance/win_display_frames.bas and conformance/snd_raw_file.bas
+# Builds conformance/win_display_frames.bas, win_pal_display.bas and conformance/snd_raw_file.bas
 # with qbooster and runs them with QBRT_FRAME_DIR, QBRT_FRAME_EVERY and
 # QBRT_AUDIO_WAV set and unset, as conformance.sh lays a case out (the
 # executable in run/bin/, started from run/). Checks that:
@@ -14,7 +14,10 @@
 #     that a BACKEND=sdl2 build opens no device: with one, the rate is the
 #     device's, 44100 Hz under SDL3's dummy driver; docs/adr/1304-*.md);
 #   - nothing is written when the options are unset, and a bad
-#     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused.
+#     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused;
+#   - a SCREEN 10 page is presented with its blink in both phases of the
+#     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
+#     expectations come from libqb's source, docs/adr/1580-*.md).
 #
 # The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
 # programs are built with emcc and run with node (docs/adr/1064-*.md).
@@ -76,6 +79,7 @@ str4() { dd if="$1" bs=1 skip="$2" count=4 2>/dev/null; }
 
 build win_display_frames; check "win_display_frames builds" $?
 build snd_raw_file; check "snd_raw_file builds" $?
+build win_pal_display; check "win_pal_display builds" $?
 
 # Every frame, into a relative directory taken from the start directory.
 d=$T/all
@@ -87,6 +91,26 @@ for i in 0 1 2 3 4; do
     cmp -s "$d/frames/frame-00000$i.png" "$d/bin/dframe$i.png" || ok=1
 done
 check "frames: each equals _SAVEIMAGE of _DISPLAY" $ok
+
+# A palette display page is presented through its palette (ADR-1580).
+d=$T/pal
+run win_pal_display "$d" QBRT_FRAME_DIR=frames
+same_output "$d" win_pal_display; check "palette frames: output unchanged" $?
+[ "$(ls "$d/frames" 2>/dev/null | wc -l | tr -d ' ')" = 3 ]; check "palette frames: 3 files" $?
+ok=0
+for i in 0 1 2; do
+    cmp -s "$d/frames/frame-00000$i.png" "$d/bin/pframe$i.png" || ok=1
+done
+check "palette frames: each equals _SAVEIMAGE of _DISPLAY" $ok
+
+# The SCREEN 10 blink in both phases of the clock, from libqb's formula
+# (runtime/tests/gfx/mode10_blink.c: qb64pe's own frames depend on wall time).
+out=$(timeout 120 "$CC" $CFLAGS -Iruntime/core -Iruntime/gfx -o "$T/mode10_blink" runtime/tests/gfx/mode10_blink.c $LIBS 2>&1)
+[ -f "$T/mode10_blink" ] && [ -z "$out" ]; check "mode10_blink builds without warnings" $?
+[ -n "$out" ] && printf '%s\n' "$out" | head -n 20
+timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/mode10_blink" </dev/null 2>"$T/blink.err" | head -c 65536 >"$T/blink.txt"
+[ "${PIPESTATUS[0]}" = 0 ] && grep -qx 'mode10_blink: all passed (324 pixels)' "$T/blink.txt"; check "mode 10 blink: entries 0-3 from 4-7 in both clock phases" $?
+grep -v '^mode10_blink' "$T/blink.txt" | head -n 10
 
 # Every second frame, into an absolute directory.
 d=$T/every

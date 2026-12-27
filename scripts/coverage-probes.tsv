@@ -28,7 +28,7 @@ $EMBED	meta	$EMBED:'./a.txt','h'\nPRINT 1
 $END	meta	$IF X THEN\nPRINT 1\n$END IF
 $ENDIF	meta	$IF X THEN\nPRINT 1\n$ENDIF
 $ERROR	meta	$IF X THEN\n$ERROR no\n$END IF\nPRINT 1
-$EXEICON	meta	$EXEICON:'./icon.ico'\nPRINT 1	platform-limited	Windows executable icon; no equivalent on other targets
+$EXEICON	meta	$EXEICON:'./a.txt'\nPRINT 1	platform-limited	Windows executable icon; checked as qb64pe does, not embedded (ADR-1343)
 $FORMAT	meta	$FORMAT\nPRINT 1		Source formatting for the qb64pe IDE only
 $IF	meta	$IF WIN THEN\nPRINT 1\n$END IF
 $INCLUDE	meta	'$INCLUDE: 'x.bi'\nPRINT 1
@@ -42,7 +42,7 @@ $SCREENSHOW	meta	$SCREENSHOW\nPRINT 1
 $STATIC	meta	'$STATIC\nDIM a(5)\nPRINT 1
 $UNSTABLE	meta	$UNSTABLE:MIDI\nPRINT 1
 $USELIBRARY	meta	$USELIBRARY:'a/b'\nPRINT 1		Includes BASIC sources from qb64pe's libraries/ directory, not native code
-$VERSIONINFO	meta	$VERSIONINFO:CompanyName=x\nPRINT 1	platform-limited	Windows executable resource; no equivalent on other targets
+$VERSIONINFO	meta	$VERSIONINFO:CompanyName=x\nPRINT 1	platform-limited	Windows executable resource; checked as qb64pe does, not embedded (ADR-1343)
 
 # ---- language core: declarations, types, control flow, operators, procedures ----
 ALIAS	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only in DECLARE LIBRARY of a runtime shim library (ADR-1048)
@@ -85,7 +85,7 @@ INTEGER	core	DIM a AS INTEGER\nPRINT a
 IS	core	SELECT CASE 1\nCASE IS > 0: PRINT 1\nEND SELECT
 LBOUND	core	DIM a(3)\nPRINT LBOUND(a)
 LET	core	LET a = 1\nPRINT a
-LIBRARY	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only the libraries the runtime provides as shims (ADR-1048); any other DECLARE LIBRARY is excluded (ADR-1317)
+LIBRARY	core	DECLARE LIBRARY "declare_library_shim"\nFUNCTION dl_add& ALIAS "dls_add" (BYVAL a AS LONG, BYVAL b AS LONG)\nEND DECLARE\nPRINT dl_add(1, 2)		Only the libraries the runtime provides as shims (ADR-1048) and an unnamed block of getpid, set_foreground_window and logical_drives (ADR-1592); any other DECLARE LIBRARY is excluded (ADR-1317)
 LONG	core	DIM a AS LONG\nPRINT a
 LOOP	core	DO\nx = x + 1\nLOOP WHILE x < 2\nPRINT x
 MOD	core	PRINT 7 MOD 3
@@ -152,20 +152,20 @@ _NEWHANDLER	error	ON ERROR GOTO _NEWHANDLER h\nPRINT 1\nSYSTEM\nh:\nRESUME NEXT
 CLS	console	CLS\nPRINT 1
 COLOR	console	COLOR 14, 1\nPRINT 1
 CONSOLE	console	CONSOLE = 1: PRINT CONSOLE	untested	An ordinary name in qb64pe 4.5.0 outside $CONSOLE (the probe prints 1 in both)
-CSRLIN	console	PRINT CSRLIN		On the console only (row 1, as qb64pe on Linux); fails fast on a screen or image
+CSRLIN	console	PRINT CSRLIN		Row 1 on the console, as qb64pe on Linux; the cursor row on a screen page or image
 INKEY$	console	PRINT LEN(INKEY$)
-INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT and LINE INPUT are #290
+INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); keyboard INPUT in a console program is supported (ADR-1290), not from a screen
 INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)
 LOCATE	console	LOCATE 2, 3\nPRINT 1
 OFF	console	$CONSOLE\n_CONSOLE OFF		Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...)
 ONLY	console	$CONSOLE:ONLY\nPRINT 1
-POS	console	PRINT POS(0)		On the console only (column 1, as qb64pe on Linux); fails fast on a screen or image
+POS	console	PRINT POS(0)		Column 1 on the console, as qb64pe on Linux; the cursor column on a screen page or image
 PRINT	console	PRINT 1
-SPC	console	PRINT SPC(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
-TAB	console	PRINT TAB(3); 1		On the console and in files (PRINT #, WRITE #); fails fast on a screen or image; not in PRINT USING
+SPC	console	PRINT SPC(3); 1		On the console, screen pages, images and in files (PRINT #, WRITE #); fails fast on an image narrower than one character; not in PRINT USING
+TAB	console	PRINT TAB(3); 1		On the console, screen pages, images and in files (PRINT #, WRITE #); fails fast on an image narrower than one character; not in PRINT USING
 USING	console	PRINT USING "##.#"; 1.25
 VIEW	console	VIEW PRINT 1 TO 10\nPRINT 1
-WIDTH	console	WIDTH 40\nPRINT 1
+WIDTH	console	WIDTH 80, 25\nPRINT 1
 WRITE	console	WRITE 1, "a"
 _CONSOLE	console	$CONSOLE\n_CONSOLE OFF\nPRINT 1
 _CONSOLECURSOR	console	_CONSOLECURSOR _SHOW\nPRINT 1	platform-limited	Native console window (Windows console API)
@@ -223,14 +223,14 @@ _STARTDIR$	file	PRINT LEN(_STARTDIR$) > 0
 _WRITEFILE	file	_WRITEFILE "a", "x"
 
 # ---- strings and conversions ----
-ASC	string	PRINT ASC("A")
+ASC	string	s$ = "A"\nASC(s$, 1) = 66\nPRINT ASC(s$)
 CHR$	string	PRINT CHR$(65)
 CVD	string	PRINT CVD(MKD$(1))
-CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))		#272
+CVDMBF	string	PRINT CVDMBF(STRING$(8, 0))
 CVI	string	PRINT CVI(MKI$(1))
 CVL	string	PRINT CVL(MKL$(1))
 CVS	string	PRINT CVS(MKS$(1))
-CVSMBF	string	PRINT CVSMBF(STRING$(4, 0))		#272
+CVSMBF	string	PRINT CVSMBF(STRING$(4, 0))
 HEX$	string	PRINT HEX$(255)
 INSTR	string	PRINT INSTR("abc", "b")
 LCASE$	string	PRINT LCASE$("A")
@@ -239,11 +239,11 @@ LEN	string	PRINT LEN("abc")
 LTRIM$	string	PRINT LTRIM$("  a")
 MID$	string	PRINT MID$("abc", 2, 1)
 MKD$	string	PRINT LEN(MKD$(1))
-MKDMBF$	string	PRINT LEN(MKDMBF$(1))		#272
+MKDMBF$	string	PRINT LEN(MKDMBF$(1))
 MKI$	string	PRINT LEN(MKI$(1))
 MKL$	string	PRINT LEN(MKL$(1))
 MKS$	string	PRINT LEN(MKS$(1))
-MKSMBF$	string	PRINT LEN(MKSMBF$(1))		#272
+MKSMBF$	string	PRINT LEN(MKSMBF$(1))
 OCT$	string	PRINT OCT$(8)
 RIGHT$	string	PRINT RIGHT$("abc", 2)
 RTRIM$	string	PRINT RTRIM$("a  ")
@@ -261,7 +261,7 @@ _CV	string	PRINT _CV(LONG, _MK$(LONG, 1))
 _DECODEURL$	string	PRINT _DECODEURL$("a%20b")
 _DEFLATE$	string	PRINT LEN(_DEFLATE$("aaaa"))
 _ENCODEURL$	string	PRINT _ENCODEURL$("a b")
-_INFLATE$	string	PRINT _INFLATE$(_DEFLATE$("aaaa"))
+_INFLATE$	string	PRINT LEN(_INFLATE$(CHR$(120) + CHR$(156) + CHR$(3) + CHR$(0) + CHR$(0) + CHR$(0) + CHR$(0) + CHR$(1)))
 _INSTRREV	string	PRINT _INSTRREV("abcb", "b")
 _MD5$	string	PRINT _MD5$("abc")
 _MK$	string	PRINT LEN(_MK$(LONG, 1))
@@ -360,7 +360,7 @@ _SHELLHIDE	system	PRINT _SHELLHIDE("true")	platform-limited	Runs a host command
 # ---- graphics ----
 CIRCLE	gfx	SCREEN 13\nCIRCLE (10, 10), 5, 4
 DRAW	gfx	SCREEN 13\nDRAW "U10 R10"
-LINE	gfx	SCREEN 13\nLINE (0, 0)-(5, 5), 4, BF		LINE INPUT # from files is supported; keyboard LINE INPUT is #290 (see INPUT)
+LINE	gfx	SCREEN 13\nLINE (0, 0)-(5, 5), 4, BF		LINE INPUT # from files is supported; keyboard LINE INPUT in a console program is supported (see INPUT)
 PAINT	gfx	SCREEN 13\nPAINT (10, 10), 4
 PALETTE	gfx	SCREEN 13\nPALETTE 1, 63
 PCOPY	gfx	SCREEN 7, , 0, 0\nPCOPY 1, 0
@@ -368,7 +368,7 @@ PMAP	gfx	SCREEN 13\nPRINT PMAP(0, 0)		#272
 POINT	gfx	SCREEN 13\nPRINT POINT(0, 0)
 PRESET	gfx	SCREEN 13\nPRESET (1, 1)
 PSET	gfx	SCREEN 13\nPSET (1, 1), 4
-SCREEN	gfx	SCREEN 13\nPRINT 1		The statement; the SCREEN(row, column) function is rejected (#272)
+SCREEN	gfx	SCREEN 13\nPRINT 1		The statement and the SCREEN(row, column[, colorflag]) function (#590)
 WINDOW	gfx	SCREEN 13\nWINDOW (0, 0)-(1, 1)
 _ALPHA	gfx	PRINT _ALPHA(1)
 _ALPHA32	gfx	PRINT _ALPHA32(&HFF112233)
@@ -383,7 +383,7 @@ _BLUE32	gfx	PRINT _BLUE32(&HFF112233)
 _BRIGHTNESS32	gfx	PRINT _BRIGHTNESS32(&HFF112233)
 _CLEAR	gfx	_DEPTHBUFFER _CLEAR		Clause word of _DEPTHBUFFER
 _CLEARCOLOR	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_CLEARCOLOR _RGB32(0, 0, 0)\nPRINT _CLEARCOLOR
-_CLIP	gfx	SCREEN _NEWIMAGE(64, 64, 32)\ni& = _NEWIMAGE(8, 8, 32)\n_PUTIMAGE (-4, -4), i&, , , _CLIP		Clause word of _PUTIMAGE and graphics PUT
+_CLIP	gfx	SCREEN 13\nDIM a(9) AS INTEGER\nGET (0, 0)-(1, 1), a\nPUT (-1, -1), a, _CLIP		Clause word of graphics PUT
 _CLOCKWISE	gfx	SCREEN _NEWIMAGE(64, 64, 32)\n_MAPTRIANGLE _CLOCKWISE (0, 0)-(1, 0)-(0, 1), 0 TO(0, 0)-(1, 0)-(0, 1)		Clause word of _MAPTRIANGLE
 _COPYPALETTE	gfx	SCREEN 13\n_COPYPALETTE 0
 _DEFAULTCOLOR	gfx	PRINT _DEFAULTCOLOR
@@ -529,7 +529,7 @@ _WHEEL	input	PRINT _WHEEL(1)
 
 # ---- sound ----
 BEEP	sound	BEEP
-PLAY	sound	PLAY "c"		The PLAY(n) function is rejected too (#272)
+PLAY	sound	PLAY "c"		The X and = (VARPTR$) commands are not supported yet (#621); ON PLAY needs #333
 SOUND	sound	SOUND 440, 1
 _MEMSOUND	sound	DIM m AS _MEM\nh& = 1\nm = _MEMSOUND(h&, 1)
 _MIDISOUNDBANK	sound	_MIDISOUNDBANK "a.sf2"
@@ -606,7 +606,7 @@ SETMEM	legacy	PRINT SETMEM(0)		qb64pe rejects it: Command not implemented (#272)
 TROFF	legacy	TRON\nTROFF\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
 TRON	legacy	TRON\nPRINT 1		qb64pe compiles it as a no-op (sub_stub)
 VARPTR	legacy	PRINT VARPTR(x)		Emulated DOS conventional memory (#272)
-VARPTR$	legacy	PRINT LEN(VARPTR$(x))		Emulated DOS conventional memory (#272)
+VARPTR$	legacy	PRINT LEN(VARPTR$(x))		For DRAW's = and X: the offset is a handle, not a DOS offset; not of a parameter or a TYPE element (ADR-1597)
 VARSEG	legacy	PRINT VARSEG(x)		Emulated DOS conventional memory (#272)
 WAIT	legacy	WAIT &H3DA, 8	platform-limited	Waits on an emulated I/O port
 _PRINTIMAGE	legacy	_PRINTIMAGE 0	platform-limited	Printer

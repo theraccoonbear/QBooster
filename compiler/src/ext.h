@@ -65,6 +65,14 @@ const StmtDef *stmt_lookup(const char *kw, const char *next_kw);
 int kinds_min(const char *kinds);
 int kinds_max(const char *kinds);
 
+/* GET and PUT with coordinates (bi_gfx.c): the file forms' hooks in
+ * bi_file.c parse here when the statement opens with ( or STEP, and hand
+ * over a statement whose mode has GETPUT_GFX. */
+#define GETPUT_GFX (1 << 16)
+Stmt *gfx_getput_parse(Parser *p, const StmtDef *d, int line);
+void gfx_getput_sema(Sema *s, Stmt *st);
+void gfx_getput_emit(Emitter *E, Stmt *st);
+
 /* ---- parser hooks (parser.c) ---------------------------------------------- */
 
 Token *px_cur(Parser *p);
@@ -106,9 +114,6 @@ void sx_target_as(Sema *s, Expr *e, const char *bare_msg);
  * expression, a CONST or a FUNCTION call is msg. */
 void sx_ref(Sema *s, Expr *e, const char *msg);
 int sx_in_proc(Sema *s);
-/* The file number of the PRINT # or WRITE # statement being checked, already typed, or
- * NULL: TAB and SPC there count in the file (tab_spc_cr_size = 2 in qb64pe). */
-Expr *sx_print_file(Sema *s);
 /* DATA: the offset in the data stream where a RESTORE label reads (labels
  * of any scope), and a note that the program reads DATA (so it is emitted). */
 size_t sx_data_label(Sema *s, const char *name, int line);
@@ -132,6 +137,8 @@ Field *sx_field(Sema *s, Expr *e);
  * padding, _FLOAT 32 and STRING * n n each (conformance/len_type_var, random_types). Only
  * meaningful for a TYPE without a variable-length STRING (u->has_strings). */
 int64_t sx_udt_bytes(const Udt *u);
+/* qb64pe's Type_PromoteArithmeticType as _MIN, _MAX, _CLAMP and _IIF use it (bi_math.c). */
+QType qt_promote_arith(QType a, QType b);
 
 /* ---- emit hooks (emit.c) ------------------------------------------------------ */
 
@@ -140,6 +147,8 @@ void ex_expr(StrBuf *b, Expr *e);
 void ex_str_of(StrBuf *b, Expr *x);
 /* The expression converted to a parameter kind (S L Q R D F N). */
 void ex_as(StrBuf *b, Expr *e, char kind);
+/* e under the conversion c of an assignment (CV_QBR ...), as emit_conv does */
+void ex_conv(StrBuf *b, Conv c, Expr *e);
 /* qbrt_<fn>(args converted to kinds, passed-mask if kinds has optionals) */
 void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *kinds, int passed);
 /* The C lvalue of a variable (numeric: the value; string: the qbrt_str *). */
@@ -153,6 +162,9 @@ void ex_string_target(StrBuf *b, Expr *e);
  * array element's offset first, the value only if no error is pending; a
  * TYPE element's value first, then its subscript checks. */
 void ex_num_store(StrBuf *b, Expr *e, const char *value);
+/* The store into an array element whose offset an earlier statement computed into the C
+ * variable off (ex_arr_offset), only if no error is pending (console INPUT). */
+void ex_elem_store(StrBuf *b, Expr *e, const char *off, const char *value);
 /* A qbrt_array * to an array variable's descriptor. */
 void ex_array(StrBuf *b, Var *arr);
 /* The element number (0-based, storage order, subscripts checked) of an array element expression. */

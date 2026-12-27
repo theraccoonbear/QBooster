@@ -1,0 +1,34 @@
+[xy][1 ][AB] 2  2  2 
+[undersc] 7 
+[t] 1 
+[defstr is variable length] 25 
+ 77 
+ 6 
+[lat] 3 
+[] 3 
+operators
+[q rst] 5 
+-1  0 -1  0 
+q   113 AQ 
+[zy]
+[x ][zy]
+[de][x ]
+[ 1]
+[AB]
+[  ]
+abcd
+ 1 2 3
+[ 3] 2 
+[changed in sub]
+[ch]
+[ch][cd] 2  2 
+[long string value] 2 
+outer
+[123] 3 
+[12] 2 
+[lo][cd]
+[lo!]
+explicit DIM beside the definition
+[explic] 6 
+[same v] 6 [same v]
+[plain] 5 

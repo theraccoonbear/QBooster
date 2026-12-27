@@ -1,0 +1,91 @@
+name: sss-web
+
+# Reusable workflow: SSS's browser page for any SSS commit, built with the QBooster commit the
+# caller pins (docs/adr/1518-*.md). Called as
+#   uses: theraccoonbear/QBooster/.github/workflows/sss-web.yml@<QBooster commit SHA>
+# It uploads the artifact `sss-web`, whose root is the static site (the contents of build/web).
+# It deploys nothing and holds no write token.
+on:
+  workflow_call:
+    inputs:
+      sss_ref:
+        description: The SSS commit SHA or ref to build.
+        type: string
+        required: true
+      sss_repository:
+        description: The repository holding SSS.
+        type: string
+        required: false
+        default: theraccoonbear/Super-Spaceguy-Shooter
+      qbooster_ref:
+        description: >-
+          The QBooster commit to build with. Leave empty: the workflow then uses the commit it was
+          called at (job.workflow_sha). Set it to the same SHA the caller pins only if that context
+          is empty.
+        type: string
+        required: false
+        default: ''
+    secrets:
+      SSS_DB_URL:
+        description: Telemetry server URL embedded in the page; absent, telemetry stays inert.
+        required: false
+      SSS_DB_KEY:
+        description: Telemetry key embedded in the page; absent, telemetry stays inert.
+        required: false
+    outputs:
+      artifact:
+        description: The name of the uploaded artifact.
+        value: ${{ jobs.build.outputs.artifact }}
+      qbooster_sha:
+        description: The QBooster commit the page was built with.
+        value: ${{ jobs.build.outputs.qbooster_sha }}
+
+permissions:
+  contents: read
+
+env:
+  QBOOSTER_ENGINE: docker
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: sss-web
+      qbooster_sha: ${{ steps.qbooster.outputs.sha }}
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      # The github context of a called workflow is the caller's, so QBooster is checked out by
+      # name. job.workflow_sha and job.workflow_repository describe the workflow file that defines
+      # this job.
+      - id: ref
+        name: QBooster commit to use
+        run: '[[ "$QB_REF" =~ ^[0-9a-f]{40}$ ]] && echo "ref=$QB_REF" >> "$GITHUB_OUTPUT" || { echo "no QBooster commit SHA (job.workflow_sha is empty): set the input qbooster_ref" >&2; exit 1; }'
+        env:
+          QB_REF: ${{ inputs.qbooster_ref || job.workflow_sha }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ steps.ref.outputs.ref }}
+          persist-credentials: false
+      - id: qbooster
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.sss_repository }}
+          ref: ${{ inputs.sss_ref }}
+          path: build/sss
+          persist-credentials: false
+      - run: scripts/sss-web-check.sh --source build/sss
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm web
+        env:
+          SSS_DIR: ${{ github.workspace }}/build/sss
+          SSS_DB_URL: ${{ secrets.SSS_DB_URL }}
+          SSS_DB_KEY: ${{ secrets.SSS_DB_KEY }}
+      - run: scripts/sss-web-check.sh --site build/web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-web
+          path: build/web/
+          if-no-files-found: error

@@ -1,5 +1,6 @@
 /* The DECLARE LIBRARY shims (qbrt_lib.h); curl_qb64 is in qbrt_lib_curl.c. */
 #include "../core/qbrt.h"
+#include "../platform.h"
 
 /* ---- declare_library_shim ---------------------------------------------------------- */
 
@@ -25,3 +26,13 @@ void qbrt_lib_dls_negate(int16_t *v) { *v = (int16_t)-*v; }
 void qbrt_lib_dls_tick(void) { dls_tick_count++; }
 
 int32_t qbrt_lib_dls_ticks(void) { return dls_tick_count; }
+
+/* ---- unnamed DECLARE LIBRARY blocks (ADR-1592) ------------------------------------- */
+
+int32_t qbrt_lib_getpid(void) { return (int32_t)qbrt_plat_getpid(); }
+
+/* libqb.cpp's set_foreground_window and qbx.cpp's logical_drives do their work
+ * on Windows only; elsewhere they do nothing and return 0 */
+void qbrt_lib_set_foreground_window(int64_t hwnd) { (void)hwnd; }
+
+int32_t qbrt_lib_logical_drives(void) { return 0; }

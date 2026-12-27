@@ -21,15 +21,19 @@
 #ifdef QBRT_SDL2_LAYER
 #define qbrt_plat_shutdown qbrt_headless_shutdown
 #define qbrt_plat_present_frame qbrt_headless_present_frame
+#define qbrt_plat_present_window qbrt_headless_present_window
 #define qbrt_plat_time_ns qbrt_headless_time_ns
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_window_show qbrt_headless_window_show
-#define qbrt_plat_window_resize_stretch qbrt_headless_window_resize_stretch
+#define qbrt_plat_window_title qbrt_headless_window_title
+#define qbrt_plat_window_icon qbrt_headless_window_icon
+#define qbrt_plat_window_resize qbrt_headless_window_resize
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_desktop_size qbrt_headless_desktop_size
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
 #define qbrt_plat_poll_input qbrt_headless_poll_input
+#define qbrt_plat_key_can_arrive qbrt_headless_key_can_arrive
 #define qbrt_plat_screen_place qbrt_headless_screen_place
 #define qbrt_plat_push_audio qbrt_headless_push_audio
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
@@ -43,8 +47,10 @@
 #else
 void qbrt_headless_shutdown(void);
 int qbrt_headless_poll_input(qbrt_input_event *ev);
+int qbrt_headless_key_can_arrive(void);
 int qbrt_headless_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
+void qbrt_headless_present_window(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);
 size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
@@ -91,7 +97,9 @@ void qbrt_sdl2_op_show(void *frame);          /* qbrt_sdl2_frame */
 void qbrt_sdl2_op_pump(void *unused);         /* read the window's events */
 void qbrt_sdl2_op_input(void *input);         /* qbrt_sdl2_input: read the events, fetch one */
 void qbrt_sdl2_op_place(void *place);         /* qbrt_sdl2_place */
-void qbrt_sdl2_op_stretch(void *unused);      /* $RESIZE:STRETCH */
+void qbrt_sdl2_op_title(void *title);         /* _TITLE: a const char * */
+void qbrt_sdl2_op_icon(void *frame);          /* _ICON: a qbrt_sdl2_frame (px, w, h) */
+void qbrt_sdl2_op_resize(void *mode);         /* $RESIZE:ON, STRETCH, SMOOTH: an int * */
 void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
 void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */
 void qbrt_sdl2_op_desktop(void *size);        /* qbrt_sdl2_size: the display's size, 0 without video */

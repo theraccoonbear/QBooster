@@ -1,0 +1,65 @@
+a\b
+A\B
+a\B
+a\z
+abz
+codes
+ 0  255  0  44  255  0  65  7 
+float codes and positions
+BxDFFHg
+ByDFFHg
+ByDFFzg
+B1DFFzg
+B1D2Fzg
+positions out of range
+err 5 
+abc
+err 5 
+abc
+err 5 
+abc
+err 5 
+abc
+err 5 
+abc
+abC
+empty string
+err 5 
+ 0 
+err 5 
+ 0 
+err 5 
+ 0 
+unset string
+err 5 
+err 5 
+ 0 
+STRING * n
+HellO
+JellO
+err 5 
+JellO 5 
+[hi   ]
+[hi X ]
+array elements
+err 5 
+oNeTwo 0 
+err 5 
+ 0 
+XyzaBc
+err 9 
+after bad element
+err 9 
+after bad element 2
+TYPE elements
+err 5 
+HelloWorl
+xYyyyZ
+err 9 
+after bad TYPE element
+evaluation
+Abc 2 
+err 5 
+Abc 4 
+err 5 
+abc 5 

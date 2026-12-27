@@ -22,9 +22,10 @@ Where it is ported: the runtime's behaviour follows libqb throughout, and these 
 - `runtime/gfx/qbrt_image.c`
 - `runtime/gfx/qbrt_printstring.c`
 - `runtime/gfx/qbrt_putimage.c`
+- `runtime/gfx/qbrt_text.c`
 - `runtime/gfx/qbrt_window.c`
 
-Other runtime files (for example `runtime/core/qbrt_file.c`, `qbrt_input.c`, `qbrt_error.c`, `qbrt_array.c`, `qbrt_string.c`, `qbrt_gosub.c`) reproduce libqb's logic and error behaviour and cite the libqb functions they follow; `runtime/gfx/qbrt_font_data.c` holds libqb's built-in 8x8 and 8x16 font bitmaps (`file_charset8_raw`, `file_chrset16_raw`). The same notice applies to all of them.
+Other runtime files (for example `runtime/core/qbrt_file.c`, `qbrt_input.c`, `qbrt_error.c`, `qbrt_array.c`, `qbrt_string.c`, `qbrt_gosub.c`) reproduce libqb's logic and error behaviour and cite the libqb functions they follow; `runtime/gfx/qbrt_font_data.c` holds libqb's built-in 8x8 and 8x16 font bitmaps (`file_charset8_raw`, `file_chrset16_raw`) and `runtime/gfx/qbrt_palette_data.c` its default 256-colour and EGA palettes (`file_qb64_pal`, `file_qb64ega_pal`). The same notice applies to all of them.
 
 ```
 Copyright 2007-2022 Galleon & The QB64 Team
@@ -86,6 +87,12 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+### Mbed TLS 3.6.8
+
+Vendored unmodified in `third_party/mbedtls/` (`include/`, `library/` and `LICENSE`, written by `scripts/vendor-mbedtls.sh`; ADR-1505). Source: https://github.com/Mbed-TLS/mbedtls, release `mbedtls-3.6.8` (the 3.6 long-term-support line), tarball `mbedtls-3.6.8.tar.bz2`, SHA-256 `bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b`. Licence: "Apache-2.0 OR GPL-2.0-or-later" (the SPDX line of every file and the opening of `LICENSE`, which holds both texts); QBooster takes it under Apache-2.0. The release has no `NOTICE` file. Every source file carries "Copyright The Mbed TLS Contributors". Only the configuration (`third_party/mbedtls/qbrt_mbedtls_config.h`, QBooster's own, MIT) and the build rules are QBooster's.
+
+Where it enters: `runtime/backends/http/qbrt_http_mbedtls.c`, the HTTP and HTTPS backend of native Linux builds, which are the default there, and of the Android APK (ADR-1520) and the iOS app (ADR-1521). A program that makes no HTTP call links none of it. A binary that contains it is a combined work under the Apache-2.0 terms, whose text is `third_party/mbedtls/LICENSE`; the licence requires that text to accompany a redistribution. The notice that travels with the one-file Linux download is the text of this section and a pointer to `third_party/mbedtls/LICENSE`; embedding it in the executable is not done yet.
+
 ## Assets in the repository
 
 `conformance/assets/sss/` holds unmodified PNG copies from Super-Spaceguy-Shooter (SSS) used as test fixtures. They are not part of QBooster's code and are not covered by `LICENSE`: five are SSS original assets under CC BY-SA 4.0 (attribution: Super-Spaceguy-Shooter, theraccoonbear), and `planet-06-clean.png` is CC0 (Voidweaver.space). Per-file detail: `conformance/assets/sss/README.md`.
@@ -116,10 +123,12 @@ What each artifact CI uploads (`.github/workflows/ci.yml`) links or bundles. Fac
 | Component | Version | Licence | Source of the fact |
 |---|---|---|---|
 | QBooster runtime (`libqbrt.a`) and the C that qbooster generates | this repository | MIT (`LICENSE`), with the notices above for the QB64-PE ports, `stb_image`, `stb_image_write` (`runtime/gfx/qbrt_stb.c` compiles both) and the libqb font data (`runtime/gfx/qbrt_font_data.c`; its header names the libqb arrays, and QB64-PE's MIT licence is the one recorded above) | repository; QB64-PE licence read in the first section |
-| Super-Spaceguy-Shooter (SSS) program, translated to C | pinned by `sss.ref` (`738a21ae85212c89018edaf403b57894fc546823`) | GPL-3.0 (`LICENSE` of `theraccoonbear/Super-Spaceguy-Shooter`, as in the table above) | `sss.ref`; the SSS checkout's `LICENSE` |
+| Super-Spaceguy-Shooter (SSS) program, translated to C | pinned by `sss.ref` (`c61dd4123519ae14be9739fc58099aa447d1dce7`) | GPL-3.0 (`LICENSE` of `theraccoonbear/Super-Spaceguy-Shooter`, as in the table above) | `sss.ref`; the SSS checkout's `LICENSE` |
 | SSS assets (music, models, PNGs, narrators, `cmudict-0.txt`) | same pin | the game's own about text (`assets/gametext.txt`) credits CC BY 3.0 (asteroid models, via Poly Pizza), CC0 (planet imagery) and the CMU Pronouncing Dictionary ("Copyright (C) 1993-2015 Carnegie Mellon University", BSD-style notice in the head of `cmudict-0.txt`). Per-asset provenance beyond that text is unverified | `assets/gametext.txt` lines 140-190; head of `cmudict-0.txt` in the downloaded `sss-switch` artifact |
 
 An `sss-*` artifact is therefore a combined work containing GPL-3.0 code. Source for it is: QBooster at the commit of the CI run that built it (https://github.com/theraccoonbear/QBooster) and SSS at the commit in `sss.ref` (https://github.com/theraccoonbear/Super-Spaceguy-Shooter). The artifacts do not carry licence texts inside them (the `sss-switch` directory holds no licence, readme or notice file); this file is the notice for them.
+
+The public `nightly` release (ADR-1506) republishes these artifacts under stable names (the tree artifacts as tar.gz archives) with release notes that give the QBooster, SSS and RetroArch source commits above; it adds no component of its own.
 
 ### sss-switch (RetroArch `.nro` with QBooster's libretro core)
 
@@ -184,6 +193,23 @@ GPL obligation: as for sss-switch (RetroArch `v1.22.2`, commit `69a4f0ea`, the s
 
 Not linked: libpng (named on the link line, zero members), libstdc++ (zero members), vitaGL, vitashark, SDL2 and libvita2d. The qemu image used by `vita-newlib` is a test tool and is not in the `.vpk`.
 
+### sss-vita-native (`.vpk` over the SDL2 backend)
+
+Built by `scripts/vita-app.sh` (ADR-1442) in the same vitasdk image as sss-vita. The `.vpk` holds `eboot.bin`, `sce_sys/param.sfo` and `assets/` (SSS data); everything else is statically linked into the eboot. There is no RetroArch in it. Evidence below is the link line (`sdl2-config --static-libs` and the package metadata in the image) and the linked ELF's symbols (`arm-vita-eabi-nm`, `-objdump`) of a local build; the CI artifact itself was not inspected.
+
+| Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
+|---|---|---|---|---|
+| QBooster runtime and generated SSS C | this repository | as above | `qbrt_` symbols in the ELF | repository |
+| SDL2 (vitasdk `sdl2_vitagl`) | 2.32.8-2 | zlib: `/usr/local/vitasdk/arm-vita-eabi/share/licenses/SDL2/LICENSE.txt` in the image, "Copyright (C) 1997-2025 Sam Lantinga"; the package's `%LICENSE%` is `Zlib` | `libSDL2.a` on the link line; `SDL_VITA_JoystickDriver` and `VITA_PollTouch` in the ELF's inputs | the image |
+| vitaGL | `0.0.0.r1574.ga226645-1` (package) | LGPL-3.0 as GitHub reports it for `Rinnegatamante/vitaGL` (`COPYING`); the file's text was not read and the package metadata has no licence field | `-lvitaGL` on the link line; its C++ needs `-lstdc++` to link | GitHub API; the image |
+| vitaShaRK | 1.7-1 | LGPL-3.0: `LICENSE` of `Rinnegatamante/vitaShaRK` read (opens "GNU LESSER GENERAL PUBLIC LICENSE Version 3, 29 June 2007"); that the package is built from that repository's master is unverified | `-lvitashark` | upstream file |
+| libmathneon | `0.0.0.r11.g0faab81-1` (package) | unverified: `Rinnegatamante/math-neon` reports no licence to GitHub and a `LICENSE` file was not found at master | `-lmathneon`; `sincosf_neon_hfp`, `tanf_neon_hfp` in the ELF | package metadata |
+| SceShaccCgExt | 1.0.1-2 | LGPL-2.1: `LICENSE` of `bythos14/SceShaccCgExt` read (opens "GNU LESSER GENERAL PUBLIC LICENSE Version 2.1, February 1999"); that the package is built from that repository's master is unverified | `-lSceShaccCgExt` | upstream file |
+| taiHEN stub, vitasdk system stubs, vitasdk newlib, pthread-embedded, zlib, libgcc | as in sss-vita | as in sss-vita | `-ltaihen_stub`, `-lSce*_stub`, `-lpthread` on the link line | as in sss-vita |
+| libstdc++ | GCC 15.2.0 | GPL-3.0-or-later with the GCC Runtime Library Exception 3.1, as for the Switch entries | `-lstdc++` added by `scripts/vita-app.sh` because vitaGL's objects need it | link failure without it |
+
+The `.vpk` does not contain `libshacccg.suprx`. vitaGL's shader compiler needs it on the console, extracted from the system by the person who installs the app (vitaGL's README, as ADR-1430 records; not checked on a device). Whether the LGPL components' relinking terms are met by a statically linked eboot was not assessed here.
+
 ### web (Emscripten build)
 
 Built by `scripts/web-build.sh` (ADR-1064, ADR-1066) in the image from `tools/container/install-emscripten-image.sh` (Emscripten 7.0.5, release `0c579737`). Output: `index.html`, `page.js`, `config.js`, `jspi/` and `asyncify/` (`NAME.js`, `NAME.wasm`), `NAME.data` and `NAME.data.js` (SSS assets), `sizes.txt`. The browser backend does not use SDL. Linking evidence is from `emcc -v` on a stand-in program, not from the real `.wasm`; which archive members are pulled is unverified.
@@ -202,7 +228,7 @@ Not linked on the C link line: libc++, libc++abi and libunwind (Apache-2.0 with 
 
 ### sss-apk (Android)
 
-Built by `scripts/android-build.sh` (ADR-1072) from the pinned inputs in `tools/container/install-android-image.sh`: NDK r29 (`29.0.14206865`, SHA-256 `4abbbcdc...`), SDL2 `2.32.10` (SHA-256 `5f5993c5...`; both digests were re-checked against the downloads). The Android image is not present locally, so licence files were read from the downloaded archives and upstream. The APK holds `libmain.so` and `libSDL2.so` per ABI (`arm64-v8a`, `x86_64`), a dex of SDL's Java and `QbrtActivity.java`, and icons; no assets.
+Built by `scripts/android-build.sh` (ADR-1072) from the pinned inputs in `tools/container/install-android-image.sh`: NDK r29 (`29.0.14206865`, SHA-256 `4abbbcdc...`), SDL2 `2.32.10` (SHA-256 `5f5993c5...`; both digests were re-checked against the downloads). The Android image is not present locally, so licence files were read from the downloaded archives and upstream. The APK holds `libmain.so` and `libSDL2.so` per ABI (`arm64-v8a`, `x86_64`), a dex of SDL's Java and `QbrtActivity.java`, and icons; no assets. Since ADR-1520 `libmain.so` contains Mbed TLS.
 
 | Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
 |---|---|---|---|---|
@@ -213,6 +239,8 @@ Built by `scripts/android-build.sh` (ADR-1072) from the pinned inputs in `tools/
 | libc++ (static) | NDK r29's LLVM 21 (`clang-r563880c`, base `386af4a5`) | Apache-2.0 with LLVM Exceptions (`libcxx/LICENSE.TXT` at that commit) | `APP_STL=c++_static`; `libc++_static.a` is in the NDK; `libc++_shared.so` is not shipped | NDK `AndroidVersion.txt`; upstream file |
 | libc++abi, libunwind, compiler-rt builtins | same | Apache-2.0 with LLVM Exceptions | the NDK files exist; the exact link line was not observed (the downloaded NDK was not run): unverified | NDK archive; upstream files |
 | NDK `cpufeatures` | r29 | `NOTICE` says Apache-2.0; `cpu-features.c` carries a BSD-style header; the two disagree | referenced only for 32-bit ARM builds, not for the built ABIs: unverified whether linked | NDK files; `SDL_cpuinfo.c` |
+| Mbed TLS (TLS 1.2 and 1.3 client, X.509, PSA crypto subset) | 3.6.8 (as in the Mbed TLS section above) | Apache-2.0 OR GPL-2.0-or-later, taken under Apache-2.0 | linked into `libmain.so` through `build/android/ABI/libqbrt-mbedtls.a`, only the members a program that calls HTTP references (ADR-1520) | `scripts/android-build.sh`; `third_party/mbedtls/LICENSE` |
+| The device's root certificates | the device's | not part of the APK | read at run time from `/apex/com.android.conscrypt/cacerts`, else `/system/etc/security/cacerts` (ADR-1520) | `runtime/backends/http/qbrt_http_mbedtls.c` |
 | bionic (libc, libm, libdl, liblog, libandroid, OpenSL ES, GLES) | the device's | system, not bundled | `LOCAL_LDLIBS`, `-llog -lm` | build scripts |
 | QBooster runtime, SSS | as above | as above | `libmain.so` | as above |
 
@@ -226,24 +254,56 @@ Built by `scripts/ios-build.sh` with `scripts/ios-sdl2.sh` and `scripts/macos-io
 |---|---|---|---|---|
 | SDL2 (`libSDL2.a`, `libSDL2main.a`) | 2.32.10 (SHA-256 `5f5993c5...`) | zlib licence (as above); `SDL_uikit_main.c` is public domain | static (`-DSDL_STATIC=ON -DSDL_SHARED=OFF`) | `ios-sdl2.sh`; SDL tarball |
 | SDL's vendored files | 2.32.10 | as in sss-apk, plus `src/libm` (Sun fdlibm) and `src/hidapi/ios/hid.m` (Valve, zlib-style) | in SDL's CMake source globs; presence in the executable unverified | `CMakeLists.txt`; file headers |
-| Apple frameworks (CoreVideo, CoreAudio, AudioToolbox, AVFoundation, CoreBluetooth, CoreGraphics, CoreMotion, Foundation, GameController, Metal, OpenGLES, QuartzCore, UIKit, CoreHaptics) and libSystem | Xcode on the runner (not pinned in the repository) | Apple SDK terms; system, not bundled | listed in ADR-1073 from `sdl2-config --static-libs` | ADR-1073 |
+| Mbed TLS (TLS 1.2 and 1.3 client, X.509 parsing, PSA crypto subset) | 3.6.8 (as in the Mbed TLS section above) | Apache-2.0 OR GPL-2.0-or-later, taken under Apache-2.0 | static, in `libqbrt-mbedtls.a`, only the members a program that calls HTTP references (ADR-1521); root certificates are the OS's, judged through Security.framework, not read from a file | `Makefile`; `qbrt_http_trust_apple.c` |
+| Apple frameworks (CoreVideo, CoreAudio, AudioToolbox, AVFoundation, CoreBluetooth, CoreGraphics, CoreMotion, Foundation, GameController, Metal, OpenGLES, QuartzCore, UIKit, CoreHaptics, plus Security and CoreFoundation for HTTPS, ADR-1521) and libSystem | Xcode on the runner (not pinned in the repository) | Apple SDK terms; system, not bundled | listed in ADR-1073 from `sdl2-config --static-libs` | ADR-1073 |
 | QBooster runtime, SSS | as above | as above | the executable | as above |
 
-### sss-steamdeck (tarball)
+### sss-linux-x86_64 (one executable in a tarball, ADR-1462, ADR-1505)
 
-Built by `scripts/steamdeck-pack.sh` (ADR-1380) in Valve's Steam Runtime 3 "sniper" SDK image (`steamrt/sniper/sdk:3.0.20261209.273065`, digest prefix `538467fc`). The tarball holds the program, `NAME.sh` (a copy of `tools/steamdeck/launch.sh`), `NAME.args`, `lib/libSDL2-2.0.so.0` and `lib/LICENSE-SDL2.txt`. `steamdeck-pack.sh` fails if the program or SDL2 needs any library other than libc, libm, libdl, libpthread, librt, the loader and the bundled SDL2, so no libcurl, OpenSSL, libstdc++ or libgcc_s is shipped. Contents come from reading the script; no built tarball was inspected.
+Built by `scripts/steamdeck-sdl2.sh` and `scripts/steamdeck-pack.sh` (ADR-1380, ADR-1462) in Valve's Steam Runtime 3 "sniper" SDK image (`steamrt/sniper/sdk:3.0.20261209.273065`, digest prefix `538467fc`). The tarball `sss-linux-x86_64.tar.gz` holds one file, `sss`: no launcher, `lib/` directory or `.args`. SDL2 is linked statically (`-DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_DEPS_SHARED=ON`), so SDL2 itself is not a separate file. `steamdeck-pack.sh` fails if the program needs any library other than libc, libm, libdl, libpthread, librt and the loader, and `single-binary-check.sh --os linux` checks the tarball in CI, so no libcurl, OpenSSL, libstdc++ or libgcc_s is shipped. Contents come from reading the scripts and ADR-1462; no built tarball was inspected for this file.
 
 | Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
 |---|---|---|---|---|
-| SDL2 (`libSDL2-2.0.so.0`) | 2.32.10 (SHA-256 `5f5993c5...`, re-checked) | zlib licence, "Copyright (C) 1997-2025 Sam Lantinga"; shipped as `lib/LICENSE-SDL2.txt` | bundled shared object; built by `steamdeck-sdl2.sh` with `-DSDL_SHARED=ON -DSDL_DEPS_SHARED=ON` | the scripts; `LICENSE.txt` |
-| Code vendored in SDL2 2.32.10 | same | `src/hidapi` (GPL-3.0, BSD or original HIDAPI licence at the user's choice; "Copyright (c) 2010, Alan Ott, Signal 11 Software"); `src/libm` (Sun fdlibm notice); `src/stdlib/SDL_malloc.c` (public domain, Doug Lea); `src/video/yuv2rgb` (BSD-3-Clause, Adrien Descamps); `src/events/imKStoUCS.c` (MIT-style); Wayland protocol XML (MIT-style, Kristian Hoegsberg and others) | in SDL's build globs; which end up as machine code in the shipped `.so` is unverified | SDL tarball |
+| SDL2 (`libSDL2.a`) | 2.32.10 (SHA-256 `5f5993c5...`, re-checked) | zlib licence, "Copyright (C) 1997-2025 Sam Lantinga" (`LICENSE.txt`); the licence permits static linking and does not require shipping its text in a binary | linked statically into `sss`; built by `steamdeck-sdl2.sh` | the scripts; `LICENSE.txt` |
+| Mbed TLS (TLS 1.2 and 1.3 client, X.509, PSA crypto subset) | 3.6.8 (SHA-256 of the tarball `bc54b818...`) | Apache-2.0 OR GPL-2.0-or-later, taken under Apache-2.0; text in `third_party/mbedtls/LICENSE`; "Copyright The Mbed TLS Contributors" | statically linked: `HTTP=mbedtls` is the default on native Linux (ADR-1505), and SSS's `curl_qb64` calls reference the backend; only the archive members it needs are linked (`mbedtls_` symbols in `nm`) | `third_party/mbedtls/`, `scripts/vendor-mbedtls.sh` |
+| The device's root certificates | the device's | not part of the download | read at run time from `/etc/ssl/certs/ca-certificates.crt` and the other system paths (ADR-1505) | `runtime/backends/http/qbrt_http_mbedtls.c` |
+| Code vendored in SDL2 2.32.10 | same | `src/hidapi` (GPL-3.0, BSD or original HIDAPI licence at the user's choice; "Copyright (c) 2010, Alan Ott, Signal 11 Software"); `src/libm` (Sun fdlibm notice); `src/stdlib/SDL_malloc.c` (public domain, Doug Lea); `src/video/yuv2rgb` (BSD-3-Clause, Adrien Descamps); `src/events/imKStoUCS.c` (MIT-style); Wayland protocol XML (MIT-style, Kristian Hoegsberg and others) | in SDL's build globs; which end up as machine code in `sss` is unverified | SDL tarball |
 | X11, Wayland, libdecor, PulseAudio, PipeWire, ALSA, libudev, D-Bus, JACK, DRM | the device's | system libraries SDL opens with `dlopen`; not bundled | `steamdeck-sdl2.sh` header; ADR-1380 | ADR-1380 |
 | glibc | 2.31-13+deb11u14 in the image | LGPL-2.1 or later; dynamic, supplied by the device | `NEEDED` only | image `/usr/share/doc/libc6/copyright` |
 | libgcc (static helper objects) | GCC 10.3.0 (image) | GPL-3.0-or-later with the GCC Runtime Library Exception 3.1 (`/usr/share/doc/libgcc-10-dev/copyright`) | normal gcc behaviour; objects actually linked not inspected: unverified | the image |
-| launcher `NAME.sh` | this repository | MIT | copied | repository |
 | QBooster runtime, SSS | as above | as above | the program | as above |
 
 The archlinux image used to run the tarball in CI contributes nothing to the artifact.
+
+### sss-macos (one executable in a zip)
+
+Built by `scripts/macos-sss.sh` (ADR-1462) on the `macos-latest` runner (arm64; Xcode on the runner, not pinned in the repository). `sss-macos-arm64.zip` holds one file, `sss`, with only the linker's ad hoc signature; deployment target macOS 11.0. SDL2 2.32.10 (SHA-256 `5f5993c5...`) is built from its release source and linked statically through `SDL2_CONFIG`. Homebrew's SDL2 (sdl2-compat over SDL3) is used by the test suites only and is not in the artifact. HTTP is the default `HTTP=curl` (ADR-1509): it links the macOS SDK's libcurl, which at run time is `/usr/lib/libcurl.4.dylib` of the OS; no libcurl is shipped.
+
+| Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
+|---|---|---|---|---|
+| SDL2 (`libSDL2.a`) | 2.32.10 | zlib licence, as in sss-linux-x86_64 | linked statically | `macos-sss.sh`; ADR-1462 |
+| Code vendored in SDL2 | 2.32.10 | as in sss-linux-x86_64 where the macOS build globs compile it (including `src/hidapi/mac`, "Copyright (c) 2010, Alan Ott, Signal 11 Software", under the same choice of licences); which end up in `sss` is unverified | in SDL's build globs | SDL tarball |
+| Apple frameworks (CoreVideo, Cocoa, IOKit, ForceFeedback, Carbon, CoreAudio, AudioToolbox, AVFoundation, Foundation, GameController, Metal, QuartzCore, CoreHaptics, AppKit, CoreFoundation, CoreGraphics, CoreServices), `libSystem.B.dylib`, `libobjc.A.dylib` | the runner's macOS | Apple SDK terms; system, not bundled | `otool -L` of the executable in CI run 50070246670 (read from ADR-1462's evidence, not re-read) | ADR-1462 |
+| QBooster runtime, SSS | as above | as above | the executable | as above |
+
+### sss-windows-x86_64 (one `sss.exe` in a zip)
+
+Built by `scripts/windows-sss.sh` (ADR-1462) in the CI `windows` job's `sss` part: MSYS2 UCRT64 with MinGW-w64 gcc 16.2.0 (Rev7, Built by MSYS2 project). `sss-windows-x86_64.zip` holds one file, `sss.exe` (22068219 bytes in CI run 50123182642), a console-subsystem program. SDL2 2.32.10 (SHA-256 `5f5993c5...`) is built from its release source with its `configure` script (`--disable-shared --enable-static`) and linked with `-static`, so libgcc and winpthreads, where referenced, are in the executable. HTTP is the default `HTTP=winhttp` (ADR-1509): it imports `winhttp.dll` of Windows; no libcurl or TLS library is shipped. The imports, from `objdump -p` in the CI run before ADR-1509, are Windows' own: ADVAPI32, GDI32, IMM32, KERNEL32, ole32, OLEAUT32, SETUPAPI, SHELL32, USER32, VERSION, WINMM and the `api-ms-win-crt-*` forwarders (convert, environment, filesystem, heap, locale, math, private, runtime, stdio, string, time, utility); no MinGW DLL.
+
+The package facts below are the step summary of that run (`pacman -Qi` of the MinGW-w64 packages the build script lists).
+
+| Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
+|---|---|---|---|---|
+| SDL2 (`libSDL2.a`) | 2.32.10 | zlib licence, as in sss-linux-x86_64 | linked statically | `windows-sss.sh`; ADR-1462 |
+| Code vendored in SDL2 | 2.32.10 | as in sss-linux-x86_64 where the Windows build compiles it; which end up in `sss.exe` is unverified | in SDL's build globs | SDL tarball |
+| MinGW-w64 C runtime (`mingw-w64-ucrt-x86_64-crt`) | 14.0.0.r777.g38da246f8-2 | pacman licence field `spdx:ZPL-2.1`; the licence files were not read | the startup objects and import libraries are linked statically (normal MinGW-w64 behaviour; member list not inspected: unverified) | CI step summary |
+| MinGW-w64 headers (`mingw-w64-ucrt-x86_64-headers`) | 14.0.0.r777.g38da246f8-2 | pacman licence field `spdx:ZPL-2.1 AND LGPL-2.1-or-later`; compile-time only; licence files not read | compiled in through macros and inline functions only where used: unverified | CI step summary |
+| winpthreads (`mingw-w64-ucrt-x86_64-winpthreads`) | 14.0.0.r777.g38da246f8-2 | pacman licence field `spdx:MIT AND BSD-3-Clause` | statically linked by `-static`; the import list names no `libwinpthread-1.dll`; members actually linked not inspected: unverified | CI step summary; `objdump -p` |
+| libgcc (GCC runtime objects) | GCC 16.2.0 | GPL-3.0-or-later with the GCC Runtime Library Exception 3.1 (as recorded for GCC elsewhere in this file); the `mingw-w64-ucrt-x86_64-gcc-libs` package did not appear in the step summary's package query, and its licence field was not read: unverified | the import list names no `libgcc_s` DLL; objects linked not inspected | CI step summary; `objdump -p` |
+| Windows system DLLs and the Universal CRT forwarders | the user's Windows | Microsoft terms; system, not bundled | `objdump -p` import list | CI run 50123182642 |
+| QBooster runtime, SSS | as above | as above | `sss.exe` | as above |
+
+The licence directories that `/ucrt64/share/licenses` lists in the job (`crt`, `gcc`, `headers`, `libgcc`, `libwinpthread`, `winpthreads`, `zlib`, `zstd`) were listed, not read; `zlib` and `zstd` belong to the toolchain and are not linked into `sss.exe` (no zlib or zstd import and no reference in the build; unverified beyond that).
 
 ### sss-wiiu (RetroArch `.rpx`/`.elf`)
 
@@ -264,9 +324,5 @@ GPL obligation: as for sss-switch (RetroArch `v1.22.2`, commit `69a4f0ea`, GPL-3
 | rcheevos, 7-Zip/LZMA SDK, yxml, stb headers, libretro-common, video and DSP filters | at the tag | as in sss-vita (including the LGPL-2.1-or-later `snes_ntsc` filter; filter licences were sampled, not all read) | loaded | tag source; map |
 
 Not linked: libpng (named on the link line, zero members), wut 1.9.2 (zlib licence, `LICENSE.txt` at `v1.9.2`; present in the image only) and `wiiu-sdl2` 2.32.10-2 (pacman licence field says `LGPL`; its licence file was not read: unverified; present in the image only). `wut-tools` 1.3.5 (GPL-2.0 per the image's `COPYING`) and the qemu-ppc image used by the `wiiu-linux` harness are build and test tools and are not shipped. The licence of RetroArch's bundled `wiiu/wut/elf2rpl/main.cpp`, a build tool, is unverified (no header).
-
-### Artifacts not on main
-
-The desktop download (PR #464) and the Windows job (PR #384, which uploads no artifact) are not on `main`. Their sections are added when they merge. Facts gathered from their branches so far (not committed here): the macOS download links SDL2 2.32.10 statically against system frameworks only.
 
 Programs that qbooster compiles are the program author's; QBooster's `LICENSE` does not cover them. A program linked with `libqbrt.a` includes the runtime, which is MIT-licensed together with the notices above.

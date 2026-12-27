@@ -1,0 +1,6 @@
+ 6  3201  1 -11  0 -1 
+000A000000C8
+ 77  255  10 
+FF7DDFFF FF000000 FF55FF55
+-11  6 
+after freeimage 0 

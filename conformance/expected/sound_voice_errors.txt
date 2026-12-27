@@ -1,0 +1,9 @@
+voice 0: 0 
+voice 3: 0 
+voice 4: 5 
+voice -1: 5 
+voice 3.6: 5 
+voice alone: 0 
+volume 1.5 on voice 2: 5 
+waveform 0 on voice 1: 5 
+voice with WAIT and RESUME: 0 

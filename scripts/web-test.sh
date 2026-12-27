@@ -20,6 +20,18 @@
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
 #
+# Keys that arrive before a program polls (docs/adr/1670-*.md): win_keys_early (taps during a busy
+# wait and a _DELAY, SLEEP after a tap) is played as Chrome key events like the other input cases;
+# runtime/tests/browser/early_keys.bas gets 600 taps with no pause and must read all of them.
+#
+# _ICON (docs/adr/1691-*.md): runtime/tests/browser/icon.bas sets the page's favicon twice; each time
+# the favicon must have the image's pixels. icon.txt is the program's output from qb64pe.
+#
+# The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
+# in a page whose hiding and showing are emulated, as a visibilitychange and as
+# a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
+# the program step on, with no animation frame given while hidden.
+#
 # Files kept across visits and HTTP (docs/adr/1067-*.md):
 #   - conformance/files_persist.bas, built with its directory under the kept
 #     $HOME and the argument "once", is loaded three times in one browser
@@ -36,6 +48,11 @@
 #     leaving out the header buffer lines ("hdrs "), which show the browser's
 #     view of the headers. SSS's tests/http_queue_test.bas must pass in the page.
 #     qb64pe is QB64PE, else qb64pe on PATH, else /opt/qb64pe/qb64pe.
+#     runtime/tests/browser/http_keepalive.bas POSTs a small body and one over
+#     64 KiB: the first must reach fetch with keepalive: true, the second
+#     without it (--check keepalive).
+#   - console_end is also loaded once with WebAssembly.promising deleted and no
+#     ?wasm=: the page must take the Asyncify build (docs/adr/1066-*.md).
 #
 # The cases: those whose input the browser can give as a person would. Not
 # run here: the cases that press Caps Lock or Num Lock (the lock state
@@ -43,7 +60,7 @@
 # script's lock presses: win_keys_caps saw Caps Lock still on after its second
 # press; keys.js follows the browser's lock state, and
 # scripts/browser-keys-test.sh checks it with every lock case), the
-# cases on text screens (no backend draws a text page in a window yet), and
+# cases on text screens, and
 # the cases whose window behaviour a page does not have (a close button for
 # _EXIT, full screen without a user's gesture).
 #
@@ -67,7 +84,7 @@ fi
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
-        win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end)
+        win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
@@ -103,6 +120,11 @@ if [ ${#TOUCH[@]} -gt 0 ]; then
     scripts/web-build.sh runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
 fi
 scripts/web-build.sh runtime/tests/browser/pads.bas "$OUT/pads" >/dev/null || die "cannot build pads.bas for the browser"
+scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
+# _ICON as the page's favicon (docs/adr/1691-*.md)
+scripts/web-build.sh runtime/tests/browser/icon.bas "$OUT/icon" >/dev/null || die "cannot build icon for the browser"
+# the page-hidden signal (docs/adr/1511-*.md)
+scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # files kept across reloads: the program's directory under the kept $HOME
 scripts/web-build.sh --program /home/web_user/files_persist/files_persist --args once \
     conformance/files_persist.bas "$OUT/files_persist" >/dev/null || die "cannot build files_persist for the browser"
@@ -137,6 +159,8 @@ if [ "$SSS" = 1 ]; then
         die "cannot build curl_qb64_probe for the browser"
     scripts/web-build.sh "$SSSDIR/tests/http_queue_test.bas" "$OUT/http_queue_test" >/dev/null ||
         die "cannot build http_queue_test for the browser"
+    scripts/web-build.sh runtime/tests/browser/http_keepalive.bas "$OUT/http_keepalive" >/dev/null ||
+        die "cannot build http_keepalive for the browser"
 
     PORT=${QBOOSTER_HTTP_PORT:-18752}
     timeout 1800 "$HOUT/http_mock_server" --port "$PORT" --max-secs 1700 </dev/null >"$HOUT/mock.out" 2>"$HOUT/mock.err" &
@@ -201,6 +225,16 @@ for mech in jspi asyncify; do
     # the touch controls' pad beside a standard one
     check 180 --url "${base}web-test/pads/" --wasm "$mech" --check pads
     check 180 --url "${base}web-test/pads/" --wasm "$mech" --check pads --touch 1
+    # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
+    check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
+        --name early_keys --expected runtime/tests/browser/early_keys.txt
+    # _ICON sets the page's favicon (docs/adr/1691-*.md)
+    check 120 --url "${base}web-test/icon/?scale=1" --wasm "$mech" --check icon \
+        --name icon --expected runtime/tests/browser/icon.txt
+    for kind in visibility pagehide; do
+        check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
+            --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt
+    done
     if [ "$SSS" = 1 ]; then
         check 300 --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss --touch 1 --shot "$OUT/sss-touch-$mech.png"
     fi
@@ -235,7 +269,15 @@ for mech in jspi asyncify; do
         else
             failed=$((failed + 1))
         fi
+        # a POST of a small body is sent with keepalive, one over 64 KiB without (docs/adr/1067-*.md)
+        check 180 --url "${base}web-test/http_keepalive/?args=${base}mock" --wasm "$mech" --check keepalive
     fi
 done
+# A browser with WebAssembly.Suspending but not WebAssembly.promising gets the
+# Asyncify build with no ?wasm= (docs/adr/1066-*.md)
+if [ -d "$OUT/console_end" ]; then
+    check 180 --url "${base}web-test/console_end/" --wasm asyncify --check nopromising --name nopromising \
+        --case runtime/tests/browser/console_end.bas --expected runtime/tests/browser/console_end.txt
+fi
 echo "web-test: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

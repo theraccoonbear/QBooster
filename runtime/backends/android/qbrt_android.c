@@ -139,11 +139,24 @@ static void unpack_assets(void) {
     free(list);
 }
 
+/* Android may destroy and recreate the activity inside one process, and
+ * SDLActivity then calls SDL_main again (seen when a short program ended
+ * while the window was still being resized: the activity was relaunched, and
+ * the second call reopened stdout.txt and stderr.txt, emptying them, and
+ * failed in qbrt_host_start, which runs once per process). The runtime's
+ * state is not reset, so the program does not run twice: the repeat call
+ * reports the first run's status and leaves its files alone. */
+static int ran, ran_status;
+
 int SDL_main(int argc, char *argv[]) {
     const char *dir = SDL_AndroidGetInternalStoragePath();
     char **args;
     char *exe;
     int i, status;
+    if (ran) {
+        SDL_Log("qbrt: %s already ran in this process; not run again", QBRT_ANDROID_NAME);
+        return ran_status;
+    }
     if (!dir) {
         SDL_Log("qbrt: no internal storage: %s", SDL_GetError());
         return 1;
@@ -172,6 +185,8 @@ int SDL_main(int argc, char *argv[]) {
         args[i] = argv[i];
     args[argc > 1 ? argc : 1] = NULL;
     status = qbrt_host_main(argc > 1 ? argc : 1, args);
+    ran = 1;
+    ran_status = status;
     fflush(stdout);
     fflush(stderr);
     SDL_Log("qbrt: %s ended with status %d", QBRT_ANDROID_NAME, status);

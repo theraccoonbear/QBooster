@@ -1,0 +1,50 @@
+[abc     ][  xy][12345678] 8  4  8 
+[abc     ][  xy][12345678]
+[        ][tool][z       ]
+past the end
+ 8  4  8  0  0  40 
+plain assignment
+[plain] 5 
+[q       ] 8 
+overflow
+error 50 on line 27 
+exact
+zero
+ 0 
+negative
+error 5 on line 34 
+after a failure the rest is skipped
+error 50 on line 36 
+ 0  0 
+ 5  5  20 
+rounded
+ 6 
+[abc ][     ][ xy12345]
+[    ][    t][oolz    ]
+record numbers
+error 63 on line 52 
+error 63 on line 53 
+error 63 on line 54 
+ 60 
+after close
+[kept    ] 8 
+[    ] 4 
+[w   ] 4 
+ 20  97 
+refield moves the string
+[olz       ][        to]
+modes
+error 54 on line 77 
+error 54 on line 78 
+error 54 on line 79 
+error 54 on line 82 
+error 54 on line 85 
+error 75 on line 88 
+error 75 on line 93 
+closed
+error 52 on line 96 
+error 52 on line 97 
+error 52 on line 98 
+error 54 on line 99 
+error 52 on line 100 
+error 52 on line 101 

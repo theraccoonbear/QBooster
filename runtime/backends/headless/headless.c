@@ -38,6 +38,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+#include <sys/statvfs.h>
+#endif
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -53,6 +56,9 @@
 #define QBRT_IOS TARGET_OS_IPHONE
 #else
 #define QBRT_IOS 0
+#endif
+#if defined(__SWITCH__) || defined(__WIIU__)
+#include <sys/iosupport.h>
 #endif
 #ifdef __EMSCRIPTEN__
 #include <emscripten/syscalls.h>
@@ -366,11 +372,28 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     free(path);
 }
 
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
+    (void)bgra;
+    (void)w;
+    (void)h;
+}
+
 /* The window: never shown, never full screen, no close request, no mouse. */
 void qbrt_plat_window_show(void) {
 }
 
-void qbrt_plat_window_resize_stretch(void) {
+void qbrt_plat_window_title(const char *title) {
+    (void)title;
+}
+
+void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
+    (void)bgra;
+    (void)w;
+    (void)h;
+}
+
+void qbrt_plat_window_resize(int mode) {
+    (void)mode;
 }
 
 void qbrt_plat_fullscreen_request(int mode, int smooth) {
@@ -457,6 +480,10 @@ size_t qbrt_plat_audio_queued(void) {
     return (size_t)audio_queued;
 }
 
+/* BEEP: nothing is played or printed, as qb64pe's console build prints nothing. */
+void qbrt_plat_beep(void) {
+}
+
 /* Input: none, unless QBRT_INPUT names an input script, the same script
  * scripts/xinject.c feeds to qb64pe's window when blessing an input case
  * (docs/adr/1055-*.md): one step per line, '#' starts a comment,
@@ -476,7 +503,7 @@ size_t qbrt_plat_audio_queued(void) {
  * is down, Caps Lock and Num Lock (both off at the start, as under Xvfb)
  * toggle on each press; "key" steps neither use nor change that state. A
  * button event carries the pointer's last position. Steps
- * come at most one per STEP_GAP_NS, the first one after a wait at once, as
+ * come at most one per STEP_GAP_NS, the first one after a wait one gap after the poll that saw its file (a typist's keys reach the window after the statement that wrote the file; win_sleep_key), as
  * xinject spaces its events: so a program that keeps reading sees keys one
  * at a time and INKEY$'s 15-key buffer fills only when it stops reading
  * (win_inkey, win_keypad, win_keyclear). Until the last step, the program's
@@ -657,7 +684,7 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
         if (stat(steps[next_step].file, &st) != 0)
             return 0;
         next_step++;
-        step_due = 0;
+        step_due = qbrt_plat_time_ns() + STEP_GAP_NS;
     }
     if (next_step == n_steps || qbrt_plat_time_ns() < step_due)
         return 0;
@@ -701,6 +728,13 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     if (s->code == 0x53 && s->kind == STEP_KEY_DOWN)
         input_num = !input_num;
     return 1;
+}
+
+/* A key can still arrive while the input script has steps left. */
+int qbrt_plat_key_can_arrive(void) {
+    if (!input_loaded)
+        input_load();
+    return next_step < n_steps;
 }
 
 /* Game controllers: none, unless QBRT_PADS names an event script, read at
@@ -1054,11 +1088,37 @@ int qbrt_plat_path_kind(const char *path) {
     return 3;
 }
 
+/* libqb filepath_fix_directory(char *): '\\' to '/' unless QB64_WINDOWS. */
+void qbrt_plat_path_fix(char *path) {
+#ifndef _WIN32
+    for (; *path; path++)
+        if (*path == '\\')
+            *path = '/';
+#else
+    (void)path;
+#endif
+}
+
 int qbrt_plat_remove(const char *path) {
     return remove(path) == 0 ? 0 : pe_from_errno(errno);
 }
 
+/* devkitPro's libsysbase mkdir() and rename() index devoptab_list with
+ * FindDevice()'s result without testing it for -1 (rename compares the two
+ * results with each other only), so a "name:" prefix no device has crashes
+ * them where every other call fails with ENODEV (#594, ADR-1573). */
+static int no_device(const char *path) {
+#if defined(__SWITCH__) || defined(__WIIU__)
+    return FindDevice(path) < 0;
+#else
+    (void)path;
+    return 0;
+#endif
+}
+
 int qbrt_plat_rename(const char *from, const char *to) {
+    if (no_device(from) || no_device(to))
+        return pe_from_errno(ENODEV);
     if (rename(from, to) == 0)
         return 0;
     return errno == ENOENT ? QBRT_PE_NOT_FOUND
@@ -1068,6 +1128,8 @@ int qbrt_plat_rename(const char *from, const char *to) {
 }
 
 int qbrt_plat_mkdir(const char *path) {
+    if (no_device(path))
+        return pe_from_errno(ENODEV);
     return mkdir(path, S_IRWXU | S_IRWXG) == 0 ? 0 : pe_from_errno(errno);
 }
 
@@ -1092,6 +1154,38 @@ const char *qbrt_plat_dir_next(void *dir) {
 void qbrt_plat_dir_close(void *dir) {
     if (dir)
         closedir((DIR *)dir);
+}
+
+int qbrt_plat_realpath(const char *path, char *buf, size_t cap) {
+#ifdef _WIN32
+    if (!_fullpath(buf, path, cap))
+        return -1;
+    qbrt_w32_slashes(buf);
+    return 0;
+#else
+    char tmp[PATH_MAX];
+    if (!realpath(path, tmp) || strlen(tmp) >= cap)
+        return -1;
+    strcpy(buf, tmp);
+    return 0;
+#endif
+}
+
+uint64_t qbrt_plat_free_space(const char *dir) {
+#ifdef _WIN32
+    ULARGE_INTEGER avail, total, free_bytes;
+    if (GetDiskFreeSpaceExA(dir, &avail, &total, &free_bytes))
+        return free_bytes.QuadPart;
+    return 0;
+#elif defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+    struct statvfs st;
+    if (statvfs(dir, &st) == 0)
+        return (uint64_t)st.f_bsize * st.f_bfree;
+    return 0;
+#else
+    (void)dir;
+    return 0; /* no statvfs on this target (docs/platforms.md) */
+#endif
 }
 
 /* ---- process environment ---------------------------------------------------- */
@@ -1156,5 +1250,66 @@ int qbrt_plat_shell(const char *cmd, int *exit_status) {
     if (exit_status)
         *exit_status = raw == -1 ? -1 : WEXITSTATUS(raw);
     return raw;
+#endif
+}
+
+/* SHELL _DONTWAIT: sub_shell3 in libqb/src/shell.cpp forks and runs system() in the
+ * child, and the program goes on. The command here is started through a second
+ * fork so that the program never has a child to reap; its output goes where the
+ * program's does. The same targets as qbrt_plat_shell have no shell, and the Switch
+ * has no fork: nothing starts and -1 is returned. */
+int qbrt_plat_shell_nowait(const char *cmd) {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(QBRT_LIBRETRO_LAYER) || QBRT_IOS || defined(__vita__) || \
+    defined(__WIIU__) || defined(__SWITCH__)
+    (void)cmd;
+    return -1;
+#elif defined(_WIN32)
+    fflush(stdout);
+    char *line = malloc(strlen(cmd) + 16);
+    if (!line)
+        return -1;
+    strcpy(line, "cmd.exe /c ");
+    strcat(line, cmd);
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    memset(&pi, 0, sizeof pi);
+    BOOL ok = CreateProcessA(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+    free(line);
+    if (!ok)
+        return -1;
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    return 0;
+#else
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        pid_t grandchild = fork();
+        if (grandchild == 0) {
+            execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+            _exit(127);
+        }
+        _exit(0);
+    }
+    int st;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
+        ;
+    return 0;
+#endif
+}
+
+/* The browser and the newlib device targets (Switch, Vita, Wii U) have no
+ * processes of their own: 1 (docs/adr/1592-*.md). */
+int qbrt_plat_getpid(void) {
+#if defined(__EMSCRIPTEN__) || defined(__SWITCH__) || defined(__vita__) || defined(__WIIU__)
+    return 1;
+#elif defined(_WIN32)
+    return (int)GetCurrentProcessId();
+#else
+    return (int)getpid();
 #endif
 }

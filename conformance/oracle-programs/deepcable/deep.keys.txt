@@ -1,0 +1,62 @@
+' deepcable script "deep" (seed 7): chamber 1 as in "play", then chamber 2 in full: a self-bite that costs a
+' cell, two gems, the extra cell at 500 points, the chamber cleared, chamber 3 and a crash into rock, leave.
+' Keys are by poll number; during a dive, every poll is one tick.
+prefix deep-
+marks
+trace
+every 50
+max 400
+key 3 enter
+key 6 enter
+key 9 down
+key 19 right
+key 31 up
+key 36 left
+key 48 down
+key 49 left
+key 54 up
+key 57 right
+key 68 p
+key 70 p
+key 72 m
+key 74 m
+key 82 up
+key 89 right
+key 97 down
+key 106 left
+key 119 enter
+key 120 up
+key 128 right
+key 160 down
+key 163 right
+key 164 up
+key 165 left
+key 166 enter
+key 167 up
+key 174 right
+key 185 down
+key 190 right
+key 193 down
+key 194 right
+key 195 up
+key 201 left
+key 214 down
+key 218 left
+key 219 up
+key 224 left
+key 227 up
+key 228 right
+key 258 down
+key 274 left
+key 283 up
+key 284 left
+key 295 down
+key 296 left
+key 300 up
+key 304 left
+key 305 up
+key 315 right
+key 334 down
+key 339 enter
+key 357 esc
+key 358 esc

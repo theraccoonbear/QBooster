@@ -61,14 +61,36 @@ int qbrt_plat_console_line_ready(uint64_t wait_ns);
  * during the call. */
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h);
 
+/* The same for a window only: a _DISPLAY frame of a text page, drawn with the
+ * cursor and flash phases of the clock (ADR-1655), so it is no frame file of
+ * the headless output. A backend with no window does nothing. */
+void qbrt_plat_present_window(const uint32_t *bgra, int w, int h);
+
 /* --- 1b. window ---------------------------------------------------------- */
 
 /* _SCREENSHOW: show the program's window ($SCREENHIDE starts it hidden). */
 void qbrt_plat_window_show(void);
 
-/* $RESIZE:STRETCH, called once at startup: the window may be resized and the
- * screen is stretched to fill it. The screen's size does not change. */
-void qbrt_plat_window_resize_stretch(void);
+/* _TITLE: the window's title, a NUL-terminated string of the program's bytes
+ * (UTF-8 for the backends that show it), cut at its first NUL. The runtime
+ * keeps the text for _TITLE$; a backend with no window does nothing, and one
+ * with a window not yet open uses the last title when it opens it. */
+void qbrt_plat_window_title(const char *title);
+
+/* _ICON: the window's icon, w by h pixels of 0xAARRGGBB, rows top to bottom,
+ * read only during the call (the backend keeps its own copy). A backend with
+ * no window does nothing, and one with a window not yet open uses the last
+ * icon when it opens it. */
+void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h);
+
+/* $RESIZE:ON, :STRETCH and :SMOOTH (the last one in effect; :OFF is the
+ * default and is not reported), called once at startup. The window may be
+ * resized; with STRETCH the screen is stretched to fill it, with SMOOTH
+ * stretched and filtered. The screen's size does not change. */
+#define QBRT_RESIZE_ON 1
+#define QBRT_RESIZE_STRETCH 2
+#define QBRT_RESIZE_SMOOTH 3
+void qbrt_plat_window_resize(int mode);
 
 /* _FULLSCREEN: ask for mode 0 (a window), 1 (stretched) or 2 (square
  * pixels), smooth 1 for filtered scaling. The backend applies it when it
@@ -108,6 +130,10 @@ int qbrt_plat_audio_rate(void);
 /* Frames pushed and not yet played (_SNDRAWLEN reports it in seconds). */
 size_t qbrt_plat_audio_queued(void);
 
+/* BEEP: the host's alert sound, outside the audio queue (qb64pe: the operating
+ * system's beep, which does not touch the audio engine). */
+void qbrt_plat_beep(void);
+
 /* --- 3. input ------------------------------------------------------------ */
 
 /* The backend reports raw events; the runtime keeps all input state
@@ -143,6 +169,13 @@ enum { QBRT_MOD_SHIFT = 1, QBRT_MOD_CTRL = 2, QBRT_MOD_ALT = 4, QBRT_MOD_CAPS = 
  * runtime drains it whenever the program reads input. The headless backend
  * has no input unless QBRT_INPUT names an input script (docs/adr/1055-*.md). */
 int qbrt_plat_poll_input(qbrt_input_event *ev);
+
+/* 1 when a key press can still arrive through qbrt_plat_poll_input, 0 when
+ * none ever will: a window or a frontend (the sdl2 backend with a window, the
+ * browser, a libretro core) always can; the headless backend only while its
+ * input script (QBRT_INPUT) has steps left. END in a program without $CONSOLE
+ * waits for a key only while this is 1 (docs/adr/1628-*.md). */
+int qbrt_plat_key_can_arrive(void);
 
 /* Game controllers (_DEVICES, _DEVICEINPUT, _BUTTON, _AXIS; docs/adr/1056-*.md).
  * The runtime keeps the device table and its event queues; the backend
@@ -272,6 +305,13 @@ int qbrt_plat_file_write(int handle, int64_t pos, const void *buf, size_t len);
 /* Size in bytes, or a QBRT_PE_* error. */
 int64_t qbrt_plat_file_size(int handle);
 
+/* Turn the separators of a file or directory name into the host's, in place,
+ * as libqb's filepath_fix_directory does (docs/adr/1573-backslash-path-separator.md):
+ * '\\' becomes '/' on every host but Windows, where the path is left as it
+ * is. Called on every name a program gives to a file statement or function,
+ * before the name reaches any other call below. */
+void qbrt_plat_path_fix(char *path);
+
 /* 0 nothing there, 1 a regular file, 2 a directory, 3 something else. */
 int qbrt_plat_path_kind(const char *path);
 /* Delete a file: 0 or a QBRT_PE_* error. */
@@ -288,6 +328,12 @@ int qbrt_plat_rmdir(const char *path);
 void *qbrt_plat_dir_open(const char *dir);
 const char *qbrt_plat_dir_next(void *dir);
 void qbrt_plat_dir_close(void *dir);
+/* The absolute, symlink-free form of path as realpath() gives it (on Windows
+ * the full path with '/' separators), into buf; 0, or -1 when it cannot be
+ * made (nothing there, or no such call on the target). */
+int qbrt_plat_realpath(const char *path, char *buf, size_t cap);
+/* Free bytes on the volume that holds dir, 0 when that cannot be told. */
+uint64_t qbrt_plat_free_space(const char *dir);
 
 /* --- 8. process environment ------------------------------------------------ */
 
@@ -306,6 +352,13 @@ int qbrt_plat_chdir(const char *path);
  * command's exit status in *exit_status (when not NULL); -1 when no shell
  * could be started, as on a target that has none (docs/adr/1343-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status);
+/* Start cmd through the host's shell and return at once, without waiting for it
+ * or reaping it (SHELL _DONTWAIT); 0 when it was started, -1 when it could not be,
+ * as on a target that has no shell (docs/adr/1343-*.md). */
+int qbrt_plat_shell_nowait(const char *cmd);
+/* The process id of the program, as getpid() gives it (GetCurrentProcessId on
+ * Windows). A target with no processes gives 1 (docs/adr/1592-*.md). */
+int qbrt_plat_getpid(void);
 
 /* --- 9. host-driven execution (docs/adr/1062-*.md) ------------------------
  *
@@ -369,7 +422,8 @@ int qbrt_host_stop(void);
  * uses JSPI or Asyncify (runtime/backends/emscripten/, docs/adr/1064-*.md). */
 
 /* Create the program's context with a stack of stack_bytes; entry runs at
- * the first resume. 0, or -1 on failure. */
+ * the first resume. 0, or on failure a negative value: minus the error number
+ * the host reported (the pthread error code), else -1. */
 int qbrt_plat_ctx_start(void (*entry)(void), size_t stack_bytes);
 /* Host side: run the program until it yields or ends; 1 when it has ended
  * (entry returned or qbrt_plat_ctx_exit was called), else 0. */

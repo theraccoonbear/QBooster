@@ -1,0 +1,27 @@
+x
+ -> 54 
+empty
+ -> 54 
+digit
+ -> 54 
+space
+ -> 54 
+other
+opened R
+number 0
+ -> 52 
+number -1
+ -> 52 
+reclen 0
+ -> 5 
+reclen -2
+ -> 5 
+binary reclen 0
+ -> 5 
+no file yet
+ 0 
+open twice
+ -> 55 
+bad mode first
+ -> 54 
+end

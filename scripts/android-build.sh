@@ -8,7 +8,8 @@
 #   QBOOSTER_DEV_TARGET=android scripts/dev.sh scripts/android-build.sh ...
 #
 # usage: scripts/android-build.sh [-o OUT.apk] [--name NAME] [--package ID]
-#            [--label LABEL] [--assets DIR] [--abi "ABI ..."] PROGRAM.bas|PROGRAM.c
+#            [--label LABEL] [--assets DIR] [--abi "ABI ..."] [--http mbedtls|none]
+#            PROGRAM.bas|PROGRAM.c
 #
 #   PROGRAM.bas  translated by build/qbooster in the .bas file's directory
 #   PROGRAM.c    C that qbooster wrote already (scripts/sss-game.sh keeps
@@ -25,9 +26,12 @@
 #   --abi LIST   the ABIs to build (default "arm64-v8a x86_64")
 #   --abi-c ABI=FILE.c  C for that ABI in place of PROGRAM (may be repeated): a program whose
 #                embedded data differs by ABI (docs/adr/1486-*.md) is translated once per ABI
+#   --http B     the HTTP backend (default mbedtls: HTTP and HTTPS over sockets and the
+#                vendored Mbed TLS, roots from Android's system store, and the INTERNET
+#                permission in the manifest; none: no HTTP and no permission), ADR-1520
 #   -o OUT       default build/android/NAME.apk
 #
-# The runtime is built per ABI by `make BACKEND=sdl2` into build/android/ABI/
+# The runtime is built per ABI by `make BACKEND=sdl2 HTTP=B` into build/android/ABI/
 # with the NDK's clang for API level 21 and -fPIC; the program and the entry
 # (runtime/backends/android/qbrt_android.c) are compiled with the flags that
 # build prints (make print-cflags). Every C compile must print nothing. The
@@ -48,9 +52,9 @@ TARGET_API=36
 OUTDIR=build/android
 
 die() { echo "android-build: $*" >&2; exit 2; }
-usage="usage: $0 [-o OUT.apk] [--name NAME] [--package ID] [--label LABEL] [--assets DIR] [--abi LIST] [--abi-c ABI=FILE.c]... PROGRAM.bas|PROGRAM.c"
+usage="usage: $0 [-o OUT.apk] [--name NAME] [--package ID] [--label LABEL] [--assets DIR] [--abi LIST] [--abi-c ABI=FILE.c]... [--http mbedtls|none] PROGRAM.bas|PROGRAM.c"
 
-out= name= pkg= label= assets= abis="arm64-v8a x86_64"
+out= name= pkg= label= assets= abis="arm64-v8a x86_64" http=mbedtls
 ABIC=() # ABI=FILE.c pairs
 while [ $# -gt 0 ]; do
     case $1 in
@@ -60,6 +64,7 @@ while [ $# -gt 0 ]; do
     --label) [ $# -ge 2 ] || die "--label needs a label"; label=$2; shift ;;
     --assets) [ $# -ge 2 ] || die "--assets needs a directory"; assets=$2; shift ;;
     --abi) [ $# -ge 2 ] || die "--abi needs a list"; abis=$2; shift ;;
+    --http) [ $# -ge 2 ] || die "--http needs mbedtls or none"; http=$2; shift ;;
     --abi-c) [ $# -ge 2 ] && [ -f "${2#*=}" ] && [ "${2%%=*}" != "$2" ] || die "--abi-c needs ABI=FILE.c"
         ABIC+=("${2%%=*}=$(cd "$(dirname "${2#*=}")" && pwd -P)/$(basename "${2#*=}")"); shift ;;
     -*) die "$usage" ;;
@@ -85,6 +90,11 @@ if [ -n "$assets" ]; then
     [ -d "$assets" ] || die "no directory $assets"
     assets=$(cd "$assets" && pwd -P)
 fi
+case $http in
+mbedtls) rtlib=libqbrt-mbedtls.a ;;
+none) rtlib=libqbrt.a ;;
+*) die "--http is mbedtls or none, not '$http'" ;;
+esac
 [ -n "$out" ] || out=$ROOT/$OUTDIR/$name.apk
 case $out in /*) ;; *) out=$PWD/$out ;; esac
 
@@ -135,10 +145,10 @@ for abi in $abis; do
     esac
     [ -f "$SDL/lib/$abi/libSDL2.so" ] || die "no $SDL/lib/$abi/libSDL2.so"
     cc="$LLVM/clang --target=$triple$MIN_API"
-    margs=(BACKEND=sdl2 BUILD="$OUTDIR/$abi" CC="$cc" AR="$LLVM/llvm-ar" CFLAGS="-O2 -fPIC"
+    margs=(BACKEND=sdl2 HTTP="$http" BUILD="$OUTDIR/$abi" CC="$cc" AR="$LLVM/llvm-ar" CFLAGS="-O2 -fPIC"
         SDL2_CFLAGS="-I$SDL/include" SDL2_LIBS="-L$SDL/lib/$abi -lSDL2")
     [ -z "${WERROR:-}" ] || margs+=(WERROR=1)
-    timeout 900 make --no-print-directory -s "${margs[@]}" "$OUTDIR/$abi/libqbrt.a" >"$work/make-$abi.log" 2>&1 ||
+    timeout 900 make --no-print-directory -s "${margs[@]}" "$OUTDIR/$abi/$rtlib" >"$work/make-$abi.log" 2>&1 ||
         { tail -n 30 "$work/make-$abi.log" >&2; die "make BACKEND=sdl2 for $abi failed"; }
     [ ! -s "$work/make-$abi.log" ] || { cat "$work/make-$abi.log" >&2; die "make BACKEND=sdl2 for $abi printed output"; }
     read -ra cflags <<<"$(make --no-print-directory -s "${margs[@]}" print-cflags)"
@@ -150,7 +160,7 @@ for abi in $abis; do
     compile "$obj/entry.log" $cc "${cflags[@]}" -I"$SDL/include" "-DQBRT_ANDROID_NAME=\"$name\"" \
         -c -o "$obj/entry.o" runtime/backends/android/qbrt_android.c
     compile "$obj/link.log" $cc -shared -o "$stage/lib/$abi/libmain.so" "$obj/program.o" "$obj/entry.o" \
-        "$OUTDIR/$abi/libqbrt.a" -L"$SDL/lib/$abi" -lSDL2 -llog -lm -Wl,--no-undefined
+        "$OUTDIR/$abi/$rtlib" -L"$SDL/lib/$abi" -lSDL2 -llog -lm -Wl,--no-undefined
     cp "$SDL/lib/$abi/libSDL2.so" "$stage/lib/$abi/"
     "$LLVM/llvm-strip" --strip-unneeded "$stage/lib/$abi/libmain.so"
 done
@@ -166,7 +176,10 @@ timeout 300 "$BT/d8" --release --min-api "$MIN_API" --lib "$JAR" --output "$work
 cp "$work/dex/classes.dex" "$stage/"
 
 # The manifest, SDL's launcher icon and the assets
-sed -e "s/@PACKAGE@/$pkg/g" -e "s/@LABEL@/$label/g" runtime/backends/android/AndroidManifest.xml >"$work/AndroidManifest.xml"
+internet=
+[ "$http" = none ] || internet='<uses-permission android:name="android.permission.INTERNET" />'
+sed -e "s/@PACKAGE@/$pkg/g" -e "s/@LABEL@/$label/g" -e "s|@INTERNET@|$internet|" \
+    runtime/backends/android/AndroidManifest.xml >"$work/AndroidManifest.xml"
 mkdir -p "$work/res"
 for d in "$SDL"/android-project/app/src/main/res/mipmap-*; do
     timeout 120 "$BT/aapt2" compile -o "$work/res" "$d/ic_launcher.png" </dev/null >"$work/aapt2-compile.log" 2>&1 ||

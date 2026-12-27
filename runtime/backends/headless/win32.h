@@ -165,6 +165,13 @@ static inline int qbrt_w32_rename(const char *from, const char *to) {
         errno = EINVAL;
         return -1;
     }
+    if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+        /* POSIX replaces an empty directory; RemoveDirectory refuses a
+         * non-empty one, which then fails below as before (name_dir_onto_empty) */
+        DWORD ta = GetFileAttributesA(to);
+        if (ta != INVALID_FILE_ATTRIBUTES && (ta & FILE_ATTRIBUTE_DIRECTORY))
+            RemoveDirectoryA(to);
+    }
     if (MoveFileExA(from, to, (attr & FILE_ATTRIBUTE_DIRECTORY) ? 0 : MOVEFILE_REPLACE_EXISTING))
         return 0;
     DWORD e = GetLastError();

@@ -14,9 +14,11 @@
  * and when the clock is read (TIMER) at least 4 ms after the last time.
  *
  * Scaling follows libqb's display code: a window shows the screen 1:1 at its
- * own size; with $RESIZE:STRETCH it opens at the largest whole multiple of the
- * screen that fits in three quarters of the desktop, can be resized, and the
- * screen is stretched to fill it. _FULLSCREEN _STRETCH stretches to the whole
+ * own size; with $RESIZE:STRETCH (or SMOOTH, which also filters) it opens at
+ * the largest whole multiple of the screen that fits in three quarters of the
+ * desktop, can be resized, and the screen is stretched to fill it; with
+ * $RESIZE:ON the window can be resized and the screen keeps its size.
+ * _FULLSCREEN _STRETCH stretches to the whole
  * desktop, _FULLSCREEN _SQUAREPIXELS keeps the aspect ratio with black bars,
  * _SMOOTH filters. A full-screen request takes effect at the next presented
  * frame, as libqb applies it in its display callback.
@@ -41,7 +43,9 @@
  */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
-#include <SDL_syswm.h>
+#ifdef SDL_VIDEO_DRIVER_X11
+#include <SDL_syswm.h> /* only the X11 key path needs it; on Windows it pulls in windows.h, whose mouse_event clashes with ours */
+#endif
 
 #include "../../platform.h"
 #include "layer.h"
@@ -62,8 +66,8 @@ static SDL_Window *win;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h;
-static int resize_stretch;
-static int fs_mode;      /* full-screen mode in effect: 0, 1 or 2 */
+static int resize_mode;  /* $RESIZE: 0 off, QBRT_RESIZE_ON, _STRETCH or _SMOOTH */
+static int fs_mode;     /* full-screen mode in effect: 0, 1 or 2 */
 static int fs_request = -1, fs_smooth;
 /* Caps Lock as X keeps it: read when the window opens, then toggled by each
  * press of the key (SDL's KMOD_CAPS did not follow it in key events). Num
@@ -88,6 +92,11 @@ static void video_fail(const char *what) {
 static int video_ready(void) {
     if (qbrt_sdl2_video == 0) {
         SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+#ifdef __vita__
+        /* only the front screen makes mouse events (SDL's default; the back
+         * panel is where a hand holds the console, docs/adr/1442-*.md) */
+        SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
+#endif
         SDL_SetMainReady();
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
             video_fail("cannot start video");
@@ -97,20 +106,20 @@ static int video_ready(void) {
     return qbrt_sdl2_video == 1;
 }
 
+static char *set_title; /* _TITLE, kept for a window not yet open */
+static SDL_Surface *set_icon; /* _ICON, kept for a window not yet open */
+
+/* qb64pe opens its window as "Untitled" until _TITLE sets another
+ * (libqb glut-main-thread.cpp; conformance/window-text/default.bas). */
 static const char *window_title(void) {
-    const char *p = qbrt_plat_argc() > 0 ? qbrt_plat_argv(0) : NULL;
-    const char *s;
-    if (!p || !*p)
-        return "";
-    s = strrchr(p, '/');
-    return s ? s + 1 : p;
+    return set_title ? set_title : "Untitled";
 }
 
 /* The window size for a w x h screen when not full screen. */
 static void window_size(int w, int h, int *ww, int *wh) {
     int k = 1;
     SDL_Rect r;
-    if (resize_stretch && SDL_GetDisplayUsableBounds(0, &r) == 0) {
+    if (resize_mode >= QBRT_RESIZE_STRETCH && SDL_GetDisplayUsableBounds(0, &r) == 0) {
         int kx = r.w * 3 / 4 / w, ky = r.h * 3 / 4 / h;
         k = kx < ky ? kx : ky;
         if (k < 1)
@@ -145,7 +154,7 @@ static int window_for(int w, int h) {
                                SDL_WINDOW_FULLSCREEN_DESKTOP);
 #else
         win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
-                               resize_stretch ? SDL_WINDOW_RESIZABLE : 0);
+                               resize_mode ? SDL_WINDOW_RESIZABLE : 0);
 #endif
         if (!win) {
             video_fail("cannot open a window");
@@ -157,6 +166,8 @@ static int window_for(int w, int h) {
             destroy_window();
             return 0;
         }
+        if (set_icon)
+            SDL_SetWindowIcon(win, set_icon);
         raw_keys_start();
         caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
         num_lock = (SDL_GetModState() & KMOD_NUM) != 0;
@@ -228,7 +239,7 @@ static void render(void) {
                 d.y = oh / 2 - z / 2;
                 d.h = z;
             }
-        } else if (fs_mode == 1 || resize_stretch) {
+        } else if (fs_mode == 1 || resize_mode >= QBRT_RESIZE_STRETCH) {
             d.w = ow;
             d.h = oh;
         }
@@ -254,7 +265,7 @@ static void render(void) {
         }
     }
 #if SDL_VERSION_ATLEAST(2, 0, 12)
-    SDL_SetTextureScaleMode(tex, fs_mode && fs_smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+    SDL_SetTextureScaleMode(tex, resize_mode == QBRT_RESIZE_SMOOTH || (fs_mode && fs_smooth) ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 #endif
     shown = d;
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -599,9 +610,35 @@ void qbrt_sdl2_op_show(void *arg) {
         pump();
 }
 
-void qbrt_sdl2_op_stretch(void *unused) {
-    (void)unused;
-    resize_stretch = 1;
+void qbrt_sdl2_op_title(void *title) {
+    size_t n = strlen(title) + 1;
+    char *copy = malloc(n);
+    if (!copy)
+        return;
+    memcpy(copy, title, n);
+    free(set_title);
+    set_title = copy;
+    if (win)
+        SDL_SetWindowTitle(win, set_title);
+}
+
+void qbrt_sdl2_op_icon(void *arg) {
+    const qbrt_sdl2_frame *f = arg;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, f->w, f->h, 32, SDL_PIXELFORMAT_ARGB8888);
+    int y;
+    if (!s)
+        return;
+    for (y = 0; y < f->h; y++)
+        memcpy((uint8_t *)s->pixels + (size_t)y * (size_t)s->pitch, f->px + (size_t)y * (size_t)f->w, (size_t)f->w * 4);
+    if (set_icon)
+        SDL_FreeSurface(set_icon);
+    set_icon = s;
+    if (win)
+        SDL_SetWindowIcon(win, set_icon);
+}
+
+void qbrt_sdl2_op_resize(void *mode) {
+    resize_mode = *(int *)mode;
 }
 
 void qbrt_sdl2_op_fullscreen(void *arg) {

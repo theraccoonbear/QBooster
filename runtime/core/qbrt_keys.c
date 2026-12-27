@@ -424,7 +424,11 @@ static void keydown(uint32_t x) {
     sleep_break = 1;
 }
 
+/* libqb handles a key press when it happens, so one before the SLEEP began
+ * has set sleep_break by the time sub_sleep clears it (win_keys_early): the
+ * presses the platform still holds count first. */
 void qbrt_sleep_break_clear(void) {
+    qbrt_input_pump();
     sleep_break = 0;
 }
 

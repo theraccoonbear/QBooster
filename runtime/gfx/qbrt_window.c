@@ -1,6 +1,6 @@
 /*
  * The window: _FULLSCREEN (statement and function), Alt+Enter, _SMOOTH,
- * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY.
+ * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$.
  *
  * sub__fullscreen, func__fullscreen, func__fullscreensmooth, func__mousex
  * and func__mousey are ports of QB64-PE 4.5.0 internal/c/libqb.cpp; the
@@ -22,6 +22,8 @@
 #include "../platform.h"
 
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 static int fs_request = -1; /* full_screen_set */
 static int fs_smooth;
@@ -46,6 +48,27 @@ int32_t qbrt_fullscreen_get(void) {
     return fs_request != -1 ? fs_request : applied;
 }
 
+/* sub__title and func__title: libqb keeps the text with one NUL added and
+ * reads it back as a C string, so a title is cut at its first NUL byte
+ * (title_nul). Every backend gets that C string; with no window it is only
+ * remembered. */
+static char *title;
+
+void qbrt_title(qbrt_str *t) {
+    char *copy = malloc((size_t)t->len + 1);
+    if (!copy)
+        return;
+    memcpy(copy, t->chr, (size_t)t->len);
+    copy[t->len] = 0;
+    free(title);
+    title = copy;
+    qbrt_plat_window_title(title);
+}
+
+qbrt_str *qbrt_title_get(void) {
+    return title ? qbrt_str_lit(title, (int32_t)strlen(title)) : qbrt_str_lit("", 0);
+}
+
 int32_t qbrt_desktopwidth(void) {
     int32_t w, h;
     qbrt_plat_desktop_size(&w, &h);
@@ -67,8 +90,8 @@ int32_t qbrt_exit_get(void) {
     return qbrt_plat_exit_requests();
 }
 
-void qbrt_resize_stretch(void) {
-    qbrt_plat_window_resize_stretch();
+void qbrt_resize(int mode) {
+    qbrt_plat_window_resize(mode);
 }
 
 void qbrt_mouseshow(void) {
@@ -129,8 +152,8 @@ static void shown_screen(int32_t *w, int32_t *h, int32_t *x1, int32_t *y1, float
     *w = *h = 0;
     if (!qbrt_gfx_screen_shown() || !shown)
         return;
-    *w = d->text ? d->width * 8 : d->width;
-    *h = d->text ? d->height * (int32_t)d->font : d->height;
+    *w = d->text ? d->width * qbrt_gfx_fontwidth(d->font) : d->width;
+    *h = d->text ? d->height * qbrt_gfx_fontheight(d->font) : d->height;
 }
 
 void qbrt_screen_shown_size(int32_t *w, int32_t *h) {
@@ -148,7 +171,7 @@ float qbrt_mousex(void) {
     d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
     qbrt_mouse_pos(&x, &y);
     shown_screen(&w, &h, &x1, &y1, &xs, &ys);
-    return mouse_coord(x, x1, xs, w, d->width, d->text ? 8 : 0);
+    return mouse_coord(x, x1, xs, w, d->width, d->text ? qbrt_gfx_fontwidth(d->font) : 0);
 }
 
 float qbrt_mousey(void) {
@@ -159,5 +182,5 @@ float qbrt_mousey(void) {
     d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
     qbrt_mouse_pos(&x, &y);
     shown_screen(&w, &h, &x1, &y1, &xs, &ys);
-    return mouse_coord(y, y1, ys, h, d->height, d->text ? (int32_t)d->font : 0);
+    return mouse_coord(y, y1, ys, h, d->height, d->text ? qbrt_gfx_fontheight(d->font) : 0);
 }

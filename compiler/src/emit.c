@@ -664,6 +664,12 @@ void ex_string_target(StrBuf *b, Expr *e) {
     }
 }
 
+void ex_elem_store(StrBuf *b, Expr *e, const char *off, const char *value) {
+    sb_puts(b, "if (!" RT("new_error") ") ");
+    emit_element(b, e->var, off);
+    sb_printf(b, " = %s;", value);
+}
+
 /* A numeric target stored as qb64pe's C++17 stores it (conformance/read_targets,
  * input_more_targets): an array element gets its offset first and the value
  * only if no error is pending, so a failed check reads nothing; a TYPE
@@ -862,8 +868,9 @@ static int overridden(Expr *e) {
     return 0;
 }
 
-/* Items in evaluation order. When one of them has an effect and at least two
- * are not fixed, writes "(t1 = item1, t2 = item2, " for each item before the
+/* Items in evaluation order (an item with no expression is a point the
+ * sequence must reach last: every operand before it is evaluated first). When
+ * one of them has an effect and at least two are not fixed, writes "(t1 = item1, t2 = item2, " for each item before the
  * last that is not fixed, and from then on each such item emits as its
  * temporary. Returns what seq_close() needs, or -1 when no order is forced. */
 static int seq_open(StrBuf *b, SeqItem *items, int n) {
@@ -874,7 +881,7 @@ static int seq_open(StrBuf *b, SeqItem *items, int n) {
         Expr *x = items[i].e;
         if (has_effect(x))
             effect = 1;
-        if (items[i].addr_type ? !addr_is_fixed(x) : !is_fixed(x)) {
+        if (!x || (items[i].addr_type ? !addr_is_fixed(x) : !is_fixed(x))) {
             live++;
             last = i;
         }
@@ -953,8 +960,8 @@ static int is_elem_ref(Proc *pr, Expr *a, int i, int *refs) {
 
 /* SUB and FUNCTION arguments, right to left; a variable passed by reference
  * is not evaluated, an element passed by reference evaluates its address. */
-static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *refs) {
-    SeqItem *items = xcalloc((size_t)(nargs ? nargs : 1), sizeof *items);
+static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *refs, int sentinel) {
+    SeqItem *items = xcalloc((size_t)nargs + 1, sizeof *items);
     char **types = xcalloc((size_t)(nargs ? nargs : 1), sizeof *types);
     int n = 0;
     for (int i = nargs - 1; i >= 0; i--) {
@@ -982,6 +989,8 @@ static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *
             items[n++] = (SeqItem){a, NULL};
         }
     }
+    if (sentinel)
+        items[n++] = (SeqItem){NULL, NULL};
     int r = seq_open(b, items, n);
     for (int i = 0; i < nargs; i++)
         free(types[i]);
@@ -993,8 +1002,101 @@ static int seq_open_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, int *
 static int has_var(Expr *e);
 static int is_int_ct(Expr *e);
 
+/* A call's operands in qb64pe's order. A STRING * n argument is a copy that
+ * the callee works on and the variable takes back when the callee returns:
+ * qb64pe copies each such parameter on entry, after every argument has been
+ * evaluated, and writes them back in parameter order, so the last parameter
+ * wins when one variable is passed twice (conformance/argalias_fixstr,
+ * argalias_order). The C compiler leaves the order of a call's arguments
+ * open, so the copies are made in a sequence of their own, last parameter
+ * first (the write-backs run in the reverse order of the copies,
+ * qbrt_fixstr_flush), and a FUNCTION's write-backs run right after the call,
+ * not at the end of the statement. */
+typedef struct {
+    int seq;
+    char **fix;   /* per argument: the temporary holding its copy, or NULL */
+    char *mark;   /* the temporary holding the temporary-string mark before the copies */
+    char *result; /* a FUNCTION: the temporary holding its result */
+} ProcCall;
+
+static const char *result_ctype(Expr *e) {
+    if (e->qt == QT_STRING)
+        return RT("str") " *";
+    switch (e->ct) {
+    case CT_INT: return "int";
+    case CT_UINT: return "unsigned int";
+    case CT_LLONG: return "long long";
+    case CT_ULLONG: return "unsigned long long";
+    case CT_FLOAT: return "float";
+    case CT_DOUBLE: return "double";
+    case CT_LDOUBLE: return "long double";
+    default: return NULL;
+    }
+}
+
+static char *new_temp(const char *type) {
+    StrBuf nb;
+    sb_init(&nb);
+    sb_printf(&nb, "qbt%d", ++n_evtmp);
+    char *name = sb_take(&nb);
+    sb_printf(&nb, "%s %s;", type, name);
+    char *d = sb_take(&nb);
+    add_decl(cur_E, d);
+    free(d);
+    return name;
+}
+
+/* call: the FUNCTION call expression, or NULL for a SUB statement */
+static void proc_call_open(StrBuf *b, ProcCall *pc, Proc *pr, Expr **args, int nargs, int *refs, Expr *call) {
+    int nfix = 0;
+    for (int i = 0; i < nargs; i++)
+        if (!pr->params[i].is_array && pr->params[i].type == QT_STRING && args[i]->fixlen)
+            nfix++;
+    pc->fix = NULL;
+    pc->mark = pc->result = NULL;
+    if (!nfix || !cur_E || (nfix == 1 && !call && !args_have_effect(args, nargs))) {
+        pc->seq = seq_open_proc_args(b, pr, args, nargs, refs, 0);
+        return;
+    }
+    pc->seq = seq_open_proc_args(b, pr, args, nargs, refs, 1);
+    if (pc->seq < 0) {
+        sb_putc(b, '(');
+        pc->seq = 0;
+    }
+    if (call && result_ctype(call)) {
+        pc->mark = new_temp("size_t");
+        sb_printf(b, "%s = " RT("tmp_mark") "(), ", pc->mark);
+    }
+    pc->fix = xcalloc((size_t)nargs, sizeof *pc->fix);
+    for (int i = nargs - 1; i >= 0; i--) {
+        Expr *a = args[i];
+        if (pr->params[i].is_array || pr->params[i].type != QT_STRING || !a->fixlen)
+            continue;
+        pc->fix[i] = new_temp(RT("str") " *");
+        sb_printf(b, "%s = " RT("fixstr_ref") "(", pc->fix[i]);
+        if (a->evtmp && overridden(a))
+            sb_puts(b, a->evtmp);
+        else
+            ex_fixstr_ptr(b, a);
+        sb_printf(b, ", %d), ", a->fixlen);
+    }
+    if (pc->mark)
+        pc->result = new_temp(result_ctype(call));
+}
+
+static void proc_call_close(StrBuf *b, ProcCall *pc, int nargs) {
+    if (pc->result)
+        sb_printf(b, ", " RT("fixstr_flush") "(%s), %s", pc->mark, pc->result);
+    seq_close(b, pc->seq);
+    for (int i = 0; pc->fix && i < nargs; i++)
+        free(pc->fix[i]);
+    free(pc->fix);
+    free(pc->mark);
+    free(pc->result);
+}
+
 /* Arguments of a SUB or FUNCTION call. */
-static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs) {
+static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *convs, int *refs, char **fix) {
     for (int i = 0; i < nargs; i++) {
         Expr *a = args[i];
         QType pt = pr->params[i].type;
@@ -1003,8 +1105,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
         if (pr->params[i].is_array) {
             ex_array(b, a->var);
         } else if (pt == QT_STRING && a->fixlen) {
-            /* a STRING * n value: the callee gets a copy, taken back after the statement */
-            if (a->evtmp && overridden(a))
+            /* a STRING * n value: the callee gets a copy, taken back after the call */
+            if (fix && fix[i])
+                sb_puts(b, fix[i]);
+            else if (a->evtmp && overridden(a))
                 sb_printf(b, RT("fixstr_ref") "(%s, %d)", a->evtmp, a->fixlen);
             else
                 ex_string_target(b, a);
@@ -1046,6 +1150,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             sb_putc(b, '}');
         }
     }
+}
+
+void ex_conv(StrBuf *b, Conv c, Expr *e) {
+    emit_conv(b, c, e);
 }
 
 void ex_as(StrBuf *b, Expr *e, char kind) {
@@ -1094,15 +1202,19 @@ void ex_rt_call(StrBuf *b, const char *fn, Expr **args, int nargs, const char *k
 
 static void emit_call(StrBuf *b, Expr *e) {
     if (e->proc) {
-        int seq = seq_open_proc_args(b, e->proc, e->args, e->nargs, e->arg_ref);
+        ProcCall pc;
+        proc_call_open(b, &pc, e->proc, e->args, e->nargs, e->arg_ref, e);
+        if (pc.result)
+            sb_printf(b, "%s = ", pc.result);
         sb_printf(b, "%s(", e->proc->cname);
-        emit_proc_args(b, e->proc, e->args, e->nargs, e->arg_conv, e->arg_ref);
+        emit_proc_args(b, e->proc, e->args, e->nargs, e->arg_conv, e->arg_ref, pc.fix);
         sb_putc(b, ')');
-        seq_close(b, seq);
+        proc_call_close(b, &pc, e->nargs);
         return;
     }
     const Builtin *bi = e->bi;
-    int seq = seq_open_rt_args(b, e->args, e->nargs);
+    /* _IIF is a C++ conditional in qb64pe: its parts are never evaluated ahead (conformance/iif_basic) */
+    int seq = !strcmp(bi->name, "_IIF") ? -1 : seq_open_rt_args(b, e->args, e->nargs);
     if (bi->emit)
         bi->emit(b, e);
     else
@@ -2097,12 +2209,17 @@ static void emit_print(Emitter *E, Stmt *s) {
         ex_line(E, RT("print_newline") "();");
 }
 
-/* PRINT #n: sub_file_print(n, text, extraspace, tab, newline) per item */
+/* PRINT #n: the file number is evaluated once into a temporary (tmp_fileno), TAB and SPC count
+ * in the file until the statement ends (tab_fileno, tab_spc_cr_size), and sub_file_print(n,
+ * text, extraspace, tab, newline) runs per item (conformance/file_number_once) */
 static void emit_file_print(Emitter *E, Stmt *s) {
     StrBuf fb;
     sb_init(&fb);
     ex_as(&fb, s->a, 'L');
-    char *fno = sb_take(&fb);
+    char *fx = sb_take(&fb);
+    ex_line(E, "{ int32_t pfile = " RT("file_ctx_begin") "(%s);", fx);
+    free(fx);
+    char *fno = xstrdup("pfile");
     if (s->nitems == 0)
         ex_line(E, RT("file_print") "(%s, " RT("str_lit") "(\"\", 0), 0, 0, 1);", fno);
     int n = s->ufmt ? s->ufirst : s->nitems;
@@ -2130,6 +2247,7 @@ static void emit_file_print(Emitter *E, Stmt *s) {
     }
     if (s->ufmt)
         emit_using(E, s, fno);
+    ex_line(E, RT("file_ctx_end") "(); }");
     free(fno);
 }
 
@@ -2746,11 +2864,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
     case ST_CALL: {
         StrBuf b;
         sb_init(&b);
-        int seq = seq_open_proc_args(&b, s->proc, s->args, s->nargs, s->arg_ref);
+        ProcCall pc;
+        proc_call_open(&b, &pc, s->proc, s->args, s->nargs, s->arg_ref, NULL);
         sb_printf(&b, "%s(", s->proc->cname);
-        emit_proc_args(&b, s->proc, s->args, s->nargs, s->arg_conv, s->arg_ref);
+        emit_proc_args(&b, s->proc, s->args, s->nargs, s->arg_conv, s->arg_ref, pc.fix);
         sb_putc(&b, ')');
-        seq_close(&b, seq);
+        proc_call_close(&b, &pc, s->nargs);
         sb_putc(&b, ';');
         char *t = sb_take(&b);
         ex_line(E, "%s", t);
@@ -2816,7 +2935,16 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         stmt_end(E, s->line);
         return;
     case ST_END:
-        ex_line(E, RT("end") "();");
+        if (s->value) {
+            StrBuf b;
+            sb_init(&b);
+            ex_as(&b, s->value, 'L');
+            char *t = sb_take(&b);
+            ex_line(E, RT("end") "(%s);", t);
+            free(t);
+        } else {
+            ex_line(E, RT("end") "(0);");
+        }
         return;
     case ST_SYSTEM:
         if (s->value) {
@@ -2829,6 +2957,10 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         } else {
             ex_line(E, RT("system") "(0);");
         }
+        return;
+    case ST_STOP:
+        /* the value is checked and not evaluated (qb64pe.bas, STOP) */
+        ex_line(E, RT("system") "(0);");
         return;
     case ST_EXT:
         if (s->def->emit) {
@@ -2925,9 +3057,11 @@ static void emit_proc(StrBuf *out, Program *prog, Proc *pr) {
     for (int i = 0; i < pr->nparams; i++)
         sb_printf(out, "    (void)%s;\n", pr->params[i].var->cname);
     if (pr->is_func) {
-        if (pr->ret == QT_STRING)
+        if (pr->ret == QT_STRING) {
             sb_printf(out, "    " RT("str") " *RES = " RT("str_new_var") "();\n");
-        else
+            if (pr->retfix)
+                sb_printf(out, "    " RT("str_nul") "(RES, %d);\n", pr->retfix);
+        } else
             sb_printf(out, "    %s RES = 0;\n", qt_ctype(pr->ret));
     }
     for (Var *v = pr->locals; v; v = v->next) {
@@ -2999,7 +3133,9 @@ static void emit_proc(StrBuf *out, Program *prog, Proc *pr) {
             sb_printf(out, "    " RT("str_free") "(%s);\n", v->cname);
         else if (v->type == QT_UDT)
             sb_printf(out, "    %s_free(&%s);\n", v->udt->cname, v->cname);
-    if (pr->is_func)
+    if (pr->is_func && pr->retfix)
+        sb_printf(out, "    return " RT("str_ret_fit") "(RES, %d);\n", pr->retfix);
+    else if (pr->is_func)
         sb_printf(out, "    return %s;\n", pr->ret == QT_STRING ? RT("str_ret") "(RES)" : "RES");
     sb_printf(out, "}\n");
     sb_free(&body);
@@ -3171,13 +3307,13 @@ void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_
     }
     if (body.s)
         sb_puts(out, body.s);
-    sb_printf(out, "    (void)qbm;\n    " RT("end") "();\n}\n");
+    sb_printf(out, "    (void)qbm;\n    " RT("end") "(0);\n}\n");
 
     sb_printf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
     if (prog->windowed || prog->screen_hide)
         sb_printf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
-    if (prog->resize_stretch)
-        sb_printf(out, "    " RT("resize_stretch") "();\n");
+    if (prog->resize)
+        sb_printf(out, "    " RT("resize") "(%d);\n", prog->resize);
     if (prog->asserts)
         sb_printf(out, "    " RT("asserts") " = 1;\n");
     for (Var *v = prog->globals; v; v = v->next)

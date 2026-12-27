@@ -52,7 +52,7 @@ static void program_entry(void) {
     last_yield_ns = qbrt_plat_time_ns();
     qbrt_enter_exe_dir();
     qbrt_program();
-    qbrt_end(); /* the implicit END, as in main() */
+    qbrt_end(0); /* the implicit END, as in main() */
 }
 
 void qbrt_yield(int kind) {
@@ -68,6 +68,7 @@ void qbrt_yield(int kind) {
 }
 
 void qbrt_wait_ns(uint64_t ns) {
+    qbrt_snd_poll(); /* what SOUND and PLAY queued is heard while the program waits */
     if (host_mode) {
         yield_wait_ns = ns;
         qbrt_yield(QBRT_YIELD_WAIT);
@@ -105,12 +106,14 @@ void qbrt_watchdog(void) {
 }
 
 int qbrt_host_start(int argc, char **argv) {
+    int r;
     if (started)
         return -1;
     prog_argc = argc;
     prog_argv = argv;
-    if (qbrt_plat_ctx_start(program_entry, PROGRAM_STACK_BYTES) != 0)
-        return -1;
+    r = qbrt_plat_ctx_start(program_entry, PROGRAM_STACK_BYTES);
+    if (r != 0)
+        return r;
     started = 1;
     host_mode = 1;
     return 0;
@@ -164,6 +167,7 @@ static void host_fail(const char *msg) {
  * ADR-1062). */
 int qbrt_host_main(int argc, char **argv) {
     qbrt_host_step_info st;
+    int r;
     const char *b = qbrt_plat_getenv("QBRT_POLL_BUDGET_NS");
     if (b && *b) {
         uint64_t v = 0;
@@ -177,8 +181,22 @@ int qbrt_host_main(int argc, char **argv) {
         qbrt_host_set_poll_budget(v);
     }
     desktop_host = 1;
-    if (qbrt_host_start(argc, argv) != 0) {
-        host_fail("qbrt: cannot start the program thread\n");
+    r = qbrt_host_start(argc, argv);
+    if (r != 0) {
+        char msg[80] = "qbrt: cannot start the program thread (error ";
+        size_t n = strlen(msg);
+        unsigned v = r < -1 ? (unsigned)-r : 0;
+        char digits[12];
+        int d = 0;
+        do
+            digits[d++] = (char)('0' + v % 10);
+        while ((v /= 10) != 0);
+        while (d)
+            msg[n++] = digits[--d];
+        msg[n++] = ')';
+        msg[n++] = '\n';
+        msg[n] = 0;
+        host_fail(msg);
         return 1;
     }
     do

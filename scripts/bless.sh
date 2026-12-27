@@ -5,7 +5,8 @@
 #        scripts/bless.sh --check [--pending] [--all] [NAME...]
 #
 # For each conformance/NAME.bas (or only the NAMEs given as arguments):
-# compile it with qb64pe, run it with stdin from /dev/null under a time limit,
+# compile it with qb64pe, run it under a time limit with stdin from /dev/null (or the
+# bytes of its "'< " and "'<x " lines, scripts/case-stdin.sh),
 # and save its stdout. This is the only way expected output is made; never edit
 # conformance/expected/ by hand.
 #
@@ -35,6 +36,12 @@
 # (which pins the qb64pe version) selects every case, as does a missing base
 # ref (a detached or shallow checkout without origin/main). The selection and
 # its reason are printed. --all checks every case regardless.
+#
+# The program's exit status is part of the expectation (ADR-1557): a status other
+# than 0 is recorded as conformance/expected/NAME.status (the number and a
+# newline), a status of 0 leaves no such file (and removes a stale one);
+# --check compares it with the committed file (absent means 0). A fatal case
+# (below) has no recorded status.
 #
 # A case whose second line is "' fatal: MESSAGE" ends in a critical runtime
 # error, which ON ERROR cannot trap: 300 to 315 (fix_error() prints
@@ -346,7 +353,11 @@ for entry in ${entries[@]+"${entries[@]}"}; do
         sed -n "s/^'> //p" "$src" | tr -d '\r' >"$rundir/input.txt"
         runner+=("$XINJECT" input.txt --)
     fi
-    (cd "$rundir" && ${runner[@]+"${runner[@]}"} timeout "$run_timeout" "$exe" </dev/null) 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
+    stdin_file=/dev/null
+    if "$ROOT/scripts/case-stdin.sh" "$src" >"$rundir/stdin.txt"; then
+        stdin_file=$rundir/stdin.txt
+    fi
+    (cd "$rundir" && ${runner[@]+"${runner[@]}"} timeout "$run_timeout" "$exe" <"$stdin_file") 2>"$OUT/$tag.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$tag.txt"
     status=${PIPESTATUS[0]}
     set -e
     if [ -n "$fatal" ]; then
@@ -391,8 +402,22 @@ for entry in ${entries[@]+"${entries[@]}"}; do
         failed=$((failed + 1))
         continue
     fi
+    if [ "$status" = fatal ]; then
+        want_status=
+    else
+        want_status=$status
+        [ "$status" -ne 0 ] && printf '%s\n' "$status" >"$OUT/$tag.status"
+    fi
     if [ "$CHECK" -eq 1 ]; then
-        if cmp -s "$EXPECTED/$name.txt" "$OUT/$tag.txt"; then
+        have_status=
+        if [ -n "$want_status" ]; then
+            have_status=0
+            [ -f "$EXPECTED/$name.status" ] && have_status=$(tr -d '\n' <"$EXPECTED/$name.status")
+        fi
+        if [ "$want_status" != "$have_status" ]; then
+            echo "DIFF $label: qb64pe exit status $want_status differs from the recorded ${have_status}"
+            failed=$((failed + 1))
+        elif cmp -s "$EXPECTED/$name.txt" "$OUT/$tag.txt"; then
             echo "same $label"
         else
             echo "DIFF $label: qb64pe output differs from ${EXPECTED#"$ROOT"/}/$name.txt"
@@ -402,6 +427,8 @@ for entry in ${entries[@]+"${entries[@]}"}; do
         continue
     fi
     mv "$OUT/$tag.txt" "$EXPECTED/$name.txt"
+    rm -f "$EXPECTED/$name.status"
+    [ -n "$want_status" ] && [ "$want_status" -ne 0 ] && mv "$OUT/$tag.status" "$EXPECTED/$name.status"
     echo "blessed $label (exit $status)"
 done
 

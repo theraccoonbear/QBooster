@@ -7,6 +7,10 @@
 #                       (docs/adr/1069-*.md); a core is linked per program by scripts/libretro-core.sh
 #   make libretro-test  scripts/libretro-test.sh (a core in a test frontend against the headless backend)
 #   make HTTP=curl      also build build/libqbrt-curl.a (HTTP through libcurl; see HTTP below)
+#   make HTTP=winhttp   Windows (MinGW-w64): build/libqbrt-winhttp.a, HTTP through WinHTTP
+#   make HTTP=none      programs link build/libqbrt.a: no HTTP (the default except on native Linux,
+#                       where HTTP=mbedtls builds build/libqbrt-mbedtls.a: HTTP and HTTPS over the
+#                       vendored Mbed TLS, ADR-1505)
 #   make print-libs     what a generated program links (the runtime archive and, for
 #                       BACKEND=sdl2 or HTTP=curl, SDL2 and libcurl)
 #   make test           script tests (scripts/*-test.sh), then scripts/conformance.sh (qbooster -> C -> cc -> run -> diff),
@@ -19,6 +23,7 @@
 #   make qb64pe-test    scripts/qb64pe-tests.sh (QB64-PE 4.5.0's tests/compile_tests vs qb64pe's output;
 #                       ratchet in conformance/qb64pe-tests-passing.txt; docs/adr/1374-*.md), JOBS at a time
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
+#   make sound-test     scripts/sound-oracle.sh (the frames SOUND and PLAY queue vs the qb64pe builds'; ADR-1339)
 #   make oracle-test    scripts/oracle-programs.sh (the oracle programs of oracle-programs.ref vs their
 #                       qb64pe builds' transcripts; ratchet in conformance/oracle-passing.txt; ADR-1345)
 #   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
@@ -36,7 +41,8 @@
 #   make TARGET=wasm [WASM=jspi|asyncify] all|test|rt-test  the runtime and programs for wasm32
 #                       with emcc, run under node, host-driven (docs/adr/1064-*.md; in the dev image's
 #                       emscripten stage: QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make ...);
-#                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh
+#                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh and
+#                       scripts/browser-touch-keys-test.sh
 #   make TARGET=wasm BACKEND=browser [WASM=...]  the runtime for a web page (docs/adr/1066-*.md;
 #                       files kept across visits and HTTP through fetch: docs/adr/1067-*.md)
 #   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)
@@ -58,6 +64,9 @@
 #   make TARGET=vita    the runtime for a libretro core linked into RetroArch for the PS Vita
 #                       (libretro backend, vitasdk; docs/adr/1430-*.md); the core and the .vpk
 #                       are built by scripts/vita-vpk.sh
+#   make TARGET=vita BACKEND=sdl2  the runtime for a native Vita app (sdl2 backend over
+#                       vitasdk's SDL2, vitasdk; docs/adr/1442-*.md); apps are linked and
+#                       packaged as a .vpk by scripts/vita-app.sh
 #   make TARGET=vita-linux all|test  programs built with vitasdk's compiler, flags and newlib as
 #                       static 32-bit ARM Linux executables (headless backend,
 #                       runtime/backends/vita-linux; docs/adr/1430-*.md), run by build/qemu/qemu-arm
@@ -72,7 +81,7 @@
 #                       (scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref); in devkitPPC's image:
 #                       QBOOSTER_DEV_TARGET=wiiu scripts/dev.sh make TARGET=wiiu-linux test
 #   make print-cc, print-target  the compiler for generated programs; native, wasm-jspi, wasm-asyncify,
-#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita,
+#                       ios-iphonesimulator, ios-iphoneos, switch, switch-sdl2, switch-linux, vita, vita-sdl2,
 #                       vita-linux, wiiu or wiiu-linux
 #   make WATCHDOG=1 test|sss-test  translate with qbooster --watchdog (back-edge checks)
 #   make WERROR=1      treat compiler warnings as errors
@@ -149,10 +158,8 @@ CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) $(IOS_TRIPLE)
 BUILD = build/ios/$(IOS_SDK)
 SDL2_CONFIG = $(IOS_SDL2)/bin/sdl2-config
 SDL2_MAIN = $(IOS_SDL2)/lib/libSDL2main.a
-ifneq ($(HTTP),)
-ifneq ($(HTTP),none)
-$(error TARGET=ios has no HTTP yet (HTTP=$(HTTP)))
-endif
+ifneq ($(filter-out none mbedtls,$(HTTP)),)
+$(error TARGET=ios has HTTP=mbedtls (the default) and HTTP=none, not HTTP=$(HTTP))
 endif
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
 	runtime/backends/sdl2/ios_main.c)
@@ -190,7 +197,7 @@ ifeq ($(BACKEND),sdl2)
 BUILD = build/switch-sdl2
 SDL2_CONFIG = $(DEVKITPRO)/portlibs/switch/bin/sdl2-config
 RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
-	runtime/backends/sdl2/switch_main.c)
+	runtime/backends/sdl2/switch_main.c runtime/backends/sdl2/native_main.c)
 else
 BUILD = build/switch
 endif
@@ -202,26 +209,36 @@ endif
 # QBOOSTER_DEV_TARGET=vita scripts/dev.sh) and the CPU flags of RetroArch's
 # Makefile.vita. The libretro backend (the default) is for a core statically
 # linked into RetroArch (build/vita/libqbrt.a; scripts/vita-vpk.sh builds the
-# core and the .vpk). Only the runtime is built.
+# core and the .vpk). TARGET=vita BACKEND=sdl2 builds the runtime for a native
+# app instead (docs/adr/1442-*.md): the sdl2 backend over vitasdk's SDL2 (its
+# sdl2-config), the entry runtime/backends/sdl2/vita_main.c in place of
+# qbrt_entry.c, into build/vita-sdl2/libqbrt.a; scripts/vita-app.sh links and
+# packages a program. Neither is position-independent. Only the runtime is built.
 ifeq ($(TARGET),vita)
 ifeq ($(strip $(VITASDK)),)
 $(error TARGET=vita needs VITASDK; QBOOSTER_DEV_TARGET=vita scripts/dev.sh has it)
 endif
-ifneq ($(origin BACKEND),undefined)
-ifneq ($(BACKEND),libretro)
-$(error TARGET=vita has the libretro backend only, not BACKEND=$(BACKEND))
-endif
+ifeq ($(origin BACKEND),undefined)
+BACKEND = libretro
+else ifeq ($(filter $(BACKEND),libretro sdl2),)
+$(error TARGET=vita has the libretro and sdl2 backends only, not BACKEND=$(BACKEND))
 endif
 ifneq ($(HTTP),)
 ifneq ($(HTTP),none)
 $(error TARGET=vita has no HTTP (HTTP=$(HTTP)))
 endif
 endif
-BACKEND = libretro
 CC = $(VITASDK)/bin/arm-vita-eabi-gcc
 AR = $(VITASDK)/bin/arm-vita-eabi-gcc-ar
 CC_ID := $(shell $(CC) --version 2>/dev/null | head -n 1) vita
+ifeq ($(BACKEND),sdl2)
+BUILD = build/vita-sdl2
+SDL2_CONFIG = $(VITASDK)/arm-vita-eabi/bin/sdl2-config
+RT_OBJ = $(patsubst runtime/%.c,$(BUILD)/obj/rt/%.o,$(filter-out runtime/core/qbrt_entry.c,$(RT_SRC)) \
+	runtime/backends/sdl2/vita_main.c runtime/backends/sdl2/native_main.c)
+else
 BUILD = build/vita
+endif
 ALL_CFLAGS += -march=armv7-a -mfpu=neon -mfloat-abi=hard -mword-relocations -DVITA
 endif
 
@@ -311,25 +328,81 @@ endif
 export QBRT_EXEC := $(EXEC)
 endif
 
-# HTTP for programs (platform.h section 5, docs/adr/1059-*.md). HTTP=none, the
-# default, has none and needs no library. HTTP=curl also builds
-# build/libqbrt-curl.a, the same runtime with HTTP through libcurl, which needs
-# libcurl's headers to build and -lcurl to link (make HTTP=curl print-libs).
+# HTTP for programs (platform.h section 5, docs/adr/1059-*.md, 1505-*.md).
+# HTTP=mbedtls, the default on native Linux, builds build/libqbrt-mbedtls.a: HTTP
+# and HTTPS over sockets and the vendored Mbed TLS, with no library beyond the C
+# library's. HTTP=curl, the default on macOS (docs/adr/1509-*.md), builds
+# build/libqbrt-curl.a with HTTP through libcurl, which needs libcurl's headers to
+# build and -lcurl to link (make HTTP=curl print-libs); on macOS that is the SDK's,
+# /usr/lib/libcurl.4.dylib at run time. HTTP=winhttp, the default on Windows
+# (MinGW-w64), builds build/libqbrt-winhttp.a. HTTP=none, the default elsewhere and
+# for every TARGET but native, has none and needs no library.
+ifeq ($(TARGET),native)
+ifeq ($(shell uname -s),Linux)
+HTTP ?= mbedtls
+else ifeq ($(shell uname -s),Darwin)
+HTTP ?= curl
+else ifneq ($(WIN_LIBS),)
+HTTP ?= winhttp
+endif
+endif
+ifeq ($(TARGET),ios)
+HTTP ?= mbedtls
+endif
 HTTP ?= none
 HTTP_NONE_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_none.o
 HTTP_CURL_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_curl.o
+HTTP_WINHTTP_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_winhttp.o
+HTTP_STRERROR_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_strerror.o
 # The program-thread mechanism of host-driven execution (docs/adr/1062-*.md),
 # in every archive: POSIX threads, so programs link -lpthread.
 THREAD_OBJ = $(BUILD)/obj/rt/backends/thread/qbrt_thread.o
 RT_LIB = $(BUILD)/libqbrt.a
 RT_LIBS = $(SDL2_LIBS) -lpthread -lm $(WIN_LIBS)
 ifeq ($(HTTP),curl)
+ifeq ($(shell uname -s),Darwin)
+# the SDK's libcurl, not a Homebrew one that pkg-config may find (docs/adr/1509-*.md)
+CURL_CFLAGS :=
+CURL_LIBS := -lcurl
+else
 CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
+endif
 RT_LIB = $(BUILD)/libqbrt-curl.a
 RT_LIBS = $(SDL2_LIBS) $(CURL_LIBS) -lpthread -lm
+else ifeq ($(HTTP),winhttp)
+ifeq ($(WIN_LIBS),)
+$(error HTTP=winhttp is for Windows (MinGW-w64) only)
+endif
+RT_LIB = $(BUILD)/libqbrt-winhttp.a
+RT_LIBS = $(SDL2_LIBS) -lwinhttp -lpthread -lm $(WIN_LIBS)
+else ifeq ($(HTTP),mbedtls)
+RT_LIB = $(BUILD)/libqbrt-mbedtls.a
+RT_LIBS = $(SDL2_LIBS) -lpthread -lm
+ifeq ($(TARGET),ios)
+# the OS judges the server's chain (docs/adr/1521-*.md): system frameworks only
+RT_LIBS += -framework Security -framework CoreFoundation
+endif
 else ifneq ($(HTTP),none)
-$(error HTTP must be none or curl, not '$(HTTP)')
+$(error HTTP must be none, curl, winhttp or mbedtls, not '$(HTTP)')
+endif
+
+# HTTP=mbedtls: HTTP and HTTPS over sockets and the vendored Mbed TLS
+# (third_party/mbedtls, docs/adr/1505-*.md). The Mbed TLS objects go into the
+# same archive, so only the members a program references are linked.
+HTTP_MBEDTLS_OBJ = $(BUILD)/obj/rt/backends/http/qbrt_http_mbedtls.o $(BUILD)/obj/rt/backends/http/qbrt_http_strerror.o
+ifeq ($(TARGET),ios)
+HTTP_MBEDTLS_OBJ += $(BUILD)/obj/rt/backends/http/qbrt_http_trust_apple.o
+endif
+MBEDTLS_DIR = third_party/mbedtls
+MBEDTLS_SRC = $(wildcard $(MBEDTLS_DIR)/library/*.c)
+MBEDTLS_OBJ = $(patsubst $(MBEDTLS_DIR)/library/%.c,$(BUILD)/obj/mbedtls/%.o,$(MBEDTLS_SRC))
+# Mbed TLS is compiled with the project's flags (it is clean under -Wall -Wextra) plus its
+# configuration; _POSIX_C_SOURCE gives it gmtime_r and getrandom under -std=c99.
+MBEDTLS_CFLAGS = -DMBEDTLS_CONFIG_FILE='<qbrt_mbedtls_config.h>' -D_POSIX_C_SOURCE=200809L \
+	-I$(MBEDTLS_DIR) -I$(MBEDTLS_DIR)/include -I$(MBEDTLS_DIR)/library
+ifeq ($(TARGET),ios)
+MBEDTLS_CFLAGS += -D_DARWIN_C_SOURCE
 endif
 
 # The target the runtime and programs are built for (#64). TARGET=native, the
@@ -477,7 +550,7 @@ RT_LIB = $(XBUILD)/libqbrt.a
 RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
 endif
 
-.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target difftest FORCE
+.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target print-backend difftest FORCE
 # TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
 # backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
 # programs linked with the newlib, libm and libsysbase that a Switch .nro links,
@@ -558,13 +631,29 @@ $(BUILD)/libqbrt.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_NONE_OBJ) $(BU
 	@rm -f $@
 	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_NONE_OBJ)
 
-$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ) $(BUILD)/backend-id
+$(BUILD)/libqbrt-curl.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ) $(HTTP_STRERROR_OBJ) $(BUILD)/backend-id
 	@rm -f $@
-	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ)
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_CURL_OBJ) $(HTTP_STRERROR_OBJ)
+
+$(BUILD)/libqbrt-winhttp.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_WINHTTP_OBJ) $(HTTP_STRERROR_OBJ) $(BUILD)/backend-id
+	@rm -f $@
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_WINHTTP_OBJ) $(HTTP_STRERROR_OBJ)
 
 $(HTTP_CURL_OBJ): runtime/backends/http/qbrt_http_curl.c runtime/platform.h $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) $(CURL_CFLAGS) -c -o $@ $<
+
+$(BUILD)/libqbrt-mbedtls.a: $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_MBEDTLS_OBJ) $(MBEDTLS_OBJ) $(BUILD)/backend-id
+	@rm -f $@
+	$(AR) rcs $@ $(RT_OBJ) $(BACKEND_OBJ) $(THREAD_OBJ) $(HTTP_MBEDTLS_OBJ) $(MBEDTLS_OBJ)
+
+$(BUILD)/obj/rt/backends/http/qbrt_http_mbedtls.o: runtime/backends/http/qbrt_http_mbedtls.c runtime/platform.h $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(MBEDTLS_CFLAGS) -c -o $@ $<
+
+$(BUILD)/obj/mbedtls/%.o: $(MBEDTLS_DIR)/library/%.c $(wildcard $(MBEDTLS_DIR)/library/*.h $(MBEDTLS_DIR)/include/*/*.h $(MBEDTLS_DIR)/*.h) $(BUILD)/cc-id
+	@mkdir -p $(dir $@)
+	$(CC) $(ALL_CFLAGS) $(MBEDTLS_CFLAGS) -c -o $@ $<
 
 RT_HEADERS = $(wildcard runtime/*.h runtime/*/*.h runtime/backends/*/*.h runtime/gfx/stb/*.h)
 
@@ -595,6 +684,10 @@ $(BUILD)/obj/rt/backends/sdl2/headless.o: runtime/backends/headless/headless.c $
 $(BUILD)/obj/rt/backends/libretro/headless.o: runtime/backends/headless/headless.c $(RT_HEADERS) $(BUILD)/cc-id
 	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -DQBRT_LIBRETRO_LAYER -include runtime/backends/libretro/layer.h -c -o $@ $<
+
+# The backend the runtime is built with (scripts/conformance.sh skips a failfast case that names it).
+print-backend:
+	@echo $(BACKEND)
 
 # The flags scripts use to compile generated programs.
 print-cflags:
@@ -630,7 +723,7 @@ print-cc:
 	@echo $(CC)
 
 print-target:
-	@echo vita
+	@echo vita$(if $(filter sdl2,$(BACKEND)),-sdl2)
 else ifeq ($(TARGET),wiiu)
 print-cc:
 	@echo $(CC)
@@ -695,46 +788,65 @@ ifneq ($(filter-out scripts cases split,$(PART)),)
 $(error PART must be scripts, cases or split, not '$(PART)')
 endif
 test_part = $(if $(PART),$(if $(filter $(1),$(PART)),1),1)
+TIMED = scripts/timed.sh
+
+# test runs the phases through test-phases so that scripts/timed.sh prints one total
+# line, pass or fail; each phase is a sub-make of its own that prints its time.
 test: all
+	$(TIMED) --total "make test" $(MAKE) --no-print-directory test-phases
+
+test-phases:
 ifeq ($(call test_part,scripts),1)
+	$(TIMED) scripts $(MAKE) --no-print-directory test-scripts
+endif
+ifeq ($(call test_part,cases),1)
+	$(TIMED) cases scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+ifeq ($(call test_part,split),1)
+	$(TIMED) split scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+endif
+
+test-scripts:
 ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
 	scripts/lock-test.sh
+	scripts/case-stdin-test.sh
+	scripts/fail-stderr-test.sh
+	scripts/hang-diag-test.sh
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
+	scripts/ios-sim-timeout-test.sh
 	scripts/app-build-vars-test.sh
+	scripts/sss-web-check-test.sh
+	scripts/apps-check-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
+	scripts/sss-pin-test.sh
+	scripts/nightly-release-test.sh
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
+	scripts/timed-test.sh
 endif
 ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
+	scripts/end-wait-test.sh
 	scripts/midnight-test.sh
 	scripts/pad-test.sh
 	scripts/host-test.sh
 endif
-endif
-ifeq ($(call test_part,cases),1)
-	scripts/conformance.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
-endif
-ifeq ($(call test_part,split),1)
-	scripts/conformance.sh --split $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
-endif
-ifeq ($(call test_part,scripts),1)
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
-endif
+	scripts/browser-touch-keys-test.sh
 endif
 
 rt-test: all
-	scripts/rt-test.sh
+	$(TIMED) --total "make rt-test" scripts/rt-test.sh
 
 sss-test: all
-	scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
+	$(TIMED) --total "make sss-test" scripts/sss-tests.sh $(if $(JOBS),-j $(JOBS)) $(if $(WATCHDOG),--watchdog)
 
 qb64pe-test: all
 	scripts/qb64pe-tests.sh $(if $(JOBS),-j $(JOBS))
@@ -742,8 +854,11 @@ qb64pe-test: all
 sss-audio-test: all
 	scripts/sss-audio-oracle.sh
 
+sound-test: all
+	scripts/sound-oracle.sh
+
 oracle-test: all
-	scripts/oracle-programs.sh
+	$(TIMED) --total "make oracle-test" scripts/oracle-programs.sh
 
 sss-determinism: all
 	scripts/sss-determinism.sh

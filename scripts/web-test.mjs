@@ -1,9 +1,10 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|pads|sss|sssnet|persist|run
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
+//            [--mutate 1 [--expect-fail 1]]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -18,6 +19,10 @@
 //         lifts on "release 1"; a script that moves the pointer with no
 //         button held except right before a press, or uses another button,
 //         cannot be played so.
+//   earlykeys  runtime/tests/browser/early_keys.bas: 600 taps are sent while the program does not
+//         read keys and all wait in the page's key queue (earlyKeys() below; docs/adr/1670-*.md).
+//   icon  runtime/tests/browser/icon.bas: the page has no favicon before the program runs, then each
+//         image given to _ICON is its favicon, pixel for pixel (icon() below; docs/adr/1691-*.md).
 //   touch runtime/tests/pads/touch.bas on a phone's screen (844 by 390, in
 //         landscape): the touch controls come on by themselves, a sequence
 //         of taps on them and drags of the stick is played as touches, and
@@ -29,7 +34,8 @@
 //         gamepads (navigator.getGamepads replaced): the standard mapping's
 //         translation of every control, a pad that is held at first sight,
 //         disconnect, reconnect and a new pad at the same index with input
-//         held, blur and hiding, and a pad with another mapping (pads()
+//         held, blur and hiding, a pad with another mapping, and a standard
+//         pad with fewer or more controls than the layout (pads()
 //         below; docs/adr/1498-*.md). With --touch 1, on a phone's screen:
 //         the touch controls' numbering equals a standard gamepad's.
 //   sss   SSS's game: it starts, shows frames, takes keys, plays audio and
@@ -45,21 +51,55 @@
 //         running without a message on stderr (sssNet() below).
 //   persist  files a program leaves are there after the page is reloaded
 //         (persist() below; docs/adr/1067-*.md).
+//   hidden  the page-hidden file /tmp/qbrt_hidden (hidden() below; --kind
+//         visibility|pagehide; docs/adr/1511-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
 //         programs against SSS's mock server.
+//   nopromising  the page in a browser that has WebAssembly.Suspending but
+//         not WebAssembly.promising (the init script deletes it), loaded with
+//         no ?wasm=: it must load the Asyncify build (--wasm asyncify, the
+//         build the page must report), and the case (--case, --expected)
+//         must run on it (noPromising() below; docs/adr/1066-*.md).
+//   keepalive  runtime/tests/browser/http_keepalive.bas: a POST with a small
+//         body is sent with keepalive: true, one over 64 KiB without it
+//         (keepalive() below; docs/adr/1067-*.md).
+//   gallery  the Pages site's front page (scripts/web-site-test.sh; docs/adr/1550-*.md):
+//         with no page parameter it stays and lists SSS as the hero with a link
+//         to apps/sss/ that loads (gallery() below). The URL is used as given.
+//   redirect  an old-style SSS link, the site's root with page parameters
+//         (--url has ?args=..., the harness adds ?wasm=): it must end up at
+//         apps/sss/ with every parameter, the page must start, its saves must
+//         keep the databases of the site's root, and a link with only a
+//         fragment must go to apps/sss/ with the fragment (redirect() below).
+//   touchoff  with --touch 1 and ?touch=0 in the URL: a touch screen shows no touch controls and
+//         the screen is not placed to leave them room (touchOff() below).
+//   deepcable, qtrek, mars-rescue  with --touch 1: the game played by touch on the on-screen
+//         keys of its manifest entry (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md), in
+//         landscape and in portrait. --mutate 1 rotates the buttons' key codes and swaps the
+//         d-pad's directions in the page's config before it loads, and --expect-fail 1 makes
+//         the check pass only when the run fails: a wrong mapping must be found.
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
+import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
 for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|pads|sss|sssnet|persist|run [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
+// a gallery keyboard game played on its on-screen keys (scripts/web-test-touch-keys.mjs)
+const keyTouchGame = opt.touch === '1' && KEY_GAMES.includes(opt.check);
+const expectFail = opt['expect-fail'] === '1';
+// the page's config with a wrong touch mapping: the buttons' codes rotated by one place and the
+// d-pad's directions swapped, set before the page's own scripts run
+const MUTATE_HOOK = `(() => { let v; Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => v, set: (x) => {
+  const t = x && x.touch; if (t) { const c = t.buttons.map((b) => b.code); t.buttons.forEach((b, i) => { b.code = c[(i + 1) % c.length]; });
+    t.dpad = { up: 'ArrowDown', down: 'ArrowUp', left: 'ArrowRight', right: 'ArrowLeft' }; } v = x; } }); })()`;
 // a phone in landscape and in portrait, CSS pixels
 const PHONE = [844, 390], PORTRAIT = [390, 844];
 
@@ -67,44 +107,81 @@ const what = (opt.name || (opt.check !== 'touch' && opt.case ? opt.case.replace(
   (touch && opt.check !== 'touch' ? ' (touch)' : '');
 const logs = [];
 const say = (s) => console.log(`web-test ${what} ${opt.wasm}: ${s}`);
-let failed = false;
-const fail = (s) => { failed = true; say('FAIL ' + s); };
+let failed = false, fails = 0;
+const fail = (s) => { failed = true; fails++; say('FAIL ' + s); };
 
 // After the tables below are defined: see the end of the file.
 async function main() {
   const b = await Browser.launch(opt.chrome, { log: (s) => logs.push(s) });
   try {
-    const page = await b.page(opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm);
+    // the request log is installed before the page's own scripts run, in the
+    // document that is loaded (#503)
+    // (sssnet: the page's requests to other origins; keepalive: every one,
+    // with the init's keepalive flag and the body's size in bytes)
+    const recordAll = opt.check === 'keepalive';
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+        window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
+            keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
+          if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
+          window.qbFetches.push(e);
+          return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`;
+    // nopromising: a browser with Suspending but not promising, and no ?wasm=
+    const nopromising = opt.check === 'nopromising';
+    const init = nopromising ? 'delete WebAssembly.promising' : keyTouchGame && opt.mutate === '1' ? MUTATE_HOOK : hook;
+    const extra = keyTouchGame && KEY_ARGS[opt.check] ? '&args=' + encodeURIComponent(KEY_ARGS[opt.check]).replace(/%20/g, '+') : '';
+    const page = await b.page(nopromising || opt.check === 'gallery' ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm + extra, init);
     if (touch)
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
-    if (opt.check === 'sssnet')
-      await page.eval(`(() => { const f = window.fetch; window.qbFetches = [];
-        window.fetch = (...a) => { const e = { url: String(a[0]), method: (a[1] && a[1].method) || 'GET', state: 'pending' };
-          if (new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
-          window.qbFetches.push(e);
-          return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`);
+    if (opt.check === 'redirect')
+      await settled(page, `location.pathname.endsWith('/apps/sss/')`, 'the old link to reach apps/sss/');
     if (opt.check === 'pads')
       await page.eval(FAKE_PADS);
-    await begin(page);
+    if (opt.check !== 'gallery')
+      await begin(page, opt.check === 'icon' && noFavicon);
 
     if (opt.check === 'case')
       await runCase(page);
+    else if (opt.check === 'nopromising')
+      await noPromising(page);
+    else if (opt.check === 'keepalive')
+      await keepalive(page);
+    else if (opt.check === 'earlykeys')
+      await earlyKeys(page);
+    else if (opt.check === 'icon')
+      await icon(page);
     else if (opt.check === 'pads')
       await pads(page);
     else if (opt.check === 'touch')
       await touchPad(page);
     else if (opt.check === 'sss')
       await sss(page);
+    else if (opt.check === 'touchoff')
+      await touchOff(page);
+    else if (keyTouchGame)
+      await keyTouch(page, opt.check, { say, fail, opt, sizes: { landscape: PHONE, portrait: PORTRAIT },
+        shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) });
+    else if (opt.check === 'deepcable')
+      await deepcable(page);
+    else if (opt.check === 'artillery')
+      await artillery(page);
+    else if (opt.check in PINNED)
+      await pinned(page, opt.check);
     else if (opt.check === 'sssnet')
       await sssNet(page);
     else if (opt.check === 'persist')
       await persist(page);
+    else if (opt.check === 'hidden')
+      await hidden(page);
     else if (opt.check === 'run')
       await run(page);
+    else if (opt.check === 'gallery')
+      await gallery(page);
+    else if (opt.check === 'redirect')
+      await redirect(page);
     else
       throw new Error('no check ' + opt.check);
 
-    if (opt.shot && !(touch && opt.check === 'sss')) {
+    if (opt.shot && !(touch && opt.check === 'sss') && !keyTouchGame) {
       const png = await page.send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(opt.shot, Buffer.from(png.data, 'base64'));
     }
@@ -114,21 +191,39 @@ async function main() {
   } finally {
     await b.close();
   }
+  if (expectFail) {
+    say(failed ? 'failed, as a wrong mapping must' : 'FAIL passed with a wrong mapping');
+    process.exit(failed ? 0 : 1);
+  }
   if (failed && logs.length)
     console.log(logs.slice(-20).map((l) => '  ' + l).join('\n'));
   say(failed ? 'failed' : `passed (${b.version.Browser})`);
   process.exit(failed ? 1 : 0);
 }
 
+// Waits for expr to be truthy in a page that is navigating: an evaluation
+// that fails because the document went away is tried again.
+function settled(page, expr, what) {
+  return until(what, async () => {
+    try {
+      return await page.eval(expr);
+    } catch {
+      return false;
+    }
+  }, 30000);
+}
+
 // Waits for the page to load its build, then starts the program as a person
-// would: a click on the overlay.
-async function begin(page) {
+// would: a click on the overlay; before(page) runs just before that.
+async function begin(page, before) {
   await until('the page to be ready', () => page.eval(`window.qbrtPage && (qbrtPage.phase === 'ready' || qbrtPage.phase === 'error')`), 60000);
   const p0 = await page.eval('qbrtPage');
   if (p0.phase === 'error')
     throw new Error('the page failed: ' + p0.errors);
   if (p0.mechanism !== opt.wasm)
     fail(`the page loaded ${p0.mechanism}, not ${opt.wasm}`);
+  if (before)
+    await before(page);
   // the user's gesture: a click on the overlay, or a tap on a touch screen
   if (touch) {
     await page.finger('start', 0, 5, 5);
@@ -191,6 +286,145 @@ async function persist(page) {
   say(`${loads.length} loads, each printed its run` + (opt.other ? '; the other page directory started afresh' : ''));
 }
 
+// The page's own hiding, emulated in the page before its scripts run: a
+// hidden document reports visibilityState 'hidden' and gets no animation
+// frames (a callback requested before or while it is hidden is held until it
+// is shown), as MDN and the Page Visibility API describe. Headless Chrome has
+// no way to hide a tab (it reports 'visible' whatever the DevTools protocol
+// does to its focus or lifecycle), so the events the page listens to are
+// dispatched by hand: 'visibility' is visibilitychange, 'pagehide' is
+// pagehide followed by pageshow with persisted set.
+const HIDDEN_HOOK = `(() => {
+  const raf = window.requestAnimationFrame.bind(window);
+  const q = window.qbHid = { hidden: false, held: [], heldCalls: 0 };
+  window.requestAnimationFrame = (cb) => {
+    if (q.hidden)
+      q.heldCalls++;
+    return raf((t) => { if (q.hidden) q.held.push(() => cb(t)); else cb(t); });
+  };
+  Object.defineProperty(document, 'visibilityState', { get: () => (q.hidden ? 'hidden' : 'visible'), configurable: true });
+  Object.defineProperty(document, 'hidden', { get: () => q.hidden, configurable: true });
+  q.hide = (kind) => {
+    if (kind === 'pagehide') {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    } else {
+      q.hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+  };
+  q.show = (kind) => {
+    q.hidden = false;
+    if (kind === 'pagehide')
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    else
+      document.dispatchEvent(new Event('visibilitychange'));
+    for (const f of q.held.splice(0))
+      raf(f);
+  };
+})()`;
+
+// hidden: /tmp/qbrt_hidden (docs/adr/1511-*.md) is absent while the page is
+// shown, appears when it is hidden (--kind visibility or pagehide) while the
+// program, which waits for an animation frame at each _DISPLAY, goes on
+// running with no animation frame given, and is gone when it is shown again;
+// the program's own view of the file is its blessed output.
+async function hidden(page) {
+  const kind = opt.kind || 'visibility';
+  const exists = () => page.eval(`Module.qbrtFS.analyzePath('/tmp/qbrt_hidden').exists`);
+  const out = (s) => page.eval(`qbrtPage.output.includes(${JSON.stringify(s)}) || qbrtPage.phase !== 'running'`);
+  await until('the first line', () => out('start: none'));
+  if (await exists())
+    fail('/tmp/qbrt_hidden exists while the page is shown');
+  await page.eval(`qbHid.hide(${JSON.stringify(kind)})`);
+  await until('the file to appear', exists, 5000, 10);
+  await until('the program to step while hidden', () => out('stepping while hidden'), 10000);
+  const held = await page.eval('qbHid.heldCalls');
+  if (kind === 'visibility' && held)
+    fail(`${held} animation frames were requested while the page was hidden`);
+  if (!(await exists()))
+    fail('/tmp/qbrt_hidden went while the page was hidden');
+  await page.eval(`qbHid.show(${JSON.stringify(kind)})`);
+  await until('the file to go', async () => !(await exists()), 5000, 10);
+  await endsWithExpected(page);
+  say(`the file came with the hiding (${kind}), the program kept stepping, the file went with the showing`);
+}
+
+// earlykeys: 600 taps go to the page while the program (runtime/tests/browser/early_keys.bas)
+// waits without reading input, as fast as DevTools sends them. Every one waits in the page's key queue
+// (the queue once stopped taking events at 1024, 512 taps, and its taps after that were lost, where
+// qb64pe's buffers keep all 1200 codes), and the program, told by the file "go", reads them all and
+// prints what it got; the queue must be empty by then (docs/adr/1670-*.md).
+async function earlyKeys(page) {
+  await until('ready in /app', () => page.eval(`Module.qbrtFS.analyzePath('/app/ready').exists || qbrtPage.phase !== 'running'`), 30000, 10);
+  for (let i = 0; i < 600; i++) {
+    await page.key('keyDown', 'KeyA', 'a');
+    await page.key('keyUp', 'KeyA', 'a');
+  }
+  const queued = await page.eval('qbrtWeb.events.length');
+  await page.eval(`Module.qbrtFS.writeFile('/app/go', '')`);
+  await endsWithExpected(page);
+  const left = await page.eval('qbrtWeb.events.length');
+  if (left)
+    fail(`${left} events are still in the key queue after the program read its keys`);
+  say(`600 taps waited in the queue (${queued} events there when the program was let go) and were all read`);
+}
+
+// The page's favicon: how many icon links there are and the first one's type and pixels, decoded
+// by the browser, in the form runtime/tests/browser/icon.bas prints an image: "icon W H", then a
+// line of ARGB pixels for each row.
+function favicon(page) {
+  return page.eval(`(async () => {
+    const l = document.querySelectorAll("link[rel~='icon']");
+    if (!l.length)
+      return { links: 0 };
+    const im = new Image();
+    im.src = l[0].href;
+    await im.decode();
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth;
+    c.height = im.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(im, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let text = 'icon ' + c.width + '  ' + c.height + ' \\n';
+    for (let i = 0; i < d.length; i += 4)
+      text += ' ' + [d[i + 3], d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase() +
+        ((i / 4 + 1) % c.width ? '' : '\\n');
+    return { links: l.length, type: l[0].type, png: l[0].href.startsWith('data:image/png;base64,'), text };
+  })()`);
+}
+
+async function noFavicon(page) {
+  const f = await favicon(page);
+  if (f.links)
+    fail('the page has a favicon before the program runs: ' + JSON.stringify(f));
+}
+
+// icon: after the program's first _ICON the page has one favicon with that image's pixels, and
+// after its second, which waits for the file "go", still one, with the second image's; the pixels
+// are those of the expected file (qb64pe's output), which the program's output must equal too.
+async function icon(page) {
+  const want = readFileSync(opt.expected, 'utf8').split(/^(?=icon)/m);
+  if (want.length !== 2)
+    throw new Error(opt.expected + ' has not two icons');
+  const check = async (n) => {
+    const f = await favicon(page);
+    if (f.links !== 1 || f.type !== 'image/png' || !f.png)
+      fail(`_ICON call ${n}: not one PNG favicon: ${JSON.stringify(f)}`);
+    else if (f.text !== want[n - 1]) {
+      fail(`_ICON call ${n}: the favicon is not the image`);
+      console.log('--- favicon\n' + f.text + '--- image\n' + want[n - 1] + '---');
+    }
+  };
+  await until('ready in /app', () => page.eval(`Module.qbrtFS.analyzePath('/app/ready').exists || qbrtPage.phase !== 'running'`), 30000, 10);
+  await check(1);
+  await page.eval(`Module.qbrtFS.writeFile('/app/go', '')`);
+  await endsWithExpected(page);
+  await check(2);
+  if (!failed)
+    say('no favicon before the program, then the first image, then the second in its place');
+}
+
 // run: the program runs to its end with status 0 and nothing on stderr; with
 // --compare FILE its output must equal FILE's, leaving out the lines that
 // match --ignore REGEX in both.
@@ -213,6 +447,44 @@ async function run(page) {
   }
   if (!opt.compare || failed)
     console.log(p.output.split('\n').map((l) => '  | ' + l).join('\n'));
+}
+
+// nopromising: begin() already required the page to report opt.wasm
+// (asyncify) with no ?wasm=; the build it loaded, the page's own report and
+// the program's output must agree.
+async function noPromising(page) {
+  const d = await page.eval(`({ has: typeof WebAssembly.promising, suspending: typeof WebAssembly.Suspending,
+    mech: document.getElementById('mech').textContent, jspiDetected: qbrtPage.jspiDetected,
+    scripts: performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /\\/(jspi|asyncify)\\//.test(n)) })`);
+  if (d.has !== 'undefined' || d.suspending !== 'function')
+    fail(`the browser is not the one this check needs: promising ${d.has}, Suspending ${d.suspending}`);
+  if (d.mech !== 'asyncify' || d.jspiDetected)
+    fail(`#mech says ${d.mech}, jspiDetected ${d.jspiDetected}`);
+  if (!d.scripts.length || d.scripts.some((n) => !n.includes('/asyncify/')))
+    fail('the loaded builds: ' + JSON.stringify(d.scripts));
+  await runCase(page);
+  say(`Suspending without promising: loaded ${d.scripts.map((n) => n.replace(/.*\/(\w+)\/[^/]*$/, '$1')).join(', ')}, #mech ${d.mech}`);
+}
+
+// keepalive: the program's two POSTs reach fetch with the init a small
+// request gets (keepalive: true) and a request over 64 KiB does not. A
+// request the browser refuses with keepalive is sent again without it, so
+// a small one may appear twice, the first with the flag.
+async function keepalive(page) {
+  const p = await ended(page, 60000);
+  if (p.exitCode !== 0 || p.errors)
+    fail(`exit status ${p.exitCode}, stderr ${p.errors}`);
+  const posts = (await page.eval('qbFetches')).filter((e) => e.method === 'POST');
+  const small = posts.filter((e) => e.bytes > 0 && e.bytes <= 65536);
+  const large = posts.filter((e) => e.bytes > 65536);
+  if (!small.length || !large.length)
+    fail('expected a small and a large POST: ' + JSON.stringify(posts));
+  else if (!small[0].keepalive)
+    fail('the small POST (' + small[0].bytes + ' bytes) had no keepalive: ' + JSON.stringify(small));
+  else if (large.some((e) => e.keepalive))
+    fail('the large POST (' + large[0].bytes + ' bytes) had keepalive: ' + JSON.stringify(large));
+  else
+    say(`small POST ${small[0].bytes} bytes: keepalive ${small[0].keepalive}; large POST ${large[0].bytes} bytes: keepalive ${large[0].keepalive}`);
 }
 
 // The page position of screen pixel (x, y): where the canvas draws it.
@@ -433,6 +705,22 @@ async function touchLayout(page, label) {
       ` (${(share * 100).toFixed(0)}% of the viewport), controls clear of it`);
 }
 
+// ?touch=0 on a touch screen: no controls, and the canvas takes its usual place, a whole number
+// of device pixels per screen pixel (with the controls it is fitted to the part left for it)
+async function touchOff(page) {
+  await until('the canvas', () => page.eval(`document.getElementById('canvas').style.visibility === 'visible'`), 30000);
+  const t = await page.eval(`({ on: Module.qbrtState().touch.enabled, el: !!document.querySelector('.qbrt-touch'),
+    coarse: matchMedia('(pointer: coarse)').matches,
+    k: document.getElementById('canvas').getBoundingClientRect().width * devicePixelRatio / document.getElementById('canvas').width })`);
+  if (!t.coarse)
+    fail('the page is not on a coarse pointer');
+  if (t.on || t.el)
+    fail(`the touch controls are on with touch=0 (enabled ${t.on}, element ${t.el})`);
+  if (Math.abs(t.k - Math.round(t.k)) > 0.01)
+    fail(`the canvas is ${t.k.toFixed(3)} device pixels per screen pixel: fitted to a layout, not a whole number`);
+  say(`touch=0: no controls, ${t.k.toFixed(2)} device pixels per screen pixel`);
+}
+
 async function shot(page, file) {
   const png = await page.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(file, Buffer.from(png.data, 'base64'));
@@ -463,6 +751,88 @@ async function sssTouch(page) {
     if (opt.shot)
       await shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`));
   }
+}
+
+// gallery: the front page with no parameters stays where it is, shows SSS as
+// the hero with a link to apps/sss/, and the link and the shared page code load.
+async function gallery(page) {
+  const url0 = new URL(opt.url);
+  await until('the gallery to list its programs', () => page.eval(`!!document.documentElement && document.documentElement.dataset.ready === '1'`), 30000);
+  const g = await page.eval(`({ path: location.pathname + location.search + location.hash, title: document.title,
+    h1: document.querySelector('h1').textContent,
+    hero: (() => { const a = document.querySelector('#featured a.play'); return a && { name: a.dataset.app, href: a.href, text: a.textContent }; })(),
+    statusHidden: document.getElementById('status').hidden,
+    unnamed: [...document.querySelectorAll('a')].filter((a) => !a.textContent.trim()).length,
+    main: document.querySelectorAll('main').length })`);
+  if (g.path !== url0.pathname + url0.search + url0.hash)
+    fail(`the gallery moved to ${g.path}`);
+  if (!g.hero || g.hero.name !== 'sss')
+    fail('the hero is not SSS: ' + JSON.stringify(g.hero));
+  else if (new URL(g.hero.href).pathname !== url0.pathname + 'apps/sss/')
+    fail('the hero links to ' + g.hero.href);
+  if (!g.statusHidden || g.unnamed || g.main !== 1)
+    fail('the page structure: ' + JSON.stringify(g));
+  // the other apps are in the grid, each linking to its own directory
+  const others = await page.eval(`[...document.querySelectorAll('#list a.play')].map((a) => new URL(a.href).pathname)`);
+  if (!others.length)
+    fail('the grid lists no app besides the hero');
+  for (const p of others) {
+    if (!p.startsWith(url0.pathname + 'apps/'))
+      fail('the grid links outside apps/: ' + p);
+    else if ((await page.eval(`fetch(${JSON.stringify(p)}).then((r) => r.status)`)) !== 200)
+      fail(p + ' does not answer 200');
+  }
+  // a third-party program's card names the author, links the upstream repository and the pinned
+  // commit, says that QBooster compiled it, and the licence text and credits page ship with the page
+  const listed = await page.eval(`fetch('apps.json').then((r) => r.json())`);
+  for (const a of listed.apps.filter((x) => x.credit)) {
+    const text = await page.eval(`(document.getElementById('app-${a.name}').closest('article') || {}).textContent || ''`);
+    const links = await page.eval(`[...document.getElementById('app-${a.name}').closest('article').querySelectorAll('a')].map((x) => x.href)`);
+    for (const want of [a.title, a.credit.author, 'compiled by QBooster', a.credit.commit.slice(0, 7)])
+      if (!text.includes(want))
+        fail(`${a.name}: its card lacks "${want}"`);
+    for (const want of [a.credit.repo, `${a.credit.repo}/tree/${a.credit.commit}`, new URL(`apps/${a.name}/LICENSE.txt`, url0).href])
+      if (!links.includes(want))
+        fail(`${a.name}: its card does not link ${want}`);
+    const lic = await page.eval(`fetch('apps/${a.name}/LICENSE.txt').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
+    if (!/Permission is hereby granted, free of charge/.test(lic) || !lic.includes(a.licence.text.split(' Copyright ')[1] || '\0'))
+      fail(`${a.name}: apps/${a.name}/LICENSE.txt is not the licence text with its copyright line: ${lic.slice(0, 60)}`);
+    const cr = await page.eval(`fetch('apps/${a.name}/credits.html').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
+    for (const want of [a.credit.author, a.credit.commit, a.credit.repo, 'QBooster'])
+      if (!cr.includes(want))
+        fail(`${a.name}: credits.html lacks "${want}"`);
+  }
+  for (const rel of g.hero ? [g.hero.href, new URL('runtime/page.js', url0).href, new URL('apps/sss/config.js', url0).href] : []) {
+    const ok = await page.eval(`fetch(${JSON.stringify(rel)}).then((r) => r.status)`);
+    if (ok !== 200)
+      fail(`${rel} answered ${ok}`);
+  }
+  say(`"${g.h1}"; hero ${g.hero ? g.hero.name : 'none'} -> ${g.hero ? new URL(g.hero.href).pathname : ''}`);
+}
+
+// redirect: begin() has waited for the program page after the old-style link
+// (a query with page parameters on the site's root) was followed.
+async function redirect(page) {
+  const want = new URL(opt.url);
+  const here = await page.eval('({ path: location.pathname, search: location.search })');
+  if (here.path !== want.pathname + 'apps/sss/')
+    fail(`the old link ended at ${here.path}, not ${want.pathname}apps/sss/`);
+  const got = new URLSearchParams(here.search);
+  const wanted = new URLSearchParams(want.search);
+  wanted.set('wasm', opt.wasm);
+  for (const [k, v] of wanted)
+    if (got.get(k) !== v)
+      fail(`the parameter ${k} is '${got.get(k)}', not '${v}' (${here.search})`);
+  // the saves keep the names they had when SSS's page was the site's root
+  await until('the saves to be kept', () => page.eval(`Module.qbrtState().storage && Module.qbrtState().storage.state === 'persistent'`), 30000);
+  const names = await page.eval(`indexedDB.databases().then((l) => l.map((d) => d.name))`);
+  const root = `qbooster:${want.pathname}:/home/web_user`;
+  if (!names.includes(root))
+    fail(`no database ${root} among ${JSON.stringify(names)}`);
+  // a fragment alone (a link such as /#x) goes to SSS too, and is kept
+  await page.send('Page.navigate', { url: new URL('#top', want.origin + want.pathname).href });
+  const frag = await settled(page, `location.pathname.endsWith('/apps/sss/') && location.hash === '#top' && location.href`, 'the fragment link to reach SSS');
+  say(`${here.path}${here.search} kept its parameters; saves in ${root}; ${frag} reached from a fragment`);
 }
 
 async function sss(page) {
@@ -507,6 +877,183 @@ async function sss(page) {
       `${(p.ahead * 1000).toFixed(0)} ms scheduled; ${colours} colours sampled`);
 }
 
+// deepcable: the gallery app (apps/deepcable) from its own page, as a person starts it: Enter on the
+// title and on the chamber's splash, turns, pause and resume. It must keep running with nothing
+// on stderr, and the canvas must show its screen (more than a few colours: the cave palette).
+async function deepcable(page) {
+  const press = async (code, key, wait = 250) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  await sleep(1500);
+  const colours = () => page.eval(`(() => { const c = document.getElementById('canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
+    for (let i = 0; i < d.length; i += 4 * 5) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; })()`);
+  const title = await colours();
+  for (const [code, key] of [['Enter', 'Enter'], ['Enter', 'Enter'], ['ArrowDown', 'ArrowDown'], ['ArrowRight', 'ArrowRight'],
+    ['KeyP', 'p'], ['KeyP', 'p'], ['ArrowUp', 'ArrowUp']])
+    await press(code, key);
+  await sleep(1500);
+  const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+  if (p.phase !== 'running')
+    fail(`the program is ${p.phase} (status ${p.exit}): ${p.errors}`);
+  if (p.errors)
+    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+  const dive = await colours();
+  if (title < 6 || dive < 6)
+    fail(`the canvas has ${title} colours on the title and ${dive} in the chamber`);
+  say(`running after the title, the splash and a dive; ${title} colours on the title, ${dive} in the chamber`);
+}
+
+// The pinned third-party games of the gallery (qtrek, mars-rescue: unmodified sources of
+// oracle-programs.ref, docs/adr/1654-*.md), from their own pages, as a person plays them. Each step
+// presses a key and then requires the canvas to hold at least `min` pixels of each colour of `has`
+// and fewer than `max` of each colour of `lacks` (counts over the whole canvas, which is the program's
+// screen at its own resolution). The colours are those the games draw: qtrek's palette on SCREEN 13,
+// Mars-Rescue's EGA colours on SCREEN 7. The program must be running after every step but a final
+// one that makes it end, and stderr must stay empty.
+const PINNED = {
+  qtrek: {
+    steps: [
+      { what: 'the title screen', has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
+      // The status bar: its frame (#0000ff, #000071) and labels (#ffbe00) are drawn the same on every
+      // run. The two shield bars (#ff4100) are not: qtrek seeds its random numbers from the clock, so
+      // hits taken and given change them (235 to 272 pixels in 50 runs here; CI saw 80 once), and
+      // only that some are drawn is required (#662)
+      { what: 'Space: the first level, with its status bar', key: ['Space', ' '], has: { ff4100: 10, '0000ff': 100, '000071': 100, ffbe00: 150 }, lacks: { aaaaaa: 100 } },
+      { what: 'a turn and the phaser', key: ['ArrowUp', 'ArrowUp'], then: ['KeyH', 'h'], has: { ff4100: 10, '0000ff': 100, '000071': 100, ffbe00: 150 }, lacks: { aaaaaa: 100 } },
+      { what: 'Esc: back to the title screen', key: ['Escape', 'Escape'], has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
+      { what: 'Esc: leaves the game (SYSTEM)', key: ['Escape', 'Escape'], ends: 0 },
+    ],
+  },
+  'mars-rescue': {
+    settle: 400,
+    steps: [
+      { what: 'the intro text', has: { ff5555: 500, '55ff55': 200, ffff55: 1000 } },
+      { what: 'a key: the difficulty choice', key: ['Enter', 'Enter'], has: { ffff55: 500 }, lacks: { '55ff55': 20, ff5555: 20 } },
+      { what: '2: wave 1 over the surface of Mars', key: ['Digit2', '2'], has: { aa0000: 5000 } },
+      { what: 'thrusters', key: ['ArrowUp', 'ArrowUp'], then: ['ArrowRight', 'ArrowRight'], has: { aa0000: 2000 } },
+      { what: 'Esc: the score screen of a failed mission', key: ['Escape', 'Escape'], has: { aaaaaa: 1000 }, lacks: { aa0000: 1000 } },
+      { what: 'a key: the intro again', key: ['Space', ' '], has: { ff5555: 500, '55ff55': 200 } },
+      // END (ADR-1628): exitGame ends with END, which waits for a key, so the program keeps running
+      // until one comes. The thanks screen is a text page (ADR-1655): 80 by 25 cells of 8 by 16
+      // pixels, "THANKS FOR PLAYING!" in light red, the credits in white and light green, and END's
+      // prompt on the last row
+      { what: 'Esc: exitGame, whose END waits for a key', key: ['Escape', 'Escape'], stays: true, size: [640, 400],
+        has: { ff5555: 100, ffffff: 100, '55ff55': 150, '55ffff': 20 }, lacks: { aa0000: 1 } },
+      { what: 'a key ends END and the program', key: ['Space', ' '], ends: 0 },
+    ],
+  },
+};
+
+async function pinned(page, name) {
+  const press = async (code, key, wait) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  const look = (st) => {
+    const hexes = [...Object.keys(st.has || {}), ...Object.keys(st.lacks || {})];
+    return page.eval(`(() => { const c = document.getElementById('canvas');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const hexes = ${JSON.stringify(hexes)};
+      const want = hexes.map((h) => parseInt(h, 16)); const n = hexes.map(() => 0);
+      for (let i = 0; i < d.length; i += 4) { const k = want.indexOf(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); if (k >= 0) n[k]++; }
+      return { w: c.width, h: c.height, n: Object.fromEntries(hexes.map((h, k) => [h, n[k]])) }; })()`);
+  };
+  const wrong = (st, seen) => {
+    const bad = [];
+    if (st.size && (seen.w !== st.size[0] || seen.h !== st.size[1]))
+      bad.push(`the canvas is ${seen.w} by ${seen.h}, ${st.size[0]} by ${st.size[1]} expected`);
+    for (const [hex, min] of Object.entries(st.has || {}))
+      if (seen.n[hex] < min)
+        bad.push(`${seen.n[hex]} pixels of #${hex}, at least ${min} expected`);
+    for (const [hex, max] of Object.entries(st.lacks || {}))
+      if (seen.n[hex] >= max)
+        bad.push(`${seen.n[hex]} pixels of #${hex}, fewer than ${max} expected`);
+    return bad;
+  };
+  const counts = [];
+  let good = 0;
+  // A step's key is sent when the screen of the step before has its colours, after the game's
+  // `settle` time if it has one. Keys that arrive before the program reads them wait in the page's
+  // queue (docs/adr/1670-*.md), so no pause is needed for that; what a game does with them is its
+  // own: Mars-Rescue's waitForKey flushes INKEY$ for 0.3 s before it waits for a key, so a key
+  // within that time of a screen is read and dropped, as it is in qb64pe (without the 0.4 s its
+  // first key was lost in 3 of 3 runs). The press is held for 80 ms, as a finger holds a key.
+  for (const st of PINNED[name].steps) {
+    const before = fails;
+    if (st.key) {
+      await sleep(PINNED[name].settle || 0);
+      await press(...st.key, 0);
+      if (st.then)
+        await press(...st.then, 0);
+    }
+    // the screen reaches the step's colours and the program its phase: waited for, not slept
+    // for, so what is measured does not depend on how many frames the browser ran by now
+    if (st.ends !== undefined)
+      await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`), 20000).catch(() => {});
+    const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+    if (st.ends !== undefined) {
+      if (p.phase !== 'ended' || p.exit !== st.ends)
+        fail(`${st.what}: the program is ${p.phase} (status ${p.exit}), not ended with status ${st.ends}`);
+    } else if (p.phase !== 'running') {
+      fail(`${st.what}: the program is ${p.phase} (status ${p.exit}): ${p.errors}`);
+      break;
+    }
+    if (p.errors)
+      fail(`${st.what}: stderr: ` + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+    if (st.stays) {
+      await sleep(1500);
+      if ((await page.eval('qbrtPage.phase')) !== 'running')
+        fail(`${st.what}: the program did not wait`);
+    }
+    let seen = await look(st);
+    try {
+      await until('the screen of the step', async () => !wrong(st, (seen = await look(st))).length, 20000);
+    } catch (e) {
+      for (const m of wrong(st, seen))
+        fail(`${st.what}: ${m}`);
+    }
+    if (fails === before)
+      good++;
+    counts.push(`${st.what}${Object.keys(seen.n).length ? ' [' + Object.entries(seen.n).map(([h, n]) => `#${h} ${n}`).join(', ') + ']' : ''}`);
+  }
+  say(`${good} of ${PINNED[name].steps.length} steps as expected (${counts.join('; ')})`);
+}
+
+// artillery: the gallery app (apps/artillery, Hoverlob) from its own page: Space on the title, then
+// the barrel and power keys and Space to fire a shot. It must keep running with nothing on stderr, and
+// the canvas must show the dusk sky and hills (more than a few colours) both on the title and after the shot.
+async function artillery(page) {
+  const press = async (code, key, wait = 200) => {
+    await page.key('keyDown', code, key);
+    await sleep(80);
+    await page.key('keyUp', code, key);
+    await sleep(wait);
+  };
+  await until('120 frames', () => page.eval(`qbrtPage.frames() >= 120 || qbrtPage.phase !== 'running'`), 60000);
+  const colours = () => page.eval(`(() => { const c = document.getElementById('canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
+    for (let i = 0; i < d.length; i += 4 * 5) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; })()`);
+  const title = await colours();
+  for (const [code, key] of [['Space', ' '], ['ArrowLeft', 'ArrowLeft'], ['ArrowUp', 'ArrowUp'], ['PageUp', 'PageUp'], ['Space', ' ']])
+    await press(code, key);
+  const f0 = await page.eval('qbrtPage.frames()');
+  await until('60 frames of the shot', () => page.eval(`qbrtPage.frames() >= ${f0 + 60} || qbrtPage.phase !== 'running'`), 60000);
+  const p = await page.eval(`({ phase: qbrtPage.phase, exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
+  if (p.phase !== 'running')
+    fail(`the program is ${p.phase} (status ${p.exit}): ${p.errors}`);
+  if (p.errors)
+    fail('stderr: ' + p.errors.trim().split('\n').slice(0, 5).join(' | '));
+  const shot = await colours();
+  if (title < 8 || shot < 8)
+    fail(`the canvas has ${title} colours on the title and ${shot} after a shot`);
+  say(`running after the title and a shot; ${title} colours on the title, ${shot} after the shot`);
+}
+
 // SSS built with an unreachable telemetry server (scripts/web-test.sh), started
 // with no arguments: the data notice and the callsign prompt are answered,
 // the game goes on to its title screen, where it asks for the leaderboard,
@@ -540,6 +1087,11 @@ async function sssNet(page) {
     fail('a request got through: ' + JSON.stringify(reqs));
   else
     say(`${reqs.length} request(s), ${reqs.map((e) => `${e.method} ${e.state}`).join(', ')}`);
+  // a small POST is first sent with keepalive (docs/adr/1067-*.md); the
+  // keepalive check below covers it whether or not the game makes one
+  const smallPost = reqs.find((e) => e.method === 'POST' && e.bytes > 0 && e.bytes <= 65536);
+  if (smallPost && !smallPost.keepalive)
+    fail('a small POST had no keepalive: ' + JSON.stringify(smallPost));
   const f0 = await page.eval('qbrtPage.frames()');
   await until('120 more frames', () => page.eval(`qbrtPage.frames() >= ${f0 + 120} || qbrtPage.phase !== 'running'`), 60000);
   const p = await page.eval(`({ phase: qbrtPage.phase, frames: qbrtPage.frames(), exit: qbrtPage.exitCode, errors: qbrtPage.errors })`);
@@ -554,6 +1106,10 @@ async function sssNet(page) {
 // returns (4 slots, null where there is none).
 const FAKE_PADS = `(() => {
   const fp = window.fp = { pads: [null, null, null, null], hidden: false };
+  // hidden as browser.js sees it ($qbrtWebHidden): a visibilitychange, or a
+  // pagehide and a pageshow
+  fp.hide = (hidden) => { fp.hidden = hidden; document.dispatchEvent(new Event('visibilitychange')); };
+  fp.leave = (gone) => window.dispatchEvent(new PageTransitionEvent(gone ? 'pagehide' : 'pageshow', { persisted: true }));
   fp.make = (slot, id, mapping, nb, na) => {
     fp.pads[slot] = { index: slot, id, connected: true, mapping, timestamp: 0,
       buttons: Array.from({ length: nb }, () => ({ pressed: false, touched: false, value: 0 })),
@@ -563,7 +1119,7 @@ const FAKE_PADS = `(() => {
   fp.axis = (slot, i, v) => { fp.pads[slot].axes[i] = v; };
   fp.drop = (slot) => { fp.pads[slot] = null; };
   navigator.getGamepads = () => fp.pads;
-  Object.defineProperty(document, 'hidden', { configurable: true, get: () => fp.hidden });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (fp.hidden ? 'hidden' : 'visible') });
 })()`;
 
 // The controllers as pads.bas prints them (see it for the line formats),
@@ -675,13 +1231,20 @@ async function pads(page) {
   await step('focus', ev(`window.dispatchEvent(new Event('focus'))`),
     ['pad 3 B=1, A=', 'pad 3 B=1,2, A=', line(3, '1,2,', { 3: -1000 }), rest(3, '1,2,')]);
   await step('A and B released', ev('fp.button(0, 0, 0); fp.button(0, 1, 0)'), [rest(3, '2,'), rest(3)]);
-  // hidden, as a background tab is
-  await step('A held before hiding', press(0, 0), [rest(3, '1,')]);
-  await step('hidden', ev(`fp.hidden = true; document.dispatchEvent(new Event('visibilitychange'))`),
-    [rest(3), line(3, '', { 6: -1000 }), 'pad 3 B= A=']);
-  await step('shown', ev(`fp.hidden = false; document.dispatchEvent(new Event('visibilitychange'))`),
-    ['pad 3 B=1, A=', line(3, '1,', { 3: -1000 }), rest(3, '1,')]);
-  await step('A released', press(0, 0, 0), [rest(3)]);
+  // hidden, as a background tab is, or left, as a page kept for the back button is
+  for (const [how, away, back] of [['hidden', 'fp.hide(true)', 'fp.hide(false)'], ['left', 'fp.leave(true)', 'fp.leave(false)']]) {
+    await step(`A held before the page is ${how}`, press(0, 0), [rest(3, '1,')]);
+    await step(`the page ${how}`, ev(away), [rest(3), line(3, '', { 6: -1000 }), 'pad 3 B= A=']);
+    await step(`B pressed while ${how}`, press(0, 1), []);
+    await step(`the page back, was ${how}`, ev(back),
+      ['pad 3 B=1, A=', 'pad 3 B=1,2, A=', line(3, '1,2,', { 3: -1000 }), rest(3, '1,2,')]);
+    await step('A and B released', ev('fp.button(0, 0, 0); fp.button(0, 1, 0)'), [rest(3, '2,'), rest(3)]);
+  }
+  // hidden without the focus: back only when both are
+  await step('blur, then hidden', ev(`window.dispatchEvent(new Event('blur')); fp.hide(true)`),
+    [line(3, '', { 6: -1000 }), 'pad 3 B= A=']);
+  await step('shown, still without the focus', ev('fp.hide(false)'), []);
+  await step('and the focus', ev(`window.dispatchEvent(new Event('focus'))`), [line(3, '', { 3: -1000 }), rest(3)]);
 
   // any other mapping: the browser's own order and values, unchanged
   const PID = 'Plain Pad (Vendor: 0abc Product: 0def)';
@@ -698,6 +1261,21 @@ async function pads(page) {
     ['dev 5 [CONTROLLER][[NAME][Other Pad (Vendor: 0123 Product: 0456)]][BUTTON][AXIS] 3 3', 'pad 5 B=1, A=', 'pad 5 B=1, A=3:-750,']);
   await step('its pad unplugged', ev('fp.drop(2)'),
     ['dev 5 [CONTROLLER][[NAME][Other Pad (Vendor: 0123 Product: 0456)]][BUTTON][AXIS][DISCONNECTED] 3 3', 'pad 5 B= A=3:-750,', 'pad 5 B= A=']);
+  // the same vendor, product and counts, the id in the form Firefox gives it: the slot is taken back
+  await step('its pad back with a Firefox id', ev(`fp.make(2, '0123-0456-Other Pad', '', 3, 3)`),
+    ['dev 5 [CONTROLLER][[NAME][Other Pad (Vendor: 0123 Product: 0456)]][BUTTON][AXIS] 3 3']);
+
+  // a standard pad with fewer controls than the layout: 11 buttons and 8 axes all the same, the missing at rest
+  const SID = 'Small Pad (STANDARD GAMEPAD Vendor: 0001 Product: 0002)';
+  await step('a standard pad with 10 buttons and 2 axes', ev(`fp.make(3, ${JSON.stringify(SID)}, 'standard', 10, 2)`),
+    [name(6, SID, '11 8'), 'pad 6 B= A=', line(6, '', { 3: -1000 }), rest(6)]);
+  await step('its Start', press(3, 9), [rest(6, '8,')]);
+  await step('its Start released', press(3, 9, 0), [rest(6)]);
+  // and one with more: a button beyond the layout is dropped
+  await step('a standard button 17', ev(`fp.make(3, ${JSON.stringify(SID)}, 'standard', 18, 4); fp.button(3, 17, 1)`), []);
+  // the same id with another mapping is another pad
+  await step('its mapping gone', ev(`fp.make(3, ${JSON.stringify(SID)}, '', 2, 1)`),
+    [name(6, SID, '11 8', '[DISCONNECTED]'), name(7, SID, '2 1'), line(6, '', { 6: -1000 }), 'pad 6 B= A=']);
   say(`${steps} steps matched`);
 }
 
@@ -729,6 +1307,17 @@ async function padTouch(page, step, { ev, std, press, stick, ID, line, rest }) {
   await step('blur', ev(`window.dispatchEvent(new Event('blur'))`),
     ['pad 3 B= A=', line(4, '', { 6: -1000 }), 'pad 4 B= A='], true);
   await step('the finger lifted after the blur', page.finger('end', 3), []);
+  await step('focus', ev(`window.dispatchEvent(new Event('focus'))`), [line(4, '', { 3: -1000 }), rest(4)]);
+  // so does hiding, the stick too
+  await step('touch A held again', page.finger('start', 4, ...at.a), ['pad 3 B=1, A=']);
+  await step('touch stick held', page.finger('start', 5, sx, sy), []);
+  await step('touch stick held right', page.finger('move', 5, sx + R, sy), ['pad 3 B=1, A=1:1000,']);
+  await step('hidden', ev('fp.hide(true)'),
+    ['pad 3 B= A=1:1000,', 'pad 3 B= A=', line(4, '', { 6: -1000 }), 'pad 4 B= A='], true);
+  await step('the fingers lifted while hidden', page.finger('end', 4).then(() => page.finger('end', 5)), []);
+  await step('shown', ev('fp.hide(false)'), [line(4, '', { 3: -1000 }), rest(4)]);
+  await step('touch A after it', page.finger('start', 6, ...at.a), ['pad 3 B=1, A=']);
+  await step('touch A lifted', page.finger('end', 6), ['pad 3 B= A=']);
   say('touch and standard pads match');
 }
 

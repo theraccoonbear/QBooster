@@ -18,11 +18,13 @@
 #ifdef QBRT_LIBRETRO_LAYER
 #define qbrt_plat_init qbrt_headless_init
 #define qbrt_plat_present_frame qbrt_headless_present_frame
+#define qbrt_plat_present_window qbrt_headless_present_window
 #define qbrt_plat_time_ns qbrt_headless_time_ns
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_console_read_line qbrt_headless_console_read_line
 #define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
 #define qbrt_plat_poll_input qbrt_headless_poll_input
+#define qbrt_plat_key_can_arrive qbrt_headless_key_can_arrive
 #define qbrt_plat_pad_poll qbrt_headless_pad_poll
 #define qbrt_plat_push_audio qbrt_headless_push_audio
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
@@ -31,9 +33,11 @@
 #else
 void qbrt_headless_init(int argc, char **argv);
 void qbrt_headless_present_frame(const uint32_t *bgra, int w, int h);
+void qbrt_headless_present_window(const uint32_t *bgra, int w, int h);
 uint64_t qbrt_headless_time_ns(void);
 void qbrt_headless_sleep_ns(uint64_t ns);
 int qbrt_headless_poll_input(qbrt_input_event *ev);
+int qbrt_headless_key_can_arrive(void);
 int qbrt_headless_pad_poll(qbrt_pad_event *ev);
 size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
 const char *qbrt_headless_argv(int i);

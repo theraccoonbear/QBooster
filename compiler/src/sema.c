@@ -44,6 +44,7 @@
  * TYPE values are passed by reference only. STATIC, and every local of a
  * SUB ... STATIC, marks a local as kept across calls (Var.persist). */
 #include "sema.h"
+#include "builtin_consts.h"
 #include "ext.h"
 #include "names.h"
 #include "util.h"
@@ -68,9 +69,20 @@ static void type_expr(Sema *s, Expr *e);
 
 /* ---- symbols ----------------------------------------------------------------- */
 
+/* The type a lookup compares: the QType, plus the length of a _DEFINE ... AS STRING * n name
+ * (QT_DEFFIX + n), which is not the name$ variable; a parameter declared AS STRING * n is the STRING one. */
+static QType var_key(const Var *v) {
+    return v->deffix && !v->as_decl ? deft_fix(v->deffix) : v->type;
+}
+
+/* t may be the pseudo type of a _DEFINE ... AS STRING * n name: such a variable holds n bytes
+ * (a parameter keeps a string and only LEN says n). */
 static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
     Var *v = xcalloc(1, sizeof *v);
     v->name = xstrdup(name);
+    v->deffix = deft_fixlen(t);
+    v->fixlen = kind == VK_PARAM ? 0 : v->deffix;
+    t = deft_type(t);
     v->type = t;
     v->kind = kind;
     StrBuf b;
@@ -82,6 +94,8 @@ static Var *new_var(Sema *s, const char *name, QType t, VarKind kind) {
                   name, qt_code(t));
     if (qt_is_bit(t))
         sb_printf(&b, "%d", qt_bit_width(t));
+    if (v->deffix)
+        sb_printf(&b, "_F%d", v->deffix);
     v->cname = sb_take(&b);
     /* proc-local CONSTs are file-scope in C, so they go on the global list */
     if (s->proc && kind != VK_GLOBAL && kind != VK_CONST) {
@@ -153,10 +167,10 @@ static Var *find_as_of(Sema *s, const char *name, int arrays) {
 static Var *find_typed_of(Sema *s, const char *name, QType t, int arrays) {
     if (s->proc)
         for (Var *v = s->proc->locals; v; v = v->next)
-            if (v->type == t && !v->ndims == !arrays && !strcmp(v->name, name))
+            if (var_key(v) == t && !v->ndims == !arrays && !strcmp(v->name, name))
                 return v;
     for (Var *v = s->prog->globals; v; v = v->next)
-        if (v->kind == VK_GLOBAL && v->type == t && !v->ndims == !arrays && visible_global(s, v) &&
+        if (v->kind == VK_GLOBAL && var_key(v) == t && !v->ndims == !arrays && visible_global(s, v) &&
             !strcmp(v->name, name))
             return v;
     return NULL;
@@ -184,15 +198,57 @@ static QType def_type(QType deft) {
 }
 
 static QType name_type(Sema *s, const char *name, const char *suffix, QType deft, int line) {
+    (void)line;
+    /* A suffix of another type than the AS type names another variable: findid matches a
+     * suffix against the AS type's own (as_and_suffix_param, as_and_suffix_local) */
+    if (suffix[0])
+        return qt_from_suffix(suffix);
     Var *a = find_as(s, name);
-    if (suffix[0]) {
-        QType t = qt_from_suffix(suffix);
-        if (a && a->type != t)
-            fatal_at(line, "'%s' was declared AS %s; '%s%s' has a different type", name, qt_name(a->type), name,
-                     suffix);
-        return t;
-    }
     return a ? a->type : def_type(deft);
+}
+
+static ConstVal *const_fold(Expr *v, QType sfx);
+
+/* One of the constants qb64pe defines in every program (builtin_consts.c), or NULL. It becomes a
+ * CONST of the module scope when first used, once for each type its suffixes give it: the
+ * value converts as in `CONST c% = ...`, and a string one takes no numeric suffix and a numeric
+ * one no `$` ("Type mismatch", conformance/errors/builtin_const_string_suffix). */
+static Var *builtin_const(Sema *s, const char *name, const char *suffix, int line) {
+    const BuiltinConst *bc = bconst_lookup(name);
+    if (!bc)
+        return NULL;
+    int is_str = bc->kind != BC_INT;
+    QType t = suffix[0] ? qt_from_suffix(suffix) : is_str ? QT_STRING : QT_INT64;
+    if ((t == QT_STRING) != is_str)
+        fatal_at(line, "Type mismatch");
+    for (Var *v = s->prog->globals; v; v = v->next)
+        if (v->kind == VK_CONST && !v->owner && v->type == t && !strcmp(v->name, name))
+            return v;
+    Expr *lit = xcalloc(1, sizeof *lit);
+    lit->line = line;
+    if (is_str) {
+        lit->kind = EX_STR;
+        lit->len = bc->kind == BC_CHAR ? 1 : bc->len;
+        lit->text = xmalloc(lit->len + 1);
+        if (bc->kind == BC_CHAR)
+            lit->text[0] = (char)bc->value;
+        else
+            memcpy(lit->text, bc->text, lit->len);
+        lit->text[lit->len] = 0;
+    } else {
+        lit->kind = EX_NUM;
+        lit->is_int = 1;
+        lit->ival = bc->value;
+        lit->lit_type = QT_INT64;
+    }
+    type_expr(s, lit);
+    Proc *outer = s->proc;
+    s->proc = NULL;
+    Var *c = new_var(s, name, t, VK_CONST);
+    s->proc = outer;
+    c->init = lit;
+    c->cv = const_fold(lit, suffix[0] ? t : QT_NONE);
+    return c;
 }
 
 /* A declared or already used variable (or CONST), or NULL. */
@@ -205,7 +261,8 @@ static Var *lookup_var(Sema *s, const char *name, const char *suffix, QType deft
                 c = NULL;
     if (c && (!suffix[0] || qt_from_suffix(suffix) == c->type))
         return c;
-    return find_typed(s, name, name_type(s, name, suffix, deft, line));
+    Var *v = find_typed(s, name, name_type(s, name, suffix, deft, line));
+    return v ? v : builtin_const(s, name, suffix, line);
 }
 
 /* qb64pe 4.5.0: msg ("Invalid variable name", "Invalid array name" for an implicit
@@ -250,9 +307,9 @@ static void reject_gl(const char *name, const char *suffix, int line) {
  * qbooster does not implement are rejected (conformance/errors/unsupported_fn_*). */
 static void reject_function_name(const char *name, const char *suffix, int line) {
     static const char *const fns[] = {
-        "CVDMBF", "CVSMBF", "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "PLAY", "PMAP", "SADD",
-        "SCREEN", "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
-        "IOCTL$", "MKDMBF$", "MKSMBF$", "VARPTR$", NULL};
+        "FILEATTR", "FRE", "INP", "LPOS", "PEEK", "PEN", "SADD",
+        "SETMEM", "STICK", "STRIG", "VARPTR", "VARSEG",
+        "IOCTL$", NULL};
     int dollar = !strcmp(suffix, "$");
     size_t n = strlen(name);
     for (int i = 0; fns[i]; i++) {
@@ -344,11 +401,17 @@ static void set_from_var(Expr *e, Var *v) {
 
 /* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
 
+static void sema_type(Sema *s, Udt *u);
+
+/* A TYPE is known wherever the program is, whatever its place in the source, also one written in
+ * a SUB or FUNCTION: qb64pe reads every TYPE before it translates (type_in_sub) */
 static Udt *need_udt(Sema *s, const char *name, int line) {
     for (Udt *u = s->prog->udts; u; u = u->next)
         if (!strcmp(u->name, name)) {
-            if (!u->resolved)
+            if (u->resolving)
                 fatal_at(line, "TYPE %s is used before its definition", name);
+            if (!u->resolved)
+                sema_type(s, u);
             return u;
         }
     fatal_at(line, "TYPE %s is not defined", name);
@@ -390,15 +453,36 @@ static int const_int(Expr *e, int64_t *out) {
     }
 }
 
-/* n of STRING * n, a literal or a CONST; 0 for other types */
-static int fixlen_of(Sema *s, DimDecl *d) {
-    if (!d->fixname)
-        return d->fixlen;
-    Var *c = find_const(s, d->fixname);
-    if (!c || !c->init || c->init->kind != EX_NUM || !c->init->is_int || c->init->ival <= 0 ||
-        c->init->ival >= 1000000000)
-        fatal_at(d->line, "STRING * %s: '%s' is not a positive integer CONST", d->fixname, d->fixname);
-    return (int)c->init->ival;
+/* n of STRING * n written as a literal (fixlen) or a CONST (name). A CONST of a float value is rounded
+ * to even, as qb64pe does; its errors read as in qb64pe.bas. ctx: 0 DIM, 1 parameter, 2 TYPE element. */
+static int fix_resolve(Sema *s, const char *name, int fixlen, int line, int ctx) {
+    if (!name)
+        return fixlen;
+    Var *c = find_const(s, name);
+    if (!c)
+        c = builtin_const(s, name, "", line);
+    if (!c || !c->init)
+        fatal_at(line, ctx ? "Invalid number/constant after STRING * type" : "Number/Constant expected after *");
+    const ConstVal *v = c->cv;
+    if (!v || v->cls == CK_STR)
+        fatal_at(line, "Expected STRING * numeric-constant");
+    long double n = v->cls == CK_FLT ? nearbyintl(v->f) : v->cls == CK_UINT ? (long double)v->u : (long double)v->i;
+    if (n <= 0 || n >= 1000000000)
+        fatal_at(line, "STRING * out-of-range constant");
+    return (int)n;
+}
+
+static int fixlen_of(Sema *s, DimDecl *d, int ctx) {
+    return fix_resolve(s, d->fixname, d->fixlen, d->line, ctx);
+}
+
+/* the n of a parameter declared AS STRING * n (its CONST read once) */
+static int param_fix(Sema *s, Param *pa) {
+    if (pa->fixname) {
+        pa->deffix = fix_resolve(s, pa->fixname, 0, pa->line, 1);
+        pa->fixname = NULL;
+    }
+    return pa->deffix;
 }
 
 int64_t sx_udt_bytes(const Udt *u) {
@@ -412,6 +496,7 @@ int64_t sx_udt_bytes(const Udt *u) {
 }
 
 static void sema_type(Sema *s, Udt *u) {
+    u->resolving = 1;
     StrBuf b;
     sb_init(&b);
     sb_printf(&b, "U_%s", u->name);
@@ -432,7 +517,7 @@ static void sema_type(Sema *s, Udt *u) {
             if (f->udt->has_strings)
                 u->has_strings = 1;
         } else if (f->type == QT_STRING) {
-            f->fixlen = fixlen_of(s, d);
+            f->fixlen = fixlen_of(s, d, 2);
             if (!f->fixlen)
                 u->has_strings = 1;
         }
@@ -461,6 +546,7 @@ static void sema_type(Sema *s, Udt *u) {
         f->cname = sb_take(&b);
     }
     u->nfields = u->ndecls;
+    u->resolving = 0;
     u->resolved = 1;
 }
 
@@ -474,12 +560,15 @@ static Field *find_field(Udt *u, const char *name) {
 /* base.element: types the base and finds the element */
 static Field *field_of(Sema *s, Expr *e) {
     type_expr(s, e->a);
+    /* qb64pe: "Invalid . after element" after an element that is not a TYPE, "Invalid expression"
+     * after an array element or a FUNCTION result that is not one, "Element not defined" for a
+     * missing element (errors/type_element, type_dot_*) */
     if (e->a->qt != QT_UDT)
-        fatal_at(e->line, "'.%s' needs a TYPE variable on its left", e->text);
+        fatal_at(e->line, e->a->kind == EX_FIELD ? "Invalid . after element" : "Invalid expression");
     Udt *u = e->a->udt;
     Field *f = find_field(u, e->text);
     if (!f)
-        fatal_at(e->line, "TYPE %s has no element '%s'", u->name, e->text);
+        fatal_at(e->line, "Element not defined");
     if (e->suffix[0] && (f->type == QT_UDT || qt_from_suffix(e->suffix) != f->type))
         fatal_at(e->line, "element '%s' of TYPE %s is %s; '%s%s' has a different type", f->name, u->name,
                  f->type == QT_UDT ? f->udt->name : qt_name(f->type), e->text, e->suffix);
@@ -585,13 +674,13 @@ static void declare(Sema *s, DimDecl *d, int shared, int persist) {
     Var *v = find_typed(s, d->name, t);
     if (v && (v->owner == s->proc || !s->proc))
         fatal_at(d->line, "name '%s%s' is already defined", d->name, d->suffix);
-    int fixlen = fixlen_of(s, d);
+    int fixlen = fixlen_of(s, d, 0);
     v = new_var(s, d->name, t, s->proc ? VK_LOCAL : VK_GLOBAL);
     v->shared = shared;
     v->as_decl = d->as_type != QT_NONE;
     v->udt = d->udt;
     v->persist = persist;
-    v->fixlen = fixlen;
+    v->fixlen = fixlen ? fixlen : v->deffix;
 }
 
 /* SHARED in a SUB or FUNCTION (qb64pe source/qb64pe.bas, 'SHARED (SUB)'): each name
@@ -608,21 +697,21 @@ static void sema_shared(Sema *s, Stmt *st) {
         if (d->as_type == QT_UDT)
             d->udt = need_udt(s, d->udt_name, d->line);
         QType t = d->as_type != QT_NONE ? d->as_type : d->suffix[0] ? qt_from_suffix(d->suffix) : def_type(d->deft);
-        int fixlen = fixlen_of(s, d);
+        int fixlen = fixlen_of(s, d, 0);
         Var *v = NULL;
         for (Var *g = s->prog->globals; g && !v; g = g->next)
-            if (g->kind == VK_GLOBAL && !g->ndims == !arr && g->type == t && !strcmp(g->name, d->name) &&
+            if (g->kind == VK_GLOBAL && !g->ndims == !arr && var_key(g) == t && !strcmp(g->name, d->name) &&
                 (t != QT_UDT || g->udt == d->udt) && (d->as_type == QT_NONE || g->fixlen == fixlen))
                 v = g;
         if (!v) {
             if (arr)
                 fatal_at(d->line, "Array '%s' not defined", d->name);
             if (s->prog->option_explicit)
-                fatal_at(d->line, "Variable '%s' (%s) not defined", d->name, type_desc(t, d->udt));
+                fatal_at(d->line, "Variable '%s' (%s) not defined", d->name, type_desc(deft_type(t), d->udt));
             v = new_var(s, d->name, t, VK_GLOBAL);
             v->as_decl = d->as_type != QT_NONE;
             v->udt = d->udt;
-            v->fixlen = fixlen;
+            v->fixlen = fixlen ? fixlen : v->deffix;
         }
         Proc *pr = s->proc;
         int k = share_index(s, v);
@@ -643,14 +732,10 @@ static void sema_shared(Sema *s, Stmt *st) {
 /* The type an array name refers to: its suffix, else the type of an array
  * of that name declared AS, else SINGLE. */
 static QType array_type(Sema *s, const char *name, const char *suffix, QType deft, int line) {
+    (void)line;
+    if (suffix[0])
+        return qt_from_suffix(suffix);
     Var *a = find_as_of(s, name, 1);
-    if (suffix[0]) {
-        QType t = qt_from_suffix(suffix);
-        if (a && a->type != t)
-            fatal_at(line, "array '%s' was declared AS %s; '%s%s' has a different type", name, qt_name(a->type),
-                     name, suffix);
-        return t;
-    }
     return a ? a->type : def_type(deft);
 }
 
@@ -689,7 +774,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     need_not_builtin(d->name, d->suffix, d->line, "Invalid variable name");
     if (d->ndims > MAX_ARRAY_DIMS)
         fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
-    int fixlen = fixlen_of(s, d);
+    int fixlen = fixlen_of(s, d, 0);
     int is_const = !redim && !dyn;
     for (int i = 0; i < 2 * d->ndims; i++) {
         Expr *b = d->bounds[i];
@@ -738,7 +823,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     v->as_decl = d->as_type != QT_NONE;
     v->udt = d->udt;
     v->persist = persist;
-    v->fixlen = fixlen;
+    v->fixlen = fixlen ? fixlen : v->deffix;
     v->is_static = is_const;
     if (is_const)
         v->bounds = d->bounds;
@@ -1107,9 +1192,8 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
                 v = implicit_array(s, a->text, a->suffix, a->deft, 1, a->line);
             if (!v)
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
-            if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen)
-                fatal_at(a->line, "type mismatch: argument %d of %s needs an array of %s", i + 1, pr->name,
-                         type_desc(pt, pr->params[i].udt));
+            if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen != param_fix(s, &pr->params[i]))
+                fatal_at(a->line, "Incorrect array type passed to sub");
             set_from_var(a, v);
             (*refs)[i] = 1;
             continue;
@@ -1310,15 +1394,6 @@ void sx_expr(Sema *s, Expr *e) {
 
 int sx_in_proc(Sema *s) {
     return s->proc != NULL;
-}
-
-Expr *sx_print_file(Sema *s) {
-    Stmt *st = s->cur;
-    if (!st || !st->a)
-        return NULL;
-    if (st->kind == ST_PRINT || (st->kind == ST_EXT && st->def && !strcmp(st->def->kw, "WRITE")))
-        return st->a;
-    return NULL;
 }
 
 /* A variable that is assigned to: a FUNCTION's own name inside it is its
@@ -1905,9 +1980,9 @@ static void sema_select(Sema *s, Stmt *st) {
 static int unsupported_keyword(const char *w) {
     static const char *const words[] = {
         "INPUT", "DATA", "READ", "RESTORE", "SCREEN", "CLS", "LOCATE", "COLOR",
-        "BEEP", "SOUND", "PLAY", "STOP", "SWAP", "WRITE", "GET",
+        "BEEP", "SOUND", "PLAY", "SWAP", "WRITE", "GET",
         "SEEK", "NAME", "CHAIN", "RUN", "LINE", "PSET", "CIRCLE", "PAINT",
-        "DRAW", "VIEW", "WINDOW", "PALETTE", "WIDTH", "LPRINT", "FIELD", "LSET", "RSET", "DEF", "ON",
+        "DRAW", "VIEW", "WINDOW", "PALETTE", "LPRINT", "DEF", "ON",
         NULL};
     for (int i = 0; words[i]; i++)
         if (!strcmp(words[i], w))
@@ -1941,7 +2016,8 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
         return;
     }
     case ST_TYPE:
-        sema_type(s, st->udt);
+        if (!st->udt->resolved)
+            sema_type(s, st->udt);
         return;
     case ST_SHARED:
         sema_shared(s, st);
@@ -2080,11 +2156,21 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
             st->lab = use_label(s->prog->labels, st->label, st->line, "");
         return;
     case ST_END:
+        if (st->value) {
+            type_expr(s, st->value);
+            sx_need_num(st->value, "END");
+        }
         return;
     case ST_SYSTEM:
         if (st->value) {
             type_expr(s, st->value);
             sx_need_num(st->value, "SYSTEM");
+        }
+        return;
+    case ST_STOP:
+        if (st->value) {
+            type_expr(s, st->value);
+            sx_need_num(st->value, "STOP");
         }
         return;
     case ST_EXT:
@@ -2109,13 +2195,22 @@ static void sema_proc(Sema *s, Proc *pr) {
         Param *pa = &pr->params[i];
         int as = pa->suffix[1] == 1;
         need_not_builtin(pa->name, as ? "" : pa->suffix, pa->line, "Invalid name");
-        for (int j = 0; j < i; j++)
-            if (!strcmp(pr->params[j].name, pa->name))
-                fatal_at(pa->line, "duplicate parameter '%s'", pa->name);
+        /* qb64pe (source/qb64pe.bas, 'conflict with variable?'): two names of one scope
+         * clash when both are AS-declared or both have the same type; a suffix, a
+         * DEFtype or SINGLE gives the type of the rest. Arrays and scalars are apart. */
+        for (int j = 0; j < i; j++) {
+            Param *pb = &pr->params[j];
+            if (!strcmp(pb->name, pa->name) && !pb->is_array == !pa->is_array &&
+                ((pb->suffix[1] == 1 && as) || (pb->type == pa->type && pb->udt == pa->udt)))
+                fatal_at(pa->line, "Name already in use (%s)", pa->name);
+        }
         /* qb64pe accepts one, but the C++ it generates for it does not compile */
         if (qt_is_bit(pa->type))
             fatal_at(pa->line, "a _BIT parameter is not supported ('%s')", pa->name);
         Var *v = pa->is_array ? new_array(s, pa->name, pa->type, VK_PARAM, -1) : new_var(s, pa->name, pa->type, VK_PARAM);
+        v->deffix = param_fix(s, pa);
+        if (pa->is_array)
+            v->fixlen = pa->deffix;
         v->as_decl = as;
         v->udt = pa->udt;
         pa->var = v;
@@ -2124,6 +2219,7 @@ static void sema_proc(Sema *s, Proc *pr) {
         Var *r = xcalloc(1, sizeof *r);
         r->name = pr->name;
         r->type = pr->ret;
+        r->deffix = pr->retfix;
         r->kind = VK_RESULT;
         r->owner = pr;
         r->cname = xstrdup("RES");

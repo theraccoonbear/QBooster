@@ -3,3 +3,5 @@
 # checkout is read-only. Moving a pin is a separate, deliberate change that
 # re-blesses conformance/oracle-programs/NAME/.
 ini-manager 7918186c654ec1191b10c88a70778292462dfe42 https://github.com/FellippeHeitor/INI-Manager
+qtrek 2b4177699406c02c952c4bcbe03e10a0c4f95013 https://github.com/strathausen/qtrek.bas
+mars-rescue c5d5e5ebcdd8950fda5cc2ada5390e761b9428d1 https://github.com/alvarogonzalezferrer/Mars-Rescue

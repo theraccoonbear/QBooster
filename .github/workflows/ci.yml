@@ -34,6 +34,8 @@ jobs:
       - run: scripts/dev.sh make WERROR=1 difftest
       - run: scripts/dev.sh make test JOBS="$(nproc)"
       - run: scripts/dev.sh make rt-test
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   sss-tests:
     runs-on: ubuntu-24.04
@@ -48,6 +50,9 @@ jobs:
       # SSS's musrender and voicerender built with qbooster against the qb64pe builds' WAV sums (#53)
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sss-audio-test
+      # the frames SOUND and PLAY queue against the qb64pe builds' (ADR-1339)
+      - if: ${{ !cancelled() }}
+        run: scripts/dev.sh make sound-test
       - name: Summary
         if: always()
         run: scripts/dev.sh scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
@@ -114,7 +119,8 @@ jobs:
   # and QBRT_AUDIO_REQUIRED=1 make a window or audio device that fails to open an error instead of
   # a silent fallback; sdl2-audio-test checks what the device plays (docs/adr/1057-*.md). Last, the
   # key cases typed into the SDL2 window with XTest (scripts/xinject.c, docs/adr/1055-*.md) to test
-  # the SDL2 key mapping. SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
+  # the SDL2 key mapping; before them, the window of a text page against qb64pe's
+  # (scripts/window-text-test.sh, docs/adr/1655-*.md). SSS's console tests are the sdl2-sss job. The dev image holds the SDL2
   # development files; the portability jobs keep the C-compiler-only build, and sdl2-macos runs the
   # backend on macOS.
   sdl2:
@@ -131,13 +137,16 @@ jobs:
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
+      - run: scripts/dev.sh scripts/window-text-test.sh
       - run: scripts/dev.sh cc -std=c99 -Wall -Wextra -Werror -o build/xinject scripts/xinject.c -lX11 -l:libXtst.so.6
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_INPUT_INJECT="$PWD/build/xinject" scripts/conformance.sh win_keys_hit win_keys_shift win_keys_ctrl_alt
-          win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_mouse_touch win_alt_enter win_keydown win_sleep_key
+          win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_mouse_touch win_alt_enter win_keydown win_sleep_key win_keys_early
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # SSS's console tests on the SDL2 backend, with the sdl2 job's dummy drivers.
   sdl2-sss:
@@ -223,6 +232,8 @@ jobs:
       # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
       - if: ${{ matrix.exec == 'straight' && !cancelled() }}
         run: make libretro-test
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # Whether a pull request changes a path the ios job alone covers (scripts/ci-ios-paths.sh,
   # docs/adr/1307-*.md, addendum). Off pull requests and on train/* it always says run.
@@ -247,7 +258,7 @@ jobs:
   # SSS's device build is uploaded as an unsigned .ipa for a sideloading tool to sign.
   # One macOS job per run; on a pull request only when the changes job says an iOS path changed.
   ios:
-    needs: changes
+    needs: [changes, sss-http]
     if: needs.changes.outputs.ios == 'true'
     runs-on: macos-latest
     steps:
@@ -262,9 +273,17 @@ jobs:
       - run: scripts/ios-sdl2.sh --sdk iphonesimulator
       - run: scripts/ios-sdl2.sh --sdk iphoneos
       - run: scripts/ios-build.sh --sdk iphoneos runtime/tests/ios/probe.bas runtime/tests/ios/probe.txt
-      - run: echo "QBOOSTER_IOS_DEVICE=$(scripts/ios-sim.sh boot | tail -n 1)" >> "$GITHUB_ENV"
+      - run: scripts/ios-sim.sh boot-env
       - run: scripts/ios-sim-test.sh
       - run: scripts/ios-sim-test.sh --host-driven
+      # the HTTPS probe in the simulator (Mbed TLS, the chain judged by Security.framework, ADR-1521),
+      # its output equal to the Linux job's qb64pe build; the test CA is trusted in the simulator only
+      - run: scripts/brew-install.sh openssl@3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sss-http-oracle
+          path: build/oracle
+      - run: scripts/ios-https-test.sh --oracle build/oracle/https-probe-oracle.txt
       - uses: ./.github/actions/sss
       - run: scripts/sss-playthrough.sh --ios
         env:
@@ -282,6 +301,9 @@ jobs:
           name: ios-results
           path: |
             build/ios/probe-*/probe.*
+            build/ios/https/probe.*
+            build/ios/https/diff.txt
+            build/ios/https/simlog.txt
             build/sss-playthrough/ios/*.log
             build/sss-playthrough/ios/*/milestones.log
             build/sss-playthrough/ios/*/game.out
@@ -367,18 +389,80 @@ jobs:
         uses: ./.github/actions/cc-cache
         with: { name: sss-game, mode: report }
 
-  # SSS's http_queue_test, built with the libcurl runtime (make HTTP=curl), against SSS's mock
-  # server, plus the curl_qb64 probe against qb64pe (#59, docs/adr/1059-*.md). Linux x86-64 only:
-  # it needs libcurl's headers and qb64pe (the mock uses _OPENHOST), both in the dev image.
-  # The test step runs with no network; the mock listens on 127.0.0.1 inside the container.
+  # SSS's http_queue_test, built with the Mbed TLS runtime (make HTTP=mbedtls, the default on
+  # Linux, docs/adr/1505-*.md) and again with the libcurl one (make HTTP=curl), against SSS's
+  # mock server, plus the curl_qb64 probes, plain and over HTTPS (docs/adr/1465-*.md), against
+  # qb64pe (#59, docs/adr/1059-*.md); then the two backends' own cases against each other
+  # (scripts/http-backend-test.sh). Linux x86-64 only: it needs libcurl's headers and qb64pe
+  # (the mock uses _OPENHOST), both in the dev image. The test steps run with no network; the
+  # mock listens on 127.0.0.1 inside the container.
   sss-http:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1 HTTP=curl
+      - run: scripts/dev.sh make WERROR=1 HTTP=mbedtls
       - uses: ./.github/actions/sss
-      - run: scripts/dev.sh scripts/sss-http-test.sh
+      - run: scripts/dev.sh scripts/sss-http-test.sh mbedtls
+      - run: scripts/dev.sh scripts/sss-http-test.sh curl
+      - run: scripts/dev.sh scripts/http-backend-test.sh --require
+      # the qb64pe build's HTTPS probe output, which the hosts without qb64pe compare with
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-http-oracle
+          path: build/sss-http/https-probe-oracle.txt
+
+  # The HTTPS probe on macOS: make HTTP=curl links the SDK's libcurl, /usr/lib/libcurl.4.dylib,
+  # and the probe's output must equal the Linux job's qb64pe build (ADR-1465). The throwaway test
+  # CA is trusted in the runner's keychain for the run.
+  http-macos:
+    runs-on: macos-latest
+    needs: sss-http
+    timeout-minutes: 20
+    env:
+      QBOOSTER_TRUST_TEST_CA: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/brew-install.sh coreutils bash openssl@3
+      - run: echo "$(brew --prefix coreutils)/libexec/gnubin" >>"$GITHUB_PATH"
+      - run: make HTTP=curl WERROR=1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sss-http-oracle
+          path: build/oracle
+      - run: scripts/sss-https-host-test.sh --oracle build/oracle/https-probe-oracle.txt
+
+  # The HTTPS probe on Windows over WinHTTP (make HTTP=winhttp; winhttp.dll is part of Windows,
+  # its TLS is Schannel's), compared with the Linux job's qb64pe build (ADR-1465). The relay
+  # and the certificates come from the MSYS environment's gcc and OpenSSL 3; the throwaway test
+  # CA is trusted in the runner's machine store for the run.
+  http-windows:
+    runs-on: windows-latest
+    needs: sss-http
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      CC: gcc
+      MSYS: winsymlinks:nativestrict
+      QBOOSTER_TRUST_TEST_CA: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: make diffutils git util-linux mingw-w64-ucrt-x86_64-gcc gcc openssl openssl-devel
+      - run: make HTTP=winhttp WERROR=1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sss-http-oracle
+          path: build/oracle
+      - run: scripts/sss-https-host-test.sh --oracle build/oracle/https-probe-oracle.txt
 
   # Host-driven execution (docs/adr/1062-*.md): the suites again with every program on a program
   # thread stepped by the desktop host loop (EXEC=host), which must give the same results as
@@ -395,6 +479,8 @@ jobs:
       - run: scripts/dev.sh make rt-test EXEC=host
       - run: scripts/dev.sh scripts/host-test.sh --sanitize thread
       - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The cases host-driven with a zero poll budget (a yield at every poll point) and qbooster --watchdog.
   host-driven-watchdog:
@@ -404,6 +490,8 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
       - run: scripts/dev.sh env QBRT_POLL_BUDGET_NS=0 make test EXEC=host WATCHDOG=1 JOBS="$(nproc)"
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The SDL2 build host-driven, with SDL's dummy drivers: the suites and the handshake tests.
   host-driven-sdl2:
@@ -420,6 +508,8 @@ jobs:
       - run: scripts/dev.sh scripts/host-test.sh --sdl2
       - run: scripts/dev.sh scripts/host-test.sh --sanitize thread --sdl2
       - run: scripts/dev.sh scripts/host-test.sh --sanitize address,undefined --sdl2
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # SSS in host-driven mode: the console tests (same ratchet) and the audio oracle, against the
   # same records as straight through. The game's render scenes and playthrough are host-driven-sss-game.
@@ -502,6 +592,8 @@ jobs:
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)"
       - if: matrix.part == 'asyncify-check' && !cancelled()
         run: scripts/dev.sh scripts/asyncify-check.sh -j "$(nproc)" --watchdog
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # SSS's game built for wasm32 and run host-driven under node, once per yield mechanism: the render
   # scenes and the scripted runs against the same goldens and records as the sss-game job
@@ -566,11 +658,115 @@ jobs:
             build/web-test/*.png
           if-no-files-found: error
 
-  # The web job's page on GitHub Pages (docs/adr/1066-*.md): main's at the root of the gh-pages
-  # branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only pushes to
-  # main and pull requests from this repository deploy; a fork's never does.
+  # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
+  # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
+  # assembles. An app that does not build fails here, by name.
+  web-apps-list:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: list
+        run: scripts/web-app.sh --list >> "$GITHUB_OUTPUT"
+
+  web-apps:
+    needs: web-apps-list
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.web-apps-list.outputs.matrix) }}
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      # the pinned third-party apps are built from their checkouts at the commits of oracle-programs.ref
+      - uses: ./.github/actions/oracle-programs
+      - run: scripts/dev.sh scripts/web-app.sh ${{ matrix.app }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-app-${{ matrix.app }}
+          path: build/web-apps/${{ matrix.app }}/
+          if-no-files-found: error
+
+  # The reusable workflow SSS's CI calls (.github/workflows/sss-web.yml, docs/adr/1518-*.md), called
+  # here with the commit of sss.ref; its artifact is checked and nothing is deployed. The web job
+  # above still builds SSS's page itself, because it also runs web-test and feeds the pages job.
+  sss-web-ref:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.ref.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: ref
+        run: echo "sha=$(grep -v '^#' sss.ref | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+  # Also the page the site job embeds at apps/sss/ (docs/adr/1550-*.md), so a push to main
+  # builds it with the telemetry credentials, as the web job's page was built, and a pull
+  # request without (docs/adr/1486-*.md).
+  sss-web-reusable:
+    needs: sss-web-ref
+    uses: ./.github/workflows/sss-web.yml
+    with:
+      sss_ref: ${{ needs.sss-web-ref.outputs.sha }}
+    secrets:
+      SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+      SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+
+  sss-web-reusable-check:
+    needs: sss-web-reusable
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.sss-web-reusable.outputs.artifact }}
+          path: site
+      - run: scripts/sss-web-check.sh --site site
+      - run: ls -R site | head -40
+
+  # The site (docs/adr/1550-*.md): the gallery, the shared page code in runtime/ and each
+  # publishable app of apps/apps.json under apps/NAME/ (SSS: the reusable workflow's page).
+  # scripts/apps-check.sh --site verifies it; headless Chrome then loads the gallery, follows an
+  # old-style SSS link and runs SSS from apps/sss/ (scripts/web-site-test.sh). The artifact `site`
+  # is what the pages job publishes.
+  site:
+    needs: [sss-web-reusable, web-apps]
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.sss-web-reusable.outputs.artifact }}
+          path: build/sss-web-page
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: web-app-*
+          path: build/web-apps
+      - run: scripts/web-site.sh --pages build/web-apps sss=build/sss-web-page
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh scripts/web-site-test.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site
+          path: build/site/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: site-test
+          path: build/site-test/*.png
+
+  # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
+  # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only
+  # pushes to main and pull requests from this repository deploy; a fork's never does. The web job
+  # (SSS's own page, web-test) must pass too.
   pages:
-    needs: web
+    needs: [web, site]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
@@ -583,14 +779,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: web
+          name: site
           path: site
       # keep_files: a deploy adds and replaces files and never removes another's directory
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
-          publish_dir: site/web
+          publish_dir: site
           destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
           keep_files: true
           user_name: github-actions[bot]
@@ -694,6 +890,8 @@ jobs:
       # the audio renders match x86-64's on glibc arm64, not on Apple's libm (docs/adr/1065-*.md)
       - if: ${{ matrix.part != 'cases' && !cancelled() && runner.os == 'Linux' }}
         run: make sss-audio-test
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # Windows x86-64 (docs/adr/1344-*.md): MinGW-w64 gcc in MSYS2's UCRT64 environment, packages as
   # the runner's MSYS2 has them (not updated), the portability jobs' suites. Line endings are kept
@@ -719,7 +917,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: make diffutils git util-linux mingw-w64-ucrt-x86_64-gcc
+          install: make diffutils git util-linux curl zip unzip mingw-w64-ucrt-x86_64-gcc
       - run: uname -a && gcc --version | head -n 1
       - run: make WERROR=1
       - if: matrix.part == 'cases'
@@ -736,10 +934,31 @@ jobs:
         uses: ./.github/actions/sss
       - if: matrix.part == 'sss'
         run: make sss-game
+      # SSS as one sss.exe with SDL2 linked statically, checked from its zip (docs/adr/1462-*.md)
+      - if: matrix.part == 'sss'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/windows/sdl2
+          key: windows-sss-sdl2-${{ runner.arch }}-${{ hashFiles('scripts/windows-sss.sh') }}
+      - if: matrix.part == 'sss'
+        run: scripts/windows-sss.sh
+        env:
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
+      - if: matrix.part == 'sss'
+        run: scripts/single-binary-check.sh --os windows --same-as build/windows/sss-game/sss.exe build/windows/dist/sss-windows-x86_64.zip
+      - if: matrix.part == 'sss'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sss-windows-x86_64
+          path: build/windows/dist/sss-windows-x86_64.zip
+          if-no-files-found: error
       - if: ${{ matrix.part == 'sss' && !cancelled() }}
         run: make sss-render JOBS="$(nproc)"
       - if: ${{ matrix.part == 'sss' && !cancelled() }}
         run: make sss-playthrough
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The Android build (docs/adr/1072-*.md), in the dev image's android-emu stage (pinned NDK, build
   # tools, platform, SDL2, emulator and system image): SSS's game as an APK for arm64-v8a and
@@ -775,7 +994,7 @@ jobs:
         with:
           name: sss-apk
           path: build/android/sss.apk
-      - run: QBOOSTER_DEV_KVM=1 scripts/dev.sh scripts/android-emu-test.sh --sss
+      - run: QBOOSTER_DEV_KVM=1 scripts/dev.sh scripts/android-emu-test.sh --https --sss
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
@@ -916,6 +1135,8 @@ jobs:
             build/sss-playthrough/qbooster/*/milestones.log
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The PS Vita build (docs/adr/1430-*.md): SSS's C, translated in the dev image, built as a
   # libretro core in vitasdk's image (pinned by digest) and linked into RetroArch at the commit
@@ -947,6 +1168,28 @@ jobs:
           name: sss-vita
           path: build/vita/sss/ux0/
 
+  # The native PS Vita build (docs/adr/1442-*.md): SSS's C, translated in the dev image, built as an
+  # app through the sdl2 backend over vitasdk's SDL2, linked statically in vitasdk's image (pinned
+  # by digest), its assets inside the one .vpk, which is kept as the artifact sss-vita-native.
+  # scripts/vita-app.sh runs the float guard on the program and the runtime. No emulator runs it:
+  # a person checks it on a Vita.
+  vita-native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make WERROR=1
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/sss-game.sh sss.bas
+      - run: >-
+          QBOOSTER_DEV_TARGET=vita scripts/dev.sh env WERROR=1 scripts/vita-app.sh
+          --title-id QBSS00002 --name sss --title "Super Spaceguy Shooter"
+          --data build/sss-game/root/assets --arg --no-telem build/sss-game/sss.c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sss-vita-native
+          path: build/vita-sdl2/sss.vpk
+
   # The Vita's C library off the device (docs/adr/1430-*.md): every conformance case built with
   # vitasdk's compiler, flags and newlib as a static 32-bit ARM Linux executable
   # (runtime/backends/vita-linux) and run by qemu-arm from the image pinned in tools/vita/qemu.ref.
@@ -956,6 +1199,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: scripts/fetch-qemu.sh
       - run: QBOOSTER_DEV_TARGET=vita scripts/dev.sh make TARGET=vita-linux WERROR=1 test JOBS="$(nproc)"
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The Wii U's C library and byte order off the device (docs/adr/1431-*.md): the runtime and programs
   # built with devkitPPC, the Wii U's flags and its newlib as static 32-bit big-endian PowerPC Linux
@@ -973,8 +1218,11 @@ jobs:
       - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh make TARGET=wiiu-linux sss-game
+      # the slingshot2 scenes take most of the default 300 s a scene gets under qemu (#540)
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)"
+        env:
+          QBOOSTER_RENDER_TIMEOUT: "900"
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make TARGET=wiiu-linux sss-playthrough
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -991,6 +1239,8 @@ jobs:
             build/sss-playthrough/qbooster/*/milestones.log
             build/sss-playthrough/qbooster/*/game.out
             build/sss-playthrough/qbooster/*/sss_telemetry.csv
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
 
   # The Wii U build (docs/adr/1431-*.md): SSS's libretro core built with devkitPPC in devkitPro's image
   # pinned in tools/wiiu/devkitppc.ref, checked for fused multiply-adds and linked into the pinned
@@ -1038,6 +1288,8 @@ jobs:
       - sss-game
       - sss-game-sdl2
       - sss-http
+      - http-macos
+      - http-windows
       - host-driven
       - host-driven-watchdog
       - host-driven-sdl2
@@ -1046,6 +1298,11 @@ jobs:
       - wasm
       - wasm-sss
       - web
+      - web-apps-list
+      - web-apps
+      - sss-web-reusable
+      - sss-web-reusable-check
+      - site
       - libretro
       - libretro-playthrough
       - android
@@ -1054,6 +1311,7 @@ jobs:
       - switch-newlib
       - vita
       - vita-newlib
+      - vita-native
       - wiiu-newlib
       - wiiu
       - portability
@@ -1078,6 +1336,8 @@ jobs:
           sss-game=${{ needs.sss-game.result }}
           sss-game-sdl2=${{ needs.sss-game-sdl2.result }}
           sss-http=${{ needs.sss-http.result }}
+          http-macos=${{ needs.http-macos.result }}
+          http-windows=${{ needs.http-windows.result }}
           host-driven=${{ needs.host-driven.result }}
           host-driven-watchdog=${{ needs.host-driven-watchdog.result }}
           host-driven-sdl2=${{ needs.host-driven-sdl2.result }}
@@ -1086,6 +1346,11 @@ jobs:
           wasm=${{ needs.wasm.result }}
           wasm-sss=${{ needs.wasm-sss.result }}
           web=${{ needs.web.result }}
+          web-apps-list=${{ needs.web-apps-list.result }}
+          web-apps=${{ needs.web-apps.result }}
+          sss-web-reusable=${{ needs.sss-web-reusable.result }}
+          sss-web-reusable-check=${{ needs.sss-web-reusable-check.result }}
+          site=${{ needs.site.result }}
           libretro=${{ needs.libretro.result }}
           libretro-playthrough=${{ needs.libretro-playthrough.result }}
           android=${{ needs.android.result }}
@@ -1094,6 +1359,7 @@ jobs:
           switch-newlib=${{ needs.switch-newlib.result }}
           vita=${{ needs.vita.result }}
           vita-newlib=${{ needs.vita-newlib.result }}
+          vita-native=${{ needs.vita-native.result }}
           wiiu-newlib=${{ needs.wiiu-newlib.result }}
           wiiu=${{ needs.wiiu.result }}
           portability=${{ needs.portability.result }}

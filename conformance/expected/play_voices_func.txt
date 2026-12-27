@@ -1,0 +1,11 @@
+voice 0, a quarter note:-1 -1 
+voice 1, a half note:-1 -1 
+voice 2, left out: 0 
+voice 3, a whole note:-1 -1 
+longest last:-1 -1 
+PLAY(7) is voice 0:-1 -1 
+voice 0 queued behind its note:-1 -1 
+voice 2 now:-1 -1 
+SOUND on voice 2 queued behind its music:-1 -1 
+paused: voice 1 holds what it had:-1 
+resumed: voice 1 queued the second and the PLAY:-1 

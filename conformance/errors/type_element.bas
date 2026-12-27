@@ -1,4 +1,4 @@
-' expect: conformance/errors/type_element.bas:7: error: TYPE PT has no element 'Z'
+' expect: conformance/errors/type_element.bas:7: error: Element not defined
 $CONSOLE:ONLY
 TYPE Pt
     x AS INTEGER

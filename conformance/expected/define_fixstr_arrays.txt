@@ -1,0 +1,17 @@
+[abc] 3 
+[dollar array] 12 [abc]
+[xy ][][123] 3 
+ 0  2 
+[sca] 3 
+[bbb] 3 
+ 1.25 
+[dim] 3 
+[sec][fir]
+[] 3 
+[] 3 
+[] 3 
+[set]
+[] 3 
+[explic] 6 
+[plain variable length string] 28 
+ 5 

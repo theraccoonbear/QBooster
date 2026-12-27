@@ -1,0 +1,172 @@
+{
+  "apps": [
+    {
+      "name": "sss",
+      "title": "Super Spaceguy Shooter",
+      "description": "A space shooter written in QB64-PE, compiled by QBooster. The project's first program and its reference application: it runs here as built from the commit pinned in sss.ref.",
+      "featured": true,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/316",
+      "publishable": true,
+      "licence": {
+        "text": "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",
+        "url": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter/blob/c61dd4123519ae14be9739fc58099aa447d1dce7/LICENSE"
+      },
+      "source": {
+        "kind": "reusable",
+        "workflow": "sss-web.yml",
+        "ref_file": "sss.ref"
+      },
+      "entry": "sss.bas",
+      "data": ["assets@/app/assets"],
+      "program": "/app/sss",
+      "persist": [],
+      "build_vars": "tools/apps/sss/build-vars",
+      "args": [],
+      "storage_key_up": 2,
+      "size_budget_mb": 30
+    },
+    {
+      "name": "deepcable",
+      "title": "Deepcable",
+      "description": "An original game for this project: a survey drone lays fibre cable through cave chambers, collecting ore and avoiding rock and its own cable. Arrow keys or WASD steer, P pauses, M toggles sound.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/639",
+      "publishable": true,
+      "licence": {
+        "text": "MIT License",
+        "url": "https://github.com/theraccoonbear/QBooster/blob/main/LICENSE"
+      },
+      "source": {
+        "kind": "in-repo",
+        "path": "apps/deepcable"
+      },
+      "entry": "deepcable.bas",
+      "data": [],
+      "program": "/app/deepcable",
+      "persist": [],
+      "args": [],
+      "touch": {
+        "dpad": true,
+        "buttons": [
+        { "label": "Pause", "code": "KeyP" },
+        { "label": "Sound", "code": "KeyM" },
+        { "label": "Enter", "code": "Enter" },
+        { "label": "Esc", "code": "Escape" }
+        ]
+      },
+      "size_budget_mb": 20
+    },
+    {
+      "name": "artillery",
+      "title": "Hoverlob",
+      "description": "Two hovercraft lob plasma orbs across procedurally generated hills under a wind sock. Pick the angle and power, allow for the wind, dig craters, first to the score wins. An original game of this project, also an oracle program: its frames are compared with qb64pe's.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/638",
+      "publishable": true,
+      "licence": {
+        "text": "MIT License",
+        "url": "https://github.com/theraccoonbear/QBooster/blob/main/LICENSE"
+      },
+      "source": {
+        "kind": "in-repo",
+        "path": "apps/artillery"
+      },
+      "entry": "artillery.bas",
+      "data": [],
+      "program": "/app/artillery",
+      "persist": [],
+      "args": [],
+      "touch": {
+        "dpad": true,
+        "buttons": [
+          { "label": "PgUp", "code": "PageUp" },
+          { "label": "PgDn", "code": "PageDown" },
+          { "label": "Fire", "code": "Space" },
+          { "label": "Esc", "code": "Escape" }
+        ]
+      },
+      "size_budget_mb": 12
+    },
+    {
+      "name": "qtrek",
+      "title": "qTrek",
+      "description": "A Star Trek themed space game for DOS written in QBasic in the late nineties. Third-party program, published unmodified from its pinned commit.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/654",
+      "publishable": true,
+      "licence": {
+        "text": "The MIT License (MIT) Copyright (c) 2014 Johann Philipp Strathausen",
+        "url": "https://github.com/strathausen/qtrek.bas/blob/2b4177699406c02c952c4bcbe03e10a0c4f95013/LICENSE"
+      },
+      "credit": {
+        "author": "Johann Philipp Strathausen",
+        "repo": "https://github.com/strathausen/qtrek.bas",
+        "licence_file": "LICENSE"
+      },
+      "source": {
+        "kind": "pin",
+        "ref_file": "oracle-programs.ref",
+        "name": "qtrek",
+        "fetch": "scripts/fetch-oracle.sh"
+      },
+      "entry": "qtrek.bas",
+      "data": [],
+      "program": "/app/qtrek",
+      "persist": [],
+      "args": [],
+      "touch": {
+        "dpad": true,
+        "buttons": [
+        { "label": "Phaser", "code": "KeyH" },
+        { "label": "Plasma", "code": "KeyG" },
+        { "label": "Torpedo", "code": "KeyN" },
+        { "label": "Space", "code": "Space" },
+        { "label": "Pause", "code": "KeyP" },
+        { "label": "Sound", "code": "KeyS" },
+        { "label": "Esc", "code": "Escape" }
+        ]
+      },
+      "size_budget_mb": 20
+    },
+    {
+      "name": "mars-rescue",
+      "title": "Mars Rescue",
+      "description": "A retro rescue game made for a 2022 game jam: fly the lander, pick up the astronauts, watch fuel and oxygen. Third-party program, published unmodified from its pinned commit.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/654",
+      "publishable": true,
+      "licence": {
+        "text": "MIT License Copyright (c) 2022 Kronoman",
+        "url": "https://github.com/alvarogonzalezferrer/Mars-Rescue/blob/c5d5e5ebcdd8950fda5cc2ada5390e761b9428d1/LICENSE"
+      },
+      "credit": {
+        "author": "Kronoman (alvarogonzalezferrer)",
+        "repo": "https://github.com/alvarogonzalezferrer/Mars-Rescue",
+        "licence_file": "LICENSE"
+      },
+      "source": {
+        "kind": "pin",
+        "ref_file": "oracle-programs.ref",
+        "name": "mars-rescue",
+        "fetch": "scripts/fetch-oracle.sh"
+      },
+      "entry": "mars22.bas",
+      "data": [],
+      "program": "/app/mars22",
+      "persist": [],
+      "args": [],
+      "touch": {
+        "dpad": true,
+        "buttons": [
+        { "label": "1", "code": "Digit1" },
+        { "label": "2", "code": "Digit2" },
+        { "label": "3", "code": "Digit3" },
+        { "label": "4", "code": "Digit4" },
+        { "label": "Any key", "code": "Space" },
+        { "label": "Esc", "code": "Escape" }
+        ]
+      },
+      "size_budget_mb": 20
+    }
+  ]
+}

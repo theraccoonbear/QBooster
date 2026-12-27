@@ -1,0 +1,20 @@
+# openssl ca settings for scripts/sss-https-certs.sh: signs the per-run test
+# certificates with the image's test CA (tools/container/install-test-ca.sh).
+# DIR, CA_CRT and CA_KEY come from the environment.
+[ ca ]
+default_ca = test_ca
+
+[ test_ca ]
+dir               = $ENV::DIR
+database          = $dir/index.txt
+new_certs_dir     = $dir
+serial            = $dir/serial
+certificate       = $ENV::CA_CRT
+private_key       = $ENV::CA_KEY
+default_md        = sha256
+policy            = policy_any
+unique_subject    = no
+copy_extensions   = copy
+
+[ policy_any ]
+commonName = supplied

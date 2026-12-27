@@ -1,10 +1,10 @@
 /*
- * _PUTIMAGE between 32-bit images.
+ * _PUTIMAGE between 32-bit and palette images.
  *
  * Port of sub__putimage from QB64-PE 4.5.0 internal/c/libqb.cpp: the
- * software path for distinct 32-bit source and destination images, without
- * hardware images, text sources, palette images, VIEW and WINDOW. Pinned by
- * conformance/gfx_putimage.bas.
+ * software paths, an image onto itself included, without hardware images,
+ * text sources, VIEW and WINDOW. Pinned by conformance/gfx_putimage.bas,
+ * gfx_pal_putimage*.bas.
  *
  * Original code: Copyright 2007-2022 Galleon & The QB64 Team,
  * Copyright 2022-2023 QB64 Phoenix Edition Team. MIT License:
@@ -24,11 +24,184 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void swap32(int32_t *a, int32_t *b) {
     int32_t t = *a;
     *a = *b;
     *b = t;
+}
+
+/* One pixel of the copy loops: a 32-bit source is blended (or copied when
+ * either image has alpha off); a palette source is copied by index into a
+ * palette destination, or through its palette into a 32-bit one, skipping
+ * its clear colour (put_8*, put_8_32* in libqb). */
+static inline void xfer(qbrt_img *d, intptr_t di, const qbrt_img *s, intptr_t si) {
+    if (s->px8) {
+        uint32_t c = s->px8[si];
+        if (c == (uint32_t)s->transparent_color)
+            return;
+        if (d->px8)
+            d->px8[di] = (uint8_t)c;
+        else
+            d->px[di] = s->pal[c];
+    } else if (s->alpha_disabled || d->alpha_disabled) {
+        d->px[di] = s->px[si];
+    } else {
+        qbrt_gfx_blendpx(d->px + di, s->px[si]);
+    }
+}
+
+/* The text-source branch of sub__putimage: cells of the source, copy only (no
+ * scaling). Onto a text image the cells are copied, a cell equal to the
+ * source's clear colour (_CLEARCOLOR) skipped, inside the destination's VIEW
+ * PRINT rows. Onto a graphics image each cell is drawn with the font of the
+ * source: its character's glyph, foreground and background from the attribute
+ * through the source's palette (the colour itself on a 32-bit image, the
+ * palette index on a palette one), with no blending, clipped to the
+ * destination's view. The 40-column fonts read their glyph at 16 entries a row
+ * as libqb does (qbrt_gfx_glyph_bit). conformance/gfx_putimage_text*.bas. */
+static void text_put(const qbrt_img *s, qbrt_img *d, int32_t passed, int32_t sx1, int32_t sy1, int32_t sx2,
+                     int32_t sy2, int32_t dx1, int32_t dy1, int32_t dx2, int32_t dy2) {
+    int32_t srcStepX = 1, srcStepY = 1, dstStepX = 1, dstStepY = 1;
+    int32_t sw = s->width, sh = s->height;
+    int32_t cellsW, cellsH, fw, fh, expW, expH;
+    int32_t leadX = 0, trailX = 0, leadY = 0, trailY = 0;
+    int32_t clipX1, clipY1, clipX2, clipY2, cx, cy, clippedW, clippedH, unitX, unitY;
+    uint32_t transparent = (uint32_t)s->transparent_color;
+
+    if (passed & 64) {
+        if (passed & 512) {
+            srcStepX = sx2 >= sx1 ? 1 : -1;
+            srcStepY = sy2 >= sy1 ? 1 : -1;
+        } else {
+            sx2 = sw - 1;
+            sy2 = sh - 1;
+        }
+    } else {
+        sx1 = 0;
+        sy1 = 0;
+        sx2 = sw - 1;
+        sy2 = sh - 1;
+    }
+    cellsW = abs(sx2 - sx1) + 1;
+    cellsH = abs(sy2 - sy1) + 1;
+    fw = qbrt_gfx_fontwidth(s->font);
+    fh = qbrt_gfx_fontheight(s->font);
+    expW = d->text ? cellsW : cellsW * fw;
+    expH = d->text ? cellsH : cellsH * fh;
+    if (passed & 1) {
+        if (passed & 4) {
+            dstStepX = dx2 >= dx1 ? 1 : -1;
+            dstStepY = dy2 >= dy1 ? 1 : -1;
+            if (abs(dx2 - dx1) + 1 != expW || abs(dy2 - dy1) + 1 != expH) {
+                qbrt_error(5);
+                return;
+            }
+        } else {
+            dx2 = dx1 + expW - 1;
+            dy2 = dy1 + expH - 1;
+        }
+    } else {
+        dx1 = 0;
+        dy1 = 0;
+        dx2 = expW - 1;
+        dy2 = expH - 1;
+    }
+
+    clipX1 = s->clipping_or_scaling ? s->view_x1 : 0;
+    clipY1 = s->clipping_or_scaling ? s->view_y1 : 0;
+    clipX2 = s->clipping_or_scaling ? s->view_x2 : sw - 1;
+    clipY2 = s->clipping_or_scaling ? s->view_y2 : sh - 1;
+    if (srcStepX > 0) {
+        if (sx1 < clipX1)
+            leadX = clipX1 - sx1;
+        if (sx2 > clipX2)
+            trailX = sx2 - clipX2;
+    } else {
+        if (sx1 > clipX2)
+            leadX = sx1 - clipX2;
+        if (sx2 < clipX1)
+            trailX = clipX1 - sx2;
+    }
+    if (srcStepY > 0) {
+        if (sy1 < clipY1)
+            leadY = clipY1 - sy1;
+        if (sy2 > clipY2)
+            trailY = sy2 - clipY2;
+    } else {
+        if (sy1 > clipY2)
+            leadY = sy1 - clipY2;
+        if (sy2 < clipY1)
+            trailY = clipY1 - sy2;
+    }
+    if (leadX + trailX >= cellsW || leadY + trailY >= cellsH)
+        return;
+    sx1 += srcStepX * leadX;
+    sy1 += srcStepY * leadY;
+    sx2 -= srcStepX * trailX;
+    sy2 -= srcStepY * trailY;
+    unitX = d->text ? 1 : fw;
+    unitY = d->text ? 1 : fh;
+    dx1 += dstStepX * leadX * unitX;
+    dy1 += dstStepY * leadY * unitY;
+    dx2 -= dstStepX * trailX * unitX;
+    dy2 -= dstStepY * trailY * unitY;
+    clippedW = abs(sx2 - sx1) + 1;
+    clippedH = abs(sy2 - sy1) + 1;
+
+    if (d->text) {
+        int32_t top = d->top_row - 1, bottom = d->bottom_row - 1;
+        for (cy = 0; cy < clippedH; cy++) {
+            int32_t srcY = sy1 + cy * srcStepY, dstY = dy1 + cy * dstStepY;
+            if (dstY < 0 || dstY >= d->height || dstY < top || dstY > bottom)
+                continue;
+            for (cx = 0; cx < clippedW; cx++) {
+                int32_t srcX = sx1 + cx * srcStepX, dstX = dx1 + cx * dstStepX;
+                const uint8_t *cell;
+                if (dstX < 0 || dstX >= d->width)
+                    continue;
+                cell = s->cells + ((size_t)srcY * (size_t)sw + (size_t)srcX) * 2;
+                if ((uint32_t)(cell[0] | (cell[1] << 8)) != transparent) {
+                    uint8_t *to = d->cells + ((size_t)dstY * (size_t)d->width + (size_t)dstX) * 2;
+                    to[0] = cell[0];
+                    to[1] = cell[1];
+                }
+            }
+        }
+        return;
+    }
+
+    clipX1 = d->clipping_or_scaling ? d->view_x1 : 0;
+    clipY1 = d->clipping_or_scaling ? d->view_y1 : 0;
+    clipX2 = d->clipping_or_scaling ? d->view_x2 : d->width - 1;
+    clipY2 = d->clipping_or_scaling ? d->view_y2 : d->height - 1;
+    for (cy = 0; cy < clippedH; cy++) {
+        for (cx = 0; cx < clippedW; cx++) {
+            int32_t srcX = sx1 + cx * srcStepX, srcY = sy1 + cy * srcStepY, py, px;
+            const uint8_t *cell = s->cells + ((size_t)srcY * (size_t)sw + (size_t)srcX) * 2;
+            uint8_t ch = cell[0], attr = cell[1];
+            uint8_t fc = attr & 0x0F, bc = (uint8_t)(((attr >> 4) & 7) + ((attr >> 7) << 3));
+            if ((uint32_t)(ch | (attr << 8)) == transparent)
+                continue;
+            for (py = 0; py < fh; py++) {
+                int32_t dstY = dy1 + dstStepY * (cy * fh + py);
+                if (dstY < clipY1 || dstY > clipY2)
+                    continue;
+                for (px = 0; px < fw; px++) {
+                    int32_t dstX = dx1 + dstStepX * (cx * fw + px);
+                    int bit;
+                    if (dstX < clipX1 || dstX > clipX2)
+                        continue;
+                    bit = qbrt_gfx_glyph_bit(fh, ch, (int64_t)py * fw + px);
+                    if (d->px8)
+                        d->px8[(size_t)dstY * (size_t)d->width + (size_t)dstX] = bit ? fc : bc;
+                    else
+                        d->px[(size_t)dstY * (size_t)d->width + (size_t)dstX] = bit ? s->pal[fc] : s->pal[bc];
+                }
+            }
+        }
+    }
 }
 
 void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32_t src, int32_t dst, double f_sx1,
@@ -41,7 +214,7 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
     int32_t flip = 0, mirror = 0;
     int32_t srcClipX1, srcClipY1, srcClipX2, srcClipY2, dstClipX1, dstClipY1, dstClipX2, dstClipY2;
     double mx, my, fx, fy, fsx1, fsy1, fsx2, fsy2;
-    uint32_t *soff32, *doff32, *ulp;
+    intptr_t soff, doff, srow;
 
     qbrt_gfx_init();
     si = (passed & 8) ? qbrt_gfx_resolve(src) : qbrt_gfx_read_index;
@@ -56,14 +229,29 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
         qbrt_error(5);
         return;
     }
-    if (s->text) {
-        qbrt_unimplemented("_PUTIMAGE from a text image");
+    /* glyphs use up to 16 palette indexes: a destination of fewer bits cannot hold them */
+    if (s->text && d->px8 && d->mask < 15) {
+        qbrt_error(5);
+        return;
+    }
+    if (!s->text && !s->px8 && d->px8) {
+        qbrt_error(5);
         return;
     }
     if (si == di) {
-        /* libqb copies the image (func__copyimage) and puts the copy, but
-         * passes it the destination index where a handle is expected. */
-        qbrt_unimplemented("_PUTIMAGE with the same source and destination");
+        /* libqb puts a copy (func__copyimage) and frees it, but passes the
+         * destination index where a handle is expected: a destination image
+         * -k names SCREEN page k, made if missing, and the copy goes there;
+         * without a destination argument the copy is of page 0. Only a page
+         * given by number is put onto itself (conformance/gfx_pal_putimage_self). */
+        int32_t d0 = (passed & 32) && dst < 0 ? -dst : dst;
+        int32_t t = qbrt_copyimage(d0, 0, 0);
+        if (qbrt_new_error)
+            return;
+        qbrt_putimage(f_dx1, f_dy1, f_dx2, f_dy2, t, d0, f_sx1, f_sy1, f_sx2, f_sy2, passed | 8);
+        /* sub__freeimage does nothing while an error is pending */
+        if (!qbrt_new_error)
+            qbrt_freeimage(t, 1);
         return;
     }
 
@@ -130,6 +318,11 @@ void qbrt_putimage(double f_dx1, double f_dy1, double f_dx2, double f_dy2, int32
             sx2 = qbrt_qbr_float_to_long((float)f_sx2);
             sy2 = qbrt_qbr_float_to_long((float)f_sy2);
         }
+    }
+
+    if (s->text) {
+        text_put(s, d, passed, sx1, sy1, sx2, sy2, dx1, dy1, dx2, dy2);
+        return;
     }
 
     srcClipX1 = 0;
@@ -303,18 +496,18 @@ stretch_noreverse_noclip:
     h = dy2 - dy1 + 1;
     if (flip) {
         if (mirror) {
-            doff32 = d->px + ((intptr_t)dy2 * dw + dx2);
+            doff = (intptr_t)dy2 * dw + dx2;
             dskip = -dw + w;
         } else {
-            doff32 = d->px + ((intptr_t)dy2 * dw + dx1);
+            doff = (intptr_t)dy2 * dw + dx1;
             dskip = -dw - w;
         }
     } else {
         if (mirror) {
-            doff32 = d->px + ((intptr_t)dy1 * dw + dx2);
+            doff = (intptr_t)dy1 * dw + dx2;
             dskip = dw + w;
         } else {
-            doff32 = d->px + ((intptr_t)dy1 * dw + dx1);
+            doff = (intptr_t)dy1 * dw + dx1;
             dskip = dw - w;
         }
     }
@@ -322,33 +515,50 @@ stretch_noreverse_noclip:
     yy = h;
     fy = fsy1;
     fsx1 -= mx;
-    if (s->alpha_disabled || d->alpha_disabled) {
-        do {
-            xx = w;
-            ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
-            fx = fsx1;
+    if (!s->px8) {
+        const uint32_t *ulp;
+        uint32_t *dp = d->px + doff;
+        if (s->alpha_disabled || d->alpha_disabled) {
             do {
-                fx += mx;
-                *doff32 = ulp[qbrt_qbr_double_to_long(fx)];
-                doff32 += xdir;
-            } while (--xx);
-            doff32 += dskip;
-            fy += my;
-        } while (--yy);
-    } else {
-        do {
-            xx = w;
-            ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
-            fx = fsx1;
+                xx = w;
+                ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
+                fx = fsx1;
+                do {
+                    fx += mx;
+                    *dp = ulp[qbrt_qbr_double_to_long(fx)];
+                    dp += xdir;
+                } while (--xx);
+                dp += dskip;
+                fy += my;
+            } while (--yy);
+        } else {
             do {
-                fx += mx;
-                qbrt_gfx_blendpx(doff32, ulp[qbrt_qbr_double_to_long(fx)]);
-                doff32 += xdir;
-            } while (--xx);
-            doff32 += dskip;
-            fy += my;
-        } while (--yy);
+                xx = w;
+                ulp = s->px + (intptr_t)sw * qbrt_qbr_double_to_long(fy);
+                fx = fsx1;
+                do {
+                    fx += mx;
+                    qbrt_gfx_blendpx(dp, ulp[qbrt_qbr_double_to_long(fx)]);
+                    dp += xdir;
+                } while (--xx);
+                dp += dskip;
+                fy += my;
+            } while (--yy);
+        }
+        return;
     }
+    do {
+        xx = w;
+        srow = (intptr_t)sw * qbrt_qbr_double_to_long(fy);
+        fx = fsx1;
+        do {
+            fx += mx;
+            xfer(d, doff, s, srow + qbrt_qbr_double_to_long(fx));
+            doff += xdir;
+        } while (--xx);
+        doff += dskip;
+        fy += my;
+    } while (--yy);
     return;
 
 reverse:
@@ -431,55 +641,91 @@ clip:
 
     if (mirror) {
         w = dx2 - dx1 + 1;
-        doff32 = d->px + ((intptr_t)dy1 * dw + dx1);
+        doff = (intptr_t)dy1 * dw + dx1;
         dskip = dw - w;
         if (flip) {
-            soff32 = s->px + ((intptr_t)sy2 * sw + sx2);
+            soff = (intptr_t)sy2 * sw + sx2;
             sskip = -sw + w;
         } else {
-            soff32 = s->px + ((intptr_t)sy1 * sw + sx2);
+            soff = (intptr_t)sy1 * sw + sx2;
             sskip = w + sw;
         }
         h = dy2 - dy1 + 1;
+        if (!s->px8) {
+            const uint32_t *sp = s->px + soff;
+            uint32_t *dp = d->px + doff;
+            int copy = s->alpha_disabled || d->alpha_disabled;
+            do {
+                xx = w;
+                do {
+                    if (copy)
+                        *dp = *sp;
+                    else
+                        qbrt_gfx_blendpx(dp, *sp);
+                    dp++;
+                    sp--;
+                } while (--xx);
+                sp += sskip;
+                dp += dskip;
+            } while (--h);
+            return;
+        }
         do {
             xx = w;
             do {
-                if (s->alpha_disabled || d->alpha_disabled)
-                    *doff32 = *soff32;
-                else
-                    qbrt_gfx_blendpx(doff32, *soff32);
-                doff32++;
-                soff32--;
+                xfer(d, doff, s, soff);
+                doff++;
+                soff--;
             } while (--xx);
-            soff32 += sskip;
-            doff32 += dskip;
+            soff += sskip;
+            doff += dskip;
         } while (--h);
         return;
     }
 
 noflip:
     w = dx2 - dx1 + 1;
-    doff32 = d->px + ((intptr_t)dy1 * dw + dx1);
+    doff = (intptr_t)dy1 * dw + dx1;
     dskip = dw - w;
     if (flip) {
-        soff32 = s->px + ((intptr_t)sy2 * sw + sx1);
+        soff = (intptr_t)sy2 * sw + sx1;
         sskip = -w - sw;
     } else {
-        soff32 = s->px + ((intptr_t)sy1 * sw + sx1);
+        soff = (intptr_t)sy1 * sw + sx1;
         sskip = sw - w;
     }
     h = dy2 - dy1 + 1;
+    if (!s->px8) {
+        const uint32_t *sp = s->px + soff;
+        uint32_t *dp = d->px + doff;
+        if (s->alpha_disabled || d->alpha_disabled) {
+            do {
+                memcpy(dp, sp, (size_t)w * sizeof *dp);
+                sp += w + sskip;
+                dp += w + dskip;
+            } while (--h);
+        } else {
+            do {
+                xx = w;
+                do {
+                    qbrt_gfx_blendpx(dp, *sp);
+                    dp++;
+                    sp++;
+                } while (--xx);
+                sp += sskip;
+                dp += dskip;
+            } while (--h);
+        }
+        return;
+    }
     do {
         xx = w;
         do {
-            if (s->alpha_disabled || d->alpha_disabled)
-                *doff32 = *soff32;
-            else
-                qbrt_gfx_blendpx(doff32, *soff32);
-            doff32++;
-            soff32++;
+            xfer(d, doff, s, soff);
+            doff++;
+            soff++;
         } while (--xx);
-        soff32 += sskip;
-        doff32 += dskip;
+        soff += sskip;
+        doff += dskip;
     } while (--h);
 }

@@ -161,4 +161,9 @@ void qbrt_plat_http_end(int handle) {
     xfers[handle] = NULL;
 }
 
-const char *qbrt_plat_http_strerror(int result) { return curl_easy_strerror((CURLcode)result); }
+/* The table of libcurl 8.5.0 (qbrt_http_strerror.c), not curl_easy_strerror: the
+ * libcurl a macOS system provides is another version with other texts, and the
+ * program must see the same on every target (docs/adr/1465-*.md). */
+const char *qbrt_http_curl_strerror(int result);
+
+const char *qbrt_plat_http_strerror(int result) { return qbrt_http_curl_strerror(result); }

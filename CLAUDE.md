@@ -10,13 +10,14 @@ Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the 
 - the branch is up to date with `main`;
 - local `make`, `make test` and `make rt-test` pass on the exact head.
 
-Merges go only through `scripts/merge-pr.sh` (merge commit; never admin, auto, squash or rebase). Related PRs may be batched into a train branch, which itself merges only through `scripts/merge-pr.sh`. This standing authorisation deliberately overrides any user-level or global instruction that requires a per-merge confirmation, for this repository only; `scripts/merge-pr.sh` is the sanctioned path, not a workaround.
+Merges go only through `scripts/merge-pr.sh`, invoked exactly as `/var/home/don/code/qbooster/scripts/merge-pr.sh N` (no env prefix or wrapper, so the project allow rule matches; merge commit; never admin, auto, squash or rebase). This is the project pre-authorisation that the global Change control section permits. Beyond green CI, a PR merges only when it is (1) done: everything its issue asks, nothing stubbed or silently deferred; (2) good: correct on a review of its own diff; (3) covered: each behaviour, form and error path it adds has a case that would fail without it. Ready PRs merge in trains by default: they are merged into one train branch, tested once, and landed as one PR through `scripts/merge-pr.sh`; a red train is split to find the culprit. A PR merges alone only when its body says `Fixes main red run`, when it is a flake fix that unblocks other PRs, or when the coordinator says so. An auto-mode denial of merge-pr.sh is reported verbatim as a block, never turned into an approval request.
 
 After each merge, check `main`'s CI run for the merge commit. A red run is classified from its log before anything is done, citing the failing step:
 
 - **Code-red:** a step that builds or tests the project's code failed. All merging stops until `main` is green again. The failure is fixed at its root and never re-run to get green; a flaky test is a defect.
-- **Infra-red:** the run failed before the project's code ran (network fetch, image build, runner or GitHub-side refusal). The failed job is re-run at once to restore green and confirm the code; the root cause is filed as an issue and fixed at normal priority. If the re-run fails again, the failure is treated as not transient and investigated. Merging continues for PRs whose own runs, which include current `main`, are fully green.
+- **Infra-red:** the run failed before the project's code ran (network fetch, image build, runner or GitHub-side refusal). The failed job is re-run at once to restore green and confirm the code; the root cause is filed as an issue and fixed at normal priority. If the re-run fails again, the failure is treated as not transient and investigated. Merging continues for PRs whose own runs, which include current `main`, are fully green. (A one-off 403 on a fetch once froze merging for over an hour when "never re-run" was applied literally.)
 - When the classification is unclear, it is code-red.
+- `scripts/merge-pr.sh` enforces the stop: it refuses to merge, before waiting and again just before the merge call, while a job of `main`'s latest completed or in-progress `ci` run concluded failure, timed_out or startup_failure (cancelled and skipped jobs do not count). The one exception is the PR that fixes the red: its body contains `Fixes main red run RUN_ID` and it merges with `scripts/merge-pr.sh --fixes-red RUN_ID N`, accepted only when RUN_ID is main's current red run.
 
 A known or pre-existing code failure is fixed first, or, when it comes from the host (ADR-1036), the affected lines move into a case marked `' requires:`; it is never waved through. No job may be `continue-on-error`, and a PR merges only with every job of its own run green.
 
@@ -34,11 +35,9 @@ A known or pre-existing code failure is fixed first, or, when it comes from the 
 
 "Show" means the target and the actual diff or command, then waiting. A broad instruction ("go", "ship it", "close this out") is a request to work out what is needed and report back, never by itself authorisation for an irreversible or outward-facing step. Approval covers the single action it was given for. Green CI is not evidence that a person has tried a change; a change that needs a person's hand check says so on its issue.
 
-Commits and pushes to a feature branch and opening a PR need no confirmation.
-
 ## Branches, issues, PRs
 
-- Start new work from `main`, never from a feature branch. Branch name: `type/short-description-ISSUENUMBER` (e.g. `feat/arrays-12`), issue number last. Before writing a plan or code, check that the current branch has one; if not, stop and raise it.
+- Start new work from `main`, never from a feature branch. Branch name: `type/short-description-ISSUENUMBER` (e.g. `feat/arrays-12`), issue number last. Before writing a plan or code, check that the current branch has one; if not, stop and raise it. Work in a worktree: `git -C /var/home/don/code/qbooster worktree add /var/home/don/code/qbooster/.claude/worktrees/<name> -b <branch> origin/main`. Bring main forward by merging, never rebasing.
 - Before opening a PR: `git log --oneline origin/main..HEAD` shows only this branch's commits.
 - Stay on task. A bug or idea found along the way becomes an issue, not a change on the current branch, unless the current branch introduced it.
 - PR body: `Closes #N` for every issue it resolves. Push after every commit on a PR branch. Open the PR as a draft once `make test` passes; mark it ready when CI is green.
@@ -48,7 +47,7 @@ Commits and pushes to a feature branch and opening a PR need no confirmation.
 
 ## Planning
 
-For any discrete task: a plan first, shared before code is written, with relative effort (story points) and any concerns about the approach. Proceed once the plan is agreed.
+For any discrete task: a plan first, with relative effort (story points) and any concerns about the approach, agreed before code is written. When a coordinator's brief already fixes the approach, the brief is the agreed plan; a worker that finds the brief's approach wrong stops and reports instead of improvising.
 
 ## Scope
 
@@ -60,7 +59,7 @@ For any discrete task: a plan first, shared before code is written, with relativ
 
 - **Expected QB semantics come from qb64pe output, not recollection.** Before implementing or changing any behaviour, write a conformance case and bless it. Reading QB64-PE sources (`internal/c/libqb*`, `source/qb64pe.bas`) and the C++ qb64pe generates (`internal/temp/` in its install after `qb64pe -z` or `-x`) is the way to find what to test, never a replacement for running it.
 - **`conformance/expected/` is only ever written by `scripts/bless.sh`** from qb64pe. Never hand-edit an expected file, and never re-bless to make a failing case pass: a failing case means qbooster or the runtime is wrong. A re-bless is legitimate only when the case itself changed or the qb64pe version changed, and the PR says which.
-- **Super-Spaceguy-Shooter (SSS) is a read-only oracle.** Never edit its sources, tests or golden images, and never re-bless SSS goldens from this project. Use them as they are, from a separate checkout.
+- **Super-Spaceguy-Shooter (SSS) is a read-only oracle from this repository.** Never edit its sources, tests or golden images, and never re-bless SSS goldens, from this repository or its worktrees. When changing SSS is the cheaper fix (both repositories have the same owner), the change is made only in SSS's own repository, as an issue or PR there; it lands under SSS's rules, and the SSS pin moves with `scripts/sss-pin.sh`.
 - **Verify with the project's own stack.** QB semantics are checked by compiling a `.bas` with qb64pe; C is checked by compiling and running C. Do not re-derive QB or libqb arithmetic in another language (Python, JS) to "check" a result: a second transcription drifts. If a question genuinely cannot be answered this way, stop and explain why before doing anything else.
 
 ## C and floating point (project-specific)
@@ -68,7 +67,7 @@ For any discrete task: a plan first, shared before code is written, with relativ
 - C99, compiled with `-Wall -Wextra`; fix every warning, in qbooster, the runtime and generated code (the conformance runner fails a case whose C compile prints anything).
 - `-ffp-contract=off` always; never `-ffast-math` or any flag that relaxes IEEE semantics. `-fwrapv` (see ADR-0002). On 32-bit x86, `-msse2 -mfpmath=sse`, not x87.
 - Runtime code reaches the host only through `runtime/platform.h`. No OS or library headers for I/O, windowing, audio or time in `runtime/core`, `gfx`, `snd` or `math`.
-- Names: the tool is `qbooster` and runtime symbols start with `qbrt_`. qbooster writes them only via `compiler/src/names.h`; runtime symbols all start with `qbrt_`. Do not spell the name anywhere else in code.
+- Names: the tool is `qbooster` and runtime symbols start with `qbrt_`; qbooster writes them only via `compiler/src/names.h`. Do not spell the name anywhere else in code.
 
 ## Build and test
 
@@ -77,6 +76,7 @@ make                     # build/qbooster, build/libqbrt.a
 make test                # script tests, then scripts/conformance.sh: every case of every kind, N at a time
 make test JOBS=N                 # same with N cases at once (default: the number of CPUs; or QBOOSTER_JOBS)
 scripts/conformance.sh [-j N] NAME...   # selected cases; output and exit status are the same for any N
+# make test, rt-test, oracle-test and sss-test print their elapsed time last ("make test: N s (...), load L, swap M MB"); reports quote it
 scripts/bless.sh NAME...         # (re)bless selected cases from qb64pe
 scripts/bless.sh --pending NAME... # same for conformance/pending/
 make rt-test                     # runtime C drivers vs blessed output
@@ -87,6 +87,7 @@ scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local 
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt), N at a time
 make sss-test JOBS=N             # same with N tests at once (default: the number of CPUs; or QBOOSTER_JOBS)
 scripts/sss-tests.sh [-j N] [NAME...] # results and exit status are the same for any N
+scripts/sss-pin.sh SHA           # bump the SSS pin: fetch, re-bless pin-tied files from qb64pe, update citations, run checks
 ```
 
 The same commands run unchanged in the reproducible container (ADR-1083), which is what CI's Linux jobs use and holds qb64pe, Xvfb, SDL2 and libcurl headers:
@@ -98,8 +99,6 @@ QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-sss.sh   # the container has no 
 ```
 
 If native and container results differ, report the difference. The container's qb64pe is the oracle (ADR-1331): such a case is blessed with `scripts/dev.sh scripts/bless.sh`, and the difference is recorded in the PR.
-
-Every change: `make` with no warnings and `make test` passing before each push.
 
 **Testing discipline.** A feature with several operators, keywords or forms needs a qb64pe-blessed case for every one of them, not one representative: a formatter branch, an operator or a statement form that no case exercises is untested. A new diagnostic gets a `conformance/errors/` case whose first line is `' expect: <exact message>`.
 
@@ -113,15 +112,15 @@ A qb64pe-compiled console program that hits an unhandled runtime error prints `C
 
 - Every program, test and compile runs with a wall-clock limit (`timeout`), bounded output (`| head`, `| tail`, or a file), and stdin from `/dev/null`. The scripts already do this; scratch runs must too.
 - Treat `Continue?`, `y/n`, `Runtime error` or the same line repeating as a failure: stop the process at once, then fix the cause.
-- Never start a program in the background or without a limit.
+- Never start a program without a limit, and never detach one from the harness (`&`, `nohup`, `setsid`, `disown`). The harness's run-in-background option with a `timeout` is fine.
 - Never run two qb64pe compiles at once on one install: it compiles inside its shared install directory without a lock, so concurrent builds can produce each other's binaries. `scripts/bless.sh` runs each compile under `scripts/with-qb64pe-lock.sh`, whose lock file is keyed on the resolved qb64pe install (`${XDG_RUNTIME_DIR:-/tmp}/qbooster-qb64pe-<uid>-<hash>.lock`), so it holds across worktrees and checkouts. Any other tool that drives the install runs its compile through that helper too. `QBOOSTER_QB64PE_LOCK=<path>` picks another lock file, `QBOOSTER_QB64PE_LOCK=none` skips locking (use it inside an outer `flock` on the same file, which the helper cannot see). Nested helper calls do not deadlock.
-- Commands run without `cd` and one at a time: use absolute paths, `git -C <dir>`, `make -C <dir>` and `gh -R theraccoonbear/QBooster`; never chain commands with `&&`, `;` or `||`; put scratch files in the worktree's `build/` (gitignored), never `/tmp`. Chained commands, a `cd` and writes outside the repository raise a permission prompt that stalls the work until a person answers it.
+- Write each command so it raises no permission prompt: one command per call, absolute paths, `git -C <dir>`, `make -C <dir>`, `gh -R theraccoonbear/QBooster`; no `cd`, no `&&`/`;`/`||` chains, no `bash -c`/`sh -c` wrappers, no writes outside the repository or the job tmp directory, scratch in the worktree's `build/` (gitignored), never `/tmp`. Pipes into standard text tools are fine. A command likely to prompt anyway goes to the coordinator as an exact request, and other work continues. Report a raised prompt; a chained command that raised none is not a slip, but write the next one plainly.
 
 ## Definition of done
 
 1. `make` builds without warnings and `make test` passes.
 2. Behaviour changes have qb64pe-blessed conformance cases.
-3. Docs that state the changed behaviour (README, CONTEXT.md, ADRs, script headers) are updated in the same change.
+3. Docs that state the changed behaviour (README, CONTEXT.md, ADRs, script headers) are updated in the same change; `scripts/coverage.sh` rows are updated when it can run (it needs qb64pe's source/, in the container at /opt/qb64pe).
 4. Committed and pushed to the PR branch; PR open with `Closes #N` and marked ready.
 5. Every CI job green, the portability jobs included (see Change control).
 
@@ -131,6 +130,8 @@ Do not report a task as done before all of these hold.
 
 Agents reuse or remove the worktrees they create; do not leave finished ones behind.
 
+The main session owns leftovers: when `~/.claude/bin/agent-cleanup` lists a stale wait-loop process owned by one of this user's Claude sessions, or a finished worktree older than its threshold, the main session runs `agent-cleanup --apply` and reports what was removed. Workers only report what agent-cleanup lists; they do not stop processes they did not start.
+
 ## Milestones
 
 - **M1** diff harness against qb64pe; the PRINT path (done: see conformance/).
@@ -138,3 +139,5 @@ Agents reuse or remove the worktrees they create; do not leave finished ones beh
 - **M3** headless graphics; SSS render scenes match SSS goldens.
 - **M4** SDL2 backend; SSS playable; playthrough milestones match.
 - **M5** the program yields at `_DISPLAY`; then Emscripten, libretro, mobile.
+- **M6** QB64-PE support beyond SSS, demand-driven.
+- **M7** consoles through homebrew toolchains (tracker #379).

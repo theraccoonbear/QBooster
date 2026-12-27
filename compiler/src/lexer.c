@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 typedef struct {
     const char *s;
@@ -226,6 +227,13 @@ static int statement_start(TokenList tl) {
     return p->kind == TK_EOL || p->kind == TK_COLON || (p->kind == TK_NUMBER && p->line_start);
 }
 
+static int after_then_else(TokenList tl) {
+    if (tl.n == 0)
+        return 0;
+    const Token *p = &tl.toks[tl.n - 1];
+    return p->kind == TK_IDENT && p->text && (!strcmp(p->text, "THEN") || !strcmp(p->text, "ELSE"));
+}
+
 /* The rest of a DATA statement, after the keyword, as one TK_DATA token. The
  * items are cut as qb64pe cuts them (the DATA branch of the line scanner in
  * source/qb64pe.bas, checked in conformance/data_forms.bas): the statement
@@ -362,6 +370,89 @@ static void do_include(Lexer *L, const char *raw, int loc) {
     const char *base = strrchr(written, '/');
     int main_line = L->file == 0 ? L->line : src_get(L->file)->main_line;
     lex_file(resolved, base ? base + 1 : written, main_line);
+}
+
+static int is_regular_file(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static int is_directory(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* $EXEICON:'file' as qb64pe's prepass checks it (qb64pe.bas, "$EXEICON"):
+ * the checks and messages are qb64pe's on every platform; the icon itself is
+ * only used in a Windows executable and is not embedded here (ADR-1343).
+ * A name starting "./" or ".\" is taken from the main source's directory, any
+ * other from the current directory; one with a directory part needs that
+ * directory. qb64pe words the missing-file message with the absolute path
+ * where a directory part is given: here the path as joined is written. */
+static void do_exeicon(Lexer *L, const char *raw, int loc) {
+    static int seen_line;
+    const char *q1 = strchr(raw, '\'');
+    const char *q2 = q1 ? strchr(q1 + 1, '\'') : NULL;
+    if (seen_line)
+        fatal_at(loc, "$EXEICON already defined in line %d", seen_line);
+    if (!q2)
+        fatal_at(loc, "Expected $EXEICON:'filename'");
+    char *file = trim_dup(q1 + 1, (size_t)(q2 - q1 - 1));
+    if (!*file)
+        fatal_at(loc, "Expected $EXEICON:'filename'");
+    StrBuf b;
+    sb_init(&b);
+    if (file[0] == '.' && (file[1] == '/' || file[1] == '\\')) {
+        sb_printf(&b, "%s%s", dir_of(src_get(0)->path), file + 2);
+    } else {
+        const char *cut = NULL;
+        for (const char *c = file; *c; c++)
+            if (*c == '/' || *c == '\\')
+                cut = c;
+        if (cut) {
+            char *dir = xstrndup(file, (size_t)(cut - file + 1));
+            if (!is_directory(dir))
+                fatal_at(loc, "File '%s' not found", cut + 1);
+        }
+        sb_printf(&b, "%s", file);
+    }
+    char *path = sb_take(&b);
+    if (!is_regular_file(path))
+        fatal_at(loc, "File '%s' not found", path);
+    seen_line = L->file == 0 ? L->line : src_get(L->file)->main_line;
+}
+
+/* $VERSIONINFO:key=value as qb64pe's prepass checks it; the resource only
+ * goes into a Windows executable and is not written here (ADR-1343). Its
+ * warning for a string value without quotes is not reproduced. */
+static void do_versioninfo(const char *raw, const char *up, int loc) {
+    static const char *const strings[] = {"COMPANYNAME", "FILEDESCRIPTION", "FILEVERSION", "INTERNALNAME", "LEGALCOPYRIGHT", "LEGALTRADEMARKS",
+                                          "ORIGINALFILENAME", "PRODUCTNAME", "PRODUCTVERSION", "COMMENTS", "WEB"};
+    const char *colon = strchr(up, ':');
+    const char *eq = colon ? strchr(colon + 1, '=') : NULL;
+    if (!eq || eq == colon + 1)
+        fatal_at(loc, "Expected $VERSIONINFO:key=value");
+    char *key = trim_dup(colon + 1, (size_t)(eq - colon - 1));
+    char *value = trim_dup(raw + (eq - up) + 1, strlen(raw + (eq - up) + 1));
+    if (!strcmp(key, "FILEVERSION#") || !strcmp(key, "PRODUCTVERSION#")) {
+        size_t n = strlen(value);
+        int commas = 0, bad = n == 0 || value[n - 1] == ',';
+        for (size_t i = 0; i < n && !bad; i++) {
+            if (value[i] == ',')
+                commas++;
+            if (!strchr("0123456789,", value[i]) || (i == n - 1 && commas != 3))
+                bad = 1;
+        }
+        if (bad)
+            fatal_at(loc, "Expected $VERSIONINFO:%s=#,#,#,# (4 comma-separated numeric values: major, minor, revision and build)", key);
+        return;
+    }
+    for (size_t i = 0; i < sizeof strings / sizeof strings[0]; i++)
+        if (!strcmp(key, strings[i]))
+            return;
+    fatal_at(loc,
+             "Invalid key. (Use FILEVERSION#, PRODUCTVERSION#, CompanyName, FileDescription, FileVersion, InternalName, LegalCopyright, "
+             "LegalTrademarks, OriginalFilename, ProductName, ProductVersion, Comments or Web)");
 }
 
 /* QB string helpers for the $IF port below: 1-based positions, LTRIM$ and
@@ -721,6 +812,14 @@ static int do_meta(Lexer *L, const char *raw, int in_comment) {
     }
     if (!cond_active())
         return 1;
+    if (!strncmp(up, "$VERSIONINFO", 12)) {
+        do_versioninfo(raw, up, loc);
+        return 1;
+    }
+    if (!strncmp(up, "$EXEICON", 8)) {
+        do_exeicon(L, raw, loc);
+        return 1;
+    }
     if (!strncmp(up, "$LET ", 5)) {
         char *eq = strchr(up + 5, '=');
         if (!eq)
@@ -1167,6 +1266,13 @@ static void lex_file(const char *path, const char *name, int main_line) {
         if (c == ';') { push(&L, TK_SEMI); L.pos++; continue; }
         if (c == '(') { push(&L, TK_LPAREN); L.pos++; continue; }
         if (c == ')') { push(&L, TK_RPAREN); L.pos++; continue; }
+        if (c == '?' && (statement_start(out) || after_then_else(out))) {
+            /* ? is PRINT where a statement starts (conformance/console_question) */
+            Token *t = push(&L, TK_IDENT);
+            t->text = xstrdup("PRINT");
+            L.pos++;
+            continue;
+        }
         if (c == '#') { push(&L, TK_HASH); L.pos++; continue; }
         if (c == '<' || c == '>' || c == '=') {
             /* qb64pe's lineformat joins two of < = > with only spaces between them and spells
@@ -1220,6 +1326,218 @@ static void main_pass_states(void) {
     }
 }
 
+/* ---- dotted names -------------------------------------------------------- */
+
+/* qb64pe decides statement by statement whether a '.' selects a TYPE element or is part of a
+ * name (source/qb64pe.bas, "convert non-UDT dimensioned periods to _046_"). Each '.' that is
+ * not the last element of its statement is looked at in turn, with the element before it:
+ * after a ')' or after an earlier element selection it selects an element; after a name that
+ * is a TYPE variable (or an array of a TYPE) visible in the scope it selects an element; after
+ * any other name the two names are fused into one, written with _046_ for the period, so
+ * `path.exe$` is a plain variable and so is `t.path.exe$` (the second '.' looks at `path`, the
+ * raw element before it, not at the fused name). The scope is what findid sees: DIM SHARED
+ * names everywhere, other names in the module or in the SUB or FUNCTION that declared them
+ * (parameters and the SHARED statement included). Conformance: dot_names, dot_names_scope. */
+typedef struct {
+    char **v;
+    int n, cap;
+} NameSet;
+
+static void ns_clear(NameSet *s) {
+    for (int i = 0; i < s->n; i++)
+        free(s->v[i]);
+    s->n = 0;
+}
+
+static int ns_has(const NameSet *s, const char *name) {
+    for (int i = 0; i < s->n; i++)
+        if (!strcmp(s->v[i], name))
+            return 1;
+    return 0;
+}
+
+static void ns_add(NameSet *s, const char *name) {
+    if (ns_has(s, name))
+        return;
+    if (s->n == s->cap) {
+        s->cap = s->cap ? s->cap * 2 : 16;
+        s->v = xrealloc(s->v, (size_t)s->cap * sizeof *s->v);
+    }
+    s->v[s->n++] = xstrdup(name);
+}
+
+typedef struct {
+    NameSet types, mod_udt, shared_udt, loc_udt;
+    int in_proc, in_type, in_decl;
+} DotScope;
+
+static int tok_kw(const Token *t, const char *k) {
+    return t->kind == TK_IDENT && !t->suffix[0] && !strcmp(t->text, k);
+}
+
+static int is_udt_name(const DotScope *d, const char *name) {
+    return ns_has(&d->shared_udt, name) || ns_has(d->in_proc ? &d->loc_udt : &d->mod_udt, name);
+}
+
+static int is_decl_modifier(const Token *t) {
+    return tok_kw(t, "DIM") || tok_kw(t, "REDIM") || tok_kw(t, "SHARED") || tok_kw(t, "STATIC") ||
+           tok_kw(t, "_PRESERVE") || tok_kw(t, "COMMON");
+}
+
+/* The TYPE variables that toks[from, to) declares: `name[(...)] AS type` and `AS type a, b(...)`. */
+static void dot_declare(DotScope *d, const Token *toks, int from, int to, int shared) {
+    NameSet *dst = d->in_proc ? &d->loc_udt : shared ? &d->shared_udt : &d->mod_udt;
+    for (int j = from; j + 1 < to; j++) {
+        if (!tok_kw(&toks[j], "AS") || toks[j + 1].kind != TK_IDENT || !ns_has(&d->types, toks[j + 1].text))
+            continue;
+        const Token *b = j > from ? &toks[j - 1] : NULL;
+        if (b && b->kind == TK_RPAREN) {
+            int depth = 0, k = j - 1;
+            for (; k >= from; k--) {
+                if (toks[k].kind == TK_RPAREN)
+                    depth++;
+                else if (toks[k].kind == TK_LPAREN && --depth == 0)
+                    break;
+            }
+            b = k > from ? &toks[k - 1] : NULL;
+        }
+        if (b && b->kind == TK_IDENT && !is_decl_modifier(b)) {
+            ns_add(dst, b->text);
+            continue;
+        }
+        if (j > from && !is_decl_modifier(&toks[j - 1]))
+            continue;
+        for (int k = j + 2; k < to;) {
+            if (toks[k].kind != TK_IDENT || tok_kw(&toks[k], "AS"))
+                break;
+            ns_add(dst, toks[k].text);
+            k++;
+            if (k < to && toks[k].kind == TK_LPAREN) {
+                int depth = 0;
+                for (; k < to; k++) {
+                    if (toks[k].kind == TK_LPAREN)
+                        depth++;
+                    else if (toks[k].kind == TK_RPAREN && --depth == 0) {
+                        k++;
+                        break;
+                    }
+                }
+            }
+            if (k >= to || toks[k].kind != TK_COMMA)
+                break;
+            k++;
+        }
+    }
+}
+
+/* What one statement, toks[from, to) after its dots are settled, changes in the scope */
+static void dot_statement(DotScope *d, const Token *toks, int from, int to) {
+    if (from < to && toks[from].kind == TK_NUMBER && toks[from].line_start)
+        from++;
+    if (from >= to)
+        return;
+    const Token *f = &toks[from];
+    if (tok_kw(f, "END") && from + 1 < to) {
+        if (tok_kw(&toks[from + 1], "TYPE"))
+            d->in_type = 0;
+        else if (tok_kw(&toks[from + 1], "DECLARE"))
+            d->in_decl = 0;
+        else if (tok_kw(&toks[from + 1], "SUB") || tok_kw(&toks[from + 1], "FUNCTION")) {
+            d->in_proc = 0;
+            ns_clear(&d->loc_udt);
+        }
+        return;
+    }
+    if (tok_kw(f, "TYPE") && from + 1 < to && toks[from + 1].kind == TK_IDENT) {
+        ns_add(&d->types, toks[from + 1].text);
+        d->in_type = 1;
+        return;
+    }
+    if (d->in_type || d->in_decl)
+        return;
+    if (tok_kw(f, "DECLARE") && from + 1 < to &&
+        (tok_kw(&toks[from + 1], "LIBRARY") || tok_kw(&toks[from + 1], "DYNAMIC") ||
+         tok_kw(&toks[from + 1], "CUSTOMTYPE") || tok_kw(&toks[from + 1], "STATIC"))) {
+        d->in_decl = 1;
+        return;
+    }
+    if (tok_kw(f, "SUB") || tok_kw(f, "FUNCTION")) {
+        d->in_proc = 1;
+        ns_clear(&d->loc_udt);
+        dot_declare(d, toks, from, to, 0);
+        return;
+    }
+    for (int k = from; k < to; k++) {
+        const Token *t = &toks[k];
+        if (k != from && !tok_kw(&toks[k - 1], "THEN") && !tok_kw(&toks[k - 1], "ELSE"))
+            continue;
+        if (tok_kw(t, "SHARED") && d->in_proc) {
+            for (int j = k + 1; j < to; j++)
+                if (toks[j].kind == TK_IDENT && !tok_kw(&toks[j - 1], "AS") && ns_has(&d->mod_udt, toks[j].text))
+                    ns_add(&d->loc_udt, toks[j].text);
+            dot_declare(d, toks, k + 1, to, 0);
+        } else if (tok_kw(t, "DIM") || tok_kw(t, "REDIM") || tok_kw(t, "STATIC") || tok_kw(t, "COMMON")) {
+            int shared = 0;
+            for (int j = k + 1; j < to && is_decl_modifier(&toks[j]); j++)
+                shared |= tok_kw(&toks[j], "SHARED");
+            dot_declare(d, toks, k + 1, to, shared);
+        }
+    }
+}
+
+static void fuse_dots(void) {
+    static DotScope d;
+    ns_add(&d.types, "_MEM");
+    Token *toks = out.toks;
+    /* every TYPE is known from the start, wherever it is written (type_in_sub) */
+    for (int i = 0; i + 1 < out.n; i++) {
+        const Token *p = i ? &toks[i - 1] : NULL;
+        int at_start = !p || p->kind == TK_EOL || p->kind == TK_COLON || (p->kind == TK_NUMBER && p->line_start);
+        if (at_start && tok_kw(&toks[i], "TYPE") && toks[i + 1].kind == TK_IDENT)
+            ns_add(&d.types, toks[i + 1].text);
+    }
+    int w = 0, r = 0;
+    while (r < out.n) {
+        int e = r;
+        while (e < out.n && toks[e].kind != TK_COLON && toks[e].kind != TK_EOL && toks[e].kind != TK_EOF)
+            e++;
+        int ws = w, except = 0;
+        TokKind prev_kind = TK_EOL;
+        const char *prev_text = "";
+        for (int i = r; i < e; i++) {
+            Token *t = &toks[i];
+            if (i > r) {
+                if (except == 1)
+                    except = 2;
+                else if (t->kind == TK_DOT && i + 1 < e && toks[i + 1].kind == TK_IDENT) {
+                    if (except == 2 || prev_kind == TK_RPAREN || (prev_kind == TK_IDENT && is_udt_name(&d, prev_text)))
+                        except = 1;
+                    else if (prev_kind == TK_IDENT && w > ws && !toks[w - 1].suffix[0]) {
+                        Token *last = &toks[w - 1], *nx = &toks[i + 1];
+                        size_t la = strlen(last->text), lb = strlen(nx->text);
+                        last->text = xrealloc(last->text, la + lb + 6);
+                        memcpy(last->text + la, "_046_", 5);
+                        memcpy(last->text + la + 5, nx->text, lb + 1);
+                        memcpy(last->suffix, nx->suffix, sizeof last->suffix);
+                        prev_text = nx->text;
+                        i++;
+                        continue;
+                    }
+                } else
+                    except = 0;
+            }
+            toks[w++] = *t;
+            prev_kind = t->kind;
+            prev_text = t->text ? t->text : "";
+        }
+        dot_statement(&d, toks, ws, w);
+        if (e < out.n)
+            toks[w++] = toks[e];
+        r = e + 1;
+    }
+    out.n = w;
+}
+
 /* One pass per qb64pe compile pass: a pass whose metacommands or main-pass
  * statements change a precompiler flag is redone with the flag's new value
  * from the first line, as qb64pe recompiles, so $IF _CONSOLE_ above $CONSOLE
@@ -1245,6 +1563,7 @@ TokenList lex_program(const char *path) {
         for (int v = 0; v < RC_N; v++)
             rc_execute(v);
     }
+    fuse_dots();
     Lexer L;
     memset(&L, 0, sizeof L);
     L.line = 1;

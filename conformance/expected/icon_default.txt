@@ -1,0 +1,14 @@
+before-11 -2 
+first 0 
+after-8 -7 
+second 0 
+third image-6 
+handle-7  4  4  0 
+handle-8  4  4  0 
+handle-9  32  32  0 
+handle-10  80  25  0 
+handle-11  64  48  0 
+after freeing two 0 
+new images-7 -8 
+slots taken again 0 
+one 0 

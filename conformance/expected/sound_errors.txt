@@ -1,0 +1,21 @@
+bare SOUND: 5 
+frequency 19.9: 5 
+frequency 32767.5: 5 
+frequency -440: 5 
+duration -1: 5 
+duration 65535.5: 5 
+volume -.1: 5 
+volume 1.1: 5 
+pan -1.1: 5 
+pan 1.1: 5 
+waveform 0: 5 
+waveform 11: 5 
+waveform -1: 5 
+pulse duty -.1: 5 
+pulse duty 1.1: 5 
+parameter of another waveform: 0 
+duration 0: 0 
+frequency 0: 0 
+limits: 0 
+WAIT, RESUME: 0 
+forms with WAIT and RESUME: 0 

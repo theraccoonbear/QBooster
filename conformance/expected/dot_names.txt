@@ -1,0 +1,11 @@
+lssrc 5 nested
+ 7  8  2.5  1.25 
+lssrc
+ 2  11 
+ 30  0 one[]
+ 123456 abc 200 
+ 7 
+ 1  2  3 
+ 6 
+inner
+ 100 ls
