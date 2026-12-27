@@ -1,0 +1,30 @@
+side effect before the copy
+[BUMP] 5 [BUMP]
+QQQQ
+[wxyz] 5 [BUMP]
+[PPPP][QQQQ]
+[gggg] 1 [PPPP]
+[PPPP][QQQQ]
+write-back when the function returns
+f1 sees [abcd]
+ 1 f2 sees [1111]
+ 2 2222
+f1 sees [abcd]
+f2 sees [1111]
+ 3 2222
+f2 sees [abcd]
+f1 sees [2222]
+ 3 1111
+s1s2 sees [AAAA]
+s2BBBB
+d2 sees [CCCC]
+ 4 DDDD
+elements
+f1 sees [two.]
+ 1 f2 sees [1111]
+ 2 one.2222tri.
+pick 3 
+pick 2 
+pick 1 
+[mod1] 2 [mod3]
+PPPPmod2QQQQ
