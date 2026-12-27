@@ -544,7 +544,7 @@ Of the 54 platform-limited keywords, qbooster translates the probe of 19 today; 
 | `_SCALEDHEIGHT` | function | missing | rejected: Invalid variable name |  |
 | `_SCALEDWIDTH` | function | missing | rejected: Invalid variable name |  |
 | `_SCREENCLICK` | statement | [platform-limited](platforms.md#kw-screenclick) | rejected: SUB '_SCREENCLICK' is not defined | Clicks on the host desktop (desktop automation) |
-| `_SCREENEXISTS` | function | supported | [screenmove_console.bas](../conformance/screenmove_console.bas) (+2) |  |
+| `_SCREENEXISTS` | function | supported | [screenmove_hidden.bas](../conformance/screenmove_hidden.bas) (+2) |  |
 | `_SCREENHIDE` | function, statement | missing | rejected: SUB '_SCREENHIDE' is not defined |  |
 | `_SCREENICON` | function, statement | [platform-limited](platforms.md#kw-screenicon) | [screenmove_hidden.bas](../conformance/screenmove_hidden.bas) (+2) | Minimises the window; no meaning in the browser or libretro |
 | `_SCREENIMAGE` | function | [platform-limited](platforms.md#kw-screenimage) | rejected: Invalid variable name | Captures the desktop on Windows only; elsewhere a blank image of the desktop's size |

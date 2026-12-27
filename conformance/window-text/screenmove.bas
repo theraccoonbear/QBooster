@@ -1,7 +1,7 @@
-' _SCREENMOVE: the window's place, for x, y and _MIDDLE, once the window is open and before; an argument that raises an error leaves it
-' args: xy | middle | early | early_middle | negative | twice | size | error
+' _SCREENMOVE: the window's place, for x, y and _MIDDLE, once the window is open and before; an argument that raises an error leaves it; values outside the LONG range
+' args: xy | middle | early | early_middle | negative | twice | size | error | large
 ' place: yes
-DIM a(3) AS LONG, k AS LONG
+DIM a(3) AS LONG, k AS LONG, far AS DOUBLE
 k = 99
 ON ERROR GOTO oops
 IF COMMAND$ = "early" THEN _SCREENMOVE 120, 90
@@ -21,10 +21,13 @@ SELECT CASE COMMAND$
         _DELAY 0.3
         _SCREENMOVE a(k), 300
         _SCREENMOVE 300, a(k)
+    CASE "large"
+        far = 4294967296 * 3 + 80.6
+        _SCREENMOVE 4294967396, far
     CASE "size"
         SCREEN _NEWIMAGE(320, 200, 32)
         LINE (10, 10)-(100, 100), _RGB32(200, 100, 50), BF
-        _DELAY 0.5
+        _DELAY 3
         _SCREENMOVE _MIDDLE
 END SELECT
 _DELAY 0.5

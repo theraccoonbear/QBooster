@@ -6,6 +6,7 @@ move expressions: error 5
 move singles: error 5 
 move negative: error 5 
 move _MIDDLE: error 5 
+move outside LONG: error 5 
 move x error: error 9 
 move y error: error 9 
 icon: error 5 

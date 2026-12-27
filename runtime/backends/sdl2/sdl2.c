@@ -109,8 +109,22 @@ static int video_ready(void) {
 static char *set_title; /* _TITLE, kept for a window not yet open */
 static SDL_Surface *set_icon; /* _ICON, kept for a window not yet open */
 #if !QBRT_SDL2_MOBILE
-/* _SCREENMOVE and _SCREENICON before the window opens (docs/adr/1700-*.md) */
-static int first_x = SDL_WINDOWPOS_CENTERED, first_y = SDL_WINDOWPOS_CENTERED, first_minimised;
+/* The last _SCREENMOVE: 0 none, 1 _MIDDLE, 2 x and y; and _SCREENICON before
+ * the window opens (docs/adr/1700-*.md) */
+static int placed, place_x, place_y, first_minimised;
+
+/* qb64pe's window has the corner of its frame at x and y, SDL's the corner of
+ * the screen inside the frame. */
+static void place_window(void) {
+    int top = 0, left = 0;
+    if (placed == 1) {
+        SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        return;
+    }
+    if (SDL_GetWindowBordersSize(win, &top, &left, NULL, NULL) != 0)
+        top = left = 0;
+    SDL_SetWindowPosition(win, place_x + left, place_y + top);
+}
 #endif
 
 /* qb64pe opens its window as "Untitled" until _TITLE sets another
@@ -157,7 +171,8 @@ static int window_for(int w, int h) {
         win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
                                SDL_WINDOW_FULLSCREEN_DESKTOP);
 #else
-        win = SDL_CreateWindow(window_title(), first_x, first_y, ww, wh, resize_mode ? SDL_WINDOW_RESIZABLE : 0);
+        win = SDL_CreateWindow(window_title(), placed == 2 ? place_x : (int)SDL_WINDOWPOS_CENTERED,
+                               placed == 2 ? place_y : (int)SDL_WINDOWPOS_CENTERED, ww, wh, resize_mode ? SDL_WINDOW_RESIZABLE : 0);
 #endif
         if (!win) {
             video_fail("cannot open a window");
@@ -172,6 +187,8 @@ static int window_for(int w, int h) {
         if (set_icon)
             SDL_SetWindowIcon(win, set_icon);
 #if !QBRT_SDL2_MOBILE
+        if (placed == 2)
+            place_window();
         if (first_minimised)
             SDL_MinimizeWindow(win);
 #endif
@@ -647,10 +664,11 @@ void qbrt_sdl2_op_icon(void *arg) {
 void qbrt_sdl2_op_move(void *arg) {
 #if !QBRT_SDL2_MOBILE
     const qbrt_sdl2_move *m = arg;
-    first_x = m->middle ? (int)SDL_WINDOWPOS_CENTERED : m->x;
-    first_y = m->middle ? (int)SDL_WINDOWPOS_CENTERED : m->y;
+    placed = m->middle ? 1 : 2;
+    place_x = m->x;
+    place_y = m->y;
     if (win)
-        SDL_SetWindowPosition(win, first_x, first_y);
+        place_window();
 #else
     (void)arg;
 #endif

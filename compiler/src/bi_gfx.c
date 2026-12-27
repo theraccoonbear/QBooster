@@ -771,7 +771,9 @@ static void sema_screenmove(Sema *s, Stmt *st) {
         if (!st->args[i])
             continue;
         sx_expr(s, st->args[i]);
-        if (st->args[i]->qt == QT_STRING || st->args[i]->qt == QT_UDT)
+        if (st->args[i]->qt == QT_UDT)
+            fatal_at(st->line, "User defined types in expressions are invalid");
+        if (st->args[i]->qt == QT_STRING)
             fatal_at(st->line, "%s sub argument requires a number", ord[i]);
     }
 }

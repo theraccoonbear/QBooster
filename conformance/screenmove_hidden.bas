@@ -14,6 +14,7 @@ tag$ = "move expressions": x = 40: y = 50: _SCREENMOVE x + 1, y * 2
 tag$ = "move singles": _SCREENMOVE 10.5, 11.5
 tag$ = "move negative": _SCREENMOVE -5, -6
 tag$ = "move _MIDDLE": _SCREENMOVE _MIDDLE
+tag$ = "move outside LONG": _SCREENMOVE 4294967396, -1D+15
 tag$ = "move x error": _SCREENMOVE a(k), 1
 tag$ = "move y error": _SCREENMOVE 1, a(k)
 tag$ = "icon": _SCREENICON

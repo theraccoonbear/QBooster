@@ -1,6 +1,7 @@
 -1 -10  1  0 
 -100000 -.25  2147483646 
 a window
+moved
 move x error: error 9 
 move y error: error 9 
 icon 0  1 
