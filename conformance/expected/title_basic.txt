@@ -1,0 +1,25 @@
+initial[] 0 
+[] 0 
+ 0 
+literal[Hello] 5 
+parenthesised[Paren] 5 
+variable[From a variable] 15 
+concatenation[left and right] 14 
+functions[abcXYZ 42A] 10 
+fixed-length[fixed ] 6 
+udt member[in a type] 9 
+array element[in an array] 11 
+self[in an array!] 12 
+via function
+via function
+empty[] 0 
+ 0 
+ 1000 -1 
+ 100000 -1 
+nul[ab] 2 
+leading nul[] 0 
+ 9  195  169  255  1  10 
+spaces[  spaces  ] 10 
+equal
+if[one-line IF] 11 
+one-line IF/changed

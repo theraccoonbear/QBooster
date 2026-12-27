@@ -71,6 +71,12 @@ void qbrt_plat_present_window(const uint32_t *bgra, int w, int h);
 /* _SCREENSHOW: show the program's window ($SCREENHIDE starts it hidden). */
 void qbrt_plat_window_show(void);
 
+/* _TITLE: the window's title, a NUL-terminated string of the program's bytes
+ * (UTF-8 for the backends that show it), cut at its first NUL. The runtime
+ * keeps the text for _TITLE$; a backend with no window does nothing, and one
+ * with a window not yet open uses the last title when it opens it. */
+void qbrt_plat_window_title(const char *title);
+
 /* $RESIZE:ON, :STRETCH and :SMOOTH (the last one in effect; :OFF is the
  * default and is not reported), called once at startup. The window may be
  * resized; with STRETCH the screen is stretched to fill it, with SMOOTH

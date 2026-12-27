@@ -649,6 +649,37 @@ static void type_pmap(Sema *s, Expr *e) {
     e->ct = CT_FLOAT;
 }
 
+/* _TITLE$ takes no argument, _TITLE one string: qb64pe's messages carry the
+ * reference text and, for a number, "String required for sub"
+ * (conformance/errors/title_*). */
+static void type_title_get(Sema *s, Expr *e) {
+    (void)s;
+    if (e->nargs)
+        fatal_at(e->line, "Incorrect number of arguments - Reference: _TITLE$");
+    e->qt = QT_STRING;
+    e->ct = qt_value_ctype(QT_STRING);
+}
+
+#define TITLE_SYNTAX "Syntax error - Reference: _TITLE text$"
+
+static Stmt *parse_title(Parser *p, const StmtDef *d, int line) {
+    Stmt *s = px_new_stmt(ST_EXT, line);
+    s->def = d;
+    if (px_at_end(p) || px_cur(p)->kind == TK_COMMA)
+        fatal_at(line, TITLE_SYNTAX);
+    px_add_arg(s, px_expr(p));
+    if (!px_at_end(p) && px_cur(p)->kind == TK_COMMA)
+        fatal_at(line, TITLE_SYNTAX);
+    px_expect_end(p);
+    return s;
+}
+
+static void sema_title(Sema *s, Stmt *st) {
+    sx_expr(s, st->args[0]);
+    if (st->args[0]->qt != QT_STRING)
+        fatal_at(st->line, "String required for sub");
+}
+
 static void emit_rgb32(StrBuf *b, Expr *e) {
     sb_printf(b, QBOOSTER_RT_PREFIX "rgb32_%d(", e->nargs);
     for (int i = 0; i < e->nargs; i++) {
@@ -1022,6 +1053,7 @@ const Builtin gfx_funcs[] = {
     {"_DISPLAY", "display_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_AUTODISPLAY", "autodisplay_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_FULLSCREEN", "fullscreen_get", "", QT_LONG, 1, NULL, NULL, 0},
+    {"_TITLE$", "title_get", "", QT_STRING, 1, type_title_get, NULL, 0},
     {"_DESKTOPWIDTH", "desktopwidth", "", QT_LONG, 1, NULL, NULL, 0},
     {"_DESKTOPHEIGHT", "desktopheight", "", QT_LONG, 1, NULL, NULL, 0},
     {"_SMOOTH", "smooth_get", "", QT_LONG, 1, NULL, NULL, 0},
@@ -1093,6 +1125,7 @@ const StmtDef gfx_stmts[] = {
     {"_AUTODISPLAY", NULL, "autodisplay", "", NULL, NULL, NULL},
     {"_FULLSCREEN", NULL, NULL, NULL, parse_fullscreen, sema_fullscreen, emit_fullscreen},
     {"_SCREENSHOW", NULL, "screenshow", "", NULL, NULL, NULL},
+    {"_TITLE", NULL, "title", "S", parse_title, sema_title, NULL},
     {"_MOUSESHOW", NULL, "mouseshow", "", NULL, NULL, NULL},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},
