@@ -1,9 +1,10 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
+//            [--mutate 1 [--expect-fail 1]]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -57,19 +58,35 @@
 //         apps/sss/ with every parameter, the page must start, its saves must
 //         keep the databases of the site's root, and a link with only a
 //         fragment must go to apps/sss/ with the fragment (redirect() below).
+//   touchoff  with --touch 1 and ?touch=0 in the URL: a touch screen shows no touch controls and
+//         the screen is not placed to leave them room (touchOff() below).
+//   deepcable, qtrek, mars-rescue  with --touch 1: the game played by touch on the on-screen
+//         keys of its manifest entry (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md), in
+//         landscape and in portrait. --mutate 1 rotates the buttons' key codes and swaps the
+//         d-pad's directions in the page's config before it loads, and --expect-fail 1 makes
+//         the check pass only when the run fails: a wrong mapping must be found.
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
+import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
 for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|touch|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
+// a gallery keyboard game played on its on-screen keys (scripts/web-test-touch-keys.mjs)
+const keyTouchGame = opt.touch === '1' && KEY_GAMES.includes(opt.check);
+const expectFail = opt['expect-fail'] === '1';
+// the page's config with a wrong touch mapping: the buttons' codes rotated by one place and the
+// d-pad's directions swapped, set before the page's own scripts run
+const MUTATE_HOOK = `(() => { let v; Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => v, set: (x) => {
+  const t = x && x.touch; if (t) { const c = t.buttons.map((b) => b.code); t.buttons.forEach((b, i) => { b.code = c[(i + 1) % c.length]; });
+    t.dpad = { up: 'ArrowDown', down: 'ArrowUp', left: 'ArrowRight', right: 'ArrowLeft' }; } v = x; } }); })()`;
 // a phone in landscape and in portrait, CSS pixels
 const PHONE = [844, 390], PORTRAIT = [390, 844];
 
@@ -97,8 +114,9 @@ async function main() {
           return f.apply(window, a).then((r) => { e.state = 'ok'; return r; }, (x) => { e.state = 'rejected ' + x.name; throw x; }); }; })()`;
     // nopromising: a browser with Suspending but not promising, and no ?wasm=
     const nopromising = opt.check === 'nopromising';
-    const init = nopromising ? 'delete WebAssembly.promising' : hook;
-    const page = await b.page(nopromising || opt.check === 'gallery' ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm, init);
+    const init = nopromising ? 'delete WebAssembly.promising' : keyTouchGame && opt.mutate === '1' ? MUTATE_HOOK : hook;
+    const extra = keyTouchGame && KEY_ARGS[opt.check] ? '&args=' + encodeURIComponent(KEY_ARGS[opt.check]).replace(/%20/g, '+') : '';
+    const page = await b.page(nopromising || opt.check === 'gallery' ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm + extra, init);
     if (touch)
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     if (opt.check === 'redirect')
@@ -116,6 +134,11 @@ async function main() {
       await touchPad(page);
     else if (opt.check === 'sss')
       await sss(page);
+    else if (opt.check === 'touchoff')
+      await touchOff(page);
+    else if (keyTouchGame)
+      await keyTouch(page, opt.check, { say, fail, opt, sizes: { landscape: PHONE, portrait: PORTRAIT },
+        shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) });
     else if (opt.check === 'deepcable')
       await deepcable(page);
     else if (opt.check === 'artillery')
@@ -137,7 +160,7 @@ async function main() {
     else
       throw new Error('no check ' + opt.check);
 
-    if (opt.shot && !(touch && opt.check === 'sss')) {
+    if (opt.shot && !(touch && opt.check === 'sss') && !keyTouchGame) {
       const png = await page.send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(opt.shot, Buffer.from(png.data, 'base64'));
     }
@@ -146,6 +169,10 @@ async function main() {
     fail(e.message);
   } finally {
     await b.close();
+  }
+  if (expectFail) {
+    say(failed ? 'failed, as a wrong mapping must' : 'FAIL passed with a wrong mapping');
+    process.exit(failed ? 0 : 1);
   }
   if (failed && logs.length)
     console.log(logs.slice(-20).map((l) => '  ' + l).join('\n'));
@@ -577,6 +604,22 @@ async function touchLayout(page, label) {
     fail(`${label}: the canvas is at ${JSON.stringify(v.c)} in ${v.w} by ${v.h}`);
   say(`${label}: ${v.w} by ${v.h}, canvas ${v.c.w.toFixed(0)} by ${v.c.h.toFixed(0)} at ${v.c.x.toFixed(0)}, ${v.c.y.toFixed(0)}` +
       ` (${(share * 100).toFixed(0)}% of the viewport), controls clear of it`);
+}
+
+// ?touch=0 on a touch screen: no controls, and the canvas takes its usual place, a whole number
+// of device pixels per screen pixel (with the controls it is fitted to the part left for it)
+async function touchOff(page) {
+  await until('the canvas', () => page.eval(`document.getElementById('canvas').style.visibility === 'visible'`), 30000);
+  const t = await page.eval(`({ on: Module.qbrtState().touch.enabled, el: !!document.querySelector('.qbrt-touch'),
+    coarse: matchMedia('(pointer: coarse)').matches,
+    k: document.getElementById('canvas').getBoundingClientRect().width * devicePixelRatio / document.getElementById('canvas').width })`);
+  if (!t.coarse)
+    fail('the page is not on a coarse pointer');
+  if (t.on || t.el)
+    fail(`the touch controls are on with touch=0 (enabled ${t.on}, element ${t.el})`);
+  if (Math.abs(t.k - Math.round(t.k)) > 0.01)
+    fail(`the canvas is ${t.k.toFixed(3)} device pixels per screen pixel: fitted to a layout, not a whole number`);
+  say(`touch=0: no controls, ${t.k.toFixed(2)} device pixels per screen pixel`);
 }
 
 async function shot(page, file) {

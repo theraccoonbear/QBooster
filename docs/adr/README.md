@@ -119,4 +119,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1644](1644-sound-oracle-device-paced-in-real-time.md) | Accepted | the sound oracle drains qb64pe's capture device at the pace of a real device |
 | [1654](1654-qtrek-and-mars-rescue-in-the-browser-gallery.md) | Accepted | qtrek and Mars-Rescue, third-party MIT games, are gallery apps built unmodified from their pinned commits |
 | [1655](1655-window-shows-a-text-page.md) | Accepted | a window shows a text page as qb64pe does, drawn by the ADR-1609 cell renderer with libqb's cursor and flash |
+| [1668](1668-touch-keys-for-keyboard-only-gallery-games.md) | Accepted | Touch controls as keyboard keys, per app, for the gallery's keyboard-only games |
 <!-- adr-index:end -->
