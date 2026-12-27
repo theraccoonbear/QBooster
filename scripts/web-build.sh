@@ -12,6 +12,9 @@
 #   --title TEXT      the page's title
 #   --credits         the page links to credits.html beside it (written by the caller:
 #                     scripts/web-app.sh, for a third-party program)
+#   --touch JSON      the on-screen keys of a keyboard program, config.js's touch:
+#                     {"dpad": true, "buttons": [{"label": "Fire", "code": "Space"}]}
+#                     (runtime/backends/browser/touch.js, docs/adr/1668-*.md)
 #   --build-vars MANIFEST  an app's build-time variables (docs/adr/1486-*.md): before each
 #                     mode's translation, scripts/app-build-vars.sh --platform writes the
 #                     manifest's files into FILE.bas's directory with QBOOSTER_BUILD_TARGET
@@ -37,8 +40,9 @@
 #   index.html, page.js   the page (runtime/backends/browser/), which picks the
 #                         build: jspi/ when the browser has JSPI, else asyncify/
 #                         (page.js is left out with --runtime-dir)
-#   config.js             the program's name, path, arguments, title and the
-#                         directories kept across visits
+#   config.js             the program's name, path, arguments, title, the
+#                         directories kept across visits and, with --touch,
+#                         its on-screen keys (docs/adr/1668-*.md)
 #   jspi/NAME.js, jspi/NAME.wasm, asyncify/NAME.js, asyncify/NAME.wasm
 #   NAME.data, NAME.data.js   the data package, when --data is given
 #   sizes.txt             the size of each file in bytes
@@ -52,7 +56,7 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 die() { echo "web-build: $*" >&2; exit 2; }
 
 DATA=()
-PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS=
+PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS= TOUCH=
 PERSIST=(/home/web_user)
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -66,12 +70,13 @@ while [ $# -gt 0 ]; do
     --args) [ $# -ge 2 ] || die "--args needs a value"; ARGS=$2; shift 2 ;;
     --title) [ $# -ge 2 ] || die "--title needs a value"; TITLE=$2; shift 2 ;;
     --credits) CREDITS=1; shift ;;
+    --touch) [ $# -ge 2 ] || die "--touch needs a JSON object"; TOUCH=$2; shift 2 ;;
     --build-vars) [ $# -ge 2 ] && [ -f "$2" ] || die "--build-vars needs a manifest file"; VARS=$(realpath "$2"); shift 2 ;;
     -*) die "unknown option $1" ;;
     *) break ;;
     esac
 done
-[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--persist DIR]... [--runtime-dir URL] FILE.bas OUT"
+[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--touch JSON] [--persist DIR]... [--runtime-dir URL] FILE.bas OUT"
 # a kept directory is mounted over what is there when the program starts, so
 # it would hide packaged files inside it; and one is never inside another
 for p in "${PERSIST[@]}"; do
@@ -164,11 +169,12 @@ fi
 cp runtime/backends/browser/index.html runtime/backends/browser/page.js "$OUT/" || exit 2
 # config.js: JSON is JavaScript, and node (beside emcc) writes it
 PERSIST_LIST=$(printf '%s\n' "${PERSIST[@]}" | sort -u)
-NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} CREDITS=$CREDITS PERSIST=$PERSIST_LIST timeout 30 node -e '
+NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} CREDITS=$CREDITS TOUCH=$TOUCH PERSIST=$PERSIST_LIST timeout 30 node -e '
 const e = process.env;
 const cfg = { name: e.NAME, program: e.PROGRAM, args: e.ARGS.split(" ").filter(Boolean),
               title: e.TITLE, data: e.DATA !== "0", persist: e.PERSIST.split("\n").filter(Boolean) };
 if (e.CREDITS) cfg.credits = true;
+if (e.TOUCH) cfg.touch = JSON.parse(e.TOUCH);
 process.stdout.write("// written by scripts/web-build.sh\nvar qbrtConfig = " + JSON.stringify(cfg, null, 2) + ";\n");
 ' >"$OUT/config.js" </dev/null || die "cannot write config.js"
 
