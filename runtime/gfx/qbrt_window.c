@@ -1,6 +1,6 @@
 /*
  * The window: _FULLSCREEN (statement and function), Alt+Enter, _SMOOTH,
- * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY.
+ * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$.
  *
  * sub__fullscreen, func__fullscreen, func__fullscreensmooth, func__mousex
  * and func__mousey are ports of QB64-PE 4.5.0 internal/c/libqb.cpp; the
@@ -22,6 +22,8 @@
 #include "../platform.h"
 
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 static int fs_request = -1; /* full_screen_set */
 static int fs_smooth;
@@ -44,6 +46,27 @@ int32_t qbrt_fullscreen_get(void) {
     if (fs_request == applied)
         fs_request = -1;
     return fs_request != -1 ? fs_request : applied;
+}
+
+/* sub__title and func__title: libqb keeps the text with one NUL added and
+ * reads it back as a C string, so a title is cut at its first NUL byte
+ * (title_nul). Every backend gets that C string; with no window it is only
+ * remembered. */
+static char *title;
+
+void qbrt_title(qbrt_str *t) {
+    char *copy = malloc((size_t)t->len + 1);
+    if (!copy)
+        return;
+    memcpy(copy, t->chr, (size_t)t->len);
+    copy[t->len] = 0;
+    free(title);
+    title = copy;
+    qbrt_plat_window_title(title);
+}
+
+qbrt_str *qbrt_title_get(void) {
+    return title ? qbrt_str_lit(title, (int32_t)strlen(title)) : qbrt_str_lit("", 0);
 }
 
 int32_t qbrt_desktopwidth(void) {

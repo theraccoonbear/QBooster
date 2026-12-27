@@ -4,7 +4,7 @@
  * with "cc -o xshot xshot.c -lX11" and runs the same program built by qb64pe
  * and by qbooster's sdl2 backend through it.
  *
- *   xshot [-n COUNT] [-i MS] [-k] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]
+ *   xshot [-n COUNT] [-i MS] [-k] [-t TITLE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]
  *
  * COMMAND runs as a child with the caller's stdin, stdout and stderr. Once the
  * file READY exists (the program writes it when its screen is drawn) and
@@ -16,6 +16,8 @@
  * writes one line a distinct picture, sorted:
  *   HASH WIDTHxHEIGHT SEEN
  * (HASH is FNV-1a 64 over the pixels, SEEN the number of reads that gave it).
+ * With -t TITLE the window's title as the last read saw it (_NET_WM_NAME, else
+ * WM_NAME) is written to the file TITLE, followed by a newline.
  * The window is the largest viewable child of the root window; the server has
  * no window manager, so it is the program's own window and nothing around it.
  * qb64pe puts its window at -1,-1, where the server refuses to read it, so a
@@ -87,13 +89,45 @@ static Window find_window(Display *dpy, Window root) {
     return best;
 }
 
+/* The window's title: _NET_WM_NAME (UTF-8) when it has one, else WM_NAME; "" when neither is set. */
+static void read_title(Display *dpy, Window win, char *out, size_t cap) {
+    Atom name = XInternAtom(dpy, "_NET_WM_NAME", False), utf8 = XInternAtom(dpy, "UTF8_STRING", False), type;
+    int fmt;
+    unsigned long n, after;
+    unsigned char *data = NULL;
+    out[0] = 0;
+    if (XGetWindowProperty(dpy, win, name, 0, (long)(cap / 4), False, utf8, &type, &fmt, &n, &after, &data) == Success && data) {
+        if (type == utf8 && fmt == 8) {
+            size_t len = n < cap - 1 ? n : cap - 1;
+            memcpy(out, data, len);
+            out[len] = 0;
+            XFree(data);
+            return;
+        }
+        XFree(data);
+        data = NULL;
+    }
+    {
+        XTextProperty tp;
+        if (XGetWMName(dpy, win, &tp) && tp.value) {
+            if (tp.format == 8) {
+                size_t len = tp.nitems < cap - 1 ? tp.nitems : cap - 1;
+                memcpy(out, tp.value, len);
+                out[len] = 0;
+            }
+            XFree(tp.value);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     int count = 40, interval = 60, i, k, ndist = 0, status, seen[MAX_DISTINCT], dw[MAX_DISTINCT], dh[MAX_DISTINCT];
     uint64_t dist[MAX_DISTINCT];
-    const char *dir = NULL, *list = NULL, *ready, *done, *wait_env = getenv("XSHOT_WAIT_SECS");
+    const char *dir = NULL, *list = NULL, *title_file = NULL, *ready, *done, *wait_env = getenv("XSHOT_WAIT_SECS");
     double limit = wait_env ? atof(wait_env) : 20, t0;
     Display *dpy;
     Window root, win;
+    static char title[8192];
     int a = 1, kill_child = 0;
     while (a < argc && argv[a][0] == '-' && strcmp(argv[a], "--")) {
         if (!strcmp(argv[a], "-n") && a + 1 < argc)
@@ -102,16 +136,18 @@ int main(int argc, char **argv) {
             interval = atoi(argv[++a]);
         else if (!strcmp(argv[a], "-k"))
             kill_child = 1;
+        else if (!strcmp(argv[a], "-t") && a + 1 < argc)
+            title_file = argv[++a];
         else if (!strcmp(argv[a], "-l") && a + 1 < argc)
             list = argv[++a];
         else if (!strcmp(argv[a], "-o") && a + 1 < argc)
             dir = argv[++a];
         else
-            die("usage: xshot [-n COUNT] [-i MS] [-k] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
+            die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
         a++;
     }
     if (!dir || !list || a + 3 >= argc || strcmp(argv[a + 2], "--"))
-        die("usage: xshot [-n COUNT] [-i MS] [-k] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
+        die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
     ready = argv[a];
     done = argv[a + 1];
     if (mkdir(dir, 0777) && errno != EEXIST)
@@ -152,6 +188,7 @@ int main(int argc, char **argv) {
             continue;
         }
         XGetWindowAttributes(dpy, win, &at);
+        read_title(dpy, win, title, sizeof title);
         if (at.x < 0 || at.y < 0) {
             /* qb64pe places its window at -1,-1, so the first row and column
              * cannot be read; the server has no window manager to object */
@@ -207,6 +244,13 @@ int main(int argc, char **argv) {
             seen[k]++;
         XDestroyImage(img);
         nap(interval);
+    }
+    if (title_file) {
+        FILE *f = fopen(title_file, "w");
+        if (!f)
+            die("cannot write the title file");
+        fprintf(f, "%s\n", title);
+        fclose(f);
     }
     {
         FILE *f = fopen(done, "w");

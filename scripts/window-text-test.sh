@@ -15,6 +15,7 @@
 # second line may be "' args: A | B | C": the program then runs once for each
 # of the words, which it reads as COMMAND$. A line "' xshot: FLAGS" among the
 # first four gives xshot flags (-k: the program waits in END and is ended).
+# The window's title, which xshot reads as well (-t), must be the same in both.
 # A mismatch prints both lists of pictures (hash, size, reads). N runs
 # (a program with one of its words, both builds) go at once; the default is the
 # number of CPUs, at most 4.
@@ -87,7 +88,7 @@ run_side() {
         export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1
         # shellcheck disable=SC2086
         timeout "$RUN_LIMIT" "$XVFB_RUN" -a -s "-screen 0 1280x1024x24" \
-            "$OUT/xshot" $SHOT_FLAGS $xflags -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- "$dir/prog" ${arg:+"$arg"} \
+            "$OUT/xshot" $SHOT_FLAGS $xflags -t "$dir/title.txt" -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- "$dir/prog" ${arg:+"$arg"} \
             </dev/null >"$dir/stdout.txt" 2>"$dir/stderr.txt"
     )
     status=$?
@@ -125,8 +126,10 @@ run_arg() {
     {
         if [ -n "$m1" ] || [ -n "$m2" ]; then
             echo "FAIL $name${arg:+ [$arg]}: qb64pe: ${m1:-read}; qbooster: ${m2:-read}"
+        elif ! cmp -s "$dir/oracle/title.txt" "$dir/prog/title.txt"; then
+            echo "FAIL $name${arg:+ [$arg]}: the window titles differ: qb64pe '$(head -n 1 "$dir/oracle/title.txt")'; qbooster '$(head -n 1 "$dir/prog/title.txt")'"
         elif cmp -s "$dir/oracle/set.txt" "$dir/prog/set.txt"; then
-            echo "ok   $name${arg:+ [$arg]} ($(wc -l <"$dir/oracle/set.txt") pictures, $(awk 'NR==1{print $2}' "$dir/oracle/set.txt"))"
+            echo "ok   $name${arg:+ [$arg]} ($(wc -l <"$dir/oracle/set.txt") pictures, $(awk 'NR==1{print $2}' "$dir/oracle/set.txt"), title '$(head -n 1 "$dir/oracle/title.txt")')"
         else
             echo "FAIL $name${arg:+ [$arg]}: the windows differ"
             echo "  qb64pe:"

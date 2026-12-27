@@ -1,0 +1,4 @@
+[before the screen]
+[after SCREEN]
+[after _DISPLAY and shown]
+[]

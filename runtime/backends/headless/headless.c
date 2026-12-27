@@ -382,6 +382,10 @@ void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
 void qbrt_plat_window_show(void) {
 }
 
+void qbrt_plat_window_title(const char *title) {
+    (void)title;
+}
+
 void qbrt_plat_window_resize(int mode) {
     (void)mode;
 }

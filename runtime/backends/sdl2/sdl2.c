@@ -106,13 +106,12 @@ static int video_ready(void) {
     return qbrt_sdl2_video == 1;
 }
 
+static char *set_title; /* _TITLE, kept for a window not yet open */
+
+/* qb64pe opens its window as "Untitled" until _TITLE sets another
+ * (libqb glut-main-thread.cpp; conformance/window-text/default.bas). */
 static const char *window_title(void) {
-    const char *p = qbrt_plat_argc() > 0 ? qbrt_plat_argv(0) : NULL;
-    const char *s;
-    if (!p || !*p)
-        return "";
-    s = strrchr(p, '/');
-    return s ? s + 1 : p;
+    return set_title ? set_title : "Untitled";
 }
 
 /* The window size for a w x h screen when not full screen. */
@@ -606,6 +605,18 @@ void qbrt_sdl2_op_show(void *arg) {
     show(f->px, f->w, f->h);
     if (f->pump)
         pump();
+}
+
+void qbrt_sdl2_op_title(void *title) {
+    size_t n = strlen(title) + 1;
+    char *copy = malloc(n);
+    if (!copy)
+        return;
+    memcpy(copy, title, n);
+    free(set_title);
+    set_title = copy;
+    if (win)
+        SDL_SetWindowTitle(win, set_title);
 }
 
 void qbrt_sdl2_op_resize(void *mode) {
