@@ -34,7 +34,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 # without TLS peer checks, its integrity still coming from the signed InRelease
 # and the index hashes, as with the plain-http archive.
 # Lines: tools; what scripts/install-qb64pe.sh lists for qb64pe; what
-# setup_lnx.sh checks for; Xvfb (#41), SDL2 (#54); libcurl (#59) is above.
+# setup_lnx.sh checks for; Xvfb (#41), SDL2 (#54); libcurl (#59) is above;
+# elfutils for eu-stack, the user-space thread stacks of a hung case (#689).
 COPY pinned-packages.txt /tmp/
 RUN printf '%s\n' 'Acquire::Retries "10";' 'Acquire::Retries::Delay::Maximum "60";' \
       'APT::Update::Error-Mode "any";' \
@@ -53,6 +54,7 @@ RUN printf '%s\n' 'Acquire::Retries "10";' 'Acquire::Retries::Delay::Maximum "60
       libcurl4-openssl-dev libssl-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev \
       x11-utils mesa-common-dev \
       xvfb xauth libsdl2-dev \
+      elfutils \
       $(grep -v '^#' /tmp/pinned-packages.txt) \
  && rm -rf /var/lib/apt/lists/* /tmp/pinned-packages.txt
 
