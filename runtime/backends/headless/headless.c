@@ -493,7 +493,7 @@ void qbrt_plat_beep(void) {
  * is down, Caps Lock and Num Lock (both off at the start, as under Xvfb)
  * toggle on each press; "key" steps neither use nor change that state. A
  * button event carries the pointer's last position. Steps
- * come at most one per STEP_GAP_NS, the first one after a wait at once, as
+ * come at most one per STEP_GAP_NS, the first one after a wait one gap after the poll that saw its file (a typist's keys reach the window after the statement that wrote the file; win_sleep_key), as
  * xinject spaces its events: so a program that keeps reading sees keys one
  * at a time and INKEY$'s 15-key buffer fills only when it stops reading
  * (win_inkey, win_keypad, win_keyclear). Until the last step, the program's
@@ -674,7 +674,7 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
         if (stat(steps[next_step].file, &st) != 0)
             return 0;
         next_step++;
-        step_due = 0;
+        step_due = qbrt_plat_time_ns() + STEP_GAP_NS;
     }
     if (next_step == n_steps || qbrt_plat_time_ns() < step_due)
         return 0;

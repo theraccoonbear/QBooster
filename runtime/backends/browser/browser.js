@@ -91,9 +91,15 @@ addToLibrary({
             Math.floor((e.clientY - r.top) * cv.height / r.height)];
   },
 
+  // The events wait here until the program reads input, as a window's wait in
+  // the program's own buffers (libqb's, which hold 8191 _KEYHIT codes, so the
+  // queue must not be the smaller one: runtime/tests/browser/early_keys.bas).
+  // Pointer moves, which a pointer over the page makes without end, stop being
+  // taken at 1024 waiting events so that they cannot crowd keys out.
   $qbrtWebQueue__deps: ['$qbrtWeb'],
   $qbrtWebQueue: (type, code, value, mods, x, y) => {
-    if (qbrtWeb.events.length < 1024)
+    var n = qbrtWeb.events.length;
+    if (n < (type === 3 ? 1024 : 65536))
       qbrtWeb.events.push([type, code, value, mods, x | 0, y | 0]);
   },
 
@@ -430,13 +436,13 @@ addToLibrary({
   // Every program links this call, so it carries what the page uses:
   // Module.qbrtStart (the host loop, below), Module.qbrtState() (this file's
   // state), Module.qbrtFS (the program's file system, where the tests
-  // look for the files input cases make) and Module.qbrtStorageIdle() (no
+  // look for the files input cases make and make one the program waits for) and Module.qbrtStorageIdle() (no
   // write-back of the kept directories pending).
   qbrt_browser_js_shutdown__deps: ['$qbrtWeb', '$qbrtWebStart', '$qbrtWebStorageIdle', '$FS'],
   qbrt_browser_js_shutdown__postset: `
     Module['qbrtStart'] = (opts) => qbrtWebStart(opts);
     Module['qbrtState'] = () => qbrtWeb;
-    Module['qbrtFS'] = { analyzePath: (p) => FS.analyzePath(p) };
+    Module['qbrtFS'] = { analyzePath: (p) => FS.analyzePath(p), writeFile: (p, d) => FS.writeFile(p, d) };
     Module['qbrtStorageIdle'] = () => qbrtWebStorageIdle();
   `,
   qbrt_browser_js_shutdown: () => {
