@@ -361,7 +361,7 @@ async function earlyKeys(page) {
 }
 
 // The titles of the expected file (qb64pe's output), one per line.
-const titles = () => readFileSync(opt.expected, 'utf8').split('\n').slice(0, 2);
+const titles = () => readFileSync(opt.expected, 'utf8').split('\n').slice(0, 3);
 
 async function otherTitle(page) {
   const t = await page.eval('document.title');
@@ -370,8 +370,8 @@ async function otherTitle(page) {
 }
 
 // title: after the program's first _TITLE the page's title is the first line of the expected file,
-// and after its second, which waits for the file "go", the second line; the program's output must
-// equal the file too.
+// after its second, which waits for the file "go", the second line, and after its third, which waits
+// for "go2", the third, empty line; the program's output must equal the file too.
 async function title(page) {
   const want = titles();
   const check = async (n) => {
@@ -379,11 +379,15 @@ async function title(page) {
     if (t !== want[n - 1])
       fail(`_TITLE call ${n}: the page's title is ${JSON.stringify(t)}, not ${JSON.stringify(want[n - 1])}`);
   };
-  await until('ready in /app', () => page.eval(`Module.qbrtFS.analyzePath('/app/ready').exists || qbrtPage.phase !== 'running'`), 30000, 10);
+  const ready = (f) => until(f + ' in /app', () => page.eval(`Module.qbrtFS.analyzePath('/app/${f}').exists || qbrtPage.phase !== 'running'`), 30000, 10);
+  await ready('ready');
   await check(1);
   await page.eval(`Module.qbrtFS.writeFile('/app/go', '')`);
-  await endsWithExpected(page);
+  await ready('ready2');
   await check(2);
+  await page.eval(`Module.qbrtFS.writeFile('/app/go2', '')`);
+  await endsWithExpected(page);
+  await check(3);
   if (!failed)
     say(`the page's title followed _TITLE: ${JSON.stringify(want)}`);
 }

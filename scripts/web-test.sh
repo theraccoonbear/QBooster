@@ -21,7 +21,7 @@
 # wait and a _DELAY, SLEEP after a tap) is played as Chrome key events like the other input cases;
 # runtime/tests/browser/early_keys.bas gets 600 taps with no pause and must read all of them.
 #
-# _TITLE (docs/adr/1337-*.md): runtime/tests/browser/title.bas sets the page's title twice; each time
+# _TITLE (docs/adr/1337-*.md): runtime/tests/browser/title.bas sets the page's title three times, last to the empty string; each time
 # document.title must be the title title.txt, the program's output from qb64pe, has.
 #
 # _ICON (docs/adr/1691-*.md): runtime/tests/browser/icon.bas sets the page's favicon twice; each time
