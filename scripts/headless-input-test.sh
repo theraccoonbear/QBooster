@@ -63,13 +63,13 @@ build "$T/sleeps.bas" sleeps; check "sleeps builds" $?
 build conformance/delay_basic.bas delay_basic; check "delay_basic builds" $?
 
 run sleeps QBRT_SLEEP_GRAIN_MS=1000
-[ "$(cat "$T/status")" = 0 ] && [ "$(cat "$T/took")" -ge 3 ]; check "a 1000 ms grain makes three 1 ms sleeps take 3 s or more (took $(cat "$T/took") s)" $?
+[ "$(cat "$T/status")" = 0 ] && [ "$(cat "$T/took")" -ge 3 ]; rc=$?; check "a 1000 ms grain makes three 1 ms sleeps take 3 s or more (took $(cat "$T/took") s)" $rc
 
 printf 'wait never-created\n' >"$T/script.txt"
 run delay_basic QBRT_INPUT="$T/script.txt" QBRT_SLEEP_GRAIN_MS=1000
 [ "$(cat "$T/status")" = 0 ] && cmp -s "$T/delay_basic.out" conformance/expected/delay_basic.txt
 check "script steps left: delay_basic's output unchanged" $?
-[ "$(cat "$T/took")" -le 1 ]; check "script steps left: its 1.75 s of sleeps are not slept (took $(cat "$T/took") s)" $?
+[ "$(cat "$T/took")" -le 1 ]; rc=$?; check "script steps left: its 1.75 s of sleeps are not slept (took $(cat "$T/took") s)" $rc
 
 run sleeps QBRT_SLEEP_GRAIN_MS=0
 [ "$(cat "$T/status")" = 2 ] && grep -q QBRT_SLEEP_GRAIN_MS "$T/err.txt"; check "QBRT_SLEEP_GRAIN_MS=0 is refused" $?

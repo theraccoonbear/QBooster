@@ -82,7 +82,7 @@ done
 # a window program: win_end_key.bas, which writes ready, then ENDs
 build conformance/win_end_key.bas key; check "win_end_key builds" $?
 run key 3 $'wait never-created\ntap Escape\n'
-[ "$(status key)" = 124 ]; check "a step that never comes holds END (status $(status key), want 124)" $?
+[ "$(status key)" = 124 ]; rc=$?; check "a step that never comes holds END (status $(status key), want 124)" $rc
 run key "$RUN_TIMEOUT" $'wait ready\ntap Escape\ntap Escape\n'
 [ "$(status key)" = 0 ] && cmp -s "$T/key/out" conformance/expected/win_end_key.txt
 check "a key from the script ends END with status 0 and the output before it" $?
@@ -111,7 +111,7 @@ fi
 # the exit code after the key
 build conformance/win_end_code.bas code; check "win_end_code builds" $?
 run code "$RUN_TIMEOUT" $'wait ready\ntap Escape\ntap Escape\n'
-[ "$(status code)" = 7 ]; check "END 7 ends with status 7 after the key (status $(status code))" $?
+[ "$(status code)" = 7 ]; rc=$?; check "END 7 ends with status 7 after the key (status $(status code))" $rc
 
 # a key buffered before END is dropped: _KEYHIT reads it, INKEY$ still holds it
 build conformance/win_end_key_drop.bas drop; check "win_end_key_drop builds" $?
