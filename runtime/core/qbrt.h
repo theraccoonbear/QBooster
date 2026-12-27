@@ -258,6 +258,16 @@ int32_t qbrt_logminlevel(void);
 void qbrt_console_title(qbrt_str *s);
 void qbrt_title(qbrt_str *title);   /* _TITLE (gfx/qbrt_window.c) */
 qbrt_str *qbrt_title_get(void);     /* _TITLE$ */
+/* File drops and the window's place and handle: libqb has them on Windows only
+ * (gfx/qbrt_window.c, docs/adr/1699-*.md). */
+void qbrt_acceptfiledrop(int32_t on_off); /* _ACCEPTFILEDROP: 0 no word, 1 ON, 2 OFF */
+int32_t qbrt_acceptfiledrop_get(void);
+void qbrt_finishdrop(void);
+int32_t qbrt_totaldroppedfiles(void);
+qbrt_str *qbrt_droppedfile(int32_t index, int32_t passed);
+int32_t qbrt_screenx(void);
+int32_t qbrt_screeny(void);
+uint64_t qbrt_windowhandle(void);
 void qbrt_icon(int32_t icon, int32_t small, int32_t passed); /* _ICON (gfx/qbrt_icon.c); passed: 1 = icon, 2 = small */
 void qbrt_console_font(qbrt_str *name, int32_t size);
 void qbrt_console_cursor(int32_t size, int32_t passed);
