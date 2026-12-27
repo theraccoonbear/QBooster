@@ -25,7 +25,7 @@ Before this change qbooster rejected both keywords, and the window of the sdl2 b
 ## Consequences
 
 - The window title that qb64pe shows is compared with the sdl2 backend's under Xvfb: `scripts/xshot.c` reads `_NET_WM_NAME` (`-t FILE`) and `scripts/window-text-test.sh` requires the two titles to be equal for every program of `conformance/window-text/`.
-- The browser path is built only with Emscripten and is not run by `make test`. `scripts/web-test.mjs --check title` (`scripts/web-test.sh`, CI job `web`, both builds) covers it in headless Chrome: `runtime/tests/browser/title.bas` sets a title with a character outside ASCII then one cut at its NUL byte and then the empty one, and each time `document.title` must be what `_TITLE$` is in qb64pe. Until #694 `browser.js` had no `qbrt_browser_js_title`, so a program that calls `_TITLE` did not link for the browser.
+- The browser path is built only with Emscripten and is not run by `make test`. `scripts/web-test.mjs --check title` (`scripts/web-test.sh`, CI job `web`, both builds) covers it in headless Chrome: `runtime/tests/browser/title.bas` sets a title with a character outside ASCII, then one cut at its NUL byte, then the empty one, and each time `document.title` must be what `_TITLE$` is in qb64pe. Until #694 `browser.js` had no `qbrt_browser_js_title`, so a program that calls `_TITLE` did not link for the browser.
 - A program under `$CONSOLE:ONLY` has no window; the title is only remembered.
 
 ## Evidence
