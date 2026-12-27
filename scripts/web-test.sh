@@ -16,6 +16,9 @@
 # touch controls' pad (runtime/tests/pads/touch.bas, built into
 # build/web-test/touch-pad) against runtime/tests/pads/touch.txt, and SSS on a
 # phone's screen in landscape and portrait with the controls clear of the game.
+# Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
+# build/web-test/pads, against synthetic navigator.getGamepads objects, alone
+# and beside the touch controls' pad.
 #
 # Keys that arrive before a program polls (docs/adr/1670-*.md): win_keys_early (taps during a busy
 # wait and a _DELAY, SLEEP after a tap) is played as Chrome key events like the other input cases;
@@ -116,6 +119,7 @@ done
 if [ ${#TOUCH[@]} -gt 0 ]; then
     scripts/web-build.sh runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
 fi
+scripts/web-build.sh runtime/tests/browser/pads.bas "$OUT/pads" >/dev/null || die "cannot build pads.bas for the browser"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
 # _ICON as the page's favicon (docs/adr/1691-*.md)
 scripts/web-build.sh runtime/tests/browser/icon.bas "$OUT/icon" >/dev/null || die "cannot build icon for the browser"
@@ -217,6 +221,10 @@ for mech in jspi asyncify; do
         check 180 --url "${base}web-test/touch-pad/" --wasm "$mech" \
             --check touch --case runtime/tests/pads/touch.bas --expected runtime/tests/pads/touch.txt
     fi
+    # gamepads (docs/adr/1498-*.md): synthetic ones against runtime/tests/browser/pads.bas, and
+    # the touch controls' pad beside a standard one
+    check 180 --url "${base}web-test/pads/" --wasm "$mech" --check pads
+    check 180 --url "${base}web-test/pads/" --wasm "$mech" --check pads --touch 1
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
         --name early_keys --expected runtime/tests/browser/early_keys.txt

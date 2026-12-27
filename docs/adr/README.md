@@ -98,6 +98,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1462](1462-desktop-builds-of-sss.md) | Proposed | Each desktop download of SSS is one executable, with SDL2 linked statically and only the operating system's libraries needed |
 | [1465](1465-http-without-libcurl-per-target-backends.md) | Accepted | HTTP(S) without libcurl: a loopback HTTPS test against qb64pe, and per-target backends |
 | [1486](1486-build-time-app-variables-from-secrets.md) | Proposed | An app's build-time variables come from a manifest and GitHub secrets, on main and manual runs only |
+| [1498](1498-browser-gamepads-native-numbering-and-state.md) | Accepted | Browser gamepads: the native numbering for standard pads, the pad's state always held, releases on every loss |
 | [1505](1505-linux-https-with-vendored-mbed-tls.md) | Accepted | Linux HTTP and HTTPS from sockets and a vendored Mbed TLS |
 | [1506](1506-nightly-public-release-of-the-single-file-downloads.md) | Proposed | A public `nightly` pre-release holds the single-file downloads of the latest green `main` |
 | [1509](1509-http-on-by-default-where-the-os-has-a-backend.md) | Accepted | HTTP is on by default where the OS has a backend: macOS and Windows |

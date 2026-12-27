@@ -34,6 +34,10 @@ With `$CONSOLE:ONLY` and no window these rules are observable only for devices 1
 - The runtime sees controller input only when the program calls a device function, where qb64pe's main loop thread adds events continuously. A program that reads the queue (as SSS does every frame) sees the same events in the same order.
 - `STICK` and `STRIG` are not implemented: SSS does not use them.
 
+## Amendment (ADR-1498)
+
+The browser backend follows the numbering above for a gamepad whose mapping is "standard" (translated), reports every other pad's own numbering unchanged, and keeps the runtime's device state equal to the pad's (seeded on first sight, released on removal, replacement, blur and hiding). See ADR-1498.
+
 ## Evidence
 
 `conformance/input_devices.bas`, `input_range.bas`, `input_select.bas`; `runtime/tests/pads/pad_events.c`, `pad_events.pads`, `sdl_virtual.c`, `scripts/pad-test.sh`; `runtime/backends/sdl2/pads.c`; SDL 2.30.0 `src/joystick/linux/SDL_sysjoystick.c` (`ConfigJoystick`, `AxisCorrect`, `GuessIfAxesAreDigitalHat`); qb64pe 4.5.0 sources: `internal/c/libqb.cpp` (`main`, `reportKeyState`), `internal/c/qbx.cpp` (`setupDevice`, `createDeviceEvent`, `func__deviceinput`, `func__button`, `func__buttonchange`, `func__axis`, `func__wheel`, `func__lastbutton`), `internal/c/parts/input/game_controller/game_controller.cpp`, `libstem_gamepad/Gamepad_linux.c`; SSS `src/3d/input.bas`, `tools/padrecord.bas`, `tests/input/pads/`.
