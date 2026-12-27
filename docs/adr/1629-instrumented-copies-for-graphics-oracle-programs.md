@@ -32,3 +32,4 @@ ADR-1345 compares what a console program prints, how it exits and which files it
 - Real-time graphics programs join the ratchet with frame-exact comparison and no change to their sources.
 - A program's own control flow is touched only where the sed script says so, in a few lines that are listed in the script; a change in qbooster that alters one pixel of any compared frame fails the entry (checked by perturbing `qbrt_line`: all five entries differ).
 - Moving a pin re-blesses, and the sed script must still match; a script that no longer changes the source fails the entry.
+- Mars-Rescue's instrumented copy skips its clock waits (#651): the per-pass 10 ms busy-wait, the 1 s "GET READY!" wait, the 0.3 s key flush and the 3 s SLEEP of each wave's intro. The program reads TIMER nowhere else, input and capture are tied to its polls, and the blessed transcripts are unchanged, so the entries' run time no longer depends on machine load.
