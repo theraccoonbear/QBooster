@@ -392,6 +392,15 @@ void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
     (void)h;
 }
 
+void qbrt_plat_window_move(int32_t x, int32_t y, int middle) {
+    (void)x;
+    (void)y;
+    (void)middle;
+}
+
+void qbrt_plat_window_minimise(void) {
+}
+
 void qbrt_plat_window_resize(int mode) {
     (void)mode;
 }

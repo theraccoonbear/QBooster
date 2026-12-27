@@ -88,7 +88,7 @@ CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
         win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
-        filedrop_window window_place_window)
+        filedrop_window window_place_window screenmove_window)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")

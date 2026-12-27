@@ -1,7 +1,8 @@
 /*
  * The window: _FULLSCREEN (statement and function), Alt+Enter, _SMOOTH,
  * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$; the file drop words,
- * _SCREENX, _SCREENY and _WINDOWHANDLE.
+ * _SCREENX, _SCREENY and _WINDOWHANDLE; _SCREENMOVE, _SCREENICON,
+ * _SCREENEXISTS.
  *
  * sub__fullscreen, func__fullscreen, func__fullscreensmooth, func__mousex
  * and func__mousey are ports of QB64-PE 4.5.0 internal/c/libqb.cpp; the
@@ -111,6 +112,43 @@ int32_t qbrt_screeny(void) {
 
 uint64_t qbrt_windowhandle(void) {
     return 0;
+}
+
+/* sub__screenmove, sub_screenicon, func_screenicon and func_windowexists.
+ * libqb's NEEDS_GLUT, error 5 while the program's window has not been started,
+ * is compiled only into a program that has a window: under $SCREENHIDE it is
+ * raised until _SCREENSHOW, in a $CONSOLE:ONLY program never
+ * (screenmove_console, screenmove_hidden, screenmove_window). */
+static int no_window_yet(void) {
+    if (!qbrt_gfx_has_window() || qbrt_gfx_screen_shown())
+        return 0;
+    qbrt_error(5);
+    return 1;
+}
+
+void qbrt_screenmove(int32_t x, int32_t y, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    if (!passed || passed == 3) {
+        qbrt_error(5);
+        return;
+    }
+    if (qbrt_plat_fullscreen_mode() || no_window_yet() || !qbrt_gfx_has_window())
+        return;
+    qbrt_plat_window_move(x, y, passed == 1);
+}
+
+void qbrt_screenicon(void) {
+    if (!no_window_yet() && qbrt_gfx_has_window())
+        qbrt_plat_window_minimise();
+}
+
+int32_t qbrt_screenicon_get(void) {
+    return 0;
+}
+
+int32_t qbrt_screenexists(void) {
+    return qbrt_gfx_has_window() ? qbrt_gfx_screen_shown() : -1;
 }
 
 int32_t qbrt_desktopwidth(void) {

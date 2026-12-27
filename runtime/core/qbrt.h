@@ -268,6 +268,12 @@ qbrt_str *qbrt_droppedfile(int32_t index, int32_t passed);
 int32_t qbrt_screenx(void);
 int32_t qbrt_screeny(void);
 uint64_t qbrt_windowhandle(void);
+/* _SCREENMOVE x, y (passed 2) or _MIDDLE (passed 1), _SCREENICON (statement and
+ * function), _SCREENEXISTS (gfx/qbrt_window.c, docs/adr/1700-*.md) */
+void qbrt_screenmove(int32_t x, int32_t y, int32_t passed);
+void qbrt_screenicon(void);
+int32_t qbrt_screenicon_get(void);
+int32_t qbrt_screenexists(void);
 void qbrt_icon(int32_t icon, int32_t small, int32_t passed); /* _ICON (gfx/qbrt_icon.c); passed: 1 = icon, 2 = small */
 void qbrt_console_font(qbrt_str *name, int32_t size);
 void qbrt_console_cursor(int32_t size, int32_t passed);

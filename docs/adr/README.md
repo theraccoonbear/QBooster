@@ -127,4 +127,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1680](1680-argument-order-and-fixed-string-write-back.md) | Accepted | argument order and write-back of `STRING * n` arguments |
 | [1691](1691-window-icon.md) | Accepted | _ICON checks its handles as libqb does and tells the backend the main image |
 | [1699](1699-file-drop.md) | Accepted | File drops, _SCREENX, _SCREENY and _WINDOWHANDLE answer as qb64pe on Linux does |
+| [1700](1700-screenmove.md) | Accepted | _SCREENMOVE and _SCREENICON act on the window; error 5 before it is started |
 <!-- adr-index:end -->
