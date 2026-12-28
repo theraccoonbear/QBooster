@@ -17,8 +17,9 @@
 #
 # Each scene runs in a launch tree of its own, build/sss-render/<builder>/tree/SCENE:
 # symlinks to the SSS root's entries, with tests/render/ holding links to SSS's
-# run.sh, scenes/ and golden/ (run.sh finds the root from its own path, and writes
-# out/ here, not in the SSS tree), tools/buildqb linked to scripts/sss-shims/buildqb
+# run.sh, scenes/, golden/ and fixtures/ (the saved settings a scene starts with;
+# run.sh finds the root from its own path, and writes out/ here, not in the SSS
+# tree), tools/buildqb linked to scripts/sss-shims/buildqb
 # and builds/ linking the prebuilt sss and imgdiff. run.sh runs there as
 # "run.sh --no-build SCENE", with stdin from /dev/null and a wall-clock limit
 # (QBOOSTER_RENDER_TIMEOUT, default 300 s). For the qbooster builds,
@@ -118,7 +119,9 @@ make_tree() { # SCENE
     for p in "$SSS"/tests/*; do
         [ "$(basename "$p")" = render ] || ln -s "$p" "$t/tests/$(basename "$p")"
     done
-    for p in run.sh scenes golden; do ln -s "$SSS/tests/render/$p" "$t/tests/render/$p"; done
+    for p in run.sh scenes golden fixtures; do
+        [ ! -e "$SSS/tests/render/$p" ] || ln -s "$SSS/tests/render/$p" "$t/tests/render/$p"
+    done
     for p in "$SSS"/tools/*; do
         [ "$(basename "$p")" = buildqb ] || ln -s "$p" "$t/tools/$(basename "$p")"
     done
