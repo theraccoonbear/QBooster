@@ -109,10 +109,11 @@ deploy "$T/s4" && has "ide/v/$V1/files.json" && has "ide/v/$V2/files.json" && ha
 ok "and stays for the deploys after that" $?
 
 # the same history, three days older
-R fast-export gh-pages | awk '/^(author|committer) / { $(NF - 1) -= 3 * 86400 } { print }' >"$T/history" &&
-    git init -q --bare "$T/old.git" && git -C "$T/old.git" fast-import --quiet <"$T/history" &&
-    git -C "$T/old.git" config uploadpack.allowFilter true || exit 2
-mv "$T/remote.git" "$T/first.git" && mv "$T/old.git" "$T/remote.git" || exit 2
+old=
+for c in $(R rev-list --reverse gh-pages); do
+    old=$(GIT_COMMITTER_DATE="$(($(R log -1 --format=%ct "$c") - 3 * 86400)) +0000" R commit-tree ${old:+-p "$old"} -m old "$c^{tree}") || exit 2
+done
+R update-ref refs/heads/gh-pages "$old" || exit 2
 site "$T/s5" five compiler kit5
 V5=$V
 deploy "$T/s5" && no "ide/v/$V1" && no "ide/v/$V2" && has "ide/v/$V4/files.json" && has "ide/v/$V5/files.json" &&
