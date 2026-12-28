@@ -312,6 +312,13 @@ export async function keyboard(page, tools) {
   await whole('a long text', async () => {}, []);
   await whole('a long text, then Shift of the bar and a letter', async () => { await p.tap('Shift'); await p.insert('b'); }, codes('B'));
   await whole('a long text, then a key of the bar', () => p.tap('Left'), wanted.Left);
+  // held for a second, it does not repeat behind the text
+  await whole('a long text, then a key of the bar held', async () => {
+    const [kx, ky] = await page.eval('(({ left, top, right, bottom }) => [(left + right) / 2, (top + bottom) / 2])(' + T + '.el.Left.getBoundingClientRect())');
+    await page.finger('start', 1, kx, ky);
+    await sleep(1000);
+    await page.finger('end', 1);
+  }, wanted.Left);
   await whole('a long text while the page loses the focus', () => page.eval('window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); 1'), []);
   await p.insert(long);
   await sleep(100);
@@ -337,6 +344,9 @@ export async function keyboard(page, tools) {
   await p.tap('Shift');
   await p.tap('Left');
   await p.gives('Shift with an arrow', ['held 1', 'key 0 75', 'held 0'], both);
+  await p.tap('Shift');
+  await page.eval('for (const type of ["pointerdown", "pointerup"]) ' + T + '.el.Left.dispatchEvent(new PointerEvent(type, { pointerId: 70, pointerType: "touch", bubbles: true, cancelable: true })); 1');
+  await p.gives('also when the tap is over before the program looks', ['held 1', 'key 0 75', 'held 0'], both);
   await p.tap('Alt');
   await p.insert('f');
   await p.gives('Alt with a letter', ['held 4', 'key 0 33', 'held 0'], both);
@@ -381,7 +391,7 @@ export async function keyboard(page, tools) {
   v = await p.look();
   p.check('Zoom makes the screen larger', Math.abs(v.canvas[2] - v.canvas[0] - 1.5 * LANDSCAPE[0]) < 1, v.canvas);
   p.cursorShown('with the cursor in view', v);
-  // two fingers move it, and are no click
+  // two fingers move it
   const [x, y] = [400, 60];
   await page.finger('start', 1, x, y);
   await page.finger('start', 2, x + 100, y);
@@ -398,9 +408,22 @@ export async function keyboard(page, tools) {
   await page.finger('end', 1);
   v = await p.look();
   p.check('apart, they zoom', Math.abs((v.canvas[2] - v.canvas[0]) / (w.canvas[2] - w.canvas[0]) - 2) < 0.1, [v.canvas, w.canvas]);
+  await p.gives('no key from them', []);
   await sleep(200);
-  await p.gives('no key and no click from them', [], ['key', 'mouse']);
-  // a second finger that comes late takes the click back
+  await p.lines(['mouse']);
+  // Two fingers 50 ms apart, then a touch that the browser takes for itself: by the page's own timers, so that
+  // a slow machine does not make the first finger a press of its own
+  await page.eval(`new Promise((done) => {
+    const at = (type, pointerId, x) => document.getElementById('canvas').dispatchEvent(new PointerEvent(type,
+      { pointerId, pointerType: 'touch', isPrimary: pointerId === 71, clientX: x, clientY: ${y}, buttons: 1, bubbles: true, cancelable: true }));
+    at('pointerdown', 71, ${x});
+    setTimeout(() => { at('pointerdown', 72, ${x + 50}); at('pointerup', 72, ${x + 50}); at('pointerup', 71, ${x}); }, 50);
+    setTimeout(() => { at('pointerdown', 73, ${x}); at('pointercancel', 73, ${x}); }, 300);
+    setTimeout(done, 600);
+  })`);
+  await sleep(200);
+  await p.gives('no key and no click from two fingers or a touch that is cancelled', [], ['key', 'mouse']);
+  // a second finger that comes later takes the click back
   await page.finger('start', 1, x, y);
   await until('the press', async () => (await p.lines(['mouse'])).length === 1, 3000);
   await page.finger('start', 2, x + 50, y);

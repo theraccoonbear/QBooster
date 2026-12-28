@@ -266,6 +266,13 @@ for (const { name, gives, steps } of PHONES) {
   check('a word replaced in two edits deletes nothing either', r.give(), 'the ');
 }
 {
+  const r = rig();
+  r.editor.away = () => true;
+  r.edit('insertCompositionText', 's', (v) => v + 's', true);
+  r.edit('insertCompositionText', 'save ', (v) => v.slice(0, -1) + 'Save ', true);
+  check('a letter without a text cursor, as in a menu, is not taken back', r.give(), 'sSave ');
+}
+{
   // a held Backspace of some keyboards takes a word at a time after a while
   const r = rig();
   r.del();

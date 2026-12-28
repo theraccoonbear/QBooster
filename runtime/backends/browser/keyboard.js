@@ -196,9 +196,10 @@ var qbrtKeyboard = ((touch, keys) => {
   // The textarea: its edits and its key events, for a Typist.
   class Editor {
     // pasting(): the paste event under way is a key's, which the program answers;
-    // none(characters): no key gives these
-    constructor(el, typist, { pasting = () => false, none = () => {}, clock = real } = {}) {
-      Object.assign(this, { el, typist, pasting, none, clock });
+    // none(characters): no key gives these; away(): the program has hidden its text
+    // cursor, so a letter is a key of a menu and can move it anywhere
+    constructor(el, typist, { pasting = () => false, none = () => {}, away = () => false, clock = real } = {}) {
+      Object.assign(this, { el, typist, pasting, none, away, clock });
       this.composing = false;
       this.open = false;            // the text left behind is still being composed
       this.taken = new Set();       // keys whose keyup is not for the page
@@ -290,7 +291,7 @@ var qbrtKeyboard = ((touch, keys) => {
         this.spaced = e.add === ' ';
       this.lost = { text: e.cut, at: time };
       this.deleted = e.past ? time : -Infinity;
-      if (modified || e.add.includes('\n'))
+      if (modified || e.add.includes('\n') || this.away())
         this.moved();
       else if (!this.composing && (this.fixed < PAD.length / 4 || now.length > LONG))
         this.fill();
@@ -380,6 +381,8 @@ var qbrtKeyboard = ((touch, keys) => {
   const SECOND = 120;
   // A text cursor that moves so long after the last event moves by the program.
   const QUIET = 1000;
+  // One hidden for less is still there: the IDE hides it while it checks a line.
+  const BLINK = 300;
 
   // The rows and pages of a bar as wide as w for count keys beside the fixed
   // ones, where the screen would leave the height spare
@@ -452,6 +455,7 @@ var qbrtKeyboard = ((touch, keys) => {
       this.pan = [0, 0];
       this.cursor = null;
       this.stood = null;        // where it was shown last
+      this.gone = 0;            // when it was hidden
       this.follow = null;       // the cursor, until the screen is placed for it
       this.text = false;        // the program has shown a text cursor
       this.seenBox = null;
@@ -495,7 +499,7 @@ var qbrtKeyboard = ((touch, keys) => {
       if (this.own)
         this.own.enable();
 
-      this.editor = new Editor(area, this.typist, { pasting: this.host.pasting, none: (chars) => this.say(chars) });
+      this.editor = new Editor(area, this.typist, { pasting: this.host.pasting, none: (chars) => this.say(chars), away: () => this.text && !this.cursor && performance.now() - this.gone > BLINK });
       root.addEventListener('pointerdown', (e) => this.down(e));
       window.addEventListener('pointerup', (e) => this.up(e));
       window.addEventListener('pointercancel', (e) => this.up(e));
@@ -655,8 +659,10 @@ var qbrtKeyboard = ((touch, keys) => {
       if (box ? old && box.every((n, i) => n === old[i]) : !old)
         return;
       this.cursor = box;
-      if (!box)
+      if (!box) {
+        this.gone = performance.now();
         return;
+      }
       const first = !this.text, was = this.stood;
       this.stood = box;
       if (this.editor && was && (box[0] !== was[0] || box[1] !== was[1]) && this.host.quiet() > QUIET)
@@ -682,6 +688,7 @@ var qbrtKeyboard = ((touch, keys) => {
         this.editor.moved();
       } else if (k.codes) {
         this.held.set(e.pointerId, id);
+        this.host.mark({ turn: true });
         this.keypad.set(e.pointerId, k.codes);
         this.editor.moved();
       } else if (id === 'zoom') {
@@ -701,6 +708,8 @@ var qbrtKeyboard = ((touch, keys) => {
     up(e) {
       if (!this.held.delete(e.pointerId))
         return;
+      // a tap can be over before the program looks
+      this.host.mark({ hold: 1 + this.typist.next().length });
       this.keypad.set(e.pointerId, []);
       this.typist.used();
       this.show();

@@ -66,10 +66,11 @@ const SHIFTED = Object.fromEntries([...'~!@#$%^&*()_+{}|:"<>?'].map((c, i) => [c
 const CODES = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote', ',': 'Comma', '.': 'Period', '/': 'Slash', '`': 'Backquote' };
 const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() : /^\d$/.test(c) ? 'Digit' + c : c);
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
+const TOUCH = 'Module.qbrtState().touch';
 
 class Ide {
   // phone: on a phone's screen, upright
-  async open(browser, files = {}, args = '', phone = false) {
+  async open(browser, files = {}, args = '', { phone = false } = {}) {
     const t = this;
     t.log = [];
     t.contexts = [];
@@ -122,6 +123,17 @@ class Ide {
   async tap(x, y) {
     await this.page.finger('start', 1, x, y);
     await this.page.finger('end', 1);
+  }
+
+  // left, top, right and bottom of an element in the page
+  box(what) {
+    return this.ide(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${what}).getBoundingClientRect())`);
+  }
+
+  // a tap on a key of the phone keyboard's bar
+  async bar(name) {
+    const [left, top, right, bottom] = await this.box(TOUCH + '.el[' + JSON.stringify(name) + ']');
+    await this.tap((left + right) / 2, (top + bottom) / 2);
   }
 
   async lines() {
@@ -343,10 +355,9 @@ const checks = {
   // A program written, run and typed to on a phone, by touch alone (docs/adr/1779-*.md; what the
   // emulation leaves out: scripts/web-test-keyboard.mjs)
   async phone(t) {
-    const T = 'Module.qbrtState().touch';
-    const box = (what) => t.ide(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${what}).getBoundingClientRect())`);
+    const T = TOUCH;
+    const box = (what) => t.box(what), key = (name) => t.bar(name);
     const middle = ([left, top, right, bottom]) => [(left + right) / 2, (top + bottom) / 2];
-    const key = async (name) => t.tap(...middle(await box(T + '.el[' + JSON.stringify(name) + ']')));
     const frameKey = async (name) => {
       await until('the controls at the lower edge of the frame', () => t.inFrame('(({ touch }) => { const r = Object.values(touch.rects()); return Math.abs(Math.max(...r.map((k) => k.y + k.h)) - innerHeight) < 8; })(Module.qbrtState())'), 5000);
       const [left, top] = await box('document.querySelector("iframe")'), r = await t.inFrame(T + '.rects()');
@@ -413,6 +424,90 @@ const checks = {
     await t.settled();
     await t.shows(/'more/);
     await inView('after the program');
+  },
+
+  // The program's cursor moves between a word and the keyboard's correction of it: nothing is deleted
+  // (docs/adr/1779-*.md, decision 1). And the size of the text at the start
+  async phonemoves(t) {
+    const compose = (text) => t.page.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    const insert = (text) => t.page.send('Input.insertText', { text });
+    const cell = () => t.ide(`(() => { const { canvas } = Module.qbrtState(); return canvas.getBoundingClientRect().width / canvas.width * 8; })()`);
+    // the place of a character of the editor's text, from line 1 and column 1
+    const spot = async (line, column) => {
+      const [left, top] = await t.box('Module.qbrtState().canvas'), w = await cell();
+      return [left + (column + 3.5) * w, top + (line + 1.5) * 2 * w];
+    };
+    const backs = () => t.ide('__backs.splice(0).length');
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.ide('qbCover(340)');
+    await t.ide(`{ const y = ${TOUCH}.typist, press = y.press; window.__backs = []; y.press = function (codes) { if (codes[0] === 'Backspace') __backs.push(1); return press.call(this, codes); }; } 1`);
+    await until('text of a size to read', async () => await cell() >= 6, 5000).catch((e) => failures.push(e.message));
+    await t.bar('zoom');
+    await until('the whole width after Zoom', async () => { const [left, , right] = await t.box('Module.qbrtState().canvas'); return left >= -1 && right <= 391; }, 5000).catch((e) => failures.push(e.message));
+    await t.bar('zoom');
+
+    await insert("'first line\n'second line\n'third line\n");
+    await t.shows("'third line");
+    await t.settled();
+    const word = async (text) => {
+      for (let i = 1; i <= text.length; i++)
+        await compose(text.slice(0, i));
+      await t.settled();
+    };
+    await word("'com");
+    await t.shows("'com");
+    expect('Backspaces before a move', await backs(), 0);
+    await t.tap(...await spot(1, 12));
+    await t.settled();
+    await insert('REM com ');
+    await t.shows("'first lineREM com");
+    await t.settled();
+    expect('Backspaces after a tap', await backs(), 0);
+    const text = await t.lines();
+    for (const line of ["'first lineREM com", "'second line", "'third line", "'com"])
+      expect(line + ' after a tap', text.some((l) => l.includes(line)), true);
+
+    const [x, y] = await spot(2, 5);
+    for (const [what, move] of [
+      ['the wheel', () => t.page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 100 })],
+      ['Undo', () => t.bar('Undo')], ['a dialog', () => t.bar('Save')]]) {
+      await word('teh');
+      await move();
+      if (what === 'a dialog')
+        await t.shows(/< *Cancel *>/);
+      await t.settled();
+      await insert('the ');
+      await t.settled();
+      expect('Backspaces after ' + what, await backs(), 0);
+    }
+    await t.bar('Esc');
+    await t.settled();
+    // a letter in a menu opens a dialog
+    await t.bar('Alt');
+    await insert('f');
+    await t.shows('Save As');
+    await t.settled();
+    await compose('s');
+    await t.shows(/< *Cancel *>/);
+    await t.settled();
+    await insert('Save ');
+    await t.settled();
+    expect('Backspaces after a letter in a menu', await backs(), 0);
+    await t.bar('Esc');
+    await t.settled();
+    for (const line of ["'second line", "'third line"])
+      expect(line + ' after all of it', (await t.lines()).some((l) => l.includes(line)), true);
+
+    // and without a move a correction is one, however late
+    await t.bar('End');
+    await insert(" '");
+    await word('teh');
+    await sleep(3000);
+    await insert('the ');
+    await t.settled();
+    expect('Backspaces of a late correction', await backs(), 2);
+    await t.shows("'the");
   },
 
   // The IDE's own check of the source goes on, and what it refuses is not built
@@ -776,7 +871,8 @@ const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/fir
 const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
-  phone: [{}, '', true],
+  phone: [{}, '', { phone: true }],
+  phonemoves: [{}, '', { phone: true }],
 };
 
 let failed = 0;
