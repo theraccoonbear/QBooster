@@ -36,7 +36,7 @@ ADR-1728 chose Clang and LLD as WebAssembly in the page and made the kit they li
 **A program runs in a frame of its own origin.** The frame has `sandbox="allow-scripts"` without `allow-same-origin`. The module is sent to it as bytes (a compiled module cannot cross to another origin). In the frame, `program.js` starts `page.js` and the kit's glue unchanged. It refuses to start when its origin is not `null`, and takes a module only from the window around it: otherwise a page elsewhere could frame it without the sandbox and run its own code with this site's origin. What a program can reach:
 
 - it is WebAssembly that can call only the glue's 65 imports;
-- the keys of the browser, F5 for one, are the program's: `program.js` takes them from its first line on, and the frame cannot have the focus before that;
+- the keys of the browser, F5 for one, are the program's: `program.js` takes them from its first line on, until the runtime does, and the frame cannot have the focus before that;
 - if it could run script, that script would be in the frame, with no access to the page around it, to the site's storage, databases, cookies and files, and could not navigate the page or open windows;
 - HTTP requests of `curl_qb64` carry the origin `null` and reach only servers that allow every origin;
 - files are in memory and are gone with the frame. Kept folders (ADR-1067) are not available;

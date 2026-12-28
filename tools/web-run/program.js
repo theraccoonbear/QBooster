@@ -14,11 +14,13 @@
 (function () {
   'use strict';
   // The browser's own keys (F5) are the program's from here on, not from the start of the runtime: this frame
-  // gets the keyboard before that, and a reload loses what is in the page around it.
-  window.addEventListener('keydown', function (e) {
+  // gets the keyboard before that, and a reload loses what is in the page around it. Then the runtime takes
+  // them, all but the keys that paste (docs/adr/1709-*.md).
+  var take = function (e) {
     if (!e.isComposing)
       e.preventDefault();
-  }, true);
+  };
+  window.addEventListener('keydown', take, true);
   var tell = function (state, more) { parent.postMessage(Object.assign({ state: state }, more), '*'); };
   var once = function (fn) { return function () { var f = fn; fn = function () {}; f.apply(null, arguments); }; };
   var output = once(function () { tell('output'); });
@@ -61,7 +63,9 @@
           options.onFirstFrame = function () { first(); output(); };
           options.onEnd = function (code) { end(code); tell('ended', { code: code, frames: Module.qbrtState().frames > 0 }); };
           started = true;
+          // it listens to the keys when this returns
           var run = start(options);
+          window.removeEventListener('keydown', take, true);
           run.catch(failed);
           return run;
         };
