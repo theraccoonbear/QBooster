@@ -41,8 +41,8 @@
 #   make TARGET=wasm [WASM=jspi|asyncify] all|test|rt-test  the runtime and programs for wasm32
 #                       with emcc, run under node, host-driven (docs/adr/1064-*.md; in the dev image's
 #                       emscripten stage: QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make ...);
-#                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh and
-#                       scripts/browser-touch-keys-test.sh
+#                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh,
+#                       scripts/browser-touch-keys-test.sh and scripts/browser-keyboard-test.sh
 #   make TARGET=wasm BACKEND=browser [WASM=...]  the runtime for a web page (docs/adr/1066-*.md;
 #                       files kept across visits and HTTP through fetch: docs/adr/1067-*.md)
 #   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)

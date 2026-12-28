@@ -18,8 +18,9 @@
 // (32768 / 65535) * 2 - 1, not 0. Like libstem, the pad reports nothing
 // until a value changes.
 //
-// Programs that read only the keyboard get on-screen keys instead of the pad
-// (KeyControls, below; docs/adr/1668-*.md).
+// Programs that read only the keyboard can have on-screen keys instead of the
+// pad (KeyControls, below; docs/adr/1668-*.md). A page that names neither gets
+// the device's own keyboard (keyboard.js, docs/adr/1779-*.md).
 //
 // Layout: the controls take a band of the stage that the screen is not
 // placed in, so they never cover the game: the side columns in landscape,
