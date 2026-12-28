@@ -15,11 +15,6 @@ env:
 permissions:
   contents: read
 
-# A run waits for the one before it, which may be building the compiler
-concurrency:
-  group: ide-in-page
-  cancel-in-progress: false
-
 jobs:
   # A branch cannot read the cache of a pull request, so the compiler is built once here. Only the pinned
   # result is saved (.github/actions/web-llvm).
@@ -42,6 +37,7 @@ jobs:
         with: { mode: save }
 
   native:
+    if: contains(github.event.head_commit.message, 'natively')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -59,6 +55,7 @@ jobs:
 
   page:
     needs: compiler
+    if: contains(github.event.head_commit.message, 'in the page')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:

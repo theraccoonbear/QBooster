@@ -60,12 +60,21 @@ native)
         kill -0 $job 2>/dev/null || die "$name ended before it had loaded the source"
         sleep 0.02
     done
-    pid=$(grep -lx qb64pe /proc/[0-9]*/comm 2>/dev/null | head -n 1 | cut -d/ -f3)
+    # not a child of its own that is about to run a SHELL command
+    pid=
+    for p in $(grep -lx qb64pe /proc/[0-9]*/comm 2>/dev/null | cut -d/ -f3); do
+        [ "$(cat "/proc/$(awk '/^PPid/ { print $2 }' "/proc/$p/status")/comm")" != xinject ] || pid=$p
+    done
     [ -n "$pid" ] || die "no process of $name"
     opened=$(now) cpu0=$(cpu)
     [ "${2:-}" != profile ] || kill -USR1 "$pid"
     until [ -s "$dir/made" ]; do
-        kill -0 "$pid" 2>/dev/null || die "$name ended during the pass"
+        kill -0 "$pid" 2>/dev/null || {
+            wait $job
+            echo "status $?; $(($(now) - opened)) ms after the source was loaded; $(wc -c <"$OUT/$name.log") bytes in its log"
+            grep -oE '^(xinject|qbrt|Unhandled|Illegal|Segmentation|double free|malloc|free)[A-Za-z0-9 #:.,()_-]{0,80}' "$OUT/$name.log" | head -n 5
+            die "$name ended during the pass"
+        }
         [ $(($(now) - opened)) -lt 1100000 ] || die "$name: no make in 1100 s"
         sleep 0.02
     done
