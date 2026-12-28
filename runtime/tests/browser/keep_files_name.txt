@@ -1,0 +1,56 @@
+--- run 1 
+no file yet
+a file: error 0  0 
+kept: text 0
+a folder: error 0  0 
+kept: one
+kept: two
+a folder onto an empty folder: error 0  0 -1 
+a folder onto a file: error 5 -1 -1 
+a file onto a folder: error 5 -1 -1 
+a file into a missing folder: error 53 -1 
+a missing file: error 53  0 
+from the start folder: error 0  0 
+kept: back
+no file yet
+an open file: error 0  0 
+kept: before 0 
+kept: after 0 
+--- run 2 
+kept: text 0
+a file: error 0  0 
+kept: text 1
+a folder: error 5 -1 
+kept: one
+kept: two
+a folder onto an empty folder: error 0  0 -1 
+a folder onto a file: error 5 -1 -1 
+a file onto a folder: error 5 -1 -1 
+a file into a missing folder: error 53 -1 
+a missing file: error 53  0 
+from the start folder: error 0  0 
+kept: back
+kept: before 0 
+kept: after 0 
+an open file: error 0  0 
+kept: before 1 
+kept: after 1 
+--- run 3 
+kept: text 1
+a file: error 0  0 
+kept: text 1
+a folder: error 5 -1 
+kept: one
+kept: two
+a folder onto an empty folder: error 0  0 -1 
+a folder onto a file: error 5 -1 -1 
+a file onto a folder: error 5 -1 -1 
+a file into a missing folder: error 53 -1 
+a missing file: error 53  0 
+from the start folder: error 0  0 
+kept: back
+kept: before 1 
+kept: after 1 
+an open file: error 0  0 
+kept: before 1 
+kept: after 1 

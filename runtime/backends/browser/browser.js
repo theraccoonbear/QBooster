@@ -539,7 +539,7 @@ addToLibrary({
   // so pages under different paths of one origin (GitHub Pages: main's page
   // and each preview) keep their own files. Without IndexedDB, or when it
   // refuses, the directories stay in memory and the program runs the same.
-  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS'],
+  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS', '$qbrtWebTruncates'],
   $qbrtWebStorage: async (dirs, key) => {
     var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [] };
     if (!dirs.length)
@@ -559,7 +559,9 @@ addToLibrary({
     try {
       for (var d of dirs) {
         FS.mkdirTree(d);
-        roots.push(FS.mount(IDBFS, { autoPersist: true }, d));
+        var root = FS.mount(IDBFS, { autoPersist: true }, d);
+        qbrtWebTruncates(root.node_ops);
+        roots.push(root);
       }
     } catch (e) {
       return fail(e);
@@ -577,6 +579,91 @@ addToLibrary({
     st.state = 'persistent';
     st.dirs = dirs.slice();
     st.roots = roots;
+  },
+
+  // IDBFS writes a file back after a write to it is followed by its close, and
+  // only if its time has changed. Emptying a file (OPEN FOR OUTPUT, then
+  // CLOSE) is no write to it and leaves its time (Emscripten 7.0.5): a change
+  // of size through ops, a kept directory's node_ops, does both here.
+  $qbrtWebTruncates: (ops) => {
+    var setattr = ops.setattr;
+    ops.setattr = (node, attr) => {
+      setattr(node, attr);
+      if (attr.size !== undefined) {
+        node.mtime = node.ctime = Date.now();
+        node.isModified = true;
+      }
+    };
+  },
+
+  // NAME between two directories that the page mounts separately, a kept one
+  // and another: Emscripten's rename refuses it (EXDEV), but to the program
+  // they are one disk. The file or folder is copied and the old one deleted,
+  // with the results rename() has on one disk: 0 done, 1 no such file, 2 into
+  // itself, 3 any other failure. Everything is read before anything changes.
+  // A file that is open stays open, under its new name.
+  qbrt_browser_js_move__deps: ['$FS', '$PATH_FS', '$UTF8ToString'],
+  qbrt_browser_js_move: (fromPtr, toPtr) => {
+    var from = PATH_FS.resolve(UTF8ToString(fromPtr)), to = PATH_FS.resolve(UTF8ToString(toPtr));
+    var within = (p, dir) => (p + '/').startsWith(dir + '/');
+    var stat = (p) => {
+      try {
+        return FS.lstat(p);
+      } catch (e) {
+        return null;
+      }
+    };
+    var list = [];
+    var read = (p, q) => {
+      var s = FS.lstat(p), node = FS.lookupPath(p).node;
+      if (FS.isDir(s.mode)) {
+        list.push({ p, q, s });
+        for (var name of FS.readdir(p))
+          if (name !== '.' && name !== '..')
+            read(p + '/' + name, q + '/' + name);
+      } else if (FS.isFile(s.mode)) {
+        list.push({ p, q, s, node, data: FS.readFile(p) });
+      } else {
+        throw new Error('neither a file nor a folder');
+      }
+    };
+    var a = stat(from), b = stat(to);
+    if (!a)
+      return 1;
+    if (within(to, from))
+      return 2;
+    for (var m of FS.getMounts(FS.root.mount))
+      if (within(m.mountpoint, from))
+        return 3;
+    try {
+      read(from, to);
+      // refuses a new name of the other kind and a folder that is not empty
+      if (b)
+        FS.isDir(a.mode) ? FS.rmdir(to) : FS.unlink(to);
+      for (var e of list) {
+        if (e.node) {
+          FS.writeFile(e.q, e.data, { canOwn: true });
+          var node = FS.lookupPath(e.q).node;
+          for (var st of FS.streams)
+            if (st && st.node === e.node) {
+              st.node = node;
+              st.path = e.q;
+              st.stream_ops = node.stream_ops;
+            }
+        } else {
+          FS.mkdir(e.q);
+        }
+        FS.chmod(e.q, e.s.mode);
+      }
+      // the innermost first: a file made in a folder changes the folder's time
+      for (var e2 of list.reverse()) {
+        FS.utime(e2.q, e2.s.atime, e2.s.mtime);
+        e2.node ? FS.unlink(e2.p) : FS.rmdir(e2.p);
+      }
+    } catch (err) {
+      return 3;
+    }
+    return 0;
   },
 
   // true when no write-back is waiting or under way

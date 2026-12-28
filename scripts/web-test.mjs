@@ -75,6 +75,8 @@
 //         fragment must go to apps/sss/ with the fragment (redirect() below).
 //   touchoff  with --touch 1 and ?touch=0 in the URL: a touch screen shows no touch controls and
 //         the screen is not placed to leave them room (touchOff() below).
+//   qtrek  without --touch: the game's screens and keys, and its high score after a reload
+//         (pinned() and qtrekHighScore() below).
 //   deepcable, qtrek, mars-rescue  with --touch 1: the game played by touch on the on-screen
 //         keys of its manifest entry (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md), in
 //         landscape and in portrait. --mutate 1 rotates the buttons' key codes and swaps the
@@ -246,7 +248,8 @@ async function ended(page, ms = 60000) {
 
 // persist: the program (conformance/files_persist.bas, built with --args once
 // and its directory under a kept one, or runtime/tests/browser/start_dir.bas,
-// which saves in the directory the page starts in) is loaded once per "--- run N" section
+// which saves in the directory the page starts in, or keep_files.bas there,
+// which saves beside the program too) is loaded once per "--- run N" section
 // of its blessed output, the page reloaded in between, in one browser
 // profile: load N must print section N, which qb64pe printed for the Nth run
 // over the files the runs before left.
@@ -966,6 +969,7 @@ const PINNED = {
       { what: 'Esc: back to the title screen', key: ['Escape', 'Escape'], has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
       { what: 'Esc: leaves the game (SYSTEM)', key: ['Escape', 'Escape'], ends: 0 },
     ],
+    then: qtrekHighScore,
   },
   'mars-rescue': {
     settle: 400,
@@ -1061,6 +1065,35 @@ async function pinned(page, name) {
     counts.push(`${st.what}${Object.keys(seen.n).length ? ' [' + Object.entries(seen.n).map(([h, n]) => `#${h} ${n}`).join(', ') + ']' : ''}`);
   }
   say(`${good} of ${PINNED[name].steps.length} steps as expected (${counts.join('; ')})`);
+  if (PINNED[name].then)
+    await PINNED[name].then(page);
+}
+
+// qtrek's high score (#727): the game keeps it in QTREK.HI, which it makes with a bare name at its
+// start (loadHiScore) and writes when a game ends above it (saveHiScore). Winning one here would take
+// a game of chance, so the page writes the file as saveHiScore does; after a reload the title screen
+// must show that score: row 19, centred, colour #ffbe00, read as the character cells with that colour.
+async function qtrekHighScore(page) {
+  const file = '/app/QTREK.HI';
+  if (!(await page.eval(`Module.qbrtFS.analyzePath('${file}').exists`)))
+    return fail(`the game has made no ${file}`);
+  await page.eval(`Module.qbrtFS.writeFile('${file}', ' 4321 \\r\\n')`);
+  await until('the files to be written back', () => page.eval('Module.qbrtStorageIdle()'), 30000);
+  await page.send('Page.reload');
+  await settled(page, `window.qbrtPage && qbrtPage.phase === 'ready'`, 'the page to be loaded again');
+  await begin(page);
+  const row = () => page.eval(`(() => { const c = document.getElementById('canvas');
+    if (c.width !== 320) return ''; const d = c.getContext('2d').getImageData(0, 18 * 8, 320, 8).data; let s = '';
+    for (let x = 0; x < 40; x++) { let on = false; for (let i = 0; i < 64; i++) { const k = 4 * ((i >> 3) * 320 + x * 8 + (i & 7));
+      on = on || (d[k] << 16 | d[k + 1] << 8 | d[k + 2]) === 0xffbe00; } s += on ? '#' : ' '; } return s; })()`);
+  const want = ' '.repeat(12) + 'High score: 4321'.replace(/\S/g, '#') + ' '.repeat(12);
+  let seen = '';
+  try {
+    await until('the high score', async () => (seen = await row()) === want, 20000);
+    say('the high score is on the title screen after a reload');
+  } catch (e) {
+    fail(`the title screen shows no high score of four digits after a reload: '${seen}'`);
+  }
 }
 
 // artillery: the gallery app (apps/artillery, Hoverlob) from its own page: Space on the title, then
