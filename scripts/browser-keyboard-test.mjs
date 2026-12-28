@@ -142,6 +142,14 @@ for (const { name, gives, steps } of PHONES) {
 
 // --- text -------------------------------------------------------------------
 {
+  const r = rig();
+  check('a named key that an input method handles is not for the program', r.key('a', 'KeyA', { keyCode: 229 }), true);
+  r.type('b');
+  check('only what it writes', r.give(), 'b');
+  check('the key without the input method', r.key('a', 'KeyA'), false);
+  check('is down and up again', r.give(), 'a');
+}
+{
   const all = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
   const r = rig();
   r.type(all);

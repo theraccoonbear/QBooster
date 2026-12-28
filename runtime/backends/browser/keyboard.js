@@ -265,10 +265,13 @@ var qbrtKeyboard = ((touch, keys) => {
     }
 
     keydown(e) {
+      const id = e.code || e.key;
       this.expect = null;
+      this.taken.delete(id);
       if (e.isComposing || e.keyCode === 229 || e.key === 'Unidentified' || e.key === 'Process') {
         // the keyboard's own: its text, if it has any, comes as an edit
         e.stopPropagation();
+        this.taken.add(id);
         return;
       }
       const known = keys.usage(e.code) !== 0;
@@ -287,7 +290,7 @@ var qbrtKeyboard = ((touch, keys) => {
       if (soft || code && (!known || this.typist.mods.size)) {
         e.preventDefault();
         e.stopPropagation();
-        this.taken.add(e.code || e.key);
+        this.taken.add(id);
         if (soft)
           this.typist.type(char);
         else

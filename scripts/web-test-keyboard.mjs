@@ -26,6 +26,11 @@ export const VIEW = '(' + (() => {
   };
 }) + ')()';
 
+// what each key of the bar is, not taken from the bar's own table
+const BAR = { Esc: 'Escape', Tab: 'Tab', Left: 'ArrowLeft', Up: 'ArrowUp', Down: 'ArrowDown', Right: 'ArrowRight', Del: 'Delete',
+              Home: 'Home', End: 'End', PgUp: 'PageUp', PgDn: 'PageDown',
+              ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['F' + (i + 1), 'F' + (i + 1)])) };
+
 const PORTRAIT = [390, 844, 340], LANDSCAPE = [844, 390, 200];
 const T = 'Module.qbrtState().touch';
 
@@ -192,7 +197,8 @@ export async function keyboard(page, tools) {
   p.check('there is no pad', await page.eval('!document.querySelector(".qbrt-touch") && !Module.qbrtState().padIds'));
 
   // what a keyboard's own keys give, for the bar's to give the same
-  const bar = (await page.eval('qbrtKeyboard.KEYS.map((k) => [k.id, k.codes[0]])')).filter(([id]) => id !== 'F10');
+  const bar = Object.entries(BAR).filter(([id]) => id !== 'F10');
+  p.check('the keys of the bar', await page.eval('qbrtKeyboard.KEYS.map((k) => k.id).join()') === Object.keys(BAR).join());
   const wanted = {};
   for (const [id, code] of bar) {
     await p.press(code, code);
