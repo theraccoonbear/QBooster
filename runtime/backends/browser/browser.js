@@ -626,14 +626,15 @@ addToLibrary({
   // --- the host loop ---------------------------------------------------------
 
   // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, touchKeys, pollBudgetNs, persist, storageKey,
-  // onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
+  // startDir, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
   // default), 'on' or 'off' (touch.js, Controls.start); touchKeys is the program's
   // on-screen keys, config.js's touch (touch.js, checkSpec). persist lists the
   // directories kept across visits (default none), storageKey names their
-  // databases ($qbrtWebStorage).
+  // databases ($qbrtWebStorage). startDir is the directory the program is
+  // started from, its _STARTDIR$ (default the file system's current one, /).
   $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
@@ -686,6 +687,10 @@ addToLibrary({
     // the program's directory, which it makes current: the data package may
     // not have made it
     FS.mkdirTree(prog.replace(/\/[^/]*$/, '') || '/');
+    if (opts.startDir) {
+      FS.mkdirTree(opts.startDir);
+      FS.chdir(opts.startDir);
+    }
     qbrtWebHidden();
     var argv = [prog].concat(opts.args || []);
     var ptrs = _malloc(4 * (argv.length + 1));

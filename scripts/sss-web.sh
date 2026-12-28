@@ -17,6 +17,8 @@
 # package at /app/assets and the game at /app/sss, started with no arguments:
 # the data notice and the callsign prompt appear as in the desktop build
 # (the page's ?args= passes arguments, e.g. --no-telem; docs/adr/1067-*.md).
+# It is started from /, which the page does not keep: its telemetry CSV, which
+# grows with every session, goes to the directory it is started from.
 #
 # Then, unless --build-only, scripts/web-serve.py serves build/web on
 # http://127.0.0.1:N/ (default 8066) until Ctrl-C: open that address in a
@@ -47,7 +49,7 @@ SSS=$(cd "$SSS" && pwd -P)
 
 if command -v emcc >/dev/null 2>&1; then
     SSS_DIR="$SSS" SSS_GAME_OUT="$GAME" scripts/sss-game.sh --root-only || die "cannot make SSS's launch tree"
-    scripts/web-build.sh --build-vars "$ROOT/tools/apps/sss/build-vars" --data "$GAME/root/assets@/app/assets" --program /app/sss \
+    scripts/web-build.sh --build-vars "$ROOT/tools/apps/sss/build-vars" --data "$GAME/root/assets@/app/assets" --program /app/sss --start-dir / \
         --title "Super Spaceguy Shooter" "$GAME/root/sss.bas" "$OUT" ||
         die "the build failed (see above)"
 else

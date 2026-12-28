@@ -1,0 +1,23 @@
+--- run 1 
+started in the expected directory-1 
+the program's directory is current-1 
+packaged: from the package
+no file yet
+no file yet
+still packaged-1 
+--- run 2 
+started in the expected directory-1 
+the program's directory is current-1 
+packaged: from the package
+kept: line 1 
+kept: line 1 
+still packaged-1 
+--- run 3 
+started in the expected directory-1 
+the program's directory is current-1 
+packaged: from the package
+kept: line 1 
+kept: line 2 
+kept: line 1 
+kept: line 2 
+still packaged-1 
