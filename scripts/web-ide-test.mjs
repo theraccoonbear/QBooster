@@ -9,9 +9,10 @@
 // canvas by the shapes of the runtime's 8 by 16 font. Prints one line per check, with the times and the
 // memory measured; exits 0 when all pass.
 import { readFileSync, readdirSync } from 'node:fs';
-import { Browser, sleep, until } from './web-cdp.mjs';
+import { fileURLToPath } from 'node:url';
+import { Browser, sleep, until as poll } from './web-cdp.mjs';
 
-const opt = {}, names = [];
+export const opt = {}, names = [];
 for (let i = 2; i < process.argv.length; i++) {
   if (process.argv[i].startsWith('--'))
     opt[process.argv[i].slice(2)] = process.argv[++i];
@@ -22,6 +23,10 @@ if (!opt.chrome || !opt.url) {
   console.error('usage: web-ide-test.mjs --chrome BIN --url URL [--show 1] [NAME...]');
   process.exit(2);
 }
+
+// for scripts/ide-in-page.mjs: every wait N times as long
+opt.names = names;
+const until = (what, fn, ms = 30000, every) => poll(what, fn, ms * Number(opt.slow ?? 1), every);
 
 let failures = [];
 const expect = (what, got, want) => {
@@ -39,7 +44,7 @@ for (let c = 126; c > 32; c--)
   shapes.set(font[c], String.fromCharCode(c));
 
 // In the page: the shape of each character cell, 0 where the pixel has the colour of the cell's corner
-const SCREEN = `(() => {
+export const SCREEN = `(() => {
   const c = document.getElementById('canvas'), w = c.width, rows = [];
   const d = new Uint32Array(c.getContext('2d').getImageData(0, 0, w, c.height).data.buffer);
   for (let y = 0; y + 16 <= c.height; y += 16) {
@@ -66,14 +71,18 @@ const CODES = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']
 const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() : /^\d$/.test(c) ? 'Digit' + c : c);
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
 
-class Ide {
-  async open(browser, files = {}, args = '') {
+// the text of what SCREEN gives
+export const readScreen = (rows) => rows.map((row) => row.map((s) => shapes.get(s) ?? ' ').join('').trimEnd());
+
+export class Ide {
+  // watch: a script that runs before the page's own; before: an expression, evaluated before the IDE starts
+  async open(browser, files = {}, args = '', watch = '', before = '') {
     const t = this;
     t.log = [];
     t.contexts = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
-    t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + encodeURIComponent(args)), `window.__runs = [];
+    t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + encodeURIComponent(args)), `${watch}; window.__runs = [];
       window.__reads = 0;
       for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
       // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
@@ -103,6 +112,8 @@ class Ide {
     t.ready = Math.round(await t.page.eval('performance.now()'));
     for (const [path, text] of Object.entries(files))
       await t.page.eval(`FS.mkdirTree(${JSON.stringify(path.replace(/\/[^/]*$/, ''))}); FS.writeFile(${JSON.stringify(path)}, ${JSON.stringify(text)}); 1`);
+    if (before)
+      await t.page.eval(before);
     const start = Date.now();
     await t.page.mouse('mousePressed', 640, 700, 'left');
     await t.page.mouse('mouseReleased', 640, 700, 'left');
@@ -112,7 +123,7 @@ class Ide {
   }
 
   async lines() {
-    return (await this.page.eval(SCREEN)).map((row) => row.map((s) => shapes.get(s) ?? ' ').join('').trimEnd());
+    return readScreen(await this.page.eval(SCREEN));
   }
 
   async shows(what, ms = 15000) {
@@ -690,8 +701,9 @@ const opened = {
   include: [INCLUDING, '/app/dossié/main.bas'],
 };
 
+const direct = process.argv[1] === fileURLToPath(import.meta.url);
 let failed = 0;
-for (const name of names.length ? names : Object.keys(checks)) {
+for (const name of !direct ? [] : names.length ? names : Object.keys(checks)) {
   if (!checks[name]) {
     console.error('web-ide-test: no check ' + name);
     process.exit(2);
@@ -722,5 +734,7 @@ for (const name of names.length ? names : Object.keys(checks)) {
       console.log('  log: ' + l.slice(0, 300));
   }
 }
-console.log(`web-ide-test: ${failed ? failed + ' failed' : 'all passed'}`);
-process.exit(failed ? 1 : 0);
+if (direct) {
+  console.log(`web-ide-test: ${failed ? failed + ' failed' : 'all passed'}`);
+  process.exit(failed ? 1 : 0);
+}

@@ -39,3 +39,38 @@ jobs:
       - if: steps.look.outputs.hit != 'true'
         uses: ./.github/actions/web-llvm
         with: { mode: save }
+
+  # Each step is tried whatever came of the one before it; a step that fails makes the job fail
+  trial:
+    needs: compiler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      QBOOSTER_DEV_TIMEOUT: 7200
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/web-llvm
+        with: { mode: restore }
+      - run: scripts/web-llvm.sh verify
+      - run: scripts/fetch-web-clang.sh
+      - id: prepare
+        run: scripts/dev.sh scripts/ide-in-page.sh prepare
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh build native 2
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh build native 1
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh build page 2
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh build page 1
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh use native-2
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh check run file graphics error
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh use page-2
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh check run
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: scripts/dev.sh scripts/ide-in-page.sh itself
