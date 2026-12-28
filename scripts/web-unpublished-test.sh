@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# Checks that nothing keeps or publishes the page that compiles BASIC, its compiler or its kit
+# Checks that nothing keeps or publishes the page that compiles BASIC, its compilers or its kit
 # (docs/adr/1731-*.md): publishing them needs an explicit go-ahead. Run by make test; no network.
 #
 # usage: scripts/web-unpublished-test.sh
 #
-#   1. The names web-run, web-kit and web-clang (the directories under build/, the jobs, the scripts) may
-#      stand only in the lines and files of ALLOWED below. Every line of every text file in .github,
+#   1. The names web-run, web-kit, web-clang and web-llvm (the directories under build/, the jobs, the
+#      scripts) may stand only in the lines and files of ALLOWED below. Every line of every text file in .github,
 #      scripts/, tools/, apps/ and runtime/ and of the Makefile is read, except those that begin as a
 #      comment (#, //, /* or an asterisk and a space): so an upload, a deploy or a copy that
 #      names one of the directories is found in whatever form it is written.
 #   2. A path in .github that takes them in without the name is found too: build, build/*, build/web*, an
 #      expression in place of a part of the name, and a value that is the whole checkout. In the scripts
 #      and the Makefile, where build/ itself is used everywhere, only patterns such as build/web* are.
-#   3. Git tracks nothing of them.
+#   3. The one action that keeps the compiler of scripts/web-llvm.sh, in the Actions cache, uses nothing but
+#      actions/cache, and its workflow nothing but the checkout and actions of this repository.
+#   4. Git tracks nothing of them.
 #
 # Not found: a name that a script puts together from variables, a copy made by an allowed script itself
 # (a change there needs a look in review), and a program that is told to take build/ as a whole outside
@@ -24,19 +26,30 @@ mkdir -p "$ROOT/build" || exit 2
 T=$(mktemp -d "$ROOT/build/web-unpublished-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 
-NAMES=':(.*[^A-Za-z0-9])?web-(run|kit|clang)([^A-Za-z0-9]|$)'
+NAMES=':(.*[^A-Za-z0-9])?web-(run|kit|clang|llvm)([^A-Za-z0-9]|$)'
 # a FILE:LINE with one of the names, and those that may have one: FILE:LINE as extended regular
 # expressions for all of it, LINE without the spaces around it
 ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit):|- web-(run|kit)|web-(run|kit)=\$\{\{ needs\.web-(run|kit)\.result \}\})
 \.github/workflows/ci\.yml:- run: scripts/dev\.sh make TARGET=wasm web-(run|kit)-test
 \.github/workflows/ci\.yml:- run: scripts/fetch-web-clang\.sh
+\.github/workflows/(ci|web-llvm)\.yml:(- )?uses: \./\.github/actions/web-llvm
+\.github/workflows/web-llvm\.yml:(name: web-llvm|- (\.github/workflows/web-llvm\.yml|\.github/actions/web-llvm/\*\*|scripts/web-llvm\*|tools/web-llvm/\*\*)|group: web-llvm-\$\{\{ github\.ref \}\})
+\.github/workflows/web-llvm\.yml:- run: scripts/web-llvm\.sh (fetch|verify|build \$\{\{ matrix\.name \}\})
+\.github/workflows/web-llvm\.yml:run: mkdir build/web-llvm-again && cp build/web-llvm/manifest\.json build/web-llvm-again/
+\.github/workflows/web-llvm\.yml:- run: diff build/web-llvm/manifest\.json build/web-llvm-again/manifest\.json
+\.github/actions/web-llvm/action\.yml:(name: web-llvm|description: look .*|path: build/web-llvm(-again)?|run: echo "key=\$\(scripts/web-llvm\.sh key\)" >> "\$GITHUB_OUTPUT")
+\.github/actions/web-llvm/action\.yml:(Look up, restore or save|Actions cache, under a key|is kept in: this action).*
 Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit)(-test)?:|\$\(error make web-(run|kit)[^&|;]*(; scripts/web-run\.sh builds and serves it\))?)
 Makefile:scripts/web-(run --build-only|(run|kit)(-test)?\.sh|run\.sh --build-only)
-scripts/(fetch-web-clang|web-(run|kit)(-test)?|web-run-pages-test|web-unpublished-test)\.sh:.*
+scripts/(fetch-web-clang|web-(run|kit|llvm)(-test)?|web-run-pages-test|web-unpublished-test)\.sh:.*
+tools/web-llvm/(CMakeLists\.txt|main\.cpp):.*
 scripts/web-(kit|kit-test|run-test)\.mjs:.*
 tools/web-run/[a-z.]*:.*'
+# the lines that put the compiler in the Actions cache, which 3. looks at
+CACHED='\.github/actions/web-llvm/action\.yml:path: build/web-llvm(-again)?'
 FILES=(build/web-run-pages/page/index.html build/web-run-pages/page/clang/llvm.core.wasm build/web-run-pages/page/kit/lib/libqbrt.a build/web-kit/lib/libqbrt.a
-    build/web-kit-test/strings.kit/jspi/program.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs)
+    build/web-kit-test/strings.kit/jspi/program.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs
+    build/web-llvm/clang.wasm build/web-llvm-work-a/program/bin/clang.wasm)
 
 lines() { # PATH...: FILE:LINE of each line that is no comment, without the spaces around it
     [ $# -gt 0 ] || return 0
@@ -82,7 +95,7 @@ scan() { # DIR: what is wrong in the tree at DIR
         for d in .github Makefile scripts tools apps runtime; do [ ! -e "$d" ] || dirs+=("./$d"); done
         lines "${dirs[@]}" >"$T/lines"
         grep -E "$NAMES" "$T/lines" | grep -vxE "$ALLOWED" | sed 's/^/not allowed to name them: /'
-        grep '^\.github/' "$T/lines" | takes all
+        grep '^\.github/' "$T/lines" | grep -vxE "$CACHED" | takes all
         grep -v '^\.github/' "$T/lines" | grep -vxE "$ALLOWED" | takes patterns
     )
 }
@@ -100,6 +113,19 @@ n=$(grep -c '^\.github/' "$T/lines") m=$(grep -cE "$NAMES" "$T/lines")
 [ "$n" -gt 1000 ] && [ "$m" -gt 50 ]
 ok "the files are read ($n lines of .github, $m with one of the names)" $?
 
+cache_only() { # DIR: what the action and the workflow of the compiler use besides what they may
+    grep -hE '^[[:space:]-]*uses:' "$1/.github/actions/web-llvm/action.yml" | grep -vE 'uses: actions/cache/(restore|save)@[0-9a-f]{40} # v[0-9.]+$'
+    grep -hE '^[[:space:]-]*uses:' "$1/.github/workflows/web-llvm.yml" | grep -vE 'uses: (actions/checkout@[0-9a-f]{40} # v[0-9.]+|\./\.github/actions/(web-llvm|dev-image))$'
+}
+[ -z "$(cache_only "$ROOT")" ]
+ok "the compiler is kept in the Actions cache only" $?
+for f in .github/actions/web-llvm/action.yml .github/workflows/web-llvm.yml; do
+    rm -rf "$T/w" && mkdir -p "$T/w/.github" && cp -r "$ROOT"/.github/{actions,workflows} "$T/w/.github/" || exit 2
+    echo '    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4' >>"$T/w/$f"
+    [ -n "$(cache_only "$T/w")" ]
+    ok "found: an upload in $f" $?
+done
+
 plant() { # NAME FILE TEXT: a tree with TEXT in FILE must be found
     rm -rf "$T/w" && mkdir -p "$(dirname "$T/w/$2")" || exit 2
     printf '%s\n' "$3" >"$T/w/$2"
@@ -107,7 +133,7 @@ plant() { # NAME FILE TEXT: a tree with TEXT in FILE must be found
     ok "found: $1" $?
 }
 W=.github/workflows/ci.yml
-for p in build/web-run/ build/web-kit 'build/web-clang/*.wasm' build/web-run-pages/page build build/ 'build/*' 'build/web*/' . '*' './build/web-run' \
+for p in build/web-run/ build/web-kit 'build/web-clang/*.wasm' build/web-llvm build/web-llvm-work-a/ build/web-run-pages/page build build/ 'build/*' 'build/web*/' . '*' './build/web-run' \
     '"build/web-run"' '${{ github.workspace }}/build/web-kit/' '${{ github.workspace }}' 'build/web-${{ matrix.x }}/' 'build/${{ matrix.x }}'; do
     plant "path: $p" "$W" "      path: $p"
     plant "a list with $p" "$W" "      path: |
@@ -124,6 +150,9 @@ plant "a copy of a pattern in a run line" "$W" '      - run: cp -r build/web-r* 
 plant "an archive in a run line" "$W" '      - run: tar czf x.tgz build'
 plant "an allowed line with more on it" "$W" '      - run: scripts/dev.sh make TARGET=wasm web-run-test && mv build/web-run-test site'
 plant "an action" .github/actions/x/action.yml '    - run: mv build/web-kit x'
+plant "the compiler in another action" .github/actions/x/action.yml '        path: build/web-llvm'
+plant "the compiler in another workflow" .github/workflows/nightly.yml '          path: build/web-llvm'
+plant "a script that copies the compiler" scripts/x.sh 'cp "$ROOT"/build/web-llvm/clang.wasm site/'
 plant "a script that copies one" scripts/x.sh 'cp -r "$ROOT/build/web-run" "$ROOT/build/site/run"'
 plant "a script that copies one by a variable" scripts/x.sh 'KIT=$ROOT/build/web-kit'
 plant "a script that copies a pattern" scripts/x.sh 'cp -r "$ROOT"/build/web* site/'

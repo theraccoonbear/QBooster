@@ -23,8 +23,8 @@
 # within its size budget, and, when it has a credit, credits.html and LICENSE.txt; no other directory is under apps/, so a
 # non-publishable app is absent, and so is it from the site's apps.json; the
 # whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
-# have, a .wasm only as the one of an app's jspi/ or asyncify/, and not the kit's glue, whatever its
-# name: so none of the page that compiles BASIC, its compiler and its kit, which are not published
+# have, a .wasm only as the one of an app's jspi/ or asyncify/, and neither the kit's glue nor a build of
+# Clang and LLD, whatever their names: so none of the page that compiles BASIC, its compiler and its kit, which are not published
 # (docs/adr/1731-*.md).
 #
 # Nothing is written. The first problem found is printed on standard error and
@@ -146,7 +146,9 @@ while IFS= read -r f; do
     case "$p" in
     apps/*/jspi/*/* | apps/*/asyncify/*/*) die "$f: not a file of the gallery or of an app's page" ;;
     apps/*/jspi/*.wasm | apps/*/asyncify/*.wasm)
-        [ "$(find "${f%/*}" -name '*.wasm' | wc -l | tr -d ' ')" = 1 ] || die "${f%/*} has more than one .wasm" ;;
+        [ "$(find "${f%/*}" -name '*.wasm' | wc -l | tr -d ' ')" = 1 ] || die "${f%/*} has more than one .wasm"
+        # LLVM's own text for a fatal error, in every build of Clang and LLD
+        ! LC_ALL=C grep -qaF 'LLVM ERROR: ' "$f" || die "$f: a compiler, not an app's program" ;;
     */program.js) die "$f: not a file of the gallery or of an app's page" ;;
     *.js)
         # the kit's glue reads this from the module it runs; emcc writes two numbers there (docs/adr/1728-*.md)

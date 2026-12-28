@@ -1,0 +1,81 @@
+name: web-llvm
+
+# The page's own Clang and LLD as WebAssembly (scripts/web-llvm.sh, docs/adr/1728-*.md): built from LLVM's
+# sources when the Actions cache does not have them, then checked. It runs when an input of the build or its
+# checks change, and by hand. ci.yml never builds it: its web-run job tests the page with it when the cache
+# has it. Nothing of the compiler is uploaded: artifacts of a public repository can be downloaded
+# (scripts/web-unpublished-test.sh).
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/web-llvm.yml
+      - .github/actions/web-llvm/**
+      - scripts/web-llvm*
+      - tools/web-llvm/**
+      - tools/container/Containerfile
+      - tools/container/install-emscripten-image.sh
+      - tools/container/pinned-packages.txt
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+env:
+  QBOOSTER_ENGINE: docker
+  QBOOSTER_DEV_TARGET: emscripten
+
+permissions:
+  contents: read
+
+# A run waits for the one before it on the same branch, which may be building what it needs.
+concurrency:
+  group: web-llvm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      hit: ${{ steps.look.outputs.hit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: look
+        uses: ./.github/actions/web-llvm
+        with: { mode: look }
+
+  # Twice, in different directories: the check job compares the two.
+  build:
+    needs: look
+    if: needs.look.outputs.hit != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      matrix:
+        name: [a, again]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/web-llvm.sh fetch
+      - run: scripts/web-llvm.sh build ${{ matrix.name }}
+      - if: matrix.name == 'a'
+        uses: ./.github/actions/web-llvm
+        with: { mode: save }
+      - if: matrix.name == 'again'
+        run: mkdir build/web-llvm-again && cp build/web-llvm/manifest.json build/web-llvm-again/
+      - if: matrix.name == 'again'
+        uses: ./.github/actions/web-llvm
+        with: { mode: save-again }
+
+  check:
+    needs: [look, build]
+    if: ${{ !cancelled() && needs.look.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/web-llvm
+        with: { mode: restore }
+      - run: scripts/web-llvm.sh verify
+      - run: diff build/web-llvm/manifest.json build/web-llvm-again/manifest.json

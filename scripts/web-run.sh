@@ -3,12 +3,14 @@
 # build/web-run-pages/page, and serve it on this host: open the address, type a program, press Run. The
 # server only hands out files; the compiler runs in the browser.
 #
-# usage: scripts/web-run.sh [--build-only] [--port N] [--name NAME]
+# usage: scripts/web-run.sh [--build-only] [--port N] [--name NAME] [--compiler interim|own]
 #
 # The build runs where emcc is: here when it is on PATH, else in the dev image's emscripten stage
-# through scripts/dev.sh. The interim compiler is fetched first (scripts/fetch-web-clang.sh, which
-# needs the network once). Then scripts/web-serve.py serves the page on http://127.0.0.1:N/ (default
-# 8067) until Ctrl-C, unless --build-only. A port in use is reported before anything is built.
+# through scripts/dev.sh. --compiler says which Clang and LLD the page gets (docs/adr/1728-*.md): the
+# interim package, the default, which is fetched first (scripts/fetch-web-clang.sh, which needs the network
+# once), or our own build of LLVM, which must be in build/web-llvm (scripts/web-llvm.sh; CI only). Then
+# scripts/web-serve.py serves the page on http://127.0.0.1:N/ (default 8067) until Ctrl-C, unless
+# --build-only. A port in use is reported before anything is built.
 #
 # Pages are in build/web-run-pages, which only this script uses, each in the directory NAME: lower-case
 # letters, digits and hyphens, default page. A page is built in a new directory beside them (.work.*,
@@ -26,7 +28,8 @@
 #   program/          the frame a program runs in: the browser page code (runtime/backends/browser/)
 #                     unchanged, started by program.js
 #   kit/              the kit (scripts/web-kit.sh)
-#   clang/            the interim compiler, and rodata.o for its linker (tools/web-run/rodata.c)
+#   clang/            the compiler: the interim one with its headers, and rodata.o for its linker
+#                     (tools/web-run/rodata.c), or our own, which uses the kit's headers
 #   qbooster/         qbooster as WebAssembly
 #   files.json        the size and SHA-256 of each file build.mjs downloads, and an id over all of them
 #
@@ -36,22 +39,28 @@
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-PAGES=$ROOT/build/web-run-pages CLANG=$ROOT/build/web-clang KIT=$ROOT/build/web-kit
+PAGES=$ROOT/build/web-run-pages CLANG=$ROOT/build/web-clang LLVM=$ROOT/build/web-llvm KIT=$ROOT/build/web-kit
 MARK=.made-by-web-run WORK=
 trap '[ -z "$WORK" ] || rm -rf -- "$WORK"' EXIT
 die() { echo "web-run: $*" >&2; exit 2; }
 
-BUILD_ONLY=0 PORT=8067 NAME=page
+BUILD_ONLY=0 PORT=8067 NAME=page COMPILER=interim
 while [ $# -gt 0 ]; do
     case "$1" in
     --build-only) BUILD_ONLY=1; shift ;;
     --port) [ $# -ge 2 ] || die "--port needs a number"; PORT=$2; shift 2 ;;
     --name) [ $# -ge 2 ] || die "--name needs a name"; NAME=$2; shift 2 ;;
-    *) die "usage: $0 [--build-only] [--port N] [--name NAME]" ;;
+    --compiler) [ $# -ge 2 ] || die "--compiler needs interim or own"; COMPILER=$2; shift 2 ;;
+    *) die "usage: $0 [--build-only] [--port N] [--name NAME] [--compiler interim|own]" ;;
     esac
 done
 # each letter by itself: a range such as a-z can take in others, depending on the locale
 case "$NAME" in '' | *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) die "--name takes lower-case letters, digits and hyphens, not '$NAME'" ;; esac
+case "$COMPILER" in
+interim) ;;
+own) [ -f "$LLVM/clang.wasm" ] || die "no $LLVM: scripts/web-llvm.sh builds it, in CI only" ;;
+*) die "--compiler is interim or own, not '$COMPILER'" ;;
+esac
 DEST=$PAGES/$NAME
 cd "$ROOT" || exit 2
 
@@ -81,10 +90,14 @@ build() {
     mkdir -p "$OUT/program" "$OUT/kit" "$OUT/clang" "$OUT/qbooster" || exit 2
     scripts/web-kit.sh "$KIT" || die "cannot build the kit"
     cp -r "$KIT"/{manifest.json,glue,lib,runtime,sys,clang,licenses} "$OUT/kit/" || exit 2
-    cp -r "$CLANG"/{clang.mjs,include} "$CLANG"/*.wasm "$OUT/clang/" || exit 2
-    local llvm
-    llvm=$(cd "$(dirname "$(command -v emcc)")/../bin" && pwd -P)
-    quiet "$llvm/clang" -target wasm32-unknown-emscripten -std=c99 -Wall -Wextra -O2 -c tools/web-run/rodata.c -o "$OUT/clang/rodata.o"
+    if [ "$COMPILER" = own ]; then
+        cp -r "$LLVM"/{clang.mjs,clang.wasm,licenses} "$OUT/clang/" || exit 2
+    else
+        cp -r "$CLANG"/{clang.mjs,include} "$CLANG"/*.wasm "$OUT/clang/" || exit 2
+        local llvm
+        llvm=$(cd "$(dirname "$(command -v emcc)")/../bin" && pwd -P)
+        quiet "$llvm/clang" -target wasm32-unknown-emscripten -std=c99 -Wall -Wextra -O2 -c tools/web-run/rodata.c -o "$OUT/clang/rodata.o"
+    fi
     # the compiler's own command line, over files in memory; the stack is a native program's
     quiet emcc -std=c99 -O2 -Wall -Wextra compiler/src/*.c -o "$OUT/qbooster/qbooster.mjs" -sMODULARIZE=1 -sEXPORT_ES6=1 \
         -sENVIRONMENT=web,worker -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 \
@@ -98,7 +111,7 @@ build() {
     [ "$(grep -c '<script' "$OUT/program/index.html")" = 1 ] && grep -q '<script src="program.js">' "$OUT/program/index.html" ||
         die "runtime/backends/browser/index.html has other scripts than config.js and page.js"
 
-    (cd "$OUT" && find kit clang qbooster -type f ! -path 'kit/licenses/*' -print0 | sort -z | xargs -0 sha256sum) >"$WORK/sums" || exit 2
+    (cd "$OUT" && find kit clang qbooster -type f ! -path '*/licenses/*' -print0 | sort -z | xargs -0 sha256sum) >"$WORK/sums" || exit 2
     (cd "$OUT" && while read -r sum path; do printf '%s\t%s\t%s\n' "$path" "$(stat -c %s "$path")" "$sum"; done) <"$WORK/sums" |
         jq -Rn --arg id "$(sha256sum <"$WORK/sums" | cut -d' ' -f1)" \
             '{$id, files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' >"$OUT/files.json" || die "cannot write files.json"
@@ -119,11 +132,11 @@ quiet() { # CMD...: must succeed and print nothing
 }
 
 if command -v emcc >/dev/null 2>&1; then
-    [ -f "$CLANG/clang.mjs" ] || die "no $CLANG: run scripts/fetch-web-clang.sh first, where there is a network"
+    [ "$COMPILER" = own ] || [ -f "$CLANG/clang.mjs" ] || die "no $CLANG: run scripts/fetch-web-clang.sh first, where there is a network"
     build
 else
-    scripts/fetch-web-clang.sh || die "cannot fetch the compiler"
-    QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh scripts/web-run.sh --build-only --name "$NAME" || die "the build failed (see above)"
+    [ "$COMPILER" = own ] || scripts/fetch-web-clang.sh || die "cannot fetch the compiler"
+    QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh scripts/web-run.sh --build-only --name "$NAME" --compiler "$COMPILER" || die "the build failed (see above)"
 fi
 [ "$BUILD_ONLY" = 1 ] && exit 0
 

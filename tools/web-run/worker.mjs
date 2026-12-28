@@ -107,14 +107,16 @@ async function runClang(args, files, out) {
   return runLlvm(command.slice(command[0] === '' ? 1 : 0), files, out);
 }
 
-async function runQBooster(args, files, out) {
+// A tool built with Emscripten, in a new instance: its loader, its module and the name it is started by,
+// and the directory it runs in
+async function runEmscripten(create, module, name, dir, args, files, out) {
   let said = '', reason = '', status;
-  const say = (line) => { said += line + '\n'; };
+  const say = (line) => { if (said.length < 200000) said += line + '\n'; };
   const m = await new Promise((resolve, reject) => {
-    qbooster.default({
-      print: say, printErr: say,
+    create({
+      thisProgram: name, print: say, printErr: say,
       instantiateWasm: (imports, done) => {
-        WebAssembly.instantiate(modules.qbooster, imports).then((instance) => done(instance, modules.qbooster)).catch(reject);
+        WebAssembly.instantiate(module, imports).then((instance) => done(instance, module)).catch(reject);
         return {};
       },
     }).then(resolve, reject);
@@ -124,7 +126,7 @@ async function runQBooster(args, files, out) {
     m.FS.writeFile(path, data);
   }
   m.FS.mkdirTree(out);
-  m.FS.chdir('/src');
+  m.FS.chdir(dir);
   try {
     status = m.callMain(args);
   } catch (e) {
@@ -136,13 +138,18 @@ async function runQBooster(args, files, out) {
   return { status, text: said, reason, memory: m.HEAPU8.length, files: Object.fromEntries(names.map((name) => [name, m.FS.readFile(out + '/' + name)])) };
 }
 
-const tools = { qbooster: runQBooster, clang: runClang, 'wasm-ld': (args, ...rest) => runLlvm(['wasm-ld', ...args], ...rest) };
+// The compiler of scripts/web-llvm.sh is one program for both tools, which goes by the name it is started
+// by; its driver needs no other process. The interim one is the package of scripts/fetch-web-clang.sh.
+const own = (name) => (args, files, out) => runEmscripten(clang.default, modules.clang['clang.wasm'], name, '/', args, { ...common, ...files }, out);
+const interim = { clang: runClang, 'wasm-ld': (args, ...rest) => runLlvm(['wasm-ld', ...args], ...rest) };
+const tools = { qbooster: (...run) => runEmscripten(qbooster.default, modules.qbooster, 'qbooster', '/src', ...run) };
 
 async function init(given) {
   common = given.files;
   modules = { clang: given.clang.modules, qbooster: given.qbooster.module };
   clang = await load(given.clang.loader);
   qbooster = await load(given.qbooster.loader);
+  Object.assign(tools, clang.default ? { clang: own('clang'), 'wasm-ld': own('wasm-ld') } : interim);
 }
 
 let started;
