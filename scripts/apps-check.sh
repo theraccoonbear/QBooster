@@ -23,8 +23,9 @@
 # within its size budget, and, when it has a credit, credits.html and LICENSE.txt; no other directory is under apps/, so a
 # non-publishable app is absent, and so is it from the site's apps.json; the
 # whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
-# have, and a .wasm only as the one of an app's jspi/ or asyncify/: so none of the page that compiles
-# BASIC, its compiler and its kit, which are not published (docs/adr/1731-*.md).
+# have, a .wasm only as the one of an app's jspi/ or asyncify/, and not the kit's glue, whatever its
+# name: so none of the page that compiles BASIC, its compiler and its kit, which are not published
+# (docs/adr/1731-*.md).
 #
 # Nothing is written. The first problem found is printed on standard error and
 # the exit status is 1 (2 for a usage error).
@@ -146,7 +147,11 @@ while IFS= read -r f; do
     apps/*/jspi/*/* | apps/*/asyncify/*/*) die "$f: not a file of the gallery or of an app's page" ;;
     apps/*/jspi/*.wasm | apps/*/asyncify/*.wasm)
         [ "$(find "${f%/*}" -name '*.wasm' | wc -l | tr -d ' ')" = 1 ] || die "${f%/*} has more than one .wasm" ;;
-    apps.json | *.html | *.js | *.css | *.txt | *.data | *.png | *.svg | *.ico) ;;
+    */program.js) die "$f: not a file of the gallery or of an app's page" ;;
+    *.js)
+        # the kit's glue reads this from the module it runs; emcc writes two numbers there (docs/adr/1728-*.md)
+        ! grep -q '__rodata_start' "$f" || die "$f: the glue of the kit, not a file of the gallery or of an app's page" ;;
+    apps.json | *.html | *.css | *.txt | *.data | *.png | *.svg | *.ico) ;;
     *) die "$f: not a file of the gallery or of an app's page" ;;
     esac
 done < <(find "$SITE" ! -type d | sort)

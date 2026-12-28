@@ -158,6 +158,16 @@ for f in clang/llvm.core.wasm kit/lib/libqbrt.a kit/lib/glue-imports.stub kit/ru
     check "site check: $f named" 0 test $? -eq 0
     rm "$T/bad/apps/a/$f"
 done
+# the kit's glue under an ordinary name, and by its own name
+printf 'var a=1;if(ptr>=wasmExports["__rodata_start"].value)a=2;\n' >"$T/bad/apps/a/jspi/a.js"
+check "site check: the kit's glue as an app's script" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+grep -q 'the glue of the kit' "$T/out"
+check "site check: the glue named" 0 test $? -eq 0
+echo 'var a=1;if(ptr>=1024&&ptr<65536)a=2;' >"$T/bad/apps/a/jspi/a.js"
+check "site check: emcc's own glue" 0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+mv "$T/bad/apps/a/jspi/a.js" "$T/bad/apps/a/jspi/program.js"
+check "site check: a script program.js" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+rm "$T/bad/apps/a/jspi/program.js"
 check "site check: without them" 0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 check "site check: total over the bound" 1 env SITE_MAX_MB=0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 

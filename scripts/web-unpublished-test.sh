@@ -1,45 +1,89 @@
 #!/usr/bin/env bash
-# Checks that no workflow keeps or publishes the page that compiles BASIC, its compiler or its kit
+# Checks that nothing keeps or publishes the page that compiles BASIC, its compiler or its kit
 # (docs/adr/1731-*.md): publishing them needs an explicit go-ahead. Run by make test; no network.
 #
 # usage: scripts/web-unpublished-test.sh
 #
-# Every path: of a step in .github, a single value or a list, must take in no file of build/web-run,
-# build/web-kit or build/web-clang: that covers what is uploaded as an artifact, which is all that the
-# site, the PR previews and the releases are made of, and what is cached. Nothing of them may be
-# tracked by git either. scripts/apps-check.sh --site checks the finished site itself.
+#   1. The names web-run, web-kit and web-clang (the directories under build/, the jobs, the scripts) may
+#      stand only in the lines and files of ALLOWED below. Every line of .github, the Makefile, scripts/,
+#      tools/, apps/ and runtime/ is read, except comment lines: so an upload, a deploy or a copy that
+#      names one of the directories is found in whatever form it is written.
+#   2. A path in .github that takes them in without the name is found too: build, build/*, build/web*, an
+#      expression in place of a part of the name, and a value that is the whole checkout. In the scripts
+#      and the Makefile, where build/ itself is used everywhere, only patterns such as build/web* are.
+#   3. Git tracks nothing of them.
+#
+# Not found: a name that a script puts together from variables, a copy made by an allowed script itself
+# (a change there needs a look in review), and a program that is told to take build/ as a whole outside
+# .github. For the site, scripts/apps-check.sh --site then checks the finished files themselves.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 mkdir -p "$ROOT/build" || exit 2
 T=$(mktemp -d "$ROOT/build/web-unpublished-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
-FILES=(build/web-run/index.html build/web-run/clang/llvm.core.wasm build/web-kit/lib/libqbrt.a build/web-kit/manifest.json
-    build/web-clang/llvm.core.wasm build/web-clang/clang.mjs)
 
-paths() { # FILE: the values of its path: keys, one a line
-    awk '
-        inlist { match($0, /^ */); if (NF && RLENGTH > indent) { sub(/^ +/, ""); print; next } if (NF) inlist = 0 }
-        /^ *(- )?path: *[|>]/ { match($0, /^ *(- )?/); indent = RLENGTH; inlist = 1; next }
-        /^ *(- )?path: / { sub(/^ *(- )?path: */, ""); sub(/ +#.*/, ""); gsub(/["\047]/, ""); print }
-    ' "$1"
+NAMES=':(.*[^A-Za-z0-9])?web-(run|kit|clang)([^A-Za-z0-9]|$)'
+# a FILE:LINE with one of the names, and those that may have one: FILE:LINE as extended regular
+# expressions for all of it, LINE without the spaces around it
+ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit):|- web-(run|kit)|web-(run|kit)=\$\{\{ needs\.web-(run|kit)\.result \}\})
+\.github/workflows/ci\.yml:- run: scripts/dev\.sh make TARGET=wasm web-(run|kit)-test
+\.github/workflows/ci\.yml:- run: scripts/fetch-web-clang\.sh
+Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit)(-test)?:|\$\(error make web-(run|kit)[^&|;]*(; scripts/web-run\.sh builds and serves it\))?)
+Makefile:scripts/web-(run --build-only|(run|kit)(-test)?\.sh|run\.sh --build-only)
+scripts/(fetch-web-clang|web-(run|kit)(-test)?|web-unpublished-test)\.sh:.*
+scripts/web-(kit|kit-test|run-test)\.mjs:.*
+tools/web-run/[a-z.]*:.*'
+FILES=(build/web-run/index.html build/web-run/clang/llvm.core.wasm build/web-run-test/page/kit/lib/libqbrt.a build/web-kit/lib/libqbrt.a
+    build/web-kit-test/strings.kit/jspi/program.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs)
+
+lines() { # PATH...: FILE:LINE of each line that is no comment, without the spaces around it
+    [ $# -gt 0 ] || return 0
+    find "$@" -type f \( -name '*.yml' -o -name '*.yaml' -o -name '*.sh' -o -name '*.mjs' -o -name '*.js' -o -name '*.py' -o -name '*.json' \
+        -o -name '*.html' -o -name '*.awk' -o -name Makefile -o -path './scripts/*' \) -exec awk '
+        { sub(/^[ \t]+/, ""); sub(/[ \t\r]+$/, "") }
+        /^(#|\/\/|\* |\/\*)/ || !NF { next }
+        { f = FILENAME; sub(/^\.\//, "", f); print f ":" $0 }
+    ' {} +
 }
-takes() { # DIR: prints each path: under DIR that takes in one of FILES
-    local f p file
-    while IFS= read -r f; do
-        while IFS= read -r p; do
-            [ "${p#!}" = "$p" ] || continue
-            # an expression can be anything; the workspace is the checkout
-            p=$(sed -E 's|\$\{\{ *github\.workspace *\}\}/?||; s|\$\{\{[^}]*\}\}|*|g; s|^\./||; s|/+$||' <<<"$p")
-            for file in "${FILES[@]}"; do
-                # shellcheck disable=SC2053
-                if [ -z "$p" ] || [ "$p" = . ] || [[ $file == $p || $file == $p/* ]]; then
-                    echo "$f: path ${p:-.} takes in $file"
-                    break
-                fi
-            done
-        done < <(paths "$f")
-    done < <(find "$1" -name '*.yml' -o -name '*.yaml')
+takes() { # stdin: FILE:LINE; prints those with a path that takes in one of FILES. $1: all, or patterns only
+    # words, with an expression as * and the checkout's own path taken off
+    awk -v all="$1" '
+        { file = $0; sub(/:.*/, "", file); line = substr($0, length(file) + 2); text = line
+          if (line ~ /cron:/) next
+          gsub(/\$\{\{ *github\.workspace *\}\}/, ".", line); gsub(/\$\{\{[^}]*\}\}/, "*", line)
+          # the whole checkout, or anything, as the value of a path
+          if (all == "all" && (line ~ /(path|dir|folder|directory|files?)["\047]?: *["\047]?(\.|\.\/|\*+|\.?\/?\*\*\/\*)["\047]?( *[,}]|$)/ || line ~ /^(- )?["\047]?(\.|\.\/|\*+|\*\*\/\*)["\047]?$/))
+              print file "\t" "build" "\t" text
+          # words that are a path only there: the value of a path, a word alone in a list, a copy
+          whole = line ~ /(path|dir|folder|directory|files?)["\047]?: / || line ~ /^(- )?[^ :]+$/ || line ~ /(^|[^A-Za-z0-9_-])(cp|mv|tar|zip|rsync) /
+          gsub(/\$\{?(ROOT|GITHUB_WORKSPACE|PWD)\}?"?\//, "", line)
+          n = split(line, w, /[ \t"\047,{}()<>=;|&]+/)
+          for (i = 1; i <= n; i++) {
+              p = w[i]; sub(/:$/, "", p); gsub(/^(\.\/)+/, "", p); sub(/\/+$/, "", p)
+              if (p ~ /^!/ || p ~ /^\**$/ || (all != "all" && p !~ /[*?\[]/)) continue
+              if (p ~ /^build[\/*?\[]/ || w[i] ~ /^(\.\/)*build\/$/ || (all == "all" && whole && p ~ /^(build$|b?[*?\[])/)) print file "\t" p "\t" text
+          } }
+    ' | while IFS=$'\t' read -r f p text; do
+        for file in "${FILES[@]}"; do
+            # shellcheck disable=SC2053
+            if [[ $file == $p || $file == $p/* ]]; then
+                echo "$f: $p takes in $file: ${text:0:160}"
+                break
+            fi
+        done
+    done
+}
+scan() { # DIR: what is wrong in the tree at DIR
+    (
+        cd "$1" || exit 2
+        dirs=()
+        for d in .github Makefile scripts tools apps runtime; do [ ! -e "$d" ] || dirs+=("./$d"); done
+        lines "${dirs[@]}" >"$T/lines"
+        grep -E "$NAMES" "$T/lines" | grep -vxE "$ALLOWED" | sed 's/^/not allowed to name them: /'
+        grep '^\.github/' "$T/lines" | takes all
+        grep -v '^\.github/' "$T/lines" | grep -vxE "$ALLOWED" | takes patterns
+    )
 }
 
 fail=0
@@ -47,26 +91,64 @@ ok() { # NAME STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
 
-n=$(find "$ROOT/.github" -name '*.yml' | while IFS= read -r f; do paths "$f"; done | wc -l)
-[ "$n" -gt 50 ]
-ok "the workflows' paths are read ($n)" $?
-takes "$ROOT/.github" >"$T/found"
+scan "$ROOT" >"$T/found"
 head -n 20 "$T/found"
 [ ! -s "$T/found" ]
-ok "no workflow takes them in" $?
+ok "nothing here names them or takes them in" $?
+n=$(grep -c '^\.github/' "$T/lines") m=$(grep -cE "$NAMES" "$T/lines")
+[ "$n" -gt 1000 ] && [ "$m" -gt 50 ]
+ok "the files are read ($n lines of .github, $m with one of the names)" $?
 
-for p in build/web-run/ build/web-kit 'build/web-clang/*.wasm' build build/ 'build/*' 'build/web*/' . './build/web-run' '"build/web-run"' \
-    '${{ github.workspace }}/build/web-kit/' 'build/web-${{ matrix.x }}/'; do
-    rm -rf "$T/w" && mkdir "$T/w" || exit 2
-    printf 'steps:\n  - uses: x\n    with:\n      name: a\n      path: %s\n' "$p" >"$T/w/a.yml"
-    [ -n "$(takes "$T/w")" ]
-    ok "found: path: $p" $?
-    printf 'steps:\n  - uses: x\n    with:\n      path: |\n        build/other/\n        %s\n      name: a\n' "${p//\"/}" >"$T/w/a.yml"
-    [ -n "$(takes "$T/w")" ]
-    ok "found in a list: $p" $?
+plant() { # NAME FILE TEXT: a tree with TEXT in FILE must be found
+    rm -rf "$T/w" && mkdir -p "$(dirname "$T/w/$2")" || exit 2
+    printf '%s\n' "$3" >"$T/w/$2"
+    [ -n "$(scan "$T/w")" ]
+    ok "found: $1" $?
+}
+W=.github/workflows/ci.yml
+for p in build/web-run/ build/web-kit 'build/web-clang/*.wasm' build/web-run-test/page build build/ 'build/*' 'build/web*/' . '*' './build/web-run' \
+    '"build/web-run"' '${{ github.workspace }}/build/web-kit/' '${{ github.workspace }}' 'build/web-${{ matrix.x }}/' 'build/${{ matrix.x }}'; do
+    plant "path: $p" "$W" "      path: $p"
+    plant "a list with $p" "$W" "      path: |
+        build/other/
+        $p"
 done
-printf 'steps:\n  - with:\n      path: build/web/\n  - with:\n      path: |\n        build/web-test/*.png\n        build/web-apps/a/\n' >"$T/w/a.yml"
-[ -z "$(takes "$T/w")" ]
+plant "an inline map" "$W" '      - { uses: x, with: { name: x, path: build/web-run } }'
+plant "an inline map with a pattern" "$W" '        with: { name: x, path: build/web* }'
+plant "an inline map with the checkout" "$W" '        with: {name: x, path: .}'
+plant "publish_dir" "$W" '          publish_dir: build/web-run'
+plant "publish_dir with a pattern" "$W" '          publish_dir: build/${{ inputs.dir }}'
+plant "a copy in a run line" "$W" '      - run: cp -r build/web-run build/site/run'
+plant "a copy of a pattern in a run line" "$W" '      - run: cp -r build/web-r* site/'
+plant "an archive in a run line" "$W" '      - run: tar czf x.tgz build'
+plant "an allowed line with more on it" "$W" '      - run: scripts/dev.sh make TARGET=wasm web-run-test && mv build/web-run-test site'
+plant "an action" .github/actions/x/action.yml '    - run: mv build/web-kit x'
+plant "a script that copies one" scripts/x.sh 'cp -r "$ROOT/build/web-run" "$ROOT/build/site/run"'
+plant "a script that copies one by a variable" scripts/x.sh 'KIT=$ROOT/build/web-kit'
+plant "a script that copies a pattern" scripts/x.sh 'cp -r "$ROOT"/build/web* site/'
+plant "a script that copies all" scripts/x.sh 'cp -r build/* site/'
+plant "a node script" scripts/x.mjs "cpSync('build/web-clang', 'site');"
+plant "a script without a suffix" scripts/x 'cp -r build/web-clang site'
+plant "the Makefile" Makefile '	cp -r build/web-run site'
+plant "an allowed target with more on it" Makefile '	scripts/web-run.sh --build-only && cp -r build/web-run site'
+
+rm -rf "$T/w" && mkdir -p "$T/w/.github/workflows" "$T/w/scripts" || exit 2
+cat >"$T/w/$W" <<'EOF'
+# build/web-run in a comment
+  web-run:
+      - run: scripts/dev.sh make TARGET=wasm web-run-test
+      - uses: x
+        with: { name: web, path: build/web/ }
+        path: |
+          build/web-test/*.png
+          build/web-apps/${{ matrix.app }}/
+          publish_dir: site
+    - cron: '0 3 * * *'
+EOF
+printf 'mkdir -p "$ROOT/build"\nrm -f build/obj/*.o\nscripts/web-runtime-link.sh\n' >"$T/w/scripts/x.sh"
+scan "$T/w" >"$T/found"
+head -n 5 "$T/found"
+[ ! -s "$T/found" ]
 ok "other paths are not found" $?
 
 if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
