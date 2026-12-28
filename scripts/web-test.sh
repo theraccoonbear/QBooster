@@ -33,6 +33,7 @@
 # SHELL (docs/adr/1711-*.md): runtime/tests/browser/shell.bas with a function of the page that serves
 # its commands (shell.mjs) must print what the program built with qb64pe prints (shell.txt), and
 # without one, that no command had an effect (shell_none.txt).
+#
 # _CLIPBOARD$ (docs/adr/1709-*.md): runtime/tests/browser/clipboard.bas copies to and pastes from Chrome's own
 # system clipboard, with keys, with copies refused and with no clipboard at all.
 #
