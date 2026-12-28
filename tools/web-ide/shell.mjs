@@ -133,8 +133,6 @@ async function make(command, exe) {
   for (const path of programs.keys())
     if (!exists(path))
       programs.delete(path);
-  if (exists(temp + '/web-ide.err'))
-    FS.unlink(temp + '/web-ide.err');
   panel.building();
   try {
     const { wasm, glue, ...built } = await builder.build(main, sources(main, source));
