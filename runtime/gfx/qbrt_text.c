@@ -408,14 +408,14 @@ void qbrt_locate(int32_t row, int32_t column, int32_t cursor, int32_t start, int
     }
     if (!(passed & 3) && wp->holding_cursor)
         wp->holding_cursor = 2;
-    /* the cursor shape is kept on the image; nothing the runtime implements
-     * reads it */
     if (passed & 4)
         wp->cursor_show = (uint8_t)(cursor != 0);
     if (passed & 8)
         wp->cursor_first = (uint8_t)start;
     if (passed & 16)
         wp->cursor_last = (uint8_t)stop;
+    if (passed & (4 | 8 | 16))
+        qbrt_gfx_link_cursor(wp, passed);
 }
 
 int32_t qbrt_gfx_text_cursor(const char *what, int32_t *column, int32_t *width) {
