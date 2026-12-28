@@ -23,8 +23,8 @@
 # reloaded. Another name keeps them apart.
 #
 # A page has:
-#   index.html, page.mjs, build.mjs, worker.mjs   the page, the part that builds programs, its worker
-#                     (tools/web-run/)
+#   index.html, page.mjs, frame.mjs, build.mjs, worker.mjs   the page, the part that shows a program's
+#                     frame, the part that builds programs, its worker (tools/web-run/)
 #   program/          the frame a program runs in: the browser page code (runtime/backends/browser/)
 #                     unchanged, started by program.js
 #   kit/              the kit (scripts/web-kit.sh)
@@ -103,7 +103,7 @@ build() {
         -sENVIRONMENT=web,worker -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 \
         -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8
 
-    cp tools/web-run/{index.html,page.mjs,build.mjs,worker.mjs} "$OUT/" || exit 2
+    cp tools/web-run/{index.html,page.mjs,frame.mjs,build.mjs,worker.mjs} "$OUT/" || exit 2
     cp tools/web-run/program.js runtime/backends/browser/page.js "$OUT/program/" || exit 2
     # the page of every browser program, with program.js in place of its two scripts
     sed -e '/<script src="config.js"><\/script>/d' -e 's|<script src="page.js"></script>|<script src="program.js"></script>|' \

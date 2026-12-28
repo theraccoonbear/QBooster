@@ -51,6 +51,10 @@
 /* a page has no console input: browser.c answers these itself */
 #define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
 #define qbrt_plat_console_read_line qbrt_headless_console_read_line
+/* a page may serve SHELL (docs/adr/1711-*.md) */
+#define qbrt_plat_shell qbrt_headless_shell
+#define qbrt_plat_shell_pending qbrt_headless_shell_pending
+#define qbrt_plat_shell_nowait qbrt_headless_shell_nowait
 /* a page's kept directories are separate mounts: browser.c renames between them */
 #define qbrt_plat_rename qbrt_headless_rename
 #endif

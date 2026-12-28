@@ -1,8 +1,8 @@
 # ADR-1711: In a browser build of the QB64-PE IDE, the runtime serves the IDE's SHELL commands and two build-time insertions carry the source text and the error line
 
-- **Status:** Accepted (not implemented: #714)
+- **Status:** Accepted (implemented, #714, but for `$DEBUG` and an Asyncify build, #724)
 - **Date:** 2026-12-27
-- **Related:** #711, #708, #712, #714, #318, #551; ADR-1343 (amended: the browser's `SHELL`), ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1331, ADR-1592, ADR-1629
+- **Related:** #711, #708, #712, #714, #318, #551; ADR-1343 (amended: the browser's `SHELL`), ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1331, ADR-1592, ADR-1629, ADR-1709, ADR-1710, ADR-1731
 
 ## Context
 
@@ -36,7 +36,7 @@ A switch per page, off by default, turns it on. A page without it keeps ADR-1343
 | `chmod` of the helper scripts | no effect: every compile issues it before `make` (M:13470, 13490), and a page has no use for the scripts |
 
 - A command is recognised by its first word and the operands it needs, not by its whole text, so an added `make` variable does not break it.
-- **Any other command is reported visibly on the page**, with its text, and has ADR-1343's result. It is never ignored silently. This includes an `xdg-open` of anything but the log, until that is given a meaning.
+- **Any other command is reported visibly on the page**, with its text, and has ADR-1343's result, and so is one that fails with an exception, with the error. Neither is ignored silently. This includes an `xdg-open` of anything but the log, until that is given a meaning.
 
 ### 2. Two insertions carry what does not pass through SHELL
 
@@ -57,9 +57,31 @@ They are made in a scratch copy of the pinned source when the browser build is m
 - The 56 `SHELL` sites are recorded by file, line number and a hash of the line, without its text. The record is compared on every change of the pin, and each difference is read before the record is renewed.
 - Tests press F5 in a browser for a program that runs, for one that QBooster rejects (message and line), and after Undo.
 
-### 5. The pin
+### 5. Stand-ins for missing keywords
+
+qbooster does not translate every keyword of the source yet. Until it does, the same script puts a value in place of each such keyword in the scratch copy: `_RESIZE` is 0 (#701), `_WINDOWHASFOCUS` -1 (#702), the `TCP/IP` calls 0 (#342), and so on for #329, #332, #335 and #341. `tools/web-ide/source.json` has the keyword, the value, the issue and how often each file uses it; another count fails the build. **A stand-in goes when its issue is done**, and the list is empty in the end. It holds no upstream lines either.
+
+### 6. The program of the user
+
+- **Where it is built.** By the Builder of ADR-1731, in web workers of the IDE's page. It gets the text of insertion 1 under the program's own path and every `$INCLUDE` and `$EMBED` file that this names, found as qbooster finds them. A file that is not there is qbooster's error.
+- **What Make leaves at the output path:** a line of text that says where the program is. The module stays in the memory of the page, by that path, until the IDE deletes the file or the page is left, so Make offers no download. The IDE itself decides when a program is built again.
+- **An error in an included file** has no line in the editor. The message names the file and its line, and the IDE's link goes to the `$INCLUDE` line in the program that names the file, or nowhere when another included file has it.
+- **A failure without a line** (a defect of QBooster, a download, no memory) is shown on the page with its text, and the IDE shows its own message and its link to the log.
+- **Where it runs:** in the sandboxed frame of ADR-1731 (`tools/web-run/frame.mjs`), over the whole page, with an origin of its own. It shares no files with the IDE and gets none but its `$EMBED`ed ones; that needs a decision of its own.
+- **How it ends.** The window of a program with a screen goes at its end, as on a desktop. The text of a console program, or of one that ends with a status, stays until a key or Close. Stop removes the frame, whatever the program does. The IDE then has the keyboard.
+- **Stop during a build** ends the build without an error of the program.
+- **One program at a time:** another start removes the running one.
+- **The clipboard** is ADR-1709's, for the editor and for a program each. The editor's copy and cut offer their text to the system; Ctrl+V and Shift+Insert bring the system's text; the Paste of its menu gives the text that was copied or pasted last. The page never asks to read the clipboard. A program's frame has no permission to write it, so a program's own copy stays in the program.
+- **System dialogs** are answered as cancelled (ADR-1710). The page therefore starts with the IDE's option GUI Dialogs off, and Open and Save are the IDE's own. With the option on, Open, Save and Save As do nothing, and the text stays as it is.
+- **The browser's own keys.** F5 also loads a page again, and the text of the editor is only in the memory of the page. So the page and the program's frame take the keys from the browser at every moment: the frame from its first script on, and it cannot have the focus before that. Two kinds are left to the browser on purpose: Space, Enter and Tab while the focus is on the bar with Stop, which they work, and the keys that paste (ADR-1709), in the editor and in a running program. Any other way out of the page asks first. A page that is left all the same loses the text (#762).
+
+### 7. The pin
 
 QB64-PE stays at 4.5.0, the oracle's version (ADR-1331): tag commit `c8c207fd4553d3bb262eb5f4fcd6327fdaeafd6b`, installed from the release archive whose SHA-256 is in `scripts/install-qb64pe.sh`.
+
+### 8. What a failed build may show
+
+The compilers quote the source that they reject, and CI's logs are public. So `scripts/web-ide.sh` keeps all output of the IDE's build in `build/web-ide/build.log` and shows only the file, the line and the message of each error, without what can come from the source (`scripts/web-ide-log.mjs`).
 
 ## Alternatives
 
@@ -72,8 +94,9 @@ QB64-PE stays at 4.5.0, the oracle's version (ADR-1331): tag commit `c8c207fd455
 
 ## Open
 
-- How QBooster's C becomes runnable WebAssembly in the browser (#318). The design works with a compiler in the page and with a compile service.
-- Where the user's program runs, how it ends and is stopped, how it shares files with the IDE, console programs, `$DEBUG`, and what Make leaves at the output path. They depend on #318, are listed in #714, and are added here when decided.
+- Files shared between the program and the IDE, arguments of the program from the IDE's Run menu (they are passed, no test covers them), and `$DEBUG`, which needs a connection between the two.
+- An Asyncify build of the IDE, for browsers without JSPI (#724). The page is built for JSPI only.
+- The guards know the IDE's files by name and by a few strings, not by content (#763).
 - The licence question (#708). It gates publishing any build that contains QB64-PE source or files, the Pages previews of pull requests included. That the insertion files carry no upstream lines does not answer it.
 
 ## Consequences
@@ -86,4 +109,6 @@ QB64-PE stays at 4.5.0, the oracle's version (ADR-1331): tag commit `c8c207fd455
 
 ## Evidence
 
-Read from the 4.5.0 install tree on the development host; no program was run. `qb64pe.bas`, `ide/ide_methods.bas`, `utilities/build.bas` and `utilities/terminal.bas` of that tree equal those of the v4.5.0 tag, line endings aside. #711 has the findings with their line numbers and the inferences to confirm.
+For the Context: read from the 4.5.0 install tree on the development host; no program was run. `qb64pe.bas`, `ide/ide_methods.bas`, `utilities/build.bas` and `utilities/terminal.bas` of that tree equal those of the v4.5.0 tag, line endings aside. #711 has the findings with their line numbers and the inferences to confirm.
+
+`scripts/web-ide-test.sh` confirmed by running, in headless Chrome: that the IDE starts when `pwd` is served, that it starts a build with `make` and takes the output file as success, that the inserted error line leads to the IDE's message with its link, that the text built is the one on the screen after Undo and Redo, and that a console program is started through the terminal.
