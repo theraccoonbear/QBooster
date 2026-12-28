@@ -71,8 +71,11 @@ class Ide {
     const t = this;
     t.log = [];
     t.contexts = [];
+    t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
     t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + encodeURIComponent(args)), `window.__runs = [];
+      window.__reads = 0;
+      for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
       // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
       window.__keys = { seen: 0, taken: 0, frame: 0 };
       { const say = (what, frame) => { if (window !== top) top.postMessage({ key: what }, '*'); else { __keys[what]++; __keys.frame += frame && what === 'seen'; } };
@@ -504,14 +507,28 @@ const checks = {
       await until('the program', () => t.ide(`qbrtIde.commands.length > ${count} && !!document.querySelector('iframe')`), 60000);
     };
     const count = () => t.ide('qbrtIde.commands.length');
+    let slow = false, held = 0;
+    t.page.on(async (m) => {
+      if (m.method !== 'Fetch.requestPaused')
+        return;
+      if (slow) {
+        held++;
+        await sleep(300);
+      }
+      t.page.send('Fetch.continueRequest', { requestId: m.params.requestId }).catch(() => {});
+    });
+    await t.page.send('Network.setCacheDisabled', { cacheDisabled: true });
+    await t.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/program/program.js' }] });
     // the window of the first goes at its end, the text of the second at the next key
     for (const program of ['SCREEN 13\nPSET (1, 1)\n_DELAY .3\nSYSTEM\n', '$CONSOLE:ONLY\nPRINT 1\n_DELAY .3\nSYSTEM\n']) {
       await t.program(program);
       for (let i = 0; i < 4; i++) {
+        // the frame's script comes late, so that there is time to click before it
+        slow = i % 2 === 1;
         const n = await count();
         const frame = await during('start and end', async () => {
           await starts(n);
-          for (let k = 0; k < 10 && i % 2; k++) {
+          for (const end = Date.now() + 400; i % 2 && Date.now() < end;) {
             await t.page.mouse('mousePressed', 640, 400, 'left');
             await t.page.mouse('mouseReleased', 640, 400, 'left');
           }
@@ -521,6 +538,8 @@ const checks = {
         await t.settled();
       }
     }
+    slow = false;
+    expect('starts with a late script', held, 4);
     await t.program('DO\nx = x + 1\n_LIMIT 100\nLOOP\n');
     for (let i = 0; i < 4; i++) {
       const n = await count();
@@ -541,6 +560,106 @@ const checks = {
     await t.click('ide-stop');
     await t.works('many keys');
     return 'keys in the page+frame/sent: ' + counts.join(' ');
+  },
+
+  // Copy, cut and paste in the editor, with the system's clipboard on both sides, and in a program. The
+  // page may write the clipboard, which a headless browser has to be told, and not read it: it never does but by
+  // a paste.
+  async clipboard(t) {
+    const line = (what) => new RegExp('^\\S*\\s*\\d*\\s*' + what + '\\s*\\S?$');
+    const count = async (what) => (await t.lines()).filter((l) => line(what).test(l)).length;
+    const permission = (name) => t.ide(`navigator.permissions.query({ name: '${name}' }).then((p) => p.state)`);
+    const paste = async (mod, code, key, vk) => {
+      const [name, bit] = mod === 'Control' ? ['ControlLeft', 2] : ['ShiftLeft', 8];
+      await t.page.key('rawKeyDown', name, mod, bit);
+      await t.page.key('keyDown', code, key, bit, { windowsVirtualKeyCode: vk });
+      await t.page.key('keyUp', code, key, bit, { windowsVirtualKeyCode: vk });
+      await t.page.key('keyUp', name, mod, 0);
+      await t.settled();
+    };
+    const ctrlV = () => paste('Control', 'KeyV', 'v', 86);
+    await t.browser.grant('clipboardSanitizedWrite');
+    expect('the page may read the clipboard', await permission('clipboard-read') === 'granted', false);
+    await t.type("'copied");
+    await t.press('Shift', 'Home');
+    await t.press('Control', 'c');
+    await t.press('End');
+    await t.press('Enter');
+    await ctrlV();
+    expect('copied and pasted', await count("'copied"), 2);
+    await t.press('Shift', 'Home');
+    await t.press('Control', 'x');
+    await t.settled();
+    expect('cut', await count("'copied"), 1);
+    await ctrlV();
+    await t.press('Enter');
+    await paste('Shift', 'Insert', 'Insert', 45);
+    expect('pasted twice after that', await count("'copied"), 3);
+    // what the system has, and gives
+    await t.browser.grant('clipboardReadWrite', 'clipboardSanitizedWrite');
+    const get = async () => { const text = await t.ide('navigator.clipboard.readText()'); await t.ide('--__reads'); return text; };
+    const set = (text) => t.ide(`navigator.clipboard.writeText(${JSON.stringify(text)}).then(() => 1)`);
+    expect('the system has the text', await get(), "'copied");
+    await t.program('');
+    await set("'from outside\n'its second line\n");
+    await ctrlV();
+    expect('two lines from the system', [await count("'from outside"), await count("'its second line")].join(), '1,1');
+    await set("'later");
+    await paste('Shift', 'Insert', 'Insert', 45);
+    expect('Shift+Insert', await count("'later"), 1);
+    expect('reads of the clipboard', await t.ide('__reads'), 0);
+    // a program has its keys, and the system's text on a paste of its own; the editor gets none of it
+    await t.program('$CONSOLE\nSCREEN _NEWIMAGE(64, 48, 32)\n_DEST _CONSOLE\nDO\n_LIMIT 100\nk$ = INKEY$\nIF k$ = CHR$(22) THEN PRINT "paste "; _CLIPBOARD$ ELSE IF k$ <> "" THEN PRINT "key"; ASC(k$)\nLOOP UNTIL k$ = "q"\nSYSTEM 3\n');
+    await set('for the program');
+    await t.run();
+    await until('drawn pixels', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 0').catch(() => false));
+    await t.press('v');
+    await paste('Control', 'KeyV', 'v', 86);
+    await t.press('Control', 'c');
+    await t.press('q');
+    expect('the keys of a program', await t.output(), 'key 118 \npaste for the program\nkey 3 \nkey 113 \n');
+    await t.press('Enter');
+    await t.settled();
+    expect('nothing of it in the editor', (await t.lines()).some((l) => l.includes('for the program')), false);
+    await t.works('the clipboard');
+  },
+
+  // With GUI Dialogs on, which is not how the page starts, the IDE gets the answer "cancelled" for each: it goes
+  // on at once, with the text and unsaved, and with GUI Dialogs off it has its own again
+  async guidialogs(t) {
+    await t.type("'kept\n");
+    await t.settled();
+    const toggle = async () => { await t.press('Alt', 'o'); await t.settled(); await t.press('g'); await t.settled(); };
+    const kept = async (what) => {
+      await t.settled();
+      const lines = await t.lines();
+      expect(what + ': the text', lines.filter((l) => /'kept/.test(l)).length, 1);
+      expect(what + ': no box is open', lines.some((l) => /< *(Cancel|No|OK) *>/.test(l)), false);
+      await t.type('x');
+      await t.shows(/^\S*\s*\d*\s*x\b/i);
+      await t.press('Backspace');
+      await t.settled();
+    };
+    await toggle();
+    expect('the setting', await t.ide('FS.readFile("/app/settings/config.ini", { encoding: "utf8" })'), /^UseGuiDialogs=True/m);
+    await t.press('Control', 's');
+    await kept('Save');
+    await t.press('Alt', 'f');
+    await t.settled();
+    await t.press('a');
+    await kept('Save As');
+    for (const answer of ['y', 'n', 'Escape']) {
+      await t.press('Control', 'o');
+      await t.shows(/< *Cancel *>/);
+      await t.press(answer);
+      await kept('Open, ' + answer);
+    }
+    await toggle();
+    await t.press('Control', 's');
+    await t.shows(/< *Cancel *>/);
+    await t.press('Escape');
+    await kept('its own dialog');
+    await t.works('dialogs');
   },
 
   // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory
