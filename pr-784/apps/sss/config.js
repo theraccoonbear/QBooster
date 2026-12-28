@@ -12,3 +12,4 @@ var qbrtConfig = {
   "touch": "pad"
 };
 qbrtConfig.storageUp = 2;
+qbrtConfig.credits = true;
