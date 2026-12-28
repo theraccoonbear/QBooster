@@ -148,6 +148,17 @@ cp "$T/site/apps.json" "$T/bad/apps.json"
 cp "$ROOT/runtime/backends/browser/page.js" "$T/bad/apps/a/page.js"
 check "site check: an app with its own page.js" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 rm "$T/bad/apps/a/page.js"
+# files of the page that compiles BASIC, which is not published (docs/adr/1731-*.md)
+for f in clang/llvm.core.wasm kit/lib/libqbrt.a kit/lib/glue-imports.stub kit/runtime/core/qbrt.h kit/manifest.json \
+    files.json page.mjs clang/rodata.o package.tgz qbooster/qbooster.wasm jspi/clang.wasm jspi/clang/llvm.core.js; do
+    mkdir -p "$(dirname "$T/bad/apps/a/$f")" || exit 2
+    echo x >"$T/bad/apps/a/$f"
+    check "site check: $f present" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+    grep -qE 'not a file of the gallery|more than one .wasm' "$T/out"
+    check "site check: $f named" 0 test $? -eq 0
+    rm "$T/bad/apps/a/$f"
+done
+check "site check: without them" 0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 check "site check: total over the bound" 1 env SITE_MAX_MB=0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 
 [ "$fail" -eq 0 ] || { echo "apps-check-test: $fail failed" >&2; exit 1; }

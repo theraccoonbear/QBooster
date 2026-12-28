@@ -22,7 +22,9 @@
 # apps/NAME/index.html, config.js and sizes.txt, no page.js of its own, and is
 # within its size budget, and, when it has a credit, credits.html and LICENSE.txt; no other directory is under apps/, so a
 # non-publishable app is absent, and so is it from the site's apps.json; the
-# whole site is below SITE_MAX_MB (default 400) megabytes.
+# whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
+# have, and a .wasm only as the one of an app's jspi/ or asyncify/: so none of the page that compiles
+# BASIC, its compiler and its kit, which are not published (docs/adr/1731-*.md).
 #
 # Nothing is written. The first problem found is printed on standard error and
 # the exit status is 1 (2 for a usage error).
@@ -138,6 +140,16 @@ for name in $pub; do
     budget=$(jq -r ".apps[] | select(.name == \"$name\") | .size_budget_mb" "$MANIFEST")
     awk -v b="$bytes" -v m="$budget" 'BEGIN { exit !(b <= m * 1048576) }' || die "$d is $bytes bytes, over its budget of $budget MB"
 done
+while IFS= read -r f; do
+    p=${f#"$SITE"/}
+    case "$p" in
+    apps/*/jspi/*/* | apps/*/asyncify/*/*) die "$f: not a file of the gallery or of an app's page" ;;
+    apps/*/jspi/*.wasm | apps/*/asyncify/*.wasm)
+        [ "$(find "${f%/*}" -name '*.wasm' | wc -l | tr -d ' ')" = 1 ] || die "${f%/*} has more than one .wasm" ;;
+    apps.json | *.html | *.js | *.css | *.txt | *.data | *.png | *.svg | *.ico) ;;
+    *) die "$f: not a file of the gallery or of an app's page" ;;
+    esac
+done < <(find "$SITE" ! -type d | sort)
 total=$(find "$SITE" -type f -exec cat {} + | wc -c | tr -d ' ')
 awk -v b="$total" -v m="${SITE_MAX_MB:-400}" 'BEGIN { exit !(b <= m * 1048576) }' || die "$SITE is $total bytes, over ${SITE_MAX_MB:-400} MB"
 echo "apps-check: site $SITE ok ($(echo $pub | wc -w) apps, $total bytes)"
