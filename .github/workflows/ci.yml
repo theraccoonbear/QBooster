@@ -658,6 +658,17 @@ jobs:
             build/web-test/*.png
           if-no-files-found: error
 
+  # The kit for compiling QBooster's C inside a page (docs/adr/1728-*.md), built and checked
+  # against what emcc makes for real programs. It is not kept: publishing it needs a go-ahead.
+  web-kit:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/dev.sh make TARGET=wasm web-kit-test
+
   # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
   # assembles. An app that does not build fails here, by name.
@@ -1298,6 +1309,7 @@ jobs:
       - wasm
       - wasm-sss
       - web
+      - web-kit
       - web-apps-list
       - web-apps
       - sss-web-reusable
@@ -1346,6 +1358,7 @@ jobs:
           wasm=${{ needs.wasm.result }}
           wasm-sss=${{ needs.wasm-sss.result }}
           web=${{ needs.web.result }}
+          web-kit=${{ needs.web-kit.result }}
           web-apps-list=${{ needs.web-apps-list.result }}
           web-apps=${{ needs.web-apps.result }}
           sss-web-reusable=${{ needs.sss-web-reusable.result }}

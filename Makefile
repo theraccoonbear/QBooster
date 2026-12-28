@@ -47,6 +47,9 @@
 #                       files kept across visits and HTTP through fetch: docs/adr/1067-*.md)
 #   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)
 #   make TARGET=wasm web-test  input cases and SSS in headless Chrome, both builds (scripts/web-test.sh)
+#   make TARGET=wasm web-kit   what a compiler in the page needs to build programs, in build/web-kit
+#                       (scripts/web-kit.sh; docs/adr/1728-*.md)
+#   make TARGET=wasm web-kit-test  the kit against what emcc makes for real programs (scripts/web-kit-test.sh)
 #   make sss-web        scripts/sss-web.sh: build/web built in the emscripten stage, served on 127.0.0.1:8066
 #   make TARGET=ios IOS_SDL2=PREFIX [IOS_SDK=iphonesimulator|iphoneos]  the runtime for an iOS app
 #                       (sdl2 backend, Xcode's clang; macOS only; docs/adr/1073-*.md); apps are
@@ -550,7 +553,7 @@ RT_LIB = $(XBUILD)/libqbrt.a
 RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
 endif
 
-.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test bless clean print-cflags print-libs print-cc print-target print-backend difftest FORCE
+.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test web-kit web-kit-test bless clean print-cflags print-libs print-cc print-target print-backend difftest FORCE
 # TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
 # backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
 # programs linked with the newlib, libm and libsysbase that a Switch .nro links,
@@ -900,6 +903,20 @@ ifneq ($(TARGET),wasm)
 	$(error make web-test needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-test))
 endif
 	scripts/web-test.sh
+
+# The kit for compiling QBooster's C inside a page (docs/adr/1728-*.md), and its
+# test against emcc (both TARGET=wasm, in the emscripten stage).
+web-kit:
+ifneq ($(TARGET),wasm)
+	$(error make web-kit needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-kit))
+endif
+	scripts/web-kit.sh
+
+web-kit-test:
+ifneq ($(TARGET),wasm)
+	$(error make web-kit-test needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-kit-test))
+endif
+	scripts/web-kit-test.sh
 
 bless:
 	scripts/bless.sh
