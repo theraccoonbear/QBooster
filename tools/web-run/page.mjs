@@ -87,9 +87,12 @@ async function build(main, files, given = {}) {
     crashed(text) {
       fail('crash', 'The program stopped by itself.', text);
     },
-    failed(text) {
+    failed(text, loading) {
       frame = null;
-      fail('module', 'Internal error: the browser cannot run the compiled program.', text);
+      if (loading)
+        fail('download', text);
+      else
+        fail('module', 'Internal error: the browser cannot run the compiled program.', text);
     },
   });
 }

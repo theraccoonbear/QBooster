@@ -242,22 +242,50 @@ export class Builder {
   async #load(signal, onprogress) {
     if (!crypto.subtle)
       throw new BuildError('download', 'This page can check its downloads only on a secure address: https, or localhost.');
-    const get = async (path, read, url = path, cache = 'default') => {
-      try {
-        const r = await fetch(new URL(url, import.meta.url), { signal, cache });
-        if (!r.ok)
-          throw new Error(`the server answered ${r.status}`);
-        return await read(r);
-      } catch (e) {
-        if (e instanceof BuildError || signal.aborted)
-          throw signal.reason ?? e;
-        throw new BuildError('download', `Cannot download ${path}: ${e.message}.`);
+    // read() gives what is in the answer, or null when that is damaged. A download that fails, or that is damaged,
+    // is started once more, past what the browser keeps: that may be the damaged file, or the answer that there
+    // is none. So is one from which nothing comes for a while. What counts is the time without anything from any
+    // of the downloads, as they wait for each other: over a slow connection all of them may take minutes. For the
+    // tests, window.qbrtPatience is another limit, in ms.
+    const patience = globalThis.qbrtPatience ?? 30000;
+    let heard = 0;
+    const get = async (path, read, url = path, first = 'default') => {
+      let failed;
+      for (const cache of [first, 'reload']) {
+        const silent = new AbortController();
+        heard = performance.now();
+        const watch = setInterval(() => performance.now() - heard > patience && silent.abort(), patience / 20);
+        try {
+          const r = await fetch(new URL(url, import.meta.url), { signal: AbortSignal.any([signal, silent.signal]), cache });
+          heard = performance.now();
+          if (!r.ok)
+            throw new Error(`the server answered ${r.status}`);
+          const got = await read(r);
+          signal.throwIfAborted();
+          if (got !== null)
+            return got;
+          failed = `${path} is not the file this page was made with: its checksum differs`;
+        } catch (e) {
+          signal.throwIfAborted();
+          const why = silent.signal.aborted ? `nothing came for ${Math.round(patience / 1000)} seconds` : e instanceof TypeError ? 'the connection failed' : e.message;
+          failed = `Cannot download ${path}: ${why}`;
+          // a change of the network breaks every connection, and takes a moment
+          if (cache !== 'reload')
+            await new Promise((go) => setTimeout(go, patience / 15));
+        } finally {
+          clearInterval(watch);
+        }
+        signal.throwIfAborted();
       }
+      throw new BuildError('download', failed + '. Check the connection and try again.');
     };
-    const list = await get('files.json', (r) => r.json());
+    const [list, worker] = await Promise.all([get('files.json', (r) => r.json()), get('worker.mjs', (r) => r.blob())]);
     const total = Object.values(list.files).reduce((sum, f) => sum + (f.packed ?? f.size), 0);
     let done = 0;
-    const count = (n) => onprogress('download', done = Math.min(done + n, total), total);
+    const count = (n) => {
+      heard = performance.now();
+      onprogress('download', done = Math.min(done + n, total), total);
+    };
     count(0);
     // the bytes of a stream, or null when it has another length
     const collect = async (stream, size, onchunk) => {
@@ -285,18 +313,12 @@ export class Builder {
       return collect(file.stream().pipeThrough(new DecompressionStream('gzip')), size).catch(() => null);
     };
     const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(async ([path, f]) => {
-      // what the browser keeps may be damaged, or be the answer that the file is not there: both stay as long as
-      // force-cache takes them, so the server is asked again
-      let failed;
-      for (const cache of f.url ? ['force-cache', 'reload'] : ['default']) {
-        failed = null;
-        const bytes = await get(path, (r) => (f.url ? unpack(r, f.size) : collect(r.body, f.size, count)), f.url, cache).catch((e) => { failed = e; });
-        signal.throwIfAborted();
-        if (bytes && await hex(bytes) === f.sha256)
-          return [path, bytes];
-        signal.throwIfAborted();
-      }
-      throw failed ?? new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
+      const read = async (r) => {
+        const bytes = await (f.url ? unpack(r, f.size) : collect(r.body, f.size, count));
+        return bytes && await hex(bytes) === f.sha256 ? bytes : null;
+      };
+      // a file with an address of its own is good whatever its age
+      return [path, await get(path, read, f.url, f.url ? 'force-cache' : 'default')];
     })));
     const compile = (path) => WebAssembly.compile(data[path]);
     const paths = Object.keys(data), under = (dir) => paths.filter((p) => p.startsWith(dir));
@@ -309,6 +331,7 @@ export class Builder {
     const files = Object.fromEntries([...kit, ...under('clang/include/').map((p) => 'kit/' + p), ...extra].map((p) => ['/' + p, data[p.replace(/^kit\/clang/, own ? 'clang' : 'kit/clang')]]));
     return {
       manifest: JSON.parse(decoder.decode(data['kit/manifest.json'])), glue: data[GLUE], id: list.id, extra: extra.map((p) => '/' + p),
+      worker: URL.createObjectURL(new Blob([worker], { type: 'text/javascript' })),
       init: {
         files, clang: { modules, loader: data['clang/clang.mjs'] },
         qbooster: { module: await compile('qbooster/qbooster.wasm'), loader: data['qbooster/qbooster.mjs'] },
@@ -321,11 +344,11 @@ export class Builder {
     const job = {}, result = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
     let w = this.#workers.find((x) => !x.job);
     if (!w) {
-      w = { worker: new Worker(new URL('worker.mjs', import.meta.url), { type: 'module' }) };
+      w = { worker: new Worker(tools.worker, { type: 'module' }) };
       this.#workers.push(w);
       w.worker.onerror = (e) => {
         e.preventDefault();
-        w.job?.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'worker.mjs cannot be loaded') + '.'));
+        w.job?.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'the browser does not say why') + '.'));
       };
       w.worker.onmessage = ({ data }) => {
         if (data.failed)
