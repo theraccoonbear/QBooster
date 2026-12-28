@@ -364,8 +364,15 @@ const checks = {
     await t.run();
     await sleep(500);
     expect('the page', await t.state(), 'The program is running|no box|1');
+    expect('F5 with the focus on Stop does not reach the browser', await t.ide(`(() => { const b = document.getElementById('ide-stop');
+      b.focus(); return b.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5', code: 'F5', bubbles: true, cancelable: true })); })()`), false);
     await t.click('ide-stop');
     expect('the page after Stop', await t.state(), 'no program|no box|0');
+    await t.press('F5');
+    await until('the program again', () => t.ide('document.querySelectorAll("iframe").length === 1'));
+    // at once, not after the next rendering
+    expect('Stop gives up the focus', await t.ide(`(() => { const b = document.getElementById('ide-stop');
+      b.focus(); b.click(); return document.activeElement === document.body; })()`), true);
     await t.works('a stopped program');
   },
 
@@ -374,6 +381,7 @@ const checks = {
     await t.type('$CONSOLE:ONLY\nPRINT "made"\nSYSTEM\n');
     await t.settled();
     expect('the build', await t.make('F11'), 0);
+    await t.shows(/ created$/);
     await t.settled();
     expect('the output file', await t.ide('FS.readFile("/app/untitled", { encoding: "utf8" })'), /^Built by QBooster/);
     expect('no program runs', await t.state(), 'no program|no box|0');

@@ -47,8 +47,12 @@ export class Panel {
     for (const type of ['keydown', 'keyup'])
       at('ide-program').addEventListener(type, (e) => e.stopPropagation());
     at('ide-program').addEventListener('keydown', (e) => {
-      if (!this.#program?.ended)
+      if (!this.#program?.ended) {
+        // the browser's own F5 would lose the text in the IDE
+        if (/^F\d/.test(e.key))
+          e.preventDefault();
         return;
+      }
       e.preventDefault();
       this.#close();
     });
@@ -131,6 +135,8 @@ export class Panel {
     this.#program = null;
     p.frame.close();
     at('ide-program').hidden = true;
+    // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
+    document.activeElement?.blur();
     p.end(p.status);
   }
 

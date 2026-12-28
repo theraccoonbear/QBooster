@@ -64,7 +64,7 @@ qbooster does not translate every keyword of the source yet. Until it does, the 
 ### 6. The program of the user
 
 - **Where it is built.** By the Builder of ADR-1731, in web workers of the IDE's page. It gets the text of insertion 1 under the program's own path and every `$INCLUDE` and `$EMBED` file that this names, found as qbooster finds them. A file that is not there is qbooster's error.
-- **What Make leaves at the output path:** a line of text that says where the program is. The module stays in the memory of the page, by that path, until the IDE deletes the file or the page is left. The IDE itself decides when a program is built again.
+- **What Make leaves at the output path:** a line of text that says where the program is. The module stays in the memory of the page, by that path, until the IDE deletes the file or the page is left, so Make offers no download. The IDE itself decides when a program is built again.
 - **An error in an included file** has no line in the editor. The message names the file and its line, and the IDE's link goes to the `$INCLUDE` line in the program that names the file, or nowhere when another included file has it.
 - **A failure without a line** (a defect of QBooster, a download, no memory) is shown on the page with its text, and the IDE shows its own message and its link to the log.
 - **Where it runs:** in the sandboxed frame of ADR-1731 (`tools/web-run/frame.mjs`), over the whole page, with an origin of its own. It shares no files with the IDE and gets none but its `$EMBED`ed ones; that needs a decision of its own.
