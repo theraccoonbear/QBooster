@@ -401,6 +401,15 @@ void qbrt_plat_window_move(int32_t x, int32_t y, int middle) {
 void qbrt_plat_window_minimise(void) {
 }
 
+/* No system clipboard: the program has only its own store. */
+void qbrt_plat_clipboard_set_text(const char *text) {
+    (void)text;
+}
+
+char *qbrt_plat_clipboard_text(void) {
+    return NULL;
+}
+
 void qbrt_plat_window_resize(int mode) {
     (void)mode;
 }
@@ -417,6 +426,17 @@ int qbrt_plat_fullscreen_mode(void) {
 void qbrt_plat_desktop_size(int32_t *w, int32_t *h) {
     *w = 0;
     *h = 0;
+}
+
+/* Nobody is there to answer: every dialog is cancelled (docs/adr/1710-*.md). */
+int qbrt_plat_dialog_start(const qbrt_dialog *d) {
+    (void)d;
+    return 0;
+}
+
+int qbrt_plat_dialog_poll(qbrt_dialog_answer *a) {
+    (void)a;
+    return 1;
 }
 
 int qbrt_plat_exit_requests(void) {
