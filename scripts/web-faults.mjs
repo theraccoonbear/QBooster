@@ -4,7 +4,10 @@
 //   const f = await Faults.start('http://127.0.0.1:N/');
 //   f.url                               the address to use in its place
 //   f.asked                             the paths asked for, in order
-//   f.harm(path, kind, times)           the first times answers for a path that ends with path are harmed
+//   f.harm(path, kind, times, { gap, skip })   of the answers for a path that ends with path, all after the first
+//                                       skip are harmed, until there were times; gap is the time between the
+//                                       parts of a slow one, in ms
+//   f.instead = { path: bytes }         what is answered for a path the first time, in its place
 //   f.close()
 import http from 'node:http';
 
@@ -21,6 +24,7 @@ export class Faults {
   static async start(target) {
     const f = new Faults();
     f.asked = [];
+    f.instead = {};
     f.harm('', '', 0);
     f.server = http.createServer((req, res) => f.#answer(target, req, res).catch(() => res.destroy()));
     await new Promise((ready) => f.server.listen(0, '127.0.0.1', ready));
@@ -28,9 +32,8 @@ export class Faults {
     return f;
   }
 
-  // gap: the time between the parts of a slow answer, in ms
-  harm(path, kind, times, gap = 0) {
-    Object.assign(this, { path, kind, times, gap });
+  harm(path, kind, times, { gap = 0, skip = 0 } = {}) {
+    Object.assign(this, { path, kind, times, gap, skip });
   }
 
   async #answer(target, req, res) {
@@ -38,7 +41,7 @@ export class Faults {
     // Chrome by itself asks again when a connection that it used before is closed
     res.setHeader('Connection', 'close');
     this.asked.push(path);
-    const harm = this.times > 0 && path.endsWith(this.path) ? this.kind : '';
+    const harm = this.times > 0 && path.endsWith(this.path) && this.skip-- <= 0 ? this.kind : '';
     if (harm)
       this.times--;
     if (harm === 'refused')
@@ -49,7 +52,8 @@ export class Faults {
       res.writeHead(404, { 'Content-Type': 'text/html' });
       return res.end('not found');
     }
-    const r = await fetch(new URL(path.slice(1), target)), body = Buffer.from(await r.arrayBuffer());
+    const r = await fetch(new URL(path.slice(1), target)), body = this.instead[path] ?? Buffer.from(await r.arrayBuffer());
+    delete this.instead[path];
     res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type'), 'Content-Length': body.length, 'Cache-Control': r.headers.get('cache-control') ?? 'no-store' });
     if (!harm)
       return res.end(body);

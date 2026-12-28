@@ -110,7 +110,7 @@ export class ProgramFrame {
     // A stopped program that let nothing in may still run in the browser's process for such frames, and
     // this frame then waits behind it. The process ends when it has no frame: try again after a pause. The last
     // one gets the time that a slow connection needs.
-    limit = setTimeout(() => waits() && again(tries - 1, 2000, 'program/index.html'), tries > 1 ? 4000 : patience);
+    limit = setTimeout(() => waits() && again(tries - 1, Math.min(2000, patience), 'program/index.html or program/program.js'), tries > 1 ? Math.min(4000, patience) : patience);
     element.append(f);
   }
 }

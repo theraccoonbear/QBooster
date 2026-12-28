@@ -175,7 +175,9 @@
       });
     }
     url = new URL(url, document.baseURI).href;
-    return reach(url).then(function () { return import(url); }).catch(function (e) {
+    return reach(url).then(function () {
+      return Promise.race([import(url), new Promise(function (_, no) { setTimeout(no, window.qbrtPatience || 30000, new TypeError('no answer')); })]);
+    }).catch(function (e) {
       throw e instanceof TypeError ? new Error('Cannot load ' + cfg.shell + '. Check the connection, then reload the page.') : e;
     });
   }

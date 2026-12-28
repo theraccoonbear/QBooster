@@ -9,7 +9,9 @@
 #   - the site: what the page says, F5, the notices, no help file, an address that gives arguments
 #   - a preview of the other version: that one only, from the root's ide/
 #   - a page that was open when the site got the other version: still the old one only
-#   - and the next visit: the new one
+#   - the next visit: the new one
+#   - a saved program, which is there with another version too
+#   - each file of the page that does not come, in each way (scripts/web-load-test.mjs)
 # Needs node, python3, git, jq and perl.
 set -uo pipefail
 
@@ -27,7 +29,7 @@ A=$(ls "$SITE/ide/v") || die "$SITE has no ide/v"
 # the other version: one script differs
 cp -r "$SITE" "$T/other" && echo '// another version' >>"$T/other/ide/v/$A/web-ide/panel.mjs" || exit 2
 B=$(cd "$T/other/ide/v/$A" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c 1-64)
-mv "$T/other/ide/v/$A" "$T/other/ide/v/$B" && sed -i "s/$A/$B/" "$T/other/apps/ide/index.html" || exit 2
+mv "$T/other/ide/v/$A" "$T/other/ide/v/$B" && sed -i "s/$A/$B/" "$T/other/apps/ide/index.html" "$T/other/apps.json" || exit 2
 
 printf '#!/bin/sh\necho 7\n' >"$T/bin/gh" && chmod +x "$T/bin/gh" || exit 2
 git init -q --bare "$T/remote.git" && git -C "$T/remote.git" config uploadpack.allowFilter true && git init -q "$T/work" &&
@@ -39,7 +41,8 @@ cd "$T/work" && PATH="$T/bin:\$PATH" timeout 100 "$ROOT/scripts/pages-deploy.sh"
 git -C "$T/www" pull -q --ff-only </dev/null >>"$T/deploy.log" 2>&1 || { [ ! -e "$T/www" ] && git clone -q --branch gh-pages "file://$T/remote.git" "$T/www"; }
 EOF
 printf '#!/bin/sh\nexec "%s/deploy" "%s/other"\n' "$T" "$T" >"$T/update"
-chmod +x "$T/deploy" "$T/update"
+printf '#!/bin/sh\nexec "%s/deploy" "%s"\n' "$T" "$SITE" >"$T/back"
+chmod +x "$T/deploy" "$T/update" "$T/back"
 "$T/deploy" "$SITE" || die "cannot deploy the site"
 "$T/deploy" "$T/other" 7 || die "cannot deploy a preview"
 
@@ -64,5 +67,9 @@ check "the site" --url "${base}apps/ide/" --version "$A" site link help
 check "a preview of another version" --url "${base}pr-7/apps/ide/" --version "$B" site
 check "a page that was open when the other version came" --url "${base}apps/ide/" --version "$A" --between "$T/update" site
 check "the next visit" --url "${base}apps/ide/" --version "$B" site
+check "a saved program and another version" --url "${base}apps/ide/" --update "$T/back" saved
+check "a saved program in a preview" --url "${base}pr-7/apps/ide/" saved
+timeout 120 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}pr-7/" --wasm jspi --check gallery </dev/null || failed=1
+timeout 900 node scripts/web-load-test.mjs --chrome "$CHROME" --url "$base" --path apps/ide/ --name "the IDE" --want 11 </dev/null || failed=1
 [ "$(ls "$T/www/ide/v" | wc -l)" = 2 ] || { echo "web-ide-site-test: FAIL the site does not have both versions"; failed=1; }
 exit $failed

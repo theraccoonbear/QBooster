@@ -279,7 +279,16 @@ export class Builder {
       }
       throw new BuildError('download', failed + '. Check the connection and try again.');
     };
-    const [list, worker] = await Promise.all([get('files.json', (r) => r.json()), get('worker.mjs', (r) => r.blob())]);
+    const text = async (r) => {
+      const decode = new TextDecoder(), reader = r.body.getReader();
+      let all = '';
+      for (let chunk; !(chunk = await reader.read()).done;) {
+        all += decode.decode(chunk.value, { stream: true });
+        heard = performance.now();
+      }
+      return all;
+    };
+    const [list, worker] = await Promise.all([get('files.json', async (r) => JSON.parse(await text(r))), get('worker.mjs', text)]);
     const total = Object.values(list.files).reduce((sum, f) => sum + (f.packed ?? f.size), 0);
     let done = 0;
     const count = (n) => {
@@ -348,6 +357,8 @@ export class Builder {
       this.#workers.push(w);
       w.worker.onerror = (e) => {
         e.preventDefault();
+        // its script has no checksum: it is downloaded again
+        this.#tools = null;
         w.job?.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'the browser does not say why') + '.'));
       };
       w.worker.onmessage = ({ data }) => {

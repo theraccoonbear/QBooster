@@ -5,7 +5,8 @@
 //   URL serves the page; NAME: only these checks (default: all but site)
 //   --site 1: URL is the site's apps/ide/, whose button opens the IDE (docs/adr/1767-*.md); the check site is for
 //   it only. --version: the version that must be used, and no other. --between: a program that is run when that
-//   page is open and before its button is pressed
+//   page is open and before its button is pressed. --update: one that the check saved runs between its visits,
+//   after which the site must have another version
 //   --show 1: a failed check prints the IDE's screen. For local use only: CI's logs are public, and the
 //   screen has the IDE's texts (#708). Nothing here takes or keeps a screenshot.
 // The IDE is used as a person would: its keys are Chrome's key events, and its screen is read from the
@@ -103,7 +104,7 @@ class Ide {
     t.page.on((m) => {
       if (m.method === 'Page.javascriptDialogOpening') {
         t.dialogs.push(m.params.type);
-        t.page.send('Page.handleJavaScriptDialog', { accept: false });
+        t.page.send('Page.handleJavaScriptDialog', { accept: t.leaves === true });
       }
       if (m.method === 'Runtime.executionContextCreated')
         t.contexts.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
@@ -112,15 +113,28 @@ class Ide {
     });
     await t.page.send('Network.enable');
     t.main = (await t.page.send('Page.getFrameTree')).frameTree.frame.id;
+    await t.enter(files);
+  }
+
+  // The page from its start until it shows the IDE. When it says that something did not load, that is the result
+  async enter(files = {}) {
+    const t = this;
+    const loaded = (what, expression, ms) => until(what, async () => {
+      const said = await t.page.eval(`document.getElementById('reload')?.offsetWidth ? (document.getElementById('message') ?? document.getElementById('status')).textContent
+        : window.qbrtPage?.phase === 'error' ? qbrtPage.errors : ''`).catch(() => '');
+      if (said)
+        throw new Error('the page says: ' + said);
+      return t.page.eval(expression).catch(() => false);
+    }, ms);
     if (opt.site) {
-      await until('the button', () => t.page.eval('document.getElementById("open")?.disabled === false'));
+      await loaded('the button', 'document.getElementById("open")?.disabled === false');
       t.launcher = await t.page.eval(`({ text: document.body.innerText, version: document.querySelector('meta[name="ide-version"]').content, credits: document.getElementById('credits').href,
         loaded: performance.getEntriesByType('resource').map((e) => e.name) })`);
       if (opt.between)
         console.log(execFileSync(opt.between, { encoding: 'utf8', timeout: 120000 }).trim());
       await t.click('open');
     }
-    await until('the page', () => t.page.eval('window.qbrtPage?.phase === "ready"'), 60000);
+    await loaded('the page', 'window.qbrtPage?.phase === "ready"', 60000);
     t.ready = Math.round(await t.page.eval('performance.now()'));
     for (const [path, text] of Object.entries(files))
       await t.page.eval(`FS.mkdirTree(${JSON.stringify(path.replace(/\/[^/]*$/, ''))}); FS.writeFile(${JSON.stringify(path)}, ${JSON.stringify(text)}); 1`);
@@ -374,6 +388,8 @@ const checks = {
     expect('the credits', credits, root + 'ide/v/' + version + '/credits.html');
     expect('loaded before the button', loaded.filter((u) => !/favicon/.test(u)).join(), '');
     expect('it says what it needs', /JSPI/.test(text) && /help is not here/.test(text), true);
+    expect('it says what it is not', /not an official build of the QB64-PE project/.test(text), true);
+    expect('it says what stays', /what is not saved is lost\.[^]*stay in this browser at this address[^]*data of this site is cleared[^]*preview do not move/.test(text.replace(/\s+/g, ' ')), true);
     const [, open, run] = /downloads (\d+) MB when it opens, and (\d+) MB more at the first F5/.exec(text) ?? [];
     const files = await t.ide(`fetch('${root}ide/v/${version}/run/files.json').then((r) => r.json()).then((l) => Object.values(l.files).reduce((sum, f) => sum + f.packed, 0))`);
     expect('the size of the first F5', Number(run), Math.ceil(files / 1e6));
@@ -399,6 +415,39 @@ const checks = {
     expect('notices', notices.length >= 12 && notices.every((n) => /^\S+ [1-9]\d*$/.test(n)), true);
     expect('the notice of QB64-PE', await t.ide(`fetch(new URL('licenses/QB64-PE.txt', '${credits}')).then((r) => r.text())`), /Galleon[^]*Permission is hereby granted/);
     return `version ${version.slice(0, 12)}, ${open} MB and ${run} MB, ${notices.length} notices`;
+  },
+
+  // A program saved where the IDE starts is there at the next visit, and one that was not saved is not. With
+  // --update, a program that is run between the two, the next visit has another version of the page
+  async saved(t) {
+    await t.type('$CONSOLE:ONLY\nPRINT "kept"; 6 * 7\nSYSTEM\n');
+    await t.settled();
+    await t.press('Control', 's');
+    await t.shows(/< *Cancel *>/);
+    await t.shows(/Path: \/home\/web_user$/);
+    await t.press('Enter');
+    await until('the file', () => t.ide('FS.analyzePath("/home/web_user/untitled.bas").exists && Module.qbrtStorageIdle()'));
+    await t.settled();
+    await t.type("'unsaved");
+    await t.settled();
+    const version = 'document.querySelector("base")?.href ?? ""', before = await t.ide(version);
+    if (opt.update)
+      console.log(execFileSync(opt.update, { encoding: 'utf8', timeout: 120000 }).trim());
+    await t.ide('window.__old = 1');
+    t.leaves = true;
+    t.page.send('Page.reload').catch(() => {});
+    await until('the next visit', () => t.page.eval('!window.__old').catch(() => false));
+    await t.enter();
+    expect('another version', await t.ide(version) !== before, !!opt.update);
+    const kept = async () => (await t.lines()).filter((l) => /"kept"|unsaved/.test(l)).map((l) => l.trim().slice(2).trim()).join();
+    expect('the editor at the next visit', await kept(), '');
+    await t.press('Control', 'o');
+    await t.shows(/< *Cancel *>/);
+    await t.type('untitled.bas\n');
+    await t.shows(/PRINT "kept"/i);
+    expect('the program', await kept(), 'Print "kept"; 6 * 7');
+    await t.run();
+    expect('its output', await t.output(), 'kept 42 \n');
   },
 
   // A conformance case opened as a file: the output that qb64pe gave

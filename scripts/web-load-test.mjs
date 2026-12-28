@@ -2,10 +2,11 @@
 // (docs/adr/1066-*.md): for each file that the page loads until its program can start, and each kind of harm of
 // scripts/web-faults.mjs.
 //
-// usage: node scripts/web-load-test.mjs --chrome BIN --url URL [--path PATH] [--name NAME] [--want N] [--query Q]
+// usage: node scripts/web-load-test.mjs --chrome BIN --url URL [--path PATH] [--name NAME] [--want N] [--query Q] [--old 1]
 //   URL    the server's root, and PATH the page on it (scripts/web-build.sh, or the site's apps/ide/, whose
 //          button is pressed)
 //   --want N  how many files the page has to load, its index.html not among them
+//   --old 1   also the page's index.html from before it had a loader, which a browser may have kept
 //
 // The files are those that an undisturbed load asks for, so a new one is tested too. For each: harmed once, the
 // page starts all the same; harmed every time, a message names the file, with a Reload button that works; and a
@@ -62,7 +63,7 @@ for (const path of files) {
   for (const kind of Object.keys(KINDS)) {
     if (kind === 'slow') {
       // eight parts, each well within the limit, and all of them well over it
-      faults.harm(path, kind, 9, 300);
+      faults.harm(path, kind, 9, { gap: 300 });
       const v = await visit(1200);
       if (v.look.phase !== 'ready' || v.ms < 2100)
         fail(`${file}, ${KINDS[kind]}: ${JSON.stringify(v.look)} after ${v.ms} ms`);
@@ -94,8 +95,33 @@ for (const path of files) {
     }
     await close();
   }
+  if (file.endsWith('.mjs')) {
+    // there for the page, and then not for the browser's import
+    faults.harm(path, 'silent', 1000, { skip: 1 });
+    const { look, close } = await visit();
+    if (!/^Cannot load \S+\.mjs\. Check the connection, then reload the page\.$/.test(look.text) || !look.reload)
+      fail(`${file}, silent for the import: ${JSON.stringify(look)}`);
+    await close();
+    faults.harm('', '', 0);
+  }
   if (failed === before)
     console.log(`web-load-test ${opt.name}: ok ${file}: ${[...said][0]}`);
+}
+if (opt.old) {
+  const now = await (await fetch(new URL(opt.path, opt.url))).text();
+  const old = now.replace(/<template id="scripts">|<\/template>/g, '').replace(/<script>[^]*?<\/script>/, '');
+  if (/qbrtLoad\(/.test(old) || !/<script src="page\.js">/.test(old))
+    fail('cannot make an old page of this one');
+  faults.instead[own] = Buffer.from(old);
+  faults.asked.length = 0;
+  const { look, close } = await visit();
+  // the old one, the one that page.js asks for, and that of the reload
+  const pages = faults.asked.filter((p) => p === own).length;
+  if (look.phase !== 'ready' || pages !== 3)
+    fail(`with an old page: ${JSON.stringify(look)}, asked for ${pages} times`);
+  else
+    console.log(`web-load-test ${opt.name}: ok an old index.html`);
+  await close();
 }
 await browser.close();
 faults.close();

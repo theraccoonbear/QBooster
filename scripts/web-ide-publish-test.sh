@@ -181,6 +181,9 @@ refuses "the IDE itself as a Builder's file" "is of the IDE itself" 'swap kit/li
 refuses "a header of another runtime" "is not this checkout's runtime/core/qbrt.h" 'swap kit/runtime/core/qbrt.h other'
 refuses "a second copy beside the gallery" "whose place is ide/ only" 'mkdir -p copy && cp $v/jspi/qb64pe.wasm copy/x.txt'
 refuses "the IDE's config elsewhere" "whose place is ide/ only" 'mkdir -p copy && cp $v/config.js copy/'
+refuses "the IDE's glue elsewhere" "whose place is ide/ only" 'mkdir -p copy && cp $v/jspi/qb64pe.js copy/game.js'
+refuses "the IDE's credits elsewhere" "whose place is ide/ only" 'mkdir -p copy && cp $v/credits.html copy/about.html'
+refuses "a card without a link to the credits" "does not link to the credits" 'sed -i s,credits.html,other.html, apps.json'
 refuses "the compiler elsewhere" "not a file of the gallery" 'mkdir -p clang && printf "\0asm" >clang/llvm.core.wasm'
 refuses "more than the budget" "over its budget" 'jq ".apps[0].size_budget_mb = 0.01" "$T/m.json" >"$T/m2.json" && cp "$T/m.json" "$T/m1.json" && cp "$T/m2.json" "$T/m.json"'
 cp "$T/m1.json" "$T/m.json"

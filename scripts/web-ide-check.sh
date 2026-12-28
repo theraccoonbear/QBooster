@@ -34,6 +34,7 @@ V=$(sed -n 's/.*<meta name="ide-version" content="\([0-9a-f]\{64\}\)">.*/\1/p' "
 [ -d "$SITE/ide" ] && [ "$(ls -A "$SITE/ide" | tr '\n' ' ')" = 'files v ' ] || die "$SITE/ide has not exactly files/ and v/"
 [ "$(ls -A "$SITE/ide/v")" = "$V" ] || die "$SITE/ide/v has not exactly the version that $page names"
 v=$SITE/ide/v/$V
+[ "$(jq -r '.apps[] | select(.name == "ide") | .licence.url' "$SITE/apps.json")" = "ide/v/$V/credits.html" ] || die "$SITE/apps.json does not link to the credits of the version"
 
 under "$v" >"$T/there"
 grep -v '^#' "$ROOT/tools/web-ide/published.txt" >"$T/list"
