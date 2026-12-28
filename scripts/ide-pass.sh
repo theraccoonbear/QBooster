@@ -2,8 +2,9 @@
 # The measurement of #790, not for main: how long the QB64-PE IDE needs for its own pass over its own source, from
 # F5 to the make command, and where the time goes.
 #
-# usage: scripts/ide-pass.sh native-build            the IDE built by qbooster with the sdl2 backend, -O2 and -O0
-#        scripts/ide-pass.sh native NAME [profile]   qb64pe, O2 or O0 in an X server of its own
+# usage: scripts/ide-pass.sh native-build            the IDE built by qbooster with the headless backend, -O2 and -O0;
+#                                                    the sdl2 one shows no window while a program computes (#721)
+#        scripts/ide-pass.sh native NAME [profile]   qb64pe in an X server of its own, O2 or O0
 #        scripts/ide-pass.sh page-build              the IDE's page with names in the module; needs
 #                                                    scripts/ide-in-page.sh prepare
 #        scripts/ide-pass.sh page [profile]          the page as scripts/ide-in-page.sh prepare or use left it
@@ -24,7 +25,7 @@ now() { echo $((${EPOCHREALTIME/./} / 1000)); }
 
 case $step in
 native-build)
-    make -s BACKEND=sdl2 all >"$OUT/make.log" 2>&1 </dev/null || die "make failed"
+    make -s BACKEND=headless all >"$OUT/make.log" 2>&1 </dev/null || die "make failed"
     timeout 300 cc -std=c99 -Wall -Wextra -o "$OUT/xinject" scripts/xinject.c -lX11 -l:libXtst.so.6 </dev/null || die "no xinject"
     timeout 300 cc -std=c99 -Wall -Wextra -O2 -shared -fPIC -o "$OUT/sampler.so" scripts/ide-pass-sampler.c </dev/null || die "no sampler"
     # as scripts/web-ide.sh makes them for the page
@@ -34,8 +35,8 @@ native-build)
     for o in O2 O0; do
         start=$(now)
         # shellcheck disable=SC2046
-        timeout 1800 scripts/cc-program.sh "$OUT/$o" "$OUT/c/qb64pe.c" cc $(make --no-print-directory -s BACKEND=sdl2 print-cflags) -$o -Iruntime/core \
-            -- $(make --no-print-directory -s BACKEND=sdl2 print-libs) </dev/null >"$OUT/cc-$o.log" 2>&1
+        timeout 1800 scripts/cc-program.sh "$OUT/$o" "$OUT/c/qb64pe.c" cc $(make --no-print-directory -s BACKEND=headless print-cflags) -$o -Iruntime/core \
+            -- $(make --no-print-directory -s BACKEND=headless print-libs) </dev/null >"$OUT/cc-$o.log" 2>&1
         [ -x "$OUT/$o" ] || die "the C did not compile at -$o"
         echo "native -$o: $(stat -c %s "$OUT/$o") bytes, $(($(now) - start)) ms to compile"
     done
@@ -52,8 +53,13 @@ native)
     [ "${2:-}" != profile ] || env=(LD_PRELOAD="$OUT/sampler.so" PASS_PROFILE="$OUT/$name.samples")
     rm -f "$OUT/$name.samples"
     start=$(now)
+    if [ "$name" = qb64pe ]; then
     (cd "$dir" && PATH=$dir/bin:$PATH XINJECT_WAIT_SECS=120 timeout -k 5 1200 xvfb-run -a -s "-screen 0 1280x1024x24" "$OUT/xinject" keys.txt -- \
         env ${env[@]+"${env[@]}"} ./qb64pe "$OUT/tree/source/qb64pe.bas") </dev/null >"$OUT/$name.log" 2>&1 &
+    else
+    (cd "$dir" && PATH=$dir/bin:$PATH QBRT_INPUT=keys.txt exec \
+        env ${env[@]+"${env[@]}"} ./qb64pe "$OUT/tree/source/qb64pe.bas") </dev/null >"$OUT/$name.log" 2>&1 &
+    fi
     job=$!
     cpu() { awk '{ sub(/.*\) /, ""); print ($12 + $13) * 10 }' "/proc/$pid/stat" 2>/dev/null; }
     until [ -s "$dir/settings/undo.bin" ]; do
@@ -61,8 +67,8 @@ native)
         sleep 0.02
     done
     # not a child of its own that is about to run a SHELL command
-    pid=
-    for p in $(grep -lx qb64pe /proc/[0-9]*/comm 2>/dev/null | cut -d/ -f3); do
+    pid=$job
+    [ "$name" != qb64pe ] || for p in $(grep -lx qb64pe /proc/[0-9]*/comm 2>/dev/null | cut -d/ -f3); do
         [ "$(cat "/proc/$(awk '/^PPid/ { print $2 }' "/proc/$p/status")/comm")" != xinject ] || pid=$p
     done
     [ -n "$pid" ] || die "no process of $name"
