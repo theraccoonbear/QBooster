@@ -3,18 +3,19 @@
     {
       "name": "sss",
       "title": "Super Spaceguy Shooter",
-      "description": "A space shooter written in QB64-PE, compiled by QBooster. The project's first program and its reference application: it runs here as built from the commit pinned in sss.ref.",
+      "description": "A space shooter written in QB64-PE, compiled by QBooster. The project's first program and its reference application: it runs here as built from a recent commit of its own repository.",
       "featured": true,
       "issue": "https://github.com/theraccoonbear/QBooster/issues/316",
       "publishable": true,
       "licence": {
         "text": "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",
-        "url": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter/blob/c61dd4123519ae14be9739fc58099aa447d1dce7/LICENSE"
+        "url": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter/blob/@COMMIT@/LICENSE"
       },
       "source": {
         "kind": "reusable",
         "workflow": "sss-web.yml",
-        "ref_file": "sss.ref"
+        "ref_file": "sss.ref",
+        "repo": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter"
       },
       "entry": "sss.bas",
       "data": ["assets@/app/assets"],

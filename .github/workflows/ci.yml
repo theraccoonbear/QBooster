@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # once a day, so that the site gets the newest SSS when nothing is merged here (docs/adr/1773-*.md)
+  schedule:
+    - cron: "23 9 * * *"
 
 # The Linux jobs run every step inside the dev image (scripts/dev.sh, docs/adr/1083-*.md).
 # Suites that take more than a minute or two run in jobs of their own, side by side
@@ -725,14 +728,19 @@ jobs:
   # The reusable workflow SSS's CI calls (.github/workflows/sss-web.yml, docs/adr/1518-*.md), called
   # here with the commit of sss.ref; its artifact is checked and nothing is deployed. The web job
   # above still builds SSS's page itself, because it also runs web-test and feeds the pages job.
+  # sss-web-ref also settles, once for the run, which SSS commit the site is published with: off pull
+  # requests the newest green commit of SSS's master (docs/adr/1773-*.md).
   sss-web-ref:
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.ref.outputs.sha }}
+      published: ${{ steps.ref.outputs.published }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: ref
-        run: echo "sha=$(grep -v '^#' sss.ref | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+        run: scripts/sss-published.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # Also the page the site job embeds at apps/sss/ (docs/adr/1550-*.md), so a push to main
   # builds it with the telemetry credentials, as the web job's page was built, and a pull
@@ -762,9 +770,11 @@ jobs:
   # publishable app of apps/apps.json under apps/NAME/ (SSS: the reusable workflow's page).
   # scripts/apps-check.sh --site verifies it; headless Chrome then loads the gallery, follows an
   # old-style SSS link and runs SSS from apps/sss/ (scripts/web-site-test.sh). The artifact `site`
-  # is what the pages job publishes.
+  # is what the pages job publishes. All of that is with the SSS commit of sss.ref. Off pull requests
+  # scripts/sss-publish.sh then puts in SSS at the commit to publish, if that builds and starts; if not,
+  # the site stays as tested and the run's summary says so (docs/adr/1773-*.md).
   site:
-    needs: [sss-web-reusable, web-apps]
+    needs: [sss-web-ref, sss-web-reusable, web-apps]
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -781,6 +791,13 @@ jobs:
       - run: scripts/web-site.sh --pages build/web-apps sss=build/sss-web-page
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh scripts/web-site-test.sh
+      - if: github.event_name != 'pull_request'
+        run: scripts/sss-publish.sh "$PUBLISHED" --pages build/web-apps
+        env:
+          PUBLISHED: ${{ needs.sss-web-ref.outputs.published }}
+          SSS_TOKEN: ${{ github.token }}
+          SSS_DB_URL: ${{ secrets.SSS_DB_URL }}
+          SSS_DB_KEY: ${{ secrets.SSS_DB_KEY }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site
@@ -790,16 +807,16 @@ jobs:
         if: always()
         with:
           name: site-test
-          path: build/site-test/*.png
+          path: build/site-test/**/*.png
 
   # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
-  # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only
-  # pushes to main and pull requests from this repository deploy; a fork's never does. The web job
+  # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only runs
+  # on main and pull requests from this repository deploy; a fork's never does. The web job
   # (SSS's own page, web-test) must pass too.
   pages:
     needs: [web, site]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     permissions:

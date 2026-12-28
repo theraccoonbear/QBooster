@@ -44,6 +44,16 @@
       cr.appendChild(document.createTextNode('.'));
       c.appendChild(cr);
     }
+    if (app.built) {
+      // a program built here from a repository of its own: the commit it was built from
+      var bp = el('p', 'meta built');
+      bp.appendChild(document.createTextNode('Built from commit '));
+      var bc = el('a', '', String(app.built.commit).slice(0, 7));
+      bc.href = app.built.repo + '/tree/' + app.built.commit;
+      bp.appendChild(bc);
+      bp.appendChild(document.createTextNode(' of ' + app.built.repo.replace(/^https:\/\/github\.com\//, '') + '.'));
+      c.appendChild(bp);
+    }
     if (app.licence && app.licence.url) {
       var m = el('p', 'meta');
       m.appendChild(document.createTextNode('Licence: '));

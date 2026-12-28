@@ -133,4 +133,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1711](1711-browser-ide-shell-backend-and-build-time-insertions.md) | Accepted (not implemented: #714) | In a browser build of the QB64-PE IDE, the runtime serves the IDE's SHELL commands and two build-time insertions carry the source text and the error line |
 | [1728](1728-clang-in-the-page-toolchain-and-kit.md) | Accepted (the kit is implemented, #730, and the page, #731, ADR-1731; the compiler is not: #729) | A browser page compiles QBooster's C with Clang and LLD as WebAssembly, linked against a kit built ahead of time from the pinned Emscripten |
 | [1731](1731-compiling-and-running-basic-in-the-page.md) | Accepted | A page builds BASIC programs in web workers and runs each in a sandboxed frame |
+| [1773](1773-the-published-sss-follows-master.md) | Accepted | The published SSS is the newest green commit of its master; the tests keep the pin |
 <!-- adr-index:end -->
