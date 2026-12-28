@@ -7,6 +7,7 @@ var qbrtConfig = {
   "data": true,
   "persist": [
     "/home/web_user"
-  ]
+  ],
+  "startDir": "/"
 };
 qbrtConfig.storageUp = 2;

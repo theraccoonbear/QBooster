@@ -8,6 +8,7 @@ var qbrtConfig = {
   "persist": [
     "/home/web_user"
   ],
+  "startDir": "/home/web_user",
   "credits": true,
   "touch": {
     "dpad": true,
