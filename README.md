@@ -261,7 +261,7 @@ make sss-web     # builds build/web in the emscripten stage, then serves it on h
 QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-test   # input cases, kept files, HTTP and SSS in headless Chrome
 QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-kit        # build/web-kit, for compiling in a page
 QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-kit-test   # the kit against what emcc makes
-scripts/web-run.sh   # a page that compiles and runs BASIC by itself: builds build/web-run, serves it on http://127.0.0.1:8067/
+scripts/web-run.sh   # a page that compiles and runs BASIC by itself: builds build/web-run-pages/page, serves it on http://127.0.0.1:8067/
 QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-run-test   # that page in headless Chrome, after scripts/fetch-web-clang.sh
 ```
 

@@ -50,7 +50,7 @@
 #   make TARGET=wasm web-kit   what a compiler in the page needs to build programs, in build/web-kit
 #                       (scripts/web-kit.sh; docs/adr/1728-*.md)
 #   make TARGET=wasm web-kit-test  the kit against what emcc makes for real programs (scripts/web-kit-test.sh)
-#   make TARGET=wasm web-run   the page that compiles and runs BASIC by itself, in build/web-run, after
+#   make TARGET=wasm web-run   the page that compiles and runs BASIC by itself, in build/web-run-pages, after
 #                       scripts/fetch-web-clang.sh (docs/adr/1731-*.md); scripts/web-run.sh also serves it
 #   make TARGET=wasm web-run-test  that page in headless Chrome (scripts/web-run-test.sh)
 #   make sss-web        scripts/sss-web.sh: build/web built in the emscripten stage, served on 127.0.0.1:8066
