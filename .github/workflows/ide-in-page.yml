@@ -44,12 +44,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh scripts/ide-pass.sh native-build
+      - run: scripts/dev.sh scripts/ide-pass.sh variant pool64 -DPOOL_MAX=64
+      - run: scripts/dev.sh scripts/ide-pass.sh variant pool1024 -DPOOL_MAX=1024
+      - run: scripts/dev.sh scripts/ide-pass.sh variant pool4096 -DPOOL_MAX=4096
+      - run: scripts/dev.sh scripts/ide-pass.sh variant pool16384 -DPOOL_MAX=16384
+      - run: scripts/dev.sh scripts/ide-pass.sh variant pool16384eq -DPOOL_MAX=16384 -DTRIAL_EQ
+      - run: scripts/dev.sh scripts/ide-pass.sh variant pool64eq -DPOOL_MAX=64 -DTRIAL_EQ
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool64
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool1024
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool4096
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool16384
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool16384eq
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool64eq
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool64
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool16384eq
       - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe
-      - run: scripts/dev.sh scripts/ide-pass.sh native O2
-      - run: scripts/dev.sh scripts/ide-pass.sh native O2 profile
-      - run: scripts/dev.sh scripts/ide-pass.sh native O0 profile
-      - run: scripts/dev.sh scripts/ide-pass.sh qb64pe-names
-      - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe profile
+      - run: scripts/dev.sh scripts/ide-pass.sh native pool16384eq profile
 
   page:
     needs: compiler
@@ -67,11 +77,10 @@ jobs:
       - run: scripts/fetch-web-clang.sh
       - run: scripts/dev.sh scripts/ide-in-page.sh prepare
       - run: scripts/dev.sh scripts/ide-pass.sh page-build
+      - run: scripts/dev.sh scripts/ide-pass.sh page-variant base -DPOOL_MAX=64
       - run: scripts/dev.sh scripts/ide-pass.sh page
       - run: scripts/dev.sh scripts/ide-pass.sh page
-      - run: scripts/dev.sh scripts/ide-pass.sh page profile
-      - run: scripts/dev.sh scripts/ide-in-page.sh build native 2
-      - run: scripts/dev.sh scripts/ide-in-page.sh use native-2
+      - run: scripts/dev.sh scripts/ide-pass.sh page-variant fixed -DPOOL_MAX=16384 -DTRIAL_EQ
       - run: scripts/dev.sh scripts/ide-pass.sh page
       - run: scripts/dev.sh scripts/ide-pass.sh page
       - run: scripts/dev.sh scripts/ide-pass.sh page profile

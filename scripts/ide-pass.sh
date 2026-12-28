@@ -35,11 +35,35 @@ native-build)
     for o in O2 O0; do
         start=$(now)
         # shellcheck disable=SC2046
-        timeout 1800 scripts/cc-program.sh "$OUT/$o" "$OUT/c/qb64pe.c" cc $(make --no-print-directory -s BACKEND=headless print-cflags) -$o -Iruntime/core \
+        mkdir -p "$OUT/obj-$o"
+        timeout 1800 scripts/cc-program.sh --objdir "$OUT/obj-$o" "$OUT/$o" "$OUT/c/qb64pe.c" cc $(make --no-print-directory -s BACKEND=headless print-cflags) -$o -Iruntime/core \
             -- $(make --no-print-directory -s BACKEND=headless print-libs) </dev/null >"$OUT/cc-$o.log" 2>&1
         [ -x "$OUT/$o" ] || die "the C did not compile at -$o"
         echo "native -$o: $(stat -c %s "$OUT/$o") bytes, $(($(now) - start)) ms to compile"
     done
+    ;;
+variant)
+    # the -O2 program with another build of runtime/core/qbrt_string.c: NAME FLAG...
+    name=$1
+    shift
+    # shellcheck disable=SC2046
+    timeout 300 cc $(make --no-print-directory -s BACKEND=headless print-cflags) "$@" -Iruntime/core -c -o "$OUT/$name.string.o" runtime/core/qbrt_string.c </dev/null || die "qbrt_string.c did not compile"
+    # shellcheck disable=SC2046
+    timeout 600 cc -o "$OUT/$name" "$OUT/obj-O2"/*.o "$OUT/$name.string.o" $(make --no-print-directory -s BACKEND=headless print-libs) </dev/null >"$OUT/link-$name.log" 2>&1 || die "no link of $name"
+    ;;
+page-variant)
+    # the same for the page: NAME FLAG...
+    name=$1
+    shift
+    mkdir -p "$OUT/page-$name" || exit 2
+    libs=$(make --no-print-directory -s TARGET=wasm BACKEND=browser WASM=jspi print-libs)
+    cflags=$(make --no-print-directory -s TARGET=wasm BACKEND=browser print-cflags)
+    # shellcheck disable=SC2086
+    timeout 300 emcc $cflags "$@" -Iruntime/core -c -o "$OUT/page-$name/string.o" runtime/core/qbrt_string.c </dev/null || die "qbrt_string.c did not compile"
+    # shellcheck disable=SC2086
+    timeout 1800 emcc $cflags -o "$OUT/page-$name/qb64pe.js" build/web-ide/new.obj/obj-jspi/*.o "$OUT/page-$name/string.o" $libs --profiling-funcs </dev/null >"$OUT/link.log" 2>&1 || die "the link failed"
+    cp "$OUT/page-$name/qb64pe.js" "$OUT/page-$name/qb64pe.wasm" "$SITE/ide/jspi/" || exit 2
+    echo "page -O2, $name: $(stat -c %s "$OUT/page-$name/qb64pe.wasm") bytes"
     ;;
 qb64pe-names)
     # the release's own binary has no names: the same source compiled the same way, the names kept

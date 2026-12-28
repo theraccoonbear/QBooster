@@ -30,7 +30,9 @@ static void tmp_push(qbrt_str *s) {
  * freed variables with exactly that buffer are kept for reuse, so a loop
  * that makes short strings (MID$ of one character, MKS$, a SUB's local
  * string) does not call malloc and free twice for each of them (#166). */
+#ifndef POOL_MAX
 #define POOL_MAX 64
+#endif
 #define POOL_CAP 64
 static qbrt_str *pool[POOL_MAX];
 static int pool_n;
@@ -151,8 +153,16 @@ static int str_cmp(qbrt_str *a, qbrt_str *b) {
     return (a->len > b->len) - (a->len < b->len);
 }
 
+#ifdef TRIAL_EQ
+static int str_same(const qbrt_str *a, const qbrt_str *b) {
+    return a->len == b->len && (!a->len || !memcmp(a->chr, b->chr, (size_t)a->len));
+}
+int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b) { return -str_same(a, b); }
+int32_t qbrt_str_ne(qbrt_str *a, qbrt_str *b) { return -!str_same(a, b); }
+#else
 int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) == 0); }
 int32_t qbrt_str_ne(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) != 0); }
+#endif
 int32_t qbrt_str_lt(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) < 0); }
 int32_t qbrt_str_gt(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) > 0); }
 int32_t qbrt_str_le(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) <= 0); }
