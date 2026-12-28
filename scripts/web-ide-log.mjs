@@ -33,4 +33,4 @@ function shown(line) {
 const lines = readFileSync(log, 'latin1').split('\n').filter(Boolean), out = lines.map(shown).filter((l) => l !== null);
 for (const l of out.slice(0, 30))
   console.log(l);
-console.log(`web-ide: ${lines.length - Math.min(out.length, 30)} more lines are only in ${log}`);
+console.log(`${lines.length - Math.min(out.length, 30)} more lines are only in ${log}`);
