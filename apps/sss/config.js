@@ -11,3 +11,4 @@ var qbrtConfig = {
   "startDir": "/"
 };
 qbrtConfig.storageUp = 2;
+qbrtConfig.credits = true;
