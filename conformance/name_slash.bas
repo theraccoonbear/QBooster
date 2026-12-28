@@ -1,4 +1,4 @@
-' NAME of a file with a slash after a name: error 5, and the file stays; a missing folder or file comes first; a folder may have the slash
+' NAME of a file with a slash after its name: error 5, and the file stays; a folder may have the slash
 ' requires: posix-files
 $CONSOLE:ONLY
 DIM SHARED e AS INTEGER, s$
@@ -8,13 +8,10 @@ ON ERROR GOTO bad
 MakeFile "ns_f"
 PRINT "inside one folder"
 Move "ns_f/", "ns_g"
-Move "ns_f", "ns_g/"
 Move "ns_f/", "ns_g/"
 Move "ns_f//", "ns_g"
 Move "ns_f/", "ns_f"
-Move "ns_f/", "ns_none/g"
 Move "ns_none/", "ns_g"
-Move "ns_f/", ""
 MKDIR "ns_d"
 Move "ns_f", "ns_d/"
 Move "ns_f/", "ns_d/g"
@@ -24,8 +21,6 @@ Move "ns_e", "ns_d/"
 PRINT _DIREXISTS("ns_d"); _DIREXISTS("ns_e")
 PRINT "to another folder"
 Move "ns_f/", s$ + "ns_h"
-Move "ns_f", s$ + "ns_h/"
-Move "ns_f/", s$ + "ns_none/h"
 PRINT _FILEEXISTS("ns_f"); _FILEEXISTS(s$ + "ns_h")
 Move "ns_d/", s$ + "ns_i/"
 PRINT _DIREXISTS("ns_d"); _DIREXISTS(s$ + "ns_i")

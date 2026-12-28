@@ -130,9 +130,9 @@ static int has_folder(const char *path) {
 
 /* A file's name with a slash after it is no name of a file to rename()
  * (ENOTDIR, after ENOENT for the folder of the new name); Emscripten's does
- * not look at the slash (conformance case name_slash). A kept directory is a
- * mount of its own, and rename() does not go from one to another
- * (docs/adr/1067-*.md). */
+ * not look at the slash (conformance cases name_slash, name_slash_order). A
+ * kept directory is a mount of its own, and rename() does not go from one to
+ * another (docs/adr/1067-*.md). */
 int qbrt_plat_rename(const char *from, const char *to) {
     int r;
     if ((ends_in_slash(from) || ends_in_slash(to)) && qbrt_plat_path_kind(from) == 1 && has_folder(to))
