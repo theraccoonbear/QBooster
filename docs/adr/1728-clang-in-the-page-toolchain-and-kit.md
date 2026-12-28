@@ -61,7 +61,7 @@ The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23,
 - *The module reaches the glue* through Emscripten's `Module.instantiateWasm`, or as `program.wasm` beside it. This build of the glue ignores `Module.wasmBinary`.
 - *Versions and checksums.* The manifest has the versions above, the glue's imports, exports and JSPI lists, the size and SHA-256 of every file, and an `id` over all of it. Two builds from the same source give the same `id`.
 
-**The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. The workflow `web-llvm` runs the same with our own (`--compiler own`), and the page's tests (`scripts/web-run-test.sh --compiler own`). Since both are the same LLVM commit, the test is strict: our compiler must give the module that the image's gives, byte for byte.
+**The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. The workflow `web-llvm` runs the same with our own (`--compiler own`), and the page's tests (`scripts/web-run-test.sh --compiler own`). Since both are the same LLVM commit, the test is strict: our compiler must give the module that the image's gives, byte for byte, and for every conformance case also the object of the second compile (ADR-1731). The test proves that it does compare with the image's compiler: stand-ins for it that fail, print, or give another result in one step (compile, each step of the second compile, link) have to be found.
 
 **Nothing is published.** Toolchain and kit files go into no release, package, Pages asset or CI artifact without an explicit go-ahead (checked: ADR-1731).
 
@@ -101,7 +101,7 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 
 - The results comment in #318: programs, times, sizes, the IDE, the options looked at.
 - The LLVM build, on GitHub's runners with 4 processors and 16 GB, four times: table generators 146 to 217 s, configuration 64 to 92 s, the program 768 to 1,134 s; 1.7 GB of disk. The files of all four were equal, byte for byte. The cache entry is 21,031,881 bytes.
-- Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such runners, `-O0`, two workers. The two figures are of two runs, on machines of different speed; within a run the compilers can be compared. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Memory is the largest of one tool.
+- Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such runners, `-O0`, two workers. The two figures are of two runs, on machines of different speed; within a run the compilers can be compared. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Its times are without the second compile that ADR-1731 gives such functions, which came later. Memory is the largest of one tool.
 
 | Program | Compiler | First build, with download | Compile, second build | Memory |
 |---|---|---|---|---|
@@ -114,8 +114,8 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 | Large | own | 6.4, 5.3 s | 3.4, 2.5 s | 294 MB |
 | | interim | stopped at the limit of 120 s for one part, both times | | |
 
-- Linking took 0.1 s or less for each. The large program is built and compared, but not run: V8 refuses a function with more than 50,000 locals, whichever Clang made it (#734). The check runs it as soon as its module is accepted.
+- Linking took 0.1 s or less for each. The large program now has two parts that are compiled twice, since V8 refuses a function with more than 50,000 locals, whichever Clang made it (#734). The check builds it so with our compiler, inside the limit of 120 s for each run of a tool, and it has to print in Chrome what a normal build of it prints. The table that a run of the workflow `web-llvm` ends with has its times with both compiles.
 - Download: our own 66.2 MB, 22.3 MB with `gzip -9`, 14.9 MB with `brotli -11`; the interim one 74.8, 22.7 and 14.6 MB. A build with `-Os` was not tried, since the size is already the interim one's.
-- Our compiler gives the module that the image's native Clang and LLD give, byte for byte, for all 888 conformance cases, deepcable, SSS (6.2 MB) and the large program.
+- Our compiler gives the module that the image's native Clang and LLD give, byte for byte, for all conformance cases, deepcable, SSS (6.2 MB) and the large program.
 - `scripts/web-kit.sh`: 40 files, 6.35 MB (1.7 MB as `tar.gz`): 11 libraries 6.0 MB, glue 111 KB, 22 headers.
 - `scripts/web-kit-test.sh`: every conformance case compiles at `-O0` with the kit's headers alone and links with the kit. For each program of its list, emcc's glue is contained in the kit's; the address range the module exports is the one emcc wrote; the memory limits and the stack are those of the normal build's module; and the arithmetic flags and the runtime are those of `make print-cflags` and `print-libs`. The same programs, and `apps/deepcable` translated in parts (ADR-1309) and linked from an object for each, pass their checks in headless Chrome like the normal build, with equal output, exit status and canvas where the program ends. The script makes a list of breaks in copies of the kit (glue, link and compile arguments, headers, libraries) and fails unless each is found.

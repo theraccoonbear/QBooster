@@ -18,6 +18,8 @@ die() { echo "web-llvm-test: $*" >&2; exit 2; }
 for t in emcc node python3; do command -v "$t" >/dev/null 2>&1 || die "no $t here"; done
 cd "$ROOT" || exit 2
 
+# for the normal build of a program
+timeout 900 make --no-print-directory -s -j "$(nproc)" HTTP=none all </dev/null || die "cannot build the runtime for this machine"
 scripts/web-run.sh --build-only --name compare-own --compiler own &&
     scripts/web-run.sh --build-only --name compare-interim --compiler interim || die "cannot build the pages"
 sss=()

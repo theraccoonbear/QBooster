@@ -155,6 +155,15 @@ export const parts = (file) => {
   return p.length ? p : [file];
 };
 
+const clang = (kit, manifest, tools, options, input, output) =>
+  run(join(tools, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), ...options, '-o', output, input]);
+
+// The second compile of a part, in two steps, into the object o, as the page does it (tools/web-run/build.mjs)
+export async function compileAgain(kit, o, level, c, manifest = readManifest(kit), { tools = TOOLS } = {}) {
+  const r = await clang(kit, manifest, tools, [level, '-emit-llvm'], c, o + '.bc');
+  return r.status === 0 ? clang(kit, manifest, tools, FEW_LOCALS, o + '.bc', o) : r;
+}
+
 // Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked, and
 // again how many parts were compiled a second time, for a function of more than so many locals, as in the page.
 // tools is the directory of the clang and the wasm-ld to run. Both are by name, so that none is taken for another.
@@ -164,15 +173,11 @@ export async function build(kit, out, level, file, manifest = readManifest(kit),
   try {
     for (const c of parts(file)) {
       const o = join(work, basename(c, '.c') + '.o');
-      const compile = (options, input, output) => run(join(tools, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), ...options, '-o', output, input]);
-      let r = await compile([level], c, o);
+      let r = await clang(kit, manifest, tools, [level], c, o);
       if (r.status === 0 && mostLocals(readFileSync(o)) > locals) {
-        const code = join(work, 'part.bc');
         again++;
         text += r.text;
-        r = await compile([level, '-emit-llvm'], c, code);
-        if (r.status === 0)
-          r = await compile(FEW_LOCALS, code, o);
+        r = await compileAgain(kit, o, level, c, manifest, { tools });
       }
       text += r.text;
       if (r.status !== 0)

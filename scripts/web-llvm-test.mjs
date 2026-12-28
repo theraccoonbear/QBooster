@@ -8,8 +8,9 @@
 //   - our compiler builds it in the page within the page's limits, and the module is, byte for byte, the
 //     one that the image's own Clang and LLD make natively of the same C;
 //   - it runs, and what it prints is what it prints when built with the interim compiler. The generated
-//     program with functions as large as the IDE's (web-llvm-program.mjs) is only timed with the interim
-//     one, which may not finish it.
+//     program with functions as large as the IDE's (web-llvm-program.mjs), which have too many locals, so that
+//     they are compiled twice, is only timed with the interim one, which may not finish it. It must print what
+//     a normal build for this machine prints, by cc with the runtime in build/libqbrt.a.
 // Then one table: seconds of the first build in a page, of a second one with no part kept, and the memory
 // of the tool that used most; and the size of both downloads. Exits 0 when all checks pass.
 import { createHash } from 'node:crypto';
@@ -104,23 +105,27 @@ for (const name of names.length ? names : Object.keys(programs)) {
   const wasm = resolve(dir, 'program.wasm'), n = await build(opt.kit, wasm, '-O0', resolve(dir, 'program.c'), undefined, { tools: LLVM });
   if (!check(`${name}: the native build`, n.status === 0 && !n.text, n.text.slice(0, 500)))
     continue;
-  // V8 refuses a function with more than 50,000 locals (#734); node has the V8 that Chrome has
-  const accepted = WebAssembly.validate(readFileSync(wasm)), runs = run && accepted;
-  if (!accepted)
-    console.log(`web-llvm-test ${name}: not run, the browser refuses the module, natively built or not`);
+  let expected;
+  if (only) {
+    check(`${name}: both its long functions are compiled a second time`, n.again === 2, n.again + ' of ' + n.objects + ' parts');
+    const make = (what) => execFileSync('make', ['--no-print-directory', '-s', 'HTTP=none', what], { encoding: 'utf8', timeout: 60000 }).trim().split(/\s+/);
+    execFileSync('scripts/cc-program.sh', [join(dir, 'host'), join(dir, 'program.c'), 'cc', ...make('print-cflags'), '-O0', '-Iruntime/core', '--', ...make('print-libs')],
+      { stdio: 'inherit', timeout: 600000 });
+    expected = execFileSync(join(dir, 'host'), { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'inherit'] }) + 'status 0';
+  }
   const got = {};
   for (const compiler of ['own', 'interim']) {
     const late = sleep(1200000).then(() => { throw new Error('no result after 1200 s'); });
     late.catch(() => {});
-    const r = got[compiler] = await Promise.race([inPage(opt[compiler], main, files, runs && (compiler === 'own' || !only)), late])
+    const r = got[compiler] = await Promise.race([inPage(opt[compiler], main, files, run && (compiler === 'own' || !only)), late])
       .catch((e) => ({ first: { error: e.message }, again: { error: e.message } }));
     rows.push([name, compiler, r]);
     if (compiler === 'own' || !only)
       check(`${name}: ${compiler} builds it`, !r.first.error && !r.again.error && !r.first.text, r.first.error || r.again.error || r.first.text);
   }
   check(`${name}: our module is the native one`, got.own.first.sha === sha(readFileSync(wasm)), `${got.own.first.size} bytes, natively ${statSync(wasm).size}`);
-  if (runs)
-    check(`${name}: it runs`, /status 0$/.test(got.own.output) && (only || got.own.output === got.interim.output), JSON.stringify(got.own.output)?.slice(0, 300));
+  if (run)
+    check(`${name}: it runs`, /status 0$/.test(got.own.output) && got.own.output === (expected ?? got.interim.output), JSON.stringify(got.own.output)?.slice(0, 300) + (expected ? ', a normal build: ' + JSON.stringify(expected).slice(0, 300) : ''));
 }
 
 const mb = (n) => (n / 1e6).toFixed(1), s = (n) => (n / 1000).toFixed(1);

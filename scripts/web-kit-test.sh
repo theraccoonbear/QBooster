@@ -17,7 +17,7 @@
 #      deepcable is also translated in parts (qbooster --split-size), which
 #      the kit must link from an object each (web-kit-test.mjs split);
 #   3. breaks made in copies of the kit are all found, and so is a native compiler that fails, prints or has
-#      another result, by the comparison of step 1 (web-kit-test.mjs broken);
+#      another result in any step, by the comparison of step 1 (web-kit-test.mjs broken);
 #   4. a program written here, whose module-level code has more than the 50,000
 #      locals that a browser allows a function when it is compiled at -O0, is
 #      refused so, and accepted as the page compiles it (web-kit-test.mjs
@@ -33,7 +33,8 @@
 #      it counted, qb64pe's output of the case, and that the signs are equal.
 # Nothing is downloaded. The compiler that runs in a page is tested only with --compiler own: all of this
 # then uses the Clang and LLD in build/web-llvm (scripts/web-llvm.sh), under node, in place of the image's,
-# and in step 1 both must make the same modules, byte for byte.
+# and in steps 1 and 4 both must make the same modules, byte for byte, in step 1 also the same object by the
+# second compile that step 4 needs.
 #
 # -j N: compiles at a time in step 1 (default: QBOOSTER_JOBS, else the number of
 # CPUs). Runs where emcc and Chrome's headless shell are:
@@ -90,7 +91,7 @@ failed=0 passed=0
 check() { # CMD...: one check, counted
     if "$@" </dev/null; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
 }
-check timeout 3600 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS"
+check timeout 5400 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS"
 
 for name in "${PROGRAMS[@]}"; do
     read -r bas _ <<<"$(program "$name")"
