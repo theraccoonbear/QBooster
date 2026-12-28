@@ -72,13 +72,26 @@ class Ide {
     t.log = [];
     t.contexts = [];
     browser.log = (line) => t.log.push(line);
-    t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + args), `window.__runs = [];
+    t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + encodeURIComponent(args)), `window.__runs = [];
+      // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
+      window.__keys = { seen: 0, taken: 0, frame: 0 };
+      { const say = (what, frame) => { if (window !== top) top.postMessage({ key: what }, '*'); else { __keys[what]++; __keys.frame += frame && what === 'seen'; } };
+        if (window === top)
+          addEventListener('message', (e) => { if (e.data?.key) say(e.data.key, true); });
+        const prevent = Event.prototype.preventDefault;
+        Event.prototype.preventDefault = function () { if (this.type === 'keydown' && !this.defaultPrevented) say('taken', false); return prevent.call(this); };
+        addEventListener('keydown', () => say('seen', false), true); }
       { const post = Worker.prototype.postMessage;
         Worker.prototype.postMessage = function (m, ...rest) { if (m.tool) { __runs.push(m.tool); window.__alter?.(m); } return post.call(this, m, ...rest); };
         let last = performance.now();
         window.__pause = 0;
         setInterval(() => { const now = performance.now(); __pause = Math.max(__pause, now - last); last = now; }, 10); }`);
+    t.dialogs = [];
     t.page.on((m) => {
+      if (m.method === 'Page.javascriptDialogOpening') {
+        t.dialogs.push(m.params.type);
+        t.page.send('Page.handleJavaScriptDialog', { accept: false });
+      }
       if (m.method === 'Runtime.executionContextCreated')
         t.contexts.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
     });
@@ -239,6 +252,11 @@ class Ide {
   }
 }
 
+// From now on qbooster gets _refused for each name refused: an error in a program that the IDE accepts,
+// whatever qbooster learns, since qb64pe has no such name either
+const refuse = (t) => t.ide(`window.__alter = (m) => { if (m.tool === 'qbooster') for (const f in m.files)
+  m.files[f] = new TextEncoder().encode(new TextDecoder().decode(m.files[f]).replaceAll('refused', '_refused')); }; 1`);
+
 const ms = (t) => t.ide('({ built: Math.round(qbrtIde.times.built), output: Math.round(qbrtIde.times.output) })');
 
 const checks = {
@@ -290,9 +308,10 @@ const checks = {
   },
 
   // A program that the IDE accepts and qbooster does not: the message and the line in the IDE, and its
-  // link to the line. _CLIPBOARD$ (#709) stands for any such keyword: take another one when it works.
+  // link to the line
   async error(t) {
-    await t.type('$CONSOLE:ONLY\nPRINT 1\n_CLIPBOARD$ = "a"\nPRINT 2\nSYSTEM\n');
+    await refuse(t);
+    await t.type('$CONSOLE:ONLY\nPRINT 1\nrefused$ = "a"\nPRINT 2\nSYSTEM\n');
     await t.settled();
     expect('the build', await t.make(), 2);
     await t.shows(/^ Invalid variable name on line 3\b/);
@@ -301,7 +320,7 @@ const checks = {
     await t.settled();
     await t.press('End');
     await t.type("'here");
-    await t.shows(/3 _CLIPBOARD\$ = "a" *'here/i);
+    await t.shows(/3 refused\$ = "a" *'here/i);
     await t.works('an error');
   },
 
@@ -392,17 +411,19 @@ const checks = {
     await t.works('F11');
   },
 
-  // $INCLUDE from the folder of the program, in a file from there too, and an error in it
+  // $INCLUDE from the folder of the program, whose name is not ASCII, in a file from there too, and an
+  // error in it
   async include(t) {
     await t.run();
     expect('its output', await t.output(), 'from the included file\n');
     await t.press('Enter');
-    await t.ide('FS.writeFile("/app/inc/more/last.bi", "\\n_CLIPBOARD$ = x$\\n"); 1');
+    await refuse(t);
+    await t.ide('FS.writeFile("/app/dossié/more/last.bi", "\\nrefused$ = x$\\n"); 1');
     await t.type(' ');
     await t.settled();
     expect('the build with an error in an included file', await t.make(), 2);
     await t.shows(/Invalid variable name \(line 2 of the included file last\.bi\)/);
-    await t.ide('FS.writeFile("/app/inc/more/first.bi", "_CLIPBOARD$ = x$\\n"); 1');
+    await t.ide('FS.writeFile("/app/dossié/more/first.bi", "refused$ = x$\\n"); 1');
     await t.type(' ');
     await t.settled();
     expect('the build with an error in the file that the program names', await t.make(), 2);
@@ -446,6 +467,90 @@ const checks = {
     }
     await t.click('ide-button');
     expect('the page after Close', await t.state(), 'no program|no box|0');
+    // one that fails in the page: at once, and after a while
+    for (const command of ['pwd >/no/such/folder', 'make EXE=/tmp/x >>/no/such/folder/log']) {
+      expect(command, await shell(command), -1);
+      expect('the page', await t.state(), /^no program\|This page failed at a command of the IDE: (pwd|make) [^]*\n[^]*Error[^]*\|0$/);
+      expect('it names the command', (await t.state()).includes(command + '\n'), true);
+      await t.click('ide-button');
+    }
+  },
+
+  // The browser's own keys, pressed without a pause while a program starts, ends or is stopped, and while
+  // the mouse is pressed where the program will be: the page or the program's frame takes every one. After one
+  // that neither takes, F5 say, the page is loaded again without the text. F24 stands for F5, which would
+  // start programs.
+  async keys(t) {
+    const counts = [];
+    const during = async (what, steps) => {
+      await t.ide('Object.assign(__keys, { seen: 0, taken: 0, frame: 0 }); 1');
+      let on = true, sent = 0;
+      const pressing = (async () => {
+        for (; on; await sleep(3), sent++)
+          t.page.key('rawKeyDown', 'F24', 'F24').catch(() => {});
+      })();
+      await steps();
+      on = false;
+      await pressing;
+      await sleep(300);
+      const { seen, taken, frame } = await t.ide('__keys');
+      expect(what + ': keys that nothing took', seen - taken, 0);
+      counts.push(`${seen - frame}+${frame}/${sent}`);
+      return frame;
+    };
+    const gone = () => until('the end', async () => await t.state() === 'no program|no box|0', 60000);
+    const starts = async (count) => {
+      await t.press('F5');
+      await until('the program', () => t.ide(`qbrtIde.commands.length > ${count} && !!document.querySelector('iframe')`), 60000);
+    };
+    const count = () => t.ide('qbrtIde.commands.length');
+    // the window of the first goes at its end, the text of the second at the next key
+    for (const program of ['SCREEN 13\nPSET (1, 1)\n_DELAY .3\nSYSTEM\n', '$CONSOLE:ONLY\nPRINT 1\n_DELAY .3\nSYSTEM\n']) {
+      await t.program(program);
+      for (let i = 0; i < 4; i++) {
+        const n = await count();
+        const frame = await during('start and end', async () => {
+          await starts(n);
+          for (let k = 0; k < 10 && i % 2; k++) {
+            await t.page.mouse('mousePressed', 640, 400, 'left');
+            await t.page.mouse('mouseReleased', 640, 400, 'left');
+          }
+          await gone();
+        });
+        expect('keys in the page and in the frame', frame > 0, true);
+        await t.settled();
+      }
+    }
+    await t.program('DO\nx = x + 1\n_LIMIT 100\nLOOP\n');
+    for (let i = 0; i < 4; i++) {
+      const n = await count();
+      await during('start and Stop', async () => {
+        await starts(n);
+        await sleep(150 * i);
+        await t.click('ide-stop');
+        await gone();
+      });
+      await t.settled();
+    }
+    await t.press('F5');
+    await until('the program', () => t.inFrame('qbrtPage.phase === "running"').catch(() => false));
+    // with the focus on Stop, all but the keys that use it
+    expect('keys taken with the focus on Stop', await t.ide(`(() => { const b = document.getElementById('ide-stop');
+      b.focus();
+      return [['F5'], ['r', true], ['Tab'], [' ']].map(([key, ctrlKey = false]) => !b.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true }))).join(); })()`), 'true,true,false,false');
+    await t.click('ide-stop');
+    await t.works('many keys');
+    return 'keys in the page+frame/sent: ' + counts.join(' ');
+  },
+
+  // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory
+  async leave(t) {
+    await t.type('PRINT "unsaved"\n');
+    await t.settled();
+    t.page.send('Page.reload').catch(() => {});
+    await until('the question', () => t.dialogs.length > 0, 5000).catch((e) => failures.push(e.message));
+    expect('the question', t.dialogs.join(), 'beforeunload');
+    await t.shows(/PRINT "unsaved"/i);
   },
 
   // The page goes on while it builds. The bound is far above what was measured, and far below a build.
@@ -460,10 +565,10 @@ const checks = {
     return `longest pause of the page during the first build: ${pause} ms`;
   },
 };
-const INCLUDING = { '/app/inc/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/first.bi'\nSYSTEM\n", '/app/inc/more/first.bi': "'$INCLUDE:'last.bi'\n", '/app/inc/more/last.bi': 'PRINT "from the included file"\n' };
+const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/first.bi'\nSYSTEM\n", '/app/dossié/more/first.bi': "'$INCLUDE:'last.bi'\n", '/app/dossié/more/last.bi': 'PRINT "from the included file"\n' };
 const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
-  include: [INCLUDING, '/app/inc/main.bas'],
+  include: [INCLUDING, '/app/dossié/main.bas'],
 };
 
 let failed = 0;

@@ -5,6 +5,7 @@
 //   panel.building(); panel.progress(step, done, total); panel.idle();
 //   panel.show(text);                         // stays until Close
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
+//   panel.failed(command, error);             // an exception while one was served
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
 //
 // A program that showed a window goes away when it ends, as its window does on a desktop. The text of a
@@ -48,8 +49,8 @@ export class Panel {
       at('ide-program').addEventListener(type, (e) => e.stopPropagation());
     at('ide-program').addEventListener('keydown', (e) => {
       if (!this.#program?.ended) {
-        // the browser's own F5 would lose the text in the IDE
-        if (/^F\d/.test(e.key))
+        // the browser's own F5, Ctrl+R and the like would lose the text in the IDE; these use the button
+        if (![' ', 'Enter', 'Tab'].includes(e.key))
           e.preventDefault();
         return;
       }
@@ -85,8 +86,16 @@ export class Panel {
   }
 
   unknown(command) {
+    this.#add('The IDE asked for a command that this page does not have: ' + command);
+  }
+
+  failed(command, error) {
+    this.#add(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
+  }
+
+  #add(text) {
     const before = !this.#build && !at('ide-box').hidden && at('ide-text').textContent;
-    this.show((before ? before + '\n' : '') + 'The IDE asked for a command that this page does not have: ' + command);
+    this.show((before ? before + '\n' : '') + text);
   }
 
   run(program, on) {

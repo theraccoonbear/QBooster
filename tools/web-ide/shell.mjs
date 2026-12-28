@@ -14,9 +14,9 @@ const builder = new Builder({ onprogress: (step, done, total) => panel.progress(
 const page = window.qbrtIde = { commands: [], times: {}, builder };
 const programs = new Map();    // what make built, by the path of its output file: { wasm, glue }
 
-// The IDE's text and paths are bytes; FS takes and gives names as text.
-const latin1 = new TextDecoder('latin1');
-const text = (path) => latin1.decode(FS.readFile(path));
+// The IDE's text and paths are bytes; FS takes and gives names as text, and has them as UTF-8.
+const decoder = new TextDecoder();
+const text = (path) => decoder.decode(FS.readFile(path));
 const exists = (path) => FS.analyzePath(path).exists;
 const append = (path, more) => FS.writeFile(path, more, { flags: 'a' });
 const folder = (path) => path.replace(/\/[^/]*$/, '') || '/';
@@ -92,7 +92,7 @@ function find([where, ...tests]) {
 function sources(main, source) {
   const files = { [main]: source }, todo = [main];
   for (let path; (path = todo.pop());)
-    for (const [, kind, name] of latin1.decode(files[path]).matchAll(/\$(INCLUDE|EMBED)\s*:\s*'([^'\r\n]*)'/gi)) {
+    for (const [, kind, name] of decoder.decode(files[path]).matchAll(/\$(INCLUDE|EMBED)\s*:\s*'([^'\r\n]*)'/gi)) {
       const found = [folder(path), folder(main)].map((from) => absolute(name.replaceAll('\\', '/'), from))
         .find((p) => exists(p) && FS.isFile(FS.stat(p).mode));
       if (!found || files[found])
@@ -115,7 +115,7 @@ function firstError(messages, main, source) {
   if (file === main)
     return { line: Number(line), what };
   const name = file.replace(/.*\//, '');
-  const at = latin1.decode(source).split('\n').findIndex((l) => {
+  const at = decoder.decode(source).split('\n').findIndex((l) => {
     const include = /\$INCLUDE\s*:\s*'([^']*)'/i.exec(l);
     return include && include[1].replace(/.*[\\/]/, '') === name;
   });
@@ -187,7 +187,10 @@ function serve(line, nowait) {
   const path = program && absolute(program);
   if (programs.has(path) && exists(path)) {
     const end = launch(path, given);
-    return nowait ? 0 : end;
+    if (!nowait)
+      return end;
+    end.catch((e) => failed(line, e));
+    return 0;
   }
   const exe = args.find((a) => a.startsWith('EXE='))?.slice(4).replaceAll('$$', '$').replaceAll('\\"', '"');
   if (name === 'make' && exe && command.out)
@@ -208,12 +211,28 @@ function serve(line, nowait) {
   return null;
 }
 
+function failed(line, e) {
+  console.error(e);
+  panel.failed(line, e);
+  return -1;
+}
+
 export function shell(line, nowait) {
   const entry = { command: line, status: null };
   page.commands.push(entry);
-  const status = serve(line, nowait);
-  if (status === null)
-    panel.unknown(line);
-  Promise.resolve(status ?? -1).then((s) => { entry.status = s; });
-  return status ?? -1;
+  const end = (status) => (entry.status = status);
+  try {
+    const status = serve(line, nowait);
+    if (status === null)
+      panel.unknown(line);
+    return status instanceof Promise ? status.catch((e) => failed(line, e)).then(end) : end(status ?? -1);
+  } catch (e) {
+    return end(failed(line, e));
+  }
 }
+
+// The text in the editor is only in the memory of the page
+window.addEventListener('beforeunload', (e) => {
+  if (window.qbrtPage.phase === 'running')
+    e.preventDefault();
+});
