@@ -43,6 +43,12 @@
  *                    "name:" as a device prefix, and the Vita and Windows
  *                    have drives; there such a name fails with an error
  *                    (docs/adr/1573-*.md)
+ *   rename-slash     rename() of a file with a slash after a name fails as
+ *                    Linux's does: ENOENT when the folder of the new name is
+ *                    missing, else ENOTDIR. macOS (the sdl2-macos jobs)
+ *                    gives ENOENT for a slash after a new name that is not
+ *                    there, and ENOTDIR for one after the old name whatever
+ *                    the new name is
  *
  * wasm32 has none of the first three: long double is IEEE binary128
  * (soft-float), the C library is musl, and the sign of a NaN an operation
@@ -90,6 +96,9 @@ int main(void) {
 #endif
 #if !defined(__vita__) && !defined(_WIN32) && !defined(__SWITCH__) && !defined(__WIIU__)
     puts("plain-colons");
+#endif
+#if !defined(__vita__) && !defined(_WIN32) && !defined(__APPLE__)
+    puts("rename-slash");
 #endif
     return 0;
 }

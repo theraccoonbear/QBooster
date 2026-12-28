@@ -35,6 +35,7 @@
 #include "../sdl2/layer.h"
 
 #include <emscripten.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -62,6 +63,7 @@ void qbrt_browser_js_shutdown(void);
 void qbrt_browser_js_console_flush(void);
 int qbrt_browser_js_shell(const char *cmd, int nowait);
 int qbrt_browser_js_shell_status(int *status);
+int qbrt_browser_js_move(const char *from, const char *to);
 
 static uint64_t last_show;
 
@@ -135,6 +137,48 @@ int qbrt_plat_shell_pending(int *raw, int *exit_status) {
 int qbrt_plat_shell_nowait(const char *cmd) {
     console_flush();
     return qbrt_browser_js_shell(cmd, 1) ? 0 : -1;
+}
+
+static int ends_in_slash(const char *path) {
+    size_t n = strlen(path);
+    return n > 0 && path[n - 1] == '/';
+}
+
+/* The folder a new name is to be made in exists. */
+static int has_folder(const char *path) {
+    char dir[4096]; /* PATH_MAX */
+    size_t n = strlen(path);
+    if (n == 0 || n >= sizeof dir)
+        return 0;
+    while (n > 0 && path[n - 1] == '/')
+        n--;
+    while (n > 0 && path[n - 1] != '/')
+        n--;
+    if (n == 0)
+        return 1;
+    memcpy(dir, path, n);
+    dir[n] = '\0';
+    return qbrt_plat_path_kind(dir) == 2;
+}
+
+/* A file's name with a slash after it is no name of a file to rename()
+ * (ENOTDIR, after ENOENT for the folder of the new name); Emscripten's does
+ * not look at the slash (conformance cases name_slash, name_slash_order). A
+ * kept directory is a mount of its own, and rename() does not go from one to
+ * another (docs/adr/1067-*.md). */
+int qbrt_plat_rename(const char *from, const char *to) {
+    int r;
+    if ((ends_in_slash(from) || ends_in_slash(to)) && qbrt_plat_path_kind(from) == 1 && has_folder(to))
+        return QBRT_PE_OTHER;
+    r = qbrt_headless_rename(from, to);
+    if (r == 0 || errno != EXDEV)
+        return r;
+    switch (qbrt_browser_js_move(from, to)) {
+    case 0: return 0;
+    case 1: return QBRT_PE_NOT_FOUND;
+    case 2: return QBRT_PE_INVALID;
+    default: return QBRT_PE_OTHER;
+    }
 }
 
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {

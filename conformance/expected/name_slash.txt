@@ -1,0 +1,19 @@
+inside one folder
+error 5 
+error 5 
+error 5 
+error 5 
+error 53 
+error 5 
+error 5 
+-1  0  0 
+error 0 
+error 0 
+-1  0 
+to another folder
+error 5 
+-1  0 
+error 0 
+ 0 -1 
+error 0 
+ 0 -1 

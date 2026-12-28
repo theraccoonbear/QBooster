@@ -28,6 +28,7 @@ Expected output is blessed from qb64pe 4.5.0 on Linux x86-64 (glibc). The `porta
 - `ABS`, negation and other operations on a NaN keep the host's sign; only cases that observe that sign are marked.
 - Making `gate` a required check is a repository-settings decision, separate from this ADR.
 - Windows x86-64 (ADR-1344) added the property `posix-paths` (absolute paths from `/`, executables without a suffix), held by every host but Windows and the Vita (ADR-1430): `cwd_root` and `environ_posix` carry it. Windows also lacks `glibc-libm`, `fine-sleep`, `shell` (its `system()` uses cmd.exe) and `posix-files` (paths start at a drive), so the rule that an x86-64 host runs every case applies to Linux x86-64, the reference.
+- `rename-slash` is held by every host but macOS, Windows and the Vita: which error `rename()` gives for a file with a slash after its new name, or after its old name when the new one's folder is missing, comes from the operating system. `name_slash_order` carries it; `name_slash` has the lines that are the same on macOS.
 - wasm32 (`make TARGET=wasm`, ADR-1064) has none of the three properties, and the suite skips their `requires` cases there.
   - Its `long double` is binary128 in software.
   - Its libm is musl, where `_ASIN(2)` is a negative NaN. That line therefore moved from `math_funcs` to `math_libm`; the "positive on x86-64 and arm64 alike" of cause 3 holds for glibc only.

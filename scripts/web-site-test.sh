@@ -17,7 +17,8 @@
 #     check of its name (deepcable: keys on the title and the splash, keeps running with the
 #     cave's colours; artillery: Space on the title and a shot, keeps running
 #     with the sky's colours; qtrek and mars-rescue, the third-party games: their screens by colour from
-#     the title to leaving the game, Mars-Rescue's END waiting for a key); the gallery's grid
+#     the title to leaving the game, qtrek's high score after a reload, Mars-Rescue's END
+#     waiting for a key); the gallery's grid
 #     links resolve and a third-party card's credit, licence text and credits page are served;
 #   - each of those apps that has a touch layout in the manifest, with each build, on a phone's
 #     screen (--touch 1): played by touch on its on-screen keys, in landscape and portrait, with the

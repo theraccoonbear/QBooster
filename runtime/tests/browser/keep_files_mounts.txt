@@ -1,0 +1,9 @@
+--- run 1 
+a folder into itself: error 64  0 
+a folder that holds a kept one: error 5  0 -1 
+--- run 2 
+a folder into itself: error 64  0 
+a folder that holds a kept one: error 5  0 -1 
+--- run 3 
+a folder into itself: error 64  0 
+a folder that holds a kept one: error 5  0 -1 
