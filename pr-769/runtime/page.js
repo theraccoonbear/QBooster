@@ -8,7 +8,8 @@
 // build's exports are promising, so WebAssembly.promising must be defined too.
 // Page parameters:
 //   ?wasm=jspi|asyncify   use that build whatever the browser has
-//   ?args=A+B             the program's arguments instead of the build's
+//   ?args=A+B             the program's arguments instead of the build's; no effect with
+//                         config.js's fixedArgs
 //   ?console=1            keep the console text shown over the frames
 //   ?scale=N              N page pixels per screen pixel in a window (1: the
 //                         size a desktop window has), instead of the largest
@@ -28,8 +29,8 @@
   var jspi = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' &&
     typeof WebAssembly.promising === 'function';
   var forced = params.get('wasm');
-  var mech = forced === 'jspi' || forced === 'asyncify' ? forced : jspi ? 'jspi' : 'asyncify';
-  var args = params.has('args') ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
+  var mech = cfg.jspiOnly ? 'jspi' : forced === 'jspi' || forced === 'asyncify' ? forced : jspi ? 'jspi' : 'asyncify';
+  var args = params.has('args') && !cfg.fixedArgs ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
   var keepConsole = params.get('console') === '1';
   var touch = params.get('touch') === '1' ? 'on' : params.get('touch') === '0' ? 'off' : 'auto';
   var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
@@ -117,6 +118,8 @@
       // the directories kept across visits, in databases of this page's
       // directory (docs/adr/1067-*.md)
       persist: cfg.persist || [], storageKey: storageKey(), startDir: cfg.startDir,
+      // config.js's shell: a module whose function shell serves SHELL (docs/adr/1711-*.md)
+      shell: shell,
       // the console text stays only until the program shows its window
       onFirstFrame: function () { con.hidden = !keepConsole; },
       onEnd: function (code) {
@@ -143,5 +146,11 @@
 
   if (mech === 'jspi' && !jspi)
     say('This browser has no JSPI; the jspi build may not start');
-  load((cfg.data ? [cfg.name + '.data.js'] : []).concat([mech + '/' + cfg.name + '.js']));
+  var shell = null;
+  var program = function () { load((cfg.data ? [cfg.name + '.data.js'] : []).concat([mech + '/' + cfg.name + '.js'])); };
+  if (cfg.shell)
+    import(new URL(cfg.shell, document.baseURI).href).then(function (m) { shell = m.shell; program(); },
+      function () { fail('Cannot load ' + cfg.shell); });
+  else
+    program();
 })();

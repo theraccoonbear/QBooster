@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- The browser IDE's place in the gallery (docs/adr/1767-*.md). It names one version of the IDE, in ide/v/ at
+     the root of the site, and loads nothing of it before the button is pressed.
+     scripts/web-ide-publish.sh puts in what stands between @ signs. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ide-version" content="f61be365ade43e689f19a9fc6d7c07a0e146ab9e665fe6d109ad751fc9d4f8a7">
+<title>QB64-PE IDE</title>
+<style>
+  body { font: 16px/1.5 sans-serif; max-width: 44em; margin: 2em auto; padding: 0 1em; background: #111; color: #ddd; }
+  a { color: #8cf; }
+  button { font: inherit; font-size: 1.2em; padding: 0.4em 1.2em; }
+</style>
+</head>
+<body>
+<main>
+<h1>QB64-PE IDE</h1>
+<p>The IDE of QB64 Phoenix Edition 4.5.0, compiled for the browser by
+  <a href="https://github.com/theraccoonbear/QBooster">QBooster</a>. Write a program and press F5: it is built and
+  run in this page, and no server gets to see it.</p>
+<ul>
+  <li><strong>It needs a browser with JSPI</strong> (JavaScript Promise Integration): Chrome or Edge from version 137,
+    Firefox from 153, Safari from 27. And a keyboard.</li>
+  <li><strong>It downloads 4 MB when it opens, and 25 MB more at the first F5</strong>: the C compiler. The
+    browser keeps them for the next visit as long as it has room.</li>
+  <li>A program is only in the memory of the page. Copy it to a file of your own before you leave.</li>
+  <li>The IDE's help is not here.</li>
+</ul>
+<p><button type="button" id="open" disabled>Open the IDE</button></p>
+<p id="status" role="status"></p>
+<p><a id="credits" hidden>Credits and licences</a></p>
+<noscript><p>The IDE needs JavaScript.</p></noscript>
+</main>
+<script>
+(function () {
+  'use strict';
+  var at = function (id) { return document.getElementById(id); };
+  var say = function (text) { at('status').textContent = text; };
+  // a preview is in pr-N/ and uses the ide/ of the site around it
+  var root = /\/pr-\d+\/apps\/ide\/[^\/]*$/.test(location.pathname) ? '../../../' : '../../';
+  var dir = new URL(root + 'ide/v/' + document.querySelector('meta[name="ide-version"]').content + '/', location.href).href;
+  at('credits').href = dir + 'credits.html';
+  at('credits').hidden = false;
+  if (typeof WebAssembly !== 'object' || typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function') {
+    say('This browser does not have JSPI, so the IDE cannot run in it.');
+    return;
+  }
+  at('open').disabled = false;
+  at('open').addEventListener('click', function () {
+    at('open').disabled = true;
+    say('Loading');
+    fetch(dir + 'index.html').then(function (r) {
+      if (!r.ok)
+        throw new Error('the server answered ' + r.status);
+      return r.text();
+    }).then(function (text) {
+      // the version's own page at this address, so that what it keeps in the browser stays when the version changes
+      document.open();
+      document.write(text.replace('<head>', '<head>\n<base href="' + dir + '">'));
+      document.close();
+    }).catch(function (e) {
+      say('Cannot load the IDE: ' + e.message + '. Reload the page to try again.');
+      at('open').disabled = false;
+    });
+  });
+})();
+</script>
+</body>
+</html>
