@@ -124,6 +124,8 @@ async function runQBooster(args, files, out) {
     m.FS.writeFile(path, data);
   }
   m.FS.mkdirTree(out);
+  // not there when every file has an absolute path
+  m.FS.mkdirTree('/src');
   m.FS.chdir('/src');
   try {
     status = m.callMain(args);

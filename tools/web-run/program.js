@@ -3,8 +3,9 @@
 // (docs/adr/1066-*.md, 1728), which stay as they are. The frame is sandboxed, with an origin of its own.
 //
 // To the page:   { state: 'waiting' }, then 'output' at the first text or frame, and at the end 'ended'
-//                with the exit status as code, 'failed' with a text when the module cannot start, or
-//                'crashed' with a text when it stops by itself in another way than a program ends
+//                with the exit status as code, and frames true when it showed a window, 'failed' with a
+//                text when the module cannot start, or 'crashed' with a text when it stops by itself in
+//                another way than a program ends
 // From the page: { wasm, glue, args, files }: the bytes of the module and of the glue, the program's
 //                arguments, and files by absolute path that are there before it starts
 //
@@ -52,7 +53,7 @@
         Module.qbrtStart = function (options) {
           var first = options.onFirstFrame, end = options.onEnd;
           options.onFirstFrame = function () { first(); output(); };
-          options.onEnd = function (code) { end(code); tell('ended', { code: code }); };
+          options.onEnd = function (code) { end(code); tell('ended', { code: code, frames: Module.qbrtState().frames > 0 }); };
           started = true;
           var run = start(options);
           run.catch(failed);

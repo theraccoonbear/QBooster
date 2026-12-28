@@ -6,8 +6,8 @@
 //   const { wasm, glue } = await builder.build('program.bas', { 'program.bas': source });
 //   builder.cancel();        // stops a build; build() then fails with the kind 'stopped'
 //
-// build(main, files): files by a path relative to the folder the program is translated in, as text or
-// bytes; main is one of them. It gives { wasm, glue, parts, compiled, text, memory, ms }: the module, the
+// build(main, files): files by a path relative to the folder the program is translated in, or absolute, as
+// text or bytes; main is one of them. It gives { wasm, glue, parts, compiled, text, memory, ms }: the module, the
 // kit's script that runs it, both as bytes, the number of parts of C, the names of those compiled now, what
 // the C tools printed, the largest memory of a tool in bytes and the time of each step. It fails with a
 // BuildError. The next build() works after any failure, also one started at once.
@@ -125,7 +125,7 @@ export class Builder {
     step('load');
 
     onprogress('translate');
-    const src = Object.fromEntries(Object.entries(files).map(([name, data]) => ['/src/' + name, typeof data === 'string' ? encoder.encode(data) : data]));
+    const src = Object.fromEntries(Object.entries(files).map(([name, data]) => [name.startsWith('/') ? name : '/src/' + name, typeof data === 'string' ? encoder.encode(data) : data]));
     // --watchdog: a loop without input or output still lets the page's events in (docs/adr/1062-*.md)
     const c = await run('qbooster', ['--watchdog', main, '-o', '/out/program.c'], src, '/out');
     if (c.status !== 0)
