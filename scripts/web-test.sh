@@ -43,6 +43,12 @@
 #     sub-directory (where GitHub Pages puts a preview under main's page) is
 #     loaded after the first load and must print run 1: it starts afresh, and
 #     the next load of the first page still prints run 2.
+#   - runtime/tests/browser/start_dir.bas saves files in the directory the page
+#     starts in, with its path and with no path, and is loaded three times the
+#     same way, with the default start directory and with --start-dir in a
+#     --persist directory; it also reads a packaged file by a relative path.
+#     start_dir.txt is the output of three runs of the program built with qb64pe,
+#     started from the directory given to it, each under a "--- run N" line.
 #   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
 #     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
 #     18752) and the server forwards /mock/ to it, so the page reaches it as its
@@ -134,6 +140,14 @@ scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/
 # files kept across reloads: the program's directory under the kept $HOME
 scripts/web-build.sh --program /home/web_user/files_persist/files_persist --args once \
     conformance/files_persist.bas "$OUT/files_persist" >/dev/null || die "cannot build files_persist for the browser"
+# files saved in the start directory, kept by default, and in one given with --start-dir
+mkdir -p "$OUT/start_dir.pkg" && echo "from the package" >"$OUT/start_dir.pkg/note.txt" || exit 2
+scripts/web-build.sh --data "$OUT/start_dir.pkg@/app/data" --args /home/web_user \
+    runtime/tests/browser/start_dir.bas "$OUT/start_dir" >/dev/null || die "cannot build start_dir for the browser"
+scripts/web-build.sh --data "$OUT/start_dir.pkg@/app/data" --persist /keep --start-dir /keep/files --args /keep/files \
+    runtime/tests/browser/start_dir.bas "$OUT/start_dir_option" >/dev/null || die "cannot build start_dir with --start-dir for the browser"
+said=$(scripts/web-build.sh --start-dir files runtime/tests/browser/start_dir.bas "$OUT/start_dir_bad" 2>&1)
+[ $? -eq 2 ] && [ "$said" = "web-build: --start-dir files: not an absolute path" ] || die "web-build.sh --start-dir files was not refused: $said"
 # the same page in a sub-directory, as a pull request's preview lies under
 # main's page on GitHub Pages: one origin, its own files
 cp -r "$OUT/files_persist" "$OUT/files_persist.pr" && mv "$OUT/files_persist.pr" "$OUT/files_persist/pr-1" || exit 2
@@ -254,6 +268,11 @@ for mech in jspi asyncify; do
     else
         failed=$((failed + 1))
     fi
+    # files saved in the start directory (docs/adr/1067-*.md)
+    for name in start_dir start_dir_option; do
+        check 180 --url "${base}web-test/$name/" --wasm "$mech" --check persist --name "$name" \
+            --expected runtime/tests/browser/start_dir.txt
+    done
     if [ "$SSS" = 1 ]; then
         if timeout 300 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss \
             --shot "$OUT/sss-$mech.png" </dev/null; then

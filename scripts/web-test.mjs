@@ -245,7 +245,8 @@ async function ended(page, ms = 60000) {
 }
 
 // persist: the program (conformance/files_persist.bas, built with --args once
-// and its directory under a kept one) is loaded once per "--- run N" section
+// and its directory under a kept one, or runtime/tests/browser/start_dir.bas,
+// which saves in the directory the page starts in) is loaded once per "--- run N" section
 // of its blessed output, the page reloaded in between, in one browser
 // profile: load N must print section N, which qb64pe printed for the Nth run
 // over the files the runs before left.
@@ -901,6 +902,10 @@ async function sss(page) {
     dir: Module.qbrtFS.analyzePath('/home/web_user/.config/sss').exists })`);
   if (kept.state !== 'persistent' || !kept.dir)
     fail(`settings: storage ${kept.state}, /home/web_user/.config/sss ${kept.dir ? 'made' : 'missing'}`);
+  // and starts in /, which is not kept, for its telemetry CSV (docs/adr/1067-*.md)
+  const start = await page.eval('qbrtConfig.startDir');
+  if (start !== '/')
+    fail(`the page starts in ${start}, not in /`);
   // the canvas shows something: more than a few colours
   const colours = await page.eval(`(() => { const c = document.getElementById('canvas');
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set();
