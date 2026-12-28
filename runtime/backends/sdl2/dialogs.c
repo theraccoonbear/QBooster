@@ -77,19 +77,6 @@ static void args_free(args *l) {
     free(l->v);
 }
 
-/* s with every character of chars doubled: the tools read backslash escapes in
- * some texts, and zenity's text field a _ before the letter it underlines. */
-static char *doubled(const char *s, const char *chars) {
-    char *r = need(malloc(strlen(s) * 2 + 1)), *o = r;
-    for (; *s; s++) {
-        if (strchr(chars, *s))
-            *o++ = *s;
-        *o++ = *s;
-    }
-    *o = 0;
-    return r;
-}
-
 /* The path of a tool, malloc'd, or NULL. Only absolute directories of PATH count. */
 static char *find_tool(const char *name) {
     const char *p = qbrt_plat_getenv("PATH");
@@ -188,6 +175,19 @@ static char *tool_args(const qbrt_dialog *d, args *l) {
 }
 
 #else
+
+/* s with every character of chars doubled: the tools read backslash escapes in
+ * some texts, and zenity's text field a _ before the letter it underlines. */
+static char *doubled(const char *s, const char *chars) {
+    char *r = need(malloc(strlen(s) * 2 + 1)), *o = r;
+    for (; *s; s++) {
+        if (strchr(chars, *s))
+            *o++ = *s;
+        *o++ = *s;
+    }
+    *o = 0;
+    return r;
+}
 
 /* The patterns between spaces */
 static char *pattern_list(const qbrt_dialog *d) {
