@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]]
@@ -53,6 +53,8 @@
 //         running without a message on stderr (sssNet() below).
 //   persist  files a program leaves are there after the page is reloaded
 //         (persist() below; docs/adr/1067-*.md).
+//   keep  the kept files with a fault put in (scripts/web-test-keep.mjs; --kind
+//         same|idle|fill|refused|closed; docs/adr/1067-*.md).
 //   hidden  the page-hidden file /tmp/qbrt_hidden (hidden() below; --kind
 //         visibility|pagehide; docs/adr/1511-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
@@ -85,6 +87,7 @@
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
+import { keepFaults, keepHook } from './web-test-keep.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
@@ -92,7 +95,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -123,7 +126,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -174,6 +177,9 @@ async function main() {
       await sssNet(page);
     else if (opt.check === 'persist')
       await persist(page);
+    else if (opt.check === 'keep')
+      await keepFaults(b, page, { kind: opt.kind, runs: runsOf(opt.expected), say, fail, begin, ended,
+        url: (args) => opt.url.replace(/args=.*/, 'args=' + args) + '&wasm=' + opt.wasm });
     else if (opt.check === 'hidden')
       await hidden(page);
     else if (opt.check === 'run')
@@ -246,6 +252,20 @@ async function ended(page, ms = 60000) {
     { state: Module.qbrtState().storage.state, error: Module.qbrtState().storage.error } })`);
 }
 
+// The "--- run N" sections of an expected output.
+function runsOf(path) {
+  const sections = [];
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (/^--- run +\d+ *$/.test(line))
+      sections.push('');
+    else if (sections.length && line !== '')
+      sections[sections.length - 1] += line + '\n';
+  }
+  if (sections.length < 2)
+    throw new Error(path + ' has no "--- run N" sections');
+  return sections;
+}
+
 // persist: the program (conformance/files_persist.bas, built with --args once
 // and its directory under a kept one, or runtime/tests/browser/start_dir.bas,
 // which saves in the directory the page starts in, or keep_files.bas there,
@@ -254,15 +274,7 @@ async function ended(page, ms = 60000) {
 // profile: load N must print section N, which qb64pe printed for the Nth run
 // over the files the runs before left.
 async function persist(page) {
-  const sections = [];
-  for (const line of readFileSync(opt.expected, 'utf8').split('\n')) {
-    if (/^--- run +\d+ *$/.test(line))
-      sections.push('');
-    else if (sections.length && line !== '')
-      sections[sections.length - 1] += line + '\n';
-  }
-  if (sections.length < 2)
-    throw new Error(opt.expected + ' has no "--- run N" sections');
+  const sections = runsOf(opt.expected);
   // the loads: [page, run]; with --other URL (the same build under another
   // directory of the same origin), that page is loaded after the first run
   // and must start afresh with run 1, and the first page then goes on with

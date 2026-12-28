@@ -58,6 +58,13 @@
 #     in qb64pe, and elsewhere as a mount does (that line is the page's own).
 #     The directories in config.js are checked for each rule of web-build.sh's
 #     default.
+#   - runtime/tests/browser/keep_store.bas is loaded with "make", "move" and
+#     "look" with a fault put in (--check keep, scripts/web-test-keep.mjs): a
+#     kept directory that cannot be filled, a refused store, a page closed in
+#     the middle of a move, files with the same time, and no fault, when a load
+#     that changes nothing must store nothing. keep_store.txt is the output of
+#     the runs make, look, move, look built with qb64pe, each under a
+#     "--- run N" line.
 #   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
 #     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
 #     18752) and the server forwards /mock/ to it, so the page reaches it as its
@@ -103,7 +110,7 @@ CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
         win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
-        filedrop_window window_place_window screenmove_window)
+        filedrop_window window_place_window screenmove_window name_slash)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
@@ -159,6 +166,8 @@ said=$(scripts/web-build.sh --start-dir files runtime/tests/browser/start_dir.ba
 [ $? -eq 2 ] && [ "$said" = "web-build: --start-dir files: not an absolute path" ] || die "web-build.sh --start-dir files was not refused: $said"
 # files beside the program, kept by default, NAME between two kept directories and an emptied file
 scripts/web-build.sh runtime/tests/browser/keep_files.bas "$OUT/keep_files" >/dev/null || die "cannot build keep_files for the browser"
+# the same with a fault put in
+scripts/web-build.sh runtime/tests/browser/keep_store.bas "$OUT/keep_store" >/dev/null || die "cannot build keep_store for the browser"
 # the directories a page keeps: the program's own one, unless something is packaged in or above it, a kept
 # directory lies in it, or it is / or in /tmp
 keeps() { # PAGE DIR...
@@ -316,6 +325,10 @@ for mech in jspi asyncify; do
     done
     check 180 --url "${base}web-test/keep_files_mounts/?args=mounts+/home/web_user/moved" --wasm "$mech" --check persist \
         --name "keep_files mounts" --expected runtime/tests/browser/keep_files_mounts.txt
+    for kind in same idle fill refused closed; do
+        check 180 --url "${base}web-test/keep_store/?args=make" --wasm "$mech" --check keep --kind "$kind" \
+            --name "keep_store $kind" --expected runtime/tests/browser/keep_store.txt
+    done
     if [ "$SSS" = 1 ]; then
         if timeout 300 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss \
             --shot "$OUT/sss-$mech.png" </dev/null; then
