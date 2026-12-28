@@ -75,7 +75,7 @@ build() {
 
     cp -r "$QB/internal/help" "$QB/internal/support" "$DIR/stage/internal/" &&
         cp -r "$QB/internal/c/parts/core/gl_header_for_parsing" "$DIR/stage/internal/c/parts/core/" || exit 2
-    # the IDE's own Open and Save, as long as there are no dialogs in a page (#692), and as if two messages
+    # the IDE's own Open and Save, as a page answers every system dialog as cancelled (#692), and as if two messages
     # had been seen that mean nothing in a page: the folder of the built program, and virus scanners
     sed -e 's/^UseGuiDialogs=True/UseGuiDialogs=False/' -e 's/^\(ExeToSourceFolder\|WhiteListQB64\)FirstTimeMsg=False/\1FirstTimeMsg=True/' \
         "$QB/settings/config.ini" >"$DIR/stage/settings/config.ini"
