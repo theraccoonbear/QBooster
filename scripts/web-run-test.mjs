@@ -826,8 +826,9 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => !PAC
   try {
     browser = await Browser.launch(opt.chrome, { args: chromes[name] ?? [] });
     tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : '');
-    // a page that hangs answers nothing
-    const late = sleep(240000).then(() => { throw new Error('no result after 240 s'); });
+    // a page that hangs answers nothing; faults waits for each file that does not come
+    const seconds = name === 'faults' ? 900 : 240;
+    const late = sleep(seconds * 1000).then(() => { throw new Error(`no result after ${seconds} s`); });
     late.catch(() => {});
     note = await Promise.race([checks[name](tab), late]) ?? '';
   } catch (e) {
