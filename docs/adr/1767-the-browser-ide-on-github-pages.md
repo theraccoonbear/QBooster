@@ -1,12 +1,12 @@
 # ADR-1767: The browser IDE is published on GitHub Pages, with its large files stored once and every version found by a hash
 
-- **Status:** Accepted (in work: the deploy and the shared files are done, the page itself is not; #767)
+- **Status:** Accepted (implemented, #767; the help files are open, #770)
 - **Date:** 2026-12-28
-- **Related:** #767, #708, #714, #407, #763; ADR-1066 (amended: the deploy), ADR-1550, ADR-1654, ADR-1711, ADR-1728, ADR-1731
+- **Related:** #767, #708, #714, #407, #763, #770; ADR-1066 (amended: the deploy), ADR-1550, ADR-1654, ADR-1711, ADR-1728, ADR-1731
 
 ## Context
 
-The QB64-PE IDE compiled by QBooster runs in a page and builds programs there (ADR-1711, ADR-1731). It was kept off the Pages site for two reasons: the licence of the IDE's source was not settled (#708), and nobody had looked at what a compiler of 81 MB does to a site that is a git branch.
+The QB64-PE IDE compiled by QBooster runs in a page and builds programs there (ADR-1711, ADR-1731). Two things kept it off the Pages site: the licence of the IDE's source was not settled (#708), and nobody had looked at what a compiler of 81 MB does to a site that is a git branch.
 
 Measured on 2026-12-28:
 
@@ -22,7 +22,7 @@ Measured on 2026-12-28:
 The project decided on 2026-12-28 that the IDE, the in-page compiler (the pinned interim Clang and LLD package) and the prebuilt kit may be published on this repository's GitHub Pages site. QB64's own licence file places all parts of its distribution without a separate licence under MIT and lists none for the source of the IDE and the compiler. QB64-PE's main source file states MIT as its copyright value, and its licence file for the runtime is MIT with the Phoenix Edition team named. The conditions:
 
 - The notices of QB64, QB64-PE and every third-party part of the page are published with it and linked from it.
-- The help files (`internal/help`) are not published until their terms are known. The converters of `internal/support/converter` are left out too: one names another author and is "used by permission", which is not MIT, and a page cannot run them.
+- The help files (`internal/help`) are not published until their terms are known (#770). The converters of `internal/support/converter` are left out too: one names another author and is "used by permission", which is not MIT, and a page cannot run them.
 - Pages of this repository only: no release, package, container image or separate download. The workflow artifact that carries the site to the deploy job may hold the page.
 - No upstream source file is committed.
 
@@ -40,28 +40,56 @@ pr-N/apps/ide/index.html     a preview names a version in the same ide/ of the r
 - **No mixing.** A cached `index.html` leads to the whole older version. A version stays for two days after `main`'s page has left it, for tabs that are open and have not downloaded the compiler yet.
 - **Compressed by us**, not left to the server: git's limits then hold with room, the site is 57 MB smaller, and the size shown before a download is the real one.
 
+### The page
+
+- **`apps/ide/index.html`** (from `apps/ide/index.html` of the repository) says that JSPI is needed, how much is downloaded when the IDE opens and how much more at the first F5, that the help is not there, and that a program is only in the memory of the page. It links to the notices. It loads nothing of the IDE before its button is pressed.
+- The button puts the version's own `index.html` in place of the page, with a `<base>` that leads to `ide/v/VERSION/`. So the address stays `apps/ide/`, and with it the key of anything the page keeps later, when the version changes.
+- **A link cannot give the IDE a program.** Other pages take arguments from `?args=`; this one is built with `--fixed-args` (`scripts/web-build.sh`), and its `page.js` ignores them. A program runs only when the person presses Run.
+- **Other apps.** All apps of the site have one origin, so what the IDE runs must not have it: a program runs in ADR-1731's frame, whose origin is its own, and cannot open the site's storage. The IDE's page keeps nothing itself.
+- **Help.** The IDE fetches a missing page of its wiki through `curl` (`source/ide/wiki/wiki_methods.bas`). The page answers that `curl` is there, fetches nothing, and shows that the help is not here and where it is on the web. The IDE then shows its own message that the download failed. An insertion (ADR-1711) skips the IDE's three tries of 3.3 seconds each before that. Fetching the pages from the wiki is #770.
+- The gallery has the IDE as an entry with `"kind": "ide"`. The run page of ADR-1731 is not an entry.
+
+### Notices
+
+`credits.html` and `licenses/` are part of each version, and the IDE's page links to them. `scripts/web-ide.sh` puts them together: QB64-PE's from the install, those of the kit (QBooster and its parts, Emscripten, musl, LLVM's runtime parts), and those that the compiler in use has beside it in `licenses/`, with a `SOURCE.txt` that says what it is. So another compiler brings its own notices with it. The interim package has none in it, so `tools/web-run/clang-licenses/` has the texts of its parts: LLVM with the parts that have notices of their own, libc++, the package's own licence with those of its runtime and of nanotar, jco, and wasi-libc with musl, cloudlibc, musl-fts and dlmalloc. `scripts/fetch-web-clang.sh` refuses a package of another version than theirs.
+
+### What the guards allow
+
+Everything that was refused before still is, but for one place.
+
+- `scripts/web-ide-publish.sh` copies the files that `tools/web-ide/published.txt` lists, and no others.
+- `scripts/web-ide-check.sh`, called by `apps-check.sh --site`, checks the site that is deployed: `apps/ide/` has only its `index.html`; `ide/v/` has only the version that this names, with exactly the files of `published.txt`; those that are the repository's equal it; the data package has exactly the files of `tools/web-ide/stage.sha256`, by path and content, and no byte besides; `ide/files/` has exactly what `files.json` lists, only of the compiler, the kit and qbooster, each with the sum of its name, and the runtime's headers equal the repository's; every notice is linked. This is a list of what may be there, so a help file, the source, the C made from it, a log or a screenshot is refused whatever its name.
+- `apps-check.sh` refuses the IDE, the compiler and the kit anywhere else in the site, as before by names and strings (#763).
+- `scripts/web-unpublished-test.sh` allows `ci.yml` one line that runs the publish script and one artifact, `web-app-ide`, which the `site` job takes. It and the artifact `site` are kept for three days.
+
 ### The deploy
 
 `scripts/pages-deploy.sh` replaces the action `peaceiris/actions-gh-pages`, which can neither share files between the site and a preview nor remove anything.
 
-- It makes one commit on top of the branch and pushes it without force. When another push came first, it starts again from that. History is never rewritten.
+- It makes one commit on top of the branch and pushes it without force. When another push came first, or something of the branch cannot be read, it starts again. History is never rewritten.
+- It writes the root only for `refs/heads/main`. A run of `main` that ends after one of a newer commit changes nothing, unless a person started it.
+- It stops at an `apps/ide/index.html` that does not name one version, since it could not tell then what is in use.
 - It fetches commits and directories, not files: 0.5 MB in 2 s for the 596 commits of 2026-12-28.
-- It computes the name of everything in `ide/` from the content and stops when one does not fit. A preview changes nothing outside `pr-N/` but to add to `ide/`. So a pull request cannot change what `main`'s page loads.
+- It computes the name of everything in `ide/` from the content and stops when one does not fit; a file is one gzip member and nothing after it, which is what browsers unpack. A preview changes nothing outside `pr-N/` but to add to `ide/`.
+- **What this protects against is mistakes.** The `pages` job runs the script of the base branch for a preview, so a pull request that breaks the script does not break the site. It does not hold off an author with write access to the repository: a pull request from a branch of it brings its own workflow, whose job may write to `gh-pages`. A fork's pull request gets no such job.
 - `main`'s deploy also removes the versions and files that no page names any more, and the previews of pull requests that are not open.
+- **The two days are for `main`'s page only.** A version that only a preview named goes with the next deploy of `main` after the preview has left it. A tab with the old preview then has to be loaded again.
 - The jobs that push the branch have `queue: max`, so that a waiting one is not cancelled.
 
 ### The builder
 
-An entry of `files.json` can have `url` and `packed` (`scripts/web-pack.mjs` writes them). The Builder (`tools/web-run/build.mjs`) then downloads that address, unpacks it with `DecompressionStream` and checks the sum of the unpacked bytes. A server that names the compression in a header, so that the browser has unpacked the file already, does no harm. The browser is asked to use a kept copy whatever its age; one that turns out damaged is asked for again, once.
+An entry of `files.json` can have `url` and `packed` (`scripts/web-pack.mjs` writes them). The Builder (`tools/web-run/build.mjs`) then downloads that address, unpacks it with `DecompressionStream` and checks the sum of the unpacked bytes. A server that names the compression in a header, so that the browser has unpacked the file already, does no harm. The browser is asked to use a kept copy whatever its age; one that turns out damaged, or a kept answer that the file is missing, is asked for again, once. Without that a file that was missing for a moment would stay missing in that browser.
 
 ## Growth
 
 | | History of the branch | Published site |
 |---|---|---|
-| First deploy | about 25 MB | about 28 MB |
+| First deploy | about 26 MB | about 29 MB |
 | A deploy with another IDE, runtime or translator | about 1.2 MB | 4 MB as long as that version is kept |
 | A deploy with another compiler | about 22.5 MB | 22.5 MB, and the old one goes with the last version that needs it |
 | Any other deploy, and a preview of a version that is there | nothing | nothing |
+
+The first deploy of `main` also takes the previews of closed pull requests off the site.
 
 What was once added stays in the history. A first visit with a Run downloads about 26 MB, so 100 GB is about 3,800 such visits a month.
 
@@ -74,5 +102,8 @@ What was once added stays in the history. A first visit with a Run downloads abo
 
 ## Evidence
 
-- `scripts/pages-deploy-test.sh` (`make test`): on local repositories, everything under "The deploy", with a push that comes first, a list of pull requests that cannot be had, and each refusal.
-- `scripts/web-run-test.sh packed` (CI job `web-run`): a build from shared files; a file that is damaged, cut short, longer, another one, missing, damaged only the first time, and already unpacked.
+- `scripts/pages-deploy-test.sh` (`make test`): on local repositories, everything under "The deploy", with a push that comes first, each read failing once, a list of pull requests that cannot be had, and each refusal.
+- `scripts/web-run-test.sh packed` (CI job `web-run`): a build from shared files; a file that is damaged, cut short, longer, another one, missing, damaged only the first time, and already unpacked; and with the browser's own cache a file that was missing or damaged and then is there, and one that is kept.
+- `scripts/web-ide-publish-test.sh` (CI job `web-ide`): what is published is exactly the list, and the guard refuses each kind of file that is not.
+- `scripts/web-ide-test.sh` (CI job `web-ide`): `help`, without the files, and `link`, an address with arguments.
+- `scripts/web-ide-site-test.sh` (CI job `site`): in the assembled site, what the page says and its sizes, F5, the notices, what a program can see; and after real runs of the deploy script on a local repository, two versions side by side: a preview, a page that was open during the change, and the next visit, each with requests for one version only.

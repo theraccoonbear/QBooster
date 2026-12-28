@@ -53,7 +53,7 @@
 #   make TARGET=wasm web-run   the page that compiles and runs BASIC by itself, in build/web-run-pages, after
 #                       scripts/fetch-web-clang.sh (docs/adr/1731-*.md); scripts/web-run.sh also serves it
 #   make TARGET=wasm web-run-test  that page in headless Chrome (scripts/web-run-test.sh)
-#   make TARGET=wasm web-ide   the IDE's page, for this host only and never to be published, in build/web-ide
+#   make TARGET=wasm web-ide   the IDE's page, in build/web-ide; what is published of it: docs/adr/1767-*.md
 #                       (docs/adr/1711-*.md); scripts/web-ide.sh builds and serves it
 #   make TARGET=wasm web-ide-test  that page in headless Chrome (scripts/web-ide-test.sh)
 #   make sss-web        scripts/sss-web.sh: build/web built in the emscripten stage, served on 127.0.0.1:8066

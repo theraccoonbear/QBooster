@@ -33,6 +33,7 @@ A switch per page, off by default, turns it on. A page without it keeps ADR-1343
 | `make` with `EXE=` | QBooster builds the program; its messages are appended to the log the command names; the output file is written only on success; the call returns when the build has ended |
 | the path of a built program, alone or after that terminal name | the program is started; `SHELL` waits for its end and `SHELL _DONTWAIT` does not |
 | `xdg-open` of the compile log | the page shows the log |
+| `curl`, for the IDE's help | `--version` succeeds; a download brings no file, and the page says that the help is not there (ADR-1767) |
 | `chmod` of the helper scripts | no effect: every compile issues it before `make` (M:13470, 13490), and a page has no use for the scripts |
 
 - A command is recognised by its first word and the operands it needs, not by its whole text, so an added `make` variable does not break it.
@@ -45,9 +46,11 @@ They are made in a scratch copy of the pinned source when the browser build is m
 1. **Source text.** In `GetMakeExecutable$` (`source/utilities/build.bas:20`), which M:13089 calls once for each compile (and the IDE's "Purge" command, where a write does no harm): in the IDE, write the live text, the source folder and the program name to the temp folder. `idesave` is not used, because it clears the "unsaved" flag and saves bookmarks (I:12766-12779). QBooster resolves relative `$INCLUDE` and `$EMBED` paths from that source folder.
 2. **Error line.** Where a missing output file is detected (M:13528): when QBooster has left an error with a line, set the IDE's message and line, clear `compfailed` and use the existing error path. A failure without a line, such as one of the C step, keeps the IDE's own message and its link to the log.
 
+A third insertion, one `GOTO` in `source/ide/wiki/wiki_methods.bas`, skips three tries of the network that a page does not have, 3.3 seconds each, before the IDE uses `curl` for its help (ADR-1767).
+
 ### 3. The form of the insertions
 
-- Our code is in its own BASIC file, which is appended to the scratch copy. At each of the two places one line that calls it is inserted.
+- Our code is in its own BASIC file, which is appended to the scratch copy. At each of the first two places one line that calls it is inserted.
 - An insertion point is given by file name, line number and the SHA-256 of the whole file. A unified diff is not used: with context it repeats upstream lines, and without context it can be applied in the wrong place unnoticed.
 - So **the checked-in files carry no upstream lines**. They do name the upstream variables and procedures that they use. The scratch copy, and everything built from it, contains upstream source.
 
@@ -96,11 +99,12 @@ The compilers quote the source that they reject, and CI's logs are public. So `s
 
 - Files shared between the program and the IDE, arguments of the program from the IDE's Run menu (they are passed, no test covers them), and `$DEBUG`, which needs a connection between the two.
 - An Asyncify build of the IDE, for browsers without JSPI (#724). The page is built for JSPI only.
-- The guards know the IDE's files by name and by a few strings, not by content (#763).
-- The licence question (#708). It gates publishing any build that contains QB64-PE source or files, the Pages previews of pull requests included. That the insertion files carry no upstream lines does not answer it.
+- Outside the one place where the IDE may be published, the guards know its files by name and by a few strings, not by content (#763).
+- The help files, which are in no build for a page (#770).
 
 ## Consequences
 
+- The page is published on the repository's Pages site under the conditions of ADR-1767, and nowhere else. Source, translated C and logs are not.
 - The `SHELL` row of ADR-1343 has an exception for one page. The rule for all other programs stands.
 - A `SHELL` that waits for an asynchronous build must be able to yield (ADR-1062, ADR-1064), so it joins the calls listed in `compiler/src/asyncify.c`.
 - `internal/temp/tempfoldersearch.bin` must not be among the directories a page keeps (ADR-1067): with a record in it the IDE looks for a process on each visit (M:275-311).
