@@ -11,10 +11,10 @@
 # has no number, and for a run that is started again. When the published apps.json cannot be read, the exit
 # status is 1 after three attempts, and nothing is deployed.
 #
-# When the site to deploy has an older commit of SSS than the published one, or nobody can tell, it is deployed
-# with a warning and a line in the summary: an older SSS writes its settings without the keys it does not know,
-# so a player can lose progress. That is seen here and not where the commit is chosen (scripts/sss-published.sh),
-# since another run may have deployed in between.
+# When the site to deploy has an older commit of SSS than the published one, or nobody can tell (which includes a
+# published site that has SSS and no apps.json), it is deployed with a warning and a line in the summary: an older
+# SSS writes its settings without the keys it does not know, so a player can lose progress. That is seen here and
+# not where the commit is chosen (scripts/sss-published.sh), since another run may have deployed in between.
 #
 # Environment: GITHUB_REPOSITORY, GH_TOKEN (contents: read), GH (the gh command), SSS_REPO.
 set -uo pipefail
@@ -47,7 +47,14 @@ if [ "$there" -gt "$run" ]; then
     exit 0
 fi
 echo deploy=true
-[ -n "$answer" ] || exit 0
+if [ -z "$answer" ]; then
+    # nothing is published yet, or a site with SSS has lost its list
+    for try in 1 2 3; do
+        timeout 60 "$GH" api "repos/$GITHUB_REPOSITORY/contents/apps/sss/index.html?ref=gh-pages" --jq .path >/dev/null 2>"$err" </dev/null && break
+        ! grep -qF '(HTTP 404)' "$err" || exit 0
+        [ "$try" = 3 ] || sleep 5
+    done
+fi
 
 built() { jq -r '.apps[]? | select(.name == "sss") | .built.commit // empty' 2>/dev/null; }
 new=$(built <"$1/apps.json") old=$(built <<<"$answer")

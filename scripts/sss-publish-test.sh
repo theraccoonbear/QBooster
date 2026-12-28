@@ -32,6 +32,7 @@ case $2 in
 */actions/workflows/build.yml/runs?branch=master\&event=push\&status=success\&per_page=1) f=green ;;
 */commits/master) f=head ;;
 */contents/apps.json\?ref=gh-pages) f=last ;;
+*/contents/apps/sss/index.html\?ref=gh-pages) f=page ;;
 */compare/*) f=${2##*/compare/} f=compare-${f%\?per_page=1} ;;
 *) f=none ;;
 esac
@@ -46,7 +47,11 @@ me=$(basename "$0")
 [ "$me" != dev.sh ] || me="dev.sh ${1##*/}"
 [ "$me" != sss-web-check.sh ] || me="sss-web-check.sh $1"
 echo "$me|$*|${SSS_COMMIT:-}|${SSS_DIR:-}|${QBOOSTER_DEV_TARGET:-}" >>"$STUB/calls"
-[ "$me" != fetch-sss.sh ] || echo "$SSS_COMMIT" >"$STUB/now"
+if [ "$me" = fetch-sss.sh ]; then
+    echo "$SSS_COMMIT" >"$STUB/now"
+    [ ! -e build/sss ] && [ ! -e build/site-published ] || echo "$SSS_COMMIT" >>"$STUB/unclean"
+    mkdir -p build/sss && echo "$SSS_COMMIT" >build/sss/left
+fi
 ! grep -qxF -e "$me" -e "$(cat "$STUB/now")|$me" "$STUB/fail" 2>/dev/null || exit 1
 if [ "$me" = web-site.sh ]; then
     [ "$1" = --out ] && mkdir -p "$2" && echo "$4" >"$2/index.html"
@@ -65,7 +70,7 @@ published() { # EVENT: status in $got, output in out, summary in summary
 wants() { [ "$got" -eq 0 ] && [ "$(cat "$T/out")" = "$(printf 'sha=%s\npublished=%s' "$PIN" "$1")" ]; }
 
 rm -rf "$STUB"; mkdir -p "$STUB"; echo $GREEN >"$STUB/green"; echo $GREEN >"$STUB/head"
-echo 'gh: Not Found (HTTP 404)' >"$STUB/last.error"
+echo 'gh: Not Found (HTTP 404)' | tee "$STUB/last.error" >"$STUB/page.error"
 published pull_request
 wants $PIN && [ ! -e "$STUB/gh.calls" ] && [ ! -e "$T/summary" ]
 ok "published: a pull request keeps the pin and asks nothing" $?
@@ -143,6 +148,35 @@ done
 ok "published: a damaged record is never asked for" $?
 rm "$STUB/last"; echo 'jq: error' >"$STUB/last.error"
 unused "the published record cannot be read" "the published apps.json could not be read"
+echo 'gh: Not Found (HTTP 404)' >"$STUB/last.error"; echo apps/sss/index.html >"$STUB/page"
+unused "a site with SSS is published, and its record is absent" "the published site has no apps.json"
+rm "$STUB/page"
+
+# a pin that has moved past the commit that the site has
+echo $LAST >"$STUB/last"; echo ahead >"$STUB/compare-$LAST...$PIN"; echo ahead >"$STUB/compare-$LAST...$GREEN"
+published push
+wants $GREEN && has "$T/summary" "is older than that of \`sss.ref\` and is not tried" && ! has "$T/err" "::warning"
+ok "published: the pin is newer than the site's commit: the green one, then the pin" $?
+echo behind >"$STUB/compare-$LAST...$GREEN"
+published push
+wants $PIN && has "$T/summary" "${GREEN:0:12}\`](https://github.com/theraccoonbear/Super-Spaceguy-Shooter/commit/$GREEN), is older"
+ok "published: the pin is newer than the site's commit, and the green one is older than that: the pin" $?
+rm "$STUB/green"
+published push
+wants $PIN && has "$T/err" "::warning title=SSS published from sss.ref::"
+ok "published: the pin is newer than the site's commit, and there is no green one: the pin" $?
+echo $GREEN >"$STUB/green"; echo ahead >"$STUB/compare-$LAST...$GREEN"
+for status in behind diverged ""; do
+    rm -f "$STUB/compare-$LAST...$PIN"
+    [ -z "$status" ] || echo $status >"$STUB/compare-$LAST...$PIN"
+    published push
+    wants "$GREEN $LAST" && ! has "$T/summary" "is not tried"
+    ok "published: the pin against the site's commit is '${status:-no answer}': the site's stays the fallback" $?
+done
+echo $PIN >"$STUB/last"; echo ahead >"$STUB/compare-$PIN...master"; echo ahead >"$STUB/compare-$PIN...$GREEN"
+published push
+wants "$GREEN $PIN"
+ok "published: the site has the pin: the green one, then the pin" $?
 
 echo junk >"$T/tree/sss.ref"
 published push
@@ -192,6 +226,8 @@ while IFS='|' read -r what _; do
         has "$T/out" "::warning" && [ "$(wc -l <"$STUB/calls")" -eq $((2 * n)) ]
     ok "publish: $what fails for both commits: the tested site stays, and the summary names both" $?
 done <"$T/want"
+[ ! -e "$STUB/unclean" ]
+ok "publish: each attempt starts without the checkout and the site of the one before" $?
 echo "$LAST|dev.sh make" >"$STUB/fail"
 publish "$LAST $PIN $GREEN"
 [ "$got" -eq 0 ] && site_is tested && has "$T/summary" "**SSS published: $PIN, the commit of sss.ref**, not $LAST: " && ! has "$STUB/calls" $GREEN
@@ -224,7 +260,7 @@ cat >"$T/bin/gh-pages" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"$STUB/order.calls"
 echo "gh: a note" >&2
-[[ $* != */compare/* ]] || exec gh "$@"
+[[ $* != */compare/* && $* != */apps/sss/index.html* ]] || exec gh "$@"
 [ ! -f "$STUB/there" ] || { cat "$STUB/there"; exit 0; }
 cat "$STUB/error" >&2
 exit 1
@@ -254,8 +290,8 @@ ok "order: the published site has no number: deployed" $?
 rm "$STUB/there"
 echo 'gh: Not Found (HTTP 404)' >"$STUB/error"
 order '{"run": 89}'
-says true && [ "$(wc -l <"$STUB/order.calls")" -eq 1 ]
-ok "order: nothing published: deployed" $?
+says true && [ "$(wc -l <"$STUB/order.calls")" -eq 2 ] && ! has "$T/err" "::"
+ok "order: nothing published: deployed, no warning" $?
 echo 'gh: HTTP 502' >"$STUB/error"
 order '{"run": 89}'
 [ "$got" -eq 1 ] && [ ! -s "$T/out" ] && has "$T/err" "HTTP 502" && [ "$(wc -l <"$STUB/order.calls")" -eq 3 ]
@@ -304,5 +340,13 @@ sss 90 "x%0A::error::$LAST" >"$STUB/there"
 order "$(sss 91 $GREEN)"
 says true && warned "SSS may go back: " && ! has "$T/err" "::error" && ! has "$STUB/order.calls" compare
 ok "order: a damaged published record: deployed, with a warning that does not repeat it" $?
+rm "$STUB/there"; echo 'gh: Not Found (HTTP 404)' >"$STUB/error"; echo apps/sss/index.html >"$STUB/page"
+order "$(sss 91 $GREEN)"
+says true && warned "SSS may go back: "
+ok "order: a published site with SSS and no apps.json: deployed, with a warning" $?
+rm "$STUB/page" "$STUB/page.error"
+order "$(sss 91 $GREEN)"
+says true && warned "SSS may go back: " && [ "$(grep -c index.html "$STUB/order.calls")" -eq 3 ]
+ok "order: no apps.json, and no answer on whether there is a site: deployed, with a warning" $?
 
 finish

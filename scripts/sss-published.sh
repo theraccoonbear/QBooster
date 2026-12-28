@@ -11,9 +11,10 @@
 #                  the commits to publish, in the order in which scripts/sss-publish.sh tries them. On a pull
 #                  request that of sss.ref alone. Else the newest commit of SSS's master whose own Build run
 #                  on that push is green, then the one that the site has now, so that a failure does not put
-#                  an older game back; the other way round when the green one is the older. That of sss.ref
-#                  is what sss-publish.sh ends with, and is named only when it is the green one, or when
-#                  there is no other
+#                  an older game back; the other way round when the green one is the older. When that of
+#                  sss.ref is newer than the one that the site has now, the latter is left out, and so is a
+#                  green one that is older still. That of sss.ref is what sss-publish.sh ends with, and is
+#                  named only when it is the green one, or when there is no other
 # and, off pull requests, writes a line on it to $GITHUB_STEP_SUMMARY. The commit that the site has now is in
 # its apps.json (.built.commit of sss); it is used only when it is 40 hex digits and on SSS's master. What
 # SSS's repository, the site or the API answers never makes this fail; only an sss.ref without a commit does.
@@ -57,7 +58,10 @@ last=$(ask "${GITHUB_REPOSITORY:-theraccoonbear/QBooster}" "contents/apps.json?r
 got=$?
 not_used=
 if [ $got -eq 4 ]; then
-    last= # nothing is published yet
+    last=
+    # nothing is published yet, or the site has lost its list
+    ask "${GITHUB_REPOSITORY:-theraccoonbear/QBooster}" "contents/apps/sss/index.html?ref=gh-pages" .path >/dev/null
+    [ $? -eq 4 ] || not_used="the published site has no apps.json"
 elif [ $got -ne 0 ]; then
     not_used="the published apps.json could not be read"
 elif ! is_sha "$last"; then
@@ -75,6 +79,12 @@ if [ -n "$not_used" ]; then
     last=
     warn "The published SSS is no fallback" "$not_used"
 fi
+fallback=$last
+pin_newer=
+if [ -n "$last" ] && [ "$last" != "$pin" ] && [ "$(ask "$SSS_REPO" "compare/$last...$pin?per_page=1" .status)" = ahead ]; then
+    fallback=
+    pin_newer=" The commit that the site has now, $(link "$last"), is older than that of \`sss.ref\` and is not tried."
+fi
 
 green=$(ask "$SSS_REPO" "actions/workflows/build.yml/runs?branch=master&event=push&status=success&per_page=1" '.workflow_runs[0].head_sha // empty')
 if is_sha "$green"; then
@@ -88,12 +98,16 @@ if is_sha "$green"; then
         if [ "$(ask "$SSS_REPO" "compare/$last...$green?per_page=1" .status)" = behind ]; then
             published="$last $green"
             said="SSS to publish: $(link "$last"), as now. The newest commit of \`master\` with a green Build run, $(link "$green"), is older."
-        else
+            if [ -n "$pin_newer" ]; then
+                published=$pin
+                said="SSS to publish: $(link "$pin"), the commit of \`sss.ref\`. The newest commit of \`master\` with a green Build run, $(link "$green"), is older."
+            fi
+        elif [ -n "$fallback" ]; then
             published="$green $last"
             said+=" If that fails: $(link "$last"), as now."
         fi
     fi
-elif [ -n "$last" ]; then
+elif [ -n "$fallback" ]; then
     published=$last
     said="SSS to publish: $(link "$last"), as now: no commit of \`master\` with a green Build run could be found."
     warn "SSS published as before" "no green commit of SSS's master could be found"
@@ -102,6 +116,7 @@ else
     said="SSS to publish: $(link "$pin"), the commit of \`sss.ref\`: no commit of \`master\` with a green Build run could be found."
     warn "SSS published from sss.ref" "no green commit of SSS's master could be found"
 fi
+said+=$pin_newer
 [ -z "$not_used" ] || said+=" The commit that the site has now is no fallback: $not_used."
 echo "published=$published"
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '%s The tests use the commit of `sss.ref`, %s.\n' "$said" "$(link "$pin")" >>"$GITHUB_STEP_SUMMARY"
