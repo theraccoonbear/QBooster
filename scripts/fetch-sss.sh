@@ -5,6 +5,8 @@
 # Environment:
 #   SSS_DIR   use this existing checkout instead (warns if it is not at the
 #             pinned commit or has local changes; never modified)
+#   SSS_COMMIT  this commit instead of the pinned one: the published page only
+#             (scripts/sss-publish.sh, docs/adr/1773-*.md); no test uses it
 #   SSS_URL   repository URL (default https://github.com/theraccoonbear/Super-Spaceguy-Shooter)
 #   SSS_TOKEN optional GitHub token for the fetch (CI passes the job's token,
 #             .github/actions/sss); sent as an http.extraheader for
@@ -19,10 +21,10 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 SSS_URL=${SSS_URL:-https://github.com/theraccoonbear/Super-Spaceguy-Shooter}
-SHA=$(grep -v '^#' "$ROOT/sss.ref" | tr -d '[:space:]')
+SHA=${SSS_COMMIT:-$(grep -v '^#' "$ROOT/sss.ref" | tr -d '[:space:]')}
 case "$SHA" in
-    [0-9a-f]*) [ "${#SHA}" -eq 40 ] || { echo "fetch-sss: sss.ref must hold a 40-digit commit SHA" >&2; exit 2; } ;;
-    *) echo "fetch-sss: sss.ref must hold a 40-digit commit SHA" >&2; exit 2 ;;
+    [0-9a-f]*) [ "${#SHA}" -eq 40 ] || { echo "fetch-sss: ${SSS_COMMIT:+SSS_COMMIT or }sss.ref must hold a 40-digit commit SHA" >&2; exit 2; } ;;
+    *) echo "fetch-sss: ${SSS_COMMIT:+SSS_COMMIT or }sss.ref must hold a 40-digit commit SHA" >&2; exit 2 ;;
 esac
 
 if [ -n "${SSS_DIR:-}" ]; then

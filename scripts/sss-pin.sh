@@ -9,9 +9,8 @@
 #      scripts/sss-audio-oracle.sh --bless (conformance/sss-audio/expected.txt) and
 #      scripts/sss-game-oracle.sh --bless (conformance/sss-game/: cli.txt, imgdiff.txt,
 #      render-baseline.txt, milestones/*.log)
-#   5. moves the SHA citations: THIRD_PARTY_NOTICES.md (the SSS row), apps/apps.json (the
-#      address of SSS's licence), ADR-1056 ("at pinned commit") and ADR-1062 ("git grep
-#      at"); each must match exactly once.
+#   5. moves the SHA citations: THIRD_PARTY_NOTICES.md (the SSS row), ADR-1056
+#      ("at pinned commit") and ADR-1062 ("git grep at"); each must match exactly once.
 #      History lines that name older pins and measurements are left as they are; a
 #      new "Re-bless for the pin" line is added to ADR-1049 and ADR-1053
 #   6. runs the container checks (make, make test, make rt-test, make sss-test,
@@ -50,7 +49,6 @@ die() { echo "sss-pin: $*" >&2; exit 2; }
 # the pin written as @
 CITATIONS=(
     'THIRD_PARTY_NOTICES.md|pinned by `sss.ref` (`@`)'
-    'apps/apps.json|/Super-Spaceguy-Shooter/blob/@/LICENSE'
     'docs/adr/1056-*.md|at pinned commit `@`'
     'docs/adr/1062-*.md|`git grep` at `@`'
 )
@@ -259,7 +257,7 @@ summary_and_exit() {
 
 PR body paragraph:
 
-Moves sss.ref to $sha ($note${issue:+; #$issue}). The re-bless of conformance/sss-audio/expected.txt and conformance/sss-game/ from ${qver:-qb64pe} in the container is legitimate because the pinned input changed, not to make a failing case pass; the SHA citations in THIRD_PARTY_NOTICES.md, apps/apps.json, ADR-1056 and ADR-1062 move with the pin, and ADR-1049 and ADR-1053 gain a re-bless line each. The ratchet files are changed by hand from the sss-test and sss-render results.
+Moves sss.ref to $sha ($note${issue:+; #$issue}). The re-bless of conformance/sss-audio/expected.txt and conformance/sss-game/ from ${qver:-qb64pe} in the container is legitimate because the pinned input changed, not to make a failing case pass; the SHA citations in THIRD_PARTY_NOTICES.md and ADR-1056 and ADR-1062 move with the pin, and ADR-1049 and ADR-1053 gain a re-bless line each. The ratchet files are changed by hand from the sss-test and sss-render results.
 EOF
     exit 0
 }

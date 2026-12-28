@@ -1060,6 +1060,23 @@ async function gallery(page) {
       if (!cr.includes(want))
         fail(`${a.name}: credits.html lacks "${want}"`);
   }
+  // a program built from a repository of its own names the commit, on its card and its credits page, and
+  // its licence link is at that commit (docs/adr/1773-*.md)
+  for (const a of listed.apps.filter((x) => x.built)) {
+    const text = await page.eval(`(document.getElementById('app-${a.name}').closest('article').querySelector('.built') || {}).textContent || ''`);
+    const links = await page.eval(`[...document.getElementById('app-${a.name}').closest('article').querySelectorAll('a')].map((x) => x.href)`);
+    if (!/^[0-9a-f]{40}$/.test(a.built.commit) || !text.includes(a.built.commit.slice(0, 7)))
+      fail(`${a.name}: its card does not name the commit ${a.built.commit}: "${text}"`);
+    for (const want of [`${a.built.repo}/tree/${a.built.commit}`, `${a.built.repo}/blob/${a.built.commit}/LICENSE`])
+      if (!links.includes(want))
+        fail(`${a.name}: its card does not link ${want}`);
+    const cr = await page.eval(`fetch('apps/${a.name}/credits.html').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
+    for (const want of [a.title, `${a.built.repo}/tree/${a.built.commit}`, `${a.built.repo}/blob/${a.built.commit}/LICENSE`])
+      if (!cr.includes(want))
+        fail(`${a.name}: credits.html lacks "${want}"`);
+    if (!(await page.eval(`fetch('apps/${a.name}/config.js').then((r) => r.text())`)).includes('qbrtConfig.credits = true;'))
+      fail(`${a.name}: its page does not link credits.html`);
+  }
   for (const rel of g.hero ? [g.hero.href, new URL('runtime/page.js', url0).href, new URL('apps/sss/config.js', url0).href] : []) {
     const ok = await page.eval(`fetch(${JSON.stringify(rel)}).then((r) => r.status)`);
     if (ok !== 200)
