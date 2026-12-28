@@ -138,6 +138,14 @@ got=0
 [ "$got" -eq 2 ]
 ok "publish: no tested site" $?
 
+finish() {
+    [ "$fail" -eq 0 ] || { echo "sss-publish-test: $fail failed" >&2; exit 1; }
+    echo "sss-publish-test: ok"
+    exit 0
+}
+# pages-order.sh runs on Linux only
+command -v jq >/dev/null 2>&1 || { echo "skip order: jq is not installed"; finish; }
+
 # gh api -H ACCEPT PATH: the published apps.json, or the message of a failure
 cat >"$T/bin/gh-pages" <<'EOF'
 #!/usr/bin/env bash
@@ -186,5 +194,4 @@ order '{"apps": []}'
 [ "$got" -eq 2 ] && [ ! -s "$T/out" ]
 ok "order: a site without a number: fails" $?
 
-[ "$fail" -eq 0 ] || { echo "sss-publish-test: $fail failed" >&2; exit 1; }
-echo "sss-publish-test: ok"
+finish
