@@ -13,7 +13,9 @@
 // BuildError. The next build() works after any failure, also one started at once.
 //
 // The files the tools need are downloaded at the first build, from this file's directory, and checked
-// against the SHA-256 sums in files.json (scripts/web-run.sh writes it). Objects are kept as long as the
+// against the SHA-256 sums in files.json (scripts/web-run.sh writes it). A file with a url in files.json
+// (scripts/web-pack.mjs) comes from there, compressed with gzip in packed bytes; the sum is that of the
+// unpacked file, and the url has it in its name, so the browser may keep the file for as long as it likes. Objects are kept as long as the
 // Builder: a part is compiled again only when it, a file all parts share, the arguments, the kit or the
 // compiler changed.
 
@@ -181,9 +183,9 @@ export class Builder {
   async #load(signal, onprogress) {
     if (!crypto.subtle)
       throw new BuildError('download', 'This page can check its downloads only on a secure address: https, or localhost.');
-    const get = async (path, read) => {
+    const get = async (path, read, url = path, cache = 'default') => {
       try {
-        const r = await fetch(new URL(path, import.meta.url), { signal });
+        const r = await fetch(new URL(url, import.meta.url), { signal, cache });
         if (!r.ok)
           throw new Error(`the server answered ${r.status}`);
         return await read(r);
@@ -194,22 +196,45 @@ export class Builder {
       }
     };
     const list = await get('files.json', (r) => r.json());
-    const total = Object.values(list.files).reduce((sum, f) => sum + f.size, 0);
+    const total = Object.values(list.files).reduce((sum, f) => sum + (f.packed ?? f.size), 0);
     let done = 0;
-    onprogress('download', 0, total);
-    const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(([path, f]) => get(path, async (r) => {
-      const bytes = new Uint8Array(f.size), reader = r.body.getReader();
+    const count = (n) => onprogress('download', done = Math.min(done + n, total), total);
+    count(0);
+    // the bytes of a stream, or null when it has another length
+    const collect = async (stream, size, onchunk) => {
+      const bytes = new Uint8Array(size), reader = stream.getReader();
       let at = 0;
       for (let chunk; !(chunk = await reader.read()).done;) {
-        if (at + chunk.value.length <= f.size)
+        if (at + chunk.value.length <= size)
           bytes.set(chunk.value, at);
         at += chunk.value.length;
-        onprogress('download', done += chunk.value.length, total);
+        onchunk?.(chunk.value.length);
       }
-      if (at !== f.size || await hex(bytes) !== f.sha256)
-        throw new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
-      return [path, bytes];
-    }))));
+      return at === size ? bytes : null;
+    };
+    const unpack = async (r, size) => {
+      const chunks = [], reader = r.body.getReader();
+      for (let chunk; !(chunk = await reader.read()).done;) {
+        chunks.push(chunk.value);
+        count(chunk.value.length);
+      }
+      const file = new Blob(chunks), [a, b] = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+      // a server may name the compression in a header, and then the browser has unpacked the file already
+      if (a !== 0x1f || b !== 0x8b)
+        return collect(file.stream(), size);
+      // damaged: DecompressionStream fails
+      return collect(file.stream().pipeThrough(new DecompressionStream('gzip')), size).catch(() => null);
+    };
+    const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(async ([path, f]) => {
+      // a kept file that turns out damaged is asked for again
+      for (const cache of f.url ? ['force-cache', 'reload'] : ['default']) {
+        const bytes = await get(path, (r) => (f.url ? unpack(r, f.size) : collect(r.body, f.size, count)), f.url, cache);
+        if (bytes && await hex(bytes) === f.sha256)
+          return [path, bytes];
+        signal.throwIfAborted();
+      }
+      throw new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
+    })));
     const compile = (path) => WebAssembly.compile(data[path]);
     const paths = Object.keys(data), under = (dir) => paths.filter((p) => p.startsWith(dir));
     const modules = {};

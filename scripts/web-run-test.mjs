@@ -1,13 +1,15 @@
 // The checks of the page that compiles and runs BASIC (scripts/web-run.sh, docs/adr/1731-*.md), in
 // headless Chrome. Called by scripts/web-run-test.sh.
 //
-// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [NAME...]
-//   URL serves the page; NAME: only these checks (default: all). DIR gets a screenshot of the
-//   graphics program.
+// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [--files DIR] [NAME...]
+//   URL serves the page; NAME: only these checks (default: all but packed, which is for a page changed by
+//   scripts/web-pack.mjs and takes --files, the directory it moved the files to). --shots gets a screenshot
+//   of the graphics program.
 // Prints one line per check, and at the end the times of the first check; exits 0 when all pass.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { Browser, sleep, until } from './web-cdp.mjs';
 
 const opt = {}, names = [];
@@ -144,7 +146,7 @@ class Tab {
       if (!change)
         return this.page.send('Fetch.fulfillRequest', { requestId, responseCode, body: '' });
       const { body } = await this.page.send('Fetch.getResponseBody', { requestId });
-      return this.page.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders, body: change(Buffer.from(body, 'base64')).toString('base64') });
+      return this.page.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: responseHeaders.filter((h) => !/^content-length$/i.test(h.name)), body: change(Buffer.from(body, 'base64')).toString('base64') });
     });
   }
 }
@@ -381,6 +383,51 @@ const checks = {
       t.page.handlers.pop();
     }
     await t.works('a download with a wrong checksum');
+  },
+
+  async packed(t) {
+    const path = 'kit/lib/libqbrt.a';
+    const { file, total, packed } = await t.page.eval(`fetch('files.json').then((r) => r.json()).then(({ files }) => ({ file: files['${path}'],
+      total: Object.values(files).reduce((sum, f) => sum + f.packed, 0), packed: Object.values(files).every((f) => /^\\.\\.\\/files\\/[0-9a-f]{64}\\.gz$/.test(f.url)) }))`);
+    expect('every file is one of the shared ones', packed, true);
+    // each case starts with a builder that has downloaded nothing
+    const fresh = () => t.page.eval('window.__last = null; window.__over = false; qbrtRun.builder = new qbrtRun.Builder({ onprogress: (step, done, total) => { if (step === "download") { __over ||= done > total; __last = [done, total]; } } }); 1');
+    const progress = async () => JSON.stringify(await t.page.eval('[__last, __over]'));
+    const differs = path + ' is not the file this page was made with: its checksum differs. Reload the page to try again.';
+    const name = '/' + file.url.split('/').pop();
+    const unpacked = gunzipSync(readFileSync(join(opt.files, name)));
+    const damaged = (b) => { b[b.length >> 1] ^= 1; return b; };
+    await fresh();
+    await t.works('compressed downloads');
+    expect('the progress counts compressed bytes', await progress(), JSON.stringify([[total, total], false]));
+    let asked = 0;
+    const cases = {
+      'a damaged file': [damaged, differs, 2],
+      'a file cut short': [(b) => b.subarray(0, b.length >> 1), differs, 2],
+      'a file with more in it': [() => gzipSync(Buffer.concat([unpacked, unpacked])), differs, 2],
+      'another file of the same size': [() => gzipSync(damaged(Buffer.from(unpacked))), differs, 2],
+      'a file that is damaged the first time': [(b) => (asked === 1 ? damaged(b) : b), '', 2],
+      'a file the server has unpacked': [() => unpacked, '', 1],
+    };
+    for (const [what, [change, message, times]] of Object.entries(cases)) {
+      asked = 0;
+      await t.answer(name, 200, (b) => { t.log.push(`${what}: request ${++asked}, ${b.length} bytes`); return change(b); });
+      await fresh();
+      const s = await t.run('$CONSOLE:ONLY\nPRINT 1\nSYSTEM\n');
+      expect(what, [s.state, s.error ?? '', s.message].join(), message ? 'error,download,' + message : 'ended,,');
+      expect(what + ': requests', asked, times);
+      expect(what + ': the progress stays within the total', await progress(), /,false\]$/);
+      await t.page.send('Fetch.disable');
+      t.page.handlers.pop();
+    }
+    await t.answer(name, 404);
+    await fresh();
+    const s = await t.run('PRINT 1\n');
+    expect('a file that is not there', s.message, `Cannot download ${path}: the server answered 404.`);
+    await t.page.send('Fetch.disable');
+    await fresh();
+    await t.works('all this');
+    return `${total} bytes`;
   },
 
   async noworker(t) {
@@ -677,11 +724,13 @@ const checks = {
     return `${got.length} files as qb64pe's; first output after ${Math.round(s.times.output)} ms`;
   },
 };
+// Checks of a page whose files scripts/web-pack.mjs has moved, run by name only
+const PACKED = ['packed'];
 const NOJSPI = 'delete WebAssembly.Suspending; delete WebAssembly.promising;';
 const chromes = { memory: ['--js-flags=--wasm-max-mem-pages=560'], noroom: ['--js-flags=--wasm-max-mem-pages=560'], stopstuck: ['--site-per-process'] };
 
 let failed = 0;
-for (const name of names.length ? names : Object.keys(checks)) {
+for (const name of names.length ? names : Object.keys(checks).filter((n) => !PACKED.includes(n))) {
   if (!checks[name]) {
     console.error('web-run-test: no check ' + name);
     process.exit(2);
