@@ -23,7 +23,8 @@
 #              scripts/sss-game.sh: each scene runs on the headless build with
 #              QBRT_FRAME_DIR (every QBRT_LIBRETRO_FRAME_EVERY-th frame, default
 #              10) and as a core in the frontend with the same arguments
-#              (the scene's own and its input script); the core's frames must
+#              (the scene's own and its input script) and the settings file
+#              the scene starts with, if it names one; the core's frames must
 #              equal the headless frames and its screenshots (shot-N.png) the
 #              headless build's, byte for byte. Each scene runs with no
 #              controller on either side (no-pad.input), then the *_pad scenes
@@ -145,7 +146,7 @@ if [ "$SSS_MODE" = 1 ]; then
     # RetroPad in the core, the same controller from xpad.pads on the headless side,
     # and the screenshots also against SSS's goldens with the scene's masks).
     run_scene() {
-        local scene=$1 mode=$2 sf shots last fr shot ok S masks=() extra=() frames=() args=() padenv=() input=()
+        local scene=$1 mode=$2 sf shots last fr shot ok S settings masks=() extra=() frames=() args=() padenv=() input=()
         sf=$SSS/tests/render/scenes/$scene.txt
         [ -f "$sf" ] || { fail "$scene: no $sf"; return; }
         shots=$(sed -n 's/^#! *shots: *//p' "$sf")
@@ -161,7 +162,14 @@ if [ "$SSS_MODE" = 1 ]; then
             input=(--input "$TESTS/no-pad.input")
         fi
         S=$OUT/sss/$mode/$scene
-        mkdir -p "$S/headless" "$S/core"
+        mkdir -p "$S/headless" "$S/core/sss"
+        # a scene that starts with saved settings: the core's start directory is its save directory's sss/
+        settings=$(sed -n 's/^#! *settings: *//p' "$sf")
+        if [ -n "$settings" ]; then
+            cp "$SSS/tests/render/fixtures/$settings" "$S/headless/sss_settings.ini" &&
+                cp "$SSS/tests/render/fixtures/$settings" "$S/core/sss/sss_settings.ini" ||
+                { fail "$scene: no settings fixture $settings"; return; }
+        fi
         (cd "$S/headless" && env "${padenv[@]}" QBRT_FRAME_DIR=frames QBRT_FRAME_EVERY="$EVERY" QBRT_AUDIO_DRAIN=never \
             timeout "$SCENE_TIMEOUT" "$GAME/sss" "${args[@]}" </dev/null >out.txt 2>err.txt) ||
             { fail "$scene ($mode): the headless build exited $?"; return; }
