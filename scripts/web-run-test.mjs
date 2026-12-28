@@ -236,6 +236,7 @@ const checks = {
     const box = (id) => t.page.eval(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${id}).getBoundingClientRect())`);
     const frame = () => box('document.querySelector("iframe")');
     const key = async (name) => {
+      await until('the controls at the lower edge of the frame', () => t.inFrame('(({ touch }) => { const r = Object.values(touch.rects()); return Math.abs(Math.max(...r.map((k) => k.y + k.h)) - innerHeight) < 8; })(Module.qbrtState())'), 5000);
       const [left, top] = await frame(), r = await t.inFrame('Module.qbrtState().touch.rects()');
       await tap(left + r[name].x + r[name].w / 2, top + r[name].y + r[name].h / 2);
     };

@@ -348,6 +348,7 @@ const checks = {
     const middle = ([left, top, right, bottom]) => [(left + right) / 2, (top + bottom) / 2];
     const key = async (name) => t.tap(...middle(await box(T + '.el[' + JSON.stringify(name) + ']')));
     const frameKey = async (name) => {
+      await until('the controls at the lower edge of the frame', () => t.inFrame('(({ touch }) => { const r = Object.values(touch.rects()); return Math.abs(Math.max(...r.map((k) => k.y + k.h)) - innerHeight) < 8; })(Module.qbrtState())'), 5000);
       const [left, top] = await box('document.querySelector("iframe")'), r = await t.inFrame(T + '.rects()');
       await t.tap(left + r[name].x + r[name].w / 2, top + r[name].y + r[name].h / 2);
     };
@@ -397,6 +398,7 @@ const checks = {
     expect('builds of Run', await start(), 1);
     expect('the keyboard of the program before a touch', await t.inFrame(keyboard), 'closed false');
     await t.ide('qbCover(0)');
+    await until('a frame as high as the screen allows', async () => (await box('document.querySelector("iframe")'))[3] > 505 && await t.inFrame('innerHeight > 450'), 5000);
     await frameKey('open');
     await until('the keyboard of the program', async () => await t.inFrame(keyboard) === 'open true');
     await t.ide('qbCover(340)');
