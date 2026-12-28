@@ -445,7 +445,10 @@ for (const name of names.length ? names : Object.keys(checks)) {
   try {
     browser = await Browser.launch(opt.chrome, { args: chromes[name] ?? [] });
     tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : '');
-    note = await checks[name](tab) ?? '';
+    // a page that hangs answers nothing
+    const late = sleep(240000).then(() => { throw new Error('no result after 240 s'); });
+    late.catch(() => {});
+    note = await Promise.race([checks[name](tab), late]) ?? '';
   } catch (e) {
     failures.push(e.stack);
   } finally {
@@ -461,4 +464,4 @@ for (const name of names.length ? names : Object.keys(checks)) {
   }
 }
 console.log(`web-run-test: ${failed ? failed + ' failed' : 'all passed'}`);
-process.exitCode = failed ? 1 : 0;
+process.exit(failed ? 1 : 0);
