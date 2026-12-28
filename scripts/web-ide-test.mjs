@@ -346,6 +346,20 @@ const checks = {
     await t.shows(/Sorry, an error occurred/);
     await t.press('Escape');
     await t.settled();
+    // from the menu: a page of the help, and all of them, of which the first that fails ends it
+    for (const [what, keys] of [['Contents Page', ['c']], ['Update All Pages', ['p', 'y']]]) {
+      const asked = (await t.commands('curl')).length;
+      await t.press('Alt', 'h');
+      await t.settled();
+      for (const key of keys) {
+        await t.press(key);
+        await t.settled();
+      }
+      await said('after ' + what);
+      expect(what + ': it asked for a page', (await t.commands('curl')).length > asked, true);
+      await t.press('Escape');
+      await t.settled();
+    }
     expect('requests to other hosts', t.requests.filter((u) => new URL(u).host !== new URL(opt.url).host).join(), '');
     expect('commands without an answer', (await t.commands('curl')).filter((s) => s === null || s < 0).length, 0);
     await t.works('help');
@@ -353,7 +367,7 @@ const checks = {
   },
 
   // The site's page: what it says before anything is downloaded, one version and no other place, the notices,
-  // and nothing kept that other pages of the site could see
+  // what the program can reach of the site's storage, and where the page keeps its own
   async site(t) {
     const { text, version, credits, loaded } = t.launcher, root = credits.replace(/ide\/v\/[0-9a-f]+\/credits\.html$/, '');
     expect('the version', version, opt.version ?? /^[0-9a-f]{64}$/);
@@ -371,7 +385,9 @@ const checks = {
       'null,SecurityError,SecurityError,SecurityError');
     expect('databases for the program', await t.inFrame('new Promise((done) => { try { const r = indexedDB.open("x"); r.onsuccess = () => done("open"); r.onerror = () => done("error"); } catch (e) { done(e.name); } })'), 'SecurityError');
     await t.press('x');
-    expect('what the page keeps', await t.ide('indexedDB.databases().then((d) => [d.length, localStorage.length, sessionStorage.length].join())'), '0,0,0');
+    // the home directory, as every page does, under its own address and not the version's
+    expect('what the page keeps', await t.ide('indexedDB.databases().then((d) => [...d.map((x) => x.name), localStorage.length, sessionStorage.length].join())'),
+      'qbooster:' + new URL(opt.url).pathname + ':files,0,0');
     const used = t.requests.filter((u) => !/favicon/.test(u)), ours = [opt.url.replace(/\?.*/, ''), root + 'ide/v/' + version + '/'];
     expect('requests elsewhere', used.filter((u) => !ours.some((o) => u.startsWith(o)) && !/^[0-9a-f]{64}\.gz$/.test(u.replace(root + 'ide/files/', ''))).join(), '');
     expect('requests for the compiler', used.some((u) => u.startsWith(root + 'ide/files/')), true);
