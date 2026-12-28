@@ -21,7 +21,10 @@ cd "$ROOT" || exit 2
 scripts/web-run.sh --build-only --name compare-own --compiler own &&
     scripts/web-run.sh --build-only --name compare-interim --compiler interim || die "cannot build the pages"
 sss=()
-[ ! -f build/sss/sss.bas ] || sss=(--sss build/sss)
+if [ -f build/sss/sss.bas ]; then
+    SSS_DIR=$ROOT/build/sss SSS_GAME_OUT=$ROOT/build/web-llvm-sss scripts/sss-game.sh --root-only || die "cannot make SSS's launch tree"
+    sss=(--sss build/web-llvm-sss/root)
+fi
 
 server=
 trap 'kill $server 2>/dev/null' EXIT
