@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Checks that nothing keeps or publishes the page that compiles BASIC, its compiler or its kit
-# (docs/adr/1731-*.md): publishing them needs an explicit go-ahead. Run by make test; no network.
+# (docs/adr/1731-*.md), which needs an explicit go-ahead, or the page of the QB64-PE IDE and its files
+# (docs/adr/1711-*.md, #708). Run by make test; no network.
 #
 # usage: scripts/web-unpublished-test.sh
 #
-#   1. The names web-run, web-kit and web-clang (the directories under build/, the jobs, the scripts) may
+#   1. The names web-run, web-kit, web-clang and web-ide (the directories under build/, the jobs, the scripts) may
 #      stand only in the lines and files of ALLOWED below. Every line of every text file in .github,
 #      scripts/, tools/, apps/ and runtime/ and of the Makefile is read, except those that begin as a
 #      comment (#, //, /* or an asterisk and a space): so an upload, a deploy or a copy that
@@ -12,7 +13,7 @@
 #   2. A path in .github that takes them in without the name is found too: build, build/*, build/web*, an
 #      expression in place of a part of the name, and a value that is the whole checkout. In the scripts
 #      and the Makefile, where build/ itself is used everywhere, only patterns such as build/web* are.
-#   3. Git tracks nothing of them.
+#   3. Git tracks nothing of them, and no file of the IDE's source.
 #
 # Not found: a name that a script puts together from variables, a copy made by an allowed script itself
 # (a change there needs a look in review), and a program that is told to take build/ as a whole outside
@@ -24,19 +25,22 @@ mkdir -p "$ROOT/build" || exit 2
 T=$(mktemp -d "$ROOT/build/web-unpublished-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 
-NAMES=':(.*[^A-Za-z0-9])?web-(run|kit|clang)([^A-Za-z0-9]|$)'
+NAMES=':(.*[^A-Za-z0-9])?web-(run|kit|clang|ide)([^A-Za-z0-9]|$)'
 # a FILE:LINE with one of the names, and those that may have one: FILE:LINE as extended regular
 # expressions for all of it, LINE without the spaces around it
-ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit):|- web-(run|kit)|web-(run|kit)=\$\{\{ needs\.web-(run|kit)\.result \}\})
-\.github/workflows/ci\.yml:- run: scripts/dev\.sh make TARGET=wasm web-(run|kit)-test
+ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit|ide):|- web-(run|kit|ide)|web-(run|kit|ide)=\$\{\{ needs\.web-(run|kit|ide)\.result \}\})
+\.github/workflows/ci\.yml:- run: scripts/dev\.sh make TARGET=wasm web-(run|kit|ide)-test
 \.github/workflows/ci\.yml:- run: scripts/fetch-web-clang\.sh
-Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit)(-test)?:|\$\(error make web-(run|kit)[^&|;]*(; scripts/web-run\.sh builds and serves it\))?)
-Makefile:scripts/web-(run --build-only|(run|kit)(-test)?\.sh|run\.sh --build-only)
-scripts/(fetch-web-clang|web-(run|kit)(-test)?|web-run-pages-test|web-unpublished-test)\.sh:.*
-scripts/web-(kit|kit-test|run-test)\.mjs:.*
+Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit|ide)(-test)?:|\$\(error make web-(run|kit|ide)[^&|;]*(; scripts/web-(run|ide)\.sh builds and serves it\))?)
+Makefile:scripts/web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only)
+scripts/(fetch-web-clang|web-(run|kit|ide)(-test)?|web-run-pages-test|web-ide-script-test|web-unpublished-test)\.sh:.*
+scripts/web-(kit|kit-test|run-test|ide-test|ide-source)\.mjs:.*
+tools/web-ide/[a-z.-]*:.*
 tools/web-run/[a-z.]*:.*'
 FILES=(build/web-run-pages/page/index.html build/web-run-pages/page/clang/llvm.core.wasm build/web-run-pages/page/kit/lib/libqbrt.a build/web-kit/lib/libqbrt.a
-    build/web-kit-test/strings.kit/jspi/program.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs)
+    build/web-kit-test/strings.kit/jspi/program.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs
+    build/web-ide/page/index.html build/web-ide/page/jspi/qb64pe.data build/web-ide/page/jspi/qb64pe.wasm build/web-ide/tree/source/qb64pe.bas
+    build/web-ide/stage/internal/temp/web-ide.txt build/web-ide-test.x/server.txt)
 
 lines() { # PATH...: FILE:LINE of each line that is no comment, without the spaces around it
     [ $# -gt 0 ] || return 0
@@ -107,7 +111,7 @@ plant() { # NAME FILE TEXT: a tree with TEXT in FILE must be found
     ok "found: $1" $?
 }
 W=.github/workflows/ci.yml
-for p in build/web-run/ build/web-kit 'build/web-clang/*.wasm' build/web-run-pages/page build build/ 'build/*' 'build/web*/' . '*' './build/web-run' \
+for p in build/web-run/ build/web-kit build/web-ide build/web-ide/page/ 'build/web-i*' 'build/web-clang/*.wasm' build/web-run-pages/page build build/ 'build/*' 'build/web*/' . '*' './build/web-run' \
     '"build/web-run"' '${{ github.workspace }}/build/web-kit/' '${{ github.workspace }}' 'build/web-${{ matrix.x }}/' 'build/${{ matrix.x }}'; do
     plant "path: $p" "$W" "      path: $p"
     plant "a list with $p" "$W" "      path: |
@@ -126,6 +130,9 @@ plant "an allowed line with more on it" "$W" '      - run: scripts/dev.sh make T
 plant "an action" .github/actions/x/action.yml '    - run: mv build/web-kit x'
 plant "a script that copies one" scripts/x.sh 'cp -r "$ROOT/build/web-run" "$ROOT/build/site/run"'
 plant "a script that copies one by a variable" scripts/x.sh 'KIT=$ROOT/build/web-kit'
+plant "a script that copies the IDE's page" scripts/x.sh 'cp -r "$ROOT/build/web-ide/page" "$ROOT/build/site/ide"'
+plant "a screenshot of the IDE" "$W" '          path: build/web-ide-test/*.png'
+plant "an allowed IDE line with more on it" "$W" '      - run: scripts/dev.sh make TARGET=wasm web-ide-test && mv build/web-ide site'
 plant "a script that copies a pattern" scripts/x.sh 'cp -r "$ROOT"/build/web* site/'
 plant "a script that copies all" scripts/x.sh 'cp -r build/* site/'
 plant "a node script" scripts/x.mjs "cpSync('build/web-clang', 'site');"
@@ -159,6 +166,9 @@ if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     tracked=$(git -C "$ROOT" ls-files -- 'build/*' '*.wasm' '*.tgz' '*.stub')
     [ -z "$tracked" ]
     ok "none is tracked by git ${tracked:0:200}" $?
+    tracked=$(git -C "$ROOT" ls-files | grep -iE '(^|/)(qb64pe|ide_methods|ide_global|wiki_methods|cfg_methods|const_eval)\.(bas|bi|bm)$')
+    [ -z "$tracked" ]
+    ok "no file of the IDE's source is tracked by git ${tracked:0:200}" $?
 fi
 
 [ "$fail" -eq 0 ] || { echo "web-unpublished-test: $fail failed" >&2; exit 1; }
