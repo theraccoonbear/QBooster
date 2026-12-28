@@ -661,6 +661,24 @@ const checks = {
     return `${first.length} parts in ${Math.round(all.built.ms.compile)} ms, one again in ${Math.round(changed.built.ms.compile)} ms; longest pause of the page ${Math.round(gap)} ms`;
   },
 
+  // A function with more than 50,000 locals: the browser refuses the module as clang's -O0 writes it, and the
+  // page says why. The Builder compiles such a part a second time. Here that is tested with a lower limit: the
+  // interim compiler takes minutes for a function that has so many locals (scripts/web-kit-test.sh runs one).
+  async locals(t) {
+    const builder = (locals) => t.page.eval(`qbrtRun.builder = new qbrtRun.Builder({ locals: ${locals} }); __runs.length = 0; 1`);
+    await builder('Infinity');
+    const refused = await t.run(`$CONSOLE:ONLY\nDEFINT A-Z\nDIM x AS LONG\n${'x = x + -a + -b + -c + -a + -b + -c + -a\n'.repeat(6000)}PRINT x\nSYSTEM\n`);
+    expect('too many locals', [refused.state, refused.error, refused.message].join('|'), /^error\|module\|Internal error: the browser cannot run the compiled program\.\s+.*local count too large/);
+    const source = `$CONSOLE:ONLY\nDIM a(9) AS LONG\n${'a(1) = a(1) + 1\n'.repeat(50)}PRINT a(1) / 4\nSYSTEM\n`;
+    for (const [locals, tools] of [[1000, 'qbooster,clang program.c,wasm-ld'], [100, 'qbooster,clang program.c,clang program.c,wasm-ld']]) {
+      await builder(locals);
+      const s = await t.run(source);
+      if (expect(`with at most ${locals} locals`, [s.state, s.message, s.code].join('|'), 'ended||0'))
+        expect('its output', await t.output(), ' 12.5 \n');
+      expect('its tools', (await t.page.eval('__runs')).join(), tools);
+    }
+  },
+
   // apps/deepcable from its source, with its own test hooks: the frames and the trace must be those of
   // the qb64pe build, which a normal build gives too (scripts/oracle-programs.sh).
   async deepcable(t) {

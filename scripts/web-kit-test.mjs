@@ -13,6 +13,9 @@
 //        node scripts/web-kit-test.mjs split KIT FILE.c OUT.wasm
 //          FILE.c, translated with --split-size, is more than one part, and compiles at -O0 and links
 //          into OUT.wasm from one object for each
+//        node scripts/web-kit-test.mjs locals KIT FILE.c OUT.wasm
+//          FILE.c compiled at -O0 has a function of more locals than V8 accepts, and V8 refuses the module;
+//          as the page compiles it, once again with few locals, the module in OUT.wasm is accepted
 //        node scripts/web-kit-test.mjs broken KIT PAGE NAME WORK
 //          the checks above find each of a list of breaks made in copies of the kit
 // Prints one line per finding; exits 0 when there is none.
@@ -151,6 +154,27 @@ async function split(kit, file, out) {
   return bad;
 }
 
+async function locals(kit, file, out) {
+  const accepted = () => WebAssembly.compile(readFileSync(out)).then(() => 'accepted', String);
+  const bad = [], plain = await build(kit, out, '-O0', file, undefined, Infinity);
+  if (plain.status !== 0 || plain.text)
+    return ['status ' + plain.status + ': ' + plain.text.slice(0, 1000)];
+  const refused = await accepted();
+  if (!refused.includes('local count too large'))
+    bad.push('at -O0 the module should have too many locals: ' + refused);
+  const r = await build(kit, out, '-O0', file);
+  if (r.status !== 0 || r.text)
+    return [...bad, 'status ' + r.status + ': ' + r.text.slice(0, 1000)];
+  if (r.again !== 1)
+    bad.push('one part should be compiled again, not ' + r.again);
+  const now = await accepted();
+  if (now !== 'accepted')
+    bad.push('compiled again, the module is refused: ' + now);
+  if (!bad.length)
+    console.log('web-kit-test: ' + basename(file) + ' has too many locals at -O0, and is accepted after a second compile');
+  return bad;
+}
+
 async function broken(kit, dir, name, work) {
   const glueText = readFileSync(join(kit, 'glue/program.js'), 'utf8');
   const change = (file, from, to) => (copy) => {
@@ -221,8 +245,9 @@ const [op, ...args] = process.argv.slice(2);
 const bad = op === 'cases' && args.length === 3 ? await cases(args[0], args[1], +args[2])
   : op === 'glue' && args.length === 3 ? await glue(...args)
   : op === 'split' && args.length === 3 ? await split(...args)
+  : op === 'locals' && args.length === 3 ? await locals(...args)
   : op === 'broken' && args.length === 4 ? await broken(...args)
-  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK'];
+  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | locals KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK'];
 for (const b of bad.slice(0, 60))
   console.log('web-kit-test' + (op === 'glue' ? ' ' + args[2] : '') + ': FAIL ' + b);
 process.exitCode = bad.length ? 1 : 0;

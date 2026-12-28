@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FEW_LOCALS_H, LOCALS, fewLocals, mostLocals } from '../tools/web-run/build.mjs';
 
 // Emscripten's directory, from the emcc on PATH: its acorn parses the glue, and LLVM is beside it.
 export const EMSCRIPTEN = (process.env.PATH || '').split(':').find((d) => d && existsSync(join(d, 'emcc.py'))) ||
@@ -151,20 +152,28 @@ export const parts = (file) => {
   return p.length ? p : [file];
 };
 
-// Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked.
-export async function build(kit, out, level, file, manifest = readManifest(kit)) {
+// Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked, and
+// again how many parts were compiled a second time, for a function of more than so many locals, as in the page.
+export async function build(kit, out, level, file, manifest = readManifest(kit), locals = LOCALS) {
   const work = mkdtempSync(join(tmpdir(), 'web-kit-')), objects = [];
-  let text = '';
+  const header = join(work, 'few-locals.h');
+  let text = '', again = 0;
   try {
+    writeFileSync(header, FEW_LOCALS_H);
     for (const c of parts(file)) {
       const o = join(work, basename(c, '.c') + '.o');
-      const r = await run(join(LLVM, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), level, '-o', o, c]);
+      const compile = (...options) => run(join(LLVM, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), ...options, '-o', o, c]);
+      let r = await compile(level);
+      if (r.status === 0 && mostLocals(readFileSync(o)) > locals) {
+        again++;
+        r = await compile(...fewLocals(header));
+      }
       text += r.text;
       if (r.status !== 0)
         return { status: r.status, text };
       objects.push(o);
     }
-    return await link(kit, out, objects, manifest).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length }));
+    return await link(kit, out, objects, manifest).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length, again }));
   } finally {
     rmSync(work, { recursive: true });
   }

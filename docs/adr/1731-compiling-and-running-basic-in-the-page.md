@@ -25,6 +25,13 @@ ADR-1728 chose Clang and LLD as WebAssembly in the page and made the kit they li
 
 **Programs are compiled at `-O0`.** The runtime in the kit is at `-O2` whatever the level. Measured (below), `-O1` makes a program's own loops and calls 1.3 to 2.7 times as fast, and takes 2.5 times as long to compile; `-O2` was no faster than `-O1`. In an editor the wait after Run counts more. The level is an option of the Builder.
 
+**A part with a function of too many locals is compiled a second time** (#734). Browsers refuse a module with a function of more than 50,000 locals. At `-O0` Clang puts many intermediate values in a local of their own, set once and read once, so the number grows with the length of the function: a generated program of mixed statements reaches the limit with 5,600 at module level, and two functions of the QB64-PE IDE are over it. The Builder counts the locals in each object, and compiles a part that has a function with more than 49,000 (parameters count too) again with `-O1` and `#pragma clang optimize off`. The pragma keeps every optimization of the code itself off, as at `-O0`; what `-O1` adds are the passes of Clang's WebAssembly back end that keep values on the stack and let them share locals. The flags for arithmetic stay those of the manifest. A part that needs it costs a second compile; every other program is compiled as before. Looked at and not taken:
+
+- *Compiling every part so.* It takes as long as `-O0` for SSS, but up to 3.6 times as long for one long function, and minutes with the interim compiler.
+- *Choosing by the size of the C.* A local stands for 3 to 90 bytes of C, so a limit that never misses would take in many functions that do not need it.
+- *`-O1` alone.* The longest procedure of the IDE did not finish in 280 s.
+- *Shorter C from QBooster.* Without any error check or release of temporaries the IDE's module-level code would still have 105,810 locals. Splitting a function is a change for every target, because `GOTO`, `GOSUB` and `ON ERROR` jump across it.
+
 **Two workers.** For SSS, two take 11 s where one takes 20 s, and four take 9.4 s. The number is an option.
 
 **Objects are kept in memory, as long as the page is open.** The key is the SHA-256 of the part, of the files all parts share, the arguments, and an id over kit and compiler. They are not kept between visits: a program that was never compiled in this visit costs 0.4 s (hello-world) to 1.2 s (deepcable), and storage in the browser would need a limit and a way to clear it. A program the size of SSS, 11 s, may justify it later.
@@ -58,6 +65,7 @@ ADR-1728 chose Clang and LLD as WebAssembly in the page and made the kit they li
 - A line inserted or removed shifts the line numbers in the C of everything after it, so all later parts are compiled again, not only the changed one. A change that keeps the number of lines compiles one part (#744).
 - `INPUT` works neither in a console program (the page has no console input, ADR-1066) nor on a text page (#599).
 - The text of the editor reaches QBooster as UTF-8, so a character beyond ASCII in a string is more than one character for the program.
+- With the interim compiler, a function with too many locals usually runs into the time limit in its second compile (more than 200 s); with the LLVM of #729 it takes seconds.
 - SSS itself is translated and compiled, and starts, but `$EMBED` data passes through C text (#732).
 
 ## Evidence
@@ -74,4 +82,14 @@ Headless Chrome 159 in the dev container on a desktop computer (Intel i7-6700), 
 - Download: 76 files, 81.5 MB; 24.3 MB with `gzip -9` for each file. The compiler is 74.8 MB of it, the kit 6.2 MB, QBooster 0.4 MB. The time a network needs for it is not in the table.
 - Compile time of deepcable: 1.1 s at `-O0`, 2.6 s at `-O1`, 2.8 s at `-O2`; of SSS with two workers: 11 to 12 s, 29 to 30 s, 31 s.
 - Speed, seconds at `-O0`, `-O1`, `-O2`: a sieve over an array 1.39, 0.75, 0.76; floating-point arithmetic 0.060, 0.048, 0.048; string building 0.024, 0.018, 0.019; recursive calls 0.061, 0.023, 0.021.
-- `scripts/web-run-test.sh` (CI job `web-run`): a console program, a conformance case against qb64pe's output, drawn pixels, keys, every kind of error and a run after it, Stop during a build and in loops, a build after a stop at each step, no worker left at work, no JSPI, the frame's isolation, false messages from it, one part compiled after a change and all after a change of a shared type, tools without memory, what a build may replace, and `apps/deepcable` from its source, whose 40 saved files equal those of the qb64pe build.
+- Too many locals, with the LLVM of the kit, native, one part at a time:
+
+| Function | C | `-O0`: locals, time, peak memory | second compile: the same | `-O1` |
+|---|---|---|---|---|
+| the IDE's module-level code | 2.5 MB | 168,690; 3.2 s; 257 MB | 6; 4.0 s; 337 MB | 77; 29 s; 365 MB |
+| the IDE's longest procedure | 1.35 MB | 93,207; 1.4 s; 166 MB | 9; 2.0 s; 208 MB | stopped after 280 s, 996 MB |
+| 9,000 times `a(1) = a(1) + 1` | 2.6 MB | 54,005; 2.1 s; 305 MB | 3; 7.5 s; 436 MB | not measured |
+
+- The IDE's 32 parts compiled so and linked with the kit: Chrome refuses the module of 8.0 MB without the second compile, and accepts the one of 5.9 MB with it. The IDE built in the page itself was not tried: it needs the compiler of #729.
+- The largest number of locals in SSS is 6,270, in deepcable 821. Compiled as in the second compile, every conformance case gives the expected output (`make TARGET=wasm test PART=cases`). `scripts/web-kit-test.sh` (CI job `web-kit`) makes the last program of the table, checks that V8 refuses it as `-O0` compiles it, and runs it in Chrome after the second compile.
+- `scripts/web-run-test.sh` (CI job `web-run`): a console program, a conformance case against qb64pe's output, drawn pixels, keys, every kind of error and a run after it, Stop during a build and in loops, a build after a stop at each step, no worker left at work, no JSPI, the frame's isolation, false messages from it, one part compiled after a change and all after a change of a shared type, a refused module's message and the second compile (with a lower limit), tools without memory, what a build may replace, and `apps/deepcable` from its source, whose 40 saved files equal those of the qb64pe build.
