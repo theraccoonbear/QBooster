@@ -114,7 +114,8 @@ long qbrt_plat_console_read_line(char *buf, size_t cap) {
 static int shell_runs;
 
 int qbrt_plat_shell(const char *cmd, int *exit_status) {
-    console_flush();
+    /* not console_flush: an unfinished line goes on after the command */
+    fflush(stdout);
     shell_runs = qbrt_browser_js_shell(cmd, 0);
     (void)exit_status;
     return -1;
@@ -135,7 +136,7 @@ int qbrt_plat_shell_pending(int *raw, int *exit_status) {
 }
 
 int qbrt_plat_shell_nowait(const char *cmd) {
-    console_flush();
+    fflush(stdout);
     return qbrt_browser_js_shell(cmd, 1) ? 0 : -1;
 }
 
