@@ -30,6 +30,12 @@
 #   --start-dir DIR   the directory the program is started from, its _STARTDIR$
 #                     (default /home/web_user, which is kept; docs/adr/1067-*.md);
 #                     the page makes it. The current directory is still --program's
+#   --shell URL       a JavaScript module, by its URL relative to the page, whose exported
+#                     function shell(command, nowait) serves the program's SHELL
+#                     (runtime/backends/browser/browser.js; docs/adr/1711-*.md). The caller puts it
+#                     there. Default: none, and SHELL has no effect
+#   --jspi-only       no Asyncify build: the page needs a browser with JSPI. For a program whose
+#                     Asyncify link needs too much memory (#724)
 #
 # Runs where emcc is (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh ...).
 # qbooster translates FILE.bas from FILE's directory ($EMBED paths are
@@ -46,7 +52,8 @@
 #   config.js             the program's name, path, arguments, title, the
 #                         directories kept across visits, the start directory
 #                         and, with --touch,
-#                         its on-screen keys (docs/adr/1668-*.md)
+#                         its on-screen keys (docs/adr/1668-*.md); with --shell and
+#                         --jspi-only, those
 #   jspi/NAME.js, jspi/NAME.wasm, asyncify/NAME.js, asyncify/NAME.wasm
 #   NAME.data, NAME.data.js   the data package, when --data is given
 #   sizes.txt             the size of each file in bytes
@@ -60,7 +67,8 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 die() { echo "web-build: $*" >&2; exit 2; }
 
 DATA=()
-PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS= TOUCH= START=/home/web_user
+PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS= TOUCH= SHELL_URL= START=/home/web_user
+MODES=(jspi asyncify)
 PERSIST=(/home/web_user)
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -77,6 +85,8 @@ while [ $# -gt 0 ]; do
     --program) [ $# -ge 2 ] || die "--program needs a path"; PROGRAM=$2; shift 2 ;;
     --args) [ $# -ge 2 ] || die "--args needs a value"; ARGS=$2; shift 2 ;;
     --title) [ $# -ge 2 ] || die "--title needs a value"; TITLE=$2; shift 2 ;;
+    --shell) [ $# -ge 2 ] && [ -n "$2" ] || die "--shell needs a URL"; SHELL_URL=$2; shift 2 ;;
+    --jspi-only) MODES=(jspi); shift ;;
     --credits) CREDITS=1; shift ;;
     --touch) [ $# -ge 2 ] || die "--touch needs a JSON object"; TOUCH=$2; shift 2 ;;
     --build-vars) [ $# -ge 2 ] && [ -f "$2" ] || die "--build-vars needs a manifest file"; VARS=$(realpath "$2"); shift 2 ;;
@@ -84,7 +94,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
-[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--touch JSON] [--persist DIR]... [--start-dir DIR] [--runtime-dir URL] FILE.bas OUT"
+[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--touch JSON] [--persist DIR]... [--start-dir DIR] [--shell URL] [--jspi-only] [--runtime-dir URL] FILE.bas OUT"
 # a kept directory is mounted over what is there when the program starts, so
 # it would hide packaged files inside it; and one is never inside another
 for p in "${PERSIST[@]}"; do
@@ -115,7 +125,7 @@ NAME=$(basename "$SRC" .bas)
 
 cd "$ROOT" || exit 2
 rm -rf "$OUT" "$OBJ"
-mkdir -p "$OUT/jspi" "$OUT/asyncify" "$OBJ" || exit 2
+mkdir -p "${MODES[@]/#/$OUT/}" "$OBJ" || exit 2
 
 # one line of output, or none, from each step: anything else fails the build
 quiet() { # LOG CMD...
@@ -129,7 +139,7 @@ quiet() { # LOG CMD...
     fi
 }
 
-for m in jspi asyncify; do
+for m in "${MODES[@]}"; do
     quiet "$OBJ/make-$m.log" make --no-print-directory -s TARGET=wasm BACKEND=browser WASM="$m" all
 done
 # translate DIR: FILE.bas to DIR/NAME.c and DIR/NAME.only
@@ -142,7 +152,7 @@ translate() {
 [ -n "$VARS" ] || translate "$OBJ"
 
 CFLAGS=$(make --no-print-directory -s TARGET=wasm BACKEND=browser print-cflags)
-for m in jspi asyncify; do
+for m in "${MODES[@]}"; do
     cdir=$OBJ
     if [ -n "$VARS" ]; then
         # the build's own lines in the app's generated files, so the C and the page differ by mode
@@ -177,13 +187,15 @@ fi
 cp runtime/backends/browser/index.html runtime/backends/browser/page.js "$OUT/" || exit 2
 # config.js: JSON is JavaScript, and node (beside emcc) writes it
 PERSIST_LIST=$(printf '%s\n' "${PERSIST[@]}" | sort -u)
-NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} CREDITS=$CREDITS TOUCH=$TOUCH PERSIST=$PERSIST_LIST START=$START timeout 30 node -e '
+NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} CREDITS=$CREDITS TOUCH=$TOUCH PERSIST=$PERSIST_LIST START=$START SHELL_URL=$SHELL_URL MODES="${MODES[*]}" timeout 30 node -e '
 const e = process.env;
 const cfg = { name: e.NAME, program: e.PROGRAM, args: e.ARGS.split(" ").filter(Boolean),
               title: e.TITLE, data: e.DATA !== "0", persist: e.PERSIST.split("\n").filter(Boolean),
               startDir: e.START };
 if (e.CREDITS) cfg.credits = true;
 if (e.TOUCH) cfg.touch = JSON.parse(e.TOUCH);
+if (e.SHELL_URL) cfg.shell = e.SHELL_URL;
+if (e.MODES === "jspi") cfg.jspiOnly = true;
 process.stdout.write("// written by scripts/web-build.sh\nvar qbrtConfig = " + JSON.stringify(cfg, null, 2) + ";\n");
 ' >"$OUT/config.js" </dev/null || die "cannot write config.js"
 

@@ -60,6 +60,8 @@ double qbrt_browser_js_audio_push(const float *samples, int frames);
 double qbrt_browser_js_audio_queued(void);
 void qbrt_browser_js_shutdown(void);
 void qbrt_browser_js_console_flush(void);
+int qbrt_browser_js_shell(const char *cmd, int nowait);
+int qbrt_browser_js_shell_status(int *status);
 
 static uint64_t last_show;
 
@@ -102,6 +104,37 @@ long qbrt_plat_console_read_line(char *buf, size_t cap) {
     (void)cap;
     console_flush();
     return -1;
+}
+
+/* SHELL: the page's own function when it gave one to Module.qbrtStart, else -1,
+ * as in every page before (docs/adr/1343-*.md, 1711-*.md). The function may take
+ * time: qbrt_plat_shell_pending answers 1 until it has a status. */
+static int shell_runs;
+
+int qbrt_plat_shell(const char *cmd, int *exit_status) {
+    console_flush();
+    shell_runs = qbrt_browser_js_shell(cmd, 0);
+    (void)exit_status;
+    return -1;
+}
+
+int qbrt_plat_shell_pending(int *raw, int *exit_status) {
+    int status;
+    if (!shell_runs)
+        return 0;
+    if (!qbrt_browser_js_shell_status(&status))
+        return 1;
+    shell_runs = 0;
+    /* a wait status, as system() gives it */
+    *raw = status < 0 ? -1 : (status & 255) << 8;
+    if (exit_status)
+        *exit_status = status < 0 ? -1 : status & 255;
+    return 0;
+}
+
+int qbrt_plat_shell_nowait(const char *cmd) {
+    console_flush();
+    return qbrt_browser_js_shell(cmd, 1) ? 0 : -1;
 }
 
 void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {

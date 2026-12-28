@@ -360,6 +360,11 @@ int qbrt_plat_chdir(const char *path);
  * command's exit status in *exit_status (when not NULL); -1 when no shell
  * could be started, as on a target that has none (docs/adr/1343-*.md). */
 int qbrt_plat_shell(const char *cmd, int *exit_status);
+/* 1 while the command qbrt_plat_shell started still runs, for a host that cannot
+ * hold the program until its end (a browser page, docs/adr/1711-*.md): the runtime
+ * then waits and asks again. 0 when it has ended, with qbrt_plat_shell's two results,
+ * or when that call had given them already. */
+int qbrt_plat_shell_pending(int *raw, int *exit_status);
 /* Start cmd through the host's shell and return at once, without waiting for it
  * or reaping it (SHELL _DONTWAIT); 0 when it was started, -1 when it could not be,
  * as on a target that has no shell (docs/adr/1343-*.md). */

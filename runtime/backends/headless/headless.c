@@ -1262,6 +1262,13 @@ int qbrt_plat_shell(const char *cmd, int *exit_status) {
 #endif
 }
 
+/* system() returns when the command has ended. */
+int qbrt_plat_shell_pending(int *raw, int *exit_status) {
+    (void)raw;
+    (void)exit_status;
+    return 0;
+}
+
 /* SHELL _DONTWAIT: sub_shell3 in libqb/src/shell.cpp forks and runs system() in the
  * child, and the program goes on. The command here is started through a second
  * fork so that the program never has a child to reap; its output goes where the

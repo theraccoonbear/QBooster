@@ -30,6 +30,10 @@
 # _ICON (docs/adr/1691-*.md): runtime/tests/browser/icon.bas sets the page's favicon twice; each time
 # the favicon must have the image's pixels. icon.txt is the program's output from qb64pe.
 #
+# SHELL (docs/adr/1711-*.md): runtime/tests/browser/shell.bas with a function of the page that serves
+# its commands (shell.mjs) must print what the program built with qb64pe prints (shell.txt), and
+# without one, that no command had an effect (shell_none.txt).
+#
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
 # a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
@@ -135,6 +139,9 @@ scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/de
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
 # _ICON as the page's favicon (docs/adr/1691-*.md)
 scripts/web-build.sh runtime/tests/browser/icon.bas "$OUT/icon" >/dev/null || die "cannot build icon for the browser"
+# SHELL with and without a function of the page (docs/adr/1711-*.md)
+scripts/web-build.sh runtime/tests/browser/shell.bas "$OUT/shell_none" >/dev/null || die "cannot build shell for the browser"
+scripts/web-build.sh --shell shell.mjs runtime/tests/browser/shell.bas "$OUT/shell" >/dev/null && cp runtime/tests/browser/shell.mjs "$OUT/shell/" || die "cannot build shell with --shell for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # files kept across reloads: the program's directory under the kept $HOME
@@ -254,6 +261,10 @@ for mech in jspi asyncify; do
     # _ICON sets the page's favicon (docs/adr/1691-*.md)
     check 120 --url "${base}web-test/icon/?scale=1" --wasm "$mech" --check icon \
         --name icon --expected runtime/tests/browser/icon.txt
+    # SHELL (docs/adr/1711-*.md)
+    for name in shell shell_none; do
+        check 120 --url "${base}web-test/$name/" --wasm "$mech" --check run --name "$name" --compare "runtime/tests/browser/$name.txt"
+    done
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt

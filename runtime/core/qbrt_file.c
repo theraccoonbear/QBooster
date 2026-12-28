@@ -2084,6 +2084,8 @@ qbrt_str *qbrt_os(void) {
 static int shell_run(qbrt_str *cmd, int *exit_status) {
     char *c = cstr(cmd);
     int raw = qbrt_plat_shell(c, exit_status);
+    while (qbrt_plat_shell_pending(&raw, exit_status))
+        qbrt_wait_ns(10000000u);
     free(c);
     return raw;
 }
