@@ -49,6 +49,29 @@
 #     --persist directory; it also reads a packaged file by a relative path.
 #     start_dir.txt is the output of three runs of the program built with qb64pe,
 #     started from the directory given to it, each under a "--- run N" line.
+#   - runtime/tests/browser/keep_files.bas is loaded three times for each of its
+#     parts: a file saved with a bare name, NAME of files and folders from the
+#     program's directory to the start directory and back, and a file emptied
+#     with OPEN FOR OUTPUT and CLOSE. keep_files_PART.txt is the output of three
+#     runs built with qb64pe, each under a "--- run N" line. A fourth part moves
+#     a folder that holds a kept directory, which fails into that directory as
+#     in qb64pe, and elsewhere as a mount does (that line is the page's own).
+#     The directories in config.js are checked for each rule of web-build.sh's
+#     default.
+#   - runtime/tests/browser/keep_store.bas is loaded with "make", "move" and
+#     "look" with a fault put in (--check keep, scripts/web-test-keep.mjs): a
+#     database that cannot be opened, a refused store, a page closed in the
+#     middle of a move, files with the same time, files in the databases of an
+#     earlier version of the page, and no fault, when a load that changes
+#     nothing must store nothing. keep_store.txt is the output of the runs
+#     make, look, move, look built with qb64pe, each under a "--- run N" line.
+#   - runtime/tests/browser/keep_ops.bas writes, renames and deletes files as
+#     the check tells it to (--check ops, scripts/web-test-ops.mjs): fixed
+#     orders of operations and random ones from a fixed seed, with refused
+#     stores and pages that are gone after a transaction. After every
+#     transaction each stored file that the program still has must be stored.
+#     With --check keep --kind tabs, two tabs move the files of an earlier
+#     version of the page at once, each waiting at each step for the other.
 #   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
 #     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
 #     18752) and the server forwards /mock/ to it, so the page reaches it as its
@@ -94,7 +117,7 @@ CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
         win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
-        filedrop_window window_place_window screenmove_window)
+        filedrop_window window_place_window screenmove_window name_slash name_slash_order)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
@@ -148,6 +171,36 @@ scripts/web-build.sh --data "$OUT/start_dir.pkg@/app/data" --persist /keep --sta
     runtime/tests/browser/start_dir.bas "$OUT/start_dir_option" >/dev/null || die "cannot build start_dir with --start-dir for the browser"
 said=$(scripts/web-build.sh --start-dir files runtime/tests/browser/start_dir.bas "$OUT/start_dir_bad" 2>&1)
 [ $? -eq 2 ] && [ "$said" = "web-build: --start-dir files: not an absolute path" ] || die "web-build.sh --start-dir files was not refused: $said"
+# files beside the program, kept by default, NAME between two kept directories and an emptied file
+scripts/web-build.sh runtime/tests/browser/keep_files.bas "$OUT/keep_files" >/dev/null || die "cannot build keep_files for the browser"
+# the same with a fault put in
+scripts/web-build.sh runtime/tests/browser/keep_store.bas "$OUT/keep_store" >/dev/null || die "cannot build keep_store for the browser"
+scripts/web-build.sh runtime/tests/browser/keep_ops.bas "$OUT/keep_ops" >/dev/null || die "cannot build keep_ops for the browser"
+# the directories a page keeps: the program's own one, unless something is packaged in or above it, a kept
+# directory lies in it, or it is / or in /tmp
+keeps() { # PAGE DIR...
+    local page=$1 got
+    shift
+    got=$(timeout 30 node -e 'eval(require("fs").readFileSync(process.argv[1], "utf8") + "; console.log(qbrtConfig.persist.join(\" \"))")' \
+        "$OUT/$page/config.js" </dev/null)
+    [ "$got" = "$*" ] || die "$page keeps '$got', not '$*'"
+}
+keeps keep_files /app /home/web_user
+keeps files_persist /home/web_user
+keeps start_dir /home/web_user
+keeps start_dir_option /home/web_user /keep
+while read -r want options; do
+    # shellcheck disable=SC2086
+    scripts/web-build.sh $options runtime/tests/browser/keep_files.bas "$OUT/keep_files_not" >/dev/null </dev/null || die "cannot build keep_files with $options"
+    keeps keep_files_not "$want"
+done <<EOF
+/home/web_user --program /keep_files
+/home/web_user --program /tmp/keep_files
+/home/web_user --program /games/one/keep_files --data $OUT/start_dir.pkg@/games
+EOF
+scripts/web-build.sh --program /game/keep_files --persist /game/saves runtime/tests/browser/keep_files.bas \
+    "$OUT/keep_files_mounts" >/dev/null || die "cannot build keep_files with --persist"
+keeps keep_files_mounts /game/saves /home/web_user
 # the same page in a sub-directory, as a pull request's preview lies under
 # main's page on GitHub Pages: one origin, its own files
 cp -r "$OUT/files_persist" "$OUT/files_persist.pr" && mv "$OUT/files_persist.pr" "$OUT/files_persist/pr-1" || exit 2
@@ -272,6 +325,22 @@ for mech in jspi asyncify; do
     for name in start_dir start_dir_option; do
         check 180 --url "${base}web-test/$name/" --wasm "$mech" --check persist --name "$name" \
             --expected runtime/tests/browser/start_dir.txt
+    done
+    # files saved beside the program, moved with NAME and emptied (docs/adr/1067-*.md)
+    for part in bare name empty; do
+        check 180 --url "${base}web-test/keep_files/?args=$part" --wasm "$mech" --check persist --name "keep_files $part" \
+            --expected "runtime/tests/browser/keep_files_$part.txt"
+    done
+    check 180 --url "${base}web-test/keep_files_mounts/?args=mounts+/home/web_user/moved" --wasm "$mech" --check persist \
+        --name "keep_files mounts" --expected runtime/tests/browser/keep_files_mounts.txt
+    for kind in same idle fill refused closed import; do
+        check 180 --url "${base}web-test/keep_store/?args=make" --wasm "$mech" --check keep --kind "$kind" \
+            --name "keep_store $kind" --expected runtime/tests/browser/keep_store.txt
+    done
+    # two tabs that move the files of an earlier version at once
+    check 300 --url "${base}web-test/keep_ops/?args=x" --wasm "$mech" --check keep --kind tabs --name "keep_ops tabs"
+    for kind in sequences random; do
+        check 180 --url "${base}web-test/keep_ops/" --wasm "$mech" --check ops --kind "$kind" --name "keep_ops $kind"
     done
     if [ "$SSS" = 1 ]; then
         if timeout 300 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss \

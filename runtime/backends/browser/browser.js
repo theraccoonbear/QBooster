@@ -531,59 +531,322 @@ addToLibrary({
   // --- files kept across visits (docs/adr/1067-*.md) --------------------------
 
   // Each directory in dirs becomes an IDBFS mount filled from IndexedDB
-  // before the program starts. With autoPersist, IDBFS writes the mount back
+  // before the program starts. With autoPersist, IDBFS asks for a write-back
   // after a file written to is closed and after a file or directory is made,
-  // removed or renamed, batched to the next turn of the event loop: between
-  // the host's steps, when the program is stopped at a yield. Each mount's
-  // database is named after key (the page's directory) and the mount point,
-  // so pages under different paths of one origin (GitHub Pages: main's page
-  // and each preview) keep their own files. Without IndexedDB, or when it
-  // refuses, the directories stay in memory and the program runs the same.
-  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS'],
+  // removed or renamed ($qbrtWebWriteBack answers). All of them are in one
+  // database, by path; it is named after key (the page's directory), so pages
+  // under different paths of one origin (GitHub Pages: main's page and each
+  // preview) keep their own files. Without IndexedDB, or when it refuses, the
+  // directories stay in memory and the program runs the same.
+  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS', '$qbrtWebTruncates', '$qbrtWebWriteBack', '$qbrtWebStored'],
   $qbrtWebStorage: async (dirs, key) => {
-    var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [] };
+    var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [], db: null, busy: false, again: false };
     if (!dirs.length)
       return;
-    var fail = (what) => {
-      st.state = 'unavailable';
-      st.error = String(what && what.message ? what.message : what);
-    };
-    if (typeof indexedDB === 'undefined')
-      return fail('this page has no IndexedDB');
-    if (!IDBFS.qbrtKey) {
-      var getDB = IDBFS.getDB;
-      IDBFS.getDB = (name, cb) => getDB(IDBFS.qbrtKey + name, cb);
-    }
-    IDBFS.qbrtKey = 'qbooster:' + key + ':';
     var roots = [];
     try {
+      if (typeof indexedDB === 'undefined')
+        throw new Error('this page has no IndexedDB');
+      IDBFS.queuePersist = qbrtWebWriteBack;
       for (var d of dirs) {
         FS.mkdirTree(d);
-        roots.push(FS.mount(IDBFS, { autoPersist: true }, d));
+        var root = FS.mount(IDBFS, { autoPersist: true }, d);
+        roots.push(root);
+        qbrtWebTruncates(root.node_ops);
       }
-    } catch (e) {
-      return fail(e);
-    }
-    var err = await new Promise((res) => FS.syncfs(true, res));
-    if (err) {
-      for (var d2 of dirs)
-        try {
-          FS.unmount(d2);
-        } catch (e) {
-          // not mounted
+      var [db, files] = await qbrtWebStored('qbooster:' + key + ':', dirs);
+      // by path: a directory before what is in it
+      for (var p of [...files.keys()].sort())
+        if (dirs.some((d) => p.startsWith(d + '/'))) {
+          IDBFS.storeLocalEntry(p, files.get(p), (err) => {
+            if (err)
+              throw err;
+          });
+          FS.lookupPath(p).node.qbrtStored = p;
         }
-      return fail(err);
+    } catch (e) {
+      for (var r of roots)
+        FS.unmount(r.mount.mountpoint);
+      st.state = 'unavailable';
+      // Emscripten's file errors have a number and no message
+      st.error = e.message || e.name + ' ' + e.errno;
+      console.error('no files are kept: ' + st.error);
+      return;
     }
     st.state = 'persistent';
     st.dirs = dirs.slice();
     st.roots = roots;
+    st.db = db;
+  },
+
+  // A transaction on a database of files: work(store) makes the requests and
+  // returns a promise. All of it is stored, or, when a request or anything
+  // else in work fails, nothing.
+  $qbrtWebTransaction: (db, mode, work) => new Promise((res, rej) => {
+    var tx = db.transaction('FILE_DATA', mode), result, reason;
+    tx.oncomplete = () => res(result);
+    tx.onabort = () => rej(tx.error || reason || new Error('the transaction was aborted'));
+    work(tx.objectStore('FILE_DATA')).then((value) => {
+      result = value;
+    }, (e) => {
+      reason = e;
+      try {
+        tx.abort();
+      } catch (e2) {
+        // it has aborted already
+      }
+    });
+  }),
+
+  $qbrtWebRequest: (req) => new Promise((res, rej) => {
+    req.onsuccess = () => res(req.result);
+    req.onerror = (e) => rej(e.target.error);
+  }),
+
+  // The time of each stored file and directory, a Map by path.
+  $qbrtWebTimes: (store) => new Promise((res, rej) => {
+    var times = new Map(), req = store.index('timestamp').openKeyCursor();
+    req.onerror = () => rej(req.error);
+    req.onsuccess = () => {
+      var c = req.result;
+      if (!c)
+        return res(times);
+      times.set(c.primaryKey, c.key.getTime());
+      c.continue();
+    };
+  }),
+
+  // Opens the database of the kept directories and returns it with its files,
+  // a Map from path to entry. Until #741 each directory had a database of its
+  // own, named after its mount point: files in one are first copied to the
+  // common database, in one transaction, and removed from the old one when that
+  // has completed. Of two files of one name the later one is kept.
+  // Another tab can do the same at any moment between two transactions. So the
+  // copy compares within its own transaction; what has been copied before, by
+  // any tab, is noted there with its time and not copied again, since the
+  // program may have changed or removed it; and the files are read last.
+  $qbrtWebStored__deps: ['$qbrtWebTransaction', '$qbrtWebRequest', '$qbrtWebTimes', '$PATH'],
+  $qbrtWebStored: async (prefix, dirs) => {
+    // null for an old database that does not exist: it is not made
+    var open = (name, make) => new Promise((res, rej) => {
+      var req = indexedDB.open(name);
+      req.onupgradeneeded = () => {
+        if (make)
+          req.result.createObjectStore('FILE_DATA').createIndex('timestamp', 'timestamp');
+        else
+          req.transaction.abort();
+      };
+      req.onsuccess = () => res(req.result);
+      req.onerror = (e) => {
+        var err = e.target.error;
+        !make && err.name === 'AbortError' ? res(null) : rej(err);
+      };
+    });
+    var read = async (store) => {
+      var [paths, entries] = await Promise.all([store.getAllKeys(), store.getAll()].map(qbrtWebRequest));
+      return new Map(paths.map((p, i) => [p, entries[i]]));
+    };
+    var db = await open(prefix + 'files', true);
+    for (let d of dirs) {
+      let old = await open(prefix + d);
+      if (!old)
+        continue;
+      let found = await qbrtWebTransaction(old, 'readonly', read), done = new Map();
+      if (found.size)
+        await qbrtWebTransaction(db, 'readwrite', async (store) => {
+          // no path begins like this name, and with no time it is in no index
+          var note = 'moved:' + d, files = await read(store), moved = files.get(note) || new Map(), asked = [];
+          for (var [p, entry] of found) {
+            var time = entry.timestamp.getTime();
+            if (moved.get(p) !== time) {
+              var up = PATH.dirname(p), dir = files.get(up), now = files.get(p);
+              // what would replace a directory by a file or the other way
+              // round, or has no directory to be in, stays in the old database
+              if (up !== d && (!dir || dir.contents) || now && !now.contents !== !entry.contents)
+                continue;
+              if (!now || now.timestamp < entry.timestamp) {
+                files.set(p, entry);
+                asked.push(store.put(entry, p));
+              }
+              // not a directory: a file saved in it later needs it
+              if (entry.contents)
+                moved.set(p, time);
+            }
+            done.set(p, time);
+          }
+          if (done.size)
+            asked.push(store.put(moved, note));
+          await Promise.all(asked.map(qbrtWebRequest));
+        });
+      if (done.size)
+        await qbrtWebTransaction(old, 'readwrite', async (store) => {
+          // not what an earlier version of the page has saved since
+          var times = await qbrtWebTimes(store);
+          await Promise.all([...done.keys()].filter((p) => times.get(p) === done.get(p)).map((p) => qbrtWebRequest(store.delete(p))));
+        });
+      old.close();
+    }
+    return [db, await qbrtWebTransaction(db, 'readonly', read)];
+  },
+
+  // Asks for a write-back of the kept directories, in the next turn of the
+  // event loop: between the host's steps, when the program is stopped at a
+  // yield. Filling them asks for it too (IDBFS makes the files as a program
+  // does): there is none before every directory is filled, and never one after
+  // a failure to fill them, which would store the emptiness.
+  $qbrtWebWriteBack__deps: ['$qbrtWeb', '$qbrtWebStore'],
+  $qbrtWebWriteBack: () => {
+    var st = qbrtWeb.storage;
+    if (st.state !== 'persistent')
+      return;
+    st.again = true;
+    if (st.busy)
+      return;
+    st.busy = true;
+    setTimeout(async () => {
+      while (st.again) {
+        st.again = false;
+        var error = '';
+        try {
+          await qbrtWebStore(st);
+        } catch (e) {
+          error = 'the files are not stored: ' + (e.message || e);
+        }
+        if (error && error !== st.error)
+          console.error(error);
+        st.error = error;
+      }
+      st.busy = false;
+    }, 0);
+  },
+
+  // One write-back, in one transaction: afterwards the database holds what all
+  // kept directories held at one moment, and if it fails, what it held before.
+  // So no file the program still has is ever without a stored copy, whatever
+  // NAME, KILL and writes come between two write-backs (docs/adr/1067-*.md).
+  $qbrtWebStore__deps: ['$FS', '$IDBFS', '$qbrtWebTransaction', '$qbrtWebRequest', '$qbrtWebTimes'],
+  $qbrtWebStore: async (st) => {
+    var files = [];
+    await qbrtWebTransaction(st.db, 'readwrite', async (store) => {
+      var times = await qbrtWebTimes(store);
+      // from here to the last request nothing else runs: this is the moment
+      st.again = false;
+      var asked = [];
+      for (var r of st.roots)
+        IDBFS.getLocalSet(r.mount, (err, set) => {
+          for (var [p, { timestamp }] of set.entries) {
+            var node = FS.lookupPath(p).node;
+            files.push([node, p]);
+            // changed, or another file than the one stored under this name,
+            // which can have the same time
+            if (times.get(p) !== timestamp.getTime() || node.qbrtStored !== p)
+              IDBFS.loadLocalEntry(p, (err, entry) => {
+                if (err)
+                  throw err;
+                asked.push(store.put(entry, p));
+              });
+            times.delete(p);
+          }
+        });
+      for (var p of times.keys())
+        if (st.dirs.some((d) => p.startsWith(d + '/')))
+          asked.push(store.delete(p));
+      await Promise.all(asked.map(qbrtWebRequest));
+    });
+    for (var [node, p] of files)
+      node.qbrtStored = p;
+  },
+
+  // IDBFS writes a file back after a write to it is followed by its close, and
+  // only if its time has changed. Emptying a file (OPEN FOR OUTPUT, then
+  // CLOSE) is no write to it and leaves its time (Emscripten 7.0.5): a change
+  // of size through ops, a kept directory's node_ops, does both here.
+  $qbrtWebTruncates: (ops) => {
+    var setattr = ops.setattr;
+    ops.setattr = (node, attr) => {
+      setattr(node, attr);
+      if (attr.size !== undefined) {
+        node.mtime = node.ctime = Date.now();
+        node.isModified = true;
+      }
+    };
+  },
+
+  // NAME between two directories that the page mounts separately, a kept one
+  // and another: Emscripten's rename refuses it (EXDEV), but to the program
+  // they are one disk. The file or folder is copied and the old one deleted,
+  // with the results rename() has on one disk: 0 done, 1 no such file, 2 into
+  // itself, 3 any other failure. Everything is read before anything changes.
+  // A file that is open stays open, under its new name.
+  qbrt_browser_js_move__deps: ['$FS', '$PATH_FS', '$UTF8ToString'],
+  qbrt_browser_js_move: (fromPtr, toPtr) => {
+    var from = PATH_FS.resolve(UTF8ToString(fromPtr)), to = PATH_FS.resolve(UTF8ToString(toPtr));
+    var within = (p, dir) => (p + '/').startsWith(dir + '/');
+    var stat = (p) => {
+      try {
+        return FS.lstat(p);
+      } catch (e) {
+        return null;
+      }
+    };
+    var list = [];
+    var read = (p, q) => {
+      var s = FS.lstat(p), node = FS.lookupPath(p).node;
+      if (FS.isDir(s.mode)) {
+        list.push({ p, q, s });
+        for (var name of FS.readdir(p))
+          if (name !== '.' && name !== '..')
+            read(p + '/' + name, q + '/' + name);
+      } else if (FS.isFile(s.mode)) {
+        list.push({ p, q, s, node, data: FS.readFile(p) });
+      } else {
+        throw new Error('neither a file nor a folder');
+      }
+    };
+    var a = stat(from), b = stat(to);
+    if (!a)
+      return 1;
+    if (within(to, from))
+      return 2;
+    for (var m of FS.getMounts(FS.root.mount))
+      if (within(m.mountpoint, from))
+        return 3;
+    try {
+      read(from, to);
+      // refuses a new name of the other kind and a folder that is not empty
+      if (b)
+        FS.isDir(a.mode) ? FS.rmdir(to) : FS.unlink(to);
+      for (var e of list) {
+        if (e.node) {
+          FS.writeFile(e.q, e.data, { canOwn: true });
+          var node = FS.lookupPath(e.q).node;
+          for (var st of FS.streams)
+            if (st && st.node === e.node) {
+              st.node = node;
+              st.path = e.q;
+              st.stream_ops = node.stream_ops;
+            }
+        } else {
+          FS.mkdir(e.q);
+        }
+        FS.chmod(e.q, e.s.mode);
+      }
+      // the innermost first: a file made in a folder changes the folder's time
+      for (var e2 of list.reverse()) {
+        FS.utime(e2.q, e2.s.atime, e2.s.mtime);
+        e2.node ? FS.unlink(e2.p) : FS.rmdir(e2.p);
+      }
+    } catch (err) {
+      return 3;
+    }
+    return 0;
   },
 
   // true when no write-back is waiting or under way
   $qbrtWebStorageIdle__deps: ['$qbrtWeb'],
   $qbrtWebStorageIdle: () => {
     var st = qbrtWeb.storage;
-    return !st || st.roots.every((r) => !r.mount.idbPersistState);
+    return !st || !st.busy;
   },
 
   // --- the page-hidden signal (docs/adr/1511-*.md) -----------------------------

@@ -1,10 +1,11 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
+//            [--kind KIND] [--seed N] [--batches N] [--seconds N]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -53,6 +54,11 @@
 //         running without a message on stderr (sssNet() below).
 //   persist  files a program leaves are there after the page is reloaded
 //         (persist() below; docs/adr/1067-*.md).
+//   keep  the kept files with a fault put in (scripts/web-test-keep.mjs; --kind
+//         same|idle|fill|refused|closed|import|tabs; docs/adr/1067-*.md).
+//   ops   the kept files under any order of operations: no stored file is lost
+//         (scripts/web-test-ops.mjs; --kind sequences|random, and for random --seed,
+//         --batches and --seconds; docs/adr/1067-*.md).
 //   hidden  the page-hidden file /tmp/qbrt_hidden (hidden() below; --kind
 //         visibility|pagehide; docs/adr/1511-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
@@ -75,6 +81,8 @@
 //         fragment must go to apps/sss/ with the fragment (redirect() below).
 //   touchoff  with --touch 1 and ?touch=0 in the URL: a touch screen shows no touch controls and
 //         the screen is not placed to leave them room (touchOff() below).
+//   qtrek  without --touch: the game's screens and keys, and its high score after a reload
+//         (pinned() and qtrekHighScore() below).
 //   deepcable, qtrek, mars-rescue  with --touch 1: the game played by touch on the on-screen
 //         keys of its manifest entry (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md), in
 //         landscape and in portrait. --mutate 1 rotates the buttons' key codes and swaps the
@@ -86,6 +94,8 @@
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
+import { keepFaults, keepHook } from './web-test-keep.mjs';
+import { keptOps, opsHook } from './web-test-ops.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
@@ -93,7 +103,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -124,7 +134,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -139,7 +149,7 @@ async function main() {
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     if (opt.check === 'redirect')
       await settled(page, `location.pathname.endsWith('/apps/sss/')`, 'the old link to reach apps/sss/');
-    if (opt.check !== 'gallery')
+    if (opt.check !== 'gallery' && opt.check !== 'ops')
       await begin(page, opt.check === 'icon' ? noFavicon : opt.check === 'title' ? otherTitle : undefined);
 
     if (opt.check === 'case')
@@ -175,6 +185,11 @@ async function main() {
       await sssNet(page);
     else if (opt.check === 'persist')
       await persist(page);
+    else if (opt.check === 'keep')
+      await keepFaults(b, page, { kind: opt.kind, runs: opt.expected && runsOf(opt.expected), say, fail, begin, ended,
+        url: (args) => opt.url.replace(/args=.*/, 'args=' + args) + '&wasm=' + opt.wasm });
+    else if (opt.check === 'ops')
+      await keptOps(page, { kind: opt.kind, seed: +(opt.seed || 1), batches: +(opt.batches || 600), seconds: +(opt.seconds || 60), begin, say, fail });
     else if (opt.check === 'hidden')
       await hidden(page);
     else if (opt.check === 'run')
@@ -262,22 +277,29 @@ async function ended(page, ms = 60000) {
     { state: Module.qbrtState().storage.state, error: Module.qbrtState().storage.error } })`);
 }
 
-// persist: the program (conformance/files_persist.bas, built with --args once
-// and its directory under a kept one, or runtime/tests/browser/start_dir.bas,
-// which saves in the directory the page starts in) is loaded once per "--- run N" section
-// of its blessed output, the page reloaded in between, in one browser
-// profile: load N must print section N, which qb64pe printed for the Nth run
-// over the files the runs before left.
-async function persist(page) {
+// The "--- run N" sections of an expected output.
+function runsOf(path) {
   const sections = [];
-  for (const line of readFileSync(opt.expected, 'utf8').split('\n')) {
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (/^--- run +\d+ *$/.test(line))
       sections.push('');
     else if (sections.length && line !== '')
       sections[sections.length - 1] += line + '\n';
   }
   if (sections.length < 2)
-    throw new Error(opt.expected + ' has no "--- run N" sections');
+    throw new Error(path + ' has no "--- run N" sections');
+  return sections;
+}
+
+// persist: the program (conformance/files_persist.bas, built with --args once
+// and its directory under a kept one, or runtime/tests/browser/start_dir.bas,
+// which saves in the directory the page starts in, or keep_files.bas there,
+// which saves beside the program too) is loaded once per "--- run N" section
+// of its blessed output, the page reloaded in between, in one browser
+// profile: load N must print section N, which qb64pe printed for the Nth run
+// over the files the runs before left.
+async function persist(page) {
+  const sections = runsOf(opt.expected);
   // the loads: [page, run]; with --other URL (the same build under another
   // directory of the same origin), that page is loaded after the first run
   // and must start afresh with run 1, and the first page then goes on with
@@ -879,7 +901,7 @@ async function redirect(page) {
   // the saves keep the names they had when SSS's page was the site's root
   await until('the saves to be kept', () => page.eval(`Module.qbrtState().storage && Module.qbrtState().storage.state === 'persistent'`), 30000);
   const names = await page.eval(`indexedDB.databases().then((l) => l.map((d) => d.name))`);
-  const root = `qbooster:${want.pathname}:/home/web_user`;
+  const root = `qbooster:${want.pathname}:files`;
   if (!names.includes(root))
     fail(`no database ${root} among ${JSON.stringify(names)}`);
   // a fragment alone (a link such as /#x) goes to SSS too, and is kept
@@ -984,6 +1006,7 @@ const PINNED = {
       { what: 'Esc: back to the title screen', key: ['Escape', 'Escape'], has: { ffff00: 200, aaaaaa: 500 }, lacks: { ff4100: 20 } },
       { what: 'Esc: leaves the game (SYSTEM)', key: ['Escape', 'Escape'], ends: 0 },
     ],
+    then: qtrekHighScore,
   },
   'mars-rescue': {
     settle: 400,
@@ -1079,6 +1102,35 @@ async function pinned(page, name) {
     counts.push(`${st.what}${Object.keys(seen.n).length ? ' [' + Object.entries(seen.n).map(([h, n]) => `#${h} ${n}`).join(', ') + ']' : ''}`);
   }
   say(`${good} of ${PINNED[name].steps.length} steps as expected (${counts.join('; ')})`);
+  if (PINNED[name].then)
+    await PINNED[name].then(page);
+}
+
+// qtrek's high score (#727): the game keeps it in QTREK.HI, which it makes with a bare name at its
+// start (loadHiScore) and writes when a game ends above it (saveHiScore). Winning one here would take
+// a game of chance, so the page writes the file as saveHiScore does; after a reload the title screen
+// must show that score: row 19, centred, colour #ffbe00, read as the character cells with that colour.
+async function qtrekHighScore(page) {
+  const file = '/app/QTREK.HI';
+  if (!(await page.eval(`Module.qbrtFS.analyzePath('${file}').exists`)))
+    return fail(`the game has made no ${file}`);
+  await page.eval(`Module.qbrtFS.writeFile('${file}', ' 4321 \\r\\n')`);
+  await until('the files to be written back', () => page.eval('Module.qbrtStorageIdle()'), 30000);
+  await page.send('Page.reload');
+  await settled(page, `window.qbrtPage && qbrtPage.phase === 'ready'`, 'the page to be loaded again');
+  await begin(page);
+  const row = () => page.eval(`(() => { const c = document.getElementById('canvas');
+    if (c.width !== 320) return ''; const d = c.getContext('2d').getImageData(0, 18 * 8, 320, 8).data; let s = '';
+    for (let x = 0; x < 40; x++) { let on = false; for (let i = 0; i < 64; i++) { const k = 4 * ((i >> 3) * 320 + x * 8 + (i & 7));
+      on = on || (d[k] << 16 | d[k + 1] << 8 | d[k + 2]) === 0xffbe00; } s += on ? '#' : ' '; } return s; })()`);
+  const want = ' '.repeat(12) + 'High score: 4321'.replace(/\S/g, '#') + ' '.repeat(12);
+  let seen = '';
+  try {
+    await until('the high score', async () => (seen = await row()) === want, 20000);
+    say('the high score is on the title screen after a reload');
+  } catch (e) {
+    fail(`the title screen shows no high score of four digits after a reload: '${seen}'`);
+  }
 }
 
 // artillery: the gallery app (apps/artillery, Hoverlob) from its own page: Space on the title, then

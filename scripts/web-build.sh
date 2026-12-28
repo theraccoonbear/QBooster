@@ -26,7 +26,10 @@
 #   --persist DIR     keep the files under DIR across visits (IndexedDB;
 #                     docs/adr/1067-*.md); may be repeated. Always kept:
 #                     /home/web_user, the program's $HOME. A --data PATH may
-#                     not lie inside one, nor one inside it.
+#                     not lie inside one, nor one inside it. Kept by default:
+#                     --program's directory, when no --data PATH lies in it or
+#                     holds it, no other kept directory does, and it is neither
+#                     / nor in /tmp
 #   --start-dir DIR   the directory the program is started from, its _STARTDIR$
 #                     (default /home/web_user, which is kept; docs/adr/1067-*.md);
 #                     the page makes it. The current directory is still --program's
@@ -112,6 +115,16 @@ OBJ=$OUT.obj
 NAME=$(basename "$SRC" .bas)
 [ -n "$PROGRAM" ] || PROGRAM=/app/$NAME
 [ -n "$TITLE" ] || TITLE=$NAME
+# the program's directory, where a file saved with a bare name goes, is kept
+# too, unless a mount there would hide packaged files or meet another mount
+keep=$(dirname "$PROGRAM")
+case "$keep" in /tmp | /tmp/* | / | [!/]*) keep= ;; esac
+for p in "${PERSIST[@]}" ${DATA[@]+"${DATA[@]##*@}"}; do
+    p=${p%/}
+    case "$p/" in "$keep"/*) keep= ;; esac
+    case "$keep/" in "$p"/*) keep= ;; esac
+done
+[ -z "$keep" ] || PERSIST+=("$keep")
 
 cd "$ROOT" || exit 2
 rm -rf "$OUT" "$OBJ"

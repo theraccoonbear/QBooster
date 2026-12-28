@@ -1,0 +1,85 @@
+--- run 1 
+made
+--- run 2 
+ 2000000 bbbbbbbb
+ 7 old log
+ 8 new over
+ 8 old stay
+no file
+ 6 in dir
+no file
+no file
+ 8 was file
+no file
+ 5 alone
+ 7 chained
+no file
+ 4 back
+ 4 gone
+ 6 swap 1
+folders-1 -1  0 
+the start folder
+no file
+no file
+ 8 old over
+ 6 new in
+ 6 old in
+no file
+no file
+no file
+no file
+no file
+no file
+no file
+ 6 swap 2
+--- run 3 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+error 0 
+--- run 4 
+no file
+ 7 new log
+no file
+ 8 new stay
+ 5 later
+no file
+ 3 new
+ 7 fresh 2
+no file
+ 5 below
+no file
+no file
+no file
+ 4 back
+no file
+ 6 swap 2
+folders 0  0 -1 
+the start folder
+ 2000000 bbbbbbbb
+ 7 old log
+ 8 new over
+no file
+ 6 new in
+ 6 in dir
+ 7 fresh 1
+ 5 alone
+ 8 was file
+ 7 chained
+no file
+no file
+ 6 swap 1

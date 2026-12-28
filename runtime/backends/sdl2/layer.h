@@ -45,6 +45,8 @@
 /* a page has no console input: browser.c answers these itself */
 #define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
 #define qbrt_plat_console_read_line qbrt_headless_console_read_line
+/* a page's kept directories are separate mounts: browser.c renames between them */
+#define qbrt_plat_rename qbrt_headless_rename
 #endif
 #else
 void qbrt_headless_shutdown(void);
@@ -59,6 +61,7 @@ size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
 int qbrt_headless_audio_rate(void);
 size_t qbrt_headless_audio_queued(void);
 int qbrt_headless_pad_poll(qbrt_pad_event *ev);
+int qbrt_headless_rename(const char *from, const char *to);
 
 /* The two sides of the backend (docs/adr/1222-*.md). program.c defines the
  * platform calls above and runs on the program's context; it includes no
