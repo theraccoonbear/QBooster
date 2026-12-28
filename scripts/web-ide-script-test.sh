@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Tests of scripts/web-ide-source.mjs, on a made-up source, and of what scripts/web-ide.sh replaces and
-# removes, in a made-up checkout with stand-ins for the builds. No compiler, no QB64-PE, no network; needs
-# node. Everything is in a directory that this test makes under build/. Part of scripts/web-ide-test.sh.
+# removes, in a made-up checkout with stand-ins for the builds; and, with the real compilers, that a failed
+# build shows nothing of the source (scripts/web-ide-log.mjs). No QB64-PE, no network; needs node and emcc.
+# Everything is in a directory that this test makes under build/. Part of scripts/web-ide-test.sh.
 #
 # usage: scripts/web-ide-script-test.sh
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-command -v node >/dev/null 2>&1 || { echo "web-ide-script-test: no node here" >&2; exit 2; }
+for c in node emcc python3; do command -v "$c" >/dev/null 2>&1 || { echo "web-ide-script-test: no $c here" >&2; exit 2; }; done
+NODE=$(command -v node) EMCC=$(command -v emcc)
 mkdir -p "$ROOT/build" || exit 2
 T=$(mktemp -d "$ROOT/build/web-ide-script-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
@@ -37,7 +39,7 @@ EOF
 copy() { timeout 60 node "$SRC" --data "$T/data" "$T/src" "$T/out" </dev/null >"$T/log" 2>&1; }
 refused() { # NAME TEXT: the copy is refused with one line that has TEXT, and nothing is written
     copy
-    [ $? -eq 1 ] && grep -qF -- "$2" "$T/log" && [ ! -e "$T/out" ]
+    [ $? -eq 1 ] && grep -qF -- "$2" "$T/log" && [ ! -e "$T/out" ] && ! grep -qF 'rm x' "$T/log"
     local s=$?
     [ $s -eq 0 ] || head -n 5 "$T/log"
     ok "source: $1" $s
@@ -80,13 +82,14 @@ fresh_checkout() {
     echo keep >"$T/elsewhere/keep"
     printf 'UseGuiDialogs=True\nExeToSourceFolderFirstTimeMsg=False\nWhiteListQB64FirstTimeMsg=False\n' >"$T/qb/settings/config.ini"
     touch "$W/build/web-clang/clang.mjs" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs"
-    cp "$ROOT/scripts/web-ide.sh" "$W/scripts/" || exit 2
+    cp "$ROOT"/scripts/web-ide{.sh,-log.mjs} "$W/scripts/" && ln -s "$ROOT/compiler" "$W/compiler" || exit 2
     stub "$T/bin/emcc" ':'
-    stub "$T/bin/node" 'mkdir -p "${@: -1}"'
+    stub "$T/bin/node" "case \$1 in *-source.mjs) mkdir -p \"\$(dirname \"\$3\")\" && cp -r \"\$2\" \"\$3\" ;; *) exec '$NODE' \"\$@\" ;; esac"
     stub "$W/scripts/web-run.sh" 'mkdir -p build/web-run-pages/web-ide && echo run >build/web-run-pages/web-ide/index.html'
     stub "$W/scripts/web-build.sh" 'out=${@: -1}; [ ! -e build/broken ] || exit 1; mkdir "$out" && echo "$RANDOM" >"$out/index.html"; echo used >>"$QBOOSTER_CC_CACHE/.used"; touch "$QBOOSTER_CC_CACHE/used.o"'
 }
-ide() { PATH=$T/bin:$PATH QBOOSTER_QB64PE_DIR=$T/qb timeout 60 "$W/scripts/web-ide.sh" --build-only "$@" </dev/null >"$T/log" 2>&1; }
+TRACE=
+ide() { env PATH="$T/bin:$PATH" QBOOSTER_QB64PE_DIR="$T/qb" ${TRACE:+SHELLOPTS=xtrace} timeout 300 "$W/scripts/web-ide.sh" --build-only "$@" </dev/null >"$T/log" 2>&1; }
 refuses() { # NAME TEXT
     ide
     [ $? -eq 2 ] && grep -qF -- "$2" "$T/log" && [ "$(cat "$T/elsewhere/keep")" = keep ]
@@ -122,6 +125,17 @@ ok "script: and its target is as it was" $?
 fresh_checkout
 mv "$W/build" "$T/elsewhere/build" && ln -s "$T/elsewhere/build" "$W/build"
 refuses "a build/ that is a symbolic link" "is a symbolic link"
+for part in tree stage new new.obj page objects build.log objects/.used objects/.stored; do
+    fresh_checkout
+    ide || ok "script: a build before a link" 1
+    rm -rf "$W/build/web-ide/$part"
+    mkdir "$T/elsewhere/dir" && touch "$T/elsewhere/dir/old.o" || exit 2
+    case $part in build.log | objects/*) to=keep ;; *) to=dir ;; esac
+    ln -s "$T/elsewhere/$to" "$W/build/web-ide/$part"
+    refuses "a symbolic link at $part" "$W/build/web-ide/$part is a symbolic link"
+    [ "$(ls -A "$T/elsewhere/dir")" = old.o ] && [ -L "$W/build/web-ide/$part" ]
+    ok "script: and its target is as it was" $?
+done
 fresh_checkout
 sed -i 's/UseGuiDialogs/Other/' "$T/qb/settings/config.ini"
 refuses "an install without the setting" "has no UseGuiDialogs"
@@ -130,6 +144,51 @@ for args in "--port" "--port x" "--other"; do
     ide $args
     ok "script: $args is refused" "$(($? != 2))"
 done
+
+# --- what a failed build shows: the real compilers, on a made-up program with a marked line
+MARKED=markerzqx
+fresh_checkout
+# not by the emcc below, which adds to what it compiles
+timeout 900 make --no-print-directory -s -C "$ROOT" TARGET=wasm BACKEND=browser WASM=jspi all </dev/null >"$T/log" 2>&1 || { head -n 20 "$T/log"; exit 2; }
+stub "$W/scripts/web-build.sh" "exec '$ROOT/scripts/web-build.sh' \"\$@\""
+ln -s "$(dirname "$EMCC")/tools" "$T/bin/tools"
+printf 'static int %s(void) { int %s_too = 1; return 2; }\n' $MARKED $MARKED >"$T/warning.h"
+printf 'int %s = %s_gone; // %s\n' $MARKED $MARKED $MARKED >"$T/error.h"
+printf '#pragma message "%s"\n#error %s\n' $MARKED $MARKED >"$T/message.h"
+printf 'int %s_gone(void);\nint %s(void) { return %s_gone(); }\n' $MARKED $MARKED $MARKED >"$T/link.c"
+hides() { # NAME PROGRAM ADDED LINE: emcc with ADDED fails for PROGRAM; LINE is shown and the mark is not
+    local s
+    printf '%b' "$2" >"$T/qb/source/qb64pe.bas"
+    # shellcheck disable=SC2016
+    stub "$T/bin/emcc" "case \" \$* \" in *' -c '*) kind=c ;; *' -o '*) kind=link ;; *) kind= ;; esac
+        added='$3'
+        [ \"\${added%%:*}\" = \"\$kind\" ] || added=
+        exec '$EMCC' \"\$@\" \${added#*:}"
+    for TRACE in '' 1; do
+        rm -rf "$W/build/web-ide"
+        ide
+        s=$?
+        if [ -z "$TRACE" ]; then
+            [ $s -eq 2 ] && grep -qi $MARKED "$W/build/web-ide/build.log" && grep -qE -- "$4" "$T/log" && ! grep -qi $MARKED "$T/log"
+        else
+            # its own lines may end the build before the stage in question
+            [ $s -eq 2 ] && grep -q '^+' "$W/build/web-ide/build.log" && ! grep -qi $MARKED "$T/log"
+        fi
+        s=$?
+        [ $s -eq 0 ] || head -n 20 "$T/log"
+        ok "log: $1${TRACE:+, with a trace of the shell}" $s
+    done
+    TRACE=
+}
+hides "a type that qbooster refuses" "PRINT 1\nDIM x AS $MARKED\n" '' '^qb64pe\.bas:2: error: TYPE \.\.\. is not defined$'
+hides "a SUB that qbooster refuses" "PRINT 1\n$MARKED 1, 2\n" '' '^qb64pe\.bas:2: error: SUB \.\.\. is not defined$'
+hides "a file that qbooster misses" "'\$INCLUDE:'$MARKED.bi'\n" '' '^qb64pe\.bas:1: error: cannot open include file \.\.\.$'
+hides "a warning of clang" 'PRINT 1\n' "c:-include $T/warning.h" "^$T/warning\.h:1:[0-9]+: warning: unused (variable|function) \.\.\."
+hides "an error of clang" 'PRINT 1\n' "c:-include $T/error.h" "^$T/error\.h:1:[0-9]+: error: use of undeclared identifier \.\.\.$"
+hides "messages of the source" 'PRINT 1\n' "c:-include $T/message.h" "^$T/message\.h:2:[0-9]+: error: \.\.\.$"
+hides "an error of the linker" 'PRINT 1\n' "link:$T/link.c -Wl,--export=$MARKED" '^(wasm-ld: )?error: undefined symbol$'
+rm "$T/bin/tools" && mkdir "$T/bin/tools" && printf 'raise Exception("%s")\n' $MARKED >"$T/bin/tools/file_packager.py"
+hides "an exception of the packager" 'PRINT 1\n' '' 'more lines are only in'
 
 [ "$fail" -eq 0 ] || { echo "web-ide-script-test: $fail failed" >&2; exit 1; }
 echo "web-ide-script-test: ok"

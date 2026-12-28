@@ -11,22 +11,24 @@
 # workflows and scripts.
 #
 # The build runs where emcc is: here when it is on PATH, else in the dev image's emscripten stage through
-# scripts/dev.sh, which has the pinned QB64-PE in /opt/qb64pe (QBOOSTER_QB64PE_DIR: another install). The
-# interim compiler is fetched first (scripts/fetch-web-clang.sh, which needs the network once). Then
-# scripts/web-serve.py serves the page on http://127.0.0.1:N/ (default 8068) until Ctrl-C, unless
-# --build-only. A first build took 6.5 minutes on an i7-6700, most of it for one part of the IDE, and a
+# scripts/dev.sh, which always uses its own QB64-PE, the pinned one in /opt/qb64pe. Where emcc is on PATH,
+# QBOOSTER_QB64PE_DIR names another install. The interim compiler is fetched first
+# (scripts/fetch-web-clang.sh, which needs the network once). Then scripts/web-serve.py serves the page on
+# http://127.0.0.1:N/ (default 8068) until Ctrl-C, unless --build-only. A first build took 6.5 minutes on an i7-6700, most of it for one part of the IDE, and a
 # compile of it needs about 1 GB of memory. QBOOSTER_JOBS (default 2) is how many compiles run at a time. Objects are kept
 # in build/web-ide/objects, so a build after a change of the page alone is short.
 #
 # Everything is in build/web-ide, which this script makes and marks with its file .made-by-web-ide. It
-# removes nothing outside it, and refuses to touch a build/web-ide without that mark or behind a symbolic
-# link. One build at a time.
+# removes nothing outside it, and refuses to touch a build/web-ide without that mark, behind a symbolic link
+# or with one in place of a part of it. One build at a time.
 #   tree/     the scratch copy of the source with the insertions (scripts/web-ide-source.mjs)
 #   stage/    the files of the install that the IDE reads, its /app in the page
 #   objects/  compiled parts (QBOOSTER_CC_CACHE)
 #   page/     the page: the IDE as scripts/web-build.sh makes it, JSPI only (#724);
 #             run/, a page of scripts/web-run.sh, with the Builder and the frame; and
 #             web-ide/, what serves the IDE's commands (tools/web-ide/)
+#   build.log what scripts/web-build.sh and the compilers print. They quote the source, so of a failed build
+#             only scripts/web-ide-log.mjs's part of it is shown: CI's logs are public
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -45,7 +47,7 @@ done
 case "$PORT" in '' | *[!0-9]*) die "--port needs a number, not '$PORT'" ;; esac
 cd "$ROOT" || exit 2
 
-for p in "$ROOT/build" "$DIR" "$MARK"; do
+for p in "$ROOT/build" "$DIR" "$MARK" "$DIR"/{tree,stage,new,new.obj,page,build.log,objects,objects/.used,objects/.stored}; do
     [ ! -L "$p" ] || die "$p is a symbolic link; nothing was changed"
 done
 [ ! -e "$DIR" ] || [ -f "$MARK" ] || die "$DIR is not this script's (it has no ${MARK##*/}); nothing was changed. Move it away"
@@ -85,7 +87,10 @@ build() {
 
     : >"$DIR/objects/.used"
     QBOOSTER_JOBS=${QBOOSTER_JOBS:-2} QBOOSTER_CC_CACHE=$DIR/objects scripts/web-build.sh --jspi-only --shell web-ide/shell.mjs \
-        --title 'IDE (local build)' --program /app/qb64pe --data "$DIR/stage@/app" "$DIR/tree/source/qb64pe.bas" "$DIR/new" || die "cannot build the IDE"
+        --title 'IDE (local build)' --program /app/qb64pe --data "$DIR/stage@/app" "$DIR/tree/source/qb64pe.bas" "$DIR/new" >"$DIR/build.log" 2>&1 </dev/null || {
+        node scripts/web-ide-log.mjs "$DIR/build.log" >&2
+        die "cannot build the IDE"
+    }
     # objects of older versions
     for o in "$DIR"/objects/*.o; do
         o=${o##*/}
@@ -102,6 +107,7 @@ if command -v emcc >/dev/null 2>&1; then
     [ -f "$QB/source/qb64pe.bas" ] || die "no QB64-PE source in $QB"
     build
 else
+    [ -z "${QBOOSTER_QB64PE_DIR:-}" ] || die "QBOOSTER_QB64PE_DIR works only where emcc is on PATH: the dev image uses its own QB64-PE"
     scripts/fetch-web-clang.sh || die "cannot fetch the compiler"
     QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh scripts/web-ide.sh --build-only || die "the build failed (see above)"
 fi
