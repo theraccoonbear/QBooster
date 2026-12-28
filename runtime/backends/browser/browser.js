@@ -533,61 +533,127 @@ addToLibrary({
   // Each directory in dirs becomes an IDBFS mount filled from IndexedDB
   // before the program starts. With autoPersist, IDBFS asks for a write-back
   // after a file written to is closed and after a file or directory is made,
-  // removed or renamed ($qbrtWebWriteBack answers). Each mount's
-  // database is named after key (the page's directory) and the mount point,
-  // so pages under different paths of one origin (GitHub Pages: main's page
-  // and each preview) keep their own files. Without IndexedDB, or when it
-  // refuses, the directories stay in memory and the program runs the same.
-  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS', '$qbrtWebTruncates', '$qbrtWebWriteBack'],
+  // removed or renamed ($qbrtWebWriteBack answers). All of them are in one
+  // database, by path; it is named after key (the page's directory), so pages
+  // under different paths of one origin (GitHub Pages: main's page and each
+  // preview) keep their own files. Without IndexedDB, or when it refuses, the
+  // directories stay in memory and the program runs the same.
+  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS', '$qbrtWebTruncates', '$qbrtWebWriteBack', '$qbrtWebStored'],
   $qbrtWebStorage: async (dirs, key) => {
-    var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [], moved: [], spares: new Map(), busy: false, again: false };
+    var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [], db: null, busy: false, again: false };
     if (!dirs.length)
       return;
-    var fail = (what) => {
-      st.state = 'unavailable';
-      st.error = String(what && what.message ? what.message : what);
-    };
-    if (typeof indexedDB === 'undefined')
-      return fail('this page has no IndexedDB');
-    if (!IDBFS.qbrtKey) {
-      var getDB = IDBFS.getDB;
-      IDBFS.getDB = (name, cb) => getDB(IDBFS.qbrtKey + name, cb);
-      IDBFS.queuePersist = qbrtWebWriteBack;
-      var load = IDBFS.loadLocalEntry;
-      IDBFS.loadLocalEntry = (path, cb) => load(qbrtWeb.storage.spares.get(path) || path, cb);
-    }
-    IDBFS.qbrtKey = 'qbooster:' + key + ':';
     var roots = [];
     try {
+      if (typeof indexedDB === 'undefined')
+        throw new Error('this page has no IndexedDB');
+      IDBFS.queuePersist = qbrtWebWriteBack;
       for (var d of dirs) {
         FS.mkdirTree(d);
         var root = FS.mount(IDBFS, { autoPersist: true }, d);
-        qbrtWebTruncates(root.node_ops);
         roots.push(root);
+        qbrtWebTruncates(root.node_ops);
       }
-    } catch (e) {
-      return fail(e);
-    }
-    // all of them, also after one has failed: none is filled after its unmount
-    var errs = await Promise.all(roots.map((r) => new Promise((res) => IDBFS.syncfs(r.mount, true, res))));
-    var err = errs.find((e) => e);
-    if (err) {
-      for (var d2 of dirs)
-        try {
-          FS.unmount(d2);
-        } catch (e) {
-          // not mounted
-        }
-      return fail(err);
-    }
-    for (var r of roots)
-      IDBFS.getLocalSet(r.mount, (e, set) => {
-        for (var p of set.entries.keys())
+      var [db, files] = await qbrtWebStored('qbooster:' + key + ':', dirs);
+      // by path: a directory before what is in it
+      for (var p of [...files.keys()].sort())
+        if (dirs.some((d) => p.startsWith(d + '/'))) {
+          IDBFS.storeLocalEntry(p, files.get(p), (err) => {
+            if (err)
+              throw err;
+          });
           FS.lookupPath(p).node.qbrtStored = p;
-      });
+        }
+    } catch (e) {
+      for (var r of roots)
+        FS.unmount(r.mount.mountpoint);
+      st.state = 'unavailable';
+      // Emscripten's file errors have a number and no message
+      st.error = e.message || e.name + ' ' + e.errno;
+      console.error('no files are kept: ' + st.error);
+      return;
+    }
     st.state = 'persistent';
     st.dirs = dirs.slice();
     st.roots = roots;
+    st.db = db;
+  },
+
+  // A transaction on a database of files: work(store) makes the requests and
+  // returns a promise. All of it is stored, or, when a request or anything
+  // else in work fails, nothing.
+  $qbrtWebTransaction: (db, mode, work) => new Promise((res, rej) => {
+    var tx = db.transaction('FILE_DATA', mode), result, reason;
+    tx.oncomplete = () => res(result);
+    tx.onabort = () => rej(tx.error || reason || new Error('the transaction was aborted'));
+    work(tx.objectStore('FILE_DATA')).then((value) => {
+      result = value;
+    }, (e) => {
+      reason = e;
+      try {
+        tx.abort();
+      } catch (e2) {
+        // it has aborted already
+      }
+    });
+  }),
+
+  $qbrtWebRequest: (req) => new Promise((res, rej) => {
+    req.onsuccess = () => res(req.result);
+    req.onerror = (e) => rej(e.target.error);
+  }),
+
+  // Opens the database of the kept directories and returns it with its files,
+  // a Map from path to entry. Until #741 each directory had a database of its
+  // own, named after its mount point: files in one are first copied to the
+  // common database, in one transaction, and removed from the old one when that
+  // has completed. Of two files of one name the later one is kept.
+  $qbrtWebStored__deps: ['$qbrtWebTransaction', '$qbrtWebRequest', '$PATH'],
+  $qbrtWebStored: async (prefix, dirs) => {
+    // null for an old database that does not exist: it is not made
+    var open = (name, make) => new Promise((res, rej) => {
+      var req = indexedDB.open(name);
+      req.onupgradeneeded = () => {
+        if (make)
+          req.result.createObjectStore('FILE_DATA').createIndex('timestamp', 'timestamp');
+        else
+          req.transaction.abort();
+      };
+      req.onsuccess = () => res(req.result);
+      req.onerror = (e) => {
+        var err = e.target.error;
+        !make && err.name === 'AbortError' ? res(null) : rej(err);
+      };
+    });
+    var read = (db) => qbrtWebTransaction(db, 'readonly', async (store) => {
+      var [paths, entries] = await Promise.all([qbrtWebRequest(store.getAllKeys()), qbrtWebRequest(store.getAll())]);
+      return new Map(paths.map((p, i) => [p, entries[i]]));
+    });
+    var db = await open(prefix + 'files', true), files = await read(db);
+    for (var d of dirs) {
+      var old = await open(prefix + d);
+      if (!old)
+        continue;
+      var put = [], done = [];
+      for (var [p, entry] of await read(old)) {
+        var up = PATH.dirname(p), dir = files.get(up), now = files.get(p);
+        // what would replace a directory by a file or the other way round, or
+        // has no directory to be in, stays in the old database
+        if (up !== d && (!dir || dir.contents) || now && !now.contents !== !entry.contents)
+          continue;
+        done.push(p);
+        if (!now || now.timestamp < entry.timestamp) {
+          files.set(p, entry);
+          put.push(p);
+        }
+      }
+      if (put.length)
+        await qbrtWebTransaction(db, 'readwrite', async (store) => Promise.all(put.map((p) => store.put(files.get(p), p)).map(qbrtWebRequest)));
+      if (done.length)
+        await qbrtWebTransaction(old, 'readwrite', async (store) => Promise.all(done.map((p) => store.delete(p)).map(qbrtWebRequest)));
+      old.close();
+    }
+    return [db, files];
   },
 
   // Asks for a write-back of the kept directories, in the next turn of the
@@ -605,119 +671,68 @@ addToLibrary({
       return;
     st.busy = true;
     setTimeout(async () => {
-      while (st.again)
-        await qbrtWebStore(st);
+      while (st.again) {
+        st.again = false;
+        var error = '';
+        try {
+          await qbrtWebStore(st);
+        } catch (e) {
+          error = 'the files are not stored: ' + (e.message || e);
+        }
+        if (error && error !== st.error)
+          console.error(error);
+        st.error = error;
+      }
       st.busy = false;
     }, 0);
   },
 
-  // One write-back: what differs between each kept directory and its database
-  // is stored, a transaction for each directory. What NAME moved to another
-  // kept directory (st.moved: the old path, and the node with the content now)
-  // stays stored under the old name until a transaction with the new name has
-  // completed: until then the entry of the old path, the folders it is in and,
-  // for a file, anything below it are left as they are, whatever the program
-  // does there. A write-back after that one removes or replaces them. Files
-  // that changed places would wait for each other: one is stored under a spare
-  // name first, which then is its old name. A directory that cannot be stored
-  // is reported and tried again with the next change.
-  $qbrtWebStore__deps: ['$FS', '$IDBFS', '$PATH'],
+  // One write-back, in one transaction: afterwards the database holds what all
+  // kept directories held at one moment, and if it fails, what it held before.
+  // So no file the program still has is ever without a stored copy, whatever
+  // NAME, KILL and writes come between two write-backs (docs/adr/1067-*.md).
+  $qbrtWebStore__deps: ['$FS', '$IDBFS', '$qbrtWebTransaction', '$qbrtWebRequest'],
   $qbrtWebStore: async (st) => {
-    var call = (f) => new Promise((res) => {
-      try {
-        f((err, value) => res({ err, value }));
-      } catch (err) {
-        res({ err });
-      }
-    });
-    var remotes = await Promise.all(st.roots.map((r) => call((cb) => IDBFS.getRemoteSet(r.mount, cb))));
-    // From here to the last put nothing else runs: one state of all directories
-    st.again = false;
-    var locals = [], nodes = new Map(), paths = new Map();
-    for (var r of st.roots)
-      IDBFS.getLocalSet(r.mount, (err, set) => {
-        locals.push(set);
-        for (var p of set.entries.keys()) {
-          var node = FS.lookupPath(p).node;
-          nodes.set(p, node);
-          paths.set(node, p);
-        }
+    var files = [];
+    await qbrtWebTransaction(st.db, 'readwrite', async (store) => {
+      var times = new Map();
+      await new Promise((res, rej) => {
+        var req = store.index('timestamp').openKeyCursor();
+        req.onerror = () => rej(req.error);
+        req.onsuccess = () => {
+          var c = req.result;
+          if (!c)
+            return res();
+          times.set(c.primaryKey, c.key.getTime());
+          c.continue();
+        };
       });
-    st.moved = st.moved.filter((m) => {
-      var now = paths.get(m.node), remote = remotes[st.roots.indexOf(m.root)];
-      return now && now !== m.path && now !== m.node.qbrtStored && (remote.err || remote.value.entries.has(m.path));
-    });
-    var held = new Map(), holds = (p) => {
-      if (held.has(p))
-        return held.get(p);
-      while ((p = PATH.dirname(p)) !== '/') {
-        var m = held.get(p);
-        if (m && m.path === p && !m.dir)
-          return m;
-      }
-    };
-    for (var m of st.moved)
-      for (var p = m.path; p !== '/'; p = PATH.dirname(p))
-        if (p === m.path || !held.has(p))
-          held.set(p, m);
-    // those that wait for themselves, one of each ring, and their spare names
-    var rings = new Map();
-    st.spares.clear();
-    for (var m of st.moved) {
-      var seen = new Set();
-      for (var next = m; next && !seen.has(next) && !rings.has(next); next = holds(paths.get(next.node)))
-        seen.add(next);
-      if (next !== m)
-        continue;
-      var i = st.roots.findIndex((r) => r.mount === m.node.mount), at = paths.get(m.node);
-      if (remotes[i].err)
-        continue;
-      var spare = PATH.join2(st.dirs[i], PATH.basename(at)) + '.moved';
-      while (locals[i].entries.has(spare) || remotes[i].value.entries.has(spare))
-        spare += '.moved';
-      rings.set(m, spare);
-      st.spares.set(spare, at);
-      locals[i].entries.set(spare, { timestamp: new Date() });
-    }
-    var results = await Promise.all(st.roots.map((r, i) => {
-      if (remotes[i].err)
-        return remotes[i];
-      var local = locals[i], remote = remotes[i].value, stored = [];
-      for (var p of [...local.entries.keys(), ...remote.entries.keys()])
-        if (holds(p)) {
-          local.entries.delete(p);
-          remote.entries.delete(p);
-        }
-      for (var p of local.entries.keys()) {
-        if (st.spares.has(p))
-          continue;
-        var node = nodes.get(p);
-        // another file than the one stored under this name: IDBFS compares
-        // only times, which can be the same
-        if (node.qbrtStored !== p)
-          remote.entries.delete(p);
-        stored.push([node, p]);
-      }
-      return call((cb) => IDBFS.reconcile(local, remote, cb)).then((res) => {
-        if (!res.err)
-          for (var [node, p] of stored)
-            node.qbrtStored = p;
-        for (var [m, spare] of rings)
-          if (!res.err && m.node.mount === r.mount) {
-            m.path = spare;
-            m.root = r;
-            st.again = true;
+      // from here to the last request nothing else runs: this is the moment
+      st.again = false;
+      var asked = [];
+      for (var r of st.roots)
+        IDBFS.getLocalSet(r.mount, (err, set) => {
+          for (var [p, { timestamp }] of set.entries) {
+            var node = FS.lookupPath(p).node;
+            files.push([node, p]);
+            // changed, or another file than the one stored under this name,
+            // which can have the same time
+            if (times.get(p) !== timestamp.getTime() || node.qbrtStored !== p)
+              IDBFS.loadLocalEntry(p, (err, entry) => {
+                if (err)
+                  throw err;
+                asked.push(store.put(entry, p));
+              });
+            times.delete(p);
           }
-        return res;
-      });
-    }));
-    var error = results.map((res, i) => res.err ? st.dirs[i] + ' is not stored: ' + (res.err.message || res.err) : '')
-      .filter((s) => s).join('; ');
-    if (error && error !== st.error)
-      console.error(error);
-    st.error = error;
-    if (st.moved.some((m) => m.node.qbrtStored === paths.get(m.node)))
-      st.again = true;
+        });
+      for (var p of times.keys())
+        if (st.dirs.some((d) => p.startsWith(d + '/')))
+          asked.push(store.delete(p));
+      await Promise.all(asked.map(qbrtWebRequest));
+    });
+    for (var [node, p] of files)
+      node.qbrtStored = p;
   },
 
   // IDBFS writes a file back after a write to it is followed by its close, and
@@ -740,9 +755,8 @@ addToLibrary({
   // they are one disk. The file or folder is copied and the old one deleted,
   // with the results rename() has on one disk: 0 done, 1 no such file, 2 into
   // itself, 3 any other failure. Everything is read before anything changes.
-  // A file that is open stays open, under its new name. $qbrtWebStore stores
-  // the new names before it removes the old ones.
-  qbrt_browser_js_move__deps: ['$qbrtWeb', '$FS', '$PATH_FS', '$UTF8ToString'],
+  // A file that is open stays open, under its new name.
+  qbrt_browser_js_move__deps: ['$FS', '$PATH_FS', '$UTF8ToString'],
   qbrt_browser_js_move: (fromPtr, toPtr) => {
     var from = PATH_FS.resolve(UTF8ToString(fromPtr)), to = PATH_FS.resolve(UTF8ToString(toPtr));
     var within = (p, dir) => (p + '/').startsWith(dir + '/');
@@ -757,7 +771,7 @@ addToLibrary({
     var read = (p, q) => {
       var s = FS.lstat(p), node = FS.lookupPath(p).node;
       if (FS.isDir(s.mode)) {
-        list.push({ p, q, s, node });
+        list.push({ p, q, s });
         for (var name of FS.readdir(p))
           if (name !== '.' && name !== '..')
             read(p + '/' + name, q + '/' + name);
@@ -780,12 +794,10 @@ addToLibrary({
       // refuses a new name of the other kind and a folder that is not empty
       if (b)
         FS.isDir(a.mode) ? FS.rmdir(to) : FS.unlink(to);
-      var moved = qbrtWeb.storage.moved, node;
-      var root = qbrtWeb.storage.roots.find((r) => r.mount === list[0].node.mount);
       for (var e of list) {
-        if (e.data) {
+        if (e.node) {
           FS.writeFile(e.q, e.data, { canOwn: true });
-          node = FS.lookupPath(e.q).node;
+          var node = FS.lookupPath(e.q).node;
           for (var st of FS.streams)
             if (st && st.node === e.node) {
               st.node = node;
@@ -794,19 +806,13 @@ addToLibrary({
             }
         } else {
           FS.mkdir(e.q);
-          node = FS.lookupPath(e.q).node;
         }
         FS.chmod(e.q, e.s.mode);
-        for (var o of moved)
-          if (o.node === e.node)
-            o.node = node;
-        if (root)
-          moved.push({ path: e.p, dir: !e.data, node, root });
       }
       // the innermost first: a file made in a folder changes the folder's time
       for (var e2 of list.reverse()) {
         FS.utime(e2.q, e2.s.atime, e2.s.mtime);
-        e2.data ? FS.unlink(e2.p) : FS.rmdir(e2.p);
+        e2.node ? FS.unlink(e2.p) : FS.rmdir(e2.p);
       }
     } catch (err) {
       return 3;

@@ -1,10 +1,11 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
+//            [--kind KIND] [--seed N] [--batches N] [--seconds N]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -54,7 +55,10 @@
 //   persist  files a program leaves are there after the page is reloaded
 //         (persist() below; docs/adr/1067-*.md).
 //   keep  the kept files with a fault put in (scripts/web-test-keep.mjs; --kind
-//         same|idle|fill|refused|closed; docs/adr/1067-*.md).
+//         same|idle|fill|refused|closed|import; docs/adr/1067-*.md).
+//   ops   the kept files under any order of operations: no stored file is lost
+//         (scripts/web-test-ops.mjs; --kind sequences|random, and for random --seed,
+//         --batches and --seconds; docs/adr/1067-*.md).
 //   hidden  the page-hidden file /tmp/qbrt_hidden (hidden() below; --kind
 //         visibility|pagehide; docs/adr/1511-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
@@ -91,6 +95,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { keepFaults, keepHook } from './web-test-keep.mjs';
+import { keptOps, opsHook } from './web-test-ops.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
@@ -98,7 +103,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -129,7 +134,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -144,7 +149,7 @@ async function main() {
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     if (opt.check === 'redirect')
       await settled(page, `location.pathname.endsWith('/apps/sss/')`, 'the old link to reach apps/sss/');
-    if (opt.check !== 'gallery')
+    if (opt.check !== 'gallery' && opt.check !== 'ops')
       await begin(page, opt.check === 'icon' ? noFavicon : opt.check === 'title' ? otherTitle : undefined);
 
     if (opt.check === 'case')
@@ -183,6 +188,8 @@ async function main() {
     else if (opt.check === 'keep')
       await keepFaults(b, page, { kind: opt.kind, runs: runsOf(opt.expected), say, fail, begin, ended,
         url: (args) => opt.url.replace(/args=.*/, 'args=' + args) + '&wasm=' + opt.wasm });
+    else if (opt.check === 'ops')
+      await keptOps(page, { kind: opt.kind, seed: +(opt.seed || 1), batches: +(opt.batches || 600), seconds: +(opt.seconds || 60), begin, say, fail });
     else if (opt.check === 'hidden')
       await hidden(page);
     else if (opt.check === 'run')
@@ -894,7 +901,7 @@ async function redirect(page) {
   // the saves keep the names they had when SSS's page was the site's root
   await until('the saves to be kept', () => page.eval(`Module.qbrtState().storage && Module.qbrtState().storage.state === 'persistent'`), 30000);
   const names = await page.eval(`indexedDB.databases().then((l) => l.map((d) => d.name))`);
-  const root = `qbooster:${want.pathname}:/home/web_user`;
+  const root = `qbooster:${want.pathname}:files`;
   if (!names.includes(root))
     fail(`no database ${root} among ${JSON.stringify(names)}`);
   // a fragment alone (a link such as /#x) goes to SSS too, and is kept

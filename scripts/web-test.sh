@@ -60,11 +60,16 @@
 #     default.
 #   - runtime/tests/browser/keep_store.bas is loaded with "make", "move" and
 #     "look" with a fault put in (--check keep, scripts/web-test-keep.mjs): a
-#     kept directory that cannot be filled, a refused store, a page closed in
-#     the middle of a move, files with the same time, and no fault, when a load
-#     that changes nothing must store nothing. keep_store.txt is the output of
-#     the runs make, look, move, look built with qb64pe, each under a
-#     "--- run N" line.
+#     database that cannot be opened, a refused store, a page closed in the
+#     middle of a move, files with the same time, files in the databases of an
+#     earlier version of the page, and no fault, when a load that changes
+#     nothing must store nothing. keep_store.txt is the output of the runs
+#     make, look, move, look built with qb64pe, each under a "--- run N" line.
+#   - runtime/tests/browser/keep_ops.bas writes, renames and deletes files as
+#     the check tells it to (--check ops, scripts/web-test-ops.mjs): fixed
+#     orders of operations and random ones from a fixed seed, with refused
+#     stores and pages that are gone after a transaction. After every
+#     transaction each stored file that the program still has must be stored.
 #   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
 #     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
 #     18752) and the server forwards /mock/ to it, so the page reaches it as its
@@ -168,6 +173,7 @@ said=$(scripts/web-build.sh --start-dir files runtime/tests/browser/start_dir.ba
 scripts/web-build.sh runtime/tests/browser/keep_files.bas "$OUT/keep_files" >/dev/null || die "cannot build keep_files for the browser"
 # the same with a fault put in
 scripts/web-build.sh runtime/tests/browser/keep_store.bas "$OUT/keep_store" >/dev/null || die "cannot build keep_store for the browser"
+scripts/web-build.sh runtime/tests/browser/keep_ops.bas "$OUT/keep_ops" >/dev/null || die "cannot build keep_ops for the browser"
 # the directories a page keeps: the program's own one, unless something is packaged in or above it, a kept
 # directory lies in it, or it is / or in /tmp
 keeps() { # PAGE DIR...
@@ -325,9 +331,12 @@ for mech in jspi asyncify; do
     done
     check 180 --url "${base}web-test/keep_files_mounts/?args=mounts+/home/web_user/moved" --wasm "$mech" --check persist \
         --name "keep_files mounts" --expected runtime/tests/browser/keep_files_mounts.txt
-    for kind in same idle fill refused closed; do
+    for kind in same idle fill refused closed import; do
         check 180 --url "${base}web-test/keep_store/?args=make" --wasm "$mech" --check keep --kind "$kind" \
             --name "keep_store $kind" --expected runtime/tests/browser/keep_store.txt
+    done
+    for kind in sequences random; do
+        check 180 --url "${base}web-test/keep_ops/" --wasm "$mech" --check ops --kind "$kind" --name "keep_ops $kind"
     done
     if [ "$SSS" = 1 ]; then
         if timeout 300 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss \
