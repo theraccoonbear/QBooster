@@ -30,6 +30,10 @@
 # _ICON (docs/adr/1691-*.md): runtime/tests/browser/icon.bas sets the page's favicon twice; each time
 # the favicon must have the image's pixels. icon.txt is the program's output from qb64pe.
 #
+# SHELL (docs/adr/1711-*.md): runtime/tests/browser/shell.bas with a function of the page that serves
+# its commands (shell.mjs) must print what the program built with qb64pe prints (shell.txt), and
+# without one, that no command had an effect (shell_none.txt).
+#
 # _CLIPBOARD$ (docs/adr/1709-*.md): runtime/tests/browser/clipboard.bas copies to and pastes from Chrome's own
 # system clipboard, with keys, with copies refused and with no clipboard at all.
 #
@@ -161,6 +165,9 @@ scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/de
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
 # _ICON as the page's favicon (docs/adr/1691-*.md)
 scripts/web-build.sh runtime/tests/browser/icon.bas "$OUT/icon" >/dev/null || die "cannot build icon for the browser"
+# SHELL with and without a function of the page (docs/adr/1711-*.md)
+scripts/web-build.sh runtime/tests/browser/shell.bas "$OUT/shell_none" >/dev/null || die "cannot build shell for the browser"
+scripts/web-build.sh --shell shell.mjs runtime/tests/browser/shell.bas "$OUT/shell" >/dev/null && cp runtime/tests/browser/shell.mjs "$OUT/shell/" || die "cannot build shell with --shell for the browser"
 # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
 scripts/web-build.sh runtime/tests/browser/clipboard.bas "$OUT/clipboard" >/dev/null || die "cannot build clipboard for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
@@ -312,6 +319,10 @@ for mech in jspi asyncify; do
     # _ICON sets the page's favicon (docs/adr/1691-*.md)
     check 120 --url "${base}web-test/icon/?scale=1" --wasm "$mech" --check icon \
         --name icon --expected runtime/tests/browser/icon.txt
+    # SHELL (docs/adr/1711-*.md)
+    for name in shell shell_none; do
+        check 120 --url "${base}web-test/$name/" --wasm "$mech" --check run --name "$name" --compare "runtime/tests/browser/$name.txt"
+    done
     # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
     check 120 --url "${base}web-test/clipboard/?scale=1" --wasm "$mech" --check clipboard
     for kind in visibility pagehide; do

@@ -26,7 +26,9 @@
 # whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
 # have, a .wasm only as the one of an app's jspi/ or asyncify/, and not the kit's glue, whatever its
 # name: so none of the page that compiles BASIC, its compiler and its kit, which are not published
-# (docs/adr/1731-*.md).
+# (docs/adr/1731-*.md). Nor does it hold the QB64-PE IDE built for a page (docs/adr/1711-*.md, #708),
+# under any name: that build and its data have a sentence that says so, its config.js has shell, and its
+# scripts list the IDE's folders.
 #
 # Nothing is written. The first problem found is printed on standard error and
 # the exit status is 1 (2 for a usage error).
@@ -154,6 +156,12 @@ for name in $pub; do
 done
 while IFS= read -r f; do
     p=${f#"$SITE"/}
+    # tools/web-ide/insert.bas and scripts/web-ide.sh put the sentence there
+    ! LC_ALL=C grep -qaF 'this build must not be published' "$f" || die "$f: of the build of the QB64-PE IDE, which must not be published"
+    case "$p" in
+    */config.js) ! grep -qE '^ *"?shell"? *:' "$f" || die "$f: has shell, as only the QB64-PE IDE's page does, which must not be published" ;;
+    *.js) ! grep -qE 'internal/(help|temp|support)' "$f" || die "$f: names files of the QB64-PE IDE, which must not be published" ;;
+    esac
     case "$p" in
     apps/*/jspi/*/* | apps/*/asyncify/*/*) die "$f: not a file of the gallery or of an app's page" ;;
     apps/*/jspi/*.wasm | apps/*/asyncify/*.wasm)
