@@ -91,6 +91,16 @@ void qbrt_plat_window_move(int32_t x, int32_t y, int middle);
 /* _SCREENICON: minimise the window; the same rules. */
 void qbrt_plat_window_minimise(void);
 
+/* _CLIPBOARD$ = text$: the system clipboard takes text, NUL-terminated. The
+ * bytes are the program's own and may not be UTF-8; a backend whose system
+ * takes only Unicode text empties the clipboard for a text that is not.
+ * A backend that cannot reach a system clipboard does nothing: the runtime
+ * keeps the program's text itself (docs/adr/1709-*.md). */
+void qbrt_plat_clipboard_set_text(const char *text);
+/* _CLIPBOARD$: the text on the system clipboard, NUL-terminated, for the caller
+ * to free(); empty when it holds no text, NULL when it cannot be reached. */
+char *qbrt_plat_clipboard_text(void);
+
 /* $RESIZE:ON, :STRETCH and :SMOOTH (the last one in effect; :OFF is the
  * default and is not reported), called once at startup. The window may be
  * resized; with STRETCH the screen is stretched to fill it, with SMOOTH

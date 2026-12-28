@@ -452,8 +452,8 @@ STRETCH	window	$NOPREFIX\nRESIZE ON, STRETCH		The $NOPREFIX spelling of _STRETCH
 _ACCEPTFILEDROP	window	_ACCEPTFILEDROP\nPRINT _ACCEPTFILEDROP	platform-limited	Drag and drop from the desktop
 _ALL	window	_ALLOWFULLSCREEN _ALL, _ALL		Clause word of _ALLOWFULLSCREEN
 _ALLOWFULLSCREEN	window	_ALLOWFULLSCREEN _OFF
-_CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; the browser allows it only on a user gesture and with permission; none in libretro
-_CLIPBOARDIMAGE	window	PRINT _CLIPBOARDIMAGE	platform-limited	Host clipboard image
+_CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; in the browser the system's text comes only when the user pastes; the program's own in libretro
+_CLIPBOARDIMAGE	window	_CLIPBOARDIMAGE = 0\nPRINT _CLIPBOARDIMAGE	platform-limited	The program's own image on every target
 _COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	Native dialog
 _DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
 _DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro

@@ -1,6 +1,6 @@
 # Platform differences
 
-What a QB64-PE program gets on each QBooster target where the targets differ. The decisions are in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md), and for the desktop dialogs in [ADR-1710](adr/1710-desktop-dialogs-through-system-tools.md); every keyword here is a platform-limited row of [coverage.md](coverage.md).
+What a QB64-PE program gets on each QBooster target where the targets differ. The decisions are in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md), for the desktop dialogs in [ADR-1710](adr/1710-desktop-dialogs-through-system-tools.md) and for the clipboard in [ADR-1709](adr/1709-clipboard.md); every keyword here is a platform-limited row of [coverage.md](coverage.md).
 
 The rule, in short:
 
@@ -51,14 +51,16 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 
 | Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |
 |---|---|---|---|---|---|---|---|
-| <a id="kw-clipboard"></a>`_CLIPBOARD$` | the system clipboard | the program's own clipboard | the program's own clipboard; text set is also copied to the system clipboard where the browser allows it | the program's own clipboard | the system clipboard | rejected when translating | #337, #366 |
-| <a id="kw-clipboardimage"></a>`_CLIPBOARDIMAGE` | the program's own clipboard | the same | the same | the same | the same | rejected when translating | #337 |
+| <a id="kw-clipboard"></a>`_CLIPBOARD$` | the system clipboard | the program's own clipboard | the program's own clipboard; text set is also copied to the system clipboard where the browser allows it, and Ctrl+V, Command+V or Shift+Insert brings the system's text | the program's own clipboard | the system clipboard | as decided (`clipboard_*`) | #709, #751 |
+| <a id="kw-clipboardimage"></a>`_CLIPBOARDIMAGE` | the program's own clipboard | the same | the same | the same | the same | as decided (`clipboard_image`, `clipboard_window`) | #709 |
 | <a id="kw-messagebox"></a>`_MESSAGEBOX` | a message box | answered as cancelled (function: 0) | `alert` or `confirm` | answered as cancelled | a message box | rejected when translating | #710, #366 |
 | <a id="kw-inputbox"></a>`_INPUTBOX$` | the system's dialog tool; "" (cancelled) with none | "" | the browser's `prompt` | "" | "" | rejected when translating | #710, #366 |
 | <a id="kw-openfiledialog"></a>`_OPENFILEDIALOG$`, <a id="kw-savefiledialog"></a>`_SAVEFILEDIALOG$`, <a id="kw-selectfolderdialog"></a>`_SELECTFOLDERDIALOG$` | the system's dialog tool; "" (cancelled) with none | "" | "" | "" | "" | rejected when translating | #710 |
 | <a id="kw-colorchooserdialog"></a>`_COLORCHOOSERDIALOG` | the system's dialog tool; 0 (cancelled) with none | 0 | 0 | 0 | 0 | rejected when translating | #710 |
 | <a id="kw-notifypopup"></a>`_NOTIFYPOPUP` | the system's notification tool; no effect with none | no effect | no effect | no effect | no effect | rejected when translating | #710 |
 | <a id="kw-acceptfiledrop"></a>`_ACCEPTFILEDROP`, <a id="kw-totaldroppedfiles"></a>`_TOTALDROPPEDFILES`, <a id="kw-droppedfile"></a>`_DROPPEDFILE$`, <a id="kw-finishdrop"></a>`_FINISHDROP` | no effect; 0 and "" (qb64pe takes drops on Windows only) | the same | the same | the same | the same | as decided (`filedrop_*`) | #699 |
+
+A page never asks for permission to read the clipboard: a program sees what another program copied only after the user pastes ([ADR-1709](adr/1709-clipboard.md)).
 
 On a Linux desktop with zenity or a similar program installed, qb64pe shows its dialogs through it, and with none it asks on the console. QBooster shows SDL's message box for `_MESSAGEBOX`; the other dialogs go through a system tool (zenity or kdialog on Linux, osascript on macOS) looked for when the program runs, and are answered as cancelled when there is none ([ADR-1710](adr/1710-desktop-dialogs-through-system-tools.md)).
 

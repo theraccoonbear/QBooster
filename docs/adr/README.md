@@ -79,7 +79,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1336](1336-font-handles-and-code-page-table.md) | Accepted | _MAPUNICODE, the font metrics and _LOADFONT's checks without a font renderer |
 | [1337](1337-window-title.md) | Accepted | _TITLE and _TITLE$ keep the title in the runtime and tell the backend |
 | [1339](1339-sound-and-play-port-the-psg-and-compare-frames-with-qb64pe.md) | Accepted | SOUND, PLAY, _WAVE and BEEP port qb64pe's PSG; their frames are compared with the qb64pe build's |
-| [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available) | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
+| [1343](1343-platform-limited-features-follow-qb64pe-on-linux.md) | Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available); the clipboard rows are implemented by ADR-1709 | Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result |
 | [1344](1344-windows-build-with-mingw-w64-gcc.md) | Accepted | Windows builds with MinGW-w64 gcc (MSYS2 UCRT64), checked by a gating `windows` CI job |
 | [1345](1345-further-oracle-programs.md) | Accepted | INI-Manager is a second oracle program, pinned, read-only and compared with its qb64pe build by transcript |
 | [1355](1355-wasm-ci-jobs-split-by-part-of-make-test.md) | Accepted | CI's wasm jobs run one part of make test each |
@@ -128,6 +128,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1691](1691-window-icon.md) | Accepted | _ICON checks its handles as libqb does and tells the backend the main image |
 | [1699](1699-file-drop.md) | Accepted | File drops, _SCREENX, _SCREENY and _WINDOWHANDLE answer as qb64pe on Linux does |
 | [1700](1700-screenmove.md) | Accepted | _SCREENMOVE and _SCREENICON act on the window; error 5 before it is started |
+| [1709](1709-clipboard.md) | Accepted | The clipboard is the program's own store, joined to the system's where there is one |
 | [1710](1710-desktop-dialogs-through-system-tools.md) | Accepted | Desktop dialogs are shown through the system's dialog tool; with none, the answer is cancelled |
 | [1711](1711-browser-ide-shell-backend-and-build-time-insertions.md) | Accepted (not implemented: #714) | In a browser build of the QB64-PE IDE, the runtime serves the IDE's SHELL commands and two build-time insertions carry the source text and the error line |
 | [1728](1728-clang-in-the-page-toolchain-and-kit.md) | Accepted (the kit is implemented, #730, and the page, #731, ADR-1731; the compiler is not: #729) | A browser page compiles QBooster's C with Clang and LLD as WebAssembly, linked against a kit built ahead of time from the pinned Emscripten |

@@ -40,7 +40,7 @@ static void host(void (*op)(void *), void *arg) {
 }
 
 static void pump(void) {
-    if (qbrt_sdl2_video == 1)
+    if (qbrt_sdl2_video == 1 || qbrt_sdl2_clipboard == 1)
         host(qbrt_sdl2_op_pump, NULL);
 }
 
@@ -164,6 +164,16 @@ void qbrt_plat_window_move(int32_t x, int32_t y, int middle) {
 
 void qbrt_plat_window_minimise(void) {
     host(qbrt_sdl2_op_minimise, NULL);
+}
+
+void qbrt_plat_clipboard_set_text(const char *text) {
+    host(qbrt_sdl2_op_clipboard_set, (void *)text);
+}
+
+char *qbrt_plat_clipboard_text(void) {
+    char *text = NULL;
+    host(qbrt_sdl2_op_clipboard_get, &text);
+    return text;
 }
 
 void qbrt_plat_window_resize(int mode) {

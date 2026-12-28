@@ -30,6 +30,9 @@
 # _ICON (docs/adr/1691-*.md): runtime/tests/browser/icon.bas sets the page's favicon twice; each time
 # the favicon must have the image's pixels. icon.txt is the program's output from qb64pe.
 #
+# _CLIPBOARD$ (docs/adr/1709-*.md): runtime/tests/browser/clipboard.bas copies to and pastes from Chrome's own
+# system clipboard, with keys, with copies refused and with no clipboard at all.
+#
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
 # a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
@@ -158,6 +161,8 @@ scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/de
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
 # _ICON as the page's favicon (docs/adr/1691-*.md)
 scripts/web-build.sh runtime/tests/browser/icon.bas "$OUT/icon" >/dev/null || die "cannot build icon for the browser"
+# _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
+scripts/web-build.sh runtime/tests/browser/clipboard.bas "$OUT/clipboard" >/dev/null || die "cannot build clipboard for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # files kept across reloads: the program's directory under the kept $HOME
@@ -307,6 +312,8 @@ for mech in jspi asyncify; do
     # _ICON sets the page's favicon (docs/adr/1691-*.md)
     check 120 --url "${base}web-test/icon/?scale=1" --wasm "$mech" --check icon \
         --name icon --expected runtime/tests/browser/icon.txt
+    # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
+    check 120 --url "${base}web-test/clipboard/?scale=1" --wasm "$mech" --check clipboard
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt
