@@ -56,8 +56,8 @@ What the browsers do (documentation read on 2026-12-28; "BCD" is MDN's browser-c
 ## Limits
 
 - **Emulation is not a phone.** Chrome's touch emulation has no on-screen keyboard. The tests give the page recorded events, DevTools' text input and a stand-in for `visualViewport`. How real keyboards, their dismissal and the browsers' scrolling behave together needs a person with a phone; the pull request lists what to try.
-- Copying and pasting by the phone's menus is not solved: the element is invisible, and the bar has no keys for it (a follow-up of #779). Text that a keyboard inserts from its own clipboard is typed.
-- Characters above 127 cannot be typed (a follow-up of #779).
+- Copying and pasting by the phone's menus is not solved: the element is invisible, and the bar has no keys for it (#780). Text that a keyboard inserts from its own clipboard is typed.
+- Characters above 127 cannot be typed (#781).
 - A program that lays its text out in a graphics screen has no text cursor: its screen is fitted, and the button opens the keyboard.
 
 ## Tests
