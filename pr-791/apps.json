@@ -1,0 +1,76 @@
+{
+  "run": 966,
+  "apps": [
+    {
+      "name": "sss",
+      "title": "Super Spaceguy Shooter",
+      "description": "A space shooter written in QB64-PE, compiled by QBooster. The project's first program and its reference application: it runs here as built from a recent commit of its own repository.",
+      "featured": true,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/316",
+      "licence": {
+        "text": "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",
+        "url": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter/blob/3588875674207e0417d4c73a7640b2afcb4648c7/LICENSE"
+      },
+      "built": {
+        "repo": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter",
+        "commit": "3588875674207e0417d4c73a7640b2afcb4648c7"
+      }
+    },
+    {
+      "name": "deepcable",
+      "title": "Deepcable",
+      "description": "An original game for this project: a survey drone lays fibre cable through cave chambers, collecting ore and avoiding rock and its own cable. Arrow keys or WASD steer, P pauses, M toggles sound.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/639",
+      "licence": {
+        "text": "MIT License",
+        "url": "https://github.com/theraccoonbear/QBooster/blob/main/LICENSE"
+      }
+    },
+    {
+      "name": "artillery",
+      "title": "Hoverlob",
+      "description": "Two hovercraft lob plasma orbs across procedurally generated hills under a wind sock. Pick the angle and power, allow for the wind, dig craters, first to the score wins. An original game of this project, also an oracle program: its frames are compared with qb64pe's.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/638",
+      "licence": {
+        "text": "MIT License",
+        "url": "https://github.com/theraccoonbear/QBooster/blob/main/LICENSE"
+      }
+    },
+    {
+      "name": "qtrek",
+      "title": "qTrek",
+      "description": "A Star Trek themed space game for DOS written in QBasic in the late nineties. Third-party program, published unmodified from its pinned commit.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/654",
+      "licence": {
+        "text": "The MIT License (MIT) Copyright (c) 2014 Johann Philipp Strathausen",
+        "url": "https://github.com/strathausen/qtrek.bas/blob/2b4177699406c02c952c4bcbe03e10a0c4f95013/LICENSE"
+      },
+      "credit": {
+        "author": "Johann Philipp Strathausen",
+        "repo": "https://github.com/strathausen/qtrek.bas",
+        "licence_file": "LICENSE",
+        "commit": "2b4177699406c02c952c4bcbe03e10a0c4f95013"
+      }
+    },
+    {
+      "name": "mars-rescue",
+      "title": "Mars Rescue",
+      "description": "A retro rescue game made for a 2022 game jam: fly the lander, pick up the astronauts, watch fuel and oxygen. Third-party program, published unmodified from its pinned commit.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/654",
+      "licence": {
+        "text": "MIT License Copyright (c) 2022 Kronoman",
+        "url": "https://github.com/alvarogonzalezferrer/Mars-Rescue/blob/c5d5e5ebcdd8950fda5cc2ada5390e761b9428d1/LICENSE"
+      },
+      "credit": {
+        "author": "Kronoman (alvarogonzalezferrer)",
+        "repo": "https://github.com/alvarogonzalezferrer/Mars-Rescue",
+        "licence_file": "LICENSE",
+        "commit": "c5d5e5ebcdd8950fda5cc2ada5390e761b9428d1"
+      }
+    }
+  ]
+}
