@@ -3,8 +3,9 @@
 // (docs/adr/1066-*.md, 1728), which stay as they are. The frame is sandboxed, with an origin of its own.
 //
 // To the page:   { state: 'waiting' }, then 'output' at the first text or frame, and at the end 'ended'
-//                with the exit status as code, 'failed' with a text when the module cannot start, or
-//                'crashed' with a text when it stops by itself in another way than a program ends
+//                with the exit status as code, and frames true when it showed a window, 'failed' with a
+//                text when the module cannot start, or 'crashed' with a text when it stops by itself in
+//                another way than a program ends
 // From the page: { wasm, glue, args, files }: the bytes of the module and of the glue, the program's
 //                arguments, and files by absolute path that are there before it starts
 //
@@ -12,6 +13,14 @@
 // could run a module and script with the origin of this site.
 (function () {
   'use strict';
+  // The browser's own keys (F5) are the program's from here on, not from the start of the runtime: this frame
+  // gets the keyboard before that, and a reload loses what is in the page around it. Then the runtime takes
+  // them, all but the keys that paste (docs/adr/1709-*.md).
+  var take = function (e) {
+    if (!e.isComposing)
+      e.preventDefault();
+  };
+  window.addEventListener('keydown', take, true);
   var tell = function (state, more) { parent.postMessage(Object.assign({ state: state }, more), '*'); };
   var once = function (fn) { return function () { var f = fn; fn = function () {}; f.apply(null, arguments); }; };
   var output = once(function () { tell('output'); });
@@ -52,9 +61,11 @@
         Module.qbrtStart = function (options) {
           var first = options.onFirstFrame, end = options.onEnd;
           options.onFirstFrame = function () { first(); output(); };
-          options.onEnd = function (code) { end(code); tell('ended', { code: code }); };
+          options.onEnd = function (code) { end(code); tell('ended', { code: code, frames: Module.qbrtState().frames > 0 }); };
           started = true;
+          // it listens to the keys when this returns
           var run = start(options);
+          window.removeEventListener('keydown', take, true);
           run.catch(failed);
           return run;
         };

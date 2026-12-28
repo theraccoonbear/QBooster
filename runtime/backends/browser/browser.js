@@ -38,6 +38,7 @@ addToLibrary({
     waitStart: null, frames: 0, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
     hidden: false, wake: null,
+    shell: null, shellStatus: null,
     pasted: null, clipOwn: false, clipWrites: 0,
   },
 
@@ -581,6 +582,42 @@ addToLibrary({
     }
   },
 
+  // SHELL (docs/adr/1711-*.md): opts.shell of Module.qbrtStart, a function of the command and of
+  // whether the program goes on without waiting (SHELL _DONTWAIT). It gives the exit status, 0 to 255, or -1
+  // for a command it does not have; or a promise for one. An exception is the status -1.
+  // Returns 0 without such a function.
+  qbrt_browser_js_shell__deps: ['$qbrtWeb', '$UTF8ToString'],
+  qbrt_browser_js_shell: (cmd, nowait) => {
+    var s = qbrtWeb;
+    if (!s.shell)
+      return 0;
+    var run = { status: null };
+    var end = (status) => { run.status = status | 0; };
+    var failed = (e) => { console.error('SHELL: ' + (e && e.message || e)); end(-1); };
+    if (!nowait)
+      s.shellStatus = run;
+    try {
+      var r = s.shell(UTF8ToString(cmd), !!nowait);
+      if (r && r.then)
+        r.then(end, failed);
+      else
+        end(r);
+    } catch (e) {
+      failed(e);
+    }
+    return 1;
+  },
+
+  // 1 and the status when the last command waited for has ended
+  qbrt_browser_js_shell_status__deps: ['$qbrtWeb'],
+  qbrt_browser_js_shell_status: (out) => {
+    var run = qbrtWeb.shellStatus;
+    if (run.status === null)
+      return 0;
+    HEAP32[out >> 2] = run.status;
+    return 1;
+  },
+
   // Every program links this call, so it carries what the page uses:
   // Module.qbrtStart (the host loop, below), Module.qbrtState() (this file's
   // state), Module.qbrtFS (the program's file system, where the tests
@@ -960,7 +997,7 @@ addToLibrary({
   // --- the host loop ---------------------------------------------------------
 
   // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, touchKeys, pollBudgetNs, persist, storageKey,
-  // startDir, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
+  // startDir, shell, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
@@ -968,7 +1005,8 @@ addToLibrary({
   // on-screen keys, config.js's touch (touch.js, checkSpec). persist lists the
   // directories kept across visits (default none), storageKey names their
   // databases ($qbrtWebStorage). startDir is the directory the program is
-  // started from, its _STARTDIR$ (default the file system's current one, /).
+  // started from, its _STARTDIR$ (default the file system's current one, /). shell serves the
+  // program's SHELL (qbrt_browser_js_shell; default none: SHELL has no effect).
   $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
@@ -977,6 +1015,7 @@ addToLibrary({
     s.canvas = opts.canvas;
     s.scale = opts.scale > 0 ? opts.scale : 0;
     s.onFirstFrame = opts.onFirstFrame;
+    s.shell = opts.shell || null;
     s.ctx = s.canvas.getContext('2d', { alpha: false });
     s.canvas.style.position = 'absolute';
     s.canvas.style.visibility = 'hidden';
