@@ -4,7 +4,7 @@
 // usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
-//            [--mutate 1 [--expect-fail 1]]
+//            [--mutate 1 [--expect-fail 1]] [--report FILE]
 //
 //   case  a conformance input case built for the browser: its input script
 //         (the "'> " lines, docs/adr/1055-*.md) is played into the page as a
@@ -84,6 +84,9 @@
 //         landscape and in portrait. --mutate 1 rotates the buttons' key codes and swaps the
 //         d-pad's directions in the page's config before it loads, and --expect-fail 1 makes
 //         the check pass only when the run fails: a wrong mapping must be found.
+//   --report FILE  after the check, what a program that ended left behind, as JSON: its output, stderr, exit
+//         status, whether it played audio, and the canvas's size and SHA-256; for one still running, only that (scripts/web-kit-test.sh
+//         compares two builds of a program by it).
 // Prints one line per finding; exits 0 when the check passes.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -95,7 +98,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -191,6 +194,8 @@ async function main() {
     else
       throw new Error('no check ' + opt.check);
 
+    if (opt.report)
+      writeFileSync(opt.report, JSON.stringify(await report(page), null, 1) + '\n');
     if (opt.shot && !(touch && opt.check === 'sss') && !keyTouchGame) {
       const png = await page.send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(opt.shot, Buffer.from(png.data, 'base64'));
@@ -209,6 +214,19 @@ async function main() {
     console.log(logs.slice(-20).map((l) => '  ' + l).join('\n'));
   say(failed ? 'failed' : `passed (${b.version.Browser})`);
   process.exit(failed ? 1 : 0);
+}
+
+// --report: what the program left behind
+function report(page) {
+  return page.eval(`(async () => {
+    const p = qbrtPage;
+    if (p.phase !== 'ended')
+      return { phase: p.phase };
+    const c = document.getElementById('canvas');
+    const px = c.width && c.height ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : new Uint8Array();
+    const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', px))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return { phase: p.phase, output: p.output, errors: p.errors, exitCode: p.exitCode, audio: Module.qbrtState().audioEnd > 0, canvas: [c.width, c.height, sum] };
+  })()`);
 }
 
 // Waits for expr to be truthy in a page that is navigating: an evaluation
