@@ -29,9 +29,11 @@ static void tmp_push(qbrt_str *s) {
 /* Strings get a buffer of at least POOL_CAP bytes. Released temporaries and
  * freed variables with exactly that buffer are kept for reuse, so a loop
  * that makes short strings (MID$ of one character, MKS$, a SUB's local
- * string) does not call malloc and free twice for each of them (#166). */
+ * string) does not call malloc and free twice for each of them (#166), and
+ * neither does a call of a procedure with a local string array of some
+ * thousand elements (#790). A full pool holds about 0.5 MB. */
 #ifndef POOL_MAX
-#define POOL_MAX 64
+#define POOL_MAX 4096
 #endif
 #define POOL_CAP 64
 static qbrt_str *pool[POOL_MAX];
@@ -153,15 +155,17 @@ static int str_cmp(qbrt_str *a, qbrt_str *b) {
     return (a->len > b->len) - (a->len < b->len);
 }
 
-#ifdef TRIAL_EQ
+/* qbs_equal: strings of different lengths differ, whatever their text, which is then not read (#790) */
 static int str_same(const qbrt_str *a, const qbrt_str *b) {
     return a->len == b->len && (!a->len || !memcmp(a->chr, b->chr, (size_t)a->len));
 }
+
+#ifdef OLD_EQ
+int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b) { (void)str_same; return -(str_cmp(a, b) == 0); }
+int32_t qbrt_str_ne(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) != 0); }
+#else
 int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b) { return -str_same(a, b); }
 int32_t qbrt_str_ne(qbrt_str *a, qbrt_str *b) { return -!str_same(a, b); }
-#else
-int32_t qbrt_str_eq(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) == 0); }
-int32_t qbrt_str_ne(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) != 0); }
 #endif
 int32_t qbrt_str_lt(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) < 0); }
 int32_t qbrt_str_gt(qbrt_str *a, qbrt_str *b) { return -(str_cmp(a, b) > 0); }

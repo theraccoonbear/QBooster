@@ -65,6 +65,12 @@ page-variant)
     cp "$OUT/page-$name/qb64pe.js" "$OUT/page-$name/qb64pe.wasm" "$SITE/ide/jspi/" || exit 2
     echo "page -O2, $name: $(stat -c %s "$OUT/page-$name/qb64pe.wasm") bytes"
     ;;
+runtime)
+    # base: the strings of the runtime as on main, for all builds from now on; fixed: as in the pull request
+    git checkout -q runtime/core/qbrt_string.c || exit 2
+    [ "$1" = fixed ] || sed -i '1i #define POOL_MAX 64\n#define OLD_EQ' runtime/core/qbrt_string.c || exit 2
+    echo "runtime $1: $(sha256sum runtime/core/qbrt_string.c | cut -c1-12)"
+    ;;
 qb64pe-names)
     # the release's own binary has no names: the same source compiled the same way, the names kept
     rm -rf "$OUT/install" && cp -r "$QB" "$OUT/install" || exit 2
