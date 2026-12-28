@@ -12,7 +12,10 @@
 #   2. each program NAME (default: the list below) is built by
 #      scripts/web-build.sh, and emcc's own glue for it must be contained in
 #      the kit's: imports, exports, JSPI lists and code, and the address range
-#      of its read-only data (web-kit-test.mjs glue);
+#      of its read-only data. Memory limits, stack, flags for arithmetic and
+#      the runtime must be the normal build's too (web-kit-test.mjs glue);
+#      deepcable is also translated in parts (qbooster --split-size), which
+#      the kit must link from an object each (web-kit-test.mjs split);
 #   3. breaks made in copies of the kit are all found (web-kit-test.mjs broken);
 #   4. in headless Chrome, the program compiled at -O0 and linked with the kit
 #      by the image's own Clang and LLD must do what the normal build does. The
@@ -82,6 +85,14 @@ for name in "${PROGRAMS[@]}"; do
         head -n 30 "$OUT/$name.obj/kit.log" >&2
         die "cannot build $name with the kit"
     fi
+    if [ "$name" = deepcable ]; then
+        mkdir -p "$OUT/$name.split.obj" && cp -r "$OUT/$name.kit" "$OUT/$name.split" && rm "$OUT/$name.split/jspi/program.wasm" || exit 2
+        if ! (cd "$(dirname "$bas")" && timeout 300 "$ROOT/build/qbooster" --split-size 20000 "$(basename "$bas")" \
+            -o "$OUT/$name.split.obj/$name.c") </dev/null; then
+            die "cannot translate $name in parts"
+        fi
+        check timeout 900 node scripts/web-kit-test.mjs split "$KIT" "$OUT/$name.split.obj/$name.c" "$OUT/$name.split/jspi/program.wasm"
+    fi
 done
 first=${PROGRAMS[0]}
 check timeout 600 node scripts/web-kit-test.mjs broken "$KIT" "$OUT/$first" "$first" "$OUT"
@@ -101,12 +112,16 @@ for name in "${PROGRAMS[@]}"; do
     read -r _ kind args <<<"$(program "$name")"
     query="?scale=1"
     [ "$kind" != keepalive ] || query="?args=${base%/}"
-    for page in "$name" "$name.kit"; do
+    pages=("$name" "$name.kit")
+    [ ! -d "$OUT/$name.split" ] || pages+=("$name.split")
+    for page in "${pages[@]}"; do
         # shellcheck disable=SC2086
         check timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "$base$page/$query" --wasm jspi \
             --check "$kind" $args --report "$OUT/$page.json"
     done
-    check cmp "$OUT/$name.json" "$OUT/$name.kit.json"
+    for page in "${pages[@]:1}"; do
+        check cmp "$OUT/$name.json" "$OUT/$page.json"
+    done
     [ "$name" != play_func ] || check grep -q '"audio": true' "$OUT/$name.kit.json"
 done
 echo "web-kit-test: $passed passed, $failed failed"

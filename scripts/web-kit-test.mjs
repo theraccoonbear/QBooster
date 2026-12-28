@@ -8,13 +8,17 @@
 //        node scripts/web-kit-test.mjs glue KIT PAGE NAME
 //          PAGE is NAME's normal build by scripts/web-build.sh: everything in emcc's own JSPI glue for
 //          the program is in the kit's glue, and the program's objects linked with the kit have the
-//          read-only data range that emcc wrote into that glue
+//          read-only data range that emcc wrote into that glue, and the memory limits and stack of the
+//          normal module; the kit's compile flags for arithmetic and its runtime are the Makefile's
+//        node scripts/web-kit-test.mjs split KIT FILE.c OUT.wasm
+//          FILE.c, translated with --split-size, is more than one part, and compiles at -O0 and links
+//          into OUT.wasm from one object for each
 //        node scripts/web-kit-test.mjs broken KIT PAGE NAME WORK
 //          the checks above find each of a list of breaks made in copies of the kit
 // Prints one line per finding; exits 0 when there is none.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { bakedRanges, build, link, readGlue, readManifest, readModule, readRange, run, useModuleRange, verify } from './web-kit.mjs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { bakedRanges, build, link, readGlue, readManifest, readMemory, readModule, readRange, run, sha256, useModuleRange, verify } from './web-kit.mjs';
 
 const lacks = (have, want) => want.filter((x) => !have.includes(x));
 
@@ -82,14 +86,38 @@ function compareGlue(kitText, emccText, name) {
   return bad;
 }
 
+// what the project builds a program with: make print-cflags and print-libs
+const setting = async (what) => {
+  const r = await run('make', ['--no-print-directory', '-s', 'TARGET=wasm', 'BACKEND=browser', 'WASM=jspi', what]);
+  if (r.status !== 0)
+    throw new Error('make ' + what + ': ' + r.text.slice(0, 500));
+  return r.text.trim().split(/\s+/);
+};
+let project;
+async function checkSettings(kit) {
+  const [cflags, libs] = await (project ||= Promise.all([setting('print-cflags'), setting('print-libs')]));
+  const { compile } = readManifest(kit), bad = [];
+  // every -f option in order, so that one that is missing, added or overridden shows; emcc adds the exception
+  const f = (list) => list.filter((a) => a.startsWith('-f') && a !== '-fignore-exceptions').join(' ');
+  if (f(compile) !== f(cflags))
+    bad.push('the kit compiles with ' + f(compile) + ', the project with ' + f(cflags));
+  bad.push(...lacks(compile, ['-ffp-contract=off', '-fwrapv']).map((x) => 'the kit compiles without ' + x),
+    ...compile.filter((a) => a.startsWith('-O')).map((a) => 'the manifest has an optimisation level: ' + a));
+  const runtime = libs.find((a) => a.endsWith('.a'));
+  if (!readFileSync(runtime).equals(readFileSync(join(kit, 'lib/libqbrt.a'))))
+    bad.push('the kit\'s runtime is not ' + runtime);
+  return bad;
+}
+
 const page = (dir, name) => ({
+  wasm: join(dir, 'jspi', name + '.wasm'),
   text: readFileSync(join(dir, 'jspi', name + '.js'), 'utf8'),
   objects: readdirSync(dir + '.obj/obj-jspi').filter((f) => f.endsWith('.o')).map((f) => join(dir + '.obj/obj-jspi', f)),
 });
 
 async function glue(kit, dir, name, work = dir + '.obj') {
-  const { text, objects } = page(dir, name), kitText = readFileSync(join(kit, 'glue/program.js'), 'utf8');
-  const bad = [...verify(kit), ...compareGlue(kitText, text, name)];
+  const { text, objects, wasm: normal } = page(dir, name), kitText = readFileSync(join(kit, 'glue/program.js'), 'utf8');
+  const bad = [...verify(kit), ...await checkSettings(kit), ...compareGlue(kitText, text, name)];
   const wasm = join(work, 'kit-O2.wasm'), r = await link(kit, wasm, objects);
   if (r.status !== 0 || r.text)
     return [...bad, 'the link printed or failed (' + r.status + '): ' + r.text.slice(0, 1000)];
@@ -97,8 +125,29 @@ async function glue(kit, dir, name, work = dir + '.obj') {
   bad.push(...checkModule(readGlue(kitText), m));
   if (!baked.length || baked.some((b) => String(b) !== String(range)))
     bad.push('the read-only data is at ' + JSON.stringify(range) + ', emcc has ' + JSON.stringify(baked));
+  const memory = await readMemory(m);
+  for (const [what, v] of Object.entries(await readMemory(await readModule(readFileSync(normal)))))
+    if (memory[what] !== v)
+      bad.push('the ' + what + ' is ' + memory[what] + ', in the normal build ' + v);
   if (!bad.length)
     console.log('web-kit-test ' + name + ': emcc\'s glue is in the kit\'s; ' + m.imports.length + ' imports, read-only data at ' + range.join('-'));
+  return bad;
+}
+
+async function split(kit, file, out) {
+  const stem = basename(file, '.c') + '.';
+  // counted here from what qbooster wrote, not with the kit's own way to find the parts
+  const written = readdirSync(dirname(file)).filter((f) => f.startsWith(stem) && /^\d+\.c$/.test(f.slice(stem.length)));
+  if (written.length < 2)
+    return ['a split program needs more than one part, ' + file + ' has ' + written.length];
+  const r = await build(kit, out, '-O0', file);
+  if (r.status !== 0 || r.text)
+    return ['status ' + r.status + ': ' + r.text.slice(0, 1000)];
+  if (r.objects !== written.length)
+    return [written.length + ' parts, but ' + r.objects + ' objects were linked'];
+  const bad = checkModule(readGlue(readFileSync(join(kit, 'glue/program.js'), 'utf8')), await readModule(readFileSync(out)));
+  if (!bad.length)
+    console.log('web-kit-test: ' + file.replace(/^.*\//, '') + ' compiles in ' + written.length + ' parts and links with the kit');
   return bad;
 }
 
@@ -110,7 +159,7 @@ async function broken(kit, dir, name, work) {
       throw new Error('nothing to change in ' + file + ': ' + from);
     writeFileSync(f, b);
   };
-  const js = (from, to) => change('glue/program.js', from, to);
+  const js = (from, to) => change('glue/program.js', from, to), manifest = (from, to) => change('manifest.json', from, to);
   // what is done to the kit, and what a finding must say
   const breaks = [
     ['an import missing from the glue', js('fd_seek:function', 'fd_seek_gone:function'), 'lacks "fd_seek"'],
@@ -122,6 +171,19 @@ async function broken(kit, dir, name, work) {
     ['a JavaScript symbol missing from the link', change('lib/glue-imports.stub', /^qbrt_browser_js_present:.*\n/m, ''), 'undefined symbol: qbrt_browser_js_present'],
     ['another layout of the memory', change('manifest.json', '--global-base=1024', '--global-base=2048'), 'the read-only data is at'],
     ['an export missing from the link', change('manifest.json', /\s*"--export=setThrew",/, ''), 'does not export setThrew'],
+    ['no stack size', manifest(/\s*"-z",\s*"stack-size=\d+",/, ''), 'the start of the stack is'],
+    ['a small stack', manifest(/"stack-size=\d+"/, '"stack-size=65536"'), 'the start of the stack is'],
+    ['another maximum memory', manifest(/"--max-memory=\d+"/, '"--max-memory=1073741824"'), 'the maximum memory is'],
+    ['another initial memory', manifest(/"--initial-memory=\d+"/, '"--initial-memory=67108864"'), 'the initial memory is'],
+    ['no wrapping of integers', manifest(/\s*"-fwrapv",/, ''), 'compiles without -fwrapv'],
+    ['contracted floating point', manifest('"-ffp-contract=off"', '"-ffp-contract=fast"'), 'compiles without -ffp-contract=off'],
+    ['relaxed floating point', manifest('"-fwrapv",', '"-fwrapv", "-ffast-math",'), 'the kit compiles with'],
+    ['another runtime, with its checksum', (copy) => {
+      const lib = readFileSync(join(copy, 'lib/libhtml5.a')), m = readManifest(copy);
+      m.files['lib/libqbrt.a'] = { size: lib.length, sha256: sha256(lib) };
+      writeFileSync(join(copy, 'lib/libqbrt.a'), lib);
+      writeFileSync(join(copy, 'manifest.json'), JSON.stringify(m));
+    }, 'the kit\'s runtime is not'],
     ['a changed library', (copy) => writeFileSync(join(copy, 'lib/libnoexit.a'), '!<arch>\n'), 'lib/libnoexit.a is not the file of the manifest'],
   ];
   const bad = [];
@@ -158,8 +220,9 @@ async function broken(kit, dir, name, work) {
 const [op, ...args] = process.argv.slice(2);
 const bad = op === 'cases' && args.length === 3 ? await cases(args[0], args[1], +args[2])
   : op === 'glue' && args.length === 3 ? await glue(...args)
+  : op === 'split' && args.length === 3 ? await split(...args)
   : op === 'broken' && args.length === 4 ? await broken(...args)
-  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | broken KIT PAGE NAME WORK'];
+  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK'];
 for (const b of bad.slice(0, 60))
   console.log('web-kit-test' + (op === 'glue' ? ' ' + args[2] : '') + ': FAIL ' + b);
 process.exitCode = bad.length ? 1 : 0;

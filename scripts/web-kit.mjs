@@ -87,17 +87,47 @@ export async function readModule(bytes) {
   const module = await WebAssembly.compile(bytes);
   const need = WebAssembly.Module.imports(module);
   return {
-    module, need, imports: need.map((i) => i.name).sort(), notFunctions: need.filter((i) => i.kind !== 'function').map((i) => i.name),
+    bytes, module, need, imports: need.map((i) => i.name).sort(), notFunctions: need.filter((i) => i.kind !== 'function').map((i) => i.name),
     exports: WebAssembly.Module.exports(module).map((e) => e.name).sort(),
   };
 }
-// The range of its read-only data: exported, so it has to be instantiated, with imports that do nothing.
-export async function readRange(m) {
+// A fresh instance's exports, with imports that do nothing.
+async function instance(m) {
   const env = {};
   for (const i of m.need)
     (env[i.module] ||= {})[i.name] = () => 0;
-  const x = (await WebAssembly.instantiate(m.module, env)).exports;
+  return (await WebAssembly.instantiate(m.module, env)).exports;
+}
+// The range of its read-only data.
+export async function readRange(m) {
+  const x = await instance(m);
   return x.__rodata_start && x.__rodata_end ? [x.__rodata_start.value, x.__rodata_end.value] : null;
+}
+// The memory it starts with, how far that can grow, and where the stack starts: the stack lies
+// between the data and the heap, so for the same objects that address follows from its size.
+export async function readMemory(m) {
+  const x = await instance(m), b = m.bytes;
+  let at = 8;
+  const leb = () => {
+    let v = 0;
+    for (let s = 1; ; s *= 128) {
+      const c = b[at++];
+      v += (c & 127) * s;
+      if (c < 128)
+        return v;
+    }
+  };
+  while (at < b.length) {
+    const id = b[at++], size = leb(), next = at + size;
+    if (id === 5) {
+      const count = leb(), flags = leb(), first = leb() * 65536, max = flags & 1 ? leb() * 65536 : 0;
+      if (count !== 1)
+        break;
+      return { 'initial memory': first, 'maximum memory': max, 'start of the stack': x.emscripten_stack_get_current() };
+    }
+    at = next;
+  }
+  throw new Error('the module does not have one memory of its own');
 }
 
 // The arguments with the kit's directory, the module's name and the objects in place.
@@ -121,7 +151,7 @@ export const parts = (file) => {
   return p.length ? p : [file];
 };
 
-// Compiles FILE.c (its parts one after the other) and links it into OUT.
+// Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked.
 export async function build(kit, out, level, file, manifest = readManifest(kit)) {
   const work = mkdtempSync(join(tmpdir(), 'web-kit-')), objects = [];
   let text = '';
@@ -134,7 +164,7 @@ export async function build(kit, out, level, file, manifest = readManifest(kit))
         return { status: r.status, text };
       objects.push(o);
     }
-    return await link(kit, out, objects, manifest).then((r) => ({ status: r.status, text: text + r.text }));
+    return await link(kit, out, objects, manifest).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length }));
   } finally {
     rmSync(work, { recursive: true });
   }
