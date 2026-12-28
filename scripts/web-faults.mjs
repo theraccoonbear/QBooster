@@ -1,5 +1,6 @@
 // A server between a page's tests and the server of its files, which does harm to one file at a time
-// (scripts/web-load-test.mjs, scripts/web-run-test.mjs).
+// (scripts/web-load-test.mjs, scripts/web-run-test.mjs). It lets the browser keep nothing, so that each load of a
+// page asks for every file.
 //
 //   const f = await Faults.start('http://127.0.0.1:N/');
 //   f.url                               the address to use in its place
@@ -54,7 +55,7 @@ export class Faults {
     }
     const r = await fetch(new URL(path.slice(1), target)), body = this.instead[path] ?? Buffer.from(await r.arrayBuffer());
     delete this.instead[path];
-    res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type'), 'Content-Length': body.length, 'Cache-Control': r.headers.get('cache-control') ?? 'no-store' });
+    res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type'), 'Content-Length': body.length, 'Cache-Control': 'no-store' });
     if (!harm)
       return res.end(body);
     if (harm === 'slow') {

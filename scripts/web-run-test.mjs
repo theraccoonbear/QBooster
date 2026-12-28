@@ -389,7 +389,6 @@ const checks = {
     const faults = await Faults.start(opt.url);
     try {
       const tab = await Tab.open(t.browser, 'window.qbrtPatience = 1500;', faults.url);
-      await tab.page.send('Network.setCacheDisabled', { cacheDisabled: true });
       const why = { missing: 'the server answered 404', refused: 'the connection failed', cut: 'the connection failed', silent: 'nothing came for 2 seconds', stuck: 'nothing came for 2 seconds' };
       let fresh = () => tab.page.eval('qbrtRun.builder = new qbrtRun.Builder({}); 1');
       const program = '$CONSOLE:ONLY\nPRINT 1\nSYSTEM\n';
