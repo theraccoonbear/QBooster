@@ -36,7 +36,7 @@ A switch per page, off by default, turns it on. A page without it keeps ADR-1343
 | `chmod` of the helper scripts | no effect: every compile issues it before `make` (M:13470, 13490), and a page has no use for the scripts |
 
 - A command is recognised by its first word and the operands it needs, not by its whole text, so an added `make` variable does not break it.
-- **Any other command is reported visibly on the page**, with its text, and has ADR-1343's result. It is never ignored silently. This includes an `xdg-open` of anything but the log, until that is given a meaning.
+- **Any other command is reported visibly on the page**, with its text, and has ADR-1343's result, and so is one that fails with an exception, with the error. Neither is ignored silently. This includes an `xdg-open` of anything but the log, until that is given a meaning.
 
 ### 2. Two insertions carry what does not pass through SHELL
 
@@ -47,7 +47,7 @@ They are made in a scratch copy of the pinned source when the browser build is m
 
 ### 3. The form of the insertions
 
-- Our code is in its own BASIC file, which is appended to the scratch copy. At each of the two places one line that calls it is inserted.
+- Our code is in its own BASIC file, which is appended to the scratch copy. At each of the two places one line that calls it is inserted. A third inserted line declares the variable that stands for `_CLIPBOARD$` and goes with that stand-in (section 5).
 - An insertion point is given by file name, line number and the SHA-256 of the whole file. A unified diff is not used: with context it repeats upstream lines, and without context it can be applied in the wrong place unnoticed.
 - So **the checked-in files carry no upstream lines**. They do name the upstream variables and procedures that they use. The scratch copy, and everything built from it, contains upstream source.
 
@@ -71,10 +71,15 @@ qbooster does not translate every keyword of the source yet. Until it does, the 
 - **How it ends.** The window of a program with a screen goes at its end, as on a desktop. The text of a console program, or of one that ends with a status, stays until a key or Close. Stop removes the frame, whatever the program does. The IDE then has the keyboard.
 - **Stop during a build** ends the build without an error of the program.
 - **One program at a time:** another start removes the running one.
+- **The browser's own keys.** F5 also loads a page again, and the text of the editor is only in the memory of the page. So the page and the program's frame take every key from the browser at all times: the frame from its first script on, and it cannot have the focus before that. Any other way out of the page asks first. A page that is left all the same loses the text (#762).
 
 ### 7. The pin
 
 QB64-PE stays at 4.5.0, the oracle's version (ADR-1331): tag commit `c8c207fd4553d3bb262eb5f4fcd6327fdaeafd6b`, installed from the release archive whose SHA-256 is in `scripts/install-qb64pe.sh`.
+
+### 8. What a failed build may show
+
+The compilers quote the source that they reject, and CI's logs are public. So `scripts/web-ide.sh` keeps all output of the IDE's build in `build/web-ide/build.log` and shows only the file, the line and the message of each error, without what can come from the source (`scripts/web-ide-log.mjs`).
 
 ## Alternatives
 
@@ -89,6 +94,7 @@ QB64-PE stays at 4.5.0, the oracle's version (ADR-1331): tag commit `c8c207fd455
 
 - Files shared between the program and the IDE, arguments of the program from the IDE's Run menu (they are passed, no test covers them), and `$DEBUG`, which needs a connection between the two.
 - An Asyncify build of the IDE, for browsers without JSPI (#724). The page is built for JSPI only.
+- The guards know the IDE's files by name and by a few strings, not by content (#763).
 - The licence question (#708). It gates publishing any build that contains QB64-PE source or files, the Pages previews of pull requests included. That the insertion files carry no upstream lines does not answer it.
 
 ## Consequences
