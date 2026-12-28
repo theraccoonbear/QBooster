@@ -1,6 +1,6 @@
 # ADR-1711: In a browser build of the QB64-PE IDE, the runtime serves the IDE's SHELL commands and two build-time insertions carry the source text and the error line
 
-- **Status:** Accepted; implemented by #714 (`scripts/web-ide.sh`, `tools/web-ide/`), but for `$DEBUG` and an Asyncify build (#724)
+- **Status:** Accepted (implemented, #714, but for `$DEBUG` and an Asyncify build, #724)
 - **Date:** 2026-12-27
 - **Related:** #711, #708, #712, #714, #318, #551; ADR-1343 (amended: the browser's `SHELL`), ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1331, ADR-1592, ADR-1629, ADR-1731
 
