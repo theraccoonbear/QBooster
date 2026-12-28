@@ -1,6 +1,6 @@
-' Every key the program gets, for the phone's keyboard (docs/adr/1779-*.md; scripts/web-test-keyboard.mjs): INKEY$'s bytes, a sum of what _KEYDOWN shows (1 Shift, 2 Ctrl, 4 Alt, 8 the letter j), the mouse button; Home, End, F11 and F12 move, show and hide the cursor, @ moves it 1.5 seconds later, F10 ends
+' Every key the program gets, for the phone's keyboard (docs/adr/1779-*.md; scripts/web-test-keyboard.mjs): INKEY$'s bytes, a sum of what _KEYDOWN shows (1 Shift, 2 Ctrl, 4 Alt, 8 the letter j), the mouse button at each message and, as state, when all are read; Home, End, F11 and F12 move, show and hide the cursor, @ moves it 1.5 seconds later, F10 ends
 $CONSOLE
-DIM k AS STRING, held AS LONG, was AS LONG, button AS LONG, wasbutton AS LONG, moves AS DOUBLE
+DIM k AS STRING, held AS LONG, was AS LONG, button AS LONG, wasbutton AS LONG, wasstate AS LONG, moves AS DOUBLE
 WIDTH 80, 25
 LOCATE 1, 1, 1
 say "ready"
@@ -33,6 +33,9 @@ DO
         IF button <> wasbutton THEN say "mouse " + LTRIM$(STR$(button)) + STR$(_MOUSEX) + STR$(_MOUSEY)
         wasbutton = button
     LOOP
+    button = _MOUSEBUTTON(1)
+    IF button <> wasstate THEN say "state " + LTRIM$(STR$(button))
+    wasstate = button
 LOOP
 
 SUB say (text AS STRING)

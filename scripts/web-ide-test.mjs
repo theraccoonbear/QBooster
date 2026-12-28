@@ -510,6 +510,36 @@ const checks = {
     await t.shows("'the");
   },
 
+  // The text at twice the size stays so while a long line is typed, and a menu, which the IDE draws away
+  // from the text cursor and without one, can be seen
+  async phonemenu(t) {
+    const canvas = () => t.box('Module.qbrtState().canvas');
+    const whole = async () => { const [left, , right] = await canvas(); return left >= -1 && right <= 391; };
+    const failed = (e) => failures.push(e.message);
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.ide('qbCover(340)');
+    await until('text of a size to read', async () => !await whole(), 5000).catch(failed);
+    await t.ide('{ const { canvas } = Module.qbrtState(); window.__sizes = []; const look = () => { const w = Math.round(canvas.getBoundingClientRect().width); if (__sizes.at(-1) !== w) __sizes.push(w); requestAnimationFrame(look); }; look(); } 1');
+    for (const c of "'" + 'a comment as long as this '.repeat(4).slice(0, 88)) {
+      await t.page.send('Input.insertText', { text: c });
+      await sleep(40);
+    }
+    await t.settled();
+    expect('widths of the screen while a line was typed', (await t.ide('__sizes')).length, 1);
+    expect('the start of the line is out of view', (await canvas())[0] < -100, true);
+    await t.bar('Alt');
+    await t.page.send('Input.insertText', { text: 'f' });
+    await t.shows('Save As');
+    await until('the whole width with a menu', whole, 5000).catch(failed);
+    for (let i = 0; i < 3 && (await t.lines()).some((l) => l.includes('Save As')); i++) {
+      await t.bar('Esc');
+      await t.settled();
+    }
+    await until('the size as before after the menu', async () => !await whole(), 5000).catch(failed);
+    expect('the end of the line in view', (await canvas())[0] < -100, true);
+  },
+
   // The IDE's own check of the source goes on, and what it refuses is not built
   async syntax(t) {
     await t.type('PRINT 1\nFOR i = 1 TO\nPRINT 2\n');
@@ -873,6 +903,7 @@ const opened = {
   include: [INCLUDING, '/app/dossié/main.bas'],
   phone: [{}, '', { phone: true }],
   phonemoves: [{}, '', { phone: true }],
+  phonemenu: [{}, '', { phone: true }],
 };
 
 let failed = 0;

@@ -298,6 +298,41 @@ for (const { name, gives, steps } of PHONES) {
   check('the full stop in two edits', r.give(), 'hello <. ');
 }
 {
+  // what was deleted before a move has no part in what comes after it
+  const r = rig();
+  r.type('x ');
+  r.del();
+  r.editor.moved();
+  r.edit('insertText', '. ', (v) => v + '. ');
+  check('a full stop after a move is not one of two spaces', r.give(), 'x <. ');
+  r.type(' ');
+  r.editor.moved();
+  r.del();
+  r.editor.moved();
+  r.edit('deleteWordBackward', null, (v) => v.slice(0, -5));
+  check('nor is a word deleted after a move a held Backspace', r.give(), ' <');
+}
+{
+  // a program that was not typed to for long gets no more at once than any other
+  const r = rig();
+  r.pass(60000);
+  r.type('x'.repeat(100));
+  r.poll();
+  check('ten keys at once after a long time', r.at.filter(([, , v]) => v).length, 10);
+  r.pass(10 * 35 + 20);
+  check('then one in 35 ms', r.at.filter(([, , v]) => v).length, 20);
+}
+{
+  // a finger's press and its release are apart as the program gets them, and what comes behind waits
+  const clock = new Clock(), pace = new kb.Pace(clock), got = [];
+  const queue = [{ finger: true }, 'press', { finger: true }, 'release', { finger: true }, 'press', { finger: true }, 'release', 'key'];
+  clock.advance(500);
+  for (let t = 0; t <= 200; t += 10, clock.advance(10))
+    while (!pace.waits(queue) && queue.length)
+      got.push(queue.shift() + ' ' + t);
+  check('two short taps', got, ['press 0', 'release 60', 'press 120', 'release 180', 'key 180']);
+}
+{
   const r = rig();
   r.edit('insertCompositionText', 'teh', (v) => v + 'teh', true);
   r.area.send('blur');

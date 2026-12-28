@@ -107,7 +107,8 @@ addToLibrary({
   // Pointer moves, which a pointer over the page makes without end, stop being
   // taken at 1024 waiting events so that they cannot crowd keys out.
   // Marks among them hold back what stands behind: { until } a key that pastes,
-  // { turn } and { hold } the keys of typed text (keyboard.js, Pace).
+  // { turn } and { hold } the keys of typed text, { finger } a finger's press
+  // and its release (keyboard.js, Pace).
   $qbrtWebQueue__deps: ['$qbrtWeb'],
   $qbrtWebQueue: (type, code, value, mods, x, y) => {
     var n = qbrtWeb.events.length;
@@ -225,6 +226,8 @@ addToLibrary({
       var now = e.buttons | 0;
       if (e.type === 'pointermove' || e.type === 'pointerdown' && (now & ~held))
         moveTo(p);
+      if (e.pointerType === 'touch' && now !== held)
+        s.events.push({ finger: true });
       for (var [bit, x11] of bits)
         if ((now ^ held) & bit)
           qbrtWebQueue(4, x11, now & bit ? 1 : 0, 0, p[0], p[1]);

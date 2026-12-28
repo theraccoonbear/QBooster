@@ -78,6 +78,19 @@ class Phone {
     await this.page.finger('end', 1);
   }
 
+  // Taps shorter than Chrome keeps the page's timers back after a finger lands (some 100 ms), and two in quick
+  // succession: a program that empties _MOUSEINPUT and then reads _MOUSEBUTTON sees each press and release
+  async shortTaps(what, x, y) {
+    this.read = (await this.page.eval('qbrtPage.output')).split('\n').length - 1;
+    for (const [ms, gap] of [[30, 250], [50, 250], [80, 250], [40, 60], [40, 250]]) {
+      await this.page.finger('start', 1, x, y);
+      await sleep(ms);
+      await this.page.finger('end', 1);
+      await sleep(gap);
+    }
+    await this.gives('five short taps, ' + what, Array(5).fill(['state -1', 'state 0']).flat(), ['state']);
+  }
+
   async tap(key) {
     for (let i = 0; i < 6; i++) {
       const { keys } = await this.look(), r = keys[key];
@@ -300,6 +313,8 @@ export async function keyboard(page, tools) {
   await p.insert('the ');
   await p.gives('a slow correction without a move', codes('teh<<he '));
 
+  await p.shortTaps('the keyboard open', mx, my);
+
   // a long text, and what is done before all of it is out
   const long = 'abcdefghijklmnopqrstuvwxyz'.repeat(4);
   const whole = async (what, then, more) => {
@@ -464,6 +479,7 @@ export async function keyboard(page, tools) {
   await p.tapAt(200, (v.canvas[1] + v.canvas[3]) / 2);
   await until('the click', async () => (await p.lines(['mouse'])).length === 2, 3000);
   p.check('a tap on the screen is a click', (await p.lines(['mouse']))[0].startsWith('mouse -1 '), await p.lines(['mouse']));
+  await p.shortTaps('the controls closed', 200, (v.canvas[1] + v.canvas[3]) / 2);
   p.check('a tap on another row opens nothing', (await p.look()).state === 'closed');
   // a finger is higher than a row: 14 pixels beside its middle are still on it, 24 are not
   const row = (v.cursor[1] + v.cursor[3]) / 2;
@@ -501,6 +517,7 @@ export async function keySwitch(page, tools) {
     const pad = () => page.eval('(() => { const r = document.querySelector(".qbrt-touch [data-control=a]").getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()');
     let v = await p.look(), a = await pad();
     p.check('the pad is there with a button for the keyboard', v.keys.open && a[2] > a[0] && within(a, v.see) && apart(a, sides(v.keys.open)), [a, v.keys]);
+    await p.shortTaps('beside a pad', (v.canvas[0] + v.canvas[2]) / 2, (v.canvas[1] + v.canvas[3]) / 2);
     p.check('and covers no part of the screen', apart(a, v.canvas) && apart(sides(v.keys.open), v.canvas), [a, v]);
     // with a button of the pad still held
     await page.finger('start', 1, (a[0] + a[2]) / 2, (a[1] + a[3]) / 2);

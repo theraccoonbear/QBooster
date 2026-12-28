@@ -44,7 +44,9 @@ var qbrtKeyboard = ((touch, keys) => {
                  cancel: (h) => { clearTimeout(h); clearInterval(h); }, now: () => performance.now() };
   // A key typed as text is down this long, unless the next one comes first: a
   // phone's keyboard does not say how long, and a program that polls _KEYDOWN
-  // must see it.
+  // must see it. A finger's press on the screen and its release are always so far
+  // apart, as the program gets them, and so is the next press: a program that
+  // empties _MOUSEINPUT and then reads _MOUSEBUTTON must see each.
   const HOLD = 60;
   // INKEY$ keeps 15 characters that the program has not read. A longer text (a
   // swiped word, a paste, lines a keyboard puts in) goes out at this pace, in
@@ -53,14 +55,16 @@ var qbrtKeyboard = ((touch, keys) => {
 
   // The pace of typed keys in the page's queue of events (browser.js): a mark
   // { turn: true } stands before a press, { hold: n } before the n events of its
-  // release. Everything else waits in its place behind them: a click, a key of
-  // the bar or of a real keyboard, the loss of the focus.
+  // release, { finger: true } before a finger's press on the screen and before its
+  // release. Everything else waits in its place behind them: a click,
+  // a key of the bar or of a real keyboard, the loss of the focus.
   class Pace {
     constructor(clock = real) {
       this.clock = clock;
       this.room = BURST;
       this.at = clock.now();
       this.since = -Infinity;   // the last press
+      this.touched = -Infinity; // the last press or release of a finger
     }
 
     // whether the first event of the queue waits; marks that are over are taken out
@@ -69,8 +73,12 @@ var qbrtKeyboard = ((touch, keys) => {
       this.room = Math.min(BURST, this.room + (now - this.at) / PACE);
       this.at = now;
       for (; queue.length; queue.shift()) {
-        const { turn, hold } = queue[0];
-        if (turn) {
+        const { turn, hold, finger } = queue[0];
+        if (finger) {
+          if (now - this.touched < HOLD)
+            return true;
+          this.touched = now;
+        } else if (turn) {
           if (this.room < 1)
             return true;
           this.room--;
@@ -383,6 +391,10 @@ var qbrtKeyboard = ((touch, keys) => {
   const QUIET = 1000;
   // One hidden for less is still there: the IDE hides it while it checks a line.
   const BLINK = 300;
+  // One hidden for longer than this makes way for a menu, which can be anywhere:
+  // the whole width is shown. The IDE hides it for up to 70 ms at each key in a
+  // program of 1800 lines, on a desktop; a phone is some times slower.
+  const MENU = 600;
 
   // The rows and pages of a bar as wide as w for count keys beside the fixed
   // ones, where the screen would leave the height spare
@@ -456,6 +468,7 @@ var qbrtKeyboard = ((touch, keys) => {
       this.cursor = null;
       this.stood = null;        // where it was shown last
       this.gone = 0;            // when it was hidden
+      this.whole = null;        // the timer of a longer time without it, then true
       this.follow = null;       // the cursor, until the screen is placed for it
       this.text = false;        // the program has shown a text cursor
       this.seenBox = null;
@@ -648,8 +661,9 @@ var qbrtKeyboard = ((touch, keys) => {
       return v;
     }
 
+    // the menus of a program that has hidden its cursor can be anywhere
     zoomed() {
-      return this.zoom ?? (this.small ? ZOOMED : 1);
+      return this.zoom ?? (this.small && this.whole !== true ? ZOOMED : 1);
     }
 
     // The program's text cursor in screen pixels, x, y, w, h, or null. One that
@@ -659,8 +673,15 @@ var qbrtKeyboard = ((touch, keys) => {
       if (box ? old && box.every((n, i) => n === old[i]) : !old)
         return;
       this.cursor = box;
+      clearTimeout(this.whole);
+      this.whole = null;
       if (!box) {
         this.gone = performance.now();
+        this.whole = setTimeout(() => {
+          this.whole = true;
+          if (this.small && this.zoom === null)
+            this.host.place();
+        }, MENU);
         return;
       }
       const first = !this.text, was = this.stood;
