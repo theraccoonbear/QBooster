@@ -36,7 +36,7 @@ function report(stacks, unit) {
 
 if (what === 'native') {
   const [, , , samples, program] = process.argv, lines = readFileSync(samples, 'latin1').split('\n');
-  const maps = lines.filter((l) => l.startsWith('map ')).map((l) => l.split(' ')).map(([, a, b, off, path = '']) => ({ a: parseInt(a, 16), b: parseInt(b, 16), off: parseInt(off, 16), path }));
+  const maps = lines.filter((l) => l.startsWith('map ')).map((l) => l.split(' ')).map(([, a, b, off, path = '']) => ({ a: parseInt(a, 16), b: parseInt(b, 16), off: parseInt(off, 16), path: path.endsWith('/qb64pe') ? program : path }));
   const symbols = (path, ...args) => {
     try {
       return execFileSync('nm', ['-C', '--defined-only', ...args, path], { encoding: 'latin1', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] })
@@ -70,7 +70,7 @@ if (what === 'native') {
       if (names[mid][0] <= place) lo = mid + 1; else hi = mid;
     }
     // a stripped library knows few of its names
-    return m.path === maps.find((x) => short(x.path) === short(program))?.path && lo ? names[lo - 1][1] : short(m.path);
+    return m.path === program && lo ? names[lo - 1][1] : short(m.path);
   };
   const stacks = [];
   for (const l of lines.filter((x) => /^[0-9a-f]+ /.test(x))) {

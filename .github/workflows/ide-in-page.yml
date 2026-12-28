@@ -45,13 +45,11 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh scripts/ide-pass.sh native-build
       - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe
-      - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe
       - run: scripts/dev.sh scripts/ide-pass.sh native O2
-      - run: scripts/dev.sh scripts/ide-pass.sh native O2
-      - run: scripts/dev.sh scripts/ide-pass.sh native O0
       - run: scripts/dev.sh scripts/ide-pass.sh native O2 profile
-      - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe profile
       - run: scripts/dev.sh scripts/ide-pass.sh native O0 profile
+      - run: scripts/dev.sh scripts/ide-pass.sh qb64pe-names
+      - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe profile
 
   page:
     needs: compiler

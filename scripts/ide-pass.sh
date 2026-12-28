@@ -41,11 +41,21 @@ native-build)
         echo "native -$o: $(stat -c %s "$OUT/$o") bytes, $(($(now) - start)) ms to compile"
     done
     ;;
+qb64pe-names)
+    # the release's own binary has no names: the same source compiled the same way, the names kept
+    rm -rf "$OUT/install" && cp -r "$QB" "$OUT/install" || exit 2
+    start=$(now)
+    (cd "$OUT/install" && timeout 2400 ./qb64pe -x -q -f:StripDebugSymbols=false "$OUT/install/source/qb64pe.bas" -o "$OUT/qb64pe") </dev/null >"$OUT/qb64pe-names.log" 2>&1
+    [ -x "$OUT/qb64pe" ] || die "qb64pe did not compile itself"
+    echo "qb64pe with names: $(stat -c %s "$OUT/qb64pe") bytes, $(($(now) - start)) ms to compile"
+    ;;
 native)
     name=$1 dir=$OUT/run-$1
     rm -rf "$dir" && cp -r "$QB" "$dir" || exit 2
     cp "$OUT/config.ini" "$dir/settings/config.ini" && rm -f "$dir/settings/undo.bin" "$dir/internal/temp/tempfoldersearch.bin" || exit 2
-    [ "$name" = qb64pe ] || cp "$OUT/$name" "$dir/qb64pe" || exit 2
+    exe=$OUT/$name
+    [ -x "$exe" ] || exe=$QB/qb64pe
+    cp "$exe" "$dir/qb64pe" || exit 2
     # the first make ends the pass
     mkdir -p "$dir/bin" && printf '#!/bin/sh\necho made >>"%s/made"\nexit 1\n' "$dir" >"$dir/bin/make" && chmod +x "$dir/bin/make" || exit 2
     printf 'wait settings/undo.bin\ntap F5\n' >"$dir/keys.txt"
@@ -95,7 +105,7 @@ native)
     fi
     kill -KILL "$pid"
     wait $job 2>/dev/null
-    [ "${2:-}" != profile ] || timeout 600 node scripts/ide-pass.mjs native "$OUT/$name.samples" "$dir/qb64pe" </dev/null
+    [ "${2:-}" != profile ] || timeout 600 node scripts/ide-pass.mjs native "$OUT/$name.samples" "$exe" </dev/null
     ;;
 page-build)
     # the same objects linked again, the names kept
