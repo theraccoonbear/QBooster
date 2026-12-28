@@ -99,20 +99,21 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 ## Evidence
 
 - The results comment in #318: programs, times, sizes, the IDE, the options looked at.
-- The LLVM build, on GitHub's runner with 4 processors and 16 GB: table generators 171 and 212 s, configuration 73 and 92 s, the program 927 and 1,105 s; 1.7 GB of disk. The two machines' files were equal, byte for byte. The cache entry is 21 MB.
-- Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such a runner, `-O0`, two workers. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Memory is the largest of one tool.
+- The LLVM build, on GitHub's runners with 4 processors and 16 GB, four times: table generators 146 to 217 s, configuration 64 to 92 s, the program 768 to 1,134 s; 1.7 GB of disk. The files of all four were equal, byte for byte. The cache entry is 23 MB.
+- Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such runners, `-O0`, two workers. The two figures are of two runs, on machines of different speed; within a run the compilers can be compared. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Memory is the largest of one tool.
 
-| Program | Compiler | First build, with download | Second build: compile, link | Memory |
+| Program | Compiler | First build, with download | Compile, second build | Memory |
 |---|---|---|---|---|
-| hello-world | own | 1.2 s | 0.1, 0.1 s | 33 MB |
-| | interim | 1.1 s | 0.2, 0.1 s | 34 MB |
-| `apps/deepcable` | own | 1.8 s | 0.4, 0.1 s | 33 MB |
-| | interim | 1.8 s | 0.5, 0.1 s | 35 MB |
-| SSS | own | 12.0 s | 5.4, 0.1 s | 294 MB |
-| | interim | 15.5 s | 9.9, 0.1 s | 262 MB |
-| Large | own | 6.4 s | 3.4, 0.1 s | 294 MB |
-| | interim | stopped at the limit of 120 s for one part | | |
+| hello-world | own | 1.2, 0.9 s | 0.1, 0.1 s | 33 MB |
+| | interim | 1.1, 0.9 s | 0.2, 0.1 s | 34 MB |
+| `apps/deepcable` | own | 1.8, 1.4 s | 0.4, 0.2 s | 33 MB |
+| | interim | 1.8, 1.3 s | 0.5, 0.3 s | 35 MB |
+| SSS | own | 12.0, 7.2 s | 5.4, 3.1 s | 294 MB |
+| | interim | 15.5, 8.9 s | 9.9, 6.0 s | 262 MB |
+| Large | own | 6.4, 5.3 s | 3.4, 2.5 s | 294 MB |
+| | interim | stopped at the limit of 120 s for one part, both times | | |
 
+- Linking took 0.1 s or less for each. The large program is built and compared, but not run: V8 refuses a function with more than 50,000 locals, whichever Clang made it (#734). The check runs it as soon as its module is accepted.
 - Download: our own 66.2 MB, 22.3 MB with `gzip -9`, 14.9 MB with `brotli -11`; the interim one 74.8, 22.7 and 14.6 MB. A build with `-Os` was not tried, since the size is already the interim one's.
 - Our compiler gives the module that the image's native Clang and LLD give, byte for byte, for all 882 conformance cases, deepcable, SSS (6.2 MB) and the large program.
 - `scripts/web-kit.sh`: 40 files, 6.35 MB (1.7 MB as `tar.gz`): 11 libraries 6.0 MB, glue 111 KB, 22 headers.
