@@ -273,8 +273,22 @@ uint64_t qbrt_windowhandle(void);
 void qbrt_screenmove(int32_t x, int32_t y, int32_t passed);
 void qbrt_screenicon(void);
 int32_t qbrt_screenicon_get(void);
+/* The dialogs (core/qbrt_dialog.c, docs/adr/1710-*.md); passed: one bit for each argument */
+void qbrt_messagebox(qbrt_str *title, qbrt_str *text, qbrt_str *icon, int32_t passed);
+int32_t qbrt_messagebox_get(qbrt_str *title, qbrt_str *text, qbrt_str *type, qbrt_str *icon, int32_t button, int32_t passed);
+void qbrt_notifypopup(qbrt_str *title, qbrt_str *text, qbrt_str *icon, int32_t passed);
+qbrt_str *qbrt_inputbox(qbrt_str *title, qbrt_str *text, qbrt_str *initial, int32_t passed);
+qbrt_str *qbrt_openfiledialog(qbrt_str *title, qbrt_str *path, qbrt_str *patterns, qbrt_str *name, int32_t multiple, int32_t passed);
+qbrt_str *qbrt_savefiledialog(qbrt_str *title, qbrt_str *path, qbrt_str *patterns, qbrt_str *name, int32_t passed);
+qbrt_str *qbrt_selectfolderdialog(qbrt_str *title, qbrt_str *path, int32_t passed);
+uint32_t qbrt_colorchooserdialog(qbrt_str *title, int64_t colour, int32_t passed);
 int32_t qbrt_screenexists(void);
 void qbrt_icon(int32_t icon, int32_t small, int32_t passed); /* _ICON (gfx/qbrt_icon.c); passed: 1 = icon, 2 = small */
+/* _CLIPBOARD$ and _CLIPBOARDIMAGE (gfx/qbrt_clipboard.c, docs/adr/1709-*.md) */
+void qbrt_clipboard_set(qbrt_str *text);
+qbrt_str *qbrt_clipboard(void);
+void qbrt_clipboardimage_set(int32_t handle);
+int32_t qbrt_clipboardimage(void);
 void qbrt_console_font(qbrt_str *name, int32_t size);
 void qbrt_console_cursor(int32_t size, int32_t passed);
 int32_t qbrt_consoleinput(void);

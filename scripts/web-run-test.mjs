@@ -2,8 +2,8 @@
 // headless Chrome. Called by scripts/web-run-test.sh.
 //
 // usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [--compiler own] [NAME...]
-//   URL serves the page, built with the interim compiler or with our own (scripts/web-run.sh --compiler); NAME: only these checks (default: all). DIR gets a screenshot of the
-//   graphics program.
+//   URL serves the page, built with the interim compiler or with our own (scripts/web-run.sh --compiler);
+//   NAME: only these checks (default: all). DIR gets a screenshot of the graphics program.
 // Prints one line per check, and at the end the times of the first check; exits 0 when all pass.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -303,17 +303,36 @@ const checks = {
       expect(`no room for ${path} in ${tool}`, [s.state, s.error, s.message.includes(line)].join(), 'error,memory,true');
     }
     // and to write: data that grows until the program no longer fits. Another PRINT each time, or the
-    // object from before is used again. Our own compiler says it in a line of LLVM's, not of libc++abi's.
-    const seen = new Set(), less = opt.compiler === 'own' ? 'memory' : 'bad_alloc';
-    for (let size = 0; size <= 15e6 && !(seen.has('failed to open') && seen.has(less)); size += 25e4) {
+    // object from before is used again. What the linker says depends on the sizes, the library's too, so
+    // none of its messages is waited for: 3 MB from the first size that does not fit.
+    const seen = new Set();
+    let end = 15e6;
+    for (let size = 0; size <= end; size += 25e4) {
       await t.page.eval(`window.__alter = (m) => { if (m.tool === 'clang') m.files['/w/program.c'] = new TextEncoder().encode(new TextDecoder().decode(m.files['/w/program.c']) + '\\n__attribute__((used)) static char room[${size} + 1] = { 1 };\\n'); }; 1`);
       const [kind, text] = await t.page.eval(`qbrtRun.builder.build('a.bas', { 'a.bas': 'PRINT ${size}' }).then(() => ['built', ''], (e) => [e.kind, e.text])`);
       expect(`the kind with ${size} bytes more, ${text}`, kind, /^(built|memory)$/);
-      seen.add(/wasm-ld: error: failed to open \/out\/program\.wasm: Out of memory/.test(text) ? 'failed to open' : /bad_alloc/.test(text) ? 'bad_alloc' : kind);
+      if (kind !== 'built')
+        end = Math.min(end, size + 3e6);
+      seen.add(/ open .*\/out\/program\.wasm: Out of memory/.test(text) ? 'no file' : /bad_alloc/.test(text) ? 'bad_alloc' : kind);
     }
-    expect('no room for /out/program.wasm, and for less, among ' + [...seen].join(), seen.has('failed to open') && seen.has(less), true);
+    expect('a size that does not fit, after ' + [...seen].join(), end < 15e6, true);
     await t.page.eval('window.__alter = null; 1');
     expect('a build after it', await t.builds(), 'built');
+    // each of its messages, from a linker that only says it
+    await t.answer('/worker.mjs', 200, (b) => Buffer.concat([b, Buffer.from('const link = tools["wasm-ld"]; tools["wasm-ld"] = (args, ...rest) => (args.say ? { memory: 0, files: {}, ...args.say } : link(args, ...rest));\n')]));
+    await t.page.eval('window.__kept = qbrtRun.builder; qbrtRun.builder = new qbrtRun.Builder(); 1');
+    for (const [kind, status, line] of [
+      ['memory', 1, 'wasm-ld: error: cannot open output file /out/program.wasm: Out of memory'],
+      ['memory', 1, 'wasm-ld: error: failed to open /out/program.wasm: Out of memory'],
+      ['memory', 'trap', 'libc++abi: bad_alloc was thrown in -fno-exceptions mode'],
+      ['memory', 'trap', 'LLVM ERROR: out of memory'],
+      ['link', 1, 'wasm-ld: error: cannot open output file /out/another.wasm: Out of memory']]) {
+      const say = JSON.stringify({ status, text: line + '\n', reason: status === 'trap' ? 'RuntimeError: unreachable' : '' });
+      await t.page.eval(`window.__alter = (m) => { if (m.tool === 'wasm-ld') m.args = { say: ${say} }; }; 1`);
+      expect('the kind of ' + line, (await t.builds()).split(':')[0], kind);
+    }
+    await t.page.send('Fetch.disable');
+    await t.page.eval('window.__alter = null; qbrtRun.builder = __kept; 1');
     return [...seen].join(', ');
   },
 

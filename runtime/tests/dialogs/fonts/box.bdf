@@ -1,0 +1,27 @@
+STARTFONT 2.1
+COMMENT SDL's message box needs an X11 font of this name pattern, and the X server of scripts/dialog-test.sh has no other: every character is a box.
+FONT -qbooster-box-medium-r-normal--12-120-75-75-c-70-iso8859-1
+SIZE 12 75 75
+FONTBOUNDINGBOX 7 12 0 -2
+STARTPROPERTIES 3
+FONT_ASCENT 10
+FONT_DESCENT 2
+DEFAULT_CHAR 32
+ENDPROPERTIES
+CHARS 1
+STARTCHAR space
+ENCODING 32
+SWIDTH 580 0
+DWIDTH 7 0
+BBX 6 8 0 0
+BITMAP
+FC
+84
+84
+84
+84
+84
+84
+FC
+ENDCHAR
+ENDFONT

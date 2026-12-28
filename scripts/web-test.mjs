@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
@@ -26,6 +26,9 @@
 //         program ran (title() below; docs/adr/1337-*.md).
 //   icon  runtime/tests/browser/icon.bas: the page has no favicon before the program runs, then each
 //         image given to _ICON is its favicon, pixel for pixel (icon() below; docs/adr/1691-*.md).
+//   clipboard  runtime/tests/browser/clipboard.bas: what the program sets is on the system clipboard,
+//         a paste brings the system's text with its key, and the system clipboard is never read
+//         otherwise (clipboard() below; docs/adr/1709-*.md).
 //   touch runtime/tests/pads/touch.bas on a phone's screen (844 by 390, in
 //         landscape): the touch controls come on by themselves, a sequence
 //         of taps on them and drags of the stick is played as touches, and
@@ -103,7 +106,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -134,7 +137,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -164,6 +167,8 @@ async function main() {
       await title(page);
     else if (opt.check === 'icon')
       await icon(page);
+    else if (opt.check === 'clipboard')
+      await clipboard(page);
     else if (opt.check === 'pads')
       await pads(page);
     else if (opt.check === 'touch')
@@ -498,6 +503,176 @@ async function icon(page) {
   await check(2);
   if (!failed)
     say('no favicon before the program, then the first image, then the second in its place');
+}
+
+// clipboard: Chrome's own system clipboard, which the check sets and reads itself with the calls
+// kept from before the hook. The program must never cause a read of it (readText, read), and with
+// a write refused, or no navigator.clipboard (a page not served over HTTPS), keeps its own text
+// until the page has lost the focus.
+const CLIPBOARD_HOOK = `(() => {
+  const c = navigator.clipboard, q = window.qbClip = { reads: 0, refuse: false, noPaste: false,
+    get: c.readText.bind(c), set: c.writeText.bind(c) };
+  for (const name of ['readText', 'read'])
+    c[name] = () => { q.reads++; return Promise.reject(new DOMException('no', 'NotAllowedError')); };
+  c.writeText = (t) => q.refuse ? Promise.reject(new DOMException('no', 'NotAllowedError')) : q.set(t);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, get: () => (q.missing ? undefined : c) });
+  window.addEventListener('paste', (e) => { if (q.noPaste) e.stopImmediatePropagation(); });
+})()`;
+
+async function clipboard(page) {
+  // a text as the program prints it: its length and its first 40 bytes
+  const bytes = (s) => {
+    const b = Buffer.from(s, 'latin1');
+    return ` ${b.length} ` + Array.from(b.subarray(0, 40), (v) => ' ' + v.toString(16).toUpperCase()).join('');
+  };
+  const hex = (s) => bytes(Buffer.from(s, 'utf8').toString('latin1'));
+  const js = JSON.stringify;
+  const NAIVE = 'na\u{ef}ve \u{1F600}\r\ntwo', EURO = 'outside \u{20ac}\nline';
+  await page.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+  const system = () => page.eval('qbClip.get()');
+  const outside = (s) => page.eval(`qbClip.set(${js(s)})`);
+  const flag = (name, v) => page.eval(`void (qbClip.${name} = ${v})`);
+  const tap = async (code, key, mods = 0, vk = 0) => {
+    const extra = vk ? { windowsVirtualKeyCode: vk } : {};
+    await page.key('keyDown', code, key, mods, extra);
+    await page.key('keyUp', code, key, mods, extra);
+  };
+  const chord = async (mod, code, key, vk) => {
+    const [name, bit] = mod === 'ctrl' ? ['Control', 2] : ['Shift', 8];
+    await page.key('keyDown', name + 'Left', name, bit);
+    await tap(code, key, bit, vk);
+    await page.key('keyUp', name + 'Left', name, 0);
+  };
+  const ctrlV = () => chord('ctrl', 'KeyV', 'v', 86);
+  const shiftInsert = () => chord('shift', 'Insert', 'Insert', 45);
+  const want = [];
+  // the program's next lines, which must be these
+  const lines = async (...next) => {
+    want.push(...next);
+    const got = async () => (await page.eval('qbrtPage.output')).split('\n').slice(0, -1);
+    const end = Date.now() + 10000;
+    let g = await got();
+    while (g.length < want.length && Date.now() < end) {
+      await sleep(10);
+      g = await got();
+    }
+    g = g.slice(want.length - next.length);
+    if (js(g) !== js(next))
+      throw new Error(`the program printed ${js(g)}, not ${js(next)}`);
+  };
+  const same = async (what, w) => {
+    const end = Date.now() + 3000;
+    let v = await system();
+    while (v !== w && Date.now() < end) {
+      await sleep(20);
+      v = await system();
+    }
+    if (v !== w)
+      fail(`${what}: the system clipboard holds ${js(v)}, not ${js(w)}`);
+  };
+
+  await lines('start 0 -1 ');
+  await tap('Digit1', '1');
+  await lines('set 1');
+  await same('after the first copy', 'copied');
+  await tap('Digit2', '2');
+  await lines('set 2');
+  await same('after a UTF-8 text', NAIVE);
+  await ctrlV();
+  await lines('ctrl+v:' + hex(NAIVE));
+
+  // another program's text: with the key, in order with the keys after it
+  await outside(EURO);
+  await tap('KeyR', 'r');
+  await lines('read:' + hex(NAIVE));
+  await ctrlV();
+  await tap('KeyA', 'a');
+  await lines('ctrl+v:' + hex(EURO), 'key 97 ');
+  const long = 'a long line of text\n'.repeat(40000);
+  await outside(long);
+  await shiftInsert();
+  await lines('shift+insert:' + hex(long));
+  await outside('one');
+  await ctrlV();
+  await ctrlV();
+  await lines('ctrl+v:' + hex('one'), 'ctrl+v:' + hex('one'));
+  await tap('KeyI', 'i');
+  await lines('image -1 ', 'after image:' + hex('one'));
+
+  // bytes that are not UTF-8 stay the program's own
+  await tap('Digit3', '3');
+  await lines('set 3');
+  await same('after a text that is not UTF-8', '');
+  await ctrlV();
+  await lines('ctrl+v:' + bytes('bytes \xff\x81'));
+
+  // a refused copy: the program keeps its own text until the page loses the focus
+  for (const how of ['refuse', 'missing']) {
+    await outside('older ' + how);
+    await flag(how, true);
+    await tap('Digit1', '1');
+    await lines('set 1');
+    await ctrlV();
+    await lines('ctrl+v:' + hex('copied'));
+    await same('after a copy with ' + how, 'older ' + how);
+    await page.eval(`(window.dispatchEvent(new Event('blur')), window.dispatchEvent(new Event('focus')), 0)`);
+    await ctrlV();
+    await lines('ctrl+v:' + hex('older ' + how));
+    await flag(how, false);
+  }
+
+  // a paste event that comes 60 ms after its key, while the program polls: the key waits for it
+  await page.key('keyDown', 'ControlLeft', 'Control', 2);
+  await page.eval(`(async () => {
+    const init = { ctrlKey: true, code: 'KeyV', key: 'v', cancelable: true, bubbles: true };
+    window.dispatchEvent(new KeyboardEvent('keydown', init));
+    window.dispatchEvent(new KeyboardEvent('keyup', init));
+    await new Promise((r) => setTimeout(r, 60));
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'late');
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+  })()`);
+  await page.key('keyUp', 'ControlLeft', 'Control', 0);
+  await lines('ctrl+v:' + hex('late'));
+
+  // a browser that sends no paste event: the key still comes
+  await outside('not pasted');
+  await flag('noPaste', true);
+  await ctrlV();
+  await lines('ctrl+v:' + hex('late'));
+  await flag('noPaste', false);
+
+  // the keys left to the browser, and only those: [ctrl, shift, alt, meta, code, key], left?
+  const keys = [[[1, 0, 0, 0, 'KeyV', 'v'], true], [[1, 1, 0, 0, 'KeyV', 'V'], true], [[0, 0, 0, 1, 'KeyV', 'v'], true],
+    [[1, 0, 0, 0, 'Period', 'v'], true], [[1, 0, 0, 0, 'KeyV', '\u{43c}'], true], [[0, 1, 0, 0, 'Insert', 'Insert'], true],
+    [[1, 0, 0, 0, 'KeyV', 'k'], false], [[1, 0, 1, 0, 'KeyV', 'v'], false], [[0, 0, 0, 0, 'KeyV', 'v'], false],
+    [[1, 0, 0, 0, 'KeyC', 'c'], false], [[1, 0, 0, 0, 'Insert', 'Insert'], false], [[0, 0, 0, 0, 'Insert', 'Insert'], false]];
+  const left = await page.eval(`(() => {
+    const queue = qbrtWeb.events;
+    qbrtWeb.events = [];
+    const r = ${js(keys.map((k) => k[0]))}.map(([ctrlKey, shiftKey, altKey, metaKey, code, key]) => {
+      const e = new KeyboardEvent('keydown', { ctrlKey: !!ctrlKey, shiftKey: !!shiftKey, altKey: !!altKey, metaKey: !!metaKey,
+        code, key, cancelable: true, bubbles: true });
+      window.dispatchEvent(e);
+      return !e.defaultPrevented;
+    });
+    qbrtWeb.events = queue;
+    return r;
+  })()`);
+  keys.forEach(([k, w], i) => {
+    if (left[i] !== w)
+      fail(`the key ${js(k)} is ${left[i] ? '' : 'not '}left to the browser`);
+  });
+
+  const reads = await page.eval('qbClip.reads');
+  if (reads)
+    fail(`the system clipboard was read ${reads} times without a paste`);
+  await tap('KeyQ', 'q');
+  const p = await ended(page);
+  if (p.exitCode !== 0 || p.errors)
+    fail(`exit status ${p.exitCode}, stderr ${p.errors}`);
+  if (!failed)
+    say('copies reached the system clipboard, pastes came with their keys, and it was never read otherwise');
 }
 
 // run: the program runs to its end with status 0 and nothing on stderr; with

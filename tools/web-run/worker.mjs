@@ -141,16 +141,19 @@ async function runEmscripten(create, module, name, dir, args, files, out) {
 
 // The compiler of scripts/web-llvm.sh is one program for both tools, which goes by the name it is started
 // by; its driver needs no other process. The interim one is the package of scripts/fetch-web-clang.sh.
-const own = (name) => (args, files, out) => runEmscripten(clang.default, modules.clang['clang.wasm'], name, '/', args, { ...common, ...files }, out);
-const interim = { clang: runClang, 'wasm-ld': (args, ...rest) => runLlvm(['wasm-ld', ...args], ...rest) };
-const tools = { qbooster: (...run) => runEmscripten(qbooster.default, modules.qbooster, 'qbooster', '/src', ...run) };
+const isOwn = () => clang.default !== undefined;
+const runOwn = (name, args, files, out) => runEmscripten(clang.default, modules.clang['clang.wasm'], name, '/', args, { ...common, ...files }, out);
+const tools = {
+  qbooster: (...run) => runEmscripten(qbooster.default, modules.qbooster, 'qbooster', '/src', ...run),
+  clang: (...run) => (isOwn() ? runOwn('clang', ...run) : runClang(...run)),
+  'wasm-ld': (args, ...rest) => (isOwn() ? runOwn('wasm-ld', args, ...rest) : runLlvm(['wasm-ld', ...args], ...rest)),
+};
 
 async function init(given) {
   common = given.files;
   modules = { clang: given.clang.modules, qbooster: given.qbooster.module };
   clang = await load(given.clang.loader);
   qbooster = await load(given.qbooster.loader);
-  Object.assign(tools, clang.default ? { clang: own('clang'), 'wasm-ld': own('wasm-ld') } : interim);
 }
 
 let started;

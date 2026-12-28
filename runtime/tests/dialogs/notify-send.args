@@ -1,0 +1,16 @@
+== 27
+notify-send
+--icon=dialog-warning
+--
+a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--help 'x' $HOME\n-second line " \\\\n 100% a_b <i>&amp;
+== 28
+notify-send
+--icon=dialog-error
+--
+-only a message
+== 29
+notify-send
+--icon=dialog-information
+--
+--only a title
