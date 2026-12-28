@@ -25,6 +25,8 @@
  *   - the mouse: X11 button numbers and window pixels of the page's stage,
  *     with screen_place giving where the canvas is drawn in it; a touch on
  *     the canvas is the left button;
+ *   - the clipboard: the program's own, offered to the system's; the system's
+ *     when the user pastes (docs/adr/1709-*.md);
  *   - controllers: the browser's gamepads, and the touch controls (touch.js,
  *     docs/adr/1071-*.md) as an Xbox 360 pad under xpad;
  *   - audio: _SNDRATE is the AudioContext's rate; _SNDRAWLEN the frames
@@ -38,6 +40,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* The interval between two automatically displayed frames, as sdl2.c's. */
@@ -49,6 +52,8 @@ int qbrt_browser_js_poll_input(int *ev);
 int qbrt_browser_js_pad_poll(float *ev, char *name, int name_cap);
 void qbrt_browser_js_title(const char *title);
 void qbrt_browser_js_icon(const uint32_t *bgra, int w, int h);
+void qbrt_browser_js_clipboard_set(const char *text);
+char *qbrt_browser_js_clipboard_pasted(void);
 void qbrt_browser_js_resize(int mode);
 void qbrt_browser_js_fullscreen_request(int mode, int smooth);
 int qbrt_browser_js_fullscreen_mode(void);
@@ -169,6 +174,37 @@ void qbrt_plat_window_title(const char *title) {
 
 void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
     qbrt_browser_js_icon(bgra, w, h);
+}
+
+/* The clipboard as the program sees it (docs/adr/1709-*.md): the text it set
+ * last, or one the user has pasted since. */
+static char *clipboard;
+
+void qbrt_plat_clipboard_set_text(const char *text) {
+    size_t n = strlen(text) + 1;
+    char *copy = malloc(n);
+    if (!copy)
+        return;
+    memcpy(copy, text, n);
+    free(clipboard);
+    clipboard = copy;
+    qbrt_browser_js_clipboard_set(text);
+}
+
+char *qbrt_plat_clipboard_text(void) {
+    char *pasted = qbrt_browser_js_clipboard_pasted(), *copy;
+    const char *text;
+    size_t n;
+    if (pasted) {
+        free(clipboard);
+        clipboard = pasted;
+    }
+    text = clipboard ? clipboard : "";
+    n = strlen(text) + 1;
+    copy = malloc(n);
+    if (copy)
+        memcpy(copy, text, n);
+    return copy;
 }
 
 /* A page does not move its window or minimise it (docs/adr/1700-*.md). */

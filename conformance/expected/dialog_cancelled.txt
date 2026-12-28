@@ -1,0 +1,16 @@
+box 0  0  0  0 
+box 0  0 
+box 0  0  0  0 
+box 0 
+input [][][][]
+input [][][]
+open [][][][]
+open [][]
+open [][][][]
+save [][][][]
+save [][][][]
+folder [][][][]
+colour 0  0  0  0 
+colour 0  0  0 
+no
+no name

@@ -20,6 +20,7 @@
  *                    the wheel up and down, 6 and 7 the wheel left and right)
  *   release N        mouse button N up
  *   click N          press and release
+ *   close            ask the window to close, as its close button does
  * Keys, buttons and moves are real server events (XTestFake*Event), so the server keeps the
  * modifier and lock state and every client sees the same thing. Key
  * auto-repeat is turned off for the whole server, so a key held across a
@@ -284,6 +285,19 @@ static void send_button(const char *name, int press, int line) {
     nap_ms(KEY_GAP_MS);
 }
 
+static void send_close(int line) {
+    XEvent e;
+    need_window(line);
+    memset(&e, 0, sizeof e);
+    e.xclient.type = ClientMessage;
+    e.xclient.window = win;
+    e.xclient.message_type = XInternAtom(dpy, "WM_PROTOCOLS", False);
+    e.xclient.format = 32;
+    e.xclient.data.l[0] = (long)XInternAtom(dpy, "WM_DELETE_WINDOW", False);
+    XSendEvent(dpy, win, False, NoEventMask, &e);
+    XSync(dpy, False);
+}
+
 static void wait_file(const char *path, int line) {
     struct stat st;
     long t, limit = LIMIT_MS;
@@ -334,6 +348,8 @@ static void run_script(FILE *f) {
             send_key(b, 0, line);
         } else if (!strcmp(a, "focus") && n == 2 && (!strcmp(b, "in") || !strcmp(b, "out")))
             send_focus(b[0] == 'i', line);
+        else if (!strcmp(a, "close") && n == 1)
+            send_close(line);
         else
             fail("cannot read: %s", a, line);
     }
