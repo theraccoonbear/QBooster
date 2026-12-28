@@ -70,6 +70,8 @@
 #     orders of operations and random ones from a fixed seed, with refused
 #     stores and pages that are gone after a transaction. After every
 #     transaction each stored file that the program still has must be stored.
+#     With --check keep --kind tabs, two tabs move the files of an earlier
+#     version of the page at once, each waiting at each step for the other.
 #   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
 #     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
 #     18752) and the server forwards /mock/ to it, so the page reaches it as its
@@ -335,6 +337,8 @@ for mech in jspi asyncify; do
         check 180 --url "${base}web-test/keep_store/?args=make" --wasm "$mech" --check keep --kind "$kind" \
             --name "keep_store $kind" --expected runtime/tests/browser/keep_store.txt
     done
+    # two tabs that move the files of an earlier version at once
+    check 300 --url "${base}web-test/keep_ops/?args=x" --wasm "$mech" --check keep --kind tabs --name "keep_ops tabs"
     for kind in sequences random; do
         check 180 --url "${base}web-test/keep_ops/" --wasm "$mech" --check ops --kind "$kind" --name "keep_ops $kind"
     done

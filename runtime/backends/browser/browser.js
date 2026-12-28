@@ -603,12 +603,29 @@ addToLibrary({
     req.onerror = (e) => rej(e.target.error);
   }),
 
+  // The time of each stored file and directory, a Map by path.
+  $qbrtWebTimes: (store) => new Promise((res, rej) => {
+    var times = new Map(), req = store.index('timestamp').openKeyCursor();
+    req.onerror = () => rej(req.error);
+    req.onsuccess = () => {
+      var c = req.result;
+      if (!c)
+        return res(times);
+      times.set(c.primaryKey, c.key.getTime());
+      c.continue();
+    };
+  }),
+
   // Opens the database of the kept directories and returns it with its files,
   // a Map from path to entry. Until #741 each directory had a database of its
   // own, named after its mount point: files in one are first copied to the
   // common database, in one transaction, and removed from the old one when that
   // has completed. Of two files of one name the later one is kept.
-  $qbrtWebStored__deps: ['$qbrtWebTransaction', '$qbrtWebRequest', '$PATH'],
+  // Another tab can do the same at any moment between two transactions. So the
+  // copy compares within its own transaction; what has been copied before, by
+  // any tab, is noted there with its time and not copied again, since the
+  // program may have changed or removed it; and the files are read last.
+  $qbrtWebStored__deps: ['$qbrtWebTransaction', '$qbrtWebRequest', '$qbrtWebTimes', '$PATH'],
   $qbrtWebStored: async (prefix, dirs) => {
     // null for an old database that does not exist: it is not made
     var open = (name, make) => new Promise((res, rej) => {
@@ -625,35 +642,51 @@ addToLibrary({
         !make && err.name === 'AbortError' ? res(null) : rej(err);
       };
     });
-    var read = (db) => qbrtWebTransaction(db, 'readonly', async (store) => {
-      var [paths, entries] = await Promise.all([qbrtWebRequest(store.getAllKeys()), qbrtWebRequest(store.getAll())]);
+    var read = async (store) => {
+      var [paths, entries] = await Promise.all([store.getAllKeys(), store.getAll()].map(qbrtWebRequest));
       return new Map(paths.map((p, i) => [p, entries[i]]));
-    });
-    var db = await open(prefix + 'files', true), files = await read(db);
-    for (var d of dirs) {
-      var old = await open(prefix + d);
+    };
+    var db = await open(prefix + 'files', true);
+    for (let d of dirs) {
+      let old = await open(prefix + d);
       if (!old)
         continue;
-      var put = [], done = [];
-      for (var [p, entry] of await read(old)) {
-        var up = PATH.dirname(p), dir = files.get(up), now = files.get(p);
-        // what would replace a directory by a file or the other way round, or
-        // has no directory to be in, stays in the old database
-        if (up !== d && (!dir || dir.contents) || now && !now.contents !== !entry.contents)
-          continue;
-        done.push(p);
-        if (!now || now.timestamp < entry.timestamp) {
-          files.set(p, entry);
-          put.push(p);
-        }
-      }
-      if (put.length)
-        await qbrtWebTransaction(db, 'readwrite', async (store) => Promise.all(put.map((p) => store.put(files.get(p), p)).map(qbrtWebRequest)));
-      if (done.length)
-        await qbrtWebTransaction(old, 'readwrite', async (store) => Promise.all(done.map((p) => store.delete(p)).map(qbrtWebRequest)));
+      let found = await qbrtWebTransaction(old, 'readonly', read), done = new Map();
+      if (found.size)
+        await qbrtWebTransaction(db, 'readwrite', async (store) => {
+          // no path begins like this name, and with no time it is in no index
+          var note = 'moved:' + d, files = await read(store), moved = files.get(note) || new Map(), asked = [];
+          for (var [p, entry] of found) {
+            var time = entry.timestamp.getTime();
+            if (moved.get(p) !== time) {
+              var up = PATH.dirname(p), dir = files.get(up), now = files.get(p);
+              // what would replace a directory by a file or the other way
+              // round, or has no directory to be in, stays in the old database
+              if (up !== d && (!dir || dir.contents) || now && !now.contents !== !entry.contents)
+                continue;
+              if (!now || now.timestamp < entry.timestamp) {
+                files.set(p, entry);
+                asked.push(store.put(entry, p));
+              }
+              // not a directory: a file saved in it later needs it
+              if (entry.contents)
+                moved.set(p, time);
+            }
+            done.set(p, time);
+          }
+          if (done.size)
+            asked.push(store.put(moved, note));
+          await Promise.all(asked.map(qbrtWebRequest));
+        });
+      if (done.size)
+        await qbrtWebTransaction(old, 'readwrite', async (store) => {
+          // not what an earlier version of the page has saved since
+          var times = await qbrtWebTimes(store);
+          await Promise.all([...done.keys()].filter((p) => times.get(p) === done.get(p)).map((p) => qbrtWebRequest(store.delete(p))));
+        });
       old.close();
     }
-    return [db, files];
+    return [db, await qbrtWebTransaction(db, 'readonly', read)];
   },
 
   // Asks for a write-back of the kept directories, in the next turn of the
@@ -691,22 +724,11 @@ addToLibrary({
   // kept directories held at one moment, and if it fails, what it held before.
   // So no file the program still has is ever without a stored copy, whatever
   // NAME, KILL and writes come between two write-backs (docs/adr/1067-*.md).
-  $qbrtWebStore__deps: ['$FS', '$IDBFS', '$qbrtWebTransaction', '$qbrtWebRequest'],
+  $qbrtWebStore__deps: ['$FS', '$IDBFS', '$qbrtWebTransaction', '$qbrtWebRequest', '$qbrtWebTimes'],
   $qbrtWebStore: async (st) => {
     var files = [];
     await qbrtWebTransaction(st.db, 'readwrite', async (store) => {
-      var times = new Map();
-      await new Promise((res, rej) => {
-        var req = store.index('timestamp').openKeyCursor();
-        req.onerror = () => rej(req.error);
-        req.onsuccess = () => {
-          var c = req.result;
-          if (!c)
-            return res();
-          times.set(c.primaryKey, c.key.getTime());
-          c.continue();
-        };
-      });
+      var times = await qbrtWebTimes(store);
       // from here to the last request nothing else runs: this is the moment
       st.again = false;
       var asked = [];

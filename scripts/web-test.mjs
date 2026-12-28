@@ -55,7 +55,7 @@
 //   persist  files a program leaves are there after the page is reloaded
 //         (persist() below; docs/adr/1067-*.md).
 //   keep  the kept files with a fault put in (scripts/web-test-keep.mjs; --kind
-//         same|idle|fill|refused|closed|import; docs/adr/1067-*.md).
+//         same|idle|fill|refused|closed|import|tabs; docs/adr/1067-*.md).
 //   ops   the kept files under any order of operations: no stored file is lost
 //         (scripts/web-test-ops.mjs; --kind sequences|random, and for random --seed,
 //         --batches and --seconds; docs/adr/1067-*.md).
@@ -186,7 +186,7 @@ async function main() {
     else if (opt.check === 'persist')
       await persist(page);
     else if (opt.check === 'keep')
-      await keepFaults(b, page, { kind: opt.kind, runs: runsOf(opt.expected), say, fail, begin, ended,
+      await keepFaults(b, page, { kind: opt.kind, runs: opt.expected && runsOf(opt.expected), say, fail, begin, ended,
         url: (args) => opt.url.replace(/args=.*/, 'args=' + args) + '&wasm=' + opt.wasm });
     else if (opt.check === 'ops')
       await keptOps(page, { kind: opt.kind, seed: +(opt.seed || 1), batches: +(opt.batches || 600), seconds: +(opt.seconds || 60), begin, say, fail });
