@@ -1,0 +1,13 @@
+start: []-1 
+text: [text]-1 
+image:-1  2  1 C8010203 0
+text after image: [text]-1 
+newer: [newer]-1 
+screen: 40  30 
+NUL before an image: 3 
+NUL: 1  1 
+NUL first: 0  0 
+empty: 0 
+bytes:-1 
+long: 300003 -1 
+page 5: 40  30 

@@ -769,6 +769,36 @@ static void type_droppedfile(Sema *s, Expr *e) {
     e->ct = qt_value_ctype(QT_STRING);
 }
 
+/* _CLIPBOARD$ = text$ and _CLIPBOARDIMAGE = handle&; the entries without kw2 are the
+ * keywords with no = (conformance/errors/clipboard_*, clipboardimage_*) */
+static Stmt *parse_clipboard(Parser *p, const StmtDef *d, int line) {
+    const char *ref = !strcmp(d->kw, "_CLIPBOARD$") ? "_CLIPBOARD$ = text$" : "_CLIPBOARDIMAGE = existingImageHandle&";
+    Stmt *st = px_new_stmt(ST_EXT, line);
+    st->def = d;
+    if (!d->kw2 && !px_at_end(p) && px_cur(p)->kind == TK_LPAREN)
+        fatal_at(line, "Incorrect number of arguments - Reference: %s", d->kw);
+    if (!d->kw2 || px_at_end(p) || px_cur(p)->kind == TK_COMMA)
+        fatal_at(line, "Syntax error - Reference: %s", ref);
+    px_add_arg(st, px_expr(p));
+    if (!px_at_end(p))
+        fatal_at(line, "Syntax error - Reference: %s", ref);
+    return st;
+}
+
+static void sema_clipboard(Sema *s, Stmt *st) {
+    sx_expr(s, st->args[0]);
+    if (st->args[0]->qt != QT_STRING)
+        fatal_at(st->line, "String required for sub");
+}
+
+static void sema_clipboardimage(Sema *s, Stmt *st) {
+    sx_expr(s, st->args[0]);
+    if (st->args[0]->qt == QT_UDT)
+        fatal_at(st->line, "User defined types in expressions are invalid");
+    if (st->args[0]->qt == QT_STRING)
+        fatal_at(st->line, "Number required for sub");
+}
+
 #define SCREENMOVE_SYNTAX "Syntax error - Reference: _SCREENMOVE x, y or _SCREENMOVE _Middle"
 
 /* _SCREENMOVE [_MIDDLE] [x, y]: mode bit 0 _MIDDLE, bit 1 x and y. qb64pe compiles neither
@@ -1201,6 +1231,8 @@ const Builtin gfx_funcs[] = {
     {"_WINDOWHANDLE", "windowhandle", "", QT_UOFFSET, 1, type_no_args, NULL, 0},
     {"_SCREENICON", "screenicon_get", "", QT_LONG, 1, type_no_args, NULL, 0},
     {"_SCREENEXISTS", "screenexists", "", QT_LONG, 1, type_no_args, NULL, 0},
+    {"_CLIPBOARD$", "clipboard", "", QT_STRING, 1, type_no_args, NULL, 0},
+    {"_CLIPBOARDIMAGE", "clipboardimage", "", QT_LONG, 1, type_no_args, NULL, 0},
     {"_SMOOTH", "smooth_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_EXIT", "exit_get", "", QT_LONG, 1, NULL, NULL, 0},
     {"_MOUSEINPUT", "mouseinput", "", QT_LONG, 1, NULL, NULL, 0},
@@ -1276,6 +1308,10 @@ const StmtDef gfx_stmts[] = {
     {"_FINISHDROP", NULL, "finishdrop", "", parse_no_args, NULL, NULL},
     {"_SCREENMOVE", NULL, NULL, NULL, parse_screenmove, sema_screenmove, emit_screenmove},
     {"_SCREENICON", NULL, "screenicon", "", parse_no_args, NULL, NULL},
+    {"_CLIPBOARD$", "=", "clipboard_set", "S", parse_clipboard, sema_clipboard, NULL},
+    {"_CLIPBOARD$", NULL, NULL, NULL, parse_clipboard, NULL, NULL},
+    {"_CLIPBOARDIMAGE", "=", "clipboardimage_set", "L", parse_clipboard, sema_clipboardimage, NULL},
+    {"_CLIPBOARDIMAGE", NULL, NULL, NULL, parse_clipboard, NULL, NULL},
     {"_MOUSESHOW", NULL, "mouseshow", "", NULL, NULL, NULL},
     {"_SAVEIMAGE", NULL, "saveimage", "Sls", NULL, sema_saveimage, NULL},
     {"PSET", NULL, NULL, NULL, parse_pset, sema_pset, emit_pset},

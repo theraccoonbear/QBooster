@@ -1,6 +1,6 @@
 # ADR-1343: Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result
 
-- **Status:** Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available)
+- **Status:** Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available); the clipboard rows are implemented by ADR-1709
 - **Date:** 2026-12-16
 - **Related:** issues #343, #316 (M6), #326, #327, #328, #332, #337, #338, #341, #342, #344, #364, #365, #366; ADR-0009, ADR-0016, ADR-1036, ADR-1059, ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1069, ADR-1072, ADR-1073, ADR-1304, ADR-1317
 
@@ -88,7 +88,7 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 | `_SCREENIMAGE` | a blank 32-bit image of the desktop's size | error 5 (no desktop) | a blank image of the screen's size | error 5 | a blank image of the display's size |
 | `_SCREENCLICK`, `_SCREENPRINT` | no effect | no effect | no effect | no effect | no effect |
 | `_MOUSEMOVE` | warps the pointer | moves the runtime's pointer as a warp under the conformance X server does (pinned by #338) | no effect (a page cannot move the pointer) | no effect | no effect |
-| `_CLIPBOARD$` | the host clipboard (SDL's text clipboard) | the program's own store | the program's own store; text set is also offered to `navigator.clipboard.writeText` where the browser allows it; reading never asks for permission | the program's own store | the host clipboard (SDL) |
+| `_CLIPBOARD$` | the host clipboard (SDL's text clipboard) | the program's own store | the program's own store; text set is also offered to `navigator.clipboard.writeText` where the browser allows it; reading never asks for permission (ADR-1709: a paste by the user brings the system's text) | the program's own store | the host clipboard (SDL) |
 | `_CLIPBOARDIMAGE` | the program's own store (SDL 2's clipboard carries text only) | the program's own store | the program's own store | the program's own store | the program's own store |
 | `_MESSAGEBOX` | SDL's message box, its buttons mapped to tinyfiledialogs' return values | the cancelled answer: statement no effect, function 0 | `alert` / `confirm` (1 for OK, 0 for Cancel); `yesnocancel` the cancelled answer | the cancelled answer | SDL's message box |
 | `_INPUTBOX$` | the cancelled answer, "" (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; "" with none) | "" | `prompt` (cancelled: "") | "" | "" |

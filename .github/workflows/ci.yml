@@ -138,6 +138,8 @@ jobs:
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
       - run: scripts/dev.sh scripts/window-text-test.sh
+      # the clipboard between two programs, against qb64pe's (docs/adr/1709-*.md)
+      - run: scripts/dev.sh scripts/clipboard-test.sh
       - run: scripts/dev.sh cc -std=c99 -Wall -Wextra -Werror -o build/xinject scripts/xinject.c -lX11 -l:libXtst.so.6
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1

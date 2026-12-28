@@ -401,6 +401,15 @@ void qbrt_plat_window_move(int32_t x, int32_t y, int middle) {
 void qbrt_plat_window_minimise(void) {
 }
 
+/* No system clipboard: the program has only its own store. */
+void qbrt_plat_clipboard_set_text(const char *text) {
+    (void)text;
+}
+
+char *qbrt_plat_clipboard_text(void) {
+    return NULL;
+}
+
 void qbrt_plat_window_resize(int mode) {
     (void)mode;
 }

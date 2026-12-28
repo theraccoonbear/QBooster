@@ -64,6 +64,11 @@
 # compiling anything and names the command to use instead: the dev container
 # has it, so run scripts/dev.sh scripts/bless.sh ... .
 #
+# A clipboard case (docs/adr/1709-*.md) has the line "' clipboard" among its
+# first five lines. As a window case it has the clipboard of its own X server;
+# otherwise it runs with DISPLAY removed, so that it never reads or changes the
+# clipboard of the desktop bless.sh is run on.
+#
 # An input case (docs/adr/1055-*.md) is a window case with lines starting
 # "'> ": together, with that prefix removed, they are an input script of key,
 # focus and mouse events and waits for files the program creates. The program runs
@@ -276,6 +281,11 @@ is_window() {
     grep -qx "' window" <<<"$(head -n 5 "$1" 2>/dev/null | tr -d '\r')"
 }
 
+# is_clipboard SRC: SRC reads or sets the clipboard.
+is_clipboard() {
+    grep -qx "' clipboard" <<<"$(head -n 5 "$1" 2>/dev/null | tr -d '\r')"
+}
+
 window_cases=()
 for entry in ${entries[@]+"${entries[@]}"}; do
     if is_window "$(src_of "$entry")"; then
@@ -344,6 +354,7 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     runner=()
     # the outer limit only backs up the inner one, so that xvfb-run can stop its X server
     is_window "$src" && runner=(timeout $((run_timeout + 30)) "$XVFB_RUN" -a -s "$XVFB_SCREEN")
+    is_clipboard "$src" && ! is_window "$src" && runner=(env -u DISPLAY)
     if is_input "$src"; then
         if ! is_window "$src"; then
             echo "FAIL $label: an input case must be a window case (\"' window\" in its first five lines)"

@@ -275,6 +275,11 @@ void qbrt_screenicon(void);
 int32_t qbrt_screenicon_get(void);
 int32_t qbrt_screenexists(void);
 void qbrt_icon(int32_t icon, int32_t small, int32_t passed); /* _ICON (gfx/qbrt_icon.c); passed: 1 = icon, 2 = small */
+/* _CLIPBOARD$ and _CLIPBOARDIMAGE (gfx/qbrt_clipboard.c, docs/adr/1709-*.md) */
+void qbrt_clipboard_set(qbrt_str *text);
+qbrt_str *qbrt_clipboard(void);
+void qbrt_clipboardimage_set(int32_t handle);
+int32_t qbrt_clipboardimage(void);
 void qbrt_console_font(qbrt_str *name, int32_t size);
 void qbrt_console_cursor(int32_t size, int32_t passed);
 int32_t qbrt_consoleinput(void);
