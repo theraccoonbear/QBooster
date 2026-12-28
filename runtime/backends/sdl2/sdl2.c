@@ -729,7 +729,9 @@ void qbrt_sdl2_op_message(void *message) {
     box.message = d->text;
     box.numbuttons = n;
     box.buttons = buttons;
+    qbrt_sdl2_keep_status(1); /* SDL shows it in a child process under X11 */
     m->button = SDL_ShowMessageBox(&box, &chosen) == 0 && chosen > 0 ? chosen : 0;
+    qbrt_sdl2_keep_status(0);
 }
 
 void qbrt_sdl2_op_resize(void *mode) {

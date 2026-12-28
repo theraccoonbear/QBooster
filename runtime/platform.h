@@ -116,7 +116,8 @@ void qbrt_plat_desktop_size(int32_t *w, int32_t *h);
  * One dialog at a time. The strings are the program's bytes, NUL-terminated and
  * never NULL; "" where the program gave none. They are data: a backend that
  * runs a tool for a dialog passes each as an argument of its own, never through
- * a shell and never where the tool could take it for an option. */
+ * a shell and never where the tool looks for its options. (Qt looks for its own
+ * in all of kdialog's arguments: dialogs.c, kdialog_args.) */
 enum {
     QBRT_DIALOG_MESSAGE = 1, /* title, text, icon, buttons, button */
     QBRT_DIALOG_INPUT,       /* title, text, initial, password */

@@ -63,6 +63,7 @@ verdict "the program's results are qb64pe's" "$([ "$status" -eq 0 ] || echo "exi
 "$OUT/print-script" | tr '\n' '\001' | sed "s/\\\\/&&/g; s/$(printf '\001')/\\\\n/g" >"$OUT/script.line"
 dialog_args mac | awk -v script="$OUT/script.line" 'BEGIN { getline line <script; close(script); } $0 == line { print "SCRIPT"; next } { print }' >"$OUT/osascript.args"
 verdict "the arguments" "$(diff runtime/tests/dialogs/osascript.args "$OUT/osascript.args" | head -n 10)"
+verdict "no file of the program is open in the tool" "$(dialog_open_files mac)"
 verdict "no string ran as a command" "$(find "$OUT" -name 'pwned*' | head -n 3)"
 
 if [ "$fail" -ne 0 ]; then

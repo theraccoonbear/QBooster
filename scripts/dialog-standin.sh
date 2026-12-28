@@ -7,6 +7,7 @@
 # name and the arguments of call N, each ended by a NUL byte, go to
 # $QBOOSTER_DIALOG_DIR/args.N, and answer.N holds what to do, first the exit
 # status on a line, then what to print. A call with no answer file is cancelled.
+# fds.N lists the descriptors 3 to 9 that are open in call N.
 # If there is a file until.N, call N first waits for the file it names.
 tool=${0##*/}
 # what tinyfiledialogs asks a tool about itself
@@ -21,6 +22,9 @@ while ! (set -o noclobber && : >"$dir/call.$n") 2>/dev/null; do
     n=$((n + 1))
 done
 echo $$ >"$dir/pid.$n"
+for f in 3 4 5 6 7 8 9; do
+    { true >&"$f"; } 2>/dev/null && echo "$f"
+done >"$dir/fds.$n"
 printf '%s\0' "$tool" "$@" >"$dir/args.$n.new"
 mv "$dir/args.$n.new" "$dir/args.$n"
 if [ -f "$dir/until.$n" ]; then

@@ -72,5 +72,11 @@ dialog_args() {
     done
 }
 
+# dialog_open_files NAME: a problem when a tool had a file of the program open (descriptors 3 to 9)
+dialog_open_files() {
+    [ -e "$OUT/$1/calls/fds.1" ] || echo "no call was made"
+    grep . "$OUT/$1/calls"/fds.* /dev/null | sed "s,$OUT/$1/calls/,," | head -n 3
+}
+
 # dialog_result NAME: what the program wrote
 dialog_result() { tr -d '\r' <"$OUT/$1/work/result.txt" 2>/dev/null | sed "s,$OUT/$1/work,RUN,g"; }

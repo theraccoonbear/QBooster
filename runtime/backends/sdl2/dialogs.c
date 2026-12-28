@@ -7,11 +7,13 @@
  * The tool is started with an argument vector, never through a shell. Every
  * string of the program is the value part of an --option=value argument or
  * comes after "--" (for osascript, after an argument that is no option), so
- * none can be taken for an option. The tool runs beside the program, which
- * polls the pipe with its answer. This file makes no SDL call and runs on the
- * program's side.
+ * the tool takes none for an option. Qt does not stop at "--": see
+ * kdialog_args. The tool runs beside the program, which polls the pipe with its
+ * answer, and gets none of the program's open files. This file makes no SDL
+ * call and runs on the program's side.
  */
 #define _XOPEN_SOURCE 700
+#define _DARWIN_C_SOURCE /* POSIX_SPAWN_CLOEXEC_DEFAULT */
 #include "../../platform.h"
 #include "layer.h"
 
@@ -21,6 +23,7 @@
 
 #if (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -279,6 +282,10 @@ static void zenity_args(const qbrt_dialog *d, args *l) {
     free(text);
 }
 
+/* Qt looks for options of its own (-reverse, -style=, -stylesheet=, ...) in every
+ * argument, also after "--". kdialog takes the text to start with and the file
+ * filter only as such arguments, so one that is a Qt option is lost to Qt. The
+ * path is absolute. */
 static void kdialog_args(const qbrt_dialog *d, args *l) {
     char *text = doubled(d->text, "\\"), *path, name[16];
     add(l, "kdialog");
@@ -356,25 +363,68 @@ static char *tool_args(const qbrt_dialog *d, args *l) {
 
 #endif
 
+/* A program can be started with SIGCHLD ignored. Its children then leave no exit
+ * status, and an answered dialog could not be told from a cancelled one. So the
+ * signal has its default action while a dialog is open, when the program does
+ * nothing but wait, and what the program was started with again after it. */
+void qbrt_sdl2_keep_status(int open) {
+    static struct sigaction ignored;
+    static int changed;
+    if (open && !changed && sigaction(SIGCHLD, NULL, &ignored) == 0 && ignored.sa_handler == SIG_IGN) {
+        struct sigaction s = ignored;
+        s.sa_handler = SIG_DFL;
+        changed = sigaction(SIGCHLD, &s, NULL) == 0;
+    } else if (!open && changed) {
+        sigaction(SIGCHLD, &ignored, NULL);
+        changed = 0;
+    }
+}
+
+/* The program's files are open in the commands of SHELL, as qb64pe's are, so
+ * they are not close-on-exec: they are closed in the tool alone. */
+static void close_files(posix_spawn_file_actions_t *fa, posix_spawnattr_t *attr) {
+#ifdef __APPLE__
+    (void)fa;
+    posix_spawnattr_setflags(attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+#else
+    DIR *dir = opendir("/proc/self/fd");
+    struct dirent *e;
+    (void)attr;
+    while (dir && (e = readdir(dir)) != NULL) {
+        int fd = atoi(e->d_name);
+        if (fd > 2 && !(fcntl(fd, F_GETFD) & FD_CLOEXEC))
+            posix_spawn_file_actions_addclose(fa, fd);
+    }
+    if (dir)
+        closedir(dir);
+#endif
+}
+
 int qbrt_sdl2_tool_start(const qbrt_dialog *d) {
     args l = {NULL, 0, 0};
     char *tool = tool_args(d, &l);
     posix_spawn_file_actions_t fa;
+    posix_spawnattr_t attr;
     int fd[2], err = -1;
     if (tool && pipe(fd) == 0) {
         fcntl(fd[0], F_SETFD, FD_CLOEXEC);
         fcntl(fd[1], F_SETFD, FD_CLOEXEC);
         fcntl(fd[0], F_SETFL, O_NONBLOCK);
         posix_spawn_file_actions_init(&fa);
+        posix_spawnattr_init(&attr);
+        close_files(&fa, &attr);
         posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
         posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
         posix_spawn_file_actions_adddup2(&fa, fd[1], 1);
-        err = posix_spawn(&child, tool, &fa, NULL, l.v, environ);
+        qbrt_sdl2_keep_status(1);
+        err = posix_spawn(&child, tool, &fa, &attr, l.v, environ);
         posix_spawn_file_actions_destroy(&fa);
+        posix_spawnattr_destroy(&attr);
         close(fd[1]);
         if (err) {
             close(fd[0]);
             child = 0;
+            qbrt_sdl2_keep_status(0);
         } else {
             out_fd = fd[0];
             kind = d->kind;
@@ -429,6 +479,7 @@ int qbrt_sdl2_tool_poll(qbrt_dialog_answer *a) {
     if (r == 0 || (r < 0 && errno == EINTR))
         return 0;
     child = 0;
+    qbrt_sdl2_keep_status(0);
     if (out_len && out[out_len - 1] == '\n')
         out_len--;
     if (out)
@@ -461,6 +512,7 @@ void qbrt_sdl2_tool_stop(void) {
             waitpid(child, NULL, 0);
         }
         child = 0;
+        qbrt_sdl2_keep_status(0);
     }
     if (out_fd >= 0)
         close(out_fd);
@@ -468,6 +520,8 @@ void qbrt_sdl2_tool_stop(void) {
 }
 
 #else
+
+void qbrt_sdl2_keep_status(int open) { (void)open; }
 
 int qbrt_sdl2_tool_start(const qbrt_dialog *d) {
     (void)d;

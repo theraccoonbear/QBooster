@@ -15,11 +15,14 @@
 #      notification; every dialog cancelled with no tool.
 #   3. An answer reaches the program as it is (qb64pe's goes through a shell,
 #      which joins its spaces and expands a *).
-#   4. conformance/dialog-tools/window.bas opens its window while the dialog is
+#   4. A program started with SIGCHLD ignored, whose children leave no exit status:
+#      the same answers, cancelled ones too, and the program still ignores the
+#      signal after a dialog (conformance/dialog-tools/signal.bas).
+#   5. conformance/dialog-tools/window.bas opens its window while the dialog is
 #      open: the same picture as qb64pe's, read by scripts/xshot.c. Closing the
 #      window ends the program and the tool. Both also host-driven.
-#   5. conformance/dialog-tools/box.bas: SDL's message box answered with keys and
-#      with its close button (scripts/xinject.c). SDL needs an X11 font for it,
+#   6. conformance/dialog-tools/box.bas: SDL's message box answered with keys and
+#      with its close button (scripts/xinject.c), also with SIGCHLD ignored. SDL needs an X11 font for it,
 #      which the X server gets from runtime/tests/dialogs/fonts/.
 #
 # It needs what the dev image holds (qb64pe, xvfb-run, the X11 and SDL2
@@ -79,7 +82,7 @@ ours() { # NAME
     fi
 }
 for p in answers window; do oracle "$p"; done
-for p in answers window box; do ours "$p"; done
+for p in answers window box signal; do ours "$p"; done
 
 . scripts/dialog-lib.sh
 # run NAME [VAR=VALUE...] [-- COMMAND...]: the program in its directory, under COMMAND if there is one
@@ -114,6 +117,7 @@ for tool in zenity kdialog; do
     verdict "$tool: the program's results are qb64pe's" "$bad"
     dialog_args "$tool" >"$OUT/$tool.args"
     verdict "$tool: its arguments" "$(diff "runtime/tests/dialogs/$tool.args" "$OUT/$tool.args" 2>&1 | head -n 10)"
+    verdict "$tool: no file of the program is open in it" "$(dialog_open_files "$tool")"
     verdict "$tool: no string ran as a command" "$(find "$OUT/$tool" -name 'pwned*' | head -n 3)"
 done
 
@@ -140,7 +144,27 @@ dialog_setup exact "$OUT/answers.prog" zenity
 dialog_answer exact 1 0 '  two  spaces, a * and a\ttab  \n'
 verdict "an answer is not changed" "$(run exact)$(dialog_result exact | head -n 1 | grep -qxF "$(printf 'input [  two  spaces, a * and a\ttab  ]')" || dialog_result exact | head -n 1)"
 
-# 4. the window while a dialog is open
+# 4. SIGCHLD ignored
+no_status=(env --ignore-signal=CHLD)
+for side in oracle prog; do
+    dialog_setup "ignored-$side" "$OUT/answers.$side" zenity
+    dialog_answers "ignored-$side" zenity
+done
+bad=$(run ignored-oracle -- "${no_status[@]}")$(run ignored-prog -- "${no_status[@]}")
+verdict "SIGCHLD ignored: the program's results are qb64pe's" "$bad$(diff <(dialog_result ignored-oracle) <(dialog_result ignored-prog) | head -n 10)"
+for exec in straight host; do
+    n=signal-$exec
+    dialog_setup "$n" "$OUT/signal.prog" zenity
+    dialog_answer "$n" 1 0 'typed\n'
+    bad=$(run "$n" QBRT_EXEC=$exec -- "${no_status[@]}")
+    [ "$(dialog_result "$n")" = '[typed]' ] || bad="$bad the program got '$(dialog_result "$n")'"
+    before=$(cut -f2 "$OUT/$n/work/before.txt") after=$(cut -f2 "$OUT/$n/work/after.txt")
+    [ $((0x${before:-0} >> 16 & 1)) -eq 1 ] || bad="$bad the signal was not ignored before the dialog ($before)"
+    [ "$before" = "$after" ] || bad="$bad ignored before: $before, after: $after"
+    verdict "SIGCHLD ignored: still so after a dialog ($exec)" "$bad"
+done
+
+# 5. the window while a dialog is open
 for side in oracle straight host; do
     n=window-$side
     exe=$OUT/window.prog
@@ -168,7 +192,7 @@ for side in oracle straight host; do
     verdict "closing the window ends the program and the tool ($side)" "$bad"
 done
 
-# 5. SDL's message box: Return with each default button, Escape, the close button, the statement
+# 6. SDL's message box: Return with each default button, Escape, the close button, the statement
 box_expect() { # TYPE
     case $1 in
     ok) printf 'default 0  1 \ndefault 1  1 \ndefault 2  1 \nEscape 1 \n' ;;
@@ -177,11 +201,14 @@ box_expect() { # TYPE
     esac
     printf 'closed 0 \nstatement\n'
 }
-for type in ok okcancel yesno yesnocancel; do
+for type in ok okcancel yesno yesnocancel ignored; do
     n=box-$type
+    under=()
+    [ "$type" = ignored ] && under=("${no_status[@]}") && type=yesnocancel
     dialog_setup "$n" "$OUT/box.prog"
     mv "$OUT/$n/work/prog" "$OUT/$n/work/box"
-    printf '#!/bin/sh\nexec ./box %s\n' "$type" >"$OUT/$n/work/prog"
+    # the shell gives SIGCHLD its default action, so the command that ignores it comes after it
+    printf '#!/bin/sh\nexec %s ./box %s\n' "${under[*]}" "$type" >"$OUT/$n/work/prog"
     chmod +x "$OUT/$n/work/prog"
     for step in 0:Return 1:Return 2:Return 3:Escape 4:close 5:Return; do
         printf 'wait ask%s\nfocus in\n' "${step%:*}" # focus waits for the new window, a key does not
@@ -189,7 +216,7 @@ for type in ok okcancel yesno yesnocancel; do
     done >"$OUT/$n/work/keys.txt"
     bad=$(run "$n" -- "$OUT/xinject" keys.txt --)
     diff <(box_expect "$type") <(dialog_result "$n") >"$OUT/$n/diff.txt" || bad="$bad $(cat "$OUT/$n/diff.txt")"
-    verdict "message box, $type" "$bad"
+    verdict "message box, $type${under:+, SIGCHLD ignored}" "$bad"
 done
 
 if [ "$fail" -ne 0 ]; then

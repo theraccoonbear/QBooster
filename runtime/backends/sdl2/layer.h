@@ -135,6 +135,9 @@ void qbrt_sdl2_op_shutdown(void *unused);
 int qbrt_sdl2_tool_start(const qbrt_dialog *d);
 int qbrt_sdl2_tool_poll(qbrt_dialog_answer *a);
 void qbrt_sdl2_tool_stop(void);
+/* 1 before a dialog that is another process, SDL's message box included, 0 after
+ * it: its exit status can be read even if the program ignores SIGCHLD. */
+void qbrt_sdl2_keep_status(int open);
 
 /* Written by the host operations, read by program.c between them. */
 extern int qbrt_sdl2_video;          /* 1 video started, -1 failed or shut down, 0 not tried */
