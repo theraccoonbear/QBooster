@@ -67,8 +67,10 @@ const plain = (text) => (/^[\w .,:()[\]-]{0,400}$/.test(text) ? text : /^\w*(Err
 // qbooster when there are any
 const WATCH = `window.__tools = []; window.__workers = 0; {
   const post = Worker.prototype.postMessage, seen = new Map();
-  Worker.prototype.postMessage = function (m, ...rest) {
-    if (!seen.has(this)) {
+  // the listener is there before the Builder's, whose next run would else be taken for the one that ended
+  window.Worker = class extends Worker {
+    constructor(...given) {
+      super(...given);
       const mine = { worker: ++window.__workers, run: null };
       seen.set(this, mine);
       this.addEventListener('message', ({ data }) => {
@@ -77,6 +79,8 @@ const WATCH = `window.__tools = []; window.__workers = 0; {
         mine.run = null;
       });
     }
+  };
+  Worker.prototype.postMessage = function (m, ...rest) {
     if (m.tool) {
       const input = m.args.at(-1).split('/').pop();
       seen.get(this).run = { worker: seen.get(this).worker, tool: m.tool, input: m.tool === 'clang' ? input : '', step: m.tool !== 'clang' ? '' : input.endsWith('.bc') ? 'object from .bc' : m.args.includes('-emit-llvm') ? 'to .bc' : 'object', at: performance.now() };
@@ -200,7 +204,7 @@ async function frame(page, contexts, main, state, ms) {
     const rows = r?.result?.value;
     if (Array.isArray(rows)) {
       const lines = readScreen(rows);
-      last = `${lines.length} rows, ${lines.filter(Boolean).length} with text`;
+      last = `${lines.length} rows, ${lines.filter(Boolean).length} with text; words of the menu: ${['File', 'Edit', 'View', 'Search', 'Run', 'Options', 'Help'].filter((w) => lines.some((l) => l.includes(w))).join(' ') || 'none'}`;
       if (/File +Edit +View +Search/.test(lines[0])) {
         console.log('  the frame: ' + last + ', the menu bar is there');
         return true;
@@ -255,6 +259,8 @@ async function itself() {
     report(runs, count);
     if (result !== 0) {
       const box = await t.ide('document.getElementById("ide-text").textContent');
+      const log = await t.ide(`(() => { const to = />>\\s*"?([^"\\s]+)/.exec(qbrtIde.commands.findLast((c) => c.command.startsWith('make')).command); try { return new TextDecoder().decode(FS.readFile(to[1])); } catch { return ''; } })()`);
+      console.log('  the log: ' + filtered(log).replaceAll('\n', '\n  '));
       console.log('  the page says: ' + plain(box.split('\n')[0]) + '\n  ' + filtered(box.split('\n').slice(1).join('\n')).replaceAll('\n', '\n  '));
       return false;
     }

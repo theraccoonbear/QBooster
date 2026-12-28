@@ -86,13 +86,13 @@ function find([where, ...tests]) {
     .filter((path) => { const { mode } = FS.stat(path); return type === 'f' ? FS.isFile(mode) : FS.isDir(mode); });
 }
 
-// The program and every file it takes in with $INCLUDE or $EMBED, as qbooster looks for them: from the
+// The program and every file it takes in with $INCLUDE, $EMBED or $EXEICON, as qbooster looks for them: from the
 // folder of the file that names it, then from the program's (compiler/src/lexer.c, do_include). A file that
 // is not there is qbooster's to report.
 function sources(main, source) {
   const files = { [main]: source }, todo = [main];
   for (let path; (path = todo.pop());)
-    for (const [, kind, name] of decoder.decode(files[path]).matchAll(/\$(INCLUDE|EMBED)\s*:\s*'([^'\r\n]*)'/gi)) {
+    for (const [, kind, name] of decoder.decode(files[path]).matchAll(/\$(INCLUDE|EMBED|EXEICON)\s*:\s*'([^'\r\n]*)'/gi)) {
       const found = [folder(path), folder(main)].map((from) => absolute(name.replaceAll('\\', '/'), from))
         .find((p) => exists(p) && FS.isFile(FS.stat(p).mode));
       if (!found || files[found])

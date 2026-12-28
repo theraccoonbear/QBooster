@@ -35,6 +35,11 @@ prepare() {
     # an IDE that is started from the IDE finds the files of its /app (window.__given of ide-in-page.mjs)
     sed -i 's/wasm: wasm\.slice(), glue, args }/wasm: wasm.slice(), glue, args, files: window.__given }/' "$SITE/ide/web-ide/shell.mjs"
     [ "$(grep -c 'files: window.__given' "$SITE/ide/web-ide/shell.mjs")" = 1 ] || die "shell.mjs has changed"
+    # a program's frame has no SHELL, without which the IDE does not start
+    for p in "$SITE/run/program/program.js" "$SITE/ide/run/program/program.js"; do
+        sed 's/^          var first = options.onFirstFrame,/          options.shell = window.trialShell;\n&/' tools/web-run/program.js | cat scripts/ide-in-page-frame.js - >"$p"
+        [ "$(grep -c 'options.shell = window.trialShell' "$p")" = 1 ] || die "program.js has changed"
+    done
     # as the page translates it (tools/web-run/build.mjs)
     local start=$EPOCHREALTIME
     (cd "$SITE/tree/source" && timeout 900 "$ROOT/build/qbooster" --watchdog qb64pe.bas -o "$SITE/native/program.c") \
