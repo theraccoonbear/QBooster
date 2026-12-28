@@ -1,11 +1,12 @@
-' Every key the program gets, for the phone's keyboard (docs/adr/1779-*.md; scripts/web-test-keyboard.mjs): INKEY$'s bytes, a sum of what _KEYDOWN shows (1 Shift, 2 Ctrl, 4 Alt, 8 the letter j), the mouse button; Home, End, F11 and F12 move, show and hide the cursor, F10 ends
+' Every key the program gets, for the phone's keyboard (docs/adr/1779-*.md; scripts/web-test-keyboard.mjs): INKEY$'s bytes, a sum of what _KEYDOWN shows (1 Shift, 2 Ctrl, 4 Alt, 8 the letter j), the mouse button; Home, End, F11 and F12 move, show and hide the cursor, @ moves it 1.5 seconds later, F10 ends
 $CONSOLE
-DIM k AS STRING, held AS LONG, was AS LONG, button AS LONG, wasbutton AS LONG
+DIM k AS STRING, held AS LONG, was AS LONG, button AS LONG, wasbutton AS LONG, moves AS DOUBLE
 WIDTH 80, 25
 LOCATE 1, 1, 1
 say "ready"
 DO
     _LIMIT 100
+    IF moves > 0 AND TIMER(.001) >= moves THEN LOCATE 12, 30: moves = 0
     held = 0
     IF _KEYDOWN(100303) OR _KEYDOWN(100304) THEN held = 1
     IF _KEYDOWN(100305) OR _KEYDOWN(100306) THEN held = held + 2
@@ -23,6 +24,7 @@ DO
             CASE CHR$(0) + CHR$(133): LOCATE , , 1
             CASE CHR$(0) + CHR$(134): LOCATE , , 0
             CASE CHR$(0) + "D": SYSTEM
+            CASE "@": moves = TIMER(.001) + 1.5
             CASE " " TO "~": PRINT k;
         END SELECT
     LOOP

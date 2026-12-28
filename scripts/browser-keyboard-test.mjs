@@ -89,10 +89,28 @@ function read(events) {
   return out + (down.size ? '[down]' : '');
 }
 
+// Everything goes through a queue that is polled 100 times a second, as browser.js's is; r.at has the time
+// of each event the program got.
 function rig() {
-  const clock = new Clock(), state = new keys.State(), out = [], none = [], area = new Area();
-  const typist = new kb.Typist((e) => out.push(...state.event(e)), { clock, caps: () => state.caps });
-  const r = { clock, state, none, typist, area, pasting: false };
+  const clock = new Clock(), state = new keys.State(), queue = [], out = [], none = [], area = new Area(), pace = new kb.Pace(clock);
+  const emit = (e) => queue.push(...state.event(e));
+  const typist = new kb.Typist(emit, { mark: (m) => queue.push(m), caps: () => state.caps });
+  const r = { clock, state, queue, out, none, typist, area, pasting: false, at: [] };
+  r.poll = () => {
+    while (!pace.waits(queue) && queue.length) {
+      out.push(queue.shift());
+      r.at.push([clock.now(), ...out.at(-1)]);
+    }
+  };
+  r.pass = (ms) => {
+    r.poll();
+    for (let t = 0; t < ms; t += 10) {
+      clock.advance(Math.min(10, ms - t));
+      r.poll();
+    }
+  };
+  // the keys down for the program
+  r.down = () => { const d = new Set(); for (const [, u, v] of r.at) v ? d.add(u) : d.delete(u); return d.size; };
   r.editor = new kb.Editor(area, typist, { clock, pasting: () => r.pasting, none: (chars) => none.push(...chars) });
   r.edit = (inputType, data, change, isComposing = false) => {
     area.value = change(area.value);
@@ -102,7 +120,7 @@ function rig() {
     let shown = '';     // the end of the value that the steps have put there
     for (const step of steps) {
       if (typeof step === 'number') {
-        clock.advance(step);
+        r.pass(step);
         continue;
       }
       const [type, { set, ...props }] = step;
@@ -115,7 +133,7 @@ function rig() {
       area.send(type, type.startsWith('key') ? { ...props, isComposing: false } : props);
     }
   };
-  r.give = (ms = 100000) => { clock.advance(ms); return read(out.splice(0)); };
+  r.give = (ms = 5000) => { r.pass(ms); return read(out.splice(0)); };
   r.type = (text) => { for (const c of text) r.edit('insertText', c, (v) => v + c); };
   r.del = () => r.edit('deleteContentBackward', null, (v) => v.slice(0, -1));
   // A key of a keyboard that names it; true when the element took it, else browser.js gets it, which cancels it
@@ -124,7 +142,7 @@ function rig() {
       const e = area.send(type, { key, code, keyCode: 1, isComposing: false, shiftKey: false, ctrlKey: false, altKey: false,
         metaKey: false, repeat: false, getModifierState: () => false, ...props });
       if (!e.stopped)
-        out.push(...state.event(e));
+        emit(e);
       return e.stopped;
     });
     check('both events of the key ' + key + ' go one way', got[0], got[1]);
@@ -163,7 +181,7 @@ for (const { name, gives, steps } of PHONES) {
   const r = rig();
   for (let i = 0; i < 200; i++)
     r.del();
-  check('Backspace in an empty element, 200 times', r.give(), '<'.repeat(200));
+  check('Backspace in an empty element, 200 times', r.give(8000), '<'.repeat(200));
   r.type('ab');
   r.del();
   r.del();
@@ -185,7 +203,7 @@ for (const { name, gives, steps } of PHONES) {
 {
   const r = rig();
   r.type('x'.repeat(1000));
-  check('a long text', r.give(), 'x'.repeat(1000));
+  check('a long text', r.give(40000), 'x'.repeat(1000));
   check('is not kept for ever', r.area.value.length < 500, true);
   r.edit('insertText', null, (v) => v + 'PRINT 1\nEND\n');
   check('several lines at once', r.give(), 'PRINT 1\nEND\n');
@@ -206,10 +224,108 @@ for (const { name, gives, steps } of PHONES) {
   const r = rig();
   r.edit('insertCompositionText', 'teh', (v) => v + 'teh', true);
   r.editor.moved();
+  check('a word being composed is kept in the element when the cursor moves', r.area.value, kb.PAD + 'teh');
   r.edit('insertCompositionText', 'the', (v) => v.slice(0, -2) + 'he', true);
-  check('nothing before a key that moved the cursor is deleted by a correction', r.give(), 'teh');
+  check('after a move a correction deletes nothing and is typed whole', r.give(), 'tehthe');
   r.edit('insertText', ' ', (v) => v + ' ');
   check('and typing goes on', r.give(), ' ');
+}
+{
+  // What a keyboard does with a word after the program's cursor moved: [what is composed, what is typed after
+  // the move, the text then, what of it is typed, how many Backspaces]
+  for (const [before, after, now, gives] of [
+    ["'com", '', "'REM com ", 'REM com '], ['com', '', 'comet ', 'comet '], ['com', '', 'come', 'e'], ['com', '', 'com ', ' '],
+    ['com', 'e', 'comet ', 't '], ['com', 'e', 'com', '<'], ['com', 'e', 'co', '<'], ['com', ' x', 'cat x', ''], ['com', ' x', 'cat y', '<<cat y'],
+    ['com', '', 'co', '<'], ['com', '', '', ''], ['com', '', 'c', ''],
+  ]) {
+    const r = rig(), put = (t) => r.edit('insertCompositionText', t, () => kb.PAD + t, true);
+    put(before);
+    r.editor.moved();
+    r.give();
+    if (after)
+      put(before + after);
+    r.give();
+    put(now);
+    check('composed ' + before + ', a move' + (after && ', then ' + after) + ', then the text ' + now, r.give(), gives);
+  }
+  const r = rig();
+  r.edit('insertCompositionText', 'com', (v) => v + 'com', true);
+  r.editor.moved();
+  r.give();
+  r.area.send('compositionstart', { data: '' });
+  r.edit('insertCompositionText', 'end', (v) => v + 'end', true);
+  check('a new composition is a new word', r.give(), 'end');
+  r.area.send('compositionend', { data: 'end' });
+  r.editor.moved();
+  r.type('teh');
+  r.editor.moved();
+  r.give();
+  // a keyboard that did not notice takes back what it thinks is there, and writes the word
+  r.edit('deleteContentBackward', null, (v) => v.slice(0, -3));
+  r.edit('insertText', 'the ', (v) => v + 'the ');
+  check('a word replaced in two edits deletes nothing either', r.give(), 'the ');
+}
+{
+  // a held Backspace of some keyboards takes a word at a time after a while
+  const r = rig();
+  r.del();
+  r.pass(100);
+  r.edit('deleteWordBackward', null, (v) => v.slice(0, -5));
+  r.pass(100);
+  r.edit('deleteWordBackward', null, (v) => v.slice(0, -5));
+  check('a held Backspace goes on where nothing was typed', r.give(), '<<<');
+  r.edit('deleteWordBackward', null, (v) => v.slice(0, -5));
+  check('a later deletion of several is not one', r.give(), '');
+}
+{
+  const r = rig();
+  r.edit('insertText', 'hello ', (v) => v + 'hello ');
+  r.edit('insertText', '. ', (v) => v.slice(0, -1) + '. ');
+  check('a full stop after a word and the space the keyboard put behind it', r.give(), 'hello <. ');
+  r.type('x ');
+  r.edit('insertText', '. ', (v) => v.slice(0, -1) + '. ');
+  check('two spaces typed', r.give(), 'x <  ');
+  r.edit('insertText', 'hello ', (v) => v + 'hello ');
+  r.del();
+  r.edit('insertText', '. ', (v) => v + '. ');
+  check('the full stop in two edits', r.give(), 'hello <. ');
+}
+{
+  const r = rig();
+  r.edit('insertCompositionText', 'teh', (v) => v + 'teh', true);
+  r.area.send('blur');
+  check('without the focus the element is filled anew', [r.area.value === kb.PAD, r.editor.composing], [true, false]);
+  r.give();
+  r.type('x');
+  check('and what comes then is only that', r.give(), 'x');
+  r.type('ab');
+  r.area.setSelectionRange(3, 3);
+  r.editor.pin();
+  check('the cursor of the element stays behind the text', [r.area.selectionStart, r.area.selectionEnd], [r.area.value.length, r.area.value.length]);
+  r.editor.composing = true;
+  r.area.setSelectionRange(3, 3);
+  r.editor.pin();
+  check('but where the keyboard has it while it composes', r.area.selectionStart, 3);
+}
+{
+  // everything that comes while a long text goes out waits for its turn, and nothing of it is hurried
+  const text = 'abcdefghij'.repeat(10);
+  for (const [what, act, gives] of [
+    ['Shift of the bar', (r) => { r.typist.modifier('ShiftLeft'); r.type('b'); }, 'B'],
+    ['a key of a real keyboard', (r) => r.key('ArrowLeft', 'ArrowLeft'), '[Left]'],
+    ['the loss of the focus', (r) => { r.typist.release(); r.area.send('blur'); }, ''],
+    ['the loss of the focus with Ctrl held', (r) => { r.typist.modifier('ControlLeft'); r.typist.release(); }, ''],
+    ['a chord', (r) => r.typist.press(['ControlLeft', 'KeyA']), 'C-a'],
+  ]) {
+    const r = rig();
+    r.edit('insertText', text, (v) => v + text);
+    r.pass(100);
+    act(r);
+    check('a long text, then ' + what, r.give(), text + gives);
+    const presses = r.at.filter(([, u, v]) => v && u < 0xE0).map(([t]) => t);
+    check('at its pace', presses.every((t, i) => i < 12 || t - presses[i - 12] >= 60), true);
+    check('with no key left down', [r.down(), r.queue.length], [0, 0]);
+  }
 }
 {
   const r = rig();
@@ -236,7 +352,7 @@ for (const { name, gives, steps } of PHONES) {
   r.type('b');
   check('its text, written all the same, is not typed again', r.give(), 'b');
   r.key('b', 'KeyB');
-  r.clock.advance(200);
+  r.pass(200);
   r.type('b');
   check('the same letter typed later is', r.give(), 'bb');
   r.key('A', 'KeyA');
@@ -249,6 +365,13 @@ for (const { name, gives, steps } of PHONES) {
   check('a real key goes by its place, whatever the layout', r.give(), '1');
   r.key('Dead', 'Quote');
   check('also when it is a dead key', r.give(), "'");
+  r.key('Enter', 'Enter');
+  r.edit('insertLineBreak', null, (v) => v + '\n');
+  check('Enter, done by the keyboard all the same, is one', r.give(), '\n');
+  r.type('a');
+  r.key('Backspace', 'Backspace');
+  r.del();
+  check('so is Backspace', r.give(), 'a<');
 }
 
 // --- the bar's modifiers ----------------------------------------------------
@@ -284,14 +407,19 @@ for (const { name, gives, steps } of PHONES) {
   mod('ControlLeft');
   r.key('s', 'KeyS');
   check('with a key of a real keyboard', r.give(), 'C-s');
+  mod('ControlLeft');
+  check('Shift of a real keyboard goes the usual way', r.key('Shift', 'ShiftLeft', { shiftKey: undefined, ctrlKey: undefined, altKey: undefined }), false);
+  check('and does not use it up', [...r.typist.mods.keys()], ['ControlLeft']);
+  r.type('s');
+  check('which the next key does', r.give(), 'C-s');
 }
 {
   const r = rig();
   r.type('j');
-  r.clock.advance(50);
-  check('a typed key is down for a while', r.state.down.size, 1);
-  r.clock.advance(20);
-  check('and then up', r.state.down.size, 0);
+  r.pass(50);
+  check('a typed key is down for a while', r.down(), 1);
+  r.pass(20);
+  check('and then up', r.down(), 0);
 }
 
 // --- the layout --------------------------------------------------------------

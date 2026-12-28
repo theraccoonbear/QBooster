@@ -51,42 +51,57 @@ var qbrtKeyboard = ((touch, keys) => {
   // milliseconds for one key, after so many at once.
   const PACE = 35, BURST = 10;
 
-  // Key presses out of characters and the bar, with the bar's modifiers: off,
-  // 'next' (held until the next key is up) or 'locked'.
-  class Typist {
-    constructor(emit, { caps = () => false, clock = real, onchange = () => {} } = {}) {
-      Object.assign(this, { emit, caps, clock, onchange });
-      this.mods = new Map();
-      this.down = null;     // { codes, timer } of the press not released yet
-      this.queue = [];      // the codes of the presses that wait for their turn
-      this.waiting = null;
+  // The pace of typed keys in the page's queue of events (browser.js): a mark
+  // { turn: true } stands before a press, { hold: n } before the n events of its
+  // release. Everything else waits in its place behind them: a click, a key of
+  // the bar or of a real keyboard, the loss of the focus.
+  class Pace {
+    constructor(clock = real) {
+      this.clock = clock;
       this.room = BURST;
       this.at = clock.now();
+      this.since = -Infinity;   // the last press
     }
 
-    // everything typed so far is out, before a key that comes another way
-    finish() {
-      for (const codes of this.queue.splice(0))
-        this.strike(codes);
-      this.flush();
+    // whether the first event of the queue waits; marks that are over are taken out
+    waits(queue) {
+      const now = this.clock.now();
+      this.room = Math.min(BURST, this.room + (now - this.at) / PACE);
+      this.at = now;
+      for (; queue.length; queue.shift()) {
+        const { turn, hold } = queue[0];
+        if (turn) {
+          if (this.room < 1)
+            return true;
+          this.room--;
+          this.since = now;
+        } else if (hold === undefined) {
+          return false;
+        } else if (now - this.since < HOLD && (queue.length <= hold + 1 || this.room < 1)) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
+  // Key presses out of characters and the bar, with the bar's modifiers: off,
+  // 'next' (held until the next key is up) or 'locked'. mark(m) puts a mark for
+  // Pace in the queue that emit's events go to.
+  class Typist {
+    constructor(emit, { mark = () => {}, caps = () => false, onchange = () => {} } = {}) {
+      Object.assign(this, { emit, mark, caps, onchange });
+      this.mods = new Map();
     }
 
-    // the last press ends, and with it the modifiers held for one key
-    flush() {
-      if (!this.down)
-        return;
-      const { codes, timer } = this.down;
-      this.down = null;
-      this.clock.cancel(timer);
-      for (const code of [...codes].reverse())
-        this.emit({ type: 'keyup', code, repeat: false });
-      this.used();
-    }
-
+    // the modifiers held for one key go up
     used() {
-      for (const [code, state] of [...this.mods])
-        if (state === 'next')
-          this.lift(code);
+      for (const code of this.next())
+        this.lift(code);
+    }
+
+    next() {
+      return [...this.mods].filter(([, state]) => state === 'next').map(([code]) => code);
     }
 
     lift(code) {
@@ -96,34 +111,18 @@ var qbrtKeyboard = ((touch, keys) => {
     }
 
     press(codes) {
-      this.queue.push(codes);
-      this.turn();
-    }
-
-    turn() {
-      const now = this.clock.now();
-      this.room = Math.min(BURST, this.room + (now - this.at) / PACE);
-      this.at = now;
-      for (; this.queue.length && this.room >= 1; this.room--)
-        this.strike(this.queue.shift());
-      if (this.queue.length && this.waiting === null)
-        this.waiting = this.clock.after(PACE, () => {
-          this.waiting = null;
-          this.turn();
-        });
-    }
-
-    strike(codes) {
-      this.flush();
       codes = codes.filter((code) => !this.mods.has(code));
+      this.mark({ turn: true });
       for (const code of codes)
         this.emit({ type: 'keydown', code, repeat: false });
-      this.down = { codes, timer: this.clock.after(HOLD, () => this.flush()) };
+      this.mark({ hold: codes.length + this.next().length });
+      for (const code of codes.reverse())
+        this.emit({ type: 'keyup', code, repeat: false });
+      this.used();
     }
 
     // a tap on a modifier of the bar; again: one soon after the last
     modifier(code, again) {
-      this.finish();
       const state = this.mods.get(code);
       if (state === undefined) {
         this.emit({ type: 'keydown', code, repeat: false });
@@ -152,7 +151,6 @@ var qbrtKeyboard = ((touch, keys) => {
     }
 
     release() {
-      this.finish();
       for (const code of [...this.mods.keys()])
         this.lift(code);
     }
@@ -164,19 +162,35 @@ var qbrtKeyboard = ((touch, keys) => {
   const PAD = '\n'.repeat(48);
   const LONG = 400;
 
-  // One edit, from the text seen to the text now. The first fixed characters
-  // are none the program's cursor stands behind: the pad, and what was typed
-  // before a key that moved the cursor. back is how many Backspaces, add the
-  // text after them. An edit that only deletes fixed characters is one Backspace.
-  function edit(seen, fixed, now) {
+  // One edit, from the text seen to the text now: back is how many Backspaces,
+  // add the text after them, fixed the new count of fixed characters. The first
+  // fixed characters are none the program's cursor stands behind: the pad, and
+  // what was typed before the cursor moved. They are never deleted:
+  //   - one of them gone is the person's Backspace, for whatever the cursor
+  //     stands behind now; more than one at once only while Backspace is held
+  //     (running), else it is a keyboard about to replace a word;
+  //   - a word among them that the keyboard changes, or completes in the same
+  //     composition (open), is typed whole where the cursor is, but not when
+  //     other text was typed after the move.
+  function edit(seen, fixed, now, running = false, open = true) {
     let same = 0;
     while (same < seen.length && same < now.length && seen[same] === now[same])
       same++;
-    const from = Math.max(same, fixed);
-    const cut = seen.slice(from), add = now.slice(from);
-    if (!cut && !add && now.length < seen.length)
-      return { back: 1, cut, add, fixed: now.length };
-    return { back: typed(cut).length, cut, add, fixed: Math.min(fixed, now.length) };
+    const own = seen.slice(fixed), word = /[\p{L}\p{N}_]/u;
+    const picked = same < fixed || open && same === fixed && !own && now.length > same + 1 && word.test(now[same]) && word.test(seen[same - 1] || '');
+    if (!picked) {
+      const cut = seen.slice(same);
+      return { back: typed(cut).length, cut, add: now.slice(same), fixed };
+    }
+    if (now.length <= same) {
+      const gone = [...seen.slice(same, fixed)].length, past = !own && (gone === 1 || running);
+      return { back: past ? 1 : typed(own).length, cut: own, add: '', fixed: now.length, past };
+    }
+    if (own && now.endsWith(own))
+      return { back: 0, cut: '', add: '', fixed: now.length - own.length };
+    while (same > 0 && word.test(now[same - 1]))
+      same--;
+    return { back: typed(own).length, cut: own, add: now.slice(same), fixed: same };
   }
 
   // The textarea: its edits and its key events, for a Typist.
@@ -186,14 +200,18 @@ var qbrtKeyboard = ((touch, keys) => {
     constructor(el, typist, { pasting = () => false, none = () => {}, clock = real } = {}) {
       Object.assign(this, { el, typist, pasting, none, clock });
       this.composing = false;
+      this.open = false;            // the text left behind is still being composed
       this.taken = new Set();       // keys whose keyup is not for the page
       this.expect = null;           // { text, until }: a cancelled key's own text
-      this.lost = { text: '', at: -Infinity };
+      this.forget();
       this.fill();
       const on = (type, fn) => el.addEventListener(type, fn);
       on('keydown', (e) => this.keydown(e));
       on('keyup', (e) => this.keyup(e));
-      on('compositionstart', () => { this.composing = true; });
+      on('compositionstart', () => {
+        this.composing = true;
+        this.open = false;
+      });
       on('compositionend', () => {
         this.composing = false;
         this.read();
@@ -218,16 +236,26 @@ var qbrtKeyboard = ((touch, keys) => {
       });
     }
 
+    // what the last edits were does not count for the next one
+    forget() {
+      this.lost = { text: '', at: -Infinity };    // the text deleted last
+      this.spaced = false;                        // the last text was one space
+      this.deleted = -Infinity;                   // the last Backspace for a fixed character
+    }
+
     fill() {
       this.el.value = this.seen = PAD;
       this.fixed = PAD.length;
       this.el.setSelectionRange(PAD.length, PAD.length);
     }
 
-    // The program's cursor is no longer behind the text: what is there stays
-    // out of it. Not cleared while the keyboard composes, which would cut it short.
+    // The program's cursor is, or may be, no longer behind the text: what is there
+    // stays out of it. Not cleared while the keyboard composes: one that did not
+    // notice would write the whole word again with the next letter.
     moved() {
+      this.forget();
       this.fixed = this.seen.length;
+      this.open = this.composing;
       if (!this.composing)
         this.fill();
     }
@@ -242,22 +270,26 @@ var qbrtKeyboard = ((touch, keys) => {
       const now = this.el.value;
       if (now === this.seen)
         return;
-      const e = edit(this.seen, this.fixed, now), time = this.clock.now();
+      const time = this.clock.now(), e = edit(this.seen, this.fixed, now, time - this.deleted < 500, this.open);
       const modified = this.typist.mods.size > 0;
       this.seen = now;
       this.fixed = e.fixed;
-      if (this.expect && time < this.expect.until && !e.back && e.add === this.expect.text) {
-        // a keyboard can write a key's text although its keydown was cancelled
+      if (this.expect && time < this.expect.until && e.add === this.expect.text && e.back === (e.add ? 0 : 1)) {
+        // a keyboard can do a key's edit although its keydown was cancelled
         this.expect = null;
         this.moved();
         return;
       }
       for (let i = 0; i < e.back; i++)
         this.typist.press(['Backspace']);
-      // two spaces that the keyboard makes a full stop, in one edit or in two
+      // Two spaces that the keyboard makes a full stop, in one edit or in two. Not
+      // a full stop after a space that the keyboard put behind a word itself.
       const space = e.cut || (time - this.lost.at < 150 ? this.lost.text : '');
-      this.write(e.add === '. ' && space === ' ' ? '  ' : e.add);
+      this.write(e.add === '. ' && space === ' ' && this.spaced ? '  ' : e.add);
+      if (e.add)
+        this.spaced = e.add === ' ';
       this.lost = { text: e.cut, at: time };
+      this.deleted = e.past ? time : -Infinity;
       if (modified || e.add.includes('\n'))
         this.moved();
       else if (!this.composing && (this.fixed < PAD.length / 4 || now.length > LONG))
@@ -285,9 +317,11 @@ var qbrtKeyboard = ((touch, keys) => {
         e.stopPropagation();
         return;
       }
-      if (char)
-        this.expect = { text: char, until: this.clock.now() + 100 };
-      if (soft || code && (!known || this.typist.mods.size)) {
+      const text = char || { Enter: '\n', Backspace: '' }[code];
+      if (text !== undefined)
+        this.expect = { text, until: this.clock.now() + 100 };
+      const locks = ['CapsLock', 'NumLock'].includes(code) || /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(code);
+      if (soft || code && !locks && (!known || this.typist.mods.size)) {
         e.preventDefault();
         e.stopPropagation();
         this.taken.add(id);
@@ -295,11 +329,10 @@ var qbrtKeyboard = ((touch, keys) => {
           this.typist.type(char);
         else
           this.typist.press([code]);
-      } else {
-        // a key of a real keyboard goes the way of every page (browser.js)
-        this.typist.finish();
       }
-      this.moved();
+      // the other keys of a real keyboard go the way of every page (browser.js)
+      if (soft || code && !locks)
+        this.moved();
     }
 
     keyup(e) {
@@ -335,6 +368,18 @@ var qbrtKeyboard = ((touch, keys) => {
   const MORE = { id: 'more', label: '\u{2026}', title: 'More keys' };
   const CELL = 44, STRIP = 44, COLUMN = 52;
   const ZOOMS = [1, 1.5, 2, 3];
+  // Characters narrower than this, in the page's pixels, are shown at ZOOMED
+  // times the size while the phone's keyboard is open, until a tap on Zoom: the
+  // 120 columns of the IDE are 3.25 wide on a phone 390 wide. 80 columns are not.
+  const SMALL = 4.5, ZOOMED = 2;
+  // A finger covers some 40 pixels; a row of a text screen on a phone is 6 to 10
+  // high. So far from the middle of the text cursor's row a tap still means it.
+  const NEAR = 16;
+  // The first finger on the screen is no click for this long, unless it moves or
+  // lifts: a second one makes it a gesture.
+  const SECOND = 120;
+  // A text cursor that moves so long after the last event moves by the program.
+  const QUIET = 1000;
 
   // The rows and pages of a bar as wide as w for count keys beside the fixed
   // ones, where the screen would leave the height spare
@@ -390,20 +435,23 @@ var qbrtKeyboard = ((touch, keys) => {
   // enable, layout, release, rects). closed: a button only; bar: the keys above
   // without the phone's keyboard; open: both.
   class KeyboardControls extends touch.Controls {
-    // host: emit(e), caps(), pasting(), letGo() (the mouse button a finger
-    // holds), place() (lays the stage out); own: other controls that this
+    // host: emit(e), mark(m) (Pace), caps(), pasting(), quiet() (how long ago the
+    // program got its last event), letGo() (the mouse button a finger holds),
+    // place() (lays the stage out); own: other controls that this
     // stands beside, shown while it is closed
     constructor(stage, canvas, host, actions, own, onEnable) {
       super(stage, null, onEnable);
       Object.assign(this, { canvas, host, own });
-      this.typist = new Typist(host.emit, { caps: host.caps, onchange: () => this.show() });
+      this.typist = new Typist(host.emit, { mark: host.mark, caps: host.caps, onchange: () => this.show() });
       this.keypad = new touch.KeyPad(host.emit);
       this.keys = actions.map((a) => ({ id: a.label, label: a.label, codes: a.keys, chord: true, title: a.label })).concat(KEYS);
       this.state = 'closed';
       this.page = 0;
-      this.zoom = 1;
+      this.zoom = null;         // null: by the size of the characters
+      this.small = false;
       this.pan = [0, 0];
       this.cursor = null;
+      this.stood = null;        // where it was shown last
       this.follow = null;       // the cursor, until the screen is placed for it
       this.text = false;        // the program has shown a text cursor
       this.seenBox = null;
@@ -498,7 +546,7 @@ var qbrtKeyboard = ((touch, keys) => {
       if (state === this.state)
         return;
       if (state === 'closed') {
-        this.zoom = 1;
+        this.zoom = null;
         this.release();
       }
       if (this.own && this.state === 'closed')
@@ -583,18 +631,25 @@ var qbrtKeyboard = ((touch, keys) => {
 
     // The screen's place in the box g, for browser.js; scale: page pixels per
     // screen pixel, 0 for as large as fits. With the phone's keyboard open the
-    // screen of a program with a text cursor takes the whole width.
+    // screen of a program with a text cursor takes the whole width, or more when
+    // its characters are small.
     view(g, sw, sh, scale) {
       const fit = Math.min(g.w / sw, g.h / sh);
       const base = scale > 0 ? scale : this.state === 'open' && this.text ? g.w / sw : fit;
-      const v = viewLayout(g, sw, sh, base * this.zoom, this.pan, this.follow);
+      this.small = this.state === 'open' && this.text && this.stood[2] * base < SMALL;
+      const v = viewLayout(g, sw, sh, base * this.zoomed(), this.pan, this.follow);
       this.follow = null;
       this.pan = v.pan;
       this.placed = g;
       return v;
     }
 
-    // the program's text cursor in screen pixels, x, y, w, h, or null
+    zoomed() {
+      return this.zoom ?? (this.small ? ZOOMED : 1);
+    }
+
+    // The program's text cursor in screen pixels, x, y, w, h, or null. One that
+    // the program itself moves is no longer behind the text typed.
     cursorAt(box) {
       const old = this.cursor;
       if (box ? old && box.every((n, i) => n === old[i]) : !old)
@@ -602,7 +657,10 @@ var qbrtKeyboard = ((touch, keys) => {
       this.cursor = box;
       if (!box)
         return;
-      const first = !this.text;
+      const first = !this.text, was = this.stood;
+      this.stood = box;
+      if (this.editor && was && (box[0] !== was[0] || box[1] !== was[1]) && this.host.quiet() > QUIET)
+        this.editor.moved();
       this.text = true;
       this.follow = box;
       if (this.enabled && (first || this.state !== 'closed'))
@@ -623,12 +681,12 @@ var qbrtKeyboard = ((touch, keys) => {
         this.typist.press(k.codes);
         this.editor.moved();
       } else if (k.codes) {
-        this.typist.finish();
         this.held.set(e.pointerId, id);
         this.keypad.set(e.pointerId, k.codes);
         this.editor.moved();
       } else if (id === 'zoom') {
-        this.zoom = ZOOMS.find((z) => z > this.zoom + 0.01) || 1;
+        const z = this.zoomed();
+        this.zoom = this.zoom === null && z > 1 ? 1 : ZOOMS.find((more) => more > z + 0.01) || 1;
         this.follow = this.cursor;
         this.host.place();
       } else if (id === 'more') {
@@ -665,9 +723,10 @@ var qbrtKeyboard = ((touch, keys) => {
       this.saying = setTimeout(() => { this.none.hidden = true; }, 3000);
     }
 
-    // Fingers on the screen, where one is the mouse (browser.js). A tap on the
-    // text cursor's line also opens the keyboard; two fingers move the screen
-    // and zoom it while the keys are shown, and are not the mouse.
+    // Fingers on the screen, where one is the mouse (browser.js). A tap on or near
+    // the text cursor's row also opens the keyboard; two fingers move the screen
+    // and zoom it while the keys are shown, and are not the mouse. A press of any
+    // pointer, and the wheel, can move the program's cursor.
     gestures() {
       let tap = null;
       const cv = this.canvas, f = this.fingers;
@@ -681,9 +740,21 @@ var qbrtKeyboard = ((touch, keys) => {
         if (!was || !c || this.state === 'open' || e.timeStamp - was.at > 500 || Math.hypot(t.clientX - was.x, t.clientY - was.y) > 10)
           return;
         const r = cv.getBoundingClientRect(), k = r.height / cv.height;
-        if (Math.abs(t.clientY - r.top - (c[1] + c[3] / 2) * k) <= Math.max(16, c[3] * k / 2))
+        if (Math.abs(t.clientY - r.top - (c[1] + c[3] / 2) * k) <= Math.max(NEAR, c[3] * k / 2))
           this.open();
       });
+      for (const type of ['pointerdown', 'wheel'])
+        cv.addEventListener(type, () => this.editor.moved(), { passive: true });
+      // the press of the first finger, kept back
+      let press = null, passing = false;
+      const pass = () => {
+        const e = press.e;
+        clearTimeout(press.timer);
+        press = null;
+        passing = true;
+        cv.dispatchEvent(new PointerEvent('pointerdown', e));
+        passing = false;
+      };
       const middle = () => {
         const [a, b] = f.values();
         return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]))];
@@ -693,12 +764,21 @@ var qbrtKeyboard = ((touch, keys) => {
           e.stopImmediatePropagation();
       }, true);
       on('pointerdown', (e) => {
-        if (e.target !== cv || this.state === 'closed')
+        if (passing || e.target !== cv || this.state === 'closed')
           return false;
         f.set(e.pointerId, [e.clientX, e.clientY]);
+        if (f.size === 1) {
+          press = { e, timer: setTimeout(pass, SECOND) };
+          e.preventDefault();
+          return true;
+        }
         if (f.size === 2 && !this.pinch) {
-          this.host.letGo();
-          this.pinch = { from: middle(), zoom: this.zoom, pan: this.pan };
+          if (press)
+            clearTimeout(press.timer);
+          else
+            this.host.letGo();
+          press = null;
+          this.pinch = { from: middle(), zoom: this.zoomed(), pan: this.pan };
         }
         return !!this.pinch;
       });
@@ -706,12 +786,24 @@ var qbrtKeyboard = ((touch, keys) => {
         if (!f.has(e.pointerId))
           return false;
         f.set(e.pointerId, [e.clientX, e.clientY]);
+        if (press) {
+          if (Math.hypot(e.clientX - press.e.clientX, e.clientY - press.e.clientY) <= 10)
+            return true;
+          pass();
+        }
         if (this.pinch && f.size === 2)
           this.pinched(middle());
         return !!this.pinch;
       });
       const end = (e) => {
-        const was = !!this.pinch && f.has(e.pointerId);
+        const kept = press && f.has(e.pointerId);
+        if (kept && e.type === 'pointerup')
+          pass();
+        const was = (!!this.pinch || !!press) && f.has(e.pointerId);
+        if (kept && press) {
+          clearTimeout(press.timer);
+          press = null;
+        }
         f.delete(e.pointerId);
         if (!f.size)
           this.pinch = null;
@@ -801,7 +893,7 @@ var qbrtKeyboard = ((touch, keys) => {
     return { own: null, keyboard: true, actions: keyboard.actions };
   }
 
-  return { US, Typist, PAD, edit, Editor, FIXED, KEYS, MORE, CELL, barLayout, viewLayout, KeyboardControls, controls };
+  return { US, Pace, Typist, PAD, edit, Editor, FIXED, KEYS, MORE, CELL, barLayout, viewLayout, KeyboardControls, controls };
 })(typeof qbrtTouch !== 'undefined' ? qbrtTouch : require('./touch.js'), typeof qbrtKeys !== 'undefined' ? qbrtKeys : require('./keys.js'));
 
 if (typeof module !== 'undefined' && module.exports)

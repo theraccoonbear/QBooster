@@ -41,7 +41,7 @@ addToLibrary({
     hidden: false, wake: null,
     shell: null, shellStatus: null,
     pasted: null, clipOwn: false, clipWrites: 0,
-    letGo: null,
+    letGo: null, pace: null, given: 0,
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -106,6 +106,8 @@ addToLibrary({
   // queue must not be the smaller one: runtime/tests/browser/early_keys.bas).
   // Pointer moves, which a pointer over the page makes without end, stop being
   // taken at 1024 waiting events so that they cannot crowd keys out.
+  // Marks among them hold back what stands behind: { until } a key that pastes,
+  // { turn } and { hold } the keys of typed text (keyboard.js, Pace).
   $qbrtWebQueue__deps: ['$qbrtWeb'],
   $qbrtWebQueue: (type, code, value, mods, x, y) => {
     var n = qbrtWeb.events.length;
@@ -352,15 +354,18 @@ addToLibrary({
 
   qbrt_browser_js_poll_input__deps: ['$qbrtWeb'],
   qbrt_browser_js_poll_input: (out) => {
-    var q = qbrtWeb.events;
-    while (q.length && q[0].until !== undefined) {
-      if (q[0].until > performance.now())
-        return 0; // the next key waits for its paste event
-      q.shift();
+    var s = qbrtWeb, q = s.events;
+    while (q.length && !Array.isArray(q[0])) {
+      var until = q[0].until;
+      if (until === undefined ? s.pace.waits(q) : until > performance.now())
+        return 0; // the next key waits for its turn, or for its paste event
+      if (until !== undefined)
+        q.shift();
     }
     var e = q.shift();
     if (!e)
       return 0;
+    s.given = performance.now();
     HEAP32.set(e, out >> 2);
     return 1;
   },
@@ -1050,7 +1055,12 @@ addToLibrary({
     // keys, or, without any, the device's own keyboard. Keys are key events,
     // through the same State as the page's own.
     var use = qbrtKeyboard.controls(opts.touchKeys, qbrtKeys.usage);
+    var typing = () => s.events.some((w) => w.turn);
+    s.pace = new qbrtKeyboard.Pace();
     var emit = (e) => {
+      // a key of the bar held while text goes out repeats once its turn has come
+      if (e.repeat && typing())
+        return;
       for (var k of s.keys.event(e))
         qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
     };
@@ -1072,6 +1082,8 @@ addToLibrary({
     }
     s.touch = !use.keyboard ? own : new qbrtKeyboard.KeyboardControls(s.stage, s.canvas, {
       emit: emit,
+      mark: (m) => s.events.push(m),
+      quiet: () => (s.events.length ? 0 : performance.now() - s.given),
       caps: () => s.keys.caps,
       pasting: () => s.events.some((w) => w.until > 0),
       letGo: () => s.letGo(),

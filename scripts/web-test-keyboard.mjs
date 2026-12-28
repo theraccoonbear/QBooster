@@ -271,6 +271,61 @@ export async function keyboard(page, tools) {
   await page.key('keyUp', '', 'Unidentified', 0, { windowsVirtualKeyCode: 229 });
   await p.gives('a hidden key event and its text, once', ['key 122']);
 
+  // The program's cursor moves and the keyboard then replaces the word: nothing is deleted, the word is typed.
+  // The cursor stands in row 24 here, and moves between a word composed and its correction.
+  await p.press('End', 'End');
+  await p.gives('End', wanted.End);
+  v = await p.look();
+  const [mx, my] = [200, v.canvas[1] + 20];
+  const click = async (button) => {
+    await page.mouse('mousePressed', mx, my, button);
+    await page.mouse('mouseReleased', mx, my, button);
+  };
+  for (const [what, move, more = []] of [
+    ['a tap', () => p.tapAt(mx, my)], ['a click of a mouse', () => click('left')], ['a click of its right button', () => click('right')],
+    ['the wheel', () => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: 100 })],
+    ['a key of the bar', () => p.tap('Left'), wanted.Left],
+    // the key is the program's sign to move its cursor a second and a half later
+    ['a move by the program', async () => { await page.eval(T + '.typist.press(["ShiftLeft", "Digit2"])'); await sleep(2000); }, codes('@')]]) {
+    for (const part of ['t', 'te', 'teh'])
+      await p.compose(part);
+    await move();
+    await sleep(150);
+    await p.insert('the ');
+    await p.gives(what + ' between a word and its correction', [...codes('teh'), ...more, ...codes('the ')]);
+  }
+  for (const part of ['t', 'te', 'teh'])
+    await p.compose(part);
+  await sleep(1500);
+  await p.insert('the ');
+  await p.gives('a slow correction without a move', codes('teh<<he '));
+
+  // a long text, and what is done before all of it is out
+  const long = 'abcdefghijklmnopqrstuvwxyz'.repeat(4);
+  const whole = async (what, then, more) => {
+    await p.insert(long);
+    await sleep(100);
+    await then();
+    await until('the end of ' + what, async () => (await p.lines(['key'])).length >= long.length + more.filter((l) => l.startsWith('key')).length, 15000).catch(() => {});
+    await p.gives(what, [...codes(long), ...more]);
+  };
+  await whole('a long text', async () => {}, []);
+  await whole('a long text, then Shift of the bar and a letter', async () => { await p.tap('Shift'); await p.insert('b'); }, codes('B'));
+  await whole('a long text, then a key of the bar', () => p.tap('Left'), wanted.Left);
+  await whole('a long text while the page loses the focus', () => page.eval('window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); 1'), []);
+  await p.insert(long);
+  await sleep(100);
+  await p.tapAt(mx, my);
+  await until('the click', async () => (await p.lines(['mouse'])).length === 2, 10000);
+  p.check('a tap waits for the text before it', (await p.lines(['key', 'mouse'])).findIndex((l) => l.startsWith('mouse')) === long.length, await p.lines(['key', 'mouse']));
+  await p.gives('a long text, then a tap', codes(long));
+
+  // the element's own cursor stays at its end
+  await page.eval(T + '.area.setSelectionRange(3, 3)');
+  await until('the cursor of the element at its end', () => page.eval(T + '.area.selectionStart === ' + T + '.area.value.length'), 2000).catch(() => {});
+  await p.insert('ab');
+  await p.gives('text after the element\'s cursor was moved', codes('ab'));
+
   // modifiers
   const both = ['key', 'held'];
   await p.tap('Ctrl');
@@ -326,7 +381,7 @@ export async function keyboard(page, tools) {
   v = await p.look();
   p.check('Zoom makes the screen larger', Math.abs(v.canvas[2] - v.canvas[0] - 1.5 * LANDSCAPE[0]) < 1, v.canvas);
   p.cursorShown('with the cursor in view', v);
-  // two fingers move it, and leave no button of the mouse down
+  // two fingers move it, and are no click
   const [x, y] = [400, 60];
   await page.finger('start', 1, x, y);
   await page.finger('start', 2, x + 100, y);
@@ -336,8 +391,6 @@ export async function keyboard(page, tools) {
   await page.finger('end', 1);
   let w = await p.look();
   p.check('two fingers move the screen', Math.abs(w.canvas[0] - v.canvas[0] - 60) < 2 && Math.abs(w.canvas[2] - w.canvas[0] - (v.canvas[2] - v.canvas[0])) < 2, [v.canvas, w.canvas]);
-  await until('the mouse button', async () => (await p.lines(['mouse'])).length >= 2, 3000);
-  p.check('the mouse button is up again', /^mouse 0/.test((await p.lines(['mouse'])).at(-1)), await p.lines(['mouse']));
   await page.finger('start', 1, x, y);
   await page.finger('start', 2, x + 50, y);
   await page.finger('move', 2, x + 100, y);
@@ -345,7 +398,17 @@ export async function keyboard(page, tools) {
   await page.finger('end', 1);
   v = await p.look();
   p.check('apart, they zoom', Math.abs((v.canvas[2] - v.canvas[0]) / (w.canvas[2] - w.canvas[0]) - 2) < 0.1, [v.canvas, w.canvas]);
-  await p.gives('no keys from it', []);
+  await sleep(200);
+  await p.gives('no key and no click from them', [], ['key', 'mouse']);
+  // a second finger that comes late takes the click back
+  await page.finger('start', 1, x, y);
+  await until('the press', async () => (await p.lines(['mouse'])).length === 1, 3000);
+  await page.finger('start', 2, x + 50, y);
+  await until('the release', async () => (await p.lines(['mouse'])).length === 2, 3000);
+  await page.finger('end', 2);
+  await page.finger('end', 1);
+  p.check('one press, one release', (await p.lines(['mouse'])).map((l) => l.split(' ')[1]).join() === '-1,0', await p.lines(['mouse']));
+  await p.gives('and no key', []);
 
   // the phone puts its keyboard away
   await p.screen(PORTRAIT);
@@ -379,9 +442,17 @@ export async function keyboard(page, tools) {
   await until('the click', async () => (await p.lines(['mouse'])).length === 2, 3000);
   p.check('a tap on the screen is a click', (await p.lines(['mouse']))[0].startsWith('mouse -1 '), await p.lines(['mouse']));
   p.check('a tap on another row opens nothing', (await p.look()).state === 'closed');
-  await p.tapAt(200, (v.cursor[1] + v.cursor[3]) / 2);
-  await p.state('open');
-  await p.tap('hide');
+  // a finger is higher than a row: 14 pixels beside its middle are still on it, 24 are not
+  const row = (v.cursor[1] + v.cursor[3]) / 2;
+  await p.tapAt(200, row + 24);
+  await sleep(200);
+  p.check('nor does one two rows from the cursor', (await p.look()).state === 'closed');
+  for (const off of [0, 14]) {
+    await p.tapAt(200, row + off);
+    await p.state('open');
+    await p.tap('hide');
+    await p.state('closed');
+  }
   await p.press('F12', 'F12');
   await until('the cursor to go', async () => !(await p.look()).cursor);
   await p.tapAt(200, (v.cursor[1] + v.cursor[3]) / 2);
@@ -408,8 +479,15 @@ export async function keySwitch(page, tools) {
     let v = await p.look(), a = await pad();
     p.check('the pad is there with a button for the keyboard', v.keys.open && a[2] > a[0] && within(a, v.see) && apart(a, sides(v.keys.open)), [a, v.keys]);
     p.check('and covers no part of the screen', apart(a, v.canvas) && apart(sides(v.keys.open), v.canvas), [a, v]);
-    await p.tap('open');
+    // with a button of the pad still held
+    await page.finger('start', 1, (a[0] + a[2]) / 2, (a[1] + a[3]) / 2);
+    const held = () => page.eval('((o) => [o.held.size, o.pad.buttons[0]].join())(' + T + '.own)');
+    await until('the button of the pad', async () => await held() === '1,1', 3000);
+    // (Chrome gives no click for a second finger)
+    await page.eval(T + '.open()');
     await p.state('open');
+    p.check('the pad lets go of what it held', await held() === '0,0', await held());
+    await page.finger('end', 1);
     await p.cover(size[2]);
     a = await pad();
     p.check('the keyboard takes its place', a[2] === a[0], a);
