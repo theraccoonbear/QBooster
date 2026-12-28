@@ -1,6 +1,6 @@
 # ADR-1728: A browser page compiles QBooster's C with Clang and LLD as WebAssembly, linked against a kit built ahead of time from the pinned Emscripten
 
-- **Status:** Accepted (the kit is implemented, #730; the compiler and the page are not: #729, #731)
+- **Status:** Accepted (the kit is implemented, #730, and the page, #731, ADR-1731; the compiler is not: #729)
 - **Date:** 2026-12-27
 - **Related:** #728, #318 (tracker, and the spike's results in its comment), #729, #730, #731, #732, #733, #734, #735, #708, #714, #723; ADR-1064, ADR-1066, ADR-1083, ADR-1309, ADR-1711
 
@@ -44,7 +44,7 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 
 **The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. Compiling with the compiler in the page is tested by #731 and #733.
 
-**Nothing is published.** Toolchain and kit files go into no release, package or Pages asset without an explicit go-ahead; CI artifacts are the limit.
+**Nothing is published.** Toolchain and kit files go into no release, package, Pages asset or CI artifact without an explicit go-ahead (checked: ADR-1731).
 
 **Licences** of what a page would deliver. The kit carries the texts in `licenses/`.
 
@@ -62,7 +62,6 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 ## Not decided
 
 - The system interface of the LLVM build (Emscripten's or WASI), and one file for both tools or two: #729.
-- The optimisation level the page uses, the number of workers, and whether objects are kept between visits: #731.
 - How `$EMBED` data reaches the module without C text: #732.
 - What to do about a function with more than 50,000 locals, the limit of WebAssembly's JavaScript interface. The IDE's C has one at `-O0`, by its position the main module: #734.
 - Where the compiler and the kit are hosted, and how a page caches them. GitHub Pages' limits and its compression of `.wasm` files were not checked.

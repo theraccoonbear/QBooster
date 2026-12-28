@@ -2,7 +2,7 @@
 // (scripts/web-test.mjs; docs/adr/1066-*.md). No packages: node's own
 // WebSocket and child_process. Everything it starts it stops, by its process.
 //
-//   const b = await Browser.launch(chromePath, { log });
+//   const b = await Browser.launch(chromePath, { log }); // args: more options for Chrome
 //   const page = await b.page(url);      // a new tab at url
 //   const page = await b.page(url, src); // the same, src run first in the page
 //   await page.eval('1 + 1');           // Runtime.evaluate, awaited, by value
@@ -101,7 +101,7 @@ class Session {
 }
 
 export class Browser {
-  static async launch(chrome, { log = () => {}, width = 1280, height = 800 } = {}) {
+  static async launch(chrome, { log = () => {}, width = 1280, height = 800, args = [] } = {}) {
     const b = new Browser();
     b.dir = mkdtempSync(join(tmpdir(), 'qbooster-chrome-'));
     b.log = log;
@@ -109,7 +109,7 @@ export class Browser {
     b.proc = spawn(chrome, [
       '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
-      `--window-size=${width},${height}`, '--remote-debugging-port=0', `--user-data-dir=${b.dir}`, 'about:blank',
+      `--window-size=${width},${height}`, '--remote-debugging-port=0', `--user-data-dir=${b.dir}`, ...args, 'about:blank',
     ], { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     const url = await new Promise((res, rej) => {
