@@ -55,14 +55,14 @@ site() { # DIR [MODULE FILE...]: a site; with MODULE the IDE too, a version that
     echo gallery >"$d/index.html" && echo game >"$d/apps/game/index.html" && echo page >"$d/runtime/page.js" || exit 2
     V=
     [ $# -gt 1 ] || return 0
-    mkdir -p "$v/jspi" "$d/apps/ide" && echo "$2" >"$v/jspi/ide.wasm" || exit 2
+    mkdir -p "$v/jspi" "$v/run" "$d/apps/ide" && echo "$2" >"$v/jspi/ide.wasm" || exit 2
     shift 2
     {
         printf '{"files":{'
         for f in "$@"; do printf '%s"%s":{"sha256":"%s"}' "$sep" "$f" "$(put "$d" "$f")"; sep=,; done
         printf '}}\n'
-    } >"$v/files.json"
-    V=$(cd "$v" && printf '%s  files.json\n%s  jspi/ide.wasm\n' "$(sha <files.json)" "$(sha <jspi/ide.wasm)" | sha)
+    } >"$v/run/files.json"
+    V=$(cd "$v" && printf '%s  jspi/ide.wasm\n%s  run/files.json\n' "$(sha <jspi/ide.wasm)" "$(sha <run/files.json)" | sha)
     mv "$v" "$d/ide/v/$V" 2>/dev/null || { mkdir -p "$d/ide/v" && mv "$v" "$d/ide/v/$V"; } || exit 2
     printf '<html>\n<meta name="ide-version" content="%s">\n</html>\n' "$V" >"$d/apps/ide/index.html"
 }
@@ -76,7 +76,7 @@ ok "the same site again makes no commit" $?
 
 site "$T/s1" one compiler kit1
 V1=$V
-deploy "$T/s1" && has "ide/v/$V1/files.json" && has "ide/v/$V1/jspi/ide.wasm" && [ "$(pool)" = 2 ] && [ "$(R rev-parse gh-pages^)" = "$at" ]
+deploy "$T/s1" && has "ide/v/$V1/run/files.json" && has "ide/v/$V1/jspi/ide.wasm" && [ "$(pool)" = 2 ] && [ "$(R rev-parse gh-pages^)" = "$at" ]
 ok "a version and its files are at the root" $?
 ide=$(R rev-parse gh-pages:ide)
 deploy "$T/s1" 7 && has pr-7/apps/ide/index.html && no pr-7/ide && [ "$(R rev-parse gh-pages:ide)" = "$ide" ] && has apps/game/index.html
@@ -91,22 +91,22 @@ ok "a file that is there is left alone, however it is compressed" $?
 
 site "$T/s2" two compiler kit2
 V2=$V
-deploy "$T/s2" 7 && has "ide/v/$V2/files.json" && has "ide/v/$V1/files.json" && [ "$(pool)" = 3 ] &&
+deploy "$T/s2" 7 && has "ide/v/$V2/run/files.json" && has "ide/v/$V1/run/files.json" && [ "$(pool)" = 3 ] &&
     R show gh-pages:apps/ide/index.html | grep -q "$V1" && R show gh-pages:pr-7/apps/ide/index.html | grep -q "$V2"
 ok "a preview of another version shares the compiler and leaves main's page" $?
 site "$T/s3" three compiler kit3
 V3=$V
-deploy "$T/s3" 7 && has "ide/v/$V3/files.json" && has "ide/v/$V2/files.json" && [ "$(R diff --name-only --diff-filter=D gh-pages^ gh-pages)" = "" ]
+deploy "$T/s3" 7 && has "ide/v/$V3/run/files.json" && has "ide/v/$V2/run/files.json" && [ "$(R diff --name-only --diff-filter=D gh-pages^ gh-pages)" = "" ]
 ok "a preview removes nothing in ide/" $?
 echo x >"$T/s1/x.txt"
-deploy "$T/s1" && no "ide/v/$V2" && no "ide/files/$(printf kit2 | sha).gz" && has "ide/v/$V3/files.json" && has "ide/files/$f.gz"
+deploy "$T/s1" && no "ide/v/$V2" && no "ide/files/$(printf kit2 | sha).gz" && has "ide/v/$V3/run/files.json" && has "ide/files/$f.gz"
 ok "main's deploy removes the version no page names, with the files only it needs" $?
 
-deploy "$T/s2" && has "ide/v/$V1/jspi/ide.wasm" && has "ide/files/$(printf kit1 | sha).gz" && has "ide/v/$V2/files.json"
+deploy "$T/s2" && has "ide/v/$V1/jspi/ide.wasm" && has "ide/files/$(printf kit1 | sha).gz" && has "ide/v/$V2/run/files.json"
 ok "the version main leaves stays" $?
 site "$T/s4" four compiler kit4
 V4=$V
-deploy "$T/s4" && has "ide/v/$V1/files.json" && has "ide/v/$V2/files.json" && has "ide/v/$V4/files.json"
+deploy "$T/s4" && has "ide/v/$V1/run/files.json" && has "ide/v/$V2/run/files.json" && has "ide/v/$V4/run/files.json"
 ok "and stays for the deploys after that" $?
 
 age() { # HOURS: the same history, so much older
@@ -118,13 +118,13 @@ age() { # HOURS: the same history, so much older
 }
 age 47
 echo x >"$T/s4/x.txt"
-deploy "$T/s4" && has "ide/v/$V1/files.json" && has "ide/v/$V2/files.json" && has "ide/files/$(printf kit1 | sha).gz"
+deploy "$T/s4" && has "ide/v/$V1/run/files.json" && has "ide/v/$V2/run/files.json" && has "ide/files/$(printf kit1 | sha).gz"
 ok "a version stays 47 hours after main has left it" $?
 age 2
 site "$T/s5" five compiler kit5
 V5=$V
-deploy "$T/s5" && no "ide/v/$V1" && no "ide/v/$V2" && has "ide/v/$V4/files.json" && has "ide/v/$V5/files.json" &&
-    has "ide/v/$V3/files.json" && no "ide/files/$(printf kit1 | sha).gz" && has "ide/files/$f.gz"
+deploy "$T/s5" && no "ide/v/$V1" && no "ide/v/$V2" && has "ide/v/$V4/run/files.json" && has "ide/v/$V5/run/files.json" &&
+    has "ide/v/$V3/run/files.json" && no "ide/files/$(printf kit1 | sha).gz" && has "ide/files/$f.gz"
 ok "and goes after 49; the one main leaves now and a preview's stay" $?
 
 # previews of closed pull requests
@@ -212,8 +212,8 @@ for n in $(seq "$reads"); do
     touch "$T/again"
     before cat-file 'echo x >>"'"$T"'/count"; [ "$(wc -l <"'"$T"'/count" | tr -d " ")" != '$n' ] || exit 128'
     echo "$n" >"$T/s6/later.txt"
-    deploy "$T/s6" && grep -q "try 1: cannot read the branch" "$T/out" && has "ide/v/$V7/files.json" && has "ide/files/$(printf kit7 | sha).gz" &&
-        has "ide/v/$V5/files.json" && [ "$(R show gh-pages:later.txt)" = "$n" ]
+    deploy "$T/s6" && grep -q "try 1: cannot read the branch" "$T/out" && has "ide/v/$V7/run/files.json" && has "ide/files/$(printf kit7 | sha).gz" &&
+        has "ide/v/$V5/run/files.json" && [ "$(R show gh-pages:later.txt)" = "$n" ]
     ok "a file of the branch that cannot be read the first time (read $n of $reads)" $?
 done
 at=$(head_)

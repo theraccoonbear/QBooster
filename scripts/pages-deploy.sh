@@ -12,7 +12,7 @@
 # root of the branch, each thing once under a name made from its content:
 #   ide/files/SHA256.gz   a file compressed with gzip, named by the SHA-256 of its unpacked content
 #   ide/v/VERSION/...     a version of the browser IDE. VERSION is the SHA-256 of the lines
-#                         "SHA256  PATH", sorted, of its files. Its files.json names the ide/files it needs:
+#                         "SHA256  PATH", sorted, of its files. Its run/files.json names the ide/files it needs:
 #                         .files[].sha256
 # A name that is there already is left alone, so a deploy of a version that is there adds nothing. A name
 # that does not fit its content stops the deploy, and a preview removes nothing outside pr-N/: so it cannot
@@ -173,9 +173,9 @@ prepare() { # the index, from the branch as it is now; sets parent
     fi
     sort -u -o "$T/pages" "$T/pages" && versions <"$T/pages" && sort -u -o "$T/used" "$T/used" || return 1
     while IFS= read -r v; do
-        [ -n "$(paths "ide/v/$v/files.json")" ] || die "a page names the version $v, which is not in ide/v or has no files.json"
-        git cat-file blob ":ide/v/$v/files.json" >"$T/list" || return 1
-        jq -r '.files[] | "ide/files/\(.sha256).gz"' "$T/list" | sort -u >"$T/needs" && [ -s "$T/needs" ] || die "ide/v/$v/files.json names no files"
+        [ -n "$(paths "ide/v/$v/run/files.json")" ] || die "a page names the version $v, which is not in ide/v or has no run/files.json"
+        git cat-file blob ":ide/v/$v/run/files.json" >"$T/list" || return 1
+        jq -r '.files[] | "ide/files/\(.sha256).gz"' "$T/list" | sort -u >"$T/needs" && [ -s "$T/needs" ] || die "ide/v/$v/run/files.json names no files"
         missing=$(comm -23 "$T/needs" "$T/there" | head -n 1)
         [ -z "$missing" ] || die "the version $v needs $missing, which is not there"
         cat "$T/needs"
