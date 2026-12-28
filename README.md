@@ -263,9 +263,10 @@ QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-kit        # 
 QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-kit-test   # the kit against what emcc makes
 scripts/web-run.sh   # a page that compiles and runs BASIC by itself: builds build/web-run-pages/page, serves it on http://127.0.0.1:8067/
 QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-run-test   # that page in headless Chrome, after scripts/fetch-web-clang.sh
+scripts/web-llvm.sh   # our own Clang and LLD for that page from LLVM's sources: in CI only (workflow web-llvm)
 ```
 
-The kit is the part of compiling QBooster's C inside a page that is built ahead of time: the libraries, headers, JavaScript and link arguments that a Clang and LLD in the page need ([ADR-1728](docs/adr/1728-clang-in-the-page-toolchain-and-kit.md)). `scripts/web-run.sh` puts it in a page with an interim Clang, fetched by checksum: type a program, press Run, and it is compiled in the browser and runs in a sandboxed frame. It needs a browser with JSPI, and `INPUT` does not work there ([ADR-1731](docs/adr/1731-compiling-and-running-basic-in-the-page.md)). Page, compiler and kit are for local use and are not published.
+The kit is the part of compiling QBooster's C inside a page that is built ahead of time: the libraries, headers, JavaScript and link arguments that a Clang and LLD in the page need ([ADR-1728](docs/adr/1728-clang-in-the-page-toolchain-and-kit.md)). `scripts/web-run.sh` puts it in a page with an interim Clang, fetched by checksum, or with `--compiler own` in CI with our own build: type a program, press Run, and it is compiled in the browser and runs in a sandboxed frame. It needs a browser with JSPI, and `INPUT` does not work there ([ADR-1731](docs/adr/1731-compiling-and-running-basic-in-the-page.md)). Page, compiler and kit are for local use and are not published.
 
 wasm32 has none of the numeric host properties of ADR-1036 (its `long double` is a 128-bit software type, its libm is musl, and the sign of an invalid operation's NaN is not specified), so those `requires` cases are skipped there.
 

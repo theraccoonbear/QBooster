@@ -104,18 +104,22 @@ for (const name of names.length ? names : Object.keys(programs)) {
   const wasm = resolve(dir, 'program.wasm'), n = await build(opt.kit, wasm, '-O0', resolve(dir, 'program.c'));
   if (!check(`${name}: the native build`, n.status === 0 && !n.text, n.text.slice(0, 500)))
     continue;
+  // V8 refuses a function with more than 50,000 locals (#734); node has the V8 that Chrome has
+  const accepted = WebAssembly.validate(readFileSync(wasm)), runs = run && accepted;
+  if (!accepted)
+    console.log(`web-llvm-test ${name}: not run, the browser refuses the module, natively built or not`);
   const got = {};
   for (const compiler of ['own', 'interim']) {
     const late = sleep(1200000).then(() => { throw new Error('no result after 1200 s'); });
     late.catch(() => {});
-    const r = got[compiler] = await Promise.race([inPage(opt[compiler], main, files, run && (compiler === 'own' || !only)), late])
+    const r = got[compiler] = await Promise.race([inPage(opt[compiler], main, files, runs && (compiler === 'own' || !only)), late])
       .catch((e) => ({ first: { error: e.message }, again: { error: e.message } }));
     rows.push([name, compiler, r]);
     if (compiler === 'own' || !only)
       check(`${name}: ${compiler} builds it`, !r.first.error && !r.again.error && !r.first.text, r.first.error || r.again.error || r.first.text);
   }
   check(`${name}: our module is the native one`, got.own.first.sha === sha(readFileSync(wasm)), `${got.own.first.size} bytes, natively ${statSync(wasm).size}`);
-  if (run)
+  if (runs)
     check(`${name}: it runs`, /status 0$/.test(got.own.output) && (only || got.own.output === got.interim.output), JSON.stringify(got.own.output)?.slice(0, 300));
 }
 

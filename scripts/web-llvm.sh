@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Clang and LLD as WebAssembly for the page that builds programs, from
 # LLVM's sources (docs/adr/1728-*.md), into build/web-llvm. In CI only: an LLVM
-# build takes hours and many gigabytes (.github/workflows/web-llvm.yml).
+# build takes all processors for 20 minutes and more (.github/workflows/web-llvm.yml).
 #
 # usage: scripts/web-llvm.sh key            print the name of this build in the Actions cache:
 #                                           a hash over every input
@@ -126,6 +126,11 @@ build() { # WORK: where emcc is
         name=${f%%=*}
         cp "${f#*=}" "$new/licenses/$name.txt"
     done
+    # parts of LLVM's support library that have a notice of their own in the source only
+    for f in ConvertUTF.cpp MD5.cpp xxhash.cpp regstrlcpy.c; do
+        notice "$source/lib/Support/$f" >"$new/licenses/LLVM-${f%.*}.txt"
+        grep -q Copyright "$new/licenses/LLVM-${f%.*}.txt" || die "$f has no copyright notice at its start"
+    done
     (cd "$new" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | while read -r f; do
         printf '%s\t%s\t%s\n' "$f" "$(stat -c %s "$f")" "$(sha <"$f")"
     done) >"$work/files.tsv"
@@ -134,6 +139,10 @@ build() { # WORK: where emcc is
         '{format: 1, $id, llvm: {$commit, tar_sha256: $source}, $emscripten, $options,
           files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' <"$work/files.tsv" >"$new/manifest.json"
     mv "$new" "$OUT"
+}
+
+notice() { # FILE: the copyright notice in the comment at its start
+    awk '/Copyright/ { on = 1 } on { print } on && /\*\// { exit }' "$1"
 }
 
 verify() {

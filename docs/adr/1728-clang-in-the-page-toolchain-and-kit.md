@@ -1,6 +1,6 @@
 # ADR-1728: A browser page compiles QBooster's C with Clang and LLD as WebAssembly, linked against a kit built ahead of time from the pinned Emscripten
 
-- **Status:** Accepted (the kit is implemented, #730, and the page, #731, ADR-1731; the compiler is not: #729)
+- **Status:** Accepted (implemented: the kit, #730; the page, #731, ADR-1731; the compiler, #729, which the page uses in CI only)
 - **Date:** 2026-12-27
 - **Related:** #728, #318 (tracker, and the spike's results in its comment), #729, #730, #731, #732, #733, #734, #735, #708, #714, #723; ADR-1064, ADR-1066, ADR-1083, ADR-1309, ADR-1711
 
@@ -26,12 +26,29 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 |---|---|---|
 | Emscripten | 7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4) | `emcc --version` in the image |
 | Clang and LLD of the kit | 24.0.0git, llvm-project 57e4f60633e86b57c995d8415ee79b26f9f30c7c | `clang --version`, `wasm-ld --version` in the image |
-| Clang and LLD in the page (#729, not built yet) | the same commit; it has 0a76568db0 | GitHub's comparison of the two commits |
+| Clang and LLD in the page (#729) | the same commit; it has 0a76568db0 | `scripts/web-llvm.sh`, which stops when the image's compiler says another commit; GitHub's comparison of the two commits |
 | Interim compiler in the page | `@yowasp/clang` 22.0.0-git20695-13, LLVM 22.1.6; the npm package's SHA-256 is `1fb5582be2ef27b0d2452ea5972b59bbc64b6cbbf99c33c4ac3510c60f3f56d6` | the package used in the spike |
 
-**The interim compiler is the one exception to one version.** Until #729 delivers, development and CI of the page part (#731, #733) use it, pinned by that version and SHA-256. It is not for the IDE. Nothing in the kit is changed to suit it.
+**The interim compiler is the one exception to one version**, pinned by that version and SHA-256. It is not for the IDE. Nothing in the kit is changed to suit it. It stays the page's default for as long as our own compiler cannot be had outside CI. One setting chooses: `scripts/web-run.sh --compiler interim|own`. What makes `own` the default is a go-ahead to publish the compiler in a place that a development machine and the page's server can fetch it from. Then a fetch by the `id` of its manifest takes the place of `scripts/fetch-web-clang.sh`, and the interim compiler goes, with what `worker.mjs` does to suit it and `tools/web-run/rodata.c`.
 
-**The LLVM build runs in CI only** (#729), never on the development machine. The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23, has no licence: it is for local measuring, and is not shipped, committed or used in CI.
+**Our own Clang and LLD** (#729) are built from LLVM's sources by `scripts/web-llvm.sh`:
+
+- *Emscripten is the system interface.* LLVM's build files and its file code name Emscripten as a host (`AddLLVM.cmake`, `HandleLLVMOptions.cmake`, `lib/Support/Unix/Path.inc`), and nowhere WASI. The pinned Emscripten is in the image already, and the page runs qbooster the same way. WASI would need a second SDK, a second C library's licence and an implementation of its calls in the page; it was not tried. LLVM is not patched.
+- *One program for both tools* (`tools/web-llvm/`), which goes by the name it is started by. It is a project of its own beside LLVM's (`LLVM_EXTERNAL_PROJECTS`), made of Clang's driver and LLD's linker for WebAssembly only. LLD's own program would bring the linkers for ELF, COFF and Mach-O. Clang and LLD share LLVM's code generator, so two files would have it twice.
+- *The driver runs the compiler in its own process*, as Clang does by itself on every system, so that the worker need not ask it for its command first.
+- *Release, `-O2`, no assertions, WebAssembly target only, no threads* (a page has no shared memory without two HTTP headers), memory up to 4 GB, an 8 MB stack as on Linux. The static analyzer, plugins and ClangIR are off. The full list is in the script and in the manifest.
+- *Sources by checksum:* LLVM's archive of the commit from GitHub (of the unpacked archive, since the compressed bytes are not promised to stay), CMake and Ninja from their projects' releases.
+- *The result* is `clang.mjs`, `clang.wasm`, the licence texts and `manifest.json` with the source, the options, the versions, the size and SHA-256 of each file and an `id` over all.
+
+**The LLVM build runs in CI only**, never on the development machine; the script refuses to run elsewhere. The workflow `web-llvm` runs when an input of the build or its checks change, and by hand. It is not a part of `ci`. The result is kept in the Actions cache and nowhere else, under a key that is a hash over the script, `tools/web-llvm/` and the files that make the image:
+
+- When the cache has it, only the checks run. When not, two machines build it, in directories of different names, and the workflow fails unless the two manifests are equal.
+- GitHub removes an entry that was not used for 7 days, and the oldest ones when the repository's caches exceed their limit. That costs one more build, which gives the same bytes.
+- An entry made in a pull request can be read only by that pull request; one made on `main` by all. So after a merge that changes an input, `main` builds it once more.
+- A pull request that does not touch the inputs never waits for LLVM: the job `web-run` of `ci` tests the page with our compiler when the cache has it, and otherwise says so and tests with the interim one only.
+- The cache is not a publication, but no secret either: a workflow run of any pull request to this public repository can read it.
+
+The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23, has no licence: it is for local measuring, and is not shipped, committed or used in CI. Nothing of it was used for our own.
 
 **The kit** (`scripts/web-kit.sh`, `make TARGET=wasm web-kit`) is a directory that holds everything but the compiler:
 
@@ -42,7 +59,7 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 - *The module reaches the glue* through Emscripten's `Module.instantiateWasm`, or as `program.wasm` beside it. This build of the glue ignores `Module.wasmBinary`.
 - *Versions and checksums.* The manifest has the versions above, the glue's imports, exports and JSPI lists, the size and SHA-256 of every file, and an `id` over all of it. Two builds from the same source give the same `id`.
 
-**The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. Compiling with the compiler in the page is tested by #731 and #733.
+**The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. The workflow `web-llvm` runs the same with our own (`--compiler own`), and the page's tests (`scripts/web-run-test.sh --compiler own`). Since both are the same LLVM commit, the test is strict: our compiler must give the module that the image's gives, byte for byte.
 
 **Nothing is published.** Toolchain and kit files go into no release, package, Pages asset or CI artifact without an explicit go-ahead (checked: ADR-1731).
 
@@ -51,6 +68,8 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 | Part | Licence |
 |---|---|
 | Clang, LLD, the compiler headers, compiler-rt | Apache-2.0 with LLVM Exceptions |
+| in LLVM's support library: BLAKE3, the regular expressions, ConvertUTF, xxHash, MD5 | CC0 or Apache-2.0; BSD and Henry Spencer's; Unicode's; BSD 2-clause; public domain. The build takes the notices that are only in a source file from there |
+| libc++, libc++abi and Emscripten's C library in `clang.wasm` | Apache-2.0 with LLVM Exceptions; as below |
 | Emscripten's glue and C libraries | MIT or University of Illinois/NCSA |
 | musl (C library and its headers) | MIT, with the parts its `COPYRIGHT` lists |
 | dlmalloc | public domain / CC0 |
@@ -61,7 +80,6 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 
 ## Not decided
 
-- The system interface of the LLVM build (Emscripten's or WASI), and one file for both tools or two: #729.
 - How `$EMBED` data reaches the module without C text: #732.
 - What to do about a function with more than 50,000 locals, the limit of WebAssembly's JavaScript interface. The IDE's C has one at `-O0`, by its position the main module: #734.
 - Where the compiler and the kit are hosted, and how a page caches them. GitHub Pages' limits and its compression of `.wasm` files were not checked.
@@ -70,7 +88,9 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 
 ## Consequences
 
-- An Emscripten update means a new LLVM build. Its cost is not known until #729 has run once.
+- An Emscripten update means a new LLVM build: a new commit and checksum in `scripts/web-llvm.sh`, and 20 to 25 minutes on each of two CI machines. Any change of the image's Containerfile, packages or Emscripten builds it again too, with the same bytes unless the change matters.
+- The page with our own compiler can be tried by hand only where the compiler is, so in CI. The IDE's own C, which is not in this repository, was not compiled with it.
+- Clang's time for one function grows with the square of the number of its loops: 4,000 `FOR` loops at module level take 14.6 s natively at `-O0`, 1,000 take 0.9 s. A program with thousands of loops outside procedures can so meet the page's limit with any Clang of this version.
 - A module made with the kit is larger than a normal build's, since `wasm-opt` does not run: in the spike 256 KB against 208 KB for deepcable at `-O2`.
 - A change in the runtime's imports, in Emscripten's libraries or in the headers qbooster's C includes needs no change to the kit's scripts; one that breaks an assumption above fails the `web-kit` job.
 - The comparison with emcc's glue knows two simplifications emcc makes when a program does not use a feature (a keep-alive counter that stays 0, and the function table not being kept in a variable). An Emscripten update may add others; the test then fails and names the piece.
@@ -79,5 +99,21 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 ## Evidence
 
 - The results comment in #318: programs, times, sizes, the IDE, the options looked at.
+- The LLVM build, on GitHub's runner with 4 processors and 16 GB: table generators 171 and 212 s, configuration 73 and 92 s, the program 927 and 1,105 s; 1.7 GB of disk. The two machines' files were equal, byte for byte. The cache entry is 21 MB.
+- Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such a runner, `-O0`, two workers. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Memory is the largest of one tool.
+
+| Program | Compiler | First build, with download | Second build: compile, link | Memory |
+|---|---|---|---|---|
+| hello-world | own | 1.2 s | 0.1, 0.1 s | 33 MB |
+| | interim | 1.1 s | 0.2, 0.1 s | 34 MB |
+| `apps/deepcable` | own | 1.8 s | 0.4, 0.1 s | 33 MB |
+| | interim | 1.8 s | 0.5, 0.1 s | 35 MB |
+| SSS | own | 12.0 s | 5.4, 0.1 s | 294 MB |
+| | interim | 15.5 s | 9.9, 0.1 s | 262 MB |
+| Large | own | 6.4 s | 3.4, 0.1 s | 294 MB |
+| | interim | stopped at the limit of 120 s for one part | | |
+
+- Download: our own 66.2 MB, 22.3 MB with `gzip -9`, 14.9 MB with `brotli -11`; the interim one 74.8, 22.7 and 14.6 MB. A build with `-Os` was not tried, since the size is already the interim one's.
+- Our compiler gives the module that the image's native Clang and LLD give, byte for byte, for all 882 conformance cases, deepcable, SSS (6.2 MB) and the large program.
 - `scripts/web-kit.sh`: 40 files, 6.35 MB (1.7 MB as `tar.gz`): 11 libraries 6.0 MB, glue 111 KB, 22 headers.
 - `scripts/web-kit-test.sh`: every conformance case compiles at `-O0` with the kit's headers alone and links with the kit. For each program of its list, emcc's glue is contained in the kit's; the address range the module exports is the one emcc wrote; the memory limits and the stack are those of the normal build's module; and the arithmetic flags and the runtime are those of `make print-cflags` and `print-libs`. The same programs, and `apps/deepcable` translated in parts (ADR-1309) and linked from an object for each, pass their checks in headless Chrome like the normal build, with equal output, exit status and canvas where the program ends. The script makes a list of breaks in copies of the kit (glue, link and compile arguments, headers, libraries) and fails unless each is found.
