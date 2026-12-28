@@ -3,7 +3,7 @@
 # docs/adr/1728-*.md) against emcc: a kit that no longer matches the runtime,
 # qbooster's C or Emscripten fails here.
 #
-# usage: scripts/web-kit-test.sh [--compiler own] [-j N] [NAME...]
+# usage: scripts/web-kit-test.sh [--compiler own] [--cases all|sample] [-j N] [NAME...]
 #
 # Builds the kit, then:
 #   1. every conformance case compiles at -O0 with the kit's headers alone and
@@ -36,6 +36,8 @@
 # and in steps 1 and 4 both must make the same modules, byte for byte, in step 1 also the same object by the
 # second compile that step 4 needs.
 #
+# --cases: whether step 1 takes every conformance case or only those of scripts/web-kit-sample.txt. The default
+# is all, and with --compiler own the sample; scripts/web-kit-cases.sh says when CI takes all. The log says which.
 # -j N: compiles at a time in step 1 (default: QBOOSTER_JOBS, else the number of
 # CPUs). Runs where emcc and Chrome's headless shell are:
 #   QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-kit-test
@@ -47,18 +49,28 @@ OUT=$ROOT/build/web-kit-test
 CHROME=${QBOOSTER_CHROME:-/opt/emsdk/chrome/chrome-headless-shell}
 JOBS=${QBOOSTER_JOBS:-$(nproc)}
 die() { echo "web-kit-test: $*" >&2; exit 2; }
-OWN=0
-if [ "${1:-}" = --compiler ]; then
-    [ "${2:-}" = own ] || die "--compiler takes own"
-    [ -f "$ROOT/build/web-llvm/clang.wasm" ] || die "no build/web-llvm: scripts/web-llvm.sh builds it, in CI only"
-    OWN=1
+CASES=
+while [ $# -gt 0 ]; do
+    case $1 in
+    --compiler)
+        [ "${2:-}" = own ] || die "--compiler takes own"
+        [ -f "$ROOT/build/web-llvm/clang.wasm" ] || die "no build/web-llvm: scripts/web-llvm.sh builds it, in CI only"
+        export QBOOSTER_KIT_LLVM=$ROOT/build/web-llvm
+        CASES=${CASES:-sample}
+        ;;
+    --cases)
+        case ${2:-} in all | sample) CASES=$2 ;; *) die "--cases takes all or sample" ;; esac
+        ;;
+    -j)
+        [ $# -ge 2 ] || die "-j needs a number"
+        JOBS=$2
+        ;;
+    *) break ;;
+    esac
     shift 2
-fi
-if [ "${1:-}" = -j ]; then
-    [ $# -ge 2 ] || die "-j needs a number"
-    JOBS=$2
-    shift 2
-fi
+done
+SAMPLE=()
+[ "$CASES" != sample ] || SAMPLE=(scripts/web-kit-sample.txt)
 case $JOBS in '' | *[!0-9]* | 0) die "-j needs a positive number" ;; esac
 PROGRAMS=("$@")
 # strings, files, random files, graphics, a saved image, sound, errors, embedded data, keys, mouse,
@@ -71,10 +83,6 @@ for t in emcc node python3; do command -v "$t" >/dev/null 2>&1 || die "no $t her
 cd "$ROOT" || exit 2
 rm -rf "$OUT"
 mkdir -p "$OUT" || exit 2
-if [ "$OWN" = 1 ]; then
-    mkdir "$OUT/llvm" && ln -s "$ROOT/scripts/web-llvm-node.mjs" "$OUT/llvm/clang" && ln -s "$ROOT/scripts/web-llvm-node.mjs" "$OUT/llvm/wasm-ld" || exit 2
-    export QBOOSTER_KIT_LLVM=$OUT/llvm
-fi
 
 # NAME: its source, the check of web-test.mjs and that check's arguments
 program() {
@@ -91,7 +99,7 @@ failed=0 passed=0
 check() { # CMD...: one check, counted
     if "$@" </dev/null; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
 }
-check timeout 5400 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS"
+check timeout 5400 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS" ${SAMPLE[@]+"${SAMPLE[@]}"}
 
 for name in "${PROGRAMS[@]}"; do
     read -r bas _ <<<"$(program "$name")"

@@ -18,13 +18,14 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FEW_LOCALS, LOCALS, mostLocals } from '../tools/web-run/build.mjs';
+import { OWN, runOwn } from './web-llvm-node.mjs';
 
 // Emscripten's directory, from the emcc on PATH: its acorn parses the glue, and LLVM is beside it.
 export const EMSCRIPTEN = (process.env.PATH || '').split(':').find((d) => d && existsSync(join(d, 'emcc.py'))) ||
   die('no emcc on PATH; run it with QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh');
 export const LLVM = resolve(EMSCRIPTEN, '../bin');
-// the Clang and LLD that build() and link() run: another directory with a clang and a wasm-ld in it is for
-// scripts/web-kit-test.sh --compiler own
+// the Clang and LLD that build() and link() run: another directory with a clang and a wasm-ld in it, or that of
+// our own compiler for the page, is for scripts/web-kit-test.sh --compiler own
 export const TOOLS = process.env.QBOOSTER_KIT_LLVM || LLVM;
 const acorn = createRequire(join(EMSCRIPTEN, 'package.json'))('acorn');
 
@@ -150,13 +151,16 @@ export function run(cmd, args, options = {}) {
   });
 }
 
+// clang or wasm-ld of a directory like TOOLS
+export const runTool = (tools, name, args) => (tools === OWN ? runOwn(name, args) : run(join(tools, name), args));
+
 export const parts = (file) => {
   const p = [...readFileSync(file, 'utf8').matchAll(/^#include "([^"/]*\.\d+\.c)"$/gm)].map((m) => join(dirname(file), m[1]));
   return p.length ? p : [file];
 };
 
 const clang = (kit, manifest, tools, options, input, output) =>
-  run(join(tools, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), ...options, '-o', output, input]);
+  runTool(tools, manifest.compile[0], [...fill(manifest.compile.slice(1), kit), ...options, '-o', output, input]);
 
 // The second compile of a part, in two steps, into the object o, as the page does it (tools/web-run/build.mjs)
 export async function compileAgain(kit, o, level, c, manifest = readManifest(kit), { tools = TOOLS } = {}) {
@@ -190,7 +194,7 @@ export async function build(kit, out, level, file, manifest = readManifest(kit),
   }
 }
 export const link = (kit, out, objects, manifest = readManifest(kit), { tools = TOOLS } = {}) =>
-  run(join(tools, manifest.link[0]), fill(manifest.link.slice(1), kit, out, objects));
+  runTool(tools, manifest.link[0], fill(manifest.link.slice(1), kit, out, objects));
 
 const walk = (dir, at = '') => readdirSync(join(dir, at), { withFileTypes: true }).flatMap((e) =>
   (e.isDirectory() ? walk(dir, join(at, e.name)) : [join(at, e.name)])).sort();

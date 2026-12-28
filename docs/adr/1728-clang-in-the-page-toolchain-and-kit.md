@@ -61,7 +61,7 @@ The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23,
 - *The module reaches the glue* through Emscripten's `Module.instantiateWasm`, or as `program.wasm` beside it. This build of the glue ignores `Module.wasmBinary`.
 - *Versions and checksums.* The manifest has the versions above, the glue's imports, exports and JSPI lists, the size and SHA-256 of every file, and an `id` over all of it. Two builds from the same source give the same `id`.
 
-**The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. The workflow `web-llvm` runs the same with our own (`--compiler own`), and the page's tests (`scripts/web-run-test.sh --compiler own`). Since both are the same LLVM commit, the test is strict: our compiler must give the module that the image's gives, byte for byte, and for every conformance case also the object of the second compile (ADR-1731). The test proves that it does compare with the image's compiler: stand-ins for it that fail, print, or give another result in one step (compile, each step of the second compile, link) have to be found.
+**The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. The workflow `web-llvm` runs the same with our own (`--compiler own`), and the page's tests (`scripts/web-run-test.sh --compiler own`). Since both are the same LLVM commit, the test is strict: our compiler must give the module that the image's gives, byte for byte, and for a conformance case also the object of the second compile (ADR-1731). The workflow compares all cases when it is started by hand and when something changes that can make a difference: an input of the build, its pinned `id`, the kit and its checks, what runs the compiler under node, or the page's Builder. For any other change it compares a fixed sample, `scripts/web-kit-sample.txt`: constant expressions and NaNs, where another form of the second compile gave other results, and a spread of the language. `scripts/web-kit-cases.sh` chooses, and the log and the run's summary say which it was. The test proves that it does compare with the image's compiler: stand-ins for it that fail, print, or give another result in one step (compile, each step of the second compile, link) have to be found, and the native compiler has to be the one that is taken when none is named.
 
 **Nothing is published.** Toolchain and kit files go into no release, package, Pages asset or CI artifact without an explicit go-ahead (checked: ADR-1731).
 
@@ -100,8 +100,8 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 ## Evidence
 
 - The results comment in #318: programs, times, sizes, the IDE, the options looked at.
-- The LLVM build, on GitHub's runners with 4 processors and 16 GB, four times: table generators 146 to 217 s, configuration 64 to 92 s, the program 768 to 1,134 s; 1.7 GB of disk. The files of all four were equal, byte for byte. The cache entry is 21,031,881 bytes.
-- Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such runners, `-O0`, two workers. The two figures are of two runs, on machines of different speed; within a run the compilers can be compared. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Its times are without the second compile that ADR-1731 gives such functions, which came later. Memory is the largest of one tool.
+- The LLVM build, on GitHub's runners with 4 processors and 16 GB, measured in the first builds: table generators 146 to 217 s, configuration 64 to 92 s, the program 768 to 1,134 s; 1.7 GB of disk. A build with other files than the pinned ones is not accepted, so all are equal, byte for byte. The cache entry is 21,025,136 bytes.
+- Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such runners, `-O0`, two workers. The two figures are of two runs, on machines of different speed; within a run the compilers can be compared. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Its first rows are from before the second compile that ADR-1731 gives such functions; the last ones have it, from one later run. Memory is the largest of one tool.
 
 | Program | Compiler | First build, with download | Compile, second build | Memory |
 |---|---|---|---|---|
@@ -113,8 +113,10 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 | | interim | 15.5, 8.9 s | 9.9, 6.0 s | 262 MB |
 | Large | own | 6.4, 5.3 s | 3.4, 2.5 s | 294 MB |
 | | interim | stopped at the limit of 120 s for one part, both times | | |
+| Large, with the second compile | own | 8.5 s | 6.2 s | 424 MB |
+| | interim | out of memory in one part | | |
 
-- Linking took 0.1 s or less for each. The large program now has two parts that are compiled twice, since V8 refuses a function with more than 50,000 locals, whichever Clang made it (#734). The check builds it so with our compiler, inside the limit of 120 s for each run of a tool, and it has to print in Chrome what a normal build of it prints. The table that a run of the workflow `web-llvm` ends with has its times with both compiles.
+- Linking took 0.1 s or less for each. The large program now has two parts that are compiled twice, since V8 refuses a function with more than 50,000 locals, whichever Clang made it (#734). The check builds it so with our compiler, inside the limit of 120 s for each run of a tool, and it has to print in Chrome what a normal build of it prints.
 - Download: our own 66.2 MB, 22.3 MB with `gzip -9`, 14.9 MB with `brotli -11`; the interim one 74.8, 22.7 and 14.6 MB. A build with `-Os` was not tried, since the size is already the interim one's.
 - Our compiler gives the module that the image's native Clang and LLD give, byte for byte, for all conformance cases, deepcable, SSS (6.2 MB) and the large program.
 - `scripts/web-kit.sh`: 40 files, 6.35 MB (1.7 MB as `tar.gz`): 11 libraries 6.0 MB, glue 111 KB, 22 headers.
