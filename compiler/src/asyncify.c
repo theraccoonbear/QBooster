@@ -61,14 +61,14 @@ static const RtYield rt_yields[] = {
     {RT("lastaxis"), {"devices_init", RT("input_pump"), RT("yield")}},
     {RT("lastbutton"), {"devices_init", RT("input_pump"), RT("yield")}},
     {RT("lastwheel"), {"devices_init", RT("input_pump"), RT("yield")}},
-    {RT("messagebox"), {"box", "dialog_ask", RT("wait_ns"), RT("yield")}},
-    {RT("messagebox_get"), {"box", "dialog_ask", RT("wait_ns"), RT("yield")}},
-    {RT("notifypopup"), {"dialog_ask", RT("wait_ns"), RT("yield")}},
-    {RT("inputbox"), {"dialog_ask", RT("wait_ns"), RT("yield")}},
-    {RT("openfiledialog"), {"file_dialog", "dialog_ask", RT("wait_ns"), RT("yield")}},
-    {RT("savefiledialog"), {"file_dialog", "dialog_ask", RT("wait_ns"), RT("yield")}},
-    {RT("selectfolderdialog"), {"dialog_ask", RT("wait_ns"), RT("yield")}},
-    {RT("colorchooserdialog"), {"dialog_ask", RT("wait_ns"), RT("yield")}},
+    {RT("messagebox"), {"box", RT("wait_ns"), RT("yield")}},
+    {RT("messagebox_get"), {"box", RT("wait_ns"), RT("yield")}},
+    {RT("notifypopup"), {RT("wait_ns"), RT("yield")}},
+    {RT("inputbox"), {RT("wait_ns"), RT("yield")}},
+    {RT("openfiledialog"), {"file_dialog", RT("wait_ns"), RT("yield")}},
+    {RT("savefiledialog"), {"file_dialog", RT("wait_ns"), RT("yield")}},
+    {RT("selectfolderdialog"), {RT("wait_ns"), RT("yield")}},
+    {RT("colorchooserdialog"), {RT("wait_ns"), RT("yield")}},
 };
 
 /* On the program's stack in every program: the entry the JS half calls
