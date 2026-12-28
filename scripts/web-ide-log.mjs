@@ -5,8 +5,9 @@
 //
 // usage: node scripts/web-ide-log.mjs LOG
 //   qbooster          FILE:LINE: error: MESSAGE       a word stays when qbooster has it in a message of its own
-//   clang             FILE:LINE:COLUMN: KIND: MESSAGE from the first quotation mark to the last is left out, and
-//                     so is a message that can be the text of an #error, #warning or #pragma message
+//   clang             FILE:LINE:COLUMN: KIND: MESSAGE without each quotation, or without all after a quotation mark
+//                     that has no partner, and without a text that can be that of an #error, #warning or
+//                     #pragma message
 //   the linker, emcc  TOOL: KIND: MESSAGE             the same, and nothing after the first colon
 //   scripts/web-build.sh, whose messages have no source in them
 import { readFileSync, readdirSync } from 'node:fs';
@@ -18,15 +19,15 @@ for (const name of readdirSync(sources).filter((n) => /\.[ch]$/.test(n)))
     for (const [word] of text.matchAll(/[A-Za-z]+/g))
       own.add(word);
 
-const unquoted = (text) => text.replace(/['"`\u{2018}].*['"`\u{2019}]/u, '...').replace(/['"`\u{2018}\u{2019}].*/u, '...');
+const unquoted = (text) => text.replace(/(^|[\s(])(['"`])((?!\2).)*\2(?=$|[\s,;:.?)\]])/g, '$1...').replace(/(^|[\s(])['"`].*/, '$1...').replace(/['"`].*/, '...');
 function shown(line) {
   let m;
   if ((m = /^([^\s:]+:\d+: error: )(.*)$/.exec(line)))
     return m[1] + m[2].split(' ').map((w) => (/^[A-Za-z]+[,.;:]?$/.test(w) && own.has(w.replace(/\W$/, '')) ? w : '...')).join(' ');
   if ((m = /^([^\s:]+:\d+:\d+: (?:fatal error|error|warning): )(.*)$/.exec(line)))
     return m[1] + (/\[-W[a-z][^\]]*\]$|['"]/.test(m[2]) && !/\[-W#/.test(m[2]) ? unquoted(m[2]) : '...');
-  if ((m = /^((?:(?:wasm-ld|emcc|clang): )?(?:error|warning): )(?:[^\s:]+\.[ao]: )?([^:]*)/.exec(line)))
-    return m[1] + unquoted(m[2]);
+  if ((m = /^((?:(?:wasm-ld|emcc|clang): )?(?:error|warning): )(?:[^\s:]+\.[ao]: )?(.*)$/.exec(line)))
+    return m[1] + unquoted(m[2]).replace(/:.*/, '');
   return /^web-build: /.test(line) ? line.slice(0, 200) : null;
 }
 

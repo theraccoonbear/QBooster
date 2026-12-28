@@ -187,6 +187,21 @@ hides "a warning of clang" 'PRINT 1\n' "c:-include $T/warning.h" "^$T/warning\.h
 hides "an error of clang" 'PRINT 1\n' "c:-include $T/error.h" "^$T/error\.h:1:[0-9]+: error: use of undeclared identifier \.\.\.$"
 hides "messages of the source" 'PRINT 1\n' "c:-include $T/message.h" "^$T/message\.h:2:[0-9]+: error: \.\.\.$"
 hides "an error of the linker" 'PRINT 1\n' "link:$T/link.c -Wl,--export=$MARKED" '^(wasm-ld: )?error: undefined symbol$'
+cat >"$T/lines.log" <<'EOF'
+/a/b.c:3:5: error: passing 'int *' to 'mark_t' (aka 'mark'), did you mean 'mark_u'? [-Werror,-Wincompatible-pointer-types]
+/a/b.c:3:5: warning: missing terminating ' character in mark [-Winvalid-pp-token]
+/a/b.c:3:5: error: requirement 'x == 'mark'' failed
+emcc: error: '/x/clang mark: a' failed (returned 1)
+EOF
+"$NODE" "$ROOT/scripts/web-ide-log.mjs" "$T/lines.log" >"$T/log" </dev/null
+diff "$T/log" - <<EOF
+/a/b.c:3:5: error: passing ... to ... (aka ...), did you mean ...? [-Werror,-Wincompatible-pointer-types]
+/a/b.c:3:5: warning: missing terminating ...
+/a/b.c:3:5: error: requirement ...
+emcc: error: ... failed (returned 1)
+0 more lines are only in $T/lines.log
+EOF
+ok "log: what stands between and after quotations" $?
 rm "$T/bin/tools" && mkdir "$T/bin/tools" && printf 'raise Exception("%s")\n' $MARKED >"$T/bin/tools/file_packager.py"
 hides "an exception of the packager" 'PRINT 1\n' '' 'more lines are only in'
 
