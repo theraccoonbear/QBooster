@@ -1,0 +1,35 @@
+{
+  "source": "QB64-PE 4.5.0, the version scripts/install-qb64pe.sh installs (docs/adr/1711-*.md, The pin)",
+  "files": {
+    "ide/ide_methods.bas": "52db597b2c163e15a775d804139663554b058c7549574f312277e94faa4fe7f0",
+    "ide/wiki/wiki_methods.bas": "8530ae6eadb2b1f49d01301f2a03df2ba8ed186ac1134c6053eb397805af9f92",
+    "qb64pe.bas": "1f7048ba7d52947f9645e992e2d2577e10bffd372aafc97d53a6eadd0faeb154",
+    "utilities/build.bas": "4d5c93fa725bc59da6da488f962d6f981a85242369429abe24c267301393b1c3",
+    "utilities/const_eval.bas": "db55c273da3351d57ac3fb9f1392a48d4c647a0d1a83766042a6c1eff7554163"
+  },
+  "append": "qb64pe.bas",
+  "insertions": [
+    {"file":"utilities/build.bas","line":20,"text":"web_ide_source"},
+    {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_error& THEN compfailed = 0: GOTO ideerror"}
+  ],
+  "standins": [
+    {"word":"_RESIZE OFF","value":"web_ide_nothing","issue":701,"uses":{"ide/ide_methods.bas":4}},
+    {"word":"_RESIZE ON","value":"web_ide_nothing","issue":701,"uses":{"ide/ide_methods.bas":2}},
+    {"word":"_RESIZE","value":"0","issue":701,"uses":{"ide/ide_methods.bas":7}},
+    {"word":"_RESIZEWIDTH","value":"0","issue":701,"uses":{"ide/ide_methods.bas":1}},
+    {"word":"_RESIZEHEIGHT","value":"0","issue":701,"uses":{"ide/ide_methods.bas":1}},
+    {"word":"_WINDOWHASFOCUS","value":"-1","issue":702,"uses":{"ide/ide_methods.bas":8}},
+    {"word":"_OPENHOST","value":"0","call":true,"issue":342,"uses":{"ide/ide_methods.bas":2}},
+    {"word":"_OPENCONNECTION","value":"0","call":true,"issue":342,"uses":{"ide/ide_methods.bas":1}},
+    {"word":"_CONNECTED","value":"0","call":true,"issue":342,"uses":{"ide/ide_methods.bas":2}},
+    {"word":"_STATUSCODE","value":"0","call":true,"issue":342,"uses":{"ide/wiki/wiki_methods.bas":1}},
+    {"word":"_RED","value":"0","call":true,"issue":335,"uses":{"utilities/const_eval.bas":1}},
+    {"word":"_GREEN","value":"0","call":true,"issue":335,"uses":{"utilities/const_eval.bas":1}},
+    {"word":"_BLUE","value":"0","call":true,"issue":335,"uses":{"utilities/const_eval.bas":1}},
+    {"word":"_ALPHA","value":"0","call":true,"issue":335,"uses":{"utilities/const_eval.bas":1}},
+    {"word":"_DEFLATE$","value":"\"\"","call":true,"issue":329,"uses":{"qb64pe.bas":1}},
+    {"word":"_COMPILEDATE$","value":"\"\"","issue":332,"uses":{"ide/ide_methods.bas":1}},
+    {"word":"_COMPILETIME$","value":"\"\"","issue":332,"uses":{"ide/ide_methods.bas":1}},
+    {"word":"DEF SEG = 0","value":"web_ide_nothing","issue":341,"uses":{"ide/ide_methods.bas":1}}
+  ]
+}

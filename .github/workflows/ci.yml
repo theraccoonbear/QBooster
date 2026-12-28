@@ -689,6 +689,18 @@ jobs:
       - run: scripts/fetch-web-clang.sh
       - run: scripts/dev.sh make TARGET=wasm web-run-test
 
+  # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
+  # in headless Chrome. Nothing of it may be kept, screenshots included (scripts/web-unpublished-test.sh).
+  web-ide:
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/fetch-web-clang.sh
+      - run: scripts/dev.sh make TARGET=wasm web-ide-test
+
   # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
   # assembles. An app that does not build fails here, by name.
@@ -1331,6 +1343,7 @@ jobs:
       - web
       - web-kit
       - web-run
+      - web-ide
       - web-apps-list
       - web-apps
       - sss-web-reusable
@@ -1381,6 +1394,7 @@ jobs:
           web=${{ needs.web.result }}
           web-kit=${{ needs.web-kit.result }}
           web-run=${{ needs.web-run.result }}
+          web-ide=${{ needs.web-ide.result }}
           web-apps-list=${{ needs.web-apps-list.result }}
           web-apps=${{ needs.web-apps.result }}
           sss-web-reusable=${{ needs.sss-web-reusable.result }}

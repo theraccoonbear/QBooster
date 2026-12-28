@@ -35,10 +35,10 @@
 <pre id="error" role="alert" hidden></pre>
 <div id="screen"></div>
 <script>
-  // page.mjs, or build.mjs that it imports, is not there
+  // page.mjs, or frame.mjs or build.mjs that it imports, is not there
   function noScript() {
     const error = document.getElementById('error');
-    error.textContent = 'This page cannot work: page.mjs or build.mjs did not load. Reload the page to try again.';
+    error.textContent = 'This page cannot work: page.mjs, frame.mjs or build.mjs did not load. Reload the page to try again.';
     error.hidden = false;
     document.getElementById('run').disabled = true;
   }

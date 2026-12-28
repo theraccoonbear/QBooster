@@ -1,0 +1,726 @@
+// The checks of the IDE page (scripts/web-ide.sh, docs/adr/1711-*.md) in headless Chrome. Called by
+// scripts/web-ide-test.sh.
+//
+// usage: node scripts/web-ide-test.mjs --chrome BIN --url URL [--show 1] [NAME...]
+//   URL serves the page; NAME: only these checks (default: all)
+//   --show 1: a failed check prints the IDE's screen. For local use only: CI's logs are public, and the
+//   screen has the IDE's texts (#708). Nothing here takes or keeps a screenshot.
+// The IDE is used as a person would: its keys are Chrome's key events, and its screen is read from the
+// canvas by the shapes of the runtime's 8 by 16 font. Prints one line per check, with the times and the
+// memory measured; exits 0 when all pass.
+import { readFileSync, readdirSync } from 'node:fs';
+import { Browser, sleep, until } from './web-cdp.mjs';
+
+const opt = {}, names = [];
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i].startsWith('--'))
+    opt[process.argv[i].slice(2)] = process.argv[++i];
+  else
+    names.push(process.argv[i]);
+}
+if (!opt.chrome || !opt.url) {
+  console.error('usage: web-ide-test.mjs --chrome BIN --url URL [--show 1] [NAME...]');
+  process.exit(2);
+}
+
+let failures = [];
+const expect = (what, got, want) => {
+  const ok = want instanceof RegExp ? want.test(got) : want === got;
+  if (!ok)
+    failures.push(`${what}: got ${JSON.stringify(got)?.slice(0, 400)}, expected ${want instanceof RegExp ? want : JSON.stringify(want)}`);
+  return ok;
+};
+
+// The characters of the font by their 16 rows of 8 pixels, a hexadecimal digit for each 4
+const font = readFileSync('runtime/gfx/qbrt_font_data.c', 'latin1').split('qbrt_font16[256][16]')[1]
+  .match(/\{[^{}]*\}/g).slice(0, 256).map((row) => row.match(/0x[0-9A-Fa-f]{2}/g).map((b) => b.slice(2).toLowerCase()).join(''));
+const shapes = new Map();
+for (let c = 126; c > 32; c--)
+  shapes.set(font[c], String.fromCharCode(c));
+
+// In the page: the shape of each character cell, 0 where the pixel has the colour of the cell's corner
+const SCREEN = `(() => {
+  const c = document.getElementById('canvas'), w = c.width, rows = [];
+  const d = new Uint32Array(c.getContext('2d').getImageData(0, 0, w, c.height).data.buffer);
+  for (let y = 0; y + 16 <= c.height; y += 16) {
+    const row = [];
+    for (let x = 0; x + 8 <= w; x += 8) {
+      let hex = '';
+      const back = d[y * w + x];
+      for (let r = 0; r < 16; r++)
+        for (let h = 0; h < 8; h += 4) {
+          let bits = 0;
+          for (let b = 0; b < 4; b++)
+            bits = bits * 2 + (d[(y + r) * w + x + h + b] !== back);
+          hex += bits.toString(16);
+        }
+      row.push(hex);
+    }
+    rows.push(row);
+  }
+  return rows;
+})()`;
+
+const SHIFTED = Object.fromEntries([...'~!@#$%^&*()_+{}|:"<>?'].map((c, i) => [c, '`1234567890-=[]\\;\',./'[i]]));
+const CODES = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote', ',': 'Comma', '.': 'Period', '/': 'Slash', '`': 'Backquote' };
+const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() : /^\d$/.test(c) ? 'Digit' + c : c);
+const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
+
+class Ide {
+  async open(browser, files = {}, args = '') {
+    const t = this;
+    t.log = [];
+    t.contexts = [];
+    t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
+    browser.log = (line) => t.log.push(line);
+    t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + encodeURIComponent(args)), `window.__runs = [];
+      window.__reads = 0;
+      for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
+      // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
+      window.__keys = { seen: 0, taken: 0, frame: 0 };
+      { const say = (what, frame) => { if (window !== top) top.postMessage({ key: what }, '*'); else { __keys[what]++; __keys.frame += frame && what === 'seen'; } };
+        if (window === top)
+          addEventListener('message', (e) => { if (e.data?.key) say(e.data.key, true); });
+        const prevent = Event.prototype.preventDefault;
+        Event.prototype.preventDefault = function () { if (this.type === 'keydown' && !this.defaultPrevented) say('taken', false); return prevent.call(this); };
+        addEventListener('keydown', () => say('seen', false), true); }
+      { const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (m, ...rest) { if (m.tool) { __runs.push(m.tool); window.__alter?.(m); } return post.call(this, m, ...rest); };
+        let last = performance.now();
+        window.__pause = 0;
+        setInterval(() => { const now = performance.now(); __pause = Math.max(__pause, now - last); last = now; }, 10); }`);
+    t.dialogs = [];
+    t.page.on((m) => {
+      if (m.method === 'Page.javascriptDialogOpening') {
+        t.dialogs.push(m.params.type);
+        t.page.send('Page.handleJavaScriptDialog', { accept: false });
+      }
+      if (m.method === 'Runtime.executionContextCreated')
+        t.contexts.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
+    });
+    t.main = (await t.page.send('Page.getFrameTree')).frameTree.frame.id;
+    await until('the page', () => t.page.eval('window.qbrtPage?.phase === "ready"'), 60000);
+    t.ready = Math.round(await t.page.eval('performance.now()'));
+    for (const [path, text] of Object.entries(files))
+      await t.page.eval(`FS.mkdirTree(${JSON.stringify(path.replace(/\/[^/]*$/, ''))}); FS.writeFile(${JSON.stringify(path)}, ${JSON.stringify(text)}); 1`);
+    const start = Date.now();
+    await t.page.mouse('mousePressed', 640, 700, 'left');
+    await t.page.mouse('mouseReleased', 640, 700, 'left');
+    await until('the IDE', () => t.page.eval('window.qbrtPage.frames() > 0 && document.getElementById("canvas").width === 960'), 60000);
+    t.shown = Date.now() - start;
+    await t.settled();
+  }
+
+  async lines() {
+    return (await this.page.eval(SCREEN)).map((row) => row.map((s) => shapes.get(s) ?? ' ').join('').trimEnd());
+  }
+
+  async shows(what, ms = 15000) {
+    const found = (l) => l.some((line) => (what instanceof RegExp ? what.test(line) : line.includes(what)));
+    const end = Date.now() + ms;
+    for (;;) {
+      const lines = await this.lines();
+      if (found(lines))
+        return true;
+      if (Date.now() > end) {
+        failures.push('not on the screen: ' + what);
+        if (opt.show)
+          console.log(lines.join('\n'));
+        return false;
+      }
+      await sleep(50);
+    }
+  }
+
+  // no change of the screen for half a second, but in one character, where the cursor blinks
+  async settled() {
+    let last = [], since = Date.now();
+    await until('a screen that stays', async () => {
+      const now = (await this.lines()).map((l) => l.padEnd(120)).join('');
+      let changes = 0;
+      for (let i = 0; i < now.length; i++)
+        changes += now[i] !== last[i];
+      if (changes > 1) {
+        since = Date.now();
+        last = now;
+      }
+      return Date.now() - since > 500;
+    }, 60000);
+  }
+
+  // press('a'), press('Control', 'z'): the last key with the others held
+  async press(...keys) {
+    let held = 0;
+    for (const k of keys) {
+      held |= MODIFIERS[k] ?? 0;
+      await this.page.key('rawKeyDown', MODIFIERS[k] ? k + 'Left' : codeOf(k), k, held);
+    }
+    for (const k of keys.toReversed()) {
+      held &= ~(MODIFIERS[k] ?? 0);
+      await this.page.key('keyUp', MODIFIERS[k] ? k + 'Left' : codeOf(k), k, held);
+    }
+    await sleep(15);
+  }
+
+  async type(text) {
+    for (const c of text) {
+      if (c === '\n')
+        await this.press('Enter');
+      else if (SHIFTED[c])
+        await this.press('Shift', SHIFTED[c]);
+      else if (/[A-Z]/.test(c))
+        await this.press('Shift', c.toLowerCase());
+      else
+        await this.press(c);
+    }
+  }
+
+  // all of the program replaced by another
+  async program(text) {
+    await this.press('Control', 'a');
+    await this.press('Delete');
+    await this.type(text);
+    await this.settled();
+  }
+
+  ide(expression) {
+    return this.page.eval(expression);
+  }
+
+  commands(first) {
+    return this.ide(`qbrtIde.commands.filter((c) => c.command.split(' ')[0] === '${first}').map((c) => c.status)`);
+  }
+
+  // F5, or another key, and the end of the build it starts
+  async make(key = 'F5') {
+    const before = (await this.commands('make')).length;
+    await this.press(key);
+    await until('the build', async () => { const m = await this.commands('make'); return m.length > before && m.at(-1) !== null; }, 120000);
+    return (await this.commands('make')).at(-1);
+  }
+
+  async run() {
+    expect('the build', await this.make(), 0);
+    await until('the program', () => this.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 60000);
+  }
+
+  async inFrame(expression) {
+    const context = this.contexts.findLast((c) => c.frame !== this.main);
+    const r = await this.page.send('Runtime.evaluate', { expression, contextId: context.id, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails)
+      throw new Error('in the frame: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  }
+
+  // the text of a console program that has ended
+  async output() {
+    await until('the program\'s end', () => this.ide('document.getElementById("ide-stop").textContent === "Close"'), 60000);
+    return this.inFrame('qbrtPage.output');
+  }
+
+  state() {
+    return this.ide(`[document.getElementById('ide-program').hidden ? 'no program' : document.getElementById('ide-state').textContent,
+      document.getElementById('ide-box').hidden ? 'no box' : document.getElementById('ide-text').textContent || document.getElementById('ide-status').textContent, document.querySelectorAll('iframe').length].join('|')`);
+  }
+
+  async click(id) {
+    const [x, y] = await this.ide(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await this.page.mouse('mousePressed', x, y, 'left');
+    await this.page.mouse('mouseReleased', x, y, 'left');
+  }
+
+  // the IDE has the keyboard again, and builds and runs
+  async works(after) {
+    await this.program('$CONSOLE:ONLY\nPRINT "again"; 6 * 7\nSYSTEM\n');
+    await this.run();
+    expect('the output of a run after ' + after, await this.output(), 'again 42 \n');
+    await this.press('Enter');
+    expect('the page after ' + after, await this.state(), 'no program|no box|0');
+  }
+
+  // of the IDE's WebAssembly, the largest tool of the last build, and all processes of Chrome, their
+  // shared pages counted once
+  async memory() {
+    const [wasm, tool] = await this.ide('[HEAPU8.length, qbrtIde.built.memory]');
+    let all = 0;
+    for (const pid of readdirSync('/proc').filter((p) => /^\d+$/.test(p)))
+      try {
+        if (readFileSync(`/proc/${pid}/cmdline`, 'latin1').startsWith(opt.chrome))
+          all += Number(/^Pss: +(\d+)/m.exec(readFileSync(`/proc/${pid}/smaps_rollup`, 'latin1'))[1]) * 1024;
+      } catch {
+        // ended, or not ours
+      }
+    const mb = (n) => Math.round(n / 1048576) + ' MB';
+    return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, Chrome in all ${mb(all)}`;
+  }
+}
+
+// From now on qbooster gets _refused for each name refused: an error in a program that the IDE accepts,
+// whatever qbooster learns, since qb64pe has no such name either
+const refuse = (t) => t.ide(`window.__alter = (m) => { if (m.tool === 'qbooster') for (const f in m.files)
+  m.files[f] = new TextEncoder().encode(new TextDecoder().decode(m.files[f]).replaceAll('refused', '_refused')); }; 1`);
+
+const ms = (t) => t.ide('({ built: Math.round(qbrtIde.times.built), output: Math.round(qbrtIde.times.output) })');
+
+const checks = {
+  // A typed program that was never saved, twice, changed and unchanged
+  async run(t) {
+    await t.type('$CONSOLE:ONLY\nPRINT "typed"; 6 * 7\nSYSTEM\n');
+    await t.settled();
+    await t.run();
+    expect('its output', await t.output(), 'typed 42 \n');
+    const cold = await ms(t), memory = await t.memory();
+    expect('the frame', await t.ide('document.querySelector("iframe").getAttribute("sandbox")'), 'allow-scripts');
+    expect('the origin of the program', await t.inFrame('self.origin'), 'null');
+    await t.press('x');
+    expect('the page after a key', await t.state(), 'no program|no box|0');
+    await t.shows(/PRINT "typed"; 6 \* 7/i);
+    expect('the key that closed the program is not in the text', (await t.lines()).some((l) => /^\S*\s*\d*\S?\s*x$/i.test(l)), false);
+    await t.program('$CONSOLE:ONLY\nPRINT "second"\nSYSTEM\n');
+    await t.run();
+    expect('the output of a changed program', await t.output(), 'second\n');
+    const warm = await ms(t);
+    await t.press('Enter');
+    // unchanged: the IDE starts what is there, without a build
+    const builds = (await t.commands('make')).length;
+    await t.press('F5');
+    await until('the program again', () => t.ide('document.querySelectorAll("iframe").length === 1'));
+    expect('the output of an unchanged program', await t.output(), 'second\n');
+    expect('builds for it', (await t.commands('make')).length - builds, 0);
+    await t.press('Enter');
+    return `page ready ${t.ready} ms, IDE shown ${t.shown} ms after the click; F5 to first output: cold ${cold.output} ms (build ${cold.built}), changed program ${warm.output} ms (build ${warm.built}); ${memory}`;
+  },
+
+  // A conformance case opened as a file: the output that qb64pe gave
+  async file(t) {
+    await t.run();
+    expect('conformance/strings.bas', await t.output(), readFileSync('conformance/expected/strings.txt', 'utf8'));
+  },
+
+  // Pixels, keys to the program, and its window gone at its end
+  async graphics(t) {
+    await t.type('SCREEN 13\nLINE (0, 0)-(159, 199), 4, BF\nLINE (160, 0)-(319, 199), 2, BF\nDO: _LIMIT 30: LOOP UNTIL INKEY$ = "q"\nSYSTEM\n');
+    await t.settled();
+    await t.run();
+    await until('drawn pixels', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2'));
+    expect('a pixel of each half', await t.inFrame(`(() => { const c = document.getElementById('canvas'), g = c.getContext('2d');
+      return [c.width, c.height, ...[[80, 100], [240, 100]].map(([x, y]) => [...g.getImageData(x, y, 1, 1).data].join())].join(' '); })()`), '320 200 170,0,0,255 0,170,0,255');
+    await t.press('q');
+    await until('the end', async () => await t.state() === 'no program|no box|0');
+    await t.works('a graphics program');
+  },
+
+  // A program that the IDE accepts and qbooster does not: the message and the line in the IDE, and its
+  // link to the line
+  async error(t) {
+    await refuse(t);
+    await t.type('$CONSOLE:ONLY\nPRINT 1\nrefused$ = "a"\nPRINT 2\nSYSTEM\n');
+    await t.settled();
+    expect('the build', await t.make(), 2);
+    await t.shows(/^ Invalid variable name on line 3\b/);
+    expect('the page', await t.state(), 'no program|no box|0');
+    await t.press('Control', 'Shift', 'g');
+    await t.settled();
+    await t.press('End');
+    await t.type("'here");
+    await t.shows(/3 refused\$ = "a" *'here/i);
+    await t.works('an error');
+  },
+
+  // The IDE's own check of the source goes on, and what it refuses is not built
+  async syntax(t) {
+    await t.type('PRINT 1\nFOR i = 1 TO\nPRINT 2\n');
+    await t.settled();
+    await t.shows(/ on line \d/);
+    await t.press('F5');
+    await t.settled();
+    expect('builds', (await t.commands('make')).length, 0);
+    await t.works('a syntax error');
+  },
+
+  // Undo and Redo: the text on the screen is built, not the newest that the IDE saved
+  async undo(t) {
+    await t.type('$CONSOLE:ONLY\nPRINT "one"\nSYSTEM\n');
+    await t.settled();
+    await t.press('ArrowUp');
+    await t.press('ArrowUp');
+    await t.press('End');
+    await t.type(': PRINT "two"');
+    await t.press('ArrowDown');
+    await t.settled();
+    await t.run();
+    expect('the output with the change', await t.output(), 'one\ntwo\n');
+    await t.press('Enter');
+    let undone = 0;
+    for (; undone < 30 && (await t.lines()).some((l) => l.includes('"two"')); undone++) {
+      await t.press('Control', 'z');
+      await t.settled();
+    }
+    await t.run();
+    const after = await t.output();
+    expect('the output after Undo has the screen\'s text', after.includes('two'), false);
+    expect('and the rest', after, /^one\n/);
+    await t.press('Enter');
+    for (let i = 0; i < undone; i++) {
+      await t.press('Control', 'y');
+      await t.settled();
+    }
+    await t.run();
+    expect('the output after Redo', await t.output(), 'one\ntwo\n');
+    await t.press('Enter');
+  },
+
+  async stop(t) {
+    // during a build, when the compiler has started
+    await t.type('$CONSOLE:ONLY\nPRINT "stopped"\nSYSTEM\n');
+    await t.settled();
+    await t.press('F5');
+    await until('the C compiler', () => t.ide('__runs.includes("clang")'), 60000);
+    await t.click('ide-button');
+    await until('the end of the build', async () => (await t.commands('make'))[0] === 2);
+    expect('the page', await t.state(), 'no program|no box|0');
+    expect('launched', (await t.ide('qbrtIde.commands.at(-1).command.split(" ")[0]')), 'make');
+    await t.works('a stopped build');
+    // a program that never ends
+    await t.program('DO\nx = x + 1\nLOOP\n');
+    await t.run();
+    await sleep(500);
+    expect('the page', await t.state(), 'The program is running|no box|1');
+    expect('F5 with the focus on Stop does not reach the browser', await t.ide(`(() => { const b = document.getElementById('ide-stop');
+      b.focus(); return b.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5', code: 'F5', bubbles: true, cancelable: true })); })()`), false);
+    await t.click('ide-stop');
+    expect('the page after Stop', await t.state(), 'no program|no box|0');
+    await t.press('F5');
+    await until('the program again', () => t.ide('document.querySelectorAll("iframe").length === 1'));
+    // at once, not after the next rendering
+    expect('Stop gives up the focus', await t.ide(`(() => { const b = document.getElementById('ide-stop');
+      b.focus(); b.click(); return document.activeElement === document.body; })()`), true);
+    await t.works('a stopped program');
+  },
+
+  // F11 builds and does not run; F5 after it runs what is there
+  async make(t) {
+    await t.type('$CONSOLE:ONLY\nPRINT "made"\nSYSTEM\n');
+    await t.settled();
+    expect('the build', await t.make('F11'), 0);
+    await t.shows(/ created$/);
+    await t.settled();
+    expect('the output file', await t.ide('FS.readFile("/app/untitled", { encoding: "utf8" })'), /^Built by QBooster/);
+    expect('no program runs', await t.state(), 'no program|no box|0');
+    await t.press('F5');
+    expect('its output', await t.output(), 'made\n');
+    expect('builds', (await t.commands('make')).length, 1);
+    await t.press('Enter');
+    await t.works('F11');
+  },
+
+  // $INCLUDE from the folder of the program, whose name is not ASCII, in a file from there too, and an
+  // error in it
+  async include(t) {
+    await t.run();
+    expect('its output', await t.output(), 'from the included file\n');
+    await t.press('Enter');
+    await refuse(t);
+    await t.ide('FS.writeFile("/app/dossié/more/last.bi", "\\nrefused$ = x$\\n"); 1');
+    await t.type(' ');
+    await t.settled();
+    expect('the build with an error in an included file', await t.make(), 2);
+    await t.shows(/Invalid variable name \(line 2 of the included file last\.bi\)/);
+    await t.ide('FS.writeFile("/app/dossié/more/first.bi", "refused$ = x$\\n"); 1');
+    await t.type(' ');
+    await t.settled();
+    expect('the build with an error in the file that the program names', await t.make(), 2);
+    await t.shows(/\(line 1 of the included file first\.bi\) on line 2\b/);
+  },
+
+  // A build that fails without an error in the program: the IDE's own message, and the text on the page
+  async internal(t) {
+    await t.ide('window.__alter = (m) => { if (m.tool === "clang") m.files["/w/program.c"] = new TextEncoder().encode("int broken(void) { return nothing; }\\n"); }; 1');
+    await t.type('PRINT 1\n');
+    await t.settled();
+    expect('the build', await t.make(), 2);
+    expect('the page', await t.state(), /^no program\|Internal error: the C compiler rejected [^]*undeclared identifier 'nothing'[^]*\|0$/);
+    expect('the log', await t.ide('FS.readFile("/app/internal/temp/compilelog.txt", { encoding: "utf8" })'), /undeclared identifier 'nothing'/);
+    await t.settled();
+    await t.shows('compilelog.txt');
+    await t.click('ide-button');
+    await t.ide('window.__alter = null; 1');
+    await t.works('an internal error');
+  },
+
+  // The other commands: the start directory, the lists of the IDE's Open, and one that nothing serves
+  async commands(t) {
+    expect('root.txt', await t.ide('FS.readFile("/app/internal/temp/root.txt", { encoding: "utf8" })'), '/app\n');
+    expect('all commands of the start are served', await t.ide('qbrtIde.commands.filter((c) => c.status === -1).map((c) => c.command).join()'), '');
+    await t.ide('FS.writeFile("/home/web_user/zebra.bas", "PRINT 1"); FS.mkdirTree("/home/web_user/folder"); 1');
+    await t.press('Control', 'o');
+    await t.shows('zebra.bas');
+    await t.shows('folder');
+    await t.press('Escape');
+    const shell = (command) => t.ide(`Module.qbrtState().shell(${JSON.stringify(command)}, false)`);
+    const file = () => t.ide('FS.readFile("/tmp/out", { encoding: "utf8" })');
+    await t.ide('FS.mkdirTree("/tmp/a b/d"); for (const f of ["2.bas", "3.bas", "1.bas", "x.BAS", "y.txt"]) FS.writeFile("/tmp/a b/" + f, ""); 1');
+    expect('find of files', [await shell("find '/tmp/a b' -maxdepth 1 -type f -name \"*.bas\" | sort >/tmp/out"), await file()].join('|'), '0|/tmp/a b/1.bas\n/tmp/a b/2.bas\n/tmp/a b/3.bas\n');
+    expect('find of folders', [await shell("find '/tmp/a b' -maxdepth 1 -mindepth 1 -type d >/tmp/out"), await file()].join('|'), '0|/tmp/a b/d\n');
+    expect('a terminal', [await shell('command -v "konsole" >/dev/null 2>&1'), await shell('command -v "xterm" >/dev/null 2>&1')].join(), '1,0');
+    expect('nothing shown yet', await t.state(), 'no program|no box|0');
+    for (const command of ['nm "/tmp/x.o" >/tmp/out', 'xdg-open "https://example.org/"', 'pwd && rm -rf /tmp', 'find /tmp -delete', '/app/untitled']) {
+      expect(command, await shell(command), -1);
+      expect('the page', (await t.state()).endsWith('does not have: ' + command + '|0'), true);
+    }
+    await t.click('ide-button');
+    expect('the page after Close', await t.state(), 'no program|no box|0');
+    // one that fails in the page: at once, and after a while
+    for (const command of ['pwd >/no/such/folder', 'make EXE=/tmp/x >>/no/such/folder/log']) {
+      expect(command, await shell(command), -1);
+      expect('the page', await t.state(), /^no program\|This page failed at a command of the IDE: (pwd|make) [^]*\n[^]*Error[^]*\|0$/);
+      expect('it names the command', (await t.state()).includes(command + '\n'), true);
+      await t.click('ide-button');
+    }
+  },
+
+  // The browser's own keys, pressed without a pause while a program starts, ends or is stopped, and while
+  // the mouse is pressed where the program will be: the page or the program's frame takes every one. After one
+  // that neither takes, F5 say, the page is loaded again without the text. F24 stands for F5, which would
+  // start programs.
+  async keys(t) {
+    const counts = [];
+    const during = async (what, steps) => {
+      await t.ide('Object.assign(__keys, { seen: 0, taken: 0, frame: 0 }); 1');
+      let on = true, sent = 0;
+      const pressing = (async () => {
+        for (; on; await sleep(3), sent++)
+          t.page.key('rawKeyDown', 'F24', 'F24').catch(() => {});
+      })();
+      await steps();
+      on = false;
+      await pressing;
+      await sleep(300);
+      const { seen, taken, frame } = await t.ide('__keys');
+      expect(what + ': keys that nothing took', seen - taken, 0);
+      counts.push(`${seen - frame}+${frame}/${sent}`);
+      return frame;
+    };
+    const gone = () => until('the end', async () => await t.state() === 'no program|no box|0', 60000);
+    const starts = async (count) => {
+      await t.press('F5');
+      await until('the program', () => t.ide(`qbrtIde.commands.length > ${count} && !!document.querySelector('iframe')`), 60000);
+    };
+    const count = () => t.ide('qbrtIde.commands.length');
+    let slow = false, held = 0;
+    t.page.on(async (m) => {
+      if (m.method !== 'Fetch.requestPaused')
+        return;
+      if (slow) {
+        held++;
+        await sleep(300);
+      }
+      t.page.send('Fetch.continueRequest', { requestId: m.params.requestId }).catch(() => {});
+    });
+    await t.page.send('Network.setCacheDisabled', { cacheDisabled: true });
+    await t.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/program/program.js' }] });
+    // the window of the first goes at its end, the text of the second at the next key
+    for (const program of ['SCREEN 13\nPSET (1, 1)\n_DELAY .3\nSYSTEM\n', '$CONSOLE:ONLY\nPRINT 1\n_DELAY .3\nSYSTEM\n']) {
+      await t.program(program);
+      for (let i = 0; i < 4; i++) {
+        // the frame's script comes late, so that there is time to click before it
+        slow = i % 2 === 1;
+        const n = await count();
+        const frame = await during('start and end', async () => {
+          await starts(n);
+          for (const end = Date.now() + 400; i % 2 && Date.now() < end;) {
+            await t.page.mouse('mousePressed', 640, 400, 'left');
+            await t.page.mouse('mouseReleased', 640, 400, 'left');
+          }
+          await gone();
+        });
+        expect('keys in the page and in the frame', frame > 0, true);
+        await t.settled();
+      }
+    }
+    slow = false;
+    expect('starts with a late script', held, 4);
+    await t.program('DO\nx = x + 1\n_LIMIT 100\nLOOP\n');
+    for (let i = 0; i < 4; i++) {
+      const n = await count();
+      await during('start and Stop', async () => {
+        await starts(n);
+        await sleep(150 * i);
+        await t.click('ide-stop');
+        await gone();
+      });
+      await t.settled();
+    }
+    await t.press('F5');
+    await until('the program', () => t.inFrame('qbrtPage.phase === "running"').catch(() => false));
+    // with the focus on Stop, all but the keys that use it
+    expect('keys taken with the focus on Stop', await t.ide(`(() => { const b = document.getElementById('ide-stop');
+      b.focus();
+      return [['F5'], ['r', true], ['Tab'], [' ']].map(([key, ctrlKey = false]) => !b.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true }))).join(); })()`), 'true,true,false,false');
+    await t.click('ide-stop');
+    await t.works('many keys');
+    return 'keys in the page+frame/sent: ' + counts.join(' ');
+  },
+
+  // Copy, cut and paste in the editor, with the system's clipboard on both sides, and in a program. The
+  // page may write the clipboard, which a headless browser has to be told, and not read it: it never does but by
+  // a paste.
+  async clipboard(t) {
+    const line = (what) => new RegExp('^\\S*\\s*\\d*\\s*' + what + '\\s*\\S?$');
+    const count = async (what) => (await t.lines()).filter((l) => line(what).test(l)).length;
+    const permission = (name) => t.ide(`navigator.permissions.query({ name: '${name}' }).then((p) => p.state)`);
+    const paste = async (mod, code, key, vk) => {
+      const [name, bit] = mod === 'Control' ? ['ControlLeft', 2] : ['ShiftLeft', 8];
+      await t.page.key('rawKeyDown', name, mod, bit);
+      await t.page.key('keyDown', code, key, bit, { windowsVirtualKeyCode: vk });
+      await t.page.key('keyUp', code, key, bit, { windowsVirtualKeyCode: vk });
+      await t.page.key('keyUp', name, mod, 0);
+      await t.settled();
+    };
+    const ctrlV = () => paste('Control', 'KeyV', 'v', 86);
+    await t.browser.grant('clipboardSanitizedWrite');
+    expect('the page may read the clipboard', await permission('clipboard-read') === 'granted', false);
+    await t.type("'copied");
+    await t.press('Shift', 'Home');
+    await t.press('Control', 'c');
+    await t.press('End');
+    await t.press('Enter');
+    await ctrlV();
+    expect('copied and pasted', await count("'copied"), 2);
+    await t.press('Shift', 'Home');
+    await t.press('Control', 'x');
+    await t.settled();
+    expect('cut', await count("'copied"), 1);
+    await ctrlV();
+    await t.press('Enter');
+    await paste('Shift', 'Insert', 'Insert', 45);
+    expect('pasted twice after that', await count("'copied"), 3);
+    // what the system has, and gives
+    await t.browser.grant('clipboardReadWrite', 'clipboardSanitizedWrite');
+    const get = async () => { const text = await t.ide('navigator.clipboard.readText()'); await t.ide('--__reads'); return text; };
+    const set = (text) => t.ide(`navigator.clipboard.writeText(${JSON.stringify(text)}).then(() => 1)`);
+    expect('the system has the text', await get(), "'copied");
+    await t.program('');
+    await set("'from outside\n'its second line\n");
+    await ctrlV();
+    expect('two lines from the system', [await count("'from outside"), await count("'its second line")].join(), '1,1');
+    await set("'later");
+    await paste('Shift', 'Insert', 'Insert', 45);
+    expect('Shift+Insert', await count("'later"), 1);
+    expect('reads of the clipboard', await t.ide('__reads'), 0);
+    // a program has its keys, and the system's text on a paste of its own; the editor gets none of it
+    await t.program('$CONSOLE\nSCREEN _NEWIMAGE(64, 48, 32)\n_DEST _CONSOLE\nDO\n_LIMIT 100\nk$ = INKEY$\nIF k$ = CHR$(22) THEN PRINT "paste "; _CLIPBOARD$ ELSE IF k$ <> "" THEN PRINT "key"; ASC(k$)\nLOOP UNTIL k$ = "q"\nSYSTEM 3\n');
+    await set('for the program');
+    await t.run();
+    await until('drawn pixels', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 0').catch(() => false));
+    await t.press('v');
+    await paste('Control', 'KeyV', 'v', 86);
+    await t.press('Control', 'c');
+    await t.press('q');
+    expect('the keys of a program', await t.output(), 'key 118 \npaste for the program\nkey 3 \nkey 113 \n');
+    await t.press('Enter');
+    await t.settled();
+    expect('nothing of it in the editor', (await t.lines()).some((l) => l.includes('for the program')), false);
+    await t.works('the clipboard');
+  },
+
+  // With GUI Dialogs on, which is not how the page starts, the IDE gets the answer "cancelled" for each: it goes
+  // on at once, with the text and unsaved, and with GUI Dialogs off it has its own again
+  async guidialogs(t) {
+    await t.type("'kept\n");
+    await t.settled();
+    const toggle = async () => { await t.press('Alt', 'o'); await t.settled(); await t.press('g'); await t.settled(); };
+    const kept = async (what) => {
+      await t.settled();
+      const lines = await t.lines();
+      expect(what + ': the text', lines.filter((l) => /'kept/.test(l)).length, 1);
+      expect(what + ': no box is open', lines.some((l) => /< *(Cancel|No|OK) *>/.test(l)), false);
+      await t.type('x');
+      await t.shows(/^\S*\s*\d*\s*x\b/i);
+      await t.press('Backspace');
+      await t.settled();
+    };
+    await toggle();
+    expect('the setting', await t.ide('FS.readFile("/app/settings/config.ini", { encoding: "utf8" })'), /^UseGuiDialogs=True/m);
+    await t.press('Control', 's');
+    await kept('Save');
+    await t.press('Alt', 'f');
+    await t.settled();
+    await t.press('a');
+    await kept('Save As');
+    for (const answer of ['y', 'n', 'Escape']) {
+      await t.press('Control', 'o');
+      await t.shows(/< *Cancel *>/);
+      await t.press(answer);
+      await kept('Open, ' + answer);
+    }
+    await toggle();
+    await t.press('Control', 's');
+    await t.shows(/< *Cancel *>/);
+    await t.press('Escape');
+    await kept('its own dialog');
+    await t.works('dialogs');
+  },
+
+  // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory
+  async leave(t) {
+    await t.type('PRINT "unsaved"\n');
+    await t.settled();
+    t.page.send('Page.reload').catch(() => {});
+    await until('the question', () => t.dialogs.length > 0, 5000).catch((e) => failures.push(e.message));
+    expect('the question', t.dialogs.join(), 'beforeunload');
+    await t.shows(/PRINT "unsaved"/i);
+  },
+
+  // The page goes on while it builds. The bound is far above what was measured, and far below a build.
+  async responsive(t) {
+    await t.type('PRINT 1\n');
+    await t.settled();
+    await t.ide('__pause = 0; 1');
+    const frames = await t.ide('qbrtPage.frames()');
+    expect('the build', await t.make(), 0);
+    const pause = Math.round(await t.ide('__pause'));
+    expect('a pause of the page during a build that is too long', pause > 600 ? pause : 0, 0);
+    return `longest pause of the page during the first build: ${pause} ms`;
+  },
+};
+const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/first.bi'\nSYSTEM\n", '/app/dossié/more/first.bi': "'$INCLUDE:'last.bi'\n", '/app/dossié/more/last.bi': 'PRINT "from the included file"\n' };
+const opened = {
+  file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
+  include: [INCLUDING, '/app/dossié/main.bas'],
+};
+
+let failed = 0;
+for (const name of names.length ? names : Object.keys(checks)) {
+  if (!checks[name]) {
+    console.error('web-ide-test: no check ' + name);
+    process.exit(2);
+  }
+  const start = Date.now();
+  let browser, tab, note = '';
+  failures = [];
+  try {
+    browser = await Browser.launch(opt.chrome);
+    tab = new Ide();
+    await tab.open(browser, ...(opened[name] ?? []));
+    // a page that hangs answers nothing
+    const late = sleep(240000).then(() => { throw new Error('no result after 240 s'); });
+    late.catch(() => {});
+    note = await Promise.race([checks[name](tab), late]) ?? '';
+  } catch (e) {
+    failures.push(e.stack);
+  }
+  if (failures.length && opt.show && tab)
+    console.log(await Promise.race([Promise.all([tab.lines().then((l) => l.join('\n')), tab.state()]), sleep(5000)]).then((l) => l?.join('\n'), String));
+  await browser?.close();
+  console.log(`web-ide-test ${name}: ${failures.length ? 'FAIL' : 'ok'} (${((Date.now() - start) / 1000).toFixed(1)} s)${note && ': ' + note}`);
+  if (failures.length) {
+    failed++;
+    for (const f of failures)
+      console.log('  ' + f);
+    for (const l of (tab?.log ?? []).slice(-10))
+      console.log('  log: ' + l.slice(0, 300));
+  }
+}
+console.log(`web-ide-test: ${failed ? failed + ' failed' : 'all passed'}`);
+process.exit(failed ? 1 : 0);

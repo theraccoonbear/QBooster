@@ -168,6 +168,19 @@ check "site check: emcc's own glue" 0 "$CHK" --manifest "$T/m.json" --site "$T/b
 mv "$T/bad/apps/a/jspi/a.js" "$T/bad/apps/a/jspi/program.js"
 check "site check: a script program.js" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 rm "$T/bad/apps/a/jspi/program.js"
+# the IDE's page, under an app's ordinary names (docs/adr/1711-*.md)
+ide() { # FILE TEXT: the site is refused with TEXT added to FILE, which then is as before
+    cp "$T/bad/apps/a/$1" "$T/kept" 2>/dev/null || : >"$T/kept"
+    printf '%b\n' "$2" >>"$T/bad/apps/a/$1"
+    check "site check: the IDE's $1" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+    grep -q 'must not be published' "$T/out"
+    check "site check: the IDE's $1 named" 0 test $? -eq 0
+    if [ -s "$T/kept" ]; then cp "$T/kept" "$T/bad/apps/a/$1"; else rm "$T/bad/apps/a/$1"; fi
+}
+ide jspi/a.wasm '\0asm\0web-ide: this build must not be published\0'
+ide jspi/a.data 'x\0this build must not be published'
+ide config.js '  shell: "x/shell.mjs",'
+ide jspi/a.data.js '{"filename":"/app/internal/help/x.txt"}'
 check "site check: without them" 0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 check "site check: total over the bound" 1 env SITE_MAX_MB=0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 
