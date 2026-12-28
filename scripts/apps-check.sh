@@ -9,8 +9,9 @@
 # hyphens, a title, a description, a boolean publishable, a size_budget_mb and
 # a source of kind pin (ref_file holding a 40-digit commit SHA, or, with source.name, a
 # "NAME SHA URL" line of that name, as oracle-programs.ref has; and a fetch script), reusable
-# (a workflow of .github/workflows and a ref_file with a 40-digit SHA), in-repo (an existing path) or ide (the
-# browser IDE, by the name ide; docs/adr/1767-*.md). An entry with publishable true carries the
+# (a workflow of .github/workflows, a ref_file with a 40-digit SHA and a repo, https), in-repo (an
+# existing path) or ide (the browser IDE, by the name ide; docs/adr/1767-*.md). An entry with
+# publishable true carries the
 # licence line quoted from the program's licence (licence.text) and its https
 # address (licence.url): nothing is published without one. A pinned program also names its
 # credit: author, repo (https) and licence_file, the file of its repository that holds the
@@ -20,7 +21,8 @@
 # The site (scripts/web-site.sh's output): index.html, gallery.js, gallery.css,
 # apps.json and runtime/page.js are present; every publishable app has
 # apps/NAME/index.html, config.js and sizes.txt, no page.js of its own, and is
-# within its size budget, and, when it has a credit, credits.html and LICENSE.txt; no other directory is under apps/, so a
+# within its size budget, and, when it has a credit, credits.html and LICENSE.txt; for an app of kind
+# reusable apps.json and credits.html name the same commit (docs/adr/1773-*.md); no other directory is under apps/, so a
 # non-publishable app is absent, and so is it from the site's apps.json; the
 # whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
 # have, a .wasm only as the one of an app's jspi/ or asyncify/, and not the kit's glue, whatever its
@@ -86,6 +88,10 @@ for ((i = 0; i < n; i++)); do
         if [ "$kind" = reusable ]; then
             wf=$(field .source.workflow)
             [ -n "$wf" ] && [ -f "$ROOT/.github/workflows/$wf" ] || die "$at: source.workflow '$wf' is not in .github/workflows"
+            case "$(field .source.repo)" in
+            https://?*) ;;
+            *) die "$at: source.repo is not an https address" ;;
+            esac
         else
             [ -n "$(field .source.fetch)" ] && [ -f "$ROOT/$(field .source.fetch)" ] || die "$at: a pinned source needs source.fetch, a script of this repository"
             [ -n "$(field .source.name)" ] || die "$at: a pinned source needs source.name, its name in $rf"
@@ -125,6 +131,7 @@ for f in index.html gallery.js gallery.css apps.json runtime/page.js; do
 done
 pub=$(jq -r '.apps[] | select(.publishable == true) | .name' "$MANIFEST" | sort)
 listed=$(jq -r '.apps[].name' "$SITE/apps.json" 2>/dev/null | sort) || die "$SITE/apps.json is not the gallery's list"
+! grep -q '@COMMIT@' "$SITE/apps.json" || die "$SITE/apps.json has an address with no commit in it"
 [ "$listed" = "$pub" ] || die "$SITE/apps.json lists [$(echo $listed)], the publishable apps are [$(echo $pub)]"
 [ -d "$SITE/apps" ] || die "no $SITE/apps"
 present=$(ls -A "$SITE/apps" | sort)
@@ -132,6 +139,15 @@ present=$(ls -A "$SITE/apps" | sort)
 ide=$(jq -r '.apps[] | select(.publishable == true and .source.kind == "ide") | .name' "$MANIFEST")
 [ -n "$ide" ] || [ ! -e "$SITE/ide" ] || die "$SITE/ide is there, and the manifest has no publishable app of the kind ide"
 [ -z "$ide" ] || "$ROOT/scripts/web-ide-check.sh" "$SITE" || exit 1
+if [ -n "$ide" ]; then
+    # a copy of one of the IDE's files, under any name; page.js is every page's
+    sums=(sha256sum)
+    command -v sha256sum >/dev/null 2>&1 || sums=(shasum -a 256)
+    copy=$(awk '{ sum = substr($0, 1, 64) } NR == FNR { ide[sum] = $0; next } sum in ide { print substr($0, 67) " is " substr(ide[sum], 67); exit }' \
+        <(find "$SITE/ide/v" -type f ! -name page.js -exec "${sums[@]}" {} +) \
+        <(find "$SITE" -path "$SITE/ide" -prune -o -type f -exec "${sums[@]}" {} +))
+    [ -z "$copy" ] || die "$copy, whose place is ide/ only"
+fi
 for name in $pub; do
     d=$SITE/apps/$name dirs=("$SITE/apps/$name")
     if [ "$name" = "$ide" ]; then
@@ -147,6 +163,11 @@ for name in $pub; do
         fi
         [ ! -e "$d/page.js" ] || die "$d/page.js: an app of the site loads /runtime/page.js"
         grep -q '<script src="\.\./\.\./runtime/page\.js"></script>' "$d/index.html" || die "$d/index.html does not load ../../runtime/page.js"
+    fi
+    if [ "$(jq -r ".apps[] | select(.name == \"$name\") | .source.kind" "$MANIFEST")" = reusable ]; then
+        built=$(jq -r ".apps[] | select(.name == \"$name\") | .built.commit // empty" "$SITE/apps.json")
+        [[ $built =~ ^[0-9a-f]{40}$ ]] || die "$SITE/apps.json does not name the commit that $name was built from"
+        grep -q "/tree/$built\"" "$d/credits.html" 2>/dev/null || die "$d/credits.html is missing or does not name the commit $built"
     fi
     bytes=$(find "${dirs[@]}" -type f -exec cat {} + | wc -c | tr -d ' ')
     budget=$(jq -r ".apps[] | select(.name == \"$name\") | .size_budget_mb" "$MANIFEST")

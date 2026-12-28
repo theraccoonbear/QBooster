@@ -27,8 +27,8 @@
 #
 # The branch only ever gets commits on top: no history is rewritten, nothing is force-pushed. When another
 # push came first, all is done again on top of that; and so it is when something on the branch could not be
-# read. A run of main that ends after a newer one's deploy changes nothing, unless a person started it
-# (GITHUB_EVENT_NAME is workflow_dispatch). Needs git, jq and perl.
+# read. Whether main's site is older than the one that is there, scripts/pages-order.sh says before this is run.
+# Needs git, jq and perl.
 set -uo pipefail
 export LC_ALL=C
 
@@ -117,19 +117,6 @@ prepare() { # the index, from the branch as it is now; sets parent
         git read-tree "$parent" || return 1
     else
         [ $? -eq 2 ] || return 1
-    fi
-
-    # a run that ended late does not put an older site back
-    if [ -z "$PR" ] && [ -n "$parent" ] && [ -n "${GITHUB_SHA:-}" ] && [ "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]; then
-        last=$(git log -1 --format=%s --extended-regexp --grep='^deploy: [0-9a-f]{40}$' "$parent" | cut -d ' ' -f 2) || return 1
-        if [ -n "$last" ] && [ "$last" != "$GITHUB_SHA" ]; then
-            order=$(gh api "repos/{owner}/{repo}/compare/$last...$GITHUB_SHA" --jq .status) || order=unknown
-            case $order in
-                behind) echo "pages-deploy: the site is that of $last, which is newer: nothing changes"; exit 0 ;;
-                ahead | diverged) ;;
-                *) echo "pages-deploy: cannot compare with $last, whose site it is now" >&2 ;;
-            esac
-        fi
     fi
 
     # the list is asked for after the fetch: a preview that is there belongs to a pull request opened before

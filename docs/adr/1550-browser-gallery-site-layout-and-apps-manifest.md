@@ -37,7 +37,7 @@ An app's `index.html` loads `../../runtime/page.js`; `config.js` stays per app. 
 
 `scripts/apps-check.sh` (part of `make test` through `scripts/apps-check-test.sh`) fails when: a name is repeated or malformed; a `publishable` entry lacks a quoted licence line or an https licence address; a pinned or reusable source's ref file does not hold a 40-digit SHA, its workflow or fetch script is missing; an in-repo path does not exist; the size budget is not a positive number. `--site DIR` fails when: the gallery files or `runtime/page.js` are missing; `apps.json` of the site or the directories under `apps/` differ from the publishable entries (so a non-publishable app cannot reach the site); an app has its own `page.js` or does not load `../../runtime/page.js`; an app exceeds its budget; the site exceeds `SITE_MAX_MB` (default 400).
 
-SSS's licence line is the heading of the GPL-3.0 text in its `LICENSE` at the pinned commit ("GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007"), linked at that commit. Its assets carry their own licences (THIRD_PARTY_NOTICES.md).
+SSS's licence line is the heading of the GPL-3.0 text in its `LICENSE` at the pinned commit ("GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007"), linked at that commit (since ADR-1773 at the commit the published page was built from, which is newer than the pin). Its assets carry their own licences (THIRD_PARTY_NOTICES.md).
 
 ### The gallery
 

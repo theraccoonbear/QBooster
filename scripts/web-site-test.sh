@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # The assembled Pages site in headless Chrome (docs/adr/1550-*.md).
 #
-# usage: scripts/web-site-test.sh
+# usage: scripts/web-site-test.sh               build/site, every check below
+#        scripts/web-site-test.sh --sss NAME    build/NAME: the gallery, the redirect and SSS alone, for a
+#                                               site that differs from a tested one in SSS's commit
+#                                               (scripts/sss-publish.sh, docs/adr/1773-*.md)
 #
 # Serves build/ on 127.0.0.1 with scripts/web-serve.py, so the site (build/site,
 # made by scripts/web-site.sh) is under the sub-path /site/, as a preview is
@@ -39,7 +42,13 @@ die() { echo "web-site-test: $*" >&2; exit 2; }
 
 [ -x "$CHROME" ] || die "no Chrome at $CHROME (set QBOOSTER_CHROME; the emscripten stage of the dev image has one)"
 for t in node python3; do command -v "$t" >/dev/null 2>&1 || die "no $t here"; done
-[ -f "$ROOT/build/site/index.html" ] || die "no build/site: run scripts/web-site.sh first"
+SITE=site APPS=1
+if [ "${1:-}" = --sss ] && [[ ${2:-} =~ ^[a-z][a-z-]*$ ]]; then
+    SITE=$2 APPS=0 OUT=$OUT/$2
+    shift 2
+fi
+[ $# -eq 0 ] || die "usage: $0 [--sss NAME]"
+[ -f "$ROOT/build/$SITE/index.html" ] || die "no build/$SITE: run scripts/web-site.sh first"
 cd "$ROOT" || exit 2
 rm -rf "$OUT"
 mkdir -p "$OUT" || exit 2
@@ -65,10 +74,11 @@ check() { # SECONDS ARGS...
         failed=$((failed + 1))
     fi
 }
-check 120 --url "${base}site/" --wasm jspi --check gallery --shot "$OUT/gallery.png"
+check 120 --url "${base}$SITE/" --wasm jspi --check gallery --shot "$OUT/gallery.png"
 for mech in jspi asyncify; do
-    check 300 --url "${base}site/?args=--no-telem" --wasm "$mech" --check redirect --name "old link"
-    check 300 --url "${base}site/apps/sss/?args=--no-telem" --wasm "$mech" --check sss --shot "$OUT/sss-$mech.png"
+    check 300 --url "${base}$SITE/?args=--no-telem" --wasm "$mech" --check redirect --name "old link"
+    check 300 --url "${base}$SITE/apps/sss/?args=--no-telem" --wasm "$mech" --check sss --shot "$OUT/sss-$mech.png"
+    [ "$APPS" = 1 ] || continue
     # every in-repo and pinned app of the manifest, with the check of its name in web-test.mjs
     for app in $(jq -r '.apps[] | select(.source.kind == "in-repo" or .source.kind == "pin") | .name' "$ROOT/apps/apps.json"); do
         check 180 --url "${base}site/apps/$app/" --wasm "$mech" --check "$app" --shot "$OUT/$app-$mech.png"
@@ -78,6 +88,11 @@ for mech in jspi asyncify; do
         check 300 --url "${base}site/apps/$app/" --wasm "$mech" --check "$app" --touch 1 --shot "$OUT/$app-touch-$mech.png"
     done
 done
+if [ "$APPS" = 0 ]; then
+    echo "web-site-test: build/$SITE: $passed passed, $failed failed"
+    [ "$failed" -eq 0 ]
+    exit
+fi
 # a wrong mapping must be found: the same play with the buttons' codes rotated and the d-pad's directions
 # swapped fails (one build is enough), and ?touch=0 gives a touch screen no controls
 for app in $(jq -r '.apps[] | select(.touch != null and (.source.kind == "in-repo" or .source.kind == "pin")) | .name' "$ROOT/apps/apps.json"); do

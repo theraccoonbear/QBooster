@@ -51,8 +51,14 @@ sed 's/"name": "b"/"name": "Bad Name"/' "$T/m.json" >"$T/m-name.json"
 check "manifest: bad name" 1 "$CHK" --manifest "$T/m-name.json"
 sed 's/"path": "README.md"/"path": "no-such-file"/' "$T/m.json" >"$T/m-path.json"
 check "manifest: in-repo path missing" 1 "$CHK" --manifest "$T/m-path.json"
-sed 's/"kind": "in-repo", "path": "README.md"/"kind": "reusable", "workflow": "sss-web.yml", "ref_file": "README.md"/' "$T/m.json" >"$T/m-ref.json"
+sed 's/"kind": "in-repo", "path": "README.md"/"kind": "reusable", "workflow": "sss-web.yml", "ref_file": "README.md", "repo": "https:\/\/example.org\/r"/' "$T/m.json" >"$T/m-ref.json"
 check "manifest: ref file without a SHA" 1 "$CHK" --manifest "$T/m-ref.json"
+# an app from a repository of its own (kind reusable, docs/adr/1773-*.md)
+RB='"kind": "reusable", "workflow": "sss-web.yml", "ref_file": "sss.ref", "repo": "https:\/\/example.org\/r"'
+sed "/\"name\": \"a\"/,/size_budget/ { s/\"kind\": \"in-repo\", \"path\": \"README.md\"/$RB/; s/org\/LICENSE/org\/r\/blob\/@COMMIT@\/LICENSE/; }" "$T/m.json" >"$T/m-reuse.json"
+check "manifest: a reusable source" 0 "$CHK" --manifest "$T/m-reuse.json"
+sed 's/, "repo": "https:[^"]*"//' "$T/m-reuse.json" >"$T/m-reuse-repo.json"
+check "manifest: a reusable source without its repository" 1 "$CHK" --manifest "$T/m-reuse-repo.json"
 # a pinned source: a line of oracle-programs.ref, its fetch script and the credit that is published with it
 PIN='"kind": "pin", "ref_file": "oracle-programs.ref", "name": "qtrek", "fetch": "scripts\/fetch-oracle.sh"'
 CREDIT='"credit": { "author": "An Author", "repo": "https:\/\/example.org\/repo", "licence_file": "LICENSE" },'
@@ -128,6 +134,28 @@ check "site: no page for a publishable app" 2 "$SITE" --out "$T/site2" --manifes
 check "site: unknown app" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json" "a=$T/page-a" "zz=$T/page-b"
 echo '// another page.js' >>"$T/page-b/page.js"
 check "site: page.js not this checkout's" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json" "a=$T/page-b"
+
+# the commit that a reusable app's page was built from: by default that of its ref_file
+SHA=0123456789abcdef0123456789abcdef01234567
+PINNED=$(grep -v '^#' "$ROOT/sss.ref" | tr -d '[:space:]')
+names() { # SITE SHA: apps.json, the credits page and its link
+    [ "$(jq -r '.apps[0].built.commit + " " + .apps[0].licence.url' "$1/apps.json")" = "$2 https://example.org/r/blob/$2/LICENSE" ] &&
+        grep -q "https://example.org/r/tree/$2\"" "$1/apps/a/credits.html" && grep -q "https://example.org/r/blob/$2/LICENSE\"" "$1/apps/a/credits.html" &&
+        tail -n 1 "$1/apps/a/config.js" | grep -qx 'qbrtConfig.credits = true;'
+}
+check "site: a reusable app" 0 "$SITE" --out "$T/site-r" --manifest "$T/m-reuse.json" "a=$T/page-a"
+check "site: it names the commit of the ref file" 0 names "$T/site-r" "$PINNED"
+check "site: a reusable app at another commit" 0 "$SITE" --out "$T/site-r" --manifest "$T/m-reuse.json" --commit "a=$SHA" "a=$T/page-a"
+check "site: it names that commit" 0 names "$T/site-r" "$SHA"
+check "site: with the number of a CI run" 0 env GITHUB_RUN_NUMBER=90 "$SITE" --out "$T/site-n" --manifest "$T/m-reuse.json" "a=$T/page-a"
+check "site: apps.json has that number" 0 test "$(jq -c '[.run, (.apps | length)]' "$T/site-n/apps.json")" = "[90,1]"
+check "site: --commit for an app that is not reusable" 2 "$SITE" --out "$T/site2" --manifest "$T/m-two.json" --commit "a=$SHA" "a=$T/page-a"
+check "site: --commit without a full SHA" 2 "$SITE" --out "$T/site2" --manifest "$T/m-reuse.json" --commit a=0123456 "a=$T/page-a"
+sed 's/01234567"/01234568"/' "$T/site-r/apps/a/credits.html" >"$T/credits.other"
+mv "$T/credits.other" "$T/site-r/apps/a/credits.html"
+check "site check: credits.html names another commit than apps.json" 1 "$CHK" --manifest "$T/m-reuse.json" --site "$T/site-r"
+rm "$T/site-r/apps/a/credits.html"
+check "site check: a reusable app without credits.html" 1 "$CHK" --manifest "$T/m-reuse.json" --site "$T/site-r"
 
 # the checks on a site
 sed "s/\"licence\": { \"text\": \"MIT License\"/$CREDIT \"licence\": { \"text\": \"MIT License\"/" "$T/m.json" >"$T/m-credit.json"

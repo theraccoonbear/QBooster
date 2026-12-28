@@ -9,7 +9,7 @@ None of the builds is signed with a developer identity or notarised. They contai
 
 ## Play in the browser
 
-https://theraccoonbear.github.io/QBooster/ needs nothing to install.
+https://theraccoonbear.github.io/QBooster/ needs nothing to install. It can be newer than these downloads: it follows SSS's `master`, and its page names the commit.
 
 ## Downloads and how to run them
 

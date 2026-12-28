@@ -12,6 +12,7 @@
 #      scripts/, tools/, apps/ and runtime/ and of the Makefile is read, except those that begin as a
 #      comment (#, //, /* or an asterisk and a space): so an upload, a deploy or a copy that
 #      names one of the directories is found in whatever form it is written.
+#      What is published of the IDE is uploaded once: a second line with its path is found too.
 #   2. A path in .github that takes them in without the name is found too: build, build/*, build/web*, an
 #      expression in place of a part of the name, and a value that is the whole checkout. In the scripts
 #      and the Makefile, where build/ itself is used everywhere, only patterns such as build/web* are.
@@ -37,7 +38,7 @@ ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit|ide):|- web-(run|kit|ide)|web-
 scripts/apps-check\.sh:(\[ -z "\$ide" \] \|\| "\$ROOT/scripts/web-ide-check\.sh" "\$SITE" \|\| exit 1|! LC_ALL=C grep -qaF '"'"'web-ide: this is the QB64-PE IDE'"'"' "\$f" \|\| die "[^"]*")
 scripts/web-site-test\.sh:if timeout 2400 scripts/web-ide-site-test\.sh "\$CHROME" "\$ROOT/build/site" "\$OUT/ide" </dev/null; then [^&|]*
 apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ signs\. -->
-\.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[sss-web-reusable, web-apps, web-ide\])
+\.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[sss-web-ref, sss-web-reusable, web-apps, web-ide\])
 Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit|ide)(-test)?:|\$\(error make web-(run|kit|ide)[^&|;]*(; scripts/web-(run|ide)\.sh builds and serves it\))?)
 Makefile:scripts/web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only)
 scripts/(fetch-web-clang|web-(run|kit|ide)(-test)?|web-run-pages-test|web-ide-(script-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
@@ -93,6 +94,8 @@ scan() { # DIR: what is wrong in the tree at DIR
         for d in .github Makefile scripts tools apps runtime; do [ ! -e "$d" ] || dirs+=("./$d"); done
         lines "${dirs[@]}" >"$T/lines"
         grep -E "$NAMES" "$T/lines" | grep -vxE "$ALLOWED" | sed 's/^/not allowed to name them: /'
+        # one artifact takes what is published of the IDE
+        grep -E '^\.github/[^:]*:(name: web-app-ide|path: build/web-apps/ide/|- run: scripts/dev\.sh scripts/web-ide-publish\.sh)$' "$T/lines" | sort | uniq -d | sed 's/^/more than once: /'
         grep '^\.github/' "$T/lines" | takes all
         grep -v '^\.github/' "$T/lines" | grep -vxE "$ALLOWED" | takes patterns
     )
@@ -142,6 +145,10 @@ plant "a screenshot of the IDE" "$W" '          path: build/web-ide-test/*.png'
 plant "an allowed IDE line with more on it" "$W" '      - run: scripts/dev.sh make TARGET=wasm web-ide-test && mv build/web-ide site'
 plant "what is published of the IDE, in another workflow" .github/workflows/release.yml '          path: build/web-apps/ide/'
 plant "its artifact in another workflow" .github/workflows/release.yml '          name: web-app-ide'
+plant "a second artifact of it" "$W" '          name: web-app-ide
+          path: build/web-apps/ide/
+          name: other
+          path: build/web-apps/ide/'
 plant "its artifact by another path" "$W" '          path: build/web-apps/ide/ide'
 plant "the publish script with another output" "$W" '      - run: scripts/dev.sh scripts/web-ide-publish.sh dist'
 plant "the publish script with more on it" "$W" '      - run: scripts/dev.sh scripts/web-ide-publish.sh && cp -r build/web-apps/ide dist'

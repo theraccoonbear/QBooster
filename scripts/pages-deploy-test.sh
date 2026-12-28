@@ -24,10 +24,9 @@ ok() { # NAME STATUS
 sums() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
 sha() { sums | cut -c 1-64; }
 
-# gh: the open pull requests of $T/open and how two commits compare in $T/order, or a failure while there is
-# no such file
+# gh: the open pull requests of $T/open, or a failure while there is no such file
 mkdir "$T/bin" || exit 2
-printf '#!/bin/sh\n[ "$1" != api ] || { echo "$2" >"%s/asked"; exec cat "%s/order"; }\nexec cat "%s/open"\n' "$T" "$T" "$T" >"$T/bin/gh" && chmod +x "$T/bin/gh" || exit 2
+printf '#!/bin/sh\nexec cat "%s/open"\n' "$T" >"$T/bin/gh" && chmod +x "$T/bin/gh" || exit 2
 echo 7 >"$T/open"
 
 git init -q --bare "$T/remote.git" && git -C "$T/remote.git" config uploadpack.allowFilter true || exit 2
@@ -223,25 +222,6 @@ echo never >"$T/s6/later.txt"
 ! deploy "$T/s6" && [ "$(head_)" = "$at" ]
 ok "and that cannot be read at all: nothing changes" $?
 rm -f "$T/again" "$T/bin/git"
-
-# a run of an older commit that ends late
-old=1111111111111111111111111111111111111111 new=2222222222222222222222222222222222222222
-echo ahead >"$T/order"
-echo new >"$T/s6/later.txt"
-GITHUB_SHA=$new deploy "$T/s6" && [ "$(R show gh-pages:later.txt)" = new ] || exit 2
-echo old >"$T/s6/later.txt"
-echo behind >"$T/order"
-at=$(head_)
-GITHUB_SHA=$old deploy "$T/s6" && [ "$(head_)" = "$at" ] && grep -q "which is newer" "$T/out" && grep -q "compare/$new...$old\$" "$T/asked"
-ok "an older commit's site does not take a newer one's place" $?
-GITHUB_SHA=$old deploy "$T/s6" 7 && [ "$(R show gh-pages:pr-7/later.txt)" = old ]
-ok "a preview is not compared" $?
-GITHUB_SHA=$old GITHUB_EVENT_NAME=workflow_dispatch deploy "$T/s6" && [ "$(R show gh-pages:later.txt)" = old ]
-ok "it does when a person started the run" $?
-rm "$T/order"
-echo new >"$T/s6/later.txt"
-GITHUB_SHA=$new deploy "$T/s6" && [ "$(R show gh-pages:later.txt)" = new ]
-ok "an order that cannot be had does not stop the deploy" $?
 
 # refused, with the branch as it was
 at=$(head_)
