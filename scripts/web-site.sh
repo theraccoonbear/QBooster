@@ -13,7 +13,8 @@
 #
 # The site:
 #   index.html, gallery.js, gallery.css   the gallery (apps/gallery/)
-#   apps.json                             the publishable entries of the manifest
+#   apps.json                             the publishable entries of the manifest, and as .run the
+#                                         number of the CI run (GITHUB_RUN_NUMBER; scripts/pages-order.sh)
 #   runtime/page.js                       the one copy of the page code
 #   apps/NAME/                            each publishable app's page, loading
 #                                         ../../runtime/page.js
@@ -80,7 +81,7 @@ for name in $(jq -r '.apps[] | select(.source.kind == "pin" or .source.kind == "
     sha=${COMMIT[$name]:-$("$ROOT/scripts/app-pin.sh" --manifest "$MANIFEST" "$name")} && [ -n "$sha" ] || die "$name: no pinned commit"
     pins=$(jq -c --arg n "$name" --arg s "$sha" '. + {($n): $s}' <<<"$pins")
 done
-jq --argjson pins "$pins" '{apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue, licence}
+jq --argjson pins "$pins" --argjson run "${GITHUB_RUN_NUMBER:-null}" '(if $run then {run: $run} else {} end) + {apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue, licence}
     + (if .credit then {credit: (.credit + {commit: $pins[.name]})} else {} end)
     + (if .source.kind == "reusable" then {built: {repo: .source.repo, commit: $pins[.name]}} else {} end)
     | .built.commit as $commit | if $commit then .licence.url |= gsub("@COMMIT@"; $commit) else . end]}' \

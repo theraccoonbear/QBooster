@@ -14,9 +14,10 @@
 2. **What gates does not change.** The reusable workflow, its check and the tests of the assembled site run on the commit of `sss.ref`, on pull requests and on `main`; so does every other job.
 3. **The last step of the job `site`, off pull requests, puts in the commit to publish** (`scripts/sss-publish.sh`): it fetches that commit, checks its files, builds the page as `sss-web.yml` does, assembles a second site with it and runs `scripts/web-site-test.sh --sss` on that (the gallery, the redirect of old links, and SSS started from `apps/sss/`, with both builds). Only if all of it passes does the second site take the place of the tested one. Any failure leaves the site with the commit of `sss.ref`, exit status 0, a warning on the run and a line in its summary with both commits and the step that failed.
 4. **The page names its commit.** `web-site.sh --commit NAME=SHA` writes it into the site's `apps.json` (`built`), from which the gallery's card shows it; `apps/sss/credits.html`, linked from the game's page, names it too, and the licence address in `apps/apps.json` holds `@COMMIT@` instead of a SHA. `apps-check.sh --site` fails when they differ.
-5. **`ci` also runs once a day on `main`** (09:23 UTC), and the `pages` job publishes from every run on `main`, not from pushes alone. So a push to `master` appears with the next merge here, at the latest within about a day; a manual run of `ci` on `main` publishes too.
-6. **The nightly downloads stay at `sss.ref`**, which their notes name. Nine jobs build them and check most against records of the pinned commit.
-7. **The pin has a rule instead of automation**, for whoever coordinates the work here and checks it at the start of a session: it moves (`scripts/sss-pin.sh`) at the latest when it is 3 days or 10 commits behind a green `master`, and at once when a run on `main` says that it published `sss.ref` because `master` did not build or start.
+5. **`ci` also runs once a day on `main`** (09:23 UTC), and the `pages` job publishes from every run on `main`, not from pushes alone. So a push to `master` appears with the next merge here, at the latest within about a day; a manual run of `ci` on `main` publishes too, and one on another branch deploys nothing. Each of these runs builds and deploys the whole site; SSS is never deployed alone, since a deploy replaces what is under `apps/`.
+6. **A run never puts an older site back.** `web-site.sh` writes the number of the CI run into the site's `apps.json` (`run`), and before a deploy of `main`'s site `scripts/pages-order.sh` reads the published one: when that comes from a later run, nothing is deployed and the summary says so. Comparing the commits here is not enough, since a scheduled, a manual and a push run can have the same commit and different ones of SSS. The deploys are in one concurrency group, so nothing comes between the check and the deploy. A run that is started again has its old number.
+7. **The nightly downloads stay at `sss.ref`**, which their notes name. Nine jobs build them and check most against records of the pinned commit.
+8. **The pin has a rule instead of automation**, for whoever coordinates the work here and checks it at the start of a session: it moves (`scripts/sss-pin.sh`) at the latest when it is 3 days or 10 commits behind a green `master`, and at once when a run on `main` says that it published `sss.ref` because `master` did not build or start.
 
 ### Why the newest green commit, not the head
 
@@ -29,6 +30,7 @@ While the head's own CI runs (2 to 32 minutes in the runs read for #773), and fo
 - `main`'s `site` job builds SSS a second time and starts it four more times.
 - One whole `ci` run a day is added. `merge-pr.sh` and `nightly.yml` do not read scheduled runs: a red one neither stops merging nor replaces the downloads.
 - Telemetry: rows from the page carry the version of the published commit and that commit's row format; nothing else changes (ADR-1486).
+- The numbers belong to the workflow file: if `ci.yml` is ever replaced by a workflow of another file, they may start again at 1, and `run` has to be taken off the published `apps.json` once. A published file that cannot be read fails the job `pages` instead of deploying.
 
 ## Alternatives
 
@@ -38,4 +40,4 @@ While the head's own CI runs (2 to 32 minutes in the runs read for #773), and fo
 
 ## Evidence
 
-- `scripts/sss-publish-test.sh` (`make test`): both scripts with stubs, every step of the publishing failing in turn; `scripts/apps-check-test.sh`: the commit in `apps.json`, `credits.html` and the licence address; `scripts/web-site-test.sh` in CI: the card, the credits page and the links in Chrome.
+- `scripts/sss-publish-test.sh` (`make test`): the scripts with stubs, every step of the publishing failing in turn, and every answer of the order check; `scripts/apps-check-test.sh`: the commit in `apps.json`, `credits.html` and the licence address; `scripts/web-site-test.sh` in CI: the card, the credits page and the links in Chrome.

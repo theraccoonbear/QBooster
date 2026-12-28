@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tests of scripts/sss-published.sh and scripts/sss-publish.sh (docs/adr/1773-*.md) with stubs for gh and for
-# the scripts that fetch, build and test: which SSS commit a run publishes, and that whatever fails on the way
-# leaves the tested site in place with exit status 0 and a summary that says why. No network, no build.
+# Tests of scripts/sss-published.sh, scripts/sss-publish.sh and scripts/pages-order.sh (docs/adr/1773-*.md) with
+# stubs for gh and for the scripts that fetch, build and test: which SSS commit a run publishes, that whatever
+# fails on the way leaves the tested site in place with exit status 0 and a summary that says why, and that a
+# run does not deploy over the site of a later one. No network, no build.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -136,6 +137,54 @@ got=0
 "$T/tree/scripts/sss-publish.sh" $GREEN </dev/null >"$T/out" 2>&1 || got=$?
 [ "$got" -eq 2 ]
 ok "publish: no tested site" $?
+
+# gh api -H ACCEPT PATH: the published apps.json, or the message of a failure
+cat >"$T/bin/gh-pages" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$STUB/order.calls"
+echo "gh: a note" >&2
+[ ! -f "$STUB/there" ] || { cat "$STUB/there"; exit 0; }
+cat "$STUB/error" >&2
+exit 1
+EOF
+chmod +x "$T/bin/gh-pages"
+order() { # RUN: whether the site of that run may be deployed
+    rm -rf "$T/summary" "$STUB/order.calls"
+    mkdir -p "$T/site" && echo "$1" >"$T/site/apps.json"
+    got=0
+    GH=gh-pages GITHUB_REPOSITORY=o/r GITHUB_STEP_SUMMARY=$T/summary "$ROOT/scripts/pages-order.sh" "$T/site" </dev/null >"$T/out" 2>"$T/err" || got=$?
+}
+says() { [ "$got" -eq 0 ] && [ "$(cat "$T/out")" = "deploy=$1" ]; }
+echo '{"run": 90, "apps": []}' >"$STUB/there"
+order '{"run": 100}'
+says true && [ ! -e "$T/summary" ] && has "$STUB/order.calls" "repos/o/r/contents/apps.json?ref=gh-pages"
+ok "order: later than the published site: deployed (100 after 90, compared as numbers)" $?
+order '{"run": 90}'
+says true
+ok "order: the same run, started again: deployed" $?
+order '{"run": 89}'
+says false && has "$T/summary" "from run 90 of ci, later than this one (89)" && has "$T/err" "::notice"
+ok "order: earlier than the published site: not deployed, and the summary says so" $?
+echo '{"apps": []}' >"$STUB/there"
+order '{"run": 89}'
+says true
+ok "order: the published site has no number: deployed" $?
+rm "$STUB/there"
+echo 'gh: Not Found (HTTP 404)' >"$STUB/error"
+order '{"run": 89}'
+says true && [ "$(wc -l <"$STUB/order.calls")" -eq 1 ]
+ok "order: nothing published: deployed" $?
+echo 'gh: HTTP 502' >"$STUB/error"
+order '{"run": 89}'
+[ "$got" -eq 1 ] && [ ! -s "$T/out" ] && has "$T/err" "HTTP 502" && [ "$(wc -l <"$STUB/order.calls")" -eq 3 ]
+ok "order: no answer after three attempts: fails, nothing deployed" $?
+echo '<html>' >"$STUB/there"
+order '{"run": 89}'
+[ "$got" -eq 1 ] && [ ! -s "$T/out" ]
+ok "order: an answer that is no list: fails, nothing deployed" $?
+order '{"apps": []}'
+[ "$got" -eq 2 ] && [ ! -s "$T/out" ]
+ok "order: a site without a number: fails" $?
 
 [ "$fail" -eq 0 ] || { echo "sss-publish-test: $fail failed" >&2; exit 1; }
 echo "sss-publish-test: ok"

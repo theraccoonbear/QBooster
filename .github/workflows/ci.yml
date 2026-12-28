@@ -837,12 +837,21 @@ jobs:
       group: gh-pages
       cancel-in-progress: false
     steps:
+      - if: github.event_name != 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site
           path: site
+      # a run that ends after a later one does not put its older site back
+      - if: github.event_name != 'pull_request'
+        id: order
+        run: scripts/pages-order.sh site >>"$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       # keep_files: a deploy adds and replaces files and never removes another's directory
-      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+      - if: steps.order.outputs.deploy != 'false'
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
