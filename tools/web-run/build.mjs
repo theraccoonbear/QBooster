@@ -35,9 +35,12 @@ export class BuildError extends Error {
 // A browser refuses a module with a function of more than 50,000 locals, its parameters among them. At -O0
 // clang puts many intermediate values in a local of their own, set once and read once, so module-level code
 // of some thousand lines can have more. Such a part is compiled again with fewLocals(): at -O1 these values
-// stay on WebAssembly's stack or share locals, and the pragma keeps the optimizations of the code itself off,
-// as at -O0. Without it -O1 can take minutes for these functions. Not for every part: a long function takes
-// longer this way.
+// stay on WebAssembly's stack or share locals, and the pragma keeps the passes that rewrite a function's code
+// off, with which -O1 can take minutes for these functions. Not for every part: a long function takes longer
+// this way.
+// Only for a target without fused multiply-add: the pragma makes clang contract a * b + c to llvm.fmuladd in
+// spite of -ffp-contract=off, which the kit's target turns back into a multiplication and an addition
+// (docs/adr/1731-*.md).
 export const LOCALS = 49000;
 export const FEW_LOCALS_H = '#pragma clang optimize off\n';
 export const fewLocals = (header) => ['-O1', '-include', header];
@@ -203,7 +206,11 @@ export class Builder {
         };
         let o = await compile(args);
         if (mostLocals(o.files['part.o']) > locals)
-          o = await compile([...kit, ...fewLocals(header)]);
+          o = await compile([...kit, ...fewLocals(header)]).catch((e) => {
+            if (e.kind === 'time')
+              e.message += ' A procedure in it, or the code outside procedures, is so long that it needed a second, slower compile. Split into shorter procedures, it compiles faster.';
+            throw e;
+          });
         text += o.text;
         objects.get(name).object = o.files['part.o'];
         onprogress('compile', ++done, todo.length);

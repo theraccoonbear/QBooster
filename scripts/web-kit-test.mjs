@@ -15,13 +15,15 @@
 //          into OUT.wasm from one object for each
 //        node scripts/web-kit-test.mjs locals KIT FILE.c OUT.wasm
 //          FILE.c compiled at -O0 has a function of more locals than V8 accepts, and V8 refuses the module;
-//          as the page compiles it, once again with few locals, the module in OUT.wasm is accepted
+//          as the page compiles it, once again with few locals, the module in OUT.wasm is accepted. The
+//          number of locals from which it does so is the largest that V8 accepts with any parameters
 //        node scripts/web-kit-test.mjs broken KIT PAGE NAME WORK
 //          the checks above find each of a list of breaks made in copies of the kit
 // Prints one line per finding; exits 0 when there is none.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { bakedRanges, build, link, readGlue, readManifest, readMemory, readModule, readRange, run, sha256, useModuleRange, verify } from './web-kit.mjs';
+import { LLVM, bakedRanges, build, link, readGlue, readManifest, readMemory, readModule, readRange, run, sha256, useModuleRange, verify } from './web-kit.mjs';
+import { LOCALS, mostLocals } from '../tools/web-run/build.mjs';
 
 const lacks = (have, want) => want.filter((x) => !have.includes(x));
 
@@ -106,6 +108,12 @@ async function checkSettings(kit) {
     bad.push('the kit compiles with ' + f(compile) + ', the project with ' + f(cflags));
   bad.push(...lacks(compile, ['-ffp-contract=off', '-fwrapv']).map((x) => 'the kit compiles without ' + x),
     ...compile.filter((a) => a.startsWith('-O')).map((a) => 'the manifest has an optimisation level: ' + a));
+  // with relaxed SIMD the target has a fused multiply-add, which the page's second compile must not meet
+  const macros = await run(join(LLVM, compile[0]), [...compile.slice(1).filter((a) => a !== '-c').map((a) => a.replaceAll('{kit}', kit)), '-dM', '-E', '-x', 'c', '/dev/null']);
+  if (macros.status !== 0 || !macros.text.includes('__wasm__'))
+    bad.push('the kit\'s target is not known: ' + macros.text.slice(0, 500));
+  else if (macros.text.includes('__wasm_relaxed_simd__'))
+    bad.push('the kit\'s target has relaxed SIMD');
   const runtime = libs.find((a) => a.endsWith('.a'));
   if (!readFileSync(runtime).equals(readFileSync(join(kit, 'lib/libqbrt.a'))))
     bad.push('the kit\'s runtime is not ' + runtime);
@@ -154,9 +162,24 @@ async function split(kit, file, out) {
   return bad;
 }
 
+// A module with one function that has 1,000 parameters, the most V8 allows, and so many locals
+function manyLocals(count) {
+  const leb = (n) => (n < 128 ? [n] : [n % 128 + 128, ...leb(n >> 7)]);
+  const section = (id, body) => [id, ...leb(body.length), ...body];
+  const code = [1, ...leb(count), 0x7f, 0x0b];
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...section(1, [1, 0x60, ...leb(1000), ...Array(1000).fill(0x7f), 0]),
+    ...section(3, [1, 0]), ...section(10, [1, ...leb(code.length), ...code])]);
+}
+
 async function locals(kit, file, out) {
-  const accepted = () => WebAssembly.compile(readFileSync(out)).then(() => 'accepted', String);
-  const bad = [], plain = await build(kit, out, '-O0', file, undefined, Infinity);
+  const accepted = (wasm = readFileSync(out)) => WebAssembly.compile(wasm).then(() => 'accepted', String);
+  const bad = [];
+  if (mostLocals(manyLocals(LOCALS)) !== LOCALS)
+    bad.push('a function with ' + LOCALS + ' locals is counted as one with ' + mostLocals(manyLocals(LOCALS)));
+  const most = await accepted(manyLocals(LOCALS)), more = await accepted(manyLocals(LOCALS + 1));
+  if (most !== 'accepted' || !more.includes('local count too large'))
+    bad.push(LOCALS + ' is not the most locals that V8 accepts with 1,000 parameters: ' + most + '; one more: ' + more);
+  const plain = await build(kit, out, '-O0', file, undefined, Infinity);
   if (plain.status !== 0 || plain.text)
     return ['status ' + plain.status + ': ' + plain.text.slice(0, 1000)];
   const refused = await accepted();
@@ -202,6 +225,7 @@ async function broken(kit, dir, name, work) {
     ['no wrapping of integers', manifest(/\s*"-fwrapv",/, ''), 'compiles without -fwrapv'],
     ['contracted floating point', manifest('"-ffp-contract=off"', '"-ffp-contract=fast"'), 'compiles without -ffp-contract=off'],
     ['relaxed floating point', manifest('"-fwrapv",', '"-fwrapv", "-ffast-math",'), 'the kit compiles with'],
+    ['a target with fused multiply-add', manifest('"-fwrapv",', '"-fwrapv", "-mrelaxed-simd",'), 'the kit\'s target has relaxed SIMD'],
     ['another runtime, with its checksum', (copy) => {
       const lib = readFileSync(join(copy, 'lib/libhtml5.a')), m = readManifest(copy);
       m.files['lib/libqbrt.a'] = { size: lib.length, sha256: sha256(lib) };

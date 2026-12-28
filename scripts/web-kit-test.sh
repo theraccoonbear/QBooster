@@ -20,14 +20,16 @@
 #   4. a program written here, whose module-level code has more than the 50,000
 #      locals that a browser allows a function when it is compiled at -O0, is
 #      refused so, and accepted as the page compiles it (web-kit-test.mjs
-#      locals). It has no normal build, which takes minutes;
+#      locals). It has no normal build, which takes minutes. At its end are two
+#      expressions whose value is 0 only when a product is rounded before the
+#      addition: the page's second compile lets Clang contract them;
 #   5. in headless Chrome, the program compiled at -O0 and linked with the kit
 #      by the image's own Clang and LLD must do what the normal build does. The
 #      page is the normal build's, with the kit's glue and module in place of
 #      emcc's. Both must pass the program's check of scripts/web-test.mjs, and
 #      for a program that ends, output, stderr, exit status, canvas and whether
 #      it played audio must be the same. The program of step 4 must print what
-#      it counted.
+#      it counted, and 0 twice.
 # The compiler that runs in a page is not tested here, and nothing is downloaded.
 #
 # -j N: compiles at a time in step 1 (default: QBOOSTER_JOBS, else the number of
@@ -105,8 +107,11 @@ check timeout 600 node scripts/web-kit-test.mjs broken "$KIT" "$OUT/$first" "$fi
 # in the page of the first program: a page knows its program's name only
 L=$OUT/locals
 cp -r "$OUT/$first.kit" "$L" && rm "$L/jspi/program.wasm" || exit 2
-{ printf '$CONSOLE:ONLY\nDIM a(9) AS LONG\n' && printf 'a(1) = a(1) + 1\n%.0s' $(seq 9000) && printf 'PRINT a(1)\nSYSTEM\n'; } >"$L.bas" &&
-    printf ' 9000 \n' >"$L.txt" || exit 2
+{ printf '$CONSOLE:ONLY\nDIM a(9) AS LONG, x AS DOUBLE, y AS DOUBLE, s AS SINGLE, t AS SINGLE\n' &&
+    printf 'x = 1 + 1 / 134217728#: y = 1 - 1 / 134217728#: s = 1 + 1 / 8192: t = 1 - 1 / 8192\n' &&
+    printf 'a(1) = a(1) + 1\n%.0s' $(seq 9000) &&
+    printf 'PRINT a(1)\nPRINT x * y - 1\nPRINT s * t - 1\nSYSTEM\n'; } >"$L.bas" &&
+    printf ' 9000 \n 0 \n 0 \n' >"$L.txt" || exit 2
 timeout 300 build/qbooster "$L.bas" -o "$L.c" </dev/null || die "cannot translate locals.bas"
 check timeout 900 node scripts/web-kit-test.mjs locals "$KIT" "$L.c" "$L/jspi/program.wasm"
 
