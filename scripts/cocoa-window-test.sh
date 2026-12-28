@@ -12,7 +12,8 @@
 # with status 1 instead of passing. The input cases ("'> " lines) are left
 # out: conformance.sh runs them under xvfb-run when the display is kept, which
 # macOS does not have, and on a shared desktop other windows' focus changes
-# could reach them; they run under SDL's dummy drivers in make test.
+# could reach them; they run under SDL's dummy drivers in make test. So do the clipboard
+# cases ("' clipboard"), which would change the clipboard of the desktop.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -21,6 +22,7 @@ cases=()
 for f in conformance/*.bas; do
     head -n 5 "$f" | tr -d '\r' | grep -qx "' window" || continue
     grep -q "^'> " "$f" && continue
+    head -n 5 "$f" | tr -d '\r' | grep -qx "' clipboard" && continue
     cases+=("$(basename "$f" .bas)")
 done
 [ ${#cases[@]} -gt 0 ] || { echo "cocoa-window-test: no window cases" >&2; exit 2; }

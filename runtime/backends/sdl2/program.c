@@ -40,7 +40,7 @@ static void host(void (*op)(void *), void *arg) {
 }
 
 static void pump(void) {
-    if (qbrt_sdl2_video == 1)
+    if (qbrt_sdl2_video == 1 || qbrt_sdl2_clipboard == 1)
         host(qbrt_sdl2_op_pump, NULL);
 }
 
@@ -166,6 +166,44 @@ void qbrt_plat_window_minimise(void) {
     host(qbrt_sdl2_op_minimise, NULL);
 }
 
+void qbrt_plat_clipboard_set_text(const char *text) {
+    host(qbrt_sdl2_op_clipboard_set, (void *)text);
+}
+
+char *qbrt_plat_clipboard_text(void) {
+    char *text = NULL;
+    host(qbrt_sdl2_op_clipboard_get, &text);
+    return text;
+}
+
+static int message_button;
+static int asking; /* QBRT_DIALOG_MESSAGE, or another kind: a tool shows it */
+
+/* _MESSAGEBOX is SDL's, which returns when it is answered; the others run on
+ * the program's side, as a process it polls. */
+int qbrt_plat_dialog_start(const qbrt_dialog *d) {
+    int usable;
+    host(qbrt_sdl2_op_dialogs, &usable);
+    if (!usable)
+        return 0;
+    asking = d->kind;
+    if (d->kind == QBRT_DIALOG_MESSAGE) {
+        qbrt_sdl2_message m;
+        m.d = d;
+        host(qbrt_sdl2_op_message, &m);
+        message_button = m.button;
+        return 1;
+    }
+    return qbrt_sdl2_tool_start(d);
+}
+
+int qbrt_plat_dialog_poll(qbrt_dialog_answer *a) {
+    if (asking != QBRT_DIALOG_MESSAGE)
+        return qbrt_sdl2_tool_poll(a);
+    a->button = message_button;
+    return 1;
+}
+
 void qbrt_plat_window_resize(int mode) {
     host(qbrt_sdl2_op_resize, &mode);
 }
@@ -257,6 +295,7 @@ size_t qbrt_plat_audio_queued(void) {
 }
 
 void qbrt_plat_shutdown(void) {
+    qbrt_sdl2_tool_stop();
     host(qbrt_sdl2_op_shutdown, NULL);
     audio = -1;
     qbrt_headless_shutdown();

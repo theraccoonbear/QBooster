@@ -452,9 +452,9 @@ STRETCH	window	$NOPREFIX\nRESIZE ON, STRETCH		The $NOPREFIX spelling of _STRETCH
 _ACCEPTFILEDROP	window	_ACCEPTFILEDROP\nPRINT _ACCEPTFILEDROP	platform-limited	Drag and drop from the desktop
 _ALL	window	_ALLOWFULLSCREEN _ALL, _ALL		Clause word of _ALLOWFULLSCREEN
 _ALLOWFULLSCREEN	window	_ALLOWFULLSCREEN _OFF
-_CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; the browser allows it only on a user gesture and with permission; none in libretro
-_CLIPBOARDIMAGE	window	PRINT _CLIPBOARDIMAGE	platform-limited	Host clipboard image
-_COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	Native dialog
+_CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; in the browser the system's text comes only when the user pastes; the program's own in libretro
+_CLIPBOARDIMAGE	window	_CLIPBOARDIMAGE = 0\nPRINT _CLIPBOARDIMAGE	platform-limited	The program's own image on every target
+_COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
 _DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
 _DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
 _DROPPEDFILE	window	PRINT _DROPPEDFILE	platform-limited	Drag and drop from the desktop
@@ -462,16 +462,16 @@ _DROPPEDFILE$	window	PRINT _DROPPEDFILE$(1)	platform-limited	Drag and drop from 
 _FINISHDROP	window	_FINISHDROP	platform-limited	Drag and drop from the desktop
 _FULLSCREEN	window	_FULLSCREEN\nPRINT _FULLSCREEN
 _ICON	window	_ICON	platform-limited	Window icon; the page's icon in the browser; none in libretro or mobile
-_INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	Native dialog
-_MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	Native dialog
+_INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
+_MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	SDL's message box; the cancelled answer elsewhere
 _MIDDLE	window	_SCREENMOVE _MIDDLE	platform-limited	Clause word of _SCREENMOVE
-_NOTIFYPOPUP	window	_NOTIFYPOPUP "t", "m"	platform-limited	Native notification
+_NOTIFYPOPUP	window	_NOTIFYPOPUP "t", "m"	platform-limited	The system's notification tool on a desktop; no effect elsewhere
 _OFF	window	_FULLSCREEN _OFF		Clause word of _FULLSCREEN and _ALLOWFULLSCREEN
-_OPENFILEDIALOG$	window	PRINT _OPENFILEDIALOG$	platform-limited	Native dialog
+_OPENFILEDIALOG$	window	PRINT _OPENFILEDIALOG$	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
 _RESIZE	window	_RESIZE ON\nPRINT _RESIZE
 _RESIZEHEIGHT	window	PRINT _RESIZEHEIGHT
 _RESIZEWIDTH	window	PRINT _RESIZEWIDTH
-_SAVEFILEDIALOG$	window	PRINT _SAVEFILEDIALOG$	platform-limited	Native dialog
+_SAVEFILEDIALOG$	window	PRINT _SAVEFILEDIALOG$	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
 _SCALEDHEIGHT	window	PRINT _SCALEDHEIGHT
 _SCALEDWIDTH	window	PRINT _SCALEDWIDTH
 _SCREENCLICK	window	_SCREENCLICK 1, 1	platform-limited	Clicks on the host desktop (desktop automation)
@@ -484,7 +484,7 @@ _SCREENPRINT	window	_SCREENPRINT "x"	platform-limited	Types into another applica
 _SCREENSHOW	window	_SCREENSHOW
 _SCREENX	window	PRINT _SCREENX	platform-limited	Window position on the desktop
 _SCREENY	window	PRINT _SCREENY	platform-limited	Window position on the desktop
-_SELECTFOLDERDIALOG$	window	PRINT _SELECTFOLDERDIALOG$	platform-limited	Native dialog
+_SELECTFOLDERDIALOG$	window	PRINT _SELECTFOLDERDIALOG$	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
 _SQUAREPIXELS	window	_FULLSCREEN _SQUAREPIXELS
 _STRETCH	window	_FULLSCREEN _STRETCH
 _TITLE	window	_TITLE "x"
