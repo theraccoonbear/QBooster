@@ -6,6 +6,7 @@ var qbrtConfig = {
   "title": "qTrek",
   "data": false,
   "persist": [
+    "/app",
     "/home/web_user"
   ],
   "startDir": "/home/web_user",
