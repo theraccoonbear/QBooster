@@ -826,6 +826,7 @@ ifeq ($(TARGET),native)
 	scripts/app-build-vars-test.sh
 	scripts/sss-web-check-test.sh
 	scripts/apps-check-test.sh
+	scripts/pages-deploy-test.sh
 	scripts/web-unpublished-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh

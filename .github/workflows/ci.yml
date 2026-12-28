@@ -788,7 +788,9 @@ jobs:
   # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
   # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only
   # pushes to main and pull requests from this repository deploy; a fork's never does. The web job
-  # (SSS's own page, web-test) must pass too.
+  # (SSS's own page, web-test) must pass too. scripts/pages-deploy.sh makes one commit, stores what
+  # the site and the previews share once, and removes the previews of closed pull requests
+  # (docs/adr/1767-*.md).
   pages:
     needs: [web, site]
     if: >-
@@ -797,24 +799,23 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pull-requests: read
+    # queue: max: without it a third job in the group cancels the one that waits (#407)
     concurrency:
       group: gh-pages
       cancel-in-progress: false
+      queue: max
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site
           path: site
-      # keep_files: a deploy adds and replaces files and never removes another's directory
-      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: gh-pages
-          publish_dir: site
-          destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
-          keep_files: true
-          user_name: github-actions[bot]
-          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+      # without a number: main's site, at the root
+      - run: scripts/pages-deploy.sh site $PR_NUMBER
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
 
   pages-comment:
     needs: pages
