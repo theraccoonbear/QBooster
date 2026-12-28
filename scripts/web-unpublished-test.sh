@@ -5,8 +5,9 @@
 # usage: scripts/web-unpublished-test.sh
 #
 #   1. The names web-run, web-kit and web-clang (the directories under build/, the jobs, the scripts) may
-#      stand only in the lines and files of ALLOWED below. Every line of .github, the Makefile, scripts/,
-#      tools/, apps/ and runtime/ is read, except comment lines: so an upload, a deploy or a copy that
+#      stand only in the lines and files of ALLOWED below. Every line of every text file in .github,
+#      scripts/, tools/, apps/ and runtime/ and of the Makefile is read, except those that begin as a
+#      comment (#, //, /* or an asterisk and a space): so an upload, a deploy or a copy that
 #      names one of the directories is found in whatever form it is written.
 #   2. A path in .github that takes them in without the name is found too: build, build/*, build/web*, an
 #      expression in place of a part of the name, and a value that is the whole checkout. In the scripts
@@ -31,20 +32,20 @@ ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit):|- web-(run|kit)|web-(run|kit
 \.github/workflows/ci\.yml:- run: scripts/fetch-web-clang\.sh
 Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit)(-test)?:|\$\(error make web-(run|kit)[^&|;]*(; scripts/web-run\.sh builds and serves it\))?)
 Makefile:scripts/web-(run --build-only|(run|kit)(-test)?\.sh|run\.sh --build-only)
-scripts/(fetch-web-clang|web-(run|kit)(-test)?|web-unpublished-test)\.sh:.*
+scripts/(fetch-web-clang|web-(run|kit)(-test)?|web-run-pages-test|web-unpublished-test)\.sh:.*
 scripts/web-(kit|kit-test|run-test)\.mjs:.*
 tools/web-run/[a-z.]*:.*'
-FILES=(build/web-run/index.html build/web-run/clang/llvm.core.wasm build/web-run-test/page/kit/lib/libqbrt.a build/web-kit/lib/libqbrt.a
+FILES=(build/web-run-pages/page/index.html build/web-run-pages/page/clang/llvm.core.wasm build/web-run-pages/page/kit/lib/libqbrt.a build/web-kit/lib/libqbrt.a
     build/web-kit-test/strings.kit/jspi/program.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs)
 
 lines() { # PATH...: FILE:LINE of each line that is no comment, without the spaces around it
     [ $# -gt 0 ] || return 0
-    find "$@" -type f \( -name '*.yml' -o -name '*.yaml' -o -name '*.sh' -o -name '*.mjs' -o -name '*.js' -o -name '*.py' -o -name '*.json' \
-        -o -name '*.html' -o -name '*.awk' -o -name Makefile -o -path './scripts/*' \) -exec awk '
+    # grep -I: a file with binary data has no line that matches
+    find "$@" -type f -exec grep -lI '' {} + | tr '\n' '\0' | xargs -0 awk '
         { sub(/^[ \t]+/, ""); sub(/[ \t\r]+$/, "") }
         /^(#|\/\/|\* |\/\*)/ || !NF { next }
         { f = FILENAME; sub(/^\.\//, "", f); print f ":" $0 }
-    ' {} +
+    '
 }
 takes() { # stdin: FILE:LINE; prints those with a path that takes in one of FILES. $1: all, or patterns only
     # words, with an expression as * and the checkout's own path taken off
@@ -106,7 +107,7 @@ plant() { # NAME FILE TEXT: a tree with TEXT in FILE must be found
     ok "found: $1" $?
 }
 W=.github/workflows/ci.yml
-for p in build/web-run/ build/web-kit 'build/web-clang/*.wasm' build/web-run-test/page build build/ 'build/*' 'build/web*/' . '*' './build/web-run' \
+for p in build/web-run/ build/web-kit 'build/web-clang/*.wasm' build/web-run-pages/page build build/ 'build/*' 'build/web*/' . '*' './build/web-run' \
     '"build/web-run"' '${{ github.workspace }}/build/web-kit/' '${{ github.workspace }}' 'build/web-${{ matrix.x }}/' 'build/${{ matrix.x }}'; do
     plant "path: $p" "$W" "      path: $p"
     plant "a list with $p" "$W" "      path: |
@@ -129,6 +130,9 @@ plant "a script that copies a pattern" scripts/x.sh 'cp -r "$ROOT"/build/web* si
 plant "a script that copies all" scripts/x.sh 'cp -r build/* site/'
 plant "a node script" scripts/x.mjs "cpSync('build/web-clang', 'site');"
 plant "a script without a suffix" scripts/x 'cp -r build/web-clang site'
+plant "a file of an unknown kind" tools/x.tcl 'file copy build/web-run site'
+plant "a C file" tools/x.c 'system("cp -r build/web-kit site");'
+plant "a name with a space" "tools/a b.txt" 'build/web-clang'
 plant "the Makefile" Makefile '	cp -r build/web-run site'
 plant "an allowed target with more on it" Makefile '	scripts/web-run.sh --build-only && cp -r build/web-run site'
 
