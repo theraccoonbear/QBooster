@@ -300,7 +300,7 @@ endif
 # sdl2.c, pads.c and touch.c, the host side, make every SDL call (docs/adr/1222-*.md).
 # SDL2_HOST_CFLAGS is added to the host side only (scripts/host-test.sh --sdl2
 # instruments it to check which thread runs it).
-BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/touch.o $(BUILD)/obj/rt/backends/sdl2/program.o $(BUILD)/obj/rt/backends/sdl2/headless.o
+BACKEND_OBJ = $(BUILD)/obj/rt/backends/sdl2/sdl2.o $(BUILD)/obj/rt/backends/sdl2/pads.o $(BUILD)/obj/rt/backends/sdl2/touch.o $(BUILD)/obj/rt/backends/sdl2/program.o $(BUILD)/obj/rt/backends/sdl2/dialogs.o $(BUILD)/obj/rt/backends/sdl2/headless.o
 else ifeq ($(BACKEND),browser)
 ifneq ($(TARGET),wasm)
 $(error BACKEND=browser needs TARGET=wasm)

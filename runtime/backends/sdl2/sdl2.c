@@ -684,6 +684,54 @@ void qbrt_sdl2_op_minimise(void *unused) {
 #endif
 }
 
+/* A desktop to show a dialog on. A program that has no window yet, or never
+ * has one, can still show a dialog where there is a display. */
+void qbrt_sdl2_op_dialogs(void *usable) {
+    const char *driver = qbrt_sdl2_video == 1 ? SDL_GetCurrentVideoDriver() : SDL_getenv("SDL_VIDEODRIVER");
+    int ok = qbrt_sdl2_video >= 0 && !(driver && (!strcmp(driver, "dummy") || !strcmp(driver, "offscreen")));
+#if defined(__vita__) || defined(__SWITCH__) || defined(__WIIU__)
+    ok = 0;
+#elif defined(__linux__) && !defined(__ANDROID__)
+    ok = ok && (SDL_getenv("DISPLAY") || SDL_getenv("WAYLAND_DISPLAY"));
+#endif
+    *(int *)usable = ok;
+}
+
+/* The buttons are numbered as qb64pe's answers. Closing the box is a cancel. */
+void qbrt_sdl2_op_message(void *message) {
+    static const struct {
+        int n;
+        struct {
+            int id;
+            const char *text;
+        } button[3];
+    } sets[] = {{1, {{1, "OK"}}}, {2, {{1, "OK"}, {0, "Cancel"}}}, {2, {{1, "Yes"}, {0, "No"}}}, {3, {{1, "Yes"}, {2, "No"}, {0, "Cancel"}}}};
+    qbrt_sdl2_message *m = message;
+    const qbrt_dialog *d = m->d;
+    SDL_MessageBoxButtonData buttons[3];
+    SDL_MessageBoxData box;
+    int i, n = sets[d->buttons].n, chosen = -1, first = 0;
+    for (i = 0; i < n; i++)
+        if (sets[d->buttons].button[i].id == d->button)
+            first = i;
+    for (i = 0; i < n; i++) {
+        buttons[i].flags = (i == first ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0) | (i == n - 1 ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0);
+        buttons[i].buttonid = sets[d->buttons].button[i].id;
+        buttons[i].text = sets[d->buttons].button[i].text;
+    }
+    memset(&box, 0, sizeof box);
+    box.flags = d->icon == QBRT_ICON_ERROR ? SDL_MESSAGEBOX_ERROR : d->icon == QBRT_ICON_WARNING ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION;
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+    box.flags |= SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
+#endif
+    box.window = win;
+    box.title = d->title;
+    box.message = d->text;
+    box.numbuttons = n;
+    box.buttons = buttons;
+    m->button = SDL_ShowMessageBox(&box, &chosen) == 0 && chosen > 0 ? chosen : 0;
+}
+
 void qbrt_sdl2_op_resize(void *mode) {
     resize_mode = *(int *)mode;
 }

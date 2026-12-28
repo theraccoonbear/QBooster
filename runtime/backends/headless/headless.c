@@ -419,6 +419,17 @@ void qbrt_plat_desktop_size(int32_t *w, int32_t *h) {
     *h = 0;
 }
 
+/* Nobody is there to answer: every dialog is cancelled (docs/adr/1710-*.md). */
+int qbrt_plat_dialog_start(const qbrt_dialog *d) {
+    (void)d;
+    return 0;
+}
+
+int qbrt_plat_dialog_poll(qbrt_dialog_answer *a) {
+    (void)a;
+    return 1;
+}
+
 int qbrt_plat_exit_requests(void) {
     return 0;
 }

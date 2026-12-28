@@ -138,6 +138,8 @@ jobs:
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
           QBOOSTER_WINDOW_DISPLAY=keep xvfb-run -a scripts/conformance.sh -j "$(nproc)"
       - run: scripts/dev.sh scripts/window-text-test.sh
+      # the system's dialogs, answered by stand-ins, against qb64pe's (docs/adr/1710-*.md)
+      - run: scripts/dev.sh scripts/dialog-test.sh
       - run: scripts/dev.sh cc -std=c99 -Wall -Wextra -Werror -o build/xinject scripts/xinject.c -lX11 -l:libXtst.so.6
       - run: >-
           scripts/dev.sh env BACKEND=sdl2 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -193,6 +195,9 @@ jobs:
         run: scripts/sdl2-audio-test.sh
       - if: matrix.exec == 'straight'
         run: scripts/cocoa-window-test.sh -j "$(nproc)"
+      # the dialogs' AppleScript and its arguments, with no dialog opened (docs/adr/1710-*.md)
+      - if: matrix.exec == 'straight'
+        run: scripts/dialog-osascript-test.sh
       - if: matrix.exec == 'host'
         run: scripts/host-test.sh --sdl2
       - if: matrix.exec == 'host'

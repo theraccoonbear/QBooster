@@ -46,6 +46,11 @@
 # (stdin to stdout) first: scripts/browser-keys-test.sh uses it to send
 # the keys through the browser backend's keyboard (docs/adr/1066-*.md).
 #
+# A dialog case ("' dialog" among its first five lines; docs/adr/1710-*.md) never
+# opens a dialog on the desktop the suite is run on: it runs with DISPLAY and
+# WAYLAND_DISPLAY removed and SDL's dummy video driver, where every dialog is
+# answered as cancelled. scripts/dialog-test.sh runs the ones that are answered.
+#
 # An input case whose header (first five lines) has "' realtime-input" needs its
 # keys to arrive while the program does not read them, as a window's do: the
 # headless backend hands a script's steps out as the program polls, so the case
@@ -352,6 +357,9 @@ case_main() { # NAME
     fi
     if [ "${QBOOSTER_WINDOW_DISPLAY:-}" != keep ] && [ ${#inject[@]} -eq 0 ]; then
         grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')" && case_env="-u DISPLAY $case_env"
+    fi
+    if grep -qx "' dialog" <<<"$(head -n 5 "$src" | tr -d '\r')"; then
+        case_env="-u DISPLAY -u WAYLAND_DISPLAY $case_env SDL_VIDEODRIVER=dummy"
     fi
     # shellcheck disable=SC2086
     (cd "$rundir" && "$ROOT/scripts/run-limited.sh" "$RUN_TIMEOUT" "$OUT/$name.hang" -- ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" <"$stdin_file") 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"

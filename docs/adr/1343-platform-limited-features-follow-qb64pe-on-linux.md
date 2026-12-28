@@ -1,6 +1,6 @@
 # ADR-1343: Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result
 
-- **Status:** Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available)
+- **Status:** Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available), which also implements the dialog rows, the browser's excepted (#366)
 - **Date:** 2026-12-16
 - **Related:** issues #343, #316 (M6), #326, #327, #328, #332, #337, #338, #341, #342, #344, #364, #365, #366; ADR-0009, ADR-0016, ADR-1036, ADR-1059, ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1069, ADR-1072, ADR-1073, ADR-1304, ADR-1317
 
