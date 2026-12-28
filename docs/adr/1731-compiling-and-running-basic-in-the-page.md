@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
-- **Related:** #731, #318 (tracker), #714, #729, #732, #733, #734; ADR-1062, ADR-1066, ADR-1067, ADR-1309, ADR-1711, ADR-1728
+- **Related:** #731, #318 (tracker), #714, #729, #732, #733, #734, #744, #745; ADR-1062, ADR-1066, ADR-1067, ADR-1309, ADR-1711, ADR-1728
 
 ## Context
 
@@ -41,7 +41,7 @@ ADR-1728 chose Clang and LLD as WebAssembly in the page and made the kit they li
 - files are in memory and are gone with the frame. Kept folders (ADR-1067) are not available;
 - the page takes messages only from the frame it opened, and only acts on their states.
 
-**Stop removes the frame.** Programs are translated with `--watchdog` (ADR-1062), so a loop that waits for nothing still lets the page's click in. A loop that it does not cover, such as an error handler that retries with `RESUME` for ever, blocks its process. Where the browser gives the frame a process of its own (tested with Chrome's `--site-per-process`), Stop still works, and the page starts the next program after the old process has ended. Where it does not (headless Chrome without that option), the page hangs with the program and has to be closed.
+**Stop removes the frame.** Programs are translated with `--watchdog` (ADR-1062), so a loop that waits for nothing still lets the page's click in. A loop that it does not cover, such as an error handler that retries with `RESUME` for ever (#745), blocks its process. Where the browser gives the frame a process of its own (tested with Chrome's `--site-per-process`), Stop still works, and the page starts the next program after the old process has ended. Where it does not (headless Chrome without that option), the page hangs with the program and has to be closed.
 
 **Nothing is published** (ADR-1728), and that is checked: `scripts/apps-check.sh --site` refuses every file in the site that is not of the kind a gallery page has, and `scripts/web-unpublished-test.sh` refuses a workflow path that takes in `build/web-run`, `build/web-kit` or `build/web-clang`. CI does not keep them as artifacts either.
 
@@ -53,7 +53,7 @@ ADR-1728 chose Clang and LLD as WebAssembly in the page and made the kit they li
 
 ## Consequences
 
-- A line inserted or removed shifts the line numbers in the C of everything after it, so all later parts are compiled again, not only the changed one. A change that keeps the number of lines compiles one part.
+- A line inserted or removed shifts the line numbers in the C of everything after it, so all later parts are compiled again, not only the changed one. A change that keeps the number of lines compiles one part (#744).
 - `INPUT` works neither in a console program (the page has no console input, ADR-1066) nor on a text page (#599).
 - The text of the editor reaches QBooster as UTF-8, so a character beyond ASCII in a string is more than one character for the program.
 - SSS itself is translated and compiled, and starts, but `$EMBED` data passes through C text (#732).
