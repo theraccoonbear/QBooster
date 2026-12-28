@@ -31,10 +31,10 @@ mkdir -p "$OUT/fetch/scripts" "$OUT/shots" || exit 2
 
 server=
 trap 'kill $server 2>/dev/null' EXIT
-serve() { # DIR: sets base
+serve() { # DIR [OPTION...]: sets base
     kill $server 2>/dev/null
     : >"$OUT/server.txt"
-    python3 scripts/web-serve.py --port 0 "$1" >"$OUT/server.txt" 2>"$OUT/server.err" </dev/null &
+    python3 scripts/web-serve.py --port 0 "${@:2}" "$1" >"$OUT/server.txt" 2>"$OUT/server.err" </dev/null &
     server=$!
     for _ in $(seq 100); do
         [ -s "$OUT/server.txt" ] && break
@@ -46,7 +46,7 @@ serve() { # DIR: sets base
 
 failed=0
 # the script in a tree of its own, so that it does not touch build/web-clang
-cp scripts/fetch-web-clang.sh "$OUT/fetch/scripts/" || exit 2
+mkdir -p "$OUT/fetch/tools/web-run" && cp scripts/fetch-web-clang.sh "$OUT/fetch/scripts/" && cp -r tools/web-run/clang-licenses "$OUT/fetch/tools/web-run/" || exit 2
 echo "another package" >"$OUT/fetch/other.tgz"
 serve "$OUT/fetch"
 refuses() { # FILE MESSAGE
@@ -104,7 +104,8 @@ if [ $# -eq 0 ] || [ $# -gt ${#names[@]} ]; then
         failed=1
     fi
     cp "$PAGE/kit/manifest.json" "$OUT/packed/page/kit/" && node scripts/web-pack.mjs "$OUT/packed/page" "$OUT/packed/files" ../files/ </dev/null || exit 2
-    serve "$OUT/packed"
+    # kept by the browser, but always old: the Builder uses it whatever its age
+    serve "$OUT/packed" --max-age 0
     timeout 600 node scripts/web-run-test.mjs --chrome "$CHROME" --url "${base}page/" --files "$OUT/packed/files" packed </dev/null || failed=1
 fi
 exit $failed

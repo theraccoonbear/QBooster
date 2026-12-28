@@ -2,7 +2,8 @@
 # Put the interim C compiler of the page that builds programs (scripts/web-run.sh,
 # docs/adr/1728-*.md) in build/web-clang: Clang and LLD as WebAssembly, from the
 # npm package @yowasp/clang, checked against the SHA-256 pinned below. build/ is
-# gitignored; the files are never committed, uploaded or published.
+# gitignored; the files are never committed. They are published only as a part of the browser IDE
+# (docs/adr/1767-*.md).
 #
 # usage: scripts/fetch-web-clang.sh
 #
@@ -12,6 +13,9 @@
 #                     the pieces scripts/web-run.sh's worker starts a tool with
 #   include/          the compiler's own headers for C (the kit's belong to the
 #                     kit's LLVM version)
+#   licenses/         the notices of what is in the package, which has none itself
+#                     (tools/web-run/clang-licenses/), and SOURCE.txt, what it is; the credits of
+#                     the IDE's page are made from these. A new VERSION needs a look at them
 #   package.tgz.sha256  the checksum of the package these came from
 #
 # Runs on the host or a CI runner, with network: curl, sha256sum and tar. Nothing
@@ -27,7 +31,10 @@ OUT=$ROOT/build/web-clang
 die() { echo "fetch-web-clang: $*" >&2; exit 1; }
 [ $# -eq 0 ] || die "usage: $0"
 
+grep -qF "@yowasp/clang, version $VERSION," "$ROOT/tools/web-run/clang-licenses/SOURCE.txt" || die "tools/web-run/clang-licenses is not that of $VERSION"
 if [ "$(cat "$OUT/package.tgz.sha256" 2>/dev/null)" = "$SHA256" ]; then
+    rm -rf "$OUT/licenses"
+    cp -r "$ROOT/tools/web-run/clang-licenses" "$OUT/licenses"
     echo "$OUT"
     exit 0
 fi
@@ -50,6 +57,7 @@ for name in instantiate Environment directoryFromTree; do
     grep -qE "^(function|var) $name\b" "$gen/bundle.js" || die "the package's bundle.js has no $name"
 done
 { cat "$gen/bundle.js"; printf '\nexport { instantiate, Environment, directoryFromTree };\n'; } >"$WORK/out/clang.mjs"
+cp -r "$ROOT/tools/web-run/clang-licenses" "$WORK/out/licenses"
 echo "$SHA256" >"$WORK/out/package.tgz.sha256"
 mv "$WORK/out" "$OUT"
 echo "$OUT"
