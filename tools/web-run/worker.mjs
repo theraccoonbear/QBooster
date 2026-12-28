@@ -6,9 +6,9 @@
 //      source, and the files clang and wasm-ld see in every run (the kit and the compiler's headers), by
 //      absolute path; then { tool, args, files, out }: files by absolute path, and the directory in the
 //      root whose files are the result. qbooster runs in /src, so that its messages have the name alone.
-// Out: { failed: text } when a loader does not start; else per run { status, text, files, memory }: the
-//      exit status, what the tool printed, the files of out and the size its memory grew to. A tool that
-//      stops abnormally (a trap, no memory left) has the status 'trap'; its text ends with the reason.
+// Out: { failed: text } when a loader does not start; else per run { status, text, reason, files, memory }:
+//      the exit status, what the tool printed, the files of out and the size its memory grew to. A tool that
+//      stops abnormally (a trap, no memory left) has the status 'trap', and reason the exception's text.
 let clang, qbooster, modules, common;
 
 const text = new TextDecoder();
@@ -39,7 +39,7 @@ async function runLlvm(args, files, out) {
     memory ??= instance.exports.memory;
     return instance;
   });
-  let status = 0;
+  let status = 0, reason = '';
   try {
     command.run.run();
   } catch (e) {
@@ -47,11 +47,11 @@ async function runLlvm(args, files, out) {
       status = e.code;
     } else {
       status = 'trap';
-      said += '\n' + e;
+      reason = String(e);
     }
   }
   return {
-    status, text: said, memory: memory?.buffer.byteLength ?? 0,
+    status, text: said, reason, memory: memory?.buffer.byteLength ?? 0,
     files: Object.fromEntries(Object.entries(env.root.files[out.slice(1)].files).map(([name, f]) => [name, f.data.slice()])),
   };
 }
@@ -108,7 +108,7 @@ async function runClang(args, files, out) {
 }
 
 async function runQBooster(args, files, out) {
-  let said = '', status;
+  let said = '', reason = '', status;
   const say = (line) => { said += line + '\n'; };
   const m = await new Promise((resolve, reject) => {
     qbooster.default({
@@ -130,10 +130,10 @@ async function runQBooster(args, files, out) {
   } catch (e) {
     status = typeof e.status === 'number' ? e.status : 'trap';
     if (status === 'trap')
-      said += '\n' + e;
+      reason = String(e);
   }
   const names = m.FS.readdir(out).filter((name) => m.FS.isFile(m.FS.stat(out + '/' + name).mode));
-  return { status, text: said, memory: m.HEAPU8.length, files: Object.fromEntries(names.map((name) => [name, m.FS.readFile(out + '/' + name)])) };
+  return { status, text: said, reason, memory: m.HEAPU8.length, files: Object.fromEntries(names.map((name) => [name, m.FS.readFile(out + '/' + name)])) };
 }
 
 const tools = { qbooster: runQBooster, clang: runClang, 'wasm-ld': (args, ...rest) => runLlvm(['wasm-ld', ...args], ...rest) };
@@ -157,7 +157,7 @@ self.onmessage = async ({ data }) => {
   try {
     r = await tools[data.tool](data.args, data.files, data.out);
   } catch (e) {
-    r = { status: 'trap', text: String(e), files: {}, memory: 0 };
+    r = { status: 'trap', text: '', reason: String(e), files: {}, memory: 0 };
   }
   self.postMessage(r, Object.values(r.files).map((f) => f.buffer));
 };

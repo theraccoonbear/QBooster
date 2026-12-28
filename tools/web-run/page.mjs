@@ -4,7 +4,7 @@
 // error: the kind of the last failure, else '': one of build.mjs, 'module' for a program the browser
 //        cannot start, or 'crash' for one that stopped without ending
 // times: milliseconds from the press of Run to the start of the program and to its first output
-// built: what the last build() gave, without the module; builder: the Builder in use
+// built: what the last build() gave, without the module and the glue; builder: the Builder in use
 import { BuildError, Builder } from './build.mjs';
 
 const at = (id) => document.getElementById(id);
@@ -27,7 +27,8 @@ function say(text) {
 
 function enter(state, text) {
   page.state = state;
-  stop.disabled = state !== 'building' && state !== 'running';
+  // also after an end: only the frame itself says that its program ended
+  stop.disabled = state !== 'building' && !frame;
   run.disabled = state === 'building' || state === 'unsupported';
   say(text);
 }
@@ -54,9 +55,9 @@ async function build(main, files, given = {}) {
   at('error').hidden = true;
   const start = performance.now();
   enter('building', 'Starting');
-  let wasm;
+  let wasm, glue;
   try {
-    ({ wasm, ...page.built } = await page.builder.build(main, files));
+    ({ wasm, glue, ...page.built } = await page.builder.build(main, files));
   } catch (e) {
     if (e.kind === 'stopped')
       enter('idle', 'Stopped');
@@ -67,51 +68,56 @@ async function build(main, files, given = {}) {
     return;
   }
 
-  show(wasm, given, start, 3);
+  show({ ...given, wasm, glue }, start, 3);
 }
 
-// Starts the module in a new frame. Sandboxed without allow-same-origin: the frame has an origin of its
-// own, so the program reaches neither this page nor the storage and the cookies of this site.
-function show(wasm, given, start, tries) {
+// Starts a program (program.js says what it is made of) in a new frame. Sandboxed without
+// allow-same-origin: the frame has an origin of its own, so the program reaches neither this page nor the
+// storage and the cookies of this site.
+function show(program, start, tries) {
   const f = frame = document.createElement('iframe');
   f.title = 'The running program';
   f.setAttribute('sandbox', 'allow-scripts');
   f.allow = 'autoplay; fullscreen; gamepad';
   f.src = 'program/index.html';
-  const tell = {
-    waiting() {
-      f.contentWindow.postMessage({ wasm, ...given }, '*', [wasm.buffer]);
+  const waits = () => frame === f && page.times.start === undefined;
+  const failed = (text) => {
+    close();
+    fail('module', 'Internal error: the browser cannot run the compiled program.', text);
+  };
+  // What the frame says is only taken when it has the form that program.js gives it: a program that got
+  // hold of the frame's script could send anything.
+  const hear = (m) => {
+    const text = typeof m?.text === 'string' ? m.text.slice(0, 10000) : null;
+    if (m?.state === 'failed' && text !== null) {
+      failed(text);
+    } else if (waits()) {
+      if (m?.state !== 'waiting')
+        return;
+      f.contentWindow.postMessage(program, '*', [program.wasm.buffer]);
       page.times.start = performance.now() - start;
       enter('running', 'Running');
       f.focus();
-    },
-    output() {
-      page.times.output = performance.now() - start;
-    },
-    ended({ code }) {
-      page.exitCode = code;
-      enter('ended', code ? `The program ended with status ${code}` : 'The program ended');
+    } else if (m?.state === 'output') {
+      page.times.output ??= performance.now() - start;
+    } else if (m?.state === 'ended' && Number.isInteger(m.code)) {
+      page.exitCode = m.code;
+      enter('ended', m.code ? `The program ended with status ${m.code}` : 'The program ended');
       // its frame takes every key
       if (document.activeElement === f)
         run.focus();
-    },
-    crashed({ text }) {
+    } else if (m?.state === 'crashed' && text !== null) {
       fail('crash', 'The program stopped by itself.', text);
-    },
-    failed({ text }) {
-      close();
-      fail('module', 'Internal error: the browser cannot run the compiled program.', text);
-    },
+    }
   };
   const listen = (e) => {
     if (frame !== f)
       window.removeEventListener('message', listen);
     else if (e.source === f.contentWindow)
-      tell[e.data.state]?.(e.data);
+      hear(e.data);
   };
   window.addEventListener('message', listen);
-  const waits = () => frame === f && page.times.start === undefined;
-  f.addEventListener('load', () => setTimeout(() => waits() && tell.failed({ text: 'cannot load program/index.html' }), 1000));
+  f.addEventListener('load', () => setTimeout(() => waits() && failed('cannot load program/index.html'), 1000));
   // A stopped program that let nothing in may still run in the browser's process for such frames, and
   // this frame then waits behind it. The process ends when it has no frame: try again after a pause.
   setTimeout(() => {
@@ -120,9 +126,9 @@ function show(wasm, given, start, tries) {
     f.remove();
     setTimeout(() => {
       if (waits() && tries > 1)
-        show(wasm, given, start, tries - 1);
+        show(program, start, tries - 1);
       else if (waits())
-        tell.failed({ text: 'its frame did not start' });
+        failed('its frame did not start');
     }, 2000);
   }, 4000);
   screen.append(f);

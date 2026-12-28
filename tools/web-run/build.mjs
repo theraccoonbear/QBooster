@@ -3,13 +3,14 @@
 // (docs/adr/1728-*.md). The tools run in web workers (worker.mjs). Nothing here knows the page around it.
 //
 //   const builder = new Builder({ workers: 2, onprogress: (step, done, total) => {} });
-//   const { wasm } = await builder.build('program.bas', { 'program.bas': source });
+//   const { wasm, glue } = await builder.build('program.bas', { 'program.bas': source });
 //   builder.cancel();        // stops a build; build() then fails with the kind 'stopped'
 //
 // build(main, files): files by a path relative to the folder the program is translated in, as text or
-// bytes; main is one of them. It gives { wasm, parts, compiled, text, memory, ms }: the module, the number of
-// parts of C, the names of those compiled now, what the C tools printed, the largest memory of a tool in
-// bytes and the time of each step. It fails with a BuildError. The next build() works after any failure.
+// bytes; main is one of them. It gives { wasm, glue, parts, compiled, text, memory, ms }: the module, the
+// kit's script that runs it, both as bytes, the number of parts of C, the names of those compiled now, what
+// the C tools printed, the largest memory of a tool in bytes and the time of each step. It fails with a
+// BuildError. The next build() works after any failure, also one started at once.
 //
 // The files the tools need are downloaded at the first build, from this file's directory, and checked
 // against the SHA-256 sums in files.json (scripts/web-run.sh writes it). Objects are kept as long as the
@@ -32,12 +33,24 @@ export class BuildError extends Error {
 }
 
 const TOOLS = { qbooster: 'QBooster', clang: 'The C compiler', 'wasm-ld': 'The linker' };
+const GLUE = 'kit/glue/program.js';
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const hex = async (data) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
+// Whether a run ended for want of memory. The tools' messages quote the program, which can say anything:
+// so only a whole line counts that a tool prints by itself. A line with a part of the program in it starts
+// with a file name and a line number. For LLVM, which stops with a trap then, the status must fit too.
+const NO_MEMORY = { qbooster: ['qbooster: error: out of memory'], llvm: ['LLVM ERROR: out of memory'] };
+function outOfMemory(tool, { status, text, reason }) {
+  if (status === 'trap' && /out of memory/i.test(reason))
+    return true;
+  const said = (lines) => text.split('\n').some((line) => lines.includes(line));
+  return tool === 'qbooster' ? status !== 0 && said(NO_MEMORY.qbooster) : status === 'trap' && said(NO_MEMORY.llvm);
+}
+
 export class Builder {
   #options;
-  #loading = null;    // the promise of the tools: { init, manifest, extra, id }
+  #tools = null;      // once downloaded: { init, manifest, glue, extra, id }
   #workers = [];      // { worker, job }: job is { resolve, reject } while a tool runs
   #objects = new Map();
   #build = null;      // the AbortController of the running build
@@ -72,17 +85,21 @@ export class Builder {
   }
 
   async #steps(main, files, signal) {
-    const { workers, level, onprogress } = this.#options, ms = {};
+    const { workers, level } = this.#options, ms = {};
+    const onprogress = (...at) => {
+      if (!signal.aborted)
+        this.#options.onprogress(...at);
+    };
     let last = performance.now(), memory = 0;
     const step = (name) => {
       const now = performance.now();
       ms[name] = now - last;
       last = now;
     };
-    const tools = await (this.#loading ??= this.#load(signal).catch((e) => {
-      this.#loading = null;
-      throw e;
-    }));
+    // not kept until it is there: a build after a cancelled one starts a download of its own
+    if (!this.#tools)
+      this.#tools = await this.#load(signal, onprogress);
+    const tools = this.#tools;
     const run = async (tool, ...rest) => {
       signal.throwIfAborted();
       const r = await this.#run(tools, tool, ...rest);
@@ -137,7 +154,7 @@ export class Builder {
     if (l.status !== 0)
       throw new BuildError('link', 'Internal error: the program could not be linked. This is a defect in QBooster, not in the program.', l.text.trim());
     step('link');
-    return { wasm: l.files['program.wasm'], parts: parts.length, compiled: todo, text: text + l.text, memory, ms };
+    return { wasm: l.files['program.wasm'], glue: tools.glue, parts: parts.length, compiled: todo, text: text + l.text, memory, ms };
   }
 
   // the kit's argument list without the tool's name
@@ -145,7 +162,7 @@ export class Builder {
     return args.slice(1).flatMap((a) => (a === '{objects}' ? objects : [a.replaceAll('{kit}', '/kit').replaceAll('{out}', '/out/program.wasm')]));
   }
 
-  async #load(signal) {
+  async #load(signal, onprogress) {
     if (!crypto.subtle)
       throw new BuildError('download', 'This page can check its downloads only on a secure address: https, or localhost.');
     const get = async (path, read) => {
@@ -163,7 +180,7 @@ export class Builder {
     const list = await get('files.json', (r) => r.json());
     const total = Object.values(list.files).reduce((sum, f) => sum + f.size, 0);
     let done = 0;
-    this.#options.onprogress('download', 0, total);
+    onprogress('download', 0, total);
     const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(([path, f]) => get(path, async (r) => {
       const bytes = new Uint8Array(f.size), reader = r.body.getReader();
       let at = 0;
@@ -171,7 +188,7 @@ export class Builder {
         if (at + chunk.value.length <= f.size)
           bytes.set(chunk.value, at);
         at += chunk.value.length;
-        this.#options.onprogress('download', done += chunk.value.length, total);
+        onprogress('download', done += chunk.value.length, total);
       }
       if (at !== f.size || await hex(bytes) !== f.sha256)
         throw new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
@@ -184,10 +201,10 @@ export class Builder {
       modules[p.slice(6)] = await compile(p);
     // a compiler of another LLVM version than the kit's brings its own headers and objects
     const own = under('clang/include/').length > 0, extra = under('clang/').filter((p) => p.endsWith('.o'));
-    const kit = under('kit/').filter((p) => p !== 'kit/manifest.json' && !(own && p.startsWith('kit/clang/')));
+    const kit = under('kit/').filter((p) => p !== 'kit/manifest.json' && p !== GLUE && !(own && p.startsWith('kit/clang/')));
     const files = Object.fromEntries([...kit, ...under('clang/include/').map((p) => 'kit/' + p), ...extra].map((p) => ['/' + p, data[p.replace(/^kit\/clang/, own ? 'clang' : 'kit/clang')]]));
     return {
-      manifest: JSON.parse(decoder.decode(data['kit/manifest.json'])), id: list.id, extra: extra.map((p) => '/' + p),
+      manifest: JSON.parse(decoder.decode(data['kit/manifest.json'])), glue: data[GLUE], id: list.id, extra: extra.map((p) => '/' + p),
       init: {
         files, clang: { modules, loader: data['clang/clang.mjs'] },
         qbooster: { module: await compile('qbooster/qbooster.wasm'), loader: data['qbooster/qbooster.mjs'] },
@@ -220,10 +237,11 @@ export class Builder {
     w.worker.postMessage({ tool, args, files, out });
     try {
       const r = await result;
-      if (/out of memory|bad_alloc/i.test(r.status === 0 ? '' : r.text))
-        throw new BuildError('memory', `${TOOLS[tool]} ran out of memory${of}.`, r.text.trim(), part);
+      const text = (r.text + '\n' + r.reason).trim();
+      if (outOfMemory(tool, r))
+        throw new BuildError('memory', `${TOOLS[tool]} ran out of memory${of}.`, text, part);
       if (r.status === 'trap')
-        throw new BuildError('tool', `Internal error: ${TOOLS[tool].replace(/^The/, 'the')} ended abnormally${of}.`, r.text.trim(), part);
+        throw new BuildError('tool', `Internal error: ${TOOLS[tool].replace(/^The/, 'the')} ended abnormally${of}.`, text, part);
       w.job = null;
       return r;
     } finally {

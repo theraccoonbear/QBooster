@@ -5,8 +5,11 @@
 // To the page:   { state: 'waiting' }, then 'output' at the first text or frame, and at the end 'ended'
 //                with the exit status as code, 'failed' with a text when the module cannot start, or
 //                'crashed' with a text when it stops by itself in another way than a program ends
-// From the page: { wasm, args, files }: the module's bytes, the program's arguments, and files by
-//                absolute path that are there before it starts
+// From the page: { wasm, glue, args, files }: the bytes of the module and of the glue, the program's
+//                arguments, and files by absolute path that are there before it starts
+//
+// It starts only in a frame with an origin of its own. Without the sandbox, any page that frames this file
+// could run a module and script with the origin of this site.
 (function () {
   'use strict';
   var tell = function (state, more) { parent.postMessage(Object.assign({ state: state }, more), '*'); };
@@ -60,9 +63,24 @@
       };
     };
     document.body.appendChild(script);
+    // the next script is the glue, which page.js asks for by its address: the page has checked these bytes
+    document.body.appendChild = function (glue) {
+      delete document.body.appendChild;
+      glue.src = URL.createObjectURL(new Blob([given.glue], { type: 'text/javascript' }));
+      return document.body.appendChild(glue);
+    };
   }
 
-  window.addEventListener('message', once(function (e) { begin(e.data); }));
+  if (self.origin !== 'null') {
+    document.getElementById('message').textContent = 'This is a part of another page and does not run by itself.';
+    failed('its frame is not sandboxed');
+    return;
+  }
+  begin = once(begin);
+  window.addEventListener('message', function (e) {
+    if (e.source === parent && e.data && e.data.wasm && e.data.glue)
+      begin(e.data);
+  });
   // page.js or the glue cannot be loaded
   window.addEventListener('error', function (e) {
     if (e.target && e.target.src)
