@@ -1,0 +1,41 @@
+name: ide-in-page
+
+# A trial on this branch only, not for main (#729, #318): the QB64-PE IDE compiled, linked and started by the
+# page's own tools in headless Chrome, with our own Clang and LLD. scripts/ide-in-page.sh says what is done.
+# Nothing of it is uploaded, and nothing of the IDE's source or C is printed (#708).
+on:
+  push:
+    branches: [test/ide-in-page-729]
+
+env:
+  QBOOSTER_ENGINE: docker
+  QBOOSTER_DEV_TARGET: emscripten
+
+permissions:
+  contents: read
+
+# A run waits for the one before it, which may be building the compiler
+concurrency:
+  group: ide-in-page
+  cancel-in-progress: false
+
+jobs:
+  # A branch cannot read the cache of a pull request, so the compiler is built once here. Only the pinned
+  # result is saved (.github/actions/web-llvm).
+  compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: look
+        uses: ./.github/actions/web-llvm
+        with: { mode: look }
+      - if: steps.look.outputs.hit != 'true'
+        uses: ./.github/actions/dev-image
+      - if: steps.look.outputs.hit != 'true'
+        run: scripts/web-llvm.sh fetch
+      - if: steps.look.outputs.hit != 'true'
+        run: scripts/web-llvm.sh build a
+      - if: steps.look.outputs.hit != 'true'
+        uses: ./.github/actions/web-llvm
+        with: { mode: save }
