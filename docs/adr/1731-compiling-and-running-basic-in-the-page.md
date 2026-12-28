@@ -65,7 +65,7 @@ ADR-1728 chose Clang and LLD as WebAssembly in the page and made the kit they li
 - A line inserted or removed shifts the line numbers in the C of everything after it, so all later parts are compiled again, not only the changed one. A change that keeps the number of lines compiles one part (#744).
 - `INPUT` works neither in a console program (the page has no console input, ADR-1066) nor on a text page (#599).
 - The text of the editor reaches QBooster as UTF-8, so a character beyond ASCII in a string is more than one character for the program.
-- With the interim compiler, a function with too many locals usually runs into the time limit in its second compile (more than 200 s); with the LLVM of #729 it takes seconds.
+- With the interim compiler, the second compile of a function with too many locals takes from one and a half to more than four minutes, so it can run into the time limit; with the LLVM of #729 it takes seconds.
 - SSS itself is translated and compiled, and starts, but `$EMBED` data passes through C text (#732).
 
 ## Evidence
@@ -91,5 +91,5 @@ Headless Chrome 159 in the dev container on a desktop computer (Intel i7-6700), 
 | 9,000 times `a(1) = a(1) + 1` | 2.6 MB | 54,005; 2.1 s; 305 MB | 3; 7.5 s; 436 MB | not measured |
 
 - The IDE's 32 parts compiled so and linked with the kit: Chrome refuses the module of 8.0 MB without the second compile, and accepts the one of 5.9 MB with it. The IDE built in the page itself was not tried: it needs the compiler of #729.
-- The largest number of locals in SSS is 6,270, in deepcable 821. Compiled as in the second compile, every conformance case gives the expected output (`make TARGET=wasm test PART=cases`). `scripts/web-kit-test.sh` (CI job `web-kit`) makes the last program of the table, checks that V8 refuses it as `-O0` compiles it, and runs it in Chrome after the second compile.
+- The largest number of locals in SSS is 6,270, in deepcable 821. Compiled as in the second compile, every conformance case gives the expected output (`make TARGET=wasm test PART=cases`). `scripts/web-kit-test.sh` (CI job `web-kit`) makes the last program of the table, checks that V8 refuses it as `-O0` compiles it, and runs it in Chrome after the second compile. A program of 1,800 long assignments was refused, compiled again (88 s for both compiles with the interim compiler) and run wholly in the page once.
 - `scripts/web-run-test.sh` (CI job `web-run`): a console program, a conformance case against qb64pe's output, drawn pixels, keys, every kind of error and a run after it, Stop during a build and in loops, a build after a stop at each step, no worker left at work, no JSPI, the frame's isolation, false messages from it, one part compiled after a change and all after a change of a shared type, a refused module's message and the second compile (with a lower limit), tools without memory, what a build may replace, and `apps/deepcable` from its source, whose 40 saved files equal those of the qb64pe build.
