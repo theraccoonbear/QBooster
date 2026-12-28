@@ -15,7 +15,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, normalize, resolve } from 'node:path';
+import { basename, dirname, join, normalize, resolve } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { build } from './web-kit.mjs';
@@ -31,12 +31,13 @@ for (let i = 2; i < process.argv.length; i++) {
 const WORK = 'build/web-llvm-test';
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 
-// a program's main file and all that it includes or embeds, by their paths from its directory
+// a program's main file and all that it includes or embeds, by their paths from its directory. SSS embeds
+// a .env that its build writes; empty, as without a telemetry server (tools/apps/sss/build-vars).
 function sources(dir, main) {
   const files = {}, add = (name) => {
-    if (files[name])
+    if (name in files)
       return;
-    files[name] = readFileSync(join(dir, name));
+    files[name] = basename(name) === '.env' ? Buffer.alloc(0) : readFileSync(join(dir, name));
     for (const m of files[name].toString('latin1').matchAll(/^\s*(?:'\s*)?\$(?:INCLUDE|EMBED)\s*:\s*'([^']+)'/gim))
       add([join(dirname(name), m[1]), normalize(m[1])].find((f) => statSync(join(dir, f), { throwIfNoEntry: false })?.isFile()) ?? m[1]);
   };

@@ -110,11 +110,12 @@ async function runClang(args, files, out) {
 // A tool built with Emscripten, in a new instance: its loader, its module and the name it is started by,
 // and the directory it runs in
 async function runEmscripten(create, module, name, dir, args, files, out) {
-  let said = '', reason = '', status;
-  const say = (line) => { if (said.length < 200000) said += line + '\n'; };
+  let reason = '', status;
+  // byte by byte: for print and printErr Emscripten plays a terminal, for whose width clang breaks its lines
+  const said = [], say = (byte) => { if (said.length < 200000) said.push(byte); };
   const m = await new Promise((resolve, reject) => {
     create({
-      thisProgram: name, print: say, printErr: say,
+      thisProgram: name, stdout: say, stderr: say,
       instantiateWasm: (imports, done) => {
         WebAssembly.instantiate(module, imports).then((instance) => done(instance, module)).catch(reject);
         return {};
@@ -135,7 +136,7 @@ async function runEmscripten(create, module, name, dir, args, files, out) {
       reason = String(e);
   }
   const names = m.FS.readdir(out).filter((name) => m.FS.isFile(m.FS.stat(out + '/' + name).mode));
-  return { status, text: said, reason, memory: m.HEAPU8.length, files: Object.fromEntries(names.map((name) => [name, m.FS.readFile(out + '/' + name)])) };
+  return { status, text: text.decode(Uint8Array.from(said)), reason, memory: m.HEAPU8.length, files: Object.fromEntries(names.map((name) => [name, m.FS.readFile(out + '/' + name)])) };
 }
 
 // The compiler of scripts/web-llvm.sh is one program for both tools, which goes by the name it is started

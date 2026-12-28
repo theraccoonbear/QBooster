@@ -303,15 +303,15 @@ const checks = {
       expect(`no room for ${path} in ${tool}`, [s.state, s.error, s.message.includes(line)].join(), 'error,memory,true');
     }
     // and to write: data that grows until the program no longer fits. Another PRINT each time, or the
-    // object from before is used again.
-    const seen = new Set();
-    for (let size = 0; size <= 15e6 && !(seen.has('failed to open') && seen.has('bad_alloc')); size += 25e4) {
+    // object from before is used again. Our own compiler says it in a line of LLVM's, not of libc++abi's.
+    const seen = new Set(), less = opt.compiler === 'own' ? 'memory' : 'bad_alloc';
+    for (let size = 0; size <= 15e6 && !(seen.has('failed to open') && seen.has(less)); size += 25e4) {
       await t.page.eval(`window.__alter = (m) => { if (m.tool === 'clang') m.files['/w/program.c'] = new TextEncoder().encode(new TextDecoder().decode(m.files['/w/program.c']) + '\\n__attribute__((used)) static char room[${size} + 1] = { 1 };\\n'); }; 1`);
       const [kind, text] = await t.page.eval(`qbrtRun.builder.build('a.bas', { 'a.bas': 'PRINT ${size}' }).then(() => ['built', ''], (e) => [e.kind, e.text])`);
       expect(`the kind with ${size} bytes more, ${text}`, kind, /^(built|memory)$/);
       seen.add(/wasm-ld: error: failed to open \/out\/program\.wasm: Out of memory/.test(text) ? 'failed to open' : /bad_alloc/.test(text) ? 'bad_alloc' : kind);
     }
-    expect('no room for /out/program.wasm, and for less, among ' + [...seen].join(), seen.has('failed to open') && seen.has('bad_alloc'), true);
+    expect('no room for /out/program.wasm, and for less, among ' + [...seen].join(), seen.has('failed to open') && seen.has(less), true);
     await t.page.eval('window.__alter = null; 1');
     expect('a build after it', await t.builds(), 'built');
     return [...seen].join(', ');
