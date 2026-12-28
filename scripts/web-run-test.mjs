@@ -472,12 +472,12 @@ const checks = {
 
   // The page's own scripts, which nothing checks: one that is missing is reported.
   async noscript(t) {
-    for (const name of ['page.mjs', 'build.mjs']) {
+    for (const name of ['page.mjs', 'frame.mjs', 'build.mjs']) {
       await t.answer('/' + name, 404);
       await t.page.send('Page.reload', { ignoreCache: true });
       await until('a message without ' + name, () => t.page.eval('typeof qbrtRun === "undefined" && document.getElementById("error")?.hidden === false').catch(() => false), 10000);
       expect('without ' + name, await t.page.eval('document.getElementById("error").textContent + document.getElementById("run").disabled'),
-        'This page cannot work: page.mjs or build.mjs did not load. Reload the page to try again.true');
+        'This page cannot work: page.mjs, frame.mjs or build.mjs did not load. Reload the page to try again.true');
       await t.page.send('Fetch.disable');
       t.page.handlers.pop();
     }

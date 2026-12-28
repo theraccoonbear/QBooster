@@ -53,6 +53,9 @@
 #   make TARGET=wasm web-run   the page that compiles and runs BASIC by itself, in build/web-run-pages, after
 #                       scripts/fetch-web-clang.sh (docs/adr/1731-*.md); scripts/web-run.sh also serves it
 #   make TARGET=wasm web-run-test  that page in headless Chrome (scripts/web-run-test.sh)
+#   make TARGET=wasm web-ide   the IDE's page, for this host only and never to be published, in build/web-ide
+#                       (docs/adr/1711-*.md); scripts/web-ide.sh builds and serves it
+#   make TARGET=wasm web-ide-test  that page in headless Chrome (scripts/web-ide-test.sh)
 #   make sss-web        scripts/sss-web.sh: build/web built in the emscripten stage, served on 127.0.0.1:8066
 #   make TARGET=ios IOS_SDL2=PREFIX [IOS_SDK=iphonesimulator|iphoneos]  the runtime for an iOS app
 #                       (sdl2 backend, Xcode's clang; macOS only; docs/adr/1073-*.md); apps are
@@ -556,7 +559,7 @@ RT_LIB = $(XBUILD)/libqbrt.a
 RT_LIBS = $(XSTART_OBJ) -Wl,--undefined=main -nostartfiles -static -Wl,--start-group -lsysbase -lc -lm -Wl,--end-group
 endif
 
-.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test web-kit web-kit-test web-run web-run-test bless clean print-cflags print-libs print-cc print-target print-backend difftest FORCE
+.PHONY: all test rt-test sss-test qb64pe-test sss-audio-test sound-test oracle-test sss-determinism sss-game sss-render sss-playthrough sss-bench sss-play libretro-test web sss-web web-test web-kit web-kit-test web-run web-run-test web-ide web-ide-test bless clean print-cflags print-libs print-cc print-target print-backend difftest FORCE
 # TARGET=switch-linux (docs/adr/1414-*.md): the runtime with the headless
 # backend, compiled by devkitA64 with the Switch's flags (TARGET=switch's), and
 # programs linked with the newlib, libm and libsysbase that a Switch .nro links,
@@ -936,6 +939,20 @@ ifneq ($(TARGET),wasm)
 	$(error make web-run-test needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-run-test))
 endif
 	scripts/web-run-test.sh
+
+# The QB64-PE IDE as a page that builds and runs programs by itself (docs/adr/1711-*.md), and its test in
+# headless Chrome (both TARGET=wasm, in the emscripten stage, after scripts/fetch-web-clang.sh).
+web-ide:
+ifneq ($(TARGET),wasm)
+	$(error make web-ide needs TARGET=wasm; scripts/web-ide.sh builds and serves it)
+endif
+	scripts/web-ide.sh --build-only
+
+web-ide-test:
+ifneq ($(TARGET),wasm)
+	$(error make web-ide-test needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-ide-test))
+endif
+	scripts/web-ide-test.sh
 
 bless:
 	scripts/bless.sh
