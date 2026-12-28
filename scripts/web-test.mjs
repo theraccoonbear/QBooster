@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]]
@@ -21,6 +21,8 @@
 //         cannot be played so.
 //   earlykeys  runtime/tests/browser/early_keys.bas: 600 taps are sent while the program does not
 //         read keys and all wait in the page's key queue (earlyKeys() below; docs/adr/1670-*.md).
+//   title runtime/tests/browser/title.bas: each _TITLE is the page's title, and it was not before the
+//         program ran (title() below; docs/adr/1337-*.md).
 //   icon  runtime/tests/browser/icon.bas: the page has no favicon before the program runs, then each
 //         image given to _ICON is its favicon, pixel for pixel (icon() below; docs/adr/1691-*.md).
 //   touch runtime/tests/pads/touch.bas on a phone's screen (844 by 390, in
@@ -88,7 +90,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|touch|pads|touchoff|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -137,7 +139,7 @@ async function main() {
     if (opt.check === 'pads')
       await page.eval(FAKE_PADS);
     if (opt.check !== 'gallery')
-      await begin(page, opt.check === 'icon' && noFavicon);
+      await begin(page, opt.check === 'icon' ? noFavicon : opt.check === 'title' ? otherTitle : undefined);
 
     if (opt.check === 'case')
       await runCase(page);
@@ -147,6 +149,8 @@ async function main() {
       await keepalive(page);
     else if (opt.check === 'earlykeys')
       await earlyKeys(page);
+    else if (opt.check === 'title')
+      await title(page);
     else if (opt.check === 'icon')
       await icon(page);
     else if (opt.check === 'pads')
@@ -367,6 +371,38 @@ async function earlyKeys(page) {
   if (left)
     fail(`${left} events are still in the key queue after the program read its keys`);
   say(`600 taps waited in the queue (${queued} events there when the program was let go) and were all read`);
+}
+
+// The titles of the expected file (qb64pe's output), one per line.
+const titles = () => readFileSync(opt.expected, 'utf8').split('\n').slice(0, 3);
+
+async function otherTitle(page) {
+  const t = await page.eval('document.title');
+  if (titles().includes(t))
+    fail('the page has the title before the program runs: ' + JSON.stringify(t));
+}
+
+// title: after the program's first _TITLE the page's title is the first line of the expected file,
+// after its second, which waits for the file "go", the second line, and after its third, which waits
+// for "go2", the third, empty line; the program's output must equal the file too.
+async function title(page) {
+  const want = titles();
+  const check = async (n) => {
+    const t = await page.eval('document.title');
+    if (t !== want[n - 1])
+      fail(`_TITLE call ${n}: the page's title is ${JSON.stringify(t)}, not ${JSON.stringify(want[n - 1])}`);
+  };
+  const ready = (f) => until(f + ' in /app', () => page.eval(`Module.qbrtFS.analyzePath('/app/${f}').exists || qbrtPage.phase !== 'running'`), 30000, 10);
+  await ready('ready');
+  await check(1);
+  await page.eval(`Module.qbrtFS.writeFile('/app/go', '')`);
+  await ready('ready2');
+  await check(2);
+  await page.eval(`Module.qbrtFS.writeFile('/app/go2', '')`);
+  await endsWithExpected(page);
+  await check(3);
+  if (!failed)
+    say(`the page's title followed _TITLE: ${JSON.stringify(want)}`);
 }
 
 // The page's favicon: how many icon links there are and the first one's type and pixels, decoded

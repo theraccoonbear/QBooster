@@ -1,6 +1,6 @@
 # ADR-1343: Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result
 
-- **Status:** Accepted
+- **Status:** Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available)
 - **Date:** 2026-12-16
 - **Related:** issues #343, #316 (M6), #326, #327, #328, #332, #337, #338, #341, #342, #344, #364, #365, #366; ADR-0009, ADR-0016, ADR-1036, ADR-1059, ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1069, ADR-1072, ADR-1073, ADR-1304, ADR-1317
 
@@ -75,12 +75,12 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 
 | Feature | desktop | headless | browser | libretro | mobile |
 |---|---|---|---|---|---|
-| `SHELL`, `_SHELLHIDE`, `_HIDE`, `_DONTWAIT` | as qb64pe: `system` (through a new `platform.h` call) | as desktop | no shell: statement no effect, `SHELL(...)` and `_SHELLHIDE(...)` -1 | as browser | as browser |
+| `SHELL`, `_SHELLHIDE`, `_HIDE`, `_DONTWAIT` | as qb64pe: `system` (through a new `platform.h` call) | as desktop | no shell: statement no effect, `SHELL(...)` and `_SHELLHIDE(...)` -1 (exception, not implemented: ADR-1711 has the page of the QB64-PE IDE, by a switch per page, serve a fixed list of commands) | as browser | as browser |
 | `CHAIN` | no effect | no effect | no effect | no effect | no effect |
 | `RUN file$` | runs `file$` as qb64pe does, then ends | as desktop | ends the program as after a command that cannot run | as browser | as browser |
-| `_SCREENMOVE`, `_MIDDLE` | moves the window | no effect | no effect | no effect | no effect |
+| `_SCREENMOVE`, `_MIDDLE` (error 5 on every target under `$SCREENHIDE` until `_SCREENSHOW`: ADR-1700) | moves the window | no effect | no effect | no effect | no effect |
 | `_SCREENX`, `_SCREENY` | 0 | 0 | 0 | 0 | 0 |
-| `_SCREENICON` statement | minimises the window | no effect | no effect | no effect | no effect |
+| `_SCREENICON` statement (error 5 as `_SCREENMOVE`: ADR-1700) | minimises the window | no effect | no effect | no effect | no effect |
 | `_SCREENICON` function | 0 | 0 | 0 | 0 | 0 |
 | `_DESKTOPWIDTH`, `_DESKTOPHEIGHT` | the display's size | 0 for a `$CONSOLE:ONLY` program; a window program sees what qb64pe sees under the conformance X server (ADR-1041, pinned by #337) | the screen's size (`screen.width`, `screen.height`) | 0 | the display's size |
 | `_ICON` | sets the window icon | no effect | sets the page's icon | no effect | no effect |
@@ -91,10 +91,10 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 | `_CLIPBOARD$` | the host clipboard (SDL's text clipboard) | the program's own store | the program's own store; text set is also offered to `navigator.clipboard.writeText` where the browser allows it; reading never asks for permission | the program's own store | the host clipboard (SDL) |
 | `_CLIPBOARDIMAGE` | the program's own store (SDL 2's clipboard carries text only) | the program's own store | the program's own store | the program's own store | the program's own store |
 | `_MESSAGEBOX` | SDL's message box, its buttons mapped to tinyfiledialogs' return values | the cancelled answer: statement no effect, function 0 | `alert` / `confirm` (1 for OK, 0 for Cancel); `yesnocancel` the cancelled answer | the cancelled answer | SDL's message box |
-| `_INPUTBOX$` | the cancelled answer, "" | "" | `prompt` (cancelled: "") | "" | "" |
-| `_OPENFILEDIALOG$`, `_SAVEFILEDIALOG$`, `_SELECTFOLDERDIALOG$` | "" | "" | "" | "" | "" |
-| `_COLORCHOOSERDIALOG` | 0 | 0 | 0 | 0 | 0 |
-| `_NOTIFYPOPUP` | no effect | no effect | no effect | no effect | no effect |
+| `_INPUTBOX$` | the cancelled answer, "" (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; "" with none) | "" | `prompt` (cancelled: "") | "" | "" |
+| `_OPENFILEDIALOG$`, `_SAVEFILEDIALOG$`, `_SELECTFOLDERDIALOG$` | "" (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; "" with none) | "" | "" | "" | "" |
+| `_COLORCHOOSERDIALOG` | 0 (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; 0 with none) | 0 | 0 | 0 | 0 |
+| `_NOTIFYPOPUP` | no effect (superseded for native Linux and macOS with a window by ADR-1710: the system's notification tool; no effect with none) | no effect | no effect | no effect | no effect |
 | `_ACCEPTFILEDROP`, `_TOTALDROPPEDFILES`, `_DROPPEDFILE$`, `_FINISHDROP` | no effect; 0 and "" | the same | the same | the same | the same |
 | `_CONSOLETITLE`, `_CONSOLECURSOR`, `_CONSOLEFONT` | no effect | no effect | no effect | no effect | no effect |
 | `_CONSOLEINPUT`, `_CINP` | 0 | 0 | 0 | 0 | 0 |
@@ -110,7 +110,7 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 ### Known differences from qb64pe, kept
 
 - qb64pe on macOS reads `_SCREENX`, `_SCREENY` and does `_SCREENCLICK` and `_SCREENPRINT`; on macOS QBooster follows Linux (point 1), as its `_OS$` already does.
-- On a Linux desktop qb64pe's dialogs run an external program when one is installed. QBooster shows SDL's message box and answers the other dialogs as cancelled; it does not run external programs or print tinyfiledialogs' console fallback, whose output depends on what the machine has installed.
+- On a Linux desktop qb64pe's dialogs run an external program when one is installed. QBooster shows SDL's message box and answers the other dialogs as cancelled; it does not run external programs or print tinyfiledialogs' console fallback, whose output depends on what the machine has installed. (Superseded by ADR-1710 for the refusal to run external programs: the dialogs other than `_MESSAGEBOX` use a system tool where one is available. SDL's message box and the omission of the console fallback stand.)
 - `_CLIPBOARDIMAGE` uses the program's own store on every target but Windows: SDL 2's clipboard (`SDL_clipboard.h`, 2.30 in the dev image) has text calls only.
 - `_DIR$` uses the Linux directory names on macOS too (`Videos`, not `Movies`; `/usr/share/fonts`); a name whose directory does not exist falls back to `$HOME`, as on Linux.
 

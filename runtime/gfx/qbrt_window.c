@@ -1,6 +1,8 @@
 /*
  * The window: _FULLSCREEN (statement and function), Alt+Enter, _SMOOTH,
- * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$.
+ * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$; the file drop words,
+ * _SCREENX, _SCREENY and _WINDOWHANDLE; _SCREENMOVE, _SCREENICON,
+ * _SCREENEXISTS.
  *
  * sub__fullscreen, func__fullscreen, func__fullscreensmooth, func__mousex
  * and func__mousey are ports of QB64-PE 4.5.0 internal/c/libqb.cpp; the
@@ -50,12 +52,16 @@ int32_t qbrt_fullscreen_get(void) {
 
 /* sub__title and func__title: libqb keeps the text with one NUL added and
  * reads it back as a C string, so a title is cut at its first NUL byte
- * (title_nul). Every backend gets that C string; with no window it is only
- * remembered. */
+ * (title_basic). With an error pending the title stays as it was
+ * (title_arg_error). Every backend gets that C string; with no window it is
+ * only remembered. */
 static char *title;
 
 void qbrt_title(qbrt_str *t) {
-    char *copy = malloc((size_t)t->len + 1);
+    char *copy;
+    if (qbrt_new_error)
+        return;
+    copy = malloc((size_t)t->len + 1);
     if (!copy)
         return;
     memcpy(copy, t->chr, (size_t)t->len);
@@ -67,6 +73,82 @@ void qbrt_title(qbrt_str *t) {
 
 qbrt_str *qbrt_title_get(void) {
     return title ? qbrt_str_lit(title, (int32_t)strlen(title)) : qbrt_str_lit("", 0);
+}
+
+/* sub__filedrop, func__filedrop, sub__finishdrop, func__totaldroppedfiles,
+ * func__droppedfile, func__screenx, func__screeny and func__windowhandle:
+ * only on Windows does libqb take drops and read the window's handle (its place
+ * also on macOS). func__filedrop is compiled everywhere, but the flag it returns
+ * is set on Windows only. So elsewhere these are the results, with or without a
+ * window (filedrop_console, filedrop_window). */
+void qbrt_acceptfiledrop(int32_t on_off) {
+    (void)on_off;
+}
+
+int32_t qbrt_acceptfiledrop_get(void) {
+    return 0;
+}
+
+void qbrt_finishdrop(void) {
+}
+
+int32_t qbrt_totaldroppedfiles(void) {
+    return 0;
+}
+
+qbrt_str *qbrt_droppedfile(int32_t index, int32_t passed) {
+    (void)index;
+    (void)passed;
+    return qbrt_str_lit("", 0);
+}
+
+int32_t qbrt_screenx(void) {
+    return 0;
+}
+
+int32_t qbrt_screeny(void) {
+    return 0;
+}
+
+uint64_t qbrt_windowhandle(void) {
+    return 0;
+}
+
+/* sub__screenmove, sub_screenicon, func_screenicon and func_windowexists.
+ * libqb's NEEDS_GLUT, error 5 while the program's window has not been started,
+ * is compiled only into a program that has a window: under $SCREENHIDE it is
+ * raised until _SCREENSHOW, in a $CONSOLE:ONLY program never
+ * (screenmove_console, screenmove_hidden, screenmove_window). */
+static int no_window_yet(void) {
+    if (!qbrt_gfx_has_window() || qbrt_gfx_screen_shown())
+        return 0;
+    qbrt_error(5);
+    return 1;
+}
+
+void qbrt_screenmove(int32_t x, int32_t y, int32_t passed) {
+    if (qbrt_new_error)
+        return;
+    if (!passed || passed == 3) {
+        qbrt_error(5);
+        return;
+    }
+    if (qbrt_plat_fullscreen_mode() || no_window_yet() || !qbrt_gfx_has_window())
+        return;
+    qbrt_plat_window_move(x, y, passed == 1);
+}
+
+void qbrt_screenicon(void) {
+    if (!no_window_yet() && qbrt_gfx_has_window())
+        qbrt_plat_window_minimise();
+}
+
+int32_t qbrt_screenicon_get(void) {
+    return 0;
+}
+
+int32_t qbrt_screenexists(void) {
+    return qbrt_gfx_has_window() ? qbrt_gfx_screen_shown() : -1;
 }
 
 int32_t qbrt_desktopwidth(void) {

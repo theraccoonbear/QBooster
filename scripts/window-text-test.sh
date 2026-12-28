@@ -10,6 +10,10 @@
 #
 #   scripts/window-text-test.sh [-j N] [NAME...]   every program, or the named ones
 #
+# Without a NAME, or with the name sdl_place, it also builds and runs
+# runtime/tests/window/sdl_place.c, which checks _SCREENMOVE around a window's
+# frame and in full screen under SDL's dummy driver, without qb64pe.
+#
 # A program writes the file "ready" when its screen is drawn and waits for the
 # file "done" (xshot makes it once the pictures are taken) before SYSTEM. Its
 # second line may be "' args: A | B | C": the program then runs once for each
@@ -21,6 +25,10 @@
 # and writes its expected icon to the file icon-expected.txt (the width and
 # height, then each pixel as 8 hex digits ARGB, one per line); qb64pe's window
 # must then still have none, and the sdl2 window exactly that icon.
+# A program with a line "' place: yes" among the first four moves its window
+# (_SCREENMOVE): the window's place on the root window (-p) must be the same in
+# both. Without the line it is not compared: each opens where its library puts it.
+# So must the number of times it asked to be minimised (-m, _SCREENICON).
 # A mismatch prints both lists of pictures (hash, size, reads). N runs
 # (a program with one of its words, both builds) go at once; the default is the
 # number of CPUs, at most 4.
@@ -73,9 +81,14 @@ timeout 120 "$CC" -std=c99 -Wall -Wextra -o "$OUT/xshot" scripts/xshot.c -lX11 <
     exit 2
 }
 
+sdl_place=0
 if [ $# -gt 0 ]; then
-    names=("$@")
+    names=()
+    for n in "$@"; do
+        if [ "$n" = sdl_place ]; then sdl_place=1; else names+=("$n"); fi
+    done
 else
+    sdl_place=1
     names=()
     for f in conformance/window-text/*.bas; do
         n=${f##*/}
@@ -93,7 +106,7 @@ run_side() {
         export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1
         # shellcheck disable=SC2086
         timeout "$RUN_LIMIT" "$XVFB_RUN" -a -s "-screen 0 1280x1024x24" \
-            "$OUT/xshot" $SHOT_FLAGS $xflags -t "$dir/title.txt" -I "$dir/icon.txt" -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- "$dir/prog" ${arg:+"$arg"} \
+            "$OUT/xshot" $SHOT_FLAGS $xflags -t "$dir/title.txt" -I "$dir/icon.txt" -p "$dir/place.txt" -m "$dir/minimise.txt" -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- "$dir/prog" ${arg:+"$arg"} \
             </dev/null >"$dir/stdout.txt" 2>"$dir/stderr.txt"
     )
     status=$?
@@ -109,9 +122,9 @@ run_side() {
     return 0
 }
 
-# run_arg NAME ARG XFLAGS: the verdict of one run of a program, into $OUT/NAME-TAG/verdict.txt
+# run_arg NAME ARG XFLAGS ICON PLACE: the verdict of one run of a program, into $OUT/NAME-TAG/verdict.txt
 run_arg() {
-    local name=$1 arg=$2 xflags=$3 icon=$4 tag dir r1 r2 m1 m2
+    local name=$1 arg=$2 xflags=$3 icon=$4 place=$5 tag dir r1 r2 m1 m2
     tag=${arg:-run}
     tag=${tag//[^A-Za-z0-9_-]/_}
     dir="$OUT/$name-$tag"
@@ -139,8 +152,12 @@ run_arg() {
             echo "FAIL $name${arg:+ [$arg]}: the sdl2 window's icon is not the program's: window '$(head -n 1 "$dir/prog/icon.txt")', program '$(head -n 1 "$dir/prog/icon-expected.txt" 2>/dev/null | tr -d '\r')'"
         elif [ -z "$icon" ] && ! cmp -s "$dir/oracle/icon.txt" "$dir/prog/icon.txt"; then
             echo "FAIL $name${arg:+ [$arg]}: the window icons differ: qb64pe '$(head -n 1 "$dir/oracle/icon.txt")'; qbooster '$(head -n 1 "$dir/prog/icon.txt")'"
+        elif ! cmp -s "$dir/oracle/minimise.txt" "$dir/prog/minimise.txt"; then
+            echo "FAIL $name${arg:+ [$arg]}: asked to be minimised: qb64pe $(cat "$dir/oracle/minimise.txt") times; qbooster $(cat "$dir/prog/minimise.txt") times"
+        elif [ -n "$place" ] && ! cmp -s "$dir/oracle/place.txt" "$dir/prog/place.txt"; then
+            echo "FAIL $name${arg:+ [$arg]}: the windows' places differ: qb64pe '$(cat "$dir/oracle/place.txt")'; qbooster '$(cat "$dir/prog/place.txt")'"
         elif cmp -s "$dir/oracle/set.txt" "$dir/prog/set.txt"; then
-            echo "ok   $name${arg:+ [$arg]} ($(wc -l <"$dir/oracle/set.txt") pictures, $(awk 'NR==1{print $2}' "$dir/oracle/set.txt"), title '$(head -n 1 "$dir/oracle/title.txt")'${icon:+, icon $(head -n 1 "$dir/prog/icon.txt")})"
+            echo "ok   $name${arg:+ [$arg]} ($(wc -l <"$dir/oracle/set.txt") pictures, $(awk 'NR==1{print $2}' "$dir/oracle/set.txt"), title '$(head -n 1 "$dir/oracle/title.txt")'${icon:+, icon $(head -n 1 "$dir/prog/icon.txt")}${place:+, at $(cat "$dir/prog/place.txt")}$(grep -vx 0 "$dir/prog/minimise.txt" | sed 's/.*/, minimised &/'))"
         else
             echo "FAIL $name${arg:+ [$arg]}: the windows differ"
             echo "  qb64pe:"
@@ -152,8 +169,28 @@ run_arg() {
 }
 
 fail=0
+if [ "$sdl_place" = 1 ]; then
+    dir="$OUT/sdl_place"
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    if ! timeout 300 "$CC" $CFLAGS $(pkg-config --cflags sdl2) -Iruntime/core -Iruntime/gfx -o "$dir/prog" runtime/tests/window/sdl_place.c $LIBS \
+        </dev/null >"$dir/build.log" 2>&1 || [ -s "$dir/build.log" ]; then
+        echo "FAIL sdl_place: build failed or printed output"
+        tail -n 20 "$dir/build.log"
+        fail=$((fail + 1))
+    else
+        SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout "$RUN_LIMIT" "$dir/prog" </dev/null >"$dir/out.txt" 2>"$dir/err.txt"
+        if [ $? -eq 0 ] && grep -qx 'sdl_place: all passed' "$dir/out.txt"; then
+            echo "ok   sdl_place ($(grep -c '^ok ' "$dir/out.txt") checks)"
+        else
+            echo "FAIL sdl_place"
+            head -n 20 "$dir/out.txt" "$dir/err.txt"
+            fail=$((fail + 1))
+        fi
+    fi
+fi
 verdicts=()
-for name in "${names[@]}"; do
+for name in ${names[@]+"${names[@]}"}; do
     src="conformance/window-text/$name.bas"
     if [ ! -f "$src" ]; then
         echo "FAIL $name: no such file $src"
@@ -163,6 +200,7 @@ for name in "${names[@]}"; do
     argline=$(sed -n "2s/^' args: //p" "$src")
     xflags=$(sed -n "1,4s/^' xshot: //p" "$src")
     icon=$(sed -n "1,4s/^' icon: //p" "$src")
+    place=$(sed -n "1,4s/^' place: //p" "$src")
     if [ -n "$argline" ]; then
         IFS='|' read -r -a args <<<"$argline"
     else
@@ -192,7 +230,7 @@ for name in "${names[@]}"; do
         while [ "$(jobs -r | wc -l)" -ge "$JOBS" ]; do
             wait -n
         done
-        run_arg "$name" "$arg" "$xflags" "$icon" &
+        run_arg "$name" "$arg" "$xflags" "$icon" "$place" &
         verdicts+=("$OUT/$name-$tag/verdict.txt")
     done
     wait

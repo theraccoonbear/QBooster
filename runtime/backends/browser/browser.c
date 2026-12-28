@@ -127,6 +127,16 @@ void qbrt_plat_window_icon(const uint32_t *bgra, int w, int h) {
     qbrt_browser_js_icon(bgra, w, h);
 }
 
+/* A page does not move its window or minimise it (docs/adr/1700-*.md). */
+void qbrt_plat_window_move(int32_t x, int32_t y, int middle) {
+    (void)x;
+    (void)y;
+    (void)middle;
+}
+
+void qbrt_plat_window_minimise(void) {
+}
+
 void qbrt_plat_window_resize(int mode) {
     qbrt_browser_js_resize(mode);
 }

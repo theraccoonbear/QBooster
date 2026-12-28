@@ -24,6 +24,9 @@
 # wait and a _DELAY, SLEEP after a tap) is played as Chrome key events like the other input cases;
 # runtime/tests/browser/early_keys.bas gets 600 taps with no pause and must read all of them.
 #
+# _TITLE (docs/adr/1337-*.md): runtime/tests/browser/title.bas sets the page's title three times, last to the empty string; each time
+# document.title must be the title title.txt, the program's output from qb64pe, has.
+#
 # _ICON (docs/adr/1691-*.md): runtime/tests/browser/icon.bas sets the page's favicon twice; each time
 # the favicon must have the image's pixels. icon.txt is the program's output from qb64pe.
 #
@@ -84,7 +87,8 @@ fi
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
-        win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end)
+        win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
+        filedrop_window window_place_window screenmove_window)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
         grep -q "^'> .*\(Caps_Lock\|Num_Lock\)" "$f" || CASES+=("$(basename "$f" .bas)")
@@ -121,6 +125,8 @@ if [ ${#TOUCH[@]} -gt 0 ]; then
 fi
 scripts/web-build.sh runtime/tests/browser/pads.bas "$OUT/pads" >/dev/null || die "cannot build pads.bas for the browser"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
+# _TITLE as the page's title (docs/adr/1337-*.md)
+scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
 # _ICON as the page's favicon (docs/adr/1691-*.md)
 scripts/web-build.sh runtime/tests/browser/icon.bas "$OUT/icon" >/dev/null || die "cannot build icon for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
@@ -228,6 +234,9 @@ for mech in jspi asyncify; do
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
         --name early_keys --expected runtime/tests/browser/early_keys.txt
+    # _TITLE sets the page's title (docs/adr/1337-*.md)
+    check 120 --url "${base}web-test/title/?scale=1" --wasm "$mech" --check title \
+        --name title --expected runtime/tests/browser/title.txt
     # _ICON sets the page's favicon (docs/adr/1691-*.md)
     check 120 --url "${base}web-test/icon/?scale=1" --wasm "$mech" --check icon \
         --name icon --expected runtime/tests/browser/icon.txt

@@ -27,6 +27,8 @@
 #define qbrt_plat_window_show qbrt_headless_window_show
 #define qbrt_plat_window_title qbrt_headless_window_title
 #define qbrt_plat_window_icon qbrt_headless_window_icon
+#define qbrt_plat_window_move qbrt_headless_window_move
+#define qbrt_plat_window_minimise qbrt_headless_window_minimise
 #define qbrt_plat_window_resize qbrt_headless_window_resize
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
@@ -89,6 +91,10 @@ typedef struct qbrt_sdl2_audio {
 typedef struct qbrt_sdl2_fullscreen {
     int mode, smooth;   /* request: in; mode: out */
 } qbrt_sdl2_fullscreen;
+typedef struct qbrt_sdl2_move {
+    int32_t x, y;
+    int middle;         /* 1: to the middle of the display, x and y unused */
+} qbrt_sdl2_move;
 typedef struct qbrt_sdl2_size {
     int w, h;           /* out */
 } qbrt_sdl2_size;
@@ -99,6 +105,8 @@ void qbrt_sdl2_op_input(void *input);         /* qbrt_sdl2_input: read the event
 void qbrt_sdl2_op_place(void *place);         /* qbrt_sdl2_place */
 void qbrt_sdl2_op_title(void *title);         /* _TITLE: a const char * */
 void qbrt_sdl2_op_icon(void *frame);          /* _ICON: a qbrt_sdl2_frame (px, w, h) */
+void qbrt_sdl2_op_move(void *move);           /* _SCREENMOVE: qbrt_sdl2_move */
+void qbrt_sdl2_op_minimise(void *unused);     /* _SCREENICON */
 void qbrt_sdl2_op_resize(void *mode);         /* $RESIZE:ON, STRETCH, SMOOTH: an int * */
 void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
 void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */
