@@ -10,6 +10,7 @@
 // memory measured; exits 0 when all pass.
 import { readFileSync, readdirSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
+import { VIEW } from './web-test-keyboard.mjs';
 
 const opt = {}, names = [];
 for (let i = 2; i < process.argv.length; i++) {
@@ -67,14 +68,16 @@ const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() :
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
 
 class Ide {
-  async open(browser, files = {}, args = '') {
+  // phone: on a phone's screen, upright
+  async open(browser, files = {}, args = '', phone = false) {
     const t = this;
     t.log = [];
     t.contexts = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
-    t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + encodeURIComponent(args)), `window.__runs = [];
+    t.page = await browser.page(opt.url + (phone ? '?' : '?scale=1') + (args && '&args=' + encodeURIComponent(args)), `window.__runs = [];
       window.__reads = 0;
+      ${phone ? VIEW : ''};
       for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
       // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
       window.__keys = { seen: 0, taken: 0, frame: 0 };
@@ -104,11 +107,21 @@ class Ide {
     for (const [path, text] of Object.entries(files))
       await t.page.eval(`FS.mkdirTree(${JSON.stringify(path.replace(/\/[^/]*$/, ''))}); FS.writeFile(${JSON.stringify(path)}, ${JSON.stringify(text)}); 1`);
     const start = Date.now();
-    await t.page.mouse('mousePressed', 640, 700, 'left');
-    await t.page.mouse('mouseReleased', 640, 700, 'left');
+    if (phone) {
+      await t.page.touchScreen(390, 844);
+      await t.tap(195, 700);
+    } else {
+      await t.page.mouse('mousePressed', 640, 700, 'left');
+      await t.page.mouse('mouseReleased', 640, 700, 'left');
+    }
     await until('the IDE', () => t.page.eval('window.qbrtPage.frames() > 0 && document.getElementById("canvas").width === 960'), 60000);
     t.shown = Date.now() - start;
     await t.settled();
+  }
+
+  async tap(x, y) {
+    await this.page.finger('start', 1, x, y);
+    await this.page.finger('end', 1);
   }
 
   async lines() {
@@ -325,6 +338,79 @@ const checks = {
     await t.type("'here");
     await t.shows(/3 refused\$ = "a" *'here/i);
     await t.works('an error');
+  },
+
+  // A program written, run and typed to on a phone, by touch alone (docs/adr/1779-*.md; what the
+  // emulation leaves out: scripts/web-test-keyboard.mjs)
+  async phone(t) {
+    const T = 'Module.qbrtState().touch';
+    const box = (what) => t.ide(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${what}).getBoundingClientRect())`);
+    const middle = ([left, top, right, bottom]) => [(left + right) / 2, (top + bottom) / 2];
+    const key = async (name) => t.tap(...middle(await box(T + '.el[' + JSON.stringify(name) + ']')));
+    const frameKey = async (name) => {
+      const [left, top] = await box('document.querySelector("iframe")'), r = await t.inFrame(T + '.rects()');
+      await t.tap(left + r[name].x + r[name].w / 2, top + r[name].y + r[name].h / 2);
+    };
+    const keyboard = '(({ state, area }) => state + " " + (document.activeElement === area))(' + T + ')';
+    // Android's: a hidden key event and the text, and Enter as a key with a name and no code
+    const type = async (text) => {
+      for (const c of text)
+        if (c === '\n') {
+          await t.page.key('keyDown', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+          await t.page.key('keyUp', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+        } else {
+          await t.page.key('rawKeyDown', '', 'Unidentified', 0, { windowsVirtualKeyCode: 229 });
+          await t.page.send('Input.insertText', { text: c });
+          await t.page.key('keyUp', '', 'Unidentified', 0, { windowsVirtualKeyCode: 229 });
+        }
+    };
+    const inView = async (what) => {
+      const [cursor, bar] = await t.ide(`(() => { const t = ${T}, r = Module.qbrtState().canvas.getBoundingClientRect(), k = r.width / Module.qbrtState().canvas.width, c = t.cursor;
+        return [c && [r.left + c[0] * k, r.top + c[1] * k, r.left + (c[0] + c[2]) * k, r.top + (c[1] + c[3]) * k], t.bar.getBoundingClientRect().top]; })()`);
+      expect(what + ': the text cursor ' + cursor + ' is above the bar at ' + bar, !!cursor && cursor[0] >= 0 && cursor[1] >= 0 && cursor[2] <= 390.5 && cursor[3] <= bar + 1, true);
+    };
+    expect('the keyboard at the start', await t.ide(keyboard), 'closed false');
+    await key('open');
+    await until('the keyboard', async () => await t.ide(keyboard) === 'open true');
+    await t.ide('qbCover(340)');
+    await type('$CONSOLE\nDO: _LIMIT 30: k$ = INKEY$: LOOP UNTIL LEN(k$)\n_DEST _CONSOLE: PRINT "got "; k$\nSYSTEM 3\n');
+    await t.settled();
+    await t.shows(/k\$ = INKEY\$: LOOP UNTIL LEN\(k\$\)/i);
+    await inView('after typing');
+    expect('the bar has the actions of the IDE', await t.ide('["Run", "Save", "Undo"].every((k) => ' + T + '.rects()[k])'), true);
+    await type('z');
+    await t.shows(/^\S*\s*\d*\s*z\b/i);
+    await key('Undo');
+    await t.settled();
+    expect('after Undo', (await t.lines()).some((l) => /^\S*\s*\d*\s*z\b/i.test(l)), false);
+    await key('Save');
+    await t.shows(/< *Cancel *>/);
+    await key('Esc');
+    await t.settled();
+
+    const start = async () => {
+      const before = (await t.commands('make')).length;
+      await key('Run');
+      await until('the program', () => t.inFrame('qbrtPage.frames() > 0').catch(() => false), 120000);
+      return (await t.commands('make')).length - before;
+    };
+    expect('builds of Run', await start(), 1);
+    expect('the keyboard of the program before a touch', await t.inFrame(keyboard), 'closed false');
+    await t.ide('qbCover(0)');
+    await frameKey('open');
+    await until('the keyboard of the program', async () => await t.inFrame(keyboard) === 'open true');
+    await t.ide('qbCover(340)');
+    await until('a frame that can be seen', async () => (await box('document.querySelector("iframe")'))[3] <= 505);
+    expect('Stop can be seen', (await box('document.getElementById("ide-stop")'))[1] >= 0, true);
+    await type('k');
+    expect('the output', await t.output(), 'got k\n');
+    await t.tap(...middle(await box('document.getElementById("ide-stop")')));
+    await until('the IDE', async () => await t.state() === 'no program|no box|0');
+    expect('the keyboard is the IDE\'s again', await t.ide(keyboard), 'open true');
+    await type("'more");
+    await t.settled();
+    await t.shows(/'more/);
+    await inView('after the program');
   },
 
   // The IDE's own check of the source goes on, and what it refuses is not built
@@ -688,6 +774,7 @@ const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/fir
 const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
+  phone: [{}, '', true],
 };
 
 let failed = 0;
