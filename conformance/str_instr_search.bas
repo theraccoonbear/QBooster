@@ -27,6 +27,11 @@ PRINT "rev empty and longer"; _INSTRREV("", "a"); _INSTRREV("", ""); _INSTRREV(1
 PRINT "rev bytes 0 and 255"; _INSTRREV(z, CHR$(0)); _INSTRREV(4, z, CHR$(0)); _INSTRREV(z, CHR$(0) + CHR$(0)); _INSTRREV(z, CHR$(255)); _INSTRREV(9, z, CHR$(255)); _INSTRREV(z, CHR$(255) + CHR$(255))
 PRINT "rev overlapping"; _INSTRREV("aaaaaa", "aaa"); _INSTRREV(3, "aaaaaa", "aaa"); _INSTRREV("abababa", "aba"); _INSTRREV(4, "abababa", "aba")
 PRINT "rev long"; _INSTRREV(h, "a"); _INSTRREV(h, "b"); _INSTRREV(h, "cc"); _INSTRREV(4000, h, "aa")
+' the needle after a stretch without its first byte, of every length from 0 to 40
+FOR i = 0 TO 40
+    s = STRING$(i, "x") + "ab" + STRING$(i, "x")
+    PRINT "after"; i; INSTR(s, "a"); INSTR(s, "ab"); INSTR(s, "b"); INSTR(i + 1, s, "ab"); INSTR(i + 2, s, "ab"); INSTR(s, "aa"); _INSTRREV(s, "ab")
+NEXT
 ' every haystack of 0 to 5 bytes and needle of 0 to 3 bytes over CHR$(0), "a" and CHR$(255), with no start and with -1 to 7
 FOR i = 0 TO 363
     s = word$(i)
