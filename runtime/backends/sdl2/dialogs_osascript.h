@@ -1,0 +1,48 @@
+/*
+ * The script osascript runs for a dialog on macOS (dialogs.c, docs/adr/1710-*.md),
+ * as a C string literal. It is the same for every dialog: the program's strings
+ * reach it as arguments and are never part of it. Argument 1 is the kind of
+ * dialog, argument 2 the title. A cancelled dialog ends the script with an
+ * error, so osascript's exit status is not 0. scripts/dialog-osascript-test.sh
+ * compiles it.
+ */
+"on run argv\n"
+"	set what to item 1 of argv\n"
+"	set heading to item 2 of argv\n"
+"	if what is \"notify\" then\n"
+"		display notification (item 3 of argv) with title heading\n"
+"		return\n"
+"	end if\n"
+"	if what is \"input\" then\n"
+"		set reply to display dialog (item 3 of argv) default answer (item 4 of argv) hidden answer ((item 5 of argv) is \"hidden\") with title heading with icon note\n"
+"		return text returned of reply\n"
+"	end if\n"
+"	if what is \"colour\" then\n"
+"		set chosen to choose color default color {(item 3 of argv) as integer, (item 4 of argv) as integer, (item 5 of argv) as integer}\n"
+"		set AppleScript's text item delimiters to \" \"\n"
+"		return {(item 1 of chosen) div 257, (item 2 of chosen) div 257, (item 3 of chosen) div 257} as text\n"
+"	end if\n"
+"	try\n"
+"		set place to (POSIX file (item 3 of argv)) as alias\n"
+"	on error\n"
+"		set place to path to home folder\n"
+"	end try\n"
+"	if what is \"folder\" then return POSIX path of (choose folder with prompt heading default location place)\n"
+"	if what is \"save\" then\n"
+"		if (item 4 of argv) is \"\" then return POSIX path of (choose file name with prompt heading default location place)\n"
+"		return POSIX path of (choose file name with prompt heading default location place default name (item 4 of argv))\n"
+"	end if\n"
+"	set several to ((item 4 of argv) is \"several\")\n"
+"	if (count of argv) > 4 then\n"
+"		set chosen to choose file with prompt heading of type (items 5 thru -1 of argv) default location place multiple selections allowed several\n"
+"	else\n"
+"		set chosen to choose file with prompt heading default location place multiple selections allowed several\n"
+"	end if\n"
+"	if not several then return POSIX path of chosen\n"
+"	set names to {}\n"
+"	repeat with one in chosen\n"
+"		set end of names to POSIX path of one\n"
+"	end repeat\n"
+"	set AppleScript's text item delimiters to \"|\"\n"
+"	return names as text\n"
+"end run\n"

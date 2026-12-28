@@ -20,6 +20,9 @@
 //     (touch.js) as one more gamepad, or for a program with a touch layout as
 //     on-screen keys (docs/adr/1668-*.md), beside the part of the stage the
 //     canvas is placed in.
+//   clipboard: what the program sets is offered to the system clipboard; a
+//     paste by the user brings the system's text to the program
+//     (docs/adr/1709-*.md).
 //   audio: each pushed block becomes an AudioBuffer scheduled right after the
 //     one before; the frames still scheduled are _SNDRAWLEN's queue.
 //   files: the directories the page keeps across visits are IDBFS mounts,
@@ -36,6 +39,7 @@ addToLibrary({
     wheelX: 0, wheelY: 0,
     hidden: false, wake: null,
     shell: null, shellStatus: null,
+    pasted: null, clipOwn: false, clipWrites: 0,
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -141,14 +145,33 @@ addToLibrary({
     }, () => {});
   },
 
-  $qbrtWebListen__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebPoint', '$qbrtWebLayout', '$qbrtWebFullscreen', '$qbrtWebPadsHold'],
+  // Ctrl+V (Command+V on a Mac), with Shift or not, and Shift+Insert: the keys
+  // a browser pastes on. It goes by the letter of the keyboard layout, and by
+  // the key's place where the layout has no Latin letters.
+  $qbrtWebPasteKey: (e) => {
+    if (e.altKey)
+      return false;
+    if (e.ctrlKey || e.metaKey)
+      return e.key === 'v' || e.key === 'V' || e.code === 'KeyV' && e.key.charCodeAt(0) > 127;
+    return e.shiftKey && e.key === 'Insert';
+  },
+
+  $qbrtWebListen__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebPoint', '$qbrtWebLayout', '$qbrtWebFullscreen', '$qbrtWebPadsHold', '$qbrtWebPasteKey'],
   $qbrtWebListen: () => {
     var s = qbrtWeb, cv = s.canvas;
     s.keys = new qbrtKeys.State();
     var key = (e) => {
       if (e.isComposing)
         return;
-      e.preventDefault();
+      if (qbrtWebPasteKey(e)) {
+        // left to the browser, which answers it with a paste event: the key
+        // waits in the queue for that event, so that a program that pastes on
+        // it finds the text (a browser that sends none holds it for 100 ms)
+        if (e.type === 'keydown')
+          s.events.push({ until: performance.now() + 100 });
+      } else {
+        e.preventDefault();
+      }
       for (var k of s.keys.event(e))
         qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
       qbrtWebFullscreen();
@@ -156,6 +179,14 @@ addToLibrary({
     // the page is the program's window: its keys and its focus
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', key);
+    window.addEventListener('paste', (e) => {
+      var text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+      if (text && !s.clipOwn)
+        s.pasted = text;
+      var wait = s.events.find((w) => w.until > 0);
+      if (wait)
+        wait.until = 0;
+    });
     window.addEventListener('focus', () => {
       s.blurred = false;
       qbrtWebPadsHold();
@@ -163,6 +194,7 @@ addToLibrary({
     });
     window.addEventListener('blur', () => {
       s.blurred = true;
+      s.clipOwn = false; // another program may set the system clipboard now
       qbrtWebPadsHold();
       qbrtWebQueue(2, 0, 0, 0, 0, 0);
     });
@@ -304,7 +336,13 @@ addToLibrary({
 
   qbrt_browser_js_poll_input__deps: ['$qbrtWeb'],
   qbrt_browser_js_poll_input: (out) => {
-    var e = qbrtWeb.events.shift();
+    var q = qbrtWeb.events;
+    while (q.length && q[0].until !== undefined) {
+      if (q[0].until > performance.now())
+        return 0; // the next key waits for its paste event
+      q.shift();
+    }
+    var e = q.shift();
     if (!e)
       return 0;
     HEAP32.set(e, out >> 2);
@@ -408,6 +446,39 @@ addToLibrary({
   qbrt_browser_js_title__deps: ['$UTF8ToString'],
   qbrt_browser_js_title: (title) => {
     document.title = UTF8ToString(title);
+  },
+
+  // _CLIPBOARD$ = text$: offered to the system clipboard. The browser may
+  // refuse (no recent key or click, no permission, a page not served over
+  // HTTPS), and the text may not be UTF-8, which leaves the clipboard empty.
+  // The program's text is then not what a paste event brings, so until the page
+  // loses the focus, when another program can copy, the program keeps its own.
+  qbrt_browser_js_clipboard_set__deps: ['$qbrtWeb'],
+  qbrt_browser_js_clipboard_set: (ptr) => {
+    var s = qbrtWeb, end = ptr, n = ++s.clipWrites, text = '', valid = true;
+    while (HEAPU8[end])
+      end++;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(HEAPU8.slice(ptr, end));
+    } catch (e) {
+      valid = false;
+    }
+    s.pasted = null;
+    s.clipOwn = true;
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(() => {
+        if (valid && n === s.clipWrites)
+          s.clipOwn = false;
+      }, () => {});
+  },
+
+  // A text pasted since the last call, malloc'ed, or 0. Reading the system
+  // clipboard at any other time would ask the user for a permission.
+  qbrt_browser_js_clipboard_pasted__deps: ['$qbrtWeb', '$stringToNewUTF8'],
+  qbrt_browser_js_clipboard_pasted: () => {
+    var text = qbrtWeb.pasted;
+    qbrtWeb.pasted = null;
+    return text === null ? 0 : stringToNewUTF8(text);
   },
 
   // _ICON: the page's favicon, a PNG of the image (BGRA, 0xAARRGGBB little-endian, to RGBA with its alpha)

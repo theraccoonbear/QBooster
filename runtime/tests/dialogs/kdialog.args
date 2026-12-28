@@ -1,0 +1,183 @@
+== 1
+kdialog
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--inputbox=--help 'x' $HOME\n-second line " \\\\n 100% a_b <i>&amp;
+--
+--file="$(touch pwned)"
+== 2
+kdialog
+--title=-t
+--inputbox=-m
+--
+
+== 3
+kdialog
+--title=t
+--password=m
+== 4
+kdialog
+--title=t
+--inputbox=m
+--
+d
+== 5
+kdialog
+--title=t
+--inputbox=m
+--
+d
+== 6
+kdialog
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--getopenfilename
+--
+RUN/-dir/$(touch pwned) 'x'.bas
+BASIC "$(touch pwned) (*.bas *.b'i -x)
+== 7
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/
+*.bas *.bi
+== 8
+kdialog
+--title=t
+--getopenfilename
+--
+/tmp/x.bas
+== 9
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/
+== 10
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/
+== 11
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+Text (*.txt)
+== 12
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+Text (*.txt)
+== 13
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+Text (*.txt)
+== 14
+kdialog
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--getsavefilename
+--
+RUN/--new 'x'.bas
+BASIC (*.bas)
+== 15
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/
+== 16
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/sub/x.bas
+*.bas
+== 17
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/x.bas
+== 18
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/x.bas
+== 19
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/x.bas
+== 20
+kdialog
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--getexistingdirectory
+--
+RUN/--sub $(touch pwned)
+== 21
+kdialog
+--title=t
+--getexistingdirectory
+--
+RUN/
+== 22
+kdialog
+--title=t
+--getexistingdirectory
+--
+/tmp
+== 23
+kdialog
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--getcolor
+--default=#102030
+== 24
+kdialog
+--title=t
+--getcolor
+--default=#000000
+== 25
+kdialog
+--title=t
+--getcolor
+--default=#ffffff
+== 26
+kdialog
+--title=t
+--getcolor
+--default=#0000ff
+== 27
+kdialog
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--icon=dialog-warning
+--passivepopup=--help 'x' $HOME\n-second line " \\\\n 100% a_b <i>&amp;
+--
+5
+== 28
+kdialog
+--icon=dialog-error
+--passivepopup=-only a message
+--
+5
+== 29
+kdialog
+--title=--only a title
+--icon=dialog-information
+--passivepopup=
+--
+5

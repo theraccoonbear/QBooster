@@ -29,11 +29,17 @@
 #define qbrt_plat_window_icon qbrt_headless_window_icon
 #define qbrt_plat_window_move qbrt_headless_window_move
 #define qbrt_plat_window_minimise qbrt_headless_window_minimise
+#define qbrt_plat_clipboard_set_text qbrt_headless_clipboard_set_text
+#define qbrt_plat_clipboard_text qbrt_headless_clipboard_text
 #define qbrt_plat_window_resize qbrt_headless_window_resize
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_desktop_size qbrt_headless_desktop_size
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
+#ifndef QBRT_BROWSER_LAYER
+#define qbrt_plat_dialog_start qbrt_headless_dialog_start
+#define qbrt_plat_dialog_poll qbrt_headless_dialog_poll
+#endif
 #define qbrt_plat_poll_input qbrt_headless_poll_input
 #define qbrt_plat_key_can_arrive qbrt_headless_key_can_arrive
 #define qbrt_plat_screen_place qbrt_headless_screen_place
@@ -105,6 +111,10 @@ typedef struct qbrt_sdl2_move {
 typedef struct qbrt_sdl2_size {
     int w, h;           /* out */
 } qbrt_sdl2_size;
+typedef struct qbrt_sdl2_message {
+    const qbrt_dialog *d;
+    int button;         /* out: a qbrt_dialog_answer's */
+} qbrt_sdl2_message;
 
 void qbrt_sdl2_op_show(void *frame);          /* qbrt_sdl2_frame */
 void qbrt_sdl2_op_pump(void *unused);         /* read the window's events */
@@ -114,18 +124,32 @@ void qbrt_sdl2_op_title(void *title);         /* _TITLE: a const char * */
 void qbrt_sdl2_op_icon(void *frame);          /* _ICON: a qbrt_sdl2_frame (px, w, h) */
 void qbrt_sdl2_op_move(void *move);           /* _SCREENMOVE: qbrt_sdl2_move */
 void qbrt_sdl2_op_minimise(void *unused);     /* _SCREENICON */
+void qbrt_sdl2_op_clipboard_set(void *text);  /* _CLIPBOARD$ = text$: a const char * */
+void qbrt_sdl2_op_clipboard_get(void *text);  /* _CLIPBOARD$: a char **, out: malloc'ed or NULL */
 void qbrt_sdl2_op_resize(void *mode);         /* $RESIZE:ON, STRETCH, SMOOTH: an int * */
 void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
 void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */
 void qbrt_sdl2_op_desktop(void *size);        /* qbrt_sdl2_size: the display's size, 0 without video */
+void qbrt_sdl2_op_dialogs(void *usable);      /* an int *: 1 when a dialog can be shown */
+void qbrt_sdl2_op_message(void *message);     /* _MESSAGEBOX: qbrt_sdl2_message; returns when it is answered */
 void qbrt_sdl2_op_audio_push(void *audio);    /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_rate(void *audio);    /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_queued(void *audio);  /* qbrt_sdl2_audio: rate 0 when there is no device */
 void qbrt_sdl2_op_pad_poll(void *pad);        /* qbrt_sdl2_pad (pads.c) */
 void qbrt_sdl2_op_shutdown(void *unused);
 
+/* The other dialogs, through a tool of the system (dialogs.c, docs/adr/1710-*.md):
+ * as qbrt_plat_dialog_start and qbrt_plat_dialog_poll; stop closes one that is open. */
+int qbrt_sdl2_tool_start(const qbrt_dialog *d);
+int qbrt_sdl2_tool_poll(qbrt_dialog_answer *a);
+void qbrt_sdl2_tool_stop(void);
+/* 1 before a dialog that is another process, SDL's message box included, 0 after
+ * it: its exit status can be read even if the program ignores SIGCHLD. */
+void qbrt_sdl2_keep_status(int open);
+
 /* Written by the host operations, read by program.c between them. */
 extern int qbrt_sdl2_video;          /* 1 video started, -1 failed or shut down, 0 not tried */
+extern int qbrt_sdl2_clipboard;      /* the same for video started by _CLIPBOARD$, with no window */
 extern int qbrt_sdl2_closes;         /* close requests not yet taken by program.c */
 extern uint64_t qbrt_sdl2_last_show; /* when the window last showed a frame */
 #endif

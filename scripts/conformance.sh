@@ -46,6 +46,17 @@
 # (stdin to stdout) first: scripts/browser-keys-test.sh uses it to send
 # the keys through the browser backend's keyboard (docs/adr/1066-*.md).
 #
+# A clipboard case ("' clipboard" among its first five lines; docs/adr/1709-*.md)
+# never reaches the clipboard of the desktop the suite is run on: it runs with
+# DISPLAY and WAYLAND_DISPLAY removed and SDL's dummy video driver, whose
+# clipboard is the program's own, or, a window case with the display kept, in an
+# X server of its own (xvfb-run).
+#
+# A dialog case ("' dialog" among its first five lines; docs/adr/1710-*.md) never
+# opens a dialog on the desktop the suite is run on: it runs with DISPLAY and
+# WAYLAND_DISPLAY removed and SDL's dummy video driver, where every dialog is
+# answered as cancelled. scripts/dialog-test.sh runs the ones that are answered.
+#
 # An input case whose header (first five lines) has "' realtime-input" needs its
 # keys to arrive while the program does not read them, as a window's do: the
 # headless backend hands a script's steps out as the program polls, so the case
@@ -352,6 +363,16 @@ case_main() { # NAME
     fi
     if [ "${QBOOSTER_WINDOW_DISPLAY:-}" != keep ] && [ ${#inject[@]} -eq 0 ]; then
         grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')" && case_env="-u DISPLAY $case_env"
+    fi
+    if [ ${#inject[@]} -eq 0 ] && grep -qx "' clipboard" <<<"$(head -n 5 "$src" | tr -d '\r')"; then
+        if [ "${QBOOSTER_WINDOW_DISPLAY:-}" = keep ] && grep -qx "' window" <<<"$(head -n 5 "$src" | tr -d '\r')"; then
+            inject=(xvfb-run -a -s "-screen 0 1280x1024x24")
+        else
+            case_env="-u DISPLAY -u WAYLAND_DISPLAY $case_env SDL_VIDEODRIVER=dummy"
+        fi
+    fi
+    if grep -qx "' dialog" <<<"$(head -n 5 "$src" | tr -d '\r')"; then
+        case_env="-u DISPLAY -u WAYLAND_DISPLAY $case_env SDL_VIDEODRIVER=dummy"
     fi
     # shellcheck disable=SC2086
     (cd "$rundir" && "$ROOT/scripts/run-limited.sh" "$RUN_TIMEOUT" "$OUT/$name.hang" -- ${inject[@]+"${inject[@]}"} env $case_env ${RUN[@]+"${RUN[@]}"} "$OUT/run/$name/bin/$name" <"$stdin_file") 2>"$OUT/$name.stderr" | head -c "$MAX_OUTPUT" >"$OUT/$name.txt"

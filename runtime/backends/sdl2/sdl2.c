@@ -89,16 +89,22 @@ static void video_fail(const char *what) {
     qbrt_sdl2_video = -1;
 }
 
+int qbrt_sdl2_clipboard; /* 1 video started for the clipboard alone, -1 failed, 0 not tried */
+
+static int video_start(void) {
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+#ifdef __vita__
+    /* only the front screen makes mouse events (SDL's default; the back
+     * panel is where a hand holds the console, docs/adr/1442-*.md) */
+    SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
+#endif
+    SDL_SetMainReady();
+    return SDL_InitSubSystem(SDL_INIT_VIDEO) == 0;
+}
+
 static int video_ready(void) {
     if (qbrt_sdl2_video == 0) {
-        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-#ifdef __vita__
-        /* only the front screen makes mouse events (SDL's default; the back
-         * panel is where a hand holds the console, docs/adr/1442-*.md) */
-        SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
-#endif
-        SDL_SetMainReady();
-        if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
+        if (!video_start())
             video_fail("cannot start video");
         else
             qbrt_sdl2_video = 1;
@@ -546,7 +552,7 @@ static void sdl_key(const SDL_KeyboardEvent *k) {
 /* Reads the window's events; joystick events go to pads.c. */
 static void pump(void) {
     SDL_Event e;
-    if (qbrt_sdl2_video != 1)
+    if (qbrt_sdl2_video != 1 && qbrt_sdl2_clipboard != 1)
         return;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
@@ -682,6 +688,131 @@ void qbrt_sdl2_op_minimise(void *unused) {
     else
         first_minimised = 1;
 #endif
+}
+
+/* The system clipboard needs SDL's video system, not a window. A program that
+ * has not opened one starts it here, in silence: with no display the program's
+ * own store answers, as in qb64pe. */
+static int clipboard_ready(void) {
+    const char *driver;
+    if (!qbrt_sdl2_video && qbrt_sdl2_clipboard == 0) {
+        int usable = 1;
+#if defined(__vita__) || defined(__SWITCH__) || defined(__WIIU__)
+        usable = 0; /* no clipboard, and video would take the text console */
+#elif defined(__linux__) && !defined(__ANDROID__)
+        /* without a display server SDL may take over the text console (kmsdrm) */
+        usable = SDL_getenv("DISPLAY") || SDL_getenv("WAYLAND_DISPLAY") || SDL_getenv("SDL_VIDEODRIVER");
+#endif
+        qbrt_sdl2_clipboard = usable && video_start() ? 1 : -1;
+    }
+    if ((qbrt_sdl2_video ? qbrt_sdl2_video : qbrt_sdl2_clipboard) != 1)
+        return 0;
+    driver = SDL_GetCurrentVideoDriver();
+    return driver && strcmp(driver, "dummy") != 0; /* no display: only the store */
+}
+
+static int valid_utf8(const char *text) {
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p) {
+        unsigned c = *p++, min;
+        int more;
+        if (c < 0x80)
+            continue;
+        if (c >= 0xC2 && c <= 0xDF)
+            more = 1, min = 0x80, c &= 0x1F;
+        else if (c >= 0xE0 && c <= 0xEF)
+            more = 2, min = 0x800, c &= 0x0F;
+        else if (c >= 0xF0 && c <= 0xF4)
+            more = 3, min = 0x10000, c &= 0x07;
+        else
+            return 0;
+        for (; more; more--, p++) {
+            if ((*p & 0xC0) != 0x80)
+                return 0;
+            c = c << 6 | (*p & 0x3F);
+        }
+        if (c < min || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+            return 0;
+    }
+    return 1;
+}
+
+/* X11 and Wayland carry bytes, as qb64pe sends them; the other systems take
+ * Unicode text only, and get an empty text for bytes that are not UTF-8. */
+void qbrt_sdl2_op_clipboard_set(void *text) {
+    const char *driver;
+    if (!clipboard_ready())
+        return;
+    driver = SDL_GetCurrentVideoDriver();
+    if (driver && (!strcmp(driver, "x11") || !strcmp(driver, "wayland")))
+        SDL_SetClipboardText(text);
+    else
+        SDL_SetClipboardText(valid_utf8(text) ? text : "");
+}
+
+void qbrt_sdl2_op_clipboard_get(void *arg) {
+    char **out = arg, *text;
+    *out = NULL;
+    if (!clipboard_ready())
+        return;
+    text = SDL_GetClipboardText();
+    if (text) {
+        size_t n = strlen(text) + 1;
+        *out = malloc(n);
+        if (*out)
+            memcpy(*out, text, n);
+    }
+    SDL_free(text);
+}
+
+/* A desktop to show a dialog on. A program that has no window yet, or never
+ * has one, can still show a dialog where there is a display. */
+void qbrt_sdl2_op_dialogs(void *usable) {
+    const char *driver = qbrt_sdl2_video == 1 ? SDL_GetCurrentVideoDriver() : SDL_getenv("SDL_VIDEODRIVER");
+    int ok = qbrt_sdl2_video >= 0 && !(driver && (!strcmp(driver, "dummy") || !strcmp(driver, "offscreen")));
+#if defined(__vita__) || defined(__SWITCH__) || defined(__WIIU__)
+    ok = 0;
+#elif defined(__linux__) && !defined(__ANDROID__)
+    ok = ok && (SDL_getenv("DISPLAY") || SDL_getenv("WAYLAND_DISPLAY"));
+#endif
+    *(int *)usable = ok;
+}
+
+/* The buttons are numbered as qb64pe's answers. Closing the box is a cancel. */
+void qbrt_sdl2_op_message(void *message) {
+    static const struct {
+        int n;
+        struct {
+            int id;
+            const char *text;
+        } button[3];
+    } sets[] = {{1, {{1, "OK"}}}, {2, {{1, "OK"}, {0, "Cancel"}}}, {2, {{1, "Yes"}, {0, "No"}}}, {3, {{1, "Yes"}, {2, "No"}, {0, "Cancel"}}}};
+    qbrt_sdl2_message *m = message;
+    const qbrt_dialog *d = m->d;
+    SDL_MessageBoxButtonData buttons[3];
+    SDL_MessageBoxData box;
+    int i, n = sets[d->buttons].n, chosen = -1, first = 0;
+    for (i = 0; i < n; i++)
+        if (sets[d->buttons].button[i].id == d->button)
+            first = i;
+    for (i = 0; i < n; i++) {
+        buttons[i].flags = (i == first ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0) | (i == n - 1 ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0);
+        buttons[i].buttonid = sets[d->buttons].button[i].id;
+        buttons[i].text = sets[d->buttons].button[i].text;
+    }
+    memset(&box, 0, sizeof box);
+    box.flags = d->icon == QBRT_ICON_ERROR ? SDL_MESSAGEBOX_ERROR : d->icon == QBRT_ICON_WARNING ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION;
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+    box.flags |= SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
+#endif
+    box.window = win;
+    box.title = d->title;
+    box.message = d->text;
+    box.numbuttons = n;
+    box.buttons = buttons;
+    qbrt_sdl2_keep_status(1); /* SDL shows it in a child process under X11 */
+    m->button = SDL_ShowMessageBox(&box, &chosen) == 0 && chosen > 0 ? chosen : 0;
+    qbrt_sdl2_keep_status(0);
 }
 
 void qbrt_sdl2_op_resize(void *mode) {
@@ -846,8 +977,9 @@ void qbrt_sdl2_op_shutdown(void *unused) {
     if (audio == 1)
         SDL_CloseAudioDevice(audio_dev);
     qbrt_sdl2_pads_shutdown();
-    if (qbrt_sdl2_video == 1 || audio == 1)
+    if (qbrt_sdl2_video == 1 || qbrt_sdl2_clipboard == 1 || audio == 1)
         SDL_Quit();
     qbrt_sdl2_video = -1;
+    qbrt_sdl2_clipboard = -1;
     audio = -1;
 }

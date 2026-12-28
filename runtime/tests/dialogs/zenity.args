@@ -1,0 +1,176 @@
+== 1
+zenity
+--entry
+--text=--help 'x' $HOME\n-second line " \\\\n 100% a__b <i>&amp;
+--entry-text=--file="$(touch pwned)"
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+== 2
+zenity
+--entry
+--text=-m
+--title=-t
+== 3
+zenity
+--entry
+--text=m
+--hide-text
+--title=t
+== 4
+zenity
+--entry
+--text=m
+--entry-text=d
+--title=t
+== 5
+zenity
+--entry
+--text=m
+--entry-text=d
+--title=t
+== 6
+zenity
+--file-selection
+--filename=-dir/$(touch pwned) 'x'.bas
+--file-filter=BASIC "$(touch pwned) | *.bas *.b'i -x
+--file-filter=* | *
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+== 7
+zenity
+--file-selection
+--file-filter=*.bas *.bi | *.bas *.bi
+--file-filter=* | *
+--title=t
+== 8
+zenity
+--file-selection
+--filename=/tmp/x.bas
+--title=t
+== 9
+zenity
+--file-selection
+--title=t
+== 10
+zenity
+--file-selection
+--title=t
+== 11
+zenity
+--file-selection
+--multiple
+--separator=|
+--file-filter=Text | *.txt
+--file-filter=* | *
+--title=t
+== 12
+zenity
+--file-selection
+--multiple
+--separator=|
+--file-filter=Text | *.txt
+--file-filter=* | *
+--title=t
+== 13
+zenity
+--file-selection
+--multiple
+--separator=|
+--file-filter=Text | *.txt
+--file-filter=* | *
+--title=t
+== 14
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=--new 'x'.bas
+--file-filter=BASIC | *.bas
+--file-filter=* | *
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+== 15
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--title=t
+== 16
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=sub/x.bas
+--file-filter=*.bas | *.bas
+--file-filter=* | *
+--title=t
+== 17
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=x.bas
+--title=t
+== 18
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=x.bas
+--title=t
+== 19
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=x.bas
+--title=t
+== 20
+zenity
+--file-selection
+--directory
+--filename=--sub $(touch pwned)
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+== 21
+zenity
+--file-selection
+--directory
+--title=t
+== 22
+zenity
+--file-selection
+--directory
+--filename=/tmp
+--title=t
+== 23
+zenity
+--color-selection
+--color=#102030
+--title=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+== 24
+zenity
+--color-selection
+--color=#000000
+--title=t
+== 25
+zenity
+--color-selection
+--color=#ffffff
+--title=t
+== 26
+zenity
+--color-selection
+--color=#0000ff
+--title=t
+== 27
+zenity
+--notification
+--window-icon=dialog-warning
+--text=a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned\n--help 'x' $HOME\n-second line " \\\\n 100% a_b <i>&amp;
+== 28
+zenity
+--notification
+--window-icon=dialog-error
+--text=-only a message
+== 29
+zenity
+--notification
+--window-icon=dialog-information
+--text=--only a title\n

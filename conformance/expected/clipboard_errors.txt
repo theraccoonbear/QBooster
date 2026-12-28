@@ -1,0 +1,10 @@
+error 5 
+[]
+image:-1 
+error 258 
+after -99:-1 
+error 5 
+after an error in the argument:-1 
+error 258 
+after a freed handle:-1 
+[]

@@ -47,7 +47,7 @@ const NO_MEMORY = {
 };
 const NO_ROOM = {
   clang: /^(?:\/[^\s:]+:\d+:\d+: )?fatal error: cannot open file '(\/[^\s']+)': Out of memory$/,
-  'wasm-ld': /^wasm-ld: error: (?:cannot|failed to) open (\/\S+): Out of memory$/,
+  'wasm-ld': /^wasm-ld: error: (?:cannot open|cannot open output file|failed to open) (\/\S+): Out of memory$/,
 };
 function outOfMemory(tool, { status, text, reason }, paths) {
   if (status === 0)
