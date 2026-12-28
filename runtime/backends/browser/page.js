@@ -116,7 +116,7 @@
       stage: stage, canvas: canvas, args: args, scale: +params.get('scale') || 0, touch: touch, touchKeys: cfg.touch,
       // the directories kept across visits, in databases of this page's
       // directory (docs/adr/1067-*.md)
-      persist: cfg.persist || [], storageKey: storageKey(),
+      persist: cfg.persist || [], storageKey: storageKey(), startDir: cfg.startDir,
       // the console text stays only until the program shows its window
       onFirstFrame: function () { con.hidden = !keepConsole; },
       onEnd: function (code) {

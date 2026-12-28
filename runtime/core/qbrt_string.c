@@ -386,9 +386,27 @@ int32_t qbrt_instr(int32_t start, qbrt_str *str, qbrt_str *sub, int32_t passed) 
         return start;
     if (start + sub->len - 1 > str->len)
         return 0;
-    for (int32_t p = start - 1; p + sub->len <= str->len; p++)
-        if (!memcmp(str->chr + p, sub->chr, (size_t)sub->len))
-            return p + 1;
+    /* A place is compared only where the first and the last byte match: a
+     * memcmp at every place made an absent byte 130 times slower than in
+     * qb64pe (#720). memchr skips a stretch without the first byte, but only
+     * after 16 such bytes: a call for each short gap would cost more than the
+     * loop, above all in wasm. */
+    const char *last = str->chr + str->len - sub->len;
+    char first = sub->chr[0], end = sub->chr[sub->len - 1];
+    int misses = 0;
+    for (const char *p = str->chr + start - 1; p <= last; p++) {
+        if (*p == first) {
+            if (p[sub->len - 1] == end && !memcmp(p, sub->chr, (size_t)sub->len))
+                return (int32_t)(p - str->chr) + 1;
+            misses = 0;
+        } else if (++misses == 16) {
+            p = memchr(p, (unsigned char)first, (size_t)(last - p) + 1);
+            if (!p)
+                return 0;
+            p--;
+            misses = 0;
+        }
+    }
     return 0;
 }
 
