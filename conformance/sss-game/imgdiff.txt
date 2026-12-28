@@ -1,23 +1,23 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: c61dd4123519ae14be9739fc58099aa447d1dce7
+# sss: 3588875674207e0417d4c73a7640b2afcb4648c7
 # host: Linux x86_64
 pair same: exit 0, diff none
   imgdiff: 0 of 76800 pixels differ beyond tol 0 (0%, allowed 0%); 0 more within tol; max channel delta 0
-pair frames: exit 1, diff 0b8ee994bc46ebcc696073855fc77f4945783c5297d14ced49410fdba78b7482
-  imgdiff: 27378 of 76800 pixels differ beyond tol 0 (35.6484%, allowed 0%); 0 more within tol; max channel delta 255
-pair frames-mask: exit 1, diff 5047277307406f14640003696fee59638f9b3acdf78b274192020f5641f69e32
-  imgdiff: 26751 of 73600 pixels differ beyond tol 0 (36.3464%, allowed 0%); 0 more within tol; max channel delta 255
-pair frames-masks: exit 1, diff e27480b06bc408c843a50042a6c8de0794e80182115bb316bed2b0918549b9e4
-  imgdiff: 20482 of 54400 pixels differ beyond tol 0 (37.6507%, allowed 0%); 0 more within tol; max channel delta 255
-pair frames-tol: exit 1, diff b8a8351711384820f5d042170734571fc25edae5da420bb13d859f66f78521ce
-  imgdiff: 14709 of 76800 pixels differ beyond tol 40 (19.1523%, allowed 0%); 12669 more within tol; max channel delta 255
+pair frames: exit 1, diff 48f31187cf8ce7ad320664d5ef56ffef734d832221a44bad00666a72e6f5a798
+  imgdiff: 27426 of 76800 pixels differ beyond tol 0 (35.7109%, allowed 0%); 0 more within tol; max channel delta 255
+pair frames-mask: exit 1, diff b5344b4b975c9b62a2229cc2532e9c78343767875e8838c99fa59d94e106d1b9
+  imgdiff: 27381 of 73600 pixels differ beyond tol 0 (37.2024%, allowed 0%); 0 more within tol; max channel delta 255
+pair frames-masks: exit 1, diff 5ca84a73aa8113c2dd03cedbf68f3819952733174e8dc657fca2971e663938c7
+  imgdiff: 21112 of 54400 pixels differ beyond tol 0 (38.8088%, allowed 0%); 0 more within tol; max channel delta 255
+pair frames-tol: exit 1, diff 27734f94dc1459ca758e7cc5d6f2c9f25fda3317edab96f7b7fd2e1ac1a721dc
+  imgdiff: 15184 of 76800 pixels differ beyond tol 40 (19.7708%, allowed 0%); 12242 more within tol; max channel delta 255
 pair frames-tol-all: exit 0, diff none
-  imgdiff: 0 of 76800 pixels differ beyond tol 255 (0%, allowed 0%); 27378 more within tol; max channel delta 255
+  imgdiff: 0 of 76800 pixels differ beyond tol 255 (0%, allowed 0%); 27426 more within tol; max channel delta 255
 pair frames-frac: exit 0, diff none
-  imgdiff: 27378 of 76800 pixels differ beyond tol 0 (35.6484%, allowed 50%); 0 more within tol; max channel delta 255
+  imgdiff: 27426 of 76800 pixels differ beyond tol 0 (35.7109%, allowed 50%); 0 more within tol; max channel delta 255
 pair frames-frac-low: exit 1, diff none
-  imgdiff: 27378 of 76800 pixels differ beyond tol 0 (35.6484%, allowed .01%); 0 more within tol; max channel delta 255
+  imgdiff: 27426 of 76800 pixels differ beyond tol 0 (35.7109%, allowed .01%); 0 more within tol; max channel delta 255
 pair scenes: exit 1, diff b3af7c4c5ce55fe6032c214c0e52938bdd2eb35a5c6a9e871dc983221acbf03e
   imgdiff: 76800 of 76800 pixels differ beyond tol 0 (100%, allowed 0%); 0 more within tol; max channel delta 255
 pair scenes-tol: exit 0, diff 6796794ea22ba820170b4e7787e59f127bcdc29a73bb602cbfd6f822af2f26cc

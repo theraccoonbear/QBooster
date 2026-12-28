@@ -1,11 +1,11 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: c61dd4123519ae14be9739fc58099aa447d1dce7
+# sss: 3588875674207e0417d4c73a7640b2afcb4648c7
 # host: Linux x86_64
 $ sss --version (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+c61dd41
+Super Spaceguy Shooter 0.1.0-dev+3588875
 $ sss --help (exit 0)
-Super Spaceguy Shooter 0.1.0-dev+c61dd41
+Super Spaceguy Shooter 0.1.0-dev+3588875
 
 Usage: sss [options]
 
@@ -45,6 +45,7 @@ Options:
   --ships N              Start every run with N ships (testing)
   --shields N            Start every run with N shield points (testing)
   --fuel N               Start every run with N fuel (testing: a stranded dock)
+  --gig-gap N            With --scene dishes or cantina: pay as if stranded, N credits short of the next jump (testing)
   --pup K,K,K            Place power-ups (shield, fuel, points, oneup) when play starts: in your path, beside it, off-screen; --pup gallery puts one of every kind in a row ahead
   --screenshot-at N,N    Save frames N,... as shot-N.png in the launch folder
 
@@ -60,6 +61,8 @@ Scene names:
   consent
   username
   tutorial
+  dishes
+  cantina
   crawl:intro           (crawl0)
   crawl:stage1          (level1)
   crawl:stage2          (level2)
