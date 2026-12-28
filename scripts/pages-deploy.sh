@@ -21,12 +21,14 @@
 # An apps/ide/index.html names its version in <meta name="ide-version" content="VERSION">. With main's site
 # goes, in the same commit, what nothing needs any more:
 #   - versions that neither the root's index.html nor a preview's names. One that the root's named stays
-#     two days longer, for pages that are open or cached;
+#     two days longer, for pages that are open or cached; one that a preview named does not;
 #   - ide/files that no version left needs;
 #   - pr-N/ of pull requests that are not open. The list comes from gh (GH_TOKEN); without it they stay.
 #
 # The branch only ever gets commits on top: no history is rewritten, nothing is force-pushed. When another
-# push came first, all is done again on top of that. Needs git, jq and gzip.
+# push came first, all is done again on top of that; and so it is when something on the branch could not be
+# read. A run of main that ends after a newer one's deploy changes nothing, unless a person started it
+# (GITHUB_EVENT_NAME is workflow_dispatch). Needs git, jq and perl.
 set -uo pipefail
 export LC_ALL=C
 
@@ -35,7 +37,9 @@ usage() { echo "usage: scripts/pages-deploy.sh SITE [PR_NUMBER]" >&2; exit 2; }
 [ $# -eq 1 ] || [ $# -eq 2 ] || usage
 SITE=$1 PR=${2:-}
 [ $# -eq 1 ] || [[ $PR =~ ^[1-9][0-9]*$ ]] || usage
-[ -f "$SITE/index.html" ] && [ -d "$SITE/apps" ] || die "$SITE is not a site (no index.html or no apps/)"
+[ -f "$SITE/index.html" ] && [ -n "$(find "$SITE/apps" -type f 2>/dev/null | head -n 1)" ] || die "$SITE is not a site (no index.html or nothing in apps/)"
+# only main's site has its place at the root
+[ -n "$PR" ] || [ "${GITHUB_REF:-refs/heads/main}" = refs/heads/main ] || die "no pull request's number, and $GITHUB_REF is not main"
 SITE=$(cd "$SITE" && pwd -P) || exit 1
 KEEP=$((2 * 24 * 3600)) # seconds a version stays after the root's index.html has left it
 HEX='[0-9a-f]\{64\}'
@@ -49,19 +53,35 @@ sums() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a
 [ -z "$(cd "$SITE" && find . ! -type d ! -type f)" ] || die "$SITE has something that is neither a file nor a directory"
 (cd "$SITE" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) >"$T/paths" || exit 1
 ! grep -q '[^A-Za-z0-9._/@+-]' "$T/paths" || die "a file name with other characters than letters, digits and ._/@+-: $(grep -m 1 '[^A-Za-z0-9._/@+-]' "$T/paths")"
-! grep -qE '^(pr-|\.git)' "$T/paths" || die "$SITE has $(grep -m 1 -E '^(pr-|\.git)' "$T/paths")"
+! grep -qiE '^pr-|(^|/)\.git' "$T/paths" || die "$SITE has $(grep -m 1 -iE '^pr-|(^|/)\.git' "$T/paths")"
 sed "s|^|$SITE/|" "$T/paths" | git hash-object -w --no-filters --stdin-paths >"$T/blobs" || die "cannot store the files"
 paste -d ' ' "$T/blobs" "$T/paths" >"$T/all" || exit 1
 grep ' ide/' "$T/all" >"$T/shared"
 grep -v ' ide/' "$T/all" | awk -v to="${PR:+pr-$PR/}" '{ print "100644 " $1 "\t" to $2 }' >"$T/own" || exit 1
 
-# The shared names must fit their content
+# The shared names must fit their content. A file is one gzip member and nothing else: gzip -d takes more
+# than that, a browser's DecompressionStream does not
+unpacked() { # FILE: the SHA-256 of its content; fails when it is not one whole member, or has more after it
+    perl -MCompress::Raw::Zlib -MDigest::SHA -e '
+        open my $f, "<:raw", $ARGV[0] or exit 1;
+        my $z = Compress::Raw::Zlib::Inflate->new(-WindowBits => WANT_GZIP) or exit 1;
+        my ($h, $end) = (Digest::SHA->new(256), 0);
+        while (read $f, my $in, 1 << 20) {
+            exit 1 if $end;
+            my $status = $z->inflate($in, my $out);
+            $h->add($out);
+            $end = $status == Z_STREAM_END;
+            exit 1 if !$end && $status != Z_OK && $status != Z_BUF_ERROR || $end && length $in;
+        }
+        exit 1 if !$end;
+        print $h->hexdigest' "$1" 2>/dev/null
+}
 other=$(grep -v " ide/files/$HEX\.gz\$" "$T/shared" | grep -v -m 1 " ide/v/$HEX/." | cut -d ' ' -f 2)
 [ -z "$other" ] || die "$other: not a name that ide/ can have"
 for f in "$SITE"/ide/files/*; do
     [ -e "$f" ] || continue
     name=$(basename "$f" .gz)
-    [ "$(gzip -dc "$f" 2>/dev/null | sums | cut -c 1-64)" = "$name" ] || die "ide/files/$name.gz is not the file its name says"
+    [ "$(unpacked "$f")" = "$name" ] || die "ide/files/$name.gz is not the file its name says"
 done
 for d in "$SITE"/ide/v/*; do
     [ -e "$d" ] || continue
@@ -69,8 +89,15 @@ for d in "$SITE"/ide/v/*; do
     [ "$(sums <"$T/list" | cut -c 1-64)" = "$(basename "$d")" ] || die "ide/v/$(basename "$d") is not the version its name says"
 done
 
-named() { # stdin: an index.html; the version it names
-    sed -n "s/.*<meta name=\"ide-version\" content=\"\($HEX\)\">.*/\1/p" | head -n 1
+versions() { # stdin: blobs of apps/ide/index.html; adds the version that each names to $T/used
+    local blob
+    while IFS= read -r blob; do
+        git cat-file blob "$blob" </dev/null >"$T/page" || return 1
+        # not knowing the version, the deploy would remove it
+        [ "$(grep -c '<meta name="ide-version"' "$T/page")" = 1 ] &&
+            sed -n "s/.*<meta name=\"ide-version\" content=\"\($HEX\)\">.*/\1/p" "$T/page" | grep . >>"$T/used" ||
+            die "an apps/ide/index.html (blob $blob) does not name one version"
+    done
 }
 paths() { git ls-files -- "$@"; }
 remove() { # stdin: paths to take off the index
@@ -80,7 +107,8 @@ remove() { # stdin: paths to take off the index
 BRANCH=refs/heads/gh-pages BASE=refs/pages-deploy/base
 prepare() { # the index, from the branch as it is now; sets parent
     parent=
-    rm -f "$GIT_INDEX_FILE"
+    rm -f "$GIT_INDEX_FILE" "$T/trees"
+    : >"$T/trees"
     git update-ref -d "$BASE" 2>/dev/null
     if git ls-remote --exit-code origin "$BRANCH" >/dev/null; then
         # every commit and directory, and of the files only those read below
@@ -89,6 +117,19 @@ prepare() { # the index, from the branch as it is now; sets parent
         git read-tree "$parent" || return 1
     else
         [ $? -eq 2 ] || return 1
+    fi
+
+    # a run that ended late does not put an older site back
+    if [ -z "$PR" ] && [ -n "$parent" ] && [ -n "${GITHUB_SHA:-}" ] && [ "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]; then
+        last=$(git log -1 --format=%s --extended-regexp --grep='^deploy: [0-9a-f]{40}$' "$parent" | cut -d ' ' -f 2) || return 1
+        if [ -n "$last" ] && [ "$last" != "$GITHUB_SHA" ]; then
+            order=$(gh api "repos/{owner}/{repo}/compare/$last...$GITHUB_SHA" --jq .status) || order=unknown
+            case $order in
+                behind) echo "pages-deploy: the site is that of $last, which is newer: nothing changes"; exit 0 ;;
+                ahead | diverged) ;;
+                *) echo "pages-deploy: cannot compare with $last, whose site it is now" >&2 ;;
+            esac
+        fi
     fi
 
     # the list is asked for after the fetch: a preview that is there belongs to a pull request opened before
@@ -111,38 +152,37 @@ prepare() { # the index, from the branch as it is now; sets parent
     [ -n "$(paths .nojekyll)" ] || printf '100644 %s\t.nojekyll\n' "$(git hash-object -w --stdin </dev/null)" | git update-index --add --index-info || return 1
 
     # the shared names that are not there yet
-    paths ide | sort >"$T/there"
+    paths ide | sort >"$T/there" || return 1
     while read -r blob path; do
         grep -qxF "$path" "$T/there" || printf '100644 %s\t%s\n' "$blob" "$path"
     done <"$T/shared" >"$T/new"
     git update-index --add --index-info <"$T/new" || return 1
-    paths ide | sort >"$T/there"
+    paths ide | sort >"$T/there" || return 1
 
     # the versions in use: those an index.html names now, and those the root's named until KEEP ago
-    if [ -n "$PR" ]; then paths "pr-$PR/apps/ide/index.html"; else paths | grep -E '^(pr-[0-9]+/)?apps/ide/index\.html$'; fi | while IFS= read -r p; do
-        git cat-file blob ":$p" | named
-    done >"$T/used"
+    : >"$T/used"
+    git ls-files -s | awk -F '\t' -v pr="$PR" '$2 ~ (pr ? "^pr-" pr "/apps/ide/index[.]html$" : "^(pr-[0-9]+/)?apps/ide/index[.]html$") { split($1, f, " "); print f[2] }' >"$T/pages" || return 1
     if [ -z "$PR" ] && [ -n "$parent" ]; then
         # each commit that is young enough ended what its parent had; the new commit ends the parent's
-        now=$(date +%s)
-        {
-            echo "$parent"
-            git log --first-parent --since="$((now - KEEP))" --format='%P' "$parent" | cut -d ' ' -f 1
-        } | sed '/^$/d' | while IFS= read -r c; do git ls-tree "$c" apps/ide/index.html; done | awk '{ print $3 }' | sort -u |
-            while IFS= read -r blob; do git cat-file blob "$blob" | named; done >>"$T/used"
+        git log --first-parent --since="$(($(date +%s) - KEEP))" --format='%P' "$parent" >"$T/commits" || return 1
+        echo "$parent" >>"$T/commits"
+        while read -r c _; do
+            [ -z "$c" ] || git ls-tree "$c" apps/ide/index.html >>"$T/trees" || return 1
+        done <"$T/commits"
+        awk '{ print $3 }' "$T/trees" >>"$T/pages" || return 1
     fi
-    sort -u -o "$T/used" "$T/used"
+    sort -u -o "$T/pages" "$T/pages" && versions <"$T/pages" && sort -u -o "$T/used" "$T/used" || return 1
     while IFS= read -r v; do
         [ -n "$(paths "ide/v/$v/files.json")" ] || die "a page names the version $v, which is not in ide/v or has no files.json"
-        git cat-file blob ":ide/v/$v/files.json" | jq -r '.files[] | "ide/files/\(.sha256).gz"' | sort -u >"$T/needs"
-        [ -s "$T/needs" ] || die "ide/v/$v/files.json names no files"
+        git cat-file blob ":ide/v/$v/files.json" >"$T/list" || return 1
+        jq -r '.files[] | "ide/files/\(.sha256).gz"' "$T/list" | sort -u >"$T/needs" && [ -s "$T/needs" ] || die "ide/v/$v/files.json names no files"
         missing=$(comm -23 "$T/needs" "$T/there" | head -n 1)
         [ -z "$missing" ] || die "the version $v needs $missing, which is not there"
         cat "$T/needs"
-        paths "ide/v/$v"
+        paths "ide/v/$v" || return 1
     done <"$T/used" >"$T/keep"
     [ -z "$PR" ] || return 0
-    sort -u -o "$T/keep" "$T/keep"
+    sort -u -o "$T/keep" "$T/keep" || return 1
     comm -23 "$T/there" "$T/keep" | remove
 }
 

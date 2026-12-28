@@ -15,7 +15,7 @@ T=$(mktemp -d "$ROOT/build/pages-deploy-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 LC_ALL=C
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
-unset GITHUB_SHA GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+unset GITHUB_SHA GITHUB_REF GITHUB_EVENT_NAME GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 fail=0
 ok() { # NAME STATUS
@@ -24,9 +24,10 @@ ok() { # NAME STATUS
 sums() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
 sha() { sums | cut -c 1-64; }
 
-# gh: the open pull requests of $T/open, or a failure while there is none
+# gh: the open pull requests of $T/open and how two commits compare in $T/order, or a failure while there is
+# no such file
 mkdir "$T/bin" || exit 2
-printf '#!/bin/sh\nexec cat "%s/open"\n' "$T" >"$T/bin/gh" && chmod +x "$T/bin/gh" || exit 2
+printf '#!/bin/sh\n[ "$1" != api ] || { echo "$2" >"%s/asked"; exec cat "%s/order"; }\nexec cat "%s/open"\n' "$T" "$T" "$T" >"$T/bin/gh" && chmod +x "$T/bin/gh" || exit 2
 echo 7 >"$T/open"
 
 git init -q --bare "$T/remote.git" && git -C "$T/remote.git" config uploadpack.allowFilter true || exit 2
@@ -81,10 +82,10 @@ ide=$(R rev-parse gh-pages:ide)
 deploy "$T/s1" 7 && has pr-7/apps/ide/index.html && no pr-7/ide && [ "$(R rev-parse gh-pages:ide)" = "$ide" ] && has apps/game/index.html
 ok "a preview of the same version adds nothing to ide/" $?
 
-# another gzip gives other bytes for the same content
+# another gzip gives other bytes for the same content, here with a file name in the header
 site "$T/s1b" one compiler kit1
 f=$(printf compiler | sha)
-printf compiler | gzip -n -1 >"$T/s1b/ide/files/$f.gz" && printf '' | gzip -n >>"$T/s1b/ide/files/$f.gz"
+printf compiler >"$T/compiler" && gzip -N -c "$T/compiler" >"$T/s1b/ide/files/$f.gz" && ! cmp -s "$T/s1/ide/files/$f.gz" "$T/s1b/ide/files/$f.gz" || exit 2
 deploy "$T/s1b" 7 && [ "$(R rev-parse gh-pages:ide)" = "$ide" ]
 ok "a file that is there is left alone, however it is compressed" $?
 
@@ -108,17 +109,23 @@ V4=$V
 deploy "$T/s4" && has "ide/v/$V1/files.json" && has "ide/v/$V2/files.json" && has "ide/v/$V4/files.json"
 ok "and stays for the deploys after that" $?
 
-# the same history, three days older
-old=
-for c in $(R rev-list --reverse gh-pages); do
-    old=$(GIT_COMMITTER_DATE="$(($(R log -1 --format=%ct "$c") - 3 * 86400)) +0000" R commit-tree ${old:+-p "$old"} -m old "$c^{tree}") || exit 2
-done
-R update-ref refs/heads/gh-pages "$old" || exit 2
+age() { # HOURS: the same history, so much older
+    local c old=
+    for c in $(R rev-list --reverse gh-pages); do
+        old=$(GIT_COMMITTER_DATE="$(($(R log -1 --format=%ct "$c") - $1 * 3600)) +0000" R commit-tree ${old:+-p "$old"} -m old "$c^{tree}") || exit 2
+    done
+    R update-ref refs/heads/gh-pages "$old" || exit 2
+}
+age 47
+echo x >"$T/s4/x.txt"
+deploy "$T/s4" && has "ide/v/$V1/files.json" && has "ide/v/$V2/files.json" && has "ide/files/$(printf kit1 | sha).gz"
+ok "a version stays 47 hours after main has left it" $?
+age 2
 site "$T/s5" five compiler kit5
 V5=$V
 deploy "$T/s5" && no "ide/v/$V1" && no "ide/v/$V2" && has "ide/v/$V4/files.json" && has "ide/v/$V5/files.json" &&
     has "ide/v/$V3/files.json" && no "ide/files/$(printf kit1 | sha).gz" && has "ide/files/$f.gz"
-ok "versions main left long ago go; the one it leaves now and a preview's stay" $?
+ok "and goes after 49; the one main leaves now and a preview's stay" $?
 
 # previews of closed pull requests
 printf '7\n8\n' >"$T/open"
@@ -145,9 +152,9 @@ ok "no pull request is open" $?
 
 # what a deploy replaces
 echo 7 >"$T/open"
-cp -r "$T/s5" "$T/s6" && mv "$T/s6/apps/game" "$T/s6/apps/other" && rm "$T/s6/more.txt" || exit 2
-deploy "$T/s6" 7 && deploy "$T/s6" && no apps/game && has apps/other/index.html && has more.txt
-ok "apps/ is replaced as a whole, a file of the root stays" $?
+cp -r "$T/s5" "$T/s6" && mv "$T/s6/apps/game" "$T/s6/apps/other" && mv "$T/s6/runtime/page.js" "$T/s6/runtime/new.js" && rm "$T/s6/more.txt" || exit 2
+deploy "$T/s6" 7 && deploy "$T/s6" && no apps/game && has apps/other/index.html && no runtime/page.js && has runtime/new.js && has more.txt
+ok "apps/ and runtime/ are replaced as a whole, a file of the root stays" $?
 rm -r "$T/s6/apps/other"
 deploy "$T/s6" 7 && no pr-7/apps/other && has apps/other/index.html
 ok "a preview is replaced as a whole and leaves the root" $?
@@ -167,6 +174,75 @@ deploy "$T/s6" && has late.txt && [ "$(R log --format=%s -1 gh-pages^)" = other 
 ok "a push that came first is kept" $?
 rm "$T/work/.git/hooks/pre-push"
 
+# git, with something before its COMMAND: once, or as long as $T/again is there
+git=$(command -v git)
+before() { # COMMAND SHELL-CODE
+    rm -f "$T/did"
+    printf '#!/bin/sh\nif [ "$1" = %s ] && { [ ! -e "%s/did" ] || [ -e "%s/again" ]; }; then : >"%s/did"\n%s\nfi\nexec "%s" "$@"\n' "$1" "$T" "$T" "$T" "$2" "$git" >"$T/bin/git" && chmod +x "$T/bin/git" || exit 2
+}
+# before the push has looked at the branch: a forced one would take the other's place
+before push 'c=$(env -u GIT_INDEX_FILE "'"$git"'" -C "'"$T"'/remote.git" commit-tree -p gh-pages -m other2 "gh-pages^{tree}") && "'"$git"'" -C "'"$T"'/remote.git" update-ref refs/heads/gh-pages "$c"'
+echo later >"$T/s6/later.txt"
+at=$(head_)
+deploy "$T/s6" && has later.txt && [ "$(R log --format=%s -1 gh-pages^)" = other2 ] && [ "$(R rev-parse gh-pages~2)" = "$at" ]
+ok "nothing is forced over a push that came first" $?
+
+# a file of the branch that cannot be read, in a checkout that does not have it yet
+again() { # a new checkout
+    rm -rf "$T/work" && git init -q "$T/work" && git -C "$T/work" commit -q --allow-empty -m start && git -C "$T/work" remote add origin "file://$T/remote.git" || exit 2
+}
+site "$T/s7" seven compiler kit7
+V7=$V
+rm -f "$T/bin/git"
+deploy "$T/s7" 7 || exit 2
+again
+rm -f "$T/count"
+touch "$T/again"
+before cat-file 'echo x >>"'"$T"'/count"'
+echo 0 >"$T/s6/later.txt"
+deploy "$T/s6" || exit 2
+reads=$(wc -l <"$T/count" | tr -d ' ')
+# at least two pages and the files.json of the versions they name
+[ "$reads" -ge 4 ]
+ok "reads of the branch's files: $reads" $?
+for n in $(seq "$reads"); do
+    # the nth read fails
+    again
+    rm -f "$T/count"
+    touch "$T/again"
+    before cat-file 'echo x >>"'"$T"'/count"; [ "$(wc -l <"'"$T"'/count" | tr -d " ")" != '$n' ] || exit 128'
+    echo "$n" >"$T/s6/later.txt"
+    deploy "$T/s6" && grep -q "try 1: cannot read the branch" "$T/out" && has "ide/v/$V7/files.json" && has "ide/files/$(printf kit7 | sha).gz" &&
+        has "ide/v/$V5/files.json" && [ "$(R show gh-pages:later.txt)" = "$n" ]
+    ok "a file of the branch that cannot be read the first time (read $n of $reads)" $?
+done
+at=$(head_)
+again
+before cat-file 'exit 128'
+echo never >"$T/s6/later.txt"
+! deploy "$T/s6" && [ "$(head_)" = "$at" ]
+ok "and that cannot be read at all: nothing changes" $?
+rm -f "$T/again" "$T/bin/git"
+
+# a run of an older commit that ends late
+old=1111111111111111111111111111111111111111 new=2222222222222222222222222222222222222222
+echo ahead >"$T/order"
+echo new >"$T/s6/later.txt"
+GITHUB_SHA=$new deploy "$T/s6" && [ "$(R show gh-pages:later.txt)" = new ] || exit 2
+echo old >"$T/s6/later.txt"
+echo behind >"$T/order"
+at=$(head_)
+GITHUB_SHA=$old deploy "$T/s6" && [ "$(head_)" = "$at" ] && grep -q "which is newer" "$T/out" && grep -q "compare/$new...$old\$" "$T/asked"
+ok "an older commit's site does not take a newer one's place" $?
+GITHUB_SHA=$old deploy "$T/s6" 7 && [ "$(R show gh-pages:pr-7/later.txt)" = old ]
+ok "a preview is not compared" $?
+GITHUB_SHA=$old GITHUB_EVENT_NAME=workflow_dispatch deploy "$T/s6" && [ "$(R show gh-pages:later.txt)" = old ]
+ok "it does when a person started the run" $?
+rm "$T/order"
+echo new >"$T/s6/later.txt"
+GITHUB_SHA=$new deploy "$T/s6" && [ "$(R show gh-pages:later.txt)" = new ]
+ok "an order that cannot be had does not stop the deploy" $?
+
 # refused, with the branch as it was
 at=$(head_)
 refuse() { # NAME WANTED-TEXT ARGS...
@@ -178,6 +254,17 @@ refuse() { # NAME WANTED-TEXT ARGS...
 bad() { rm -rf "$T/bad" && cp -r "$T/s6" "$T/bad" || exit 2; }
 bad; echo other | gzip >"$T/bad/ide/files/$f.gz"
 refuse "a shared file with other content than its name says" "not the file its name says" "$T/bad" 7
+for i in 1 2 3 4; do
+    bad
+    p=$T/bad/ide/files/$f.gz
+    case $i in
+        1) what="something after it" && printf JUNK >>"$p" ;;
+        2) what="zeros after it" && head -c 16 /dev/zero >>"$p" ;;
+        3) what="a second member" && printf '' | gzip -n >>"$p" ;;
+        4) what="its end missing" && head -c $(($(wc -c <"$p") - 8)) "$p" >"$T/cut" && mv "$T/cut" "$p" ;;
+    esac
+    refuse "a shared file with $what" "not the file its name says" "$T/bad" 7
+done
 bad; echo other >"$T/bad/ide/v/$V5/jspi/ide.wasm"
 refuse "a version with a changed file" "not the version its name says" "$T/bad" 7
 bad; echo other >"$T/bad/ide/v/$V5/more.html"
@@ -190,6 +277,16 @@ site "$T/bad" six compiler kit6; rm "$T/bad/ide/files/$(printf kit6 | sha).gz"
 refuse "a version without one of its files" "which is not there" "$T/bad" 7
 site "$T/bad" seven compiler; rm -r "$T/bad/ide/v"
 refuse "a page whose version is missing" "which is not in ide/v" "$T/bad" 7
+bad; sed 's/name="ide-version" \(content="[0-9a-f]*"\)/\1 name="ide-version"/' "$T/s6/apps/ide/index.html" >"$T/bad/apps/ide/index.html"
+refuse "a page that names its version in another form" "does not name one version" "$T/bad"
+refuse "such a preview" "does not name one version" "$T/bad" 7
+bad; sed -n '2p' "$T/s2/apps/ide/index.html" >>"$T/bad/apps/ide/index.html"
+refuse "a page that names two versions" "does not name one version" "$T/bad"
+bad; rm -r "$T/bad/apps" && mkdir "$T/bad/apps"
+refuse "a site with an empty apps/" "nothing in apps/" "$T/bad"
+bad; mkdir -p "$T/bad/apps/x/.git" && echo x >"$T/bad/apps/x/.git/config"
+refuse "a repository in the site" "has apps/x/.git/config" "$T/bad"
+GITHUB_REF=refs/pull/7/merge refuse "the root from anything but main" "is not main" "$T/s6"
 bad; mkdir "$T/bad/pr-9" && echo x >"$T/bad/pr-9/index.html"
 refuse "a site with a preview in it" "has pr-9/index.html" "$T/bad"
 bad; ln -s index.html "$T/bad/link.html"
@@ -200,7 +297,7 @@ refuse "a directory that is no site" "is not a site" "$T/bin"
 refuse "a number that is none" "usage" "$T/s6" 7/x
 # a checkout that never had the branch's files does not download them
 git init -q "$T/new" && git -C "$T/new" commit -q --allow-empty -m start && git -C "$T/new" remote add origin "file://$T/remote.git" || exit 2
-mv "$T/work" "$T/work1" && mv "$T/new" "$T/work" && rm "$T/s6/late.txt" && echo x >"$T/s6/x.txt" || exit 2
+rm -rf "$T/work" && mv "$T/new" "$T/work" && rm "$T/s6/late.txt" && echo x >"$T/s6/x.txt" || exit 2
 deploy "$T/s6" && has x.txt &&
     [ "$(git -C "$T/work" rev-list --objects --missing=print refs/pages-deploy/base | grep -c '^?')" -gt 10 ]
 ok "the branch's files are not downloaded" $?
