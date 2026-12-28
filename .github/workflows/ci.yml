@@ -678,7 +678,7 @@ jobs:
 
   # The page that compiles and runs BASIC by itself (docs/adr/1731-*.md), in headless Chrome. The
   # compiler is fetched here, by checksum, because the container has no network. Nothing of it is
-  # kept: publishing it needs a go-ahead (scripts/web-unpublished-test.sh).
+  # kept (scripts/web-unpublished-test.sh); the IDE's page has a build of its own.
   web-run:
     runs-on: ubuntu-24.04
     env:
@@ -690,7 +690,8 @@ jobs:
       - run: scripts/dev.sh make TARGET=wasm web-run-test
 
   # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
-  # in headless Chrome. Nothing of it may be kept, screenshots included (scripts/web-unpublished-test.sh).
+  # in headless Chrome. What the site publishes of it (scripts/web-ide-publish.sh, docs/adr/1767-*.md) is kept
+  # for the site job; nothing else is, screenshots included (scripts/web-unpublished-test.sh).
   web-ide:
     runs-on: ubuntu-24.04
     env:
@@ -700,6 +701,13 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/fetch-web-clang.sh
       - run: scripts/dev.sh make TARGET=wasm web-ide-test
+      - run: scripts/dev.sh scripts/web-ide-publish.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-app-ide
+          path: build/web-apps/ide/
+          retention-days: 3
+          if-no-files-found: error
 
   # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
@@ -773,10 +781,10 @@ jobs:
   # The site (docs/adr/1550-*.md): the gallery, the shared page code in runtime/ and each
   # publishable app of apps/apps.json under apps/NAME/ (SSS: the reusable workflow's page).
   # scripts/apps-check.sh --site verifies it; headless Chrome then loads the gallery, follows an
-  # old-style SSS link and runs SSS from apps/sss/ (scripts/web-site-test.sh). The artifact `site`
+  # old-style SSS link, runs SSS from apps/sss/ and uses the IDE (scripts/web-site-test.sh). The artifact `site`
   # is what the pages job publishes.
   site:
-    needs: [sss-web-reusable, web-apps]
+    needs: [sss-web-reusable, web-apps, web-ide]
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -797,6 +805,7 @@ jobs:
         with:
           name: site
           path: build/site/
+          retention-days: 3
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -809,7 +818,8 @@ jobs:
   # pushes to main and pull requests from this repository deploy; a fork's never does. The web job
   # (SSS's own page, web-test) must pass too. scripts/pages-deploy.sh makes one commit, stores what
   # the site and the previews share once, and removes the previews of closed pull requests
-  # (docs/adr/1767-*.md).
+  # (docs/adr/1767-*.md). A preview is deployed by the base branch's script, so that a mistake in the
+  # script of a pull request reaches the branch only after the merge.
   pages:
     needs: [web, site]
     if: >-
@@ -825,7 +835,13 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
+      # a push has no base: its own commit
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      # a base from before the script
+      - if: hashFiles('scripts/pages-deploy.sh') == ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site

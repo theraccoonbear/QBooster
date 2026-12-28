@@ -22,7 +22,7 @@
     c.setAttribute('aria-labelledby', h.id);
     c.appendChild(h);
     c.appendChild(el('p', '', app.description));
-    var play = el('a', 'play', 'Play ' + app.title);
+    var play = el('a', 'play', (app.action || 'Play') + ' ' + app.title);
     play.href = 'apps/' + app.name + '/';
     play.dataset.app = app.name;
     c.appendChild(play);

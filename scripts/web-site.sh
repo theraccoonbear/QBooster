@@ -15,6 +15,8 @@
 #   runtime/page.js                       the one copy of the page code
 #   apps/NAME/                            each publishable app's page, loading
 #                                         ../../runtime/page.js
+#   apps/ide/index.html, ide/             the browser IDE (scripts/web-ide-publish.sh's page/ and
+#                                         ide/; docs/adr/1767-*.md)
 # Every publishable app of the manifest needs a PAGE_DIR; a PAGE_DIR for an
 # app that is not publishable is left out of the site, and one for an unknown
 # name is an error. A page's own page.js must equal runtime/backends/browser/
@@ -69,6 +71,7 @@ for name in $(jq -r '.apps[] | select(.source.kind == "pin") | .name' "$MANIFEST
     pins=$(jq -c --arg n "$name" --arg s "$sha" '. + {($n): $s}' <<<"$pins")
 done
 jq --argjson pins "$pins" '{apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue, licence}
+    + (if .action then {action} else {} end)
     + (if .credit then {credit: (.credit + {commit: $pins[.name]})} else {} end)]}' \
     "$MANIFEST" >"$OUT/apps.json" || exit 2
 
@@ -80,6 +83,11 @@ for name in $(jq -r '.apps[].name' "$MANIFEST"); do
     fi
     src=${PAGE[$name]:-}
     [ -n "$src" ] || die "no page directory for the publishable app $name"
+    if [ "$(jq -r --arg n "$name" '.apps[] | select(.name == $n) | .source.kind' "$MANIFEST")" = ide ]; then
+        cp -r "$src/page" "$OUT/apps/$name" && cp -r "$src/ide" "$OUT/ide" || exit 2
+        echo "web-site: apps/$name and ide/"
+        continue
+    fi
     cmp -s "$src/page.js" "$ROOT/runtime/backends/browser/page.js" || die "$src/page.js is not this checkout's runtime/backends/browser/page.js"
     cp -r "$src" "$OUT/apps/$name" || exit 2
     up=$(jq -r --arg n "$name" '.apps[] | select(.name == $n) | .storage_key_up // 0' "$MANIFEST")

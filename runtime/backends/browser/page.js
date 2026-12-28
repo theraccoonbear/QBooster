@@ -8,7 +8,8 @@
 // build's exports are promising, so WebAssembly.promising must be defined too.
 // Page parameters:
 //   ?wasm=jspi|asyncify   use that build whatever the browser has
-//   ?args=A+B             the program's arguments instead of the build's
+//   ?args=A+B             the program's arguments instead of the build's; no effect with
+//                         config.js's fixedArgs
 //   ?console=1            keep the console text shown over the frames
 //   ?scale=N              N page pixels per screen pixel in a window (1: the
 //                         size a desktop window has), instead of the largest
@@ -29,7 +30,7 @@
     typeof WebAssembly.promising === 'function';
   var forced = params.get('wasm');
   var mech = cfg.jspiOnly ? 'jspi' : forced === 'jspi' || forced === 'asyncify' ? forced : jspi ? 'jspi' : 'asyncify';
-  var args = params.has('args') ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
+  var args = params.has('args') && !cfg.fixedArgs ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
   var keepConsole = params.get('console') === '1';
   var touch = params.get('touch') === '1' ? 'on' : params.get('touch') === '0' ? 'off' : 'auto';
   var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;

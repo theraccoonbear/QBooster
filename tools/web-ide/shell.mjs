@@ -204,6 +204,14 @@ function serve(line, nowait) {
   // the helper scripts beside the log: nothing in a page runs them
   if (name === 'chmod')
     return 0;
+  // Help: the IDE looks for curl, then has it fetch a page of its wiki. The page has no help files and fetches
+  // none (docs/adr/1767-*.md); with no answer the IDE says in its help window that the download failed
+  if (name === 'curl' && args[0] === '--version')
+    return 0;
+  if (name === 'curl' && args.includes('-o')) {
+    panel.show(`This page does not have the IDE's help. It is on the web: ${args.at(-1).replace(/\/index\.php\?.*$/, '')}`);
+    return 1;
+  }
   if (name === 'xdg-open' && /(^|\/)compilelog\.txt$/.test(args[0]) && exists(args[0])) {
     panel.show(text(args[0]));
     return 0;

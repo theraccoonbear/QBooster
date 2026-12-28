@@ -9,8 +9,8 @@
 # hyphens, a title, a description, a boolean publishable, a size_budget_mb and
 # a source of kind pin (ref_file holding a 40-digit commit SHA, or, with source.name, a
 # "NAME SHA URL" line of that name, as oracle-programs.ref has; and a fetch script), reusable
-# (a workflow of .github/workflows and a ref_file with a 40-digit SHA) or
-# in-repo (an existing path). An entry with publishable true carries the
+# (a workflow of .github/workflows and a ref_file with a 40-digit SHA), in-repo (an existing path) or ide (the
+# browser IDE, by the name ide; docs/adr/1767-*.md). An entry with publishable true carries the
 # licence line quoted from the program's licence (licence.text) and its https
 # address (licence.url): nothing is published without one. A pinned program also names its
 # credit: author, repo (https) and licence_file, the file of its repository that holds the
@@ -24,10 +24,11 @@
 # non-publishable app is absent, and so is it from the site's apps.json; the
 # whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
 # have, a .wasm only as the one of an app's jspi/ or asyncify/, and not the kit's glue, whatever its
-# name: so none of the page that compiles BASIC, its compiler and its kit, which are not published
-# (docs/adr/1731-*.md). Nor does it hold the QB64-PE IDE built for a page (docs/adr/1711-*.md, #708),
-# under any name: that build and its data have a sentence that says so, its config.js has shell, and its
-# scripts list the IDE's folders.
+# name: so none of the page that compiles BASIC, its compiler and its kit (docs/adr/1731-*.md). Nor does it
+# hold the QB64-PE IDE built for a page (docs/adr/1711-*.md) under any name: that build and its data have a
+# sentence that says so, its config.js has shell, and its scripts list the IDE's folders. All of these may be
+# in one place only, the site's ide/, when the manifest has the IDE as a publishable app; what is there is
+# checked file by file by scripts/web-ide-check.sh (docs/adr/1767-*.md).
 #
 # Nothing is written. The first problem found is printed on standard error and
 # the exit status is 1 (2 for a usage error).
@@ -101,7 +102,8 @@ for ((i = 0; i < n; i++)); do
         p=$(field .source.path)
         [ -n "$p" ] && [ -e "$ROOT/$p" ] || die "$at: source.path '$p' does not exist"
         ;;
-    *) die "$at: source.kind must be pin, reusable or in-repo, not '$kind'" ;;
+    ide) [ "$name" = ide ] || die "$at: source.kind ide is for the app ide only" ;;
+    *) die "$at: source.kind must be pin, reusable, in-repo or ide, not '$kind'" ;;
     esac
     if [ "$(field .publishable)" = true ]; then
         [ -n "$(field .licence.text)" ] || die "$at: publishable but no licence.text (the quoted licence line)"
@@ -127,29 +129,36 @@ listed=$(jq -r '.apps[].name' "$SITE/apps.json" 2>/dev/null | sort) || die "$SIT
 [ -d "$SITE/apps" ] || die "no $SITE/apps"
 present=$(ls -A "$SITE/apps" | sort)
 [ "$present" = "$pub" ] || die "$SITE/apps holds [$(echo $present)], the publishable apps are [$(echo $pub)]"
+ide=$(jq -r '.apps[] | select(.publishable == true and .source.kind == "ide") | .name' "$MANIFEST")
+[ -n "$ide" ] || [ ! -e "$SITE/ide" ] || die "$SITE/ide is there, and the manifest has no publishable app of the kind ide"
+[ -z "$ide" ] || "$ROOT/scripts/web-ide-check.sh" "$SITE" || exit 1
 for name in $pub; do
-    d=$SITE/apps/$name
-    for f in index.html config.js sizes.txt; do
-        [ -s "$d/$f" ] || die "$d/$f is missing or empty"
-    done
-    if [ "$(jq -r ".apps[] | select(.name == \"$name\") | .credit | type" "$MANIFEST")" = object ]; then
-        for f in credits.html LICENSE.txt; do
-            [ -s "$d/$f" ] || die "$d/$f is missing or empty (the app has a credit)"
+    d=$SITE/apps/$name dirs=("$SITE/apps/$name")
+    if [ "$name" = "$ide" ]; then
+        dirs+=("$SITE/ide")
+    else
+        for f in index.html config.js sizes.txt; do
+            [ -s "$d/$f" ] || die "$d/$f is missing or empty"
         done
+        if [ "$(jq -r ".apps[] | select(.name == \"$name\") | .credit | type" "$MANIFEST")" = object ]; then
+            for f in credits.html LICENSE.txt; do
+                [ -s "$d/$f" ] || die "$d/$f is missing or empty (the app has a credit)"
+            done
+        fi
+        [ ! -e "$d/page.js" ] || die "$d/page.js: an app of the site loads /runtime/page.js"
+        grep -q '<script src="\.\./\.\./runtime/page\.js"></script>' "$d/index.html" || die "$d/index.html does not load ../../runtime/page.js"
     fi
-    [ ! -e "$d/page.js" ] || die "$d/page.js: an app of the site loads /runtime/page.js"
-    grep -q '<script src="\.\./\.\./runtime/page\.js"></script>' "$d/index.html" || die "$d/index.html does not load ../../runtime/page.js"
-    bytes=$(find "$d" -type f -exec cat {} + | wc -c | tr -d ' ')
+    bytes=$(find "${dirs[@]}" -type f -exec cat {} + | wc -c | tr -d ' ')
     budget=$(jq -r ".apps[] | select(.name == \"$name\") | .size_budget_mb" "$MANIFEST")
-    awk -v b="$bytes" -v m="$budget" 'BEGIN { exit !(b <= m * 1048576) }' || die "$d is $bytes bytes, over its budget of $budget MB"
+    awk -v b="$bytes" -v m="$budget" 'BEGIN { exit !(b <= m * 1048576) }' || die "${dirs[*]}: $bytes bytes, over its budget of $budget MB"
 done
 while IFS= read -r f; do
     p=${f#"$SITE"/}
-    # tools/web-ide/insert.bas and scripts/web-ide.sh put the sentence there
-    ! LC_ALL=C grep -qaF 'this build must not be published' "$f" || die "$f: of the build of the QB64-PE IDE, which must not be published"
+    # tools/web-ide/insert.bas and scripts/web-ide-stage.sh put the sentence there
+    ! LC_ALL=C grep -qaF 'web-ide: this is the QB64-PE IDE' "$f" || die "$f: of the build of the QB64-PE IDE, whose place is ide/ only"
     case "$p" in
-    */config.js) ! grep -qE '^ *"?shell"? *:' "$f" || die "$f: has shell, as only the QB64-PE IDE's page does, which must not be published" ;;
-    *.js) ! grep -qE 'internal/(help|temp|support)' "$f" || die "$f: names files of the QB64-PE IDE, which must not be published" ;;
+    */config.js) ! grep -qE '^ *"?shell"? *:' "$f" || die "$f: has shell, as only the QB64-PE IDE's page does, whose place is ide/ only" ;;
+    *.js) ! grep -qE 'internal/(help|temp|support)' "$f" || die "$f: names files of the QB64-PE IDE, whose place is ide/ only" ;;
     esac
     case "$p" in
     apps/*/jspi/*/* | apps/*/asyncify/*/*) die "$f: not a file of the gallery or of an app's page" ;;
@@ -162,7 +171,7 @@ while IFS= read -r f; do
     apps.json | *.html | *.css | *.txt | *.data | *.png | *.svg | *.ico) ;;
     *) die "$f: not a file of the gallery or of an app's page" ;;
     esac
-done < <(find "$SITE" ! -type d | sort)
+done < <(find "$SITE" -path "$SITE/ide" -prune -o ! -type d -print | sort)
 total=$(find "$SITE" -type f -exec cat {} + | wc -c | tr -d ' ')
 awk -v b="$total" -v m="${SITE_MAX_MB:-400}" 'BEGIN { exit !(b <= m * 1048576) }' || die "$SITE is $total bytes, over ${SITE_MAX_MB:-400} MB"
 echo "apps-check: site $SITE ok ($(echo $pub | wc -w) apps, $total bytes)"
