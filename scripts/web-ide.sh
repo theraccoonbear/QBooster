@@ -34,6 +34,9 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 DIR=$ROOT/build/web-ide MARK=$ROOT/build/web-ide/.made-by-web-ide
 QB=${QBOOSTER_QB64PE_DIR:-/opt/qb64pe}
+# more keys on the bar above a phone's keyboard (docs/adr/1779-*.md)
+TOUCH='{ "keyboard": { "actions": [ { "label": "Run", "keys": ["F5"] }, { "label": "Save", "keys": ["ControlLeft", "KeyS"] },
+    { "label": "Undo", "keys": ["ControlLeft", "KeyZ"] } ] } }'
 die() { echo "web-ide: $*" >&2; exit 2; }
 
 BUILD_ONLY=0 PORT=8068
@@ -86,7 +89,7 @@ build() {
     echo "web-ide: this build must not be published" >"$DIR/stage/internal/temp/web-ide.txt"
 
     : >"$DIR/objects/.used"
-    QBOOSTER_JOBS=${QBOOSTER_JOBS:-2} QBOOSTER_CC_CACHE=$DIR/objects scripts/web-build.sh --jspi-only --shell web-ide/shell.mjs \
+    QBOOSTER_JOBS=${QBOOSTER_JOBS:-2} QBOOSTER_CC_CACHE=$DIR/objects scripts/web-build.sh --jspi-only --shell web-ide/shell.mjs --touch "$TOUCH" \
         --title 'IDE (local build)' --program /app/qb64pe --data "$DIR/stage@/app" "$DIR/tree/source/qb64pe.bas" "$DIR/new" >"$DIR/build.log" 2>&1 </dev/null || {
         node scripts/web-ide-log.mjs "$DIR/build.log" >&2
         die "cannot build the IDE"

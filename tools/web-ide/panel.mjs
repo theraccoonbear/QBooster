@@ -10,7 +10,7 @@
 //
 // A program that showed a window goes away when it ends, as its window does on a desktop. The text of a
 // console program, or of one that ended with a status, stays until a key or Close.
-import { ProgramFrame } from '../run/frame.mjs';
+import { ProgramFrame, keepVisible } from '../run/frame.mjs';
 
 const STYLE = `
 #ide-box, #ide-program { font: 14px sans-serif; color: #ddd; }
@@ -44,6 +44,7 @@ export class Panel {
     this.#cancel = cancel;
     document.head.append(Object.assign(document.createElement('style'), { textContent: STYLE }));
     document.body.insertAdjacentHTML('beforeend', HTML);
+    keepVisible(at('ide-program'));
     // the runtime takes every key of the page for the IDE
     for (const type of ['keydown', 'keyup'])
       at('ide-program').addEventListener(type, (e) => e.stopPropagation());
@@ -104,7 +105,9 @@ export class Panel {
     at('ide-stop').textContent = 'Stop';
     at('ide-state').textContent = 'Starting';
     return new Promise((end) => {
-      const p = this.#program = { end, ended: false, status: 0 };
+      // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
+      const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
+      const p = this.#program = { end, typing, ended: false, status: 0 };
       const over = (text) => {
         p.ended = true;
         at('ide-stop').textContent = 'Close';
@@ -146,6 +149,7 @@ export class Panel {
     at('ide-program').hidden = true;
     // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
     document.activeElement?.blur();
+    p.typing?.focus({ preventScroll: true });
     p.end(p.status);
   }
 

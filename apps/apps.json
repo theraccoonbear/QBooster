@@ -20,6 +20,7 @@
       "data": ["assets@/app/assets"],
       "program": "/app/sss",
       "persist": [],
+      "touch": "pad",
       "build_vars": "tools/apps/sss/build-vars",
       "args": [],
       "storage_key_up": 2,

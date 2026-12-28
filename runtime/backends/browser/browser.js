@@ -19,7 +19,8 @@
 //     changes; gamepads by navigator.getGamepads; the touch controls
 //     (touch.js) as one more gamepad, or for a program with a touch layout as
 //     on-screen keys (docs/adr/1668-*.md), beside the part of the stage the
-//     canvas is placed in.
+//     canvas is placed in; for a program that names none, the device's own
+//     keyboard (keyboard.js, docs/adr/1779-*.md).
 //   clipboard: what the program sets is offered to the system clipboard; a
 //     paste by the user brings the system's text to the program
 //     (docs/adr/1709-*.md).
@@ -40,6 +41,7 @@ addToLibrary({
     hidden: false, wake: null,
     shell: null, shellStatus: null,
     pasted: null, clipOwn: false, clipWrites: 0,
+    letGo: null,
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -57,7 +59,10 @@ addToLibrary({
     if (!cv || !s.w)
       return;
     var x = 0, y = 0, w = s.w, h = s.h;
-    if (s.fsMode === 1) {
+    if (touch && s.touch.view && s.fsMode !== 1) {
+      var v = s.touch.view(g, s.w, s.h, s.scale);
+      w = v.w; h = v.h;
+    } else if (s.fsMode === 1) {
       w = ow; h = oh;
     } else if (s.fsMode === 2 || s.stretch || touch && !(s.scale > 0)) {
       // (with touch controls a window too: a phone has no room to spare)
@@ -72,8 +77,8 @@ addToLibrary({
       var k = Math.max(1, Math.floor(Math.min(ow * dpr / s.w, oh * dpr / s.h)));
       w = s.w * k / dpr; h = s.h * k / dpr;
     }
-    x = gx + Math.floor((ow - w) / 2);
-    y = gy + Math.floor((oh - h) / 2);
+    x = v ? Math.floor(v.x) : gx + Math.floor((ow - w) / 2);
+    y = v ? Math.floor(v.y) : gy + Math.floor((oh - h) / 2);
     cv.style.left = x + 'px';
     cv.style.top = y + 'px';
     cv.style.width = w + 'px';
@@ -234,15 +239,18 @@ addToLibrary({
       if (mine(e))
         pointer(e);
     });
-    // a pointer the browser takes back (a gesture) releases what it held
-    window.addEventListener('pointercancel', (e) => {
-      if (held === 0 || e.pointerId !== owner)
-        return;
+    // everything held is released, where the pointer was last
+    s.letGo = () => {
       var p = lastMove || [0, 0];
       for (var [bit, x11] of bits)
         if (held & bit)
           qbrtWebQueue(4, x11, 0, 0, p[0], p[1]);
       held = 0;
+    };
+    // a pointer the browser takes back (a gesture) releases what it held
+    window.addEventListener('pointercancel', (e) => {
+      if (held !== 0 && e.pointerId === owner)
+        s.letGo();
     });
     cv.addEventListener('pointerdown', (e) => {
       if (held !== 0 && e.pointerId !== owner)
@@ -332,6 +340,14 @@ addToLibrary({
         s.onFirstFrame();
     }
     qbrtWebFullscreen();
+  },
+
+  // the text cursor of the frame just shown, for the phone's keyboard
+  qbrt_browser_js_cursor__deps: ['$qbrtWeb'],
+  qbrt_browser_js_cursor: (shown, x, y, w, h) => {
+    var t = qbrtWeb.touch;
+    if (t && t.cursorAt)
+      t.cursorAt(shown ? [x, y, w, h] : null);
   },
 
   qbrt_browser_js_poll_input__deps: ['$qbrtWeb'],
@@ -1001,8 +1017,8 @@ addToLibrary({
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
-  // default), 'on' or 'off' (touch.js, Controls.start); touchKeys is the program's
-  // on-screen keys, config.js's touch (touch.js, checkSpec). persist lists the
+  // default), 'on' or 'off' (touch.js, Controls.start); touchKeys names the program's
+  // controls, config.js's touch (keyboard.js, controls). persist lists the
   // directories kept across visits (default none), storageKey names their
   // databases ($qbrtWebStorage). startDir is the directory the program is
   // started from, its _STARTDIR$ (default the file system's current one, /). shell serves the
@@ -1030,29 +1046,37 @@ addToLibrary({
       }
     }
     qbrtWebListen();
-    // A program with a touch layout in its config (opts.touchKeys, touch.js,
-    // docs/adr/1668-*.md) gets on-screen keys instead: they are key events,
+    // The controls of the program's config (opts.touchKeys): a pad, on-screen
+    // keys, or, without any, the device's own keyboard. Keys are key events,
     // through the same State as the page's own.
-    if (opts.touchKeys) {
-      var err = qbrtTouch.checkSpec(opts.touchKeys, qbrtKeys.usage);
-      if (err)
-        throw new Error('the touch layout: ' + err);
-      s.touch = new qbrtTouch.KeyControls(s.stage, new qbrtTouch.KeyPad((e) => {
-        for (var k of s.keys.event(e))
-          qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
-      }), opts.touchKeys, () => {
-        s.stage.style.touchAction = 'none';
-        qbrtWebLayout();
-      });
-    } else {
-      // the touch controls' pad is attached when they come on, and its events
-      // go in the pad queue as a gamepad's do
-      s.touch = new qbrtTouch.Controls(s.stage, new qbrtTouch.Pad((ev) => s.padEvents.push(ev)), () => {
-        s.touch.pad.attach(s.padIds++);
-        s.stage.style.touchAction = 'none';
-        qbrtWebLayout();
-      });
+    var use = qbrtKeyboard.controls(opts.touchKeys, qbrtKeys.usage);
+    var emit = (e) => {
+      for (var k of s.keys.event(e))
+        qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
+    };
+    var on = () => {
+      s.stage.style.touchAction = 'none';
+      qbrtWebLayout();
+    };
+    var own = null, pad = null;
+    if (use.own === 'pad')
+      own = new qbrtTouch.Controls(s.stage, pad = new qbrtTouch.Pad((ev) => s.padEvents.push(ev)), on);
+    else if (use.own)
+      own = new qbrtTouch.KeyControls(s.stage, new qbrtTouch.KeyPad(emit), use.own, on);
+    if (pad) {
+      // attached when the controls come on; its events go in the pad queue as a gamepad's do
+      own.onEnable = () => {
+        pad.attach(s.padIds++);
+        on();
+      };
     }
+    s.touch = !use.keyboard ? own : new qbrtKeyboard.KeyboardControls(s.stage, s.canvas, {
+      emit: emit,
+      caps: () => s.keys.caps,
+      pasting: () => s.events.some((w) => w.until > 0),
+      letGo: () => s.letGo(),
+      place: () => qbrtWebLayout(),
+    }, use.actions, own, on);
     s.touch.start(opts.touch || 'auto');
     // after the AudioContext, which must be made during the gesture
     await qbrtWebStorage(opts.persist || [], opts.storageKey || '');
@@ -1103,6 +1127,8 @@ addToLibrary({
       } else {                   // QBRT_STEP_FINISHED
         s.finished = true;
         s.exitCode = _qbrt_browser_exit_code();
+        if (s.touch.close)
+          s.touch.close();
         if (opts.onEnd)
           opts.onEnd(s.exitCode);
         return s.exitCode;

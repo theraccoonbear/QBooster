@@ -6,7 +6,7 @@
 // times: milliseconds from the press of Run to the start of the program and to its first output
 // built: what the last build() gave, without the module and the glue; builder: the Builder in use
 import { BuildError, Builder } from './build.mjs';
-import { ProgramFrame } from './frame.mjs';
+import { ProgramFrame, keepVisible } from './frame.mjs';
 
 const at = (id) => document.getElementById(id);
 const run = at('run'), stop = at('stop'), source = at('source'), screen = at('screen');
@@ -28,6 +28,8 @@ function say(text) {
 
 function enter(state, text) {
   page.state = state;
+  // on a phone the running program has the page (index.html)
+  document.body.classList.toggle('playing', state === 'running');
   // also after an end: only the frame itself says that its program ended
   stop.disabled = state !== 'building' && !frame;
   run.disabled = state === 'building' || state === 'unsupported';
@@ -94,6 +96,7 @@ async function build(main, files, given = {}) {
   });
 }
 
+keepVisible(document.body);
 run.addEventListener('click', () => build('program.bas', { 'program.bas': source.value }));
 stop.addEventListener('click', () => {
   if (!page.builder.cancel()) {

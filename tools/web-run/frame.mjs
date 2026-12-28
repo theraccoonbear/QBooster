@@ -8,6 +8,24 @@
 // functions: started(); output() at the first text or frame; ended(code, frames), frames true when it showed a
 // window; crashed(text) when the program
 // stopped by itself in another way; failed(text) when it cannot start, after which the frame is gone.
+
+// A phone's keyboard covers the lower part of the page and tells the frame nothing: only the visualViewport
+// of the outermost page shrinks. box, which takes the whole page, keeps to the part that can be seen, and
+// the frame in it with it (docs/adr/1779-*.md).
+export function keepVisible(box) {
+  const vv = window.visualViewport;
+  if (!vv)
+    return;
+  const fit = () => {
+    const covered = Math.abs(vv.scale - 1) < 0.01 && document.documentElement.clientHeight - vv.height > 100;
+    const px = (n) => (covered ? n + 'px' : '');
+    Object.assign(box.style, { position: covered ? 'fixed' : '', left: px(vv.offsetLeft), top: px(vv.offsetTop),
+      right: covered ? 'auto' : '', bottom: covered ? 'auto' : '', width: px(vv.width), height: px(vv.height) });
+  };
+  for (const type of ['resize', 'scroll'])
+    vv.addEventListener(type, fit);
+}
+
 export class ProgramFrame {
   #frame = null;
   #started = false;

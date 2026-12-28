@@ -82,6 +82,16 @@ touch '{ "dpad": false, "buttons": [ { "label": "Fire", "code": "Space" } ] }' >
 check "manifest: a touch d-pad of false" 1 "$CHK" --manifest "$T/m-touch-dpad.json"
 touch '{ "extra": 1 }' >"$T/m-touch-empty.json"
 check "manifest: a touch layout with an unknown field and no controls" 1 "$CHK" --manifest "$T/m-touch-empty.json"
+for t in '"pad"' '"keyboard"' '{ "pad": true, "keyboard": true }' '{ "dpad": true, "keyboard": true }' \
+    '{ "keyboard": { "actions": [ { "label": "Run", "keys": ["F5"] } ] } }'; do
+    touch "$t" >"$T/m-touch-way.json"
+    check "manifest: touch $t" 0 "$CHK" --manifest "$T/m-touch-way.json"
+done
+for t in '"stick"' true '{}' '{ "pad": true }' '{ "pad": true, "dpad": true, "keyboard": true }' '{ "dpad": true, "keyboard": false }' \
+    '{ "keyboard": { "actions": [ { "label": "Run" } ] } }' '{ "keyboard": { "actions": [ { "label": "Run", "keys": [] } ] } }'; do
+    touch "$t" >"$T/m-touch-way.json"
+    check "manifest: touch $t is refused" 1 "$CHK" --manifest "$T/m-touch-way.json"
+done
 check "manifest: no apps" 1 "$CHK" --manifest "$T/m-empty.json"
 echo 'not json' >"$T/m-bad.json"
 check "manifest: not JSON" 1 "$CHK" --manifest "$T/m-bad.json"

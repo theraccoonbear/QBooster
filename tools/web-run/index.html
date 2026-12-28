@@ -22,6 +22,11 @@
     #bar { grid-column: 1 / 3; }
     #screen { grid-area: 2 / 2 / 4 / 3; }
   }
+  @media (pointer: coarse) and (max-width: 60em) {
+    body.playing { grid-template: auto 1fr / 1fr; padding: 0; }
+    body.playing #source, body.playing #error { display: none; }
+    body.playing #screen { grid-area: 2 / 1; }
+  }
 </style>
 </head>
 <body>

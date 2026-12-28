@@ -12,9 +12,14 @@
 #   --title TEXT      the page's title
 #   --credits         the page links to credits.html beside it (written by the caller:
 #                     scripts/web-app.sh, for a third-party program)
-#   --touch JSON      the on-screen keys of a keyboard program, config.js's touch:
+#   --touch JSON      what a touch screen gives the program, config.js's touch
+#                     (runtime/backends/browser/keyboard.js, controls()): "pad", with its quotes, for
+#                     a game controller (docs/adr/1071-*.md), or on-screen keys,
 #                     {"dpad": true, "buttons": [{"label": "Fire", "code": "Space"}]}
-#                     (runtime/backends/browser/touch.js, docs/adr/1668-*.md)
+#                     (docs/adr/1668-*.md), each also with a button for the device's own keyboard
+#                     ({"pad": true, "keyboard": true}). Default: that keyboard, with a bar of the
+#                     keys it lacks; {"keyboard": {"actions": [{"label": "Run", "keys": ["F5"]}]}}
+#                     puts more keys on the bar (docs/adr/1779-*.md)
 #   --build-vars MANIFEST  an app's build-time variables (docs/adr/1486-*.md): before each
 #                     mode's translation, scripts/app-build-vars.sh --platform writes the
 #                     manifest's files into FILE.bas's directory with QBOOSTER_BUILD_TARGET
@@ -55,7 +60,7 @@
 #   config.js             the program's name, path, arguments, title, the
 #                         directories kept across visits, the start directory
 #                         and, with --touch,
-#                         its on-screen keys (docs/adr/1668-*.md); with --shell and
+#                         its touch controls (docs/adr/1779-*.md); with --shell and
 #                         --jspi-only, those
 #   jspi/NAME.js, jspi/NAME.wasm, asyncify/NAME.js, asyncify/NAME.wasm
 #   NAME.data, NAME.data.js   the data package, when --data is given
@@ -91,7 +96,7 @@ while [ $# -gt 0 ]; do
     --shell) [ $# -ge 2 ] && [ -n "$2" ] || die "--shell needs a URL"; SHELL_URL=$2; shift 2 ;;
     --jspi-only) MODES=(jspi); shift ;;
     --credits) CREDITS=1; shift ;;
-    --touch) [ $# -ge 2 ] || die "--touch needs a JSON object"; TOUCH=$2; shift 2 ;;
+    --touch) [ $# -ge 2 ] || die "--touch needs a JSON value"; TOUCH=$2; shift 2 ;;
     --build-vars) [ $# -ge 2 ] && [ -f "$2" ] || die "--build-vars needs a manifest file"; VARS=$(realpath "$2"); shift 2 ;;
     -*) die "unknown option $1" ;;
     *) break ;;
@@ -137,6 +142,12 @@ done
 [ -z "$keep" ] || PERSIST+=("$keep")
 
 cd "$ROOT" || exit 2
+if [ -n "$TOUCH" ]; then
+    said=$(TOUCH=$TOUCH timeout 30 node -e '
+const dir = process.cwd() + "/runtime/backends/browser/", keys = require(dir + "keys.js");
+try { require(dir + "keyboard.js").controls(JSON.parse(process.env.TOUCH), (c) => keys.usage(c) !== 0); } catch (e) { console.log(e.message); }
+' 2>&1 </dev/null) && [ -z "$said" ] || die "--touch: $said"
+fi
 rm -rf "$OUT" "$OBJ"
 mkdir -p "${MODES[@]/#/$OUT/}" "$OBJ" || exit 2
 

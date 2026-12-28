@@ -674,6 +674,34 @@ static void draw_cursor(uint32_t *out, size_t stride, int32_t cw, int32_t ch, in
     }
 }
 
+/* The font a text page is drawn with, and the cell its cursor is in. */
+static uint32_t text_font(const qbrt_img *im) {
+    return (im->font == 8 || im->font == 9 || im->font == 14 || im->font == 15 || im->font == 17) ? im->font : 16;
+}
+
+static void text_cursor_cell(const qbrt_img *im, int32_t *x, int32_t *y) {
+    *x = im->cursor_x - 1;
+    *y = im->cursor_y - 1;
+    if (im->holding_cursor == 2 && *y < im->height - 1) {
+        (*y)++;
+        *x = 0;
+    }
+}
+
+int qbrt_gfx_text_cursor(const qbrt_img *im, int32_t box[4]) {
+    int32_t x, y, cw, ch;
+    if (!im->cursor_show)
+        return 0;
+    cw = qbrt_gfx_fontwidth(text_font(im));
+    ch = qbrt_gfx_fontheight(text_font(im));
+    text_cursor_cell(im, &x, &y);
+    box[0] = x * cw;
+    box[1] = y * ch;
+    box[2] = cw;
+    box[3] = ch;
+    return 1;
+}
+
 /* What the window shows of a text page (display() in libqb.cpp, the text
  * branch): cells of the font's size (8 wide, or 16 for the 40-column fonts 9,
  * 15 and 17, whose glyph pixels are doubled), the foreground and background 3
@@ -693,19 +721,14 @@ const uint32_t *qbrt_gfx_text_window(const qbrt_img *im, int32_t *w, int32_t *h)
     size_t ncell = (size_t)im->width * (size_t)im->height, need;
     uint32_t *out;
     uint32_t pal_now[256], f;
-    f = (im->font == 8 || im->font == 9 || im->font == 14 || im->font == 15 || im->font == 17) ? im->font : 16;
+    f = text_font(im);
     cw = qbrt_gfx_fontwidth(f);
     ch = qbrt_gfx_fontheight(f);
     shift = cw == 16 ? 1 : 0;
     gh = ch;
     *w = cw * im->width;
     *h = ch * im->height;
-    cursor_x = im->cursor_x - 1;
-    cursor_y = im->cursor_y - 1;
-    if (im->holding_cursor == 2 && cursor_y < im->height - 1) {
-        cursor_y++;
-        cursor_x = 0;
-    }
+    text_cursor_cell(im, &cursor_x, &cursor_y);
     cur[0] = im->width;
     cur[1] = im->height;
     cur[2] = (int32_t)im->font;

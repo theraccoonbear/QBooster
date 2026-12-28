@@ -1014,6 +1014,14 @@ int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisp) {
     return 1;
 }
 
+int qbrt_gfx_window_cursor(int32_t box[4]) {
+    const qbrt_img *im;
+    if (!initialised || !windowed || screen_hide)
+        return 0;
+    im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    return im->text && qbrt_gfx_text_cursor(im, box);
+}
+
 void qbrt_freeimage(int32_t i, int32_t passed) {
     int32_t k;
     qbrt_gfx_init();
