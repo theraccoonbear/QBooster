@@ -31,7 +31,10 @@ NAMES=':(.*[^A-Za-z0-9])?web-(run|kit|clang|llvm)([^A-Za-z0-9]|$)'
 # expressions for all of it, LINE without the spaces around it
 ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit):|- web-(run|kit)|web-(run|kit)=\$\{\{ needs\.web-(run|kit)\.result \}\})
 \.github/workflows/ci\.yml:- run: scripts/dev\.sh make TARGET=wasm web-(run|kit)-test
-\.github/workflows/ci\.yml:- run: scripts/fetch-web-clang\.sh
+\.github/workflows/(ci|web-llvm)\.yml:- run: scripts/fetch-web-clang\.sh
+\.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-run-test\.sh --compiler own
+\.github/workflows/web-llvm\.yml:test: \[web-run-test\.sh --compiler own, web-kit-test\.sh --compiler own, web-llvm-test\.sh\]
+\.github/workflows/ci\.yml:run: echo "::notice::Our own Clang is not in the cache, so only the interim compiler was tested\. The workflow web-llvm builds it\."
 \.github/workflows/(ci|web-llvm)\.yml:(- )?uses: \./\.github/actions/web-llvm
 \.github/workflows/web-llvm\.yml:(name: web-llvm|- (\.github/workflows/web-llvm\.yml|\.github/actions/web-llvm/\*\*|scripts/web-llvm\*|tools/web-llvm/\*\*)|group: web-llvm-\$\{\{ github\.ref \}\})
 \.github/workflows/web-llvm\.yml:- run: scripts/web-llvm\.sh (fetch|verify|build \$\{\{ matrix\.name \}\})
@@ -43,7 +46,7 @@ Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit)(-test)?:|\$\(error make web-(run
 Makefile:scripts/web-(run --build-only|(run|kit)(-test)?\.sh|run\.sh --build-only)
 scripts/(fetch-web-clang|web-(run|kit|llvm)(-test)?|web-run-pages-test|web-unpublished-test)\.sh:.*
 tools/web-llvm/(CMakeLists\.txt|main\.cpp):.*
-scripts/web-(kit|kit-test|run-test)\.mjs:.*
+scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program)\.mjs:.*
 tools/web-run/[a-z.]*:.*'
 # the lines that put the compiler in the Actions cache, which 3. looks at
 CACHED='\.github/actions/web-llvm/action\.yml:path: build/web-llvm(-again)?'
@@ -115,7 +118,7 @@ ok "the files are read ($n lines of .github, $m with one of the names)" $?
 
 cache_only() { # DIR: what the action and the workflow of the compiler use besides what they may
     grep -hE '^[[:space:]-]*uses:' "$1/.github/actions/web-llvm/action.yml" | grep -vE 'uses: actions/cache/(restore|save)@[0-9a-f]{40} # v[0-9.]+$'
-    grep -hE '^[[:space:]-]*uses:' "$1/.github/workflows/web-llvm.yml" | grep -vE 'uses: (actions/checkout@[0-9a-f]{40} # v[0-9.]+|\./\.github/actions/(web-llvm|dev-image))$'
+    grep -hE '^[[:space:]-]*uses:' "$1/.github/workflows/web-llvm.yml" | grep -vE 'uses: (actions/checkout@[0-9a-f]{40} # v[0-9.]+|\./\.github/actions/(web-llvm|dev-image|sss))$'
 }
 [ -z "$(cache_only "$ROOT")" ]
 ok "the compiler is kept in the Actions cache only" $?

@@ -3,7 +3,7 @@
 # docs/adr/1728-*.md) against emcc: a kit that no longer matches the runtime,
 # qbooster's C or Emscripten fails here.
 #
-# usage: scripts/web-kit-test.sh [-j N] [NAME...]
+# usage: scripts/web-kit-test.sh [--compiler own] [-j N] [NAME...]
 #
 # Builds the kit, then:
 #   1. every conformance case compiles at -O0 with the kit's headers alone and
@@ -23,7 +23,9 @@
 #      emcc's. Both must pass the program's check of scripts/web-test.mjs, and
 #      for a program that ends, output, stderr, exit status, canvas and whether
 #      it played audio must be the same.
-# The compiler that runs in a page is not tested here, and nothing is downloaded.
+# Nothing is downloaded. The compiler that runs in a page is tested only with --compiler own: all of this
+# then uses the Clang and LLD in build/web-llvm (scripts/web-llvm.sh), under node, in place of the image's,
+# and in step 1 both must make the same modules, byte for byte.
 #
 # -j N: compiles at a time in step 1 (default: QBOOSTER_JOBS, else the number of
 # CPUs). Runs where emcc and Chrome's headless shell are:
@@ -36,6 +38,13 @@ OUT=$ROOT/build/web-kit-test
 CHROME=${QBOOSTER_CHROME:-/opt/emsdk/chrome/chrome-headless-shell}
 JOBS=${QBOOSTER_JOBS:-$(nproc)}
 die() { echo "web-kit-test: $*" >&2; exit 2; }
+OWN=0
+if [ "${1:-}" = --compiler ]; then
+    [ "${2:-}" = own ] || die "--compiler takes own"
+    [ -f "$ROOT/build/web-llvm/clang.wasm" ] || die "no build/web-llvm: scripts/web-llvm.sh builds it, in CI only"
+    OWN=1
+    shift 2
+fi
 if [ "${1:-}" = -j ]; then
     [ $# -ge 2 ] || die "-j needs a number"
     JOBS=$2
@@ -53,6 +62,10 @@ for t in emcc node python3; do command -v "$t" >/dev/null 2>&1 || die "no $t her
 cd "$ROOT" || exit 2
 rm -rf "$OUT"
 mkdir -p "$OUT" || exit 2
+if [ "$OWN" = 1 ]; then
+    mkdir "$OUT/llvm" && ln -s "$ROOT/scripts/web-llvm-node.mjs" "$OUT/llvm/clang" && ln -s "$ROOT/scripts/web-llvm-node.mjs" "$OUT/llvm/wasm-ld" || exit 2
+    export QBOOSTER_KIT_LLVM=$OUT/llvm
+fi
 
 # NAME: its source, the check of web-test.mjs and that check's arguments
 program() {
@@ -69,7 +82,7 @@ failed=0 passed=0
 check() { # CMD...: one check, counted
     if "$@" </dev/null; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
 }
-check timeout 1800 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS"
+check timeout 3600 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS"
 
 for name in "${PROGRAMS[@]}"; do
     read -r bas _ <<<"$(program "$name")"

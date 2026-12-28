@@ -1,8 +1,8 @@
 // The checks of the page that compiles and runs BASIC (scripts/web-run.sh, docs/adr/1731-*.md), in
 // headless Chrome. Called by scripts/web-run-test.sh.
 //
-// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [NAME...]
-//   URL serves the page; NAME: only these checks (default: all). DIR gets a screenshot of the
+// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [--compiler own] [NAME...]
+//   URL serves the page, built with the interim compiler or with our own (scripts/web-run.sh --compiler); NAME: only these checks (default: all). DIR gets a screenshot of the
 //   graphics program.
 // Prints one line per check, and at the end the times of the first check; exits 0 when all pass.
 import { createHash } from 'node:crypto';
@@ -369,7 +369,7 @@ const checks = {
   },
 
   async wronghash(t) {
-    for (const path of ['clang/llvm.core2.wasm', 'kit/glue/program.js']) {
+    for (const path of [opt.compiler === 'own' ? 'clang/clang.wasm' : 'clang/llvm.core2.wasm', 'kit/glue/program.js']) {
       await t.answer('/' + path, 200, (b) => {
         b[b.length >> 1] ^= 1;
         return b;

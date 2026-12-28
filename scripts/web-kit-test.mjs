@@ -4,7 +4,8 @@
 // usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS
 //          every conformance case, translated by build/qbooster into WORK, compiles at -O0 with the
 //          kit's headers only and links with the kit, printing nothing; its module imports nothing the
-//          glue lacks and exports everything the glue uses
+//          glue lacks and exports everything the glue uses. With another compiler than the image's
+//          (QBOOSTER_KIT_LLVM), both make the same module, byte for byte
 //        node scripts/web-kit-test.mjs glue KIT PAGE NAME
 //          PAGE is NAME's normal build by scripts/web-build.sh: everything in emcc's own JSPI glue for
 //          the program is in the kit's glue, and the program's objects linked with the kit have the
@@ -18,7 +19,7 @@
 // Prints one line per finding; exits 0 when there is none.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { bakedRanges, build, link, readGlue, readManifest, readMemory, readModule, readRange, run, sha256, useModuleRange, verify } from './web-kit.mjs';
+import { LLVM, TOOLS, bakedRanges, build, link, readGlue, readManifest, readMemory, readModule, readRange, run, sha256, useModuleRange, verify } from './web-kit.mjs';
 
 const lacks = (have, want) => want.filter((x) => !have.includes(x));
 
@@ -45,8 +46,14 @@ async function cases(kit, work, jobs) {
       return ['status ' + r.status + ': ' + r.text.slice(0, 1000)];
     const m = await readModule(readFileSync(wasm));
     m.imports.forEach((x) => used.add(x));
+    const bad = checkModule(glue, m);
+    if (TOOLS !== LLVM) {
+      await build(kit, wasm, '-O0', c, manifest, LLVM);
+      if (!readFileSync(wasm).equals(m.bytes))
+        bad.push('the module is not the one that the image\'s compiler makes');
+    }
     rmSync(wasm);
-    return checkModule(glue, m);
+    return bad;
   };
   await Promise.all(Array.from({ length: jobs }, async () => {
     for (let n; (n = queue.shift());)
@@ -56,7 +63,8 @@ async function cases(kit, work, jobs) {
     bad.push('no conformance cases');
   if (!bad.length)
     console.log('web-kit-test: ' + names.length + ' conformance cases compile and link with the kit alone; they use ' +
-      used.size + ' of its ' + glue.imports.length + ' imports');
+      used.size + ' of its ' + glue.imports.length + ' imports' +
+      (TOOLS !== LLVM ? '; every module is the one that the image\'s compiler makes' : ''));
   return bad;
 }
 

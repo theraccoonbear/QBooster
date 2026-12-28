@@ -67,15 +67,36 @@ jobs:
         uses: ./.github/actions/web-llvm
         with: { mode: save-again }
 
-  check:
+  same:
     needs: [look, build]
     if: ${{ !cancelled() && needs.look.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/web-llvm
+        with: { mode: restore }
+      - run: scripts/web-llvm.sh verify
+      - run: diff build/web-llvm/manifest.json build/web-llvm-again/manifest.json
+
+  # The checks of ci.yml's web-run and web-kit jobs with this compiler, and it against the interim one
+  check:
+    needs: same
+    if: ${{ !cancelled() && needs.same.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [web-run-test.sh --compiler own, web-kit-test.sh --compiler own, web-llvm-test.sh]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - uses: ./.github/actions/web-llvm
         with: { mode: restore }
       - run: scripts/web-llvm.sh verify
-      - run: diff build/web-llvm/manifest.json build/web-llvm-again/manifest.json
+      - run: scripts/fetch-web-clang.sh
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/${{ matrix.test }}
+        env:
+          QBOOSTER_DEV_TIMEOUT: 6600

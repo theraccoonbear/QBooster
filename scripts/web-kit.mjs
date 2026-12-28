@@ -22,6 +22,9 @@ import { fileURLToPath } from 'node:url';
 export const EMSCRIPTEN = (process.env.PATH || '').split(':').find((d) => d && existsSync(join(d, 'emcc.py'))) ||
   die('no emcc on PATH; run it with QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh');
 export const LLVM = resolve(EMSCRIPTEN, '../bin');
+// the Clang and LLD that build() and link() run: another directory with a clang and a wasm-ld in it is for
+// scripts/web-kit-test.sh --compiler own
+export const TOOLS = process.env.QBOOSTER_KIT_LLVM || LLVM;
 const acorn = createRequire(join(EMSCRIPTEN, 'package.json'))('acorn');
 
 function die(s) {
@@ -152,25 +155,25 @@ export const parts = (file) => {
 };
 
 // Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked.
-export async function build(kit, out, level, file, manifest = readManifest(kit)) {
+export async function build(kit, out, level, file, manifest = readManifest(kit), tools = TOOLS) {
   const work = mkdtempSync(join(tmpdir(), 'web-kit-')), objects = [];
   let text = '';
   try {
     for (const c of parts(file)) {
       const o = join(work, basename(c, '.c') + '.o');
-      const r = await run(join(LLVM, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), level, '-o', o, c]);
+      const r = await run(join(tools, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), level, '-o', o, c]);
       text += r.text;
       if (r.status !== 0)
         return { status: r.status, text };
       objects.push(o);
     }
-    return await link(kit, out, objects, manifest).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length }));
+    return await link(kit, out, objects, manifest, tools).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length }));
   } finally {
     rmSync(work, { recursive: true });
   }
 }
-export const link = (kit, out, objects, manifest = readManifest(kit)) =>
-  run(join(LLVM, manifest.link[0]), fill(manifest.link.slice(1), kit, out, objects));
+export const link = (kit, out, objects, manifest = readManifest(kit), tools = TOOLS) =>
+  run(join(tools, manifest.link[0]), fill(manifest.link.slice(1), kit, out, objects));
 
 const walk = (dir, at = '') => readdirSync(join(dir, at), { withFileTypes: true }).flatMap((e) =>
   (e.isDirectory() ? walk(dir, join(at, e.name)) : [join(at, e.name)])).sort();
