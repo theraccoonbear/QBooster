@@ -39,13 +39,29 @@ const hex = async (data) => [...new Uint8Array(await crypto.subtle.digest('SHA-2
 
 // Whether a run ended for want of memory. The tools' messages quote the program, which can say anything:
 // so only a whole line counts that a tool prints by itself. A line with a part of the program in it starts
-// with a file name and a line number. For LLVM, which stops with a trap then, the status must fit too.
-const NO_MEMORY = { qbooster: ['qbooster: error: out of memory'], llvm: ['LLVM ERROR: out of memory'] };
-function outOfMemory(tool, { status, text, reason }) {
+// with a file name and a line number, or for Clang's own quotes with a line number. LLVM stops with a
+// trap, or says that it cannot open a file, which then must be one of paths, those the tool was given.
+const NO_MEMORY = {
+  qbooster: ['qbooster: error: out of memory'],
+  llvm: ['LLVM ERROR: out of memory', 'libc++abi: bad_alloc was thrown in -fno-exceptions mode'],
+};
+const NO_ROOM = {
+  clang: /^(?:\/[^\s:]+:\d+:\d+: )?fatal error: cannot open file '(\/[^\s']+)': Out of memory$/,
+  'wasm-ld': /^wasm-ld: error: (?:cannot|failed to) open (\/\S+): Out of memory$/,
+};
+function outOfMemory(tool, { status, text, reason }, paths) {
+  if (status === 0)
+    return false;
   if (status === 'trap' && /out of memory/i.test(reason))
     return true;
-  const said = (lines) => text.split('\n').some((line) => lines.includes(line));
-  return tool === 'qbooster' ? status !== 0 && said(NO_MEMORY.qbooster) : status === 'trap' && said(NO_MEMORY.llvm);
+  return text.split('\n').some((line) => {
+    if (tool === 'qbooster')
+      return NO_MEMORY.qbooster.includes(line);
+    if (status === 'trap')
+      return NO_MEMORY.llvm.includes(line);
+    // an #include "../gfx/a.h" gives a path with .. in it
+    return paths.has(NO_ROOM[tool].exec(line)?.[1].replace(/[^/]+\/\.\.\//g, ''));
+  });
 }
 
 export class Builder {
@@ -238,7 +254,7 @@ export class Builder {
     try {
       const r = await result;
       const text = (r.text + '\n' + r.reason).trim();
-      if (outOfMemory(tool, r))
+      if (outOfMemory(tool, r, new Set([...Object.keys(tools.init.files), ...Object.keys(files), ...args])))
         throw new BuildError('memory', `${TOOLS[tool]} ran out of memory${of}.`, text, part);
       if (r.status === 'trap')
         throw new BuildError('tool', `Internal error: ${TOOLS[tool].replace(/^The/, 'the')} ended abnormally${of}.`, text, part);

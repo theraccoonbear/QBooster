@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- Type BASIC, press Run: the program is compiled and run in this page (docs/adr/1731-*.md).
-     Built into build/web-run by scripts/web-run.sh. -->
+     Built into build/web-run-pages by scripts/web-run.sh. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -34,6 +34,15 @@
 </textarea>
 <pre id="error" role="alert" hidden></pre>
 <div id="screen"></div>
-<script type="module" src="page.mjs"></script>
+<script>
+  // page.mjs, or build.mjs that it imports, is not there
+  function noScript() {
+    const error = document.getElementById('error');
+    error.textContent = 'This page cannot work: page.mjs or build.mjs did not load. Reload the page to try again.';
+    error.hidden = false;
+    document.getElementById('run').disabled = true;
+  }
+</script>
+<script type="module" src="page.mjs" onerror="noScript()"></script>
 </body>
 </html>

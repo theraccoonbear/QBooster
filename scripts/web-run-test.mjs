@@ -129,6 +129,11 @@ class Tab {
       expect('its output', await this.output(), 'again 42 \n');
   }
 
+  // For a Chrome with little memory, which is too little for the program itself
+  builds() {
+    return this.page.eval('qbrtRun.builder.build("a.bas", { "a.bas": "PRINT 1" }).then(() => "built", (e) => e.kind + ": " + e.message + e.text)');
+  }
+
   // answers requests for a URL that ends with a name: with a status, or with other bytes
   async answer(name, responseCode, change) {
     await this.page.send('Fetch.enable', { patterns: [{ urlPattern: '*' + name, requestStage: 'Response' }] });
@@ -263,6 +268,11 @@ const checks = {
 
   // The messages of the tools quote the program, which may name what a tool prints when it has no memory.
   async kinds(t) {
+    const lines = ['qbooster: error: out of memory', 'LLVM ERROR: out of memory', 'libc++abi: bad_alloc was thrown in -fno-exceptions mode', "fatal error: cannot open file '/w/program.c': Out of memory",
+      "/w/program.c:7:10: fatal error: cannot open file '/kit/runtime/core/qbrt.h': Out of memory", 'wasm-ld: error: cannot open /w/program.o: Out of memory', 'wasm-ld: error: failed to open /out/program.wasm: Out of memory'];
+    const sources = [...lines.map((l) => '$ERROR ' + l), ...lines.map((l) => 'x = 1\r' + l), ...lines.map((l) => "PRINT 1 ' \n" + l), 'x = bad_alloc$', 'GOSUB out_of_memory', 'PRINT "LLVM ERROR: out of memory" + 1'];
+    const kinds = await t.page.eval(`(async () => { const kinds = []; for (const s of ${JSON.stringify(sources)}) kinds.push(await qbrtRun.builder.build('a.bas', { 'a.bas': s + '\\n' }).then(() => 'built', (e) => e.kind)); return kinds; })()`);
+    sources.forEach((s, i) => expect('the kind of ' + JSON.stringify(s), kinds[i], 'program'));
     for (const source of ['CALL bad_alloc\n', 'GOTO bad_alloc\n', '$ERROR out of memory\n', '$ERROR LLVM ERROR: out of memory\n']) {
       const s = await t.run(source);
       expect(source.trim(), [s.state, s.error].join(), 'error,program');
@@ -273,8 +283,38 @@ const checks = {
     const s = await t.run('PRINT 1\n');
     expect('a trap in clang', [s.state, s.error].join(), 'error,tool');
     expect('the message', s.message, /^Internal error: the C compiler ended abnormally \(program\.c\)\.[^]*#warning LLVM ERROR: out of memory[^]*RuntimeError/);
+    // the same words where clang rejects the C
+    await t.page.eval('window.__alter = (m) => { if (m.tool === "clang") m.files["/w/program.c"] = new TextEncoder().encode(' + JSON.stringify(lines.map((l) => '#error ' + l).join('\n')) + '); }; 1');
+    const rejected = await t.run('PRINT 1\n');
+    expect('the words in C that clang rejects', [rejected.error, lines.every((l) => rejected.message.includes(l))].join(), 'c,true');
     await t.page.eval('window.__alter = null; 1');
     await t.works('a trap in clang');
+  },
+
+  // Files that a tool has no room for. Chrome gives no module more than 35 MB here, see memory.
+  async noroom(t) {
+    // to read: spaces, so that they are nothing else than large
+    for (const [tool, path, line] of [['clang', '/w/program.c', "fatal error: cannot open file '/w/program.c': Out of memory"],
+      ['clang', '/kit/runtime/core/qbrt.h', "/w/program.c:7:10: fatal error: cannot open file '/kit/runtime/core/qbrt.h': Out of memory"],
+      ['clang', '/kit/runtime/gfx/qbrt_gfx.h', "fatal error: cannot open file '/kit/runtime/core/../gfx/qbrt_gfx.h': Out of memory"],
+      ['wasm-ld', '/w/program.o', 'wasm-ld: error: cannot open /w/program.o: Out of memory'], ['wasm-ld', '/kit/lib/libqbrt.a', 'wasm-ld: error: cannot open /kit/lib/libqbrt.a: Out of memory']]) {
+      await t.page.eval(`window.__alter = (m) => { if (m.tool === '${tool}') m.files['${path}'] = new Uint8Array(3e7).fill(32); }; 1`);
+      const s = await t.run('PRINT 1\n');
+      expect(`no room for ${path} in ${tool}`, [s.state, s.error, s.message.includes(line)].join(), 'error,memory,true');
+    }
+    // and to write: data that grows until the program no longer fits. Another PRINT each time, or the
+    // object from before is used again.
+    const seen = new Set();
+    for (let size = 0; size <= 15e6 && !(seen.has('failed to open') && seen.has('bad_alloc')); size += 25e4) {
+      await t.page.eval(`window.__alter = (m) => { if (m.tool === 'clang') m.files['/w/program.c'] = new TextEncoder().encode(new TextDecoder().decode(m.files['/w/program.c']) + '\\n__attribute__((used)) static char room[${size} + 1] = { 1 };\\n'); }; 1`);
+      const [kind, text] = await t.page.eval(`qbrtRun.builder.build('a.bas', { 'a.bas': 'PRINT ${size}' }).then(() => ['built', ''], (e) => [e.kind, e.text])`);
+      expect(`the kind with ${size} bytes more, ${text}`, kind, /^(built|memory)$/);
+      seen.add(/wasm-ld: error: failed to open \/out\/program\.wasm: Out of memory/.test(text) ? 'failed to open' : /bad_alloc/.test(text) ? 'bad_alloc' : kind);
+    }
+    expect('no room for /out/program.wasm, and for less, among ' + [...seen].join(), seen.has('failed to open') && seen.has('bad_alloc'), true);
+    await t.page.eval('window.__alter = null; 1');
+    expect('a build after it', await t.builds(), 'built');
+    return [...seen].join(', ');
   },
 
   async crash(t) {
@@ -294,7 +334,8 @@ const checks = {
     await t.works('the time limit');
   },
 
-  // Chrome gives no module more than 32 MB here: enough for a small program, not for a large one
+  // Chrome gives no module more than 35 MB here (560 pages): enough to build a small program, for whose
+  // link LLD takes 522 pages, not for a large one or to run one
   async memory(t) {
     const s = await t.run(PARTS());
     expect('a tool without memory', [s.state, s.error].join(), 'error,memory');
@@ -315,8 +356,7 @@ const checks = {
     expect('a tool that gets no memory to start', [n.state, n.error, n.message.split('\n')[0]].join(), 'error,memory,QBooster ran out of memory.');
     await t.page.send('Fetch.disable');
     await t.page.eval('qbrtRun.builder = __kept; 1');
-    const again = await t.run('x$ = 5\n');
-    expect('a build after it', again.message, /program\.bas:1: error: type mismatch/);
+    expect('a build after it', await t.builds(), 'built');
   },
 
   async missing(t) {
@@ -353,7 +393,7 @@ const checks = {
   },
 
   async noframe(t) {
-    for (const [path, message] of [['/program/index.html', /cannot load program\/index\.html/], ['/program/page.js', /cannot load http\S*page\.js/]]) {
+    for (const [path, message] of [['/program/index.html', /cannot load program\/index\.html/], ['/program/program.js', /cannot load program\/index\.html or program\/program\.js/], ['/program/page.js', /cannot load http\S*page\.js/]]) {
       await t.answer(path, 404);
       const s = await t.run('PRINT 1\n');
       expect(path + ' missing', [s.state, s.error, s.frames].join(), 'error,module,0');
@@ -362,6 +402,22 @@ const checks = {
       t.page.handlers.pop();
     }
     await t.works('a frame that did not load');
+  },
+
+  // The page's own scripts, which nothing checks: one that is missing is reported.
+  async noscript(t) {
+    for (const name of ['page.mjs', 'build.mjs']) {
+      await t.answer('/' + name, 404);
+      await t.page.send('Page.reload', { ignoreCache: true });
+      await until('a message without ' + name, () => t.page.eval('typeof qbrtRun === "undefined" && document.getElementById("error")?.hidden === false').catch(() => false), 10000);
+      expect('without ' + name, await t.page.eval('document.getElementById("error").textContent + document.getElementById("run").disabled'),
+        'This page cannot work: page.mjs or build.mjs did not load. Reload the page to try again.true');
+      await t.page.send('Fetch.disable');
+      t.page.handlers.pop();
+    }
+    await t.page.send('Page.reload', { ignoreCache: true });
+    await until('the page', () => t.page.eval('!!window.qbrtRun?.builder').catch(() => false));
+    await t.works('missing scripts');
   },
 
   async nojspi(t) {
@@ -404,9 +460,8 @@ const checks = {
         'during the link': (step) => step === 'link',
       };
       for (const [when, now] of Object.entries(after)) {
-        let stop = true, late = 0;
+        let stop = true;
         const builder = new qbrtRun.Builder({ onprogress(...at) {
-          late += !stop;
           if (stop && now(...at)) {
             stop = false;
             // out of the call: a person's click comes from outside too
@@ -623,7 +678,7 @@ const checks = {
   },
 };
 const NOJSPI = 'delete WebAssembly.Suspending; delete WebAssembly.promising;';
-const chromes = { memory: ['--js-flags=--wasm-max-mem-pages=512'], stopstuck: ['--site-per-process'] };
+const chromes = { memory: ['--js-flags=--wasm-max-mem-pages=560'], noroom: ['--js-flags=--wasm-max-mem-pages=560'], stopstuck: ['--site-per-process'] };
 
 let failed = 0;
 for (const name of names.length ? names : Object.keys(checks)) {

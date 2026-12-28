@@ -117,7 +117,7 @@ function show(program, start, tries) {
       hear(e.data);
   };
   window.addEventListener('message', listen);
-  f.addEventListener('load', () => setTimeout(() => waits() && failed('cannot load program/index.html'), 1000));
+  f.addEventListener('load', () => setTimeout(() => waits() && failed('cannot load program/index.html or program/program.js'), 1000));
   // A stopped program that let nothing in may still run in the browser's process for such frames, and
   // this frame then waits behind it. The process ends when it has no frame: try again after a pause.
   setTimeout(() => {
