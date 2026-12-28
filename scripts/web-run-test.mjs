@@ -683,24 +683,26 @@ const checks = {
   // A function with more than 50,000 locals: the browser refuses the module as clang's -O0 writes it, and the
   // page says why. The Builder compiles such a part a second time. Here that is tested with a lower limit: the
   // interim compiler takes minutes for a function that has so many locals (scripts/web-kit-test.sh runs one).
-  // The last two values are 0 only when a product is rounded before the addition, as at -O0.
+  // The values of conformance/fp_const_calls.bas change when clang evaluates or fuses them, which the second
+  // compile must not do, and the last line is true only when a subtraction keeps the sign of a NaN.
   async locals(t) {
     const builder = (locals) => t.page.eval(`qbrtRun.builder = new qbrtRun.Builder({ locals: ${locals} }); __runs.length = 0; 1`);
     await builder('Infinity');
     const refused = await t.run(`$CONSOLE:ONLY\nDEFINT A-Z\nDIM x AS LONG\n${'x = x + -a + -b + -c + -a + -b + -c + -a\n'.repeat(6000)}PRINT x\nSYSTEM\n`);
     expect('too many locals', [refused.state, refused.error, refused.message].join('|'), /^error\|module\|Internal error: the browser cannot run the compiled program\.\s+.*local count too large/);
-    const source = `$CONSOLE:ONLY\nDIM a(9) AS LONG, x AS DOUBLE, y AS DOUBLE, s AS SINGLE, t AS SINGLE\nx = 1 + 1 / 134217728#: y = 1 - 1 / 134217728#: s = 1 + 1 / 8192: t = 1 - 1 / 8192\n${
-      'a(1) = a(1) + 1\n'.repeat(50)}PRINT a(1) / 4\nPRINT x * y - 1\nPRINT s * t - 1\nSYSTEM\n`;
-    for (const [locals, tools] of [[1000, 'qbooster,clang program.c,wasm-ld'], [100, 'qbooster,clang program.c,clang program.c,wasm-ld']]) {
+    const values = readFileSync('conformance/fp_const_calls.bas', 'utf8').replace(/^(\$CONSOLE:ONLY|SYSTEM)\n/gm, '');
+    const source = `$CONSOLE:ONLY\nDIM a(9) AS LONG, n AS DOUBLE\n${'a(1) = a(1) + 1\n'.repeat(50)}PRINT a(1) / 4\n${values}` +
+      'n = 1D+308: n = n * 10: n = n - n\nPRINT STR$(n) = STR$(x * x - n)\nSYSTEM\n';
+    for (const [locals, tools] of [[2000, 'qbooster,clang program.c,wasm-ld'], [100, 'qbooster,clang program.c,clang program.c,clang program.bc,wasm-ld']]) {
       await builder(locals);
       const s = await t.run(source);
       if (expect(`with at most ${locals} locals`, [s.state, s.message, s.code].join('|'), 'ended||0'))
-        expect('its output', await t.output(), ' 12.5 \n 0 \n 0 \n');
+        expect('its output', await t.output(), ' 12.5 \n' + readFileSync('conformance/expected/fp_const_calls.txt', 'utf8') + '-1 \n');
       expect('its tools', (await t.page.eval('__runs')).join(), tools);
     }
     // a second compile that takes too long, by C put in its place
     await t.page.eval(`qbrtRun.builder = new qbrtRun.Builder({ locals: 100, seconds: 5 }); __runs.length = 0;
-      window.__alter = (m) => { if (m.tool === 'clang' && m.args.includes('-O1')) m.files['/w/program.c'] = new TextEncoder().encode(Array.from({ length: 300000 }, (_, i) => 'int extra' + i + '(int a) { return a * ' + i + '; }').join('\\n')); }; 1`);
+      window.__alter = (m) => { if (m.tool === 'clang' && m.args.includes('-emit-llvm')) m.files['/w/program.c'] = new TextEncoder().encode(Array.from({ length: 300000 }, (_, i) => 'int extra' + i + '(int a) { return a * ' + i + '; }').join('\\n')); }; 1`);
     const slow = await t.run(source);
     expect('a second compile over the time limit', [slow.state, slow.error, (await t.page.eval('__runs')).join()].join('|'), 'error|time|qbooster,clang program.c,clang program.c');
     expect('the message', slow.message, /^The C compiler was stopped after 5 seconds \(program\.c\)\. A procedure in it, .* needed a second, slower compile\. Split into shorter procedures, it compiles faster\.$/);

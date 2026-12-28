@@ -108,7 +108,7 @@ async function checkSettings(kit) {
     bad.push('the kit compiles with ' + f(compile) + ', the project with ' + f(cflags));
   bad.push(...lacks(compile, ['-ffp-contract=off', '-fwrapv']).map((x) => 'the kit compiles without ' + x),
     ...compile.filter((a) => a.startsWith('-O')).map((a) => 'the manifest has an optimisation level: ' + a));
-  // with relaxed SIMD the target has a fused multiply-add, which the page's second compile must not meet
+  // relaxed SIMD would give the target a fused multiply-add, and no level may use one
   const macros = await run(join(LLVM, compile[0]), [...compile.slice(1).filter((a) => a !== '-c').map((a) => a.replaceAll('{kit}', kit)), '-dM', '-E', '-x', 'c', '/dev/null']);
   if (macros.status !== 0 || !macros.text.includes('__wasm__'))
     bad.push('the kit\'s target is not known: ' + macros.text.slice(0, 500));
