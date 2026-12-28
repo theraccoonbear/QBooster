@@ -386,9 +386,16 @@ int32_t qbrt_instr(int32_t start, qbrt_str *str, qbrt_str *sub, int32_t passed) 
         return start;
     if (start + sub->len - 1 > str->len)
         return 0;
-    for (int32_t p = start - 1; p + sub->len <= str->len; p++)
-        if (!memcmp(str->chr + p, sub->chr, (size_t)sub->len))
-            return p + 1;
+    /* memchr finds the places that can match: a compare at every place made an
+     * absent byte 130 times slower than in qb64pe (#720). Where the byte is
+     * there already, as in a run of it, the call is left out. */
+    const char *last = str->chr + str->len - sub->len;
+    for (const char *p = str->chr + start - 1; p <= last; p++) {
+        if (*p != sub->chr[0] && !(p = memchr(p, (unsigned char)sub->chr[0], (size_t)(last - p) + 1)))
+            return 0;
+        if (!memcmp(p + 1, sub->chr + 1, (size_t)sub->len - 1))
+            return (int32_t)(p - str->chr) + 1;
+    }
     return 0;
 }
 
