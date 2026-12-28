@@ -1,0 +1,240 @@
+== 1
+osascript
+-e
+SCRIPT
+input
+a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--help 'x' $HOME\n-second line " \\n 100% a_b <i>&amp;
+--file="$(touch pwned)"
+shown
+== 2
+osascript
+-e
+SCRIPT
+input
+-t
+-m
+
+shown
+== 3
+osascript
+-e
+SCRIPT
+input
+t
+m
+
+hidden
+== 4
+osascript
+-e
+SCRIPT
+input
+t
+m
+d
+shown
+== 5
+osascript
+-e
+SCRIPT
+input
+t
+m
+d
+shown
+== 6
+osascript
+-e
+SCRIPT
+open
+a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+RUN/-dir/
+one
+== 7
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+one
+bas
+bi
+== 8
+osascript
+-e
+SCRIPT
+open
+t
+/tmp/
+one
+== 9
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+one
+== 10
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+one
+== 11
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+txt
+== 12
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+txt
+== 13
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+txt
+== 14
+osascript
+-e
+SCRIPT
+save
+a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+RUN/
+--new 'x'.bas
+== 15
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+
+== 16
+osascript
+-e
+SCRIPT
+save
+t
+RUN/sub/
+x.bas
+== 17
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+x.bas
+== 18
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+x.bas
+== 19
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+x.bas
+== 20
+osascript
+-e
+SCRIPT
+folder
+a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+RUN/--sub $(touch pwned)
+== 21
+osascript
+-e
+SCRIPT
+folder
+t
+RUN/
+== 22
+osascript
+-e
+SCRIPT
+folder
+t
+/tmp
+== 23
+osascript
+-e
+SCRIPT
+colour
+a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+4112
+8224
+12336
+== 24
+osascript
+-e
+SCRIPT
+colour
+t
+0
+0
+0
+== 25
+osascript
+-e
+SCRIPT
+colour
+t
+65535
+65535
+65535
+== 26
+osascript
+-e
+SCRIPT
+colour
+t
+0
+0
+65535
+== 27
+osascript
+-e
+SCRIPT
+notify
+a "b" 'c' $(touch pwned) `touch pwned` ; touch pwned & | > pwned
+--help 'x' $HOME\n-second line " \\n 100% a_b <i>&amp;
+== 28
+osascript
+-e
+SCRIPT
+notify
+
+-only a message
+== 29
+osascript
+-e
+SCRIPT
+notify
+--only a title
+

@@ -121,6 +121,53 @@ int qbrt_plat_fullscreen_mode(void);
  * the backend has no display to ask (headless, a program without a window). */
 void qbrt_plat_desktop_size(int32_t *w, int32_t *h);
 
+/* --- 1c. dialogs (docs/adr/1710-*.md) -------------------------------------
+ *
+ * One dialog at a time. The strings are the program's bytes, NUL-terminated and
+ * never NULL; "" where the program gave none. They are data: a backend that
+ * runs a tool for a dialog passes each as an argument of its own, never through
+ * a shell and never where the tool looks for its options. (Qt looks for its own
+ * in all of kdialog's arguments: dialogs.c, kdialog_args.) */
+enum {
+    QBRT_DIALOG_MESSAGE = 1, /* title, text, icon, buttons, button */
+    QBRT_DIALOG_INPUT,       /* title, text, initial, password */
+    QBRT_DIALOG_OPEN,        /* title, initial (a path), patterns, filter_name, multiple */
+    QBRT_DIALOG_SAVE,        /* title, initial (a path), patterns, filter_name */
+    QBRT_DIALOG_FOLDER,      /* title, initial (a path) */
+    QBRT_DIALOG_COLOUR,      /* title, colour */
+    QBRT_DIALOG_NOTIFY       /* title, text, icon: a notification, no answer */
+};
+enum { QBRT_ICON_INFO, QBRT_ICON_WARNING, QBRT_ICON_ERROR, QBRT_ICON_QUESTION };
+enum { QBRT_BUTTONS_OK, QBRT_BUTTONS_OKCANCEL, QBRT_BUTTONS_YESNO, QBRT_BUTTONS_YESNOCANCEL };
+
+typedef struct qbrt_dialog {
+    int kind; /* QBRT_DIALOG_* */
+    const char *title, *text, *initial;
+    int password;                /* the text typed is not shown */
+    const char *const *patterns; /* "*.bas"; for OPEN and SAVE, n_patterns of them */
+    int n_patterns;
+    const char *filter_name;     /* what the patterns are called */
+    int multiple;                /* several files may be chosen */
+    int icon, buttons;           /* QBRT_ICON_*, QBRT_BUTTONS_* */
+    int button;                  /* the default button, numbered as in the answer */
+    uint32_t colour;             /* 0xRRGGBB, chosen at first */
+} qbrt_dialog;
+
+/* A cancelled dialog leaves all three 0. */
+typedef struct qbrt_dialog_answer {
+    int button;      /* MESSAGE: 1 OK or Yes, 2 the No of three buttons, else 0 */
+    uint32_t colour; /* COLOUR: 0xFFRRGGBB */
+    char *text;      /* the others: malloc'd, the caller frees it; several files are separated by | */
+} qbrt_dialog_answer;
+
+/* Show a dialog: 0 when none can be shown, which the program sees as
+ * cancelled. A backend whose dialogs block returns 1 once it is answered. */
+int qbrt_plat_dialog_start(const qbrt_dialog *d);
+/* 1 when the dialog has ended, with its answer in *a; 0 while it is open.
+ * Never blocks. The runtime calls it until it gives 1 or the program ends;
+ * qbrt_plat_shutdown closes a dialog that is still open. */
+int qbrt_plat_dialog_poll(qbrt_dialog_answer *a);
+
 /* _EXIT: the close requests (window close button and the like) since the
  * last call, 0 when none. Once it has been called the program handles close
  * requests itself, so the backend no longer ends the program on one. */

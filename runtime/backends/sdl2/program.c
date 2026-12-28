@@ -176,6 +176,34 @@ char *qbrt_plat_clipboard_text(void) {
     return text;
 }
 
+static int message_button;
+static int asking; /* QBRT_DIALOG_MESSAGE, or another kind: a tool shows it */
+
+/* _MESSAGEBOX is SDL's, which returns when it is answered; the others run on
+ * the program's side, as a process it polls. */
+int qbrt_plat_dialog_start(const qbrt_dialog *d) {
+    int usable;
+    host(qbrt_sdl2_op_dialogs, &usable);
+    if (!usable)
+        return 0;
+    asking = d->kind;
+    if (d->kind == QBRT_DIALOG_MESSAGE) {
+        qbrt_sdl2_message m;
+        m.d = d;
+        host(qbrt_sdl2_op_message, &m);
+        message_button = m.button;
+        return 1;
+    }
+    return qbrt_sdl2_tool_start(d);
+}
+
+int qbrt_plat_dialog_poll(qbrt_dialog_answer *a) {
+    if (asking != QBRT_DIALOG_MESSAGE)
+        return qbrt_sdl2_tool_poll(a);
+    a->button = message_button;
+    return 1;
+}
+
 void qbrt_plat_window_resize(int mode) {
     host(qbrt_sdl2_op_resize, &mode);
 }
@@ -267,6 +295,7 @@ size_t qbrt_plat_audio_queued(void) {
 }
 
 void qbrt_plat_shutdown(void) {
+    qbrt_sdl2_tool_stop();
     host(qbrt_sdl2_op_shutdown, NULL);
     audio = -1;
     qbrt_headless_shutdown();

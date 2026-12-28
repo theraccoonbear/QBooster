@@ -69,6 +69,12 @@
 # otherwise it runs with DISPLAY removed, so that it never reads or changes the
 # clipboard of the desktop bless.sh is run on.
 #
+# A dialog case (docs/adr/1710-*.md) has the line "' dialog" among its first
+# five lines and is no window case. qb64pe shows its dialogs through zenity,
+# which is scripts/dialog-standin.sh here and answers each as cancelled: no
+# dialog opens on the desktop bless.sh is run on, and qb64pe does not ask on the
+# console, where it would not come back at the end of the input.
+#
 # An input case (docs/adr/1055-*.md) is a window case with lines starting
 # "'> ": together, with that prefix removed, they are an input script of key,
 # focus and mouse events and waits for files the program creates. The program runs
@@ -286,6 +292,11 @@ is_clipboard() {
     grep -qx "' clipboard" <<<"$(head -n 5 "$1" 2>/dev/null | tr -d '\r')"
 }
 
+# is_dialog SRC: SRC opens dialogs.
+is_dialog() {
+    grep -qx "' dialog" <<<"$(head -n 5 "$1" 2>/dev/null | tr -d '\r')"
+}
+
 window_cases=()
 for entry in ${entries[@]+"${entries[@]}"}; do
     if is_window "$(src_of "$entry")"; then
@@ -355,6 +366,13 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     # the outer limit only backs up the inner one, so that xvfb-run can stop its X server
     is_window "$src" && runner=(timeout $((run_timeout + 30)) "$XVFB_RUN" -a -s "$XVFB_SCREEN")
     is_clipboard "$src" && ! is_window "$src" && runner=(env -u DISPLAY)
+    if is_dialog "$src"; then
+        mkdir -p "$OUT/dialog-tools"
+        # a copy: tinyfiledialogs wants the tool's name in the path a symlink leads to
+        cp "$ROOT/scripts/dialog-standin.sh" "$OUT/dialog-tools/zenity"
+        # tinyfiledialogs looks for a tool only when DISPLAY is set, and takes zenity unless the desktop is KDE
+        runner=(env -u XDG_SESSION_DESKTOP -u QBOOSTER_DIALOG_DIR DISPLAY=:9999 PATH="$OUT/dialog-tools:$PATH")
+    fi
     if is_input "$src"; then
         if ! is_window "$src"; then
             echo "FAIL $label: an input case must be a window case (\"' window\" in its first five lines)"
