@@ -7,7 +7,7 @@
 //   of the graphics program.
 // Prints one line per check, and at the end the times of the first check; exits 0 when all pass.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -439,13 +439,26 @@ const checks = {
       await t.page.send('Fetch.disable');
       t.page.handlers.pop();
     }
-    await t.answer(name, 404);
+    // with the browser's own cache, which keeps every answer, that a file is missing too
+    const real = join(opt.files, name), good = readFileSync(real), missing = `Cannot download ${path}: the server answered 404.`;
+    const at = {
+      'a file that was missing': [() => renameSync(real, real + '.away'), missing, () => renameSync(real + '.away', real)],
+      'a file that was damaged': [() => writeFileSync(real, damaged(Buffer.from(good))), differs, () => writeFileSync(real, good)],
+    };
+    for (const [what, [harm, message, repair]] of Object.entries(at)) {
+      await t.page.send('Network.clearBrowserCache');
+      harm();
+      await fresh();
+      expect(what + ': while it is', (await t.run('PRINT 1\n')).message, message);
+      repair();
+      await fresh();
+      await t.works(what);
+    }
+    // what is kept and good is not asked for again
+    renameSync(real, real + '.away');
     await fresh();
-    const s = await t.run('PRINT 1\n');
-    expect('a file that is not there', s.message, `Cannot download ${path}: the server answered 404.`);
-    await t.page.send('Fetch.disable');
-    await fresh();
-    await t.works('all this');
+    await t.works('a download that the browser has kept');
+    renameSync(real + '.away', real);
     return `${total} bytes`;
   },
 

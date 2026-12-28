@@ -226,14 +226,18 @@ export class Builder {
       return collect(file.stream().pipeThrough(new DecompressionStream('gzip')), size).catch(() => null);
     };
     const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(async ([path, f]) => {
-      // a kept file that turns out damaged is asked for again
+      // what the browser keeps may be damaged, or be the answer that the file is not there: both stay as long as
+      // force-cache takes them, so the server is asked again
+      let failed;
       for (const cache of f.url ? ['force-cache', 'reload'] : ['default']) {
-        const bytes = await get(path, (r) => (f.url ? unpack(r, f.size) : collect(r.body, f.size, count)), f.url, cache);
+        failed = null;
+        const bytes = await get(path, (r) => (f.url ? unpack(r, f.size) : collect(r.body, f.size, count)), f.url, cache).catch((e) => { failed = e; });
+        signal.throwIfAborted();
         if (bytes && await hex(bytes) === f.sha256)
           return [path, bytes];
         signal.throwIfAborted();
       }
-      throw new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
+      throw failed ?? new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
     })));
     const compile = (path) => WebAssembly.compile(data[path]);
     const paths = Object.keys(data), under = (dir) => paths.filter((p) => p.startsWith(dir));
