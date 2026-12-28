@@ -46,6 +46,10 @@ var qbrtKeyboard = ((touch, keys) => {
   // phone's keyboard does not say how long, and a program that polls _KEYDOWN
   // must see it.
   const HOLD = 60;
+  // INKEY$ keeps 15 characters that the program has not read. A longer text (a
+  // swiped word, a paste, lines a keyboard puts in) goes out at this pace, in
+  // milliseconds for one key, after so many at once.
+  const PACE = 35, BURST = 10;
 
   // Key presses out of characters and the bar, with the bar's modifiers: off,
   // 'next' (held until the next key is up) or 'locked'.
@@ -54,6 +58,17 @@ var qbrtKeyboard = ((touch, keys) => {
       Object.assign(this, { emit, caps, clock, onchange });
       this.mods = new Map();
       this.down = null;     // { codes, timer } of the press not released yet
+      this.queue = [];      // the codes of the presses that wait for their turn
+      this.waiting = null;
+      this.room = BURST;
+      this.at = clock.now();
+    }
+
+    // everything typed so far is out, before a key that comes another way
+    finish() {
+      for (const codes of this.queue.splice(0))
+        this.strike(codes);
+      this.flush();
     }
 
     // the last press ends, and with it the modifiers held for one key
@@ -81,6 +96,24 @@ var qbrtKeyboard = ((touch, keys) => {
     }
 
     press(codes) {
+      this.queue.push(codes);
+      this.turn();
+    }
+
+    turn() {
+      const now = this.clock.now();
+      this.room = Math.min(BURST, this.room + (now - this.at) / PACE);
+      this.at = now;
+      for (; this.queue.length && this.room >= 1; this.room--)
+        this.strike(this.queue.shift());
+      if (this.queue.length && this.waiting === null)
+        this.waiting = this.clock.after(PACE, () => {
+          this.waiting = null;
+          this.turn();
+        });
+    }
+
+    strike(codes) {
       this.flush();
       codes = codes.filter((code) => !this.mods.has(code));
       for (const code of codes)
@@ -90,7 +123,7 @@ var qbrtKeyboard = ((touch, keys) => {
 
     // a tap on a modifier of the bar; again: one soon after the last
     modifier(code, again) {
-      this.flush();
+      this.finish();
       const state = this.mods.get(code);
       if (state === undefined) {
         this.emit({ type: 'keydown', code, repeat: false });
@@ -119,7 +152,7 @@ var qbrtKeyboard = ((touch, keys) => {
     }
 
     release() {
-      this.flush();
+      this.finish();
       for (const code of [...this.mods.keys()])
         this.lift(code);
     }
@@ -181,7 +214,6 @@ var qbrtKeyboard = ((touch, keys) => {
       });
       on('blur', () => {
         this.composing = false;
-        this.typist.flush();
         this.fill();
       });
     }
@@ -262,7 +294,7 @@ var qbrtKeyboard = ((touch, keys) => {
           this.typist.press([code]);
       } else {
         // a key of a real keyboard goes the way of every page (browser.js)
-        this.typist.flush();
+        this.typist.finish();
       }
       this.moved();
     }
@@ -427,7 +459,7 @@ var qbrtKeyboard = ((touch, keys) => {
 
       area.addEventListener('focus', () => {
         const v = this.box();
-        this.low = { w: v.w, h: v.h, top: v.h, shrunk: false };
+        this.low = { w: v.w, h: v.h, top: v.h, shrunk: false, turned: -Infinity };
         this.enter('open');
       });
       area.addEventListener('blur', () => this.state === 'open' && this.enter('bar'));
@@ -488,17 +520,18 @@ var qbrtKeyboard = ((touch, keys) => {
 
     // The visible area changed. While the textarea has the focus, an area that
     // shrank and grows again is the phone's keyboard put away by its own key,
-    // which leaves the focus where it is.
+    // which leaves the focus where it is. Not so for a moment after the phone was
+    // turned, when the page and its keyboard find their new sizes one by one.
     watch() {
-      const v = this.box(), low = this.low;
+      const v = this.box(), low = this.low, now = performance.now();
       if (this.state === 'open') {
         if (v.w !== low.w)
-          Object.assign(low, { w: v.w, h: v.h, top: v.h });
+          low.turned = now;
+        if (now - low.turned < 1000)
+          Object.assign(low, { w: v.w, h: v.h, top: Math.max(v.h, this.stage.clientHeight) });
         low.h = Math.min(low.h, v.h);
-        if (v.h < low.top - 100)
-          low.shrunk = true;
+        low.shrunk = v.h < low.top - 100;
         if (v.h > low.h + 100) {
-          low.shrunk = false;
           this.area.blur();
           return;
         }
@@ -587,7 +620,7 @@ var qbrtKeyboard = ((touch, keys) => {
         this.typist.press(k.codes);
         this.editor.moved();
       } else if (k.codes) {
-        this.typist.flush();
+        this.typist.finish();
         this.held.set(e.pointerId, id);
         this.keypad.set(e.pointerId, k.codes);
         this.editor.moved();

@@ -688,7 +688,7 @@ static void text_cursor_cell(const qbrt_img *im, int32_t *x, int32_t *y) {
     }
 }
 
-int qbrt_gfx_text_cursor(const qbrt_img *im, int32_t box[4]) {
+int qbrt_gfx_text_cursor_box(const qbrt_img *im, int32_t box[4]) {
     int32_t x, y, cw, ch;
     if (!im->cursor_show)
         return 0;

@@ -30,10 +30,16 @@ class Clock {
   after(ms, fn) { this.timers.set(this.next, { at: this.time + ms, fn }); return this.next++; }
   cancel(h) { this.timers.delete(h); }
   advance(ms) {
-    this.time += ms;
-    for (const [h, t] of [...this.timers])
-      if (t.at <= this.time && this.timers.delete(h))
-        t.fn();
+    const end = this.time + ms;
+    for (;;) {
+      const next = [...this.timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next)
+        break;
+      this.timers.delete(next[0]);
+      this.time = next[1].at;
+      next[1].fn();
+    }
+    this.time = end;
   }
 }
 
@@ -109,7 +115,7 @@ function rig() {
       area.send(type, type.startsWith('key') ? { ...props, isComposing: false } : props);
     }
   };
-  r.give = () => { clock.advance(1000); return read(out.splice(0)); };
+  r.give = (ms = 100000) => { clock.advance(ms); return read(out.splice(0)); };
   r.type = (text) => { for (const c of text) r.edit('insertText', c, (v) => v + c); };
   r.del = () => r.edit('deleteContentBackward', null, (v) => v.slice(0, -1));
   // A key of a keyboard that names it; true when the element took it, else browser.js gets it, which cancels it
@@ -175,6 +181,18 @@ for (const { name, gives, steps } of PHONES) {
   check('is not kept for ever', r.area.value.length < 500, true);
   r.edit('insertText', null, (v) => v + 'PRINT 1\nEND\n');
   check('several lines at once', r.give(), 'PRINT 1\nEND\n');
+}
+{
+  // INKEY$ keeps 15 characters; a program that reads one of them in each frame of 30 a second gets all
+  const r = rig();
+  let kept = 0, most = 0;
+  r.edit('insertText', null, (v) => v + 'x'.repeat(500));
+  for (let frame = 0; frame < 900; frame++) {
+    kept += r.give(1000 / 30).replace('[down]', '').length;
+    most = Math.max(most, kept);
+    kept = Math.max(0, kept - 1);
+  }
+  check('so it never has more than 15 to keep', most <= 15, true);
 }
 {
   const r = rig();

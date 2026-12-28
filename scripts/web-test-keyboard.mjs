@@ -176,7 +176,7 @@ export async function desktop(page, tools) {
   p.check('a desktop has no controls', !there.on && !there.el && there.focus, there);
   await p.press('KeyA', 'a');
   await p.press('Digit1', '!', 8);
-  await p.gives('keys on a desktop', ['key 97', 'key 49']);
+  await p.gives('keys on a desktop', ['key 97', 'key 33']);
   tools.say('no keyboard on a desktop');
 }
 
@@ -345,6 +345,8 @@ export async function keyboard(page, tools) {
   await p.screen(PORTRAIT);
   await p.cover(PORTRAIT[2]);
   p.check('turned upright it stays open', (await p.look()).state === 'open');
+  // for a second after a turn a larger visible area is part of the turn
+  await sleep(1100);
   await p.cover(0);
   await p.state('bar');
   v = await p.layout('the keys without the phone\'s keyboard');
@@ -366,11 +368,11 @@ export async function keyboard(page, tools) {
   // a tap on the cursor's row opens it, one elsewhere is the mouse alone
   await p.press('Home', 'Home');
   await p.gives('Home', wanted.Home);
-  await p.tapAt(200, 200);
+  v = await p.look();
+  await p.tapAt(200, (v.canvas[1] + v.canvas[3]) / 2);
   await until('the click', async () => (await p.lines(['mouse'])).length === 2, 3000);
   p.check('a tap on the screen is a click', (await p.lines(['mouse']))[0].startsWith('mouse -1 '), await p.lines(['mouse']));
   p.check('a tap on another row opens nothing', (await p.look()).state === 'closed');
-  v = await p.look();
   await p.tapAt(200, (v.cursor[1] + v.cursor[3]) / 2);
   await p.state('open');
   await p.tap('hide');

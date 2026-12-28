@@ -1019,7 +1019,7 @@ int qbrt_gfx_window_cursor(int32_t box[4]) {
     if (!initialised || !windowed || screen_hide)
         return 0;
     im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
-    return im->text && qbrt_gfx_text_cursor(im, box);
+    return im->text && qbrt_gfx_text_cursor_box(im, box);
 }
 
 void qbrt_freeimage(int32_t i, int32_t passed) {
