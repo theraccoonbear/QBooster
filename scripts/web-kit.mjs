@@ -155,7 +155,8 @@ export const parts = (file) => {
 };
 
 // Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked.
-export async function build(kit, out, level, file, manifest = readManifest(kit), tools = TOOLS) {
+// tools is the directory of the clang and the wasm-ld to run, by name, so that no other argument is taken for it.
+export async function build(kit, out, level, file, manifest = readManifest(kit), { tools = TOOLS } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'web-kit-')), objects = [];
   let text = '';
   try {
@@ -167,12 +168,12 @@ export async function build(kit, out, level, file, manifest = readManifest(kit),
         return { status: r.status, text };
       objects.push(o);
     }
-    return await link(kit, out, objects, manifest, tools).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length }));
+    return await link(kit, out, objects, manifest, { tools }).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length }));
   } finally {
     rmSync(work, { recursive: true });
   }
 }
-export const link = (kit, out, objects, manifest = readManifest(kit), tools = TOOLS) =>
+export const link = (kit, out, objects, manifest = readManifest(kit), { tools = TOOLS } = {}) =>
   run(join(tools, manifest.link[0]), fill(manifest.link.slice(1), kit, out, objects));
 
 const walk = (dir, at = '') => readdirSync(join(dir, at), { withFileTypes: true }).flatMap((e) =>

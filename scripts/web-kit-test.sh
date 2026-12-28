@@ -16,7 +16,8 @@
 #      the runtime must be the normal build's too (web-kit-test.mjs glue);
 #      deepcable is also translated in parts (qbooster --split-size), which
 #      the kit must link from an object each (web-kit-test.mjs split);
-#   3. breaks made in copies of the kit are all found (web-kit-test.mjs broken);
+#   3. breaks made in copies of the kit are all found, and so is a native compiler that fails, prints or has
+#      another result, by the comparison of step 1 (web-kit-test.mjs broken);
 #   4. in headless Chrome, the program compiled at -O0 and linked with the kit
 #      by the image's own Clang and LLD must do what the normal build does. The
 #      page is the normal build's, with the kit's glue and module in place of

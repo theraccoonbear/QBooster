@@ -695,7 +695,9 @@ jobs:
       - if: steps.own.outputs.hit == 'true'
         run: scripts/dev.sh scripts/web-run-test.sh --compiler own
       - if: steps.own.outputs.hit != 'true'
-        run: echo "::notice::Our own Clang is not in the cache, so only the interim compiler was tested. The workflow web-llvm builds it."
+        run: echo "::warning::$ABSENT"; echo "$ABSENT" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          ABSENT: Our own Clang is not in the Actions cache, so only the interim compiler was tested. Start the workflow web-llvm on main to build it (docs/adr/1728-*.md).
 
   # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
   # in headless Chrome. Nothing of it may be kept, screenshots included (scripts/web-unpublished-test.sh).

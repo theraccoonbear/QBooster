@@ -15,7 +15,8 @@
 //          FILE.c, translated with --split-size, is more than one part, and compiles at -O0 and links
 //          into OUT.wasm from one object for each
 //        node scripts/web-kit-test.mjs broken KIT PAGE NAME WORK
-//          the checks above find each of a list of breaks made in copies of the kit
+//          the checks above find each of a list of breaks made in copies of the kit, and the comparison with
+//          the image's compiler finds one that fails, one that prints and one with another result
 // Prints one line per finding; exits 0 when there is none.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -27,6 +28,18 @@ function checkModule(glue, m) {
   return [...lacks(glue.imports, m.imports).map((x) => 'the module imports ' + x + ', which the glue lacks'),
     ...m.notFunctions.map((x) => 'the module imports ' + x + ', which is not a function'),
     ...lacks(m.exports, glue.exports).map((x) => 'the module does not export ' + x + ', which the glue uses')];
+}
+
+// what is wrong when the image's own compiler does not make the module WASM of the same C
+async function asNative(kit, file, wasm, manifest, tools = LLVM) {
+  const native = wasm + '.native';
+  rmSync(native, { force: true });
+  const r = await build(kit, native, '-O0', file, manifest, { tools });
+  if (r.status !== 0 || r.text)
+    return ['the image\'s compiler: status ' + r.status + ': ' + r.text.slice(0, 1000)];
+  const same = readFileSync(native).equals(readFileSync(wasm));
+  rmSync(native);
+  return same ? [] : ['the module is not the one that the image\'s compiler makes'];
 }
 
 async function cases(kit, work, jobs) {
@@ -47,11 +60,8 @@ async function cases(kit, work, jobs) {
     const m = await readModule(readFileSync(wasm));
     m.imports.forEach((x) => used.add(x));
     const bad = checkModule(glue, m);
-    if (TOOLS !== LLVM) {
-      await build(kit, wasm, '-O0', c, manifest, LLVM);
-      if (!readFileSync(wasm).equals(m.bytes))
-        bad.push('the module is not the one that the image\'s compiler makes');
-    }
+    if (TOOLS !== LLVM)
+      bad.push(...await asNative(kit, c, wasm, manifest));
     rmSync(wasm);
     return bad;
   };
@@ -217,11 +227,32 @@ async function broken(kit, dir, name, work) {
   const s = await build(kit, join(work, 'x.wasm'), '-O0', join(work, 'more.c'));
   if (s.status === 0 || !s.text.includes('undefined symbol: emscripten_run_script'))
     bad.push('not found: a program that needs an import the glue lacks (' + s.text.slice(0, 300) + ')');
+  // the comparison with the image's compiler, with stand-ins for it
+  const wasm = join(work, 'x.wasm'), file = dir + '.obj/' + name + '.c', tools = join(work, 'native'), manifestOf = readManifest(kit);
+  const own = await build(kit, wasm, '-O0', file);
+  if (own.status !== 0 || own.text)
+    bad.push('no module to compare: ' + own.text.slice(0, 300));
+  const natives = [
+    ['the image\'s compiler itself', 'exec "$real" "$@"', ''],
+    ['one that fails', 'exit 1', 'the image\'s compiler: status 1'],
+    ['one that prints', 'echo a note; exec "$real" "$@"', 'the image\'s compiler: status 0: a note'],
+    ['one with another result', 'exec "$real" "$@" -O1', 'the module is not the one'],
+  ];
+  for (const [what, script, finding] of natives) {
+    rmSync(tools, { recursive: true, force: true });
+    mkdirSync(tools);
+    writeFileSync(join(tools, 'clang'), '#!/bin/sh\nreal=' + join(LLVM, 'clang') + '\n' + script + '\n', { mode: 0o755 });
+    writeFileSync(join(tools, 'wasm-ld'), '#!/bin/sh\nexec ' + join(LLVM, 'wasm-ld') + ' "$@"\n', { mode: 0o755 });
+    const found = await asNative(kit, file, wasm, manifestOf, tools);
+    if (finding ? !found.some((f) => f.includes(finding)) : found.length)
+      bad.push('the comparison with ' + what + ' says ' + JSON.stringify(found).slice(0, 600));
+  }
+  rmSync(tools, { recursive: true, force: true });
   rmSync(copy, { recursive: true, force: true });
   if (glueText !== readFileSync(join(kit, 'glue/program.js'), 'utf8'))
     bad.push('the kit itself was changed');
   if (!bad.length)
-    console.log('web-kit-test: each of ' + (breaks.length + 2) + ' breaks of the kit was found');
+    console.log('web-kit-test: each of ' + (breaks.length + 2) + ' breaks of the kit was found, and each of ' + (natives.length - 1) + ' wrong native compilers');
   return bad;
 }
 

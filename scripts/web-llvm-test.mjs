@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:f
 import { dirname, join, normalize, resolve } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { Browser, sleep, until } from './web-cdp.mjs';
-import { build } from './web-kit.mjs';
+import { LLVM, build } from './web-kit.mjs';
 import { LIKE_THE_IDE, program } from './web-llvm-program.mjs';
 
 const opt = {}, names = [];
@@ -101,7 +101,7 @@ for (const name of names.length ? names : Object.keys(programs)) {
   }
   // the same translation as in the page, compiled natively
   execFileSync(resolve('build/qbooster'), ['--watchdog', main, '-o', resolve(dir, 'program.c')], { cwd: dir, stdio: 'inherit', timeout: 60000 });
-  const wasm = resolve(dir, 'program.wasm'), n = await build(opt.kit, wasm, '-O0', resolve(dir, 'program.c'));
+  const wasm = resolve(dir, 'program.wasm'), n = await build(opt.kit, wasm, '-O0', resolve(dir, 'program.c'), undefined, { tools: LLVM });
   if (!check(`${name}: the native build`, n.status === 0 && !n.text, n.text.slice(0, 500)))
     continue;
   // V8 refuses a function with more than 50,000 locals (#734); node has the V8 that Chrome has

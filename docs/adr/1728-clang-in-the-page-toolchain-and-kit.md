@@ -39,13 +39,15 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 - *Release, `-O2`, no assertions, WebAssembly target only, no threads* (a page has no shared memory without two HTTP headers), memory up to 4 GB, an 8 MB stack as on Linux. The static analyzer, plugins and ClangIR are off. The full list is in the script and in the manifest.
 - *Sources by checksum:* LLVM's archive of the commit from GitHub (of the unpacked archive, since the compressed bytes are not promised to stay), CMake and Ninja from their projects' releases.
 - *The result* is `clang.mjs`, `clang.wasm`, the licence texts and `manifest.json` with the source, the options, the versions, the size and SHA-256 of each file and an `id` over all.
+- *Only one result is accepted.* The build is reproducible, so its `id` is in the repository (`tools/web-llvm/manifest.id`), and `scripts/web-llvm.sh verify` compares every built, saved or restored result with it. When a change of an input changes the files, the workflow fails at its first build, which prints the new `id`. That goes into the file in the same pull request, and the next run builds twice and accepts it. When the files stay as they are, so does the `id`.
 
-**The LLVM build runs in CI only**, never on the development machine; the script refuses to run elsewhere. The workflow `web-llvm` runs when an input of the build or its checks change, and by hand. It is not a part of `ci`. The result is kept in the Actions cache and nowhere else, under a key that is a hash over the script, `tools/web-llvm/` and the files that make the image:
+**The LLVM build runs in CI only**, never on the development machine; the script refuses to build when `GITHUB_ACTIONS` is not `true`, in the dev container too (tested: `scripts/web-llvm-script-test.sh`). The workflow `web-llvm` runs when an input of the build, the kit, the page or their checks change (the list is in it), and by hand. It is not a part of `ci`. The result is kept in the Actions cache and nowhere else, under a key that is a hash over the script, `tools/web-llvm/` and the files that make the image:
 
-- When the cache has it, only the checks run. When not, two machines build it, in directories of different names, and the workflow fails unless the two manifests are equal.
-- GitHub removes an entry that was not used for 7 days, and the oldest ones when the repository's caches exceed their limit. That costs one more build, which gives the same bytes.
+- When the cache has it, only the checks run. When not, two machines build it, one after the other, in directories of different names. Only the second build is saved, and only when both have the `id` in the repository.
+- GitHub removes an entry that was not used for 7 days, and the oldest ones when the repository's caches exceed their limit. Until it is built again, `ci` tests the page with the interim compiler only, and says so with a warning and in the summary of its run. What brings it back: starting the workflow `web-llvm` by hand on `main`, or a merge that changes a file of its list. That takes 40 to 50 minutes and gives the same bytes. There is no schedule for it.
+- An entry that is not the pinned build makes every job red that restores it, `ci`'s `web-run` too. It has to be deleted by hand; the next run of the workflow builds it again.
 - An entry made in a pull request can be read only by that pull request; one made on `main` by all. So after a merge that changes an input, `main` builds it once more.
-- A pull request that does not touch the inputs never waits for LLVM: the job `web-run` of `ci` tests the page with our compiler when the cache has it, and otherwise says so and tests with the interim one only.
+- A pull request that does not touch the inputs never waits for LLVM: the job `web-run` of `ci` tests the page with our compiler when the cache has it, and with the interim one in any case.
 - The cache is not a publication, but no secret either: a workflow run of any pull request to this public repository can read it.
 
 The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23, has no licence: it is for local measuring, and is not shipped, committed or used in CI. Nothing of it was used for our own.
@@ -68,7 +70,7 @@ The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23,
 | Part | Licence |
 |---|---|
 | Clang, LLD, the compiler headers, compiler-rt | Apache-2.0 with LLVM Exceptions |
-| in LLVM's support library: BLAKE3, the regular expressions, ConvertUTF, xxHash, MD5 | CC0 or Apache-2.0; BSD and Henry Spencer's; Unicode's; BSD 2-clause; public domain. The build takes the notices that are only in a source file from there |
+| in LLVM's support library: BLAKE3, the regular expressions, ConvertUTF, the names of the Unicode characters, xxHash, regstrlcpy, MD5 | CC0 or Apache-2.0; BSD and Henry Spencer's; Unicode's; Unicode's for its data files; BSD 2-clause; ISC; public domain. The build takes the notices that are only in a source file from there. They were found by a search of all of LLVM's, Clang's and LLD's libraries and headers |
 | libc++, libc++abi and Emscripten's C library in `clang.wasm` | Apache-2.0 with LLVM Exceptions; as below |
 | Emscripten's glue and C libraries | MIT or University of Illinois/NCSA |
 | musl (C library and its headers) | MIT, with the parts its `COPYRIGHT` lists |
@@ -88,9 +90,9 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 
 ## Consequences
 
-- An Emscripten update means a new LLVM build: a new commit and checksum in `scripts/web-llvm.sh`, and 20 to 25 minutes on each of two CI machines. Any change of the image's Containerfile, packages or Emscripten builds it again too, with the same bytes unless the change matters.
+- An Emscripten update means a new LLVM build: a new commit and checksum in `scripts/web-llvm.sh`, one run of 20 to 25 minutes that says the new `id`, and one of twice that. Any change of the image's Containerfile, packages or Emscripten builds it again too, with the same bytes unless the change matters.
 - The page with our own compiler can be tried by hand only where the compiler is, so in CI. The IDE's own C, which is not in this repository, was not compiled with it.
-- Clang's time for one function grows with the square of the number of its loops: 4,000 `FOR` loops at module level take 14.6 s natively at `-O0`, 1,000 take 0.9 s. A program with thousands of loops outside procedures can so meet the page's limit with any Clang of this version.
+- Clang's time for one function can grow with the square of the number of its `FOR` and `WHILE` loops: natively at `-O0`, 500 loops that assign to an array element take 2 s and 1,000 take 7 to 10 s. A program with thousands of them in one function can so meet the page's limit. The time goes into the analysis for `-Wuninitialized`, which `-Wall` in the kit's arguments switches on: #774.
 - A module made with the kit is larger than a normal build's, since `wasm-opt` does not run: in the spike 256 KB against 208 KB for deepcable at `-O2`.
 - A change in the runtime's imports, in Emscripten's libraries or in the headers qbooster's C includes needs no change to the kit's scripts; one that breaks an assumption above fails the `web-kit` job.
 - The comparison with emcc's glue knows two simplifications emcc makes when a program does not use a feature (a keep-alive counter that stays 0, and the function table not being kept in a variable). An Emscripten update may add others; the test then fails and names the piece.
@@ -99,7 +101,7 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 ## Evidence
 
 - The results comment in #318: programs, times, sizes, the IDE, the options looked at.
-- The LLVM build, on GitHub's runners with 4 processors and 16 GB, four times: table generators 146 to 217 s, configuration 64 to 92 s, the program 768 to 1,134 s; 1.7 GB of disk. The files of all four were equal, byte for byte. The cache entry is 23 MB.
+- The LLVM build, on GitHub's runners with 4 processors and 16 GB, four times: table generators 146 to 217 s, configuration 64 to 92 s, the program 768 to 1,134 s; 1.7 GB of disk. The files of all four were equal, byte for byte. The cache entry is 21,031,881 bytes.
 - Both compilers in the page (`scripts/web-llvm-test.sh`), headless Chrome 159 on such runners, `-O0`, two workers. The two figures are of two runs, on machines of different speed; within a run the compilers can be compared. "Large" is a generated program whose module-level code and one procedure are as large in C as the two largest functions of the IDE (2.5 and 1.35 MB), with more locals (287,000 and 140,000). Memory is the largest of one tool.
 
 | Program | Compiler | First build, with download | Compile, second build | Memory |

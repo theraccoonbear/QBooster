@@ -6,8 +6,10 @@
 # usage: scripts/web-llvm.sh key            print the name of this build in the Actions cache:
 #                                           a hash over every input
 #        scripts/web-llvm.sh fetch          put the pinned archives in build/web-llvm-src (network)
-#        scripts/web-llvm.sh build [NAME]   build in build/web-llvm-work-NAME (default: a), without network
-#        scripts/web-llvm.sh verify         every file of the manifest is there with its SHA-256, and no other
+#        scripts/web-llvm.sh build [NAME]   build in build/web-llvm-work-NAME (default: a), without network,
+#                                           and verify; refuses to start unless GITHUB_ACTIONS is true
+#        scripts/web-llvm.sh verify         every file of the manifest is there with its SHA-256, and no other,
+#                                           and the id over them is the one in tools/web-llvm/manifest.id
 #
 # build/web-llvm gets:
 #   clang.mjs, clang.wasm   one program for both tools (tools/web-llvm/): started as clang or, by its
@@ -35,7 +37,7 @@ NINJA_VERSION=1.13.2
 NINJA_SHA256=5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-SRC=$ROOT/build/web-llvm-src OUT=$ROOT/build/web-llvm
+SRC=$ROOT/build/web-llvm-src OUT=$ROOT/build/web-llvm PIN=tools/web-llvm/manifest.id
 # everything that can change the result: this script and the project; the image's Emscripten and node; the
 # image's system and packages (python runs em++, g++ builds the generators)
 INPUTS=(scripts/web-llvm.sh tools/web-llvm/CMakeLists.txt tools/web-llvm/main.cpp
@@ -127,13 +129,12 @@ build() { # WORK: where emcc is
         cp "${f#*=}" "$new/licenses/$name.txt"
     done
     # parts of LLVM's support library that have a notice of their own in the source only
-    for f in ConvertUTF.cpp MD5.cpp xxhash.cpp regstrlcpy.c; do
-        notice "$source/lib/Support/$f" >"$new/licenses/LLVM-${f%.*}.txt"
-        grep -q Copyright "$new/licenses/LLVM-${f%.*}.txt" || die "$f has no copyright notice at its start"
+    for f in ConvertUTF.cpp MD5.cpp xxhash.cpp regstrlcpy.c UnicodeNameToCodepointGenerated.cpp=UNICODE,\ INC.\ LICENSE; do
+        name=LLVM-${f%%.*}
+        case $f in *=*) notice "$source/lib/Support/${f%%=*}" "${f#*=}" ;; *) notice "$source/lib/Support/$f" Copyright ;; esac >"$new/licenses/$name.txt"
+        grep -q Copyright "$new/licenses/$name.txt" || die "${f%%=*} has no copyright notice at its start"
     done
-    (cd "$new" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | while read -r f; do
-        printf '%s\t%s\t%s\n' "$f" "$(stat -c %s "$f")" "$(sha <"$f")"
-    done) >"$work/files.tsv"
+    files "$new" >"$work/files.tsv"
     jq -Rn --arg commit "$COMMIT" --arg source "$LLVM_SHA256" --arg emscripten "$(emcc --version </dev/null | head -n 1 | sed 's/^emcc ([^)]*) //')" \
         --arg options "${COMMON[*]} ${PROGRAM[*]}" --arg id "$(sha <"$work/files.tsv")" \
         '{format: 1, $id, llvm: {$commit, tar_sha256: $source}, $emscripten, $options,
@@ -141,16 +142,25 @@ build() { # WORK: where emcc is
     mv "$new" "$OUT"
 }
 
-notice() { # FILE: the copyright notice in the comment at its start
-    awk '/Copyright/ { on = 1 } on { print } on && /\*\// { exit }' "$1"
+notice() { # FILE TEXT: the comment at its start, from the line with TEXT
+    awk -v from="$2" 'index($0, from) { on = 1 } on { print } on && /\*\// { exit }' "$1"
+}
+
+files() { # DIR: name, size and SHA-256 of each file but the manifest; the id is the SHA-256 of this list
+    (cd "$1" && find . -type f ! -name manifest.json | sed 's|^\./||' | LC_ALL=C sort | while read -r f; do
+        printf '%s\t%s\t%s\n' "$f" "$(wc -c <"$f" | tr -d ' ')" "$(sha <"$f")"
+    done)
 }
 
 verify() {
+    local id pin
     [ -f "$OUT/manifest.json" ] || die "no $OUT/manifest.json"
-    diff <(jq -r '.files | to_entries[] | "\(.value.sha256)  \(.key)"' "$OUT/manifest.json" | LC_ALL=C sort) \
-        <(cd "$OUT" && find . -type f ! -name manifest.json | sed 's|^\./||' | while read -r f; do printf '%s  %s\n' "$(sha <"$f")" "$f"; done | LC_ALL=C sort) ||
+    diff <(jq -r '.files | to_entries[] | "\(.key)\t\(.value.size)\t\(.value.sha256)"' "$OUT/manifest.json" | LC_ALL=C sort) <(files "$OUT") ||
         die "$OUT is not what its manifest says"
+    id=$(files "$OUT" | sha) pin=$(grep -v '^#' "$PIN" || true)
     jq -r '"web-llvm: id \(.id)", (.files | to_entries[] | "web-llvm: \(.value.sha256)  \(.value.size)  \(.key)")' "$OUT/manifest.json"
+    [ "$(jq -r .id "$OUT/manifest.json")" = "$id" ] || die "the id of $OUT is $id, not what its manifest says"
+    [ "$id" = "$pin" ] || die "$OUT has the id $id, not $pin of $PIN, which says when to change it"
 }
 
 cd "$ROOT"
@@ -165,14 +175,16 @@ case "${1:-} $#" in
     fetch "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VERSION/ninja-linux.zip" ninja.zip "$NINJA_SHA256"
     ;;
 "build 1" | "build 2")
+    # before anything else, with emcc here or without: scripts/dev.sh passes it on only below
+    [ "${GITHUB_ACTIONS:-}" = true ] || die "LLVM is built in CI only (docs/adr/1728-*.md)"
     name=${2:-a}
     case $name in *[!abcdefghijklmnopqrstuvwxyz0123456789]*) die "NAME has lower-case letters and digits, not '$name'" ;; esac
     if command -v emcc >/dev/null 2>&1; then
         build "$ROOT/build/web-llvm-work-$name"
         verify
     else
-        [ "${GITHUB_ACTIONS:-}" = true ] || die "LLVM is built in CI only (docs/adr/1728-*.md)"
-        QBOOSTER_DEV_TARGET=emscripten QBOOSTER_DEV_TIMEOUT=${QBOOSTER_DEV_TIMEOUT:-19800} scripts/dev.sh scripts/web-llvm.sh build "$name"
+        QBOOSTER_DEV_TARGET=emscripten QBOOSTER_DEV_TIMEOUT=${QBOOSTER_DEV_TIMEOUT:-19800} scripts/dev.sh \
+            env GITHUB_ACTIONS=true scripts/web-llvm.sh build "$name"
     fi
     ;;
 "verify 1") verify ;;

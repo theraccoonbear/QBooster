@@ -1,16 +1,20 @@
 name: web-llvm
 
 # The page's own Clang and LLD as WebAssembly (scripts/web-llvm.sh, docs/adr/1728-*.md): built from LLVM's
-# sources when the Actions cache does not have them, then checked. It runs when an input of the build or its
-# checks change, and by hand. ci.yml never builds it: its web-run job tests the page with it when the cache
-# has it. Nothing of the compiler is uploaded: artifacts of a public repository can be downloaded
-# (scripts/web-unpublished-test.sh).
+# sources when the Actions cache does not have them, then checked. It runs when a file listed below changes:
+# the inputs of the build, and the kit, the page and their checks, which the check job runs with it; and by
+# hand. Started by hand on main it brings the compiler back after GitHub removed it from the cache. ci.yml
+# never builds it: its web-run job tests the page with it when the cache has it. Nothing of the compiler is
+# uploaded: artifacts of a public repository can be downloaded (scripts/web-unpublished-test.sh).
 on:
   pull_request:
     paths: &paths
       - .github/workflows/web-llvm.yml
       - .github/actions/web-llvm/**
       - scripts/web-llvm*
+      - scripts/web-kit*
+      - scripts/web-run*
+      - tools/web-run/**
       - tools/web-llvm/**
       - tools/container/Containerfile
       - tools/container/install-emscripten-image.sh
@@ -44,45 +48,42 @@ jobs:
         uses: ./.github/actions/web-llvm
         with: { mode: look }
 
-  # Twice, in different directories: the check job compares the two.
-  build:
+  # Twice, on two machines and in different directories, one after the other: only the second build is saved,
+  # and only when both have the id in tools/web-llvm/manifest.id, which the script checks after a build.
+  first:
     needs: look
     if: needs.look.outputs.hit != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 355
-    strategy:
-      matrix:
-        name: [a, again]
+    outputs:
+      id: ${{ steps.result.outputs.id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/web-llvm.sh fetch
-      - run: scripts/web-llvm.sh build ${{ matrix.name }}
-      - if: matrix.name == 'a'
-        uses: ./.github/actions/web-llvm
-        with: { mode: save }
-      - if: matrix.name == 'again'
-        run: mkdir build/web-llvm-again && cp build/web-llvm/manifest.json build/web-llvm-again/
-      - if: matrix.name == 'again'
-        uses: ./.github/actions/web-llvm
-        with: { mode: save-again }
+      - run: scripts/web-llvm.sh build a
+      - id: result
+        run: echo "id=$(jq -r .id build/web-llvm/manifest.json)" >> "$GITHUB_OUTPUT"
 
-  same:
-    needs: [look, build]
-    if: ${{ !cancelled() && needs.look.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+  second:
+    needs: first
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/web-llvm.sh fetch
+      - run: scripts/web-llvm.sh build again
+      - run: test "$(jq -r .id build/web-llvm/manifest.json)" = "$FIRST"
+        env:
+          FIRST: ${{ needs.first.outputs.id }}
       - uses: ./.github/actions/web-llvm
-        with: { mode: restore }
-      - run: scripts/web-llvm.sh verify
-      - run: diff build/web-llvm/manifest.json build/web-llvm-again/manifest.json
+        with: { mode: save }
 
   # The checks of ci.yml's web-run and web-kit jobs with this compiler, and it against the interim one
   check:
-    needs: same
-    if: ${{ !cancelled() && needs.same.result == 'success' }}
+    needs: [look, second]
+    if: ${{ !cancelled() && (needs.look.outputs.hit == 'true' || needs.second.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:

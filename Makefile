@@ -830,6 +830,7 @@ ifeq ($(TARGET),native)
 	scripts/sss-web-check-test.sh
 	scripts/apps-check-test.sh
 	scripts/web-unpublished-test.sh
+	scripts/web-llvm-script-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh

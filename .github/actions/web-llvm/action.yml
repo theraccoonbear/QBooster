@@ -6,13 +6,13 @@ description: >-
 
 inputs:
   mode:
-    description: look (is it there?), restore, save, or save-again (the manifest of the second build)
+    description: look (is it there?), restore or save; what is restored or saved must be the pinned build
     required: true
 
 outputs:
   hit:
-    description: "'true' when the cache has the compiler, and the manifest of the second build"
-    value: ${{ steps.first.outputs.cache-hit == 'true' && steps.again.outputs.cache-hit == 'true' }}
+    description: "'true' when the cache has the compiler"
+    value: ${{ steps.cache.outputs.cache-hit == 'true' }}
 
 runs:
   using: composite
@@ -20,27 +20,18 @@ runs:
     - id: key
       shell: bash
       run: echo "key=$(scripts/web-llvm.sh key)" >> "$GITHUB_OUTPUT"
-    - id: first
+    - id: cache
       if: inputs.mode == 'look' || inputs.mode == 'restore'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/web-llvm
         key: ${{ steps.key.outputs.key }}
         lookup-only: ${{ inputs.mode == 'look' }}
-    - id: again
-      if: inputs.mode == 'look' || inputs.mode == 'restore'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: build/web-llvm-again
-        key: ${{ steps.key.outputs.key }}-again
-        lookup-only: ${{ inputs.mode == 'look' }}
+    - if: inputs.mode == 'save' || (inputs.mode == 'restore' && steps.cache.outputs.cache-hit == 'true')
+      shell: bash
+      run: scripts/web-llvm.sh verify
     - if: inputs.mode == 'save'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/web-llvm
         key: ${{ steps.key.outputs.key }}
-    - if: inputs.mode == 'save-again'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: build/web-llvm-again
-        key: ${{ steps.key.outputs.key }}-again
