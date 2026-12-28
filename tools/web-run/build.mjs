@@ -1,0 +1,239 @@
+// Builds a BASIC program into a WebAssembly module inside the page (docs/adr/1731-*.md):
+// qbooster writes C, clang compiles each part of it, wasm-ld links them with the kit
+// (docs/adr/1728-*.md). The tools run in web workers (worker.mjs). Nothing here knows the page around it.
+//
+//   const builder = new Builder({ workers: 2, onprogress: (step, done, total) => {} });
+//   const { wasm } = await builder.build('program.bas', { 'program.bas': source });
+//   builder.cancel();        // stops a build; build() then fails with the kind 'stopped'
+//
+// build(main, files): files by a path relative to the folder the program is translated in, as text or
+// bytes; main is one of them. It gives { wasm, parts, compiled, text, memory, ms }: the module, the number of
+// parts of C, the names of those compiled now, what the C tools printed, the largest memory of a tool in
+// bytes and the time of each step. It fails with a BuildError. The next build() works after any failure.
+//
+// The files the tools need are downloaded at the first build, from this file's directory, and checked
+// against the SHA-256 sums in files.json (scripts/web-run.sh writes it). Objects are kept as long as the
+// Builder: a part is compiled again only when it, a file all parts share, the arguments, the kit or the
+// compiler changed.
+
+// kind   what failed
+// program   qbooster rejects the program: text has its messages, FILE:LINE: error: ...
+// c, link   clang or wasm-ld rejects what qbooster wrote, a defect in QBooster: text has the tool's output,
+//           part the name of the part
+// memory, time   a tool ran out of memory, or was stopped after the time limit
+// tool      a tool ended abnormally in another way
+// download  a file could not be fetched, or is not the file of files.json
+// stopped   cancel()
+export class BuildError extends Error {
+  constructor(kind, message, text = '', part = '') {
+    super(message);
+    Object.assign(this, { kind, text, part });
+  }
+}
+
+const TOOLS = { qbooster: 'QBooster', clang: 'The C compiler', 'wasm-ld': 'The linker' };
+const encoder = new TextEncoder(), decoder = new TextDecoder();
+const hex = async (data) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export class Builder {
+  #options;
+  #loading = null;    // the promise of the tools: { init, manifest, extra, id }
+  #workers = [];      // { worker, job }: job is { resolve, reject } while a tool runs
+  #objects = new Map();
+  #build = null;      // the AbortController of the running build
+
+  // workers: parts compiled at a time; level: clang's; seconds: the limit for one run of a tool
+  constructor({ workers = 2, level = '-O0', seconds = 120, onprogress = () => {} } = {}) {
+    this.#options = { workers, level, seconds, onprogress };
+  }
+
+  async build(main, files) {
+    if (this.#build)
+      throw new Error('a build is running');
+    const stop = this.#build = new AbortController();
+    const stopped = new Promise((_, reject) => stop.signal.addEventListener('abort', () => reject(stop.signal.reason)));
+    try {
+      return await Promise.race([this.#steps(main, files, stop.signal), stopped]);
+    } catch (e) {
+      // the other parts' compiles are of no use, and no new one starts
+      stop.abort(e);
+      for (const w of this.#workers.filter((x) => x.job))
+        this.#drop(w);
+      throw e;
+    } finally {
+      this.#build = null;
+    }
+  }
+
+  // stops the running build; false when there is none
+  cancel() {
+    this.#build?.abort(new BuildError('stopped', 'Stopped.'));
+    return this.#build !== null;
+  }
+
+  async #steps(main, files, signal) {
+    const { workers, level, onprogress } = this.#options, ms = {};
+    let last = performance.now(), memory = 0;
+    const step = (name) => {
+      const now = performance.now();
+      ms[name] = now - last;
+      last = now;
+    };
+    const tools = await (this.#loading ??= this.#load(signal).catch((e) => {
+      this.#loading = null;
+      throw e;
+    }));
+    const run = async (tool, ...rest) => {
+      signal.throwIfAborted();
+      const r = await this.#run(tools, tool, ...rest);
+      memory = Math.max(memory, r.memory);
+      return r;
+    };
+    step('load');
+
+    onprogress('translate');
+    const src = Object.fromEntries(Object.entries(files).map(([name, data]) => ['/src/' + name, typeof data === 'string' ? encoder.encode(data) : data]));
+    // --watchdog: a loop without input or output still lets the page's events in (docs/adr/1062-*.md)
+    const c = await run('qbooster', ['--watchdog', main, '-o', '/out/program.c'], src, '/out');
+    if (c.status !== 0)
+      throw new BuildError('program', 'The program has an error.', c.text.trim());
+    step('translate');
+
+    // a program in parts (docs/adr/1309-*.md): program.c includes them, for a compile in one piece
+    const names = [...decoder.decode(c.files['program.c']).matchAll(/^#include "([^"/]*\.\d+\.c)"$/gm)].map((m) => m[1]);
+    const parts = names.length ? names : ['program.c'];
+    const shared = Object.fromEntries(Object.entries(c.files).filter(([name]) => name !== 'program.c' && !parts.includes(name)).map(([name, data]) => ['/w/' + name, data]));
+    const args = [...this.#fill(tools.manifest.compile), level];
+    const base = await hex(encoder.encode(JSON.stringify([tools.id, args, await Promise.all(Object.entries(shared).map(async ([n, d]) => [n, await hex(d)]))])));
+    const objects = new Map(), todo = [];
+    for (const name of parts) {
+      const key = base + name + await hex(c.files[name]), object = this.#objects.get(key);
+      objects.set(name, { key, object });
+      if (!object)
+        todo.push(name);
+    }
+    // the largest first, so that the last to end is short
+    todo.sort((a, b) => c.files[b].length - c.files[a].length);
+    const queue = todo.slice();
+    let text = '', done = 0;
+    onprogress('compile', 0, todo.length);
+    await Promise.all(Array.from({ length: Math.min(workers, todo.length) }, async () => {
+      for (let name; (name = queue.shift());) {
+        const o = await run('clang', [...args, '-o', '/out/part.o', '/w/' + name], { ...shared, ['/w/' + name]: c.files[name] }, '/out', name);
+        if (o.status !== 0)
+          throw new BuildError('c', `Internal error: the C compiler rejected ${name}, a part of the C that QBooster wrote. This is a defect in QBooster, not in the program.`, o.text.trim(), name);
+        text += o.text;
+        objects.get(name).object = o.files['part.o'];
+        onprogress('compile', ++done, todo.length);
+      }
+    }));
+    step('compile');
+    // only this program's objects: an editor's older versions would pile up
+    this.#objects = new Map([...objects.values()].map((o) => [o.key, o.object]));
+
+    onprogress('link');
+    const input = Object.fromEntries([...objects].map(([name, o]) => ['/w/' + name.replace(/c$/, 'o'), o.object]));
+    const l = await run('wasm-ld', this.#fill(tools.manifest.link, [...Object.keys(input), ...tools.extra]), input, '/out');
+    if (l.status !== 0)
+      throw new BuildError('link', 'Internal error: the program could not be linked. This is a defect in QBooster, not in the program.', l.text.trim());
+    step('link');
+    return { wasm: l.files['program.wasm'], parts: parts.length, compiled: todo, text: text + l.text, memory, ms };
+  }
+
+  // the kit's argument list without the tool's name
+  #fill(args, objects = []) {
+    return args.slice(1).flatMap((a) => (a === '{objects}' ? objects : [a.replaceAll('{kit}', '/kit').replaceAll('{out}', '/out/program.wasm')]));
+  }
+
+  async #load(signal) {
+    if (!crypto.subtle)
+      throw new BuildError('download', 'This page can check its downloads only on a secure address: https, or localhost.');
+    const get = async (path, read) => {
+      try {
+        const r = await fetch(new URL(path, import.meta.url), { signal });
+        if (!r.ok)
+          throw new Error(`the server answered ${r.status}`);
+        return await read(r);
+      } catch (e) {
+        if (e instanceof BuildError || signal.aborted)
+          throw signal.reason ?? e;
+        throw new BuildError('download', `Cannot download ${path}: ${e.message}.`);
+      }
+    };
+    const list = await get('files.json', (r) => r.json());
+    const total = Object.values(list.files).reduce((sum, f) => sum + f.size, 0);
+    let done = 0;
+    this.#options.onprogress('download', 0, total);
+    const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(([path, f]) => get(path, async (r) => {
+      const bytes = new Uint8Array(f.size), reader = r.body.getReader();
+      let at = 0;
+      for (let chunk; !(chunk = await reader.read()).done;) {
+        if (at + chunk.value.length <= f.size)
+          bytes.set(chunk.value, at);
+        at += chunk.value.length;
+        this.#options.onprogress('download', done += chunk.value.length, total);
+      }
+      if (at !== f.size || await hex(bytes) !== f.sha256)
+        throw new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
+      return [path, bytes];
+    }))));
+    const compile = (path) => WebAssembly.compile(data[path]);
+    const paths = Object.keys(data), under = (dir) => paths.filter((p) => p.startsWith(dir));
+    const modules = {};
+    for (const p of under('clang/').filter((q) => q.endsWith('.wasm')))
+      modules[p.slice(6)] = await compile(p);
+    // a compiler of another LLVM version than the kit's brings its own headers and objects
+    const own = under('clang/include/').length > 0, extra = under('clang/').filter((p) => p.endsWith('.o'));
+    const kit = under('kit/').filter((p) => p !== 'kit/manifest.json' && !(own && p.startsWith('kit/clang/')));
+    const files = Object.fromEntries([...kit, ...under('clang/include/').map((p) => 'kit/' + p), ...extra].map((p) => ['/' + p, data[p.replace(/^kit\/clang/, own ? 'clang' : 'kit/clang')]]));
+    return {
+      manifest: JSON.parse(decoder.decode(data['kit/manifest.json'])), id: list.id, extra: extra.map((p) => '/' + p),
+      init: {
+        files, clang: { modules, loader: data['clang/clang.mjs'] },
+        qbooster: { module: await compile('qbooster/qbooster.wasm'), loader: data['qbooster/qbooster.mjs'] },
+      },
+    };
+  }
+
+  // One run of a tool, in a worker that is free, or a new one.
+  async #run(tools, tool, args, files, out, part = '') {
+    const job = {}, result = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
+    let w = this.#workers.find((x) => !x.job);
+    if (!w) {
+      w = { worker: new Worker(new URL('worker.mjs', import.meta.url), { type: 'module' }) };
+      this.#workers.push(w);
+      w.worker.onerror = (e) => {
+        e.preventDefault();
+        w.job?.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'worker.mjs cannot be loaded') + '.'));
+      };
+      w.worker.onmessage = ({ data }) => {
+        if (data.failed)
+          w.job?.reject(new BuildError('tool', 'The compiler did not start.', data.failed));
+        else
+          w.job?.resolve(data);
+      };
+      w.worker.postMessage({ init: tools.init });
+    }
+    w.job = job;
+    const { seconds } = this.#options, of = part && ` (${part})`;
+    job.timer = setTimeout(() => job.reject(new BuildError('time', `${TOOLS[tool]} was stopped after ${seconds} seconds${of}.`, '', part)), seconds * 1000);
+    w.worker.postMessage({ tool, args, files, out });
+    try {
+      const r = await result;
+      if (/out of memory|bad_alloc/i.test(r.status === 0 ? '' : r.text))
+        throw new BuildError('memory', `${TOOLS[tool]} ran out of memory${of}.`, r.text.trim(), part);
+      if (r.status === 'trap')
+        throw new BuildError('tool', `Internal error: ${TOOLS[tool].replace(/^The/, 'the')} ended abnormally${of}.`, r.text.trim(), part);
+      w.job = null;
+      return r;
+    } finally {
+      clearTimeout(job.timer);
+    }
+  }
+
+  #drop(w) {
+    clearTimeout(w.job.timer);
+    w.worker.terminate();
+    this.#workers = this.#workers.filter((x) => x !== w);
+  }
+}
