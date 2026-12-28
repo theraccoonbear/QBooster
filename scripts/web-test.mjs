@@ -116,12 +116,12 @@ const fail = (s) => { failed = true; fails++; say('FAIL ' + s); };
 async function main() {
   const b = await Browser.launch(opt.chrome, { log: (s) => logs.push(s) });
   try {
-    // the request log is installed before the page's own scripts run, in the
-    // document that is loaded (#503)
+    // the request log (#503) and the synthetic gamepads (#717) are installed
+    // before the page's own scripts run, in the document that is loaded
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'pads' ? FAKE_PADS : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -136,8 +136,6 @@ async function main() {
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
     if (opt.check === 'redirect')
       await settled(page, `location.pathname.endsWith('/apps/sss/')`, 'the old link to reach apps/sss/');
-    if (opt.check === 'pads')
-      await page.eval(FAKE_PADS);
     if (opt.check !== 'gallery')
       await begin(page, opt.check === 'icon' ? noFavicon : opt.check === 'title' ? otherTitle : undefined);
 
