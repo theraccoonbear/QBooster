@@ -2,7 +2,7 @@
 // headless Chrome. Called by scripts/web-run-test.sh.
 //
 // usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [NAME...]
-//   URL serves build/web-run; NAME: only these checks (default: all). DIR gets a screenshot of the
+//   URL serves the page; NAME: only these checks (default: all). DIR gets a screenshot of the
 //   graphics program.
 // Prints one line per check, and at the end the times of the first check; exits 0 when all pass.
 import { createHash } from 'node:crypto';
@@ -23,11 +23,25 @@ if (!opt.chrome || !opt.url) {
 }
 
 // Runs in the page before its scripts. __runs: the tool of each run a worker is given, for clang with
-// the name of its input; __alter(message) can change one.
+// the name of its input; __alter(message) can change one. __busy(): the workers that were given a run and
+// neither answered it nor were terminated.
 const WATCH = `window.__runs = [];
-  { const post = Worker.prototype.postMessage;
+  { const busy = new Set(), post = Worker.prototype.postMessage, terminate = Worker.prototype.terminate;
+    window.__busy = () => busy.size;
+    // the first listener, so that an answer counts before the page's own code sees it
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', () => busy.delete(this));
+      }
+    };
+    Worker.prototype.terminate = function () {
+      busy.delete(this);
+      return terminate.call(this);
+    };
     Worker.prototype.postMessage = function (m, ...rest) {
       if (m.tool) {
+        busy.add(this);
         __runs.push(m.tool + (m.tool === 'clang' ? ' ' + m.args.at(-1).replace(/.*\\//, '') : ''));
         window.__alter?.(m);
       }
@@ -52,10 +66,10 @@ class Tab {
     browser.log = (line) => t.log.push(line);
     t.page = await browser.page(opt.url, WATCH + init);
     t.page.on((m) => {
-      // the program's frame has the only opaque origin
-      if (m.method === 'Runtime.executionContextCreated' && m.params.context.origin === '://')
-        t.frames.push(m.params.context.id);
+      if (m.method === 'Runtime.executionContextCreated')
+        t.frames.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
     });
+    t.main = (await t.page.send('Page.getFrameTree')).frameTree.frame.id;
     await until('the page', () => t.page.eval('!!window.qbrtRun?.builder && document.readyState === "complete"'));
     return t;
   }
@@ -98,7 +112,7 @@ class Tab {
 
   // an expression in the program's frame
   async inFrame(expression) {
-    const r = await this.page.send('Runtime.evaluate', { expression, contextId: this.frames.at(-1), awaitPromise: true, returnByValue: true });
+    const r = await this.page.send('Runtime.evaluate', { expression, contextId: this.frames.findLast((f) => f.frame !== this.main).id, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails)
       throw new Error('in the frame: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
@@ -131,16 +145,16 @@ class Tab {
 }
 
 // A program that qbooster writes in parts (docs/adr/1309-*.md): about 40 lines of C for each line here
-const PARTS = (changed = 'x = 0') => {
-  let s = '$CONSOLE:ONLY\nDEFLNG A-Z\nDIM SHARED a(100)\n';
+const PARTS = (changed = 'x = 0', field = 'LONG') => {
+  let s = `$CONSOLE:ONLY\nDEFLNG A-Z\nTYPE pair\n  one AS ${field}\n  two AS LONG\nEND TYPE\nDIM SHARED a(100), both AS pair\n`;
   for (let i = 0; i < 400; i++)
     s += `CALL p${i}\n`;
-  s += 'PRINT a(1); a(7)\nSYSTEM\n';
+  s += 'PRINT a(1); a(7); both.one; both.two\nSYSTEM\n';
   for (let i = 0; i < 400; i++) {
     s += `SUB p${i}\n`;
     for (let k = 0; k < 12; k++)
       s += `FOR i = ${k} TO 50: a(i) = (a(i) * 3 + a(i + ${k}) + ${i}) MOD 1009: NEXT\n`;
-    s += `${i === 200 ? changed : 'x = 0'}\nEND SUB\n`;
+    s += `${i === 200 ? changed : 'x = 0'}\n${i % 90 === 0 ? 'both.one = both.one + 1.5: both.two = both.two + 1\n' : ''}END SUB\n`;
   }
   return s;
 };
@@ -247,6 +261,22 @@ const checks = {
     await t.works('a module that is no module');
   },
 
+  // The messages of the tools quote the program, which may name what a tool prints when it has no memory.
+  async kinds(t) {
+    for (const source of ['CALL bad_alloc\n', 'GOTO bad_alloc\n', '$ERROR out of memory\n', '$ERROR LLVM ERROR: out of memory\n']) {
+      const s = await t.run(source);
+      expect(source.trim(), [s.state, s.error].join(), 'error,program');
+      expect('the message', s.message, /^The program has an error\.\n\nprogram\.bas:1: error: .*(bad_alloc|out of memory)/i);
+    }
+    // the same in C, and a defect in clang after it: the pragma makes it trap
+    await t.page.eval('window.__alter = (m) => { if (m.tool === "clang") m.files["/w/program.c"] = new TextEncoder().encode("#warning LLVM ERROR: out of memory\\n#warning bad_alloc\\n#pragma clang __debug crash\\n"); }; 1');
+    const s = await t.run('PRINT 1\n');
+    expect('a trap in clang', [s.state, s.error].join(), 'error,tool');
+    expect('the message', s.message, /^Internal error: the C compiler ended abnormally \(program\.c\)\.[^]*#warning LLVM ERROR: out of memory[^]*RuntimeError/);
+    await t.page.eval('window.__alter = null; 1');
+    await t.works('a trap in clang');
+  },
+
   async crash(t) {
     const s = await t.run('$CONSOLE:ONLY\nPRINT "before"\nPRINT f(1)\nFUNCTION f (n)\nf = 1 + f(n + 1)\nEND FUNCTION\n');
     expect('endless recursion', [s.state, s.error, s.frames].join(), 'error,crash,1');
@@ -270,6 +300,21 @@ const checks = {
     expect('a tool without memory', [s.state, s.error].join(), 'error,memory');
     expect('the message', s.message, /^(The C compiler|QBooster) ran out of memory/);
     expect('the page after it', [s.run, s.stop].join(), 'true,false');
+    // QBooster itself, by a file that does not fit
+    const q = await t.page.eval(`qbrtRun.builder.build('a.bas', { 'a.bas': "' " + 'x'.repeat(3e7) }).then(() => 'built', (e) => [e.kind, e.message, e.text.slice(0, 200)].join('|'))`);
+    expect('QBooster without memory', q, /^memory\|QBooster ran out of memory\.\|/);
+    // clang, by C that does not fit
+    await t.page.eval('window.__alter = (m) => { if (m.tool === "clang") m.files["/w/program.c"] = new TextEncoder().encode(Array.from({ length: 100000 }, (_, i) => "int extra" + i + "(int a) { return a * " + i + "; }").join("\\n")); }; 1');
+    const c = await t.run('PRINT 1\n');
+    expect('clang without memory', [c.state, c.error, c.message.split('\n')[0]].join(), 'error,memory,The C compiler ran out of memory (program.c).');
+    await t.page.eval('window.__alter = null; 1');
+    // a browser that has no memory for a tool to start in
+    await t.answer('/worker.mjs', 200, (b) => Buffer.concat([Buffer.from('WebAssembly.instantiate = async () => { throw new RangeError("WebAssembly.instantiate(): Out of memory: Cannot allocate Wasm memory for new instance"); };\n'), b]));
+    await t.page.eval('window.__kept = qbrtRun.builder; qbrtRun.builder = new qbrtRun.Builder(); 1');
+    const n = await t.run('PRINT 1\n');
+    expect('a tool that gets no memory to start', [n.state, n.error, n.message.split('\n')[0]].join(), 'error,memory,QBooster ran out of memory.');
+    await t.page.send('Fetch.disable');
+    await t.page.eval('qbrtRun.builder = __kept; 1');
     const again = await t.run('x$ = 5\n');
     expect('a build after it', again.message, /program\.bas:1: error: type mismatch/);
   },
@@ -284,14 +329,17 @@ const checks = {
   },
 
   async wronghash(t) {
-    await t.answer('/clang/llvm.core2.wasm', 200, (b) => {
-      b[b.length >> 1] ^= 1;
-      return b;
-    });
-    const s = await t.run('PRINT 1\n');
-    expect('a changed file', [s.state, s.error].join(), 'error,download');
-    expect('the message', s.message, /^clang\/llvm\.core2\.wasm is not the file this page was made with: its checksum differs\./);
-    await t.page.send('Fetch.disable');
+    for (const path of ['clang/llvm.core2.wasm', 'kit/glue/program.js']) {
+      await t.answer('/' + path, 200, (b) => {
+        b[b.length >> 1] ^= 1;
+        return b;
+      });
+      const s = await t.run('PRINT 1\n');
+      expect(path + ' changed', [s.state, s.error].join(), 'error,download');
+      expect('the message', s.message, path + ' is not the file this page was made with: its checksum differs. Reload the page to try again.');
+      await t.page.send('Fetch.disable');
+      t.page.handlers.pop();
+    }
     await t.works('a download with a wrong checksum');
   },
 
@@ -305,7 +353,7 @@ const checks = {
   },
 
   async noframe(t) {
-    for (const [path, message] of [['/program/index.html', /cannot load program\/index\.html/], ['/program/page.js', /cannot load http\S*page\.js/], ['/program/jspi/program.js', /cannot load http\S*jspi\/program\.js/]]) {
+    for (const [path, message] of [['/program/index.html', /cannot load program\/index\.html/], ['/program/page.js', /cannot load http\S*page\.js/]]) {
       await t.answer(path, 404);
       const s = await t.run('PRINT 1\n');
       expect(path + ' missing', [s.state, s.error, s.frames].join(), 'error,module,0');
@@ -336,11 +384,77 @@ const checks = {
     expect('after Stop', [stopped.state, stopped.status, stopped.message, stopped.run, stopped.stop].join(), 'idle,Stopped,,true,false');
     await t.works('a stopped build');
     // the first run of a page, stopped while it downloads
-    await t.page.eval('qbrtRun.builder = new qbrtRun.Builder({ onprogress: (step) => { if (step === "download") document.getElementById("stop").click(); } }); 1');
+    await t.page.eval('window.__stop = true; qbrtRun.builder = new qbrtRun.Builder({ onprogress: (step) => { if (step === "download" && __stop) { __stop = false; document.getElementById("stop").click(); } } }); 1');
     await t.start('PRINT 1\n');
     expect('after Stop during the download', (await t.wait('idle', 'running', 'ended', 'error')).state, 'idle');
-    await t.page.eval('qbrtRun.builder = new qbrtRun.Builder(); 1');
     await t.works('a stopped download');
+  },
+
+  // One Builder: a build() at once after a cancelled one, wherever that one was, gives the new program
+  async again(t) {
+    const got = await t.page.eval(`(async () => {
+      const big = ${JSON.stringify(PARTS())}, got = [], real = window.fetch;
+      const after = {
+        'at once': () => true,
+        'at the start of the download': (step, done) => step === 'download' && !done,
+        'during the download': (step, done, total) => step === 'download' && done > total / 2,
+        'after the download': (step, done, total) => step === 'download' && done === total,
+        'during the translation': (step) => step === 'translate',
+        'during the compile': (step, done) => step === 'compile' && done === 1,
+        'during the link': (step) => step === 'link',
+      };
+      for (const [when, now] of Object.entries(after)) {
+        let stop = true, late = 0;
+        const builder = new qbrtRun.Builder({ onprogress(...at) {
+          late += !stop;
+          if (stop && now(...at)) {
+            stop = false;
+            // out of the call: a person's click comes from outside too
+            queueMicrotask(() => builder.cancel());
+          }
+        } });
+        const first = builder.build('a.bas', { 'a.bas': big });
+        if (when === 'at once') {
+          stop = false;
+          builder.cancel();
+        }
+        const kind = await first.then(() => 'built', (e) => e.kind);
+        const next = await builder.build('b.bas', { 'b.bas': 'PRINT 1' }).then((r) => WebAssembly.validate(r.wasm) && r.parts, (e) => e.kind + ': ' + e.message);
+        got.push(when + ': ' + kind + ', ' + next);
+      }
+      // downloads that end after the stop are not reported
+      let late = null;
+      window.fetch = (url) => real(url);
+      const builder = new qbrtRun.Builder({ onprogress: () => { late === null ? builder.cancel() || (late = 0) : late++; } });
+      await builder.build('a.bas', { 'a.bas': 'PRINT 1' }).catch(() => { late = 0; });
+      await new Promise((done) => setTimeout(done, 1500));
+      window.fetch = real;
+      got.push('reports after a stop: ' + late);
+      return got.join('\\n');
+    })()`);
+    expect('stopped builds and the ones after them', got, ['at once', 'at the start of the download', 'during the download', 'after the download', 'during the translation',
+      'during the compile', 'during the link'].map((when) => when + ': stopped, 1').join('\n') + '\nreports after a stop: 0');
+  },
+
+  // A build that ends early leaves no worker at work
+  async workers(t) {
+    const got = await t.page.eval(`(async () => {
+      const big = { 'a.bas': ${JSON.stringify(PARTS())} }, got = [];
+      const early = async (what, options, alter) => {
+        let most = 0;
+        const builder = new qbrtRun.Builder({ ...options, onprogress: (...at) => options.onprogress?.(builder, ...at) });
+        window.__alter = (m) => { most = Math.max(most, __busy()); alter?.(m); };
+        const kind = await builder.build('a.bas', big).then(() => 'built', (e) => e.kind);
+        got.push([what, kind, most, __busy()].join(' '));
+        window.__alter = null;
+      };
+      await early('stop', { onprogress: (b, step, done) => { if (step === 'compile' && done === 1) setTimeout(() => b.cancel()); } });
+      await early('error', {}, (m) => { for (const f in m.files) if (m.tool === 'clang' && f.endsWith('program.2.c')) m.files[f] = new TextEncoder().encode('int broken(void) { return nothing; }'); });
+      const long = Array.from({ length: 100000 }, (_, i) => 'int extra' + i + '(int a) { return a * ' + i + '; }').join('\\n');
+      await early('time', { seconds: 2 }, (m) => { for (const f in m.files) if (m.tool === 'clang' && /[.][0-9]+[.]c$/.test(f)) m.files[f] = new TextEncoder().encode(long); });
+      return got.join('\\n');
+    })()`);
+    expect('how a build ended, the most workers at work, those still at work', got, 'stop stopped 2 0\nerror c 2 0\ntime time 2 0');
   },
 
   // Loops that never wait: qbooster --watchdog lets the page's Stop in
@@ -379,7 +493,9 @@ const checks = {
   async isolation(t) {
     await t.page.eval('localStorage.setItem("k", "v"); document.cookie = "c=1"; 1');
     await t.start('DO: _LIMIT 30: LOOP\n');
-    await t.wait('running');
+    const s = await t.wait('running', 'error');
+    if (!expect('a program in its frame', s.state + s.message, 'running'))
+      return;
     await until('the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.phase === "running"'));
     expect('the origin', await t.inFrame('self.origin'), 'null');
     for (const [what, js] of [['the page', 'parent.document.title'], ['its state', 'parent.qbrtRun'], ['storage', 'localStorage.length'], ['cookies', 'document.cookie'],
@@ -393,6 +509,78 @@ const checks = {
     expect('the state after a message of another window', (await t.state()).state, 'running');
   },
 
+  // The frame's page runs nothing outside a sandbox, and in it only what the page around it sends.
+  async framed(t) {
+    const got = await t.page.eval(`(async () => {
+      const got = [], here = new URL('program/index.html', location.href).href;
+      const other = here.replace('127.0.0.1', 'localhost');
+      const given = () => ({ wasm: new Uint8Array(8), glue: new TextEncoder().encode('parent.postMessage({ state: "ran " + self.origin }, "*")') });
+      const frame = async (what, src, sandbox, use) => {
+        const f = document.createElement('iframe'), said = [];
+        const hear = (e) => { if (e.source === f.contentWindow) said.push(e.data.state + (e.data.text ? ' ' + e.data.text : '')); };
+        window.addEventListener('message', hear);
+        if (sandbox)
+          f.setAttribute('sandbox', 'allow-scripts');
+        f.src = src;
+        const loaded = new Promise((done) => { f.onload = done; });
+        document.body.append(f);
+        await loaded;
+        await use(f.contentWindow);
+        await new Promise((done) => setTimeout(done, 1000));
+        got.push(what + ': ' + said.join(', '));
+        window.removeEventListener('message', hear);
+        f.remove();
+      };
+      const send = (w) => w.postMessage(given(), '*');
+      await frame('of this site', here, false, send);
+      await frame('of another site', other, false, send);
+      await frame('sandboxed', here, true, send);
+      await frame('sandboxed, a message of another window', here, true, async (w) => {
+        const g = document.createElement('iframe');
+        g.setAttribute('sandbox', 'allow-scripts');
+        const index = [...Array(window.length).keys()].find((i) => window[i] === w);
+        g.srcdoc = '<script>parent.frames[' + index + '].postMessage({ wasm: 1, glue: "parent.postMessage({ state: String.fromCharCode(33) }, String.fromCharCode(42))" }, "*")<' + '/script>';
+        const loaded = new Promise((done) => { g.onload = done; });
+        document.body.append(g);
+        await loaded;
+        g.remove();
+      });
+      return got.join('\\n');
+    })()`);
+    expect('frames', got, ['of this site: failed its frame is not sandboxed', 'of another site: failed its frame is not sandboxed',
+      'sandboxed: waiting, ran null', 'sandboxed, a message of another window: waiting'].join('\n'));
+  },
+
+  // Script in the frame can send the page anything: it is ignored, or shown, and Stop still works.
+  async messages(t) {
+    const send = async (...messages) => {
+      await t.inFrame(messages.map((m) => `parent.postMessage(${m}, '*');`).join('') + '1');
+      await sleep(300);
+      return t.state();
+    };
+    await t.start('DO: _LIMIT 30: LOOP\n');
+    await t.wait('running', 'error');
+    await until('the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.phase === "running"'));
+    const s = await send('null', '5', '"ended"', '[]', '{}', '{ state: {} }', '{ state: "toString" }', '{ state: "__proto__" }', '{ state: "ended" }', '{ state: "ended", code: "<b>" }',
+      '{ state: "crashed" }', '{ state: "crashed", text: {} }', '{ state: "failed", text: 1 }', '{ state: "waiting" }', '{ state: "waiting" }');
+    expect('after malformed messages', [s.state, s.status, s.error, s.frames, s.stop].join(), 'running,Running,,1,true');
+    expect('exceptions in the page', t.log.filter((l) => l.startsWith('exception')).join(), '');
+    const ended = await send('{ state: "ended", code: 0 }');
+    if (!expect('after a false end', [ended.state, ended.frames, ended.run, ended.stop].join(), 'ended,1,true,true'))
+      return;
+    await t.click('stop');
+    const stopped = await t.wait('idle');
+    expect('after Stop', [stopped.status, stopped.frames, stopped.stop].join(), 'Stopped,0,false');
+    await t.start('DO: _LIMIT 30: LOOP\n');
+    await t.wait('running', 'error');
+    await until('the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.phase === "running"'));
+    const crashed = await send('{ state: "crashed", text: "<b>x</b>".repeat(1e6) }');
+    expect('after a false crash', [crashed.state, crashed.error, crashed.frames, crashed.stop, crashed.message.length < 11000, crashed.message.includes('<b>x</b>')].join(), 'error,crash,1,true,true,true');
+    await t.click('stop');
+    expect('after Stop', (await t.wait('idle')).frames, 0);
+    await t.works('false messages');
+  },
+
   // The parts of a program are compiled in two workers while the page stays responsive, and after a
   // change only the changed part is compiled.
   async parts(t) {
@@ -402,7 +590,7 @@ const checks = {
     const first = await clang();
     expect('a program in parts', [all.state, all.built?.parts > 2, all.built?.parts === first.length].join(), 'ended,true,true');
     const output = await t.output();
-    expect('its output', output, /^ \d+  \d+ \n$/);
+    expect('its output', output, /^ \d+  \d+  \d+  5 \n$/);
     const gap = await t.page.eval('__gap');
     expect(`the page's longest pause during the build, ${Math.round(gap)} ms, is under 1 s`, gap < 1000, true);
     const same = await t.run(PARTS());
@@ -411,6 +599,10 @@ const checks = {
     const names = await clang();
     expect('one procedure changed', [changed.state, names.length, first.includes(names[0])].join(), 'ended,1,true');
     expect('its output differs', await t.output() !== output, true);
+    // a type that all parts share, and few name
+    const typed = await t.run(PARTS('a(7) = a(7) + 1', 'DOUBLE'));
+    expect('a field of a shared TYPE changed', [typed.state, (await clang()).join() === first.join()].join(), 'ended,true');
+    expect('its output', await t.output(), /^ \d+  \d+  7\.5  5 \n$/);
     return `${first.length} parts in ${Math.round(all.built.ms.compile)} ms, one again in ${Math.round(changed.built.ms.compile)} ms; longest pause of the page ${Math.round(gap)} ms`;
   },
 

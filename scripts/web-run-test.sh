@@ -5,7 +5,10 @@
 #
 #   1. scripts/fetch-web-clang.sh refuses a package with another checksum and reports a failed
 #      download, and leaves no compiler behind;
-#   2. the page is built, and every check of scripts/web-run-test.mjs (or those NAMEd) passes in
+#   2. scripts/web-run.sh refuses a port in use before it builds anything, and a directory with
+#      something else in it, and a page that is there stays until the new one is complete;
+#   3. the page is built in a directory of this test, so that a server of build/web-run is not
+#      disturbed, and every check of scripts/web-run-test.mjs (or those NAMEd) passes in
 #      headless Chrome: programs, errors of each kind, Stop, parts, isolation, downloads.
 #
 # build/web-clang must be there already: scripts/fetch-web-clang.sh, on the host or the CI runner,
@@ -57,7 +60,44 @@ refuses() { # FILE MESSAGE
 refuses other.tgz "not the pinned"
 refuses missing.tgz "cannot download"
 
-scripts/web-run.sh --build-only || die "cannot build the page"
-serve "$ROOT/build/web-run"
+port=${base%/}
+port=${port##*:}
+timeout 60 scripts/web-run.sh --port "$port" --out "$OUT/none" </dev/null >"$OUT/port.log" 2>&1
+if [ $? -eq 2 ] && [ "$(wc -l <"$OUT/port.log")" = 1 ] && grep -q "port $port .*--port N" "$OUT/port.log" && [ ! -e "$OUT/none" ] && [ ! -e "$OUT/none.new" ]; then
+    echo "web-run-test port: ok"
+else
+    echo "web-run-test port: FAIL a port in use was not refused at once"
+    head -n 5 "$OUT/port.log"
+    failed=1
+fi
+
+timeout 60 scripts/web-run.sh --build-only --out "$OUT/fetch" </dev/null >"$OUT/out.log" 2>&1
+if [ $? -eq 2 ] && grep -q "is not a page of this script" "$OUT/out.log" && [ -f "$OUT/fetch/other.tgz" ]; then
+    echo "web-run-test out: ok"
+else
+    echo "web-run-test out: FAIL a directory with other files was not refused"
+    failed=1
+fi
+
+# an emcc that fails, over a page that is there
+mkdir -p "$OUT/page" "$OUT/bin" || exit 2
+echo old >"$OUT/page/files.json"
+printf '#!/bin/sh\nexit 1\n' >"$OUT/bin/emcc"
+chmod +x "$OUT/bin/emcc"
+if ! PATH=$OUT/bin:$PATH timeout 300 scripts/web-run.sh --build-only --out "$OUT/page" </dev/null >"$OUT/out.log" 2>&1 && [ "$(cat "$OUT/page/files.json")" = old ]; then
+    echo "web-run-test replace: ok"
+else
+    echo "web-run-test replace: FAIL a build that fails took the page away"
+    failed=1
+fi
+
+scripts/web-run.sh --build-only --out "$OUT/page" || die "cannot build the page"
+if grep -q '__rodata_start' "$OUT/page/kit/glue/program.js"; then
+    echo "web-run-test glue: ok"
+else
+    echo "web-run-test glue: FAIL scripts/apps-check.sh knows the glue by __rodata_start, which this one lacks"
+    failed=1
+fi
+serve "$OUT/page"
 timeout 1500 node scripts/web-run-test.mjs --chrome "$CHROME" --url "$base" --shots "$OUT/shots" "$@" </dev/null || failed=1
 exit $failed
