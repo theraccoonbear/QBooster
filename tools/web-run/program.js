@@ -13,6 +13,12 @@
 // could run a module and script with the origin of this site.
 (function () {
   'use strict';
+  // The browser's own keys (F5) are the program's from here on, not from the start of the runtime: this frame
+  // gets the keyboard before that, and a reload loses what is in the page around it.
+  window.addEventListener('keydown', function (e) {
+    if (!e.isComposing)
+      e.preventDefault();
+  }, true);
   var tell = function (state, more) { parent.postMessage(Object.assign({ state: state }, more), '*'); };
   var once = function (fn) { return function () { var f = fn; fn = function () {}; f.apply(null, arguments); }; };
   var output = once(function () { tell('output'); });

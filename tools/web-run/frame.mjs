@@ -42,6 +42,8 @@ export class ProgramFrame {
     f.title = 'The running program';
     f.setAttribute('sandbox', 'allow-scripts');
     f.allow = 'autoplay; fullscreen; gamepad';
+    // no keyboard, by a click either, before program.js takes the browser's keys
+    f.inert = true;
     f.src = new URL('program/index.html', import.meta.url);
     const waits = () => this.#frame === f && !this.#started;
     // What the frame says is only taken when it has the form that program.js gives it: a program that got
@@ -57,6 +59,7 @@ export class ProgramFrame {
         this.#started = true;
         this.#program = null;
         this.#on.started();
+        f.inert = false;
         f.focus();
       } else if (m?.state === 'output') {
         this.#on.output();
