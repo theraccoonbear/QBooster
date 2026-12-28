@@ -47,7 +47,8 @@ They are made in a scratch copy of the pinned source when the browser build is m
 
 ### 3. The form of the insertions
 
-- Our code is in its own BASIC file, which is appended to the scratch copy. At each of the two places one line that calls it is inserted.- An insertion point is given by file name, line number and the SHA-256 of the whole file. A unified diff is not used: with context it repeats upstream lines, and without context it can be applied in the wrong place unnoticed.
+- Our code is in its own BASIC file, which is appended to the scratch copy. At each of the two places one line that calls it is inserted.
+- An insertion point is given by file name, line number and the SHA-256 of the whole file. A unified diff is not used: with context it repeats upstream lines, and without context it can be applied in the wrong place unnoticed.
 - So **the checked-in files carry no upstream lines**. They do name the upstream variables and procedures that they use. The scratch copy, and everything built from it, contains upstream source.
 
 ### 4. A change of the source is detected
@@ -70,7 +71,7 @@ qbooster does not translate every keyword of the source yet. Until it does, the 
 - **How it ends.** The window of a program with a screen goes at its end, as on a desktop. The text of a console program, or of one that ends with a status, stays until a key or Close. Stop removes the frame, whatever the program does. The IDE then has the keyboard.
 - **Stop during a build** ends the build without an error of the program.
 - **One program at a time:** another start removes the running one.
-- **The clipboard** is ADR-1709's, for the editor and for a program each. The editor's copy and cut offer their text to the system; Ctrl+V, Command+V and Shift+Insert bring the system's text; the Paste of its menu gives the text that was copied or pasted last. The page never asks to read the clipboard. A program's frame has no permission to write it, so a program's own copy stays in the program.
+- **The clipboard** is ADR-1709's, for the editor and for a program each. The editor's copy and cut offer their text to the system; Ctrl+V and Shift+Insert bring the system's text; the Paste of its menu gives the text that was copied or pasted last. The page never asks to read the clipboard. A program's frame has no permission to write it, so a program's own copy stays in the program.
 - **System dialogs** are answered as cancelled (ADR-1710). The page therefore starts with the IDE's option GUI Dialogs off, and Open and Save are the IDE's own. With the option on, Open, Save and Save As do nothing, and the text stays as it is.
 - **The browser's own keys.** F5 also loads a page again, and the text of the editor is only in the memory of the page. So the page and the program's frame take the keys from the browser at every moment: the frame from its first script on, and it cannot have the focus before that. Two kinds are left to the browser on purpose: Space, Enter and Tab while the focus is on the bar with Stop, which they work, and the keys that paste (ADR-1709), in the editor and in a running program. Any other way out of the page asks first. A page that is left all the same loses the text (#762).
 
