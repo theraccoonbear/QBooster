@@ -83,7 +83,6 @@ Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
 ## Not decided
 
 - How `$EMBED` data reaches the module without C text: #732.
-- What to do about a function with more than 50,000 locals, the limit of WebAssembly's JavaScript interface. The IDE's C has one at `-O0`, by its position the main module: #734.
 - Where the compiler and the kit are hosted, and how a page caches them. GitHub Pages' limits and its compression of `.wasm` files were not checked.
 - Browsers without JSPI. An Asyncify kit would need the list of functions that unwind (ADR-1064) and `wasm-opt` in the page.
 - Firefox, Safari and phones: only Chrome was run.

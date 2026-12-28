@@ -18,12 +18,19 @@
 #      the kit must link from an object each (web-kit-test.mjs split);
 #   3. breaks made in copies of the kit are all found, and so is a native compiler that fails, prints or has
 #      another result, by the comparison of step 1 (web-kit-test.mjs broken);
-#   4. in headless Chrome, the program compiled at -O0 and linked with the kit
+#   4. a program written here, whose module-level code has more than the 50,000
+#      locals that a browser allows a function when it is compiled at -O0, is
+#      refused so, and accepted as the page compiles it (web-kit-test.mjs
+#      locals). It has no normal build, which takes minutes. At its end are
+#      conformance/fp_const_calls.bas, whose values change when Clang evaluates
+#      or fuses them, and a subtraction that must keep the sign of a NaN;
+#   5. in headless Chrome, the program compiled at -O0 and linked with the kit
 #      by the image's own Clang and LLD must do what the normal build does. The
 #      page is the normal build's, with the kit's glue and module in place of
 #      emcc's. Both must pass the program's check of scripts/web-test.mjs, and
 #      for a program that ends, output, stderr, exit status, canvas and whether
-#      it played audio must be the same.
+#      it played audio must be the same. The program of step 4 must print what
+#      it counted, qb64pe's output of the case, and that the signs are equal.
 # Nothing is downloaded. The compiler that runs in a page is tested only with --compiler own: all of this
 # then uses the Clang and LLD in build/web-llvm (scripts/web-llvm.sh), under node, in place of the image's,
 # and in step 1 both must make the same modules, byte for byte.
@@ -111,6 +118,17 @@ done
 first=${PROGRAMS[0]}
 check timeout 600 node scripts/web-kit-test.mjs broken "$KIT" "$OUT/$first" "$first" "$OUT"
 
+# in the page of the first program: a page knows its program's name only
+L=$OUT/locals
+cp -r "$OUT/$first.kit" "$L" && rm "$L/jspi/program.wasm" || exit 2
+{ printf '$CONSOLE:ONLY\nDIM a(9) AS LONG, n AS DOUBLE\n' &&
+    printf 'a(1) = a(1) + 1\n%.0s' $(seq 9000) && printf 'PRINT a(1)\n' &&
+    grep -v -x -e '$CONSOLE:ONLY' -e SYSTEM conformance/fp_const_calls.bas &&
+    printf 'n = 1D+308: n = n * 10: n = n - n\nPRINT STR$(n) = STR$(x * x - n)\nSYSTEM\n'; } >"$L.bas" &&
+    { printf ' 9000 \n' && cat conformance/expected/fp_const_calls.txt && printf '%s\n' '-1 '; } >"$L.txt" || exit 2
+timeout 300 build/qbooster "$L.bas" -o "$L.c" </dev/null || die "cannot translate locals.bas"
+check timeout 900 node scripts/web-kit-test.mjs locals "$KIT" "$L.c" "$L/jspi/program.wasm"
+
 server=
 trap 'kill $server 2>/dev/null' EXIT
 python3 scripts/web-serve.py --port 0 "$OUT" >"$OUT/server.txt" 2>"$OUT/server.err" </dev/null &
@@ -138,5 +156,7 @@ for name in "${PROGRAMS[@]}"; do
     done
     [ "$name" != play_func ] || check grep -q '"audio": true' "$OUT/$name.kit.json"
 done
+check timeout 180 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}locals/?scale=1" --wasm jspi \
+    --check case --case "$L.bas" --expected "$L.txt"
 echo "web-kit-test: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

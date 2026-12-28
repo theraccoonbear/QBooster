@@ -14,6 +14,10 @@
 //        node scripts/web-kit-test.mjs split KIT FILE.c OUT.wasm
 //          FILE.c, translated with --split-size, is more than one part, and compiles at -O0 and links
 //          into OUT.wasm from one object for each
+//        node scripts/web-kit-test.mjs locals KIT FILE.c OUT.wasm
+//          FILE.c compiled at -O0 has a function of more locals than V8 accepts, and V8 refuses the module;
+//          as the page compiles it, once again with few locals, the module in OUT.wasm is accepted. The
+//          number of locals from which it does so is the largest that V8 accepts with any parameters
 //        node scripts/web-kit-test.mjs broken KIT PAGE NAME WORK
 //          the checks above find each of a list of breaks made in copies of the kit, and the comparison with
 //          the image's compiler finds one that fails, one that prints and one with another result
@@ -21,6 +25,7 @@
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { LLVM, TOOLS, bakedRanges, build, link, readGlue, readManifest, readMemory, readModule, readRange, run, sha256, useModuleRange, verify } from './web-kit.mjs';
+import { LOCALS, mostLocals } from '../tools/web-run/build.mjs';
 
 const lacks = (have, want) => want.filter((x) => !have.includes(x));
 
@@ -121,6 +126,12 @@ async function checkSettings(kit) {
     bad.push('the kit compiles with ' + f(compile) + ', the project with ' + f(cflags));
   bad.push(...lacks(compile, ['-ffp-contract=off', '-fwrapv']).map((x) => 'the kit compiles without ' + x),
     ...compile.filter((a) => a.startsWith('-O')).map((a) => 'the manifest has an optimisation level: ' + a));
+  // relaxed SIMD would give the target a fused multiply-add, and no level may use one
+  const macros = await run(join(LLVM, compile[0]), [...compile.slice(1).filter((a) => a !== '-c').map((a) => a.replaceAll('{kit}', kit)), '-dM', '-E', '-x', 'c', '/dev/null']);
+  if (macros.status !== 0 || !macros.text.includes('__wasm__'))
+    bad.push('the kit\'s target is not known: ' + macros.text.slice(0, 500));
+  else if (macros.text.includes('__wasm_relaxed_simd__'))
+    bad.push('the kit\'s target has relaxed SIMD');
   const runtime = libs.find((a) => a.endsWith('.a'));
   if (!readFileSync(runtime).equals(readFileSync(join(kit, 'lib/libqbrt.a'))))
     bad.push('the kit\'s runtime is not ' + runtime);
@@ -169,6 +180,42 @@ async function split(kit, file, out) {
   return bad;
 }
 
+// A module with one function that has 1,000 parameters, the most V8 allows, and so many locals
+function manyLocals(count) {
+  const leb = (n) => (n < 128 ? [n] : [n % 128 + 128, ...leb(n >> 7)]);
+  const section = (id, body) => [id, ...leb(body.length), ...body];
+  const code = [1, ...leb(count), 0x7f, 0x0b];
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...section(1, [1, 0x60, ...leb(1000), ...Array(1000).fill(0x7f), 0]),
+    ...section(3, [1, 0]), ...section(10, [1, ...leb(code.length), ...code])]);
+}
+
+async function locals(kit, file, out) {
+  const accepted = (wasm = readFileSync(out)) => WebAssembly.compile(wasm).then(() => 'accepted', String);
+  const bad = [];
+  if (mostLocals(manyLocals(LOCALS)) !== LOCALS)
+    bad.push('a function with ' + LOCALS + ' locals is counted as one with ' + mostLocals(manyLocals(LOCALS)));
+  const most = await accepted(manyLocals(LOCALS)), more = await accepted(manyLocals(LOCALS + 1));
+  if (most !== 'accepted' || !more.includes('local count too large'))
+    bad.push(LOCALS + ' is not the most locals that V8 accepts with 1,000 parameters: ' + most + '; one more: ' + more);
+  const plain = await build(kit, out, '-O0', file, undefined, { locals: Infinity });
+  if (plain.status !== 0 || plain.text)
+    return ['status ' + plain.status + ': ' + plain.text.slice(0, 1000)];
+  const refused = await accepted();
+  if (!refused.includes('local count too large'))
+    bad.push('at -O0 the module should have too many locals: ' + refused);
+  const r = await build(kit, out, '-O0', file);
+  if (r.status !== 0 || r.text)
+    return [...bad, 'status ' + r.status + ': ' + r.text.slice(0, 1000)];
+  if (r.again !== 1)
+    bad.push('one part should be compiled again, not ' + r.again);
+  const now = await accepted();
+  if (now !== 'accepted')
+    bad.push('compiled again, the module is refused: ' + now);
+  if (!bad.length)
+    console.log('web-kit-test: ' + basename(file) + ' has too many locals at -O0, and is accepted after a second compile');
+  return bad;
+}
+
 async function broken(kit, dir, name, work) {
   const glueText = readFileSync(join(kit, 'glue/program.js'), 'utf8');
   const change = (file, from, to) => (copy) => {
@@ -196,6 +243,7 @@ async function broken(kit, dir, name, work) {
     ['no wrapping of integers', manifest(/\s*"-fwrapv",/, ''), 'compiles without -fwrapv'],
     ['contracted floating point', manifest('"-ffp-contract=off"', '"-ffp-contract=fast"'), 'compiles without -ffp-contract=off'],
     ['relaxed floating point', manifest('"-fwrapv",', '"-fwrapv", "-ffast-math",'), 'the kit compiles with'],
+    ['a target with fused multiply-add', manifest('"-fwrapv",', '"-fwrapv", "-mrelaxed-simd",'), 'the kit\'s target has relaxed SIMD'],
     ['another runtime, with its checksum', (copy) => {
       const lib = readFileSync(join(copy, 'lib/libhtml5.a')), m = readManifest(copy);
       m.files['lib/libqbrt.a'] = { size: lib.length, sha256: sha256(lib) };
@@ -260,8 +308,9 @@ const [op, ...args] = process.argv.slice(2);
 const bad = op === 'cases' && args.length === 3 ? await cases(args[0], args[1], +args[2])
   : op === 'glue' && args.length === 3 ? await glue(...args)
   : op === 'split' && args.length === 3 ? await split(...args)
+  : op === 'locals' && args.length === 3 ? await locals(...args)
   : op === 'broken' && args.length === 4 ? await broken(...args)
-  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK'];
+  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | locals KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK'];
 for (const b of bad.slice(0, 60))
   console.log('web-kit-test' + (op === 'glue' ? ' ' + args[2] : '') + ': FAIL ' + b);
 process.exitCode = bad.length ? 1 : 0;

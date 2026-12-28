@@ -32,6 +32,47 @@ export class BuildError extends Error {
   }
 }
 
+// A browser refuses a module with a function of more than 50,000 locals, its parameters among them. At -O0
+// clang puts many intermediate values in a local of their own, set once and read once, so module-level code
+// of some thousand lines can have more. Such a part is compiled again in two steps: clang writes the same
+// intermediate code as before with -emit-llvm, and makes the object from it with FEW_LOCALS. At -O1 the passes
+// that keep values on WebAssembly's stack and let them share locals run. The code is marked optnone, as all of
+// -O0's, so the passes that would change it leave it alone, and -disable-llvm-passes switches off those over
+// the whole module, which can evaluate floating point with other results (docs/adr/1731-*.md). Not for every
+// part: a long function takes longer this way.
+export const LOCALS = 49000;
+export const FEW_LOCALS = ['-O1', '-Xclang', '-disable-llvm-passes', '-Wno-unused-command-line-argument'];
+
+// The most locals that a function in an object declares, from the object's code section (id 10): for each
+// function its size, the number of groups, and for each group the number of locals and their type, a byte
+export function mostLocals(object) {
+  let at = 8, most = 0;
+  const number = () => {
+    let value = 0, scale = 1, byte;
+    do {
+      byte = object[at++];
+      value += (byte & 127) * scale;
+      scale *= 128;
+    } while (byte > 127);
+    return value;
+  };
+  while (at < object.length) {
+    const id = object[at++], size = number(), end = at + size;
+    for (let functions = id === 10 ? number() : 0; functions > 0; functions--) {
+      const bytes = number(), next = at + bytes;
+      let locals = 0;
+      for (let groups = number(); groups > 0; groups--) {
+        locals += number();
+        at++;
+      }
+      most = Math.max(most, locals);
+      at = next;
+    }
+    at = end;
+  }
+  return most;
+}
+
 const TOOLS = { qbooster: 'QBooster', clang: 'The C compiler', 'wasm-ld': 'The linker' };
 const GLUE = 'kit/glue/program.js';
 const encoder = new TextEncoder(), decoder = new TextDecoder();
@@ -71,9 +112,10 @@ export class Builder {
   #objects = new Map();
   #build = null;      // the AbortController of the running build
 
-  // workers: parts compiled at a time; level: clang's; seconds: the limit for one run of a tool
-  constructor({ workers = 2, level = '-O0', seconds = 120, onprogress = () => {} } = {}) {
-    this.#options = { workers, level, seconds, onprogress };
+  // workers: parts compiled at a time; level: clang's; locals: a part with a function of more than these is
+  // compiled again with FEW_LOCALS; seconds: the limit for one run of a tool
+  constructor({ workers = 2, level = '-O0', locals = LOCALS, seconds = 120, onprogress = () => {} } = {}) {
+    this.#options = { workers, level, locals, seconds, onprogress };
   }
 
   async build(main, files) {
@@ -101,7 +143,7 @@ export class Builder {
   }
 
   async #steps(main, files, signal) {
-    const { workers, level } = this.#options, ms = {};
+    const { workers, level, locals } = this.#options, ms = {};
     const onprogress = (...at) => {
       if (!signal.aborted)
         this.#options.onprogress(...at);
@@ -136,7 +178,7 @@ export class Builder {
     const names = [...decoder.decode(c.files['program.c']).matchAll(/^#include "([^"/]*\.\d+\.c)"$/gm)].map((m) => m[1]);
     const parts = names.length ? names : ['program.c'];
     const shared = Object.fromEntries(Object.entries(c.files).filter(([name]) => name !== 'program.c' && !parts.includes(name)).map(([name, data]) => ['/w/' + name, data]));
-    const args = [...this.#fill(tools.manifest.compile), level];
+    const kit = this.#fill(tools.manifest.compile), args = [...kit, level];
     const base = await hex(encoder.encode(JSON.stringify([tools.id, args, await Promise.all(Object.entries(shared).map(async ([n, d]) => [n, await hex(d)]))])));
     const objects = new Map(), todo = [];
     for (const name of parts) {
@@ -152,11 +194,28 @@ export class Builder {
     onprogress('compile', 0, todo.length);
     await Promise.all(Array.from({ length: Math.min(workers, todo.length) }, async () => {
       for (let name; (name = queue.shift());) {
-        const o = await run('clang', [...args, '-o', '/out/part.o', '/w/' + name], { ...shared, ['/w/' + name]: c.files[name] }, '/out', name);
-        if (o.status !== 0)
-          throw new BuildError('c', `Internal error: the C compiler rejected ${name}, a part of the C that QBooster wrote. This is a defect in QBooster, not in the program.`, o.text.trim(), name);
+        const compile = async (options, input, given, output = 'part.o') => {
+          const o = await run('clang', [...options, '-o', '/out/' + output, '/w/' + input], given, '/out', name);
+          if (o.status !== 0)
+            throw new BuildError('c', `Internal error: the C compiler rejected ${name}, a part of the C that QBooster wrote. This is a defect in QBooster, not in the program.`, o.text.trim(), name);
+          return { text: o.text, data: o.files[output] };
+        };
+        const source = { ...shared, ['/w/' + name]: c.files[name] };
+        let o = await compile(args, name, source);
         text += o.text;
-        objects.get(name).object = o.files['part.o'];
+        if (mostLocals(o.data) > locals) {
+          const code = name.replace(/c$/, 'bc');
+          try {
+            o = await compile([...args, '-emit-llvm'], name, source, code);
+            o = await compile([...kit, ...FEW_LOCALS], code, { ['/w/' + code]: o.data });
+          } catch (e) {
+            if (e.kind === 'time')
+              e.message += ' A procedure in it, or the code outside procedures, is so long that it needed a second, slower compile. Split into shorter procedures, it compiles faster.';
+            throw e;
+          }
+          text += o.text;
+        }
+        objects.get(name).object = o.data;
         onprogress('compile', ++done, todo.length);
       }
     }));

@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FEW_LOCALS, LOCALS, mostLocals } from '../tools/web-run/build.mjs';
 
 // Emscripten's directory, from the emcc on PATH: its acorn parses the glue, and LLVM is beside it.
 export const EMSCRIPTEN = (process.env.PATH || '').split(':').find((d) => d && existsSync(join(d, 'emcc.py'))) ||
@@ -154,21 +155,31 @@ export const parts = (file) => {
   return p.length ? p : [file];
 };
 
-// Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked.
-// tools is the directory of the clang and the wasm-ld to run, by name, so that no other argument is taken for it.
-export async function build(kit, out, level, file, manifest = readManifest(kit), { tools = TOOLS } = {}) {
+// Compiles FILE.c (its parts one after the other) and links it into OUT; objects is how many were linked, and
+// again how many parts were compiled a second time, for a function of more than so many locals, as in the page.
+// tools is the directory of the clang and the wasm-ld to run. Both are by name, so that none is taken for another.
+export async function build(kit, out, level, file, manifest = readManifest(kit), { locals = LOCALS, tools = TOOLS } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'web-kit-')), objects = [];
-  let text = '';
+  let text = '', again = 0;
   try {
     for (const c of parts(file)) {
       const o = join(work, basename(c, '.c') + '.o');
-      const r = await run(join(tools, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), level, '-o', o, c]);
+      const compile = (options, input, output) => run(join(tools, manifest.compile[0]), [...fill(manifest.compile.slice(1), kit), ...options, '-o', output, input]);
+      let r = await compile([level], c, o);
+      if (r.status === 0 && mostLocals(readFileSync(o)) > locals) {
+        const code = join(work, 'part.bc');
+        again++;
+        text += r.text;
+        r = await compile([level, '-emit-llvm'], c, code);
+        if (r.status === 0)
+          r = await compile(FEW_LOCALS, code, o);
+      }
       text += r.text;
       if (r.status !== 0)
         return { status: r.status, text };
       objects.push(o);
     }
-    return await link(kit, out, objects, manifest, { tools }).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length }));
+    return await link(kit, out, objects, manifest, { tools }).then((r) => ({ status: r.status, text: text + r.text, objects: objects.length, again }));
   } finally {
     rmSync(work, { recursive: true });
   }
