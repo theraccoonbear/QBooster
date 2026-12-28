@@ -45,3 +45,12 @@ slingshot2_lead
 slingshot2_warp
 win_tally
 win_tally_egg
+cantina
+cantina_shift
+dishes
+dishes_idle
+gameover_story
+lowshield1
+title_story
+title_story_erase
+win_tally_story

@@ -1,12 +1,15 @@
 # Written by scripts/sss-audio-oracle.sh --bless from the qb64pe builds; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: c61dd4123519ae14be9739fc58099aa447d1dce7
+# sss: 3588875674207e0417d4c73a7640b2afcb4648c7
 # host: Linux x86_64
-f0dcb2c59c32662de34ca28e10973e9cf53ffb78c91b9f6dd7d2986a2e9bfe17 997 mus-all.out
+65551042de4d73dbd9eb015d93ea36c201b58360f653d30b371949e7824f77f4 1194 mus-all.out
 ec7e0f0ed19155dcf1259354e1ca6dfd18abf4c515a0849f693c7f10d02a5f45 1440044 mus-all/asteroid.wav
 4e1aeaa828ef5caff4ddaf26c8f22c738b5e6fcb0377328f1b40aae6a23cc623 1440044 mus-all/boss.wav
 8466061c6b8ef5e7f274d1c59dc570b067099da8615a85e5805dccb005449fac 1440044 mus-all/boss2.wav
 59fee4fea834c6a3e373ff7b8a70f36a8f12faed3ec0c18bbc75557d9b1ecdd7 1440044 mus-all/boss3.wav
+77c1b0d8068700dfc4decac19f104de3392fe1f285ba1992b7ba04b757b61da4 1440044 mus-all/cantina.wav
+753bdd6e089372f2a86d9af20d177af5159962c4197db07d52e13907ffd2b095 1440044 mus-all/cantina2.wav
+d7393e0deb1c679028065d8b8b0faec2accad706c710f666b1c6fe7a2ee02ff8 1440044 mus-all/cantina3.wav
 a27a1d13443e20187069665142fd21dbba08254b40143437d0e9123bc13dd69a 1440044 mus-all/crawl.wav
 a9ecb83de1e9f491fba5b3f752f3f777a8bde4762c1b36217df2d90c64ab660c 1440044 mus-all/dock.wav
 fa7b3cd5e82ce120d020706e579b4e2c7b7a5a988e27b8f30c0dfb7fbef0f9fa 1440044 mus-all/emperor.wav

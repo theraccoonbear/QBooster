@@ -79,3 +79,14 @@ telem_flush_test
 camrig_test
 cam_feel_test
 sky_test
+story_save_test
+launch_test
+intercept_test
+alert_test
+asteroid_hit_agree_test
+impact_lead_test
+asteroid_aim_test
+levelcost_test
+gig_test
+dish_test
+cantina_test

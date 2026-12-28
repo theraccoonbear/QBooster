@@ -31,6 +31,17 @@ check "current pin exit" "$st" 2
 case $out in *"already pins"*) ;; *) echo "sss-pin-test: current pin: $out"; fail=1 ;; esac
 check "tree untouched" "$(git -C "$ROOT" status --porcelain --untracked-files=no | wc -l)" "$before"
 
+# every citation is in the real tree, once, with the current pin
+(
+    # shellcheck disable=SC1090
+    source "$SCRIPT"
+    for c in "${CITATIONS[@]}"; do
+        text=${c#*|}
+        n=$(grep -oF -- "${text//@/$cur}" "$(file_of "${c%%|*}")" | wc -l)
+        [ "$n" -eq 1 ] || { echo "sss-pin-test: ${c%%|*} cites the current pin $n times, not once: $text"; exit 1; }
+    done
+) || fail=1
+
 # the functions, on a fixture tree
 mkdir -p "$T/docs/adr"
 printf '%s\n' "$OLD" >"$T/sss.ref"

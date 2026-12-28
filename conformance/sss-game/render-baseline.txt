@@ -1,6 +1,6 @@
 # Written by scripts/sss-game-oracle.sh --bless from the qb64pe build; never edit by hand.
 # qb64pe: QB64-PE Compiler V4.5.0
-# sss: c61dd4123519ae14be9739fc58099aa447d1dce7
+# sss: 3588875674207e0417d4c73a7640b2afcb4648c7
 # host: Linux x86_64
 about	ui	pass	200:match
 arrival1	gameplay	pass	665:match 689:match 690:match 760:match 840:match 861:match 862:match 863:match
@@ -8,16 +8,22 @@ asteroids4	gameplay	pass	700:match 900:match
 boss3	gameplay	pass	360:match 440:match
 boss5	gameplay	pass	340:match 360:match
 boss6	gameplay	pass	360:match 400:match
+cantina	ui	pass	40:match 400:match 440:match 480:match 520:match
+cantina_shift	ui	pass	25:match 3390:match 3420:match
 consent	ui	pass	30:match 60:match
 consent_pad	ui	pass	30:match
 crawl	gameplay	pass	60:match 240:match 330:match 900:match
 credits	gameplay	pass	1400:match 1500:match
+dishes	ui	pass	60:match 205:match 230:match 305:match 497:match 704:match 1150:match 2330:match 3275:match 3340:match
+dishes_idle	ui	pass	45:match 135:match 3380:match 3390:match
 dock	ui	pass	60:match 90:match
 dock_art	ui	pass	25:match 45:match 75:match 105:match 190:match
 dock_hard	gameplay	pass	60:match
 dock_menu	ui	pass	60:match 90:match
 dock_strand	ui	pass	60:match 90:match
 explosion	gameplay	pass	22:match 35:match 60:match
+gameover_story	gameplay	pass	895:match
+lowshield1	gameplay	pass	40:match 50:match
 narrator_dialogue	gameplay	pass	900:match 975:match 995:match
 pause	gameplay	pass	220:match 250:match
 pause_pad	gameplay	pass	220:match 250:match
@@ -35,7 +41,10 @@ title	ui	pass	100:match 160:match
 title_launch	ui	pass	100:match 140:match
 title_launch_pad	ui	pass	100:match
 title_pad	ui	pass	100:match 160:match
+title_story	ui	pass	100:match 140:match
+title_story_erase	ui	pass	140:match
 username_confirm	ui	pass	32:match 42:match
 username_pad	ui	pass	40:match
 win_tally	gameplay	pass	1975:match 2040:match
 win_tally_egg	gameplay	pass	60:match 1975:match 2040:match
+win_tally_story	gameplay	pass	2400:match
