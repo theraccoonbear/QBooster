@@ -172,7 +172,6 @@ static void sema_wave(Sema *s, Stmt *st) {
 static void emit_wave(Emitter *E, Stmt *st) {
     Var *v = st->args[1]->var;
     StrBuf b;
-    ex_hold(E, (const ExHold[]){{st->nargs == 3 ? st->args[2] : NULL, 0, 1}, {st->args[0], 0, 1}}, 2, 0);
     sb_init(&b);
     sb_puts(&b, RT("wave") "(");
     ex_as(&b, st->args[0], 'L');

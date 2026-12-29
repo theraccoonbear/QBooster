@@ -29,6 +29,7 @@ static Stmt *parse_swap(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_swap(Sema *s, Stmt *st) {
+    st->own_order = 1;
     Expr *a = st->args[0], *b = st->args[1];
     sx_ref(s, a, "Expected variable");
     sx_ref(s, b, "Expected variable");

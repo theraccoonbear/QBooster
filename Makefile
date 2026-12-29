@@ -823,6 +823,7 @@ ifeq ($(TARGET),native)
 	scripts/fail-stderr-test.sh
 	scripts/hang-diag-test.sh
 	scripts/symlink-test.sh
+	scripts/stmt-order-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
 	scripts/ci-reuse-test.sh

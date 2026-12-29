@@ -22,14 +22,14 @@ qb64pe has the same defect. Its order is fixed by its C++ and g++ (ADR-1129), an
 - `INPUT #` stores each STRING * n target before it reads the next field (part of #688). The store at the end of the statement went into the old memory when a later subscript resized the array, and left the first field in a variable that is a target twice.
 - A `_MEM` is assigned as one value: the value first, then the address. `SWAP` of whole records takes the first operand first, every other `SWAP` the second.
 - An argument of a SUB or FUNCTION keeps the rule of ADR-0008: its address is taken in its turn, from right to left, and the memory stays until the statement ends.
-- In the emitter this is `hold_open`, `hold_close` and `emit_store_late` (`compiler/src/emit.c`). A statement with its own emit hook names its parts in qb64pe's order with `ex_hold` (`compiler/src/ext.h`).
+- In the emitter this is `hold_open`, `hold_close` and `emit_store_late` (`compiler/src/emit.c`). The parts of a statement with its own emit hook are ordered by `hold_stmt` (ADR-1825), or named in qb64pe's order by the hook with `ex_hold` (`compiler/src/ext.h`).
 
 ## Consequences
 
-- The generated C does not depend on the C compiler's order for these statements when a FUNCTION of the program is called in them, so the browser build (clang) and the native build (gcc) print the same. A builtin with state (`RND`, `INKEY$`) in several operands of `MID$`, `SWAP`, `LSET`, `GET`, `PUT` and the others with their own hook is not held: it cannot resize an array, but its order is still the C compiler's (#825).
+- The generated C does not depend on the C compiler's order for these statements when a FUNCTION of the program is called in them, so the browser build (clang) and the native build (gcc) print the same. Since ADR-1825 the same holds for a builtin with state (`RND`, `INKEY$`) in several operands.
 - A program without a FUNCTION call in a subscript, operand or value of such a statement pays nothing: its C is the same as before. This was checked by translating the conformance cases, the apps, and SSS with its tools and tests before and after: apart from the new cases, 7 conformance cases changed, 2 of them only by the store of `INPUT #` into a STRING * n target, and no app. A statement with such a call pays one comparison for each subscript. SSS has 38 of them, all `array(k) = FUNCTION(...)`, most of them in the reading of the keys.
 - Where qb64pe uses freed memory, qbooster gives the result that qb64pe gives when the call is written before the statement. The differences to that are the ones that follow from the order: what was read before the call keeps its value.
-- Statements that take no element's address (`PSET`, `LINE`, `CIRCLE`, `LOCATE`, `COLOR`, `SEEK`, `OPEN` and others with their own hook) still leave the order of their operands to the C compiler. They do not touch freed memory; the order is a separate defect (#825).
+- Statements that take no element's address (`PSET`, `LINE`, `OPEN` and others with their own hook) are ordered by ADR-1825.
 
 ## Evidence
 
