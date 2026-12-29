@@ -43,6 +43,13 @@ const font = readFileSync('runtime/gfx/qbrt_font_data.c', 'latin1').split('qbrt_
 const shapes = new Map();
 for (let c = 126; c > 32; c--)
   shapes.set(font[c], String.fromCharCode(c));
+// and with the IDE's text cursor on them, rows 12 to 14, which blinks. Under it an underscore is not to be told
+// from a space, nor q from g
+for (let c = 33; c < 127; c++) {
+  const under = font[c].slice(0, 24) + 'ffffff' + font[c].slice(30);
+  if (/[^0]/.test(font[c].slice(0, 24)) && !shapes.has(under))
+    shapes.set(under, String.fromCharCode(c));
+}
 
 // In the page: the shape of each character cell, 0 where the pixel has the colour of the cell's corner
 const SCREEN = `(() => {
