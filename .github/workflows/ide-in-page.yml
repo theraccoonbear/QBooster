@@ -19,6 +19,7 @@ jobs:
   # A branch cannot read the cache of a pull request, so the compiler is built once here. Only the pinned
   # result is saved (.github/actions/web-llvm).
   compiler:
+    if: contains(github.event.head_commit.message, 'in the page')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -43,9 +44,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
-      - run: scripts/dev.sh scripts/ide-pass.sh native-build
-      - run: scripts/dev.sh scripts/ide-pass.sh variant before -DOLD_PRESERVE
-      - run: scripts/dev.sh scripts/ide-pass.sh variant after
+      - run: scripts/dev.sh scripts/ide-pass.sh native-build after
+      # main as of the train #805, without #797
+      - run: git fetch --depth 1 origin 1dc415f6642547da4f33064f7d5e9d51fc89cb61
+      - run: git checkout FETCH_HEAD -- compiler runtime
+      - run: scripts/dev.sh scripts/ide-pass.sh native-build before
+      - run: scripts/dev.sh scripts/ide-pass.sh native before
+      - run: scripts/dev.sh scripts/ide-pass.sh native after
       - run: scripts/dev.sh scripts/ide-pass.sh native before
       - run: scripts/dev.sh scripts/ide-pass.sh native after
       - run: scripts/dev.sh scripts/ide-pass.sh native before

@@ -31,15 +31,15 @@ native-build)
     # as scripts/web-ide.sh makes them for the page
     rm -rf "$OUT/tree" && mkdir -p "$OUT/tree/internal" && node scripts/web-ide-source.mjs "$QB/source" "$OUT/tree/source" && cp -r "$QB/internal/support" "$OUT/tree/internal/" || die "no copy of the source"
     sed -e 's/^UseGuiDialogs=True/UseGuiDialogs=False/' -e 's/^\(ExeToSourceFolder\|WhiteListQB64\)FirstTimeMsg=False/\1FirstTimeMsg=True/' "$QB/settings/config.ini" >"$OUT/config.ini" || exit 2
-    mkdir -p "$OUT/c" && (cd "$OUT/tree/source" && timeout 900 "$ROOT/build/qbooster" qb64pe.bas -o "$OUT/c/qb64pe.c") </dev/null >"$OUT/qbooster.log" 2>&1 || die "qbooster failed"
-    for o in O2 O0; do
+    rm -rf "$OUT/c" && mkdir -p "$OUT/c" && (cd "$OUT/tree/source" && timeout 900 "$ROOT/build/qbooster" qb64pe.bas -o "$OUT/c/qb64pe.c") </dev/null >"$OUT/qbooster.log" 2>&1 || die "qbooster failed"
+    for o in "${1:-O2}"; do
         start=$(now)
         # shellcheck disable=SC2046
         mkdir -p "$OUT/obj-$o"
-        timeout 1800 scripts/cc-program.sh --objdir "$OUT/obj-$o" "$OUT/$o" "$OUT/c/qb64pe.c" cc $(make --no-print-directory -s BACKEND=headless print-cflags) -$o -Iruntime/core \
+        timeout 1800 scripts/cc-program.sh --objdir "$OUT/obj-$o" "$OUT/$o" "$OUT/c/qb64pe.c" cc $(make --no-print-directory -s BACKEND=headless print-cflags) -O2 -Iruntime/core \
             -- $(make --no-print-directory -s BACKEND=headless print-libs) </dev/null >"$OUT/cc-$o.log" 2>&1
         [ -x "$OUT/$o" ] || die "the C did not compile at -$o"
-        echo "native -$o: $(stat -c %s "$OUT/$o") bytes, $(($(now) - start)) ms to compile"
+        echo "native $o, $(cat "$OUT"/c/*.c | grep -o 'qbrt_str_pin(' | wc -l) places that pin an element: $(stat -c %s "$OUT/$o") bytes, $(($(now) - start)) ms to compile"
     done
     ;;
 variant)
