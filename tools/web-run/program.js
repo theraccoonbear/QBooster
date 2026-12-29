@@ -69,7 +69,8 @@
         Module.qbrtStart = function (options) {
           var first = options.onFirstFrame, ask = options.askLine, end = options.onEnd;
           options.onFirstFrame = function () { first(); output(); };
-          options.askLine = function (text) { output(); return ask(text); };
+          if (ask)
+            options.askLine = function (text) { output(); return ask(text); };
           options.onEnd = function (code) { end(code); tell('ended', { code: code, frames: Module.qbrtState().frames > 0 }); };
           started = true;
           // it listens to the keys when this returns

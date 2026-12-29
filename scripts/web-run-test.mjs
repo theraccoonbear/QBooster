@@ -177,7 +177,8 @@ const main = 'program.bas';
 const ASKS = '$CONSOLE:ONLY\nINPUT "Name"; n$\nPRINT "Hello, "; n$\nEND\n';
 const ASKED = (name) => `Name? Hello, ${name}\n\nPress enter to continue\n`;
 // it waits for a line now, behind this text
-const asks = (t, text) => until('a question after ' + text, () => t.inFrame(`typeof qbrtPage === "object" && qbrtPage.asks() && document.getElementById("console").textContent.endsWith(${JSON.stringify(text)})`).catch(() => false), 60000);
+const asks = (t, text) => until('a question after ' + text, () => t.inFrame(`typeof qbrtPage === "object" && qbrtPage.asks() && document.getElementById("console").textContent.endsWith(${JSON.stringify(text)})`).catch(() => false), 60000)
+  .catch(async (e) => { throw new Error(e.message + ': ' + await t.inFrame('JSON.stringify([qbrtPage.phase, qbrtPage.exitCode, document.getElementById("console").textContent])').catch(String)); });
 
 // C that Clang needs minutes for in little memory, however fast it is built: the time of the analysis for
 // this warning grows with the square of the loops (#774; natively 1,000 take 2 s, 2,000 take 8 s)

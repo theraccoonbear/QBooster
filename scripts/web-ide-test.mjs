@@ -361,7 +361,8 @@ class Ide {
 const ASKS = 'INPUT "What is your name"; n$\nINPUT "How old are you"; a\nPRINT "Hello, "; n$; "! Next year you are"; a + 1\nPRINT "Press any key"\nk$ = INPUT$(1)\nPRINT "It was "; k$\n';
 // and one on the console, which END holds until Enter (docs/adr/1830-*.md)
 const CONSOLE_ASKS = '$CONSOLE:ONLY\nINPUT "Name"; n$\nPRINT "Hello, "; n$\nEND\n';
-const consoleAsks = (t, text) => until('a question after ' + text, () => t.inFrame(`typeof qbrtPage === "object" && qbrtPage.asks() && document.getElementById("console").textContent.endsWith(${JSON.stringify(text)})`).catch(() => false), 60000);
+const consoleAsks = (t, text) => until('a question after ' + text, () => t.inFrame(`typeof qbrtPage === "object" && qbrtPage.asks() && document.getElementById("console").textContent.endsWith(${JSON.stringify(text)})`).catch(() => false), 60000)
+  .catch(async (e) => { throw new Error(e.message + ': ' + await t.inFrame('JSON.stringify([qbrtPage.phase, qbrtPage.exitCode, document.getElementById("console").textContent])').catch(String)); });
 const ASKED = ['What is your name? Ada', 'How old are you? 36', 'Hello, Ada! Next year you are 37', 'Press any key'];
 
 // From now on qbooster gets _refused for each name refused: an error in a program that the IDE accepts,
@@ -710,7 +711,12 @@ const checks = {
     expect('its output', await t.output(), 'Name? Hello, Ada\n\nPress enter to continue\n');
     await t.press('Enter');
     expect('the page after it', await t.state(), 'no program|no box|0');
-    await t.works('a question on the console');
+    await t.program('$CONSOLE:ONLY\nPRINT "done"\nEND\n');
+    await t.run();
+    await consoleAsks(t, 'done\n\nPress enter to continue');
+    await t.click('ide-stop');
+    expect('Stop at END', await t.state(), 'no program|no box|0');
+    await t.works('Stop at END');
   },
 
   // The same on a phone, by touch alone, with a name the keyboard composes
