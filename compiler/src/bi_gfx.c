@@ -350,7 +350,6 @@ static Stmt *parse_palette(Parser *p, const StmtDef *d, int line) {
 
 static void sema_palette(Sema *s, Stmt *st) {
     if (st->mode == PALETTE_USING) {
-        st->own_order = 1;
         Var *v = sema_array_bytes(s, st->args[0], "PALETTE USING");
         if (v->type != QT_INTEGER && v->type != QT_LONG)
             fatal_at(st->line, "Array must be of type INTEGER or LONG");

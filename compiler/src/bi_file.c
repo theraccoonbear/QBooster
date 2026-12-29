@@ -352,7 +352,6 @@ static void parse_kbd_input(Parser *p, Stmt *s, int line, int lineinput) {
 }
 
 static void sema_kbd_input(Sema *s, Stmt *st, int lineinput) {
-    st->own_order = 1;
     if (st->b)
         sx_expr(s, st->b);
     for (int i = 0; i < st->nargs; i++) {

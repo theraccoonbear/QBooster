@@ -1005,18 +1005,27 @@ static int args_have(Expr **args, int n, int what);
 
 /* Evaluating the expression, as it is written now, calls a FUNCTION of the program
  * (HAS_FUNCTION); that or a builtin that changes state (HAS_EFFECT); or it can see what
- * such a builtin changes: any call, or a subscript, which can raise an error (HAS_CALL). */
+ * such a builtin changes, or raise an error, after which such a builtin does nothing (HAS_CALL):
+ * any call, a subscript, ^ with an exponent that may have a fraction, \ and MOD (no other
+ * operator or conversion raises one: conformance/stmt_order_errors). */
 static int expr_has(Expr *e, int what) {
     if (!e || (e->evtmp && overridden(e)))
         return 0;
     switch (e->kind) {
     case EX_UNARY: return expr_has(e->a, what);
-    case EX_BINARY: return expr_has(e->a, what) || expr_has(e->b, what);
+    case EX_BINARY:
+        if (what == HAS_CALL && ((e->op == OP_POW && !qt_is_int(e->b->qt)) ||
+                                 ((e->op == OP_IDIV || e->op == OP_MOD) && e->div_form == DIV_CHECKED)))
+            return 1;
+        return expr_has(e->a, what) || expr_has(e->b, what);
     case EX_CALL:
         return e->proc || what == HAS_CALL || (what == HAS_EFFECT && e->bi && bi_has_effect(e->bi)) ||
                args_have(e->args, e->nargs, what);
+    case EX_FIELD:
+        if (expr_has(e->a, what))
+            return 1;
+        /* fall through */
     case EX_INDEX: return (what == HAS_CALL && e->nargs && !e->args[0]->held) || args_have(e->args, e->nargs, what);
-    case EX_FIELD: return expr_has(e->a, what) || args_have(e->args, e->nargs, what);
     default: return 0;
     }
 }

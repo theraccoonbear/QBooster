@@ -1,0 +1,31 @@
+pow: error 5  next 1
+pow single: error 5  next 1
+member: error 9  next 1
+member of element: error 9  next 1
+element's member: error 9  next 1
+element: error 9  next 1
+SQR: error 5  next 1
+LOG: error 5  next 1
+EXP: error 6  next 1
+CINT: error 6  next 1
+CLNG: error 6  next 1
+ASC: error 5  next 1
+CHR$: error 5  next 1
+MID$ pow: error 5  next 1
+MID$ member: error 9  next 1
+MID$ value: error 9  next 1
+MID$ target: error 5  next 2
+SEEK pow: error 5  next 1
+SEEK member: error 9  next 1
+PSET pow: error 5  next 1
+PSET member: error 9  next 1
+PSET pow whole: next 2
+PSET SPACE$: next 2
+PSET MID$: next 2
+PSET conversion: next 2
+PSET colour: error 9  next 1
+CIRCLE: error 5  next 1
+subscripts pow: error 5  next 2
+subscripts member: error 9  next 2
+SWAP pow: error 5  next 2
+SWAP member: error 9  next 2
