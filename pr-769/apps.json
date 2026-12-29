@@ -1,14 +1,19 @@
 {
+  "run": 970,
   "apps": [
     {
       "name": "sss",
       "title": "Super Spaceguy Shooter",
-      "description": "A space shooter written in QB64-PE, compiled by QBooster. The project's first program and its reference application: it runs here as built from the commit pinned in sss.ref.",
+      "description": "A space shooter written in QB64-PE, compiled by QBooster. The project's first program and its reference application: it runs here as built from a recent commit of its own repository.",
       "featured": true,
       "issue": "https://github.com/theraccoonbear/QBooster/issues/316",
       "licence": {
         "text": "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",
         "url": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter/blob/3588875674207e0417d4c73a7640b2afcb4648c7/LICENSE"
+      },
+      "built": {
+        "repo": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter",
+        "commit": "3588875674207e0417d4c73a7640b2afcb4648c7"
       }
     },
     {
@@ -70,12 +75,12 @@
     {
       "name": "ide",
       "title": "QB64-PE IDE",
-      "description": "The IDE of QB64 Phoenix Edition 4.5.0: write a program, press F5, and it is built and run in the page. It needs a browser with JSPI (Chrome or Edge from version 137, Firefox from 153, Safari from 27) and a keyboard, and downloads about 30 MB. The page says how much before it starts.",
+      "description": "The IDE of QB64 Phoenix Edition 4.5.0: write a program, press F5, and it is built and run in the page. This is not an official build of the QB64-PE project. It needs a browser with JSPI (Chrome or Edge from version 137, Firefox from 153, Safari from 27) and a keyboard, and downloads about 30 MB. The page says how much before it starts.",
       "featured": false,
       "issue": "https://github.com/theraccoonbear/QBooster/issues/708",
       "licence": {
         "text": "MIT, Copyright 2007-2022 Galleon & The QB64 Team, 2022-2023 QB64 Phoenix Edition Team",
-        "url": "https://github.com/theraccoonbear/QBooster/blob/main/THIRD_PARTY_NOTICES.md"
+        "url": "ide/v/fafe1f71c8ca145b0c439fc79728e2f6024fcdc374f852d3da6981c7150c6533/credits.html"
       },
       "action": "Go to the"
     }

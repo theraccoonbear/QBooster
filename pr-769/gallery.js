@@ -44,11 +44,22 @@
       cr.appendChild(document.createTextNode('.'));
       c.appendChild(cr);
     }
+    if (app.built) {
+      // a program built here from a repository of its own: the commit it was built from
+      var bp = el('p', 'meta built');
+      bp.appendChild(document.createTextNode('Built from commit '));
+      var bc = el('a', '', String(app.built.commit).slice(0, 7));
+      bc.href = app.built.repo + '/tree/' + app.built.commit;
+      bp.appendChild(bc);
+      bp.appendChild(document.createTextNode(' of ' + app.built.repo.replace(/^https:\/\/github\.com\//, '') + '.'));
+      c.appendChild(bp);
+    }
     if (app.licence && app.licence.url) {
       var m = el('p', 'meta');
       m.appendChild(document.createTextNode('Licence: '));
       var l = el('a', '', app.licence.text);
-      l.href = app.licence.url;
+      // the IDE's notices are in ide/, which a preview in pr-N/ takes from the site around it
+      l.href = (/^ide\//.test(app.licence.url) && /\/pr-\d+\/[^\/]*$/.test(location.pathname) ? '../' : '') + app.licence.url;
       m.appendChild(l);
       c.appendChild(m);
     }
