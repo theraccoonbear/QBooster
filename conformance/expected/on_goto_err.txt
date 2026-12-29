@@ -1,0 +1,51 @@
+
+PRINT: error 9 line 9 ERL 0  acts
+LET: error 9 line 12 ERL 0  7 
+LET string: error 9 line 16 ERL 0  b
+SUB: error 9 line 20 ERL 0  6 
+PSET: error 9 line 24 ERL 0  3 
+PRESET: error 9 line 28 ERL 0  3 
+LINE: error 9 line 32 ERL 0  3 
+CIRCLE: error 9 line 36 ERL 0  3 
+PAINT: error 9 line 40 ERL 0  3 
+CLS: error 9 line 44 ERL 0  3 
+_PRINTSTRING: error 9 line 48 ERL 0  15 
+COLOR: error 9 line 52 ERL 0  3 
+LOCATE: error 9 line 56 ERL 0  23 
+_FONT: error 9 line 60 ERL 0  8 
+PCOPY: error 9 line 64 ERL 0  3 
+_DONTBLEND: error 9 line 68 ERL 0  0 
+_SOURCE: error 9 line 72 ERL 0 -1 
+_DEST: error 9 line 76 ERL 0 -1 
+MKDIR: error 9 line 80 ERL 0 -1 
+OPEN: error 9 line 84 ERL 0 -1 
+PRINT: error 9 line 164 ERL 0  acts
+LET: error 9 line 166 ERL 0  7 
+LET string: error 9 line 168 ERL 0  b
+SUB: error 9 line 170 ERL 0  6 
+PSET: error 9 line 172 ERL 0  3 
+PRESET: error 9 line 174 ERL 0  3 
+LINE: error 9 line 176 ERL 0  3 
+CIRCLE: error 9 line 178 ERL 0  3 
+PAINT: error 9 line 180 ERL 0  3 
+CLS: error 9 line 182 ERL 0  3 
+_PRINTSTRING: error 9 line 184 ERL 0  15 
+COLOR: error 9 line 186 ERL 0  3 
+LOCATE: error 9 line 188 ERL 0  23 
+_FONT: error 9 line 190 ERL 0  8 
+PCOPY: error 9 line 192 ERL 0  3 
+_DONTBLEND: error 9 line 194 ERL 0  0 
+_SOURCE: error 9 line 196 ERL 0 -1 
+_DEST: error 9 line 198 ERL 0 -1 
+MKDIR: error 9 line 200 ERL 0 -1 
+OPEN: error 9 line 202 ERL 0 -1 
+second: error 9 line 131 ERL 0  2 
+above: error 9 line 132 ERL 0  0  3 
+negative: error 9 line 135 ERL 0  0  4 
+FUNCTION: error 77 line 220 ERL 0  5 
+SQR: error 5 line 143 ERL 0  6 
+string: error 5 line 146 ERL 0  7 
+no error: 8 
+in IF: error 9 line 152 ERL 0  9  error 9 line 158 ERL 20  20  1  error 9 line 160 ERL 30  2  error 9 line 160 ERL 30  3 
+SUB: error 9 line 225 ERL 30  3 
+SUB GOSUB: error 9 line 229 ERL 30  3 

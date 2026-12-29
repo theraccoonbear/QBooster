@@ -639,13 +639,19 @@ int32_t qbrt_copyimage(int32_t i, int32_t mode, int32_t passed) {
 }
 
 void qbrt_dest(int32_t i) {
-    int32_t k = qbrt_gfx_resolve(i);
+    int32_t k;
+    if (qbrt_new_error)
+        return;
+    k = qbrt_gfx_resolve(i);
     if (k >= 0)
         qbrt_gfx_write_index = k;
 }
 
 void qbrt_source(int32_t i) {
-    int32_t k = qbrt_gfx_resolve(i);
+    int32_t k;
+    if (qbrt_new_error)
+        return;
+    k = qbrt_gfx_resolve(i);
     if (k >= 0)
         qbrt_gfx_read_index = k;
 }
@@ -758,6 +764,8 @@ void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage
     int32_t i, i2, change = 0, n;
     (void)colorswitch;
     (void)erase;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     if (passed != 1 || mode)
         qbrt_gfx_width8050_off();
@@ -924,6 +932,8 @@ void qbrt_screen(int32_t mode, int32_t colorswitch, int32_t apage, int32_t vpage
 void qbrt_pcopy(int32_t src, int32_t dst) {
     qbrt_img *s, *d;
     int32_t si, di;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     /* an image that is not valid is error 5, not 258 (sub_pcopy) */
     if ((src < 0 && (src == INT32_MIN || -src >= nextimg || !qbrt_gfx_imgs[-src].valid)) ||
@@ -1052,6 +1062,8 @@ int qbrt_gfx_window_cursor(int32_t box[4]) {
 
 void qbrt_freeimage(int32_t i, int32_t passed) {
     int32_t k;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     if (passed) {
         if (i >= 0) {
@@ -1097,7 +1109,10 @@ int32_t qbrt_height(int32_t i, int32_t passed) {
 }
 
 void qbrt_blend(int32_t i, int32_t passed) {
-    int32_t k = resolve_opt(i, passed);
+    int32_t k;
+    if (qbrt_new_error)
+        return;
+    k = resolve_opt(i, passed);
     if (k < 0)
         return;
     if (qbrt_gfx_imgs[k].compatible_mode != 32) {
@@ -1108,7 +1123,10 @@ void qbrt_blend(int32_t i, int32_t passed) {
 }
 
 void qbrt_dontblend(int32_t i, int32_t passed) {
-    int32_t k = resolve_opt(i, passed);
+    int32_t k;
+    if (qbrt_new_error)
+        return;
+    k = resolve_opt(i, passed);
     if (k < 0)
         return;
     if (qbrt_gfx_imgs[k].compatible_mode != 32)
@@ -1129,6 +1147,8 @@ static void color_impl(uint32_t fg, uint32_t bg, uint32_t border, int32_t i, int
     int32_t sod = 0;
     qbrt_img *wp;
     (void)border;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     if (!passed)
         return;
@@ -1297,12 +1317,15 @@ void qbrt_cls(int32_t method, uint32_t bg, int32_t dest, int32_t passed) {
     cls(method, bg, passed & 3);
     /* sub_clsDest restores through sub__dest, which does nothing while an
      * error is pending */
-    if ((passed & 4) && !qbrt_new_error)
+    if (passed & 4)
         qbrt_dest(sod);
 }
 
 void qbrt_printmode(int32_t mode, int32_t i, int32_t passed) {
-    int32_t k = resolve_opt(i, passed);
+    int32_t k;
+    if (qbrt_new_error)
+        return;
+    k = resolve_opt(i, passed);
     if (k < 0)
         return;
     if (qbrt_gfx_imgs[k].text && mode != 1) {
@@ -1318,8 +1341,11 @@ void qbrt_printmode(int32_t mode, int32_t i, int32_t passed) {
 }
 
 void qbrt_font_set(int32_t f, int32_t i, int32_t passed) {
-    int32_t k = resolve_opt(i, passed & 1);
+    int32_t k;
     qbrt_img *im;
+    if (qbrt_new_error)
+        return;
+    k = resolve_opt(i, passed & 1);
     if (k < 0)
         return;
     im = &qbrt_gfx_imgs[k];

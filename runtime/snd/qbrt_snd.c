@@ -25,13 +25,13 @@ static int attached[MIX_STREAMS + 1]; /* the order the streams were made in, 0 f
 static int attach_count;
 
 static void flush(void) {
+    if (stage_frames == 0)
+        return; /* before the rate is asked for, which opens the device: a silent program opens none */
     int rate = qbrt_plat_audio_rate();
     if (rate <= 0) {
         stage_frames = 0; /* no device: samples are dropped */
         return;
     }
-    if (stage_frames == 0)
-        return;
     size_t took = qbrt_plat_push_audio(stage, stage_frames, rate);
     if (took > stage_frames)
         took = stage_frames;
@@ -93,7 +93,8 @@ void qbrt_sndrawdone(void) {
  * start together play together. The mix is held here, from the first frame
  * of every stream not yet handed on, and goes to the backend (summed with the
  * staged raw samples) when the program waits or polls: at _DELAY, _LIMIT and
- * SLEEP, PLAY(n), _SNDRAWLEN, _SNDRAWDONE, END and SYSTEM. A stream that
+ * SLEEP, at a read of a console line (INPUT, LINE INPUT, END's prompt), at
+ * PLAY(n), _SNDRAWLEN, _SNDRAWDONE, END and SYSTEM. A stream that
  * starts after a hand-on starts behind the frames the backend already holds. */
 static int mix_pending(void) {
     for (int v = 0; v < MIX_STREAMS; v++)

@@ -96,7 +96,7 @@ typedef struct Label {
     char *name;
     int line;
     int used;      /* a GOTO or RESUME jumps to it */
-    int ret_target; /* a RETURN label jumps to it: a pending error is handled there (ADR-1087) */
+    int err_target; /* RETURN label (ADR-1087) or ON GOTO/GOSUB can jump to it with an error pending, handled there */
     int handler;   /* ON ERROR GOTO number (1-based), 0 if none */
     size_t data_pos; /* offset in the DATA stream where RESTORE to it reads */
     int emitted;     /* the emitter has written it: a GOTO to it now jumps backward */
