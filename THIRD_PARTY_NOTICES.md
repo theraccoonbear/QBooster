@@ -20,6 +20,7 @@ Where it is ported: the runtime's behaviour follows libqb throughout, and these 
 - `runtime/core/qbrt_val.c`
 - `runtime/gfx/qbrt_draw.c`
 - `runtime/gfx/qbrt_image.c`
+- `runtime/gfx/qbrt_lineedit.c`
 - `runtime/gfx/qbrt_printstring.c`
 - `runtime/gfx/qbrt_putimage.c`
 - `runtime/gfx/qbrt_text.c`

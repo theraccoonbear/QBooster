@@ -72,7 +72,7 @@ Milestone 2 core is in. It covers:
 - PRINT USING and PRINT #n, USING;
 - sequential, binary and random-access file I/O (GET, PUT, SEEK, LOC; not FIELD, LOCK or ACCESS: ADR-1232), and the process environment.
 
-Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-seven SSS console tests pass (`conformance/sss-passing.txt`). INPUT from the keyboard is not supported yet.
+Output matches qb64pe 4.5.0 byte for byte on the conformance suite. Sixty-seven SSS console tests pass (`conformance/sss-passing.txt`). INPUT and LINE INPUT work in console programs and on the screen; INPUT$ from the keyboard is not supported yet.
 
 | Milestone | Scope |
 |---|---|

@@ -1,6 +1,6 @@
 /* INPUT and LINE INPUT: a port of libqb's qbs_input as qb64pe 4.5.0 runs it, on the
  * console (a $CONSOLE:ONLY program; docs/adr/1290-*.md) and on a page or an image
- * (docs/adr/1599-*.md), whose drawing is in gfx/qbrt_input.c.
+ * (docs/adr/1599-*.md), whose drawing is in gfx/qbrt_lineedit.c.
  *
  * On the console the statement reads its keys one at a time from the console stream,
  * a newline counting as Enter, and after every key checks the text typed so far against the

@@ -99,7 +99,7 @@ int32_t qbrt_pixelsize(int32_t i, int32_t passed); /* _PIXELSIZE (func__pixelsiz
  * 0 for any other page or image (the text goes through its cursor with the
  * qbrt_gfx_page_* calls). */
 int qbrt_gfx_print_to_console(void);
-/* INPUT and LINE INPUT on such a page or image (qbrt_input.c). A statement begins,
+/* INPUT and LINE INPUT on such a page or image (qbrt_lineedit.c). A statement begins,
  * draws or removes the box cursor of a graphics image (on: drawn, by its blink),
  * draws the page again as it was at the start with len characters typed, and ends,
  * with a new line or not. */

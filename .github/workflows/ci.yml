@@ -165,6 +165,8 @@ jobs:
           win_inkey win_keyclear win_keypad win_mouse win_mouse_device win_mouse_touch win_alt_enter win_keydown win_sleep_key win_keys_early
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
+          win_input_forms win_input_values win_input_types win_input_keys win_input_line win_input_wrap win_input_scroll
+          win_input_image win_input_state win_input_early win_input_close win_input_exit
       - if: failure()
         uses: ./.github/actions/upload-conformance-outputs
 
