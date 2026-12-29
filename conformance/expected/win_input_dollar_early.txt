@@ -1,0 +1,1 @@
+[abc] inkey 100 101 none [xyz] 0

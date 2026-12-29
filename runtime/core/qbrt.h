@@ -551,6 +551,7 @@ typedef struct {
 } qbrt_input_target;
 void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_t lineinput);
 qbrt_str *qbrt_input_file(int32_t n, int32_t fileno); /* INPUT$(n, [#]fileno) */
+qbrt_str *qbrt_input_keys(int32_t n);                 /* INPUT$(n), from the keyboard */
 int32_t qbrt_eof(int32_t fileno);
 int64_t qbrt_lof(int32_t fileno);
 void qbrt_lock(int32_t fileno, int64_t start, int64_t end, int32_t passed);

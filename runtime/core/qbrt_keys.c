@@ -44,6 +44,7 @@
 #include "qbrt.h"
 #include "../platform.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define VK 100000
@@ -675,6 +676,42 @@ qbrt_str *qbrt_inkey(void) {
             bios_head = 30;
     }
     return qbrt_str_lit(c, len);
+}
+
+/* INPUT$(n) from the keyboard (libqb: func_input): n of INKEY$'s keys, of a key of two characters
+ * only the first, CHR$(0) (win_input_dollar_keys). It polls as the other waits do, so a host-driven
+ * program yields; nothing is drawn and automatic display stays as it is (win_input_dollar_state).
+ * Closing the window ends the program in the backend. */
+qbrt_str *qbrt_input_keys(int32_t n) {
+    char *buf;
+    int32_t got = 0;
+    size_t mark;
+    qbrt_str *r;
+    if (qbrt_new_error)
+        return qbrt_str_lit("", 0);
+    if (n < 0) {
+        qbrt_error(52);
+        return qbrt_str_lit("", 0);
+    }
+    buf = malloc((size_t)n + 1);
+    if (!buf)
+        abort();
+    mark = qbrt_tmp_mark();
+    while (got < n) {
+        qbrt_str *k = qbrt_inkey();
+        int len = k->len;
+        if (len)
+            buf[got++] = k->chr[0];
+        qbrt_tmp_free_to(mark);
+        if (len)
+            continue;
+        if (!qbrt_plat_key_can_arrive())
+            qbrt_no_key("qbrt: INPUT$ from the keyboard: no key can arrive\n");
+        qbrt_wait_ns(9000000u);
+    }
+    r = qbrt_str_lit(buf, n);
+    free(buf);
+    return r;
 }
 
 void qbrt_keyclear(int32_t buf, int32_t passed) {

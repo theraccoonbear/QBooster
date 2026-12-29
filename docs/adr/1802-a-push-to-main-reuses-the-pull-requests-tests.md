@@ -28,7 +28,7 @@ For each of the last six merge commits of `main`, the tree was the one that the 
 
    Commit messages and pull request numbers play no part. The workflow file is one of the files compared.
 2. **A job that the pull request's run skipped runs on `main`**: `ios`, when its path filter left it out (ADR-1307, addendum), and with it `sss-http`, whose artifact it reads.
-3. **The site is built, tested and published on every push**, the newest SSS included (ADR-1773). The pages of pull requests are built without the credentials, so theirs cannot be used.
+3. **The site is built, tested and published on every push**, the newest SSS included (ADR-1773). The pages of pull requests are built without the credentials, so theirs cannot be used. (The addendum for #829 leaves out the checks that need no repeat.)
 4. **Every doubt gives a full run**, as before: a push that is no merge commit, no run, another tree, an answer that is missing or cannot be read after three attempts, a job that failed, was cancelled or is missing, and whatever decision 12 finds.
 5. **A change to what the Actions caches are made from is also a full run** (the container's files, the `*.ref` pins, the SDL2 build scripts). A pull request can use only its own caches and those written on `main`; without a run on `main` every pull request would build the images again.
 6. **The last attempt of each job counts.** A run that succeeded only after a job was started again is complete. The same rule holds for merging: a pull request with such a run can be merged. Run 52433324687 is an example: `ios` failed on a tree that had passed on the pull request, and passed in the second attempt (#642). Run 52438945567 passed in the second attempt after a runner had lost its connection (#809).
@@ -41,7 +41,7 @@ For each of the last six merge commits of `main`, the tree was the one that the 
 
 ## Consequences
 
-- **A push run takes about 15 minutes and 23 job minutes** instead of 32 and 389, going by the jobs of run 52396755288; 17 job minutes more when `ios` runs.
+- **A push run takes 20 to 28 minutes and 28 to 31 job minutes** instead of 32 and 389, measured on the first two (52476836767, 52488216896); 17 job minutes more when `ios` runs.
 - **Intermittent failures show less often on `main`.** Each tree was tested twice, and is now tested once until the night. A failure that comes up once in 30 runs is found later, and by the nightly run, which tests several merges together. This is the price of the decision. The nightly run is therefore not optional: a red one stops merging, and decision 12 replaces one that does not come.
 - What only a run on `main` does is seen once a day: the builds with the telemetry credentials (ADR-1486) for the desktop, mobile and console downloads. The page has them on every push.
 - Two more things are found by the daily run at the earliest. The job `web-run` tests the page with the project's own compiler only when the Actions cache or the published site has it (ADR-1728, ADR-1767); if it was missing in the pull request's run, that run passed with a warning, and the push does not repeat it. And a new version of GitHub's runner images can break a job while `main` does not change: then the daily run is for the site only, and the first complete run after that shows it.
@@ -68,3 +68,20 @@ For each of the last six merge commits of `main`, the tree was the one that the 
 - `scripts/ci-reuse-test.sh` (`make test`): the decision on GitHub's recorded answers for run 52409801794, whose `ios` was skipped, and one test for each doubt; the runs on `main` that decision 12 looks at; that every job of `ci.yml` has the condition or belongs to the site; that `changes` has no condition, that the daily schedule is there and that the gate gets the list; that the list of cache inputs is complete.
 - `scripts/ci-gate-test.sh`, `scripts/merge-pr-test.sh`, `scripts/nightly-release-test.sh` (`make test`).
 - The script on the real answers for the six merges before this change: five are reused, one of them with `ios` still to run; the sixth moved `sss.ref` and is a full run. So is the next one, 1dc415f6, which changed `.github/actions/`.
+
+## Addendum: the site's checks are not repeated either (#829)
+
+With the tests left out, nearly all of a push run was `web-ide` (9.0 and 10.8 minutes) and then `site` (10.3 and 9.9). About half of each was browser checks that the pull request's run had passed.
+
+1. **In the mode `reuse`, `main` still builds everything it publishes, and repeats no check of files that are the same.** `web-ide` builds and packs the IDE without `web-ide-test`. `site` assembles the site and runs `web-site-test.sh --sss site` in place of every check.
+2. **What only `main` can show stays:** SSS's page built with the credentials, the start of the assembled site (the gallery, an old link and SSS, in both builds), the published SSS (ADR-1773) and the deployment. The checks of the finished files (`apps-check.sh --site`, with `web-ide-check.sh`) stay too, since `web-site.sh` runs them.
+3. **Every other mode has all checks**, the daily run for the site alone included when it builds one (ADR-1773). The condition is "unless the mode is `reuse`", so an empty or unknown answer gives them too, and every doubt in `ci-reuse.sh` is a full run.
+4. **No rule is needed for a `web-ide` or `site` that did not pass on the pull request.** The gate checks both and accepts neither as skipped, and `ci-reuse.sh` asks for a gate that passed.
+
+**Why this is enough:** the same files give the same page. The version that `web-ide-publish.sh` prints, a hash over all published files of the IDE, was the same in the pull request's run and the push run of all five merges so far: 52468244133 and 52476836767, 52478685399 and 52488216896, 52489911692 and 52494449172, 52501426427 and 52512221996, 52515406030 and 52524086790. (It is the same only for builds in the same directory, whose path is in one of the files; CI's always are.) For the first pair the artifacts of the other apps were compared too: 135 files with the IDE's, without a difference.
+
+**Not taken: publishing the pull request's files.** It would save about two minutes more and 10 job minutes. But the IDE's artifact is kept for one day only, so `main` would have to be able to build it anyway, and a pull request's run can read caches that an earlier state of its branch has written.
+
+**The price** is the one of the decision above: a browser check that fails only now and then shows on pull requests and in the daily run, no longer at a push. And if `main`'s build of the IDE ever differed from the tested one, a push would not notice, and the page would stay up until the next complete run; #836 proposes to compare the versions.
+
+Expected, not measured yet: about 10 minutes from the merge to the green gate, and 18 to 20 job minutes.

@@ -39,18 +39,20 @@ A switch per page, off by default, turns it on. A page without it keeps ADR-1343
 - A command is recognised by its first word and the operands it needs, not by its whole text, so an added `make` variable does not break it.
 - **Any other command is reported visibly on the page**, with its text, and has ADR-1343's result, and so is one that fails with an exception, with the error. Neither is ignored silently. This includes an `xdg-open` of anything but the log, until that is given a meaning.
 
-### 2. Two insertions carry what does not pass through SHELL
+### 2. Three insertions carry what does not pass through SHELL
 
 They are made in a scratch copy of the pinned source when the browser build is made. The install tree, the oracle's copy and native builds are never touched.
 
 1. **Source text.** In `GetMakeExecutable$` (`source/utilities/build.bas:20`), which M:13089 calls once for each compile (and the IDE's "Purge" command, where a write does no harm): in the IDE, write the live text, the source folder and the program name to the temp folder. `idesave` is not used, because it clears the "unsaved" flag and saves bookmarks (I:12766-12779). QBooster resolves relative `$INCLUDE` and `$EMBED` paths from that source folder.
 2. **Error line.** Where a missing output file is detected (M:13528): when QBooster has left an error with a line, set the IDE's message and line, clear `compfailed` and use the existing error path. A failure without a line, such as one of the C step, keeps the IDE's own message and its link to the log.
+3. **A build that can be tried again.** At the same place: when the page says that the same text may give a program the next time, clear `compfailed` and be ready without a program. That is so after Stop, a download that failed, no memory, the time limit, a tool that crashed and an exception in the page; not after an error in the program or in the C made from it. After a compile that failed the IDE ignores Run and Make until the text changes, so without this F5 did nothing after a download that failed (#832). The IDE then shows OK, and the page the reason.
+   The IDE reads the keys that were pressed during a build after it, and each F5 among them would start another one, so that one Stop did not stop. So Run and Make are still ignored until all of those keys are read or the text changes, for which four more lines are inserted: the variable for it, its reset where the IDE resets its own flag of a failed compile, the test before a start, and, where the IDE looks for a key and there is none, the question to the page whether some still wait (`web-ide-keys`; the page holds back the keys of a phone, one at a time). All other keys do what they always do.
 
-A third insertion, one `GOTO` in `source/ide/wiki/wiki_methods.bas`, skips three tries of the network that a page does not have, 3.3 seconds each, before the IDE uses `curl` for its help (ADR-1767).
+Another insertion, one `GOTO` in `source/ide/wiki/wiki_methods.bas`, skips three tries of the network that a page does not have, 3.3 seconds each, before the IDE uses `curl` for its help (ADR-1767).
 
 ### 3. The form of the insertions
 
-- Our code is in its own BASIC file, which is appended to the scratch copy. At each of the first two places one line that calls it is inserted.
+- Our code is in its own BASIC file, which is appended to the scratch copy. At each place one line is inserted, which calls it or uses its variable.
 - An insertion point is given by file name, line number and the SHA-256 of the whole file. A unified diff is not used: with context it repeats upstream lines, and without context it can be applied in the wrong place unnoticed.
 - So **the checked-in files carry no upstream lines**. They do name the upstream variables and procedures that they use. The scratch copy, and everything built from it, contains upstream source.
 
@@ -69,10 +71,10 @@ qbooster does not translate every keyword of the source yet. Until it does, the 
 - **Where it is built.** By the Builder of ADR-1731, in web workers of the IDE's page. It gets the text of insertion 1 under the program's own path and every `$INCLUDE` and `$EMBED` file that this names, found as qbooster finds them. A file that is not there is qbooster's error.
 - **What Make leaves at the output path:** a line of text that says where the program is. The module stays in the memory of the page, by that path, until the IDE deletes the file or the page is left, so Make offers no download. The IDE itself decides when a program is built again.
 - **An error in an included file** has no line in the editor. The message names the file and its line, and the IDE's link goes to the `$INCLUDE` line in the program that names the file, or nowhere when another included file has it.
-- **A failure without a line** (a defect of QBooster, a download, no memory) is shown on the page with its text, and the IDE shows its own message and its link to the log.
+- **A failure without a line** (a defect of QBooster, a download, no memory) is shown on the page with its text. When the C that qbooster wrote is rejected, the IDE shows its own message and its link to the log. After the others it is ready, and the next F5 or F11 builds again.
 - **Where it runs:** in the sandboxed frame of ADR-1731 (`tools/web-run/frame.mjs`), over the whole page, with an origin of its own. It shares no files with the IDE and gets none but its `$EMBED`ed ones; that needs a decision of its own.
 - **How it ends.** The window of a program with a screen goes at its end, as on a desktop. The text of a console program, or of one that ends with a status, stays until a key or Close. Stop removes the frame, whatever the program does. The IDE then has the keyboard.
-- **Stop during a build** ends the build without an error of the program.
+- **Stop during a build** ends the build without an error of the program, and the next F5 or F11 builds again.
 - **One program at a time:** another start removes the running one.
 - **The clipboard** is ADR-1709's, for the editor and for a program each. The editor's copy and cut offer their text to the system; Ctrl+V and Shift+Insert bring the system's text; the Paste of its menu gives the text that was copied or pasted last. The page never asks to read the clipboard. A program's frame has no permission to write it, so a program's own copy stays in the program.
 - **System dialogs** are answered as cancelled (ADR-1710). The page therefore starts with the IDE's option GUI Dialogs off, and Open and Save are the IDE's own. With the option on, Open, Save and Save As do nothing, and the text stays as it is.

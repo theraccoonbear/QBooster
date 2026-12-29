@@ -12,7 +12,7 @@ ADR-1728 chose Clang and LLD as WebAssembly in the page and made the kit they li
 
 **A build part that knows no page** (`tools/web-run/build.mjs`). `new Builder(options).build(main, files)` gives the module and the glue as bytes or fails with a `BuildError`; `cancel()` stops it, and the next `build()` can follow at once. The compile and link arguments are those of the kit's manifest. The page around it (`index.html`, `page.mjs`) is an editor, Run, Stop and the messages. The frame is a part of its own too (`frame.mjs`): the IDE page of ADR-1711 uses both.
 
-**Tools run in web workers** (`worker.mjs`). The page compiles the toolchain's modules once and sends them to the workers with `postMessage`. A worker runs one tool at a time, each run with a fresh memory. A second worker is started only for a program of more than one part (ADR-1309). A tool that has to be stopped (Stop, the time limit of 120 s, no memory) is stopped by ending its worker; the next run starts a new one.
+**Tools run in web workers** (`worker.mjs`). The page compiles the toolchain's modules once and sends them to the workers with `postMessage`. Each run of a tool has a worker of its own, which ends with it (amended by #832): the browser keeps the memory of a finished tool until it cleans up a worker, and in one that goes on that comes late. Two workers at a time are used only for a program of more than one part (ADR-1309). A tool that has to be stopped (Stop, the time limit of 120 s, no memory) is stopped by ending its worker.
 
 **The interim compiler is adapted in the worker**, not in the kit:
 
@@ -97,6 +97,18 @@ Headless Chrome 159 in the dev container on a desktop computer (Intel i7-6700), 
 - Download: 76 files, 81.5 MB; 24.3 MB with `gzip -9` for each file. The compiler is 74.8 MB of it, the kit 6.2 MB, QBooster 0.4 MB. The time a network needs for it is not in the table.
 - Compile time of deepcable: 1.1 s at `-O0`, 2.6 s at `-O1`, 2.8 s at `-O2`; of SSS with two workers: 11 to 12 s, 29 to 30 s, 31 s.
 - Speed, seconds at `-O0`, `-O1`, `-O2`: a sieve over an array 1.39, 0.75, 0.76; floating-point arithmetic 0.060, 0.048, 0.048; string building 0.024, 0.018, 0.019; recursive calls 0.061, 0.023, 0.021.
+- A worker for each run, against workers that are used again (our own compiler, the same computer, medians of 4 rounds; the memory is that of all of Chrome, its shared pages counted once):
+
+| | Used again | One for each run |
+|---|---|---|
+| SSS, first build | 12.3 s, 1,139 MiB at most | 12.6 s, 872 MiB |
+| SSS changed, all 19 parts / one part | 9.6 / 9.1 s | 10.0 / 9.0 s |
+| SSS, 4 changed builds, at most / after them | 1,111 / 809 MiB | 723 / 404 MiB |
+| hello-world, first build | 1.5 to 3.3 s, 505 MiB | 1.5 to 3.5 s, 510 MiB |
+| hello-world, 30 changed builds, each | 0.12 s | 0.20 s |
+| the same, at most / after them | 737 / 401 MiB | 471 / 332 MiB |
+
+  A second measurement on the same computer: SSS's first build 1,220 MiB against 923, and 30 builds of a small program 807 against 588. So the saving there is about 220 to 270 MiB. A new worker started ahead of the next run saved no time.
 - Too many locals, with the LLVM of the kit, native, one part at a time:
 
 | Function | C | `-O0`: locals, time, peak memory | second compile: locals, time of its two steps, peak memory | `-O1` |

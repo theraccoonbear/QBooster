@@ -1,0 +1,25 @@
+zero []
+2.5 [ab]
+1.5 [cd]
+.5 []
+1.2 [e]
+n [fg]
+n + 1 [hij]
+error 52
+-1 []
+error 52
+1 + -1 []
+error 52
+-1 + 1 [k]
+1 + 1 [ml]
+1 - 2 [p-no]
+if [q]
+function [rs]
+fixed [t   ]
+mid$ [puno]
+case [v]
+file [FwIL]
+printed [xy/z124]
+loop [F4567]
+dest [8]
+

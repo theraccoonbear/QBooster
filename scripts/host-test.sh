@@ -17,6 +17,7 @@
 #     with the runtime's own main() and run straight through prints the same
 #     output without the step lines and exits with the same status. Its stdin is
 #     the text of the --feed arguments, all of it at once.
+# "'> " lines are an input script (docs/adr/1055-*.md): both runs have QBRT_INPUT set to it.
 # NAME.txt is a handshake trace, written for these tests: the programs print
 # only string literals, and their output in straight-through mode is checked
 # against host-driven mode by the second check, not against qb64pe. (elem_address_*
@@ -153,6 +154,11 @@ for name in "${names[@]}"; do
         continue
     fi
     mkdir -p "$T/run-$name"
+    unset QBRT_INPUT
+    if grep -q "^'> " "$src"; then
+        sed -n "s/^'> //p" "$src" >"$T/$name.input"
+        export QBRT_INPUT="$T/$name.input"
+    fi
     # shellcheck disable=SC2086
     (cd "$T/run-$name" && timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/$name-host" $hargs </dev/null 2>"$T/$name.host.err" | head -c 65536 >"$T/$name.host.out"
      exit "${PIPESTATUS[0]}")
