@@ -1,0 +1,103 @@
+name: web-llvm
+
+# The page's own Clang and LLD as WebAssembly (scripts/web-llvm.sh, docs/adr/1728-*.md): built from LLVM's
+# sources when the Actions cache does not have them, then checked. It runs when a file listed below changes:
+# the inputs of the build, and the kit, the page and their checks, which the check job runs with it; and by
+# hand. Started by hand on main it brings the compiler back after GitHub removed it from the cache. ci.yml
+# never builds it: its web-run job tests the page with it when the cache has it. Nothing of the compiler is
+# uploaded: artifacts of a public repository can be downloaded (scripts/web-unpublished-test.sh).
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/web-llvm.yml
+      - .github/actions/web-llvm/**
+      - scripts/web-llvm*
+      - scripts/web-kit*
+      - scripts/web-run*
+      - tools/web-run/**
+      - tools/web-llvm/**
+      - tools/container/Containerfile
+      - tools/container/install-emscripten-image.sh
+      - tools/container/pinned-packages.txt
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+env:
+  QBOOSTER_ENGINE: docker
+  QBOOSTER_DEV_TARGET: emscripten
+
+permissions:
+  contents: read
+
+# A run waits for the one before it on the same branch, which may be building what it needs.
+concurrency:
+  group: web-llvm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      hit: ${{ steps.look.outputs.hit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: look
+        uses: ./.github/actions/web-llvm
+        with: { mode: look }
+
+  # Twice, on two machines and in different directories, one after the other: only the second build is saved,
+  # and only when both have the id in tools/web-llvm/manifest.id, which the script checks after a build.
+  first:
+    needs: look
+    if: needs.look.outputs.hit != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    outputs:
+      id: ${{ steps.result.outputs.id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/web-llvm.sh fetch
+      - run: scripts/web-llvm.sh build a
+      - id: result
+        run: echo "id=$(jq -r .id build/web-llvm/manifest.json)" >> "$GITHUB_OUTPUT"
+
+  second:
+    needs: first
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - run: scripts/web-llvm.sh fetch
+      - run: scripts/web-llvm.sh build again
+      - run: test "$(jq -r .id build/web-llvm/manifest.json)" = "$FIRST"
+        env:
+          FIRST: ${{ needs.first.outputs.id }}
+      - uses: ./.github/actions/web-llvm
+        with: { mode: save }
+
+  # The checks of ci.yml's web-run and web-kit jobs with this compiler, and it against the interim one
+  check:
+    needs: [look, second]
+    if: ${{ !cancelled() && (needs.look.outputs.hit == 'true' || needs.second.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [web-run-test.sh --compiler own, web-kit-test.sh --compiler own, web-llvm-test.sh]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/dev-image
+      - uses: ./.github/actions/web-llvm
+        with: { mode: restore }
+      - run: scripts/web-llvm.sh verify
+      - run: scripts/fetch-web-clang.sh
+      - uses: ./.github/actions/sss
+      - run: scripts/dev.sh scripts/${{ matrix.test }}
+        env:
+          QBOOSTER_DEV_TIMEOUT: 6600

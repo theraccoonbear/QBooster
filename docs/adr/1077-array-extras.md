@@ -20,7 +20,7 @@ ADR-0011 left REDIM _PRESERVE, `DIM a()` without bounds, implicit arrays, OPTION
 - The parser tracks `$DYNAMIC` and OPTION BASE in source order and stamps every statement (`Stmt.dyn`, `Stmt.base`); the default lower bound is written into the bounds at parse time. Metacommands in comments reach the parser only on a line of their own (`'$DYNAMIC`, `Rem $DYNAMIC`).
 - `DIM name()` and `REDIM name()` declare the variable. In a TYPE, `name()` is an error.
 - Sema creates an implicit array on the first `name(...)` use that is no array, SUB, FUNCTION or builtin (and for LBOUND/UBOUND and `name()` arguments), unless OPTION _EXPLICIT is on. Under `$DYNAMIC` the array is recorded on the statement (`Stmt.implicit`) and the emitter writes `qbrt_arr_dim(.., 0, bounds)` before it.
-- `qbrt_arr_redim_preserve` implements _PRESERVE: static arrays raise error 10, unallocated arrays are allocated, otherwise the new array is allocated and the first `min` elements copied (strings by value).
+- `qbrt_arr_redim_preserve` implements _PRESERVE: static arrays raise error 10, unallocated arrays are allocated, otherwise the new array is allocated and the first `min` elements copied. The strings of a STRING array are taken over instead, with the same result, so a step costs what it adds and not all the text (#795, `scripts/alloc-count-test.sh`); as qb64pe's copies, they no longer belong to a FIELD (`arr_preserve_field`).
 - A local array with constant bounds is set up with `qbrt_arr_dim(.., 0, ..)` (not static) unless it is a STATIC array.
 
 ## Consequences
@@ -31,4 +31,4 @@ ADR-0011 left REDIM _PRESERVE, `DIM a()` without bounds, implicit arrays, OPTION
 
 ## Evidence
 
-`conformance/arr_preserve`, `arr_preserve_multi`, `arr_preserve_str`, `arr_preserve_erased`, `arr_dim_nobounds`, `arr_implicit`, `arr_implicit_sub`, `arr_implicit_dynamic`, `arr_option_base`, `arr_dynamic_meta`, `arr_sub_local`; `conformance/errors/option_base_value`, `redim_preserve_dims`, `implicit_array_explicit`; `source/qb64pe.bas` (`OPTION BASE`, `dim2`, the DIM parser) and the REDIM _PRESERVE and implicit-array blocks of the C++ it generates.
+`conformance/arr_preserve`, `arr_preserve_multi`, `arr_preserve_str`, `arr_preserve_str_move`, `arr_preserve_field`, `arr_preserve_erased`, `arr_dim_nobounds`, `arr_implicit`, `arr_implicit_sub`, `arr_implicit_dynamic`, `arr_option_base`, `arr_dynamic_meta`, `arr_sub_local`; `conformance/errors/option_base_value`, `redim_preserve_dims`, `implicit_array_explicit`; `source/qb64pe.bas` (`OPTION BASE`, `dim2`, the DIM parser) and the REDIM _PRESERVE and implicit-array blocks of the C++ it generates.

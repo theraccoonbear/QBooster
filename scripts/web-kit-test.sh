@@ -3,7 +3,7 @@
 # docs/adr/1728-*.md) against emcc: a kit that no longer matches the runtime,
 # qbooster's C or Emscripten fails here.
 #
-# usage: scripts/web-kit-test.sh [-j N] [NAME...]
+# usage: scripts/web-kit-test.sh [--compiler own] [-j N] [NAME...]
 #
 # Builds the kit, then:
 #   1. every conformance case compiles at -O0 with the kit's headers alone and
@@ -16,7 +16,8 @@
 #      the runtime must be the normal build's too (web-kit-test.mjs glue);
 #      deepcable is also translated in parts (qbooster --split-size), which
 #      the kit must link from an object each (web-kit-test.mjs split);
-#   3. breaks made in copies of the kit are all found (web-kit-test.mjs broken);
+#   3. breaks made in copies of the kit are all found, and so is a native compiler that fails, prints or has
+#      another result in any step, by the comparison of step 1 (web-kit-test.mjs broken);
 #   4. a program written here, whose module-level code has more than the 50,000
 #      locals that a browser allows a function when it is compiled at -O0, is
 #      refused so, and accepted as the page compiles it (web-kit-test.mjs
@@ -30,7 +31,10 @@
 #      for a program that ends, output, stderr, exit status, canvas and whether
 #      it played audio must be the same. The program of step 4 must print what
 #      it counted, qb64pe's output of the case, and that the signs are equal.
-# The compiler that runs in a page is not tested here, and nothing is downloaded.
+# Nothing is downloaded. The compiler that runs in a page is tested only with --compiler own: all of this
+# then uses the Clang and LLD in build/web-llvm (scripts/web-llvm.sh), under node, in place of the image's,
+# and in steps 1 and 4 both must make the same modules, byte for byte, in step 1 also the same object by the
+# second compile that step 4 needs.
 #
 # -j N: compiles at a time in step 1 (default: QBOOSTER_JOBS, else the number of
 # CPUs). Runs where emcc and Chrome's headless shell are:
@@ -43,11 +47,21 @@ OUT=$ROOT/build/web-kit-test
 CHROME=${QBOOSTER_CHROME:-/opt/emsdk/chrome/chrome-headless-shell}
 JOBS=${QBOOSTER_JOBS:-$(nproc)}
 die() { echo "web-kit-test: $*" >&2; exit 2; }
-if [ "${1:-}" = -j ]; then
-    [ $# -ge 2 ] || die "-j needs a number"
-    JOBS=$2
+while [ $# -gt 0 ]; do
+    case $1 in
+    --compiler)
+        [ "${2:-}" = own ] || die "--compiler takes own"
+        [ -f "$ROOT/build/web-llvm/clang.wasm" ] || die "no build/web-llvm: scripts/web-llvm.sh builds it, in CI only"
+        export QBOOSTER_KIT_LLVM=$ROOT/build/web-llvm
+        ;;
+    -j)
+        [ $# -ge 2 ] || die "-j needs a number"
+        JOBS=$2
+        ;;
+    *) break ;;
+    esac
     shift 2
-fi
+done
 case $JOBS in '' | *[!0-9]* | 0) die "-j needs a positive number" ;; esac
 PROGRAMS=("$@")
 # strings, files, random files, graphics, a saved image, sound, errors, embedded data, keys, mouse,
@@ -76,7 +90,7 @@ failed=0 passed=0
 check() { # CMD...: one check, counted
     if "$@" </dev/null; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
 }
-check timeout 1800 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS"
+check timeout 5400 node scripts/web-kit-test.mjs cases "$KIT" "$OUT/cases" "$JOBS"
 
 for name in "${PROGRAMS[@]}"; do
     read -r bas _ <<<"$(program "$name")"
