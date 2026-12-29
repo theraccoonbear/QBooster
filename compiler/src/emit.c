@@ -563,15 +563,16 @@ static void emit_bounds(StrBuf *b, Expr **bounds, int ndims) {
 
 /* Sets up an array: unallocated, then allocated if it is static. */
 static char *array_setup(Var *a) {
+    int ndims = a->ndims < 0 ? 1 : a->ndims; /* STATIC name() that has no REDIM and no subscript */
     StrBuf b;
     sb_init(&b);
     if (a->type == QT_UDT)
-        sb_printf(&b, RT("arr_init_udt") "(&%s, %d, (int32_t)sizeof(%s), &%s_ops);", a->cname, a->ndims,
+        sb_printf(&b, RT("arr_init_udt") "(&%s, %d, (int32_t)sizeof(%s), &%s_ops);", a->cname, ndims,
                   a->udt->cname, a->udt->cname);
     else if (a->fixlen)
-        sb_printf(&b, RT("arr_init") "(&%s, %d, %d, 0);", a->cname, a->ndims, a->fixlen);
+        sb_printf(&b, RT("arr_init") "(&%s, %d, %d, 0);", a->cname, ndims, a->fixlen);
     else
-        sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, a->ndims,
+        sb_printf(&b, RT("arr_init") "(&%s, %d, (int32_t)sizeof(%s), %d);", a->cname, ndims,
                   qt_is_bit(a->type) ? "uint64_t" : c_type(a->type), a->type == QT_STRING);
     if (a->is_static) {
         /* allocated on entry, but a local array of a SUB is not flagged static (conformance/arr_sub_local) */
@@ -613,7 +614,7 @@ static int emit_dim(Emitter *E, Stmt *s) {
             continue;
         }
         Var *a = s->decls[i].var;
-        if (!a || (a->is_static && !s->mode))
+        if (!a || (a->is_static && !s->mode && a->bounds == s->decls[i].bounds) || s->decls[i].ndims < 0)
             continue;
         StrBuf b;
         sb_init(&b);

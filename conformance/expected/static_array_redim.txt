@@ -1,0 +1,52 @@
+one 1 s 1 10 
+two 1  1  0  0 
+three 1 t 1 1 
+plain 1  0  10 
+all 1  1  0  0 
+f 1 
+one 2 s 1s 2 20 
+two 2  1  2  0 
+three 2 t 1t 2 1 
+plain before 10  1 plain 2  0  20 
+all 2  1  2  0 
+f 3 
+one 3 s 1s 2s 3 30 
+two 3  1  2  3 
+three 3 t 1t 2t 3 1 
+plain before 20  2 plain 3  0  30 
+all 3  1  2  3 
+f 6 
+cond 5  55 
+cond 5  55 
+er 5 
+er 5 
+er 3  0 
+rec 0  5  0 
+rec 1  5  10 
+rec 2  5  20 
+rec 3  5  30 
+fixed f 1 ||
+multi 1.5  .5 w 2 
+both 1  2 
+whole 7  10 
+unused
+fixed f 1 |f 2 |
+multi 3  1 ww 2 
+both 2  4 
+whole 7  20 
+unused
+none
+error 9 
+error 9 
+none
+error 9 
+error 9 
+dimconst 3  1  2 w
+dimvar 3  1 
+dimst 3  1  4  1 
+error 10 
+dimconst 3  2  2 ww
+error 10 
+dimvar 3  2 
+error 10 
+dimst 3  2  4  2 
