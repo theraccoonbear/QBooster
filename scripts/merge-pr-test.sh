@@ -8,7 +8,8 @@
 # from $T/done[.N] (completed runs; N is the call number) and $T/prog, one
 # "id<TAB>conclusion<TAB>url[<TAB>event<TAB>began<TAB>ended]" row each (a push of
 # 2026-01-01 without the last three), and their jobs from $T/jobs.ID. With
-# $T/raw.json the script's own --jq filter picks the rows from it.
+# $T/raw.json the script's own --jq filter picks the rows from it. The ci run
+# of the pull request's head is $T/head, "id<TAB>status<TAB>conclusion".
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -28,6 +29,7 @@ if [ "$1 $2" = "pr view" ]; then
 fi
 if [ "$1 $2" = "run list" ]; then
     case "$*" in
+        *--commit*) cat "$STUB_DIR/head"; exit 0 ;;
         *"--status completed"*)
             c=$(cat "$STUB_DIR/calls" 2>/dev/null || echo 0)
             c=$((c + 1))
@@ -117,7 +119,15 @@ git init -q "$G"
 git -C "$G" config user.email t@example.invalid
 git -C "$G" config user.name t
 git -C "$G" remote add origin "$T/origin.git"
-git -C "$G" commit -q --allow-empty -m base
+mkdir -p "$G/.github/workflows"
+printf 'name: ci\non:\n  push:\njobs:\n  build-test:\n    runs-on: x\n  # a comment:\n  wasm:\n  ios:\n  sss-web:\n  pages-comment:\n  gate:\n    name: All checks pass\n' >"$G/.github/workflows/ci.yml"
+git -C "$G" add .github/workflows/ci.yml
+git -C "$G" commit -q -m base
+whole_head() { # the head's ci run has every job
+    printf '700\tcompleted\tsuccess\n' >"$T/head"
+    printf '%s\tsuccess\n' build-test 'wasm (jspi)' 'wasm (asyncify)' ios 'sss-web / build' pages-comment 'All checks pass' >"$T/jobs.700"
+}
+whole_head
 git -C "$G" branch -M main
 git -C "$G" push -q origin main
 git -C "$G" commit -q --allow-empty -m pr-work
@@ -269,6 +279,48 @@ pr OPEN false main MERGEABLE
 STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --local 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "merge-pr: make$" "$T/out" && grep -q "make failed" "$T/out" && ! grep -q '^pr merge' "$T/log"
 check "--local builds the head, and a failure there blocks the merge" $?
+
+# The head's own run must be complete (docs/adr/1802-*.md, addendum for #868).
+head_says() { # merges | refuses PATTERN
+    pr OPEN false main MERGEABLE
+    : >"$T/log"
+    STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin 7 >"$T/rc"
+    case $1 in
+    merges) [ "$(cat "$T/rc")" = 0 ] && grep -q '^pr merge' "$T/log" ;;
+    refuses) [ "$(cat "$T/rc")" = 1 ] && grep -qF -e "$2" "$T/out" && ! grep -q '^pr merge' "$T/log" ;;
+    esac
+}
+ends() { sed -i "s|^$1\t.*|$1\t$2|" "$T/jobs.700"; } # JOB RESULT
+ends ios skipped
+ends pages-comment skipped
+head_says merges; check "ios by its filter and pages-comment may be skipped" $?
+whole_head; ends 'wasm (jspi)' skipped
+head_says refuses "wasm (jspi) (skipped)"; check "any other skipped job refuses, although the gate passed" $?
+whole_head; ends build-test ''
+head_says refuses "build-test (unknown)"; check "a job without a result refuses" $?
+whole_head; sed -i '/^wasm/d' "$T/jobs.700"
+head_says refuses "wasm (missing)"; check "a job of ci.yml that the run does not have refuses" $?
+whole_head; sed -i 's/^All checks pass/Short run passes/' "$T/jobs.700"
+head_says refuses "All checks pass (did not succeed in this run)"; check "a run whose gate has another name, the mark of a short run, refuses" $?
+whole_head; printf '700\tin_progress\t\n' >"$T/head"
+head_says refuses "newest ci run 700 is not finished and green"; check "an unfinished newest run refuses" $?
+printf '700\tcompleted\tcancelled\n' >"$T/head"
+head_says refuses "(completed cancelled)"; check "a cancelled newest run refuses" $?
+: >"$T/head"
+head_says refuses "has no ci run"; check "a head without a ci run refuses" $?
+whole_head
+other() { # "NAME|STATE"...: checks of run 800, next to one of the ci run
+    printf 'build-test\tpass\t1m\thttps://example.invalid/runs/700/job/1\t\nios\tskipping\t0\thttps://example.invalid/runs/700/job/2\t\n' >"$T/checks"
+    for c in "$@"; do printf '%s\t%s\t0\thttps://example.invalid/runs/800/job/3\t\n' "${c%|*}" "${c#*|}" >>"$T/checks"; done
+}
+other "look|pass" "first|skipping" "second|skipping" "check (web-llvm-test.sh)|pass"
+head_says merges; check "web-llvm's two compiler jobs may be skipped when its check passed" $?
+other "look|pass" "first|skipping" "second|skipping" "check|skipping"
+head_says refuses "second (skipped)"; check "but not when its check did not run" $?
+other "look|pass" "check (web-llvm-test.sh)|pass" "sanitize|skipping"
+head_says refuses "sanitize (skipped)"; check "a skipped check of another workflow refuses" $?
+printf 'build-test\tpass\t1m\turl\t\n' >"$T/checks"
+grep -q '^    name: All checks pass$' "$ROOT/.github/workflows/ci.yml"; check "ci.yml's gate has the name that merge-pr.sh asks for" $?
 
 # The daily run (docs/adr/1802-*.md). Rows: newest first, as gh lists them.
 runs() { # "ID CONCLUSION EVENT BEGAN ENDED"... on one day, hours and minutes
