@@ -108,7 +108,7 @@ Headless Chrome 159 in the dev container on a desktop computer (Intel i7-6700), 
 | hello-world, 30 changed builds, each | 0.12 s | 0.20 s |
 | the same, at most / after them | 737 / 401 MiB | 471 / 332 MiB |
 
-  A new worker started ahead of the next run saved no time.
+  A second measurement on the same computer: SSS's first build 1,220 MiB against 923, and 30 builds of a small program 807 against 588. So the saving there is about 220 to 270 MiB. A new worker started ahead of the next run saved no time.
 - Too many locals, with the LLVM of the kit, native, one part at a time:
 
 | Function | C | `-O0`: locals, time, peak memory | second compile: locals, time of its two steps, peak memory | `-O1` |

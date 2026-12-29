@@ -108,7 +108,11 @@ class Ide {
         Event.prototype.preventDefault = function () { if (this.type === 'keydown' && !this.defaultPrevented) say('taken', false); return prevent.call(this); };
         addEventListener('keydown', () => say('seen', false), true); }
       { const post = Worker.prototype.postMessage;
-        Worker.prototype.postMessage = function (m, ...rest) { if (m.tool) { __runs.push(m.tool); window.__alter?.(m); } return post.call(this, m, ...rest); };
+        Worker.prototype.postMessage = function (m, ...rest) { if (m.tool) { __runs.push(m.tool); window.__alter?.(m); }
+          // an answer in place of the tool's own, or none
+          const said = m.tool && window.__reply?.(m);
+          if (said) { if (said.data) setTimeout(() => this.dispatchEvent(new MessageEvent('message', said))); return; }
+          return post.call(this, m, ...rest); };
         let last = performance.now();
         window.__pause = 0;
         setInterval(() => { const now = performance.now(); __pause = Math.max(__pause, now - last); last = now; }, 10); }`);
@@ -351,54 +355,115 @@ const refuse = (t) => t.ide(`window.__alter = (m) => { if (m.tool === 'qbooster'
 
 const ms = (t) => t.ide('({ built: Math.round(qbrtIde.times.built), output: Math.round(qbrtIde.times.output) })');
 
-// A build that failed for no reason in the program, or that was stopped, does not count as one: the same text is built
-// by the next F5 or F11. press(key): one of the two; tap(id): a button of the page
-const again = async (t, press, tap) => {
+// A build that was stopped, or failed for a reason that is not in the program, does not count as one: the same text is
+// built by the next F5 or F11. But a key pressed during it starts no other. on: press(key), one of the two; write(text);
+// tap(id), a button of the page
+const again = async (t, on) => {
   let download = 'fails';
+  const held = [];
+  const answer = (requestId) => t.page.send(...(download === 'fails' ? ['Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' }] : ['Fetch.continueRequest', { requestId }])).catch(() => {});
+  const downloads = (what) => { download = what; held.splice(0).forEach(answer); };
   t.page.on((m) => {
-    if (m.method !== 'Fetch.requestPaused' || download === 'waits')
-      return;
-    const { requestId } = m.params;
-    t.page.send(...(download === 'fails' ? ['Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' }] : ['Fetch.continueRequest', { requestId }])).catch(() => {});
+    if (m.method === 'Fetch.requestPaused')
+      download === 'waits' ? held.push(m.params.requestId) : answer(m.params.requestId);
   });
   await t.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/run/clang/*' }] });
   const builds = () => t.commands('make');
-  const build = async (key, after) => {
-    const before = (await builds()).length;
+  const close = async () => {
+    if (!await t.ide('document.getElementById("ide-box").hidden'))
+      await on.tap('ide-button');
+  };
+  let after = 'nothing', count = 0;
+  const build = async (key) => {
     await t.ide('__runs.length = 0; 1');
-    await press(key);
-    await until(`a build by ${key} after ${after}`, async () => (await builds()).length > before, 5000);
+    await on.press(key);
+    await until(`a build by ${key} after ${after}`, async () => (await builds()).length > count, 5000);
+    count++;
   };
-  const ended = async (what) => {
-    await until('the end of the build', async () => (await builds()).at(-1) !== null, 60000);
-    expect('the build, ' + what, (await builds()).at(-1), 2);
-    await tap('ide-button', what);
+  // the build has ended, and no other has started; box: what the page then says
+  const ended = async (what, box = 'no box') => {
+    await until('the end of the build', async () => (await builds())[count - 1] !== null, 60000);
+    after = what;
     await t.settled();
-    expect('the page, ' + what, await t.state(), 'no program|no box|0');
+    expect('builds, and the status of the last, after ' + what, [(await builds()).length, (await builds()).at(-1)].join(), count + ',2');
+    const said = (await t.state()).split('|');
+    expect('the page after ' + what, box instanceof RegExp ? box.test(said[1]) : said[1] === box, true);
+    await close();
+    await t.settled();
+    expect('the page, closed, after ' + what, await t.state(), 'no program|no box|0');
   };
-  let after = 'nothing';
+  const reason = /^Cannot download [^]*Check the connection and try again\./;
+  const loading = () => until('the download', async () => /\|Loading the compiler/.test(await t.state()), 20000);
+  const patience = (ms) => t.ide(`window.qbrtPatience = ${ms}; 1`);
+
+  await patience(600);
   for (const key of ['F5', 'F11', 'F5']) {
-    await t.ide('window.qbrtPatience = 600; 1');
-    await build(key, after);
-    await until('the message', async () => /^no program\|Cannot download [^]*Check the connection and try again\./.test(await t.state()), 20000);
-    await ended(after = 'a download that failed');
+    await build(key);
+    await ended('a download that failed', reason);
   }
-  await t.ide('window.qbrtPatience = undefined; 1');
+  await patience(undefined);
+  for (const [first, ...more] of [['F11'], ['F5'], ['F5', 'F5', 'F11', 'F5']]) {
+    download = 'waits';
+    await build(first);
+    await loading();
+    for (const key of more)
+      await on.press(key);
+    await on.tap('ide-button');
+    await ended(`Stop during the download and ${more.length} more keys`);
+  }
+  // several F5 and a failure: its reason stays
+  await build('F5');
+  await loading();
+  for (const key of ['F5', 'F5', 'F5'])
+    await on.press(key);
+  await patience(600);
+  downloads('fails');
+  await ended('a download that failed and 3 more keys', reason);
+  await patience(undefined);
+  // text written during a build is kept, and a start after it is one of the new text
   download = 'waits';
-  for (const key of ['F11', 'F5']) {
-    await build(key, after);
-    await until('the download', async () => /\|Loading the compiler/.test(await t.state()), 20000);
-    await tap('ide-button');
-    await ended(after = 'Stop during the download');
-  }
-  download = 'goes on';
-  for (const key of ['F11', 'F5']) {
-    await build(key, after);
+  await build('F5');
+  await loading();
+  await on.press('F5');
+  await on.write("'during");
+  await on.tap('ide-button');
+  await ended('Stop and text');
+  await t.shows("'during");
+  await build('F5');
+  await loading();
+  await on.write('2');
+  await on.press('F5');
+  await on.tap('ide-button');
+  await until('a build of the new text', async () => (await builds()).length > count, 10000);
+  count++;
+  await t.shows("'during2");
+  await loading();
+  await on.tap('ide-button');
+  await ended('Stop, text and F5');
+
+  downloads('goes on');
+  // a compile that goes on until Stop
+  await t.ide('window.__reply = (m) => (m.tool === "clang" ? { data: null } : null); 1');
+  for (const [first, ...more] of [['F11'], ['F5', 'F5', 'F5']]) {
+    await build(first);
     await until('the C compiler', () => t.ide('__runs.includes("clang")'), 60000);
-    await tap('ide-button');
-    await ended(after = 'Stop during a compile');
+    for (const key of more)
+      await on.press(key);
+    await on.tap('ide-button');
+    await ended(`Stop during a compile and ${more.length} more keys`);
   }
-  await build('F5', after);
+  // the answers of a tool that has no memory, that crashes, and none before the time limit, which here comes soon
+  await t.ide('{ const later = window.__later = window.setTimeout; window.setTimeout = (what, ms, ...rest) => later(what, ms === 120000 ? 300 : ms, ...rest); } 1');
+  for (const [what, reply, box] of [
+    ['no memory', { status: 'trap', reason: 'RangeError: WebAssembly.Memory(): out of memory' }, /ran out of memory/],
+    ['a crash', { status: 'trap', reason: 'RuntimeError: unreachable' }, /^Internal error: [^]* ended abnormally/],
+    ['the time limit', null, /was stopped after 120 seconds/]]) {
+    await t.ide(`window.__reply = (m) => (m.tool === 'clang' ? { data: ${JSON.stringify(reply && { text: '', files: {}, memory: 0, ...reply })} } : null); 1`);
+    await build('F5');
+    await ended(what, box);
+  }
+  await t.ide('window.__reply = null; window.setTimeout = window.__later; 1');
+  await build('F5');
 };
 
 const checks = {
@@ -880,8 +945,7 @@ const checks = {
   async again(t) {
     await t.type('$CONSOLE:ONLY\nPRINT "again"\nSYSTEM\n');
     await t.settled();
-    const tap = async (id) => { if (!await t.ide('document.getElementById("ide-box").hidden')) await t.click(id); };
-    await again(t, (key) => t.press(key), tap);
+    await again(t, { press: (key) => t.press(key), write: (text) => t.type(text), tap: (id) => t.click(id) });
     expect('its output', await t.output(), 'again\n');
     await t.press('Enter');
     // nothing of the program before runs in place of a changed one
@@ -904,17 +968,24 @@ const checks = {
     await t.write('$CONSOLE:ONLY\nPRINT "again"\nSYSTEM\n');
     await t.settled();
     const tap = async (id) => {
-      if (await t.ide('document.getElementById("ide-box").hidden'))
-        return;
       const [left, top, right, bottom] = await t.box(`document.getElementById('${id}')`);
       await t.tap((left + right) / 2, (top + bottom) / 2);
     };
-    await again(t, async (key) => {
+    const press = async (key) => {
       const name = key === 'F5' ? 'Run' : key;
       for (let i = 0; i < 6 && !await t.ide(`!!${TOUCH}.rects()[${JSON.stringify(name)}]`); i++)
         await t.bar('more');
       await t.bar(name);
-    }, tap);
+    };
+    const write = async (text) => {
+      // Stop took the focus, and with it the phone's keyboard
+      if (await t.ide(`document.activeElement !== ${TOUCH}.area`)) {
+        await t.bar('type');
+        await until('the keyboard', () => t.ide(`document.activeElement === ${TOUCH}.area && ${TOUCH}.state === 'open'`), 5000);
+      }
+      await t.write(text);
+    };
+    await again(t, { press, write, tap });
     expect('its output', await t.output(), 'again\n');
   },
 

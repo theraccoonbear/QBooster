@@ -44,12 +44,17 @@ FUNCTION web_ide_error&
     web_ide_error& = -1
 END FUNCTION
 
-' After a compile that left no program: -1 when the page says that it is not for the program, as it was stopped or
-' could not get its files. The IDE is then as before it, and Run builds again without a change of the text; after a
-' compile that failed it does so only when the text has changed.
+' After a compile that left no program: -1 when the page says that the same text may give one the next time: it was
+' stopped, a file did not come, there was no memory left or no time, or a tool crashed. The IDE is then ready, and Run
+' builds again without a change of the text; after a compile that failed it ignores Run until then.
+'
+' But not at once: each F5 that was pressed during such a build would start another one. As after a compile that
+' failed, Run is ignored while web_ide_queued is not 0, which is until the page says that all of those keys have been
+' read (the command web-ide-keys has the status 0), or until the text changes. All other keys do what they always do.
 FUNCTION web_ide_again&
     IF idemode = 0 OR _FILEEXISTS(tmpdir$ + "web-ide.again") = 0 THEN EXIT FUNCTION
     KILL tmpdir$ + "web-ide.again"
+    web_ide_queued = -1
     web_ide_again& = -1
 END FUNCTION
 
