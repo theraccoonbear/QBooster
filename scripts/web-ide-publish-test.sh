@@ -31,7 +31,7 @@ echo compiler >"$C/clang.mjs" && printf '\0asm compiler' >"$C/clang.wasm" && ech
 (cd "$C" && find . -type f | sed 's|^\./||' | sort | while read -r f; do printf '%s\t%s\t%s\n' "$f" "$(stat -c %s "$f")" "$(sha256sum <"$f" | cut -c 1-64)"; done) >"$T/files.tsv"
 ID=$(sha256sum <"$T/files.tsv" | cut -c 1-64)
 echo "$ID" >"$W/tools/web-llvm/manifest.id"
-jq -Rn --arg id "$ID" '{$id, files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' <"$T/files.tsv" >"$C/manifest.json"
+"$ROOT/scripts/web-llvm.sh" manifest <"$T/files.tsv" >"$C/manifest.json" || exit 2
 stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$1" && chmod +x "$1" || exit 2; }
 stub "$T/bin/emcc" ':'
 # the run page: its own files, and a file of each kind that the Builder downloads
@@ -189,6 +189,10 @@ refuses "another compiler" "not $ID of tools/web-llvm/manifest.id" 'swap clang/c
 refuses "another notice of the compiler" "not $ID of tools/web-llvm/manifest.id" 'echo x >>$v/licenses/compiler/LLVM-Unicode.txt'
 refuses "one notice less of the compiler" "not $ID of tools/web-llvm/manifest.id" 'rm $v/licenses/compiler/LLVM-Unicode.txt'
 refuses "a manifest of another compiler" "is not that of the compiler" 'echo "{\"id\": \"1\"}" >$v/licenses/compiler/manifest.json'
+m='$v/licenses/compiler/manifest.json'
+for change in '.llvm.commit = "1"' '.emscripten = "7.0.4 (1)"' '.options = ""' '.files = {}' 'del(.files["clang.wasm"])'; do
+    refuses "the compiler's manifest with $change" "is not that of the compiler" "jq '$change' $m >\$T/m && cp \$T/m $m"
+done
 refuses "no manifest of the compiler" "has no licenses/compiler/manifest.json" 'rm $v/licenses/compiler/manifest.json'
 refuses "the files of the interim compiler" "clang/llvm.core.wasm is not of the compiler, the kit or qbooster" 'lists ".files[\"clang/llvm.core.wasm\"] = .files[\"clang/clang.wasm\"]"'
 refuses "headers with the compiler" "clang/include/limits.h is not of the compiler, the kit or qbooster" 'lists ".files[\"clang/include/limits.h\"] = .files[\"kit/manifest.json\"]"'

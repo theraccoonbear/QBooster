@@ -13,7 +13,8 @@
 #   ide/files/    exactly what the version's files.json lists, which are only the compiler, the kit and
 #                 qbooster, each under the SHA-256 of its content. Headers of the runtime are this checkout's
 #   the compiler  the one build whose id is in tools/web-llvm/manifest.id (docs/adr/1728-*.md): the id is made
-#                 here from the files that the site serves, its notices among them
+#                 here from the files that the site serves, its notices among them. Its manifest is the one that
+#                 scripts/web-llvm.sh writes for these files: the list, the commit, the versions and the options
 #
 # The first problem found is printed on standard error, and the exit status is 1. Needs jq and gzip.
 set -uo pipefail
@@ -115,7 +116,9 @@ done <"$T/run" | sort -u >"$T/needs"
 for f in "$v"/licenses/compiler/*.txt; do
     [ "${f##*/}" = SOURCE.txt ] || printf 'licenses/%s\t%s\t%s\n' "${f##*/}" "$(wc -c <"$f" | tr -d ' ')" "$(sums <"$f")"
 done >>"$T/compiler"
-id=$(sort "$T/compiler" | sums) pin=$(grep -v '^#' "$ROOT/tools/web-llvm/manifest.id")
+sort -o "$T/compiler" "$T/compiler"
+id=$(sums <"$T/compiler") pin=$(grep -v '^#' "$ROOT/tools/web-llvm/manifest.id")
 [ "$id" = "$pin" ] || die "$SITE: the compiler with its notices has the id $id, not $pin of tools/web-llvm/manifest.id"
-[ "$(jq -r .id "$v/licenses/compiler/manifest.json" 2>/dev/null)" = "$pin" ] || die "$v/licenses/compiler/manifest.json is not that of the compiler"
+"$ROOT/scripts/web-llvm.sh" manifest <"$T/compiler" | jq -S . >"$T/manifest" && jq -S . "$v/licenses/compiler/manifest.json" 2>/dev/null | cmp -s - "$T/manifest" ||
+    die "$v/licenses/compiler/manifest.json is not that of the compiler"
 echo "web-ide-check: version $V ok ($(wc -l <"$T/there" | tr -d ' ') files, $(wc -l <"$T/needs" | tr -d ' ') for the Builder)"

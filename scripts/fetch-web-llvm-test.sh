@@ -30,7 +30,7 @@ compiler() { # DIR TEXT: a stand-in with its manifest; prints its id
     (cd "$1" && for f in clang.mjs clang.wasm licenses/LLVM.txt licenses/musl.txt; do
         printf '%s\t%s\t%s\n' "$f" "$(wc -c <"$f" | tr -d ' ')" "$(sum <"$f")"
     done) >"$T/files.tsv"
-    jq -Rn --arg id "$(sum <"$T/files.tsv")" '{$id, files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' <"$T/files.tsv" >"$1/manifest.json"
+    "$ROOT/scripts/web-llvm.sh" manifest <"$T/files.tsv" >"$1/manifest.json" || exit 2
     sum <"$T/files.tsv"
 }
 publish() { # DIR VERSION: as scripts/web-ide-publish.sh stores it
@@ -80,7 +80,17 @@ refused "a file that is not there" "is not in the branch" 'git rm -q $gz'
 refused "another notice" "but it is another one" 'echo x >>$m/musl.txt'
 refused "a manifest without one of the files" "but it is another one" 'jq "del(.files[\"licenses/musl.txt\"])" $m/manifest.json >"$T/m" && cp "$T/m" $m/manifest.json'
 refused "a manifest with a file elsewhere" "is not a file of the compiler" 'jq ".files[\"../x.txt\"] = .files[\"clang.mjs\"]" $m/manifest.json >"$T/m" && cp "$T/m" $m/manifest.json'
+refused "a manifest with another commit" "but it is another one" 'jq ".llvm.commit = \"1\"" $m/manifest.json >"$T/m" && cp "$T/m" $m/manifest.json'
 refused "a manifest without files" "has no list of files" 'jq "{id}" $m/manifest.json >"$T/m" && cp "$T/m" $m/manifest.json'
+
+# a faulty version, and one after it by name that is whole
+publish "$T/new" cccc
+echo x >>"$PAGES/$m/musl.txt"
+commit
+rm -rf "$OUT"
+run && diff -r "$T/new" "$OUT" >"$T/diff" && grep -qF "$m says" "$T/out" && [ "$(tail -n 1 "$T/out")" = "$OUT" ] && clean
+ok "after a faulty version the next one is taken" $?
+rm -r "$PAGES/ide/v/cccc" && commit
 
 rm -rf "$OUT"
 REMOTE=file://$T/none run
@@ -93,6 +103,10 @@ build() { GITHUB_OUTPUT=$T/output GITHUB_STEP_SUMMARY=$T/summary run --or-build;
 stub '[ "$1" != build ] || mkdir -p build/web-llvm'
 build && [ ! -e "$T/output" ] && ! grep -qx build "$T/ran"
 ok "with --or-build nothing is built that is published" $?
+rm -rf "$OUT"
+stub 'case $1 in verify) exit 1 ;; build) mkdir -p build/web-llvm ;; esac'
+build && [ "$(cat "$T/output")" = built=true ] && [ "$(tr '\n' ' ' <"$T/ran")" = 'verify fetch build ' ] && grep -qF "$m says" "$T/out"
+ok "with --or-build, when only a faulty version is published, it is built" $?
 rm -rf "$OUT"
 echo "$(printf '%064d' 0)" >"$W/tools/web-llvm/manifest.id"
 stub '[ "$1" != build ] || mkdir -p build/web-llvm'

@@ -59,7 +59,7 @@ pr-N/apps/ide/index.html     a preview names a version in the same ide/ of the r
 Everything that was refused before still is, but for one place.
 
 - `scripts/web-ide-publish.sh` copies the files that `tools/web-ide/published.txt` lists, and no others.
-- `scripts/web-ide-check.sh`, called by `apps-check.sh --site`, checks the site that is deployed: `apps/ide/` has only its `index.html`; `ide/v/` has only the version that this names, with exactly the files of `published.txt`; those that are the repository's equal it; the data package has exactly the files of `tools/web-ide/stage.sha256`, by path and content, and no byte besides; `ide/files/` has exactly what `files.json` lists, only of the compiler, the kit and qbooster, each with the sum of its name, and the runtime's headers equal the repository's; the compiler's two files and its notices have the `id` of `tools/web-llvm/manifest.id`; every notice is linked. This is a list of what may be there, so a help file, the source, the C made from it, a log or a screenshot is refused whatever its name.
+- `scripts/web-ide-check.sh`, called by `apps-check.sh --site`, checks the site that is deployed: `apps/ide/` has only its `index.html`; `ide/v/` has only the version that this names, with exactly the files of `published.txt`; those that are the repository's equal it; the data package has exactly the files of `tools/web-ide/stage.sha256`, by path and content, and no byte besides; `ide/files/` has exactly what `files.json` lists, only of the compiler, the kit and qbooster, each with the sum of its name, and the runtime's headers equal the repository's; the compiler's two files and its notices have the `id` of `tools/web-llvm/manifest.id`, and its manifest is the one that `scripts/web-llvm.sh` writes for them, with the pinned commit, versions and options; every notice is linked. This is a list of what may be there, so a help file, the source, the C made from it, a log or a screenshot is refused whatever its name.
 - `apps-check.sh` refuses the IDE, the compiler and the kit anywhere else in the site, as before by names and strings (#763), and a copy of any file of `ide/`, under whatever name, those of `ide/files/` also unpacked.
 - `scripts/web-unpublished-test.sh` allows `ci.yml` one line that runs the publish script and one artifact, `web-app-ide`, which the `site` job takes. It and the artifact `site` are kept for one day. A job that is started again within that day finds them; later, all jobs of the run have to be started again.
 
@@ -89,7 +89,7 @@ The page has our own Clang and LLD (ADR-1728). Their build is reproducible and i
 2. The published site itself. Each version has the compiler's `manifest.json` beside its notices. `scripts/fetch-web-llvm.sh` looks in `gh-pages` for a version whose manifest has the `id`, and takes the notices from it and the two large files from `ide/files/`. It works in every pull request and on a development machine.
 3. A build in that job, about 25 minutes, saved in the cache. It is reached only with an `id` that nobody has published yet.
 
-- **Without a compiler the job fails and nothing is deployed.** The site then keeps the version it has, with its compiler, and the run says so in an error and in its summary. The page never gets a compiler other than the pinned one, neither the one before nor the interim package: the kit comes from the same LLVM commit, and no test would have seen the mixture. Files with another `id` are an error at each step, not a reason for the next one.
+- **Without a compiler the job fails and nothing is deployed.** The site then keeps the version it has, with its compiler, and the run says so in an error and in its summary. The page never gets a compiler other than the pinned one, neither the one before nor the interim package: the kit comes from the same LLVM commit, and no test would have seen the mixture. A published version whose files are not those of its `id` is passed over with a message; the next version is tried, and then the build.
 - **Previews.** An entry of the cache that a pull request made cannot be read on `main`. It need not be: the preview has put the files into the shared `ide/files/`, and `main`'s run after the merge finds them there. If a deploy of `main` between the end of the preview and that run removed them, step 3 builds them once more.
 - A page that is open during a change of the compiler still gets the files of its version: they stay as long as it does.
 
@@ -123,7 +123,7 @@ What was once added stays in the history. A first visit with a Run downloads abo
 
 ### Our own compiler against the interim one (#813)
 
-Both versions as published, from GitHub Pages, one after the other in headless Chrome on an i7-6700, 2026-12-29. Two values are two runs. "Next visit" is a new Builder in the same browser, whose files the browser has kept, with no compiled part kept. The builder has two workers unless one is named.
+Both versions as published, from GitHub Pages, one after the other in headless Chrome on an i7-6700, 2026-12-29. Two values are two runs. "Next visit" is a new Builder in the same browser, whose files the browser has kept, with no compiled part kept; the first Builder and its workers are still there. The builder has two workers unless one is named.
 
 | | interim | our own |
 |---|---|---|
@@ -143,6 +143,9 @@ Both versions as published, from GitHub Pages, one after the other in headless C
 | Chrome in all, first F5: SSS with one worker | 895 MiB | 998 MiB |
 | Chrome in all, first F5: large program | 4,648 MiB, then stopped | 1,229 MiB |
 | the same with one worker | 2,874 MiB, then stopped | 867 MiB |
+| Chrome in all, a second Builder in the same page: SSS | 1,197 and 1,116 MiB | 1,656 and 1,108 MiB |
+| the same: large program | not built | 2,081 MiB |
+| the same with one worker: SSS / large program | 1,007 MiB / not built | 862 / 1,423 MiB |
 
 - A small program needs about 80 to 100 MiB more than with the interim compiler, and so does SSS with one worker; with two workers SSS needs about the same. Why was not looked into.
 - The time of a first F5 is the download. It varied between 11 and 19 s for the same files.
