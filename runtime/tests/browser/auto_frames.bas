@@ -1,4 +1,4 @@
-' browser: automatic frames (_AUTODISPLAY) of a text page that changes only on a key: at most one every 16 ms, and drawn again only when they differ from what the canvas has (docs/adr/1066-*.md)
+' browser: automatic frames (_AUTODISPLAY) of a page that changes only on a key, by its text or by one pixel: at most one every 16 ms, and drawn again only when they differ from what the canvas has (docs/adr/1066-*.md)
 $CONSOLE
 SCREEN 0
 _DEST _CONSOLE: PRINT "ready": _DEST 0
@@ -17,6 +17,15 @@ DO
             _DISPLAY
             LOCATE 2, 2: PRINT "two"
             _AUTODISPLAY
+            GOSUB done
+        CASE "p"
+            SCREEN _NEWIMAGE(64, 48, 32)
+            GOSUB done
+        CASE "l"
+            PSET (63, 47), _RGB32(255, 255, 255)
+            GOSUB done
+        CASE "f"
+            PSET (0, 0), _RGB32(255, 255, 255)
             GOSUB done
     END SELECT
 LOOP UNTIL k$ = "q"

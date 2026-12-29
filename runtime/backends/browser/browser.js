@@ -1046,8 +1046,12 @@ addToLibrary({
     s.onFirstFrame = opts.onFirstFrame;
     s.shell = opts.shell || null;
     s.ctx = s.canvas.getContext('2d', { alpha: false });
-    // a browser may drop a canvas's content, as of a page in the background, and give it back empty
-    s.canvas.addEventListener('contextrestored', () => { s.lost = true; });
+    // a browser may drop a canvas's content, as of a page in the background, and give it back empty; Safari
+    // has no contextrestored event, so a page that is visible again counts as such a one too
+    var lost = () => { s.lost = true; };
+    s.canvas.addEventListener('contextrestored', lost);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lost(); });
+    window.addEventListener('pageshow', lost);
     s.canvas.style.position = 'absolute';
     s.canvas.style.visibility = 'hidden';
     if (opts.audio !== false) {

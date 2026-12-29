@@ -144,7 +144,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'keyboard' || opt.check === 'keyswitch' ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'keyboard' || opt.check === 'keyswitch' ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -410,7 +410,8 @@ async function hidden(page) {
 }
 
 // autoframes: a text page that does not change is shown at most every 16 ms and drawn once. A key that changes
-// it, a canvas whose content the browser dropped, and a _DISPLAY frame in between are each drawn.
+// it (its text, or only the last or the first pixel), a canvas whose content the browser dropped, with an event
+// for it or while the page was hidden (HIDDEN_HOOK), and a _DISPLAY frame in between are each drawn.
 async function autoFrames(page) {
   const now = () => page.eval(`(() => { const s = Module.qbrtState(), c = document.getElementById('canvas');
     return { at: performance.now(), frames: s.frames, drawn: s.drawn, phase: qbrtPage.phase,
@@ -439,21 +440,36 @@ async function autoFrames(page) {
   const c = await past('the changed page', b.drawn + 1, b.frames);
   if (c.look === b.look)
     fail('the changed page is not on the canvas');
-  await page.eval(`(() => { const c = document.getElementById('canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
-    c.dispatchEvent(new Event('contextrestored')); })()`);
-  const d = await past('the canvas after its content was dropped', c.drawn + 1, c.frames);
-  if (d.look !== c.look)
-    fail('the page is not on the canvas again after its content was dropped');
+  const drop = `{ const c = document.getElementById('canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height); }`;
+  let d = c;
+  for (const [what, js] of [
+    ['with contextrestored', `${drop} document.getElementById('canvas').dispatchEvent(new Event('contextrestored'))`],
+    ['while the page was hidden', `qbHid.hide('visibility'); ${drop} qbHid.show('visibility')`],
+    ['before pageshow', `qbHid.hide('pagehide'); ${drop} qbHid.show('pagehide')`]]) {
+    await page.eval(`(() => { ${js}; })()`);
+    d = await past('the canvas after its content was dropped ' + what, d.drawn + 1, d.frames);
+    if (d.look !== c.look)
+      fail('the page is not on the canvas again after its content was dropped ' + what);
+  }
   await key('d', 'KeyD');
   const e = await past('the page after a _DISPLAY frame', d.drawn + 2, d.frames + 2);
   if (e.look !== c.look)
     fail('the canvas has the _DISPLAY frame, not the page after it');
+  await key('p', 'KeyP');
+  let g = await past('the graphics page', e.drawn + 1, e.frames + 5);
+  for (const [k, code, what] of [['l', 'KeyL', 'last'], ['f', 'KeyF', 'first']]) {
+    await key(k, code);
+    const n = await past(`the page with a changed ${what} pixel`, g.drawn + 1, g.frames);
+    if (n.look === g.look)
+      fail(`the changed ${what} pixel is not on the canvas`);
+    g = n;
+  }
   await page.key('keyDown', 'KeyQ', 'q');
   await page.key('keyUp', 'KeyQ', 'q');
   const p = await ended(page);
   if (p.exitCode !== 0 || p.errors)
     fail(`the program ended with status ${p.exitCode}: ${p.errors}`);
-  say(`${b.frames - a.frames} automatic frames in ${Math.round(b.at - a.at)} ms, none drawn; ${e.drawn} of ${e.frames} drawn in all`);
+  say(`${b.frames - a.frames} automatic frames in ${Math.round(b.at - a.at)} ms, none drawn; ${g.drawn} of ${g.frames} drawn in all`);
 }
 
 // earlykeys: 600 taps go to the page while the program (runtime/tests/browser/early_keys.bas)
