@@ -16,8 +16,8 @@ check() { # NAME CONDITION-EXIT-STATUS
 W=$T/repo
 Q=$T/source
 F=$W/docs/coverage.md
-mkdir -p "$W/scripts" "$W/docs" "$W/build" "$W/conformance/failfast" "$W/conformance/oracle-programs/game" \
-    "$Q/subs_functions" "$Q/global"
+mkdir -p "$W/scripts" "$W/docs" "$W/build" "$W/conformance/failfast" "$W/conformance/pending" \
+    "$W/conformance/oracle-programs/game" "$Q/subs_functions" "$Q/global"
 cp "$ROOT/scripts/coverage.sh" "$ROOT/scripts/bas-tokens.awk" "$W/scripts/"
 ln -s "$ROOT/build/qbooster" "$W/build/qbooster"
 printf 'Version$ = "0.0"\n' >"$Q/global/version.bas"
@@ -47,6 +47,7 @@ cov --check; check "--check accepts the file just written" $?
 cp "$F" "$T/before"
 printf 'PRINT ABS(1)\nPRINT ABS(2)\n' >"$W/conformance/dense.bas"
 printf 'COMMON b\nCOMMON c\n' >"$W/conformance/failfast/later.bas"
+printf 'COMMON d\n' >"$W/conformance/pending/common.bas"
 cov --check; check "new cases do not make the file stale" $?
 cov && cmp -s "$F" "$T/before"; check "new cases do not change the file" $?
 cov --full; check "--full succeeds" $?
@@ -66,6 +67,7 @@ stale() { # NAME TEXT: --check fails, shows TEXT and leaves the file as it is
     cp "$T/before" "$F"
 }
 grep -v '^| `ABS`' "$T/before" >"$F"; stale "a missing row" '+| `ABS`'
+awk '{ print } /^\| `ABS`/' "$T/before" >"$F"; stale "a row that is there twice" '-| `ABS`'
 sed '/^| `BEEP`/s/untested/supported/' "$T/before" >"$F"; stale "a wrong class" '+| `BEEP`'
 sed '/^| `ABS`/s/function/statement/' "$T/before" >"$F"; stale "a wrong kind" '+| `ABS`'
 sed '/^| `COMMON`/s/rejected: /rejected: not /' "$T/before" >"$F"; stale "a wrong message" '+| `COMMON`'
@@ -80,6 +82,14 @@ rm "$W/conformance/beep.bas"
 printf 'x = 1\n' >"$W/conformance/first.bas"
 stale "a cited case that no longer uses the keyword" '+| `ABS` | function | supported | [dense.bas]'
 cov && cites ABS dense.bas; check "another case is cited when the old one no longer uses the keyword" $?
+
+# A keyword with pending cases only: the first one cited stays as well.
+rm "$W"/conformance/failfast/*.bas
+cov && grep -qF '| pending: [pending/common.bas](../conformance/pending/common.bas); rejected: ' "$F"
+check "a missing keyword cites a pending case" $?
+printf 'COMMON e\n' >"$W/conformance/pending/later.bas"
+cp "$F" "$T/pending"
+cov --check && cov && cmp -s "$F" "$T/pending"; check "a second pending case does not change the file" $?
 
 # Two branches that both add cases.
 git init -q "$W" 2>/dev/null
