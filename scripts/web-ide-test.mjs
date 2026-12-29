@@ -804,7 +804,7 @@ const checks = {
     await t.settled();
     await t.shows(/k\$ = INKEY\$: LOOP UNTIL LEN\(k\$\)/i);
     await inView('after typing');
-    expect('the bar has the actions of the IDE', await t.ide('["Run", "Save", "Undo"].every((k) => ' + T + '.rects()[k])'), true);
+    expect('the bar has the actions of the IDE and all keys on one page', await t.ide('["Run", "Save", "Undo", "Enter", "F12", "more"].map((k) => !!' + T + '.rects()[k]).join()'), 'true,true,true,true,true,false');
     await type('z');
     await t.shows(/^\S*\s*\d*\s*z\b/i);
     await key('Undo');
