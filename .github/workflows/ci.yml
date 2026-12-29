@@ -1566,7 +1566,7 @@ jobs:
           scripts/ci-gate.sh
           --filtered ios=${{ needs.changes.outputs.ios }}
           --reused '${{ needs.changes.outputs.reuse }}'
-          ${{ needs.changes.outputs.mode == 'short' && '--short' || '' }}
+          --mode ${{ needs.changes.outputs.mode }}
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           oracle-programs=${{ needs.oracle-programs.result }}
