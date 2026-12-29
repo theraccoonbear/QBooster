@@ -180,7 +180,7 @@ scripts/         one entry a line, in order of name
   clipboard-test.sh with xclip.c  `_CLIPBOARD$` between two programs on an X server of its own, the sdl2 build against qb64pe's; ADR-1709
   cocoa-window-test.sh  the window cases with real Cocoa windows on macOS; ADR-1304
   conformance.sh  -j N: cases in parallel, output in a fixed order; --host-driven, --watchdog; --split: every program with a procedure split, each part compiled apart; ADR-1309
-  coverage.sh  docs/coverage.md from qb64pe's keyword table and the probes in coverage-probes.tsv; ADR-1317; each platform-limited row links to docs/platforms.md, ADR-1343
+  coverage.sh with coverage-test.sh  docs/coverage.md from qb64pe's keyword table and the probes in coverage-probes.tsv; a cited case stays while it uses the keyword; --check: CI's job build-test; --full: with the numbers of cases and the totals; ADR-1317; each platform-limited row links to docs/platforms.md, ADR-1343
   curl-strerror-table.c  writes runtime/backends/http/qbrt_http_strerror.c from libcurl
   dev.sh  run a command in the dev image; QBOOSTER_DEV_TARGET=emscripten, android or android-emu for those stages, switch, steamrt or archlinux for an image pulled unchanged by the digest in tools/switch/devkita64.ref or tools/steamdeck/, vita for vitasdk's image by the digest in tools/vita/vitasdk.ref, wiiu for devkitPro's devkitPPC image by tools/wiiu/devkitppc.ref; QBOOSTER_DEV_KVM=1 passes /dev/kvm
   dialog-lib.sh  sourced by both dialog tests

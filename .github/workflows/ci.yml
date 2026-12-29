@@ -39,6 +39,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh make WERROR=1
+      - run: scripts/dev.sh scripts/coverage.sh --check
       - run: scripts/dev.sh make WERROR=1 difftest
       - run: scripts/dev.sh make test JOBS="$(nproc)"
       - run: scripts/dev.sh make rt-test
