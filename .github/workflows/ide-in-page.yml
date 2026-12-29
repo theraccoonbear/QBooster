@@ -44,18 +44,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh scripts/ide-pass.sh native-build
-      - run: scripts/dev.sh scripts/ide-pass.sh variant main -DPOOL_MAX=64 -DOLD_EQ
-      - run: scripts/dev.sh scripts/ide-pass.sh variant fixed
-      - run: scripts/dev.sh scripts/ide-pass.sh native main
-      - run: scripts/dev.sh scripts/ide-pass.sh native fixed
+      - run: scripts/dev.sh scripts/ide-pass.sh variant before -DOLD_PRESERVE
+      - run: scripts/dev.sh scripts/ide-pass.sh variant after
+      - run: scripts/dev.sh scripts/ide-pass.sh native before
+      - run: scripts/dev.sh scripts/ide-pass.sh native after
+      - run: scripts/dev.sh scripts/ide-pass.sh native before
+      - run: scripts/dev.sh scripts/ide-pass.sh native after
+      - run: scripts/dev.sh scripts/ide-pass.sh native before
+      - run: scripts/dev.sh scripts/ide-pass.sh native after
       - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe
-      - run: scripts/dev.sh scripts/ide-pass.sh native main
-      - run: scripts/dev.sh scripts/ide-pass.sh native fixed
-      - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe
-      - run: scripts/dev.sh scripts/ide-pass.sh native main
-      - run: scripts/dev.sh scripts/ide-pass.sh native fixed
-      - run: scripts/dev.sh scripts/ide-pass.sh native qb64pe
-      - run: scripts/dev.sh scripts/ide-pass.sh native O0
+      - run: scripts/dev.sh scripts/ide-pass.sh native after profile
 
   page:
     needs: compiler

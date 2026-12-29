@@ -49,7 +49,9 @@ variant)
     # shellcheck disable=SC2046
     timeout 300 cc $(make --no-print-directory -s BACKEND=headless print-cflags) "$@" -Iruntime/core -c -o "$OUT/$name.string.o" runtime/core/qbrt_string.c </dev/null || die "qbrt_string.c did not compile"
     # shellcheck disable=SC2046
-    timeout 600 cc -o "$OUT/$name" "$OUT/obj-O2"/*.o "$OUT/$name.string.o" $(make --no-print-directory -s BACKEND=headless print-libs) </dev/null >"$OUT/link-$name.log" 2>&1 || die "no link of $name"
+    timeout 300 cc $(make --no-print-directory -s BACKEND=headless print-cflags) "$@" -Iruntime/core -c -o "$OUT/$name.array.o" runtime/core/qbrt_array.c </dev/null || die "qbrt_array.c did not compile"
+    # shellcheck disable=SC2046
+    timeout 600 cc -o "$OUT/$name" "$OUT/obj-O2"/*.o "$OUT/$name.string.o" "$OUT/$name.array.o" $(make --no-print-directory -s BACKEND=headless print-libs) </dev/null >"$OUT/link-$name.log" 2>&1 || die "no link of $name"
     ;;
 page-variant)
     # the same for the page: NAME FLAG...
@@ -66,10 +68,10 @@ page-variant)
     echo "page -O2, $name: $(stat -c %s "$OUT/page-$name/qb64pe.wasm") bytes"
     ;;
 runtime)
-    # base: the strings of the runtime as on main, for all builds from now on; fixed: as in the pull request
-    git checkout -q runtime/core/qbrt_string.c || exit 2
-    [ "$1" = fixed ] || sed -i '1i #define POOL_MAX 64\n#define OLD_EQ' runtime/core/qbrt_string.c || exit 2
-    echo "runtime $1: $(sha256sum runtime/core/qbrt_string.c | cut -c1-12)"
+    # base: REDIM _PRESERVE as in #792, for all builds from now on; fixed: as in the pull request of #795
+    git checkout -q runtime/core/qbrt_array.c || exit 2
+    [ "$1" = fixed ] || sed -i '1i #define OLD_PRESERVE' runtime/core/qbrt_array.c || exit 2
+    echo "runtime $1: $(sha256sum runtime/core/qbrt_array.c | cut -c1-12)"
     ;;
 qb64pe-names)
     # the release's own binary has no names: the same source compiled the same way, the names kept
