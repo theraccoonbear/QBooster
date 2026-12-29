@@ -167,10 +167,14 @@ void ex_num_store(StrBuf *b, Expr *e, const char *value);
 void ex_elem_store(StrBuf *b, Expr *e, const char *off, const char *value);
 /* The operands of a statement, in the order in which qb64pe evaluates them; elem: one whose address
  * the statement takes, else its value. ex_hold writes a line that evaluates them up to the last one
- * that calls a FUNCTION (all: every one), and they then emit as what it stored: the statement's own
- * text calls nothing and takes the addresses last (docs/adr/1822-element-address-last.md). It writes
- * nothing and returns 0 when none calls. What it stored lasts until the statement ends. */
-int ex_calls(Expr *e); /* evaluating e calls a FUNCTION */
+ * that calls a FUNCTION or a builtin that changes state (all: every one), and they then emit as what
+ * it stored: the statement's own text calls nothing that matters and takes the addresses last
+ * (docs/adr/1822-element-address-last.md). It writes nothing and returns 0 when the order of the
+ * operands makes no difference. What it stored lasts until the statement ends.
+ * Every emit hook gets its operands ordered already: value, cond, b, a, args from last to first, target.
+ * A hook that needs another order calls ex_hold, and its sema hook sets own_order. */
+int ex_calls(Expr *e);  /* evaluating e calls a FUNCTION */
+int ex_effect(Expr *e); /* ... a FUNCTION or a builtin that changes state */
 typedef struct {
     Expr *e;   /* may be NULL */
     int elem;

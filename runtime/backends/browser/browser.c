@@ -67,6 +67,8 @@ double qbrt_browser_js_audio_push(const float *samples, int frames);
 double qbrt_browser_js_audio_queued(void);
 void qbrt_browser_js_shutdown(void);
 void qbrt_browser_js_console_flush(void);
+int qbrt_browser_js_line_ready(void);
+long qbrt_browser_js_read_line(char *buf, size_t cap);
 int qbrt_browser_js_shell(const char *cmd, int nowait);
 int qbrt_browser_js_shell_status(int *status);
 int qbrt_browser_js_move(const char *from, const char *to);
@@ -133,27 +135,24 @@ static void auto_display(uint64_t now) {
     busy = 0;
 }
 
-/* A page has no console input: the line read gives the end of input at once,
- * so a wait for input (END's prompt) never holds the page, and descriptor 0
- * is never read (docs/adr/1223-*.md), as in the libretro backend. Output is
- * flushed first, so a prompt reaches the page. */
 static void console_flush(void) {
     fflush(stdout);
     fflush(stderr);
     qbrt_browser_js_console_flush();
 }
 
+/* Console input is a line that a person types into the page (docs/adr/1830-*.md).
+ * The first check without one asks the page for it, with the text of the
+ * unfinished line, a prompt, which stays unfinished: hence no console_flush.
+ * Descriptor 0 is never read. */
 int qbrt_plat_console_line_ready(uint64_t wait_ns) {
     (void)wait_ns;
-    console_flush();
-    return 1;
+    fflush(stdout);
+    return qbrt_browser_js_line_ready();
 }
 
 long qbrt_plat_console_read_line(char *buf, size_t cap) {
-    (void)buf;
-    (void)cap;
-    console_flush();
-    return -1;
+    return cap == 0 ? -1 : qbrt_browser_js_read_line(buf, cap);
 }
 
 /* SHELL: the page's own function when it gave one to Module.qbrtStart, else -1,

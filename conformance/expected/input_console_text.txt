@@ -1,0 +1,9 @@
+long| 1500 word0000,"word0001,"|0101,"word0102,"word|word0148,"word0149,"|
+bytes: |[Zoë, größer; 日本語 – “ok”] 38 
+two? |[Zoë][größer] 4  8 
+|[a       b               c] 25 
+|[  two spaces  ] 14 
+|[] 0 
+? |[] 0 
+? | 0 
+mixed? | 12 [Zoë]

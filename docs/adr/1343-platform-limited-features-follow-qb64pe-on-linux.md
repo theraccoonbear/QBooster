@@ -150,7 +150,7 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
   - `OPEN "COM1:9600,N,8,1" FOR RANDOM AS #1`, `PUT #1, , x%` under `ON ERROR` → no error; the file `COM1:9600,N,8,1` (2 bytes) is created; the qbooster build of the same program (`build/qbooster` at `bedd015`, native) creates the same file;
   - `h& = _OPENCLIENT("TCP/IP:1:127.0.0.1")`, `PRINT h&` → ` 0`;
   - `$EXEICON:'./no_such_343.ico'` → compile error `File '.../no_such_343.ico' not found`; `$EXEICON:'./junk343.ico'` (a 4-byte file that is not an icon) and `$VERSIONINFO:CompanyName=x`, `$VERSIONINFO:FILEVERSION#=1,2,3,4` → compile and run.
-- Target facts: ADR-1064 (wasm32 `_OS$`, one native qbooster), ADR-1066 (one translation per page; no console input), ADR-1067 (`HOME` and kept directories, `fetch`), ADR-1069 (libretro has no console input, files and start directory), ADR-1072 (Android `HOME`), ADR-1073 (iOS `Documents`, no HTTP), `Makefile` (`HTTP` per target).
+- Target facts: ADR-1064 (wasm32 `_OS$`, one native qbooster), ADR-1066 (one translation per page), ADR-1830 (console input in a page), ADR-1067 (`HOME` and kept directories, `fetch`), ADR-1069 (libretro has no console input, files and start directory), ADR-1072 (Android `HOME`), ADR-1073 (iOS `Documents`, no HTTP), `Makefile` (`HTTP` per target).
 
 ## Implementation note (#490)
 

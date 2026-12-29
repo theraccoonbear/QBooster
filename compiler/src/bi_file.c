@@ -203,6 +203,7 @@ static Stmt *parse_field(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_field(Sema *s, Stmt *st) {
+    st->own_order = 1;
     sx_expr(s, st->a);
     sx_need_num(st->a, "FIELD");
     for (int i = 0; i < st->nargs; i += 2) {
@@ -222,7 +223,7 @@ static void emit_field(Emitter *E, Stmt *st) {
     ex_as(&b, st->a, 'L');
     sb_puts(&b, "); ");
     for (int i = 0; i < st->nargs; i += 2) {
-        if (ex_calls(st->args[i]) || ex_calls(st->args[i + 1])) {
+        if (ex_effect(st->args[i]) || ex_effect(st->args[i + 1])) {
             emit_stmt_text(E, &b);
             sb_init(&b);
             ex_hold(E, (const ExHold[]){{st->args[i], 0, 1}, {st->args[i + 1], 1, 1}}, 2, 0);
@@ -263,7 +264,6 @@ static void emit_lrset(Emitter *E, Stmt *st) {
     int is_l = !strcmp(st->def->kw, "LSET");
     Expr *v = st->target;
     StrBuf b;
-    ex_hold(E, (const ExHold[]){{st->a, 0, 1}, {v, 1, 1}}, 2, 0);
     sb_init(&b);
     if (v->fixlen) {
         sb_printf(&b, QBOOSTER_RT_PREFIX "%s_fix(", is_l ? "lset" : "rset");
@@ -294,6 +294,7 @@ static Stmt *parse_close(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_close(Sema *s, Stmt *st) {
+    st->own_order = 1;
     for (int i = 0; i < st->nargs; i++) {
         sx_expr(s, st->args[i]);
         sx_need_num(st->args[i], "CLOSE");
@@ -393,7 +394,7 @@ static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
     StrBuf b;
     int n = st->nargs, late = 0;
     for (int i = 0; i < n; i++)
-        late = late || ex_calls(st->args[i]);
+        late = late || ex_effect(st->args[i]);
     sb_init(&b);
     sb_printf(&b, "{ " RT("input_target") " qbt[%d] = {{0}};", n);
     for (int i = 0; i < n && !late; i++)
@@ -482,7 +483,6 @@ static void emit_line_input(Emitter *E, Stmt *st) {
         return;
     }
     StrBuf b;
-    ex_hold(E, (const ExHold[]){{st->a, 0, 1}, {st->target, 1, 1}}, 2, 0);
     sb_init(&b);
     sb_puts(&b, RT("file_line_input") "(");
     ex_as(&b, st->a, 'L');
@@ -510,6 +510,7 @@ static Stmt *parse_input(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_input(Sema *s, Stmt *st) {
+    st->own_order = 1;
     if (!st->a) {
         sema_kbd_input(s, st, 0);
         return;
@@ -586,6 +587,7 @@ static Stmt *parse_write(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_write(Sema *s, Stmt *st) {
+    st->own_order = 1;
     if (st->a) {
         sx_expr(s, st->a);
         sx_need_num(st->a, "WRITE #");
@@ -688,6 +690,7 @@ static void udt_mark_fileio(Udt *u, int dir) {
 }
 
 static void sema_getput(Sema *s, Stmt *st) {
+    st->own_order = 1;
     const char *what = st->def->kw;
     int is_get = !strcmp(what, "GET");
     Expr *v = st->value;

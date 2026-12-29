@@ -23,9 +23,10 @@
  *                    docs/adr/1414-*.md; the Wii U, docs/adr/1431-*.md) gives -1, and on Windows system()
  *                    runs them through cmd.exe (docs/adr/1344-*.md)
  *   console-input   the console reads the process's standard input (INPUT and
- *                    LINE INPUT in a console program, ADR-1290); a page and a
- *                    libretro core have no console input, and under wasm32 the
- *                    line read gives the end of input at once (ADR-1223)
+ *                    LINE INPUT in a console program, ADR-1290); a page has
+ *                    lines typed into it instead (ADR-1830), a libretro core
+ *                    has no console input, and under wasm32 the line read
+ *                    gives the end of input at once (ADR-1223)
  *   posix-files      the C library's paths and file calls are POSIX ones:
  *                    absolute paths start with "/", rename does not replace
  *                    a directory, rmdir(".") is refused, and a directory

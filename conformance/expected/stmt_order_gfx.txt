@@ -1,0 +1,51 @@
+pset: 2 1
+psetc: 3 2 1
+psets: 3 2 1
+preset: 3 2 1
+line: 4 3 2 1
+linec: 5 4 3 2 1
+linebf: 5 4 3 2 1
+lines: 6 5 4 3 2 1
+line2: 3 2 1
+circle: 3 2 1
+circlec: 4 3 2 1
+circle7: 7 6 5 4 3 2 1
+circlea: 4 3 2 1
+paint: 3 2 1
+paintb: 4 3 2 1
+paintt: 4 3 2 1
+paintt5: 5 4 3 2 1
+color: 2 1
+printstring: 3 2 1
+printstringi: 4 3 2 1
+putimage: 2 1
+putimage2: 4 3 2 1
+putimage4: 6 5 4 3 2 1
+error 5 putimages: 6 5 4 3 2 1
+putimage8: 10 9 8 7 6 5 4 3 2 1
+putimageh: 2 1
+view: 4 3 2 1
+view6: 6 5 4 3 2 1
+views: 6 5 4 3 2 1
+view0:
+window: 4 3 2 1
+windows: 4 3 2 1
+window0:
+cls: 5 0
+locate: 2 1
+viewprint: 3 1
+viewprint0:
+gget: 4 3 2 1
+ggete: 5 5 4 3 2 1
+gput: 3 3 2 1
+gputm: 4 3 3 2 1
+pal: 2 1
+copypalette: 2 1
+paletteu: 1 1
+mapunicode: 66 65
+text: 5 4 0 2 1
+locate3: 0 2
+color3: 3 2 1
+widthi: 25 40
+error 5 drawn: 2 1
+screen: 3 2 1 7

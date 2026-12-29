@@ -552,6 +552,7 @@ static void sema_offset(Sema *s, Expr *e, const char *what) {
 }
 
 static void sema_memget(Sema *s, Stmt *st) {
+    st->own_order = 1;
     need_mem(s, st->args[0], "_MEMGET");
     sema_offset(s, st->args[1], "_MEMGET");
     need_plain_var(s, st->args[2], "_MEMGET");
@@ -572,6 +573,7 @@ static void emit_memget_stmt(Emitter *E, Stmt *st) {
 }
 
 static void sema_memput(Sema *s, Stmt *st) {
+    st->own_order = 1;
     need_mem(s, st->args[0], "_MEMPUT");
     sema_offset(s, st->args[1], "_MEMPUT");
     if (st->as_type != QT_NONE) {
@@ -603,6 +605,7 @@ static void emit_memput(Emitter *E, Stmt *st) {
 }
 
 static void sema_memfill(Sema *s, Stmt *st) {
+    st->own_order = 1;
     need_mem(s, st->args[0], "_MEMFILL");
     sema_offset(s, st->args[1], "_MEMFILL");
     sema_offset(s, st->args[2], "_MEMFILL");
@@ -638,6 +641,7 @@ static void emit_memfill(Emitter *E, Stmt *st) {
 }
 
 static void sema_memcopy(Sema *s, Stmt *st) {
+    st->own_order = 1;
     need_mem(s, st->args[0], "_MEMCOPY");
     sema_offset(s, st->args[1], "_MEMCOPY");
     sema_offset(s, st->args[2], "_MEMCOPY");
