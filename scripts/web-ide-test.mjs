@@ -1,13 +1,18 @@
 // The checks of the IDE page (scripts/web-ide.sh, docs/adr/1711-*.md) in headless Chrome. Called by
 // scripts/web-ide-test.sh.
 //
-// usage: node scripts/web-ide-test.mjs --chrome BIN --url URL [--show 1] [NAME...]
-//   URL serves the page; NAME: only these checks (default: all)
+// usage: node scripts/web-ide-test.mjs --chrome BIN --url URL [--show 1] [--site 1 [--version V] [--between FILE]] [NAME...]
+//   URL serves the page; NAME: only these checks (default: all but site)
+//   --site 1: URL is the site's apps/ide/, whose button opens the IDE (docs/adr/1767-*.md); the check site is for
+//   it only. --version: the version that must be used, and no other. --between: a program that is run when that
+//   page is open and before its button is pressed. --update: one that the check saved runs between its visits,
+//   after which the site must have another version
 //   --show 1: a failed check prints the IDE's screen. For local use only: CI's logs are public, and the
 //   screen has the IDE's texts (#708). Nothing here takes or keeps a screenshot.
 // The IDE is used as a person would: its keys are Chrome's key events, and its screen is read from the
 // canvas by the shapes of the runtime's 8 by 16 font. Prints one line per check, with the times and the
 // memory measured; exits 0 when all pass.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
 
@@ -67,13 +72,19 @@ const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() :
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
 
 class Ide {
-  async open(browser, files = {}, args = '') {
+  // args: what the IDE is started with. No address can say that, so they go in as if they were the build's
+  async open(browser, files = {}, args = '', query = '') {
     const t = this;
     t.log = [];
     t.contexts = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
-    t.page = await browser.page(opt.url + '?scale=1' + (args && '&args=' + encodeURIComponent(args)), `window.__runs = [];
+    t.requests = [];
+    t.page = await browser.page(opt.url + '?scale=1' + query, `window.__runs = [];
+      if (${JSON.stringify(args)} && window === top) {
+        let config;
+        Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => config, set: (c) => { config = Object.assign(c, { args: [${JSON.stringify(args)}] }); } });
+      }
       window.__reads = 0;
       for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
       // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
@@ -93,13 +104,37 @@ class Ide {
     t.page.on((m) => {
       if (m.method === 'Page.javascriptDialogOpening') {
         t.dialogs.push(m.params.type);
-        t.page.send('Page.handleJavaScriptDialog', { accept: false });
+        t.page.send('Page.handleJavaScriptDialog', { accept: t.leaves === true });
       }
       if (m.method === 'Runtime.executionContextCreated')
         t.contexts.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
+      if (m.method === 'Network.requestWillBeSent' && /^http/.test(m.params.request.url))
+        t.requests.push(m.params.request.url);
     });
+    await t.page.send('Network.enable');
     t.main = (await t.page.send('Page.getFrameTree')).frameTree.frame.id;
-    await until('the page', () => t.page.eval('window.qbrtPage?.phase === "ready"'), 60000);
+    await t.enter(files);
+  }
+
+  // The page from its start until it shows the IDE. When it says that something did not load, that is the result
+  async enter(files = {}) {
+    const t = this;
+    const loaded = (what, expression, ms) => until(what, async () => {
+      const said = await t.page.eval(`document.getElementById('reload')?.offsetWidth ? (document.getElementById('message') ?? document.getElementById('status')).textContent
+        : window.qbrtPage?.phase === 'error' ? qbrtPage.errors : ''`).catch(() => '');
+      if (said)
+        throw new Error('the page says: ' + said);
+      return t.page.eval(expression).catch(() => false);
+    }, ms);
+    if (opt.site) {
+      await loaded('the button', 'document.getElementById("open")?.disabled === false');
+      t.launcher = await t.page.eval(`({ text: document.body.innerText, version: document.querySelector('meta[name="ide-version"]').content, credits: document.getElementById('credits').href,
+        loaded: performance.getEntriesByType('resource').map((e) => e.name) })`);
+      if (opt.between)
+        console.log(execFileSync(opt.between, { encoding: 'utf8', timeout: 120000 }).trim());
+      await t.click('open');
+    }
+    await loaded('the page', 'window.qbrtPage?.phase === "ready"', 60000);
     t.ready = Math.round(await t.page.eval('performance.now()'));
     for (const [path, text] of Object.entries(files))
       await t.page.eval(`FS.mkdirTree(${JSON.stringify(path.replace(/\/[^/]*$/, ''))}); FS.writeFile(${JSON.stringify(path)}, ${JSON.stringify(text)}); 1`);
@@ -289,6 +324,130 @@ const checks = {
     expect('builds for it', (await t.commands('make')).length - builds, 0);
     await t.press('Enter');
     return `page ready ${t.ready} ms, IDE shown ${t.shown} ms after the click; F5 to first output: cold ${cold.output} ms (build ${cold.built}), changed program ${warm.output} ms (build ${warm.built}); ${memory}`;
+  },
+
+  // An address cannot give the IDE a program: opened.link has the file there, and names it as ?args= does for
+  // other programs. The check file opens the same one as an argument of the build
+  async link(t) {
+    expect('the address', await t.ide('location.search'), /args=/);
+    expect('the file is there', await t.ide('FS.analyzePath("/app/strings.bas").exists'), true);
+    expect('its text in the editor', (await t.lines()).some((l) => /strings\.bas|CONSOLE:ONLY/i.test(l)), false);
+    await sleep(1000);
+    expect('builds and programs', [(await t.commands('make')).length, await t.state()].join('|'), '0|no program|no box|0');
+    await t.works('a link with arguments');
+  },
+
+  // Help, whose files are not in the page: the IDE asks whether to fetch them, and says at once that it cannot.
+  // Nothing is asked of another host
+  async help(t) {
+    const place = /^This page does not have the IDE's help\. It is on the web: https:\/\/\S+$/;
+    const said = async (what) => {
+      await until('the message', async () => place.test((await t.state()).split('|')[1]), 5000).catch(() => {});
+      expect(what, (await t.state()).split('|')[1], place);
+      await t.click('ide-button');
+      await t.settled();
+    };
+    expect('help files', await t.ide('FS.analyzePath("/app/internal/help").exists ? FS.readdir("/app/internal/help").length - 2 : 0'), 0);
+    await t.type('PRINT 1');
+    await t.press('Home');
+    const start = Date.now();
+    await t.press('F1');
+    if (await t.shows('not yet initialized')) {
+      await t.press('y');
+      await said('after F1 and Yes');
+    }
+    const took = Date.now() - start;
+    await t.shows(/Sorry, an error occurred/);
+    await t.press('Escape');
+    await t.settled();
+    // from the menu: a page of the help, and all of them, of which the first that fails ends it
+    for (const [what, keys] of [['Contents Page', ['c']], ['Update All Pages', ['p', 'y']]]) {
+      const asked = (await t.commands('curl')).length;
+      await t.press('Alt', 'h');
+      await t.settled();
+      for (const key of keys) {
+        await t.press(key);
+        await t.settled();
+      }
+      await said('after ' + what);
+      expect(what + ': it asked for a page', (await t.commands('curl')).length > asked, true);
+      await t.press('Escape');
+      await t.settled();
+    }
+    expect('requests to other hosts', t.requests.filter((u) => new URL(u).host !== new URL(opt.url).host).join(), '');
+    expect('commands without an answer', (await t.commands('curl')).filter((s) => s === null || s < 0).length, 0);
+    await t.works('help');
+    return `the message ${took} ms after F1`;
+  },
+
+  // The site's page: what it says before anything is downloaded, one version and no other place, the notices,
+  // what the program can reach of the site's storage, and where the page keeps its own
+  async site(t) {
+    const { text, version, credits, loaded } = t.launcher, root = credits.replace(/ide\/v\/[0-9a-f]+\/credits\.html$/, '');
+    expect('the version', version, opt.version ?? /^[0-9a-f]{64}$/);
+    expect('the credits', credits, root + 'ide/v/' + version + '/credits.html');
+    expect('loaded before the button', loaded.filter((u) => !/favicon/.test(u)).join(), '');
+    expect('it says what it needs', /JSPI/.test(text) && /help is not here/.test(text), true);
+    expect('it says what it is not', /not an official build of the QB64-PE project/.test(text), true);
+    expect('it says what stays', /what is not saved is lost\.[^]*stay in this browser at this address[^]*data of this site is cleared[^]*preview do not move/.test(text.replace(/\s+/g, ' ')), true);
+    const [, open, run] = /downloads (\d+) MB when it opens, and (\d+) MB more at the first F5/.exec(text) ?? [];
+    const files = await t.ide(`fetch('${root}ide/v/${version}/run/files.json').then((r) => r.json()).then((l) => Object.values(l.files).reduce((sum, f) => sum + f.packed, 0))`);
+    expect('the size of the first F5', Number(run), Math.ceil(files / 1e6));
+    await t.type('$CONSOLE:ONLY\nPRINT "from the site"; 6 * 7\nSYSTEM\n');
+    await t.settled();
+    await t.run();
+    expect('its output', await t.output(), 'from the site 42 \n');
+    expect('what the program can see', await t.inFrame(`[self.origin, ...['localStorage', 'sessionStorage', 'caches'].map((n) => { try { return typeof self[n] + self[n]; } catch (e) { return e.name; } })].join()`),
+      'null,SecurityError,SecurityError,SecurityError');
+    expect('databases for the program', await t.inFrame('new Promise((done) => { try { const r = indexedDB.open("x"); r.onsuccess = () => done("open"); r.onerror = () => done("error"); } catch (e) { done(e.name); } })'), 'SecurityError');
+    await t.press('x');
+    // the home directory, as every page does, under its own address and not the version's
+    expect('what the page keeps', await t.ide('indexedDB.databases().then((d) => [...d.map((x) => x.name), localStorage.length, sessionStorage.length].join())'),
+      'qbooster:' + new URL(opt.url).pathname + ':files,0,0');
+    const used = t.requests.filter((u) => !/favicon/.test(u)), ours = [opt.url.replace(/\?.*/, ''), root + 'ide/v/' + version + '/'];
+    expect('requests elsewhere', used.filter((u) => !ours.some((o) => u.startsWith(o)) && !/^[0-9a-f]{64}\.gz$/.test(u.replace(root + 'ide/files/', ''))).join(), '');
+    expect('requests for the compiler', used.some((u) => u.startsWith(root + 'ide/files/')), true);
+    const opened = await t.ide(`Promise.all(${JSON.stringify([...new Set(used)].filter((u) => u.startsWith(ours[1]) && !u.includes('/run/')))}.map((u) => fetch(u).then((r) => r.arrayBuffer()).then((b) => b.byteLength))).then((n) => n.reduce((a, b) => a + b, 0))`);
+    expect('the size to open is not less than what was loaded', Number(open) * 1e6 >= opened && Number(open) * 1e6 < opened + 2e6, true);
+    const notices = await t.ide(`(async () => { const page = await (await fetch('${credits}')).text(), doc = new DOMParser().parseFromString(page, 'text/html'), got = [];
+      for (const a of doc.querySelectorAll('a[href^="licenses/"]')) { const r = await fetch(new URL(a.getAttribute('href'), '${credits}')); got.push(a.getAttribute('href') + (r.ok ? '' : ' ' + r.status) + ' ' + (await r.text()).length); }
+      return got; })()`);
+    expect('notices', notices.length >= 12 && notices.every((n) => /^\S+ [1-9]\d*$/.test(n)), true);
+    expect('the notice of QB64-PE', await t.ide(`fetch(new URL('licenses/QB64-PE.txt', '${credits}')).then((r) => r.text())`), /Galleon[^]*Permission is hereby granted/);
+    return `version ${version.slice(0, 12)}, ${open} MB and ${run} MB, ${notices.length} notices`;
+  },
+
+  // A program saved where the IDE starts is there at the next visit, and one that was not saved is not. With
+  // --update, a program that is run between the two, the next visit has another version of the page
+  async saved(t) {
+    await t.type('$CONSOLE:ONLY\nPRINT "kept"; 6 * 7\nSYSTEM\n');
+    await t.settled();
+    await t.press('Control', 's');
+    await t.shows(/< *Cancel *>/);
+    await t.shows(/Path: \/home\/web_user$/);
+    await t.press('Enter');
+    await until('the file', () => t.ide('FS.analyzePath("/home/web_user/untitled.bas").exists && Module.qbrtStorageIdle()'));
+    await t.settled();
+    await t.type("'unsaved");
+    await t.settled();
+    const version = 'document.querySelector("base")?.href ?? ""', before = await t.ide(version);
+    if (opt.update)
+      console.log(execFileSync(opt.update, { encoding: 'utf8', timeout: 120000 }).trim());
+    await t.ide('window.__old = 1');
+    t.leaves = true;
+    t.page.send('Page.reload').catch(() => {});
+    await until('the next visit', () => t.page.eval('!window.__old').catch(() => false));
+    await t.enter();
+    expect('another version', await t.ide(version) !== before, !!opt.update);
+    const kept = async () => (await t.lines()).filter((l) => /"kept"|unsaved/.test(l)).map((l) => l.trim().slice(2).trim()).join();
+    expect('the editor at the next visit', await kept(), '');
+    await t.press('Control', 'o');
+    await t.shows(/< *Cancel *>/);
+    await t.type('untitled.bas\n');
+    await t.shows(/PRINT "kept"/i);
+    expect('the program', await kept(), 'Print "kept"; 6 * 7');
+    await t.run();
+    expect('its output', await t.output(), 'kept 42 \n');
   },
 
   // A conformance case opened as a file: the output that qb64pe gave
@@ -688,10 +847,11 @@ const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/fir
 const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
+  link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
 };
 
 let failed = 0;
-for (const name of names.length ? names : Object.keys(checks)) {
+for (const name of names.length ? names : Object.keys(checks).filter((n) => n !== 'site')) {
   if (!checks[name]) {
     console.error('web-ide-test: no check ' + name);
     process.exit(2);

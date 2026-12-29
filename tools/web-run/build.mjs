@@ -13,7 +13,9 @@
 // BuildError. The next build() works after any failure, also one started at once.
 //
 // The files the tools need are downloaded at the first build, from this file's directory, and checked
-// against the SHA-256 sums in files.json (scripts/web-run.sh writes it). Objects are kept as long as the
+// against the SHA-256 sums in files.json (scripts/web-run.sh writes it). A file with a url in files.json
+// (scripts/web-pack.mjs) comes from there, compressed with gzip in packed bytes; the sum is that of the
+// unpacked file, and the url has it in its name, so the browser may keep the file for as long as it likes. Objects are kept as long as the
 // Builder: a part is compiled again only when it, a file all parts share, the arguments, the kit or the
 // compiler changed.
 
@@ -240,35 +242,93 @@ export class Builder {
   async #load(signal, onprogress) {
     if (!crypto.subtle)
       throw new BuildError('download', 'This page can check its downloads only on a secure address: https, or localhost.');
-    const get = async (path, read) => {
-      try {
-        const r = await fetch(new URL(path, import.meta.url), { signal });
-        if (!r.ok)
-          throw new Error(`the server answered ${r.status}`);
-        return await read(r);
-      } catch (e) {
-        if (e instanceof BuildError || signal.aborted)
-          throw signal.reason ?? e;
-        throw new BuildError('download', `Cannot download ${path}: ${e.message}.`);
+    // read() gives what is in the answer, or null when that is damaged. A download that fails, or that is damaged,
+    // is started once more, past what the browser keeps: that may be the damaged file, or the answer that there
+    // is none. So is one from which nothing comes for a while. What counts is the time without anything from any
+    // of the downloads, as they wait for each other: over a slow connection all of them may take minutes. For the
+    // tests, window.qbrtPatience is another limit, in ms.
+    const patience = globalThis.qbrtPatience ?? 30000;
+    let heard = 0;
+    const get = async (path, read, url = path, first = 'default') => {
+      let failed;
+      for (const cache of [first, 'reload']) {
+        const silent = new AbortController();
+        heard = performance.now();
+        const watch = setInterval(() => performance.now() - heard > patience && silent.abort(), patience / 20);
+        try {
+          const r = await fetch(new URL(url, import.meta.url), { signal: AbortSignal.any([signal, silent.signal]), cache });
+          heard = performance.now();
+          if (!r.ok)
+            throw new Error(`the server answered ${r.status}`);
+          const got = await read(r);
+          signal.throwIfAborted();
+          if (got !== null)
+            return got;
+          failed = `${path} is not the file this page was made with: its checksum differs`;
+        } catch (e) {
+          signal.throwIfAborted();
+          const why = silent.signal.aborted ? `nothing came for ${Math.round(patience / 1000)} seconds` : e instanceof TypeError ? 'the connection failed' : e.message;
+          failed = `Cannot download ${path}: ${why}`;
+          // a change of the network breaks every connection, and takes a moment
+          if (cache !== 'reload')
+            await new Promise((go) => setTimeout(go, patience / 15));
+        } finally {
+          clearInterval(watch);
+        }
+        signal.throwIfAborted();
       }
+      throw new BuildError('download', failed + '. Check the connection and try again.');
     };
-    const list = await get('files.json', (r) => r.json());
-    const total = Object.values(list.files).reduce((sum, f) => sum + f.size, 0);
+    const text = async (r) => {
+      const decode = new TextDecoder(), reader = r.body.getReader();
+      let all = '';
+      for (let chunk; !(chunk = await reader.read()).done;) {
+        all += decode.decode(chunk.value, { stream: true });
+        heard = performance.now();
+      }
+      return all;
+    };
+    const [list, worker] = await Promise.all([get('files.json', async (r) => JSON.parse(await text(r))), get('worker.mjs', text)]);
+    const total = Object.values(list.files).reduce((sum, f) => sum + (f.packed ?? f.size), 0);
     let done = 0;
-    onprogress('download', 0, total);
-    const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(([path, f]) => get(path, async (r) => {
-      const bytes = new Uint8Array(f.size), reader = r.body.getReader();
+    const count = (n) => {
+      heard = performance.now();
+      onprogress('download', done = Math.min(done + n, total), total);
+    };
+    count(0);
+    // the bytes of a stream, or null when it has another length
+    const collect = async (stream, size, onchunk) => {
+      const bytes = new Uint8Array(size), reader = stream.getReader();
       let at = 0;
       for (let chunk; !(chunk = await reader.read()).done;) {
-        if (at + chunk.value.length <= f.size)
+        if (at + chunk.value.length <= size)
           bytes.set(chunk.value, at);
         at += chunk.value.length;
-        onprogress('download', done += chunk.value.length, total);
+        onchunk?.(chunk.value.length);
       }
-      if (at !== f.size || await hex(bytes) !== f.sha256)
-        throw new BuildError('download', `${path} is not the file this page was made with: its checksum differs. Reload the page to try again.`);
-      return [path, bytes];
-    }))));
+      return at === size ? bytes : null;
+    };
+    const unpack = async (r, size) => {
+      const chunks = [], reader = r.body.getReader();
+      for (let chunk; !(chunk = await reader.read()).done;) {
+        chunks.push(chunk.value);
+        count(chunk.value.length);
+      }
+      const file = new Blob(chunks), [a, b] = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+      // a server may name the compression in a header, and then the browser has unpacked the file already
+      if (a !== 0x1f || b !== 0x8b)
+        return collect(file.stream(), size);
+      // damaged: DecompressionStream fails
+      return collect(file.stream().pipeThrough(new DecompressionStream('gzip')), size).catch(() => null);
+    };
+    const data = Object.fromEntries(await Promise.all(Object.entries(list.files).map(async ([path, f]) => {
+      const read = async (r) => {
+        const bytes = await (f.url ? unpack(r, f.size) : collect(r.body, f.size, count));
+        return bytes && await hex(bytes) === f.sha256 ? bytes : null;
+      };
+      // a file with an address of its own is good whatever its age
+      return [path, await get(path, read, f.url, f.url ? 'force-cache' : 'default')];
+    })));
     const compile = (path) => WebAssembly.compile(data[path]);
     const paths = Object.keys(data), under = (dir) => paths.filter((p) => p.startsWith(dir));
     const modules = {};
@@ -280,6 +340,7 @@ export class Builder {
     const files = Object.fromEntries([...kit, ...under('clang/include/').map((p) => 'kit/' + p), ...extra].map((p) => ['/' + p, data[p.replace(/^kit\/clang/, own ? 'clang' : 'kit/clang')]]));
     return {
       manifest: JSON.parse(decoder.decode(data['kit/manifest.json'])), glue: data[GLUE], id: list.id, extra: extra.map((p) => '/' + p),
+      worker: URL.createObjectURL(new Blob([worker], { type: 'text/javascript' })),
       init: {
         files, clang: { modules, loader: data['clang/clang.mjs'] },
         qbooster: { module: await compile('qbooster/qbooster.wasm'), loader: data['qbooster/qbooster.mjs'] },
@@ -292,11 +353,13 @@ export class Builder {
     const job = {}, result = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
     let w = this.#workers.find((x) => !x.job);
     if (!w) {
-      w = { worker: new Worker(new URL('worker.mjs', import.meta.url), { type: 'module' }) };
+      w = { worker: new Worker(tools.worker, { type: 'module' }) };
       this.#workers.push(w);
       w.worker.onerror = (e) => {
         e.preventDefault();
-        w.job?.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'worker.mjs cannot be loaded') + '.'));
+        // its script has no checksum: it is downloaded again
+        this.#tools = null;
+        w.job?.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'the browser does not say why') + '.'));
       };
       w.worker.onmessage = ({ data }) => {
         if (data.failed)

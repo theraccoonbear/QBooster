@@ -18,6 +18,8 @@
 #   runtime/page.js                       the one copy of the page code
 #   apps/NAME/                            each publishable app's page, loading
 #                                         ../../runtime/page.js
+#   apps/ide/index.html, ide/             the browser IDE (scripts/web-ide-publish.sh's page/ and
+#                                         ide/; docs/adr/1767-*.md)
 # The page of an app of kind reusable also gets credits.html, which names the commit it was built from,
 # and a link to it; apps.json has the commit too, and @COMMIT@ in a licence address is replaced by it.
 # Every publishable app of the manifest needs a PAGE_DIR; a PAGE_DIR for an
@@ -81,7 +83,11 @@ for name in $(jq -r '.apps[] | select(.source.kind == "pin" or .source.kind == "
     sha=${COMMIT[$name]:-$("$ROOT/scripts/app-pin.sh" --manifest "$MANIFEST" "$name")} && [ -n "$sha" ] || die "$name: no pinned commit"
     pins=$(jq -c --arg n "$name" --arg s "$sha" '. + {($n): $s}' <<<"$pins")
 done
-jq --argjson pins "$pins" --argjson run "${GITHUB_RUN_NUMBER:-null}" '(if $run then {run: $run} else {} end) + {apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue, licence}
+# the IDE's notices are in its version (docs/adr/1767-*.md)
+ide=$(sed -n 's/.*<meta name="ide-version" content="\([0-9a-f]*\)">.*/\1/p' "${PAGE[ide]:-none}/page/index.html" 2>/dev/null)
+jq --argjson pins "$pins" --arg ide "$ide" --argjson run "${GITHUB_RUN_NUMBER:-null}" '(if $run then {run: $run} else {} end) + {apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue,
+        licence: (if .source.kind == "ide" then .licence + {url: "ide/v/\($ide)/credits.html"} else .licence end)}
+    + (if .action then {action} else {} end)
     + (if .credit then {credit: (.credit + {commit: $pins[.name]})} else {} end)
     + (if .source.kind == "reusable" then {built: {repo: .source.repo, commit: $pins[.name]}} else {} end)
     | .built.commit as $commit | if $commit then .licence.url |= gsub("@COMMIT@"; $commit) else . end]}' \
@@ -95,6 +101,11 @@ for name in $(jq -r '.apps[].name' "$MANIFEST"); do
     fi
     src=${PAGE[$name]:-}
     [ -n "$src" ] || die "no page directory for the publishable app $name"
+    if [ "$(jq -r --arg n "$name" '.apps[] | select(.name == $n) | .source.kind' "$MANIFEST")" = ide ]; then
+        cp -r "$src/page" "$OUT/apps/$name" && cp -r "$src/ide" "$OUT/ide" || exit 2
+        echo "web-site: apps/$name and ide/"
+        continue
+    fi
     cmp -s "$src/page.js" "$ROOT/runtime/backends/browser/page.js" || die "$src/page.js is not this checkout's runtime/backends/browser/page.js"
     cp -r "$src" "$OUT/apps/$name" || exit 2
     up=$(jq -r --arg n "$name" '.apps[] | select(.name == $n) | .storage_key_up // 0' "$MANIFEST")

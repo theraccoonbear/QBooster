@@ -9,8 +9,8 @@ SUB web_ide_source
     IF idemode = 0 THEN EXIT SUB
     web_ide_file = FREEFILE
     OPEN tmpdir$ + "web-ide.txt" FOR OUTPUT AS #web_ide_file
-    ' scripts/apps-check.sh and scripts/web-unpublished-test.sh look for this text in what is to be published
-    PRINT #web_ide_file, "web-ide: this build must not be published"
+    ' scripts/apps-check.sh knows the IDE by this text, wherever it is
+    PRINT #web_ide_file, "web-ide: this is the QB64-PE IDE"
     PRINT #web_ide_file, idepath$
     PRINT #web_ide_file, ideprogname$
     CLOSE #web_ide_file

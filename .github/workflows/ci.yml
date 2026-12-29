@@ -681,7 +681,7 @@ jobs:
 
   # The page that compiles and runs BASIC by itself (docs/adr/1731-*.md), in headless Chrome. The
   # compiler is fetched here, by checksum, because the container has no network. Nothing of it is
-  # kept: publishing it needs a go-ahead (scripts/web-unpublished-test.sh).
+  # kept (scripts/web-unpublished-test.sh); the IDE's page has a build of its own.
   web-run:
     runs-on: ubuntu-24.04
     env:
@@ -693,7 +693,8 @@ jobs:
       - run: scripts/dev.sh make TARGET=wasm web-run-test
 
   # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
-  # in headless Chrome. Nothing of it may be kept, screenshots included (scripts/web-unpublished-test.sh).
+  # in headless Chrome. What the site publishes of it (scripts/web-ide-publish.sh, docs/adr/1767-*.md) is kept
+  # for the site job; nothing else is, screenshots included (scripts/web-unpublished-test.sh).
   web-ide:
     runs-on: ubuntu-24.04
     env:
@@ -703,6 +704,13 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/fetch-web-clang.sh
       - run: scripts/dev.sh make TARGET=wasm web-ide-test
+      - run: scripts/dev.sh scripts/web-ide-publish.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-app-ide
+          path: build/web-apps/ide/
+          retention-days: 1
+          if-no-files-found: error
 
   # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
@@ -781,12 +789,12 @@ jobs:
   # The site (docs/adr/1550-*.md): the gallery, the shared page code in runtime/ and each
   # publishable app of apps/apps.json under apps/NAME/ (SSS: the reusable workflow's page).
   # scripts/apps-check.sh --site verifies it; headless Chrome then loads the gallery, follows an
-  # old-style SSS link and runs SSS from apps/sss/ (scripts/web-site-test.sh). The artifact `site`
+  # old-style SSS link, runs SSS from apps/sss/ and uses the IDE (scripts/web-site-test.sh). The artifact `site`
   # is what the pages job publishes. All of that is with the SSS commit of sss.ref. Off pull requests
   # scripts/sss-publish.sh then puts in SSS at the commit to publish, if that builds and starts; if not,
   # the site stays as tested and the run's summary says so (docs/adr/1773-*.md).
   site:
-    needs: [sss-web-ref, sss-web-reusable, web-apps]
+    needs: [sss-web-ref, sss-web-reusable, web-apps, web-ide]
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -814,6 +822,7 @@ jobs:
         with:
           name: site
           path: build/site/
+          retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -824,7 +833,10 @@ jobs:
   # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
   # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only runs
   # on main and pull requests from this repository deploy; a fork's never does. The web job
-  # (SSS's own page, web-test) must pass too.
+  # (SSS's own page, web-test) must pass too. scripts/pages-deploy.sh makes one commit, stores what
+  # the site and the previews share once, and removes the previews of closed pull requests
+  # (docs/adr/1767-*.md). A preview is deployed by the base branch's script, so that a mistake in the
+  # script of a pull request reaches the branch only after the merge.
   pages:
     needs: [web, site]
     if: >-
@@ -833,11 +845,19 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pull-requests: read
+    # queue: max: without it a third job in the group cancels the one that waits (#407)
     concurrency:
       group: gh-pages
       cancel-in-progress: false
+      queue: max
     steps:
-      - if: github.event_name != 'pull_request'
+      # off pull requests there is no base: its own commit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      # a base from before the script
+      - if: hashFiles('scripts/pages-deploy.sh') == ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -849,17 +869,12 @@ jobs:
         run: scripts/pages-order.sh site >>"$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
-      # keep_files: a deploy adds and replaces files and never removes another's directory
+      # without a number: main's site, at the root
       - if: steps.order.outputs.deploy != 'false'
-        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: gh-pages
-          publish_dir: site
-          destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
-          keep_files: true
-          user_name: github-actions[bot]
-          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+        run: scripts/pages-deploy.sh site $PR_NUMBER
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
 
   pages-comment:
     needs: pages

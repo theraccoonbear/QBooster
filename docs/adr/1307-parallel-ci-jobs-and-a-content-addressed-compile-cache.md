@@ -65,7 +65,7 @@ Every `ci.yml` run asks for four macOS jobs (`sdl2-macos (straight)`, `sdl2-maco
 - `ci.yml`, `oracle.yml`, `sanitize.yml` and `sss-determinism.yml` have a workflow-level `concurrency` group. For a `pull_request` event the group is the workflow and the pull request number, with `cancel-in-progress: true`: a new run for a pull request cancels that pull request's older run of the same workflow, queued or running, and its jobs give their runners back.
 - Every other event (pushes to `main`, schedules, manual runs) gets a group of its own run ID and `cancel-in-progress: false`, so no such run is ever cancelled or replaced. A plain shared group would not do for `main`: GitHub keeps one running and one pending run per group and cancels the pending one when a third arrives, whatever `cancel-in-progress` says (the same mechanism as #407).
 - Merge-train branches are pull requests like any other: only a train's older commits lose their run; the latest head always runs to the end.
-- The `pages` job keeps its own job-level `gh-pages` group unchanged, and `pages-cleanup.yml` keeps its group. A cancelled run's pending `pages` job leaves that group, so this does not add to #407; a deploy cancelled mid-way is replaced by the newer run's deploy of the same `pr-N/`.
+- The `pages` job keeps its own job-level `gh-pages` group, and `pages-cleanup.yml` keeps its group (since ADR-1767 both with `queue: max`). A cancelled run's pending `pages` job leaves that group, so this does not add to #407; a deploy cancelled mid-way is replaced by the newer run's deploy of the same `pr-N/`.
 
 ### Consequences
 
