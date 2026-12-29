@@ -196,6 +196,8 @@ void qbrt_tmp_release(size_t mark) {
         if (s->pins) {
             if (--s->pins || !s->dead)
                 continue;
+            if (s->dead == 2)
+                qbrt_arr_drop(s);
             s->dead = 0;
         }
         if (pool_n < POOL_MAX && s->cap == POOL_CAP) {

@@ -22,7 +22,7 @@ typedef struct qbrt_str {
     int32_t len;
     int32_t cap;
     uint8_t tmp; /* 1 = statement temporary, freed by qbrt_tmp_free_to() */
-    uint8_t dead;  /* 1 = its variable is gone; freed with its last pin */
+    uint8_t dead;  /* 1 = its variable is gone; freed with its last pin. 2 = it holds the memory of an array: qbrt_arr_pin() */
     int32_t pins;  /* the statements that still use it: qbrt_str_pin() */
     struct qbrt_field *field; /* FIELD: the record buffer window this string mirrors, or NULL */
 } qbrt_str;
@@ -1044,11 +1044,15 @@ typedef struct qbrt_array {
     int32_t flags;
     qbrt_udt_ops *ops; /* an array of a TYPE; NULL otherwise */
     struct qbrt_mem_lock *lock; /* _MEM(array): made on first use, renewed by DIM/REDIM */
+    qbrt_str *hold; /* made by the first qbrt_arr_pin() of data; has the pins */
 } qbrt_array;
 
 /* The unallocated state. */
 void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str);
 void qbrt_arr_init_udt(qbrt_array *a, int32_t ndims, int32_t elsize, qbrt_udt_ops *ops);
+/* elem, whose memory in the array is not freed before the mark's temporaries are */
+void *qbrt_arr_pin(qbrt_array *a, void *elem);
+void qbrt_arr_drop(qbrt_str *hold); /* its last pin is gone: frees that memory */
 /* DIM: bounds are (lower, upper) pairs in subscript order. Error 10 if the
  * array is already allocated. */
 void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds);

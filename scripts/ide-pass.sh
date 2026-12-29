@@ -39,7 +39,7 @@ native-build)
         timeout 1800 scripts/cc-program.sh --objdir "$OUT/obj-$o" "$OUT/$o" "$OUT/c/qb64pe.c" cc $(make --no-print-directory -s BACKEND=headless print-cflags) -O2 -Iruntime/core \
             -- $(make --no-print-directory -s BACKEND=headless print-libs) </dev/null >"$OUT/cc-$o.log" 2>&1
         [ -x "$OUT/$o" ] || die "the C did not compile at -$o"
-        echo "native $o, $(cat "$OUT"/c/*.c | grep -o 'qbrt_str_pin(' | wc -l) places that pin an element: $(stat -c %s "$OUT/$o") bytes, $(($(now) - start)) ms to compile"
+        echo "native $o, $(cat "$OUT"/c/*.c | grep -oE 'qbrt_(str|arr)_pin[(]' | wc -l) places that pin an element: $(stat -c %s "$OUT/$o") bytes, $(($(now) - start)) ms to compile"
     done
     ;;
 variant)
