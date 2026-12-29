@@ -15,7 +15,9 @@
 #   - a key already buffered when END begins does not end it (END drops it);
 #   - INPUT on the screen waits, takes the script's keys, and stops the same way
 #     when none can come (docs/adr/1599-*.md); so does INPUT$, which in a $CONSOLE:ONLY program
-#     never gets a key.
+#     never gets a key;
+#   - the music of PLAY reaches the device while a console program waits for a line, at INPUT, LINE INPUT
+#     and END's prompt, straight through and host-driven (docs/adr/1339-*.md). qb64pe plays it then.
 # With BACKEND=sdl2 the programs' text page is shown in a window (ADR-1655), which can always take a
 # key, so the checks of the stop with no key to come expect END to wait instead.
 #
@@ -175,6 +177,32 @@ build "$T/keys_console.bas" keys_console; check "a console program with INPUT\$ 
 run keys_console "$RUN_TIMEOUT" ''
 [ "$(status keys_console)" = 1 ] && [ "$(cat "$T/keys_console/err")" = "$no_key" ] && [ "$(cat "$T/keys_console/out")" = start ]
 check "INPUT\$ in a console program, which no key reaches: the message and status 1" $?
+
+# Music while a console program waits for a line. The line comes from here once the tune, a second long, has
+# reached the device, or after 5 seconds without it.
+heard() { # WAV FRAMES
+    local i
+    for ((i = 0; i < 100; i++)); do
+        [ -f "$1" ] && [ $(($(wc -c <"$1") - 44)) -ge $(($2 * 8)) ] && { echo music; return; }
+        sleep 0.05
+    done
+    echo silence
+}
+music='PLAY "MBT240L4CDEF"' frames=40000
+for wait in 'INPUT a$' 'LINE INPUT a$' END; do
+    name=music_${wait%% *}
+    printf '$CONSOLE:ONLY\n%s\n%s\nPRINT "got "; a$\nSYSTEM\n' "$music" "$wait" >"$T/$name.bas"
+    build "$T/$name.bas" "$name"; check "a program with music and $wait builds" $?
+    for mode in straight host; do
+        exec_mode=(-u QBRT_EXEC)
+        [ $mode = straight ] || exec_mode=(QBRT_EXEC=host)
+        rm -f "$T/$name/tune.wav"
+        heard "$T/$name/tune.wav" $frames | tee "$T/$name/line" |
+            env "${exec_mode[@]}" QBRT_AUDIO_WAV="$T/$name/tune.wav" timeout "$RUN_TIMEOUT" "$T/$name/$name" >"$T/$name/out" 2>"$T/$name/err"
+        [ "${PIPESTATUS[2]}" = 0 ] && [ "$(cat "$T/$name/line")" = music ] && { [ "$wait" = END ] || grep -q 'got music$' "$T/$name/out"; }
+        check "music is heard while $wait waits, $mode" $?
+    done
+done
 
 if [ "$fail" -ne 0 ]; then
     echo "end-wait-test: $fail failed"

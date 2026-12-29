@@ -1,8 +1,9 @@
-' browser: lines of console input typed into the page: before the program asks, after it, pasted, composed; and END's Enter (docs/adr/1830-*.md)
+' browser: lines of console input typed into the page: before the program asks, after it, pasted, composed; and END's Enter (docs/adr/1830-*.md); music plays meanwhile (docs/adr/1339-*.md)
 $CONSOLE:ONLY
 DIM a AS STRING, b AS STRING, n AS LONG, i AS LONG
 PRINT "begin"
 DO UNTIL _FILEEXISTS("/tmp/go"): _LIMIT 100: LOOP
+PLAY "MBT60L1CDEF"
 LINE INPUT "first: ", a
 LINE INPUT "second: ", b
 PRINT "["; a; "]["; b; "]"
