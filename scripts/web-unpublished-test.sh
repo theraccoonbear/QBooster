@@ -34,6 +34,8 @@ NAMES=':(.*[^A-Za-z0-9])?(web-(run|kit|clang|llvm|ide)|web-apps?[/-]ide)([^A-Za-
 # a FILE:LINE with one of the names, and those that may have one: FILE:LINE as extended regular
 # expressions for all of it, LINE without the spaces around it
 ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit|ide):|- web-(run|kit|ide)|web-(run|kit|ide)=\$\{\{ needs\.web-(run|kit|ide)\.result \}\})
+\.github/workflows/ci\.yml:if: \$\{\{ !contains\(fromJSON\(needs\.changes\.outputs\.reuse\), '"'"'web-(run|kit)'"'"'\) \}\}
+scripts/ci-reuse-test\.sh:(web-(run|kit|ide)\|success|SITE="[a-z -]*")
 \.github/workflows/ci\.yml:- run: scripts/dev\.sh make TARGET=wasm web-(run|kit|ide)-test
 \.github/workflows/(ci|web-llvm)\.yml:- run: scripts/fetch-web-clang\.sh
 \.github/workflows/ci\.yml:- run: scripts/dev\.sh scripts/web-ide-publish\.sh

@@ -168,11 +168,12 @@ scripts/         one entry a line, in order of name
   cc-cached.sh  compile one C file to an object; with QBOOSTER_CC_CACHE, reuse the object of an identical earlier compile, keyed on the preprocessed source, the command line and the toolchain; cc-program.sh compiles each part through it when QBOOSTER_CC_CACHE is set; ADR-1307
   cc-program.sh  compiles a translated program, a split one's parts in parallel, and links it; ADR-1309
   ci-cc-cache.sh  CI: the compile cache's prefix, records and pruning
-  ci-gate.sh  CI "All checks pass"; --filtered ios=false lets only a filtered ios be skipped; ADR-1307 addendum
+  ci-gate.sh  CI "All checks pass"; --filtered ios=false lets only a filtered ios be skipped, ADR-1307 addendum; --reused the jobs that passed in an earlier run
   ci-gate-test.sh
   ci-image.sh  CI: build or load it
   ci-ios-paths.sh  whether a pull request changes a path the ios job alone covers; always yes off pull requests and on train/*
   ci-kvm.sh  CI: /dev/kvm for the runner's user
+  ci-reuse.sh with ci-reuse-test.sh  which jobs a run on main leaves out because a finished run has passed them with the same files; ADR-1802
   clipboard-test.sh with xclip.c  `_CLIPBOARD$` between two programs on an X server of its own, the sdl2 build against qb64pe's; ADR-1709
   cocoa-window-test.sh  the window cases with real Cocoa windows on macOS; ADR-1304
   conformance.sh  -j N: cases in parallel, output in a fixed order; --host-driven, --watchdog; --split: every program with a procedure split, each part compiled apart; ADR-1309
@@ -205,11 +206,11 @@ scripts/         one entry a line, in order of name
   macos-ios-deps.sh  the iOS job's tools
   macos-sdl2-deps.sh  Homebrew's SDL2 and tools on the macOS CI runner; ADR-1304
   macos-sss.sh  SSS for macOS as one executable: SDL2 2.32.10 from its pinned release linked statically through SDL2_CONFIG, build/macos/ARCH/dist/sss and a zip holding only it; ADR-1462
-  merge-pr.sh  guarded PR merge; refuses while main is red, except `--fixes-red RUN_ID` for the PR that fixes it
+  merge-pr.sh  guarded PR merge on the checks of the exact head, `--local` also builds and tests here; refuses while main is red, except `--fixes-red RUN_ID` for the PR that fixes it
   merge-pr-test.sh
   midnight-test.sh  every case that reads TIMER across midnight; ADR-1359
   native-app-lib.sh  sourced by switch-app.sh and vita-app.sh: the generated object holding an app's name and baked arguments
-  nightly-release.sh  the `nightly` pre-release: a green ci run's artifacts as stable-named single-file assets, SHA256SUMS and notes from tools/nightly/notes.md.in; run only by .github/workflows/nightly.yml, the one place that moves the tag; ADR-1506
+  nightly-release.sh  the `nightly` pre-release: the artifacts of a green ci run with every job as stable-named single-file assets, SHA256SUMS and notes from tools/nightly/notes.md.in; run only by .github/workflows/nightly.yml, the one place that moves the tag; ADR-1506
   nightly-release-test.sh  nightly-release.sh on fixtures and a stub gh
   oracle-programs.sh  the oracle programs built with qbooster against their qb64pe builds' transcripts; --bless, --check, --keywords; ADR-1345
   oracle-programs-test.sh
