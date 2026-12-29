@@ -46,7 +46,7 @@ scripts/web-(kit|kit-test|run-test|ide-test|ide-source)\.mjs:.*
 tools/web-ide/[a-z0-9.-]*:.*
 tools/web-run/[a-z.]*:.*'
 FILES=(build/web-run-pages/page/index.html build/web-run-pages/page/clang/llvm.core.wasm build/web-run-pages/page/kit/lib/libqbrt.a build/web-kit/lib/libqbrt.a
-    build/web-kit-test/strings.kit/jspi/program.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs
+    build/web-kit-test/strings.kit/jspi/strings.wasm build/web-clang/llvm.core.wasm build/web-clang/clang.mjs
     build/web-ide/page/index.html build/web-ide/page/jspi/qb64pe.data build/web-ide/page/jspi/qb64pe.wasm build/web-ide/tree/source/qb64pe.bas
     build/web-ide/stage/internal/temp/web-ide.txt build/web-ide-test.x/server.txt)
 
