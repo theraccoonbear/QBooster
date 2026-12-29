@@ -27,7 +27,7 @@ qb64pe has the same defect. Its order is fixed by its C++ and g++ (ADR-1129), an
 - The generated C does not depend on the C compiler's order for these statements, so the browser build (clang) and the native build (gcc) print the same.
 - A program without a FUNCTION call in a subscript, operand or value of such a statement pays nothing: its C is the same as before. This was checked by translating the conformance cases, the apps, and SSS with its tools and tests before and after: apart from the new cases, 5 conformance cases changed, and no app. A statement with such a call pays one comparison for each subscript. SSS has 38 of them, all `array(k) = FUNCTION(...)`, most of them in the reading of the keys.
 - Where qb64pe uses freed memory, qbooster gives the result that qb64pe gives when the call is written before the statement. The differences to that are the ones that follow from the order: what was read before the call keeps its value.
-- Statements that take no element's address (`PSET`, `LINE`, `CIRCLE`, `LOCATE`, `COLOR`, `SEEK`, `OPEN` and others with their own hook) still leave the order of their operands to the C compiler. They do not touch freed memory; the order is a separate defect.
+- Statements that take no element's address (`PSET`, `LINE`, `CIRCLE`, `LOCATE`, `COLOR`, `SEEK`, `OPEN` and others with their own hook) still leave the order of their operands to the C compiler. They do not touch freed memory; the order is a separate defect (#825).
 
 ## Evidence
 
