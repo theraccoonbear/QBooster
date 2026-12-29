@@ -796,6 +796,10 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     if (t == QT_UDT && !d->udt)
         d->udt = a->udt;
     Var *v = find_typed_of(s, d->name, t, 1);
+    /* qb64pe: "Name already in use" for a second name(), "Array already listed as STATIC" for name(bounds) */
+    Var *named = v && v->opened_in ? v : d->as_type != QT_NONE ? a : NULL;
+    if (s->cur->static_decl && s->proc && named && named->opened_in == s->proc)
+        fatal_at(d->line, "array '%s%s' is already defined", d->name, d->suffix);
     /* a second DIM of a dynamic array allocates it again, or raises error 10
      * at run time if it is allocated (conformance/arr_dup) */
     int same_scope = v && (v->owner == s->proc || !s->proc);
