@@ -1,8 +1,0 @@
-1065 LICENSE.txt
-108207 asyncify/mars22.js
-211275 asyncify/mars22.wasm
-714 config.js
-1027 credits.html
-1714 index.html
-104440 jspi/mars22.js
-186547 jspi/mars22.wasm
