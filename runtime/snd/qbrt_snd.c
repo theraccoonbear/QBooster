@@ -25,13 +25,13 @@ static int attached[MIX_STREAMS + 1]; /* the order the streams were made in, 0 f
 static int attach_count;
 
 static void flush(void) {
+    if (stage_frames == 0)
+        return; /* before the rate is asked for, which opens the device: a silent program opens none */
     int rate = qbrt_plat_audio_rate();
     if (rate <= 0) {
         stage_frames = 0; /* no device: samples are dropped */
         return;
     }
-    if (stage_frames == 0)
-        return;
     size_t took = qbrt_plat_push_audio(stage, stage_frames, rate);
     if (took > stage_frames)
         took = stage_frames;

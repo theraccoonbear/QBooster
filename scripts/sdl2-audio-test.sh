@@ -12,6 +12,7 @@
 #     out, is frame for frame the QBRT_AUDIO_WAV capture of what was pushed
 #     (snd_raw_play pushes no all-zero frame), at the rate the WAV header gives;
 #   - QBRT_AUDIO_DRAIN=never opens no device and keeps the accumulating queue;
+#   - a program without sound opens no device;
 #   - the frames that the voices of SOUND and PLAY make on the device are qb64pe's, and they are heard
 #     whatever the program does (docs/adr/1622-*.md: sound-oracle.sh --device, sound-live-test.sh);
 #   - the thread sanitizer finds no race between the program and the audio thread;
@@ -127,6 +128,19 @@ fi
 timeout 300 env BACKEND=sdl2 scripts/sound-live-test.sh >"$T/live.log" 2>&1; rc=$?
 grep -v '^ok' "$T/live.log"
 check "disk: sound goes on whatever the program does" $rc
+
+# A program without sound opens no device, whatever it waits for, as qb64pe's opens none.
+printf '$CONSOLE:ONLY\nPRINT "start"\n_DELAY 0.05\nLINE INPUT a$\nPRINT "got "; a$\nSYSTEM\n' >"$T/silent.bas"
+timeout 30 build/qbooster "$T/silent.bas" -o "$T/silent.c" && timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/silent" "$T/silent.c" $LIBS
+check "a program without sound builds" $?
+for driver in disk nosuchdriver; do
+    d=$T/silent_$driver
+    mkdir -p "$d"
+    printf 'line\n' | (cd "$d" && env -u QBRT_AUDIO_WAV -u QBRT_AUDIO_DRAIN -u QBRT_AUDIO_REQUIRED SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=$driver \
+        SDL_DISKAUDIOFILE="$d/disk.raw" timeout "$RUN_TIMEOUT" "$T/silent" >"$d/out.txt" 2>"$d/err.txt")
+    [ $? = 0 ] && grep -q 'got line$' "$d/out.txt" && [ ! -e "$d/disk.raw" ] && [ ! -s "$d/err.txt" ]
+    check "a program without sound opens no device at _DELAY, LINE INPUT and its end ($driver driver)" $?
+done
 
 if [ "$fail" -ne 0 ]; then
     echo "sdl2-audio-test: $fail failed"
