@@ -14,7 +14,7 @@ What qb64pe 4.5.0 generates (`qb64pe -z`, `internal/temp/main*.txt`, `global.txt
 - Stores into a TYPE element and whole-value assignments (`memcpy` of the bytes, then `qbs_set` per string) are not guarded by `is_error_pending()`, unlike plain array element stores (ADR-0011). After a failed check the store goes to element 0 (`conformance/type_oob`).
 - LBOUND/UBOUND of an array element is a generated function `udt_array_bound_N(dim)` that returns the constant or raises error 9; the TYPE value is not evaluated.
 - A TYPE argument in parentheses is a compile error ("File HEAL(E) not found"). STRING elements pass by reference even in parentheses; numeric elements in parentheses or of another type pass as copies (`type_args`).
-- STATIC locals and the locals of `SUB ... STATIC` keep their values across calls; a STATIC array with constant bounds is allocated once (`static_locals`, `static_sub`, `static_array`, `static_forms`). `STATIC name()` in a SUB or FUNCTION declares an array too, unlike `DIM name()` (ADR-1077): every subscript is error 9 until a REDIM there allocates it, and it then keeps its elements across calls (`static_array_redim`; #800).
+- STATIC locals and the locals of `SUB ... STATIC` keep their values across calls; a STATIC array with constant bounds is allocated once (`static_locals`, `static_sub`, `static_array`, `static_forms`). `STATIC name()` in a SUB or FUNCTION declares an array too, unlike `DIM name()` (ADR-1077): every subscript is error 9 until a REDIM or DIM there allocates it, and it then keeps its elements across calls; a DIM that finds it allocated is error 10 (`static_array_redim`; #800).
 
 ## Decision
 

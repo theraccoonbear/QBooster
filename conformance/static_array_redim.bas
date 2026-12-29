@@ -1,4 +1,4 @@
-' STATIC name() is an array of its own without elements: a REDIM in the SUB allocates it, and it keeps its elements between calls
+' STATIC name() is an array of its own without elements: a REDIM or DIM in the SUB allocates it, and it keeps its elements between calls
 $CONSOLE:ONLY
 DEFLNG A-Z
 TYPE t
@@ -12,6 +12,7 @@ CALL rec(3)
 FOR r = 1 TO 2: CALL fixed: CALL multi: CALL both: CALL whole: CALL unused: NEXT
 ON ERROR GOTO h
 CALL none: CALL none
+FOR r = 1 TO 2: CALL dimconst: CALL dimvar: CALL dimst: NEXT
 SYSTEM
 h: PRINT "error"; ERR: RESUME NEXT
 SUB one
@@ -115,4 +116,24 @@ SUB none
     STATIC q() AS LONG
     PRINT "none": PRINT UBOUND(q)
     PRINT q(1)
+END SUB
+SUB dimconst
+    STATIC q() AS LONG, w() AS STRING
+    DIM q(3) AS LONG, w(2, 2) AS STRING
+    q(1) = q(1) + 1: w(1, 2) = w(1, 2) + "w"
+    PRINT "dimconst"; UBOUND(q); q(1); UBOUND(w, 2); w(1, 2)
+END SUB
+SUB dimvar
+    STATIC q() AS LONG
+    n = 3
+    DIM q(n) AS LONG
+    q(1) = q(1) + 1
+    PRINT "dimvar"; UBOUND(q); q(1)
+END SUB
+SUB dimst STATIC
+    STATIC q() AS LONG, w() AS LONG
+    n = 3
+    DIM q(n) AS LONG, w(4) AS LONG
+    q(1) = q(1) + 1: w(1) = w(1) + 1
+    PRINT "dimst"; UBOUND(q); q(1); UBOUND(w); w(1)
 END SUB

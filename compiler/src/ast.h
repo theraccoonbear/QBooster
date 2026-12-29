@@ -84,6 +84,7 @@ typedef struct Var {
     struct Expr **bounds; /* static array: lower (NULL: 0) and upper bound per dimension */
     struct Udt *udt;     /* QT_UDT: the TYPE */
     int persist;         /* STATIC local: kept across calls (C static storage) */
+    int open;            /* STATIC name(): an array that a DIM or REDIM of the procedure allocates */
     struct Proc *owner;  /* SUB/FUNCTION of a local, parameter, result or local CONST */
     struct Var *next;
 } Var;

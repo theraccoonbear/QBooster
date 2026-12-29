@@ -41,3 +41,12 @@ error 9
 none
 error 9 
 error 9 
+dimconst 3  1  2 w
+dimvar 3  1 
+dimst 3  1  4  1 
+error 10 
+dimconst 3  2  2 ww
+error 10 
+dimvar 3  2 
+error 10 
+dimst 3  2  4  2 
