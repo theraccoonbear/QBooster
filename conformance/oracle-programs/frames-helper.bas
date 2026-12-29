@@ -59,27 +59,53 @@ FUNCTION QBTok$ (qbt$)
     END SELECT
 END FUNCTION
 
-' One line for the screen as it is at call qbn&: each step of the hash is a bijection of its state,
-' so a screen that differs in one 32-bit word, or a palette that differs in one colour, never gives
-' the same hash. The file is closed between calls, since the program may CLOSE all its files.
+' One line for the screen as it is at call qbn&. The file is closed between calls, since the program
+' may CLOSE all its files.
 SUB QBHash (qbn&)
+    OPEN "poll-hashes.txt" FOR APPEND AS #98
+    PRINT #98, LTRIM$(STR$(qbn&)); " "; QBScreen$
+    CLOSE #98
+END SUB
+
+' A hash of the page that is shown: its size, its bytes and its palette. Each step is a bijection of
+' the hash's state, so a screen that differs in one 32-bit word only, or in one colour only, never gives
+' the same hash.
+FUNCTION QBScreen$
     DIM qbm AS _MEM, qbh AS _UNSIGNED _INTEGER64, qbo AS _OFFSET, qbe AS _OFFSET
-    qbm = _MEMIMAGE(0)
+    qbd& = _DISPLAY
     qbh = 2166136261
+    QBMix qbh, _WIDTH(qbd&)
+    QBMix qbh, _HEIGHT(qbd&)
+    QBMix qbh, _PIXELSIZE(qbd&)
+    qbm = _MEMIMAGE(qbd&)
     qbo = qbm.OFFSET: qbe = qbo + qbm.SIZE
-    DO WHILE qbo < qbe
-        qbh = ((qbh XOR _MEMGET(qbm, qbo, _UNSIGNED LONG)) * 16777619) AND &HFFFFFFFF&&
+    DO WHILE qbo + 4 <= qbe
+        QBMix qbh, _MEMGET(qbm, qbo, _UNSIGNED LONG)
         qbo = qbo + 4
     LOOP
+    DO WHILE qbo < qbe
+        QBMix qbh, _MEMGET(qbm, qbo, _UNSIGNED _BYTE)
+        qbo = qbo + 1
+    LOOP
     _MEMFREE qbm
-    IF _PIXELSIZE(0) = 1 THEN
-        FOR qbi% = 0 TO 255
-            qbh = ((qbh XOR (_PALETTECOLOR(qbi%, 0) AND &HFFFFFF)) * 16777619) AND &HFFFFFFFF&&
+    IF _PIXELSIZE(qbd&) < 4 THEN
+        qbc% = 15
+        IF _PIXELSIZE(qbd&) = 1 THEN qbc% = 255
+        FOR qbi% = 0 TO qbc%
+            QBMix qbh, _PALETTECOLOR(qbi%, qbd&) AND &HFFFFFF
         NEXT
     END IF
-    OPEN "poll-hashes.txt" FOR APPEND AS #98
-    PRINT #98, LTRIM$(STR$(qbn&)); " "; HEX$(qbh)
-    CLOSE #98
+    QBScreen$ = HEX$(qbh)
+END FUNCTION
+
+' The last step of MurmurHash3 (32 bits) for every word. A multiplication carries only upwards, so with
+' one of them a difference in the highest bit stays a difference in known bits, which the next word can
+' cancel; two with the high bits brought down before, between and after them spread it.
+SUB QBMix (qbh AS _UNSIGNED _INTEGER64, qbv AS _UNSIGNED LONG)
+    qbh = qbh XOR qbv
+    qbh = ((qbh XOR (qbh \ 65536)) * 2246822507) AND &HFFFFFFFF&&
+    qbh = ((qbh XOR (qbh \ 8192)) * 3266489909) AND &HFFFFFFFF&&
+    qbh = qbh XOR (qbh \ 65536)
 END SUB
 
 SUB QBDump (qbtag$)
