@@ -155,7 +155,7 @@ CONSOLE	console	CONSOLE = 1: PRINT CONSOLE	untested	An ordinary name in qb64pe 4
 CSRLIN	console	PRINT CSRLIN		Row 1 on the console, as qb64pe on Linux; the cursor row on a screen page or image
 INKEY$	console	PRINT LEN(INKEY$)
 INPUT	console	INPUT a\nPRINT a		INPUT # from files is supported (input_*.bas); from the keyboard on the console (ADR-1290) and on the screen (ADR-1599)
-INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)
+INPUT$	console	OPEN "a" FOR INPUT AS #1\nPRINT INPUT$(1, #1)		From files (input_dollar_*.bas) and from the keyboard (win_input_dollar_*.bas, ADR-1599)
 LOCATE	console	LOCATE 2, 3\nPRINT 1
 OFF	console	$CONSOLE\n_CONSOLE OFF		Clause word (_CONSOLE, KEY, TIMER, _BLINK, ...)
 ONLY	console	$CONSOLE:ONLY\nPRINT 1

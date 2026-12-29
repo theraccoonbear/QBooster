@@ -53,6 +53,7 @@ static const RtYield rt_yields[] = {
     {RT("keydown"), {RT("input_pump"), RT("yield")}},
     {RT("keyhit"), {RT("input_pump"), RT("yield")}},
     {RT("inkey"), {RT("input_pump"), RT("yield")}},
+    {RT("input_keys"), {RT("inkey"), RT("input_pump"), RT("wait_ns"), RT("yield")}},
     {RT("keyclear"), {RT("input_pump"), RT("yield")}},
     {RT("mouseinput"), {RT("input_pump"), RT("yield")}},
     {RT("mousebutton"), {RT("input_pump"), RT("yield")}},

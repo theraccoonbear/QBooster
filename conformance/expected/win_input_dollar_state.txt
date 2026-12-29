@@ -1,0 +1,8 @@
+13 [a] at 2 3 auto-1 sum 256000
+hidden-1 [b] at 1 1 auto-1 sum 0
+display [c] at 2 1 auto 0 sum 6375
+auto [de] at 2 1 auto-1 sum 6375
+input [gh] at 1 5 auto-1 sum 0
+after [ij] at 1 5 auto-1 sum 0
+keyhit 107 [k] at 1 5 auto-1 sum 0
+

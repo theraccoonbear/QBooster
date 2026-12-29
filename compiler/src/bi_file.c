@@ -836,17 +836,20 @@ static Stmt *parse_name(Parser *p, const StmtDef *d, int line) {
     return s;
 }
 
-/* INPUT$(n, [#]f); the parser drops the '#' */
-static void type_input_file(Sema *s, Expr *e) {
-    if (e->nargs == 1)
-        fatal_at(e->line, "INPUT$ from the keyboard is not supported yet");
-    e->passed = sx_args(s, &e->args, &e->nargs, "LL", "INPUT$", e->line);
+/* INPUT$(n, [#]f), the parser drops the '#'; INPUT$(n) reads the keyboard, by a function of its
+ * own, since only that one waits and yields */
+static void type_input_dollar(Sema *s, Expr *e) {
+    static const Builtin keys = {"INPUT$", "input_keys", "L", QT_STRING, 0, NULL, NULL, 0};
+    if (!sx_args(s, &e->args, &e->nargs, "Ll", "INPUT$", e->line)) {
+        e->bi = &keys;
+        e->nargs = 1;
+    }
     e->qt = QT_STRING;
     e->ct = CT_STR;
 }
 
 const Builtin file_funcs[] = {
-    {"INPUT$", "input_file", "LL", QT_STRING, 0, type_input_file, NULL, 0},
+    {"INPUT$", "input_file", "LL", QT_STRING, 0, type_input_dollar, NULL, 0},
     {"EOF", "eof", "L", QT_LONG, 0, NULL, NULL, 0},
     {"LOF", "lof", "L", QT_INT64, 0, NULL, NULL, 0},
     {"SEEK", "seek_pos", "L", QT_INT64, 0, NULL, NULL, 0},
