@@ -13,7 +13,8 @@
 #             need not); anything else, an empty value included, is an error
 #   <list>    a JSON list of job names, as in ["build-test","web"] or []; anything
 #             else is an error
-#   <mode>    of the run (the job changes); short: <list> has the jobs that a short run leaves out
+#   <mode>    of the run (the job changes): full, reuse, site or short; anything else, an empty value
+#             included, is an error. short: <list> has the jobs that a short run leaves out
 # A job passes when its result is success, or when it is skipped and its filter
 # said false or the list has it. Every other result fails, skipped included.
 # Example: scripts/ci-gate.sh --filtered ios=false changes=success ios=skipped
@@ -44,7 +45,11 @@ fi
 why='passed in an earlier run with the same files' end='All checks passed.'
 if [ "${1:-}" = --mode ]; then
     [ $# -ge 2 ] || usage
-    [ "$2" != short ] || why='left out by the short run' end='The short run passed. It is no pass for a merge.'
+    case $2 in
+    full | reuse | site) ;;
+    short) why='left out by the short run' end='The short run passed. It is no pass for a merge.' ;;
+    *) echo "ci-gate: '$2' is no mode of a run" >&2; exit 2 ;;
+    esac
     shift 2
 fi
 [ $# -gt 0 ] || usage
