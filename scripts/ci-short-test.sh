@@ -82,9 +82,10 @@ check "ci.yml: jobs are left out by the table only in the mode short" $?
 grep -qxF "    types: [opened, synchronize, reopened, ready_for_review]" "$CI"; check "ci.yml: ready for review starts a run on the same head" $?
 job wasm | grep -c "needs.changes.outputs.mode == 'short' && " | grep -qx 3; check "ci.yml: only a short run has one wasm part" $?
 gate() { "$ROOT/scripts/ci-gate.sh" "$@" >"$T/out"; }
-gate --reused '["web"]' --short build-test=success web=skipped && grep -q "left out" "$T/out" && ! grep -q "All checks passed" "$T/out"
+gate --reused '["web"]' --mode short build-test=success web=skipped && grep -q "left out" "$T/out" && ! grep -q "All checks passed" "$T/out"
 check "gate: a short run says that it is one" $?
-! gate --reused '["web"]' --short build-test=skipped web=skipped; check "gate: a skipped job that was not left out fails there too" $?
+! gate --reused '["web"]' --mode short build-test=skipped web=skipped; check "gate: a skipped job that was not left out fails there too" $?
+gate --reused '["web"]' --mode reuse web=skipped && grep -q "earlier run" "$T/out" && job gate | grep -qxF '          --mode ${{ needs.changes.outputs.mode }}'; check "gate: it is told the mode, and any other is not called short" $?
 
 [ "$fail" -eq 0 ] || { echo "$fail ci-short test(s) failed"; exit 1; }
 echo "all ci-short tests passed"

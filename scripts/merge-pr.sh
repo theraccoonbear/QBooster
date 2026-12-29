@@ -258,7 +258,8 @@ complete_run() { # the head's newest ci run has every job; sets ci_run
         die "the head $sha has no complete ci run"
     fi
 }
-unexplained_skips() { # skipped checks outside the ci run, but for web-llvm's with a cached compiler
+# skipped checks outside the ci run, but for web-llvm's with a cached compiler
+unexplained_skips() {
     printf '%s\n' "$out" | awk -F '\t' -v ci="$ci_run" '
         { run = $4; sub(/.*\/runs\//, "", run); sub(/\/.*/, "", run) }
         $2 == "pass" { job = $1; sub(/ \(.*/, "", job); passed[run, job] }
