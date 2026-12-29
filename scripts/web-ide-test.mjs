@@ -354,8 +354,8 @@ class Ide {
 }
 
 // A program with INPUT, as one learns it, and what its screen shows once a name and an age are typed (docs/adr/1599-*.md)
-const ASKS = 'INPUT "What is your name"; n$\nINPUT "How old are you"; a\nPRINT "Hello, "; n$; "! Next year you are"; a + 1\n';
-const ASKED = ['What is your name? Ada', 'How old are you? 36', 'Hello, Ada! Next year you are 37'];
+const ASKS = 'INPUT "What is your name"; n$\nINPUT "How old are you"; a\nPRINT "Hello, "; n$; "! Next year you are"; a + 1\nPRINT "Press any key"\nk$ = INPUT$(1)\nPRINT "It was "; k$\n';
+const ASKED = ['What is your name? Ada', 'How old are you? 36', 'Hello, Ada! Next year you are 37', 'Press any key'];
 
 // From now on qbooster gets _refused for each name refused: an error in a program that the IDE accepts,
 // whatever qbooster learns, since qb64pe has no such name either
@@ -565,6 +565,8 @@ const checks = {
     await t.type('3b6\n');
     for (const line of ASKED)
       await t.programShows(line);
+    await t.type('x');
+    await t.programShows('It was x');
   },
 
   // The same on a phone, by touch alone, with a name the keyboard composes
@@ -594,6 +596,8 @@ const checks = {
     await t.write('36\n');
     for (const line of ASKED)
       await t.programShows(line);
+    await t.write('x');
+    await t.programShows('It was x');
   },
 
   // A program written, run and typed to on a phone, by touch alone (docs/adr/1779-*.md; what the
