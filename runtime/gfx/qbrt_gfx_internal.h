@@ -243,8 +243,13 @@ const uint32_t *qbrt_gfx_text_window(const qbrt_img *im, int32_t *w, int32_t *h)
 /* LOCATE's cursor arguments on a SCREEN page, for the images of the other pages:
  * passed as qbrt_locate's (4 the cursor, 8 and 16 the shape). */
 void qbrt_gfx_link_cursor(const qbrt_img *wp, int32_t passed);
-/* qbrt_gfx_window_cursor of a text page. */
+/* qbrt_gfx_window_cursor of a text page, and of an image INPUT is reading on. */
 int qbrt_gfx_text_cursor_box(const qbrt_img *im, int32_t box[4]);
+int qbrt_gfx_input_box(const qbrt_img *im, int32_t box[4]);
+/* Automatic display while INPUT waits: on, giving what it was, and off again
+ * after a last frame. */
+int qbrt_gfx_autodisplay_on(void);
+void qbrt_gfx_autodisplay_off(void);
 
 extern const uint8_t qbrt_font8[256][8];
 extern const uint8_t qbrt_font16[256][16];

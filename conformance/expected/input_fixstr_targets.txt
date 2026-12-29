@@ -1,0 +1,9 @@
+same twice [bb   ] [cc   ] 7 
+number after [21   ] 22  23 
+element twice [bb   ] [cc   ] 7 
+ 21  22  23 
+read again [aa   ] [bb   ] 7 
+members 1 [aa    ] [bb    ] 7 
+resized 1 [21   ] 22  23 
+members 2 [aa    ] [bb    ] 7 
+resized 2 [21   ] 22  23 

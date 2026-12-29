@@ -51,6 +51,8 @@ for (let c = 33; c < 127; c++) {
     shapes.set(under, String.fromCharCode(c));
 }
 
+const read = (screen) => screen.map((row) => row.map((s) => shapes.get(s) ?? ' ').join('').trimEnd());
+
 // In the page: the shape of each character cell, 0 where the pixel has the colour of the cell's corner
 const SCREEN = `(() => {
   const c = document.getElementById('canvas'), w = c.width, rows = [];
@@ -205,7 +207,14 @@ class Ide {
   }
 
   async lines() {
-    return (await this.page.eval(SCREEN)).map((row) => row.map((s) => shapes.get(s) ?? ' ').join('').trimEnd());
+    return read(await this.page.eval(SCREEN));
+  }
+
+  // the screen of a program that runs shows this line
+  async programShows(what, ms = 15000) {
+    let lines = [];
+    await until('the program to show ' + what, async () => (lines = read(await this.inFrame(SCREEN).catch(() => []))).some((l) => l.startsWith(what)), ms)
+      .catch((e) => failures.push(e.message + (opt.show ? '\n' + lines.join('\n') : '')));
   }
 
   async shows(what, ms = 15000) {
@@ -347,6 +356,10 @@ class Ide {
     return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, Chrome in all ${mb(all)}`;
   }
 }
+
+// A program with INPUT, as one learns it, and what its screen shows once a name and an age are typed (docs/adr/1599-*.md)
+const ASKS = 'INPUT "What is your name"; n$\nINPUT "How old are you"; a\nPRINT "Hello, "; n$; "! Next year you are"; a + 1\n';
+const ASKED = ['What is your name? Ada', 'How old are you? 36', 'Hello, Ada! Next year you are 37'];
 
 // From now on qbooster gets _refused for each name refused: an error in a program that the IDE accepts,
 // whatever qbooster learns, since qb64pe has no such name either
@@ -657,6 +670,49 @@ const checks = {
     await t.type("'here");
     await t.shows(/3 refused\$ = "a" *'here/i);
     await t.works('an error');
+  },
+
+  // A program with INPUT, typed in, started with F5 and answered (docs/adr/1599-*.md)
+  async asks(t) {
+    await t.program(ASKS);
+    await t.run();
+    await t.programShows('What is your name?');
+    await t.type('Adx');
+    await t.press('Backspace');
+    await t.type('a\n');
+    await t.programShows('How old are you?');
+    await t.type('3b6\n');
+    for (const line of ASKED)
+      await t.programShows(line);
+  },
+
+  // The same on a phone, by touch alone, with a name the keyboard composes
+  async phoneasks(t) {
+    const compose = (text) => t.page.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.ide('qbCover(340)');
+    await t.write(ASKS);
+    await t.settled();
+    await t.bar('Run');
+    await t.programShows('What is your name?', 120000);
+    // a tap on the line with the cursor opens the keyboard of the program
+    await until('the cursor of the program', () => t.inFrame('!!' + TOUCH + '.cursor'), 5000);
+    const [left, top] = await t.box('document.querySelector("iframe")');
+    const [x, y] = await t.inFrame(`(() => { const { canvas, touch } = Module.qbrtState(), r = canvas.getBoundingClientRect(), k = r.width / canvas.width, c = touch.cursor;
+      return [r.left + (c[0] + c[2] / 2) * k, r.top + (c[1] + c[3] / 2) * k]; })()`);
+    await t.tap(left + x, top + y);
+    await until('the keyboard of the program', () => t.inFrame(TOUCH + '.state === "open"'), 5000);
+    for (const part of ['A', 'Ad', 'Ada'])
+      await compose(part);
+    await t.write('Ada\n');
+    await t.programShows('How old are you?');
+    await until('the second question\'s cursor', () => t.inFrame('((c) => !!c && c[1] === 16)(' + TOUCH + '.cursor)'), 5000);
+    const [cursor, high] = await t.inFrame(`(() => { const { canvas, touch } = Module.qbrtState(), r = canvas.getBoundingClientRect(), c = touch.cursor; return [r.top + (c[1] + c[3]) * r.width / canvas.width, touch.bar.getBoundingClientRect().top]; })()`);
+    expect('the cursor at ' + cursor + ' is above the bar at ' + high, cursor <= high + 1, true);
+    await t.write('36\n');
+    for (const line of ASKED)
+      await t.programShows(line);
   },
 
   // A program written, run and typed to on a phone, by touch alone (docs/adr/1779-*.md; what the
@@ -1282,6 +1338,7 @@ const opened = {
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
   phoneagain: [{}, '', '', { phone: true }],
+  phoneasks: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],

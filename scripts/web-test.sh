@@ -21,6 +21,10 @@
 # build/web-test/typed-pad with a pad and a button for the keyboard
 # (scripts/web-test-keyboard.mjs).
 #
+# INPUT on the screen (docs/adr/1599-*.md): the win_input_* cases of the list below, and
+# runtime/tests/browser/ask.bas, answered with keys and by the phone's keyboard, with composed
+# text and the text cursor in view.
+#
 # Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
@@ -133,7 +137,7 @@ fi
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
-        win_keys_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
+        win_keys_early win_input_keys win_input_early win_input_image win_input_state win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
         filedrop_window window_place_window screenmove_window name_slash name_slash_order)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
@@ -176,6 +180,7 @@ scripts/web-build.sh --touch '{ "pad": true, "keyboard": true }' runtime/tests/b
     die "cannot build typed with a pad for the browser"
 said=$(scripts/web-build.sh --touch '{ "pad": 1 }' runtime/tests/browser/typed.bas "$OUT/typed_bad" 2>&1)
 [ $? -eq 2 ] && [ "$said" = "web-build: --touch: the touch layout: pad must be true" ] || die "web-build.sh --touch with a bad layout was not refused: $said"
+scripts/web-build.sh runtime/tests/browser/ask.bas "$OUT/ask" >/dev/null || die "cannot build ask for the browser"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
 # _TITLE as the page's title (docs/adr/1337-*.md)
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
@@ -332,6 +337,9 @@ for mech in jspi asyncify; do
     check 240 --url "${base}web-test/typed/" --wasm "$mech" --check keyboard --name keyboard --touch 1 --shot "$OUT/keyboard-$mech.png"
     check 120 --url "${base}web-test/typed/" --wasm "$mech" --check keyboard --name 'keyboard on a desktop'
     check 120 --url "${base}web-test/typed-pad/" --wasm "$mech" --check keyswitch --touch 1
+    # INPUT, answered with keys and by the phone's keyboard (docs/adr/1599-*.md)
+    check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask
+    check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask --touch 1 --shot "$OUT/ask-$mech.png"
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
         --name early_keys --expected runtime/tests/browser/early_keys.txt

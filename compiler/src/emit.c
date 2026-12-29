@@ -190,6 +190,15 @@ static const char *ctype_of(QType t, Udt *u) {
 /* ---- TYPEs (docs/adr/0017-types-and-static.md) --------------------------------- */
 
 static void emit_lvalue(StrBuf *b, Expr *e);
+static int hold_open(StrBuf *b, Expr *e, const char *before);
+static void hold_close(int mark);
+static int pin_strs; /* the statement being written calls a FUNCTION: see stmt_calls */
+static int pin_open(StrBuf *b, Expr *e, int by_ref);
+static void emit_fixed_arg(StrBuf *b, Expr *a);
+static int calls_func(Expr *e);
+static int never_moves(Var *a);
+static char *new_temp(const char *type);
+static int n_held, n_overrides;
 
 /* base.element, and [offset] for an array element: array_check per
  * dimension times the constant stride, as qb64pe computes it. */
@@ -204,15 +213,22 @@ static void emit_field(StrBuf *b, Expr *e) {
     sb_putc(b, ']');
 }
 
+static void emit_field_sub(StrBuf *b, Expr *e, int d) {
+    sb_puts(b, RT("arr_check") "((int64_t)(");
+    emit_conv(b, qt_is_float(e->args[d]->qt) ? CV_QBR : CV_NONE, e->args[d]);
+    sb_printf(b, ") - (%" PRId64 "LL), %" PRId64 "LL)", e->field->lb[d], e->field->n[d]);
+}
+
 void ex_field_index(StrBuf *b, Expr *e) {
     Field *f = e->field;
     int64_t stride = 1;
     for (int d = 0; d < f->ndims; d++) {
         if (d)
             sb_puts(b, " + ");
-        sb_puts(b, RT("arr_check") "((int64_t)(");
-        emit_conv(b, qt_is_float(e->args[d]->qt) ? CV_QBR : CV_NONE, e->args[d]);
-        sb_printf(b, ") - (%" PRId64 "LL), %" PRId64 "LL)", f->lb[d], f->n[d]);
+        if (e->args[d]->held)
+            sb_puts(b, e->args[d]->subtmp);
+        else
+            emit_field_sub(b, e, d);
         if (stride != 1)
             sb_printf(b, " * %" PRId64 "LL", stride);
         stride *= f->n[d];
@@ -436,30 +452,41 @@ static void udt_parts(UdtParts *ps, Udt *u, const char *prefix) {
     }
 }
 
-/* A whole TYPE value assigned: memory, plus the strings copied. When a
- * subscript of either side calls a FUNCTION, qb64pe copies the parts one
- * statement each and evaluates both subscripts again for every part, source
- * first (type_assign_subscripts); the pointers are taken in that order
- * because C leaves the operands of "=" unordered (clang evaluates the
- * target first). */
-static void emit_udt_assign(Emitter *E, Udt *u, const char *dst, const char *src, int effect) {
-    if (effect) {
-        UdtParts ps;
-        memset(&ps, 0, sizeof ps);
-        sb_init(&ps.run);
-        udt_parts(&ps, u, "");
-        part_flush(&ps);
-        for (int i = 0; i < ps.n; i++) {
-            ex_line(E, "{ const %s *s = &(%s); %s *d = &(%s); %s }", u->cname, src, u->cname, dst, ps.stmt[i]);
-            free(ps.stmt[i]);
-        }
-        free(ps.stmt);
-        sb_free(&ps.run);
-    } else if (u->has_strings) {
+/* A whole TYPE value assigned: memory, plus the strings copied. */
+static void emit_udt_assign(Emitter *E, Udt *u, const char *dst, const char *src) {
+    if (u->has_strings)
         ex_line(E, "%s_copy(&(%s), &(%s));", u->cname, dst, src);
-    } else {
+    else
         ex_line(E, "%s = %s;", dst, src);
+}
+
+/* The same when a subscript of either side calls a FUNCTION: qb64pe copies the
+ * parts one statement each and evaluates both subscripts again for every part,
+ * source first (type_assign_subscripts); the pointers are taken in that order,
+ * because C leaves the operands of "=" unordered (clang evaluates the target
+ * first), and after the last call (elem_ref_whole). */
+static void emit_udt_parts(Emitter *E, Udt *u, Expr *target, Expr *value) {
+    UdtParts ps;
+    memset(&ps, 0, sizeof ps);
+    sb_init(&ps.run);
+    udt_parts(&ps, u, "");
+    part_flush(&ps);
+    for (int i = 0; i < ps.n; i++) {
+        int mark = n_held;
+        StrBuf s, d;
+        ex_hold(E, (const ExHold[]){{value, 1, 1}, {target, 1, 1}}, 2, 0);
+        sb_init(&s);
+        sb_init(&d);
+        emit_expr(&s, value);
+        emit_lvalue(&d, target);
+        ex_line(E, "{ const %s *s = &(%s); %s *d = &(%s); %s }", u->cname, s.s, u->cname, d.s, ps.stmt[i]);
+        sb_free(&s);
+        sb_free(&d);
+        hold_close(mark);
+        free(ps.stmt[i]);
     }
+    free(ps.stmt);
+    sb_free(&ps.run);
 }
 
 /* ---- arrays (docs/adr/0011-arrays.md) ------------------------------------------ */
@@ -474,17 +501,22 @@ void ex_array(StrBuf *b, Var *a) {
 /* The element offset, as qb64pe computes it: array_check(subscript - lower
  * bound, count) per dimension, times the dimension's stride. */
 static void emit_offset(StrBuf *b, Expr *e) {
+    int hold = hold_open(b, e, "(");
     if (e->nargs == 0)
         sb_putc(b, '0');
     for (int d = 0; d < e->nargs; d++) {
         Expr *x = e->args[d];
         if (d)
             sb_puts(b, " + ");
-        sb_puts(b, RT("arr_check") "((int64_t)(");
-        emit_conv(b, qt_is_float(x->qt) ? CV_QBR : CV_NONE, x);
-        sb_puts(b, ") - ");
-        ex_array(b, e->var);
-        sb_printf(b, "->lb[%d], ", d);
+        if (x->held) {
+            sb_printf(b, RT("arr_check") "(%s, ", x->subtmp);
+        } else {
+            sb_puts(b, RT("arr_check") "((int64_t)(");
+            emit_conv(b, qt_is_float(x->qt) ? CV_QBR : CV_NONE, x);
+            sb_puts(b, ") - ");
+            ex_array(b, e->var);
+            sb_printf(b, "->lb[%d], ", d);
+        }
         ex_array(b, e->var);
         sb_printf(b, "->n[%d])", d);
         if (d) {
@@ -492,6 +524,10 @@ static void emit_offset(StrBuf *b, Expr *e) {
             ex_array(b, e->var);
             sb_printf(b, "->st[%d]", d);
         }
+    }
+    if (hold >= 0) {
+        sb_putc(b, ')');
+        hold_close(hold);
     }
 }
 
@@ -645,12 +681,21 @@ static int emit_dim(Emitter *E, Stmt *s) {
 }
 
 static void emit_lvalue(StrBuf *b, Expr *var) {
+    /* a comma expression is no lvalue; a STRING * n element is a pointer and a _BIT one a value already */
+    int plain = var->kind == EX_INDEX && (var->var->fixlen || qt_is_bit(var->var->type));
+    int hold = hold_open(b, var, plain ? "(" : "(*(");
+    if (hold >= 0 && !plain)
+        sb_putc(b, '&');
     if (var->kind == EX_INDEX)
         emit_index(b, var);
     else if (var->kind == EX_FIELD)
         emit_field(b, var);
     else
         var_ref(b, var->var);
+    if (hold >= 0) {
+        sb_puts(b, plain ? ")" : "))");
+        hold_close(hold);
+    }
 }
 
 void ex_lvalue(StrBuf *b, Expr *var) {
@@ -671,10 +716,16 @@ void ex_fixstr_ptr(StrBuf *b, Expr *e) {
 void ex_string_target(StrBuf *b, Expr *e) {
     if (e->fixlen) {
         sb_puts(b, RT("fixstr_ref") "(");
-        ex_fixstr_ptr(b, e);
+        if (pin_strs)
+            emit_fixed_arg(b, e);
+        else
+            ex_fixstr_ptr(b, e);
         sb_printf(b, ", %d)", e->fixlen);
     } else {
+        int pinned = pin_strs && pin_open(b, e, 0);
         emit_lvalue(b, e);
+        if (pinned)
+            sb_putc(b, ')');
     }
 }
 
@@ -703,7 +754,7 @@ void ex_num_store(StrBuf *b, Expr *e, const char *value) {
         sb_printf(b, " = %s; }", value);
     } else if (e->kind == EX_FIELD) {
         sb_printf(b, "{ %s qbv = %s; ", qt_ctype(e->qt), value);
-        emit_field(b, e);
+        emit_lvalue(b, e);
         sb_puts(b, " = qbv; }");
     } else if (qt_is_bit(e->qt)) {
         char *bv = bit_value(e->qt, value);
@@ -873,7 +924,6 @@ static const char *value_ctype(Expr *e) {
 }
 
 static Expr *overrides[256];
-static int n_overrides;
 
 static int overridden(Expr *e) {
     for (int i = n_overrides - 1; i >= 0; i--)
@@ -936,6 +986,202 @@ static void emit_fixed_arg(StrBuf *b, Expr *a) {
     ex_fixstr_ptr(b, a);
     if (pinned)
         sb_putc(b, ')');
+}
+
+/* ---- elements whose subscripts call a FUNCTION (docs/adr/1822-element-address-last.md) ---- */
+
+/* The FUNCTION can REDIM the array whose element a statement uses, and C lets a
+ * compiler take the element's address before the call. So the subscripts are
+ * evaluated and checked first, in qb64pe's order, into temporaries ("held"), and
+ * the address is formed after the last call, where each held subscript is checked
+ * against the array as it is then. */
+
+static int args_call(Expr **args, int n) {
+    for (int i = 0; i < n; i++)
+        if (!args[i] ? 0 : !args[i]->held && calls_func(args[i]))
+            return 1;
+    return 0;
+}
+
+/* Evaluating the expression calls a FUNCTION of the program. */
+static int calls_func(Expr *e) {
+    if (!e || (e->evtmp && overridden(e)))
+        return 0;
+    switch (e->kind) {
+    case EX_UNARY: return calls_func(e->a);
+    case EX_BINARY: return calls_func(e->a) || calls_func(e->b);
+    case EX_CALL: return e->proc || args_call(e->args, e->nargs);
+    case EX_INDEX: return args_call(e->args, e->nargs);
+    case EX_FIELD: return calls_func(e->a) || args_call(e->args, e->nargs);
+    default: return 0;
+    }
+}
+
+static Expr **held;
+static int cap_held;
+
+/* Writes "t = subscript, " for each subscript on the way to the element, the array's
+ * first. The limit is read before the subscript and the lower bound after it, as
+ * g++ compiles qb64pe's array_check(subscript - lower, limit). */
+static void hold_subs(StrBuf *b, Expr *e) {
+    if (e->kind == EX_FIELD)
+        hold_subs(b, e->a);
+    else if (e->kind != EX_INDEX)
+        return;
+    for (int d = 0; d < e->nargs; d++) {
+        Expr *x = e->args[d];
+        if (x->held)
+            continue;
+        char *t = new_temp("int64_t");
+        if (e->kind == EX_INDEX) {
+            char *lim = new_temp("int64_t");
+            sb_printf(b, "%s = ", lim);
+            ex_array(b, e->var);
+            sb_printf(b, "->n[%d], %s = (int64_t)(", d, t);
+            emit_conv(b, qt_is_float(x->qt) ? CV_QBR : CV_NONE, x);
+            sb_printf(b, "), %s = " RT("arr_check") "(%s - ", t, t);
+            ex_array(b, e->var);
+            sb_printf(b, "->lb[%d], %s), ", d, lim);
+            free(lim);
+        } else {
+            sb_printf(b, "%s = ", t);
+            emit_field_sub(b, e, d);
+            sb_puts(b, ", ");
+        }
+        free(x->subtmp);
+        x->subtmp = t;
+        x->held = 1;
+        if (n_held == cap_held) {
+            cap_held = cap_held ? 2 * cap_held : 64;
+            held = xrealloc(held, (size_t)cap_held * sizeof *held);
+        }
+        held[n_held++] = x;
+    }
+}
+
+static void hold_close(int mark) {
+    while (n_held > mark)
+        held[--n_held]->held = 0;
+}
+
+/* The element's subscripts call a FUNCTION: writes before and its held subscripts and returns
+ * what hold_close() needs, else -1. One subscript into memory that never moves needs none. */
+static int hold_open(StrBuf *b, Expr *e, const char *before) {
+    int nsubs = 0;
+    Expr *root = e;
+    if (!cur_E || (e->kind != EX_INDEX && e->kind != EX_FIELD) || !calls_func(e))
+        return -1;
+    for (; root->kind == EX_FIELD; root = root->a)
+        nsubs += root->nargs;
+    if (root->kind == EX_INDEX)
+        nsubs += root->nargs;
+    if (nsubs == 1 && (root->kind != EX_INDEX || never_moves(root->var)))
+        return -1;
+    int mark = n_held;
+    sb_puts(b, before);
+    hold_subs(b, e);
+    return mark;
+}
+
+int ex_calls(Expr *e) {
+    return calls_func(e);
+}
+
+/* The operands of a statement or a call of the runtime in qb64pe's order. When one
+ * of them calls a FUNCTION, writes "t = operand, " for it and those before it: a value into
+ * a temporary, an element (elem) as its held subscripts. From then on they emit as those,
+ * so the text written next calls nothing and takes its addresses last. With all, every
+ * operand is evaluated here if one calls. */
+static int hold_items(StrBuf *b, const ExHold *items, int n, int all) {
+    int last = -1;
+    for (int i = 0; i < n; i++)
+        if (items[i].e && calls_func(items[i].e))
+            last = i;
+    if (last < 0)
+        return 0;
+    if (all)
+        last = n - 1;
+    for (int i = 0; i <= last; i++) {
+        Expr *x = items[i].e;
+        if (!x)
+            continue;
+        if (items[i].elem) {
+            int times = calls_func(x) ? items[i].times : 1;
+            StrBuf h;
+            sb_init(&h);
+            hold_subs(&h, x);
+            char *t = sb_take(&h);
+            for (int k = 0; k < times; k++)
+                sb_puts(b, t);
+            free(t);
+            continue;
+        }
+        if (is_fixed(x) || (x->evtmp && overridden(x)))
+            continue;
+        free(x->evtmp);
+        x->evtmp = NULL;
+        char *t = new_temp(value_ctype(x));
+        for (int k = 0; k == 0 || (k < items[i].times && calls_func(x)); k++) {
+            sb_printf(b, "%s = ", t);
+            int pinned = pin_open(b, x, 0);
+            emit_expr(b, x);
+            sb_puts(b, pinned ? "), " : ", ");
+        }
+        if (n_overrides == (int)(sizeof overrides / sizeof overrides[0]))
+            fatal("internal error: statement with too many operands to order");
+        x->evtmp = t;
+        overrides[n_overrides++] = x;
+    }
+    return 1;
+}
+
+/* What was written with ", " after each part, as a statement */
+static void hold_line(Emitter *E, StrBuf *b) {
+    char *t = sb_take(b);
+    size_t len = strlen(t);
+    if (len) {
+        t[len - 2] = 0;
+        ex_line(E, "%s;", t);
+    }
+    free(t);
+}
+
+int ex_hold(Emitter *E, const ExHold *items, int n, int all) {
+    StrBuf b;
+    sb_init(&b);
+    int any = hold_items(&b, items, n, all);
+    hold_line(E, &b);
+    return any;
+}
+
+ExMark ex_hold_in(StrBuf *b, const ExHold *items, int n) {
+    ExMark m = {n_held, n_overrides, 0};
+    int calls = 0;
+    for (int i = 0; i < n; i++)
+        calls = calls || calls_func(items[i].e);
+    if (!cur_E || !calls)
+        return m;
+    m.open = 1;
+    sb_putc(b, '(');
+    hold_items(b, items, n, 0);
+    return m;
+}
+
+void ex_hold_in_end(StrBuf *b, ExMark m) {
+    if (m.open)
+        sb_putc(b, ')');
+    hold_close(m.held);
+    n_overrides = m.over;
+}
+
+/* The statement calls a FUNCTION: a string element that it reads is kept until it ends (pin_open), as
+ * the statement's hook may write calls of the runtime that hold on to it. */
+static int stmt_calls(Stmt *s) {
+    for (int i = 0; i < s->nitems; i++)
+        if (calls_func(s->items[i].e))
+            return 1;
+    return calls_func(s->ufmt) || calls_func(s->target) || calls_func(s->value) || calls_func(s->a) ||
+           calls_func(s->b) || args_call(s->args, s->nargs);
 }
 
 /* Items in evaluation order (an item with no expression is a point the
@@ -1196,7 +1442,7 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             int pinned = pin_open(b, a, 1);
             if (pt != QT_STRING)
                 sb_putc(b, '&');
-            emit_field(b, a);
+            emit_lvalue(b, a);
             if (pinned)
                 sb_putc(b, ')');
         } else if (a->kind == EX_INDEX && (refs[i] || pt == QT_STRING)) {
@@ -1204,7 +1450,7 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             int pinned = pin_open(b, a, 1);
             if (pt != QT_STRING)
                 sb_putc(b, '&');
-            emit_index(b, a);
+            emit_lvalue(b, a);
             if (pinned)
                 sb_putc(b, ')');
         } else if (refs[i] || (pt == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
@@ -1393,7 +1639,9 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
                 *wa = WRAP_WIDEN;
             return;
         }
-        if (!ca && !cb) {
+        /* the text is thrown away, and that of a call may have declared temporaries (held subscripts);
+         * no compiler takes two calls for the same value (conformance/elem_ref_cond) */
+        if (!ca && !cb && !calls_func(e->a) && !calls_func(e->b)) {
             char *x = expr_str(e->a), *y = expr_str(e->b);
             if (!strcmp(x, y))
                 *wb = WRAP_SAME;
@@ -1431,6 +1679,19 @@ static int float_exact(uint64_t v) {
     while (v && !(v & 1))
         v >>= 1;
     return v < ((uint64_t)1 << 24);
+}
+
+static void emit_elem_value(StrBuf *b, Expr *e) {
+    if (e->fixlen) {
+        sb_puts(b, RT("fixstr_get") "(");
+        emit_lvalue(b, e);
+        sb_printf(b, ", %d)", e->fixlen);
+        return;
+    }
+    int pinned = pin_strs && pin_open(b, e, 0);
+    emit_lvalue(b, e);
+    if (pinned)
+        sb_putc(b, ')');
 }
 
 static void emit_expr(StrBuf *b, Expr *e) {
@@ -1485,26 +1746,14 @@ static void emit_expr(StrBuf *b, Expr *e) {
         SeqItem *items = xcalloc((size_t)e->nargs, sizeof *items);
         for (int i = 0; i < e->nargs; i++)
             items[i] = (SeqItem){e->args[i], NULL};
-        int seq = seq_open(b, items, e->nargs);
+        int seq = calls_func(e) ? -1 : seq_open(b, items, e->nargs);
         free(items);
-        if (e->fixlen) {
-            sb_puts(b, RT("fixstr_get") "(");
-            emit_index(b, e);
-            sb_printf(b, ", %d)", e->fixlen);
-        } else {
-            emit_index(b, e);
-        }
+        emit_elem_value(b, e);
         seq_close(b, seq);
         return;
     }
     case EX_FIELD:
-        if (e->fixlen) {
-            sb_puts(b, RT("fixstr_get") "(");
-            emit_lvalue(b, e);
-            sb_printf(b, ", %d)", e->fixlen);
-        } else {
-            emit_lvalue(b, e);
-        }
+        emit_elem_value(b, e);
         return;
     case EX_BINARY:
         break;
@@ -2767,6 +3016,54 @@ static void emit_stmt(Emitter *E, Stmt *s) {
     E->retry_used = saved_used;
 }
 
+/* element = value where the value calls a FUNCTION, which can REDIM the array: the subscripts, then the
+ * value if no error is pending, then the address of the element as the array is now. qb64pe stores
+ * through the address that it took first or last (conformance/elem_ref_num); a subscript that is
+ * now outside the array is error 9 here and writes behind its memory there. */
+static void emit_store_late(Emitter *E, Stmt *s, const char *v) {
+    Expr *t = s->target;
+    int mark = n_held;
+    StrBuf b;
+    ex_line(E, "{");
+    E->indent++;
+    sb_init(&b);
+    hold_subs(&b, t);
+    hold_line(E, &b);
+    ex_line(E, "if (!" RT("new_error") ") {");
+    E->indent++;
+    ex_line(E, "%s qbv = %s;", t->qt == QT_STRING ? RT("str") " *" : qt_is_bit(t->qt) ? "int64_t" : qt_ctype(t->qt), v);
+    sb_puts(&b, "if (");
+    for (int d = 0; d < t->nargs; d++) {
+        sb_printf(&b, "%s" RT("arr_has") "(%s, ", d ? " && " : "", t->args[d]->subtmp);
+        ex_array(&b, t->var);
+        sb_printf(&b, "->n[%d])", d);
+    }
+    sb_puts(&b, ") { int64_t qbi = ");
+    emit_offset(&b, t);
+    sb_puts(&b, "; ");
+    if (qt_is_bit(t->qt)) {
+        bit_elem_store(&b, t->var, "qbv");
+    } else if (t->qt == QT_STRING) {
+        sb_puts(&b, t->fixlen ? RT("fixstr_set") "(" : RT("str_set") "(");
+        emit_element(&b, t->var, "qbi");
+        if (t->fixlen)
+            sb_printf(&b, ", %d", t->fixlen);
+        sb_puts(&b, ", qbv);");
+    } else {
+        emit_element(&b, t->var, "qbi");
+        sb_puts(&b, " = qbv;");
+    }
+    sb_puts(&b, " }");
+    char *h = sb_take(&b);
+    ex_line(E, "%s", h);
+    free(h);
+    E->indent--;
+    ex_line(E, "}");
+    E->indent--;
+    ex_line(E, "}");
+    hold_close(mark);
+}
+
 static void emit_stmt_inner(Emitter *E, Stmt *s) {
     switch (s->kind) {
     case ST_ON:
@@ -2784,13 +3081,20 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
     case ST_TYPE:
         return;
     case ST_PRINT:
+        pin_strs = s->ufmt && stmt_calls(s);
         if (s->a)
             emit_file_print(E, s);
         else
             emit_print(E, s);
+        pin_strs = 0;
         stmt_end(E, s->line);
         return;
     case ST_ASSIGN: {
+        if (s->target->qt == QT_UDT && !s->target->udt->builtin && (has_effect(s->value) || has_effect(s->target))) {
+            emit_udt_parts(E, s->target->udt, s->target, s->value);
+            stmt_end_fx(E, s->line, FX_ALL);
+            return;
+        }
         kept_begin(E, assign_reads_kept(s));
         char *v = conv_str(s->conv_value, s->value);
         int afx = s->target->qt == QT_STRING || s->target->qt == QT_UDT
@@ -2813,9 +3117,17 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             /* qb64pe's store is "element = value" (C++17: the value first) or
              * qbs_set(element, value) (g++: right to left): the value is
              * evaluated before the element's subscripts (conformance/eval_order_assign) */
-            if (s->target->qt != QT_UDT && !addr_is_fixed(s->target) && !is_fixed(s->value) &&
-                (has_effect(s->value) || has_effect(s->target))) {
-                const char *vt = s->target->qt == QT_STRING ? RT("str") " *" : qt_ctype(s->target->qt);
+            if (!addr_is_fixed(s->target) && !is_fixed(s->value) && (has_effect(s->value) || has_effect(s->target))) {
+                /* a whole value here is a _MEM: those of the program's TYPEs are copied in parts, above */
+                const char *vt = s->target->qt == QT_STRING ? RT("str") " *"
+                               : s->target->qt == QT_UDT    ? s->target->udt->cname
+                                                            : qt_ctype(s->target->qt);
+                if (is_elem_str(s->value) && calls_func(s->target)) {
+                    char *p = xmalloc(strlen(v) + sizeof RT("str_pin") + 2);
+                    sprintf(p, RT("str_pin") "(%s)", v);
+                    free(v);
+                    v = p;
+                }
                 if (s->target->fixlen)
                     ex_line(E, "{ %s qbv = %s; " RT("fixstr_set") "(%s, %d, qbv); }", vt, v, t, s->target->fixlen);
                 else if (s->target->qt == QT_STRING)
@@ -2823,8 +3135,7 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
                 else
                     ex_line(E, "{ %s qbv = %s; %s = qbv; }", vt, v, t);
             } else if (s->target->qt == QT_UDT)
-                emit_udt_assign(E, s->target->udt, t, v,
-                                !s->target->udt->builtin && (has_effect(s->value) || has_effect(s->target)));
+                emit_udt_assign(E, s->target->udt, t, v);
             else if (s->target->fixlen)
                 ex_line(E, RT("fixstr_set") "(%s, %d, %s);", t, s->target->fixlen, v);
             else if (s->target->qt == QT_STRING)
@@ -2841,6 +3152,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         if (s->target->kind == EX_INDEX) {
             /* qb64pe: the offset first; the store only if no error is pending */
             kept_validate(E);
+            if (calls_func(s->value) && !never_moves(s->target->var)) {
+                emit_store_late(E, s, v);
+                free(v);
+                stmt_end_fx(E, s->line, afx);
+                return;
+            }
             StrBuf ob, tb;
             sb_init(&ob);
             emit_offset(&ob, s->target);
@@ -3049,7 +3366,12 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         return;
     case ST_EXT:
         if (s->def->emit) {
+            int over = n_overrides, mark = n_held;
+            pin_strs = stmt_calls(s);
             s->def->emit(E, s);
+            pin_strs = 0;
+            n_overrides = over;
+            hold_close(mark);
         } else {
             StrBuf b;
             sb_init(&b);

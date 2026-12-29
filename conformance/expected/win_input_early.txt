@@ -1,0 +1,1 @@
+[ab] inkey 99 100 none [xy] 0

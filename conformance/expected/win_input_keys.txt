@@ -1,0 +1,20 @@
+at 2 1 codes 97 120
+at 3 1 codes 111 107
+at 4 1 codes 97 98 99 120 121 122 119
+at 5 1 codes 113 114
+at 6 1 codes 97 98 32 32 32 32 32 32 99 32 32 32 32 32 32 32 100
+at 7 1 codes 32 32 32 32 32 32 101
+at 8 1 codes 97 27 98
+at 9 1 codes 1 2 26 99
+at 10 1 codes 32 49 50
+row 1 [? ax]
+row 2 [? ok]
+row 3 [? abcxyzw]
+row 4 [? qr]
+row 5 [? ab      c       d]
+row 6 [?       e]
+row 7 [? a<27>b]
+row 8 [? <1><2><26>c]
+row 9 [? 12]
+row 10 []
+
