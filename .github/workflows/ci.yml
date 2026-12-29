@@ -166,7 +166,7 @@ jobs:
           win_keys_caps win_keyboard_plain_a win_keyboard_plain_b win_keyboard_shift_a win_keyboard_shift_b
           win_keyboard_ctrl_a win_keyboard_ctrl_b win_keyboard_alt_a win_keyboard_alt_b
           win_input_forms win_input_values win_input_types win_input_keys win_input_line win_input_wrap win_input_scroll
-          win_input_image win_input_state win_input_early win_input_close win_input_exit
+          win_input_image win_input_state win_input_fonts win_input_pages win_input_early win_input_close win_input_exit
       - if: failure()
         uses: ./.github/actions/upload-conformance-outputs
 

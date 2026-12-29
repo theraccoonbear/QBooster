@@ -19,6 +19,7 @@ qb64pe runs all forms through `qbs_input` (libqb.cpp). On a page or an image it 
 7. **Keys typed before the statement are taken by it**, as many as `INKEY$` keeps (15); what is typed after its Enter is left to `INKEY$`.
 8. **Closing the window ends the program**; in a program that has used `_EXIT`, INPUT goes on and `_EXIT` tells of the request after it.
 9. `ON TIMER` events do not run while INPUT waits (observed with a program of its own: 3 events in the 2.2 seconds of an INPUT with a timer of 0.05 seconds, all at its ends). qbooster has no events yet.
+10. The text `.` or `-.` typed for a `_FLOAT` stores the value of the last `_FLOAT` that INPUT read, of another variable too (a static that libqb does not reset); `.` for a SINGLE or DOUBLE is 0. qbooster stores 0 in every case.
 
 ## Decision
 
@@ -38,8 +39,9 @@ qb64pe runs all forms through `qbs_input` (libqb.cpp). On a page or an image it 
 
 ## Evidence
 
-- `conformance/win_input_forms`, `win_input_values`, `win_input_types`, `win_input_keys`, `win_input_line`, `win_input_wrap`, `win_input_scroll` (with `VIEW PRINT` and `COLOR`), `win_input_image` (SCREEN 12, 13 and 7, 256 and 32-bit colours, a sum over all pixels), `win_input_state`; with keys in real time `win_input_early`, `win_input_close` and `win_input_exit`, which run where `QBOOSTER_INPUT_INJECT` types into the sdl2 window.
-- `conformance/window-text/input.bas` (`scripts/window-text-test.sh`): what the window shows while INPUT waits, pixel for pixel as qb64pe's, in 12 situations: text page, hidden and shaped cursor, each kind of image, the last column, and programs that use `_DISPLAY`.
+- `conformance/win_input_forms`, `win_input_values`, `win_input_types`, `win_input_keys`, `win_input_line`, `win_input_wrap`, `win_input_scroll` (with `VIEW PRINT` and `COLOR`), `win_input_image` (SCREEN 12, 13 and 7, 256 and 32-bit colours, a sum over all pixels), `win_input_state`, `win_input_fonts` (WIDTH, the fonts of 8, 14 and 16 rows), `win_input_pages` (pages and an image that are not shown, each `_PRINTMODE`); with keys in real time `win_input_early`, `win_input_close` and `win_input_exit`, which run where `QBOOSTER_INPUT_INJECT` types into the sdl2 window.
+- `conformance/window-text/input.bas` (`scripts/window-text-test.sh`): what the window shows while INPUT waits, pixel for pixel as qb64pe's, in 12 situations: text page, hidden and shaped cursor, each kind of image, the last column, and programs that use `_DISPLAY`. `conformance/window-text/input_after.bas`: what it shows after INPUT, with the cursor hidden again and the last picture in a program that uses `_DISPLAY`.
+- `runtime/tests/host/input_digits.bas` (`scripts/host-test.sh`, also under the sanitizers): a `_FLOAT` typed with more digits than libqb's array of 1,024 holds.
 - `scripts/end-wait-test.sh`: INPUT waits, takes keys, and ends with the message where none can arrive.
 - `scripts/asyncify-check.sh`: the runtime's list with INPUT's functions.
 - `runtime/tests/browser/ask.bas` (`scripts/web-test.mjs --check ask`), with the keys of a computer and by the phone's keyboard; the checks `asks` and `phoneasks` of `scripts/web-ide-test.mjs`: a program with INPUT typed into the IDE, started and answered.

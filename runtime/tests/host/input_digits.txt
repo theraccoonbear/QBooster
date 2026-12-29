@@ -1,0 +1,7 @@
+step wait input
+step wait input
+one
+step wait input
+step wait input
+more
+finished 0
