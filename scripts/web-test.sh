@@ -51,7 +51,8 @@
 #
 # SOUND and PLAY (docs/adr/1622-*.md): runtime/tests/browser/sound_voices.bas, recorded on the audio thread
 # (scripts/web-test-sound.mjs): voices that start together, a tune and a second voice while the program computes,
-# 4000 short sounds, and silence after the end; with Chrome's own clock, and with one that stands still
+# two notes of which the first begins late, 4000 short sounds, silence after the end, and the sound output
+# before and after the user's gesture and after a reload; with Chrome's own clock, and with one that stands still
 # while a script runs in a page that is slow to make its blocks.
 #
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas

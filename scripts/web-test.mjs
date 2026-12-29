@@ -219,7 +219,7 @@ async function main() {
     else if (opt.check === 'run')
       await run(page);
     else if (opt.check === 'sound')
-      await sound(page, { say, fail });
+      await sound(page, { say, fail, begin, kind: opt.kind });
     else if (opt.check === 'gallery')
       await gallery(page);
     else if (opt.check === 'redirect')

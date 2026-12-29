@@ -35,7 +35,7 @@ addToLibrary({
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
     stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
-    audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioStarts: [], audioSeen: -1, audioSeenAt: 0,
+    audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioLast: [], audioStarts: [], audioSeen: -1, audioSeenAt: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
     waitStart: null, frames: 0, drawn: 0, lost: false, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
@@ -625,7 +625,10 @@ addToLibrary({
 
   // Each block starts when its queue has played what it holds. Queues that have nothing left start
   // together: at one moment, far enough ahead that the audio thread, which works through a device's
-  // buffer at a time, does not pass it before the last of them is started.
+  // buffer at a time, does not pass it before the last of them is started. All start on a whole frame: at a
+  // part of one Chrome reckons a last sample beyond the block's own, up to three times as loud. A voice that
+  // starts alone has no time ahead and can begin some milliseconds late; its next block ends it, or the two
+  // would be heard together for as long.
   qbrt_browser_js_audio_start__deps: ['$qbrtWeb', '$qbrtAudioNow'],
   qbrt_browser_js_audio_start: () => {
     var s = qbrtWeb, a = s.audio, starts = s.audioStarts;
@@ -633,12 +636,14 @@ addToLibrary({
     var idle = starts.filter((p) => p.at <= now).length;
     var soon = idle > 1 ? now + 0.01 + 2 * (a.baseLatency || 0) : now;
     for (var p of starts) {
-      if (p.at <= now)
-        p.at = soon;
+      p.at = Math.round((p.at <= now ? soon : p.at) * a.sampleRate) / a.sampleRate;
       p.node.start(p.at);
       s.audioEnds[p.queue] = p.at + p.buf.length / a.sampleRate;
-      if (s.audioWaiting[p.queue])
+      if (s.audioWaiting[p.queue]) {
         s.audioWaiting[p.queue].push(p);
+        s.audioLast[p.queue]?.stop(p.at);
+        s.audioLast[p.queue] = p.node;
+      }
     }
     s.audioStarts = [];
     s.audioEnd = Math.max(...s.audioEnds);
