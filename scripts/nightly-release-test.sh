@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests of scripts/nightly-release.sh with fixture artifacts and a stub gh that keeps a release
-# in a directory: no network. Covers the refusals (a run that is not a green push to main),
+# in a directory: no network. Covers the refusals (a run that is not a green one on main), a run that
+# left out the tests,
 # asset naming, the archives of tree artifacts, SHA256SUMS, skipping absent artifacts, the release
 # notes template, and the publish sequence (a first release; replacing an existing one so that
 # no staging asset is left, an asset no build made any more is removed, and the tag moves last).
@@ -31,8 +32,11 @@ next_id() { n=$(cat "$REL/nextid" 2>/dev/null || echo 100); echo $((n + 1)) >"$R
 case $args in
     "api repos/"*"/actions/workflows/ci.yml/runs?"*) cat "$FIX/latest" ;;
     "api --paginate repos/"*"/actions/runs/"*"/artifacts"*) ls "$FIX/artifacts" ;;
+    "api --paginate repos/"*"/actions/runs/"*"/jobs?"*)
+        id=${args#*/actions/runs/}; id=${id%%/*}
+        if [ -f "$FIX/reused.$id" ]; then echo skipped; else echo success; fi ;;
+    "api repos/"*"/compare/nightly..."*) cat "$FIX/order" ;;
     "api repos/"*"/actions/runs/"*) cat "$FIX/runinfo" ;;
-    "api repos/"*"/commits/main"*) cat "$FIX/head" ;;
     "api repos/"*"/contents/sss.ref?"*) cat "$FIX/sss.ref" ;;
     "api repos/"*"/contents/tools/switch/retroarch.ref?"*) cat "$FIX/retroarch.ref" ;;
     "api repos/"*"/releases/tags/nightly --jq .id") [ -f "$REL/exists" ] || exit 1; echo 1 ;;
@@ -73,8 +77,9 @@ mkfix() { # DIR
     local f=$1
     rm -rf "$f"; mkdir -p "$f/artifacts"
     printf '%s\tmain\tcompleted\tsuccess\tpush\t2026-12-23T04:05:06Z\n' "$SHA" >"$f/runinfo"
-    printf '%s\n' "$SHA" >"$f/head"
-    printf '4242\n' >"$f/latest"
+    echo ahead >"$f/order"
+    printf '4244\n4242\n4240\n' >"$f/latest"
+    touch "$f/reused.4244"
     printf '%s\n' "$SSS" >"$f/sss.ref"
     printf '# RetroArch v1.22.2 (github.com/libretro/RetroArch), the commit its tag names.\n# more.\n%s\n' "$RA" >"$f/retroarch.ref"
     a=$f/artifacts
@@ -117,7 +122,7 @@ refuse() { # NAME RUNINFO-LINE EXPECTED-TEXT
     contains "$1" "$3" "$out"
     check "$1 release calls" "$(grep -c -E '^(release|api -X)' "$REL/calls.log")" 0
 }
-refuse "pull_request run" "$SHA\tmain\tcompleted\tsuccess\tpull_request\t2026-12-23T04:05:06Z" "only push and workflow_dispatch"
+refuse "pull_request run" "$SHA\tmain\tcompleted\tsuccess\tpull_request\t2026-12-23T04:05:06Z" "only push, schedule and workflow_dispatch"
 refuse "other branch" "$SHA\tfeat/x\tcompleted\tsuccess\tpush\t2026-12-23T04:05:06Z" "not main"
 refuse "failed run" "$SHA\tmain\tcompleted\tfailure\tpush\t2026-12-23T04:05:06Z" "not success"
 refuse "running run" "$SHA\tmain\tin_progress\t\tpush\t2026-12-23T04:05:06Z" "not completed"
@@ -184,21 +189,41 @@ contains "none" "uploaded none of the artifacts" "$out"
 check "none: release calls" "$(grep -c -E '^(release|api -X)' "$REL/calls.log")" 0
 mkfix "$FIX"
 
-# --require-head: main has moved on, so nothing is downloaded or published
-printf '%s\n' "$OTHER" >"$FIX/head"
+# --require-newer: the release is from a later commit, so nothing is downloaded or published
 newrel 2
-out=$(run --run-id 7 --require-head --work "$T/w-head"); st=$?
-check "superseded: exit" "$st" 0
-contains "superseded" "nothing to do" "$out"
-check "superseded: downloads" "$(grep -c '^run download' "$REL/calls.log")" 0
-printf '%s\n' "$SHA" >"$FIX/head"
+touch "$REL/exists"
+for order in behind diverged; do
+    echo "$order" >"$FIX/order"
+    out=$(run --run-id 7 --require-newer --work "$T/w-head"); st=$?
+    check "superseded, $order: exit" "$st" 0
+    contains "superseded, $order" "nothing to do" "$out"
+    check "superseded, $order: downloads" "$(grep -c '^run download' "$REL/calls.log")" 0
+done
+echo ahead >"$FIX/order"
+out=$(run --run-id 7 --require-newer --no-publish --work "$T/w-head"); st=$?
+check "newer: exit" "$st" 0
+check "newer: downloads" "$(grep -c '^run download' "$REL/calls.log")" 10
+
+# a run that left out the tests has no downloads: the release stays as it is, also when some artifact is there
+newrel 5
+touch "$REL/exists" "$FIX/reused.8"
+for event in push schedule; do
+    printf '%s\tmain\tcompleted\tsuccess\t%s\t2026-12-23T04:05:06Z\n' "$SHA" "$event" >"$FIX/runinfo"
+    out=$(run --run-id 8 --require-newer --work "$T/w-reused"); st=$?
+    check "reused, $event: exit" "$st" 0
+    contains "reused, $event" "left out the tests" "$out"
+    check "reused, $event: downloads and release calls" "$(grep -c -E '^(run download|release|api -X)' "$REL/calls.log")" 0
+done
+out=$(run --run-id 7 --no-publish --work "$T/w-daily"); st=$?
+check "daily: a complete daily run publishes" "$st" 0
+mkfix "$FIX"
 
 # a first release: a draft that gets every asset, then is published as a pre-release
 newrel 3
-out=$(run --latest --require-head --work "$T/w-first"); st=$?
+out=$(run --latest --require-newer --work "$T/w-first"); st=$?
 check "first: exit" "$st" 0
 contains "first" "created release nightly at $SHA" "$out"
-check "first: run resolved" "$(grep -c 'actions/runs/4242' "$REL/calls.log")" 2
+check "first: the latest run with the tests" "$(grep -c 'actions/runs/4242/artifacts' "$REL/calls.log")" 1
 calls=$(cat "$REL/calls.log")
 contains "first: draft" "release create nightly -R theraccoonbear/QBooster --draft --prerelease --target $SHA" "$calls"
 check "first: uploads" "$(grep -c '^release upload' "$REL/calls.log")" 11

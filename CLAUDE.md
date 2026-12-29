@@ -7,17 +7,16 @@ Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the 
 **Merging is pre-authorised.** Merging a pull request into `main` needs no per-merge go-ahead when all of these hold:
 
 - every CI job is green, the portability jobs included, and no job is `continue-on-error`;
-- the branch is up to date with `main`;
-- local `make`, `make test` and `make rt-test` pass on the exact head.
+- the branch is up to date with `main`, and the checks are those of its exact head.
 
 Merges go only through `scripts/merge-pr.sh`, invoked exactly as `/var/home/don/code/qbooster/scripts/merge-pr.sh N` (no env prefix or wrapper, so the project allow rule matches; merge commit; never admin, auto, squash or rebase). This is the project pre-authorisation that the global Change control section permits. Beyond green CI, a PR merges only when it is (1) done: everything its issue asks, nothing stubbed or silently deferred; (2) good: correct on a review of its own diff; (3) covered: each behaviour, form and error path it adds has a case that would fail without it. Ready PRs merge in trains by default: they are merged into one train branch, tested once, and landed as one PR through `scripts/merge-pr.sh`; a red train is split to find the culprit. A PR merges alone only when its body says `Fixes main red run`, when it is a flake fix that unblocks other PRs, or when the coordinator says so. An auto-mode denial of merge-pr.sh is reported verbatim as a block, never turned into an approval request.
 
-After each merge, check `main`'s CI run for the merge commit. A red run is classified from its log before anything is done, citing the failing step:
+After each merge, check `main`'s CI run for the merge commit. It leaves out the tests that the same files have passed on the pull request; when `main` has changed, the daily run repeats every job, and a failure there is a red `main` too (ADR-1802). A red run is classified from its log before anything is done, citing the failing step:
 
 - **Code-red:** a step that builds or tests the project's code failed. All merging stops until `main` is green again. The failure is fixed at its root and never re-run to get green; a flaky test is a defect.
 - **Infra-red:** the run failed before the project's code ran (network fetch, image build, runner or GitHub-side refusal). The failed job is re-run at once to restore green and confirm the code; the root cause is filed as an issue and fixed at normal priority. If the re-run fails again, the failure is treated as not transient and investigated. Merging continues for PRs whose own runs, which include current `main`, are fully green. (A one-off 403 on a fetch once froze merging for over an hour when "never re-run" was applied literally.)
 - When the classification is unclear, it is code-red.
-- `scripts/merge-pr.sh` enforces the stop: it refuses to merge, before waiting and again just before the merge call, while a job of `main`'s latest completed or in-progress `ci` run concluded failure, timed_out or startup_failure (cancelled and skipped jobs do not count). The one exception is the PR that fixes the red: its body contains `Fixes main red run RUN_ID` and it merges with `scripts/merge-pr.sh --fixes-red RUN_ID N`, accepted only when RUN_ID is main's current red run.
+- `scripts/merge-pr.sh` enforces the stop: it refuses to merge, before waiting and again just before the merge call, while a job of `main`'s latest completed or in-progress `ci` run (a push, a manual run or a daily run with every job) concluded failure, timed_out or startup_failure (cancelled and skipped jobs do not count). The one exception is the PR that fixes the red: its body contains `Fixes main red run RUN_ID` and it merges with `scripts/merge-pr.sh --fixes-red RUN_ID N`, accepted only when RUN_ID is main's current red run.
 
 A known or pre-existing code failure is fixed first, or, when it comes from the host (ADR-1036), the affected lines move into a case marked `' requires:`; it is never waved through. No job may be `continue-on-error`, and a PR merges only with every job of its own run green.
 
@@ -83,7 +82,7 @@ make rt-test                     # runtime C drivers vs blessed output
 scripts/bless.sh --check         # diff qb64pe output against expected/, changing nothing: only cases whose
                                  # inputs changed since the merge base with origin/main (ADR-1113)
 scripts/bless.sh --check --all   # the same for every case (the weekly oracle run)
-scripts/merge-pr.sh [--no-local] N # merge PR N after required checks and local make/test/rt-test of its exact head; never admin/auto/squash/rebase
+scripts/merge-pr.sh [--local] N # merge PR N after every check of its exact, up-to-date head (--local: also make/test/rt-test here); never admin/auto/squash/rebase
 make sss-test                    # SSS console tests against the ratchet (conformance/sss-passing.txt), N at a time
 make sss-test JOBS=N             # same with N tests at once (default: the number of CPUs; or QBOOSTER_JOBS)
 scripts/sss-tests.sh [-j N] [NAME...] # results and exit status are the same for any N
