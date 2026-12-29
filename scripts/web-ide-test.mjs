@@ -85,18 +85,19 @@ const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() :
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
 const TOUCH = 'Module.qbrtState().touch';
 
-class Ide {
+export class Ide {
   // args: what the IDE is started with. No address can say that, so they go in as if they were the build's.
   // query: more of the address; phone: on a phone's screen, upright
-  async open(browser, files = {}, args = '', query = '', { phone = false } = {}) {
+  async open(browser, files = {}, args = '', query = '', { phone = false, watch = '', before = '' } = {}) {
     const t = this;
+    t.before = before;
     t.phone = phone;
     t.log = [];
     t.contexts = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
     t.requests = [];
-    t.page = await browser.page(opt.url + (phone ? '?' : '?scale=1') + query, `window.__runs = [];
+    t.page = await browser.page(opt.url + (phone ? '?' : '?scale=1') + query, `${watch}; window.__runs = [];
       if (${JSON.stringify(args)} && window === top) {
         let config;
         Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => config, set: (c) => { config = Object.assign(c, { args: [${JSON.stringify(args)}] }); } });
@@ -163,8 +164,8 @@ class Ide {
     t.ready = Math.round(await t.page.eval('performance.now()'));
     for (const [path, text] of Object.entries(files))
       await t.page.eval(`FS.mkdirTree(${JSON.stringify(path.replace(/\/[^/]*$/, ''))}); FS.writeFile(${JSON.stringify(path)}, ${JSON.stringify(text)}); 1`);
-    if (before)
-      await t.page.eval(before);
+    if (t.before)
+      await t.page.eval(t.before);
     const start = Date.now();
     if (t.phone)
       await t.tap(195, 700);

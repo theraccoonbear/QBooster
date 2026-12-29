@@ -95,12 +95,12 @@ if (what === 'native') {
   const seconds = (ms) => (ms / 1000).toFixed(1) + ' s';
   try {
     // the time of each command of the IDE, by the page's clock
-    await t.open(browser, {}, '/ide/source/qb64pe.bas', `window.__load = async (name, root) => Object.fromEntries(await Promise.all((await (await fetch('/' + name + '.json')).json())
-      .map(async (p) => [root + p, new Uint8Array(await (await fetch('/' + name + '/' + p.split('/').map(encodeURIComponent).join('/'))).arrayBuffer())])));`, `(async () => {
+    await t.open(browser, {}, '/ide/source/qb64pe.bas', '', { watch: `window.__load = async (name, root) => Object.fromEntries(await Promise.all((await (await fetch('/' + name + '.json')).json())
+      .map(async (p) => [root + p, new Uint8Array(await (await fetch('/' + name + '/' + p.split('/').map(encodeURIComponent).join('/'))).arrayBuffer())])));`, before: `(async () => {
       for (const [path, data] of Object.entries(await __load('tree', '/ide/'))) { FS.mkdirTree(path.replace(/\\/[^/]*$/, '')); FS.writeFile(path, data); }
       const push = qbrtIde.commands.push;
       qbrtIde.commands.push = function (c) { c.at = performance.now(); return push.call(this, c); };
-      return 1; })()`);
+      return 1; })()` });
     if (profile) {
       await t.page.send('Profiler.enable');
       await t.page.send('Profiler.setSamplingInterval', { interval: 1000 });
