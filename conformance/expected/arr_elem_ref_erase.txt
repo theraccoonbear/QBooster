@@ -1,0 +1,19 @@
+ 1 w 3 [] stored [stored]
+ 1 s 3 [] stored [stored] 0 
+ 1 i 3 [] stored [stored]
+ 1 m 3 2 [] stored [stored]
+ 1 a 2 [] stored [stored]
+ 1 v 3 2 [] stored [stored]
+ 2 m 3 2 [] stored [stored] s 3
+ 2 b 2 [] stored [stored]
+ 3 v 3 2 [] stored [stored] m 3 2
+ 4 m 3 2 [] stored [stored] 0 
+ 5 v 3 2 [] stored [stored]
+ 6 m 9 2 [] stored [stored] s 9
+ 7 v 9 2 [] stored [stored]
+ 1 [][][][] 0  0 [+][+][+][+] 1 
+ 2 [s 3][i 3][][v 3 2] 3  0 [s 3+][i 3+][+][v 3 2+] 4 
+ 6 [s 9][i 9][][v 9 2] 9  0 [s 9+][i 9+][+][v 9 2+] 10 
+ 1 s 3 [] stored [stored]
+gone[]
+gone[]

@@ -13,7 +13,7 @@
 #                  on that push is green, then the one that the site has now, so that a failure does not put
 #                  an older game back; the other way round when the green one is the older. When that of
 #                  sss.ref is newer than the one that the site has now, the latter is left out, and so is a
-#                  green one that is older still. That of sss.ref is what sss-publish.sh ends with, and is
+#                  green one that is older than it. That of sss.ref is what sss-publish.sh ends with, and is
 #                  named only when it is the green one, or when there is no other
 # and, off pull requests, writes a line on it to $GITHUB_STEP_SUMMARY. The commit that the site has now is in
 # its apps.json (.built.commit of sss); it is used only when it is 40 hex digits and on SSS's master. What
@@ -87,7 +87,21 @@ if [ -n "$last" ] && [ "$last" != "$pin" ] && [ "$(ask "$SSS_REPO" "compare/$las
 fi
 
 green=$(ask "$SSS_REPO" "actions/workflows/build.yml/runs?branch=master&event=push&status=success&per_page=1" '.workflow_runs[0].head_sha // empty')
-if is_sha "$green"; then
+pin_over_green=
+if is_sha "$green" && [ "$green" != "$pin" ]; then
+    if [ "$green" = "$last" ] && [ -n "$pin_newer" ]; then pin_over_green=1
+    elif [ "$(ask "$SSS_REPO" "compare/$green...$pin?per_page=1" .status)" = ahead ]; then pin_over_green=1; fi
+fi
+if [ -n "$pin_over_green" ]; then
+    if [ -n "$fallback" ]; then
+        published=$last
+        said="SSS to publish: $(link "$last"), as now."
+    else
+        published=$pin
+        said="SSS to publish: $(link "$pin"), the commit of \`sss.ref\`."
+    fi
+    said+=" The newest commit of \`master\` with a green Build run, $(link "$green"), is older than that of \`sss.ref\`."
+elif is_sha "$green"; then
     published=$green
     said="SSS to publish: $(link "$green"), the newest commit of \`master\` with a green Build run."
     head=$(ask "$SSS_REPO" commits/master .sha)

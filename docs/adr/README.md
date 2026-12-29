@@ -137,4 +137,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1773](1773-the-published-sss-follows-master.md) | Accepted | The published SSS is the newest green commit of its master; the tests keep the pin |
 | [1779](1779-phone-keyboard-in-the-browser-page.md) | Accepted | A phone's own keyboard types to the program, the default where a page names no touch controls |
 | [1802](1802-a-push-to-main-reuses-the-pull-requests-tests.md) | Accepted | A push to `main` does not repeat the tests that its files have passed; every job runs each night |
+| [1803](1803-the-three-slowest-ci-jobs-in-two-parts.md) | Accepted | The three slowest CI jobs run in two parts each |
 <!-- adr-index:end -->

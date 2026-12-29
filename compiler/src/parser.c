@@ -1035,8 +1035,12 @@ static Stmt *parse_dim(Parser *p, int line, int redim, int is_static) {
             if (is_kw(cur(p), "AS"))
                 fatal_at(cur(p)->line, "DIM: Expected ,");
             paren = 1;
-        } else if (paren)
+        } else if (paren) {
             parse_bounds(p, d, 1);
+            /* STATIC name() is an array, not allocated before a REDIM (conformance/static_array_redim) */
+            if (is_static && !d->ndims)
+                d->ndims = -1;
+        }
         if (as_list && cur(p)->kind != TK_COMMA && !at_stmt_end(p))
             fatal_at(d->line, s->ndecls == 1 && !paren ? "Unknown type" : "DIM: Expected ,");
         if (!as_list && px_accept_kw(p, "AS")) {
