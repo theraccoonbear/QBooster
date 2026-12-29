@@ -1,0 +1,48 @@
+# ADR-1803: The three slowest CI jobs run in two parts each
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Related:** #803 (this decision), #802; ADR-1307 (parallel jobs; its #452 addendum is reversed in one point), ADR-1355 (`make test PART=`), ADR-1344, ADR-1431
+
+## Context
+
+Job times of the last eight green `ci` runs up to 52433324687, median / maximum in minutes:
+
+| job | time | what it ran one after the other (median) |
+|---|---|---|
+| `wiiu-newlib` | 27.5 / 35.6 | `make test` 478 s, `sss-render` 769 s, `sss-playthrough` 329 s |
+| `windows (cases)` | 24.3 / 30.8 | `make test` 987 s, the cases host-driven 379 s |
+| `sdl2-macos (straight)` | 22.6 / 25.3 | `make test` on SDL2 611 s, the SSS steps about 170 s, the headless `make test` 466 s |
+| `ios` | 15.7 / 16.6 | |
+| `web` | 14.9 / 17.1 | |
+| `wasm (jspi, cases)` | 14.0 / 14.3 | |
+| `android` | 13.9 / 17.2 | |
+
+## Decision
+
+1. **`windows`:** part `cases` runs the conformance cases straight and host-driven, the new part `scripts` the script tests, the split run (`make test PART="scripts split"`), `rt-test` and `libretro-test`.
+2. **`wiiu-newlib`:** part `cases` runs `make test` and SSS's playthrough, part `render` SSS's render scenes. Both build SSS's game, about 30 s.
+3. **`macos`:** the headless `make`, `make test` and `libretro-test` leave `sdl2-macos (straight)` for a job of their own. This takes back the first point of ADR-1307's addendum for #452. That was decided when every push to `main` held macOS runners too; since ADR-1802 it does so only once a day. A run asks for five macOS jobs at most, the account's limit, and one of them (`http-macos`) takes about a minute.
+4. **`web`, `android`, `ios` and `wasm` stay as they are.** They are below 20 minutes, and a part more costs each of them its own setup (the image, the build and for `android` and `ios` the emulator, 2 to 5 minutes).
+
+No command, platform or suite is dropped or moved to another schedule.
+
+## Consequences
+
+- Three more jobs per run, each with a checkout, the tools and a build of its own.
+- A failure in `make test` no longer keeps the host-driven cases, `rt-test` or `libretro-test` on Windows from running, where they are now in another part.
+
+## Evidence
+
+Two runs of 2026-12-29 with the same conformance cases: 52454540960 (#806, jobs as before) and 52455950217 (this change).
+
+| | before | after |
+|---|---|---|
+| Longest jobs, minutes | `windows (cases)` 31.0, `wiiu-newlib` 27.5, `sdl2-macos (straight)` 26.9 | `ios` 18.4, `wiiu-newlib (render)` 17.9, `windows (cases)` 17.6 |
+| The other parts | | `wiiu-newlib (cases)` 14.7, `windows (scripts)` 14.3, `sdl2-macos (straight)` 12.7, `macos` 9.6 |
+| Job minutes, all jobs | 399 | 419 |
+| Jobs | 62 | 65 |
+| Wall time, with the wait for runners | 37.3 | 45.5 |
+
+- **The wall time of these two runs shows the queue, not the jobs:** other runs held the runners, and the first jobs of the second run waited 21 minutes. With free runners the longest chain is `sss-http` and then `ios`, about 21 minutes, against 31 before. #812 has the figures of a later run that did not share the runners.
+- **Same coverage.** Every command of the three jobs runs as often as before; the builds and `sss-game` run once more in the new parts. The results agree, count for count: on Windows 1811 cases straight, 1811 host-driven, 1269 split; on the Wii U 1816 and 1271, 44 of 46 render scenes, 4 scripted runs; on macOS headless 1821 and 1272.
