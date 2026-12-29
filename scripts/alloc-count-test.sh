@@ -4,7 +4,9 @@
 # runtime/core into a program that counts them (runtime/tests/alloc_count/):
 #   - strings: a procedure with DIM a(1000) AS STRING makes and frees 1,001
 #     strings at each call; from the second call on, all of them come from
-#     the strings released before (#790).
+#     the strings released before (#790);
+#   - preserve: REDIM _PRESERVE of a string array takes the kept strings
+#     over, so a step costs what it adds, not what the array holds (#795).
 #
 # usage: scripts/alloc-count-test.sh
 #
@@ -51,6 +53,7 @@ check() { # NAME WANTED-OUTPUT WHAT
 }
 
 check strings $'round 1: allocates\nrounds 2 to 100: 0' "1,001 strings made and freed again and again are allocated once"
+check preserve $'DIM: allocates\n100 steps of one element: at most 3 calls each' "an array of 20,000 strings grows by one element without copying the others"
 
 if [ "$fail" -ne 0 ]; then
     echo "alloc-count-test: $fail failed"
