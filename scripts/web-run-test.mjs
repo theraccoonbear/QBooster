@@ -1,10 +1,10 @@
 // The checks of the page that compiles and runs BASIC (scripts/web-run.sh, docs/adr/1731-*.md), in
 // headless Chrome. Called by scripts/web-run-test.sh.
 //
-// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [--files DIR] [NAME...]
-//   URL serves the page; NAME: only these checks (default: all but packed, which is for a page changed by
-//   scripts/web-pack.mjs and takes --files, the directory it moved the files to). --shots gets a screenshot
-//   of the graphics program.
+// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [--compiler own] [--files DIR] [NAME...]
+//   URL serves the page, built with the interim compiler or with our own (scripts/web-run.sh --compiler);
+//   NAME: only these checks (default: all but packed, which is for a page changed by scripts/web-pack.mjs and
+//   takes --files, the directory it moved the files to). --shots gets a screenshot of the graphics program.
 // Prints one line per check, and at the end the times of the first check; exits 0 when all pass.
 import { createHash } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -169,6 +169,20 @@ const PARTS = (changed = 'x = 0', field = 'LONG') => {
 };
 const main = 'program.bas';
 
+// C that Clang needs minutes for in little memory, however fast it is built: the time of the analysis for
+// this warning grows with the square of the loops (#774; natively 1,000 take 2 s, 2,000 take 8 s)
+const SLOW = '#pragma clang diagnostic warning "-Wuninitialized"\nvoid slow(int x, int *p) {\n' + 'for (;;) { x++; if (x > 3) break; { int q = x; p[1] += q; } }\n'.repeat(10000) + '}\n';
+const MANY = Array.from({ length: 100000 }, (_, i) => `int extra${i}(int a) { return a * ${i}; }`).join('\n');
+// The two steps of a second compile (build.mjs): an argument that only this step has, its input, and the tools
+// that have run when it runs. insteadOf() puts C in the place of a step's input.
+const STEPS = [['-emit-llvm', 'program.c', 'qbooster,clang program.c,clang program.c'],
+  ['-disable-llvm-passes', 'program.bc', 'qbooster,clang program.c,clang program.c,clang program.bc']];
+const insteadOf = ([arg, input], c) => `__runs.length = 0; window.__alter = (m) => {
+  if (m.tool === 'clang' && m.args.includes('${arg}')) {
+    m.files['/w/${input}'] = new TextEncoder().encode(${JSON.stringify(c)});
+    m.args.splice(-1, 0, '-x', 'c');
+  } }; 1`;
+
 const checks = {
   // A console program, twice, and one with an exit status; the first is a conformance case, whose
   // expected output qb64pe gave and a normal build gives.
@@ -298,14 +312,20 @@ const checks = {
   // Files that a tool has no room for. Chrome gives no module more than 35 MB here, see memory.
   async noroom(t) {
     // to read: spaces, so that they are nothing else than large
-    for (const [tool, path, line] of [['clang', '/w/program.c', "fatal error: cannot open file '/w/program.c': Out of memory"],
+    await t.page.eval('window.__kept = qbrtRun.builder; 1');
+    for (const [tool, path, line, arg = '-o'] of [['clang', '/w/program.c', "fatal error: cannot open file '/w/program.c': Out of memory"],
       ['clang', '/kit/runtime/core/qbrt.h', "/w/program.c:7:10: fatal error: cannot open file '/kit/runtime/core/qbrt.h': Out of memory"],
       ['clang', '/kit/runtime/gfx/qbrt_gfx.h', "fatal error: cannot open file '/kit/runtime/core/../gfx/qbrt_gfx.h': Out of memory"],
-      ['wasm-ld', '/w/program.o', 'wasm-ld: error: cannot open /w/program.o: Out of memory'], ['wasm-ld', '/kit/lib/libqbrt.a', 'wasm-ld: error: cannot open /kit/lib/libqbrt.a: Out of memory']]) {
-      await t.page.eval(`window.__alter = (m) => { if (m.tool === '${tool}') m.files['${path}'] = new Uint8Array(3e7).fill(32); }; 1`);
+      ['wasm-ld', '/w/program.o', 'wasm-ld: error: cannot open /w/program.o: Out of memory'], ['wasm-ld', '/kit/lib/libqbrt.a', 'wasm-ld: error: cannot open /kit/lib/libqbrt.a: Out of memory'],
+      // in each step of a second compile
+      ...STEPS.map(([arg, input]) => ['clang', '/w/' + input, `fatal error: cannot open file '/w/${input}': Out of memory`, arg])]) {
+      if (arg !== '-o')
+        await t.page.eval('qbrtRun.builder = new qbrtRun.Builder({ locals: 0 }); 1');
+      await t.page.eval(`window.__alter = (m) => { if (m.tool === '${tool}' && m.args.includes('${arg}')) m.files['${path}'] = new Uint8Array(3e7).fill(32); }; 1`);
       const s = await t.run('PRINT 1\n');
-      expect(`no room for ${path} in ${tool}`, [s.state, s.error, s.message.includes(line)].join(), 'error,memory,true');
+      expect(`no room for ${path} in ${tool} ${arg}`, [s.state, s.error, s.message.includes(line)].join(), 'error,memory,true');
     }
+    await t.page.eval('qbrtRun.builder = __kept; 1');
     // and to write: data that grows until the program no longer fits. Another PRINT each time, or the
     // object from before is used again. What the linker says depends on the sizes, the library's too, so
     // none of its messages is waited for: 3 MB from the first size that does not fit.
@@ -368,10 +388,18 @@ const checks = {
     const q = await t.page.eval(`qbrtRun.builder.build('a.bas', { 'a.bas': "' " + 'x'.repeat(3e7) }).then(() => 'built', (e) => [e.kind, e.message, e.text.slice(0, 200)].join('|'))`);
     expect('QBooster without memory', q, /^memory\|QBooster ran out of memory\.\|/);
     // clang, by C that does not fit
-    await t.page.eval('window.__alter = (m) => { if (m.tool === "clang") m.files["/w/program.c"] = new TextEncoder().encode(Array.from({ length: 100000 }, (_, i) => "int extra" + i + "(int a) { return a * " + i + "; }").join("\\n")); }; 1');
+    await t.page.eval(`window.__alter = (m) => { if (m.tool === 'clang') m.files['/w/program.c'] = new TextEncoder().encode(${JSON.stringify(MANY)}); }; 1`);
     const c = await t.run('PRINT 1\n');
     expect('clang without memory', [c.state, c.error, c.message.split('\n')[0]].join(), 'error,memory,The C compiler ran out of memory (program.c).');
-    await t.page.eval('window.__alter = null; 1');
+    // and in each step of a second compile
+    await t.page.eval('window.__kept = qbrtRun.builder; qbrtRun.builder = new qbrtRun.Builder({ locals: 0 }); 1');
+    for (const step of STEPS) {
+      await t.page.eval(insteadOf(step, MANY));
+      const s = await t.run('PRINT 1\n');
+      expect('a second compile without memory, ' + step[0], [s.state, s.error, s.message.split('\n')[0], await t.page.eval('__runs.join()')].join('|'),
+        'error|memory|The C compiler ran out of memory (program.c).|' + step[2]);
+    }
+    await t.page.eval('window.__alter = null; qbrtRun.builder = __kept; 1');
     // a browser that has no memory for a tool to start in
     await t.answer('/worker.mjs', 200, (b) => Buffer.concat([Buffer.from('WebAssembly.instantiate = async () => { throw new RangeError("WebAssembly.instantiate(): Out of memory: Cannot allocate Wasm memory for new instance"); };\n'), b]));
     await t.page.eval('window.__kept = qbrtRun.builder; qbrtRun.builder = new qbrtRun.Builder(); 1');
@@ -426,7 +454,7 @@ const checks = {
   },
 
   async wronghash(t) {
-    for (const path of ['clang/llvm.core2.wasm', 'kit/glue/program.js']) {
+    for (const path of [opt.compiler === 'own' ? 'clang/clang.wasm' : 'clang/llvm.core2.wasm', 'kit/glue/program.js']) {
       await t.answer('/' + path, 200, (b) => {
         b[b.length >> 1] ^= 1;
         return b;
@@ -608,7 +636,7 @@ const checks = {
       };
       await early('stop', { onprogress: (b, step, done) => { if (step === 'compile' && done === 1) setTimeout(() => b.cancel()); } });
       await early('error', {}, (m) => { for (const f in m.files) if (m.tool === 'clang' && f.endsWith('program.2.c')) m.files[f] = new TextEncoder().encode('int broken(void) { return nothing; }'); });
-      const long = Array.from({ length: 100000 }, (_, i) => 'int extra' + i + '(int a) { return a * ' + i + '; }').join('\\n');
+      const long = ${JSON.stringify(SLOW)};
       await early('time', { seconds: 2 }, (m) => { for (const f in m.files) if (m.tool === 'clang' && /[.][0-9]+[.]c$/.test(f)) m.files[f] = new TextEncoder().encode(long); });
       return got.join('\\n');
     })()`);
@@ -768,7 +796,8 @@ const checks = {
   // page says why. The Builder compiles such a part a second time. Here that is tested with a lower limit: the
   // interim compiler takes minutes for a function that has so many locals (scripts/web-kit-test.sh runs one).
   // The values of conformance/fp_const_calls.bas change when clang evaluates or fuses them, which the second
-  // compile must not do, and the last line is true only when a subtraction keeps the sign of a NaN.
+  // compile must not do, and the last line is true only when a subtraction keeps the sign of a NaN. Each of its
+  // two steps can be stopped, by Stop and by the time limit; the check memory has both without memory.
   async locals(t) {
     const builder = (locals) => t.page.eval(`qbrtRun.builder = new qbrtRun.Builder({ locals: ${locals} }); __runs.length = 0; 1`);
     await builder('Infinity');
@@ -784,13 +813,23 @@ const checks = {
         expect('its output', await t.output(), ' 12.5 \n' + readFileSync('conformance/expected/fp_const_calls.txt', 'utf8') + '-1 \n');
       expect('its tools', (await t.page.eval('__runs')).join(), tools);
     }
-    // a second compile that takes too long, by C put in its place
-    await t.page.eval(`qbrtRun.builder = new qbrtRun.Builder({ locals: 100, seconds: 5 }); __runs.length = 0;
-      window.__alter = (m) => { if (m.tool === 'clang' && m.args.includes('-emit-llvm')) m.files['/w/program.c'] = new TextEncoder().encode(Array.from({ length: 300000 }, (_, i) => 'int extra' + i + '(int a) { return a * ' + i + '; }').join('\\n')); }; 1`);
-    const slow = await t.run(source);
-    expect('a second compile over the time limit', [slow.state, slow.error, (await t.page.eval('__runs')).join()].join('|'), 'error|time|qbooster,clang program.c,clang program.c');
-    expect('the message', slow.message, /^The C compiler was stopped after 5 seconds \(program\.c\)\. A procedure in it, .* needed a second, slower compile\. Split into shorter procedures, it compiles faster\.$/);
-    await t.page.eval('window.__alter = null; 1');
+    // Stop and the time limit in each step of the second compile
+    for (const step of STEPS) {
+      await t.page.eval('qbrtRun.builder = new qbrtRun.Builder({ locals: 100 }); 1');
+      await t.page.eval(insteadOf(step, SLOW));
+      await t.start(source);
+      await until('the step ' + step[0], async () => await t.page.eval('__runs.join()') === step[2], 60000);
+      expect('during ' + step[0], [(await t.state()).state, await t.page.eval('__busy()')].join(), 'building,1');
+      await t.click('stop');
+      const stopped = await t.wait('idle', 'running', 'ended', 'error');
+      expect('after Stop in ' + step[0], [stopped.state, stopped.status, stopped.message, await t.page.eval('__busy()'), await t.page.eval('__runs.join()')].join('|'), 'idle|Stopped||0|' + step[2]);
+      await t.page.eval('qbrtRun.builder = new qbrtRun.Builder({ locals: 100, seconds: 5 }); __runs.length = 0; 1');
+      const slow = await t.run(source);
+      expect('over the time limit in ' + step[0], [slow.state, slow.error, await t.page.eval('__busy()'), await t.page.eval('__runs.join()')].join('|'), 'error|time|0|' + step[2]);
+      expect('the message', slow.message, /^The C compiler was stopped after 5 seconds \(program\.c\)\. A procedure in it, .* needed a second, slower compile\. Split into shorter procedures, it compiles faster\.$/);
+      await t.page.eval('window.__alter = null; 1');
+      await t.works('a second compile that was stopped');
+    }
   },
 
   // apps/deepcable from its source, with its own test hooks: the frames and the trace must be those of

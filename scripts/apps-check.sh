@@ -25,10 +25,10 @@
 # reusable apps.json and credits.html name the same commit (docs/adr/1773-*.md); no other directory is under apps/, so a
 # non-publishable app is absent, and so is it from the site's apps.json; the
 # whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
-# have, a .wasm only as the one of an app's jspi/ or asyncify/, and not the kit's glue, whatever its
-# name: so none of the page that compiles BASIC, its compiler and its kit (docs/adr/1731-*.md). Nor does it
-# hold the QB64-PE IDE built for a page (docs/adr/1711-*.md) under any name: that build and its data have a
-# sentence that says so, its config.js has shell, and its scripts list the IDE's folders. All of these may be
+# have, a .wasm only as the one of an app's jspi/ or asyncify/, and neither the kit's glue nor a build of
+# Clang and LLD, whatever their names: so none of the page that compiles BASIC, its compiler and its kit
+# (docs/adr/1731-*.md). Nor does it hold the QB64-PE IDE built for a page (docs/adr/1711-*.md) under any
+# name: that build and its data have a sentence that says so, its config.js has shell, and its scripts list the IDE's folders. All of these may be
 # in one place only, the site's ide/, when the manifest has the IDE as a publishable app; what is there is
 # checked file by file by scripts/web-ide-check.sh (docs/adr/1767-*.md).
 #
@@ -184,7 +184,9 @@ while IFS= read -r f; do
     case "$p" in
     apps/*/jspi/*/* | apps/*/asyncify/*/*) die "$f: not a file of the gallery or of an app's page" ;;
     apps/*/jspi/*.wasm | apps/*/asyncify/*.wasm)
-        [ "$(find "${f%/*}" -name '*.wasm' | wc -l | tr -d ' ')" = 1 ] || die "${f%/*} has more than one .wasm" ;;
+        [ "$(find "${f%/*}" -name '*.wasm' | wc -l | tr -d ' ')" = 1 ] || die "${f%/*} has more than one .wasm"
+        # LLVM's own text for a fatal error, in every build of Clang and LLD
+        ! LC_ALL=C grep -qaF 'LLVM ERROR: ' "$f" || die "$f: a compiler, not an app's program" ;;
     */program.js) die "$f: not a file of the gallery or of an app's page" ;;
     *.js)
         # the kit's glue reads this from the module it runs; emcc writes two numbers there (docs/adr/1728-*.md)

@@ -107,14 +107,17 @@ async function runClang(args, files, out) {
   return runLlvm(command.slice(command[0] === '' ? 1 : 0), files, out);
 }
 
-async function runQBooster(args, files, out) {
-  let said = '', reason = '', status;
-  const say = (line) => { said += line + '\n'; };
+// A tool built with Emscripten, in a new instance: its loader, its module and the name it is started by,
+// and the directory it runs in
+async function runEmscripten(create, module, name, dir, args, files, out) {
+  let reason = '', status;
+  // byte by byte: for print and printErr Emscripten plays a terminal, for whose width clang breaks its lines
+  const said = [], say = (byte) => { if (said.length < 200000) said.push(byte); };
   const m = await new Promise((resolve, reject) => {
-    qbooster.default({
-      print: say, printErr: say,
+    create({
+      thisProgram: name, stdout: say, stderr: say,
       instantiateWasm: (imports, done) => {
-        WebAssembly.instantiate(modules.qbooster, imports).then((instance) => done(instance, modules.qbooster)).catch(reject);
+        WebAssembly.instantiate(module, imports).then((instance) => done(instance, module)).catch(reject);
         return {};
       },
     }).then(resolve, reject);
@@ -125,8 +128,8 @@ async function runQBooster(args, files, out) {
   }
   m.FS.mkdirTree(out);
   // not there when every file has an absolute path
-  m.FS.mkdirTree('/src');
-  m.FS.chdir('/src');
+  m.FS.mkdirTree(dir);
+  m.FS.chdir(dir);
   try {
     status = m.callMain(args);
   } catch (e) {
@@ -135,10 +138,18 @@ async function runQBooster(args, files, out) {
       reason = String(e);
   }
   const names = m.FS.readdir(out).filter((name) => m.FS.isFile(m.FS.stat(out + '/' + name).mode));
-  return { status, text: said, reason, memory: m.HEAPU8.length, files: Object.fromEntries(names.map((name) => [name, m.FS.readFile(out + '/' + name)])) };
+  return { status, text: text.decode(Uint8Array.from(said)), reason, memory: m.HEAPU8.length, files: Object.fromEntries(names.map((name) => [name, m.FS.readFile(out + '/' + name)])) };
 }
 
-const tools = { qbooster: runQBooster, clang: runClang, 'wasm-ld': (args, ...rest) => runLlvm(['wasm-ld', ...args], ...rest) };
+// The compiler of scripts/web-llvm.sh is one program for both tools, which goes by the name it is started
+// by; its driver needs no other process. The interim one is the package of scripts/fetch-web-clang.sh.
+const isOwn = () => clang.default !== undefined;
+const runOwn = (name, args, files, out) => runEmscripten(clang.default, modules.clang['clang.wasm'], name, '/', args, { ...common, ...files }, out);
+const tools = {
+  qbooster: (...run) => runEmscripten(qbooster.default, modules.qbooster, 'qbooster', '/src', ...run),
+  clang: (...run) => (isOwn() ? runOwn('clang', ...run) : runClang(...run)),
+  'wasm-ld': (args, ...rest) => (isOwn() ? runOwn('wasm-ld', args, ...rest) : runLlvm(['wasm-ld', ...args], ...rest)),
+};
 
 async function init(given) {
   common = given.files;
