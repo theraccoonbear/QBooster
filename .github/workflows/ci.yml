@@ -874,8 +874,8 @@ jobs:
   # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
   # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only runs
   # on main and pull requests from this repository deploy; a fork's never does. The web job
-  # (SSS's own page, web-test) must pass too; the daily run has none, and deploys only a commit whose push
-  # run was green (scripts/site-run.sh). scripts/pages-deploy.sh makes one commit, stores what
+  # (SSS's own page, web-test) must pass too; the daily refresh has none, and deploys only a commit that is
+  # published already or whose push run was green (scripts/site-run.sh). scripts/pages-deploy.sh makes one commit, stores what
   # the site and the previews share once, and removes the previews of closed pull requests
   # (docs/adr/1767-*.md). A preview is deployed by the base branch's script, so that a mistake in the
   # script of a pull request reaches the branch only after the merge.
