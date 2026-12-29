@@ -44,5 +44,5 @@ Two runs of 2026-12-29 with the same conformance cases: 52454540960 (#806, jobs 
 | Jobs | 62 | 65 |
 | Wall time, with the wait for runners | 37.3 | 45.5 |
 
-- **The wall time of these two runs shows the queue, not the jobs:** other runs held the runners, and the first jobs of the second run waited 21 minutes. With free runners the longest chain is `sss-http` and then `ios`, about 21 minutes, against 31 before. A run with free runners has not been measured yet.
+- **The wall time of these two runs shows the queue, not the jobs:** other runs held the runners, and the first jobs of the second run waited 21 minutes. With free runners the longest chain is `sss-http` and then `ios`, about 21 minutes, against 31 before. #812 has the figures of a later run that did not share the runners.
 - **Same coverage.** Every command of the three jobs runs as often as before; the builds and `sss-game` run once more in the new parts. The results agree, count for count: on Windows 1811 cases straight, 1811 host-driven, 1269 split; on the Wii U 1816 and 1271, 44 of 46 render scenes, 4 scripted runs; on macOS headless 1821 and 1272.
