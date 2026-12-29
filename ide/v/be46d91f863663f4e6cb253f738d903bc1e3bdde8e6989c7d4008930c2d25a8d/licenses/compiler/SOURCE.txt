@@ -1,1 +1,0 @@
-Clang and LLD of the LLVM project, compiled to WebAssembly: the npm package @yowasp/clang, version 22.0.0-git20695-13, by the YoWASP project, with one line added to its script.

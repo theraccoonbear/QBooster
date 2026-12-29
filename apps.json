@@ -1,5 +1,5 @@
 {
-  "run": 986,
+  "run": 997,
   "apps": [
     {
       "name": "sss",
@@ -75,12 +75,12 @@
     {
       "name": "ide",
       "title": "QB64-PE IDE",
-      "description": "The IDE of QB64 Phoenix Edition 4.5.0: write a program, press F5, and it is built and run in the page. This is not an official build of the QB64-PE project. It needs a browser with JSPI (Chrome or Edge from version 137, Firefox from 153, Safari from 27) and a keyboard, and downloads about 30 MB. The page says how much before it starts.",
+      "description": "The IDE of QB64 Phoenix Edition 4.5.0: write a program, press F5, and it is built and run in the page. This is not an official build of the QB64-PE project. It needs a browser with JSPI (Chrome or Edge from version 137, Firefox from 153, Safari from 27), and downloads about 30 MB; the page says how much before it starts. On a phone or a tablet it is typed to with the device's own keyboard.",
       "featured": false,
       "issue": "https://github.com/theraccoonbear/QBooster/issues/708",
       "licence": {
         "text": "MIT, Copyright 2007-2022 Galleon & The QB64 Team, 2022-2023 QB64 Phoenix Edition Team",
-        "url": "ide/v/61e0272cfd01b1259c121137ffaa756561df8f1bc0a1d91499fd2c23efaba570/credits.html"
+        "url": "ide/v/9237cea0d6efd8d132ce23bed95078b9810a72563afd01b6ab59275c94078d53/credits.html"
       },
       "action": "Go to the"
     }

@@ -8,7 +8,8 @@ var qbrtConfig = {
   "persist": [
     "/home/web_user"
   ],
-  "startDir": "/"
+  "startDir": "/",
+  "touch": "pad"
 };
 qbrtConfig.storageUp = 2;
 qbrtConfig.credits = true;
