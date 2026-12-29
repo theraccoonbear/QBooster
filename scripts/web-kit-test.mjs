@@ -1,8 +1,8 @@
 // Compares the kit (scripts/web-kit.sh, docs/adr/1728-*.md) with what emcc makes for real programs.
 // Called by scripts/web-kit-test.sh.
 //
-// usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS [LIST]
-//          every conformance case, or those in the file LIST, translated by build/qbooster into WORK, compiles at -O0 with the
+// usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS
+//          every conformance case, translated by build/qbooster into WORK, compiles at -O0 with the
 //          kit's headers only and links with the kit, printing nothing; its module imports nothing the
 //          glue lacks and exports everything the glue uses. With another compiler than the image's
 //          (QBOOSTER_KIT_LLVM), both make the same module, and the same object by the second compile that the
@@ -66,10 +66,9 @@ async function againAsNative(kit, file, work, manifest, { tools = LLVM } = {}) {
   return objects[0].equals(objects[1]) ? [] : ['the second compile\'s object is not the one that the image\'s compiler makes'];
 }
 
-async function cases(kit, work, jobs, list) {
-  const all = readdirSync('conformance').filter((f) => f.endsWith('.bas')).map((f) => f.slice(0, -4));
-  const names = list ? readFileSync(list, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')) : all;
-  console.log('web-kit-test: ' + (list ? 'a sample, ' + names.length + ' of the ' + all.length : 'all ' + all.length) + ' conformance cases');
+async function cases(kit, work, jobs) {
+  const names = readdirSync('conformance').filter((f) => f.endsWith('.bas')).map((f) => f.slice(0, -4));
+  console.log('web-kit-test: all ' + names.length + ' conformance cases');
   const glue = readGlue(readFileSync(join(kit, 'glue/program.js'), 'utf8')), manifest = readManifest(kit);
   const bad = [], used = new Set(), queue = names.slice();
   work = resolve(work);
@@ -361,13 +360,13 @@ async function byDefault(kit, file, work) {
 }
 
 const [op, ...args] = process.argv.slice(2);
-const bad = op === 'cases' && (args.length === 3 || args.length === 4) ? await cases(args[0], args[1], +args[2], args[3])
+const bad = op === 'cases' && args.length === 3 ? await cases(args[0], args[1], +args[2])
   : op === 'glue' && args.length === 3 ? await glue(...args)
   : op === 'split' && args.length === 3 ? await split(...args)
   : op === 'locals' && args.length === 3 ? await locals(...args)
   : op === 'broken' && args.length === 4 ? await broken(...args)
   : op === 'default' && args.length === 3 ? await byDefault(...args)
-  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS [LIST] | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | locals KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK | default KIT FILE.c WORK'];
+  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | locals KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK | default KIT FILE.c WORK'];
 for (const b of bad.slice(0, 60))
   console.log('web-kit-test' + (op === 'glue' ? ' ' + args[2] : '') + ': FAIL ' + b);
 process.exitCode = bad.length ? 1 : 0;

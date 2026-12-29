@@ -49,12 +49,11 @@ apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ s
 \.github/workflows/web-llvm\.yml:- run: scripts/web-llvm\.sh (fetch|verify|build (a|again))
 \.github/workflows/web-llvm\.yml:(- id: result|run: echo "id=\$\(jq -r \.id build/web-llvm/manifest\.json\)" >> "\$GITHUB_OUTPUT")
 \.github/workflows/web-llvm\.yml:- run: test "\$\(jq -r \.id build/web-llvm/manifest\.json\)" = "\$FIRST"
-\.github/workflows/web-llvm\.yml:(- if: startsWith\(matrix\.test, '\''web-kit-test\.sh'\''\)|run: scripts/web-kit-cases\.sh "\$EVENT")
 \.github/actions/web-llvm/action\.yml:(name: web-llvm|description: look .*|path: build/web-llvm|run: echo "key=\$\(scripts/web-llvm\.sh key\)" >> "\$GITHUB_OUTPUT"|run: scripts/web-llvm\.sh verify)
 \.github/actions/web-llvm/action\.yml:(Look up, restore or save|Actions cache, under a key|is kept in: this action).*
 Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit|ide)(-test)?:|\$\(error make web-(run|kit|ide)[^&|;]*(; scripts/web-(run|ide)\.sh builds and serves it\))?)
-Makefile:scripts/web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh|kit-cases-test\.sh)
-scripts/(fetch-web-clang|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-kit-cases(-test)?|web-ide-(script-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
+Makefile:scripts/web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh)
+scripts/(fetch-web-clang|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-ide-(script-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
 tools/web-llvm/(CMakeLists\.txt|main\.cpp):.*
 scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-source)\.mjs:.*
 tools/web-ide/[a-z0-9.-]*:.*

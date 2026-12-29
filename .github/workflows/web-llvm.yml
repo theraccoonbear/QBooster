@@ -92,20 +92,12 @@ jobs:
         test: [web-run-test.sh --compiler own, web-kit-test.sh --compiler own, web-llvm-test.sh]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 2
-      # all conformance cases, or a sample when the change makes no difference to the comparison
-      - if: startsWith(matrix.test, 'web-kit-test.sh')
-        id: cases
-        run: scripts/web-kit-cases.sh "$EVENT"
-        env:
-          EVENT: ${{ github.event_name }}
       - uses: ./.github/actions/dev-image
       - uses: ./.github/actions/web-llvm
         with: { mode: restore }
       - run: scripts/web-llvm.sh verify
       - run: scripts/fetch-web-clang.sh
       - uses: ./.github/actions/sss
-      - run: scripts/dev.sh scripts/${{ matrix.test }} ${{ steps.cases.outputs.option }}
+      - run: scripts/dev.sh scripts/${{ matrix.test }}
         env:
           QBOOSTER_DEV_TIMEOUT: 6600
