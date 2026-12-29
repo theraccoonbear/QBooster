@@ -1,0 +1,46 @@
+
+MID$: error 9  [abcdef]
+MID$ value: error 9  [abcdef]
+LSET: error 9  [abcdef]
+RSET: error 9  [abcdef]
+ASC: error 9  [abcdef]
+SWAP: error 9  5 
+LET: error 9  7 
+LET string: error 9  [b]
+LET element: error 9  7 
+_MEMPUT: error 9  7 
+_MEMPUT value: error 9  6 
+_MEMGET: error 9  2 
+_MEMFILL: error 9  8 
+_MEMCOPY: error 9  2 
+_MEMFREE: error 9  0 
+OPEN: error 9  0 
+PUT: error 9  12 
+PUT value: error 9  12 
+GET: error 9  0 
+SEEK: error 9  4 
+FIELD: error 9  0 
+CLOSE: error 9  12 
+PRINT #: error 9  1 
+PRINT # number: error 9  1 
+WRITE #: error 9  3 
+PRINT USING: error 9  3 
+INPUT #: error 9  0 
+INPUT # target: error 9  0 
+LINE INPUT #: error 9  [z]
+WRITE:1, error 9 
+_ECHO: error 9 
+KILL: error 9 -1 
+NAME: error 9  0 
+MKDIR: error 9  0 
+CHDIR: error 9 -1 
+RMDIR: error 9 -1 
+_WRITEFILE: error 9 -1 
+RANDOMIZE: error 9  0 
+READ: error 9  0  5 
+ENVIRON: error 9  [y]
+_CLIPBOARD$: error 9  [q]
+_TITLE: error 9  []
+REDIM: error 9  5 
+ERROR: error 9 
+SUB: error 9 

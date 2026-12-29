@@ -1,0 +1,42 @@
+
+PSET: error 9  0 
+PSET STEP: error 9  0 
+PSET colour: error 9  0 
+PRESET: error 9  0 
+LINE: error 9  0 
+LINE B: error 9  0 
+LINE BF: error 9  0 
+LINE style: error 9  0 
+CIRCLE: error 9  0 
+CIRCLE radius: error 9  0 
+PAINT: error 9  0 
+PAINT tile: error 9  0 
+DRAW: error 9  0 
+CLS: error 9  3 
+CLS colour: error 9  0 
+PUT: error 9  0 
+PUT array: error 9  0 
+GET: error 9  0 
+_PUTIMAGE: error 9  7 
+_PRINTSTRING: error 9  7 
+_PRINTSTRING text: error 9  7 
+PRINT: error 9  2 
+LOCATE: error 9  1 
+COLOR: error 9  15 
+_PRINTMODE: error 9  3 
+_PALETTECOLOR: error 9  170 
+_PALETTECOLOR value: error 9  170 
+PALETTE: error 9  170 
+PALETTE USING: error 9  170 
+_COPYPALETTE: error 9  170 
+_BLEND: error 9  0 
+_DONTBLEND: error 9 -1 
+PCOPY: error 9  0 
+VIEW: error 9  3 
+WINDOW: error 9  1 
+VIEW PRINT: error 9  1 
+_FONT: error 9  16 
+_DEST: error 9  0 
+_SOURCE: error 9  0 
+_FREEIMAGE: error 9  8 
+_SAVEIMAGE: error 9  0 
