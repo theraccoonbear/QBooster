@@ -891,19 +891,14 @@ static int never_moves(Var *a) {
 }
 
 /* The string that the expression gives can be an array element or an element of
- * a TYPE array itself, not a copy: the runtime string functions pass on their
- * argument (ADR-0008). */
+ * a TYPE value itself, not a copy, and a called procedure can free it: the runtime
+ * string functions pass on their argument (ADR-0008). */
 static int is_elem_str(Expr *e) {
     if (!e || e->qt != QT_STRING || e->fixlen)
         return 0;
     switch (e->kind) {
     case EX_INDEX: return !never_moves(e->var);
-    case EX_FIELD: {
-        Expr *root = e->a;
-        while (root->kind == EX_FIELD)
-            root = root->a;
-        return root->kind == EX_INDEX && !never_moves(root->var);
-    }
+    case EX_FIELD: return 1; /* SWAP of two records moves the string itself into the other one */
     case EX_BINARY: return is_elem_str(e->a) || is_elem_str(e->b);
     case EX_CALL:
         for (int i = 0; e->bi && i < e->nargs; i++)
