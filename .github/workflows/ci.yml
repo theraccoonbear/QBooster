@@ -266,7 +266,8 @@ jobs:
       - run: make
       - run: make test JOBS="$(nproc)"
       # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
-      - run: make libretro-test
+      - if: ${{ !cancelled() }}
+        run: make libretro-test
       - if: failure()
         uses: ./.github/actions/upload-conformance-outputs
 
