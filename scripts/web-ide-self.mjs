@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { Browser } from './web-cdp.mjs';
+import { Browser, until } from './web-cdp.mjs';
 
 const opt = {};
 for (let i = 2; i < process.argv.length; i += 2)
@@ -30,6 +30,7 @@ let failed = 1;
 try {
   // a page of this origin that starts nothing
   const page = await browser.page(opt.url + 'credits.html');
+  await until('the page', () => page.eval('location.protocol === "http:" && document.readyState === "complete"').catch(() => false));
   const r = await page.eval(`(async () => {
     const files = Object.fromEntries(Object.entries(${JSON.stringify(files)}).map(([path, data]) => [path, Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
     const { Builder } = await import(new URL('run/build.mjs', location.href)), start = performance.now();
