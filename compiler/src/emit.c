@@ -868,6 +868,11 @@ static int overridden(Expr *e) {
     return 0;
 }
 
+/* An array allocated once: REDIM of it is an error, and ERASE keeps its memory. */
+static int never_moves(Var *a) {
+    return a->is_static && (a->kind == VK_GLOBAL || a->persist);
+}
+
 /* The string that the expression gives can be an array element or an element of
  * a TYPE array itself, not a copy: the runtime string functions pass on their
  * argument (ADR-0008). */
@@ -875,7 +880,7 @@ static int is_elem_str(Expr *e) {
     if (!e || e->qt != QT_STRING || e->fixlen)
         return 0;
     switch (e->kind) {
-    case EX_INDEX: return 1;
+    case EX_INDEX: return !never_moves(e->var);
     case EX_FIELD: {
         Expr *root = e->a;
         while (root->kind == EX_FIELD)
@@ -893,12 +898,31 @@ static int is_elem_str(Expr *e) {
 }
 
 /* Such a string is kept until the statement ends, whatever a SUB or FUNCTION
- * does to its array before (#797). */
-static int pin_open(StrBuf *b, Expr *e) {
-    if (!is_elem_str(e))
+ * does to its array before (#797). With by_ref, e is any element whose address
+ * is taken: its array's memory is kept (#807), unless the array never moves. */
+static int pin_open(StrBuf *b, Expr *e, int by_ref) {
+    if (is_elem_str(e)) {
+        sb_puts(b, RT("str_pin") "(");
+        return 1;
+    }
+    while (e->kind == EX_FIELD)
+        e = e->a;
+    if (!by_ref || e->kind != EX_INDEX)
         return 0;
-    sb_puts(b, RT("str_pin") "(");
+    if (never_moves(e->var))
+        return 0;
+    sb_puts(b, RT("arr_pin") "(");
+    ex_array(b, e->var);
+    sb_puts(b, ", ");
     return 1;
+}
+
+/* The bytes of a STRING * n argument */
+static void emit_fixed_arg(StrBuf *b, Expr *a) {
+    int pinned = pin_open(b, a, 1);
+    ex_fixstr_ptr(b, a);
+    if (pinned)
+        sb_putc(b, ')');
 }
 
 /* Items in evaluation order (an item with no expression is a point the
@@ -939,7 +963,7 @@ static int seq_open(StrBuf *b, SeqItem *items, int n) {
             free(d);
         }
         sb_printf(b, "%s = ", x->evtmp);
-        int pinned = pin_open(b, x);
+        int pinned = pin_open(b, x, at != NULL);
         if (!at)
             emit_expr(b, x);
         else if (x->qt == QT_STRING)
@@ -1113,7 +1137,7 @@ static void proc_call_open(StrBuf *b, ProcCall *pc, Proc *pr, Expr **args, int n
         if (a->evtmp && overridden(a))
             sb_puts(b, a->evtmp);
         else
-            ex_fixstr_ptr(b, a);
+            emit_fixed_arg(b, a);
         sb_printf(b, ", %d), ", a->fixlen);
     }
     if (pc->mark)
@@ -1146,24 +1170,27 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
                 sb_puts(b, fix[i]);
             else if (a->evtmp && overridden(a))
                 sb_printf(b, RT("fixstr_ref") "(%s, %d)", a->evtmp, a->fixlen);
-            else
-                ex_string_target(b, a);
+            else {
+                sb_puts(b, RT("fixstr_ref") "(");
+                emit_fixed_arg(b, a);
+                sb_printf(b, ", %d)", a->fixlen);
+            }
         } else if (a->evtmp && overridden(a) && is_elem_ref(pr, a, i, refs)) {
             /* the element's address, taken earlier (seq_open_proc_args) */
             sb_puts(b, a->evtmp);
         } else if (a->kind == EX_FIELD && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a STRING element even in parentheses */
+            int pinned = pin_open(b, a, 1);
             if (pt != QT_STRING)
                 sb_putc(b, '&');
-            int pinned = pin_open(b, a);
             emit_field(b, a);
             if (pinned)
                 sb_putc(b, ')');
         } else if (a->kind == EX_INDEX && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a string element even in parentheses (conformance/arr_param_more) */
+            int pinned = pin_open(b, a, 1);
             if (pt != QT_STRING)
                 sb_putc(b, '&');
-            int pinned = pin_open(b, a);
             emit_index(b, a);
             if (pinned)
                 sb_putc(b, ')');
@@ -1180,7 +1207,7 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
                 emit_expr(b, a);
                 sb_putc(b, ')');
             } else {
-                int pinned = pin_open(b, a);
+                int pinned = pin_open(b, a, 0);
                 emit_expr(b, a);
                 if (pinned)
                     sb_putc(b, ')');

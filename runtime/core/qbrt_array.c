@@ -90,9 +90,35 @@ static int64_t total(const qbrt_array *a) {
     return t;
 }
 
+/* An element that a statement passes to a SUB or FUNCTION is a pointer into
+ * the array's memory: a REDIM or ERASE there must not free that memory before
+ * the statement ends (#807). Its pins are those of a string (qbrt_str_pin()),
+ * which takes the memory over when the array lets go of it. */
+void *qbrt_arr_pin(qbrt_array *a, void *elem) {
+    if ((a->flags & (QBRT_ARR_ALLOC | QBRT_ARR_STATIC)) != QBRT_ARR_ALLOC)
+        return elem;
+    if (!a->hold)
+        a->hold = qbrt_str_new_var();
+    qbrt_str_pin(a->hold);
+    return elem;
+}
+
 static void release(qbrt_array *a) {
     if (!(a->flags & QBRT_ARR_ALLOC))
         return;
+    qbrt_str *hold = a->hold;
+    a->hold = NULL;
+    if (hold && hold->pins) {
+        qbrt_array *old = malloc(sizeof *old);
+        if (!old)
+            abort();
+        *old = *a;
+        memcpy(hold->chr, &old, sizeof old);
+        hold->dead = 2;
+        set_unallocated(a);
+        return;
+    }
+    qbrt_str_free(hold);
     if (a->flags & QBRT_ARR_STR) {
         qbrt_str **s = a->data;
         for (int64_t i = 0, t = total(a); i < t; i++)
@@ -102,6 +128,13 @@ static void release(qbrt_array *a) {
         each_udt(a, total(a), a->ops->free);
     free(a->data);
     set_unallocated(a);
+}
+
+void qbrt_arr_drop(qbrt_str *hold) {
+    qbrt_array *old;
+    memcpy(&old, hold->chr, sizeof old);
+    release(old);
+    free(old);
 }
 
 /* Sets the bounds and allocates zeroed elements. A count of zero raises
@@ -216,6 +249,7 @@ void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds) {
         old_total *= (uint64_t)old.n[d];
     int is_str = (a->flags & QBRT_ARR_STR) != 0;
     set_unallocated(a);
+    a->hold = NULL; /* old has it */
     allocate_keeping(a, bounds, is_str ? old.data : NULL, is_str ? old_total : 0);
     if ((a->flags & QBRT_ARR_ALLOC) && !is_str) {
         uint64_t new_total = 1;
