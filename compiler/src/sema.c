@@ -1208,6 +1208,7 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
             if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen != param_fix(s, &pr->params[i]))
                 fatal_at(a->line, "Incorrect array type passed to sub");
+            v->passed = 1;
             set_from_var(a, v);
             (*refs)[i] = 1;
             continue;

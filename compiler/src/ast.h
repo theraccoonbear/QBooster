@@ -86,6 +86,7 @@ typedef struct Var {
     int persist;         /* STATIC local: kept across calls (C static storage) */
     int open;            /* STATIC name(): an array that a DIM or REDIM of the procedure allocates */
     struct Proc *opened_in; /* a SHARED array that STATIC name() of this procedure names */
+    int passed;          /* array: a statement passes it whole, as name(), to a SUB or FUNCTION */
     struct Proc *owner;  /* SUB/FUNCTION of a local, parameter, result or local CONST */
     struct Var *next;
 } Var;

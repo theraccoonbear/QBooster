@@ -219,17 +219,21 @@ void ex_field_index(StrBuf *b, Expr *e) {
     }
 }
 
-enum { UDT_INIT, UDT_FREE, UDT_COPY };
+enum { UDT_INIT, UDT_FREE, UDT_COPY, UDT_CLEAR };
 
-/* One element of a TYPE value: what init, free or copy does to it. A
+/* One element of a TYPE value: what init, free, copy or clear does to it. A
  * nested TYPE without strings is plain memory. */
 static void udt_field_code(StrBuf *out, Field *f, int what) {
     int str = f->type == QT_STRING && !f->fixlen;
     int nested = f->type == QT_UDT && f->udt->has_strings;
     const char *idx = f->ndims ? "[i]" : "";
-    if (what != UDT_COPY && !str && !nested)
+    if ((what == UDT_INIT || what == UDT_FREE) && !str && !nested)
         return;
     sb_printf(out, "    ");
+    if (what == UDT_CLEAR && !str && !nested) {
+        sb_printf(out, "memset(&u->%s, 0, sizeof u->%s);\n", f->cname, f->cname);
+        return;
+    }
     if (f->fixlen) {
         sb_printf(out, "memcpy(d->%s, s->%s, sizeof d->%s);\n", f->cname, f->cname, f->cname);
         return;
@@ -246,6 +250,11 @@ static void udt_field_code(StrBuf *out, Field *f, int what) {
             sb_printf(out, RT("str_free") "(u->%s%s);\n", f->cname, idx);
         else
             sb_printf(out, "%s_free(&u->%s%s);\n", f->udt->cname, f->cname, idx);
+    } else if (what == UDT_CLEAR) {
+        if (str)
+            sb_printf(out, "u->%s%s->len = 0;\n", f->cname, idx);
+        else
+            sb_printf(out, "%s_clear(&u->%s%s);\n", f->udt->cname, f->cname, idx);
     } else if (str) {
         sb_printf(out, RT("str_set") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
     } else if (nested) {
@@ -306,7 +315,8 @@ static void emit_udt_bytes(StrBuf *types, StrBuf *out, Udt *u) {
 }
 
 /* The C struct of each TYPE, with _init and _free (used through _ops by
- * arrays) and, when it holds strings, _copy for whole-value assignment.
+ * arrays) and, when it holds strings, _copy for whole-value assignment and
+ * _clear for ERASE, which empties the strings in place.
  * Each is referenced from _ops, so an unused one draws no warning. The
  * struct, the sizes and (split) the declarations go to types, the functions
  * to out (see emit_udt_bytes). */
@@ -337,7 +347,7 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
         if (types != out) {
             sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
             if (u->has_strings)
-                sb_printf(types, "void %s_copy(void *dp, const void *sp);\n", u->cname);
+                sb_printf(types, "void %s_copy(void *dp, const void *sp);\nvoid %s_clear(void *p);\n", u->cname, u->cname);
             sb_printf(types, "extern " RT("udt_ops") " %s_ops;\n", u->cname);
         }
         sb_printf(out, "%svoid %s_init(void *p) {\n    %s *u = p;\n    memset(u, 0, sizeof *u);\n", link, u->cname,
@@ -353,11 +363,14 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
                       link, u->cname, u->cname, u->cname);
             for (int i = 0; i < u->nfields; i++)
                 udt_field_code(out, &u->fields[i], UDT_COPY);
+            sb_printf(out, "}\n%svoid %s_clear(void *p) {\n    %s *u = p;\n", link, u->cname, u->cname);
+            for (int i = 0; i < u->nfields; i++)
+                udt_field_code(out, &u->fields[i], UDT_CLEAR);
             sb_printf(out, "}\n");
-            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, 0};\n\n", u->cname, u->cname,
-                      u->cname, u->cname);
+            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, %s_clear, 0};\n\n", u->cname, u->cname,
+                      u->cname, u->cname, u->cname);
         } else {
-            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0};\n\n", u->cname, u->cname, u->cname);
+            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0, 0};\n\n", u->cname, u->cname, u->cname);
         }
         if (u->fileio)
             emit_udt_bytes(types, out, u);
@@ -595,8 +608,8 @@ void ex_member_clear(Emitter *E, Expr *e) {
         ex_line(E, "{ " RT("str") " **qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) qbmp[i]->len = 0; }", lv.s,
                 f->count);
     else if (f->type == QT_UDT && f->udt->has_strings)
-        ex_line(E, "{ %s *qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) { %s_free(&qbmp[i]); %s_init(&qbmp[i]); } }",
-                f->udt->cname, lv.s, f->count, f->udt->cname, f->udt->cname);
+        ex_line(E, "{ %s *qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) %s_clear(&qbmp[i]); }", f->udt->cname,
+                lv.s, f->count, f->udt->cname);
     else
         ex_line(E, "memset(&%s, 0, sizeof(((%s *)0)->%s));", lv.s, e->a->udt->cname, f->cname);
     sb_free(&lv);
@@ -869,6 +882,62 @@ static int overridden(Expr *e) {
     return 0;
 }
 
+/* No SUB or FUNCTION that a statement calls can free the array's memory: it is
+ * allocated once (REDIM of it is an error, and ERASE keeps its memory), or it
+ * is a local array of this call that no other procedure gets. */
+static int never_moves(Var *a) {
+    if (a->is_static && (a->kind == VK_GLOBAL || a->persist))
+        return 1;
+    return a->kind == VK_LOCAL && !a->persist && !a->passed;
+}
+
+/* The string that the expression gives can be an array element or an element of
+ * a TYPE value itself, not a copy, and a called procedure can free it: the runtime
+ * string functions pass on their argument (ADR-0008). */
+static int is_elem_str(Expr *e) {
+    if (!e || e->qt != QT_STRING || e->fixlen)
+        return 0;
+    switch (e->kind) {
+    case EX_INDEX: return !never_moves(e->var);
+    case EX_FIELD: return 1; /* SWAP of two records moves the string itself into the other one */
+    case EX_BINARY: return is_elem_str(e->a) || is_elem_str(e->b);
+    case EX_CALL:
+        for (int i = 0; e->bi && i < e->nargs; i++)
+            if (is_elem_str(e->args[i]))
+                return 1;
+        return 0;
+    default: return 0;
+    }
+}
+
+/* Such a string is kept until the statement ends, whatever a SUB or FUNCTION
+ * does to its array before (#797). With by_ref, e is any element whose address
+ * is taken: its array's memory is kept (#807), unless the array never moves. */
+static int pin_open(StrBuf *b, Expr *e, int by_ref) {
+    if (is_elem_str(e)) {
+        sb_puts(b, RT("str_pin") "(");
+        return 1;
+    }
+    while (e->kind == EX_FIELD)
+        e = e->a;
+    if (!by_ref || e->kind != EX_INDEX)
+        return 0;
+    if (never_moves(e->var))
+        return 0;
+    sb_puts(b, RT("arr_pin") "(");
+    ex_array(b, e->var);
+    sb_puts(b, ", ");
+    return 1;
+}
+
+/* The bytes of a STRING * n argument */
+static void emit_fixed_arg(StrBuf *b, Expr *a) {
+    int pinned = pin_open(b, a, 1);
+    ex_fixstr_ptr(b, a);
+    if (pinned)
+        sb_putc(b, ')');
+}
+
 /* Items in evaluation order (an item with no expression is a point the
  * sequence must reach last: every operand before it is evaluated first). When
  * one of them has an effect and at least two are not fixed, writes "(t1 = item1, t2 = item2, " for each item before the
@@ -907,6 +976,7 @@ static int seq_open(StrBuf *b, SeqItem *items, int n) {
             free(d);
         }
         sb_printf(b, "%s = ", x->evtmp);
+        int pinned = pin_open(b, x, at != NULL);
         if (!at)
             emit_expr(b, x);
         else if (x->qt == QT_STRING)
@@ -915,6 +985,8 @@ static int seq_open(StrBuf *b, SeqItem *items, int n) {
             sb_putc(b, '&');
             emit_lvalue(b, x);
         }
+        if (pinned)
+            sb_putc(b, ')');
         sb_puts(b, ", ");
         if (n_overrides == (int)(sizeof overrides / sizeof overrides[0]))
             fatal("internal error: expression too deeply sequenced");
@@ -1078,7 +1150,7 @@ static void proc_call_open(StrBuf *b, ProcCall *pc, Proc *pr, Expr **args, int n
         if (a->evtmp && overridden(a))
             sb_puts(b, a->evtmp);
         else
-            ex_fixstr_ptr(b, a);
+            emit_fixed_arg(b, a);
         sb_printf(b, ", %d), ", a->fixlen);
     }
     if (pc->mark)
@@ -1111,21 +1183,30 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
                 sb_puts(b, fix[i]);
             else if (a->evtmp && overridden(a))
                 sb_printf(b, RT("fixstr_ref") "(%s, %d)", a->evtmp, a->fixlen);
-            else
-                ex_string_target(b, a);
+            else {
+                sb_puts(b, RT("fixstr_ref") "(");
+                emit_fixed_arg(b, a);
+                sb_printf(b, ", %d)", a->fixlen);
+            }
         } else if (a->evtmp && overridden(a) && is_elem_ref(pr, a, i, refs)) {
             /* the element's address, taken earlier (seq_open_proc_args) */
             sb_puts(b, a->evtmp);
         } else if (a->kind == EX_FIELD && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a STRING element even in parentheses */
+            int pinned = pin_open(b, a, 1);
             if (pt != QT_STRING)
                 sb_putc(b, '&');
             emit_field(b, a);
+            if (pinned)
+                sb_putc(b, ')');
         } else if (a->kind == EX_INDEX && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a string element even in parentheses (conformance/arr_param_more) */
+            int pinned = pin_open(b, a, 1);
             if (pt != QT_STRING)
                 sb_putc(b, '&');
             emit_index(b, a);
+            if (pinned)
+                sb_putc(b, ')');
         } else if (refs[i] || (pt == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
             /* a string variable is passed by reference even in parentheses */
             Var *v = a->var;
@@ -1139,7 +1220,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
                 emit_expr(b, a);
                 sb_putc(b, ')');
             } else {
+                int pinned = pin_open(b, a, 0);
                 emit_expr(b, a);
+                if (pinned)
+                    sb_putc(b, ')');
             }
         } else {
             sb_printf(b, "&(%s){", qt_ctype(pt));

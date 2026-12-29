@@ -429,4 +429,4 @@ void qbrt_mem_free(void *p) {
     (void)p;
 }
 
-qbrt_udt_ops qbrt_mem_ops = {qbrt_mem_init, qbrt_mem_free, NULL, NULL};
+qbrt_udt_ops qbrt_mem_ops = {qbrt_mem_init, qbrt_mem_free, NULL, NULL, NULL};
