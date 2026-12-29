@@ -35,7 +35,7 @@ Handing on at the poll points, and taking back what the device has not played to
 ## How it is tested
 
 - **What is played, against qb64pe.** `scripts/sound-oracle.sh` compares the 65 sums with `QBRT_AUDIO_DRAIN=never`, as before. With `--device` (run by `scripts/sdl2-audio-test.sh` on x86-64 Linux) the same 65 programs play through the callback into SDL's disk driver, and what the device played has qb64pe's sums too.
-- **That it goes on** (`scripts/sound-live-test.sh`, headless in `make sound-test`, sdl2 in `scripts/sdl2-audio-test.sh`; straight through and host-driven): a tune is heard while the program waits in `LINE INPUT` or at END, loops on `INKEY$`, `TIMER` or `_DISPLAY` without `_LIMIT`, or computes; and a second voice, started after an answered question, a loop on `INKEY$` or a computing loop, is heard with the tune.
+- **That it goes on** (`scripts/sound-live-test.sh`, headless in `make sound-test`, sdl2 in `scripts/sdl2-audio-test.sh`; straight through and host-driven): a tune is heard while the program waits in `LINE INPUT` or at END, loops on `INKEY$`, `TIMER` or `_DISPLAY` without `_LIMIT`, or computes; and a second voice, started after an answered question, a loop on `INKEY$` or a computing loop, is heard with the tune, as are the samples of `_SNDRAW` after an answered question.
 - **The callback** (`runtime/tests/audio_stress.bas`, thread sanitizer): four voices, raw samples and stretches in which the program calls nothing of SDL's. With the lock taken out the sanitizer reports races; with it, none.
 - **The page** (`scripts/web-test-sound.mjs`, both builds), recorded on the audio thread: voices of one `SOUND RESUME` start on one frame; a tune and a second voice play while the program computes; 4000 short sounds leave few sources waiting; nothing is heard after the end.
 - **Libretro** (`runtime/tests/libretro/voices.bas`): the length of the audio that a run gives the frontend, and where the second voice is in it.
@@ -57,6 +57,7 @@ Not checked:
 Measured on the development host (x86-64 Linux, in the dev container), before (with #846) and after.
 
 - A tune of 4 seconds on voice 0, a question answered while it plays, then a sound of 1 second on voice 1: qb64pe plays 189,000 frames, the state before 240,000 (the sound after the tune). With this change the sound is heard within the tune.
+- The same with half a second of `_SNDRAW` in place of the sound: qb64pe plays 186,000 frames, the samples within the tune; the state before 216,000, the samples after it; with this change 186,000, the samples within it.
 - SSS on the sdl2 backend, 900 frames of level 1 on two CPUs, alone and beside six busy loops on the same two CPUs, two runs each: no silent stretch of 64 frames or more in what the device played, before and after. The queue held at most 100 ms in every run, and at least 57 ms (after) and 68 ms (before) once it had filled.
 - SSS's bench script on the sdl2 backend, median of five runs: 2.632 ms a frame before, 2.614 ms after.
 - Artillery and Deepcable, two scripted runs each: the same frames and sums before and after. Both use one voice and pace themselves with `_LIMIT`, so neither was silent.

@@ -11,7 +11,8 @@
 #     INKEY$, on TIMER or on _DISPLAY, or only computes;
 #   - a sound on another voice, started half a second or so into a tune of four seconds after an
 #     answered question, a loop on INKEY$ and a loop that only computes, is heard with the tune, not
-#     after it: what is heard lasts as long as the tune.
+#     after it: what is heard lasts as long as the tune. So are the samples of _SNDRAW after an
+#     answered question.
 #
 # Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 20).
 set -uo pipefail
@@ -98,12 +99,14 @@ a loop on _DISPLAY|SCREEN _NEWIMAGE(64, 64, 32)|DO: _DISPLAY: LOOP
 a loop that only computes|$CONSOLE:ONLY|DO: x = x + 1: IF x > 100 THEN x = 0\nLOOP
 EOF
 
-# The second voice is on the right only, so that it is known to be heard.
+# The second sound, on another voice or by _SNDRAW, is on the right only, so that it is known to be heard.
+voice1='SOUND 880, 9.1, , 1, , , 1'
+raw='FOR n = 1 TO 24000: _SNDRAW 0, 0.25: NEXT\nDO: _LIMIT 50: LOOP UNTIL _SNDRAWLEN = 0'
 i=0
-while IFS='|' read -r what wait; do
+while IFS='|' read -r what sound wait; do
     i=$((i + 1))
-    printf '$CONSOLE:ONLY\nDEFLNG A-Z\nPLAY "MBT60L4CDEF"\n%b\nSOUND 880, 9.1, , 1, , , 1\nDO: _LIMIT 50: LOOP UNTIL PLAY(0) + PLAY(1) = 0\n_DELAY 0.2\nSYSTEM\n' "$wait" >"$T/v$i.bas"
-    build "v$i"; check "a second voice after $what: builds" $?
+    printf '$CONSOLE:ONLY\nDEFLNG A-Z\nPLAY "MBT60L4CDEF"\n%b\n%b\nDO: _LIMIT 50: LOOP UNTIL PLAY(0) + PLAY(1) = 0\n_DELAY 0.2\nSYSTEM\n' "$wait" "${!sound}" >"$T/v$i.bas"
+    build "v$i"; check "$what: builds" $?
     for mode in straight host; do
         start "v$i" $mode
         until_heard 20000
@@ -114,12 +117,13 @@ while IFS='|' read -r what wait; do
         n=$(heard)
         right=$(od -An -v -tfF -w8 "$T/trimmed" | awk '{ d = $2 - $1 } d > 0.01 || d < -0.01 { n++ } END { print n + 0 }')
         [ $status -eq 0 ] && [ "$n" -ge 180000 ] && [ "$n" -le 200000 ] && [ "$right" -ge 20000 ] && [ "$right" -le 24000 ]
-        check "a second voice after $what is heard with the first, $mode ($n frames, voice 1 in $right)" $?
+        check "$what is heard with the tune, $mode ($n frames, both in $right)" $?
     done
 done <<'EOF'
-an answered question|LINE INPUT a$
-a loop on INKEY$|DO: k$ = INKEY$: LOOP UNTIL _FILEEXISTS("go")
-a loop that only computes|FOR i = 1 TO 100000000: x = x + 1: IF x > 100 THEN x = 0\nNEXT
+a second voice after an answered question|voice1|LINE INPUT a$
+raw samples after an answered question|raw|LINE INPUT a$
+a second voice after a loop on INKEY$|voice1|DO: k$ = INKEY$: LOOP UNTIL _FILEEXISTS("go")
+a second voice after a loop that only computes|voice1|FOR i = 1 TO 100000000: x = x + 1: IF x > 100 THEN x = 0\nNEXT
 EOF
 
 if [ "$fail" -ne 0 ]; then
