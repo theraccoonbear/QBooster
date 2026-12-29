@@ -16,9 +16,9 @@
 //                         whole number that fits
 //   ?touch=1|0            the touch controls on, or off; by default they come
 //                         on for a phone or a tablet (a coarse pointer) and
-//                         at the first touch elsewhere (docs/adr/1071-*.md); a
-//                         program whose config.js has a touch layout gets
-//                         on-screen keys instead of the pad (docs/adr/1668-*.md)
+//                         at the first touch elsewhere (docs/adr/1071-*.md): what
+//                         config.js's touch names, a pad or on-screen keys, or
+//                         the device's own keyboard (docs/adr/1779-*.md)
 // window.qbrtPage reports what happens, for people and for tests;
 // Module.qbrtState().storage whether the directories of config.js's persist
 // are kept across visits (docs/adr/1067-*.md).
