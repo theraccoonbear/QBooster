@@ -612,6 +612,29 @@ addToLibrary({
     }
   },
 
+  // A program that prints without a line end: Emscripten's terminal would keep all of it. opts.moreText of
+  // Module.qbrtStart gets the line in parts, each of whole characters (docs/adr/1842-*.md).
+  $qbrtWebLongLines__deps: ['$TTY', '$UTF8ArrayToString'],
+  $qbrtWebLongLines: (moreText) => {
+    var write = TTY.stream_ops.write;
+    TTY.stream_ops.write = (stream, ...rest) => {
+      var n = write(stream, ...rest), tty = stream.tty, line = tty.output;
+      if (tty.ops === TTY.default_tty_ops && line.length >= 4096) {
+        var end = line.length;
+        while (end > line.length - 4 && (line[end - 1] & 0xC0) === 0x80)
+          end--;
+        // the last character is cut off with what may be missing of it
+        if (line[end - 1] >= 0xC0)
+          end--;
+        else
+          end = line.length;
+        moreText(UTF8ArrayToString(line, 0, end));
+        tty.output = line.slice(end);
+      }
+      return n;
+    };
+  },
+
   // A line of console input (docs/adr/1830-*.md): opts.askLine of Module.qbrtStart, a function of the text
   // of the line that the program has begun, which gives a promise for the line that was typed. Without
   // that function every read is at the end of input. s.asked settles once there is something to read.
@@ -1057,7 +1080,7 @@ addToLibrary({
   // --- the host loop ---------------------------------------------------------
 
   // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, touchKeys, pollBudgetNs, persist, storageKey,
-  // startDir, shell, askLine, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
+  // startDir, shell, askLine, moreText, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
@@ -1068,7 +1091,8 @@ addToLibrary({
   // started from, its _STARTDIR$ (default the file system's current one, /). shell serves the
   // program's SHELL (qbrt_browser_js_shell; default none: SHELL has no effect), and
   // askLine its console input (qbrt_browser_js_line_ready; default none: a read is at the end of input).
-  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
+  // moreText takes the parts of a long unfinished line ($qbrtWebLongLines; default none: Module.print gets it whole).
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebLongLines', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
     var s = qbrtWeb;
@@ -1078,6 +1102,8 @@ addToLibrary({
     s.onFirstFrame = opts.onFirstFrame;
     s.shell = opts.shell || null;
     s.askLine = opts.askLine || null;
+    if (opts.moreText)
+      qbrtWebLongLines(opts.moreText);
     s.ctx = s.canvas.getContext('2d', { alpha: false });
     // a browser may drop a canvas's content, as of a page in the background, and give it back empty; Safari
     // has no contextrestored event, so a page that is visible again counts as such a one too

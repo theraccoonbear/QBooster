@@ -49,8 +49,30 @@
 
   var page = window.qbrtPage = {
     mechanism: mech, jspiDetected: jspi, phase: 'loading', exitCode: null,
-    output: '', errors: '', frames: () => 0,
+    errors: '', frames: () => 0,
   };
+
+  // The program's output, whole, for people and tests. Of a program that prints without end it would fill the
+  // memory, so past a limit there is none: what reads it then fails, and cannot take a part for the whole.
+  var said = [], piece = [], size = 0;
+  function record(text) {
+    size += text.length;
+    if (size > 16e6) {
+      said = piece = null;
+      record = function () {};
+      return;
+    }
+    piece.push(text);
+    if (piece.length === 4096) {
+      said.push(piece.join(''));
+      piece = [];
+    }
+  }
+  Object.defineProperty(page, 'output', { enumerable: true, get: function () {
+    if (!said)
+      throw new Error('The program has printed more than 16 million characters: its output is not kept');
+    return said.join('') + piece.join('');
+  } });
 
   function say(text) {
     message.textContent = text;
@@ -67,6 +89,9 @@
   // The console: the program's text, and behind it, while a line of input is wanted, a field for it
   // (docs/adr/1830-*.md).
   var typed = con.appendChild(document.createElement('span')).appendChild(document.createTextNode(''));
+  var rows = 0;      // about how many lines of 80 characters it has
+  var blocks = [];   // the same for each block of text above it
+  var above = 0;     // and for all of them
   var begun = '';    // what is shown of a line that the program has not finished
   var field = document.createElement('input');
   var lines = [];    // typed and not yet read
@@ -75,22 +100,65 @@
   var down = {};     // keys pressed for the field, whose repeats and release are not for the program either
   var atEnd = true;  // the end of the text is in sight; false once a person has scrolled up
 
+  // Text goes into a small piece at the end. A full one becomes a block, which the browser need not lay out again
+  // for every line and key that follow (docs/adr/1842-*.md). It draws a block whole, so none is large, and a line
+  // of more than 8192 characters goes on in the next one.
   function show(text) {
-    typed.data += text;
+    typed.appendData(text);
+    rows += Math.ceil(text.length / 80);
+    if (rows >= 128 && text.endsWith('\n') || typed.length > 8192)
+      block();
     if (keepConsole || !page.frames())
       con.hidden = false;
   }
 
+  function block() {
+    var div = document.createElement('div'), last = typed.parentNode;
+    con.insertBefore(div, last).appendChild(last);
+    last = document.createElement('span');
+    typed = last.appendChild(document.createTextNode(''));
+    div.after(last);
+    blocks.push(rows);
+    above += rows;
+    rows = 0;
+    if (above > 110000)
+      cut();
+  }
+
+  // The oldest text goes, many blocks at once because all below them is drawn again. What a person looks at stays
+  // where it is.
+  function cut() {
+    var top = con.scrollTop, height = con.scrollHeight, note = con.querySelector('p');
+    if (!note) {
+      note = document.createElement('p');
+      note.textContent = 'Only about the last 100,000 lines are kept here.';
+      con.prepend(note);
+    }
+    while (above > 100000) {
+      above -= blocks.shift();
+      note.nextSibling.remove();
+    }
+    con.scrollTop = top + con.scrollHeight - height;
+  }
+
   function write(text) {
-    page.output += text + '\n';
+    record(text + '\n');
     show(text + '\n');
   }
 
   function print(text) {
     var rest = text.slice(begun.length);
     begun = '';
-    page.output += text + '\n';
+    record(text + '\n');
     show(rest + '\n');
+  }
+
+  // Module.qbrtStart's moreText: the first part of a long line that the program has not finished
+  function more(text) {
+    var rest = text.slice(begun.length);
+    begun = '';
+    record(text);
+    show(rest);
   }
 
   Object.entries({ type: 'text', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false',
@@ -335,6 +403,7 @@
       // config.js's shell: a module whose function shell serves SHELL (docs/adr/1711-*.md)
       shell: shell,
       askLine: askLine,
+      moreText: more,
       // the console text stays only until the program shows its window
       onFirstFrame: function () {
         con.hidden = !keepConsole;

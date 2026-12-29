@@ -44,6 +44,8 @@
 #                     there. Default: none, and SHELL has no effect
 #   --fixed-args      the page's ?args= has no effect: a link cannot say what the program does
 #                     (docs/adr/1767-*.md)
+#   --watchdog        translate with qbooster --watchdog: a loop that waits for nothing lets the page's events in
+#                     (docs/adr/1062-*.md)
 #   --jspi-only       no Asyncify build: the page needs a browser with JSPI. For a program whose
 #                     Asyncify link needs too much memory (#724)
 #
@@ -77,7 +79,7 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 die() { echo "web-build: $*" >&2; exit 2; }
 
 DATA=()
-PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS= TOUCH= FIXED= SHELL_URL= START=/home/web_user
+PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS= TOUCH= FIXED= SHELL_URL= WATCHDOG= START=/home/web_user
 MODES=(jspi asyncify)
 PERSIST=(/home/web_user)
 while [ $# -gt 0 ]; do
@@ -97,6 +99,7 @@ while [ $# -gt 0 ]; do
     --title) [ $# -ge 2 ] || die "--title needs a value"; TITLE=$2; shift 2 ;;
     --shell) [ $# -ge 2 ] && [ -n "$2" ] || die "--shell needs a URL"; SHELL_URL=$2; shift 2 ;;
     --jspi-only) MODES=(jspi); shift ;;
+    --watchdog) WATCHDOG=--watchdog; shift ;;
     --fixed-args) FIXED=1; shift ;;
     --credits) CREDITS=1; shift ;;
     --touch) [ $# -ge 2 ] || die "--touch needs a JSON value"; TOUCH=$2; shift 2 ;;
@@ -105,7 +108,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
-[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--touch JSON] [--persist DIR]... [--start-dir DIR] [--shell URL] [--fixed-args] [--jspi-only] [--runtime-dir URL] FILE.bas OUT"
+[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--touch JSON] [--persist DIR]... [--start-dir DIR] [--shell URL] [--fixed-args] [--watchdog] [--jspi-only] [--runtime-dir URL] FILE.bas OUT"
 # a kept directory is mounted over what is there when the program starts, so
 # it would hide packaged files inside it; and one is never inside another
 for p in "${PERSIST[@]}"; do
@@ -172,7 +175,7 @@ done
 # translate DIR: FILE.bas to DIR/NAME.c and DIR/NAME.only
 translate() {
     mkdir -p "$1" || exit 2
-    (cd "$(dirname "$SRC")" && timeout 300 "$ROOT/build/qbooster" "$(basename "$SRC")" -o "$1/$NAME.c" \
+    (cd "$(dirname "$SRC")" && timeout 300 "$ROOT/build/qbooster" $WATCHDOG "$(basename "$SRC")" -o "$1/$NAME.c" \
         --asyncify-list "$1/$NAME.only") </dev/null >"$1/qbooster.log" 2>&1
     [ $? -eq 0 ] && [ ! -s "$1/qbooster.log" ] || { head -n 20 "$1/qbooster.log" >&2; die "qbooster failed for $SRC"; }
 }

@@ -172,6 +172,8 @@ const PARTS = (changed = 'x = 0', field = 'LONG') => {
   return s;
 };
 const main = 'program.bas';
+// Programs that print for ever (docs/adr/1842-*.md)
+const ENDLESS = [['PRINT', '$CONSOLE:ONLY\nDO\nPRINT "again"\nLOOP\n'], ['PRINT;', '$CONSOLE:ONLY\nDO\nPRINT "again";\nLOOP\n']];
 
 // A console program that asks (docs/adr/1830-*.md), and what it wrote once it was answered with a name
 const ASKS = '$CONSOLE:ONLY\nINPUT "Name"; n$\nPRINT "Hello, "; n$\nEND\n';
@@ -364,6 +366,20 @@ const checks = {
     expect('after the last Enter', (await t.wait('ended', 'error')).state, 'ended');
     expect('its output', await t.output(), ASKED('Zoë'));
     await t.page.eval('qbCover(0); 1');
+
+    // Stop while a program prints for ever
+    for (const [what, source] of ENDLESS) {
+      await t.page.eval('document.getElementById("source").value = ' + JSON.stringify(source) + '; 1');
+      const run = await box('document.getElementById("run")');
+      await tap((run[0] + run[2]) / 2, (run[1] + run[3]) / 2);
+      await t.wait('running', 'error');
+      await until('its text', () => t.inFrame('document.getElementById("console").textContent.length > 200000').catch(() => false), 20000);
+      const stop = await box('document.getElementById("stop")'), at = Date.now();
+      await tap((stop[0] + stop[2]) / 2, (stop[1] + stop[3]) / 2);
+      expect('after Stop during ' + what, (await t.wait('idle')).frames, 0);
+      if (Date.now() - at > 1000)
+        expect(what + ': the time to stop', Date.now() - at, 'at most 1000 ms');
+    }
   },
 
   async basicerror(t) {
@@ -770,14 +786,17 @@ const checks = {
 
   // Loops that never wait: qbooster --watchdog lets the page's Stop in
   async stoprun(t) {
-    for (const [what, source] of [['DO', 'DO\nLOOP\n'], ['GOTO', 'a:\nGOTO a\n'], ['FOR', '$CONSOLE:ONLY\nFOR i&& = 1 TO 100000000000\nNEXT\n']]) {
+    for (const [what, source] of [['DO', 'DO\nLOOP\n'], ['GOTO', 'a:\nGOTO a\n'], ['FOR', '$CONSOLE:ONLY\nFOR i&& = 1 TO 100000000000\nNEXT\n'], ...ENDLESS]) {
       await t.start(source);
       const s = await t.wait('running', 'error');
       expect(what + ' running', [s.state, s.stop].join(), 'running,true');
-      await sleep(500); // the loop has begun
+      await sleep(what.startsWith('PRINT') ? 3000 : 500); // the loop has begun
       expect('its state', (await t.state()).state, 'running');
+      const at = Date.now();
       await t.click('stop');
       const stopped = await t.wait('idle');
+      if (Date.now() - at > 1000)
+        expect(what + ': the time to stop', Date.now() - at, 'at most 1000 ms');
       expect('after Stop', [stopped.status, stopped.frames, stopped.run, stopped.stop].join(), 'Stopped,0,true,false');
     }
     await t.works('Stop');

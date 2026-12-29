@@ -28,6 +28,9 @@
 # INPUT in a console program (docs/adr/1830-*.md): the input_console* cases, their '< lines typed into the page's
 # field, and runtime/tests/browser/ask_line.bas and ask_console.bas, answered with keys and by the phone's keyboard.
 #
+# Much console text (docs/adr/1842-*.md): runtime/tests/browser/long_text.bas prints 100,000 lines, more than the
+# page keeps, one long line, and for ever, which a button beside its frame must stop at once.
+#
 # Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
@@ -190,6 +193,8 @@ scripts/web-build.sh runtime/tests/browser/ask.bas "$OUT/ask" >/dev/null || die 
 for name in ask_line ask_console; do
     scripts/web-build.sh "runtime/tests/browser/$name.bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
 done
+# much console text, and programs that print for ever (docs/adr/1842-*.md)
+scripts/web-build.sh --watchdog runtime/tests/browser/long_text.bas "$OUT/long_text" >/dev/null || die "cannot build long_text for the browser"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
 # _TITLE as the page's title (docs/adr/1337-*.md)
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
@@ -353,6 +358,19 @@ for mech in jspi asyncify; do
     for name in ask_line ask_console; do
         check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name"
         check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name" --touch 1 --shot "$OUT/$name-$mech.png"
+    done
+    # much console text, and programs that print for ever, on a computer and a phone (docs/adr/1842-*.md)
+    while read -r kind args; do
+        check 120 --url "${base}web-test/long_text/?args=$args" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"
+    done <<EOF
+rows rows+94000
+cut rows+109000
+line line+40000
+wide wide+17000
+EOF
+    for kind in endless endline; do
+        check 120 --url "${base}web-test/long_text/" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"
+        check 120 --url "${base}web-test/long_text/" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind" --touch 1
     done
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
