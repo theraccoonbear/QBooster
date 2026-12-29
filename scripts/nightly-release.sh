@@ -4,16 +4,18 @@
 # it is the one place that moves the `nightly` tag.
 #
 # usage: scripts/nightly-release.sh [--repo OWNER/REPO] (--run-id N | --latest)
-#                                   [--require-head] [--work DIR] [--no-publish]
+#                                   [--require-newer] [--work DIR] [--no-publish]
 #
 #   --run-id N      the CI run whose artifacts are published
-#   --latest        the latest successful push run of ci.yml on main
-#   --require-head  do nothing when main has moved past the run's commit (a newer run follows)
+#   --latest        the latest successful run of ci.yml on main that ran every job
+#   --require-newer do nothing when the release is from a later commit than the run's
 #   --work DIR      keep the downloads, the assets (DIR/out) and the notes (DIR/notes.md) there
 #   --no-publish    build the assets and the notes and stop before touching the release
 #
-# The run must be a completed, successful run of a push to main or a manual run on main;
-# anything else is refused before anything is downloaded. Artifacts that the run did not
+# The run must be a completed, successful push, daily or manual run on main; anything else is
+# refused before anything is downloaded. A run that left out the tests, because another one had
+# passed them with the same files, has not built the downloads, and nothing is done
+# (docs/adr/1802-*.md): the job build-test tells the two apart. Artifacts that the run did not
 # upload are skipped; an artifact that does not hold what the table below expects is an
 # error, and nothing is published. GH names the gh command (the test's stub), ROOT the
 # checkout holding tools/nightly/notes.md.in.
@@ -47,13 +49,13 @@ sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
 }
 
-repo=theraccoonbear/QBooster run='' latest='' require_head='' work='' publish=1
+repo=theraccoonbear/QBooster run='' latest='' require_newer='' work='' publish=1
 while [ $# -gt 0 ]; do
     case $1 in
         --repo) [ $# -ge 2 ] || die "--repo needs a value"; repo=$2; shift ;;
         --run-id) [ $# -ge 2 ] || die "--run-id needs a value"; run=$2; shift ;;
         --latest) latest=1 ;;
-        --require-head) require_head=1 ;;
+        --require-newer) require_newer=1 ;;
         --work) [ $# -ge 2 ] || die "--work needs a value"; work=$2; shift ;;
         --no-publish) publish='' ;;
         *) die "unknown argument '$1' (see the header of $0)" ;;
@@ -65,10 +67,19 @@ if [ -n "$latest" ] && [ -n "$run" ]; then die "--run-id and --latest are exclus
 if [ -z "$latest" ] && [ -z "$run" ]; then die "one of --run-id and --latest is required"; fi
 [ -f "$NOTES_TEMPLATE" ] || die "missing $NOTES_TEMPLATE"
 
+ran_tests() { # RUN
+    local result
+    result=$("$GH" api --paginate "repos/$repo/actions/runs/$1/jobs?per_page=100" \
+        --jq '.jobs[] | select(.name == "build-test") | .conclusion') || die "cannot read the jobs of run $1"
+    [ "$result" = success ]
+}
 if [ -n "$latest" ]; then
-    run=$("$GH" api "repos/$repo/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
-        --jq '.workflow_runs[0].id // empty') || die "cannot list ci runs"
-    [ -n "$run" ] || die "no successful push run of ci.yml on main"
+    runs=$("$GH" api "repos/$repo/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50" \
+        --jq '.workflow_runs[] | select(.event == "push" or .event == "schedule" or .event == "workflow_dispatch") | .id') || die "cannot list ci runs"
+    for id in $runs; do
+        if ran_tests "$id"; then run=$id; break; fi
+    done
+    [ -n "$run" ] || die "none of the latest successful runs of ci.yml on main ran every job"
 fi
 case $run in ''|*[!0-9]*) die "run id '$run' is not a number" ;; esac
 
@@ -82,14 +93,18 @@ case $sha in *[!0-9a-f]*|'') die "run $run: no commit in '$info'" ;; esac
 [ "$branch" = main ] || die "run $run is on branch '$branch', not main"
 [ "$status" = completed ] || die "run $run is '$status', not completed"
 [ "$conclusion" = success ] || die "run $run concluded '$conclusion', not success"
-case $event in push|workflow_dispatch) ;; *) die "run $run is a '$event' run; only push and workflow_dispatch runs publish" ;; esac
+case $event in push|schedule|workflow_dispatch) ;; *) die "run $run is a '$event' run; only push, schedule and workflow_dispatch runs publish" ;; esac
+if ! ran_tests "$run"; then
+    echo "nightly-release: run $run left out the tests and has not built the downloads: a complete run publishes them; nothing to do"
+    exit 0
+fi
 
-if [ -n "$require_head" ]; then
-    head=$("$GH" api "repos/$repo/commits/main" --jq .sha) || die "cannot read main's head"
-    if [ "$head" != "$sha" ]; then
-        echo "nightly-release: main is at $head, past run $run ($sha): a newer run publishes; nothing to do"
-        exit 0
-    fi
+if [ -n "$require_newer" ] && "$GH" api "repos/$repo/releases/tags/$TAG" --jq .id >/dev/null 2>&1; then
+    order=$("$GH" api "repos/$repo/compare/$TAG...$sha?per_page=1" --jq .status) || die "cannot compare $sha with the release"
+    case $order in
+        ahead|identical) ;;
+        *) echo "nightly-release: the release is not from an earlier commit than run $run ($sha is $order); nothing to do"; exit 0 ;;
+    esac
 fi
 
 if [ -z "$work" ]; then

@@ -54,4 +54,4 @@ The runtime already has what the core needs on the program side: the headless ba
 
 ## Addendum: the probe on macOS (ADR-1307, #452)
 
-On macOS `make libretro-test` runs in `sdl2-macos (straight)`, after its headless build, since the portability job runs on Linux arm64 only.
+On macOS `make libretro-test` runs in the job `macos`, after the headless `make test` (ADR-1803), since the portability job runs on Linux arm64 only.

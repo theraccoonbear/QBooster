@@ -1,0 +1,19 @@
+# Red when the published SSS has not followed its master for more than two days (scripts/sss-behind.sh,
+# docs/adr/1773-*.md). A workflow of its own, because the cause can lie outside this repository: a red run here
+# is no red main (scripts/merge-pr.sh reads the runs of ci.yml) and holds nothing back.
+name: sss-behind
+on:
+  # some hours after the daily run of ci.yml, which refreshes the site
+  schedule:
+    - cron: "17 15 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sss-behind:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/sss-behind.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

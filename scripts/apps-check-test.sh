@@ -88,6 +88,16 @@ touch '{ "dpad": false, "buttons": [ { "label": "Fire", "code": "Space" } ] }' >
 check "manifest: a touch d-pad of false" 1 "$CHK" --manifest "$T/m-touch-dpad.json"
 touch '{ "extra": 1 }' >"$T/m-touch-empty.json"
 check "manifest: a touch layout with an unknown field and no controls" 1 "$CHK" --manifest "$T/m-touch-empty.json"
+for t in '"pad"' '"keyboard"' '{ "pad": true, "keyboard": true }' '{ "dpad": true, "keyboard": true }' \
+    '{ "keyboard": { "actions": [ { "label": "Run", "keys": ["F5"] } ] } }'; do
+    touch "$t" >"$T/m-touch-way.json"
+    check "manifest: touch $t" 0 "$CHK" --manifest "$T/m-touch-way.json"
+done
+for t in '"stick"' true '{}' '{ "pad": true }' '{ "pad": true, "dpad": true, "keyboard": true }' '{ "dpad": true, "keyboard": false }' \
+    '{ "keyboard": { "actions": [ { "label": "Run" } ] } }' '{ "keyboard": { "actions": [ { "label": "Run", "keys": [] } ] } }'; do
+    touch "$t" >"$T/m-touch-way.json"
+    check "manifest: touch $t is refused" 1 "$CHK" --manifest "$T/m-touch-way.json"
+done
 check "manifest: no apps" 1 "$CHK" --manifest "$T/m-empty.json"
 echo 'not json' >"$T/m-bad.json"
 check "manifest: not JSON" 1 "$CHK" --manifest "$T/m-bad.json"
@@ -147,8 +157,8 @@ check "site: a reusable app" 0 "$SITE" --out "$T/site-r" --manifest "$T/m-reuse.
 check "site: it names the commit of the ref file" 0 names "$T/site-r" "$PINNED"
 check "site: a reusable app at another commit" 0 "$SITE" --out "$T/site-r" --manifest "$T/m-reuse.json" --commit "a=$SHA" "a=$T/page-a"
 check "site: it names that commit" 0 names "$T/site-r" "$SHA"
-check "site: with the number of a CI run" 0 env GITHUB_RUN_NUMBER=90 "$SITE" --out "$T/site-n" --manifest "$T/m-reuse.json" "a=$T/page-a"
-check "site: apps.json has that number" 0 test "$(jq -c '[.run, (.apps | length)]' "$T/site-n/apps.json")" = "[90,1]"
+check "site: with the number of a CI run" 0 env GITHUB_RUN_NUMBER=90 GITHUB_SHA=abc "$SITE" --out "$T/site-n" --manifest "$T/m-reuse.json" "a=$T/page-a"
+check "site: apps.json has that number, and the commit" 0 test "$(jq -c '[.run, .commit, (.apps | length)]' "$T/site-n/apps.json")" = '[90,"abc",1]'
 check "site: --commit for an app that is not reusable" 2 "$SITE" --out "$T/site2" --manifest "$T/m-two.json" --commit "a=$SHA" "a=$T/page-a"
 check "site: --commit without a full SHA" 2 "$SITE" --out "$T/site2" --manifest "$T/m-reuse.json" --commit a=0123456 "a=$T/page-a"
 sed 's/01234567"/01234568"/' "$T/site-r/apps/a/credits.html" >"$T/credits.other"

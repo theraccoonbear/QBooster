@@ -41,8 +41,8 @@
 #   make TARGET=wasm [WASM=jspi|asyncify] all|test|rt-test  the runtime and programs for wasm32
 #                       with emcc, run under node, host-driven (docs/adr/1064-*.md; in the dev image's
 #                       emscripten stage: QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make ...);
-#                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh and
-#                       scripts/browser-touch-keys-test.sh
+#                       with TARGET=wasm, test also runs scripts/browser-keys-test.sh,
+#                       scripts/browser-touch-keys-test.sh and scripts/browser-keyboard-test.sh
 #   make TARGET=wasm BACKEND=browser [WASM=...]  the runtime for a web page (docs/adr/1066-*.md;
 #                       files kept across visits and HTTP through fetch: docs/adr/1067-*.md)
 #   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)
@@ -467,7 +467,7 @@ RT_LIB = $(WBUILD)/libqbrt-browser-$(WASM).a
 RT_LIBS = -lm -sENVIRONMENT=web -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 \
 	-sINITIAL_MEMORY=33554432 -sFORCE_FILESYSTEM=1 -lidbfs.js --no-entry -sEXPORTED_FUNCTIONS=_malloc \
 	--pre-js runtime/backends/browser/keys.js --pre-js runtime/backends/browser/touch.js \
-	--js-library runtime/backends/browser/browser.js --js-library runtime/backends/http/qbrt_http_fetch.js
+	--pre-js runtime/backends/browser/keyboard.js --js-library runtime/backends/browser/browser.js --js-library runtime/backends/http/qbrt_http_fetch.js
 WASM_HOST_EXPORT = qbrt_browser_step
 endif
 # The yield mechanism (docs/adr/1064-*.md; runtime/backends/emscripten/ctx*):
@@ -825,6 +825,7 @@ ifeq ($(TARGET),native)
 	scripts/symlink-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
+	scripts/ci-reuse-test.sh
 	scripts/ios-sim-timeout-test.sh
 	scripts/app-build-vars-test.sh
 	scripts/sss-web-check-test.sh
@@ -837,6 +838,7 @@ ifeq ($(TARGET),native)
 	scripts/sss-tests-test.sh
 	scripts/sss-pin-test.sh
 	scripts/sss-publish-test.sh
+	scripts/site-run-test.sh
 	scripts/nightly-release-test.sh
 	scripts/oracle-programs-test.sh
 	scripts/make-capture-test.sh
@@ -854,6 +856,7 @@ endif
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
 	scripts/browser-touch-keys-test.sh
+	scripts/browser-keyboard-test.sh
 endif
 
 rt-test: all

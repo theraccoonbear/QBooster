@@ -3,6 +3,7 @@
 - **Status:** Proposed (the choices marked "for review" below are open)
 - **Date:** 2026-12-16
 - **Related:** #71 (this decision), #40 (M5), #72, #73; ADR-1055, ADR-1056, ADR-1066, ADR-1069
+- **Amended by:** ADR-1779: the pad is for a page that names it (`"touch": "pad"`, as SSS's does); a page that names no touch controls gets the platform's own keyboard, which option 2 below calls ruled out
 
 ## Context
 
