@@ -63,11 +63,22 @@ echo "$HERE $LAST" >"$STUB/there"
 call site-run.sh schedule "$GREEN $LAST"
 gives true true && [ ! -e "$T/summary" ]
 ok "run: daily, a new SSS" $?
+for run in "completed failure" "in_progress none"; do
+    echo "$run" >"$STUB/run"
+    call site-run.sh schedule "$GREEN $LAST"
+    gives true true
+    ok "run: daily, a new SSS on a commit that is published already, its push run '$run'" $?
+done
+echo "$HERE " >"$STUB/there"
+call site-run.sh schedule "$GREEN"
+gives true true
+ok "run: daily, the published SSS has no record: built" $?
+echo "completed success" >"$STUB/run"
 echo "$LAST $GREEN" >"$STUB/there"
 call site-run.sh schedule "$GREEN"
 gives true true
 ok "run: daily, a new commit here that no run has deployed" $?
-for there in "" " $GREEN" "$HERE " "<html>"; do
+for there in "" " $GREEN" "<html>"; do
     echo "$there" >"$STUB/there"
     call site-run.sh schedule "$GREEN"
     gives true true
@@ -91,7 +102,7 @@ for run in "completed failure" "completed cancelled" "completed timed_out" "none
 done
 rm "$STUB/run"
 call site-run.sh schedule "$GREEN"
-[ "$got" -eq 1 ] && [ ! -s "$T/out" ] && [ "$(wc -l <"$STUB/calls")" -eq 3 ]
+[ "$got" -eq 1 ] && [ ! -s "$T/out" ] && [ "$(grep -c "workflows/ci.yml" "$STUB/calls")" -eq 3 ]
 ok "run: daily, the push run cannot be read, after three attempts: fails" $?
 
 # pull requests
