@@ -61,7 +61,7 @@ build() { # NAME, from $T/NAME.bas
 start() {
     local mode=(QBRT_EXEC=)
     [ "$2" = straight ] || mode=(QBRT_EXEC=host)
-    rm -f "$T/heard" "$T/answer" "$T/go"
+    rm -f "$T/heard" "$T/answer" "$T/go" "$T/done"
     mkfifo "$T/answer" && [ ! -e "$T/heard" ] || { echo "sound-live-test: cannot set up $1"; exit 2; }
     exec 9<>"$T/answer"
     (cd "$T" && exec env "${device[@]}" "${mode[@]}" timeout "$RUN_TIMEOUT" "./$1" <"$T/answer" >"$T/out" 2>"$T/err") &
@@ -76,6 +76,20 @@ until_heard() { # FRAMES: 0 once so many are heard, 1 when the program ends or 8
         sleep 0.1
     done
     return 1
+}
+
+# Until nothing more is heard for a second. A device can be slower than the clock, by which PLAY(n) counts: SDL's
+# disk driver is on a machine that sleeps longer than it is told.
+until_quiet() {
+    local i n was=0 same=0
+    for ((i = 0; i < 150 && same < 10; i++)); do
+        sleep 0.1
+        kill -0 "$pid" 2>/dev/null || return 1
+        n=$(heard)
+        if [ "$n" -gt 0 ] && [ "$n" = "$was" ]; then same=$((same + 1)); else same=0; fi
+        was=$n
+    done
+    [ $same = 10 ]
 }
 
 i=0
@@ -105,18 +119,22 @@ raw='FOR n = 1 TO 24000: _SNDRAW 0, 0.25: NEXT\nDO: _LIMIT 50: LOOP UNTIL _SNDRA
 i=0
 while IFS='|' read -r what sound wait; do
     i=$((i + 1))
-    printf '$CONSOLE:ONLY\nDEFLNG A-Z\nPLAY "MBT60L4CDEF"\n%b\n%b\nDO: _LIMIT 50: LOOP UNTIL PLAY(0) + PLAY(1) = 0\n_DELAY 0.2\nSYSTEM\n' "$wait" "${!sound}" >"$T/v$i.bas"
+    printf '$CONSOLE:ONLY\nDEFLNG A-Z\nPLAY "MBT60L4CDEF"\n%b\n%b\nDO: _LIMIT 50: LOOP UNTIL PLAY(0) + PLAY(1) = 0\nPRINT "rate"; _SNDRATE\nDO: _LIMIT 50: LOOP UNTIL _FILEEXISTS("done")\nSYSTEM\n' "$wait" "${!sound}" >"$T/v$i.bas"
     build "v$i"; check "$what: builds" $?
     for mode in straight host; do
         start "v$i" $mode
         until_heard 20000
         : >"$T/go"
         echo x >&9
+        until_quiet
+        : >"$T/done"
         wait "$pid"; status=$?
         exec 9>&-
         n=$(heard)
         right=$(od -An -v -tfF -w8 "$T/trimmed" | awk '{ d = $2 - $1 } d > 0.01 || d < -0.01 { n++ } END { print n + 0 }')
-        [ $status -eq 0 ] && [ "$n" -ge 180000 ] && [ "$n" -le 200000 ] && [ "$right" -ge 20000 ] && [ "$right" -le 24000 ]
+        rate=$(sed -n 's/^.*rate *\([0-9][0-9]*\).*$/\1/p' "$T/out")
+        # the tune is four seconds with the pause after its last note, 3.87 without
+        [ $status -eq 0 ] && [ "${rate:-0}" -gt 0 ] && [ "$n" -ge $((rate * 375 / 100)) ] && [ "$n" -le $((rate * 415 / 100)) ] && [ "$right" -ge 20000 ] && [ "$right" -le 24000 ]
         check "$what is heard with the tune, $mode ($n frames, both in $right)" $?
     done
 done <<'EOF'
