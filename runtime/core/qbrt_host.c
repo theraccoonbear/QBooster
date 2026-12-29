@@ -84,6 +84,7 @@ void qbrt_wait_ns(uint64_t ns) {
  * budget for input, so a program waiting at a terminal does not spin; any
  * other host gets a check that never blocks. */
 void qbrt_wait_input(void) {
+    qbrt_snd_poll(); /* what SOUND and PLAY queued is heard while the program waits */
     if (!host_mode)
         return;
     do {

@@ -188,7 +188,7 @@ scripts/         one entry a line, in order of name
   dialog-test.sh  the sdl2 backend's dialogs answered by dialog-standin.sh in the place of zenity, kdialog and notify-send, against qb64pe's; SDL's message box with keys; ADR-1710
   difftest.sh
   early-keys-oracle.sh  runtime/tests/browser/early_keys.txt from qb64pe's window with 600 injected taps; --check; ADR-1670
-  end-wait-test.sh  END's prompt on the display page and its wait for a key on the headless backend; runtime/tests/end_wait/dump.c reads the page at exit; ADR-1628
+  end-wait-test.sh  END's prompt on the display page and its wait for a key on the headless backend; runtime/tests/end_wait/dump.c reads the page at exit; ADR-1628; music while a console program waits for a line (ADR-1339)
   fetch-oracle.sh  the oracle programs of oracle-programs.ref into build/oracle/NAME, retried, optional ORACLE_TOKEN; CI: .github/actions/oracle-programs
   fetch-qb64pe-tests.sh  QB64-PE's tests/compile_tests and source/ at the commit and sha256 in qb64pe-tests.ref into build/qb64pe-tests/src, never committed; ADR-1374
   fetch-qemu.sh  a static qemu user-mode emulator copied out of the image pinned in a tools/*/qemu*.ref into build/qemu/: qemu-arm from tools/vita/qemu.ref for TARGET=vita-linux, ADR-1430; qemu-ppc from tools/wiiu/qemu-ppc.ref for TARGET=wiiu-linux, ADR-1431

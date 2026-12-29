@@ -93,7 +93,8 @@ void qbrt_sndrawdone(void) {
  * start together play together. The mix is held here, from the first frame
  * of every stream not yet handed on, and goes to the backend (summed with the
  * staged raw samples) when the program waits or polls: at _DELAY, _LIMIT and
- * SLEEP, PLAY(n), _SNDRAWLEN, _SNDRAWDONE, END and SYSTEM. A stream that
+ * SLEEP, at a read of a console line (INPUT, LINE INPUT, END's prompt), at
+ * PLAY(n), _SNDRAWLEN, _SNDRAWDONE, END and SYSTEM. A stream that
  * starts after a hand-on starts behind the frames the backend already holds. */
 static int mix_pending(void) {
     for (int v = 0; v < MIX_STREAMS; v++)
