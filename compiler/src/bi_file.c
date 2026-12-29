@@ -222,6 +222,11 @@ static void emit_field(Emitter *E, Stmt *st) {
     ex_as(&b, st->a, 'L');
     sb_puts(&b, "); ");
     for (int i = 0; i < st->nargs; i += 2) {
+        if (ex_calls(st->args[i]) || ex_calls(st->args[i + 1])) {
+            emit_stmt_text(E, &b);
+            sb_init(&b);
+            ex_hold(E, (const ExHold[]){{st->args[i], 0, 1}, {st->args[i + 1], 1, 1}}, 2, 0);
+        }
         sb_puts(&b, RT("field_add") "(");
         ex_string_target(&b, st->args[i + 1]);
         sb_puts(&b, ", ");
@@ -258,6 +263,7 @@ static void emit_lrset(Emitter *E, Stmt *st) {
     int is_l = !strcmp(st->def->kw, "LSET");
     Expr *v = st->target;
     StrBuf b;
+    ex_hold(E, (const ExHold[]){{st->a, 0, 1}, {v, 1, 1}}, 2, 0);
     sb_init(&b);
     if (v->fixlen) {
         sb_printf(&b, QBOOSTER_RT_PREFIX "%s_fix(", is_l ? "lset" : "rset");
@@ -358,15 +364,16 @@ static void sema_kbd_input(Sema *s, Stmt *st, int lineinput) {
 }
 
 /* The store of value into number target i of the statement; only if the keys reached its field
- * when after is set. A _BIT variable is never stored (libqb skips ISOFFSETINBITS). */
-static void kbd_store(Emitter *E, Expr *t, int i, const char *value, int after) {
+ * when after is set. A _BIT variable is never stored (libqb skips ISOFFSETINBITS). late: a subscript
+ * calls a FUNCTION, so the element's address is taken anew for each store. */
+static void kbd_store(Emitter *E, Expr *t, int i, const char *value, int after, int late) {
     StrBuf b;
     if (t->qt == QT_STRING || qt_is_bit(t->qt))
         return;
     sb_init(&b);
     if (after)
         sb_printf(&b, "if (qbt[%d].set) { ", i);
-    if (t->kind == EX_INDEX) {
+    if (t->kind == EX_INDEX && !late) {
         char off[16];
         snprintf(off, sizeof off, "qbi%d", i);
         ex_elem_store(&b, t, off, value);
@@ -384,10 +391,12 @@ static void kbd_store(Emitter *E, Expr *t, int i, const char *value, int after) 
  * them, a _BIT variable not at all. */
 static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
     StrBuf b;
-    int n = st->nargs;
+    int n = st->nargs, late = 0;
+    for (int i = 0; i < n; i++)
+        late = late || ex_calls(st->args[i]);
     sb_init(&b);
     sb_printf(&b, "{ " RT("input_target") " qbt[%d] = {{0}};", n);
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n && !late; i++)
         if (st->args[i]->kind == EX_INDEX && st->args[i]->qt != QT_STRING)
             sb_printf(&b, " int64_t qbi%d;", i);
     emit_stmt_text(E, &b);
@@ -400,6 +409,13 @@ static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
     }
     if (st->mode & 2)
         ex_line(E, RT("print_raw") "(" RT("str_lit") "(\"? \", 2), 0);");
+    /* a number in a TYPE element has its subscripts evaluated by each store, as in qb64pe */
+    ExHold *refs = xcalloc((size_t)n, sizeof *refs);
+    for (int i = 0; late && i < n; i++)
+        if (st->args[i]->kind == EX_INDEX || st->args[i]->qt == QT_STRING)
+            refs[i] = (ExHold){st->args[i], 1, 1};
+    ex_hold(E, refs, n, 1);
+    free(refs);
     for (int i = 0; i < n; i++) {
         Expr *t = st->args[i];
         sb_init(&b);
@@ -410,7 +426,7 @@ static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
         } else {
             sb_printf(&b, "qbt[%d].flags = %d; qbt[%d].bits = %d;", i,
                       (qt_is_float(t->qt) ? 2 : 0) | (qt_is_unsigned(t->qt) ? 4 : 0), i, qt_bits(t->qt));
-            if (t->kind == EX_INDEX) {
+            if (t->kind == EX_INDEX && !late) {
                 sb_printf(&b, " qbi%d = ", i);
                 ex_arr_offset(&b, t);
                 sb_putc(&b, ';');
@@ -422,7 +438,7 @@ static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
      * targets that are one variable end with the first field's value or the second's */
     ex_line(E, "if (!" RT("new_error") ") {");
     for (int i = 0; i < n; i++)
-        kbd_store(E, st->args[i], i, "0", 0);
+        kbd_store(E, st->args[i], i, "0", 0, late);
     ex_line(E, "}");
     ex_line(E, RT("console_input") "(qbt, %d, %d, %d);", n, st->mode & 1, lineinput);
     ex_line(E, "if (!" RT("new_error") ") {");
@@ -430,7 +446,7 @@ static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
         Expr *t = st->args[i];
         char v[64];
         snprintf(v, sizeof v, "(%s)qbt[%d].%c", qt_ctype(t->qt), i, qt_is_float(t->qt) ? 'f' : 'i');
-        kbd_store(E, t, i, v, 1);
+        kbd_store(E, t, i, v, 1, late);
     }
     ex_line(E, "} }");
 }
@@ -467,6 +483,7 @@ static void emit_line_input(Emitter *E, Stmt *st) {
         return;
     }
     StrBuf b;
+    ex_hold(E, (const ExHold[]){{st->a, 0, 1}, {st->target, 1, 1}}, 2, 0);
     sb_init(&b);
     sb_puts(&b, RT("file_line_input") "(");
     ex_as(&b, st->a, 'L');
@@ -713,6 +730,9 @@ static void emit_getput(Emitter *E, Stmt *st) {
         gfx_getput_emit(E, st);
         return;
     }
+    /* PUT of a string reads it before the other operands, and qb64pe's text of it is there twice */
+    int put_str = v && v->qt == QT_STRING && !v->fixlen && !is_get;
+    ex_hold(E, (const ExHold[]){{v, !put_str, put_str ? 2 : 1}, {st->b, 0, 1}, {st->a, 0, 1}}, 3, 0);
     sb_init(&args);
     ex_as(&args, st->a, 'L');
     sb_puts(&args, ", ");

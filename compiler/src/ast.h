@@ -148,6 +148,10 @@ typedef struct Expr {
     /* emitter: the C temporary holding this operand when it is evaluated
      * ahead of its siblings (docs/adr/1129-operand-evaluation-order.md) */
     char *evtmp;
+    /* emitter: a subscript evaluated and checked ahead of the statement that takes the element's
+     * address, and the C temporary holding it, counted from 0 (docs/adr/1822-element-address-last.md) */
+    int held;
+    char *subtmp;
 } Expr;
 
 typedef struct Stmt Stmt;
