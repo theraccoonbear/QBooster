@@ -49,6 +49,10 @@
 # _CLIPBOARD$ (docs/adr/1709-*.md): runtime/tests/browser/clipboard.bas copies to and pastes from Chrome's own
 # system clipboard, with keys, with copies refused and with no clipboard at all.
 #
+# SOUND and PLAY (docs/adr/1622-*.md): runtime/tests/browser/sound_voices.bas, recorded on the audio thread
+# (scripts/web-test-sound.mjs): voices that start together, a tune and a second voice while the program computes,
+# 4000 short sounds, and silence after the end.
+#
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
 # a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
@@ -200,6 +204,8 @@ scripts/web-build.sh runtime/tests/browser/shell.bas "$OUT/shell_none" >/dev/nul
 scripts/web-build.sh --shell shell.mjs runtime/tests/browser/shell.bas "$OUT/shell" >/dev/null && cp runtime/tests/browser/shell.mjs "$OUT/shell/" || die "cannot build shell with --shell for the browser"
 # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
 scripts/web-build.sh runtime/tests/browser/clipboard.bas "$OUT/clipboard" >/dev/null || die "cannot build clipboard for the browser"
+# the voices of SOUND and PLAY (docs/adr/1622-*.md)
+scripts/web-build.sh runtime/tests/browser/sound_voices.bas "$OUT/sound_voices" >/dev/null || die "cannot build sound_voices for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # automatic frames (docs/adr/1066-*.md)
@@ -369,6 +375,8 @@ for mech in jspi asyncify; do
     done
     # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
     check 120 --url "${base}web-test/clipboard/?scale=1" --wasm "$mech" --check clipboard
+    # the voices of SOUND and PLAY (docs/adr/1622-*.md)
+    check 180 --url "${base}web-test/sound_voices/" --wasm "$mech" --check sound
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt

@@ -32,8 +32,31 @@ ADR-1339 kept the notes in the runtime's mixer until the program waited or polle
 
 Handing on at the poll points, and taking back what the device has not played to mix a new voice into it, keeps `SDL_QueueAudio`. Every backend needs the taking back, which costs about as much as a queue for each voice; a loop that only computes stays silent; and each new kind of wait has to remember the call, which is how #846 came about.
 
+## How it is tested
+
+- **What is played, against qb64pe.** `scripts/sound-oracle.sh` compares the 65 sums with `QBRT_AUDIO_DRAIN=never`, as before. With `--device` (run by `scripts/sdl2-audio-test.sh` on x86-64 Linux) the same 65 programs play through the callback into SDL's disk driver, and what the device played has qb64pe's sums too.
+- **That it goes on** (`scripts/sound-live-test.sh`, headless in `make sound-test`, sdl2 in `scripts/sdl2-audio-test.sh`; straight through and host-driven): a tune is heard while the program waits in `LINE INPUT` or at END, loops on `INKEY$`, `TIMER` or `_DISPLAY` without `_LIMIT`, or computes; and a second voice, started after an answered question, a loop on `INKEY$` or a computing loop, is heard with the tune.
+- **The callback** (`runtime/tests/audio_stress.bas`, thread sanitizer): four voices, raw samples and stretches in which the program calls nothing of SDL's. With the lock taken out the sanitizer reports races; with it, none.
+- **The page** (`scripts/web-test-sound.mjs`, both builds), recorded on the audio thread: voices of one `SOUND RESUME` start on one frame; a tune and a second voice play while the program computes; 4000 short sounds leave few sources waiting; nothing is heard after the end.
+- **Libretro** (`runtime/tests/libretro/voices.bas`): the length of the audio that a run gives the frontend, and where the second voice is in it.
+
+Not checked:
+
+- **How it sounds on a Vita, a Switch or a Wii U.** CI only builds these.
+- **Firefox and Safari.** The page was measured in headless Chrome only.
+- **That Stop silences the device.** Stop removes the program's frame. Measured in Chrome: the process that ran the program, and with it its AudioContext, is gone within 250 ms, also when the program is stuck in a loop and the frame has a process of its own. No recording of the device was made.
+
 ## Limits
 
 - **Libretro, a loop that only computes.** `retro_run` does not return while the program computes without looking at anything, so the frontend gets neither a picture nor sound. `qbooster --watchdog` gives it turns (ADR-1062).
 - **Raw samples.** Up to 1024 frames of `_SNDRAW` (21 ms) still wait for the next block or wait (ADR-1057).
 - **A program that queues without end.** `PLAY "MB"` and then `SOUND` in a loop without a wait makes notes faster than they are played; the queue grows without bound, as qb64pe's does.
+
+## Evidence
+
+Measured on the development host (x86-64 Linux, in the dev container), before (with #846) and after.
+
+- A tune of 4 seconds on voice 0, a question answered while it plays, then a sound of 1 second on voice 1: qb64pe plays 189,000 frames, the state before 240,000 (the sound after the tune). With this change the sound is heard within the tune.
+- SSS on the sdl2 backend, 900 frames of level 1 on two CPUs, alone and beside six busy loops on the same two CPUs, two runs each: no silent stretch of 64 frames or more in what the device played, before and after. The queue held at most 100 ms in every run, and at least 57 ms (after) and 68 ms (before) once it had filled.
+- SSS's bench script on the sdl2 backend, median of five runs: 2.632 ms a frame before, 2.614 ms after.
+- Artillery and Deepcable, two scripted runs each: the same frames and sums before and after. Both use one voice and pace themselves with `_LIMIT`, so neither was silent.

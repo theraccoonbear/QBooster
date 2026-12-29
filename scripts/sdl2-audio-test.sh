@@ -119,8 +119,11 @@ if [ "$(uname -s)" = Linux ]; then
     done
 fi
 
-# What the voices make, on the disk driver
-timeout 600 scripts/sound-oracle.sh --device >"$T/oracle.log" 2>&1; check "disk: the voices' frames are qb64pe's: $(tail -n 1 "$T/oracle.log")" $?
+# What the voices make, on the disk driver. The recorded sums are those of x86-64 Linux (docs/adr/1339-*.md).
+if [ "$(uname -sm)" = "Linux x86_64" ]; then
+    timeout 600 scripts/sound-oracle.sh --device >"$T/oracle.log" 2>&1; rc=$?
+    check "disk: the voices' frames are qb64pe's: $(tail -n 1 "$T/oracle.log")" $rc
+fi
 timeout 300 env BACKEND=sdl2 scripts/sound-live-test.sh >"$T/live.log" 2>&1; rc=$?
 grep -v '^ok' "$T/live.log"
 check "disk: sound goes on whatever the program does" $rc
