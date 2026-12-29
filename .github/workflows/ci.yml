@@ -194,8 +194,7 @@ jobs:
   # AppKit's main-thread rule fails a window opened off the host thread (docs/adr/1222-*.md).
   # The straight one also builds SSS as one executable with SDL2 built from source and linked
   # statically, checks it needs only the system's libraries, and uploads it as the artifact
-  # sss-macos (docs/adr/1462-*.md); and it runs the headless build's make test and libretro-test
-  # on macOS, which had a portability job of their own (docs/adr/1307-*.md, addendum).
+  # sss-macos (docs/adr/1462-*.md).
   sdl2-macos:
     needs: changes
     if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sdl2-macos') }}
@@ -251,14 +250,21 @@ jobs:
           name: sss-macos
           path: build/macos/arm64/dist/sss-macos-arm64.zip
           if-no-files-found: error
-      # the headless build: same build directory, so after the SDL2 steps
-      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
-        run: make
-      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
-        run: make test JOBS="$(nproc)"
+      - if: failure()
+        uses: ./.github/actions/upload-conformance-outputs
+
+  # The headless build on macOS, beside the SDL2 one (docs/adr/1803-*.md)
+  macos:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'macos') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/macos-sdl2-deps.sh
+      - run: make
+      - run: make test JOBS="$(nproc)"
       # a libretro core built and run on this host's compiler and loader (docs/adr/1069-*.md)
-      - if: ${{ matrix.exec == 'straight' && !cancelled() }}
-        run: make libretro-test
+      - run: make libretro-test
       - if: failure()
         uses: ./.github/actions/upload-conformance-outputs
 
@@ -1008,8 +1014,8 @@ jobs:
 
   # Cases that need x86-64 behaviour carry "' requires:" and are skipped here (docs/adr/1036-*.md).
   # It stays native: the dev image is the x86-64 reference environment. On arm the cases (part
-  # cases) and SSS's game (part sss) are two jobs side by side (docs/adr/1307-*.md). macOS's
-  # headless make test and libretro-test run in sdl2-macos (straight), whose two jobs also run the
+  # cases) and SSS's game (part sss) are two jobs side by side (docs/adr/1307-*.md). On macOS
+  # the job macos runs the headless make test and libretro-test, and the two sdl2-macos jobs run the
   # cases host-driven and SSS's game (docs/adr/1307-*.md, addendum). No compile cache: the native
   # toolchains have no image ID to key it on.
   portability:
@@ -1061,7 +1067,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [cases, sss]
+        part: [cases, scripts, sss]
     defaults:
       run:
         shell: msys2 {0}
@@ -1080,14 +1086,16 @@ jobs:
       - run: uname -a && gcc --version | head -n 1
       - run: make WERROR=1
       - if: matrix.part == 'cases'
-        run: make test JOBS="$(nproc)"
-      - if: matrix.part == 'cases'
-        run: make rt-test
+        run: make test PART=cases JOBS="$(nproc)"
       # the cases host-driven: the program thread on winpthreads (docs/adr/1062-*.md)
       - if: matrix.part == 'cases'
         run: scripts/conformance.sh --host-driven -j "$(nproc)"
+      - if: matrix.part == 'scripts'
+        run: make test PART="scripts split" JOBS="$(nproc)"
+      - if: matrix.part == 'scripts'
+        run: make rt-test
       # a libretro core as a DLL, loaded by the test frontend (docs/adr/1069-*.md)
-      - if: matrix.part == 'cases'
+      - if: matrix.part == 'scripts'
         run: make libretro-test
       - if: matrix.part == 'sss'
         uses: ./.github/actions/sss
@@ -1380,30 +1388,36 @@ jobs:
   # executables (make TARGET=wiiu-linux) in devkitPro's image pinned in tools/wiiu/devkitppc.ref, run
   # under the qemu-ppc pinned in tools/wiiu/qemu-ppc.ref: every conformance case, and SSS's render
   # scenes and scripted runs against the qb64pe build's records.
+  # The render scenes take as long as all the rest (docs/adr/1803-*.md).
   wiiu-newlib:
     needs: changes
     if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'wiiu-newlib') }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [cases, render]
     env:
       QBOOSTER_DEV_TARGET: wiiu
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: scripts/fetch-qemu.sh tools/wiiu/qemu-ppc.ref
       - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1
-      - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
+      - if: matrix.part == 'cases'
+        run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
       - uses: ./.github/actions/sss
       - run: scripts/dev.sh make TARGET=wiiu-linux sss-game
       # the slingshot2 scenes take most of the default 300 s a scene gets under qemu (#540)
-      - if: ${{ !cancelled() }}
+      - if: matrix.part == 'render'
         run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)"
         env:
           QBOOSTER_RENDER_TIMEOUT: "900"
-      - if: ${{ !cancelled() }}
+      - if: ${{ matrix.part == 'cases' && !cancelled() }}
         run: scripts/dev.sh make TARGET=wiiu-linux sss-playthrough
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: wiiu-newlib-results
+          name: wiiu-newlib-results-${{ matrix.part }}
           path: |
             build/conformance-wiiu-linux/*.txt
             build/sss-game/cli.txt
@@ -1460,6 +1474,7 @@ jobs:
       - sdl2
       - sdl2-sss
       - sdl2-macos
+      - macos
       - changes
       - ios
       - sss-game
@@ -1513,6 +1528,7 @@ jobs:
           sdl2=${{ needs.sdl2.result }}
           sdl2-sss=${{ needs.sdl2-sss.result }}
           sdl2-macos=${{ needs.sdl2-macos.result }}
+          macos=${{ needs.macos.result }}
           changes=${{ needs.changes.result }}
           ios=${{ needs.ios.result }}
           sss-game=${{ needs.sss-game.result }}
