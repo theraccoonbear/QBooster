@@ -62,7 +62,7 @@ class Clock {
 }
 
 // --- the manifest's layouts -------------------------------------------------
-const apps = manifest.apps.filter((a) => a.touch);
+const apps = manifest.apps.filter((a) => a.touch && (a.touch.dpad || a.touch.buttons));
 check('the manifest has touch layouts', apps.length >= 3, String(apps.length));
 for (const a of apps) {
   check(`${a.name}: layout is valid`, touch.checkSpec(a.touch, (c) => keys.usage(c) !== 0) === null,

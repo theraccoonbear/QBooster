@@ -16,6 +16,11 @@
 # touch controls' pad (runtime/tests/pads/touch.bas, built into
 # build/web-test/touch-pad) against runtime/tests/pads/touch.txt, and SSS on a
 # phone's screen in landscape and portrait with the controls clear of the game.
+# The phone's keyboard (docs/adr/1779-*.md): runtime/tests/browser/typed.bas,
+# built into build/web-test/typed, typed to by touch alone, and into
+# build/web-test/typed-pad with a pad and a button for the keyboard
+# (scripts/web-test-keyboard.mjs).
+#
 # Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
@@ -159,9 +164,15 @@ for name in "${CASES[@]}"; do
     scripts/web-build.sh "$bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
 done
 if [ ${#TOUCH[@]} -gt 0 ]; then
-    scripts/web-build.sh runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
+    scripts/web-build.sh --touch '"pad"' runtime/tests/pads/touch.bas "$OUT/touch-pad" >/dev/null || die "cannot build touch.bas for the browser"
 fi
-scripts/web-build.sh runtime/tests/browser/pads.bas "$OUT/pads" >/dev/null || die "cannot build pads.bas for the browser"
+scripts/web-build.sh --touch '"pad"' runtime/tests/browser/pads.bas "$OUT/pads" >/dev/null || die "cannot build pads.bas for the browser"
+# the phone's keyboard, which a program without touch controls gets, and a pad with a button for it (docs/adr/1779-*.md)
+scripts/web-build.sh runtime/tests/browser/typed.bas "$OUT/typed" >/dev/null || die "cannot build typed for the browser"
+scripts/web-build.sh --touch '{ "pad": true, "keyboard": true }' runtime/tests/browser/typed.bas "$OUT/typed-pad" >/dev/null ||
+    die "cannot build typed with a pad for the browser"
+said=$(scripts/web-build.sh --touch '{ "pad": 1 }' runtime/tests/browser/typed.bas "$OUT/typed_bad" 2>&1)
+[ $? -eq 2 ] && [ "$said" = "web-build: --touch: the touch layout: pad must be true" ] || die "web-build.sh --touch with a bad layout was not refused: $said"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
 # _TITLE as the page's title (docs/adr/1337-*.md)
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
@@ -312,6 +323,10 @@ for mech in jspi asyncify; do
     # the touch controls' pad beside a standard one
     check 180 --url "${base}web-test/pads/" --wasm "$mech" --check pads
     check 180 --url "${base}web-test/pads/" --wasm "$mech" --check pads --touch 1
+    # the phone's keyboard, and a desktop without it (docs/adr/1779-*.md)
+    check 240 --url "${base}web-test/typed/" --wasm "$mech" --check keyboard --name keyboard --touch 1 --shot "$OUT/keyboard-$mech.png"
+    check 120 --url "${base}web-test/typed/" --wasm "$mech" --check keyboard --name 'keyboard on a desktop'
+    check 120 --url "${base}web-test/typed-pad/" --wasm "$mech" --check keyswitch --touch 1
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
         --name early_keys --expected runtime/tests/browser/early_keys.txt
