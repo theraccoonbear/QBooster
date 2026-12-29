@@ -165,6 +165,30 @@ rm "$STUB/green"
 published push
 wants $PIN && has "$T/err" "::warning title=SSS published from sss.ref::"
 ok "published: the pin is newer than the site's commit, and there is no green one: the pin" $?
+# a pin that is newer than the green commit
+to_publish() { has "$T/summary" "SSS to publish: [\`${1:0:12}\`]"; }
+echo $LAST >"$STUB/green"
+published push
+wants $PIN && to_publish $PIN && has "$T/summary" "is not tried"
+ok "published: the site has the newest green commit, and the pin is newer: the pin" $?
+echo $GREEN >"$STUB/green"; echo ahead >"$STUB/compare-$LAST...$GREEN"; echo ahead >"$STUB/compare-$GREEN...$PIN"
+published push
+wants $PIN && to_publish $PIN && has "$T/summary" "is older than that of \`sss.ref\`"
+ok "published: the green commit lies between the site's and the pin: the pin" $?
+echo behind >"$STUB/compare-$LAST...$PIN"; echo behind >"$STUB/compare-$LAST...$GREEN"
+published push
+wants $LAST && to_publish $LAST && ! has "$T/summary" "is not tried"
+ok "published: the pin is newer than the green commit, and the site's is newer than both: the site's" $?
+rm "$STUB/last"
+published push
+wants $PIN && to_publish $PIN
+ok "published: the pin is newer than the green commit, and nothing is published yet: the pin" $?
+echo behind >"$STUB/compare-$GREEN...$PIN"
+published push
+wants $GREEN && to_publish $GREEN
+ok "published: the pin is older than the green commit: the green one" $?
+rm "$STUB/compare-$GREEN...$PIN"
+echo $LAST >"$STUB/last"; echo ahead >"$STUB/compare-$LAST...$PIN"
 echo $GREEN >"$STUB/green"; echo ahead >"$STUB/compare-$LAST...$GREEN"
 for status in behind diverged ""; do
     rm -f "$STUB/compare-$LAST...$PIN"

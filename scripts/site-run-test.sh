@@ -28,7 +28,6 @@ cat >"$T/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "$2" >>"$STUB/calls"
 case $2 in
-repos/o/r/actions/workflows/ci.yml/runs\?head_sha=1111111111111111111111111111111111111111\&event=push\&per_page=1) f=run ;;
 repos/o/r/contents/apps.json\?ref=gh-pages) f=there ;;
 repos/s/s/actions/workflows/build.yml/runs\?branch=master\&event=push\&per_page=100) f=builds ;;
 *) f=none ;;
@@ -54,56 +53,27 @@ for event in push workflow_dispatch schedule; do
     ok "run: $event builds and publishes, and asks nothing" $?
 done
 
-# the daily run
-echo "completed success" >"$STUB/run"; echo "$HERE $GREEN" >"$STUB/there"
+# the daily run for the site alone
+echo "$HERE $GREEN" >"$STUB/there"
 call site-run.sh refresh "$GREEN $LAST"
 gives false false && has "$T/summary" "is not built: the published site is from $HERE and has SSS at $GREEN"
 ok "run: daily, nothing has changed: nothing is built, and the summary says so" $?
-echo "$HERE $LAST" >"$STUB/there"
-call site-run.sh refresh "$GREEN $LAST"
-gives true true && [ ! -e "$T/summary" ]
-ok "run: daily, a new SSS" $?
-for run in "completed failure" "in_progress none"; do
-    echo "$run" >"$STUB/run"
-    call site-run.sh refresh "$GREEN $LAST"
-    gives true true
-    ok "run: daily, a new SSS on a commit that is published already, its push run '$run'" $?
-done
-echo "$HERE " >"$STUB/there"
-call site-run.sh refresh "$GREEN"
-gives true true
-ok "run: daily, the published SSS has no record: built" $?
-echo "completed success" >"$STUB/run"
-echo "$LAST $GREEN" >"$STUB/there"
-call site-run.sh refresh "$GREEN"
-gives true true
-ok "run: daily, a new commit here that no run has deployed" $?
-for there in "" " $GREEN" "<html>"; do
+for there in "$HERE $LAST" "$HERE " "$LAST $GREEN" "" " $GREEN" "<html>"; do
     echo "$there" >"$STUB/there"
-    call site-run.sh refresh "$GREEN"
-    gives true true
+    call site-run.sh refresh "$GREEN $LAST"
+    gives true true && [ ! -e "$T/summary" ]
     ok "run: daily, the published record is '$there': built" $?
 done
 rm "$STUB/there"
 call site-run.sh refresh "$GREEN"
-gives true true
-ok "run: daily, the published record cannot be read: built" $?
-for run in "in_progress none" "queued none"; do
-    echo "$run" >"$STUB/run"
-    call site-run.sh refresh "$GREEN"
-    gives false false && has "$T/summary" "is not finished" && ! has "$T/err" "::warning"
-    ok "run: daily, the push run is '$run': left to it" $?
-done
-for run in "completed failure" "completed cancelled" "completed timed_out" "none none"; do
-    echo "$run" >"$STUB/run"
-    call site-run.sh refresh "$GREEN"
-    gives false false && has "$T/err" "::warning"
-    ok "run: daily, the push run is '$run': not published, with a warning" $?
-done
-rm "$STUB/run"
-call site-run.sh refresh "$GREEN"
-[ "$got" -eq 1 ] && [ ! -s "$T/out" ] && [ "$(grep -c "workflows/ci.yml" "$STUB/calls")" -eq 3 ]
-ok "run: daily, the push run cannot be read, after three attempts: fails" $?
+gives true true && [ "$(wc -l <"$STUB/calls")" -eq 3 ]
+ok "run: daily, the published record cannot be read, after three attempts: built" $?
+
+# ci.yml: the three jobs that everything of the site is made from wait for that decision
+[ "$(grep -cxF "    if: needs.sss-web-ref.outputs.build == 'true'" "$ROOT/.github/workflows/ci.yml")" -eq 3 ]
+ok "ci.yml: the jobs that build the site's parts run only when it is built" $?
+! grep -q sss-behind "$ROOT/.github/workflows/ci.yml"
+ok "ci.yml: the check of what is published is no part of it: red there would be a red main" $?
 
 # pull requests
 matches() { printf '%s\n' "$@" | "$ROOT/scripts/site-run.sh" --match >/dev/null; }

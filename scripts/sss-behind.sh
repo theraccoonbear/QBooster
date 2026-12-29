@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fail when the published SSS has not followed SSS's master for longer than a passing error lasts
-# (docs/adr/1773-*.md). The last job of the daily run of .github/workflows/ci.yml, after the deploy.
+# (docs/adr/1773-*.md). Run once a day by .github/workflows/sss-behind.yml.
 #
 # usage: scripts/sss-behind.sh
 #
