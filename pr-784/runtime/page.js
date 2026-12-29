@@ -8,7 +8,8 @@
 // build's exports are promising, so WebAssembly.promising must be defined too.
 // Page parameters:
 //   ?wasm=jspi|asyncify   use that build whatever the browser has
-//   ?args=A+B             the program's arguments instead of the build's
+//   ?args=A+B             the program's arguments instead of the build's; no effect with
+//                         config.js's fixedArgs
 //   ?console=1            keep the console text shown over the frames
 //   ?scale=N              N page pixels per screen pixel in a window (1: the
 //                         size a desktop window has), instead of the largest
@@ -29,7 +30,7 @@
     typeof WebAssembly.promising === 'function';
   var forced = params.get('wasm');
   var mech = cfg.jspiOnly ? 'jspi' : forced === 'jspi' || forced === 'asyncify' ? forced : jspi ? 'jspi' : 'asyncify';
-  var args = params.has('args') ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
+  var args = params.has('args') && !cfg.fixedArgs ? params.get('args').split(' ').filter(Boolean) : cfg.args || [];
   var keepConsole = params.get('console') === '1';
   var touch = params.get('touch') === '1' ? 'on' : params.get('touch') === '0' ? 'off' : 'auto';
   var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
@@ -69,6 +70,19 @@
       con.hidden = false;
   }
 
+  // The site has one page.js for its apps, and an index.html that the browser kept from before the loader does
+  // not go with it: get the one that does
+  if (!window.qbrtLoad) {
+    fetch(location.href, { cache: 'reload' }).then(function (r) { return r.text(); }).then(function (html) {
+      if (!/qbrtLoad/.test(html))
+        throw new Error('no loader');
+      location.reload();
+    }).catch(function () { fail('This page does not go with the rest of the site. Reload it.'); });
+    return;
+  }
+  var load = window.qbrtLoad;
+  var data = null, wasm = null, shell = null;
+
   window.Module = {
     qbrtProgram: cfg.program,
     noInitialRun: true,
@@ -81,6 +95,12 @@
       console.warn(text);
     },
     onAbort: function (what) { fail('The program stopped: ' + what); },
+    getPreloadedPackage: function () { return data; },
+    instantiateWasm: function (imports, done) {
+      WebAssembly.instantiate(wasm, imports).then(function (instance) { done(instance, wasm); })
+        .catch(function (e) { fail('The program cannot start: ' + e.message); });
+      return {};
+    },
     onRuntimeInitialized: function () {
       page.phase = 'ready';
       say(coarse ? 'Tap to start' : 'Click or press a key to start');
@@ -132,24 +152,49 @@
     });
   }
 
-  // in order: the data package (when the build has one), then the program
-  function load(srcs) {
-    if (!srcs.length)
-      return;
-    var s = document.createElement('script');
-    s.src = srcs[0];
-    s.onload = function () { load(srcs.slice(1)); };
-    s.onerror = function () { fail('Cannot load ' + srcs[0]); };
-    document.body.appendChild(s);
+  function text(r) { return r.text(); }
+  function bytes(r) { return r.arrayBuffer(); }
+
+  // compiled while it comes, from a server that says what it is
+  function compile(r) {
+    if (r.headers.get('Content-Type') === 'application/wasm')
+      return WebAssembly.compileStreaming(r);
+    return r.arrayBuffer().then(function (b) { return WebAssembly.compile(b); });
+  }
+
+  // A module of the page. It and the ones it imports are loaded first like every other file, since import() has
+  // no limit on time and says little about a failure; the browser then has them.
+  function module(url) {
+    var seen = {};
+    function reach(at) {
+      if (seen[at])
+        return null;
+      seen[at] = true;
+      return load(at, text).then(function (source) {
+        return Promise.all(Array.from(source.matchAll(/^import .* from '(\..*)';$/gm), function (m) { return reach(new URL(m[1], at).href); }));
+      });
+    }
+    url = new URL(url, document.baseURI).href;
+    return reach(url).then(function () {
+      return Promise.race([import(url), new Promise(function (_, no) { setTimeout(no, window.qbrtPatience || 30000, new TypeError('no answer')); })]);
+    }).catch(function (e) {
+      throw e instanceof TypeError ? new Error('Cannot load ' + cfg.shell + '. Check the connection, then reload the page.') : e;
+    });
   }
 
   if (mech === 'jspi' && !jspi)
     say('This browser has no JSPI; the jspi build may not start');
-  var shell = null;
-  var program = function () { load((cfg.data ? [cfg.name + '.data.js'] : []).concat([mech + '/' + cfg.name + '.js'])); };
-  if (cfg.shell)
-    import(new URL(cfg.shell, document.baseURI).href).then(function (m) { shell = m.shell; program(); },
-      function () { fail('Cannot load ' + cfg.shell); });
-  else
-    program();
+  var name = mech + '/' + cfg.name;
+  Promise.all([
+    load(name + '.js', text), load(name + '.wasm', compile), cfg.shell ? module(cfg.shell) : {},
+    cfg.data ? load(cfg.name + '.data.js', text) : '', cfg.data ? load(cfg.name + '.data', bytes) : null,
+  ]).then(function (got) {
+    wasm = got[1];
+    shell = got[2].shell || null;
+    data = got[4];
+    // the data package's script, when the build has one, is before the program's
+    if (cfg.data)
+      load.run(got[3], cfg.name + '.data.js');
+    load.run(got[0], name + '.js');
+  }).catch(load.failed);
 })();
