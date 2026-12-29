@@ -29,6 +29,8 @@
 # (_SCREENMOVE): the window's place on the root window (-p) must be the same in
 # both. Without the line it is not compared: each opens where its library puts it.
 # So must the number of times it asked to be minimised (-m, _SCREENICON).
+# A program with "'> " lines is typed to: scripts/xinject.c, between xshot and the
+# program, plays them as in an input case (docs/adr/1055-*.md).
 # A mismatch prints both lists of pictures (hash, size, reads). N runs
 # (a program with one of its words, both builds) go at once; the default is the
 # number of CPUs, at most 4.
@@ -81,6 +83,13 @@ timeout 120 "$CC" -std=c99 -Wall -Wextra -o "$OUT/xshot" scripts/xshot.c -lX11 <
     exit 2
 }
 
+# scripts/xinject.c's X test library is in the dev image without its header and development link
+timeout 120 "$CC" -std=c99 -Wall -Wextra -o "$OUT/xinject" scripts/xinject.c -lX11 -l:libXtst.so.6 </dev/null >"$OUT/xinject.log" 2>&1 || {
+    cat "$OUT/xinject.log"
+    echo "window-text-test: cannot build scripts/xinject.c"
+    exit 2
+}
+
 sdl_place=0
 if [ $# -gt 0 ]; then
     names=()
@@ -98,15 +107,16 @@ fi
 
 # run_side DIR XFLAGS ARG: the pictures of the program DIR/prog into DIR/pics and DIR/shots.txt; 0 when it was read
 run_side() {
-    local dir=$1 xflags=$2 arg=$3 status
+    local dir=$1 xflags=$2 arg=$3 status inject=()
     mkdir -p "$dir/pics"
     rm -f "$dir/ready" "$dir/done"
+    [ -s "$OUT/$name-build/input.txt" ] && inject=("$OUT/xinject" "$OUT/$name-build/input.txt" --)
     (
         cd "$dir" || exit 2
         export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1
         # shellcheck disable=SC2086
         timeout "$RUN_LIMIT" "$XVFB_RUN" -a -s "-screen 0 1280x1024x24" \
-            "$OUT/xshot" $SHOT_FLAGS $xflags -t "$dir/title.txt" -I "$dir/icon.txt" -p "$dir/place.txt" -m "$dir/minimise.txt" -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- "$dir/prog" ${arg:+"$arg"} \
+            "$OUT/xshot" $SHOT_FLAGS $xflags -t "$dir/title.txt" -I "$dir/icon.txt" -p "$dir/place.txt" -m "$dir/minimise.txt" -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- ${inject[@]+"${inject[@]}"} "$dir/prog" ${arg:+"$arg"} \
             </dev/null >"$dir/stdout.txt" 2>"$dir/stderr.txt"
     )
     status=$?
@@ -209,6 +219,7 @@ for name in ${names[@]+"${names[@]}"}; do
     base="$OUT/$name-build"
     rm -rf "$base"
     mkdir -p "$base"
+    sed -n "s/^'> //p" "$src" >"$base/input.txt"
     if ! QB64PE="$QB64PE" scripts/with-qb64pe-lock.sh timeout 300 "$QB64PE" -x -q -m "$src" -o "$base/oracle" \
         </dev/null >"$base/qb64pe.log" 2>&1 || [ ! -x "$base/oracle" ]; then
         echo "FAIL $name: qb64pe compile failed"

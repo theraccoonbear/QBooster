@@ -78,7 +78,7 @@ Looked at and not taken:
 ## Consequences
 
 - A line inserted or removed shifts the line numbers in the C of everything after it, so all later parts are compiled again, not only the changed one. A change that keeps the number of lines compiles one part (#744).
-- `INPUT` works neither in a console program (the page has no console input, ADR-1066) nor on a text page (#599).
+- `INPUT` does not work in a console program: the page has no console input (ADR-1066, #830). On a program's screen it does (ADR-1599).
 - The text of the editor reaches QBooster as UTF-8, so a character beyond ASCII in a string is more than one character for the program.
 - With the interim compiler, the second compile of a function with too many locals takes from one and a half to more than four minutes, so it can run into the time limit, and the message then says that a procedure is too long; with our own compiler it takes seconds.
 - SSS itself is translated and compiled, and starts, but `$EMBED` data passes through C text (#732).

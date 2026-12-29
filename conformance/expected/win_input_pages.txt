@@ -1,0 +1,23 @@
+text page 1 two: at 3 1
+   1 [page one]
+   2 [P1? two]
+   3 []
+text page 0, 1 shown: at 1 1
+   1 []
+   2 []
+text page 0 zero: at 2 1
+   1 [P0? zero]
+   2 []
+   3 []
+text page 2, a copy: at 1 1
+   1 [P0? zero]
+   2 []
+   3 []
+graphics page 1 gfx: at 2 1 sum 314337144
+graphics page 0: at 1 1 sum 0
+graphics page 1, shown shown: at 3 1 sum 3856619432
+hidden image, mode 3 fine: at 3 1 sum 3248824296
+hidden image, mode 1 keys: at 3 1 sum 387889972
+hidden image, mode 2 once: at 3 1 sum 4175200933
+the image shown last: at 3 1 sum 1766173648
+

@@ -323,7 +323,7 @@ static int field_check(qbrt_input_target *t, Buf *arg) {
     {
         int32_t digits_before_point = 0, digits_after_point = 0, zeros_after_point = 0, neg_power = 0;
         int32_t num_significant_digits = 0;
-        uint8_t significant_digits[1024];
+        uint8_t significant_digits[1024]; /* the checks below read the first 8 at most */
         float fv = 0;
         double dv = 0;
         long double lv = 0;
@@ -395,8 +395,8 @@ static int field_check(qbrt_input_target *t, Buf *arg) {
             if (i3 < 0 || i3 > 9)
                 return 0;
             digits_before_point++;
-            significant_digits[num_significant_digits] = (uint8_t)(i3 + 48);
-            num_significant_digits++;
+            if (num_significant_digits < (int32_t)sizeof significant_digits)
+                significant_digits[num_significant_digits++] = (uint8_t)(i3 + 48);
         }
         goto assess_float;
 
@@ -424,8 +424,8 @@ static int field_check(qbrt_input_target *t, Buf *arg) {
                 zeros_after_point++;
             digits_after_point++;
             if (num_significant_digits || i3) {
-                significant_digits[num_significant_digits] = (uint8_t)(i3 + 48);
-                num_significant_digits++;
+                if (num_significant_digits < (int32_t)sizeof significant_digits)
+                    significant_digits[num_significant_digits++] = (uint8_t)(i3 + 48);
             }
         }
         goto assess_float;
