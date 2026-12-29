@@ -151,6 +151,9 @@ async function make(command, exe) {
     const error = e.kind === 'program' && firstError(e.text, main, source);
     if (error)
       FS.writeFile(temp + '/web-ide.err', error.line + '\n' + error.what + '\n');
+    // the same text can give a program the next time, but not after an error in it or in the C made from it
+    if (!['program', 'c', 'link'].includes(e.kind))
+      FS.writeFile(temp + '/web-ide.again', '');
     // the IDE shows the program's own errors, and for the rest only that the build failed
     if (e.kind === 'program' || e.kind === 'stopped')
       panel.idle();

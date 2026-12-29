@@ -351,6 +351,56 @@ const refuse = (t) => t.ide(`window.__alter = (m) => { if (m.tool === 'qbooster'
 
 const ms = (t) => t.ide('({ built: Math.round(qbrtIde.times.built), output: Math.round(qbrtIde.times.output) })');
 
+// A build that failed for no reason in the program, or that was stopped, does not count as one: the same text is built
+// by the next F5 or F11. press(key): one of the two; tap(id): a button of the page
+const again = async (t, press, tap) => {
+  let download = 'fails';
+  t.page.on((m) => {
+    if (m.method !== 'Fetch.requestPaused' || download === 'waits')
+      return;
+    const { requestId } = m.params;
+    t.page.send(...(download === 'fails' ? ['Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' }] : ['Fetch.continueRequest', { requestId }])).catch(() => {});
+  });
+  await t.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/run/clang/*' }] });
+  const builds = () => t.commands('make');
+  const build = async (key, after) => {
+    const before = (await builds()).length;
+    await t.ide('__runs.length = 0; 1');
+    await press(key);
+    await until(`a build by ${key} after ${after}`, async () => (await builds()).length > before, 5000);
+  };
+  const ended = async (what) => {
+    await until('the end of the build', async () => (await builds()).at(-1) !== null, 60000);
+    expect('the build, ' + what, (await builds()).at(-1), 2);
+    await tap('ide-button', what);
+    await t.settled();
+    expect('the page, ' + what, await t.state(), 'no program|no box|0');
+  };
+  let after = 'nothing';
+  for (const key of ['F5', 'F11', 'F5']) {
+    await t.ide('window.qbrtPatience = 600; 1');
+    await build(key, after);
+    await until('the message', async () => /^no program\|Cannot download [^]*Check the connection and try again\./.test(await t.state()), 20000);
+    await ended(after = 'a download that failed');
+  }
+  await t.ide('window.qbrtPatience = undefined; 1');
+  download = 'waits';
+  for (const key of ['F11', 'F5']) {
+    await build(key, after);
+    await until('the download', async () => /\|Loading the compiler/.test(await t.state()), 20000);
+    await tap('ide-button');
+    await ended(after = 'Stop during the download');
+  }
+  download = 'goes on';
+  for (const key of ['F11', 'F5']) {
+    await build(key, after);
+    await until('the C compiler', () => t.ide('__runs.includes("clang")'), 60000);
+    await tap('ide-button');
+    await ended(after = 'Stop during a compile');
+  }
+  await build('F5', after);
+};
+
 const checks = {
   // A typed program that was never saved, twice, changed and unchanged
   async run(t) {
@@ -532,6 +582,10 @@ const checks = {
     expect('the build', await t.make(), 2);
     await t.shows(/^ Invalid variable name on line 3\b/);
     expect('the page', await t.state(), 'no program|no box|0');
+    // the same text would give the same error
+    await t.press('F5');
+    await t.settled();
+    expect('builds', (await t.commands('make')).length, 1);
     await t.press('Control', 'Shift', 'g');
     await t.settled();
     await t.press('End');
@@ -821,6 +875,47 @@ const checks = {
     expect('Stop gives up the focus', await t.ide(`(() => { const b = document.getElementById('ide-stop');
       b.focus(); b.click(); return document.activeElement === document.body; })()`), true);
     await t.works('a stopped program');
+  },
+
+  async again(t) {
+    await t.type('$CONSOLE:ONLY\nPRINT "again"\nSYSTEM\n');
+    await t.settled();
+    const tap = async (id) => { if (!await t.ide('document.getElementById("ide-box").hidden')) await t.click(id); };
+    await again(t, (key) => t.press(key), tap);
+    expect('its output', await t.output(), 'again\n');
+    await t.press('Enter');
+    // nothing of the program before runs in place of a changed one
+    await t.program('$CONSOLE:ONLY\nPRINT "changed"\nSYSTEM\n');
+    await t.ide('__runs.length = 0; 1');
+    await t.press('F5');
+    await until('the C compiler', () => t.ide('__runs.includes("clang")'), 60000);
+    await t.click('ide-button');
+    await until('the end of the build', async () => (await t.commands('make')).at(-1) === 2);
+    await t.settled();
+    await t.run();
+    expect('the output of a changed program', await t.output(), 'changed\n');
+  },
+
+  // The same by touch alone, on a phone
+  async phoneagain(t) {
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.ide('qbCover(340)');
+    await t.write('$CONSOLE:ONLY\nPRINT "again"\nSYSTEM\n');
+    await t.settled();
+    const tap = async (id) => {
+      if (await t.ide('document.getElementById("ide-box").hidden'))
+        return;
+      const [left, top, right, bottom] = await t.box(`document.getElementById('${id}')`);
+      await t.tap((left + right) / 2, (top + bottom) / 2);
+    };
+    await again(t, async (key) => {
+      const name = key === 'F5' ? 'Run' : key;
+      for (let i = 0; i < 6 && !await t.ide(`!!${TOUCH}.rects()[${JSON.stringify(name)}]`); i++)
+        await t.bar('more');
+      await t.bar(name);
+    }, tap);
+    expect('its output', await t.output(), 'again\n');
   },
 
   // F11 builds and does not run; F5 after it runs what is there
@@ -1115,6 +1210,7 @@ const opened = {
   include: [INCLUDING, '/app/dossié/main.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
+  phoneagain: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],
