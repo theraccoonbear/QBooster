@@ -17,30 +17,13 @@ static void *xrealloc(void *p, size_t n) {
     return q;
 }
 
-static void list_grow(void) {
-    tmp_cap = tmp_cap ? tmp_cap * 2 : 64;
-    tmp_list = xrealloc(tmp_list, tmp_cap * sizeof *tmp_list);
-}
-
-static inline void list_push(qbrt_str *s) {
-    if (qbrt_tmp_count == tmp_cap)
-        list_grow();
+static void tmp_push(qbrt_str *s) {
+    if (qbrt_tmp_count == tmp_cap) {
+        tmp_cap = tmp_cap ? tmp_cap * 2 : 64;
+        tmp_list = xrealloc(tmp_list, tmp_cap * sizeof *tmp_list);
+    }
     tmp_list[qbrt_tmp_count++] = s;
-}
-
-static inline void tmp_push(qbrt_str *s) {
-    list_push(s);
     s->tmp = 1;
-}
-
-/* An array element that a statement passes to a SUB or FUNCTION, or holds
- * while it calls one: a REDIM or ERASE there must not free the string before
- * the statement ends (#797, conformance/arr_elem_ref_redim). It gets a place
- * on the stack of temporaries, and is freed there when its array is gone. */
-qbrt_str *qbrt_str_pin(qbrt_str *s) {
-    list_push(s);
-    s->pins++;
-    return s;
 }
 
 /* Strings get a buffer of at least POOL_CAP bytes. Released temporaries and
@@ -48,8 +31,7 @@ qbrt_str *qbrt_str_pin(qbrt_str *s) {
  * that makes short strings (MID$ of one character, MKS$, a SUB's local
  * string) does not call malloc and free twice for each of them (#166), and
  * neither does a call of a procedure with a local string array of some
- * thousand elements (#790). A full pool holds about 0.5 MB. A string in the
- * pool is neither pinned nor dead. */
+ * thousand elements (#790). A full pool holds about 0.5 MB. */
 #define POOL_MAX 4096
 #define POOL_CAP 64
 static qbrt_str *pool[POOL_MAX];
@@ -64,8 +46,6 @@ static qbrt_str *str_alloc(int32_t len, int tmp) {
         s = xrealloc(NULL, sizeof *s);
         s->cap = cap;
         s->chr = xrealloc(NULL, (size_t)cap);
-        s->dead = 0;
-        s->pins = 0;
     }
     s->len = len;
     s->tmp = 0;
@@ -84,10 +64,6 @@ void qbrt_str_free(qbrt_str *var) {
         return;
     if (var->field)
         qbrt_field_free(var);
-    if (var->pins) {
-        var->dead = 1;
-        return;
-    }
     if (pool_n < POOL_MAX && var->cap == POOL_CAP) {
         pool[pool_n++] = var;
         return;
@@ -193,13 +169,6 @@ void qbrt_tmp_release(size_t mark) {
     qbrt_fixstr_flush(mark);
     while (qbrt_tmp_count > mark) {
         qbrt_str *s = tmp_list[--qbrt_tmp_count];
-        if (s->pins) {
-            if (--s->pins || !s->dead)
-                continue;
-            if (s->dead == 2)
-                qbrt_arr_drop(s);
-            s->dead = 0;
-        }
         if (pool_n < POOL_MAX && s->cap == POOL_CAP) {
             pool[pool_n++] = s;
             continue;

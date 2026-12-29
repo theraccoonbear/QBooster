@@ -22,8 +22,6 @@ typedef struct qbrt_str {
     int32_t len;
     int32_t cap;
     uint8_t tmp; /* 1 = statement temporary, freed by qbrt_tmp_free_to() */
-    uint8_t dead;  /* 1 = its variable is gone; freed with its last pin. 2 = it holds the memory of an array: qbrt_arr_pin() */
-    int32_t pins;  /* the statements that still use it: qbrt_str_pin() */
     struct qbrt_field *field; /* FIELD: the record buffer window this string mirrors, or NULL */
 } qbrt_str;
 
@@ -31,7 +29,6 @@ qbrt_str *qbrt_str_new_var(void);                    /* empty, owned by a variab
 void qbrt_str_free(qbrt_str *var);                   /* frees a variable's string */
 qbrt_str *qbrt_str_lit(const char *s, int32_t len); /* temporary copy of a literal */
 qbrt_str *qbrt_str_tmp_copy(qbrt_str *s);            /* temporary copy (a value argument) */
-qbrt_str *qbrt_str_pin(qbrt_str *s);                 /* s, not freed before the mark's temporaries are */
 qbrt_str *qbrt_str_ret(qbrt_str *var);               /* turns a FUNCTION's result variable into a temporary */
 qbrt_str *qbrt_str_ret_fit(qbrt_str *var, int32_t n); /* the same for a result typed STRING * n: n bytes */
 void qbrt_str_nul(qbrt_str *var, int32_t n);          /* var = n NUL bytes */
@@ -1044,15 +1041,11 @@ typedef struct qbrt_array {
     int32_t flags;
     qbrt_udt_ops *ops; /* an array of a TYPE; NULL otherwise */
     struct qbrt_mem_lock *lock; /* _MEM(array): made on first use, renewed by DIM/REDIM */
-    qbrt_str *hold; /* made by the first qbrt_arr_pin() of data; has the pins */
 } qbrt_array;
 
 /* The unallocated state. */
 void qbrt_arr_init(qbrt_array *a, int32_t ndims, int32_t elsize, int32_t is_str);
 void qbrt_arr_init_udt(qbrt_array *a, int32_t ndims, int32_t elsize, qbrt_udt_ops *ops);
-/* elem, whose memory in the array is not freed before the mark's temporaries are */
-void *qbrt_arr_pin(qbrt_array *a, void *elem);
-void qbrt_arr_drop(qbrt_str *hold); /* its last pin is gone: frees that memory */
 /* DIM: bounds are (lower, upper) pairs in subscript order. Error 10 if the
  * array is already allocated. */
 void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds);
