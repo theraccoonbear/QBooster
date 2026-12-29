@@ -110,7 +110,7 @@ function outOfMemory(tool, { status, text, reason }, paths) {
 export class Builder {
   #options;
   #tools = null;      // once downloaded: { init, manifest, glue, extra, id }
-  #workers = [];      // { worker, job }: job is { resolve, reject } while a tool runs
+  #workers = [];      // { worker, job }, one while a tool runs: job is { resolve, reject, timer }
   #objects = new Map();
   #build = null;      // the AbortController of the running build
 
@@ -130,7 +130,7 @@ export class Builder {
     } catch (e) {
       // the other parts' compiles are of no use, and no new one starts
       stop.abort(e);
-      for (const w of this.#workers.filter((x) => x.job))
+      for (const w of this.#workers)
         this.#drop(w);
       throw e;
     } finally {
@@ -348,28 +348,25 @@ export class Builder {
     };
   }
 
-  // One run of a tool, in a worker that is free, or a new one.
+  // One run of a tool, in a worker of its own. The worker ends with the run: until then the browser may keep the
+  // memory of the finished tool, and for many builds it did (docs/adr/1731-*.md)
   async #run(tools, tool, args, files, out, part = '') {
     const job = {}, result = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
-    let w = this.#workers.find((x) => !x.job);
-    if (!w) {
-      w = { worker: new Worker(tools.worker, { type: 'module' }) };
-      this.#workers.push(w);
-      w.worker.onerror = (e) => {
-        e.preventDefault();
-        // its script has no checksum: it is downloaded again
-        this.#tools = null;
-        w.job?.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'the browser does not say why') + '.'));
-      };
-      w.worker.onmessage = ({ data }) => {
-        if (data.failed)
-          w.job?.reject(new BuildError('tool', 'The compiler did not start.', data.failed));
-        else
-          w.job?.resolve(data);
-      };
-      w.worker.postMessage({ init: tools.init });
-    }
-    w.job = job;
+    const w = { worker: new Worker(tools.worker, { type: 'module' }), job };
+    this.#workers.push(w);
+    w.worker.onerror = (e) => {
+      e.preventDefault();
+      // its script has no checksum: it is downloaded again
+      this.#tools = null;
+      job.reject(new BuildError('download', 'The worker that runs the compiler did not start: ' + (e.message || 'the browser does not say why') + '.'));
+    };
+    w.worker.onmessage = ({ data }) => {
+      if (data.failed)
+        job.reject(new BuildError('tool', 'The compiler did not start.', data.failed));
+      else
+        job.resolve(data);
+    };
+    w.worker.postMessage({ init: tools.init });
     const { seconds } = this.#options, of = part && ` (${part})`;
     job.timer = setTimeout(() => job.reject(new BuildError('time', `${TOOLS[tool]} was stopped after ${seconds} seconds${of}.`, '', part)), seconds * 1000);
     w.worker.postMessage({ tool, args, files, out });
@@ -380,7 +377,7 @@ export class Builder {
         throw new BuildError('memory', `${TOOLS[tool]} ran out of memory${of}.`, text, part);
       if (r.status === 'trap')
         throw new BuildError('tool', `Internal error: ${TOOLS[tool].replace(/^The/, 'the')} ended abnormally${of}.`, text, part);
-      w.job = null;
+      this.#drop(w);
       return r;
     } finally {
       clearTimeout(job.timer);

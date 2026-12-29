@@ -28,19 +28,22 @@ if (!opt.chrome || !opt.url) {
 
 // Runs in the page before its scripts. __runs: the tool of each run a worker is given, for clang with
 // the name of its input; __alter(message) can change one. __busy(): the workers that were given a run and
-// neither answered it nor were terminated.
+// neither answered it nor were terminated; __alive(): all that were not terminated.
 const WATCH = `window.__runs = [];
-  { const busy = new Set(), post = Worker.prototype.postMessage, terminate = Worker.prototype.terminate;
+  { const busy = new Set(), alive = new Set(), post = Worker.prototype.postMessage, terminate = Worker.prototype.terminate;
     window.__busy = () => busy.size;
+    window.__alive = () => alive.size;
     // the first listener, so that an answer counts before the page's own code sees it
     window.Worker = class extends Worker {
       constructor(...args) {
         super(...args);
+        alive.add(this);
         this.addEventListener('message', () => busy.delete(this));
       }
     };
     Worker.prototype.terminate = function () {
       busy.delete(this);
+      alive.delete(this);
       return terminate.call(this);
     };
     Worker.prototype.postMessage = function (m, ...rest) {
@@ -667,7 +670,7 @@ const checks = {
       'during the compile', 'during the link'].map((when) => when + ': stopped, 1').join('\n') + '\nreports after a stop: 0');
   },
 
-  // A build that ends early leaves no worker at work
+  // A build leaves no worker, whether it ends well or early: the browser keeps a worker's memory as long as that
   async workers(t) {
     const got = await t.page.eval(`(async () => {
       const big = { 'a.bas': ${JSON.stringify(PARTS())} }, got = [];
@@ -676,16 +679,17 @@ const checks = {
         const builder = new qbrtRun.Builder({ ...options, onprogress: (...at) => options.onprogress?.(builder, ...at) });
         window.__alter = (m) => { most = Math.max(most, __busy()); alter?.(m); };
         const kind = await builder.build('a.bas', big).then(() => 'built', (e) => e.kind);
-        got.push([what, kind, most, __busy()].join(' '));
+        got.push([what, kind, most, __busy(), __alive()].join(' '));
         window.__alter = null;
       };
+      await early('end', {});
       await early('stop', { onprogress: (b, step, done) => { if (step === 'compile' && done === 1) setTimeout(() => b.cancel()); } });
       await early('error', {}, (m) => { for (const f in m.files) if (m.tool === 'clang' && f.endsWith('program.2.c')) m.files[f] = new TextEncoder().encode('int broken(void) { return nothing; }'); });
       const long = ${JSON.stringify(SLOW)};
       await early('time', { seconds: 2 }, (m) => { for (const f in m.files) if (m.tool === 'clang' && /[.][0-9]+[.]c$/.test(f)) m.files[f] = new TextEncoder().encode(long); });
       return got.join('\\n');
     })()`);
-    expect('how a build ended, the most workers at work, those still at work', got, 'stop stopped 2 0\nerror c 2 0\ntime time 2 0');
+    expect('how a build ended, the most workers at work, those still at work, and still there', got, 'end built 2 0 0\nstop stopped 2 0 0\nerror c 2 0 0\ntime time 2 0 0');
   },
 
   // Loops that never wait: qbooster --watchdog lets the page's Stop in
