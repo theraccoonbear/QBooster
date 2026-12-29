@@ -818,6 +818,7 @@ endif
 test-scripts:
 ifeq ($(TARGET),native)
 	scripts/adr-index.sh --check
+	scripts/coverage-test.sh
 	scripts/lock-test.sh
 	scripts/case-stdin-test.sh
 	scripts/fail-stderr-test.sh
