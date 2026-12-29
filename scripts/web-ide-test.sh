@@ -5,12 +5,13 @@
 # usage: scripts/web-ide-test.sh [--built] [--show] [NAME...]
 #   --built   the page in build/web-ide/page as it is, not built again
 #   --show    a failed check prints the IDE's screen; not in CI, whose logs are public (#708)
-#   NAME      only these checks of scripts/web-ide-test.mjs
+#   NAME      only these checks of scripts/web-ide-test.mjs, or self
 #
 # First the scripts themselves (scripts/web-ide-script-test.sh, web-ide-publish-test.sh), then the page is built, and every check
-# passes in headless Chrome. Nothing here keeps a screenshot, and CI uploads nothing of build/web-ide.
+# passes in headless Chrome. Last, self: the page's Builder builds the IDE's own source (scripts/web-ide-self.mjs), and
+# a page with the IDE that it made passes the check run. Nothing here keeps a screenshot, and CI uploads nothing of build/web-ide.
 #
-# build/web-clang must be there already (scripts/fetch-web-clang.sh, which needs a network). Then, where emcc,
+# build/web-llvm must be there already (scripts/fetch-web-llvm.sh, which needs a network). Then, where emcc,
 # QB64-PE and Chrome's headless shell are:
 #   QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-ide-test
 set -uo pipefail
@@ -44,13 +45,32 @@ if [ "$BUILT" = 0 ]; then
     echo "web-ide-test build: ok ($((SECONDS - start)) s)"
 fi
 
-python3 scripts/web-serve.py --port 0 build/web-ide/page >"$T/server.txt" 2>"$T/server.err" </dev/null &
-server=$!
-for _ in $(seq 100); do
-    [ -s "$T/server.txt" ] && break
-    sleep 0.1
-done
-base=$(head -n 1 "$T/server.txt")
-case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$T/server.txt" "$T/server.err")" ;; esac
-timeout 1500 node scripts/web-ide-test.mjs --chrome "$CHROME" --url "$base" "${SHOW[@]}" "$@" </dev/null || failed=1
+serve() { # DIR: sets base
+    [ -z "$server" ] || kill "$server"
+    : >"$T/server.txt"
+    python3 scripts/web-serve.py --port 0 "$1" >"$T/server.txt" 2>"$T/server.err" </dev/null &
+    server=$!
+    for _ in $(seq 100); do
+        [ -s "$T/server.txt" ] && break
+        sleep 0.1
+    done
+    base=$(head -n 1 "$T/server.txt")
+    case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$T/server.txt" "$T/server.err")" ;; esac
+}
+serve build/web-ide/page
+SELF=1 names=()
+for n in "$@"; do [ "$n" = self ] || names+=("$n"); done
+[ $# -eq 0 ] || [ ${#names[@]} -lt $# ] || SELF=0
+if [ $# -eq 0 ] || [ ${#names[@]} -gt 0 ]; then
+    timeout 1500 node scripts/web-ide-test.mjs --chrome "$CHROME" --url "$base" "${SHOW[@]}" "${names[@]}" </dev/null || failed=1
+fi
+if [ "$SELF" = 1 ]; then
+    if timeout 600 node scripts/web-ide-self.mjs --chrome "$CHROME" --url "$base" --tree build/web-ide/tree --out "$T/built" </dev/null; then
+        cp -r build/web-ide/page "$T/page" && rm "$T"/page/jspi/* && cp "$T"/built/qb64pe.{js,wasm} "$T/page/jspi/" || exit 2
+        serve "$T/page"
+        timeout 300 node scripts/web-ide-test.mjs --chrome "$CHROME" --url "$base" "${SHOW[@]}" run </dev/null || failed=1
+    else
+        failed=1
+    fi
+fi
 exit $failed

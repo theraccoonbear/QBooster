@@ -3,6 +3,7 @@
 # sss.ref (docs/adr/1773-*.md). Run by the job site of .github/workflows/ci.yml, off pull requests.
 #
 # usage: scripts/sss-publish.sh "SHA..." [WEB-SITE-ARGS...]
+#        scripts/sss-publish.sh --test [WEB-SITE-ARGS...]
 #   SHA...          the commits of SSS to try, in this order, in one argument (scripts/sss-published.sh)
 #   WEB-SITE-ARGS   what scripts/web-site.sh got for the other apps, such as --pages DIR
 #
@@ -13,14 +14,23 @@
 # commit is published when it is not the first, and why. Whether it is older than the one that the site has
 # now is said where the site is deployed (scripts/pages-order.sh).
 #
-# A failure of SSS or of its build is therefore exit status 0. It is 2 for a wrong call or without
+# --test, on a pull request that changes the publishing (scripts/site-run.sh), does all of this with the commit
+# of sss.ref, which is known to build and start, as build/site has it. So a failure is one of these scripts, and
+# the exit status is 1. build/site stays as it is in every case.
+#
+# A failure of SSS or of its build is therefore exit status 0, but for --test. It is 2 for a wrong call or without
 # build/site, and 1 when the new site cannot take the place of the old one.
 #
 # Environment: SSS_DB_URL, SSS_DB_KEY (docs/adr/1486-*.md), SSS_TOKEN (scripts/fetch-sss.sh).
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
-[ $# -ge 1 ] && [[ $1 =~ ^[0-9a-f]{40}(\ [0-9a-f]{40})*$ ]] || { echo "usage: $0 \"SHA...\" [WEB-SITE-ARGS...]" >&2; exit 2; }
+TEST=
+if [ "${1:-}" = --test ]; then
+    TEST=1
+else
+    [ $# -ge 1 ] && [[ $1 =~ ^[0-9a-f]{40}(\ [0-9a-f]{40})*$ ]] || { echo "usage: $0 \"SHA...\"|--test [WEB-SITE-ARGS...]" >&2; exit 2; }
+fi
 read -r -a TRY <<<"$1"
 shift
 cd "$ROOT" || exit 2
@@ -61,6 +71,17 @@ attempt() { # WEB-SITE-ARGS...: $NEW with SSS at $SHA
 }
 
 export SSS_DIR=
+if [ -n "$TEST" ]; then
+    SHA=$PIN
+    if attempt "$@"; then
+        rm -rf "$NEW"
+        say "The publishing of SSS works with $PIN, the commit of sss.ref. Nothing of it is published."
+        exit 0
+    fi
+    say "**The publishing of SSS does not work**, with the commit of sss.ref: $failed."
+    echo "::error title=The publishing of SSS does not work::$failed"
+    exit 1
+fi
 for SHA in "${TRY[@]}"; do
     [ "$SHA" != "$PIN" ] || break
     if attempt "$@"; then
