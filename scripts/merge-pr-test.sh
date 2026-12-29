@@ -320,7 +320,7 @@ head_says refuses "second (skipped)"; check "but not when its check did not run"
 other "look|pass" "check (web-llvm-test.sh)|pass" "sanitize|skipping"
 head_says refuses "sanitize (skipped)"; check "a skipped check of another workflow refuses" $?
 printf 'build-test\tpass\t1m\turl\t\n' >"$T/checks"
-grep -q '^    name: All checks pass$' "$ROOT/.github/workflows/ci.yml"; check "ci.yml's gate has the name that merge-pr.sh asks for" $?
+grep -qF "|| 'All checks pass' }}" "$ROOT/.github/workflows/ci.yml"; check "ci.yml's gate has the name that merge-pr.sh asks for" $?
 
 # The daily run (docs/adr/1802-*.md). Rows: newest first, as gh lists them.
 runs() { # "ID CONCLUSION EVENT BEGAN ENDED"... on one day, hours and minutes

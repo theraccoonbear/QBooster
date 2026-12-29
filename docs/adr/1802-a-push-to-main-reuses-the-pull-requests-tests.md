@@ -92,4 +92,4 @@ Expected, not measured yet: about 10 minutes from the merge to the green gate, a
 
 1. **A pull request merges only when the newest `ci` run of its exact head is complete:** finished and green, with every job of that head's `ci.yml`, each one successful.
 2. **A skipped job counts only when the run explains it:** `ios`, whose path filter the gate has checked; `pages-comment`, which tests nothing; `first` and `second` of `web-llvm` when its `look` and `check` passed, since the compiler was then in the cache. Any other skipped, missing or unknown job refuses the merge and is named.
-3. **The mark of a complete run is the job "All checks pass".** A run that leaves out tests on purpose must give its gate another name. `merge-pr.sh` then refuses it, and `ci-reuse.sh`, which asks for the same name, does not reuse it.
+3. **The mark of a complete run is the job "All checks pass".** A run that leaves out tests on purpose must give its gate another name. `merge-pr.sh` then refuses it, and `ci-reuse.sh`, which asks for the same name, does not reuse it. ADR-1870 has such runs, for drafts; decision 8's "always `full`" holds for the others.

@@ -1,0 +1,70 @@
+# What a short ci run has (docs/adr/1870-*.md), read by scripts/ci-short.sh. Columns are separated by a tab.
+#   area NAME REGEX   the paths of an area (extended regular expression). A path may be in several.
+#                     A changed path that is in none runs every job.
+#   job  NAME AREAS   the areas whose changes call for the job, or "always". The jobs that a job
+#                     needs come with it. A job of ci.yml that is not here runs.
+area	light	^(docs/|(README|CLAUDE|CONTEXT)\.md$|LICENSE$|\.gitignore$|\.github/workflows/(nightly|oracle|pages-cleanup|sanitize|sss-behind|sss-bench|sss-determinism|web-llvm)\.yml$|scripts/(adr-index|bless|ci-(gate|ios-paths|reuse|short|summary)|coverage|difftest|merge-pr|nightly-release|sss-behind|sss-pin)(-test)?\.(sh|tsv)$|tools/(difftest|nightly)/)
+area	core	^(compiler/|conformance/|runtime/(core|gfx|lib|math|snd|tests)/)
+area	sound	^(runtime/snd/|conformance/(sound|snd_|play_|sss-audio)|scripts/(sound|sss-audio)-)
+area	window	^(runtime/backends/(sdl2|thread|headless)/|conformance/(win_|window|clipboard|dialog|icon_|title_|filedrop|screenmove|desktop))
+area	http	^(runtime/(backends/http|lib)/|third_party/mbedtls/|tools/(sss-http|http-backend)/|scripts/(sss-https-|vendor-mbedtls))
+area	page	^(runtime/backends/(browser|emscripten)/|apps/|tools/(apps|web-run|web-llvm)/|scripts/(web-(app|build|cdp|faults|kit|llvm|pack|run|runtime|serve|site|test)|app-|apps-|asyncify-|browser-keys|fetch-web-|pages-|phone-keyboards|site-run|sss-publish|sss-web))
+area	ide	^(apps/ide/|tools/web-ide/|scripts/web-ide)
+area	windows	^scripts/windows-
+area	apple	^(tools/ios/|runtime/tests/ios/|scripts/(brew|ios|macos)-)
+area	libretro	^(runtime/backends/libretro/|scripts/(libretro-|fetch-retroarch))
+area	android	^(runtime/backends/android/|scripts/(android-|ci-kvm))
+area	steamdeck	^(tools/steamdeck/|scripts/steamdeck-)
+area	newlib	^runtime/backends/newlib-linux/
+area	switch	^(tools/switch/|scripts/switch-)
+area	vita	^(tools/vita/|runtime/backends/vita-linux/|scripts/vita-)
+area	wiiu	^(tools/wiiu/|runtime/backends/wiiu-linux/|scripts/wiiu-)
+area	sss	^(conformance/sss-(game|render)|scripts/sss-(game|play|playthrough|render|imgdiff)[-.])
+job	changes	always
+job	gate	always
+job	sss-web-ref	always
+job	build-test	always
+job	sss-tests	always
+job	oracle-programs	always
+job	qb64pe-tests	always
+job	wasm	always
+job	sdl2	window sound
+job	sdl2-sss	window sound sss
+job	sdl2-macos	apple
+job	macos	apple
+job	ios	apple
+job	sss-game	sss
+job	sss-game-sdl2	window sss
+job	sss-http	http
+job	http-macos	http
+job	http-windows	http windows
+job	host-driven	window
+job	host-driven-watchdog	window
+job	host-driven-sdl2	window sound
+job	host-driven-sss	window sss
+job	host-driven-sss-game	window sss
+job	wasm-sss	page sss
+job	web	page sound
+job	web-kit	page
+job	web-run	page
+job	web-ide	page ide
+job	web-apps-list	page ide
+job	web-apps	page ide
+job	sss-web-reusable	page ide
+job	sss-web-reusable-check	page ide
+job	site	page ide
+job	pages	page ide
+job	pages-comment	page ide
+job	libretro	libretro
+job	libretro-playthrough	libretro
+job	portability	apple
+job	windows	windows
+job	android	android
+job	steamdeck	steamdeck
+job	switch	switch
+job	switch-newlib	switch newlib
+job	vita	vita
+job	vita-native	vita
+job	vita-newlib	vita newlib
+job	wiiu-newlib	wiiu newlib
+job	wiiu	wiiu

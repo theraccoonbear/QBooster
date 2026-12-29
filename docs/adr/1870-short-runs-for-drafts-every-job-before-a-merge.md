@@ -1,0 +1,42 @@
+# ADR-1870: A draft pull request gets a short run; every merge still needs a run with every job
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Related:** #870 (this decision), #868; ADR-1802 (reuse on `main`, and what a complete run is), ADR-1307 (the jobs), ADR-1355 (the parts of `wasm`)
+
+## Context
+
+Most pull requests land in a train. Each had a full `ci` run of its own, and then the train had one with the same tests. The first of the two decides nothing about the merge.
+
+## Decision
+
+1. **The signal is the draft state: a draft gets a short run, and marking it ready for review starts every job on the same head without a push.** A pull request that goes with a train stays a draft. A train, or a pull request that merges alone, is opened ready or marked so; `merge-pr.sh` refuses drafts anyway.
+2. **The short set** is the Linux build with `make test`, SSS's tests, the oracle's programs, QB64-PE's tests, one part of `wasm` (the cases with JSPI), and the jobs that the changed paths call for. `oracle` and `sanitize` are triggered as before.
+3. **One table, `scripts/ci-short.tsv`, says which paths call for which jobs;** `scripts/ci-short.sh` reads it. A job that is not in the table runs. A changed path that is in no area runs every job, and so does every doubt. A job brings the jobs that it needs.
+4. **A short run is never a pass for a merge.** Its gate is called "Short run passes". The ruleset, `merge-pr.sh` and `ci-reuse.sh` ask for "All checks pass", and `merge-pr.sh` refuses skipped and missing jobs besides (ADR-1802, addendum for #868).
+5. **A train is not tested in full on the machine that makes it.** It needs `make`, the light checks and the tests aimed at its conflicts; CI runs the rest on the same head. Authors keep `make test` before the first push of a change.
+6. **A red train:** the member is looked for by its changed paths first, then by splitting the train.
+
+What a merge needs does not change: every job green on the exact head, up to date with `main`.
+
+## Expected times
+
+Worked out from the job times of the runs 52541180109, 52570412293 and 52588570614; no short run has been measured yet.
+
+| Run | Job minutes | Longest path, without the wait for runners |
+|---|---|---|
+| Draft: compiler, core runtime, cases, docs | 27 | 13 min (`wasm`, one part) |
+| Draft: window and SDL2 | 68 | 13 min |
+| Draft: page | 104 | 22 min (`web-ide`, then `site`) |
+| Every job | 442 | 24 to 29 min from creation to end with free runners, 36 to 40 when runs overlap |
+
+## Consequences
+
+- A fault that shows only on Windows, macOS or a console, in a change outside their paths, is found in the train and not before. An author who expects one marks the pull request ready for the full run, and can make it a draft again.
+- A push to a pull request that is ready runs every job again. A pull request opened as a draft and marked ready later has two runs, so a train is opened ready.
+- Running a short run again gives a short run: GitHub keeps the state that the run began with.
+
+## Alternatives
+
+- **A label.** Every other label would start a run too, and that run would cancel the one in progress.
+- **The branch name `train/`.** It does not cover a pull request that merges alone, and cannot start a run without a push.

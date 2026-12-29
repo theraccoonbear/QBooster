@@ -827,6 +827,7 @@ ifeq ($(TARGET),native)
 	scripts/stmt-order-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
+	scripts/ci-short-test.sh
 	scripts/ci-reuse-test.sh
 	scripts/ios-sim-timeout-test.sh
 	scripts/app-build-vars-test.sh
