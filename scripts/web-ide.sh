@@ -11,8 +11,8 @@
 #
 # The build runs where emcc is: here when it is on PATH, else in the dev image's emscripten stage through
 # scripts/dev.sh, which always uses its own QB64-PE, the pinned one in /opt/qb64pe. Where emcc is on PATH,
-# QBOOSTER_QB64PE_DIR names another install. The interim compiler is fetched first
-# (scripts/fetch-web-clang.sh, which needs the network once). Then scripts/web-serve.py serves the page on
+# QBOOSTER_QB64PE_DIR names another install. The page's C compiler is our own (docs/adr/1728-*.md), fetched first
+# (scripts/fetch-web-llvm.sh, which needs the network once). Then scripts/web-serve.py serves the page on
 # http://127.0.0.1:N/ (default 8068) until Ctrl-C, unless --build-only. A first build took 6.5 minutes on an i7-6700, most of it for one part of the IDE, and a
 # compile of it needs about 1 GB of memory. QBOOSTER_JOBS (default 2) is how many compiles run at a time. Objects are kept
 # in build/web-ide/objects, so a build after a change of the page alone is short.
@@ -65,7 +65,7 @@ s.bind(("127.0.0.1", int(sys.argv[1])))' "$PORT" 2>/dev/null </dev/null ||
 fi
 
 # PAGE/credits.html and PAGE/licenses/: QB64-PE's from the install, the kit's, and those that the compiler in
-# use brings with it (scripts/fetch-web-clang.sh)
+# use brings with it (scripts/web-run.sh)
 notices() { # PAGE
     local page=$1 f about
     mkdir -p "$page/licenses" && cp "$QB/licenses/license_qb64.txt" "$page/licenses/QB64-PE.txt" &&
@@ -89,7 +89,7 @@ build() {
     rm -rf -- "$DIR/tree" "$DIR/stage" "$DIR/new" "$DIR/new.obj" || exit 2
     mkdir -p "$DIR/tree/internal" "$DIR/objects" || exit 2
 
-    scripts/web-run.sh --build-only --name web-ide || die "cannot build the run page"
+    scripts/web-run.sh --build-only --name web-ide --compiler own || die "cannot build the run page"
 
     # the source refers to files of internal/support
     node scripts/web-ide-source.mjs "$QB/source" "$DIR/tree/source" || die "the source in $QB is not the pinned one, see above"
@@ -117,12 +117,12 @@ build() {
 }
 
 if command -v emcc >/dev/null 2>&1; then
-    [ -f build/web-clang/clang.mjs ] || die "no build/web-clang: run scripts/fetch-web-clang.sh first, where there is a network"
+    [ -f build/web-llvm/clang.wasm ] || die "no build/web-llvm: run scripts/fetch-web-llvm.sh first, where there is a network"
     [ -f "$QB/source/qb64pe.bas" ] || die "no QB64-PE source in $QB"
     build
 else
     [ -z "${QBOOSTER_QB64PE_DIR:-}" ] || die "QBOOSTER_QB64PE_DIR works only where emcc is on PATH: the dev image uses its own QB64-PE"
-    scripts/fetch-web-clang.sh || die "cannot fetch the compiler"
+    scripts/fetch-web-llvm.sh || die "cannot fetch the compiler"
     QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh scripts/web-ide.sh --build-only || die "the build failed (see above)"
 fi
 [ "$BUILD_ONLY" = 1 ] && exit 0

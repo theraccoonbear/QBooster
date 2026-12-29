@@ -8,7 +8,8 @@
 # files of that branch are served with what GitHub Pages says about keeping them. Then:
 #   - the site: what the page says, F5, the notices, no help file, an address that gives arguments
 #   - a preview of the other version: that one only, from the root's ide/
-#   - a page that was open when the site got the other version: still the old one only
+#   - a page that was open when the site got the other version, and with it another compiler: still the old one
+#     only, whose files are all there
 #   - the next visit: the new one
 #   - a saved program, which is there with another version too
 #   - the phone's keyboard: a program typed, run, saved and opened again by touch alone (docs/adr/1779-*.md)
@@ -27,8 +28,13 @@ unset GITHUB_SHA GITHUB_REF GITHUB_EVENT_NAME GIT_DIR GIT_WORK_TREE GIT_INDEX_FI
 cd "$ROOT" || exit 2
 
 A=$(ls "$SITE/ide/v") || die "$SITE has no ide/v"
-# the other version: one script differs
-cp -r "$SITE" "$T/other" && echo '// another version' >>"$T/other/ide/v/$A/web-ide/panel.mjs" || exit 2
+# the other version: one script differs, and one file of the compiler
+o=$T/other/ide/files list=$T/other/ide/v/$A/run/files.json
+cp -r "$SITE" "$T/other" && echo '// another version' >>"$T/other/ide/v/$A/web-ide/panel.mjs" && was=$(jq -r '.files["clang/clang.mjs"].sha256' "$list") &&
+    gzip -dc "$o/$was.gz" >"$T/clang.mjs" && echo '// another compiler' >>"$T/clang.mjs" && now=$(sha256sum <"$T/clang.mjs" | cut -c 1-64) &&
+    gzip -9n <"$T/clang.mjs" >"$o/$now.gz" && rm "$o/$was.gz" "$T/clang.mjs" &&
+    jq --arg now "$now" --argjson packed "$(stat -c %s "$o/$now.gz")" '.id = $now | .files["clang/clang.mjs"] |= (.sha256 = $now | .url = "../../../files/" + $now + ".gz" | .packed = $packed | .size += 20)' "$list" >"$T/list" &&
+    mv "$T/list" "$list" || exit 2
 B=$(cd "$T/other/ide/v/$A" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c 1-64)
 mv "$T/other/ide/v/$A" "$T/other/ide/v/$B" && sed -i "s/$A/$B/" "$T/other/apps/ide/index.html" "$T/other/apps.json" || exit 2
 
