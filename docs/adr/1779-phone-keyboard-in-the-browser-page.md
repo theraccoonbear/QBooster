@@ -20,6 +20,7 @@ What the browsers do (documentation read on 2026-12-28; "BCD" is MDN's browser-c
 - **Opening.** Safari on iOS shows the keyboard for `focus()` only within a touch of the person (WebKit bug 195884; the present behaviour is **unverified**).
 - **The visible area.** The keyboard shrinks the visual viewport and not the layout in Chrome for Android from 108 and in Safari on iOS (developer.chrome.com, "viewport-resize-behavior", which puts Firefox with the browsers that resize both). Only the outermost page's `visualViewport` shows it; in a frame it equals the frame (MDN). The `VirtualKeyboard` API is Chromium's alone (BCD) and is not used.
 - **JSPI**, which the IDE and the Run page need: Chrome 137, Firefox 153, Safari 27 (BCD, which has no entries of their own for Android and iOS and gives them the desktop's versions).
+- **Tried so far.** A first trial on a phone, in Firefox, succeeded: the IDE of this change's preview, typed to with the phone's own keyboard. The phone's system, the browser's version and the keyboard app were not recorded. The automated checks run in Chrome only.
 
 ## Options
 
@@ -63,7 +64,7 @@ What the browsers do (documentation read on 2026-12-28; "BCD" is MDN's browser-c
 
 ## Limits
 
-- **Emulation is not a phone.** Chrome's touch emulation has no on-screen keyboard. The tests give the page recorded events, DevTools' text input and a stand-in for `visualViewport`. How real keyboards, their dismissal and the browsers' scrolling behave together needs a person with a phone; the pull request lists what to try.
+- **Emulation is not a phone.** Chrome's touch emulation has no on-screen keyboard. The tests give the page recorded events, DevTools' text input and a stand-in for `visualViewport`. How real keyboards, their dismissal and the browsers' scrolling behave together needs a person with a phone; the pull request lists what to try, and one trial has succeeded (Context, "Tried so far").
 - Copying and pasting by the phone's menus is not solved: the element is invisible, and the bar has no keys for it (#780). Text that a keyboard inserts from its own clipboard is typed.
 - Characters above 127 cannot be typed (#781).
 - The page's queue holds 65536 events, some 10,000 characters: what a keyboard puts in beyond that at once is lost.
