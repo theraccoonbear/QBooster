@@ -27,12 +27,24 @@ export const SOUND_HOOK = `(() => {
     return connect.call(this, to, ...more); };
 })()`;
 
+// a browser whose currentTime does not move while a script runs, and in which the blocks of the 20 pairs take
+// 20 ms each to make
+export const STILL_CLOCK = `(() => {
+  const p = BaseAudioContext.prototype, own = Object.getOwnPropertyDescriptor(p, 'currentTime').get, c = new MessageChannel();
+  let t = null;
+  c.port1.onmessage = () => { t = null; };
+  Object.defineProperty(p, 'currentTime', { get() { if (t === null) { t = own.call(this); c.port2.postMessage(0); } return t; } });
+  const make = p.createBuffer;
+  let slow = 40;
+  p.createBuffer = function (...a) { for (const end = performance.now() + 20; slow > 0 && performance.now() < end;); slow--; return make.apply(this, a); };
+})();`;
+
 export async function sound(page, { say, fail }) {
   const go = (name) => page.eval(`Module.qbrtFS.writeFile('/tmp/${name}', '')`);
   const quiet = () => page.eval('Module.qbrtState().audio.currentTime > Module.qbrtState().audioEnd + 0.2');
-  // what was heard: the first and the last frame of each side
-  const heard = () => page.eval(`(() => { const r = { left: null, right: null, rate: __sound.context.sampleRate };
-    const put = (k, f) => { r[k] ??= [f, f]; r[k][1] = f; };
+  // what was heard: the first and the last frame of each side, and the frames at which it began after 0.05 s of silence
+  const heard = () => page.eval(`(() => { const r = { left: null, right: null, starts: { left: [], right: [] }, rate: __sound.context.sampleRate };
+    const put = (k, f) => { if (!r[k] || f > r[k][1] + r.rate / 20) r.starts[k].push(f); r[k] ??= [f, f]; r[k][1] = f; };
     for (const [at, l, r2] of __sound.heard) for (let i = 0; i < l.length; i++) {
       if (Math.abs(l[i]) > 1e-4) put('left', at + i); if (Math.abs(r2[i]) > 1e-4) put('right', at + i); }
     __sound.heard = []; return r; })()`);
@@ -40,10 +52,10 @@ export async function sound(page, { say, fail }) {
   await until('the recorder', () => page.eval('!!__sound.node'));
 
   await go('go');
-  await until('two sounds to end', async () => (await page.eval('Module.qbrtState().audioEnd > 0')) && quiet());
-  const two = await heard();
-  if (!two.left || !two.right || two.left[0] !== two.right[0])
-    fail(`two voices of one RESUME start at the frames ${two.left?.[0]} and ${two.right?.[0]}`);
+  await until('20 pairs of sounds to end', async () => (await page.eval('qbrtPage.output')).includes('together') && quiet());
+  const { left, right } = (await heard()).starts, apart = left.map((f, i) => right[i] - f).filter((d) => d !== 0);
+  if (left.length !== 20 || right.length !== 20 || apart.length)
+    fail(`of 20 pairs of voices, ${left.length} are heard on the left and ${right.length} on the right, and ${apart.length} start apart, by ${apart} frames`);
 
   await go('go2');
   await until('the program to compute and the tune to end', async () => (await page.eval('qbrtPage.output')).includes('computed') && quiet(), 60000);
@@ -53,6 +65,12 @@ export async function sound(page, { say, fail }) {
     fail(`the tune of 2 s, played while the program computes, takes ${length} s`);
   if (!(s(tune.right) > 0.45 && s(tune.right) < 0.55 && after > 0.02 && after < 1.4))
     fail(`the second voice is heard for ${s(tune.right)} s, ${after} s into the tune`);
+
+  await go('go5');
+  await until('two notes one after the other to end', async () => (await page.eval('qbrtPage.output')).includes('followed') && quiet(), 60000);
+  const pair = s((await heard()).right);
+  if (!(pair > 0.98 && pair < 1.02))
+    fail(`two notes of 0.5 s one after the other are heard for ${pair} s`);
 
   const before = await page.eval('__sound.made - __sound.ended');
   await go('go3');
@@ -68,6 +86,6 @@ export async function sound(page, { say, fail }) {
   await go('go4');
   await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`));
   await until('the sound to stop with the program', () => page.eval(`__sound.context.state === 'closed'`), 5000).catch(() => fail('the audio goes on after the end'));
-  say(`voices together at one frame; a tune of ${length?.toFixed(2)} s while the program computed, a second voice ${after?.toFixed(2)} s into it; ` +
+  say(`20 pairs of voices, each on one frame; a tune of ${length?.toFixed(2)} s while the program computed, a second voice ${after?.toFixed(2)} s into it; two notes in ${pair?.toFixed(2)} s; ` +
       `4000 short sounds in ${many.waiting.join(' + ')} waiting sources; silent after the end`);
 }

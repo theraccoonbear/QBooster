@@ -2,10 +2,14 @@
 $CONSOLE:ONLY
 DEFLNG A-Z
 Await "/tmp/go"
-' two voices that start together, left and right
-SOUND WAIT
-SOUND 440, 4, , -1, , , 0
-SOUND 440, 4, , 1, , , 1 RESUME
+' two voices that start together, left and right, 20 times
+FOR k = 1 TO 20
+    SOUND WAIT
+    SOUND 440, 2, , -1, , , 0
+    SOUND 440, 2, , 1, , , 1 RESUME
+    _DELAY .2
+NEXT
+PRINT "together"
 Await "/tmp/go2"
 ' a tune on the left, where voice 0 still is, and a second voice on the right while it plays; the program only computes
 PLAY "MBT120L4CDEF"
@@ -13,6 +17,14 @@ Compute
 SOUND 880, 9.1, , 1, , , 2
 Compute
 PRINT "computed"
+Await "/tmp/go5"
+' one voice, silent for a while and then two notes, the second while the first plays
+SOUND 440, 2, 0, 1, , , 2
+FOR k = 1 TO 6: Compute: NEXT
+SOUND 440, 9.1, 1, 1, , , 2
+Compute
+SOUND 660, 9.1, 1, 1, , , 2
+PRINT "followed"
 Await "/tmp/go3"
 FOR v = 0 TO 3: SOUND 200, .2, .1, , , , v: NEXT
 FOR i = 1 TO 4000: PLAY "MB", "MB", "MB", "MB": SOUND 200 + i MOD 50, .2, .1, , , , i MOD 4: NEXT

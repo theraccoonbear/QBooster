@@ -35,7 +35,7 @@ addToLibrary({
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
     stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
-    audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null],
+    audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioStarts: [], audioSeen: -1, audioSeenAt: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
     waitStart: null, frames: 0, drawn: 0, lost: false, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
@@ -577,14 +577,22 @@ addToLibrary({
   qbrt_browser_js_audio_rate__deps: ['$qbrtWeb'],
   qbrt_browser_js_audio_rate: () => qbrtWeb.audio ? qbrtWeb.audio.sampleRate : 0,
 
-  qbrt_browser_js_audio_now__deps: ['$qbrtWeb'],
-  qbrt_browser_js_audio_now: () => qbrtWeb.audio.currentTime,
+  // Seconds on the AudioContext's clock. A browser may hold currentTime still while a script runs: to a
+  // time that has not moved, the time since it was first seen is added.
+  $qbrtAudioNow__deps: ['$qbrtWeb'],
+  $qbrtAudioNow: () => {
+    var s = qbrtWeb, t = s.audio.currentTime, wall = performance.now();
+    if (t !== s.audioSeen || s.audio.state !== 'running') {
+      s.audioSeen = t;
+      s.audioSeenAt = wall;
+    }
+    return s.audioSeen + (wall - s.audioSeenAt) / 1000;
+  },
 
-  // at: when it starts if nothing of its queue is still to play; 0: now
-  qbrt_browser_js_audio_push__deps: ['$qbrtWeb'],
-  qbrt_browser_js_audio_push: (queue, samples, frames, at) => {
-    var a = qbrtWeb.audio, now = a.currentTime, ends = qbrtWeb.audioEnds, waiting = qbrtWeb.audioWaiting[queue];
-    at = ends[queue] > now ? ends[queue] : Math.max(at, now);
+  // Prepares a block for its queue; qbrt_browser_js_audio_start starts all that are prepared.
+  qbrt_browser_js_audio_push__deps: ['$qbrtWeb', '$qbrtAudioNow'],
+  qbrt_browser_js_audio_push: (queue, samples, frames) => {
+    var a = qbrtWeb.audio, now = qbrtAudioNow(), at = qbrtWeb.audioEnds[queue], waiting = qbrtWeb.audioWaiting[queue];
     // A voice's blocks that are not due yet are joined, so that a program that starts many short sounds
     // leaves few sources waiting: each is at least twice as long as the next
     var before = [], n = frames;
@@ -612,12 +620,28 @@ addToLibrary({
     var node = a.createBufferSource();
     node.buffer = buf;
     node.connect(a.destination);
-    node.start(at);
-    if (waiting)
-      waiting.push({ node, buf, at });
-    ends[queue] = at + n / a.sampleRate;
-    qbrtWeb.audioEnd = Math.max(...ends);
-    return frames;
+    qbrtWeb.audioStarts.push({ queue, node, buf, at });
+  },
+
+  // Each block starts when its queue has played what it holds. Queues that have nothing left start
+  // together: at one moment, far enough ahead that the audio thread, which works through a device's
+  // buffer at a time, does not pass it before the last of them is started.
+  qbrt_browser_js_audio_start__deps: ['$qbrtWeb', '$qbrtAudioNow'],
+  qbrt_browser_js_audio_start: () => {
+    var s = qbrtWeb, a = s.audio, starts = s.audioStarts;
+    var now = starts[0].queue < 4 ? qbrtAudioNow() : a.currentTime;
+    var idle = starts.filter((p) => p.at <= now).length;
+    var soon = idle > 1 ? now + 0.01 + 2 * (a.baseLatency || 0) : now;
+    for (var p of starts) {
+      if (p.at <= now)
+        p.at = soon;
+      p.node.start(p.at);
+      s.audioEnds[p.queue] = p.at + p.buf.length / a.sampleRate;
+      if (s.audioWaiting[p.queue])
+        s.audioWaiting[p.queue].push(p);
+    }
+    s.audioStarts = [];
+    s.audioEnd = Math.max(...s.audioEnds);
   },
 
   qbrt_browser_js_audio_queued__deps: ['$qbrtWeb'],
@@ -1094,7 +1118,7 @@ addToLibrary({
   // started from, its _STARTDIR$ (default the file system's current one, /). shell serves the
   // program's SHELL (qbrt_browser_js_shell; default none: SHELL has no effect), and
   // askLine its console input (qbrt_browser_js_line_ready; default none: a read is at the end of input).
-  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtAudioNow', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
     var s = qbrtWeb;
@@ -1200,6 +1224,8 @@ addToLibrary({
     chan.port1.onmessage = () => pending.shift()();
     var soon = () => new Promise((res) => { pending.push(res); chan.port2.postMessage(0); });
     for (;;) {
+      if (s.audio)
+        qbrtAudioNow();        // seen at the start of each step, before the program computes
       var kind = await _qbrt_browser_step();
       if (kind === 1) {          // QBRT_STEP_FRAME
         await frame();

@@ -112,7 +112,7 @@ import { Browser, sleep, until } from './web-cdp.mjs';
 import { keepFaults, keepHook } from './web-test-keep.mjs';
 import { keptOps, opsHook } from './web-test-ops.mjs';
 import { VIEW, ask, desktop, keyboard, keySwitch, line } from './web-test-keyboard.mjs';
-import { SOUND_HOOK, sound } from './web-test-sound.mjs';
+import { SOUND_HOOK, STILL_CLOCK, sound } from './web-test-sound.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
@@ -151,7 +151,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'sound' ? SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'sound' ? (opt.kind === 'still' ? STILL_CLOCK : '') + SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);

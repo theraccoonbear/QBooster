@@ -51,7 +51,8 @@
 #
 # SOUND and PLAY (docs/adr/1622-*.md): runtime/tests/browser/sound_voices.bas, recorded on the audio thread
 # (scripts/web-test-sound.mjs): voices that start together, a tune and a second voice while the program computes,
-# 4000 short sounds, and silence after the end.
+# 4000 short sounds, and silence after the end; with Chrome's own clock, and with one that stands still
+# while a script runs in a page that is slow to make its blocks.
 #
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
@@ -376,7 +377,9 @@ for mech in jspi asyncify; do
     # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
     check 120 --url "${base}web-test/clipboard/?scale=1" --wasm "$mech" --check clipboard
     # the voices of SOUND and PLAY (docs/adr/1622-*.md)
-    check 180 --url "${base}web-test/sound_voices/" --wasm "$mech" --check sound
+    for kind in own still; do
+        check 180 --url "${base}web-test/sound_voices/" --wasm "$mech" --check sound --kind "$kind"
+    done
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt
