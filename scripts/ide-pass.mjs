@@ -110,7 +110,7 @@ if (what === 'native') {
     await t.press('F5');
     await until('the make', async () => (await t.commands('make')).length > 0, 1000000, 500);
     const at = await t.ide('qbrtIde.commands.find((c) => c.command.startsWith("make")).at');
-    console.log(`page ${profile ? 'profile' : ''}: make ${seconds(at - from)} after F5, ${seconds(at - start)} after the start of the IDE; its memory ${Math.round(await t.ide('HEAPU8.length') / 1048576)} MB, frames shown ${await t.ide('qbrtPage.frames()')}`);
+    console.log(`page ${profile ? 'profile' : ''}: make ${seconds(at - from)} after F5, ${seconds(at - start)} after the start of the IDE; its memory ${Math.round(await t.ide('HEAPU8.length') / 1048576)} MB, frames shown ${await t.ide('qbrtPage.frames()')}, drawn ${await t.ide('Module.qbrtState().drawn')}, in ${seconds(await t.ide('performance.now()'))} of the page`);
     if (profile) {
       const { profile: p } = await t.page.send('Profiler.stop');
       const nodes = new Map(p.nodes.map((n) => [n.id, n])), up = new Map(p.nodes.flatMap((n) => (n.children ?? []).map((c) => [c, n.id]))), weights = new Map();

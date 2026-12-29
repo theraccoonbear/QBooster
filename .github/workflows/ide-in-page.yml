@@ -74,19 +74,15 @@ jobs:
         with: { mode: restore }
       - run: scripts/web-llvm.sh verify
       - run: scripts/fetch-web-clang.sh
-      - run: scripts/dev.sh scripts/ide-pass.sh runtime base
+      # main without #796
+      - run: git fetch --depth 1 origin 97b4a9cc37fc95b6e5f0460aef3db162585aeab5
+      - run: git checkout FETCH_HEAD -- compiler runtime
       - run: scripts/dev.sh scripts/ide-in-page.sh prepare
       - run: scripts/dev.sh scripts/ide-pass.sh page
       - run: scripts/dev.sh scripts/ide-pass.sh page
-      - run: scripts/dev.sh scripts/ide-in-page.sh build native 2
-      - run: scripts/dev.sh scripts/ide-in-page.sh use native-2
-      - run: scripts/dev.sh scripts/ide-pass.sh page
-      - run: scripts/dev.sh scripts/ide-pass.sh page
-      - run: scripts/dev.sh scripts/ide-pass.sh runtime fixed
+      - run: git checkout HEAD -- compiler runtime
       - run: scripts/dev.sh scripts/ide-in-page.sh prepare
       - run: scripts/dev.sh scripts/ide-pass.sh page
       - run: scripts/dev.sh scripts/ide-pass.sh page
-      - run: scripts/dev.sh scripts/ide-in-page.sh build native 2
-      - run: scripts/dev.sh scripts/ide-in-page.sh use native-2
-      - run: scripts/dev.sh scripts/ide-pass.sh page
-      - run: scripts/dev.sh scripts/ide-pass.sh page
+      - run: scripts/dev.sh scripts/ide-pass.sh page-build
+      - run: scripts/dev.sh scripts/ide-pass.sh page profile

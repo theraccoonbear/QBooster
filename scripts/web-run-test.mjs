@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { Faults, KINDS } from './web-faults.mjs';
+import { VIEW } from './web-test-keyboard.mjs';
 
 const opt = {}, names = [];
 for (let i = 2; i < process.argv.length; i++) {
@@ -240,6 +241,50 @@ const checks = {
     expect('after Escape', (await t.wait('ended', 'error')).state, 'ended');
     expect('the editor', await t.page.eval('document.getElementById("source").value'), source);
     expect('the focus after the end', await t.page.eval('document.activeElement.id'), 'run');
+  },
+
+  // A program on a phone: it has the page, and is typed to by the phone's keyboard, by touch alone
+  // (docs/adr/1779-*.md; what the emulation leaves out: scripts/web-test-keyboard.mjs)
+  async phone(t) {
+    await t.page.touchScreen(390, 844);
+    const tap = async (x, y) => {
+      await t.page.finger('start', 1, x, y);
+      await t.page.finger('end', 1);
+    };
+    const box = (id) => t.page.eval(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${id}).getBoundingClientRect())`);
+    const frame = () => box('document.querySelector("iframe")');
+    const key = async (name) => {
+      await until('the controls at the lower edge of the frame', () => t.inFrame('(({ touch }) => { const r = Object.values(touch.rects()); return Math.abs(Math.max(...r.map((k) => k.y + k.h)) - innerHeight) < 8; })(Module.qbrtState())'), 5000);
+      const [left, top] = await frame(), r = await t.inFrame('Module.qbrtState().touch.rects()');
+      await tap(left + r[name].x + r[name].w / 2, top + r[name].y + r[name].h / 2);
+    };
+    const keyboard = () => t.inFrame('(({ state, area }) => state + " " + (document.activeElement === area))(Module.qbrtState().touch)');
+    await t.page.eval('document.getElementById("source").value = ' + JSON.stringify(
+      '$CONSOLE\nLOCATE 1, 1, 1\nDO: _LIMIT 30: k$ = INKEY$: IF k$ >= " " THEN n$ = n$ + k$: PRINT k$;\nLOOP UNTIL k$ = CHR$(13)\n_DEST _CONSOLE\nPRINT "Hello, "; n$\nDO: _LIMIT 30: LOOP UNTIL INKEY$ = CHR$(27)\nSYSTEM\n') + '; 1');
+    const [left, top, right, bottom] = await box('document.getElementById("run")');
+    await tap((left + right) / 2, (top + bottom) / 2);
+    await t.wait('running', 'error');
+    await until('the program\'s window', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2 && !!Module.qbrtState().touch.cursor').catch(() => false));
+    expect('the editor gives way to the program', await t.page.eval('getComputedStyle(document.getElementById("source")).display'), 'none');
+    const all = await frame();
+    expect('the program has the width and the rest of the height', all[0] === 0 && all[2] === 390 && all[1] < 60 && all[3] > 840, true);
+    expect('the keyboard before a touch', await keyboard(), 'closed false');
+    await key('open');
+    await until('the keyboard', async () => await keyboard() === 'open true');
+    await t.page.eval('qbCover(340); 1');
+    await until('a smaller frame', async () => (await frame())[3] <= 504);
+    expect('Stop can be seen', (await box('document.getElementById("stop")'))[1] >= 0, true);
+    await until('the bar in what is left of the frame', () => t.inFrame('Math.abs(Module.qbrtState().touch.bar.getBoundingClientRect().bottom - innerHeight) < 1'), 3000);
+    for (const c of 'Ada!')
+      await t.page.send('Input.insertText', { text: c });
+    await t.page.key('keyDown', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    await t.page.key('keyUp', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    await until('the answer', async () => await t.output() === 'Hello, Ada!\n', 5000).catch(async () => expect('the output', await t.output(), 'Hello, Ada!\n'));
+    await t.page.eval('qbCover(0); 1');
+    await until('the phone\'s own key that closes it', async () => await keyboard() === 'bar false');
+    await key('Esc');
+    expect('after Esc of the bar', (await t.wait('ended', 'error')).state, 'ended');
+    expect('the editor is back', await t.page.eval('getComputedStyle(document.getElementById("source")).display'), 'block');
   },
 
   async basicerror(t) {
@@ -864,7 +909,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => !PAC
   failures = [];
   try {
     browser = await Browser.launch(opt.chrome, { args: chromes[name] ?? [] });
-    tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : '');
+    tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : name === 'phone' ? VIEW : '');
     // a page that hangs answers nothing; faults waits for each file that does not come
     const seconds = name === 'faults' ? 900 : 240;
     const late = sleep(seconds * 1000).then(() => { throw new Error(`no result after ${seconds} s`); });

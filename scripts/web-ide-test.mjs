@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Browser, sleep, until as poll } from './web-cdp.mjs';
+import { VIEW } from './web-test-keyboard.mjs';
 
 export const opt = {}, names = [];
 for (let i = 2; i < process.argv.length; i++) {
@@ -47,6 +48,13 @@ const font = readFileSync('runtime/gfx/qbrt_font_data.c', 'latin1').split('qbrt_
 const shapes = new Map();
 for (let c = 126; c > 32; c--)
   shapes.set(font[c], String.fromCharCode(c));
+// and with the IDE's text cursor on them, rows 12 to 14, which blinks. Under it an underscore is not to be told
+// from a space, nor q from g
+for (let c = 33; c < 127; c++) {
+  const under = font[c].slice(0, 24) + 'ffffff' + font[c].slice(30);
+  if (/[^0]/.test(font[c].slice(0, 24)) && !shapes.has(under))
+    shapes.set(under, String.fromCharCode(c));
+}
 
 // In the page: the shape of each character cell, 0 where the pixel has the colour of the cell's corner
 export const SCREEN = `(() => {
@@ -75,22 +83,26 @@ const SHIFTED = Object.fromEntries([...'~!@#$%^&*()_+{}|:"<>?'].map((c, i) => [c
 const CODES = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote', ',': 'Comma', '.': 'Period', '/': 'Slash', '`': 'Backquote' };
 const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() : /^\d$/.test(c) ? 'Digit' + c : c);
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
+const TOUCH = 'Module.qbrtState().touch';
 
 class Ide {
-  // args: what the IDE is started with. No address can say that, so they go in as if they were the build's
-  async open(browser, files = {}, args = '', query = '') {
+  // args: what the IDE is started with. No address can say that, so they go in as if they were the build's.
+  // query: more of the address; phone: on a phone's screen, upright
+  async open(browser, files = {}, args = '', query = '', { phone = false } = {}) {
     const t = this;
+    t.phone = phone;
     t.log = [];
     t.contexts = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
     t.requests = [];
-    t.page = await browser.page(opt.url + '?scale=1' + query, `window.__runs = [];
+    t.page = await browser.page(opt.url + (phone ? '?' : '?scale=1') + query, `window.__runs = [];
       if (${JSON.stringify(args)} && window === top) {
         let config;
         Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => config, set: (c) => { config = Object.assign(c, { args: [${JSON.stringify(args)}] }); } });
       }
       window.__reads = 0;
+      ${phone ? VIEW : ''};
       for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
       // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
       window.__keys = { seen: 0, taken: 0, frame: 0 };
@@ -131,13 +143,21 @@ class Ide {
         throw new Error('the page says: ' + said);
       return t.page.eval(expression).catch(() => false);
     }, ms);
+    if (t.phone)
+      await t.page.touchScreen(390, 844);
     if (opt.site) {
       await loaded('the button', 'document.getElementById("open")?.disabled === false');
       t.launcher = await t.page.eval(`({ text: document.body.innerText, version: document.querySelector('meta[name="ide-version"]').content, credits: document.getElementById('credits').href,
         loaded: performance.getEntriesByType('resource').map((e) => e.name) })`);
       if (opt.between)
         console.log(execFileSync(opt.between, { encoding: 'utf8', timeout: 120000 }).trim());
-      await t.click('open');
+      if (t.phone) {
+        // the button is below the text, past the end of a phone's screen
+        await t.ide('document.getElementById("open").scrollIntoView({ block: "center" })');
+        const [left, top, right, bottom] = await t.box('document.getElementById("open")');
+        await t.tap((left + right) / 2, (top + bottom) / 2);
+      } else
+        await t.click('open');
     }
     await loaded('the page', 'window.qbrtPage?.phase === "ready"', 60000);
     t.ready = Math.round(await t.page.eval('performance.now()'));
@@ -146,11 +166,45 @@ class Ide {
     if (before)
       await t.page.eval(before);
     const start = Date.now();
-    await t.page.mouse('mousePressed', 640, 700, 'left');
-    await t.page.mouse('mouseReleased', 640, 700, 'left');
+    if (t.phone)
+      await t.tap(195, 700);
+    else {
+      await t.page.mouse('mousePressed', 640, 700, 'left');
+      await t.page.mouse('mouseReleased', 640, 700, 'left');
+    }
     await until('the IDE', () => t.page.eval('window.qbrtPage.frames() > 0 && document.getElementById("canvas").width === 960'), 60000);
     t.shown = Date.now() - start;
     await t.settled();
+  }
+
+  async tap(x, y) {
+    await this.page.finger('start', 1, x, y);
+    await this.page.finger('end', 1);
+  }
+
+  // left, top, right and bottom of an element in the page
+  box(what) {
+    return this.ide(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${what}).getBoundingClientRect())`);
+  }
+
+  // a tap on a key of the phone keyboard's bar
+  async bar(name) {
+    const [left, top, right, bottom] = await this.box(TOUCH + '.el[' + JSON.stringify(name) + ']');
+    await this.tap((left + right) / 2, (top + bottom) / 2);
+  }
+
+  // text from a phone's keyboard, Android's: a hidden key event and the text, and Enter as a key with a name and
+  // no code
+  async write(text) {
+    for (const c of text)
+      if (c === '\n') {
+        await this.page.key('keyDown', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+        await this.page.key('keyUp', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+      } else {
+        await this.page.key('rawKeyDown', '', 'Unidentified', 0, { windowsVirtualKeyCode: 229 });
+        await this.page.send('Input.insertText', { text: c });
+        await this.page.key('keyUp', '', 'Unidentified', 0, { windowsVirtualKeyCode: 229 });
+      }
   }
 
   async lines() {
@@ -491,6 +545,218 @@ const checks = {
     await t.type("'here");
     await t.shows(/3 refused\$ = "a" *'here/i);
     await t.works('an error');
+  },
+
+  // A program written, run and typed to on a phone, by touch alone (docs/adr/1779-*.md; what the
+  // emulation leaves out: scripts/web-test-keyboard.mjs)
+  async phone(t) {
+    const T = TOUCH;
+    const box = (what) => t.box(what), key = (name) => t.bar(name);
+    const middle = ([left, top, right, bottom]) => [(left + right) / 2, (top + bottom) / 2];
+    const frameKey = async (name) => {
+      await until('the controls at the lower edge of the frame', () => t.inFrame('(({ touch }) => { const r = Object.values(touch.rects()); return Math.abs(Math.max(...r.map((k) => k.y + k.h)) - innerHeight) < 8; })(Module.qbrtState())'), 5000);
+      const [left, top] = await box('document.querySelector("iframe")'), r = await t.inFrame(T + '.rects()');
+      await t.tap(left + r[name].x + r[name].w / 2, top + r[name].y + r[name].h / 2);
+    };
+    const keyboard = '(({ state, area }) => state + " " + (document.activeElement === area))(' + T + ')';
+    const type = (text) => t.write(text);
+    const inView = async (what) => {
+      const [cursor, bar] = await t.ide(`(() => { const t = ${T}, r = Module.qbrtState().canvas.getBoundingClientRect(), k = r.width / Module.qbrtState().canvas.width, c = t.cursor;
+        return [c && [r.left + c[0] * k, r.top + c[1] * k, r.left + (c[0] + c[2]) * k, r.top + (c[1] + c[3]) * k], t.bar.getBoundingClientRect().top]; })()`);
+      expect(what + ': the text cursor ' + cursor + ' is above the bar at ' + bar, !!cursor && cursor[0] >= 0 && cursor[1] >= 0 && cursor[2] <= 390.5 && cursor[3] <= bar + 1, true);
+    };
+    expect('the keyboard at the start', await t.ide(keyboard), 'closed false');
+    await key('open');
+    await until('the keyboard', async () => await t.ide(keyboard) === 'open true');
+    await t.ide('qbCover(340)');
+    await type('$CONSOLE\nDO: _LIMIT 30: k$ = INKEY$: LOOP UNTIL LEN(k$)\n_DEST _CONSOLE: PRINT "got "; k$\nSYSTEM 3\n');
+    await t.settled();
+    await t.shows(/k\$ = INKEY\$: LOOP UNTIL LEN\(k\$\)/i);
+    await inView('after typing');
+    expect('the bar has the actions of the IDE', await t.ide('["Run", "Save", "Undo"].every((k) => ' + T + '.rects()[k])'), true);
+    await type('z');
+    await t.shows(/^\S*\s*\d*\s*z\b/i);
+    await key('Undo');
+    await t.settled();
+    expect('after Undo', (await t.lines()).some((l) => /^\S*\s*\d*\s*z\b/i.test(l)), false);
+    await key('Save');
+    await t.shows(/< *Cancel *>/);
+    await key('Esc');
+    await t.settled();
+
+    const start = async () => {
+      const before = (await t.commands('make')).length;
+      await key('Run');
+      await until('the program', () => t.inFrame('qbrtPage.frames() > 0').catch(() => false), 120000);
+      return (await t.commands('make')).length - before;
+    };
+    expect('builds of Run', await start(), 1);
+    expect('the keyboard of the program before a touch', await t.inFrame(keyboard), 'closed false');
+    await t.ide('qbCover(0)');
+    await until('a frame as high as the screen allows', async () => (await box('document.querySelector("iframe")'))[3] > 505 && await t.inFrame('innerHeight > 450'), 5000);
+    await frameKey('open');
+    await until('the keyboard of the program', async () => await t.inFrame(keyboard) === 'open true');
+    await t.ide('qbCover(340)');
+    await until('a frame that can be seen', async () => (await box('document.querySelector("iframe")'))[3] <= 505);
+    expect('Stop can be seen', (await box('document.getElementById("ide-stop")'))[1] >= 0, true);
+    await type('k');
+    expect('the output', await t.output(), 'got k\n');
+    await t.tap(...middle(await box('document.getElementById("ide-stop")')));
+    await until('the IDE', async () => await t.state() === 'no program|no box|0');
+    expect('the keyboard is the IDE\'s again', await t.ide(keyboard), 'open true');
+    await type("'more");
+    await t.settled();
+    await t.shows(/'more/);
+    await inView('after the program');
+  },
+
+  // The program's cursor moves between a word and the keyboard's correction of it: nothing is deleted
+  // (docs/adr/1779-*.md, decision 1). And the size of the text at the start
+  async phonemoves(t) {
+    const compose = (text) => t.page.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    const insert = (text) => t.page.send('Input.insertText', { text });
+    const cell = () => t.ide(`(() => { const { canvas } = Module.qbrtState(); return canvas.getBoundingClientRect().width / canvas.width * 8; })()`);
+    // the place of a character of the editor's text, from line 1 and column 1
+    const spot = async (line, column) => {
+      const [left, top] = await t.box('Module.qbrtState().canvas'), w = await cell();
+      return [left + (column + 3.5) * w, top + (line + 1.5) * 2 * w];
+    };
+    const backs = () => t.ide('__backs.splice(0).length');
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.ide('qbCover(340)');
+    await t.ide(`{ const y = ${TOUCH}.typist, press = y.press; window.__backs = []; y.press = function (codes) { if (codes[0] === 'Backspace') __backs.push(1); return press.call(this, codes); }; } 1`);
+    await until('text of a size to read', async () => await cell() >= 6, 5000).catch((e) => failures.push(e.message));
+    await t.bar('zoom');
+    await until('the whole width after Zoom', async () => { const [left, , right] = await t.box('Module.qbrtState().canvas'); return left >= -1 && right <= 391; }, 5000).catch((e) => failures.push(e.message));
+    await t.bar('zoom');
+
+    await insert("'first line\n'second line\n'third line\n");
+    await t.shows("'third line");
+    await t.settled();
+    const word = async (text) => {
+      for (let i = 1; i <= text.length; i++)
+        await compose(text.slice(0, i));
+      await t.settled();
+    };
+    await word("'com");
+    await t.shows("'com");
+    expect('Backspaces before a move', await backs(), 0);
+    await t.tap(...await spot(1, 12));
+    await t.settled();
+    await insert('REM com ');
+    await t.shows("'first lineREM com");
+    await t.settled();
+    expect('Backspaces after a tap', await backs(), 0);
+    const text = await t.lines();
+    for (const line of ["'first lineREM com", "'second line", "'third line", "'com"])
+      expect(line + ' after a tap', text.some((l) => l.includes(line)), true);
+
+    const [x, y] = await spot(2, 5);
+    for (const [what, move] of [
+      ['the wheel', () => t.page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 100 })],
+      ['Undo', () => t.bar('Undo')], ['a dialog', () => t.bar('Save')]]) {
+      await word('teh');
+      await move();
+      if (what === 'a dialog')
+        await t.shows(/< *Cancel *>/);
+      await t.settled();
+      await insert('the ');
+      await t.settled();
+      expect('Backspaces after ' + what, await backs(), 0);
+    }
+    await t.bar('Esc');
+    await t.settled();
+    // a letter in a menu opens a dialog
+    await t.bar('Alt');
+    await insert('f');
+    await t.shows('Save As');
+    await t.settled();
+    await compose('s');
+    await t.shows(/< *Cancel *>/);
+    await t.settled();
+    await insert('Save ');
+    await t.settled();
+    expect('Backspaces after a letter in a menu', await backs(), 0);
+    await t.bar('Esc');
+    await t.settled();
+    for (const line of ["'second line", "'third line"])
+      expect(line + ' after all of it', (await t.lines()).some((l) => l.includes(line)), true);
+
+    // and without a move a correction is one, however late
+    await t.bar('End');
+    await insert(" '");
+    await word('teh');
+    await sleep(3000);
+    await insert('the ');
+    await t.settled();
+    expect('Backspaces of a late correction', await backs(), 2);
+    await t.shows("'the");
+  },
+
+  // The same by touch alone, on a phone: saved with the bar's key, and opened again at the next visit
+  async phonesaved(t) {
+    const keyboard = async () => {
+      await t.bar('open');
+      await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+      await t.ide('qbCover(340)');
+      await t.settled();
+    };
+    await keyboard();
+    await t.write('$CONSOLE:ONLY\nPRINT "by touch"; 6 * 7\nSYSTEM\n');
+    await t.shows(/PRINT "by touch"/i);
+    await t.settled();
+    await t.bar('Save');
+    await t.shows(/< *Cancel *>/);
+    await t.write('\n');
+    await until('the file', () => t.ide('FS.analyzePath("/home/web_user/untitled.bas").exists && Module.qbrtStorageIdle()'));
+    await t.settled();
+    await t.ide('window.__old = 1');
+    t.leaves = true;
+    t.page.send('Page.reload').catch(() => {});
+    await until('the next visit', () => t.page.eval('!window.__old').catch(() => false));
+    await t.enter();
+    await keyboard();
+    expect('the editor at the next visit', (await t.lines()).some((l) => /"by touch"/.test(l)), false);
+    await t.bar('Ctrl');
+    await t.write('o');
+    await t.shows(/< *Cancel *>/);
+    await t.write('untitled.bas\n');
+    await t.shows(/PRINT "by touch"/i);
+    await t.settled();
+    await t.bar('Run');
+    await until('its output', async () => await t.output() === 'by touch 42 \n', 120000).catch(() => {});
+    expect('its output', await t.output(), 'by touch 42 \n');
+  },
+
+  // The text at twice the size stays so while a long line is typed, and a menu, which the IDE draws away
+  // from the text cursor and without one, can be seen
+  async phonemenu(t) {
+    const canvas = () => t.box('Module.qbrtState().canvas');
+    const whole = async () => { const [left, , right] = await canvas(); return left >= -1 && right <= 391; };
+    const failed = (e) => failures.push(e.message);
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.ide('qbCover(340)');
+    await until('text of a size to read', async () => !await whole(), 5000).catch(failed);
+    await t.ide('{ const { canvas } = Module.qbrtState(); window.__sizes = []; const look = () => { const w = Math.round(canvas.getBoundingClientRect().width); if (__sizes.at(-1) !== w) __sizes.push(w); requestAnimationFrame(look); }; look(); } 1');
+    for (const c of "'" + 'a comment as long as this '.repeat(4).slice(0, 88)) {
+      await t.page.send('Input.insertText', { text: c });
+      await sleep(40);
+    }
+    await t.settled();
+    expect('widths of the screen while a line was typed', (await t.ide('__sizes')).length, 1);
+    expect('the start of the line is out of view', (await canvas())[0] < -100, true);
+    await t.bar('Alt');
+    await t.page.send('Input.insertText', { text: 'f' });
+    await t.shows('Save As');
+    await until('the whole width with a menu', whole, 5000).catch(failed);
+    for (let i = 0; i < 3 && (await t.lines()).some((l) => l.includes('Save As')); i++) {
+      await t.bar('Esc');
+      await t.settled();
+    }
+    await until('the size as before after the menu', async () => !await whole(), 5000).catch(failed);
+    expect('the end of the line in view', (await canvas())[0] < -100, true);
   },
 
   // The IDE's own check of the source goes on, and what it refuses is not built
@@ -855,6 +1121,10 @@ const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
+  phone: [{}, '', '', { phone: true }],
+  phonemoves: [{}, '', '', { phone: true }],
+  phonemenu: [{}, '', '', { phone: true }],
+  phonesaved: [{}, '', '', { phone: true }],
 };
 
 const direct = process.argv[1] === fileURLToPath(import.meta.url);
