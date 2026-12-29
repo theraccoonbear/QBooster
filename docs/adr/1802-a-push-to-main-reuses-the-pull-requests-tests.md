@@ -31,7 +31,7 @@ For each of the last six merge commits of `main`, the tree was the one that the 
 3. **The site is built, tested and published on every push**, the newest SSS included (ADR-1773). The pages of pull requests are built without the credentials, so theirs cannot be used.
 4. **Every doubt gives a full run**, as before: a push that is no merge commit, no run, another tree, an answer that is missing or cannot be read after three attempts, a job that failed, was cancelled or is missing.
 5. **A change to what the Actions caches are made from is also a full run** (the container's files, the `*.ref` pins, the SDL2 build scripts). A pull request can use only its own caches and those written on `main`; without a run on `main` every pull request would build the images again.
-6. **The last attempt of each job counts.** A run that succeeded only after a job was started again is complete. The same rule holds for merging: a pull request with such a run can be merged. Run 52433324687 is an example: `ios` failed on a tree that had passed on the pull request, and passed in the second attempt (#642).
+6. **The last attempt of each job counts.** A run that succeeded only after a job was started again is complete. The same rule holds for merging: a pull request with such a run can be merged. Run 52433324687 is an example: `ios` failed on a tree that had passed on the pull request, and passed in the second attempt (#642). Run 52438945567 passed in the second attempt after a runner had lost its connection (#809).
 7. **The gate accepts a skipped job only if `ci-reuse.sh` has confirmed its success** (`scripts/ci-gate.sh --reused`), next to the filtered `ios` of a pull request. The run's summary names the run that is reused and the jobs that run again.
 8. **The one daily run (09:23 UTC) runs every job when `main` has no complete green run of its commit.** A push run that left out tests is not complete. Otherwise only the site's jobs run, and #788 decides whether there is anything for them to do. The output `mode` of the job `changes` says which it is: `full`, `reuse` or `site`. A pull request and a manual run are always `full`.
 9. **A red daily run with every job is a red `main`.** `merge-pr.sh` reads push, daily and manual runs. A red daily or manual run stays in force behind a green push that began before it ended; a push that began later can only be its fix, since nothing else is merged. A daily run for the site alone has `build-test` skipped and says nothing about `main`, whatever its result.
@@ -51,7 +51,7 @@ For each of the last six merge commits of `main`, the tree was the one that the 
 ## The other workflows
 
 - `oracle`, `sanitize` and `sss-determinism` do not run on a push to `main`; there is nothing to leave out. Their schedules stay.
-- `web-llvm` (#729) runs on a push to `main` to put the compiler into `main`'s cache, and ends early when it is there. It must keep running.
+- `web-llvm` (#729) runs on a push to `main` that changes its files. It puts the compiler into `main`'s cache, which pull requests read, and builds only when it is not there. It must keep running; its checks do not take part in the decision.
 - `nightly`: decision 11.
 
 ## Alternatives
@@ -65,4 +65,4 @@ For each of the last six merge commits of `main`, the tree was the one that the 
 
 - `scripts/ci-reuse-test.sh` (`make test`): the decision on GitHub's recorded answers for run 52409801794, whose `ios` was skipped, and one test for each doubt; that every job of `ci.yml` has the condition or belongs to the site; that the list of cache inputs is complete.
 - `scripts/ci-gate-test.sh`, `scripts/merge-pr-test.sh`, `scripts/nightly-release-test.sh` (`make test`).
-- The script on the real answers for the six merges before this change: five are reused, one of them with `ios` still to run; the sixth moved `sss.ref` and is a full run.
+- The script on the real answers for the six merges before this change: five are reused, one of them with `ios` still to run; the sixth moved `sss.ref` and is a full run. So is the next one, 1dc415f6, which changed `.github/actions/`.
