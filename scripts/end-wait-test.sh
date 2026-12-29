@@ -12,7 +12,9 @@
 #     comes holds it until the run limit), and ends on the key that comes;
 #   - with no key to come (no script, or only steps that are not keys) it
 #     stops with the message and status 1;
-#   - a key already buffered when END begins does not end it (END drops it).
+#   - a key already buffered when END begins does not end it (END drops it);
+#   - INPUT on the screen waits, takes the script's keys, and stops the same way
+#     when none can come (docs/adr/1599-*.md).
 # With BACKEND=sdl2 the programs' text page is shown in a window (ADR-1655), which can always take a
 # key, so the checks of the stop with no key to come expect END to wait instead.
 #
@@ -132,6 +134,24 @@ build conformance/win_end_hidden.bas hidden; check "win_end_hidden builds" $?
 run hidden "$RUN_TIMEOUT" ''
 [ "$(status hidden)" = 0 ] && cmp -s "$T/hidden/out" conformance/expected/win_end_hidden.txt
 check "\$SCREENHIDE: END ends at once, status 0" $?
+
+# INPUT on the screen waits for keys in the same way (docs/adr/1599-*.md)
+printf 'INPUT "Name"; a$\nOPEN "/dev/stdout" FOR APPEND AS #1\nPRINT #1, "got "; a$\nSYSTEM\n' >"$T/input.bas"
+build "$T/input.bas" input; check "a program with INPUT builds" $?
+run input "$RUN_TIMEOUT" $'tap a\ntap Return\n'
+[ "$(status input)" = 0 ] && grep -q '^got a' "$T/input/out"; check "INPUT takes the script's keys" $?
+run input 3 $'tap a\nwait never-created\n'
+[ "$(status input)" = 124 ]; check "a step that never comes holds INPUT" $?
+if [ "$WINDOW" -eq 0 ]; then
+    for script in '' $'tap a\ntap Left\n'; do
+        run input "$RUN_TIMEOUT" "$script"
+        [ "$(status input)" = 1 ] && [ "$(cat "$T/input/err")" = 'qbrt: INPUT on the screen: no key can arrive' ] && [ ! -s "$T/input/out" ]
+        check "INPUT with no key to come ($(printf %s "$script" | wc -l) steps): the message and status 1" $?
+    done
+else
+    run input 3 ''
+    [ "$(status input)" = 124 ] && [ ! -s "$T/input/err" ]; check "a window and no script: INPUT waits for a key (status 124)" $?
+fi
 
 if [ "$fail" -ne 0 ]; then
     echo "end-wait-test: $fail failed"

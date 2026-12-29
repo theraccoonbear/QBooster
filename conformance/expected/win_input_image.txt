@@ -1,0 +1,20 @@
+kind 1 bob: at 2 1 pixels 492 sum 3238816434
+kind 1 12: at 3 1 pixels 709 sum 2783653106
+kind 1 c: at 3 7 pixels 834 sum 3980725220
+kind 2 bob: at 2 1 pixels 451 sum 1192141441
+kind 2 12: at 3 1 pixels 604 sum 1478333327
+kind 2 c: at 3 7 pixels 688 sum 1814921737
+kind 3 bob: at 2 1 pixels 451 sum 1192141441
+kind 3 12: at 3 1 pixels 604 sum 1478333327
+kind 3 c: at 3 7 pixels 688 sum 1814921737
+kind 4 bob: at 2 1 pixels 492 sum 3796627915
+kind 4 12: at 3 1 pixels 709 sum 50574036
+kind 4 c: at 3 7 pixels 834 sum 1827985047
+kind 5 bob: at 2 1 pixels 1375 sum 1904110610
+kind 5 12: at 3 1 pixels 2354 sum 1515728288
+kind 5 c: at 3 7 pixels 3106 sum 3979345126
+last row abcdefghijkl: at 6 1 pixels 516 sum 3601218149
+last row, Backspace abcdefgh: at 6 1 pixels 424 sum 2839318314
+keep a: at 4 1 pixels 381 sum 1473016489
+alpha wx: at 5 1 pixels 1533 sum 701450658
+

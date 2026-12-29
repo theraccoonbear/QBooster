@@ -1,0 +1,22 @@
+at 2 1 bob
+at 3 1 ann
+at 4 1 cy
+at 4 10 dee
+at 5 6 eve
+at 7 1 fay
+at 8 1 gus, x
+at 8 9 hal
+at 10 1  42
+row 1 [Name? bob]
+row 2 [Name:ann]
+row 3 [? cy]
+row 4 [Stay? dee|after]
+row 5 [? eve|after]
+row 6 [Line:fay]
+row 7 [gus, x]
+row 8 [Stay:hal|after]
+row 9 [Number? 42]
+row 10 []
+row 11 []
+row 12 []
+

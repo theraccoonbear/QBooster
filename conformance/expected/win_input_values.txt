@@ -1,0 +1,22 @@
+at 2 1  1[two] 3.5
+at 3 1 [a,b] 7
+at 4 1 [q] 8
+at 5 1  4 56
+at 6 1  12
+at 7 1  9 0[]
+at 8 1  0[]
+at 9 1  5
+at 10 1 [ab"c][d]
+at 11 1 -12-.5
+row 1 [? 1,two,3.5]
+row 2 [? "a,b",7]
+row 3 [? "q",8]
+row 4 [Two? 4,56]
+row 5 [? 12]
+row 6 [? 9]
+row 7 [?]
+row 8 [? 5]
+row 9 [? ab"c,d]
+row 10 [? -12,-.5]
+row 11 []
+
