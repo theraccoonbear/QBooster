@@ -72,6 +72,14 @@ ok "run: daily, the published record cannot be read, after three attempts: built
 # ci.yml: the three jobs that everything of the site is made from wait for that decision
 [ "$(grep -cxF "    if: needs.sss-web-ref.outputs.build == 'true'" "$ROOT/.github/workflows/ci.yml")" -eq 3 ]
 ok "ci.yml: the jobs that build the site's parts run only when it is built" $?
+job() { awk -v job="$1:" '/^  [a-z0-9-]+:$/ { on = $1 == job } on' "$ROOT/.github/workflows/ci.yml"; }
+job sss-web-ref >"$T/job"
+grep -qxF "    needs: changes" "$T/job" && grep -qxF "          EVENT: \${{ needs.changes.outputs.mode == 'site' && 'refresh' || github.event_name }}" "$T/job"
+ok "ci.yml: it is a refresh only when the run has the site's jobs alone" $?
+grep -qxF "          fetch-depth: 2" "$T/job"
+ok "ci.yml: the decision has the parents of a pull request's merge commit" $?
+job site | grep -xF -A 1 "      - if: needs.sss-web-ref.outputs.publish != 'false'" | grep -q "^        run: scripts/sss-publish\.sh "
+ok "ci.yml: the publishing step follows the decision" $?
 ! grep -q sss-behind "$ROOT/.github/workflows/ci.yml"
 ok "ci.yml: the check of what is published is no part of it: red there would be a red main" $?
 
