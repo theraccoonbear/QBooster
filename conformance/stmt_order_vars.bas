@@ -17,6 +17,10 @@ z$ = "abcdefgh": vx = 1: MID$(z$, b(2), vx) = "QRSTU": PRINT z$
 OPEN "stmt_order_v.tmp" FOR BINARY AS #4: vx = 1: SEEK #b(3), vx: PRINT SEEK(4)
 vx = 1: PUT #b(3), vx * 2, a(vx): PRINT LOF(4): CLOSE #4
 vx = 4: OPEN "stmt_order_w.tmp" FOR RANDOM AS #vx LEN = b(1): PUT #5, 3, vx: PRINT LOF(5): CLOSE
+OPEN "stmt_order_n" FOR OUTPUT AS #9: PRINT #9, "357924": CLOSE #9: OPEN "stmt_order_n" FOR INPUT AS #9: _DEST im
+vx = 1: PSET (VAL(INPUT$(1, #9)), VAL(INPUT$(1, #9))), _RGB32(b(5) * 9, 1, 1): v "both"
+vx = 1: PSET (VAL(INPUT$(1, #9)), b(3)), _RGB32(VAL(INPUT$(1, #9)) * 9, 1, 1): v "both2"
+_DEST _CONSOLE: z$ = "abcdefgh": vx = 1: MID$(z$, VAL(INPUT$(1, #9)), VAL(INPUT$(1, #9))) = STRING$(b(4), "Q"): PRINT z$
 SYSTEM
 SUB v (n$)
     _DEST _CONSOLE: PRINT n$;

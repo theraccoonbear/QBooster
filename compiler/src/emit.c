@@ -1116,27 +1116,25 @@ static int n_subs_with_call(Expr *e) {
 }
 
 /* The last operand that has to be evaluated before the text of the statement, or -1: the last
- * that calls a FUNCTION, or else the last whose builtin changes state, if another operand or
- * another subscript can see that change or qb64pe evaluates the operand more than once. */
+ * that calls a FUNCTION; or, after it, the last whose builtin changes state, if another of those
+ * operands or another subscript can see that change or qb64pe evaluates the operand more than once. */
 static int hold_last(const ExHold *items, int n, int all) {
-    int last = -1, order = all, seen = 0;
+    int last = -1, effect = -1, order = all, seen = 0;
     for (int i = 0; i < n; i++)
         if (calls_func(items[i].e))
             last = i;
-    if (last < 0) {
-        for (int i = 0; i < n; i++) {
-            Expr *x = items[i].e;
-            if (!expr_has(x, HAS_CALL))
-                continue;
-            seen++;
-            if (!ex_effect(x))
-                continue;
-            last = i;
-            order = order || items[i].times > 1 || (items[i].elem && n_subs_with_call(x) > 1);
-        }
-        if (!order && seen < 2)
-            return -1;
+    for (int i = last + 1; i < n; i++) {
+        Expr *x = items[i].e;
+        if (!expr_has(x, HAS_CALL))
+            continue;
+        seen++;
+        if (!ex_effect(x))
+            continue;
+        effect = i;
+        order = order || items[i].times > 1 || (items[i].elem && n_subs_with_call(x) > 1);
     }
+    if (effect >= 0 && (order || seen > 1))
+        last = effect;
     return last >= 0 && all ? n - 1 : last;
 }
 

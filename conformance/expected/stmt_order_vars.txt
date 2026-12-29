@@ -10,3 +10,6 @@ abQdefgh
  1 
  5 
  14 
+both 5  3  54 
+both2 9  4  63 
+abcQQfgh
