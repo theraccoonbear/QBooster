@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
@@ -64,6 +64,8 @@
 //         --batches and --seconds; docs/adr/1067-*.md).
 //   hidden  the page-hidden file /tmp/qbrt_hidden (hidden() below; --kind
 //         visibility|pagehide; docs/adr/1511-*.md).
+//   autoframes  runtime/tests/browser/auto_frames.bas: how often automatic frames are shown, and which
+//         of them are drawn (autoFrames() below; docs/adr/1066-*.md).
 //   run   a program runs to its end with status 0 (run() below): the HTTP
 //         programs against SSS's mock server.
 //   nopromising  the page in a browser that has WebAssembly.Suspending but
@@ -111,7 +113,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -205,6 +207,8 @@ async function main() {
       await keptOps(page, { kind: opt.kind, seed: +(opt.seed || 1), batches: +(opt.batches || 600), seconds: +(opt.seconds || 60), begin, say, fail });
     else if (opt.check === 'hidden')
       await hidden(page);
+    else if (opt.check === 'autoframes')
+      await autoFrames(page);
     else if (opt.check === 'run')
       await run(page);
     else if (opt.check === 'gallery')
@@ -403,6 +407,53 @@ async function hidden(page) {
   await until('the file to go', async () => !(await exists()), 5000, 10);
   await endsWithExpected(page);
   say(`the file came with the hiding (${kind}), the program kept stepping, the file went with the showing`);
+}
+
+// autoframes: a text page that does not change is shown at most every 16 ms and drawn once. A key that changes
+// it, a canvas whose content the browser dropped, and a _DISPLAY frame in between are each drawn.
+async function autoFrames(page) {
+  const now = () => page.eval(`(() => { const s = Module.qbrtState(), c = document.getElementById('canvas');
+    return { at: performance.now(), frames: s.frames, drawn: s.drawn, phase: qbrtPage.phase,
+      look: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).join() }; })()`);
+  const past = async (what, drawn, frames) => {
+    await until(what, () => page.eval(`Module.qbrtState().drawn >= ${drawn} && Module.qbrtState().frames >= ${frames} || qbrtPage.phase !== 'running'`), 20000, 10);
+    const s = await now();
+    if (s.phase !== 'running' || s.drawn < drawn)
+      fail(`${what}: ${s.drawn} frames drawn, not ${drawn}; the program is ${s.phase}`);
+    return s;
+  };
+  const key = async (k, code) => {
+    await page.key('keyDown', code, k);
+    await page.key('keyUp', code, k);
+    await until('the key ' + k, () => page.eval(`qbrtPage.output.includes('done ${k}') || qbrtPage.phase !== 'running'`), 20000, 10);
+  };
+  // the first frames can come before the program has written its text
+  await until('the program', () => page.eval(`qbrtPage.output.includes('ready')`));
+  const f = await page.eval('Module.qbrtState().frames');
+  const a = await past('the page', 1, f + 5), b = await past('60 more frames', a.drawn, a.frames + 60);
+  if (b.drawn !== a.drawn || b.look !== a.look)
+    fail(`${b.drawn - a.drawn} of ${b.frames - a.frames} frames were drawn though nothing changed`);
+  if (b.frames - a.frames > (b.at - a.at) / 16 + 2)
+    fail(`${b.frames - a.frames} frames in ${Math.round(b.at - a.at)} ms, more than one every 16 ms`);
+  await key('a', 'KeyA');
+  const c = await past('the changed page', b.drawn + 1, b.frames);
+  if (c.look === b.look)
+    fail('the changed page is not on the canvas');
+  await page.eval(`(() => { const c = document.getElementById('canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    c.dispatchEvent(new Event('contextrestored')); })()`);
+  const d = await past('the canvas after its content was dropped', c.drawn + 1, c.frames);
+  if (d.look !== c.look)
+    fail('the page is not on the canvas again after its content was dropped');
+  await key('d', 'KeyD');
+  const e = await past('the page after a _DISPLAY frame', d.drawn + 2, d.frames + 2);
+  if (e.look !== c.look)
+    fail('the canvas has the _DISPLAY frame, not the page after it');
+  await page.key('keyDown', 'KeyQ', 'q');
+  await page.key('keyUp', 'KeyQ', 'q');
+  const p = await ended(page);
+  if (p.exitCode !== 0 || p.errors)
+    fail(`the program ended with status ${p.exitCode}: ${p.errors}`);
+  say(`${b.frames - a.frames} automatic frames in ${Math.round(b.at - a.at)} ms, none drawn; ${e.drawn} of ${e.frames} drawn in all`);
 }
 
 // earlykeys: 600 taps go to the page while the program (runtime/tests/browser/early_keys.bas)

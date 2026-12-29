@@ -47,7 +47,7 @@
 #define AUTO_NS 16000000u
 
 /* browser.js */
-void qbrt_browser_js_present(const uint32_t *bgra, int w, int h);
+void qbrt_browser_js_present(const uint32_t *bgra, int w, int h, int same);
 void qbrt_browser_js_cursor(int shown, int x, int y, int w, int h);
 int qbrt_browser_js_poll_input(int *ev);
 int qbrt_browser_js_pad_poll(float *ev, char *name, int name_cap);
@@ -73,26 +73,64 @@ int qbrt_browser_js_move(const char *from, const char *to);
 
 static uint64_t last_show;
 
-static void show(const uint32_t *bgra, int w, int h) {
+/* The last frame of automatic display; seen_w is 0 when the canvas has
+ * another one. */
+static uint32_t *seen;
+static size_t seen_cap;
+static int seen_w, seen_h;
+
+/* 1 when the canvas has this frame already; else it is kept as the last one. */
+static int seen_before(const uint32_t *bgra, int w, int h) {
+    size_t n = (size_t)w * (size_t)h, i = 0;
+    if (w == seen_w && h == seen_h) {
+        while (i < n && bgra[i] == seen[i])
+            i++;
+        if (i == n)
+            return 1;
+    }
+    if (n > seen_cap) {
+        free(seen);
+        seen = malloc(n * sizeof *seen);
+        seen_cap = seen ? n : 0;
+    }
+    seen_w = seen ? w : 0;
+    seen_h = h;
+    if (seen)
+        memcpy(seen + i, bgra + i, (n - i) * sizeof *seen);
+    return 0;
+}
+
+/* Most automatic frames are the same as the one before (#796), so those are
+ * compared; the frames of _DISPLAY seldom are, and are not. */
+static void show(const uint32_t *bgra, int w, int h, int automatic) {
     int32_t box[4] = {0, 0, 0, 0};
-    int cursor;
+    int cursor, same = 0;
     if (w <= 0 || h <= 0)
         return;
-    qbrt_browser_js_present(bgra, w, h);
+    if (automatic)
+        same = seen_before(bgra, w, h);
+    else
+        seen_w = 0;
+    qbrt_browser_js_present(bgra, w, h, same);
     cursor = qbrt_gfx_window_cursor(box);
     qbrt_browser_js_cursor(cursor, box[0], box[1], box[2], box[3]);
     last_show = qbrt_headless_time_ns();
 }
 
 /* Automatic display: the display page, at most once every AUTO_NS, while
- * _AUTODISPLAY is on (sdl2.c's auto_display). */
+ * _AUTODISPLAY is on (sdl2.c's auto_display). A text page asks for the clock
+ * to blink (plat_ticks_ms in qbrt_image.c), which comes back here and must not
+ * show the same frame a second time. */
 static void auto_display(uint64_t now) {
+    static int busy;
     const uint32_t *px;
     int w, h, autodisp;
-    if (now - last_show < AUTO_NS)
+    if (busy || now - last_show < AUTO_NS)
         return;
+    busy = 1;
     if (qbrt_gfx_window_page(&px, &w, &h, &autodisp) && autodisp)
-        show(px, w, h);
+        show(px, w, h, 1);
+    busy = 0;
 }
 
 /* A page has no console input: the line read gives the end of input at once,
@@ -197,11 +235,11 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     int pw, ph, autodisp;
     qbrt_headless_present_frame(bgra, w, h);
     if (qbrt_gfx_window_page(&px, &pw, &ph, &autodisp))
-        show(bgra, w, h);
+        show(bgra, w, h, 0);
 }
 
 void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
-    show(bgra, w, h);
+    show(bgra, w, h, 0);
 }
 
 void qbrt_plat_window_show(void) {
