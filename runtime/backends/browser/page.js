@@ -92,6 +92,8 @@
   var rows = 0;      // about how many lines of 80 characters it has
   var blocks = [];   // the same for each block of text above it
   var above = 0;     // and for all of them
+  // how many are kept: a phone's browser may end a page that takes much memory (docs/adr/1842-*.md)
+  var keep = coarse ? 20000 : 100000;
   var begun = '';    // what is shown of a line that the program has not finished
   var field = document.createElement('input');
   var lines = [];    // typed and not yet read
@@ -133,7 +135,7 @@
     blocks.push(rows - left);
     above += rows - left;
     rows = left;
-    if (above > 110000)
+    if (above > keep * 1.1)
       cut();
   }
 
@@ -143,10 +145,10 @@
     var top = con.scrollTop, height = con.scrollHeight, note = con.querySelector('p');
     if (!note) {
       note = document.createElement('p');
-      note.textContent = 'Only the end of the text is kept here: about 100,000 lines, or fewer long ones.';
+      note.textContent = 'Only the end of the text is kept here: about ' + keep / 1000 + ',000 lines, or fewer long ones.';
       con.prepend(note);
     }
-    while (above > 100000) {
+    while (above > keep) {
       above -= blocks.shift();
       note.nextSibling.remove();
     }
