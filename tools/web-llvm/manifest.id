@@ -1,0 +1,5 @@
+# The id of the one build of scripts/web-llvm.sh that is accepted: the SHA-256 over the names, sizes and
+# SHA-256 of all its files. scripts/web-llvm.sh verify compares every built or restored result with it.
+# It changes only together with an input of the build. When a changed input changes the files, the workflow
+# web-llvm fails at its first build and prints the new id; put that here, and its next run builds twice.
+c45b598f57ecfc70b6cb9dd2676ea4b8595a3092e7e35aec9fa16cec7e06bf80

@@ -4,7 +4,9 @@
 // usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS
 //          every conformance case, translated by build/qbooster into WORK, compiles at -O0 with the
 //          kit's headers only and links with the kit, printing nothing; its module imports nothing the
-//          glue lacks and exports everything the glue uses
+//          glue lacks and exports everything the glue uses. With another compiler than the image's
+//          (QBOOSTER_KIT_LLVM), both make the same module, and the same object by the second compile that the
+//          page gives a function of too many locals, byte for byte
 //        node scripts/web-kit-test.mjs glue KIT PAGE NAME
 //          PAGE is NAME's normal build by scripts/web-build.sh: everything in emcc's own JSPI glue for
 //          the program is in the kit's glue, and the program's objects linked with the kit have the
@@ -16,13 +18,18 @@
 //        node scripts/web-kit-test.mjs locals KIT FILE.c OUT.wasm
 //          FILE.c compiled at -O0 has a function of more locals than V8 accepts, and V8 refuses the module;
 //          as the page compiles it, once again with few locals, the module in OUT.wasm is accepted. The
-//          number of locals from which it does so is the largest that V8 accepts with any parameters
+//          number of locals from which it does so is the largest that V8 accepts with any parameters.
+//          With another compiler than the image's, both make the same module
 //        node scripts/web-kit-test.mjs broken KIT PAGE NAME WORK
-//          the checks above find each of a list of breaks made in copies of the kit
+//          the checks above find each of a list of breaks made in copies of the kit, and the comparison with
+//          the image's compiler finds one that fails, one that prints and ones with another result in each step
+//        node scripts/web-kit-test.mjs default KIT FILE.c WORK
+//          for broken: that the comparison takes the image's compiler when it is told no other. QBOOSTER_KIT_LLVM
+//          has one with other results, which must be found
 // Prints one line per finding; exits 0 when there is none.
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { LLVM, bakedRanges, build, link, readGlue, readManifest, readMemory, readModule, readRange, run, sha256, useModuleRange, verify } from './web-kit.mjs';
+import { LLVM, TOOLS, bakedRanges, build, compileAgain, link, readGlue, readManifest, readMemory, readModule, readRange, run, runTool, sha256, useModuleRange, verify } from './web-kit.mjs';
 import { LOCALS, mostLocals } from '../tools/web-run/build.mjs';
 
 const lacks = (have, want) => want.filter((x) => !have.includes(x));
@@ -33,8 +40,35 @@ function checkModule(glue, m) {
     ...lacks(m.exports, glue.exports).map((x) => 'the module does not export ' + x + ', which the glue uses')];
 }
 
+// what is wrong when the image's own compiler does not make the module WASM of the same C
+async function asNative(kit, file, wasm, manifest, { tools = LLVM, locals = LOCALS } = {}) {
+  const native = wasm + '.native';
+  rmSync(native, { force: true });
+  const r = await build(kit, native, '-O0', file, manifest, { tools, locals });
+  if (r.status !== 0 || r.text)
+    return ['the image\'s compiler: status ' + r.status + ': ' + r.text.slice(0, 1000)];
+  const same = readFileSync(native).equals(readFileSync(wasm));
+  rmSync(native);
+  return same ? [] : ['the module is not the one that the image\'s compiler makes'];
+}
+
+// the same for the object of the second compile of a C file; work: where the two objects go
+async function againAsNative(kit, file, work, manifest, { tools = LLVM } = {}) {
+  const objects = [];
+  for (const [name, by] of [['own.o', TOOLS], ['native.o', tools]]) {
+    const o = join(work, basename(file, '.c') + '.' + name), r = await compileAgain(kit, o, '-O0', file, manifest, { tools: by });
+    if (r.status !== 0 || r.text)
+      return ['the second compile, ' + name + ': status ' + r.status + ': ' + r.text.slice(0, 1000)];
+    objects.push(readFileSync(o));
+    rmSync(o);
+    rmSync(o + '.bc');
+  }
+  return objects[0].equals(objects[1]) ? [] : ['the second compile\'s object is not the one that the image\'s compiler makes'];
+}
+
 async function cases(kit, work, jobs) {
   const names = readdirSync('conformance').filter((f) => f.endsWith('.bas')).map((f) => f.slice(0, -4));
+  console.log('web-kit-test: all ' + names.length + ' conformance cases');
   const glue = readGlue(readFileSync(join(kit, 'glue/program.js'), 'utf8')), manifest = readManifest(kit);
   const bad = [], used = new Set(), queue = names.slice();
   work = resolve(work);
@@ -50,8 +84,11 @@ async function cases(kit, work, jobs) {
       return ['status ' + r.status + ': ' + r.text.slice(0, 1000)];
     const m = await readModule(readFileSync(wasm));
     m.imports.forEach((x) => used.add(x));
+    const bad = checkModule(glue, m);
+    if (TOOLS !== LLVM)
+      bad.push(...await asNative(kit, c, wasm, manifest), ...await againAsNative(kit, c, work, manifest));
     rmSync(wasm);
-    return checkModule(glue, m);
+    return bad;
   };
   await Promise.all(Array.from({ length: jobs }, async () => {
     for (let n; (n = queue.shift());)
@@ -61,7 +98,8 @@ async function cases(kit, work, jobs) {
     bad.push('no conformance cases');
   if (!bad.length)
     console.log('web-kit-test: ' + names.length + ' conformance cases compile and link with the kit alone; they use ' +
-      used.size + ' of its ' + glue.imports.length + ' imports');
+      used.size + ' of its ' + glue.imports.length + ' imports' +
+      (TOOLS !== LLVM ? '; every module, and every object of a second compile, is the one that the image\'s compiler makes' : ''));
   return bad;
 }
 
@@ -109,7 +147,7 @@ async function checkSettings(kit) {
   bad.push(...lacks(compile, ['-ffp-contract=off', '-fwrapv']).map((x) => 'the kit compiles without ' + x),
     ...compile.filter((a) => a.startsWith('-O')).map((a) => 'the manifest has an optimisation level: ' + a));
   // relaxed SIMD would give the target a fused multiply-add, and no level may use one
-  const macros = await run(join(LLVM, compile[0]), [...compile.slice(1).filter((a) => a !== '-c').map((a) => a.replaceAll('{kit}', kit)), '-dM', '-E', '-x', 'c', '/dev/null']);
+  const macros = await runTool(TOOLS, compile[0], [...compile.slice(1).filter((a) => a !== '-c').map((a) => a.replaceAll('{kit}', kit)), '-dM', '-E', '-x', 'c', '/dev/null']);
   if (macros.status !== 0 || !macros.text.includes('__wasm__'))
     bad.push('the kit\'s target is not known: ' + macros.text.slice(0, 500));
   else if (macros.text.includes('__wasm_relaxed_simd__'))
@@ -179,7 +217,7 @@ async function locals(kit, file, out) {
   const most = await accepted(manyLocals(LOCALS)), more = await accepted(manyLocals(LOCALS + 1));
   if (most !== 'accepted' || !more.includes('local count too large'))
     bad.push(LOCALS + ' is not the most locals that V8 accepts with 1,000 parameters: ' + most + '; one more: ' + more);
-  const plain = await build(kit, out, '-O0', file, undefined, Infinity);
+  const plain = await build(kit, out, '-O0', file, undefined, { locals: Infinity });
   if (plain.status !== 0 || plain.text)
     return ['status ' + plain.status + ': ' + plain.text.slice(0, 1000)];
   const refused = await accepted();
@@ -193,8 +231,11 @@ async function locals(kit, file, out) {
   const now = await accepted();
   if (now !== 'accepted')
     bad.push('compiled again, the module is refused: ' + now);
+  if (TOOLS !== LLVM)
+    bad.push(...await asNative(kit, file, out, readManifest(kit)));
   if (!bad.length)
-    console.log('web-kit-test: ' + basename(file) + ' has too many locals at -O0, and is accepted after a second compile');
+    console.log('web-kit-test: ' + basename(file) + ' has too many locals at -O0, and is accepted after a second compile' +
+      (TOOLS !== LLVM ? ', as the module that the image\'s compiler makes' : ''));
   return bad;
 }
 
@@ -257,11 +298,64 @@ async function broken(kit, dir, name, work) {
   const s = await build(kit, join(work, 'x.wasm'), '-O0', join(work, 'more.c'));
   if (s.status === 0 || !s.text.includes('undefined symbol: emscripten_run_script'))
     bad.push('not found: a program that needs an import the glue lacks (' + s.text.slice(0, 300) + ')');
+  // the comparison with the image's compiler, with stand-ins for it
+  const file = dir + '.obj/' + name + '.c', tools = join(work, 'native'), manifestOf = readManifest(kit);
+  const once = join(work, 'once.wasm'), twice = join(work, 'twice.wasm');
+  for (const [wasm, locals] of [[once, LOCALS], [twice, 0]]) {
+    const own = await build(kit, wasm, '-O0', file, manifestOf, { locals });
+    if (own.status !== 0 || own.text || own.again !== (locals ? 0 : 1))
+      bad.push('no module to compare: ' + own.again + ' second compiles, ' + own.text.slice(0, 300));
+  }
+  const compared = {
+    module: (by) => asNative(kit, file, once, manifestOf, { tools: by }),
+    'module compiled twice': (by) => asNative(kit, file, twice, manifestOf, { tools: by, locals: 0 }),
+    'second object': (by) => againAsNative(kit, file, work, manifestOf, { tools: by }),
+  };
+  const real = 'exec "$real" "$@"', other = (step) => 'case "$*" in *' + step + '*) set -- "$@" ' + (step === '-emit-llvm' ? '-O1' : '-O0') + ' ;; esac; ' + real;
+  // the clang and the wasm-ld that stand in for the image's, the comparisons that must find them, and the finding
+  const natives = [
+    ['the image\'s compiler itself', real, real, Object.keys(compared), ''],
+    ['one that fails', 'exit 1', real, Object.keys(compared), ': status 1'],
+    ['one that prints', 'echo a note; ' + real, real, Object.keys(compared), ': status 0: a note'],
+    ['one with another object', real + ' -O1', real, ['module'], 'the module is not the one'],
+    ['one with other intermediate code', other('-emit-llvm'), real, ['module compiled twice', 'second object'], 'is not the one'],
+    ['one with another object of it', other('-disable-llvm-passes'), real, ['module compiled twice', 'second object'], 'is not the one'],
+    ['one with another linker', real, real + ' --build-id', ['module', 'module compiled twice'], 'the module is not the one'],
+  ];
+  for (const [what, clang, linker, by, finding] of natives) {
+    rmSync(tools, { recursive: true, force: true });
+    mkdirSync(tools);
+    for (const [tool, script] of [['clang', clang], ['wasm-ld', linker]])
+      writeFileSync(join(tools, tool), '#!/bin/sh\nreal=' + join(LLVM, tool) + '\n' + script + '\n', { mode: 0o755 });
+    for (const which of by) {
+      const found = await compared[which](tools);
+      if (finding ? !found.some((f) => f.includes(finding)) : found.length)
+        bad.push('the comparison of the ' + which + ' with ' + what + ' says ' + JSON.stringify(found).slice(0, 600));
+    }
+  }
+  // the same when no compiler is named: then the image's is meant, not the one that made the module
+  for (const [tool, more] of [['clang', ' -O1'], ['wasm-ld', '']])
+    writeFileSync(join(tools, tool), '#!/bin/sh\nexec ' + join(LLVM, tool) + ' "$@"' + more + '\n', { mode: 0o755 });
+  const d = await run(process.execPath, [process.argv[1], 'default', kit, file, work], { env: { ...process.env, QBOOSTER_KIT_LLVM: resolve(tools) } });
+  if (d.status !== 0)
+    bad.push(d.text.slice(0, 600));
+  rmSync(tools, { recursive: true, force: true });
   rmSync(copy, { recursive: true, force: true });
   if (glueText !== readFileSync(join(kit, 'glue/program.js'), 'utf8'))
     bad.push('the kit itself was changed');
   if (!bad.length)
-    console.log('web-kit-test: each of ' + (breaks.length + 2) + ' breaks of the kit was found');
+    console.log('web-kit-test: each of ' + (breaks.length + 2) + ' breaks of the kit was found, and each of ' + (natives.length - 1) + ' wrong native compilers');
+  return bad;
+}
+
+async function byDefault(kit, file, work) {
+  const wasm = join(work, 'default.wasm'), manifest = readManifest(kit), bad = [];
+  const own = await build(kit, wasm, '-O0', file, manifest);
+  if (TOOLS === LLVM || own.status !== 0 || own.text)
+    return ['no module of another compiler: ' + own.text.slice(0, 300)];
+  for (const [what, found] of [['module', await asNative(kit, file, wasm, manifest)], ['second object', await againAsNative(kit, file, work, manifest)]])
+    if (!found.some((f) => f.includes('is not the one that the image\'s compiler makes')))
+      bad.push('the comparison of the ' + what + ' does not take the image\'s compiler by default: ' + JSON.stringify(found));
   return bad;
 }
 
@@ -271,7 +365,8 @@ const bad = op === 'cases' && args.length === 3 ? await cases(args[0], args[1], 
   : op === 'split' && args.length === 3 ? await split(...args)
   : op === 'locals' && args.length === 3 ? await locals(...args)
   : op === 'broken' && args.length === 4 ? await broken(...args)
-  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | locals KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK'];
+  : op === 'default' && args.length === 3 ? await byDefault(...args)
+  : ['usage: node scripts/web-kit-test.mjs cases KIT WORK JOBS | glue KIT PAGE NAME | split KIT FILE.c OUT.wasm | locals KIT FILE.c OUT.wasm | broken KIT PAGE NAME WORK | default KIT FILE.c WORK'];
 for (const b of bad.slice(0, 60))
   console.log('web-kit-test' + (op === 'glue' ? ' ' + args[2] : '') + ': FAIL ' + b);
 process.exitCode = bad.length ? 1 : 0;

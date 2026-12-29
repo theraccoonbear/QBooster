@@ -831,6 +831,7 @@ ifeq ($(TARGET),native)
 	scripts/apps-check-test.sh
 	scripts/pages-deploy-test.sh
 	scripts/web-unpublished-test.sh
+	scripts/web-llvm-script-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
@@ -844,6 +845,7 @@ endif
 ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
+	scripts/alloc-count-test.sh
 	scripts/end-wait-test.sh
 	scripts/midnight-test.sh
 	scripts/pad-test.sh

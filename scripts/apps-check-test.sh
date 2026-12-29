@@ -190,7 +190,8 @@ check "site check: an app with its own page.js" 1 "$CHK" --manifest "$T/m.json" 
 rm "$T/bad/apps/a/page.js"
 # files of the page that compiles BASIC, which is not published (docs/adr/1731-*.md)
 for f in clang/llvm.core.wasm kit/lib/libqbrt.a kit/lib/glue-imports.stub kit/runtime/core/qbrt.h kit/manifest.json \
-    files.json page.mjs clang/rodata.o package.tgz qbooster/qbooster.wasm jspi/clang.wasm jspi/clang/llvm.core.js; do
+    files.json page.mjs clang/rodata.o package.tgz qbooster/qbooster.wasm jspi/clang.wasm jspi/clang/llvm.core.js \
+    clang/clang.mjs clang/clang.wasm jspi/clang.mjs; do
     mkdir -p "$(dirname "$T/bad/apps/a/$f")" || exit 2
     echo x >"$T/bad/apps/a/$f"
     check "site check: $f present" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
@@ -205,6 +206,12 @@ grep -q 'the glue of the kit' "$T/out"
 check "site check: the glue named" 0 test $? -eq 0
 echo 'var a=1;if(ptr>=1024&&ptr<65536)a=2;' >"$T/bad/apps/a/jspi/a.js"
 check "site check: emcc's own glue" 0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+# Clang and LLD in place of the app's own program
+cp "$T/bad/apps/a/jspi/a.wasm" "$T/a.wasm" && printf 'x\0LLVM ERROR: \0' >"$T/bad/apps/a/jspi/a.wasm" || exit 2
+check "site check: a compiler as an app's program" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+grep -q 'a compiler, not an app' "$T/out"
+check "site check: the compiler named" 0 test $? -eq 0
+cp "$T/a.wasm" "$T/bad/apps/a/jspi/a.wasm" || exit 2
 mv "$T/bad/apps/a/jspi/a.js" "$T/bad/apps/a/jspi/program.js"
 check "site check: a script program.js" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 rm "$T/bad/apps/a/jspi/program.js"
