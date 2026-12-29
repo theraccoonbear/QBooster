@@ -117,8 +117,11 @@ cd "$OUT" || exit 2
 # Where a stall sits, for the artifact (#642). The sample comes first: it is worth something only while the
 # stall lasts. The device's daemons are processes of the host, started from the runtime's root.
 stall_evidence() { # TRACE
-    local pid
-    for pid in $(ps -axo pid=,command= | awk '$2 ~ /\/trustd$/ && /RuntimeRoot|CoreSimulator/ { print $1 }'); do
+    local pid pids
+    # the path of the runtime can have a space in it
+    pids=$(ps -axo pid=,command= | awk '/\/RuntimeRoot\/.*\/trustd( |$)/ { print $1 }')
+    [ -n "$pids" ] || echo "ios-https-test: no trustd of a simulator is running"
+    for pid in $pids; do
         timeout 60 sudo -n sample "$pid" 2 -file "$OUT/sample-trustd-$pid.txt" </dev/null >/dev/null 2>&1 ||
             echo "ios-https-test: no stack sample of trustd ($pid)"
     done
