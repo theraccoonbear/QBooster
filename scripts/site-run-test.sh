@@ -48,7 +48,7 @@ call() { # SCRIPT ARGS...: status in $got
 }
 gives() { [ "$got" -eq 0 ] && [ "$(cat "$T/out")" = "$(printf 'build=%s\npublish=%s' "$1" "$2")" ]; }
 
-for event in push workflow_dispatch; do
+for event in push workflow_dispatch schedule; do
     call site-run.sh $event "$GREEN $LAST"
     gives true true && [ ! -e "$STUB/calls" ]
     ok "run: $event builds and publishes, and asks nothing" $?
@@ -56,52 +56,52 @@ done
 
 # the daily run
 echo "completed success" >"$STUB/run"; echo "$HERE $GREEN" >"$STUB/there"
-call site-run.sh schedule "$GREEN $LAST"
+call site-run.sh refresh "$GREEN $LAST"
 gives false false && has "$T/summary" "is not built: the published site is from $HERE and has SSS at $GREEN"
 ok "run: daily, nothing has changed: nothing is built, and the summary says so" $?
 echo "$HERE $LAST" >"$STUB/there"
-call site-run.sh schedule "$GREEN $LAST"
+call site-run.sh refresh "$GREEN $LAST"
 gives true true && [ ! -e "$T/summary" ]
 ok "run: daily, a new SSS" $?
 for run in "completed failure" "in_progress none"; do
     echo "$run" >"$STUB/run"
-    call site-run.sh schedule "$GREEN $LAST"
+    call site-run.sh refresh "$GREEN $LAST"
     gives true true
     ok "run: daily, a new SSS on a commit that is published already, its push run '$run'" $?
 done
 echo "$HERE " >"$STUB/there"
-call site-run.sh schedule "$GREEN"
+call site-run.sh refresh "$GREEN"
 gives true true
 ok "run: daily, the published SSS has no record: built" $?
 echo "completed success" >"$STUB/run"
 echo "$LAST $GREEN" >"$STUB/there"
-call site-run.sh schedule "$GREEN"
+call site-run.sh refresh "$GREEN"
 gives true true
 ok "run: daily, a new commit here that no run has deployed" $?
 for there in "" " $GREEN" "<html>"; do
     echo "$there" >"$STUB/there"
-    call site-run.sh schedule "$GREEN"
+    call site-run.sh refresh "$GREEN"
     gives true true
     ok "run: daily, the published record is '$there': built" $?
 done
 rm "$STUB/there"
-call site-run.sh schedule "$GREEN"
+call site-run.sh refresh "$GREEN"
 gives true true
 ok "run: daily, the published record cannot be read: built" $?
 for run in "in_progress none" "queued none"; do
     echo "$run" >"$STUB/run"
-    call site-run.sh schedule "$GREEN"
+    call site-run.sh refresh "$GREEN"
     gives false false && has "$T/summary" "is not finished" && ! has "$T/err" "::warning"
     ok "run: daily, the push run is '$run': left to it" $?
 done
 for run in "completed failure" "completed cancelled" "completed timed_out" "none none"; do
     echo "$run" >"$STUB/run"
-    call site-run.sh schedule "$GREEN"
+    call site-run.sh refresh "$GREEN"
     gives false false && has "$T/err" "::warning"
     ok "run: daily, the push run is '$run': not published, with a warning" $?
 done
 rm "$STUB/run"
-call site-run.sh schedule "$GREEN"
+call site-run.sh refresh "$GREEN"
 [ "$got" -eq 1 ] && [ ! -s "$T/out" ] && [ "$(grep -c "workflows/ci.yml" "$STUB/calls")" -eq 3 ]
 ok "run: daily, the push run cannot be read, after three attempts: fails" $?
 
@@ -147,7 +147,7 @@ g checkout -q main
 cd "$G" && call site-run.sh pull_request "$LAST"; cd "$ROOT" || exit 2
 gives true test
 ok "run: no merge commit: tested" $?
-call site-run.sh schedule
+call site-run.sh refresh
 [ "$got" -eq 2 ] && [ ! -s "$T/out" ]
 ok "run: a wrong call" $?
 

@@ -5,7 +5,7 @@
 #
 # usage: scripts/site-run.sh EVENT "SHA..."
 #        scripts/site-run.sh --match <FILE-LIST
-#   EVENT    github.event_name
+#   EVENT    refresh for the daily run that refreshes the site, else github.event_name
 #   SHA...   the commits of SSS to try (scripts/sss-published.sh)
 #   --match  print the paths of FILE-LIST (one per line) that are part of the publishing; exit 0 if there is
 #            one, 1 if not
@@ -16,7 +16,7 @@
 #
 # - A pull request builds the site. It tests the publishing when it changes one of the paths below; when that
 #   cannot be told, too.
-# - The daily run (schedule) builds nothing when there is nothing to publish. If the published site is from this
+# - The daily run (refresh) builds nothing when there is nothing to publish. If the published site is from this
 #   commit, that is when it has the first of the SHAs. If it is from another one, the push run of this commit
 #   decides, because the daily run has only the site's own tests: while that run goes, it publishes the site
 #   itself, and when it was not green, the site may have been held back. When that run cannot be read the exit
@@ -53,7 +53,7 @@ pull_request)
     hits=$(match <<<"$files")
     [ -z "$hits" ] || decide true test "the publishing is changed: $(head -n 5 <<<"$hits" | tr '\n' ' ')"
     decide true false "nothing of the publishing is changed" ;;
-schedule) ;;
+refresh) ;;
 *) decide true true "event $1" ;;
 esac
 

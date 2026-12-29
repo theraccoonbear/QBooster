@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
   # once a day, so that the site gets the newest SSS when nothing is merged here. Only the site's jobs run
   # then, and none when there is nothing to publish (scripts/site-run.sh, docs/adr/1773-*.md): every other job
-  # has a condition on the event, which scripts/ci-gate-test.sh checks
+  # has a condition on this cron line, which scripts/ci-gate-test.sh checks. A run from any other cron line
+  # would be a complete one
   schedule:
     - cron: "23 9 * * *"
 
@@ -31,7 +32,7 @@ concurrency:
 
 jobs:
   build-test:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -44,7 +45,7 @@ jobs:
         uses: ./.github/actions/upload-conformance-outputs
 
   sss-tests:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -75,7 +76,7 @@ jobs:
   # The oracle programs besides SSS (oracle-programs.ref) built with qbooster against the transcripts
   # of their qb64pe builds, gated by conformance/oracle-passing.txt (docs/adr/1345-*.md).
   oracle-programs:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -95,7 +96,7 @@ jobs:
   # Actions cache, keyed by the oracle's inputs (--key: pinned commit and sha256, qb64pe version,
   # the oracle scripts); on a miss make qb64pe-test regenerates it first and the job saves it.
   qb64pe-tests:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -133,7 +134,7 @@ jobs:
   # development files; the portability jobs keep the C-compiler-only build, and sdl2-macos runs the
   # backend on macOS.
   sdl2:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -164,7 +165,7 @@ jobs:
 
   # SSS's console tests on the SDL2 backend, with the sdl2 job's dummy drivers.
   sdl2-sss:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -190,7 +191,7 @@ jobs:
   # sss-macos (docs/adr/1462-*.md); and it runs the headless build's make test and libretro-test
   # on macOS, which had a portability job of their own (docs/adr/1307-*.md, addendum).
   sdl2-macos:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -257,7 +258,7 @@ jobs:
   # Whether a pull request changes a path the ios job alone covers (scripts/ci-ios-paths.sh,
   # docs/adr/1307-*.md, addendum). Off pull requests and on train/* it always says run.
   changes:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     outputs:
       ios: ${{ steps.ios.outputs.ios }}
@@ -333,7 +334,7 @@ jobs:
   # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,
   # each against the qb64pe build's records in conformance/sss-game/ (docs/adr/1049-*.md).
   sss-game:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -371,7 +372,7 @@ jobs:
   # goldens and milestone records, straight through and host-driven. A job of its own, so the
   # headless build's output is untouched.
   sss-game-sdl2:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       SDL: env BACKEND=sdl2 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -419,7 +420,7 @@ jobs:
   # (the mock uses _OPENHOST), both in the dev image. The test steps run with no network; the
   # mock listens on 127.0.0.1 inside the container.
   sss-http:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -493,7 +494,7 @@ jobs:
   # The cases with a zero poll budget and qbooster --watchdog are the host-driven-watchdog job,
   # the SDL2 build's the host-driven-sdl2 job.
   host-driven:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -508,7 +509,7 @@ jobs:
 
   # The cases host-driven with a zero poll budget (a yield at every poll point) and qbooster --watchdog.
   host-driven-watchdog:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -520,7 +521,7 @@ jobs:
 
   # The SDL2 build host-driven, with SDL's dummy drivers: the suites and the handshake tests.
   host-driven-sdl2:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -540,7 +541,7 @@ jobs:
   # SSS in host-driven mode: the console tests (same ratchet) and the audio oracle, against the
   # same records as straight through. The game's render scenes and playthrough are host-driven-sss-game.
   host-driven-sss:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -559,7 +560,7 @@ jobs:
   # SSS's game in host-driven mode: the render scenes and the playthrough, against the same
   # records as straight through.
   host-driven-sss-game:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -584,7 +585,7 @@ jobs:
   # setting (a yield at every poll point, and back-edge checks), runs as four jobs side by side, one
   # per part of make test (PART); asyncify-check is a fifth job for Asyncify (docs/adr/1355-*.md).
   wasm:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -628,7 +629,7 @@ jobs:
   # scenes and the scripted runs against the same goldens and records as the sss-game job
   # (docs/adr/1065-*.md). A job of its own beside wasm, as host-driven-sss is beside host-driven.
   wasm-sss:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -666,7 +667,7 @@ jobs:
   # and run in the emscripten stage's headless Chrome with the JSPI and the Asyncify build; SSS's
   # page (build/web, static files) is kept as a workflow artifact, which the pages job publishes.
   web:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -692,7 +693,7 @@ jobs:
   # The kit for compiling QBooster's C inside a page (docs/adr/1728-*.md), built and checked
   # against what emcc makes for real programs. It is not kept: publishing it needs a go-ahead.
   web-kit:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -705,7 +706,7 @@ jobs:
   # compiler is fetched here, by checksum, because the container has no network. Nothing of it is
   # kept (scripts/web-unpublished-test.sh); the IDE's page has a build of its own.
   web-run:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -794,8 +795,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - id: run
-        run: scripts/site-run.sh "$GITHUB_EVENT_NAME" "$PUBLISHED" >> "$GITHUB_OUTPUT"
+        run: scripts/site-run.sh "$EVENT" "$PUBLISHED" >> "$GITHUB_OUTPUT"
         env:
+          EVENT: ${{ github.event.schedule == '23 9 * * *' && 'refresh' || github.event_name }}
           GH_TOKEN: ${{ github.token }}
           PUBLISHED: ${{ steps.ref.outputs.published }}
 
@@ -881,7 +883,7 @@ jobs:
     needs: [web, site]
     if: >-
       !cancelled() && needs.site.result == 'success' &&
-      (needs.web.result == 'success' || (github.event_name == 'schedule' && needs.web.result == 'skipped')) &&
+      (needs.web.result == 'success' || (github.event.schedule == '23 9 * * *' && needs.web.result == 'skipped')) &&
       ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
@@ -922,7 +924,7 @@ jobs:
   # after the deploy, and on a day without one, so it holds nothing back.
   sss-behind:
     needs: [sss-web-ref, pages]
-    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    if: ${{ !cancelled() && github.event.schedule == '23 9 * * *' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -951,7 +953,7 @@ jobs:
   # tutorial runs through the core (the libretro-playthrough job) must pass with the qb64pe build's
   # milestone records.
   libretro:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -967,7 +969,7 @@ jobs:
         with: { name: sss-game, mode: report }
 
   libretro-playthrough:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -998,7 +1000,7 @@ jobs:
   # cases host-driven and SSS's game (docs/adr/1307-*.md, addendum). No compile cache: the native
   # toolchains have no image ID to key it on.
   portability:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     name: portability (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1039,7 +1041,7 @@ jobs:
   # as committed, and MSYS2's ln -s makes real links (scripts/lock-test.sh). Cases that need a
   # property Windows lacks (glibc-libm, fine-sleep, posix-paths, shell, posix-files) are skipped (docs/adr/1036-*.md).
   windows:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -1107,7 +1109,7 @@ jobs:
   # x86_64, kept as an artifact; then, in the emulator with KVM, conformance cases against their
   # blessed output and SSS's playthrough against the qb64pe build's milestone log.
   android:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: android-emu
@@ -1153,7 +1155,7 @@ jobs:
   # SIGSTOP in the middle, which must give the qb64pe milestones, and starts in Arch Linux's bare
   # base image (tools/steamdeck/archlinux.ref), which has no SDL2. A person checks it on a Deck.
   steamdeck:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: steamrt
@@ -1203,7 +1205,7 @@ jobs:
   # over devkitPro's switch-sdl2, its assets in the .nro's RomFS (docs/adr/1383-*.md), kept as the
   # artifact sss-switch-native. No emulator runs either: a person checks them on a Switch.
   switch:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1252,7 +1254,7 @@ jobs:
   # (checked against tools/switch/newlib.sha256 here and in the switch job): every conformance case,
   # and SSS's render scenes and scripted runs against the qb64pe build's records.
   switch-newlib:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04-arm
     env:
       QBOOSTER_DEV_TARGET: switch
@@ -1289,7 +1291,7 @@ jobs:
   # pinned in tools/switch/retroarch.ref; the .vpk and the files for ux0: are kept as an artifact.
   # No emulator runs it: a person checks it on a Vita.
   vita:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1321,7 +1323,7 @@ jobs:
   # scripts/vita-app.sh runs the float guard on the program and the runtime. No emulator runs it:
   # a person checks it on a Vita.
   vita-native:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1342,7 +1344,7 @@ jobs:
   # vitasdk's compiler, flags and newlib as a static 32-bit ARM Linux executable
   # (runtime/backends/vita-linux) and run by qemu-arm from the image pinned in tools/vita/qemu.ref.
   vita-newlib:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1357,7 +1359,7 @@ jobs:
   # under the qemu-ppc pinned in tools/wiiu/qemu-ppc.ref: every conformance case, and SSS's render
   # scenes and scripted runs against the qb64pe build's records.
   wiiu-newlib:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: wiiu
@@ -1397,7 +1399,7 @@ jobs:
   # RetroArch's Wii U port as sss.rpx and sss.elf, uploaded with their SD card files as the artifact
   # sss-wiiu (built, not run: no emulator).
   wiiu:
-    if: github.event_name != 'schedule'
+    if: github.event.schedule != '23 9 * * *'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1471,7 +1473,7 @@ jobs:
       - portability
       - windows
     runs-on: ubuntu-24.04
-    if: always() && github.event_name != 'schedule'
+    if: always() && github.event.schedule != '23 9 * * *'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # ios may be skipped only when the changes job said no iOS path changed

@@ -3,8 +3,8 @@
 # passes the gate only when the change filter said it need not run, and the
 # filter runs ios off pull requests, on train branches and whenever an iOS path
 # changed. The git cases use a scratch repository with a merge commit like the
-# one actions/checkout checks out for a pull request. Then ci.yml itself: on the daily run (schedule) the site's
-# jobs run and no other (docs/adr/1773-*.md). No network is used.
+# one actions/checkout checks out for a pull request. Then ci.yml itself: on the daily run that refreshes the site its
+# jobs run and no other, and a run from another cron line has every job (docs/adr/1773-*.md). No network is used.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -101,8 +101,8 @@ grep -qx "ios=true" "$T/out"; check "decide: a failed diff runs ios" $?
 
 # The daily run. A job is off when its condition says so, or when a job that it needs is off and its own
 # condition does not ask for more than that. Prints the names of the jobs that are on.
-daily() { # WORKFLOW
-    awk '
+daily() { # WORKFLOW [CRON]: the jobs of a run from that cron line, the site's refresh without one
+    awk -v cron="${2:-23 9 * * *}" '
         /^jobs:/ { jobs = 1; next }
         !jobs { next }
         /^  [a-z0-9-]+:$/ { job = $1; sub(/:$/, "", job); order[++n] = job; part = ""; next }
@@ -112,7 +112,8 @@ daily() { # WORKFLOW
         END {
             for (i = 1; i <= n; i++) {
                 j = order[i]
-                off[j] = cond[j] ~ /github\.event_name != .schedule./ || cond[j] ~ /^ *if: github\.event_name == .pull_request.$/
+                off[j] = index(cond[j], "github.event.schedule != \047" cron "\047") ||
+                    (cron != "23 9 * * *" && cond[j] !~ /\|\|/ && index(cond[j], "github.event.schedule == \04723 9 * * *\047")) || cond[j] ~ /^ *if: github\.event_name == .pull_request.$/
             }
             do {
                 changed = 0
@@ -131,6 +132,10 @@ SITE="pages site sss-behind sss-web-ref sss-web-reusable sss-web-reusable-check 
 [ "$(daily "$CI")" = "$SITE" ]; check "daily run: the site's jobs and no other: $(daily "$CI")" $?
 { cat "$CI"; printf '\n  new-job:\n    runs-on: ubuntu-24.04\n'; } >"$T/ci.yml"
 [ "$(daily "$T/ci.yml")" = "new-job $SITE" ]; check "daily run: a new job without the condition is found" $?
+grep -qF -- '- cron: "23 9 * * *"' "$CI" && [ -z "$(grep -o "github\.event\.schedule [!=]= '[^']*'" "$CI" | grep -vF "'23 9 * * *'")" ]
+check "daily run: every condition names the cron line of the refresh" $?
+all=$(awk '/^jobs:/ { j = 1; next } j && /^  [a-z0-9-]+:$/ { sub(/:$/, "", $1); if ($1 != "sss-behind" && $1 != "pages-comment") print $1 }' "$CI" | sort | tr '\n' ' ')
+[ "$(daily "$CI" "7 2 * * *")" = "$all" ]; check "another cron line: every job runs, but for the refresh's and the pull requests' own" $?
 
 [ "$fail" -eq 0 ] || { echo "$fail ci-gate test(s) failed"; exit 1; }
 echo "all ci-gate tests passed"
