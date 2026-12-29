@@ -1,0 +1,4 @@
+error 9
+inkey 97 98error 9
+
+keyhit 97-97 98-98 100304

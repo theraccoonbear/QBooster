@@ -2046,10 +2046,9 @@ qbrt_str *qbrt_environ(qbrt_str *name) {
     return r;
 }
 
-/* sub_environ: "NAME=value" or "NAME value"; an empty value removes NAME. */
+/* sub_environ: "NAME=value" or "NAME value"; an empty value removes NAME. It acts while an error is
+ * pending (conformance/error_skips_files). */
 void qbrt_environ_set(qbrt_str *s) {
-    if (qbrt_new_error)
-        return;
     char *buf = cstr(s);
     char *sep = buf + strcspn(buf, " =");
     if (!*sep) {

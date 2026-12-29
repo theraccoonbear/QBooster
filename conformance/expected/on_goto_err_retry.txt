@@ -1,0 +1,9 @@
+error 9 line 9 ERL 0 
+GOTO 3 
+h 0 
+error 9 line 18 ERL 0 
+GOSUB 3 
+not run 0 
+error 9 line 16 ERL 40 
+line number 3 
+ERL 40 

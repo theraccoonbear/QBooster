@@ -30,6 +30,8 @@ void qbrt_printstring(float x, float y, qbrt_str *text, int32_t i, int32_t passe
     qbrt_img *im;
     uint32_t color, background_color;
 
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     old_dest = qbrt_dest_get();
     if (passed & 2) {

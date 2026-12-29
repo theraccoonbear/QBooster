@@ -715,6 +715,8 @@ qbrt_str *qbrt_input_keys(int32_t n) {
 }
 
 void qbrt_keyclear(int32_t buf, int32_t passed) {
+    if (qbrt_new_error)
+        return;
     if (passed && (buf > 3 || buf < 1)) {
         qbrt_error(5);
         return;
