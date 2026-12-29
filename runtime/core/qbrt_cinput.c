@@ -1,8 +1,9 @@
-/* Console INPUT and LINE INPUT: a port of libqb's qbs_input as qb64pe 4.5.0 runs it
- * in a $CONSOLE:ONLY program (docs/adr/1290-*.md).
+/* INPUT and LINE INPUT: a port of libqb's qbs_input as qb64pe 4.5.0 runs it, on the
+ * console (a $CONSOLE:ONLY program; docs/adr/1290-*.md) and on a page or an image
+ * (docs/adr/1599-*.md), whose drawing is in gfx/qbrt_input.c.
  *
- * The statement reads its keys one at a time from the console stream, a newline
- * counting as Enter, and after every key checks the text typed so far against the
+ * On the console the statement reads its keys one at a time from the console stream,
+ * a newline counting as Enter, and after every key checks the text typed so far against the
  * type of the field it is in. A key that makes the text invalid is dropped, and so
  * is any key past the last field; the text typed so far is then written to the
  * console again (the "backspace" redraw, which on the console writes the text and
@@ -11,7 +12,10 @@
  *
  * The reads go through qbrt_wait_input and qbrt_plat_console_read_line, so a
  * host-driven program yields until a line is there (ADR-1223). At the end of the
- * input qb64pe polls forever; here the program ends with a message instead. */
+ * input qb64pe polls forever; here the program ends with a message instead.
+ *
+ * On a page the keys are INKEY$'s. Each is printed first and checked after, and a key
+ * that is dropped is taken off the page again. */
 #include "qbrt.h"
 #include "../platform.h"
 #include "../gfx/qbrt_gfx.h"
@@ -589,15 +593,51 @@ static int split(const Buf *typed, Buf *args, int nfields, int lineinput) {
     return argn;
 }
 
+/* A page's key: what INKEY$ gives, polled as the other waits poll, so a host-driven
+ * program yields and automatic display goes on. A key of two characters (the cursor
+ * keys, the F keys) is dropped, so nothing can be edited but the end of the text
+ * (conformance/win_input_keys). Closing the window ends the program in the backend. */
+static int page_key(void) {
+    size_t mark = qbrt_tmp_mark();
+    for (;;) {
+        qbrt_str *k;
+        int len, c;
+        qbrt_gfx_input_cursor(1);
+        k = qbrt_inkey();
+        len = k->len;
+        c = len ? (unsigned char)k->chr[0] : 0;
+        qbrt_tmp_free_to(mark);
+        if (len == 1) {
+            qbrt_gfx_input_cursor(0);
+            return c;
+        }
+        if (len)
+            continue;
+        if (!qbrt_plat_key_can_arrive())
+            qbrt_no_key("qbrt: INPUT on the screen: no key can arrive\n");
+        qbrt_wait_ns(9000000u);
+    }
+}
+
+/* The text without its last key: the console is given what is left once more, a page
+ * is drawn again as it was before the statement, with what is left typed on it. */
+static void take_back(Buf *typed, int page) {
+    typed->len--;
+    if (page)
+        qbrt_gfx_input_redraw(typed->p, typed->len);
+    else if (typed->len)
+        qbrt_print(qbrt_str_lit(typed->p, typed->len));
+}
+
 void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_t lineinput) {
     Buf typed = {0}, typed2 = {0}, *args;
     int32_t i, addspaces = 0;
-    int reparse = 1, argn = 1;
-    (void)newline; /* the console never writes the newline (qbs_input: !write_page->console) */
+    int reparse = 1, argn = 1, page;
     if (qbrt_new_error)
         return;
-    if (!qbrt_gfx_print_to_console())
-        qbrt_unimplemented(qbrt_gfx_dest_is_text() ? "INPUT on a text page" : "INPUT on a graphics image");
+    page = !qbrt_gfx_print_to_console();
+    if (page)
+        qbrt_gfx_input_begin();
     args = calloc((size_t)n + 2, sizeof *args);
     if (!args)
         abort();
@@ -620,11 +660,8 @@ void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_
             if (ok && argn)
                 t[argn - 1].set = 1;
             if (!ok) {
-                /* backspace: drop the last key and write the text again */
                 if (typed.len) {
-                    typed.len--;
-                    if (typed.len)
-                        qbrt_print(qbrt_str_lit(typed.p, typed.len));
+                    take_back(&typed, page);
                     continue;
                 }
             } else {
@@ -638,7 +675,7 @@ void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_
             addspaces--;
             key = 32;
         } else {
-            key = next_key();
+            key = page ? page_key() : next_key();
         }
         if (key == 7) {
             qbrt_print(qbrt_str_lit("\a", 1));
@@ -659,18 +696,22 @@ void qbrt_console_input(qbrt_input_target *t, int32_t n, int32_t newline, int32_
         if (key == 8) {
             if (!typed.len)
                 continue;
-            typed.len--;
-            if (typed.len)
-                qbrt_print(qbrt_str_lit(typed.p, typed.len));
+            take_back(&typed, page);
             reparse = 1;
             continue;
         }
         buf_put(&typed2, key);
+        if (page) {
+            char c = (char)key;
+            qbrt_gfx_page_print(&c, 1, 0);
+        }
         typed.len = 0;
         for (i = 0; i < typed2.len; i++)
             buf_put(&typed, (uint8_t)typed2.p[i]);
         reparse = 1;
     }
+    if (page) /* the console never writes the newline (qbs_input: !write_page->console) */
+        qbrt_gfx_input_end(newline);
     for (i = 0; i <= n + 1; i++)
         free(args[i].p);
     free(args);

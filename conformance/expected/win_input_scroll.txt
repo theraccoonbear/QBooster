@@ -1,0 +1,76 @@
+at 8 1 abcdefghijklmn
+row 1 [row 3 ......]
+row 2 [row 4 ......]
+row 3 [row 5 ......]
+row 4 [row 6 ......]
+row 5 [row 7 ......]
+row 6 [eight:   abcdefghijk]
+row 7 [lmn]
+row 8 []
+row 9 []
+at 8 1 abcdefghi
+row 1 [row 2 ......]
+row 2 [row 3 ......]
+row 3 [row 4 ......]
+row 4 [row 5 ......]
+row 5 [row 6 ......]
+row 6 [row 7 ......]
+row 7 [eight:   abcdefghi]
+row 8 []
+row 9 []
+at 8 1 abd
+row 1 [row 2 ......]
+row 2 [row 3 ......]
+row 3 [row 4 ......]
+row 4 [row 5 ......]
+row 5 [row 6 ......]
+row 6 [row 7 ......]
+row 7 [row 8 ......]
+row 8 []
+row 9 [nine? abd]
+at 5 1 abcdefghijklmnopqrstuvwxyzabcd
+row 1 [row 1 ......]
+row 2 [row 2 ......]
+row 3 [roabcdefghijklmnopqr]
+row 4 [stuvwxyzabcd]
+row 5 []
+row 6 [row 6 ......]
+row 7 [row 7 ......]
+row 8 [row 8 ......]
+row 9 []
+col 2 7 7 7 7 7 7
+col 3 7 7 30 30 30 30
+col 4 30 30 30 30 30 30
+col 5 30 30 30 30 30 30
+col 6 7 7 7 7 7 7
+at 5 1 abcdefghijklmnopqrstuvwx
+row 1 [row 1 ......]
+row 2 [row 2 ......]
+row 3 [roabcdefghijklmnopqr]
+row 4 [stuvwx]
+row 5 []
+row 6 [row 6 ......]
+row 7 [row 7 ......]
+row 8 [row 8 ......]
+row 9 []
+col 2 7 7 7 7 7 7
+col 3 7 7 44 44 44 44
+col 4 44 44 44 44 44 44
+col 5 44 44 44 44 44 44
+col 6 7 7 7 7 7 7
+at 4 11 ab
+row 1 [row 1 ......]
+row 2 [row 2 ......]
+row 3 [roabcdefghijklmnopqr]
+row 4 [stuvwV? ab]
+row 5 []
+row 6 [row 6 ......]
+row 7 [row 7 ......]
+row 8 [row 8 ......]
+row 9 []
+col 2 7 7 7 7 7 7
+col 3 7 7 44 44 44 44
+col 4 44 44 44 44 44 74
+col 5 44 44 44 44 44 44
+col 6 7 7 7 7 7 7
+

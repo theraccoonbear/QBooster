@@ -305,6 +305,9 @@ void qbrt_file_ctx_end(void);
 
 void qbrt_program(void);   /* defined by the generated code */
 void qbrt_end(int code);   /* END [code] */
+/* A wait for a key that can never arrive (qbrt_plat_key_can_arrive): ends the program with
+ * msg on stderr and status 1. */
+void qbrt_no_key(const char *msg);
 void qbrt_system(int code); /* SYSTEM */
 
 /* Host-driven execution (core/qbrt_host.c, docs/adr/1062-*.md). In the

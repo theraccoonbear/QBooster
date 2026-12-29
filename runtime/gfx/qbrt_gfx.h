@@ -62,7 +62,8 @@ void qbrt_screenshow(void);
  * while automatic display is on. 0 otherwise ($CONSOLE:ONLY, $SCREENHIDE). */
 int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisplay);
 /* The text cursor of that page in its pixels, x, y, width, height of the cell,
- * at either half of its blink; 0 when the page is no text page or shows none. */
+ * at either half of its blink; 0 when it shows none: on an image there is one
+ * only while INPUT reads there. */
 int qbrt_gfx_window_cursor(int32_t box[4]);
 
 /* END's "Press any key to continue" on the display page of a shown window (sub_end);
@@ -98,8 +99,14 @@ int32_t qbrt_pixelsize(int32_t i, int32_t passed); /* _PIXELSIZE (func__pixelsiz
  * 0 for any other page or image (the text goes through its cursor with the
  * qbrt_gfx_page_* calls). */
 int qbrt_gfx_print_to_console(void);
-/* 1 when the destination is a text page or image (or the console) */
-int qbrt_gfx_dest_is_text(void);
+/* INPUT and LINE INPUT on such a page or image (qbrt_input.c). A statement begins,
+ * draws or removes the box cursor of a graphics image (on: drawn, by its blink),
+ * draws the page again as it was at the start with len characters typed, and ends,
+ * with a new line or not. */
+void qbrt_gfx_input_begin(void);
+void qbrt_gfx_input_cursor(int on);
+void qbrt_gfx_input_redraw(const char *s, int32_t len);
+void qbrt_gfx_input_end(int newline);
 /* qbs_print on the destination when it is not the console: the text through
  * the cursor, then a new line when finish is set. */
 void qbrt_gfx_page_print(const char *s, int32_t len, int finish);
