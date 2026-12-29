@@ -30,6 +30,7 @@
  *                     pixel), and DIR may hold no frame past the last one shown
  *   --ref-wav FILE    the audio played must be FILE's samples (a QBRT_AUDIO_WAV
  *                     capture) converted as the core converts them
+ *   --audio FILE      write the audio played to FILE, 16-bit stereo frames
  *   --shutdown        fail unless the core asked to shut down
  *   --open-stdin      make stdin an empty pipe whose write end stays open, so
  *                     a read of descriptor 0 would never return
@@ -457,6 +458,12 @@ static void check_no_more_frames(void) {
     closedir(d);
 }
 
+static void write_audio(const char *path) {
+    FILE *f = fopen(path, "wb");
+    if (!f || (played_n && fwrite(played, 2 * sizeof *played, played_n, f) != played_n) || fclose(f))
+        die("cannot write %s: %s", path, strerror(errno));
+}
+
 static void *sym(void *lib, const char *name) {
     void *p = dlsym(lib, name);
     if (!p)
@@ -468,7 +475,7 @@ static void *sym(void *lib, const char *name) {
 
 int main(int argc, char **argv) {
     long runs = 3600;
-    const char *input = NULL, *ref_wav = NULL, *content = NULL, *core_path;
+    const char *input = NULL, *ref_wav = NULL, *audio = NULL, *content = NULL, *core_path;
     int need_shutdown = 0, pass_status = 0, i;
     void *lib;
     struct retro_system_info si;
@@ -507,6 +514,8 @@ int main(int argc, char **argv) {
             ref_frames = argv[++i];
         else if (!strcmp(o, "--ref-wav"))
             ref_wav = argv[++i];
+        else if (!strcmp(o, "--audio"))
+            audio = argv[++i];
         else
             die("unknown option %s", o);
     }
@@ -574,6 +583,8 @@ int main(int argc, char **argv) {
         check_no_more_frames();
     if (ref_wav)
         check_wav(ref_wav);
+    if (audio)
+        write_audio(audio);
     fprintf(stderr, "retro-frontend: %s: %ld runs, %ld frames shown (%ld compared, %ld placeholders, %ld autodisplay, %ld dupes), last %ux%u, %ld geometry changes, %zu audio frames%s\n",
             si.library_name, run_no, frames_shown, compared, placeholders, autodisplayed, dupes, geom_w, geom_h, geometry_changes,
             played_n, shutdown_asked ? ", shut down" : "");
