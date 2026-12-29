@@ -844,6 +844,7 @@ endif
 ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/headless-output-test.sh
 	scripts/headless-input-test.sh
+	scripts/alloc-count-test.sh
 	scripts/end-wait-test.sh
 	scripts/midnight-test.sh
 	scripts/pad-test.sh
