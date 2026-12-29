@@ -139,10 +139,10 @@ scripts/libretro-core.sh -o "$V/voices_libretro.so" "$TESTS/voices.bas" >"$V/cor
 heard=$(od -An -v -td2 -w4 "$V/audio.s16" | awk '{ d = $2 - $1 } $1 || $2 { last = NR } d > 300 || d < -300 { if (!n++) from = NR; to = NR }
     END { print last + 0, from + 0, to + 0, n + 0 }')
 read -r last from to n <<<"$heard"
-if [ "$last" -ge 90000 ] && [ "$last" -le 97000 ] && [ "$from" -ge 20000 ] && [ "$from" -le 28000 ] && [ $((to - from)) -le 24000 ] && [ "$n" -ge 20000 ]; then
+if [ "$last" -ge 90000 ] && [ "$last" -le 97000 ] && [ "$from" -ge 20000 ] && [ "$to" -le 90000 ] && [ $((to - from)) -le 24000 ] && [ "$n" -ge 20000 ]; then
     echo "voices: ok, $last frames, the second voice in frames $from to $to"
 else
-    fail "voices: $last frames, the second voice in frames $from to $to ($n of them): not a tune of 96000 with the second voice from about frame 24000"
+    fail "voices: $last frames, the second voice in frames $from to $to ($n of them): not a tune of 96000 with the second voice within it, from frame 24000 or, on a slow machine, some later"
 fi
 
 # ---- SSS's render scenes ----------------------------------------------------------

@@ -141,6 +141,7 @@ void qbrt_sdl2_op_audio_push(void *audio);    /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_push_voices(void *audio); /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_rate(void *audio);    /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_queued(void *audio);  /* qbrt_sdl2_audio: rate 0 when there is no device */
+void qbrt_sdl2_play_queues(void *unused, unsigned char *out, int bytes); /* the device's callback, on SDL's audio thread */
 void qbrt_sdl2_op_pad_poll(void *pad);        /* qbrt_sdl2_pad (pads.c) */
 void qbrt_sdl2_op_shutdown(void *unused);
 

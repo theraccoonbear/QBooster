@@ -23,7 +23,8 @@
  * Built with QBRT_HOST_TEST_SDL2 (scripts/host-test.sh --sdl2), against the
  * sdl2 backend with its host side (sdl2.c, pads.c, the only objects that
  * call SDL) compiled with -finstrument-functions: every function entry
- * there must be on this, the host's, thread, and with --expect-window the
+ * there must be on this, the host's, thread, but for the audio callback on
+ * SDL's own (qbrt_sdl2_play_queues, docs/adr/1622-*.md), and with --expect-window the
  * host thread must have shown a frame (qbrt_sdl2_op_show) and read the
  * window's events (qbrt_sdl2_op_input, _pump or _pad_poll) (docs/adr/1222-*.md). */
 #define _XOPEN_SOURCE 700
@@ -63,12 +64,17 @@ static void fail(const char *what) {
 
 static pthread_t host_thread;
 static long host_shows, host_pumps, off_host;
+static __thread int audio_thread; /* SDL's own, which runs the backend's callback and nothing else of it */
 
 /* Called at each function entry of the backend's host side. The program
  * thread and the host thread alternate strictly, so the counts need no lock. */
 void __cyg_profile_func_enter(void *fn, void *site) {
     (void)site;
     if (!pthread_equal(pthread_self(), host_thread)) {
+        if (fn == (void *)qbrt_sdl2_play_queues)
+            audio_thread = 1;
+        if (audio_thread)
+            return;
         if (!off_host++)
             fprintf(stderr, "host_driver: sdl2 host side entered on the program thread at %p\n", fn);
         return;

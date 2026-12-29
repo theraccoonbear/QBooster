@@ -871,7 +871,8 @@ static uint64_t log_t0, log_reads;
 static size_t log_min, log_max;
 static voices_queues queues; /* read and linked under the device's lock */
 
-static void SDLCALL play_queues(void *unused, Uint8 *out, int bytes) {
+/* SDL calls this on its audio thread. */
+void SDLCALL qbrt_sdl2_play_queues(void *unused, Uint8 *out, int bytes) {
     (void)unused;
     voices_read(&queues, (float *)(void *)out, (size_t)bytes / (2 * sizeof(float)));
 }
@@ -935,7 +936,7 @@ static int audio_ready(void) {
     want.format = AUDIO_F32SYS;
     want.channels = 2;
     want.samples = period_frames(want.freq);
-    want.callback = play_queues;
+    want.callback = qbrt_sdl2_play_queues;
     audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
     if (!audio_dev) {
         audio_fail("cannot open an audio device");
