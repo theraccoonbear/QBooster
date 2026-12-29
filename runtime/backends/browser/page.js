@@ -58,17 +58,190 @@
   }
 
   function fail(text) {
+    hideField();
     page.phase = 'error';
     page.errors += text + '\n';
     say(text);
   }
 
-  function write(text) {
-    page.output += text + '\n';
-    con.textContent += text + '\n';
+  // The console: the program's text, and behind it, while a line of input is wanted, a field for it
+  // (docs/adr/1830-*.md).
+  var typed = con.appendChild(document.createTextNode(''));
+  var begun = '';    // what is shown of a line that the program has not finished
+  var field = document.createElement('input');
+  var lines = [];    // typed and not yet read
+  var give = null;   // hands a line to the program that waits for one
+  var leave = 0;     // the timer that ends the field in a program with a window
+  var down = {};     // keys pressed for the field, whose release is not for the program either
+
+  function show(text) {
+    typed.data += text;
     if (keepConsole || !page.frames())
       con.hidden = false;
   }
+
+  function write(text) {
+    page.output += text + '\n';
+    show(text + '\n');
+  }
+
+  function print(text) {
+    var rest = text.slice(begun.length);
+    begun = '';
+    page.output += text + '\n';
+    show(rest + '\n');
+  }
+
+  Object.entries({ type: 'text', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false',
+    enterkeyhint: 'enter', 'aria-label': 'A line of input for the program', placeholder: coarse ? 'Tap to type' : '' })
+    .forEach(function (a) { field.setAttribute(a[0], a[1]); });
+
+  // Module.qbrtStart's askLine
+  function askLine(text) {
+    show(text.slice(begun.length));
+    begun = text;
+    return new Promise(function (done) {
+      give = done;
+      next();
+    });
+  }
+
+  page.asks = function () { return give !== null; };
+
+  function next() {
+    if (give && lines.length) {
+      var done = give;
+      give = null;
+      field.classList.add('idle');
+      // it stays for a moment: with it goes the phone's keyboard, and the program may ask again at once
+      if (page.frames())
+        leave = setTimeout(hideField, 100);
+      done(lines.shift());
+    } else if (give) {
+      clearTimeout(leave);
+      field.classList.remove('idle');
+      if (!field.parentNode) {
+        con.appendChild(field);
+        stage.classList.add('asking');
+        con.hidden = false;
+        if (!coarse)
+          field.focus({ preventScroll: true });
+      }
+      toEnd();
+    }
+  }
+
+  function hideField() {
+    clearTimeout(leave);
+    give = null;
+    if (!field.parentNode)
+      return;
+    field.remove();
+    stage.classList.remove('asking');
+    con.style.top = con.style.bottom = '';
+    con.hidden = page.frames() > 0 && !keepConsole;
+  }
+
+  // as wide as its text, and in sight: a phone's keyboard covers a part of the page and tells only the
+  // visualViewport
+  function toEnd() {
+    var vv = window.visualViewport, r = stage.getBoundingClientRect();
+    if (vv && Math.abs(vv.scale - 1) < 0.01) {
+      con.style.top = Math.max(0, vv.offsetTop - r.top) + 'px';
+      con.style.bottom = Math.max(0, r.bottom - vv.offsetTop - vv.height) + 'px';
+    }
+    field.style.width = '0';
+    field.style.width = field.scrollWidth + 2 + 'px';
+    con.scrollTop = con.scrollHeight;
+  }
+
+  // the field's text is a whole line now
+  function enter() {
+    var line = field.value;
+    field.value = '';
+    lines.push(line);
+    show(line + '\n');
+    next();
+  }
+
+  function insert(text) {
+    field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end');
+  }
+
+  // Before the browser's own listeners and the program's (browser.js): while the field is there, the keys
+  // are its. Before the first question of a program without a window they are the program's too, and what
+  // they type is kept, as a terminal keeps it.
+  function keys(e) {
+    var on = field.parentNode;
+    if (e.type === 'keyup') {
+      if (down[e.code]) {
+        delete down[e.code];
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
+    if (!on && (page.phase !== 'running' || page.frames()))
+      return;
+    var key = e.key || '', composed = e.isComposing || e.keyCode === 229;
+    var plain = !e.ctrlKey && !e.altKey && !e.metaKey || e.getModifierState('AltGraph'), char = plain && Array.from(key).length === 1;
+    if (on) {
+      down[e.code] = true;
+      e.stopImmediatePropagation();
+      if (document.activeElement !== field && (char || key === 'Backspace' || key === 'Enter'))
+        field.focus({ preventScroll: true });
+    } else if (char) {
+      field.value += key;
+    } else if (key === 'Backspace') {
+      field.value = Array.from(field.value).slice(0, -1).join('');
+    }
+    if (composed)
+      return;
+    if (key === 'Enter' && plain) {
+      e.preventDefault();
+      enter();
+    } else if (key === 'Tab' && plain) {
+      e.preventDefault();
+      insert('\t');
+      if (on)
+        toEnd();
+    } else if (on && (/^F\d+$/.test(key) || key === 'Escape')) {
+      e.preventDefault();
+    }
+  }
+  window.addEventListener('keydown', keys, true);
+  window.addEventListener('keyup', keys, true);
+  field.addEventListener('input', toEnd);
+  // Enter of a keyboard that gives no key for it
+  field.addEventListener('beforeinput', function (e) {
+    if (e.inputType === 'insertLineBreak') {
+      e.preventDefault();
+      enter();
+    }
+  });
+  field.addEventListener('paste', function (e) {
+    var parts = e.clipboardData ? e.clipboardData.getData('text/plain').split(/\r\n|\r|\n/) : [];
+    if (parts.length < 2)
+      return;
+    e.preventDefault();
+    parts.forEach(function (part, i) {
+      insert(part);
+      if (i < parts.length - 1)
+        enter();
+    });
+    toEnd();
+  });
+  // a tap anywhere on the text, unless it selects some; again when the phone's keyboard was closed
+  con.addEventListener('click', function (e) {
+    if (!field.parentNode || e.target === field || String(getSelection()))
+      return;
+    field.blur();
+    field.focus({ preventScroll: true });
+  });
+  window.addEventListener('resize', function () { if (field.parentNode) toEnd(); });
+  if (window.visualViewport)
+    ['resize', 'scroll'].forEach(function (type) {
+      visualViewport.addEventListener(type, function () { if (field.parentNode) toEnd(); });
+    });
 
   // The site has one page.js for its apps, and an index.html that the browser kept from before the loader does
   // not go with it: get the one that does
@@ -86,9 +259,9 @@
   window.Module = {
     qbrtProgram: cfg.program,
     noInitialRun: true,
-    // no console input in a page: a read is at its end
+    // console input is askLine's; what else reads the standard input is at its end
     stdin: function () { return null; },
-    print: write,
+    print: print,
     printErr: function (text) {
       page.errors += text + '\n';
       write(text);
@@ -139,9 +312,20 @@
       persist: cfg.persist || [], storageKey: storageKey(), startDir: cfg.startDir,
       // config.js's shell: a module whose function shell serves SHELL (docs/adr/1711-*.md)
       shell: shell,
+      askLine: askLine,
       // the console text stays only until the program shows its window
-      onFirstFrame: function () { con.hidden = !keepConsole; },
+      onFirstFrame: function () {
+        con.hidden = !keepConsole;
+        if (field.parentNode) {
+          hideField();
+        } else {
+          // the keys pressed so far were the window's
+          lines = [];
+          field.value = '';
+        }
+      },
       onEnd: function (code) {
+        hideField();
         page.phase = 'ended';
         page.exitCode = code;
         con.hidden = false;

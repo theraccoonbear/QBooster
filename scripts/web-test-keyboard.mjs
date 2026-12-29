@@ -285,6 +285,161 @@ export async function ask(page, tools, touch) {
   tools.say('INPUT was answered ' + (touch ? "with the phone's keyboard" : 'with the keyboard'));
 }
 
+// The line of console input in the page (docs/adr/1830-*.md): runtime/tests/browser/ask_line.bas, a console program, and
+// ask_console.bas, one with a window; on a computer, or on a phone with half of its screen covered by its keyboard
+export async function line(page, tools, touch) {
+  const p = new Phone(page, tools), window_ = await page.eval('qbrtConfig.name === "ask_console"');
+  const LINE = '(' + (() => {
+    const f = document.querySelector('#console input'), r = f && f.getBoundingClientRect(), c = document.getElementById('console');
+    return { asks: qbrtPage.asks(), there: !!f && getComputedStyle(f).opacity === '1', focus: !!f && document.activeElement === f, value: f && f.value,
+      box: r && [r.left, r.top, r.right, r.bottom], text: c.textContent, shown: !c.hidden, phase: qbrtPage.phase,
+      bar: !!document.querySelector('.qbrt-keys') && getComputedStyle(document.querySelector('.qbrt-keys')).display !== 'none' };
+  }) + ')()';
+  const look = () => page.eval(LINE);
+  const go = () => page.eval('Module.qbrtFS.writeFile("/tmp/go", "")');
+  const output = (what, want) => until(what, async () => await page.eval('qbrtPage.output') === want, 5000)
+    .catch(async () => tools.fail(what + ': ' + JSON.stringify({ got: await page.eval('qbrtPage.output'), not: want })));
+  // a question is there, at the end of the program's text and in sight
+  const asked = async (what, end) => {
+    await until(what, async () => { const v = await look(); return v.asks && v.text.endsWith(end); }, 5000)
+      .catch(async (e) => { throw new Error(e.message + ': ' + JSON.stringify(await look()).slice(-700)); });
+    const v = await look(), { see } = await p.look();
+    p.check(what + ': the field is shown', v.there && v.shown, v.there);
+    p.check(what + ': it is in sight', within(v.box, see), { box: v.box, see });
+    return v;
+  };
+  const enter = () => touch ? page.key('keyDown', '', 'Enter', 0, { windowsVirtualKeyCode: 13 }).then(() => page.key('keyUp', '', 'Enter', 0, { windowsVirtualKeyCode: 13 }))
+    : p.press('Enter', 'Enter');
+  const type = async (text) => {
+    for (const c of text)
+      await (touch ? p.insert(c) : p.press(/[a-z]/.test(c) ? 'Key' + c.toUpperCase() : /\d/.test(c) ? 'Digit' + c : c === ',' ? 'Comma' : 'Space', c));
+  };
+  // a tap on the text, not on the field, brings the phone's keyboard
+  const tap = async (what) => {
+    const v = await look();
+    p.check(what + ': no keyboard without a tap', !v.focus, v.focus);
+    p.check(what + ': the key bar is away', !v.bar);
+    await p.tapAt(300, 30);
+    await until(what + ': the field has the focus after a tap', async () => (await look()).focus, 3000);
+  };
+  if (touch)
+    await p.screen(PORTRAIT);
+
+  if (window_) {
+    await until('the window', () => page.eval('qbrtPage.frames() > 2'));
+    p.check('the console is away before a question', !(await look()).shown);
+    if (!touch)
+      await p.press('KeyQ', 'q');
+    await go();
+    await asked('the first question', 'line: ');
+    if (touch)
+      await tap('the first question');
+    p.check('a key of the window is not in the line', (await look()).value === '', (await look()).value);
+    await type('ada');
+    await enter();
+    await asked('the second question', '[ada]\nline: ');
+    p.check('the keyboard stays between two questions', (await look()).focus);
+    await type('bob');
+    await enter();
+    await output('two lines', 'line: [ada]\nline: [bob]\n' + (touch ? '' : 'key 113 \nkey-113 \n'));
+    await until('the window is back', async () => { const v = await look(); return !v.shown && !v.focus; }, 3000);
+    p.check('the key bar is back', (await look()).bar === !!touch);
+    await p.press('KeyK', 'k');
+    await p.press('Escape', 'Escape');
+    const v = await asked('a question after the keys', 'more: ');
+    p.check('no key of the window is in it', v.value === '', v.value);
+    if (touch)
+      await tap('a question after the keys');
+    await type('x');
+    await enter();
+    await until('the end', async () => (await look()).phase === 'ended', 5000);
+    await output('all of it', 'line: [ada]\nline: [bob]\n' + (touch ? '' : 'key 113 \nkey-113 \n') + 'key 107 \nkey-107 \nkey 27 \nmore: [x]\n');
+    tools.say('a program with a window got its lines' + (touch ? ' by touch' : ''));
+    return;
+  }
+
+  await until('the start', async () => (await look()).text === 'begin\n', 5000);
+  if (!touch) {
+    // two lines and a letter before the first question
+    for (const [code, key] of [['KeyA', 'a'], ['KeyB', 'b'], ['Backspace', 'Backspace'], ['KeyC', 'c'], ['Enter', 'Enter'], ['Enter', 'Enter'], ['KeyX', 'x']])
+      await p.press(code, key);
+    p.check('no field before a question', !(await look()).there);
+  }
+  await go();
+  if (touch) {
+    let v = await asked('the first question', 'first: ');
+    p.check('it says that it can be tapped', await page.eval('document.querySelector("#console input").placeholder') === 'Tap to type');
+    p.check('iOS does not zoom to the field', await page.eval('parseFloat(getComputedStyle(document.querySelector("#console input")).fontSize) >= 16'));
+    const attributes = await page.eval('Object.fromEntries([...document.querySelector("#console input").attributes].map((a) => [a.name, a.value]))');
+    p.check('nothing is corrected, completed or capitalised', ['autocorrect', 'autocapitalize', 'autocomplete'].every((a) => attributes[a] === 'off') && attributes.spellcheck === 'false', attributes);
+    await tap('the first question');
+    await p.cover(PORTRAIT[2]);
+    for (const part of ['Z', 'Zo', 'Zoë'])
+      await p.compose(part);
+    await p.insert('Zoë');
+    if (tools.shot)
+      await tools.shot('line');
+    await enter();
+    await asked('the second question', 'first: Zoë\nsecond: ');
+    p.check('the keyboard stays', (await look()).focus);
+    // Enter of a keyboard that gives no key for it
+    await page.eval('document.activeElement.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertLineBreak", bubbles: true, cancelable: true }))');
+  }
+  const v = await asked('the third question', touch ? '[Zoë][]\nthird? ' : '[ac][]\nthird? ');
+  p.check('what was typed ahead', v.value === (touch ? '' : 'x') && (touch || v.focus), v);
+  p.check('the text so far', v.text === (touch ? 'begin\nfirst: Zoë\nsecond: \n[Zoë][]\nthird? ' : 'begin\nac\n\nfirst: second: [ac][]\nthird? '), v.text);
+  // while it waits, the page does nothing
+  await page.send('Performance.enable');
+  const busy = async () => (await page.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;
+  const before = await busy();
+  await sleep(1000);
+  const used = await busy() - before;
+  p.check('the page is idle while it waits, not busy for ' + used + ' s of 1', used < 0.3);
+  await type(touch ? 'x,5' : ',5');
+  if (!touch) {
+    await p.press('F5', 'F5');
+    await p.press('Escape', 'Escape');
+  }
+  await enter();
+  await asked('a question without a prompt', '[x] 5 \n');
+  await page.eval(`(() => { const d = new DataTransfer(); d.setData('text/plain', 'one\\ttab\\r\\ntwo\\nthr'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })()`);
+  const rest = await asked('the lines pasted', '[two]\n');
+  p.check('the rest of what was pasted', rest.value === 'thr', rest.value);
+  await type('ee');
+  await enter();
+  await asked('a question under many rows', 'row 200 \nbelow: ');
+  // a key after a click elsewhere goes to the line
+  if (!touch) {
+    await page.eval('document.activeElement.blur()');
+    await p.press('Tab', 'Tab');
+    await page.eval('document.querySelector("#console input").focus()');
+  }
+  await type('z');
+  await enter();
+  const last = await asked('END', 'Press enter to continue');
+  p.check('END waits', last.phase === 'running');
+  await enter();
+  await until('the end', async () => (await look()).phase === 'ended', 5000);
+  p.check('no field after the end', !(await look()).there);
+  await output('the output', `begin\nfirst: second: [${touch ? 'Zoë' : 'ac'}][]\nthird? [x] 5 \n[one     tab]\n[two]\n[three]\n${Array.from({ length: 200 }, (_, i) => `row ${i + 1} \n`).join('')}below: [${touch ? '' : ' '.repeat(8)}z]\n\nPress enter to continue\n`);
+  p.check('its status', await page.eval('qbrtPage.exitCode') === 0);
+  // the page is left while the program waits, and starts anew
+  for (const what of ['after the end', 'at a question']) {
+    await page.eval('window.qbOld = true; setTimeout(() => location.reload(), 0)');
+    await until('the page after a reload ' + what, () => page.eval('!window.qbOld && window.qbrtPage?.phase === "ready"').catch(() => false), 15000);
+    if (touch)
+      await p.tapAt(5, 5);
+    else {
+      await page.mouse('mousePressed', 5, 5, 'left');
+      await page.mouse('mouseReleased', 5, 5, 'left');
+    }
+    await until('the start again', async () => (await look()).text === 'begin\n', 5000);
+    await go();
+    await asked('the first question again', 'first: ');
+  }
+  tools.say('lines were typed ' + (touch ? "with the phone's keyboard" : 'with the keyboard'));
+}
+
 export async function keyboard(page, tools) {
   const p = new Phone(page, tools);
   await p.screen(PORTRAIT);

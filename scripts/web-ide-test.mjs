@@ -359,6 +359,9 @@ class Ide {
 
 // A program with INPUT, as one learns it, and what its screen shows once a name and an age are typed (docs/adr/1599-*.md)
 const ASKS = 'INPUT "What is your name"; n$\nINPUT "How old are you"; a\nPRINT "Hello, "; n$; "! Next year you are"; a + 1\nPRINT "Press any key"\nk$ = INPUT$(1)\nPRINT "It was "; k$\n';
+// and one on the console, which END holds until Enter (docs/adr/1830-*.md)
+const CONSOLE_ASKS = '$CONSOLE:ONLY\nINPUT "Name"; n$\nPRINT "Hello, "; n$\nEND\n';
+const consoleAsks = (t, text) => until('a question after ' + text, () => t.inFrame(`typeof qbrtPage === "object" && qbrtPage.asks() && document.getElementById("console").textContent.endsWith(${JSON.stringify(text)})`).catch(() => false), 60000);
 const ASKED = ['What is your name? Ada', 'How old are you? 36', 'Hello, Ada! Next year you are 37', 'Press any key'];
 
 // From now on qbooster gets _refused for each name refused: an error in a program that the IDE accepts,
@@ -686,6 +689,28 @@ const checks = {
       await t.programShows(line);
     await t.type('x');
     await t.programShows('It was x');
+    await t.press('Enter');
+    await until('the IDE', async () => await t.state() === 'no program|no box|0', 5000);
+
+    // on the console: Stop at a question, F5 again, an answer, and Enter for END
+    await t.program(CONSOLE_ASKS);
+    await t.run();
+    await consoleAsks(t, 'Name? ');
+    await t.click('ide-stop');
+    expect('Stop at a question', await t.state(), 'no program|no box|0');
+    await t.press('F5');
+    await consoleAsks(t, 'Name? ');
+    // the browser's field wants key events with their text, which press does not send
+    for (const [code, key, held] of [['KeyA', 'A', 8], ['KeyD', 'd', 0], ['KeyA', 'a', 0], ['Enter', 'Enter', 0]]) {
+      await t.page.key('keyDown', code, key, held);
+      await t.page.key('keyUp', code, key, held);
+    }
+    await consoleAsks(t, 'Hello, Ada\n\nPress enter to continue');
+    await t.press('Enter');
+    expect('its output', await t.output(), 'Name? Hello, Ada\n\nPress enter to continue\n');
+    await t.press('Enter');
+    expect('the page after it', await t.state(), 'no program|no box|0');
+    await t.works('a question on the console');
   },
 
   // The same on a phone, by touch alone, with a name the keyboard composes
@@ -717,6 +742,28 @@ const checks = {
       await t.programShows(line);
     await t.write('x');
     await t.programShows('It was x');
+    await t.write('\n');
+    await until('the IDE', async () => await t.state() === 'no program|no box|0', 5000);
+
+    // on the console: a tap on the text brings the keyboard for the line behind it
+    await t.press('Control', 'a');
+    await t.press('Delete');
+    await t.write(CONSOLE_ASKS);
+    await t.settled();
+    await t.bar('Run');
+    await consoleAsks(t, 'Name? ');
+    const field = 'document.querySelector("#console input")';
+    const at = await t.box('document.querySelector("iframe")');
+    await t.tap(at[0] + 200, at[1] + 100);
+    await until('the line to have the focus', () => t.inFrame('document.activeElement === ' + field), 3000);
+    for (const part of ['Z', 'Zo', 'Zoë'])
+      await compose(part);
+    await t.page.send('Input.insertText', { text: 'Zoë' });
+    await t.write('\n');
+    await consoleAsks(t, 'Hello, Zoë\n\nPress enter to continue');
+    expect('the line is in sight', at[3] <= 505 && await t.inFrame('(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(' + field + '.getBoundingClientRect())'), true);
+    await t.write('\n');
+    expect('its output', await t.output(), 'Name? Hello, Zoë\n\nPress enter to continue\n');
   },
 
   // A program written, run and typed to on a phone, by touch alone (docs/adr/1779-*.md; what the
