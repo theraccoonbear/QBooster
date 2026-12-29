@@ -3,7 +3,7 @@
 // (docs/adr/1066-*.md, 1728), which stay as they are. The frame is sandboxed, with an origin of its own.
 //
 // To the page:   { state: 'loading' }, then 'waiting' when page.js is there too, or 'missing'; after the program
-//                has come, 'output' at the first text or frame, and at the end 'ended' with the exit status as code, and frames true when it showed a window, 'failed' with a
+//                has come, 'output' at the first text, frame or question, and at the end 'ended' with the exit status as code, and frames true when it showed a window, 'failed' with a
 //                text when the module cannot start, or 'crashed' with a text when it stops by itself in
 //                another way than a program ends
 // From the page: { wasm, glue, args, files }: the bytes of the module and of the glue, the program's
@@ -67,8 +67,10 @@
         }
         var start = Module.qbrtStart;
         Module.qbrtStart = function (options) {
-          var first = options.onFirstFrame, end = options.onEnd;
+          var first = options.onFirstFrame, ask = options.askLine, end = options.onEnd;
           options.onFirstFrame = function () { first(); output(); };
+          if (ask)
+            options.askLine = function (text) { output(); return ask(text); };
           options.onEnd = function (code) { end(code); tell('ended', { code: code, frames: Module.qbrtState().frames > 0 }); };
           started = true;
           // it listens to the keys when this returns

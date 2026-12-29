@@ -173,6 +173,13 @@ const PARTS = (changed = 'x = 0', field = 'LONG') => {
 };
 const main = 'program.bas';
 
+// A console program that asks (docs/adr/1830-*.md), and what it wrote once it was answered with a name
+const ASKS = '$CONSOLE:ONLY\nINPUT "Name"; n$\nPRINT "Hello, "; n$\nEND\n';
+const ASKED = (name) => `Name? Hello, ${name}\n\nPress enter to continue\n`;
+// it waits for a line now, behind this text
+const asks = (t, text) => until('a question after ' + text, () => t.inFrame(`typeof qbrtPage === "object" && qbrtPage.asks() && document.getElementById("console").textContent.endsWith(${JSON.stringify(text)})`).catch(() => false), 60000)
+  .catch(async (e) => { throw new Error(e.message + ': ' + await t.inFrame('JSON.stringify([qbrtPage.phase, qbrtPage.exitCode, document.getElementById("console").textContent])').catch(String)); });
+
 // C that Clang needs minutes for in little memory, however fast it is built: the time of the analysis for
 // this warning grows with the square of the loops (#774; natively 1,000 take 2 s, 2,000 take 8 s)
 const SLOW = '#pragma clang diagnostic warning "-Wuninitialized"\nvoid slow(int x, int *p) {\n' + 'for (;;) { x++; if (x > 3) break; { int q = x; p[1] += q; } }\n'.repeat(10000) + '}\n';
@@ -246,8 +253,8 @@ const checks = {
     expect('the focus after the end', await t.page.eval('document.activeElement.id'), 'run');
   },
 
-  // INPUT on the program's screen is answered with the keys (docs/adr/1599-*.md); a console program has
-  // no input here, and ends at its first INPUT
+  // INPUT on the program's screen is answered with the keys (docs/adr/1599-*.md), and in a console program
+  // in the line behind its text, as END's prompt is (docs/adr/1830-*.md)
   async input(t) {
     await t.start('$CONSOLE\nINPUT "Name"; n$\n_DEST _CONSOLE\nPRINT "Hello, "; n$\nSYSTEM\n');
     await t.wait('running', 'error');
@@ -258,8 +265,35 @@ const checks = {
     }
     expect('after Enter', (await t.wait('ended', 'error')).state, 'ended');
     expect('the answer', await t.output(), 'Hello, ada\n');
-    const s = await t.run('$CONSOLE:ONLY\nPRINT "before"\nINPUT a$\nPRINT "after"\nSYSTEM\n');
-    expect('a console program', s.code + ' ' + s.status, '1 The program ended with status 1');
+    await t.start(ASKS);
+    await asks(t, 'Name? ');
+    expect('a question is output', (await t.state()).times.output > 0, true);
+    await t.click('stop');
+    expect('Stop at a question', await t.state().then((s) => [s.state, s.frames, s.run, s.stop].join()), 'idle,0,true,false');
+    await t.start(ASKS);
+    await asks(t, 'Name? ');
+    const old = t.frames.length;
+    // and Run at one
+    await t.start(ASKS);
+    await until('the new program', () => t.frames.length > old);
+    await asks(t, 'Name? ');
+    expect('one frame', (await t.state()).frames, 1);
+    for (const [code, key] of [['KeyA', 'a'], ['KeyD', 'd'], ['KeyA', 'a'], ['Enter', 'Enter']]) {
+      await t.page.key('keyDown', code, key);
+      await t.page.key('keyUp', code, key);
+    }
+    await asks(t, 'Press enter to continue');
+    expect('END waits', (await t.state()).state, 'running');
+    await t.page.key('keyDown', 'Enter', 'Enter');
+    await t.page.key('keyUp', 'Enter', 'Enter');
+    const s = await t.wait('ended', 'error');
+    expect('a console program', s.code + ' ' + s.status, '0 The program ended');
+    expect('its output', await t.output(), ASKED('ada'));
+    await t.start(ASKS.replace('INPUT', "'"));
+    await asks(t, 'Press enter to continue');
+    await t.click('stop');
+    expect('Stop at END', await t.state().then((s) => [s.state, s.frames, s.run, s.stop].join()), 'idle,0,true,false');
+    await t.works('Stop at END');
   },
 
   // A program on a phone: it has the page, and is typed to by the phone's keyboard, by touch alone
@@ -304,6 +338,32 @@ const checks = {
     await key('Esc');
     expect('after Esc of the bar', (await t.wait('ended', 'error')).state, 'ended');
     expect('the editor is back', await t.page.eval('getComputedStyle(document.getElementById("source")).display'), 'block');
+
+    // a console program: a tap on its text brings the keyboard, for the line behind the text
+    await t.page.eval('document.getElementById("source").value = ' + JSON.stringify(ASKS) + '; 1');
+    const at = await box('document.getElementById("run")');
+    await tap((at[0] + at[2]) / 2, (at[1] + at[3]) / 2);
+    await asks(t, 'Name? ');
+    const field = 'document.querySelector("#console input")';
+    const f = await frame();
+    await tap(f[0] + 200, f[1] + 200);
+    await until('the line to have the focus', () => t.inFrame('document.activeElement === ' + field), 3000);
+    await t.page.eval('qbCover(340); 1');
+    await until('a smaller frame for it', async () => (await frame())[3] <= 504);
+    for (const text of ['Z', 'Zo', 'Zoë'])
+      await t.page.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await t.page.send('Input.insertText', { text: 'Zoë' });
+    const enter = async () => {
+      await t.page.key('keyDown', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+      await t.page.key('keyUp', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    };
+    await enter();
+    await asks(t, 'Press enter to continue');
+    expect('the line is in sight', await t.inFrame('(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(' + field + '.getBoundingClientRect())'), true);
+    await enter();
+    expect('after the last Enter', (await t.wait('ended', 'error')).state, 'ended');
+    expect('its output', await t.output(), ASKED('Zoë'));
+    await t.page.eval('qbCover(0); 1');
   },
 
   async basicerror(t) {

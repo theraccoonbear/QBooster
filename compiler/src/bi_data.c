@@ -33,6 +33,7 @@ static void emit_data(Emitter *E, Stmt *st) {
 }
 
 static void sema_read(Sema *s, Stmt *st) {
+    st->own_order = 1;
     if (!st->nargs)
         fatal_at(st->line, "READ needs a variable");
     for (int i = 0; i < st->nargs; i++) {

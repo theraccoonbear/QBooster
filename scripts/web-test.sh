@@ -25,6 +25,9 @@
 # runtime/tests/browser/ask.bas, answered with keys and by the phone's keyboard, with composed
 # text and the text cursor in view.
 #
+# INPUT in a console program (docs/adr/1830-*.md): the input_console* cases, their '< lines typed into the page's
+# field, and runtime/tests/browser/ask_line.bas and ask_console.bas, answered with keys and by the phone's keyboard.
+#
 # Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
@@ -139,6 +142,7 @@ if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
         win_keys_early win_input_keys win_input_early win_input_image win_input_state
         win_input_dollar_keys win_input_dollar_state win_input_dollar_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
+        input_console input_console_types input_console_targets input_console_text input_console_end input_dest_console
         filedrop_window window_place_window screenmove_window name_slash name_slash_order)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue
@@ -182,6 +186,10 @@ scripts/web-build.sh --touch '{ "pad": true, "keyboard": true }' runtime/tests/b
 said=$(scripts/web-build.sh --touch '{ "pad": 1 }' runtime/tests/browser/typed.bas "$OUT/typed_bad" 2>&1)
 [ $? -eq 2 ] && [ "$said" = "web-build: --touch: the touch layout: pad must be true" ] || die "web-build.sh --touch with a bad layout was not refused: $said"
 scripts/web-build.sh runtime/tests/browser/ask.bas "$OUT/ask" >/dev/null || die "cannot build ask for the browser"
+# the line of console input (docs/adr/1830-*.md)
+for name in ask_line ask_console; do
+    scripts/web-build.sh "runtime/tests/browser/$name.bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
+done
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
 # _TITLE as the page's title (docs/adr/1337-*.md)
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
@@ -341,6 +349,11 @@ for mech in jspi asyncify; do
     # INPUT, answered with keys and by the phone's keyboard (docs/adr/1599-*.md)
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask --touch 1 --shot "$OUT/ask-$mech.png"
+    # the line of console input in the page (docs/adr/1830-*.md)
+    for name in ask_line ask_console; do
+        check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name"
+        check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name" --touch 1 --shot "$OUT/$name-$mech.png"
+    done
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
         --name early_keys --expected runtime/tests/browser/early_keys.txt
