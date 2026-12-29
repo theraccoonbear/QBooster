@@ -693,6 +693,16 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/fetch-web-clang.sh
       - run: scripts/dev.sh make TARGET=wasm web-run-test
+      # our own compiler, when the cache has it; it is built only by web-llvm.yml
+      - id: own
+        uses: ./.github/actions/web-llvm
+        with: { mode: restore }
+      - if: steps.own.outputs.hit == 'true'
+        run: scripts/dev.sh scripts/web-run-test.sh --compiler own
+      - if: steps.own.outputs.hit != 'true'
+        run: echo "::warning::$ABSENT"; echo "$ABSENT" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          ABSENT: Our own Clang is not in the Actions cache, so only the interim compiler was tested. Start the workflow web-llvm on main to build it (docs/adr/1728-*.md).
 
   # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
   # in headless Chrome. What the site publishes of it (scripts/web-ide-publish.sh, docs/adr/1767-*.md) is kept

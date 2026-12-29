@@ -1,0 +1,5 @@
+bound: [one] [two] [thr]
+grown: [one] [two] [thr] [] []
+stored: [ONE] [x  ] [longer than its field] [] []
+shrunk: [ONE] [x  ]
+file: [onetwothronetwothronetwothr]
