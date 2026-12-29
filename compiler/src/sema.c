@@ -775,7 +775,8 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     if (d->ndims > MAX_ARRAY_DIMS)
         fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
     int fixlen = fixlen_of(s, d, 0);
-    int is_const = !redim && !dyn;
+    int open = d->ndims < 0; /* STATIC name(): a REDIM or the first subscript says how many dimensions */
+    int is_const = !redim && !dyn && !open;
     for (int i = 0; i < 2 * d->ndims; i++) {
         Expr *b = d->bounds[i];
         if (!b)
@@ -784,8 +785,6 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
         sx_need_num(b, "an array bound");
         is_const = is_const && const_expr(b);
     }
-    if (persist && !redim && !is_const)
-        fatal_at(d->line, "a STATIC array with bounds that are not constant is not supported yet ('%s')", d->name);
     if (d->as_type == QT_UDT)
         d->udt = need_udt(s, d->udt_name, d->line);
     QType t = d->as_type != QT_NONE ? d->as_type : array_type(s, d->name, d->suffix, d->deft, d->line);
@@ -797,10 +796,24 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     if (t == QT_UDT && !d->udt)
         d->udt = a->udt;
     Var *v = find_typed_of(s, d->name, t, 1);
+    /* qb64pe: "Name already in use" for a second name(), "Array already listed as STATIC" for name(bounds) */
+    Var *named = v && v->opened_in ? v : d->as_type != QT_NONE ? a : NULL;
+    if (s->cur->static_decl && s->proc && named && named->opened_in == s->proc)
+        fatal_at(d->line, "array '%s%s' is already defined", d->name, d->suffix);
     /* a second DIM of a dynamic array allocates it again, or raises error 10
      * at run time if it is allocated (conformance/arr_dup) */
     int same_scope = v && (v->owner == s->proc || !s->proc);
-    if (v && (redim || (same_scope && !v->is_static && !is_const))) {
+    /* STATIC name() is the SHARED array of that name and type if there is one (conformance/static_array_shared) */
+    int is_shared = v && open && !same_scope;
+    int opened = v && !s->cur->static_decl && ((same_scope && v->open) || (s->proc && v->opened_in == s->proc));
+    if (persist && !redim && !is_const && !open && !opened)
+        fatal_at(d->line, "a STATIC array with bounds that are not constant is not supported yet ('%s')", d->name);
+    if (is_shared) {
+        v->opened_in = s->proc;
+        d->var = v;
+        return;
+    }
+    if (v && (redim || opened || (same_scope && !v->is_static && !is_const && !open))) {
         if (d->as_type != QT_NONE && v->fixlen != fixlen) {
             if (v->fixlen)
                 fatal_at(d->line, "array '%s' was declared AS STRING * %d", d->name, v->fixlen);
@@ -825,6 +838,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     v->persist = persist;
     v->fixlen = fixlen ? fixlen : v->deffix;
     v->is_static = is_const;
+    v->open = open;
     if (is_const)
         v->bounds = d->bounds;
     d->var = v;
@@ -1194,6 +1208,7 @@ static void type_args_for_proc(Sema *s, Proc *pr, Expr **args, int nargs, Conv *
                 fatal_at(a->line, "argument %d of %s must be an array, written name()", i + 1, pr->name);
             if (v->type != pt || v->udt != pr->params[i].udt || v->fixlen != param_fix(s, &pr->params[i]))
                 fatal_at(a->line, "Incorrect array type passed to sub");
+            v->passed = 1;
             set_from_var(a, v);
             (*refs)[i] = 1;
             continue;

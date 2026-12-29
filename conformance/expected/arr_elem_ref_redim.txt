@@ -1,0 +1,18 @@
+ 106 [vvvv 2900] [vvvv 2900] stored  300 qq 200 [new 100]
+ 106 [vvvv 2900] [vvvv 2900] stored  300 qq 5000 [new 100]
+ 6 [v 2900] [v 2900] stored  300 qq 200 [new 100]
+ 5 [v 100] [v 100] stored  300 qq 200 [new 100]
+ 6 [v 2900] [v 2900] stored  300 qq 5000 [new 100]
+ 6 [v 2900] [v 2900] stored  300 qq 200 [new 100]
+ 5 [v 100] [v 100] stored  300 qq 200 [new 100]
+ 6 [v 2900] [v 2900] stored  300 qq 5000 [new 100]
+[v 2900]  150 []
+both both [v 2901] 200 []
+ 6 [v 2900] [v 2900] stored  300 qq 300  200 [new 100]
+[v 2900] 200  200 []
+ 6 [v 2900] [v 2900] stored  300 qq 200 [new 100]
+ 6 [v 2900] [v 2900] stored  300 qq 200 [new 100]
+-1  10 
+eptv 2900 200 
+[r 3] stored 10 []
+[r 3] stored 10 [r 3]

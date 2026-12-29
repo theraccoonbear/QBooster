@@ -1,18 +1,22 @@
 name: web-llvm
 description: >-
   Look up, restore or save the page's own Clang and LLD (scripts/web-llvm.sh, docs/adr/1728-*.md) in the
-  Actions cache, under a key that is a hash over every input of its build. The cache is the only place it
-  is kept in: this action may use nothing but actions/cache (scripts/web-unpublished-test.sh).
+  Actions cache, under a key that is a hash over every input of its build. When the cache does not have it, it
+  comes from the browser IDE on the Pages site (scripts/fetch-web-llvm.sh). This action may use nothing but
+  actions/cache, so that it makes no artifact of it (scripts/web-unpublished-test.sh).
 
 inputs:
   mode:
-    description: look (is it there?), restore or save; what is restored or saved must be the pinned build
+    description: >-
+      look (does the cache have it?); restore; need, which builds it when neither the cache nor the site has it
+      (25 minutes; the job needs the dev image), and fails without it; or save. What is restored, built or saved
+      must be the pinned build
     required: true
 
 outputs:
   hit:
-    description: "'true' when the cache has the compiler"
-    value: ${{ steps.cache.outputs.cache-hit == 'true' }}
+    description: "'true' when the cache has the compiler, or, but for look, when it is there now"
+    value: ${{ steps.cache.outputs.cache-hit == 'true' || steps.fetch.outputs.hit == 'true' }}
 
 runs:
   using: composite
@@ -21,16 +25,23 @@ runs:
       shell: bash
       run: echo "key=$(scripts/web-llvm.sh key)" >> "$GITHUB_OUTPUT"
     - id: cache
-      if: inputs.mode == 'look' || inputs.mode == 'restore'
+      if: inputs.mode != 'save'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/web-llvm
         key: ${{ steps.key.outputs.key }}
         lookup-only: ${{ inputs.mode == 'look' }}
-    - if: inputs.mode == 'save' || (inputs.mode == 'restore' && steps.cache.outputs.cache-hit == 'true')
+    # 3: no published version has it, which is an answer
+    - id: fetch
+      if: (inputs.mode == 'restore' || inputs.mode == 'need') && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: scripts/fetch-web-llvm.sh $OR_BUILD && echo hit=true >> "$GITHUB_OUTPUT" || [ $? -eq 3 ]
+      env:
+        OR_BUILD: ${{ inputs.mode == 'need' && '--or-build' || '' }}
+    - if: inputs.mode == 'save' || (inputs.mode != 'look' && steps.cache.outputs.cache-hit == 'true')
       shell: bash
       run: scripts/web-llvm.sh verify
-    - if: inputs.mode == 'save'
+    - if: inputs.mode == 'save' || steps.fetch.outputs.built == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/web-llvm

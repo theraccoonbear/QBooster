@@ -8,6 +8,7 @@ jspi/qb64pe.js
 jspi/qb64pe.wasm
 licenses/QB64-PE.txt
 licenses/compiler/*.txt
+licenses/compiler/manifest.json
 licenses/kit/Emscripten.txt
 licenses/kit/LLVM.txt
 licenses/kit/QBooster-third-party.md
