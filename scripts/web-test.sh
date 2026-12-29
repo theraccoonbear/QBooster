@@ -90,6 +90,8 @@
 #     runtime/tests/browser/http_keepalive.bas POSTs a small body and one over
 #     64 KiB: the first must reach fetch with keepalive: true, the second
 #     without it (--check keepalive).
+#   - the start_dir page is also loaded with each of its files missing, cut short or silent
+#     (scripts/web-load-test.mjs): it asks once more, and then names the file (docs/adr/1066-*.md).
 #   - console_end is also loaded once with WebAssembly.promising deleted and no
 #     ?wasm=: the page must take the Asyncify build (docs/adr/1066-*.md).
 #
@@ -388,6 +390,16 @@ for mech in jspi asyncify; do
         check 180 --url "${base}web-test/http_keepalive/?args=${base}mock" --wasm "$mech" --check keepalive
     fi
 done
+# each file of a page that does not come, in each way (docs/adr/1066-*.md); the IDE's page has a shell too, and
+# scripts/web-ide-site-test.sh does the same with the JSPI build there
+if [ -d "$OUT/start_dir" ]; then
+    if timeout 600 node scripts/web-load-test.mjs --chrome "$CHROME" --url "$base" --path web-test/start_dir/ --query '?wasm=asyncify' \
+        --name start_dir --want 6 --old 1 </dev/null; then
+        passed=$((passed + 1))
+    else
+        failed=$((failed + 1))
+    fi
+fi
 # A browser with WebAssembly.Suspending but not WebAssembly.promising gets the
 # Asyncify build with no ?wasm= (docs/adr/1066-*.md)
 if [ -d "$OUT/console_end" ]; then

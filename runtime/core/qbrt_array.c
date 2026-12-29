@@ -108,8 +108,14 @@ static void release(qbrt_array *a) {
 /* Sets the bounds and allocates zeroed elements. A count of zero raises
  * error 5 and still allocates (one element, which no subscript reaches),
  * as the generated code does; a negative count is an error 5 that leaves
- * the array unallocated (qb64pe goes on to fail with "Out of memory"). */
-static void allocate(qbrt_array *a, const int64_t *bounds) {
+ * the array unallocated (qb64pe goes on to fail with "Out of memory").
+ * With keep, an array of strings takes over its first strings (the lesser of
+ * keep_n and the new count, none for a count of zero), and keep has NULL in
+ * their place. A string that a FIELD statement bound to a file loses that,
+ * as the copy that qb64pe makes has never had it (conformance/arr_preserve_field).
+ * One that a caller's statement still uses stays behind, as qb64pe's does, and
+ * the new array gets a copy (conformance/arr_elem_ref_redim). */
+static void allocate_keeping(qbrt_array *a, const int64_t *bounds, qbrt_str **keep, uint64_t keep_n) {
     uint64_t elems = 1;
     for (int d = 0; d < a->ndims; d++) {
         int64_t lo = bounds[2 * d], n = bounds[2 * d + 1] - lo + 1;
@@ -117,6 +123,7 @@ static void allocate(qbrt_array *a, const int64_t *bounds) {
             qbrt_error(5);
             if (n < 0)
                 return;
+            keep_n = 0;
         }
         a->lb[d] = lo;
         a->n[d] = n;
@@ -142,13 +149,30 @@ static void allocate(qbrt_array *a, const int64_t *bounds) {
     }
     if (a->flags & QBRT_ARR_STR) {
         qbrt_str **s = p;
-        for (uint64_t i = 0; i < elems; i++)
-            s[i] = qbrt_str_new_var();
+        for (uint64_t i = 0; i < elems; i++) {
+            if (i >= keep_n) {
+                s[i] = qbrt_str_new_var();
+                continue;
+            }
+            if (keep[i]->pins) {
+                s[i] = qbrt_str_new_var();
+                qbrt_str_set(s[i], keep[i]);
+                continue;
+            }
+            s[i] = keep[i];
+            keep[i] = NULL;
+            if (s[i]->field)
+                qbrt_field_free(s[i]);
+        }
     }
     a->data = p;
     a->flags |= QBRT_ARR_ALLOC;
     if (a->ops)
         each_udt(a, (int64_t)elems, a->ops->init);
+}
+
+static void allocate(qbrt_array *a, const int64_t *bounds) {
+    allocate_keeping(a, bounds, NULL, 0);
 }
 
 void qbrt_arr_dim(qbrt_array *a, int32_t is_static, const int64_t *bounds) {
@@ -175,7 +199,9 @@ void qbrt_arr_redim(qbrt_array *a, const int64_t *bounds) {
 /* REDIM _PRESERVE: the new array takes the first min(old, new) elements of
  * the old one in memory order (the first subscript varies fastest), not by
  * subscript, so they move when a lower dimension changes. An array that is
- * not allocated is simply allocated (conformance/arr_preserve*). */
+ * not allocated is simply allocated (conformance/arr_preserve*). Strings are
+ * taken over, not copied, so a growing array does not pay for all its text at
+ * each step (#795). */
 void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds) {
     if (a->flags & QBRT_ARR_STATIC) {
         qbrt_error(10);
@@ -189,18 +215,15 @@ void qbrt_arr_redim_preserve(qbrt_array *a, const int64_t *bounds) {
     uint64_t old_total = 1;
     for (int d = 0; d < old.ndims; d++)
         old_total *= (uint64_t)old.n[d];
+    int is_str = (a->flags & QBRT_ARR_STR) != 0;
     set_unallocated(a);
-    allocate(a, bounds);
-    if (a->flags & QBRT_ARR_ALLOC) {
+    allocate_keeping(a, bounds, is_str ? old.data : NULL, is_str ? old_total : 0);
+    if ((a->flags & QBRT_ARR_ALLOC) && !is_str) {
         uint64_t new_total = 1;
         for (int d = 0; d < a->ndims; d++)
             new_total *= (uint64_t)a->n[d];
         uint64_t copy = old_total < new_total ? old_total : new_total;
-        if (a->flags & QBRT_ARR_STR) {
-            qbrt_str **dst = a->data, **src = old.data;
-            for (uint64_t i = 0; i < copy; i++)
-                qbrt_str_set(dst[i], src[i]);
-        } else if (copy && a->ops && a->ops->copy) {
+        if (copy && a->ops && a->ops->copy) {
             /* a TYPE with strings: the old values are freed below, so each
              * surviving one is copied by the TYPE's own copy (#575) */
             char *dst = a->data, *src = old.data;

@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # once a day, so that the site gets the newest SSS when nothing is merged here (docs/adr/1773-*.md)
+  schedule:
+    - cron: "23 9 * * *"
 
 # The Linux jobs run every step inside the dev image (scripts/dev.sh, docs/adr/1083-*.md).
 # Suites that take more than a minute or two run in jobs of their own, side by side
@@ -678,7 +681,7 @@ jobs:
 
   # The page that compiles and runs BASIC by itself (docs/adr/1731-*.md), in headless Chrome. The
   # compiler is fetched here, by checksum, because the container has no network. Nothing of it is
-  # kept: publishing it needs a go-ahead (scripts/web-unpublished-test.sh).
+  # kept (scripts/web-unpublished-test.sh); the IDE's page has a build of its own.
   web-run:
     runs-on: ubuntu-24.04
     env:
@@ -700,7 +703,8 @@ jobs:
           ABSENT: Our own Clang is not in the Actions cache, so only the interim compiler was tested. Start the workflow web-llvm on main to build it (docs/adr/1728-*.md).
 
   # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
-  # in headless Chrome. Nothing of it may be kept, screenshots included (scripts/web-unpublished-test.sh).
+  # in headless Chrome. What the site publishes of it (scripts/web-ide-publish.sh, docs/adr/1767-*.md) is kept
+  # for the site job; nothing else is, screenshots included (scripts/web-unpublished-test.sh).
   web-ide:
     runs-on: ubuntu-24.04
     env:
@@ -710,6 +714,13 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/fetch-web-clang.sh
       - run: scripts/dev.sh make TARGET=wasm web-ide-test
+      - run: scripts/dev.sh scripts/web-ide-publish.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-app-ide
+          path: build/web-apps/ide/
+          retention-days: 1
+          if-no-files-found: error
 
   # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
@@ -747,14 +758,19 @@ jobs:
   # The reusable workflow SSS's CI calls (.github/workflows/sss-web.yml, docs/adr/1518-*.md), called
   # here with the commit of sss.ref; its artifact is checked and nothing is deployed. The web job
   # above still builds SSS's page itself, because it also runs web-test and feeds the pages job.
+  # sss-web-ref also settles, once for the run, which SSS commit the site is published with: off pull
+  # requests the newest green commit of SSS's master (docs/adr/1773-*.md).
   sss-web-ref:
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.ref.outputs.sha }}
+      published: ${{ steps.ref.outputs.published }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: ref
-        run: echo "sha=$(grep -v '^#' sss.ref | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+        run: scripts/sss-published.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # Also the page the site job embeds at apps/sss/ (docs/adr/1550-*.md), so a push to main
   # builds it with the telemetry credentials, as the web job's page was built, and a pull
@@ -783,10 +799,12 @@ jobs:
   # The site (docs/adr/1550-*.md): the gallery, the shared page code in runtime/ and each
   # publishable app of apps/apps.json under apps/NAME/ (SSS: the reusable workflow's page).
   # scripts/apps-check.sh --site verifies it; headless Chrome then loads the gallery, follows an
-  # old-style SSS link and runs SSS from apps/sss/ (scripts/web-site-test.sh). The artifact `site`
-  # is what the pages job publishes.
+  # old-style SSS link, runs SSS from apps/sss/ and uses the IDE (scripts/web-site-test.sh). The artifact `site`
+  # is what the pages job publishes. All of that is with the SSS commit of sss.ref. Off pull requests
+  # scripts/sss-publish.sh then puts in SSS at the commit to publish, if that builds and starts; if not,
+  # the site stays as tested and the run's summary says so (docs/adr/1773-*.md).
   site:
-    needs: [sss-web-reusable, web-apps]
+    needs: [sss-web-ref, sss-web-reusable, web-apps, web-ide]
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -803,47 +821,70 @@ jobs:
       - run: scripts/web-site.sh --pages build/web-apps sss=build/sss-web-page
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh scripts/web-site-test.sh
+      - if: github.event_name != 'pull_request'
+        run: scripts/sss-publish.sh "$PUBLISHED" --pages build/web-apps
+        env:
+          PUBLISHED: ${{ needs.sss-web-ref.outputs.published }}
+          SSS_TOKEN: ${{ github.token }}
+          SSS_DB_URL: ${{ secrets.SSS_DB_URL }}
+          SSS_DB_KEY: ${{ secrets.SSS_DB_KEY }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site
           path: build/site/
+          retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: site-test
-          path: build/site-test/*.png
+          path: build/site-test/**/*.png
 
   # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
-  # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only
-  # pushes to main and pull requests from this repository deploy; a fork's never does. The web job
-  # (SSS's own page, web-test) must pass too.
+  # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only runs
+  # on main and pull requests from this repository deploy; a fork's never does. The web job
+  # (SSS's own page, web-test) must pass too. scripts/pages-deploy.sh makes one commit, stores what
+  # the site and the previews share once, and removes the previews of closed pull requests
+  # (docs/adr/1767-*.md). A preview is deployed by the base branch's script, so that a mistake in the
+  # script of a pull request reaches the branch only after the merge.
   pages:
     needs: [web, site]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pull-requests: read
+    # queue: max: without it a third job in the group cancels the one that waits (#407)
     concurrency:
       group: gh-pages
       cancel-in-progress: false
+      queue: max
     steps:
+      # off pull requests there is no base: its own commit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      # a base from before the script
+      - if: hashFiles('scripts/pages-deploy.sh') == ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site
           path: site
-      # keep_files: a deploy adds and replaces files and never removes another's directory
-      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: gh-pages
-          publish_dir: site
-          destination_dir: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}
-          keep_files: true
-          user_name: github-actions[bot]
-          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+      # a run that ends after a later one does not put its older site back
+      - if: github.event_name != 'pull_request'
+        id: order
+        run: scripts/pages-order.sh site >>"$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # without a number: main's site, at the root
+      - if: steps.order.outputs.deploy != 'false'
+        run: scripts/pages-deploy.sh site $PR_NUMBER
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
 
   pages-comment:
     needs: pages

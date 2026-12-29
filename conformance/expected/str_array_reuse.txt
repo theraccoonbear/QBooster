@@ -1,0 +1,28 @@
+Work 100  0  1516 
+ 1516 Work 4095  0  65867 
+ 65867 Work 4096  0  64547 
+ 64547 Work 4097  0  67281 
+ 67281 Work 9000  0  145502 
+ 145502 Work 100  0  1457 
+ 1457 
+Nested 0  0 
+Nested 1  0 
+Nested 2  0 
+Nested 3  0 
+ 4 
+Work 9000  0  148502 
+ 148502 
+ 0 
+ 1000  3 three 100 end 1000
+ 5000  4 three 100 end 5000
+ 9000  5 three 100 end 9000
+[] []-1  0 -1  0  0  0 
+[] [a] 0 -1  0 -1 -1  0 
+[a] [a]-1  0 -1  0  0  0 
+[a] [b] 0 -1  0 -1 -1  0 
+[ab] [a] 0 -1  0 -1  0 -1 
+[abc] [abd] 0 -1  0 -1 -1  0 
+[abc] [abcd] 0 -1  0 -1 -1  0 
+[long enough to need more than one word] [long enough to need more than one word]-1  0 -1  0  0  0 
+ 0 -1 -1  0 -1 -1 
+-1  0 -1  0 -1 

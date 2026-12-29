@@ -15,9 +15,10 @@ qb64pe passes every SUB/FUNCTION argument by reference. A numeric variable of th
 
 ## Decision
 
-- Every generated function takes `size_t qbm = qbrt_tmp_mark()` on entry and calls `qbrt_tmp_free_to(qbm)` after each statement that can make a temporary; a numeric statement without strings or calls (other than the builtins listed in ADR-0006) leaves the call out (#166). Released temporaries and freed variables with a 64-byte buffer are kept in a small pool for reuse. A string FUNCTION returns `qbrt_str_ret(RES)`, which turns its result variable into a temporary of the caller.
+- Every generated function takes `size_t qbm = qbrt_tmp_mark()` on entry and calls `qbrt_tmp_free_to(qbm)` after each statement that can make a temporary; a numeric statement without strings or calls (other than the builtins listed in ADR-0006) leaves the call out (#166). Released temporaries and freed variables with a 64-byte buffer are kept in a pool for reuse, at most 4096 of them, about 0.5 MB (#790: a procedure with a local string array of 1,000 elements, called often, took most of its time in `malloc` and `free` when the pool held 64). A string FUNCTION returns `qbrt_str_ret(RES)`, which turns its result variable into a temporary of the caller.
 - Numeric parameters are C pointers. A same-type unparenthesised variable is passed as its address; any other argument as a C99 compound literal `&(T){converted value}`, converted as a store would be.
 - A string variable argument, in parentheses or not, is passed as itself. Other string expressions are passed as they evaluate. The runtime string functions pass on their argument in the same cases as libqb.
+- A string element of an array, or of an element of a TYPE array, that a statement passes to a SUB or FUNCTION, or holds while it calls one, is *pinned* (`qbrt_str_pin`): it gets a place on the stack of temporaries, and a `REDIM` or `ERASE` of its array in the meantime leaves it to be freed when the statement ends (#797). The parameter keeps the text it had, and a store through it is not seen in the array. `REDIM _PRESERVE` gives the new array a copy of such an element instead of the string itself. qb64pe reads the freed string there: it prints the old text until a new string takes its place, so only that part is in `conformance/arr_elem_ref_redim`. Numeric and `STRING * n` elements are not covered.
 
 ## Consequences
 
@@ -25,4 +26,4 @@ Assigning to a string parameter can change a caller's variable through an expres
 
 ## Evidence
 
-`conformance/sub_byref.bas`, `func_return.bas`, `sub_scope.bas`; `runtime/core/qbrt_string.c`; libqb `qbs.cpp` and `string_functions.cpp`.
+`conformance/sub_byref.bas`, `func_return.bas`, `sub_scope.bas`, `arr_elem_ref_redim.bas`; `runtime/core/qbrt_string.c`; libqb `qbs.cpp` and `string_functions.cpp`.

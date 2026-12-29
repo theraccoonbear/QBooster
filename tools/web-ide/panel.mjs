@@ -128,9 +128,9 @@ export class Panel {
           p.status = 1;
           over('The program stopped by itself: ' + text);
         },
-        failed(text) {
+        failed(text, loading) {
           p.status = 1;
-          over('Internal error: the browser cannot run the compiled program: ' + text);
+          over(loading ? text.slice(0, -1) : 'Internal error: the browser cannot run the compiled program: ' + text);
         },
       });
     });

@@ -15,7 +15,7 @@ S=$(mktemp -d "$ROOT/build/web-run-pages-test.XXXXXX") || exit 2
 trap 'rm -rf -- "$S"' EXIT
 T=$S/tree P=$S/tree/build/web-run-pages
 
-mkdir -p "$S/bin" "$T/scripts" "$T/tools" "$T/runtime/backends" "$T/compiler/src" "$T/build/web-clang/include" || exit 2
+mkdir -p "$S/bin" "$T/scripts" "$T/tools" "$T/runtime/backends" "$T/compiler/src" "$T/build/web-clang/include" "$T/build/web-clang/licenses" || exit 2
 cp "$ROOT/scripts/web-run.sh" "$T/scripts/" || exit 2
 cp -r "$ROOT/tools/web-run" "$T/tools/" || exit 2
 cp -r "$ROOT/runtime/backends/browser" "$T/runtime/backends/" || exit 2

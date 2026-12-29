@@ -13,6 +13,8 @@ permissions:
 concurrency:
   group: gh-pages
   cancel-in-progress: false
+  # without it a third run in the group cancels the one that waits (#407)
+  queue: max
 
 jobs:
   remove-preview:
