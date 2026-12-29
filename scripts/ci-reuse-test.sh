@@ -23,6 +23,7 @@ finish() {
 
 # ci.yml: the jobs that make the site always run on main; every other one can be left out, by its own name
 SITE="changes gate pages pages-comment site sss-web-ref sss-web-reusable sss-web-reusable-check web-apps web-apps-list web-ide "
+site=${SITE% } site=${site// /|}
 without() { # WORKFLOW: the jobs that have no condition on their own name, or do not need the job that sets it
     awk '
         function end() { if (job != "" && !(cond && need)) print job }
@@ -129,7 +130,7 @@ windows (sss)|success'
 # the scratch repository: main, a pull request's branch, GitHub's merge of the two, and main's merge commit
 G=$T/repo
 g() { git -C "$G" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
-tests=$(cut -d '|' -f 1 <<<"$JOBS" | sed 's| [(/].*||' | sort -u | grep -vxE "All checks pass|${SITE// /|}")
+tests=$(cut -d '|' -f 1 <<<"$JOBS" | sed 's| [(/].*||' | sort -u | grep -vxE "All checks pass|$site")
 mkdir -p "$G/.github/workflows"
 git init -q "$G"
 g checkout -q -B main
@@ -195,7 +196,7 @@ most=$(grep -vxE 'ios|sss-http' <<<"$tests")
 fresh; call push
 gives reuse "$most" "Besides the site's jobs this run has: ios, sss-http." && grep -qF "actions/runs/7)" "$T/summary" && grep -qF "$TREE" "$T/summary"
 ok "push: the same files: ios, which the pull request left out, and sss-http, which it needs, run; the summary names the run" $?
-! grep -qE "\"(${SITE// /|})\"" "$T/out"; ok "push: no job of the site is left out" $?
+! grep -qE "\"($site)\"" "$T/out"; ok "push: no job of the site is left out" $?
 "$ROOT/scripts/ci-gate.sh" --reused "$(sed -n 's/^reuse=//p' "$T/out")" web=skipped build-test=skipped ios=success >/dev/null &&
     ! "$ROOT/scripts/ci-gate.sh" --reused "$(sed -n 's/^reuse=//p' "$T/out")" web=skipped ios=skipped >/dev/null
 ok "push: the gate reads the list" $?
