@@ -32,5 +32,5 @@ qb64pe has the same defect. Its order is fixed by its C++ and g++ (ADR-1129), an
 ## Evidence
 
 - `conformance/elem_ref_num`, `elem_ref_str`, `elem_ref_whole`, `elem_ref_stmt`: each form with a FUNCTION that gives the array more elements, fewer, or new ones. They hold only forms whose output is the same in qb64pe when freed memory is overwritten (`MALLOC_PERTURB_`).
-- `conformance/elem_ref_order`: the order of evaluation of every form.
-- `runtime/tests/host/elem_address_last`: the forms in which qb64pe uses freed memory, which cannot be blessed. CI runs it under AddressSanitizer and UndefinedBehaviorSanitizer; the C of the compiler before this change fails there with a heap-use-after-free. Its expected output was compared with qb64pe running the same statements with the calls written before them.
+- `conformance/elem_ref_order`, `elem_ref_input`, `elem_ref_wave`: the order of evaluation of every form. Keyboard `INPUT` evaluates the subscripts of each target once, in turn, before it reads; a number in a TYPE element had them evaluated again by each store.
+- `runtime/tests/host/elem_address_last`, `elem_address_gfx`, `elem_address_input`: the forms in which qb64pe uses freed memory, which cannot be blessed. CI runs them under AddressSanitizer and UndefinedBehaviorSanitizer; the C of the compiler before this change fails there with a heap-use-after-free. The expected output of the first two was compared with qb64pe running the same statements with the calls written before them; that of the third is `elem_ref_input`'s where the array keeps its elements.

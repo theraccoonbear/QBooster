@@ -409,11 +409,10 @@ static void emit_kbd_input(Emitter *E, Stmt *st, int lineinput) {
     }
     if (st->mode & 2)
         ex_line(E, RT("print_raw") "(" RT("str_lit") "(\"? \", 2), 0);");
-    /* a number in a TYPE element has its subscripts evaluated by each store, as in qb64pe */
+    /* the subscripts of every target once, in turn (conformance/elem_ref_input) */
     ExHold *refs = xcalloc((size_t)n, sizeof *refs);
     for (int i = 0; late && i < n; i++)
-        if (st->args[i]->kind == EX_INDEX || st->args[i]->qt == QT_STRING)
-            refs[i] = (ExHold){st->args[i], 1, 1};
+        refs[i] = (ExHold){st->args[i], 1, 1};
     ex_hold(E, refs, n, 1);
     free(refs);
     for (int i = 0; i < n; i++) {

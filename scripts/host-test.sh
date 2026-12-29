@@ -18,8 +18,8 @@
 #     output without the step lines and exits with the same status.
 # NAME.txt is a handshake trace, written for these tests: the programs print
 # only string literals, and their output in straight-through mode is checked
-# against host-driven mode by the second check, not against qb64pe. (elem_address_last
-# prints values too: qb64pe uses freed memory in its statements; ADR-1822.)
+# against host-driven mode by the second check, not against qb64pe. (elem_address_*
+# print values too: qb64pe uses freed memory in their statements; ADR-1822.)
 #
 # --sanitize LIST builds the runtime with -fsanitize=LIST into build/san-LIST
 # (for example thread, or address,undefined) and links the tests with it;
