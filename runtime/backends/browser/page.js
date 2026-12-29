@@ -101,26 +101,38 @@
   var atEnd = true;  // the end of the text is in sight; false once a person has scrolled up
 
   // Text goes into a small piece at the end. A full one becomes a block, which the browser need not lay out again
-  // for every line and key that follow (docs/adr/1842-*.md). It draws a block whole, so none is large, and a line
-  // of more than 8192 characters goes on in the next one.
+  // for every line and key that follow (docs/adr/1842-*.md). It draws a block whole, so none is large. A line that
+  // the program has not finished stays out of it, except one of more than 8192 characters, which goes on in the
+  // next one.
   function show(text) {
     typed.appendData(text);
     rows += Math.ceil(text.length / 80);
-    if (rows >= 128 && text.endsWith('\n') || typed.length > 8192)
-      block();
+    if (text.endsWith('\n')) {
+      if (rows >= 128 || typed.length > 8192)
+        block(typed.length);
+    } else if (typed.length > 8192) {
+      block(typed.data.lastIndexOf('\n') + 1);
+      if (typed.length > 8192)
+        block(typed.length);
+    }
     if (keepConsole || !page.frames())
       con.hidden = false;
   }
 
-  function block() {
-    var div = document.createElement('div'), last = typed.parentNode;
+  // the first count characters of the piece become a block
+  function block(count) {
+    if (!count)
+      return;
+    var div = document.createElement('div'), last = typed.parentNode, rest = typed.data.slice(count);
+    var left = Math.ceil(rest.length / 80);
+    typed.deleteData(count, rest.length);
     con.insertBefore(div, last).appendChild(last);
     last = document.createElement('span');
-    typed = last.appendChild(document.createTextNode(''));
+    typed = last.appendChild(document.createTextNode(rest));
     div.after(last);
-    blocks.push(rows);
-    above += rows;
-    rows = 0;
+    blocks.push(rows - left);
+    above += rows - left;
+    rows = left;
     if (above > 110000)
       cut();
   }
@@ -131,7 +143,7 @@
     var top = con.scrollTop, height = con.scrollHeight, note = con.querySelector('p');
     if (!note) {
       note = document.createElement('p');
-      note.textContent = 'Only about the last 100,000 lines are kept here.';
+      note.textContent = 'Only the end of the text is kept here: about 100,000 lines, or fewer long ones.';
       con.prepend(note);
     }
     while (above > 100000) {

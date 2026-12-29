@@ -1,4 +1,4 @@
-' browser: much console output, by its arguments: rows N, line N (UTF-8 without a line end), wide N, endless, endline (docs/adr/1842-*.md)
+' browser: much console output, by its arguments: rows N, line N (UTF-8 without a line end), wide N, near N M (N lines of nearly 80 characters, then M parts of an unfinished one), endless, endline (docs/adr/1842-*.md)
 $CONSOLE:ONLY
 DIM x AS STRING, n AS LONG, i AS LONG
 n = VAL(COMMAND$(2))
@@ -17,6 +17,9 @@ SELECT CASE COMMAND$(1)
     CASE "wide"
         x = STRING$(999, "x")
         FOR i = 1 TO n: PRINT x: NEXT
+    CASE "near"
+        FOR i = 1 TO n: PRINT "w"; i; STRING$(72, "x"): NEXT
+        FOR i = 1 TO VAL(COMMAND$(3)): PRINT STRING$(100, "y");: NEXT
     CASE "endless"
         DO: i = i + 1: PRINT "row"; i: LOOP
     CASE "endline"

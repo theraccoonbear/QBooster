@@ -3,6 +3,7 @@
 //   rows     100,000 lines, all of them there, to be selected and in time, with the question behind them
 //   cut      more than are kept: the oldest go, and a person who has scrolled up keeps the place
 //   line     one long line of characters of 1 to 4 bytes: in pieces, and no character lost
+//   near     a question, short or long, that begins where a piece is nearly full: its line stays whole
 //   wide     more text than qbrtPage.output keeps: reading it fails
 //   endless, endline  the program prints for ever, with and without line ends: a button of the page around it
 //            removes its frame, as Stop does (docs/adr/1731-*.md), at once
@@ -19,6 +20,13 @@ export async function text(page, { say, fail, kind, url }, touch) {
   const whole = async (want, selected) => {
     check('the text', await page.eval(CON + '.textContent === ' + want), true);
     check('what is selected', await page.eval('(() => { getSelection().selectAllChildren(' + CON + '); const s = String(getSelection()); getSelection().removeAllRanges(); return s === ' + selected + '; })()'), true);
+  };
+  // the field for the answer: behind the question and in sight
+  const behind = async () => {
+    const at = await page.eval(`(() => { const field = document.querySelector('#console input'), f = field.getBoundingClientRect(), r = document.createRange();
+      r.selectNodeContents(field.previousSibling); const t = [...r.getClientRects()].pop();
+      return [Math.abs(t.bottom - f.bottom) < 6, Math.abs(t.right - f.left) < 2, f.bottom <= innerHeight && f.top >= 0]; })()`);
+    check('the field on the line of the question, behind it and in sight', at.join(), 'true,true,true');
   };
 
   if (kind === 'endless' || kind === 'endline') {
@@ -63,10 +71,7 @@ export async function text(page, { say, fail, kind, url }, touch) {
     const rows = 'Array.from({ length: 100000 }, (_, i) => "row " + (i + 1) + " \\n").join("") + "rows printed\\n"';
     check('the output', await page.eval('qbrtPage.output === ' + rows), true);
     await whole(rows + ' + "done: "', rows + ' + "done: "');
-    const at = await page.eval(`(() => { const field = document.querySelector('#console input'), f = field.getBoundingClientRect(), r = document.createRange();
-      r.selectNodeContents(field.previousSibling); const t = [...r.getClientRects()].pop();
-      return [Math.abs(t.bottom - f.bottom) < 6, Math.abs(t.right - f.left) < 2, f.bottom <= innerHeight && f.top >= 0]; })()`);
-    check('the field on the line of the question, behind it and in sight', at.join(), 'true,true,true');
+    await behind();
     // keys are answered at once with all that text above
     const key = Date.now();
     for (const c of 'abcdefghij')
@@ -80,7 +85,7 @@ export async function text(page, { say, fail, kind, url }, touch) {
     check('the answer', await page.eval('qbrtPage.output.endsWith("[abcdefghij]\\n")'), true);
   } else if (kind === 'cut') {
     await until('the first lines', () => page.eval('qbrtPage.output.endsWith("row 109000 \\n")'), 30000);
-    const NOTE = 'Only about the last 100,000 lines are kept here.';
+    const NOTE = 'Only the end of the text is kept here: about 100,000 lines, or fewer long ones.';
     const kept = async (what) => {
       const v = await page.eval(`(() => { const t = ${CON}.textContent, note = ${JSON.stringify(NOTE)}, rest = t.slice(note.length), lines = rest.split('\\n');
         return { note: t.startsWith(note) && t.lastIndexOf(note) === 0, end: qbrtPage.output.endsWith(rest), lines: lines.length, first: lines[0] }; })()`);
@@ -106,6 +111,8 @@ export async function text(page, { say, fail, kind, url }, touch) {
     if (after[1] > before[1] - 1000)
       fail('nothing above it went: ' + JSON.stringify([before, after]));
     await kept('115,000 lines');
+    check('over a picture the line at the top has the ground of the text', await page.eval(`(() => { const stage = document.getElementById('stage'), ground = (e) => getComputedStyle(${CON}.querySelector(e)).backgroundColor;
+      stage.classList.add('asking'); const same = ground('p') === ground('span') && ground('p') !== 'rgba(0, 0, 0, 0)'; stage.classList.remove('asking'); return same; })()`), true);
     await file('ask');
     await until('the question', () => page.eval(ASKS));
     check('the question is in sight', await page.eval('(() => { const r = document.querySelector("#console input").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()'), true);
@@ -119,6 +126,14 @@ export async function text(page, { say, fail, kind, url }, touch) {
       fail('the pieces are ' + sizes);
     // a selection has a line end between two pieces
     await whole(want + ' + "\\ndone: "', pieces + '.map((t) => t.replace(/\\n$/, "")).join("\\n")');
+  } else if (kind === 'near') {
+    await until('the question', () => page.eval(ASKS), 20000);
+    const [, n, m] = await page.eval('new URLSearchParams(location.search).get("args").split(" ")');
+    const want = `Array.from({ length: ${n} }, (_, i) => "w " + (i + 1) + " " + "x".repeat(72) + "\\n").join("") + "y".repeat(${m * 100}) + "done: "`;
+    await whole(want, want);
+    check('the line of the question', await page.eval(CON + '.querySelector("input").previousSibling.textContent.split("\\n").pop() === "y".repeat(' + m * 100 + ') + "done: "'), true);
+    if (m === '0')
+      await behind();
   } else if (kind === 'wide') {
     await until('the question', () => page.eval(ASKS), 30000);
     check('the output', await page.eval('(() => { try { return qbrtPage.output.length; } catch (e) { return e.message; } })()'),

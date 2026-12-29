@@ -96,7 +96,7 @@
 //   line  runtime/tests/browser/ask_line.bas and ask_console.bas: the line of console input in the page, on a
 //         computer or, with --touch 1, on a phone (scripts/web-test-keyboard.mjs; docs/adr/1830-*.md)
 //   text  runtime/tests/browser/long_text.bas: much console text, and programs that print for ever
-//         (scripts/web-test-text.mjs, with --kind rows|cut|line|wide|endless|endline; docs/adr/1842-*.md)
+//         (scripts/web-test-text.mjs, with --kind rows|cut|line|near|wide|endless|endline; docs/adr/1842-*.md)
 //   keyswitch  with --touch 1: typed.bas with a pad and a button for the keyboard
 //   qtrek  without --touch: the game's screens and keys, and its high score after a reload
 //         (pinned() and qtrekHighScore() below).

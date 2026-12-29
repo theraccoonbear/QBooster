@@ -367,6 +367,10 @@ rows rows+94000
 cut rows+109000
 line line+40000
 wide wide+17000
+near near+105+0
+near near+70+50
+near near+50+43
+near near+40+79
 EOF
     for kind in endless endline; do
         check 120 --url "${base}web-test/long_text/" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"
