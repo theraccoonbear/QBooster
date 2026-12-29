@@ -868,9 +868,13 @@ static int overridden(Expr *e) {
     return 0;
 }
 
-/* An array allocated once: REDIM of it is an error, and ERASE keeps its memory. */
+/* No SUB or FUNCTION that a statement calls can free the array's memory: it is
+ * allocated once (REDIM of it is an error, and ERASE keeps its memory), or it
+ * is a local array of this call that no other procedure gets. */
 static int never_moves(Var *a) {
-    return a->is_static && (a->kind == VK_GLOBAL || a->persist);
+    if (a->is_static && (a->kind == VK_GLOBAL || a->persist))
+        return 1;
+    return a->kind == VK_LOCAL && !a->persist && !a->passed;
 }
 
 /* The string that the expression gives can be an array element or an element of

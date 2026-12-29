@@ -20,5 +20,19 @@
  50 [m 50  ]  5 abc    s 50 60  0 []
  3 w 3 g 3   3 u 3 f 3    0 [] g 3   0 f 3    5 five six 7 eight
  5 five six   7 [] eight 
+ 50 w 50  z 50-50  5 five six 7 
+ 200  0 [] [] 7 
+deep 3  100  101 
+deep 2  3050  3051 
+deep 1  2050  2051 
+deep 0  1050  1051 
+own 3  100 top
+own 2  3000 z 3
+own 1  2000 z 2
+own 0  1000 z 1
+ 0 z 0
+ 0 z 1+
+ 1 z 2+
+ 2 z 3+
  1050  100 
  1000  100 

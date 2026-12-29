@@ -36,6 +36,9 @@ CALL fill: CALL keepr(r(50).n): PRINT UBOUND(r); r(50).n
 CALL fill: CALL whole(r(50)): PRINT UBOUND(r); r(50).n; "["; r(50).s; "]"
 c(3) = 3: w(3) = "w 3": g(3) = "g 3": u(3).n = 3: u(3).s = "u 3": u(3).f = "f 3"
 CALL fixed(c(3), w(3), g(3), u(3).n, u(3).s, u(3).f): PRINT c(3); w(3); " "; g(3); u(3).n; "["; u(3).s; "] "; u(3).f
+CALL locals
+CALL deep(3, 100)
+CALL own(3, 100, "top")
 CALL fill: PRINT a(50) + again(100); UBOUND(a)
 CALL fill: PRINT plus(a(50), again(100)); UBOUND(a)
 SYSTEM
@@ -145,4 +148,30 @@ SUB fixed (v, v$, g$, n, s$, f$)
     PRINT v; "["; v$; "] "; g$; n; f$;
     v = 5: v$ = "five": g$ = "six": n = 7: f$ = "eight"
     PRINT v; v$; " "; g$; n; f$
+END SUB
+SUB locals
+    REDIM lp(1000) AS LONG, lw(1000) AS STRING * 5, lz(1000) AS STRING, lk(1000) AS LONG
+    FOR j = 0 TO 1000: lp(j) = j: lw(j) = "w" + STR$(j): lz(j) = "z" + STR$(j): lk(j) = -j: NEXT
+    CALL local3(lp(), lp(50), lw(), lw(50), lz(), lz(50), lk(50))
+    PRINT UBOUND(lp); lp(50); "["; lw(50); "] ["; lz(50); "]"; lk(50)
+END SUB
+SUB local3 (lp() AS LONG, v, lw() AS STRING * 5, v$, lz() AS STRING, u$, k)
+    REDIM lp(200) AS LONG, lw(200) AS STRING * 5, lz(200) AS STRING
+    PRINT v; v$; " "; u$; k;
+    v = 5: v$ = "five": u$ = "six": k = 7
+    PRINT v; v$; " "; u$; k
+END SUB
+SUB deep (d, v) STATIC
+    REDIM lp(1000) AS LONG
+    PRINT "deep"; d; v;
+    v = v + 1: PRINT v
+    FOR j = 0 TO 1000: lp(j) = d * 1000 + j: NEXT
+    IF d THEN CALL deep(d - 1, lp(50))
+END SUB
+SUB own (d, v, v$)
+    REDIM lp(1000) AS LONG, lz(1000) AS STRING
+    PRINT "own"; d; v; v$
+    lp(50) = d * 1000: lz(50) = "z" + STR$(d)
+    IF d THEN CALL own(d - 1, lp(50), lz(50))
+    v = d: v$ = v$ + "+": PRINT lp(50); lz(50)
 END SUB
