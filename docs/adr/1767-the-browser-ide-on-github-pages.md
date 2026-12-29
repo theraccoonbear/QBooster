@@ -147,4 +147,4 @@ Both versions as published, from GitHub Pages, one after the other in headless C
 - A small program needs about 80 to 100 MiB more than with the interim compiler, and so does SSS with one worker; with two workers SSS needs about the same. Why was not looked into.
 - The time of a first F5 is the download. It varied between 11 and 19 s for the same files.
 - `scripts/fetch-web-llvm.sh` took 35 s from the published preview. In the pull request's first full run neither the cache nor the site had the compiler, and the job `web-ide` built it.
-- The page builds the IDE's own source in 10.0 s on a CI runner, in 32 parts, with 245 MB for the largest tool (`web-ide-self`).
+- The page builds the IDE's own source in 10.0 and 14.7 s on CI runners, in 32 parts, with 245 MB for the largest tool (`web-ide-self`).

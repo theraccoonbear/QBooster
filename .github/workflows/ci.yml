@@ -5,14 +5,17 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # once a day, so that the site gets the newest SSS when nothing is merged here (docs/adr/1773-*.md)
+  # once a day: every job, when main has changed since its last complete green run (docs/adr/1802-*.md);
+  # else the site's jobs alone, so that the site gets the newest SSS (docs/adr/1773-*.md)
   schedule:
     - cron: "23 9 * * *"
 
 # The Linux jobs run every step inside the dev image (scripts/dev.sh, docs/adr/1083-*.md).
 # Suites that take more than a minute or two run in jobs of their own, side by side
 # (docs/adr/1307-*.md); the SSS game and console tests reuse the objects of identical earlier
-# compiles through .github/actions/cc-cache, and every test still runs.
+# compiles through .github/actions/cc-cache, and every test still runs. Every job that does not make the
+# site has a condition on needs.changes.outputs.reuse, so that a push to main does not repeat what a pull
+# request's run has tested with the same files (scripts/ci-reuse.sh, docs/adr/1802-*.md).
 env:
   QBOOSTER_ENGINE: docker
 
@@ -29,6 +32,8 @@ concurrency:
 
 jobs:
   build-test:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'build-test') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -41,6 +46,8 @@ jobs:
         uses: ./.github/actions/upload-conformance-outputs
 
   sss-tests:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sss-tests') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -71,6 +78,8 @@ jobs:
   # The oracle programs besides SSS (oracle-programs.ref) built with qbooster against the transcripts
   # of their qb64pe builds, gated by conformance/oracle-passing.txt (docs/adr/1345-*.md).
   oracle-programs:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'oracle-programs') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -90,6 +99,8 @@ jobs:
   # Actions cache, keyed by the oracle's inputs (--key: pinned commit and sha256, qb64pe version,
   # the oracle scripts); on a miss make qb64pe-test regenerates it first and the job saves it.
   qb64pe-tests:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'qb64pe-tests') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -127,6 +138,8 @@ jobs:
   # development files; the portability jobs keep the C-compiler-only build, and sdl2-macos runs the
   # backend on macOS.
   sdl2:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sdl2') }}
     runs-on: ubuntu-24.04
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -157,6 +170,8 @@ jobs:
 
   # SSS's console tests on the SDL2 backend, with the sdl2 job's dummy drivers.
   sdl2-sss:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sdl2-sss') }}
     runs-on: ubuntu-24.04
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -182,6 +197,8 @@ jobs:
   # sss-macos (docs/adr/1462-*.md); and it runs the headless build's make test and libretro-test
   # on macOS, which had a portability job of their own (docs/adr/1307-*.md, addendum).
   sdl2-macos:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sdl2-macos') }}
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -246,11 +263,17 @@ jobs:
         uses: ./.github/actions/upload-conformance-outputs
 
   # Whether a pull request changes a path the ios job alone covers (scripts/ci-ios-paths.sh,
-  # docs/adr/1307-*.md, addendum). Off pull requests and on train/* it always says run.
+  # docs/adr/1307-*.md, addendum). Off pull requests and on train/* it always says run. And which jobs a run
+  # on main leaves out, because a finished run has tested the same files (scripts/ci-reuse.sh, docs/adr/1802-*.md).
   changes:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     outputs:
       ios: ${{ steps.ios.outputs.ios }}
+      mode: ${{ steps.reuse.outputs.mode }}
+      reuse: ${{ steps.reuse.outputs.reuse }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -260,6 +283,10 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref }}
+      - id: reuse
+        run: scripts/ci-reuse.sh "$GITHUB_EVENT_NAME" >>"$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # The iOS build (docs/adr/1073-*.md): SDL2 built from source for the iOS simulator and device
   # SDKs (pinned release and checksum, cached), the launch probe as a simulator app straight
@@ -269,7 +296,7 @@ jobs:
   # One macOS job per run; on a pull request only when the changes job says an iOS path changed.
   ios:
     needs: [changes, sss-http]
-    if: needs.changes.outputs.ios == 'true'
+    if: ${{ needs.changes.outputs.ios == 'true' && !contains(fromJSON(needs.changes.outputs.reuse), 'ios') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -323,6 +350,8 @@ jobs:
   # (ratchet: conformance/sss-render-passing.txt) and the scripted playthrough and tutorial runs,
   # each against the qb64pe build's records in conformance/sss-game/ (docs/adr/1049-*.md).
   sss-game:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sss-game') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -360,6 +389,8 @@ jobs:
   # goldens and milestone records, straight through and host-driven. A job of its own, so the
   # headless build's output is untouched.
   sss-game-sdl2:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sss-game-sdl2') }}
     runs-on: ubuntu-24.04
     env:
       SDL: env BACKEND=sdl2 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -407,6 +438,8 @@ jobs:
   # (the mock uses _OPENHOST), both in the dev image. The test steps run with no network; the
   # mock listens on 127.0.0.1 inside the container.
   sss-http:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'sss-http') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -427,8 +460,9 @@ jobs:
   # and the probe's output must equal the Linux job's qb64pe build (ADR-1465). The throwaway test
   # CA is trusted in the runner's keychain for the run.
   http-macos:
+    needs: [changes, sss-http]
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'http-macos') }}
     runs-on: macos-latest
-    needs: sss-http
     timeout-minutes: 20
     env:
       QBOOSTER_TRUST_TEST_CA: "1"
@@ -448,8 +482,9 @@ jobs:
   # and the certificates come from the MSYS environment's gcc and OpenSSL 3; the throwaway test
   # CA is trusted in the runner's machine store for the run.
   http-windows:
+    needs: [changes, sss-http]
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'http-windows') }}
     runs-on: windows-latest
-    needs: sss-http
     timeout-minutes: 20
     defaults:
       run:
@@ -480,6 +515,8 @@ jobs:
   # The cases with a zero poll budget and qbooster --watchdog are the host-driven-watchdog job,
   # the SDL2 build's the host-driven-sdl2 job.
   host-driven:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'host-driven') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -494,6 +531,8 @@ jobs:
 
   # The cases host-driven with a zero poll budget (a yield at every poll point) and qbooster --watchdog.
   host-driven-watchdog:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'host-driven-watchdog') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -505,6 +544,8 @@ jobs:
 
   # The SDL2 build host-driven, with SDL's dummy drivers: the suites and the handshake tests.
   host-driven-sdl2:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'host-driven-sdl2') }}
     runs-on: ubuntu-24.04
     env:
       SDL: env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_AUDIO_REQUIRED=1
@@ -524,6 +565,8 @@ jobs:
   # SSS in host-driven mode: the console tests (same ratchet) and the audio oracle, against the
   # same records as straight through. The game's render scenes and playthrough are host-driven-sss-game.
   host-driven-sss:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'host-driven-sss') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -542,6 +585,8 @@ jobs:
   # SSS's game in host-driven mode: the render scenes and the playthrough, against the same
   # records as straight through.
   host-driven-sss-game:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'host-driven-sss-game') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -566,6 +611,8 @@ jobs:
   # setting (a yield at every poll point, and back-edge checks), runs as four jobs side by side, one
   # per part of make test (PART); asyncify-check is a fifth job for Asyncify (docs/adr/1355-*.md).
   wasm:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'wasm') }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -609,6 +656,8 @@ jobs:
   # scenes and the scripted runs against the same goldens and records as the sss-game job
   # (docs/adr/1065-*.md). A job of its own beside wasm, as host-driven-sss is beside host-driven.
   wasm-sss:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'wasm-sss') }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -646,6 +695,8 @@ jobs:
   # and run in the emscripten stage's headless Chrome with the JSPI and the Asyncify build; SSS's
   # page (build/web, static files) is kept as a workflow artifact, which the pages job publishes.
   web:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'web') }}
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -671,6 +722,8 @@ jobs:
   # The kit for compiling QBooster's C inside a page (docs/adr/1728-*.md), built and checked
   # against what emcc makes for real programs. It is not kept: publishing it needs a go-ahead.
   web-kit:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'web-kit') }}
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -683,6 +736,8 @@ jobs:
   # compiler is fetched here, by checksum, because the container has no network. Nothing of it is
   # kept (scripts/web-unpublished-test.sh); the IDE's page has a build of its own.
   web-run:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'web-run') }}
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -845,15 +900,17 @@ jobs:
   # The site on GitHub Pages (docs/adr/1066-*.md, docs/adr/1550-*.md): main's at the root of the
   # gh-pages branch, a pull request's in pr-N/ (removed when it closes: pages-cleanup.yml). Only runs
   # on main and pull requests from this repository deploy; a fork's never does. The web job
-  # (SSS's own page, web-test) must pass too. scripts/pages-deploy.sh makes one commit, stores what
+  # (SSS's own page, web-test) must pass too, here or in the run that is reused. scripts/pages-deploy.sh makes one commit, stores what
   # the site and the previews share once, and removes the previews of closed pull requests
   # (docs/adr/1767-*.md). A preview is deployed by the base branch's script, so that a mistake in the
   # script of a pull request reaches the branch only after the merge.
   pages:
-    needs: [web, site]
+    needs: [changes, web, site]
     if: >-
-      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      !cancelled() && needs.site.result == 'success' &&
+      (needs.web.result == 'success' || (needs.web.result == 'skipped' && contains(fromJSON(needs.changes.outputs.reuse), 'web'))) &&
+      ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -909,6 +966,8 @@ jobs:
   # tutorial runs through the core (the libretro-playthrough job) must pass with the qb64pe build's
   # milestone records.
   libretro:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'libretro') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -924,6 +983,8 @@ jobs:
         with: { name: sss-game, mode: report }
 
   libretro-playthrough:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'libretro-playthrough') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -954,6 +1015,8 @@ jobs:
   # cases host-driven and SSS's game (docs/adr/1307-*.md, addendum). No compile cache: the native
   # toolchains have no image ID to key it on.
   portability:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'portability') }}
     name: portability (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -994,6 +1057,8 @@ jobs:
   # as committed, and MSYS2's ln -s makes real links (scripts/lock-test.sh). Cases that need a
   # property Windows lacks (glibc-libm, fine-sleep, posix-paths, shell, posix-files) are skipped (docs/adr/1036-*.md).
   windows:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'windows') }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -1061,6 +1126,8 @@ jobs:
   # x86_64, kept as an artifact; then, in the emulator with KVM, conformance cases against their
   # blessed output and SSS's playthrough against the qb64pe build's milestone log.
   android:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'android') }}
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: android-emu
@@ -1106,6 +1173,8 @@ jobs:
   # SIGSTOP in the middle, which must give the qb64pe milestones, and starts in Arch Linux's bare
   # base image (tools/steamdeck/archlinux.ref), which has no SDL2. A person checks it on a Deck.
   steamdeck:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'steamdeck') }}
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: steamrt
@@ -1155,6 +1224,8 @@ jobs:
   # over devkitPro's switch-sdl2, its assets in the .nro's RomFS (docs/adr/1383-*.md), kept as the
   # artifact sss-switch-native. No emulator runs either: a person checks them on a Switch.
   switch:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'switch') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1203,6 +1274,8 @@ jobs:
   # (checked against tools/switch/newlib.sha256 here and in the switch job): every conformance case,
   # and SSS's render scenes and scripted runs against the qb64pe build's records.
   switch-newlib:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'switch-newlib') }}
     runs-on: ubuntu-24.04-arm
     env:
       QBOOSTER_DEV_TARGET: switch
@@ -1239,6 +1312,8 @@ jobs:
   # pinned in tools/switch/retroarch.ref; the .vpk and the files for ux0: are kept as an artifact.
   # No emulator runs it: a person checks it on a Vita.
   vita:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'vita') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1270,6 +1345,8 @@ jobs:
   # scripts/vita-app.sh runs the float guard on the program and the runtime. No emulator runs it:
   # a person checks it on a Vita.
   vita-native:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'vita-native') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1290,6 +1367,8 @@ jobs:
   # vitasdk's compiler, flags and newlib as a static 32-bit ARM Linux executable
   # (runtime/backends/vita-linux) and run by qemu-arm from the image pinned in tools/vita/qemu.ref.
   vita-newlib:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'vita-newlib') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1304,6 +1383,8 @@ jobs:
   # under the qemu-ppc pinned in tools/wiiu/qemu-ppc.ref: every conformance case, and SSS's render
   # scenes and scripted runs against the qb64pe build's records.
   wiiu-newlib:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'wiiu-newlib') }}
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: wiiu
@@ -1343,6 +1424,8 @@ jobs:
   # RetroArch's Wii U port as sss.rpx and sss.elf, uploaded with their SD card files as the artifact
   # sss-wiiu (built, not run: no emulator).
   wiiu:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'wiiu') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1416,13 +1499,15 @@ jobs:
       - portability
       - windows
     runs-on: ubuntu-24.04
-    if: always()
+    # not on a daily run for the site alone, which says nothing about main (scripts/merge-pr.sh)
+    if: always() && needs.changes.outputs.mode != 'site'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # ios may be skipped only when the changes job said no iOS path changed
+      # ios may be skipped when the changes job said no iOS path changed, and any job whose earlier success it confirmed
       - run: >-
           scripts/ci-gate.sh
           --filtered ios=${{ needs.changes.outputs.ios }}
+          --reused '${{ needs.changes.outputs.reuse }}'
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           oracle-programs=${{ needs.oracle-programs.result }}
