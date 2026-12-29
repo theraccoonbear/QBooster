@@ -36,7 +36,7 @@ addToLibrary({
     events: [], keys: null,
     audio: null, audioEnd: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
-    waitStart: null, frames: 0, finished: false, exitCode: 0,
+    waitStart: null, frames: 0, drawn: 0, lost: false, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
     hidden: false, wake: null,
     shell: null, shellStatus: null,
@@ -315,7 +315,8 @@ addToLibrary({
   // --- the calls browser.c makes ------------------------------------------
 
   qbrt_browser_js_present__deps: ['$qbrtWeb', '$qbrtWebLayout', '$qbrtWebFullscreen'],
-  qbrt_browser_js_present: (bgra, w, h) => {
+  // same: the frame is the one the canvas has
+  qbrt_browser_js_present: (bgra, w, h, same) => {
     var s = qbrtWeb;
     if (!s.canvas)
       return;
@@ -327,15 +328,19 @@ addToLibrary({
       s.image = s.ctx.createImageData(w, h);
       qbrtWebLayout();
     }
-    // BGRA (0xAARRGGBB little-endian) to the canvas's RGBA, opaque: the
-    // window shows no alpha (sdl2.c: SDL_BLENDMODE_NONE)
-    var src = HEAPU32.subarray(bgra >> 2, (bgra >> 2) + w * h);
-    var dst = new Uint32Array(s.image.data.buffer);
-    for (var i = 0; i < src.length; i++) {
-      var p = src[i];
-      dst[i] = 0xFF000000 | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
+    if (!same || s.lost) {
+      // BGRA (0xAARRGGBB little-endian) to the canvas's RGBA, opaque: the
+      // window shows no alpha (sdl2.c: SDL_BLENDMODE_NONE)
+      var src = HEAPU32.subarray(bgra >> 2, (bgra >> 2) + w * h);
+      var dst = new Uint32Array(s.image.data.buffer);
+      for (var i = 0; i < src.length; i++) {
+        var p = src[i];
+        dst[i] = 0xFF000000 | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
+      }
+      s.ctx.putImageData(s.image, 0, 0);
+      s.lost = false;
+      s.drawn++;
     }
-    s.ctx.putImageData(s.image, 0, 0);
     s.frames++;
     if (!s.shown) {
       s.shown = true;
@@ -1041,6 +1046,12 @@ addToLibrary({
     s.onFirstFrame = opts.onFirstFrame;
     s.shell = opts.shell || null;
     s.ctx = s.canvas.getContext('2d', { alpha: false });
+    // a browser may drop a canvas's content, as of a page in the background, and give it back empty; Safari
+    // has no contextrestored event, so a page that is visible again counts as such a one too
+    var lost = () => { s.lost = true; };
+    s.canvas.addEventListener('contextrestored', lost);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lost(); });
+    window.addEventListener('pageshow', lost);
     s.canvas.style.position = 'absolute';
     s.canvas.style.visibility = 'hidden';
     if (opts.audio !== false) {

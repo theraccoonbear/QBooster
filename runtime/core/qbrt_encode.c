@@ -252,7 +252,7 @@ qbrt_str *qbrt_decodeurl(qbrt_str *s) {
             h[2 + k] = s->chr[i + 1 + k];
             k++;
         }
-        qbrt_str hs = {h, 2 + k, 4, 0, NULL};
+        qbrt_str hs = {.chr = h, .len = 2 + k, .cap = 4};
         r->chr[o++] = (char)(qbrt_qbr(qbrt_val(&hs)) & 0xFF);
         i += 2;
     }
