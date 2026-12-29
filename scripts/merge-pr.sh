@@ -19,8 +19,7 @@
 #      timed_out or startup_failure refuses the merge, printing the run URL
 #      and the job names (cancelled and skipped jobs do not count). Push,
 #      daily and manual runs count, but a daily run without the tests
-#      (docs/adr/1802-*.md) says nothing, and the job sss-behind never counts: it
-#      reports a fault outside this repository. A red daily or manual run also counts
+#      (docs/adr/1802-*.md) says nothing. A red daily or manual run also counts
 #      behind a green newer one that began before the red one ended. Checked
 #      again right before step 6. Unreadable runs refuse too.
 #   3. fetch origin main and refs/pull/N/head; the branch is behind main when
@@ -132,8 +131,6 @@ judge_run() { # ID CONCLUSION URL EVENT: sets red_* and returns 0 when the run i
     if [ -z "$jobs" ]; then
         case $2 in failure | timed_out | startup_failure) jobs="  (run $2)" ;; esac
     fi
-    # the published SSS is behind its own master: no fault of main (docs/adr/1773-*.md)
-    jobs=$(grep -v '^sss-behind (' <<<"$jobs") || return 1
     [ -n "$jobs" ] || return 1
     red_id=$1
     red_url=$3

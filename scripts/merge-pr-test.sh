@@ -312,15 +312,6 @@ runs "951 - push 09:40 09:40" "950 - schedule 09:23 09:23" >"$T/prog"
 says red runs/950; check "a failed job of a daily run in progress makes main red, also behind a newer run" $?
 runs "953 - schedule 09:23 09:23" >"$T/prog"
 says green; check "one without the tests does not" $?
-printf "$whole"'All checks pass\tsuccess\nsss-behind\tfailure\n' success >"$T/jobs.954"
-runs "954 failure schedule 09:23 10:00" "950 failure push 08:00 08:30" >"$T/done"
-says green; check "a complete daily run in which only sss-behind failed is a green main" $?
-printf "$whole"'sss-behind\tfailure\n' failure >"$T/jobs.954"
-says red "ios (failure)" && ! grep -q sss-behind "$T/out"; check "one in which a test failed too is red, for the test" $?
-green
-runs "954 - schedule 09:23 09:23" >"$T/prog"
-printf "$whole"'sss-behind\tfailure\n' success >"$T/jobs.954"
-says green; check "one in progress in which only sss-behind failed is not red" $?
 green
 printf "$site" success >"$T/jobs.951"
 runs "951 success push 10:20 10:30" >"$T/done"
