@@ -1,6 +1,6 @@
 {
-  "run": 1024,
-  "commit": "b259e9b3e8ed4a827d1dac5f08dbe6451cdf9f4a",
+  "run": 1038,
+  "commit": "032de041e0e31a84fe99f9dfee8b73562196f203",
   "apps": [
     {
       "name": "sss",
@@ -81,7 +81,7 @@
       "issue": "https://github.com/theraccoonbear/QBooster/issues/708",
       "licence": {
         "text": "MIT, Copyright 2007-2022 Galleon & The QB64 Team, 2022-2023 QB64 Phoenix Edition Team",
-        "url": "ide/v/7f0ed080909706c1bc0d64a75424283a405e4b74db95a428ba3290847c6e33aa/credits.html"
+        "url": "ide/v/42ff54425029542fc8a4719a15f40183d51382cd0ac3bdcdbe8b207d9b9d4e54/credits.html"
       },
       "action": "Go to the"
     }
