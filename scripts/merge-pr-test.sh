@@ -313,11 +313,11 @@ other() { # "NAME|STATE"...: checks of run 800, next to one of the ci run
     printf 'build-test\tpass\t1m\thttps://example.invalid/runs/700/job/1\t\nios\tskipping\t0\thttps://example.invalid/runs/700/job/2\t\n' >"$T/checks"
     for c in "$@"; do printf '%s\t%s\t0\thttps://example.invalid/runs/800/job/3\t\n' "${c%|*}" "${c#*|}" >>"$T/checks"; done
 }
-other "look|pass" "first|skipping" "second|skipping" "check (web-llvm-test.sh)|pass"
-head_says merges; check "web-llvm's two compiler jobs may be skipped when its check passed" $?
+other "look|pass" "first|skipping" "second|skipping" "check (a-test.sh --compiler own)|pass"
+head_says merges; check "the two jobs that build the compiler may be skipped when its check passed" $?
 other "look|pass" "first|skipping" "second|skipping" "check|skipping"
 head_says refuses "second (skipped)"; check "but not when its check did not run" $?
-other "look|pass" "check (web-llvm-test.sh)|pass" "sanitize|skipping"
+other "look|pass" "check (a-test.sh --compiler own)|pass" "sanitize|skipping"
 head_says refuses "sanitize (skipped)"; check "a skipped check of another workflow refuses" $?
 printf 'build-test\tpass\t1m\turl\t\n' >"$T/checks"
 grep -q '^    name: All checks pass$' "$ROOT/.github/workflows/ci.yml"; check "ci.yml's gate has the name that merge-pr.sh asks for" $?
