@@ -9,7 +9,10 @@
 #        scripts/web-llvm.sh build [NAME]   build in build/web-llvm-work-NAME (default: a), without network,
 #                                           and verify; refuses to start unless GITHUB_ACTIONS is true
 #        scripts/web-llvm.sh verify         every file of the manifest is there with its SHA-256, and no other,
-#                                           and the id over them is the one in tools/web-llvm/manifest.id
+#                                           the id over them is the one in tools/web-llvm/manifest.id, and the
+#                                           manifest says nothing else than the pins and options here
+#        scripts/web-llvm.sh manifest       print the manifest for the files whose names, sizes and SHA-256 are on
+#                                           standard input, sorted, with tabs between them
 #
 # build/web-llvm gets:
 #   clang.mjs, clang.wasm   one program for both tools (tools/web-llvm/): started as clang or, by its
@@ -19,15 +22,18 @@
 #
 # The LLVM commit is the one that the pinned Emscripten's own Clang and LLD were built from
 # (tools/container/install-emscripten-image.sh): the build stops when they differ. A new
-# Emscripten so needs a new COMMIT and LLVM_SHA256 here.
+# Emscripten so needs a new EMSCRIPTEN, COMMIT and LLVM_SHA256 here.
 #
 # Stages: LLVM's table generators for this machine, with the image's C++ compiler; then the program with
 # em++, against headers made by those generators. The bytes do not depend on the build's directory.
 #
-# Nothing of the result is published: no release, package, Pages site or CI artifact may hold it without an
-# explicit go-ahead (docs/adr/1728-*.md, scripts/web-unpublished-test.sh).
+# The result is published as a part of the browser IDE on this repository's Pages site, from where
+# scripts/fetch-web-llvm.sh gets it, and nowhere else: no release, package or CI artifact of its own may hold it
+# (docs/adr/1767-*.md, scripts/web-unpublished-test.sh).
 set -euo pipefail
 
+# as emcc --version says it
+EMSCRIPTEN='7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4)'
 COMMIT=57e4f60633e86b57c995d8415ee79b26f9f30c7c
 # of the unpacked tar, so that it does not depend on how GitHub compresses the archive
 LLVM_SHA256=3fb08caee28cbb607f8b1d4c810a590af901b78aa717041825c7c748fe33fd9f
@@ -87,6 +93,8 @@ build() { # WORK: where emcc is
     llvm=$(cd "$emscripten/../bin" && pwd -P)
     version=$("$llvm/clang" --version </dev/null | head -n 1)
     case $version in *" $COMMIT)") ;; *) die "Emscripten's own compiler is $version, not commit $COMMIT: change the pins here with it" ;; esac
+    version=$(emcc --version </dev/null | head -n 1 | sed 's/^emcc ([^)]*) //')
+    [ "$version" = "$EMSCRIPTEN" ] || die "Emscripten is $version, not $EMSCRIPTEN: change the pins here with it"
     [ ! -e "$OUT" ] || die "$OUT is there already"
     echo "web-llvm: $(nproc) processors, $(free -m | awk '/^Mem/ { print $2 }') MB of memory, $(df -BM --output=avail "$ROOT" | tail -n 1 | tr -d ' ') free"
 
@@ -134,12 +142,18 @@ build() { # WORK: where emcc is
         case $f in *=*) notice "$source/lib/Support/${f%%=*}" "${f#*=}" ;; *) notice "$source/lib/Support/$f" Copyright ;; esac >"$new/licenses/$name.txt"
         grep -q Copyright "$new/licenses/$name.txt" || die "${f%%=*} has no copyright notice at its start"
     done
-    files "$new" >"$work/files.tsv"
-    jq -Rn --arg commit "$COMMIT" --arg source "$LLVM_SHA256" --arg emscripten "$(emcc --version </dev/null | head -n 1 | sed 's/^emcc ([^)]*) //')" \
-        --arg options "${COMMON[*]} ${PROGRAM[*]}" --arg id "$(sha <"$work/files.tsv")" \
-        '{format: 1, $id, llvm: {$commit, tar_sha256: $source}, $emscripten, $options,
-          files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' <"$work/files.tsv" >"$new/manifest.json"
+    files "$new" | manifest >"$new.json"
+    mv "$new.json" "$new/manifest.json"
     mv "$new" "$OUT"
+}
+
+manifest() { # of the list that files() makes, on standard input
+    local list
+    list=$(cat)
+    jq -Rn --arg commit "$COMMIT" --arg source "$LLVM_SHA256" --arg emscripten "$EMSCRIPTEN" \
+        --arg options "${COMMON[*]} ${PROGRAM[*]}" --arg id "$(printf '%s\n' "$list" | sha)" \
+        '{format: 1, $id, llvm: {$commit, tar_sha256: $source}, $emscripten, $options,
+          files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' <<<"$list"
 }
 
 notice() { # FILE TEXT: the comment at its start, from the line with TEXT
@@ -161,6 +175,8 @@ verify() {
     jq -r '"web-llvm: id \(.id)", (.files | to_entries[] | "web-llvm: \(.value.sha256)  \(.value.size)  \(.key)")' "$OUT/manifest.json"
     [ "$(jq -r .id "$OUT/manifest.json")" = "$id" ] || die "the id of $OUT is $id, not what its manifest says"
     [ "$id" = "$pin" ] || die "$OUT has the id $id, not $pin of $PIN, which says when to change it"
+    diff <(jq -S . "$OUT/manifest.json") <(files "$OUT" | manifest | jq -S .) ||
+        die "$OUT/manifest.json says something else about the build than scripts/web-llvm.sh"
 }
 
 cd "$ROOT"
@@ -188,5 +204,6 @@ case "${1:-} $#" in
     fi
     ;;
 "verify 1") verify ;;
-*) die "usage: $0 key | fetch | build [NAME] | verify" ;;
+"manifest 1") manifest ;;
+*) die "usage: $0 key | fetch | build [NAME] | verify | manifest" ;;
 esac
