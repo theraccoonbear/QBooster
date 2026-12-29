@@ -1,0 +1,12 @@
+SHELL
+error 9 
+ 0 
+SHELL _HIDE
+error 9 
+ 0 
+SHELL()
+error 9 
+ 1  0 
+_SHELLHIDE
+error 9 
+ 1  0 

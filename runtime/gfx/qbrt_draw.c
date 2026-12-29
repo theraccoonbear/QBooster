@@ -30,6 +30,8 @@
 void qbrt_pset(float x, float y, uint32_t col, int32_t passed) {
     qbrt_img *wp;
     int32_t x2, y2;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     wp = qbrt_gfx_wp();
     if (!wp->compatible_mode) {
@@ -392,6 +394,8 @@ void qbrt_circle(double x, double y, double r, uint32_t col, double start, doubl
     int32_t lastplotted_x2, lastplotted_y2 = 0, lastchecked_x2, lastchecked_y2 = 0;
     int32_t vx1, vy1, vx2, vy2;
     double xspan, yspan, c, px, py, px2, sinb, cosb, tmp, arc1, arc2, arc3, arc4, arcinc;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     wp = qbrt_gfx_wp();
     vx1 = wp->view_x1;
@@ -722,6 +726,8 @@ void qbrt_paint(float x, float y, uint32_t fillcol, uint32_t bordercol, qbrt_str
     paint_rule r = {0};
     int32_t ix, iy;
     (void)background;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     wp = qbrt_gfx_wp();
     if (wp->text || (passed & 8)) {
@@ -792,6 +798,8 @@ void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_
     uint8_t tiles[8 * 64];
     int32_t ix, iy, tx, ty;
     (void)background;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     wp = qbrt_gfx_wp();
     if (!(passed & 2) || fill->len == 0) {
@@ -835,6 +843,8 @@ void qbrt_paint_tile(float x, float y, qbrt_str *fill, uint32_t bordercol, qbrt_
 
 void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf, uint32_t style, int32_t passed) {
     qbrt_img *wp;
+    if (qbrt_new_error)
+        return;
     qbrt_gfx_init();
     wp = qbrt_gfx_wp();
     if (wp->text) {

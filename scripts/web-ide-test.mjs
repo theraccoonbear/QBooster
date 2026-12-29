@@ -758,6 +758,12 @@ const checks = {
     await t.settled();
     await t.bar('Run');
     await consoleAsks(t, 'Name? ');
+    const stop = await t.box('document.getElementById("ide-stop")');
+    await t.tap((stop[0] + stop[2]) / 2, (stop[1] + stop[3]) / 2);
+    expect('Stop at a question', await t.state(), 'no program|no box|0');
+    await until('the keyboard of the IDE after Stop', () => t.ide(TOUCH + '.state === "open"'), 5000);
+    await t.bar('Run');
+    await consoleAsks(t, 'Name? ');
     const field = 'document.querySelector("#console input")';
     const at = await t.box('document.querySelector("iframe")');
     await t.tap(at[0] + 200, at[1] + 100);

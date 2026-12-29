@@ -417,6 +417,8 @@ export async function line(page, tools, touch) {
   const v = await asked('the third question', touch ? '[Zoë][]\nthird? ' : '[ac][]\nthird? ');
   p.check('what was typed ahead', v.value === (touch ? '' : 'x') && (touch || v.focus), v);
   p.check('the text so far', v.text === (touch ? 'begin\nfirst: Zoë\nsecond: \n[Zoë][]\nthird? ' : 'begin\nac\n\nfirst: second: [ac][]\nthird? '), v.text);
+  const ahead = await page.eval('((s) => s.audio ? s.audioEnd - s.audio.currentTime : 0)(Module.qbrtState())');
+  p.check('the music started before the question plays while it waits: ' + ahead + ' s to come', ahead > 1);
   // while it waits, the page does nothing
   await page.send('Performance.enable');
   const busy = async () => (await page.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;

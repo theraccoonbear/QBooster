@@ -12,6 +12,7 @@
 #     out, is frame for frame the QBRT_AUDIO_WAV capture of what was pushed
 #     (snd_raw_play pushes no all-zero frame), at the rate the WAV header gives;
 #   - QBRT_AUDIO_DRAIN=never opens no device and keeps the accumulating queue;
+#   - a program without sound opens no device;
 #   - with no usable driver the program says so on stderr and the queue
 #     drains in real time (snd_raw_drain), and QBRT_AUDIO_REQUIRED=1 makes
 #     that an exit with status 1.
@@ -96,6 +97,19 @@ grep -q 'audio plays to no device' "$d/err.txt"; check "no device: one line on s
 d=$T/required
 run snd_raw_drain "$d" SDL_AUDIODRIVER=nosuchdriver QBRT_AUDIO_REQUIRED=1
 [ "$(cat "$d/status")" = 1 ]; check "no device, QBRT_AUDIO_REQUIRED=1: exit status 1" $?
+
+# A program without sound opens no device, whatever it waits for, as qb64pe's opens none.
+printf '$CONSOLE:ONLY\nPRINT "start"\n_DELAY 0.05\nLINE INPUT a$\nPRINT "got "; a$\nSYSTEM\n' >"$T/silent.bas"
+timeout 30 build/qbooster "$T/silent.bas" -o "$T/silent.c" && timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/silent" "$T/silent.c" $LIBS
+check "a program without sound builds" $?
+for driver in disk nosuchdriver; do
+    d=$T/silent_$driver
+    mkdir -p "$d"
+    printf 'line\n' | (cd "$d" && env -u QBRT_AUDIO_WAV -u QBRT_AUDIO_DRAIN -u QBRT_AUDIO_REQUIRED SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=$driver \
+        SDL_DISKAUDIOFILE="$d/disk.raw" timeout "$RUN_TIMEOUT" "$T/silent" >"$d/out.txt" 2>"$d/err.txt")
+    [ $? = 0 ] && grep -q 'got line$' "$d/out.txt" && [ ! -e "$d/disk.raw" ] && [ ! -s "$d/err.txt" ]
+    check "a program without sound opens no device at _DELAY, LINE INPUT and its end ($driver driver)" $?
+done
 
 if [ "$fail" -ne 0 ]; then
     echo "sdl2-audio-test: $fail failed"

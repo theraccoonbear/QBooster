@@ -2146,7 +2146,7 @@ static void sema_stmt_inner(Sema *s, Stmt *st) {
             if (s->proc)
                 fatal_at(st->line, "RETURN with a label is not allowed inside a SUB or FUNCTION");
             st->lab = use_label(s->prog->labels, st->label, st->line, "");
-            st->lab->ret_target = 1;
+            st->lab->err_target = 1;
         } else if (s->proc) {
             s->proc->has_return = 1;
         } else {
