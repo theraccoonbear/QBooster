@@ -83,22 +83,22 @@ for name in "${PROGRAMS[@]}"; do
     [ -f "$bas" ] || die "no $bas"
     scripts/web-build.sh "$bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
     check timeout 300 node scripts/web-kit-test.mjs glue "$KIT" "$OUT/$name" "$name"
-    # the normal page with the kit's glue, which loads program.wasm from its own directory
+    # the normal page with the kit's glue
     mkdir -p "$OUT/$name.kit/jspi" &&
         cp "$OUT/$name/index.html" "$OUT/$name/page.js" "$OUT/$name/config.js" "$OUT/$name.kit/" &&
         cp "$KIT/glue/program.js" "$OUT/$name.kit/jspi/$name.js" || exit 2
-    if ! timeout 900 node scripts/web-kit.mjs build "$KIT" "$OUT/$name.kit/jspi/program.wasm" -O0 "$OUT/$name.obj/$name.c" \
+    if ! timeout 900 node scripts/web-kit.mjs build "$KIT" "$OUT/$name.kit/jspi/$name.wasm" -O0 "$OUT/$name.obj/$name.c" \
         </dev/null >"$OUT/$name.obj/kit.log" 2>&1 || [ -s "$OUT/$name.obj/kit.log" ]; then
         head -n 30 "$OUT/$name.obj/kit.log" >&2
         die "cannot build $name with the kit"
     fi
     if [ "$name" = deepcable ]; then
-        mkdir -p "$OUT/$name.split.obj" && cp -r "$OUT/$name.kit" "$OUT/$name.split" && rm "$OUT/$name.split/jspi/program.wasm" || exit 2
+        mkdir -p "$OUT/$name.split.obj" && cp -r "$OUT/$name.kit" "$OUT/$name.split" && rm "$OUT/$name.split/jspi/$name.wasm" || exit 2
         if ! (cd "$(dirname "$bas")" && timeout 300 "$ROOT/build/qbooster" --split-size 20000 "$(basename "$bas")" \
             -o "$OUT/$name.split.obj/$name.c") </dev/null; then
             die "cannot translate $name in parts"
         fi
-        check timeout 900 node scripts/web-kit-test.mjs split "$KIT" "$OUT/$name.split.obj/$name.c" "$OUT/$name.split/jspi/program.wasm"
+        check timeout 900 node scripts/web-kit-test.mjs split "$KIT" "$OUT/$name.split.obj/$name.c" "$OUT/$name.split/jspi/$name.wasm"
     fi
 done
 first=${PROGRAMS[0]}
@@ -106,14 +106,14 @@ check timeout 600 node scripts/web-kit-test.mjs broken "$KIT" "$OUT/$first" "$fi
 
 # in the page of the first program: a page knows its program's name only
 L=$OUT/locals
-cp -r "$OUT/$first.kit" "$L" && rm "$L/jspi/program.wasm" || exit 2
+cp -r "$OUT/$first.kit" "$L" && rm "$L/jspi/$first.wasm" || exit 2
 { printf '$CONSOLE:ONLY\nDIM a(9) AS LONG, n AS DOUBLE\n' &&
     printf 'a(1) = a(1) + 1\n%.0s' $(seq 9000) && printf 'PRINT a(1)\n' &&
     grep -v -x -e '$CONSOLE:ONLY' -e SYSTEM conformance/fp_const_calls.bas &&
     printf 'n = 1D+308: n = n * 10: n = n - n\nPRINT STR$(n) = STR$(x * x - n)\nSYSTEM\n'; } >"$L.bas" &&
     { printf ' 9000 \n' && cat conformance/expected/fp_const_calls.txt && printf '%s\n' '-1 '; } >"$L.txt" || exit 2
 timeout 300 build/qbooster "$L.bas" -o "$L.c" </dev/null || die "cannot translate locals.bas"
-check timeout 900 node scripts/web-kit-test.mjs locals "$KIT" "$L.c" "$L/jspi/program.wasm"
+check timeout 900 node scripts/web-kit-test.mjs locals "$KIT" "$L.c" "$L/jspi/$first.wasm"
 
 server=
 trap 'kill $server 2>/dev/null' EXIT

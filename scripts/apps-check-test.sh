@@ -102,6 +102,8 @@ check "manifest: no apps" 1 "$CHK" --manifest "$T/m-empty.json"
 echo 'not json' >"$T/m-bad.json"
 check "manifest: not JSON" 1 "$CHK" --manifest "$T/m-bad.json"
 check "usage" 2 "$CHK" --bogus
+sed 's/"kind": "in-repo", "path": "README.md"/"kind": "ide"/' "$T/m.json" >"$T/m-ide.json"
+check "manifest: the kind ide for another name" 1 "$CHK" --manifest "$T/m-ide.json"
 
 # a page directory as scripts/web-build.sh makes it
 page() { # DIR
@@ -206,20 +208,26 @@ check "site check: emcc's own glue" 0 "$CHK" --manifest "$T/m.json" --site "$T/b
 mv "$T/bad/apps/a/jspi/a.js" "$T/bad/apps/a/jspi/program.js"
 check "site check: a script program.js" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 rm "$T/bad/apps/a/jspi/program.js"
-# the IDE's page, under an app's ordinary names (docs/adr/1711-*.md)
+# the IDE's page, under an app's ordinary names (docs/adr/1711-*.md); in its own place it is checked by
+# scripts/web-ide-publish-test.sh, which needs the IDE's files
 ide() { # FILE TEXT: the site is refused with TEXT added to FILE, which then is as before
     cp "$T/bad/apps/a/$1" "$T/kept" 2>/dev/null || : >"$T/kept"
     printf '%b\n' "$2" >>"$T/bad/apps/a/$1"
     check "site check: the IDE's $1" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
-    grep -q 'must not be published' "$T/out"
+    grep -q 'whose place is ide/ only' "$T/out"
     check "site check: the IDE's $1 named" 0 test $? -eq 0
     if [ -s "$T/kept" ]; then cp "$T/kept" "$T/bad/apps/a/$1"; else rm "$T/bad/apps/a/$1"; fi
 }
-ide jspi/a.wasm '\0asm\0web-ide: this build must not be published\0'
-ide jspi/a.data 'x\0this build must not be published'
+ide jspi/a.wasm '\0asm\0web-ide: this is the QB64-PE IDE\0'
+ide jspi/a.data 'x\0web-ide: this is the QB64-PE IDE'
 ide config.js '  shell: "x/shell.mjs",'
 ide jspi/a.data.js '{"filename":"/app/internal/help/x.txt"}'
 check "site check: without them" 0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+mkdir -p "$T/bad/ide/v" && echo x >"$T/bad/ide/v/x.txt"
+check "site check: ide/ without the IDE in the manifest" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"
+grep -q 'no publishable app of the kind ide' "$T/out"
+check "site check: ide/ named" 0 test $? -eq 0
+rm -r "$T/bad/ide"
 check "site check: total over the bound" 1 env SITE_MAX_MB=0 "$CHK" --manifest "$T/m.json" --site "$T/bad"
 
 [ "$fail" -eq 0 ] || { echo "apps-check-test: $fail failed" >&2; exit 1; }

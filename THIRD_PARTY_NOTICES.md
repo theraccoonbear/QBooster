@@ -226,6 +226,17 @@ Built by `scripts/web-build.sh` (ADR-1064, ADR-1066) in the image from `tools/co
 
 Not linked on the C link line: libc++, libc++abi and libunwind (Apache-2.0 with LLVM Exceptions; present in the Emscripten tree), unverified for the real build.
 
+### web-app-ide (the browser IDE, on the Pages site only)
+
+Built by `scripts/web-ide.sh` and `scripts/web-ide-publish.sh` (ADR-1711, ADR-1767). The licence texts below are in the page itself, in `licenses/`, and linked from its `credits.html`.
+
+| Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
+|---|---|---|---|---|
+| QB64-PE's IDE and compiler front end (`source/qb64pe.bas` and what it includes), translated to C with a few lines added, and 13 support files as they are | 4.5.0 | MIT, "Copyright 2007-2022 Galleon & The QB64 Team", "Copyright 2022-2023 QB64 Phoenix Edition Team" | it is the page's program; the files are listed in `tools/web-ide/stage.sha256` | ADR-1767; `licenses/license_qb64.txt` of the install |
+| `gl.h` of the MinGW-w64 runtime, one of those files | in QB64-PE 4.5.0 | public domain, no copyright | `tools/web-ide/stage.sha256` | the file's head |
+| QBooster's runtime, translator and page; the kit's Emscripten libraries, musl and LLVM runtime parts | this repository; the pinned emsdk | as for `web` above | `run/files.json` of the page | `scripts/web-kit.sh` |
+| Clang and LLD compiled to WebAssembly (`@yowasp/clang`), used by the page to build programs | 22.0.0-git20695-13 | Apache-2.0 with LLVM exceptions (LLVM); Apache-2.0 and ISC (YoWASP); MIT and others for parts | `scripts/fetch-web-clang.sh` | `tools/web-run/clang-licenses/` |
+
 ### sss-apk (Android)
 
 Built by `scripts/android-build.sh` (ADR-1072) from the pinned inputs in `tools/container/install-android-image.sh`: NDK r29 (`29.0.14206865`, SHA-256 `4abbbcdc...`), SDL2 `2.32.10` (SHA-256 `5f5993c5...`; both digests were re-checked against the downloads). The Android image is not present locally, so licence files were read from the downloaded archives and upstream. The APK holds `libmain.so` and `libSDL2.so` per ABI (`arm64-v8a`, `x86_64`), a dex of SDL's Java and `QbrtActivity.java`, and icons; no assets. Since ADR-1520 `libmain.so` contains Mbed TLS.

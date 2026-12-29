@@ -44,7 +44,7 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 
 **The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. Compiling with the compiler in the page is tested by #731 and #733.
 
-**Nothing is published.** Toolchain and kit files go into no release, package, Pages asset or CI artifact without an explicit go-ahead (checked: ADR-1731).
+**Published only with the browser IDE.** Toolchain and kit files are on the Pages site as a part of the IDE's page (ADR-1767), and go into no release, package, other Pages asset or lasting CI artifact (checked: ADR-1731).
 
 **Licences** of what a page would deliver. The kit carries the texts in `licenses/`.
 

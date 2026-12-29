@@ -1,6 +1,6 @@
 // What may be shown of the log of a failed build of the QB64-PE IDE (scripts/web-ide.sh; docs/adr/1711-*.md):
-// CI's logs are public, and the compilers quote the source that they reject, which must not be published
-// (#708). For each error and warning: the file, the line, and the message without anything that can come from
+// CI's logs are public, and the compilers quote the source that they reject, which is not published
+// (docs/adr/1767-*.md). For each error and warning: the file, the line, and the message without anything that can come from
 // the source. All else, a line of source, a trace of a shell or an exception, is only counted.
 //
 // usage: node scripts/web-ide-log.mjs LOG

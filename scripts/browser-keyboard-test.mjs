@@ -512,7 +512,7 @@ for (const spec of ['stick', {}, [], 1, true, { pad: false }, { pad: true, ...fi
 // Every published app and what a touch screen gives it. An app without a setting gets the keyboard: a new
 // entry is added here with what was chosen for it.
 check('the apps of the gallery', Object.fromEntries(manifest.apps.map((a) => [a.name, use(a.touch).slice(0, 2).join('')])),
-  { sss: 'pad', deepcable: 'keys', artillery: 'keys', qtrek: 'keys', 'mars-rescue': 'keys' });
+  { sss: 'pad', deepcable: 'keys', artillery: 'keys', qtrek: 'keys', 'mars-rescue': 'keys', ide: 'keyboard' });
 
 console.log('browser-keyboard-test: ' + (checks - failures) + ' of ' + checks + ' checks passed');
 process.exit(failures ? 1 : 0);

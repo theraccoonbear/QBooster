@@ -42,6 +42,8 @@
 #                     function shell(command, nowait) serves the program's SHELL
 #                     (runtime/backends/browser/browser.js; docs/adr/1711-*.md). The caller puts it
 #                     there. Default: none, and SHELL has no effect
+#   --fixed-args      the page's ?args= has no effect: a link cannot say what the program does
+#                     (docs/adr/1767-*.md)
 #   --jspi-only       no Asyncify build: the page needs a browser with JSPI. For a program whose
 #                     Asyncify link needs too much memory (#724)
 #
@@ -75,7 +77,7 @@ COMPILE_TIMEOUT=${QBOOSTER_COMPILE_TIMEOUT:-900}
 die() { echo "web-build: $*" >&2; exit 2; }
 
 DATA=()
-PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS= TOUCH= SHELL_URL= START=/home/web_user
+PROGRAM= ARGS= TITLE= VARS= RUNTIME= CREDITS= TOUCH= FIXED= SHELL_URL= START=/home/web_user
 MODES=(jspi asyncify)
 PERSIST=(/home/web_user)
 while [ $# -gt 0 ]; do
@@ -95,6 +97,7 @@ while [ $# -gt 0 ]; do
     --title) [ $# -ge 2 ] || die "--title needs a value"; TITLE=$2; shift 2 ;;
     --shell) [ $# -ge 2 ] && [ -n "$2" ] || die "--shell needs a URL"; SHELL_URL=$2; shift 2 ;;
     --jspi-only) MODES=(jspi); shift ;;
+    --fixed-args) FIXED=1; shift ;;
     --credits) CREDITS=1; shift ;;
     --touch) [ $# -ge 2 ] || die "--touch needs a JSON value"; TOUCH=$2; shift 2 ;;
     --build-vars) [ $# -ge 2 ] && [ -f "$2" ] || die "--build-vars needs a manifest file"; VARS=$(realpath "$2"); shift 2 ;;
@@ -102,7 +105,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
-[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--touch JSON] [--persist DIR]... [--start-dir DIR] [--shell URL] [--jspi-only] [--runtime-dir URL] FILE.bas OUT"
+[ $# -eq 2 ] || die "usage: $0 [--data DIR@PATH]... [--program PATH] [--args 'A B'] [--title TEXT] [--credits] [--touch JSON] [--persist DIR]... [--start-dir DIR] [--shell URL] [--fixed-args] [--jspi-only] [--runtime-dir URL] FILE.bas OUT"
 # a kept directory is mounted over what is there when the program starts, so
 # it would hide packaged files inside it; and one is never inside another
 for p in "${PERSIST[@]}"; do
@@ -211,7 +214,7 @@ fi
 cp runtime/backends/browser/index.html runtime/backends/browser/page.js "$OUT/" || exit 2
 # config.js: JSON is JavaScript, and node (beside emcc) writes it
 PERSIST_LIST=$(printf '%s\n' "${PERSIST[@]}" | sort -u)
-NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} CREDITS=$CREDITS TOUCH=$TOUCH PERSIST=$PERSIST_LIST START=$START SHELL_URL=$SHELL_URL MODES="${MODES[*]}" timeout 30 node -e '
+NAME=$NAME PROGRAM=$PROGRAM ARGS=$ARGS TITLE=$TITLE DATA=${#DATA[@]} CREDITS=$CREDITS TOUCH=$TOUCH FIXED=$FIXED PERSIST=$PERSIST_LIST START=$START SHELL_URL=$SHELL_URL MODES="${MODES[*]}" timeout 30 node -e '
 const e = process.env;
 const cfg = { name: e.NAME, program: e.PROGRAM, args: e.ARGS.split(" ").filter(Boolean),
               title: e.TITLE, data: e.DATA !== "0", persist: e.PERSIST.split("\n").filter(Boolean),
@@ -219,6 +222,7 @@ const cfg = { name: e.NAME, program: e.PROGRAM, args: e.ARGS.split(" ").filter(B
 if (e.CREDITS) cfg.credits = true;
 if (e.TOUCH) cfg.touch = JSON.parse(e.TOUCH);
 if (e.SHELL_URL) cfg.shell = e.SHELL_URL;
+if (e.FIXED) cfg.fixedArgs = true;
 if (e.MODES === "jspi") cfg.jspiOnly = true;
 process.stdout.write("// written by scripts/web-build.sh\nvar qbrtConfig = " + JSON.stringify(cfg, null, 2) + ";\n");
 ' >"$OUT/config.js" </dev/null || die "cannot write config.js"

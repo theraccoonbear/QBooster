@@ -1060,6 +1060,15 @@ async function gallery(page) {
       if (!cr.includes(want))
         fail(`${a.name}: credits.html lacks "${want}"`);
   }
+  // the IDE's card says what it is not, and its licence link leads to the page with every notice (docs/adr/1767-*.md)
+  for (const a of listed.apps.filter((x) => x.name === 'ide')) {
+    const card = await page.eval(`(() => { const c = document.getElementById('app-ide').closest('article'); return { text: c.textContent, link: c.querySelector('.meta:last-child a').href }; })()`);
+    if (!/not an official build of the QB64-PE project/.test(card.text))
+      fail('ide: its card does not say that it is not an official build');
+    const cr = await page.eval(`fetch(${JSON.stringify(card.link)}).then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
+    if (!/\/ide\/v\/[0-9a-f]{64}\/credits\.html$/.test(card.link) || !cr.includes('href="licenses/QB64-PE.txt"'))
+      fail(`ide: the licence link of its card, ${card.link}, is not the credits: ${cr.slice(0, 60)}`);
+  }
   // a program built from a repository of its own names the commit, on its card and its credits page, and
   // its licence link is at that commit (docs/adr/1773-*.md)
   for (const a of listed.apps.filter((x) => x.built)) {

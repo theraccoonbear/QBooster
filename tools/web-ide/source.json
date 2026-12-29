@@ -9,6 +9,7 @@
   },
   "append": "qb64pe.bas",
   "insertions": [
+    {"file":"ide/wiki/wiki_methods.bas","line":1157,"text":"GOTO oneLastChance"},
     {"file":"utilities/build.bas","line":20,"text":"web_ide_source"},
     {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_error& THEN compfailed = 0: GOTO ideerror"}
   ],

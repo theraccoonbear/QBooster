@@ -5,10 +5,9 @@
 #
 # usage: scripts/web-ide.sh [--build-only] [--port N]
 #
-# NOTHING OF IT MAY BE PUBLISHED: the page contains QB64-PE's source and files, whose licence is not settled
-# (#708). It stays in build/web-ide, which git ignores; no commit, CI artifact, preview or Pages site may
-# hold any of it. scripts/apps-check.sh refuses it in the site, scripts/web-unpublished-test.sh in the
-# workflows and scripts.
+# It is published on this repository's Pages site, and nowhere else, by scripts/web-ide-publish.sh from CI
+# (docs/adr/1767-*.md). build/web-ide also has the source, the C made from it and the logs, which are not
+# published: scripts/apps-check.sh refuses them in the site, scripts/web-unpublished-test.sh in the workflows.
 #
 # The build runs where emcc is: here when it is on PATH, else in the dev image's emscripten stage through
 # scripts/dev.sh, which always uses its own QB64-PE, the pinned one in /opt/qb64pe. Where emcc is on PATH,
@@ -25,8 +24,10 @@
 #   stage/    the files of the install that the IDE reads, its /app in the page
 #   objects/  compiled parts (QBOOSTER_CC_CACHE)
 #   page/     the page: the IDE as scripts/web-build.sh makes it, JSPI only (#724);
-#             run/, a page of scripts/web-run.sh, with the Builder and the frame; and
-#             web-ide/, what serves the IDE's commands (tools/web-ide/)
+#             run/, a page of scripts/web-run.sh, with the Builder and the frame;
+#             web-ide/, what serves the IDE's commands (tools/web-ide/); and
+#             credits.html with licenses/, the notices of all that is in the page
+#             The IDE's help files are not in it (scripts/web-ide-stage.sh)
 #   build.log what scripts/web-build.sh and the compilers print. They quote the source, so of a failed build
 #             only scripts/web-ide-log.mjs's part of it is shown: CI's logs are public
 set -uo pipefail
@@ -63,12 +64,30 @@ s.bind(("127.0.0.1", int(sys.argv[1])))' "$PORT" 2>/dev/null </dev/null ||
         die "cannot use port $PORT on 127.0.0.1; choose another one with --port N. Nothing was built"
 fi
 
+# PAGE/credits.html and PAGE/licenses/: QB64-PE's from the install, the kit's, and those that the compiler in
+# use brings with it (scripts/fetch-web-clang.sh)
+notices() { # PAGE
+    local page=$1 f about
+    mkdir -p "$page/licenses" && cp "$QB/licenses/license_qb64.txt" "$page/licenses/QB64-PE.txt" &&
+        cp -r "$page/run/kit/licenses" "$page/licenses/kit" && cp -r "$page/run/clang/licenses" "$page/licenses/compiler" || return 1
+    about=$(cat "$page/licenses/compiler/SOURCE.txt" 2>/dev/null) || about='Clang and LLD of the LLVM project, compiled to WebAssembly.'
+    links() { for f in "$page/licenses/$1"/*; do f=${f##*/}; printf '<li><a href="licenses/%s/%s">%s</a></li>\n' "$1" "$f" "${f%.*}"; done; }
+    while IFS= read -r line; do
+        case "$line" in
+        @KIT@) links kit ;;
+        @COMPILER@) links compiler ;;
+        @ABOUT-COMPILER@) printf '%s\n' "$about" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' ;;
+        *) printf '%s\n' "$line" ;;
+        esac
+    done <tools/web-ide/credits.html >"$page/credits.html"
+}
+
 build() {
     mkdir -p "$DIR" && : >>"$MARK" || exit 2
     exec 9<"$MARK"
     flock -n 9 || die "another build is running in $DIR"
     rm -rf -- "$DIR/tree" "$DIR/stage" "$DIR/new" "$DIR/new.obj" || exit 2
-    mkdir -p "$DIR/tree/internal" "$DIR/stage/internal/temp" "$DIR/stage/internal/c/parts/core" "$DIR/stage/settings" "$DIR/objects" || exit 2
+    mkdir -p "$DIR/tree/internal" "$DIR/objects" || exit 2
 
     scripts/web-run.sh --build-only --name web-ide || die "cannot build the run page"
 
@@ -76,21 +95,12 @@ build() {
     node scripts/web-ide-source.mjs "$QB/source" "$DIR/tree/source" || die "the source in $QB is not the pinned one, see above"
     cp -r "$QB/internal/support" "$DIR/tree/internal/" || exit 2
 
-    cp -r "$QB/internal/help" "$QB/internal/support" "$DIR/stage/internal/" &&
-        cp -r "$QB/internal/c/parts/core/gl_header_for_parsing" "$DIR/stage/internal/c/parts/core/" || exit 2
-    # the IDE's own Open and Save, as a page answers every system dialog as cancelled (#692), and as if two messages
-    # had been seen that mean nothing in a page: the folder of the built program, and virus scanners
-    sed -e 's/^UseGuiDialogs=True/UseGuiDialogs=False/' -e 's/^\(ExeToSourceFolder\|WhiteListQB64\)FirstTimeMsg=False/\1FirstTimeMsg=True/' \
-        "$QB/settings/config.ini" >"$DIR/stage/settings/config.ini"
-    for setting in UseGuiDialogs=False ExeToSourceFolderFirstTimeMsg=True WhiteListQB64FirstTimeMsg=True; do
-        grep -q "^$setting" "$DIR/stage/settings/config.ini" || die "$QB/settings/config.ini has no ${setting%=*}"
-    done
-    # the file web_ide_source (tools/web-ide/insert.bas) writes there; it also marks the data package
-    echo "web-ide: this build must not be published" >"$DIR/stage/internal/temp/web-ide.txt"
+    scripts/web-ide-stage.sh "$QB" "$DIR/stage" || die "cannot take the IDE's files from $QB"
 
     : >"$DIR/objects/.used"
     QBOOSTER_JOBS=${QBOOSTER_JOBS:-2} QBOOSTER_CC_CACHE=$DIR/objects scripts/web-build.sh --jspi-only --shell web-ide/shell.mjs --touch "$TOUCH" \
-        --title 'IDE (local build)' --program /app/qb64pe --data "$DIR/stage@/app" "$DIR/tree/source/qb64pe.bas" "$DIR/new" >"$DIR/build.log" 2>&1 </dev/null || {
+        --fixed-args --credits \
+        --title 'QB64-PE IDE' --program /app/qb64pe --data "$DIR/stage@/app" "$DIR/tree/source/qb64pe.bas" "$DIR/new" >"$DIR/build.log" 2>&1 </dev/null || {
         node scripts/web-ide-log.mjs "$DIR/build.log" >&2
         die "cannot build the IDE"
     }
@@ -101,6 +111,7 @@ build() {
     done
 
     mkdir -p "$DIR/new/web-ide" && cp tools/web-ide/{shell,panel}.mjs "$DIR/new/web-ide/" && cp -r build/web-run-pages/web-ide "$DIR/new/run" || exit 2
+    notices "$DIR/new" || die "cannot make the credits"
     rm -rf -- "$DIR/page" && mv "$DIR/new" "$DIR/page" || exit 2
     echo "web-ide: $DIR/page: $(du -sb "$DIR/page" | cut -f1) bytes"
 }
