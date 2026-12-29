@@ -126,7 +126,7 @@ What each artifact CI uploads (`.github/workflows/ci.yml`) links or bundles. Fac
 | Super-Spaceguy-Shooter (SSS) program, translated to C | pinned by `sss.ref` (`3588875674207e0417d4c73a7640b2afcb4648c7`) | GPL-3.0 (`LICENSE` of `theraccoonbear/Super-Spaceguy-Shooter`, as in the table above) | `sss.ref`; the SSS checkout's `LICENSE` |
 | SSS assets (music, models, PNGs, narrators, `cmudict-0.txt`) | same pin | the game's own about text (`assets/gametext.txt`) and the table "Asset credits" of its `README.md` credit Voidweaver.space (planet imagery, CC0), OpenAI's ChatGPT (title and emperor art; the README refers to OpenAI's usage policy) and the CMU Pronouncing Dictionary ("Copyright (C) 1993-2015 Carnegie Mellon University", BSD-style notice in the README and in the head of `cmudict-0.txt`). The README puts the other art, writing and audio, as original assets, under CC BY-SA 4.0. Per-asset provenance beyond those texts is unverified | at the pin: `assets/gametext.txt`, block `about`; `README.md`, "Asset credits"; head of `assets/cmudict-0.txt` |
 
-An `sss-*` artifact is therefore a combined work containing GPL-3.0 code. Source for it is: QBooster at the commit of the CI run that built it (https://github.com/theraccoonbear/QBooster) and SSS at the commit in `sss.ref` (https://github.com/theraccoonbear/Super-Spaceguy-Shooter). The artifacts do not carry licence texts inside them (the `sss-switch` directory holds no licence, readme or notice file); this file is the notice for them.
+An `sss-*` artifact is therefore a combined work containing GPL-3.0 code. Source for it is: QBooster at the commit of the CI run that built it (https://github.com/theraccoonbear/QBooster) and SSS at the commit in `sss.ref` (https://github.com/theraccoonbear/Super-Spaceguy-Shooter). The page published at `apps/sss/` (artifact `site`) can be built from a newer commit of SSS: its `credits.html`, the gallery's card and `apps.json` name it ([ADR-1773](docs/adr/1773-the-published-sss-follows-master.md)). The artifacts do not carry licence texts inside them (the `sss-switch` directory holds no licence, readme or notice file); this file is the notice for them.
 
 The public `nightly` release (ADR-1506) republishes these artifacts under stable names (the tree artifacts as tar.gz archives) with release notes that give the QBooster, SSS and RetroArch source commits above; it adds no component of its own.
 
@@ -225,6 +225,17 @@ Built by `scripts/web-build.sh` (ADR-1064, ADR-1066) in the image from `tools/co
 | SSS assets | as above | as above | `NAME.data` | as above |
 
 Not linked on the C link line: libc++, libc++abi and libunwind (Apache-2.0 with LLVM Exceptions; present in the Emscripten tree), unverified for the real build.
+
+### web-app-ide (the browser IDE, on the Pages site only)
+
+Built by `scripts/web-ide.sh` and `scripts/web-ide-publish.sh` (ADR-1711, ADR-1767). The licence texts below are in the page itself, in `licenses/`, and linked from its `credits.html`.
+
+| Component | Version | Licence | Linked or bundled: evidence | Source of the fact |
+|---|---|---|---|---|
+| QB64-PE's IDE and compiler front end (`source/qb64pe.bas` and what it includes), translated to C with a few lines added, and 13 support files as they are | 4.5.0 | MIT, "Copyright 2007-2022 Galleon & The QB64 Team", "Copyright 2022-2023 QB64 Phoenix Edition Team" | it is the page's program; the files are listed in `tools/web-ide/stage.sha256` | ADR-1767; `licenses/license_qb64.txt` of the install |
+| `gl.h` of the MinGW-w64 runtime, one of those files | in QB64-PE 4.5.0 | public domain, no copyright | `tools/web-ide/stage.sha256` | the file's head |
+| QBooster's runtime, translator and page; the kit's Emscripten libraries, musl and LLVM runtime parts | this repository; the pinned emsdk | as for `web` above | `run/files.json` of the page | `scripts/web-kit.sh` |
+| Clang and LLD compiled to WebAssembly (`@yowasp/clang`), used by the page to build programs | 22.0.0-git20695-13 | Apache-2.0 with LLVM exceptions (LLVM); Apache-2.0 and ISC (YoWASP); MIT and others for parts | `scripts/fetch-web-clang.sh` | `tools/web-run/clang-licenses/` |
 
 ### sss-apk (Android)
 

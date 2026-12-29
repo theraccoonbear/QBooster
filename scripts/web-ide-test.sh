@@ -7,7 +7,7 @@
 #   --show    a failed check prints the IDE's screen; not in CI, whose logs are public (#708)
 #   NAME      only these checks of scripts/web-ide-test.mjs
 #
-# First the scripts themselves (scripts/web-ide-script-test.sh), then the page is built, and every check
+# First the scripts themselves (scripts/web-ide-script-test.sh, web-ide-publish-test.sh), then the page is built, and every check
 # passes in headless Chrome. Nothing here keeps a screenshot, and CI uploads nothing of build/web-ide.
 #
 # build/web-clang must be there already (scripts/fetch-web-clang.sh, which needs a network). Then, where emcc,
@@ -38,6 +38,7 @@ trap 'kill $server 2>/dev/null; rm -rf "$T"' EXIT
 failed=0
 if [ "$BUILT" = 0 ]; then
     timeout 300 scripts/web-ide-script-test.sh </dev/null || failed=1
+    timeout 300 scripts/web-ide-publish-test.sh </dev/null || failed=1
     start=$SECONDS
     scripts/web-ide.sh --build-only </dev/null || die "cannot build the page"
     echo "web-ide-test build: ok ($((SECONDS - start)) s)"

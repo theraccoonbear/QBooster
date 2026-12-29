@@ -9,8 +9,10 @@
 #      what it made (scripts/web-run-pages-test.sh);
 #   3. the page is built under a name of this test, so that a server of the default page is not
 #      disturbed, and every check of scripts/web-run-test.mjs (or those NAMEd) passes in
-#      headless Chrome: programs, errors of each kind, Stop, parts, isolation, downloads.
-# --compiler own: only 3., of the page with the compiler in build/web-llvm (scripts/web-llvm.sh, CI only).
+#      headless Chrome: programs, errors of each kind, Stop, parts, isolation, downloads;
+#   4. scripts/web-pack.mjs moves a copy's files to a shared directory, and the page builds from those (the
+#      check packed).
+# --compiler own: only 3. and 4., of the page with the compiler in build/web-llvm (scripts/web-llvm.sh, CI only).
 #
 # build/web-clang must be there already: scripts/fetch-web-clang.sh, on the host or the CI runner,
 # which have a network. Then, where emcc and Chrome's headless shell are:
@@ -36,10 +38,10 @@ mkdir -p "$OUT/fetch/scripts" "$OUT/shots" || exit 2
 
 server=
 trap 'kill $server 2>/dev/null' EXIT
-serve() { # DIR: sets base
+serve() { # DIR [OPTION...]: sets base
     kill $server 2>/dev/null
     : >"$OUT/server.txt"
-    python3 scripts/web-serve.py --port 0 "$1" >"$OUT/server.txt" 2>"$OUT/server.err" </dev/null &
+    python3 scripts/web-serve.py --port 0 "${@:2}" "$1" >"$OUT/server.txt" 2>"$OUT/server.err" </dev/null &
     server=$!
     for _ in $(seq 100); do
         [ -s "$OUT/server.txt" ] && break
@@ -52,7 +54,7 @@ serve() { # DIR: sets base
 failed=0
 if [ "$COMPILER" = interim ]; then
     # the script in a tree of its own, so that it does not touch build/web-clang
-    cp scripts/fetch-web-clang.sh "$OUT/fetch/scripts/" || exit 2
+    mkdir -p "$OUT/fetch/tools/web-run" && cp scripts/fetch-web-clang.sh "$OUT/fetch/scripts/" && cp -r tools/web-run/clang-licenses "$OUT/fetch/tools/web-run/" || exit 2
     echo "another package" >"$OUT/fetch/other.tgz"
     serve "$OUT/fetch"
     refuses() { # FILE MESSAGE
@@ -100,5 +102,21 @@ else
     failed=1
 fi
 serve "$PAGE"
-timeout 1500 node scripts/web-run-test.mjs --chrome "$CHROME" --url "$base" --shots "$OUT/shots" --compiler "$COMPILER" "$@" </dev/null || failed=1
+names=()
+for n in "$@"; do [ "$n" = packed ] || names+=("$n"); done
+if [ $# -eq 0 ] || [ ${#names[@]} -gt 0 ]; then
+    timeout 1500 node scripts/web-run-test.mjs --chrome "$CHROME" --url "$base" --shots "$OUT/shots" --compiler "$COMPILER" ${names[@]+"${names[@]}"} </dev/null || failed=1
+fi
+if [ $# -eq 0 ] || [ $# -gt ${#names[@]} ]; then
+    mkdir -p "$OUT/packed" && cp -r "$PAGE" "$OUT/packed/page" || exit 2
+    echo x >>"$OUT/packed/page/kit/manifest.json"
+    if node scripts/web-pack.mjs "$OUT/packed/page" "$OUT/packed/none" ../files/ </dev/null >"$OUT/pack.log" 2>&1 || ! grep -q 'kit/manifest.json is not the file' "$OUT/pack.log"; then
+        echo "web-run-test pack: FAIL a changed file was packed"
+        failed=1
+    fi
+    cp "$PAGE/kit/manifest.json" "$OUT/packed/page/kit/" && node scripts/web-pack.mjs "$OUT/packed/page" "$OUT/packed/files" ../files/ </dev/null || exit 2
+    # kept by the browser, but always old: the Builder uses it whatever its age
+    serve "$OUT/packed" --max-age 0
+    timeout 600 node scripts/web-run-test.mjs --chrome "$CHROME" --url "${base}page/" --files "$OUT/packed/files" --compiler "$COMPILER" packed </dev/null || failed=1
+fi
 exit $failed

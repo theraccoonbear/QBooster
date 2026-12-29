@@ -1,0 +1,27 @@
+# The files of a version of the browser IDE, ide/v/VERSION/ of the Pages site (docs/adr/1767-*.md):
+# scripts/web-ide-publish.sh takes these from the page, scripts/web-ide-check.sh allows no others. Paths, or
+# with * those of one directory.
+config.js
+credits.html
+index.html
+jspi/qb64pe.js
+jspi/qb64pe.wasm
+licenses/QB64-PE.txt
+licenses/compiler/*.txt
+licenses/kit/Emscripten.txt
+licenses/kit/LLVM.txt
+licenses/kit/QBooster-third-party.md
+licenses/kit/QBooster.txt
+licenses/kit/musl.txt
+page.js
+qb64pe.data
+qb64pe.data.js
+run/build.mjs
+run/files.json
+run/frame.mjs
+run/program/index.html
+run/program/page.js
+run/program/program.js
+run/worker.mjs
+web-ide/panel.mjs
+web-ide/shell.mjs
