@@ -367,7 +367,8 @@ var qbrtKeyboard = ((touch, keys) => {
     { id: 'zoom', label: 'Zoom', title: 'Zoom' },
   ];
   const KEYS = [
-    key('Enter', 'Enter', 'Enter'), key('Esc', 'Esc', 'Escape', 'Escape'), key('Tab', 'Tab', 'Tab'),
+    // Esc does not touch Enter: a finger that slips would close a dialog that it meant to accept, or accept it
+    key('Enter', 'Enter', 'Enter'), key('Tab', 'Tab', 'Tab'), key('Esc', 'Esc', 'Escape', 'Escape'),
     key('Left', '\u{2190}', 'ArrowLeft', 'Left'), key('Up', '\u{2191}', 'ArrowUp', 'Up'),
     key('Down', '\u{2193}', 'ArrowDown', 'Down'), key('Right', '\u{2192}', 'ArrowRight', 'Right'),
     key('Del', 'Del', 'Delete', 'Delete'), key('Home', 'Home', 'Home'), key('End', 'End', 'End'),

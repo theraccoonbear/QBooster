@@ -27,7 +27,7 @@ export const VIEW = '(' + (() => {
 }) + ')()';
 
 // what each key of the bar is, not taken from the bar's own table
-const BAR = { Enter: 'Enter', Esc: 'Escape', Tab: 'Tab', Left: 'ArrowLeft', Up: 'ArrowUp', Down: 'ArrowDown', Right: 'ArrowRight', Del: 'Delete',
+const BAR = { Enter: 'Enter', Tab: 'Tab', Esc: 'Escape', Left: 'ArrowLeft', Up: 'ArrowUp', Down: 'ArrowDown', Right: 'ArrowRight', Del: 'Delete',
               Home: 'Home', End: 'End', PgUp: 'PageUp', PgDn: 'PageDown',
               ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['F' + (i + 1), 'F' + (i + 1)])) };
 
@@ -171,6 +171,8 @@ class Phone {
     this.check(what + ': every key can be seen', keys.every(([, r]) => within(r, v.see)), v);
     this.check(what + ': no key covers another', keys.every(([a, r], i) => keys.slice(i + 1).every(([b, q]) => apart(r, q))));
     this.check(what + ': a key is large enough for a finger', keys.every(([, r]) => r[2] - r[0] >= 40 && r[3] - r[1] >= 40), v.keys);
+    const { Enter: enter, Esc: esc } = Object.fromEntries(keys);
+    this.check(what + ': Esc is a key away from Enter', !enter || !esc || Math.max(esc[0] - enter[2], enter[0] - esc[2], esc[1] - enter[3], enter[1] - esc[3]) >= 36, [enter, esc]);
     const long = await this.page.eval('[...document.querySelectorAll(".qbrt-bar [data-control]")].filter((k) => k.scrollWidth > k.clientWidth).map((k) => k.textContent)');
     this.check(what + ': every label fits its key', !long.length, long);
     this.check(what + ': the page has not scrolled', v.scrolled.every((n) => !n), v.scrolled);

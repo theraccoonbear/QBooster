@@ -476,6 +476,21 @@ check('phones upright show all keys at once', [430, 412, 390, 375, 360].flatMap(
 check('the narrowest ones those of a program, and two pages in the IDE', [24, 27].map((n) => kb.barLayout(320, 220, n).pages).join(), '1,2');
 check('on its side the bar is one row', kb.barLayout(844, -300, 27).rows, 1);
 check('cells stay wide where narrower ones save no page', kb.barLayout(390, 220, 24).cols, 8);
+// Esc beside, above or below Enter, or at a corner of it, would be hit for it: in a program's bar and with the IDE's
+// three actions, on any page and at any width
+{
+  const touching = [];
+  for (let w = 160; w <= 932; w++)
+    for (const spare of [-300, 60, 100, 140, 220])
+      for (const more of [0, 3]) {
+        const ids = [...Array(more).fill(''), ...kb.KEYS.map((k) => k.id)], L = kb.barLayout(w, spare, ids.length);
+        const at = (id) => { const i = ids.indexOf(id), n = kb.FIXED.length + i % L.each; return [Math.floor(i / L.each), n % L.cols, Math.floor(n / L.cols)]; };
+        const [a, b] = [at('Enter'), at('Esc')];
+        if (a[0] === b[0] && Math.abs(a[1] - b[1]) < 2 && Math.abs(a[2] - b[2]) < 2)
+          touching.push([w, spare, more]);
+      }
+  check('Esc never touches Enter', touching.slice(0, 3), []);
+}
 {
   const g = { x: 0, y: 0, w: 844, h: 160 }, k = 844 / 640;
   const at = (row, pan = [0, 0]) => kb.viewLayout(g, 640, 400, k, pan, [8, row * 16, 8, 16]);
