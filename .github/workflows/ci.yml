@@ -312,6 +312,8 @@ jobs:
           path: |
             build/ios/probe-*/probe.*
             build/ios/https/probe.*
+            build/ios/https/warm.*
+            build/ios/https/sample-*.txt
             build/ios/https/diff.txt
             build/ios/https/simlog.txt
             build/sss-playthrough/ios/*.log

@@ -9,8 +9,9 @@
 # trust daemon answers a good and each rejected chain as expected (#571, docs/adr/1521-*.md).
 #
 # The probe warms up the trust evaluation in its own process too, and runs with QBRT_HTTP_TRACE=1:
-# its per-phase trace is kept as probe.trace, and a differing output prints the long phases and
-# saves the simulator's trust-related log as simlog.txt (docs/adr/1642-*.md, #642).
+# its per-phase trace is kept as probe.trace, as the warm-up app's is as warm.trace. Every failure of the
+# two prints the long phases, takes a stack sample of the simulator's trustd (sample-*.txt) and saves the
+# simulator's trust-related log as simlog.txt (docs/adr/1642-*.md, #642).
 #
 # usage: QBOOSTER_IOS_DEVICE=UDID scripts/ios-https-test.sh --oracle FILE
 #
@@ -113,18 +114,34 @@ done
 [ "$ready" -eq 1 ] || { head -n 5 "$OUT/relay.out" "$OUT/relay.err" >&2; die "tls_relay not ready"; }
 
 cd "$OUT" || exit 2
+# Where a stall sits, for the artifact (#642). The sample comes first: it is worth something only while the
+# stall lasts. The device's daemons are processes of the host, started from the runtime's root.
+stall_evidence() { # TRACE
+    local pid
+    for pid in $(ps -axo pid=,command= | awk '$2 ~ /\/trustd$/ && /RuntimeRoot|CoreSimulator/ { print $1 }'); do
+        timeout 60 sudo -n sample "$pid" 2 -file "$OUT/sample-trustd-$pid.txt" </dev/null >/dev/null 2>&1 ||
+            echo "ios-https-test: no stack sample of trustd ($pid)"
+    done
+    echo "ios-https-test: phases of the transfers that took 1 s or more ($1):"
+    "$ROOT/scripts/ios-trace-gaps.sh" "$1" | head -n 40
+    timeout 120 xcrun simctl spawn "$DEV" log show --last 10m --style compact \
+        --predicate 'process == "trustd" OR process == "mDNSResponder" OR process == "nsurlsessiond"' \
+        </dev/null 2>&1 | head -n 6000 >simlog.txt
+}
 # trustd answers nothing for a while after a simulator boots (#571), and a SecTrust evaluation cannot
 # be interrupted: the probe's transfers that wait on it end with 28 where 60 is expected. Fetch a good
 # chain and each rejected one first, until each ends as the probe expects (the app's own limit: 12 tries).
 warm_start=$SECONDS
-QBOOSTER_IOS_BUNDLE_ID=org.qbooster.trustwarm QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
+QBRT_HTTP_TRACE=1 QBOOSTER_IOS_BUNDLE_ID=org.qbooster.trustwarm QBOOSTER_IOS_TIMEOUT=$RUN_TIMEOUT \
     "$ROOT/scripts/ios-run.sh" "$PG" "$PU" "$PM" "$PE" >warm.log 2>warm.err
 warm_status=$?
-sed 's/^/    /' warm.log | head -n 10
+grep -E '^qbrt-http-trace ' warm.log >warm.trace || true
+grep -v -E '^qbrt-http-trace ' warm.log | sed 's/^/    /' | head -n 10
 echo "    trust warm-up took $((SECONDS - warm_start)) s"
 if [ "$warm_status" -ne 0 ] || ! grep -q '^trust warm-up ok' warm.log; then
     echo "ios-https-test: the simulator's trust evaluation did not answer as expected (exit $warm_status)" >&2
     head -n 5 warm.err >&2
+    stall_evidence warm.trace
     exit 1
 fi
 probe_start=$SECONDS
@@ -141,12 +158,12 @@ if grep -q -e 'Continue?' -e 'y/n' probe.out; then
     echo "ios-https-test: the probe stopped at a runtime error prompt" >&2
     status=1
 fi
-[ "$status" -eq 0 ] || { echo "ios-https-test: the probe exited $status" >&2; head -n 5 probe.err; head -n 10 probe.out; exit 1; }
+[ "$status" -eq 0 ] || { echo "ios-https-test: the probe exited $status" >&2; head -n 5 probe.err; head -n 10 probe.out; stall_evidence probe.trace; exit 1; }
 # the cases that rely on the OS's judgement alone: a certificate valid for another name, one from a CA
 # the device does not trust, and an expired one must each end with 60 (and never reach the request)
 for c in "GET https untrusted CA (60)" "POST https untrusted CA (60)" "GET https name mismatch (60)" "GET https expired (60)"; do
     got=$(awk -v c="--- $c" '$0==c{f=1;next} f&&/^curlcode /{print $2;exit}' probe.out)
-    [ "$got" = 60 ] || { echo "ios-https-test: '$c' ended with curlcode '$got', not 60" >&2; exit 1; }
+    [ "$got" = 60 ] || { echo "ios-https-test: '$c' ended with curlcode '$got', not 60" >&2; stall_evidence probe.trace; exit 1; }
 done
 if diff "$ORACLE" probe.out >diff.txt; then
     echo "    same output as qb64pe's build: $(wc -l <"$ORACLE" | tr -d ' ') lines"
@@ -154,11 +171,7 @@ if diff "$ORACLE" probe.out >diff.txt; then
 else
     echo "ios-https-test: the probe's output differs (< qb64pe on Linux, > the simulator), first lines:"
     cut -c1-300 diff.txt | head -n 200
-    echo "ios-https-test: phases of the transfers that took 1 s or more (the trace, probe.trace):"
-    "$ROOT/scripts/ios-trace-gaps.sh" probe.trace | head -n 40
-    timeout 120 xcrun simctl spawn "$DEV" log show --last 10m --style compact \
-        --predicate 'process == "trustd" OR process == "mDNSResponder" OR process == "nsurlsessiond"' \
-        </dev/null 2>&1 | head -n 6000 >simlog.txt
+    stall_evidence probe.trace
     echo "ios-https-test: FAIL"
     exit 1
 fi
