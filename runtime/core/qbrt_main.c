@@ -2,6 +2,8 @@
 #include "qbrt.h"
 #include "../platform.h"
 
+#include <string.h>
+
 static void finish(int code) {
     qbrt_snd_finish();
     qbrt_tmp_cleanup();
@@ -9,6 +11,13 @@ static void finish(int code) {
     /* the status of qb64pe on Linux is the low 8 bits on every target: a Windows
      * process keeps all 32 bits, and exit(-1) there is not 255 (CI, windows cases) */
     qbrt_exit(code & 255);
+}
+
+void qbrt_no_key(const char *msg) {
+    qbrt_snd_finish();
+    qbrt_plat_shutdown();
+    qbrt_plat_error_write(msg, strlen(msg));
+    qbrt_exit(1);
 }
 
 /* The wait of sub_end (libqb.cpp) in a shown window: buffered keys are
@@ -27,13 +36,8 @@ static void end_wait_key(int code) {
         qbrt_tmp_free_to(mark);
         if (got || qbrt_plat_exit_requests())
             break;
-        if (!qbrt_plat_key_can_arrive()) {
-            static const char msg[] = "qbrt: END in a program without $CONSOLE: no key can arrive to end its wait\n";
-            qbrt_snd_finish();
-            qbrt_plat_shutdown();
-            qbrt_plat_error_write(msg, sizeof msg - 1);
-            qbrt_exit(1);
-        }
+        if (!qbrt_plat_key_can_arrive())
+            qbrt_no_key("qbrt: END in a program without $CONSOLE: no key can arrive to end its wait\n");
         qbrt_wait_ns(9000000u);
     }
     finish(code);

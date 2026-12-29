@@ -77,9 +77,13 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     return qbrt_headless_poll_input(ev);
 }
 
-/* A window's keys can always arrive; with no window, the input script's. */
+/* A window's keys can always arrive, also in the moments before the first page is shown
+ * in it; with no window, the input script's. */
 int qbrt_plat_key_can_arrive(void) {
-    return qbrt_sdl2_video == 1 || qbrt_headless_key_can_arrive();
+    const uint32_t *px;
+    int w, h, autodisp;
+    return qbrt_sdl2_video == 1 || (qbrt_sdl2_video == 0 && qbrt_gfx_window_page(&px, &w, &h, &autodisp)) ||
+           qbrt_headless_key_can_arrive();
 }
 
 int qbrt_plat_pad_poll(qbrt_pad_event *ev) {

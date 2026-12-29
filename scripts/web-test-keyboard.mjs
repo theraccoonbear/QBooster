@@ -198,6 +198,82 @@ export async function desktop(page, tools) {
   tools.say('no keyboard on a desktop');
 }
 
+// rows of 16 pixels with anything on them, of the 25 of the program's screen, counted from 1
+const ROWS = '(' + (() => {
+  const c = document.getElementById('canvas'), d = new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer);
+  return Array.from({ length: 25 }, (_, y) => y + 1).filter((y) => d.subarray((y - 1) * 16 * c.width, y * 16 * c.width).some((p) => p !== d[d.length - 1]));
+}) + ')()';
+
+// INPUT in a program (docs/adr/1599-*.md), runtime/tests/browser/ask.bas: answered with the keys of a computer,
+// or on a phone, on its side and with half of its screen covered, by its keyboard, with composed text
+export async function ask(page, tools, touch) {
+  const p = new Phone(page, tools);
+  const kinds = ['text', 'image', 'displayed', 'last', 'key'];
+  const type = async (text) => {
+    for (const c of text)
+      if (c === '\n')
+        await p.press('Enter', 'Enter');
+      else if (c === '<')
+        await p.press('Backspace', 'Backspace');
+      else if (touch)
+        await p.insert(c);
+      else if (/[A-Z]/.test(c))
+        await p.press('Key' + c, c, 8);
+      else
+        await p.press(c === ' ' ? 'Space' : /\d/.test(c) ? 'Digit' + c : 'Key' + c.toUpperCase(), c);
+  };
+  const cursorRow = async (what, row) => {
+    if (!touch)
+      return;
+    await until(what + ': the cursor in row ' + row, () => page.eval(`(${T}.cursor ?? [])[1] === ${(row - 1) * 16}`), 5000).catch((e) => tools.fail(e.message));
+    await until(what + ': the cursor in view', async () => { const v = await p.look(); return within(v.cursor, [v.see[0], v.see[1], v.see[2], v.see[3] - p.bar(v)]); }, 5000)
+      .catch(async (e) => tools.fail(e.message + ': ' + JSON.stringify(await p.look())));
+  };
+  if (touch) {
+    await p.screen(LANDSCAPE);
+    await until('the text cursor', async () => (await p.look()).cursor);
+    await p.tap('open');
+    await p.state('open');
+    await p.cover(LANDSCAPE[2]);
+  }
+  await cursorRow('the first question', 22);
+  if (touch) {
+    for (const part of ['A', 'Ad', 'Ada'])
+      await p.compose(part);
+    await p.insert('Ada');
+  } else
+    await type('Ada');
+  await type('x<\n');
+  await cursorRow('the second question', 23);
+  await type('3x6\n');
+  await p.gives('answers on a text page', ['text Ada 36'], kinds);
+  await cursorRow('the question on an image', 22);
+  if (tools.shot)
+    await tools.shot('image');
+  if (touch) {
+    for (const part of ['helo', 'hello'])
+      await p.compose(part);
+    await p.insert('hello');
+    await p.insert(' ');
+  } else
+    await type('hello ');
+  await type('you\n');
+  await p.gives('an answer on an image', ['image hello you', 'displayed'], kinds);
+  await cursorRow('the question of a program that uses _DISPLAY', 10);
+  await until('the prompt without _DISPLAY', async () => JSON.stringify(await page.eval(ROWS)) === '[1,10]', 5000).catch(async (e) => tools.fail(e.message + ': rows ' + await page.eval(ROWS)));
+  await type('ok\n');
+  await p.gives('its answer', ['last ok'], kinds);
+  p.check('rows shown after INPUT, before _DISPLAY', JSON.stringify(await page.eval(ROWS)) === '[1,10]', await page.eval(ROWS));
+  if (touch)
+    p.check('no cursor after INPUT on an image', !(await p.look()).cursor);
+  await type('q');
+  await p.gives('INKEY$ after INPUT', ['key q'], kinds);
+  await until('the rest after _DISPLAY', async () => JSON.stringify(await page.eval(ROWS)) === '[1,10,12]', 5000).catch(async (e) => tools.fail(e.message + ': rows ' + await page.eval(ROWS)));
+  await type('q');
+  await until('the end', () => page.eval('qbrtPage.phase === "ended" || qbrtPage.status !== undefined'), 5000).catch(() => {});
+  tools.say('INPUT was answered ' + (touch ? "with the phone's keyboard" : 'with the keyboard'));
+}
+
 export async function keyboard(page, tools) {
   const p = new Phone(page, tools);
   await p.screen(PORTRAIT);
