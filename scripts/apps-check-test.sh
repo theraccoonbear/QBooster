@@ -147,8 +147,8 @@ check "site: a reusable app" 0 "$SITE" --out "$T/site-r" --manifest "$T/m-reuse.
 check "site: it names the commit of the ref file" 0 names "$T/site-r" "$PINNED"
 check "site: a reusable app at another commit" 0 "$SITE" --out "$T/site-r" --manifest "$T/m-reuse.json" --commit "a=$SHA" "a=$T/page-a"
 check "site: it names that commit" 0 names "$T/site-r" "$SHA"
-check "site: with the number of a CI run" 0 env GITHUB_RUN_NUMBER=90 "$SITE" --out "$T/site-n" --manifest "$T/m-reuse.json" "a=$T/page-a"
-check "site: apps.json has that number" 0 test "$(jq -c '[.run, (.apps | length)]' "$T/site-n/apps.json")" = "[90,1]"
+check "site: with the number of a CI run" 0 env GITHUB_RUN_NUMBER=90 GITHUB_SHA=abc "$SITE" --out "$T/site-n" --manifest "$T/m-reuse.json" "a=$T/page-a"
+check "site: apps.json has that number, and the commit" 0 test "$(jq -c '[.run, .commit, (.apps | length)]' "$T/site-n/apps.json")" = '[90,"abc",1]'
 check "site: --commit for an app that is not reusable" 2 "$SITE" --out "$T/site2" --manifest "$T/m-two.json" --commit "a=$SHA" "a=$T/page-a"
 check "site: --commit without a full SHA" 2 "$SITE" --out "$T/site2" --manifest "$T/m-reuse.json" --commit a=0123456 "a=$T/page-a"
 sed 's/01234567"/01234568"/' "$T/site-r/apps/a/credits.html" >"$T/credits.other"

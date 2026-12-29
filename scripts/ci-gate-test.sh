@@ -3,7 +3,8 @@
 # passes the gate only when the change filter said it need not run, and the
 # filter runs ios off pull requests, on train branches and whenever an iOS path
 # changed. The git cases use a scratch repository with a merge commit like the
-# one actions/checkout checks out for a pull request. No network is used.
+# one actions/checkout checks out for a pull request. Then ci.yml itself: on the daily run (schedule) the site's
+# jobs run and no other (docs/adr/1773-*.md). No network is used.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -97,6 +98,39 @@ g checkout -q main
 grep -qx "ios=true" "$T/out"; check "decide: no merge commit runs ios" $?
 (cd "$R" && "$PATHS" pull_request docs-only no-such-rev HEAD) </dev/null >"$T/out" 2>&1
 grep -qx "ios=true" "$T/out"; check "decide: a failed diff runs ios" $?
+
+# The daily run. A job is off when its condition says so, or when a job that it needs is off and its own
+# condition does not ask for more than that. Prints the names of the jobs that are on.
+daily() { # WORKFLOW
+    awk '
+        /^jobs:/ { jobs = 1; next }
+        !jobs { next }
+        /^  [a-z0-9-]+:$/ { job = $1; sub(/:$/, "", job); order[++n] = job; part = ""; next }
+        /^    [a-z-]+:/ { part = $1 }
+        part == "if:" { cond[job] = cond[job] " " $0 }
+        part == "needs:" { line = $0; sub(/^ *(needs:|-)/, "", line); gsub(/[][,]/, " ", line); needs[job] = needs[job] " " line }
+        END {
+            for (i = 1; i <= n; i++) {
+                j = order[i]
+                off[j] = cond[j] ~ /github\.event_name != .schedule./ || cond[j] ~ /^ *if: github\.event_name == .pull_request.$/
+            }
+            do {
+                changed = 0
+                for (i = 1; i <= n; i++) {
+                    j = order[i]
+                    if (off[j] || cond[j] ~ /always\(\)|cancelled\(\)|failure\(\)/) continue
+                    m = split(needs[j], need, " ")
+                    for (k = 1; k <= m; k++) if (off[need[k]]) { off[j] = 1; changed = 1 }
+                }
+            } while (changed)
+            for (i = 1; i <= n; i++) if (!off[order[i]]) print order[i]
+        }' "$1" | sort | tr '\n' ' '
+}
+CI=$ROOT/.github/workflows/ci.yml
+SITE="pages site sss-behind sss-web-ref sss-web-reusable sss-web-reusable-check web-apps web-apps-list web-ide "
+[ "$(daily "$CI")" = "$SITE" ]; check "daily run: the site's jobs and no other: $(daily "$CI")" $?
+{ cat "$CI"; printf '\n  new-job:\n    runs-on: ubuntu-24.04\n'; } >"$T/ci.yml"
+[ "$(daily "$T/ci.yml")" = "new-job $SITE" ]; check "daily run: a new job without the condition is found" $?
 
 [ "$fail" -eq 0 ] || { echo "$fail ci-gate test(s) failed"; exit 1; }
 echo "all ci-gate tests passed"

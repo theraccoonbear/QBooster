@@ -233,6 +233,19 @@ publish "$LAST $PIN $GREEN"
 [ "$got" -eq 0 ] && site_is tested && has "$T/summary" "**SSS published: $PIN, the commit of sss.ref**, not $LAST: " && ! has "$STUB/calls" $GREEN
 ok "publish: the pin in the list ends it" $?
 rm "$STUB/fail"
+publish --test --pages build/web-apps
+[ "$got" -eq 0 ] && site_is tested && [ ! -e "$T/tree/build/site-published" ] && has "$T/summary" "works with $PIN" && ! has "$T/out" "::" &&
+    [ "$(sed "s/$GREEN/$PIN/" "$T/want")" = "$(cat "$STUB/calls")" ]
+ok "publish: --test: every step with the pin, and the tested site stays" $?
+n=0
+while IFS='|' read -r what _; do
+    n=$((n + 1))
+    echo "$what" >"$STUB/fail"
+    publish --test
+    [ "$got" -eq 1 ] && site_is tested && has "$T/summary" "does not work" && has "$T/out" "::error" && [ "$(wc -l <"$STUB/calls")" -eq $n ]
+    ok "publish: --test: $what fails: exit 1" $?
+done <"$T/want"
+rm "$STUB/fail"
 publish $PIN
 [ "$got" -eq 0 ] && site_is tested && [ ! -e "$STUB/calls" ] && has "$T/summary" "SSS published: $PIN, the commit of sss.ref." && ! has "$T/out" "::warning"
 ok "publish: the pin itself: nothing to build" $?
