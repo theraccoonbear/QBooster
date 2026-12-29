@@ -319,6 +319,7 @@ struct Stmt {
     const struct StmtDef *def;
     int mode;        /* statement-specific; ST_SELECT: 1 for SELECT EVERYCASE */
     Expr *a, *b;     /* statement-specific */
+    int own_order;   /* sema: the emit hook orders the operands itself (hold_stmt in emit.c) */
     /* conversion for assignment-like stores */
     Conv conv_value;
 };

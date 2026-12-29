@@ -793,7 +793,10 @@ static void emit_watchdog(Emitter *E) {
 
 /* Builtins whose call changes state another operand can read. */
 static int bi_has_effect(const Builtin *bi) {
-    static const char *const names[] = {"RND", "_NEWIMAGE", "_KEYHIT", "_DEVICEINPUT", "INKEY$", "_MOUSEINPUT", "INPUT$", NULL};
+    static const char *const names[] = {
+        "RND", "_NEWIMAGE", "_COPYIMAGE", "_LOADIMAGE", "_LOADFONT", "_CLIPBOARDIMAGE", "_KEYHIT", "_DEVICEINPUT", "INKEY$",
+        "_MOUSEINPUT", "INPUT$", "_EXIT", "_FILES$", "SHELL", "_SHELLHIDE", "_OPENCLIENT", "_MESSAGEBOX", "_INPUTBOX$",
+        "_OPENFILEDIALOG$", "_SAVEFILEDIALOG$", "_SELECTFOLDERDIALOG$", "_COLORCHOOSERDIALOG", NULL};
     for (int i = 0; names[i]; i++)
         if (!strcmp(bi->name, names[i]))
             return 1;
@@ -996,25 +999,37 @@ static void emit_fixed_arg(StrBuf *b, Expr *a) {
  * the address is formed after the last call, where each held subscript is checked
  * against the array as it is then. */
 
-static int args_call(Expr **args, int n) {
+enum { HAS_FUNCTION, HAS_EFFECT, HAS_CALL };
+
+static int args_have(Expr **args, int n, int what);
+
+/* Evaluating the expression, as it is written now, calls a FUNCTION of the program
+ * (HAS_FUNCTION); that or a builtin that changes state (HAS_EFFECT); or it can see what
+ * such a builtin changes: any call, or a subscript, which can raise an error (HAS_CALL). */
+static int expr_has(Expr *e, int what) {
+    if (!e || (e->evtmp && overridden(e)))
+        return 0;
+    switch (e->kind) {
+    case EX_UNARY: return expr_has(e->a, what);
+    case EX_BINARY: return expr_has(e->a, what) || expr_has(e->b, what);
+    case EX_CALL:
+        return e->proc || what == HAS_CALL || (what == HAS_EFFECT && e->bi && bi_has_effect(e->bi)) ||
+               args_have(e->args, e->nargs, what);
+    case EX_INDEX: return (what == HAS_CALL && e->nargs && !e->args[0]->held) || args_have(e->args, e->nargs, what);
+    case EX_FIELD: return expr_has(e->a, what) || args_have(e->args, e->nargs, what);
+    default: return 0;
+    }
+}
+
+static int args_have(Expr **args, int n, int what) {
     for (int i = 0; i < n; i++)
-        if (!args[i] ? 0 : !args[i]->held && calls_func(args[i]))
+        if (args[i] && !args[i]->held && expr_has(args[i], what))
             return 1;
     return 0;
 }
 
-/* Evaluating the expression calls a FUNCTION of the program. */
 static int calls_func(Expr *e) {
-    if (!e || (e->evtmp && overridden(e)))
-        return 0;
-    switch (e->kind) {
-    case EX_UNARY: return calls_func(e->a);
-    case EX_BINARY: return calls_func(e->a) || calls_func(e->b);
-    case EX_CALL: return e->proc || args_call(e->args, e->nargs);
-    case EX_INDEX: return args_call(e->args, e->nargs);
-    case EX_FIELD: return calls_func(e->a) || args_call(e->args, e->nargs);
-    default: return 0;
-    }
+    return expr_has(e, HAS_FUNCTION);
 }
 
 static Expr **held;
@@ -1087,26 +1102,61 @@ int ex_calls(Expr *e) {
     return calls_func(e);
 }
 
-/* The operands of a statement or a call of the runtime in qb64pe's order. When one
- * of them calls a FUNCTION, writes "t = operand, " for it and those before it: a value into
+int ex_effect(Expr *e) {
+    return expr_has(e, HAS_EFFECT);
+}
+
+static int n_subs_with_call(Expr *e) {
+    int n = 0;
+    if (e->kind != EX_INDEX && e->kind != EX_FIELD)
+        return 0;
+    for (int d = 0; d < e->nargs; d++)
+        n += !e->args[d]->held && expr_has(e->args[d], HAS_CALL);
+    return n + (e->kind == EX_FIELD ? n_subs_with_call(e->a) : 0);
+}
+
+/* The last operand that has to be evaluated before the text of the statement, or -1: the last
+ * that calls a FUNCTION, or else the last whose builtin changes state, if another operand or
+ * another subscript can see that change or qb64pe evaluates the operand more than once. */
+static int hold_last(const ExHold *items, int n, int all) {
+    int last = -1, order = all, seen = 0;
+    for (int i = 0; i < n; i++)
+        if (calls_func(items[i].e))
+            last = i;
+    if (last < 0) {
+        for (int i = 0; i < n; i++) {
+            Expr *x = items[i].e;
+            if (!expr_has(x, HAS_CALL))
+                continue;
+            seen++;
+            if (!ex_effect(x))
+                continue;
+            last = i;
+            order = order || items[i].times > 1 || (items[i].elem && n_subs_with_call(x) > 1);
+        }
+        if (!order && seen < 2)
+            return -1;
+    }
+    return last >= 0 && all ? n - 1 : last;
+}
+
+/* The operands of a statement or a call of the runtime in qb64pe's order. When hold_last
+ * finds one, writes "t = operand, " for it and those before it: a value into
  * a temporary, an element (elem) as its held subscripts. From then on they emit as those,
  * so the text written next calls nothing and takes its addresses last. With all, every
  * operand is evaluated here if one calls. */
 static int hold_items(StrBuf *b, const ExHold *items, int n, int all) {
-    int last = -1;
-    for (int i = 0; i < n; i++)
-        if (items[i].e && calls_func(items[i].e))
-            last = i;
+    int last = hold_last(items, n, all), function = 0;
     if (last < 0)
         return 0;
-    if (all)
-        last = n - 1;
+    for (int i = 0; i < n; i++)
+        function = function || calls_func(items[i].e);
     for (int i = 0; i <= last; i++) {
         Expr *x = items[i].e;
-        if (!x)
+        if (!x || (!function && !all && !expr_has(x, HAS_CALL)))
             continue;
         if (items[i].elem) {
-            int times = calls_func(x) ? items[i].times : 1;
+            int times = ex_effect(x) ? items[i].times : 1;
             StrBuf h;
             sb_init(&h);
             hold_subs(&h, x);
@@ -1121,7 +1171,7 @@ static int hold_items(StrBuf *b, const ExHold *items, int n, int all) {
         free(x->evtmp);
         x->evtmp = NULL;
         char *t = new_temp(value_ctype(x));
-        for (int k = 0; k == 0 || (k < items[i].times && calls_func(x)); k++) {
+        for (int k = 0; k == 0 || (k < items[i].times && ex_effect(x)); k++) {
             sb_printf(b, "%s = ", t);
             int pinned = pin_open(b, x, 0);
             emit_expr(b, x);
@@ -1156,10 +1206,7 @@ int ex_hold(Emitter *E, const ExHold *items, int n, int all) {
 
 ExMark ex_hold_in(StrBuf *b, const ExHold *items, int n) {
     ExMark m = {n_held, n_overrides, 0};
-    int calls = 0;
-    for (int i = 0; i < n; i++)
-        calls = calls || calls_func(items[i].e);
-    if (!cur_E || !calls)
+    if (!cur_E || hold_last(items, n, 0) < 0)
         return m;
     m.open = 1;
     sb_putc(b, '(');
@@ -1181,7 +1228,7 @@ static int stmt_calls(Stmt *s) {
         if (calls_func(s->items[i].e))
             return 1;
     return calls_func(s->ufmt) || calls_func(s->target) || calls_func(s->value) || calls_func(s->a) ||
-           calls_func(s->b) || args_call(s->args, s->nargs);
+           calls_func(s->b) || args_have(s->args, s->nargs, HAS_FUNCTION);
 }
 
 /* Items in evaluation order (an item with no expression is a point the
@@ -1258,6 +1305,31 @@ static int is_value_arg(Expr *x) {
     if (x->kind == EX_FIELD && x->field && x->field->ndims && !x->nargs)
         return 0;
     return 1;
+}
+
+/* Before the emit hook of a statement writes its text: the operands in the order that qb64pe's
+ * calls of libqb give nearly every statement, the last one first and the target at the end
+ * (conformance/stmt_order_*). A statement with another order sets own_order. */
+static void hold_stmt(Emitter *E, Stmt *s) {
+    ExHold *items = xcalloc((size_t)s->nargs + 5, sizeof *items);
+    int n = 0, live = 0;
+    Expr *const slots[] = {s->value, s->cond, s->b, s->a};
+    for (int i = 0; i < 4; i++)
+        if (is_value_arg(slots[i]))
+            items[n++] = (ExHold){slots[i], 0, 1};
+    for (int i = s->nargs - 1; i >= 0; i--)
+        if (is_value_arg(s->args[i]))
+            items[n++] = (ExHold){s->args[i], 0, 1};
+    for (int i = 0; i < n; i++)
+        live += !is_fixed(items[i].e);
+    if (s->target) {
+        items[n++] = (ExHold){s->target, 1, 1};
+        /* the runtime works on a copy of a STRING * n: it is made after the FUNCTION calls */
+        live += addr_is_fixed(s->target) ? s->target->fixlen > 0 : 2;
+    }
+    if (live > 1)
+        ex_hold(E, items, n, 0);
+    free(items);
 }
 
 /* Builtin and runtime-call arguments: g++ evaluates them right to left. */
@@ -3368,6 +3440,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         if (s->def->emit) {
             int over = n_overrides, mark = n_held;
             pin_strs = stmt_calls(s);
+            if (!s->own_order)
+                hold_stmt(E, s);
             s->def->emit(E, s);
             pin_strs = 0;
             n_overrides = over;

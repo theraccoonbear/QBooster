@@ -65,6 +65,7 @@ const Builtin array_funcs[] = {
  * (base.element), whose values are zeroed in place, with qb64pe's messages
  * (source/qb64pe.bas, 'ERASE') */
 static void sema_erase(Sema *s, Stmt *st) {
+    st->own_order = 1;
     if (st->nargs == 0)
         fatal_at(st->line, "ERASE needs an array name");
     for (int i = 0; i < st->nargs; i++) {

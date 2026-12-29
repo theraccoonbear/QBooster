@@ -346,7 +346,6 @@ static void sema_mid_stmt(Sema *s, Stmt *st) {
 
 static void emit_mid_stmt(Emitter *E, Stmt *st) {
     StrBuf b;
-    ex_hold(E, (const ExHold[]){{st->value, 0, 1}, {st->args[1], 0, 1}, {st->args[0], 0, 1}, {st->target, 1, 1}}, 4, 0);
     sb_init(&b);
     sb_puts(&b, RT("mid_set") "(");
     ex_string_target(&b, st->target);
@@ -396,6 +395,7 @@ static Stmt *parse_asc_stmt(Parser *p, const StmtDef *d, int line) {
 }
 
 static void sema_asc_stmt(Sema *s, Stmt *st) {
+    st->own_order = 1;
     sx_ref(s, st->target, "Expected ASC ( string-variable , ...");
     if (st->target->qt != QT_STRING)
         fatal_at(st->line, "Expected ASC ( string-variable , ...");
