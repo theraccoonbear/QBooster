@@ -77,16 +77,16 @@ W=$T/checkout
 stub() { mkdir -p "$(dirname "$1")" && printf '#!/usr/bin/env bash\n%s\n' "$2" >"$1" && chmod +x "$1" || exit 2; }
 fresh_checkout() {
     rm -rf "$W" "$T/bin" "$T/qb" "$T/elsewhere"
-    mkdir -p "$W/scripts" "$W/tools/web-ide" "$W/build/web-clang" "$T/elsewhere" "$T/qb/source" "$T/qb/settings" "$T/qb/internal/help" \
+    mkdir -p "$W/scripts" "$W/tools/web-ide" "$W/build/web-llvm" "$T/elsewhere" "$T/qb/source" "$T/qb/settings" "$T/qb/internal/help" \
         "$T/qb/internal/support/converter" "$T/qb/internal/c/parts/core/gl_header_for_parsing" "$T/qb/licenses" || exit 2
     touch "$T/qb/internal/help/x.txt" "$T/qb/internal/support/converter/x.bas" "$T/qb/internal/support/x.bi" && echo licence >"$T/qb/licenses/license_qb64.txt"
     echo keep >"$T/elsewhere/keep"
     printf 'UseGuiDialogs=True\nExeToSourceFolderFirstTimeMsg=False\nWhiteListQB64FirstTimeMsg=False\n' >"$T/qb/settings/config.ini"
-    touch "$W/build/web-clang/clang.mjs" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs"
+    touch "$W/build/web-llvm/clang.wasm" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs"
     cp "$ROOT/tools/web-ide/credits.html" "$W/tools/web-ide/" && cp "$ROOT"/scripts/web-ide{.sh,-log.mjs,-stage.sh} "$W/scripts/" && ln -s "$ROOT/compiler" "$W/compiler" || exit 2
     stub "$T/bin/emcc" ':'
     stub "$T/bin/node" "case \$1 in *-source.mjs) mkdir -p \"\$(dirname \"\$3\")\" && cp -r \"\$2\" \"\$3\" ;; *) exec '$NODE' \"\$@\" ;; esac"
-    stub "$W/scripts/web-run.sh" 'p=build/web-run-pages/web-ide; mkdir -p $p/{kit,clang}/licenses && echo run >$p/index.html && echo m >$p/kit/licenses/musl.txt && echo "Compiler <1> & more" >$p/clang/licenses/SOURCE.txt'
+    stub "$W/scripts/web-run.sh" '[ "$*" = "--build-only --name web-ide --compiler own" ] || exit 1; p=build/web-run-pages/web-ide; mkdir -p $p/{kit,clang}/licenses && echo run >$p/index.html && echo m >$p/kit/licenses/musl.txt && echo "Compiler <1> & more" >$p/clang/licenses/SOURCE.txt'
     stub "$W/scripts/web-build.sh" 'out=${@: -1}; [ ! -e build/broken ] || exit 1; mkdir "$out" && echo "$RANDOM" >"$out/index.html"; echo used >>"$QBOOSTER_CC_CACHE/.used"; touch "$QBOOSTER_CC_CACHE/used.o"'
 }
 TRACE=

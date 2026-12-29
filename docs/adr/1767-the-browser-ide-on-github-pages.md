@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (implemented, #767; the help files are open, #770)
 - **Date:** 2026-12-28
-- **Related:** #767, #708, #714, #407, #763, #770; ADR-1066 (amended: the deploy), ADR-1550, ADR-1654, ADR-1711, ADR-1728, ADR-1731
+- **Related:** #767, #708, #714, #407, #763, #770, #813; ADR-1066 (amended: the deploy), ADR-1550, ADR-1654, ADR-1711, ADR-1728, ADR-1731
 
 ## Context
 
@@ -19,7 +19,7 @@ Measured on 2026-12-28:
 
 ### What may be published
 
-The project decided on 2026-12-28 that the IDE, the in-page compiler (the pinned interim Clang and LLD package) and the prebuilt kit may be published on this repository's GitHub Pages site. QB64's own licence file places all parts of its distribution without a separate licence under MIT and lists none for the source of the IDE and the compiler. QB64-PE's main source file states MIT as its copyright value, and its licence file for the runtime is MIT with the Phoenix Edition team named. The conditions:
+The project decided on 2026-12-28 that the IDE, the in-page compiler (the pinned interim Clang and LLD package) and the prebuilt kit may be published on this repository's GitHub Pages site. QB64's own licence file places all parts of its distribution without a separate licence under MIT and lists none for the source of the IDE and the compiler. QB64-PE's main source file states MIT as its copyright value, and its licence file for the runtime is MIT with the Phoenix Edition team named. Our own Clang and LLD (ADR-1728) take the place of the interim package with #813. The conditions:
 
 - The notices of QB64, QB64-PE and every third-party part of the page are published with it and linked from it.
 - The help files (`internal/help`) are not published until their terms are known (#770). The converters of `internal/support/converter` are left out too: one names another author and is "used by permission", which is not MIT, and a page cannot run them.
@@ -52,15 +52,15 @@ pr-N/apps/ide/index.html     a preview names a version in the same ide/ of the r
 
 ### Notices
 
-`credits.html` and `licenses/` are part of each version, and the IDE's page links to them. `scripts/web-ide.sh` puts them together: QB64-PE's from the install, those of the kit (QBooster and its parts, Emscripten, musl, LLVM's runtime parts), and those that the compiler in use has beside it in `licenses/`, with a `SOURCE.txt` that says what it is. So another compiler brings its own notices with it. The interim package has none in it, so `tools/web-run/clang-licenses/` has the texts of its parts: LLVM with the parts that have notices of their own, libc++, the package's own licence with those of its runtime and of nanotar, jco, and wasi-libc with musl, cloudlibc, musl-fts and dlmalloc. `scripts/fetch-web-clang.sh` refuses a package of another version than theirs.
+`credits.html` and `licenses/` are part of each version, and the IDE's page links to them. `scripts/web-ide.sh` puts them together: QB64-PE's from the install, those of the kit (QBooster and its parts, Emscripten, musl, LLVM's runtime parts), and those that the compiler in use has beside it in `licenses/`, with a `SOURCE.txt` that says what it is. So another compiler brings its own notices with it. Ours has 16 texts, which its build takes from the sources: LLVM, Clang, LLD, the parts of LLVM's support library with notices of their own (among them Unicode's for the names of its characters), and Emscripten, musl, libc++, libc++abi and compiler-rt, which are linked in. They count for the `id`, so none can be missing or another one. The compiler's headers are in the kit, with LLVM's licence.
 
 ### What the guards allow
 
 Everything that was refused before still is, but for one place.
 
 - `scripts/web-ide-publish.sh` copies the files that `tools/web-ide/published.txt` lists, and no others.
-- `scripts/web-ide-check.sh`, called by `apps-check.sh --site`, checks the site that is deployed: `apps/ide/` has only its `index.html`; `ide/v/` has only the version that this names, with exactly the files of `published.txt`; those that are the repository's equal it; the data package has exactly the files of `tools/web-ide/stage.sha256`, by path and content, and no byte besides; `ide/files/` has exactly what `files.json` lists, only of the compiler, the kit and qbooster, each with the sum of its name, and the runtime's headers equal the repository's; every notice is linked. This is a list of what may be there, so a help file, the source, the C made from it, a log or a screenshot is refused whatever its name.
-- `apps-check.sh` refuses the IDE, the compiler and the kit anywhere else in the site, as before by names and strings (#763), and a copy of any of the version's files, under whatever name.
+- `scripts/web-ide-check.sh`, called by `apps-check.sh --site`, checks the site that is deployed: `apps/ide/` has only its `index.html`; `ide/v/` has only the version that this names, with exactly the files of `published.txt`; those that are the repository's equal it; the data package has exactly the files of `tools/web-ide/stage.sha256`, by path and content, and no byte besides; `ide/files/` has exactly what `files.json` lists, only of the compiler, the kit and qbooster, each with the sum of its name, and the runtime's headers equal the repository's; the compiler's two files and its notices have the `id` of `tools/web-llvm/manifest.id`; every notice is linked. This is a list of what may be there, so a help file, the source, the C made from it, a log or a screenshot is refused whatever its name.
+- `apps-check.sh` refuses the IDE, the compiler and the kit anywhere else in the site, as before by names and strings (#763), and a copy of any file of `ide/`, under whatever name, those of `ide/files/` also unpacked.
 - `scripts/web-unpublished-test.sh` allows `ci.yml` one line that runs the publish script and one artifact, `web-app-ide`, which the `site` job takes. It and the artifact `site` are kept for one day. A job that is started again within that day finds them; later, all jobs of the run have to be started again.
 
 ### The deploy
@@ -80,6 +80,18 @@ Everything that was refused before still is, but for one place.
 ### The builder
 
 An entry of `files.json` can have `url` and `packed` (`scripts/web-pack.mjs` writes them). The Builder (`tools/web-run/build.mjs`) then downloads that address, unpacks it with `DecompressionStream` and checks the sum of the unpacked bytes. A server that names the compression in a header, so that the browser has unpacked the file already, does no harm. The browser is asked to use a kept copy whatever its age; one that turns out damaged, or a kept answer that the file is missing, is asked for again, once. Without that a file that was missing for a moment would stay missing in that browser.
+
+### Where the compiler comes from
+
+The page has our own Clang and LLD (ADR-1728). Their build is reproducible and its `id` is in the repository, so it does not matter where the files come from: `scripts/web-llvm.sh verify` accepts only those with that `id`. The job `web-ide` takes the first of these that has them (the action `web-llvm` with `mode: need`):
+
+1. The Actions cache.
+2. The published site itself. Each version has the compiler's `manifest.json` beside its notices. `scripts/fetch-web-llvm.sh` looks in `gh-pages` for a version whose manifest has the `id`, and takes the notices from it and the two large files from `ide/files/`. It works in every pull request and on a development machine.
+3. A build in that job, about 25 minutes, saved in the cache. It is reached only with an `id` that nobody has published yet.
+
+- **Without a compiler the job fails and nothing is deployed.** The site then keeps the version it has, with its compiler, and the run says so in an error and in its summary. The page never gets a compiler other than the pinned one, neither the one before nor the interim package: the kit comes from the same LLVM commit, and no test would have seen the mixture. Files with another `id` are an error at each step, not a reason for the next one.
+- **Previews.** An entry of the cache that a pull request made cannot be read on `main`. It need not be: the preview has put the files into the shared `ide/files/`, and `main`'s run after the merge finds them there. If a deploy of `main` between the end of the preview and that run removed them, step 3 builds them once more.
+- A page that is open during a change of the compiler still gets the files of its version: they stay as long as it does.
 
 ## Growth
 
@@ -107,4 +119,4 @@ What was once added stays in the history. A first visit with a Run downloads abo
 - `scripts/web-run-test.sh packed` (CI job `web-run`): a build from shared files; a file that is damaged, cut short, longer, another one, missing, damaged only the first time, and already unpacked; and with the browser's own cache a file that was missing or damaged and then is there, and one that is kept.
 - `scripts/web-ide-publish-test.sh` (CI job `web-ide`): what is published is exactly the list, and the guard refuses each kind of file that is not.
 - `scripts/web-ide-test.sh` (CI job `web-ide`): `help`, without the files, and `link`, an address with arguments.
-- `scripts/web-ide-site-test.sh` (CI job `site`): in the assembled site, what the page says and its sizes, F5, the notices, what a program can see; and after real runs of the deploy script on a local repository, two versions side by side: a preview, a page that was open during the change, and the next visit, each with requests for one version only; a program that is saved and opened again after the page got another version; and each of the page's files missing, refused, cut short, silent and slow (`scripts/web-load-test.mjs`).
+- `scripts/web-ide-site-test.sh` (CI job `site`): in the assembled site, what the page says and its sizes, F5, the notices, what a program can see; and after real runs of the deploy script on a local repository, two versions with different compilers side by side: a preview, a page that was open during the change, and the next visit, each with requests for one version only; a program that is saved and opened again after the page got another version; and each of the page's files missing, refused, cut short, silent and slow (`scripts/web-load-test.mjs`).

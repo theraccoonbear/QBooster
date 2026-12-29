@@ -12,6 +12,8 @@
 #                 Every notice is linked from credits.html
 #   ide/files/    exactly what the version's files.json lists, which are only the compiler, the kit and
 #                 qbooster, each under the SHA-256 of its content. Headers of the runtime are this checkout's
+#   the compiler  the one build whose id is in tools/web-llvm/manifest.id (docs/adr/1728-*.md): the id is made
+#                 here from the files that the site serves, its notices among them
 #
 # The first problem found is printed on standard error, and the exit status is 1. Needs jq and gzip.
 set -uo pipefail
@@ -88,18 +90,30 @@ done < <(sort -n "$T/files") >"$T/data"
 grep -v '^#' "$ROOT/tools/web-ide/stage.sha256" | sort -k 2 >"$T/stage"
 sort -k 2 "$T/data" | diff - "$T/stage" >"$T/diff" || die "$v/qb64pe.data has other files than tools/web-ide/stage.sha256: $(grep '^[<>]' "$T/diff" | head -n 3 | tr '\n' ' ')"
 
+: >"$T/compiler"
 jq -r '.files | to_entries[] | "\(.value.sha256) \(.value.url) \(.key)"' "$v/run/files.json" >"$T/run" 2>/dev/null && [ -s "$T/run" ] || die "$v/run/files.json: cannot read it"
 while read -r sha url path; do
-    [[ $path =~ ^(clang/[a-z0-9.]+\.(mjs|wasm|o)|clang/include/[a-z_0-9]+\.h|kit/manifest\.json|kit/glue/program\.js|kit/lib/[a-zA-Z0-9_.-]+\.(a|stub)|kit/(sys|clang)/include/[a-z_0-9/]+\.h|kit/runtime/[a-z_/]+\.h|qbooster/qbooster\.(mjs|wasm))$ ]] ||
+    [[ $path =~ ^(clang/clang\.(mjs|wasm)|kit/manifest\.json|kit/glue/program\.js|kit/lib/[a-zA-Z0-9_.-]+\.(a|stub)|kit/(sys|clang)/include/[a-z_0-9/]+\.h|kit/runtime/[a-z_/]+\.h|qbooster/qbooster\.(mjs|wasm))$ ]] ||
         die "$v/run/files.json: $path is not of the compiler, the kit or qbooster"
     [[ $sha =~ ^[0-9a-f]{64}$ ]] && [ "$url" = "../../../files/$sha.gz" ] || die "$v/run/files.json: $path has not the address of its content"
     f=$SITE/ide/files/$sha.gz
     [ -f "$f" ] && [ ! -L "$f" ] && gzip -t "$f" 2>/dev/null && gzip -dc "$f" >"$T/file" || die "$f, for $path, is not there or damaged"
     [ "$(sums <"$T/file")" = "$sha" ] || die "$f is not the file its name says"
     ! grep -qaF "$MARK" "$T/file" || die "$f, for $path, is of the IDE itself"
-    case "$path" in kit/runtime/*) cmp -s "$ROOT/${path#kit/}" "$T/file" || die "$f is not this checkout's ${path#kit/}" ;; esac
+    case "$path" in
+    kit/runtime/*) cmp -s "$ROOT/${path#kit/}" "$T/file" || die "$f is not this checkout's ${path#kit/}" ;;
+    clang/*) printf '%s\t%s\t%s\n' "${path#clang/}" "$(wc -c <"$T/file" | tr -d ' ')" "$sha" >>"$T/compiler" ;;
+    esac
     echo "$sha.gz"
 done <"$T/run" | sort -u >"$T/needs"
 [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
 [ "$(under "$SITE/ide/files")" = "$(cat "$T/needs")" ] || die "$SITE/ide/files has other files than files.json lists: $(under "$SITE/ide/files" | comm -13 "$T/needs" - | head -n 3 | tr '\n' ' ')"
+
+# as scripts/web-llvm.sh makes the id; SOURCE.txt is not of the build
+for f in "$v"/licenses/compiler/*.txt; do
+    [ "${f##*/}" = SOURCE.txt ] || printf 'licenses/%s\t%s\t%s\n' "${f##*/}" "$(wc -c <"$f" | tr -d ' ')" "$(sums <"$f")"
+done >>"$T/compiler"
+id=$(sort "$T/compiler" | sums) pin=$(grep -v '^#' "$ROOT/tools/web-llvm/manifest.id")
+[ "$id" = "$pin" ] || die "$SITE: the compiler with its notices has the id $id, not $pin of tools/web-llvm/manifest.id"
+[ "$(jq -r .id "$v/licenses/compiler/manifest.json" 2>/dev/null)" = "$pin" ] || die "$v/licenses/compiler/manifest.json is not that of the compiler"
 echo "web-ide-check: version $V ok ($(wc -l <"$T/there" | tr -d ' ') files, $(wc -l <"$T/needs" | tr -d ' ') for the Builder)"

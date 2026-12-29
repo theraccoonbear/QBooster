@@ -1,8 +1,8 @@
 # ADR-1728: A browser page compiles QBooster's C with Clang and LLD as WebAssembly, linked against a kit built ahead of time from the pinned Emscripten
 
-- **Status:** Accepted (implemented: the kit, #730; the page, #731, ADR-1731; the compiler, #729, which the page uses in CI only)
+- **Status:** Accepted (implemented: the kit, #730; the page, #731, ADR-1731; the compiler, #729; in the published IDE, #813)
 - **Date:** 2026-12-27
-- **Related:** #728, #318 (tracker, and the spike's results in its comment), #729, #730, #731, #732, #733, #734, #735, #708, #714, #723; ADR-1064, ADR-1066, ADR-1083, ADR-1309, ADR-1711
+- **Related:** #728, #318 (tracker, and the spike's results in its comment), #729, #730, #731, #732, #733, #734, #735, #708, #714, #723, #813; ADR-1064, ADR-1066, ADR-1083, ADR-1309, ADR-1711
 
 ## Context
 
@@ -29,7 +29,7 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 | Clang and LLD in the page (#729) | the same commit; it has 0a76568db0 | `scripts/web-llvm.sh`, which stops when the image's compiler says another commit; GitHub's comparison of the two commits |
 | Interim compiler in the page | `@yowasp/clang` 22.0.0-git20695-13, LLVM 22.1.6; the npm package's SHA-256 is `1fb5582be2ef27b0d2452ea5972b59bbc64b6cbbf99c33c4ac3510c60f3f56d6` | the package used in the spike |
 
-**The interim compiler is the one exception to one version**, pinned by that version and SHA-256. It is not for the IDE. Nothing in the kit is changed to suit it. It stays the page's default for as long as our own compiler cannot be had outside CI. One setting chooses: `scripts/web-run.sh --compiler interim|own`. What makes `own` the default is a go-ahead to publish the compiler in a place that a development machine and the page's server can fetch it from. Then a fetch by the `id` of its manifest takes the place of `scripts/fetch-web-clang.sh`, and the interim compiler goes, with what `worker.mjs` does to suit it and `tools/web-run/rodata.c`.
+**The interim compiler is the one exception to one version**, pinned by that version and SHA-256. Nothing in the kit is changed to suit it. Since #813 the IDE's page has our own compiler, and only tests use the interim one: it is still the default of `scripts/web-run.sh` (`--compiler interim|own`), so `web-run-test` runs with both, and `scripts/web-llvm-test.sh` compares them. Nothing else needs it. It can go in a change of its own, with what `worker.mjs` does to suit it, `tools/web-run/rodata.c` and `tools/web-run/clang-licenses/` (#814).
 
 **Our own Clang and LLD** (#729) are built from LLVM's sources by `scripts/web-llvm.sh`:
 
@@ -41,14 +41,13 @@ The spike (#318, on main 903bad7) established by running, in headless Chrome 159
 - *The result* is `clang.mjs`, `clang.wasm`, the licence texts and `manifest.json` with the source, the options, the versions, the size and SHA-256 of each file and an `id` over all.
 - *Only one result is accepted.* The build is reproducible, so its `id` is in the repository (`tools/web-llvm/manifest.id`), and `scripts/web-llvm.sh verify` compares every built, saved or restored result with it. When a change of an input changes the files, the workflow fails at its first build, which prints the new `id`. That goes into the file in the same pull request, and the next run builds twice and accepts it. When the files stay as they are, so does the `id`.
 
-**The LLVM build runs in CI only**, never on the development machine; the script refuses to build when `GITHUB_ACTIONS` is not `true`, in the dev container too (tested: `scripts/web-llvm-script-test.sh`). The workflow `web-llvm` runs when an input of the build, the kit, the page or their checks change (the list is in it), and by hand. It is not a part of `ci`. The result is kept in the Actions cache and nowhere else, under a key that is a hash over the script, `tools/web-llvm/` and the files that make the image:
+**The LLVM build runs in CI only**, never on the development machine; the script refuses to build when `GITHUB_ACTIONS` is not `true`, in the dev container too (tested: `scripts/web-llvm-script-test.sh`). The workflow `web-llvm` runs when an input of the build, the kit, the page or their checks change (the list is in it), and by hand. The result is kept in the Actions cache, under a key that is a hash over the script, `tools/web-llvm/` and the files that make the image:
 
 - When the cache has it, only the checks run. When not, two machines build it, one after the other, in directories of different names. Only the second build is saved, and only when both have the `id` in the repository.
-- GitHub removes an entry that was not used for 7 days, and the oldest ones when the repository's caches exceed their limit. Until it is built again, `ci` tests the page with the interim compiler only, and says so with a warning and in the summary of its run. What brings it back: starting the workflow `web-llvm` by hand on `main`, or a merge that changes a file of its list. That takes 40 to 50 minutes and gives the same bytes. There is no schedule for it.
+- GitHub removes an entry that was not used for 7 days, and the oldest ones when the repository's caches exceed their limit. `ci` then takes the same files from the published IDE (`scripts/fetch-web-llvm.sh`, ADR-1767), so nothing has to be built again. The workflow `web-llvm` itself does not: it is there to show that the inputs give the pinned files.
 - An entry that is not the pinned build makes every job red that restores it, `ci`'s `web-run` too. It has to be deleted by hand; the next run of the workflow builds it again.
 - An entry made in a pull request can be read only by that pull request; one made on `main` by all. So after a merge that changes an input, `main` builds it once more.
-- A pull request that does not touch the inputs never waits for LLVM: the job `web-run` of `ci` tests the page with our compiler when the cache has it, and with the interim one in any case.
-- The cache is not a publication, but no secret either: a workflow run of any pull request to this public repository can read it.
+- A pull request that does not change the `id` never waits for LLVM. With a new `id`, which nobody has published yet, the job `web-ide` of `ci` builds it, once: it saves the result in the cache. The job `web-run` does not wait for it and leaves out the tests with our compiler, with a warning.
 
 The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23, has no licence: it is for local measuring, and is not shipped, committed or used in CI. Nothing of it was used for our own.
 
@@ -63,7 +62,7 @@ The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23,
 
 **The kit is checked against emcc in CI** (`scripts/web-kit-test.sh`, job `web-kit`), with the image's own Clang and LLD. The workflow `web-llvm` runs the same with our own (`--compiler own`), and the page's tests (`scripts/web-run-test.sh --compiler own`). Since both are the same LLVM commit, the test is strict: our compiler must give the module that the image's gives, byte for byte, and for every conformance case also the object of the second compile (ADR-1731). The test proves that it does compare with the image's compiler: stand-ins for it that fail, print, or give another result in one step (compile, each step of the second compile, link) have to be found, and the native compiler has to be the one that is taken when none is named.
 
-**Published only with the browser IDE.** Toolchain and kit files are on the Pages site as a part of the IDE's page (ADR-1767), and go into no release, package, other Pages asset or lasting CI artifact (checked: ADR-1731). The compiler there is the interim one; our own is in the Actions cache only.
+**Published only with the browser IDE.** Our own compiler and the kit are on the Pages site as a part of the IDE's page (ADR-1767), and go into no release, package, other Pages asset or lasting CI artifact (checked: ADR-1731). `scripts/fetch-web-llvm.sh` takes the compiler from there, also for a development machine.
 
 **Licences** of what a page would deliver. The kit carries the texts in `licenses/`.
 
@@ -78,19 +77,18 @@ The third-party build LuvHakii/llvm-wasm, with which the spike measured LLVM 23,
 | the QBooster runtime | this repository's `LICENSE` and `THIRD_PARTY_NOTICES.md` |
 | `@yowasp/clang` | the package says ISC; what it contains is LLVM, under LLVM's licence |
 
-Before anything is published, THIRD_PARTY_NOTICES.md gets a section for it.
+THIRD_PARTY_NOTICES.md has them under `web-app-ide`, and the IDE's credits page links to each text.
 
 ## Not decided
 
 - How `$EMBED` data reaches the module without C text: #732.
-- Where the compiler and the kit are hosted, and how a page caches them. GitHub Pages' limits and its compression of `.wasm` files were not checked.
 - Browsers without JSPI. An Asyncify kit would need the list of functions that unwind (ADR-1064) and `wasm-opt` in the page.
 - Firefox, Safari and phones: only Chrome was run.
 
 ## Consequences
 
 - An Emscripten update means a new LLVM build: a new commit and checksum in `scripts/web-llvm.sh`, one run of 20 to 25 minutes that says the new `id`, and one of twice that. Any change of the image's Containerfile, packages or Emscripten builds it again too, with the same bytes unless the change matters.
-- The page with our own compiler can be tried by hand only where the compiler is, so in CI. The IDE's own C was compiled and linked with it there in a trial, in the page (ADR-1731).
+- The IDE's own source is compiled, linked and started in the page by `web-ide-test` in every run of `ci` (ADR-1731).
 - Clang's time for one function can grow with the square of the number of its `FOR` and `WHILE` loops: natively at `-O0`, 500 loops that assign to an array element take 2 s and 1,000 take 7 to 10 s. A program with thousands of them in one function can so meet the page's limit. The time goes into the analysis for `-Wuninitialized`, which `-Wall` in the kit's arguments switches on: #774.
 - A module made with the kit is larger than a normal build's, since `wasm-opt` does not run: in the spike 256 KB against 208 KB for deepcable at `-O2`.
 - A change in the runtime's imports, in Emscripten's libraries or in the headers qbooster's C includes needs no change to the kit's scripts; one that breaks an assumption above fails the `web-kit` job.

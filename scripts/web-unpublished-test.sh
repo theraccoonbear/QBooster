@@ -17,7 +17,8 @@
 #      expression in place of a part of the name, and a value that is the whole checkout. In the scripts
 #      and the Makefile, where build/ itself is used everywhere, only patterns such as build/web* are.
 #   3. The one action that keeps the compiler of scripts/web-llvm.sh, in the Actions cache, uses nothing but
-#      actions/cache, and its workflow nothing but the checkout and actions of this repository.
+#      actions/cache, and its workflow nothing but the checkout and actions of this repository: so no artifact
+#      of its own. It is published as a part of the IDE only.
 #   4. Git tracks nothing of them, and no file of the IDE's source.
 #
 # Not found: a name that a script puts together from variables, a copy made by an allowed script itself
@@ -43,19 +44,19 @@ apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ s
 \.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[sss-web-ref, sss-web-reusable, web-apps, web-ide\])
 \.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-run-test\.sh --compiler own
 \.github/workflows/web-llvm\.yml:test: \[web-run-test\.sh --compiler own, web-kit-test\.sh --compiler own, web-llvm-test\.sh\]
-\.github/workflows/ci\.yml:ABSENT: Our own Clang is not in the Actions cache, so only the interim compiler was tested\. Start the workflow web-llvm on main to build it \(docs/adr/1728-\*\.md\)\.
+\.github/workflows/ci\.yml:ABSENT: Our own Clang is neither in the Actions cache nor published, so only the interim compiler was tested here\. The workflow web-llvm and the job web-ide build it \(docs/adr/1728-\*\.md\)\.
 \.github/workflows/(ci|web-llvm)\.yml:(- )?uses: \./\.github/actions/web-llvm
 \.github/workflows/web-llvm\.yml:(name: web-llvm|- (\.github/workflows/web-llvm\.yml|\.github/actions/web-llvm/\*\*|scripts/web-(llvm|kit|run)\*|tools/web-(llvm|run)/\*\*)|group: web-llvm-\$\{\{ github\.ref \}\})
 \.github/workflows/web-llvm\.yml:- run: scripts/web-llvm\.sh (fetch|verify|build (a|again))
 \.github/workflows/web-llvm\.yml:(- id: result|run: echo "id=\$\(jq -r \.id build/web-llvm/manifest\.json\)" >> "\$GITHUB_OUTPUT")
 \.github/workflows/web-llvm\.yml:- run: test "\$\(jq -r \.id build/web-llvm/manifest\.json\)" = "\$FIRST"
-\.github/actions/web-llvm/action\.yml:(name: web-llvm|description: look .*|path: build/web-llvm|run: echo "key=\$\(scripts/web-llvm\.sh key\)" >> "\$GITHUB_OUTPUT"|run: scripts/web-llvm\.sh verify)
-\.github/actions/web-llvm/action\.yml:(Look up, restore or save|Actions cache, under a key|is kept in: this action).*
+\.github/actions/web-llvm/action\.yml:(name: web-llvm|description: look .*|path: build/web-llvm|run: echo "key=\$\(scripts/web-llvm\.sh key\)" >> "\$GITHUB_OUTPUT"|run: scripts/web-llvm\.sh verify|run: scripts/fetch-web-llvm\.sh \$OR_BUILD && echo hit=true >> "\$GITHUB_OUTPUT" \|\| \[ \$\? -eq 3 \])
+\.github/actions/web-llvm/action\.yml:(Look up, restore or save|Actions cache, under a key|comes from the browser IDE).*
 Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit|ide)(-test)?:|\$\(error make web-(run|kit|ide)[^&|;]*(; scripts/web-(run|ide)\.sh builds and serves it\))?)
-Makefile:scripts/web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh)
-scripts/(fetch-web-clang|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-ide-(script-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
+Makefile:scripts/(fetch-web-llvm-test\.sh|web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh))
+scripts/(fetch-web-clang|fetch-web-llvm(-test)?|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-ide-(script-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
 tools/web-llvm/(CMakeLists\.txt|main\.cpp):.*
-scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-source)\.mjs:.*
+scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-self|ide-source)\.mjs:.*
 tools/web-ide/[a-z0-9.-]*:.*
 tools/web-run/[a-z.]*:.*'
 # the lines that put the compiler in the Actions cache, which 3. looks at
@@ -135,7 +136,7 @@ cache_only() { # DIR: what the action and the workflow of the compiler use besid
     grep -hE '^[[:space:]-]*uses:' "$1/.github/workflows/web-llvm.yml" | grep -vE 'uses: (actions/checkout@[0-9a-f]{40} # v[0-9.]+|\./\.github/actions/(web-llvm|dev-image|sss))$'
 }
 [ -z "$(cache_only "$ROOT")" ]
-ok "the compiler is kept in the Actions cache only" $?
+ok "the compiler is kept in the Actions cache, and in no artifact of its own" $?
 for f in .github/actions/web-llvm/action.yml .github/workflows/web-llvm.yml; do
     rm -rf "$T/w" && mkdir -p "$T/w/.github" && cp -r "$ROOT"/.github/{actions,workflows} "$T/w/.github/" || exit 2
     echo '    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4' >>"$T/w/$f"
@@ -170,6 +171,8 @@ plant "an action" .github/actions/x/action.yml '    - run: mv build/web-kit x'
 plant "the compiler in another action" .github/actions/x/action.yml '        path: build/web-llvm'
 plant "the compiler in another workflow" .github/workflows/nightly.yml '          path: build/web-llvm'
 plant "a script that copies the compiler" scripts/x.sh 'cp "$ROOT"/build/web-llvm/clang.wasm site/'
+plant "a script that fetches the compiler" scripts/x.sh 'scripts/fetch-web-llvm.sh && cp -r build dist'
+plant "a workflow that fetches the compiler" .github/workflows/release.yml '      - run: scripts/fetch-web-llvm.sh'
 plant "a script that copies one" scripts/x.sh 'cp -r "$ROOT/build/web-run" "$ROOT/build/site/run"'
 plant "a script that copies one by a variable" scripts/x.sh 'KIT=$ROOT/build/web-kit'
 plant "a script that copies the IDE's page" scripts/x.sh 'cp -r "$ROOT/build/web-ide/page" "$ROOT/build/site/ide"'

@@ -832,6 +832,7 @@ ifeq ($(TARGET),native)
 	scripts/pages-deploy-test.sh
 	scripts/web-unpublished-test.sh
 	scripts/web-llvm-script-test.sh
+	scripts/fetch-web-llvm-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
@@ -944,7 +945,7 @@ endif
 	scripts/web-run-test.sh
 
 # The QB64-PE IDE as a page that builds and runs programs by itself (docs/adr/1711-*.md), and its test in
-# headless Chrome (both TARGET=wasm, in the emscripten stage, after scripts/fetch-web-clang.sh).
+# headless Chrome (both TARGET=wasm, in the emscripten stage, after scripts/fetch-web-llvm.sh).
 web-ide:
 ifneq ($(TARGET),wasm)
 	$(error make web-ide needs TARGET=wasm; scripts/web-ide.sh builds and serves it)

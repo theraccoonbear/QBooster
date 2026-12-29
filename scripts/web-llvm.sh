@@ -24,8 +24,9 @@
 # Stages: LLVM's table generators for this machine, with the image's C++ compiler; then the program with
 # em++, against headers made by those generators. The bytes do not depend on the build's directory.
 #
-# Nothing of the result is published: no release, package, Pages site or CI artifact may hold it without an
-# explicit go-ahead (docs/adr/1728-*.md, scripts/web-unpublished-test.sh).
+# The result is published as a part of the browser IDE on this repository's Pages site, from where
+# scripts/fetch-web-llvm.sh gets it, and nowhere else: no release, package or CI artifact of its own may hold it
+# (docs/adr/1767-*.md, scripts/web-unpublished-test.sh).
 set -euo pipefail
 
 COMMIT=57e4f60633e86b57c995d8415ee79b26f9f30c7c

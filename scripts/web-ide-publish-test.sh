@@ -23,23 +23,29 @@ ok() { # NAME STATUS
 
 # --- the page, by scripts/web-ide.sh
 W=$T/checkout
-mkdir -p "$W/build/web-clang" "$W/runtime" "$T/bin" && cp -r "$ROOT"/{scripts,tools,apps,LICENSE,THIRD_PARTY_NOTICES.md} "$W/" &&
-    cp -r "$ROOT"/runtime/{backends,core,gfx,lib} "$W/runtime/" && ln -s "$ROOT/compiler" "$W/compiler" && touch "$W/build/web-clang/clang.mjs" || exit 2
+mkdir -p "$W/build/web-llvm/licenses" "$W/runtime" "$T/bin" && cp -r "$ROOT"/{scripts,tools,apps,LICENSE,THIRD_PARTY_NOTICES.md} "$W/" &&
+    cp -r "$ROOT"/runtime/{backends,core,gfx,lib} "$W/runtime/" && ln -s "$ROOT/compiler" "$W/compiler" || exit 2
+# a stand-in for our own compiler, which is the pinned one in this copy
+C=$W/build/web-llvm
+echo compiler >"$C/clang.mjs" && printf '\0asm compiler' >"$C/clang.wasm" && echo 'licence of LLVM' >"$C/licenses/LLVM.txt" && echo 'licence of Unicode' >"$C/licenses/LLVM-Unicode.txt" || exit 2
+(cd "$C" && find . -type f | sed 's|^\./||' | sort | while read -r f; do printf '%s\t%s\t%s\n' "$f" "$(stat -c %s "$f")" "$(sha256sum <"$f" | cut -c 1-64)"; done) >"$T/files.tsv"
+ID=$(sha256sum <"$T/files.tsv" | cut -c 1-64)
+echo "$ID" >"$W/tools/web-llvm/manifest.id"
+jq -Rn --arg id "$ID" '{$id, files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' <"$T/files.tsv" >"$C/manifest.json"
 stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$1" && chmod +x "$1" || exit 2; }
 stub "$T/bin/emcc" ':'
 # the run page: its own files, and a file of each kind that the Builder downloads
 cat >"$W/scripts/web-run.sh" <<'EOF'
 #!/usr/bin/env bash
 p=build/web-run-pages/web-ide
-rm -rf "$p" && mkdir -p "$p"/{program,qbooster,clang/include} "$p"/kit/{glue,lib,licenses,runtime/core,sys/include/bits} || exit 2
+rm -rf "$p" && mkdir -p "$p"/{program,qbooster} "$p"/kit/{glue,lib,licenses,runtime/core,sys/include/bits} || exit 2
 cp tools/web-run/{build,frame,worker,page}.mjs tools/web-run/index.html "$p/" && cp tools/web-run/program.js runtime/backends/browser/page.js "$p/program/" || exit 2
 echo '<script src="program.js"></script>' >"$p/program/index.html"
-echo compiler >"$p/clang/clang.mjs"; printf '\0asm compiler' >"$p/clang/llvm.core.wasm"; echo 'int limits;' >"$p/clang/include/limits.h"
+cp -r build/web-llvm "$p/clang" && mv "$p/clang/manifest.json" "$p/clang/licenses/" && echo 'what the compiler is' >"$p/clang/licenses/SOURCE.txt" || exit 2
 echo '{}' >"$p/kit/manifest.json"; echo glue >"$p/kit/glue/program.js"; echo lib >"$p/kit/lib/libqbrt.a"; echo types >"$p/kit/sys/include/bits/alltypes.h"
 cp runtime/core/qbrt.h "$p/kit/runtime/core/"; echo loader >"$p/qbooster/qbooster.mjs"; printf '\0asm qbooster' >"$p/qbooster/qbooster.wasm"
 cp LICENSE "$p/kit/licenses/QBooster.txt"; cp THIRD_PARTY_NOTICES.md "$p/kit/licenses/QBooster-third-party.md"
 for n in Emscripten LLVM musl; do echo "licence of $n" >"$p/kit/licenses/$n.txt"; done
-cp -r tools/web-run/clang-licenses "$p/clang/licenses"
 cd "$p" && node -e 'const fs = require("fs"), { createHash } = require("crypto"), files = {};
 for (const path of process.argv.slice(1)) { const b = fs.readFileSync(path); files[path] = { size: b.length, sha256: createHash("sha256").update(b).digest("hex") }; }
 fs.writeFileSync("files.json", JSON.stringify({ id: "1", files }))' $(find clang kit qbooster -type f ! -path '*/licenses/*' | sort)
@@ -73,7 +79,7 @@ P=$W/build/web-ide/page
 [ ! -e "$W/build/web-ide/stage/internal/help" ] && [ ! -e "$W/build/web-ide/stage/internal/support/converter" ] && [ -f "$W/build/web-ide/stage/internal/support/color/color32.bi" ]
 ok "the IDE's files are there, without help files and converters" $?
 cmp -s "$QB/licenses/license_qb64.txt" "$P/licenses/QB64-PE.txt" && [ "$(cd "$P/licenses" && find . -type f | wc -l)" = "$(grep -o 'href="licenses/' "$P/credits.html" | wc -l)" ] &&
-    ! grep -q '^@' "$P/credits.html" && grep -q '@yowasp/clang, version' "$P/credits.html"
+    ! grep -q '^@' "$P/credits.html" && grep -qx 'what the compiler is' "$P/credits.html"
 ok "the credits link to every notice and say what the compiler is" $?
 
 # --- what is published
@@ -85,7 +91,7 @@ V=$(ls "$OUT/ide/v")
 {
     echo page/index.html
     grep -v -e '^#' -e '\*' "$ROOT/tools/web-ide/published.txt" | sed 's|^|ide/v/V/|'
-    (cd "$ROOT/tools/web-run/clang-licenses" && ls) | sed 's|^|ide/v/V/licenses/compiler/|'
+    printf 'ide/v/V/licenses/compiler/%s\n' LLVM.txt LLVM-Unicode.txt SOURCE.txt
 } | sort >"$T/want"
 diff "$T/want" "$T/got" >"$T/log"
 ok "exactly the files of published.txt" $?
@@ -177,14 +183,23 @@ swap() { # PATH TEXT: a file of the Builder with TEXT under its right name
     rm "ide/files/$(jq -r ".files[\"$1\"].sha256" "ide/v/$V/run/files.json").gz" && printf '%s' "$2" | gzip >"ide/files/$h.gz" &&
         lists ".files[\"$1\"] |= (.sha256 = \"$h\" | .url = \"../../../files/$h.gz\")"
 }
+refuses "another compiler" "not $ID of tools/web-llvm/manifest.id" 'swap clang/clang.wasm "another compiler"'
+refuses "another notice of the compiler" "not $ID of tools/web-llvm/manifest.id" 'echo x >>$v/licenses/compiler/LLVM-Unicode.txt'
+refuses "one notice less of the compiler" "not $ID of tools/web-llvm/manifest.id" 'rm $v/licenses/compiler/LLVM-Unicode.txt'
+refuses "a manifest of another compiler" "is not that of the compiler" 'echo "{\"id\": \"1\"}" >$v/licenses/compiler/manifest.json'
+refuses "no manifest of the compiler" "has no licenses/compiler/manifest.json" 'rm $v/licenses/compiler/manifest.json'
+refuses "the files of the interim compiler" "clang/llvm.core.wasm is not of the compiler, the kit or qbooster" 'lists ".files[\"clang/llvm.core.wasm\"] = .files[\"clang/clang.wasm\"]"'
+refuses "headers with the compiler" "clang/include/limits.h is not of the compiler, the kit or qbooster" 'lists ".files[\"clang/include/limits.h\"] = .files[\"kit/manifest.json\"]"'
 refuses "the IDE itself as a Builder's file" "is of the IDE itself" 'swap kit/lib/libqbrt.a "web-ide: this is the QB64-PE IDE"'
 refuses "a header of another runtime" "is not this checkout's runtime/core/qbrt.h" 'swap kit/runtime/core/qbrt.h other'
 refuses "a second copy beside the gallery" "whose place is ide/ only" 'mkdir -p copy && cp $v/jspi/qb64pe.wasm copy/x.txt'
 refuses "the IDE's config elsewhere" "whose place is ide/ only" 'mkdir -p copy && cp $v/config.js copy/'
 refuses "the IDE's glue elsewhere" "whose place is ide/ only" 'mkdir -p copy && cp $v/jspi/qb64pe.js copy/game.js'
 refuses "the IDE's credits elsewhere" "whose place is ide/ only" 'mkdir -p copy && cp $v/credits.html copy/about.html'
+refuses "the compiler elsewhere, unpacked under another name" "whose place is ide/ only" 'mkdir -p copy && gzip -dc "ide/files/$(jq -r ".files[\"clang/clang.mjs\"].sha256" $v/run/files.json).gz" >copy/x.txt'
+refuses "the compiler elsewhere, as it is stored" "whose place is ide/ only" 'mkdir -p copy && cp "ide/files/$(jq -r ".files[\"clang/clang.wasm\"].sha256" $v/run/files.json).gz" copy/x.txt'
 refuses "a card without a link to the credits" "does not link to the credits" 'sed -i s,credits.html,other.html, apps.json'
-refuses "the compiler elsewhere" "not a file of the gallery" 'mkdir -p clang && printf "\0asm" >clang/llvm.core.wasm'
+refuses "the compiler elsewhere" "not a file of the gallery" 'mkdir -p clang && printf "\0asm" >clang/clang.wasm'
 refuses "more than the budget" "over its budget" 'jq ".apps[0].size_budget_mb = 0.01" "$T/m.json" >"$T/m2.json" && cp "$T/m.json" "$T/m1.json" && cp "$T/m2.json" "$T/m.json"'
 cp "$T/m1.json" "$T/m.json"
 jq '.apps[0].publishable = false' "$T/m.json" >"$T/m2.json" && cp "$T/m2.json" "$T/m.json"
