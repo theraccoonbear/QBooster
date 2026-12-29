@@ -36,7 +36,7 @@ The pin can be older than what is published, and **a step back can cost players 
 - The page can be newer than the downloads and than what the tests ran on. What covers it is SSS's own CI and the start in headless Chrome; its game-level checks against qb64pe come with the next pin.
 - A failure at `master` can be a QBooster defect (an unsupported keyword). The page then keeps the SSS it has. It does not stop merging, and it is visible only in the run's summary and warnings, which the rule for the pin tells the coordinator to act on.
 - `main`'s `site` job builds SSS a second time and starts it four more times; after a failure a third time.
-- One whole `ci` run a day is added. `merge-pr.sh` and `nightly.yml` do not read scheduled runs: a red one neither stops merging nor replaces the downloads.
+- One `ci` run a day is added: every job when `main` has changed since its last complete green run, else the site's jobs (ADR-1802). A red one with every job stops merging; a red one for the site alone does not.
 - Telemetry: rows from the page carry the version of the published commit and that commit's row format; nothing else changes (ADR-1486).
 - The numbers belong to the workflow file: if `ci.yml` is ever replaced by a workflow of another file, they may start again at 1, and `run` has to be taken off the published `apps.json` once. A published file that cannot be read fails the job `pages` instead of deploying.
 

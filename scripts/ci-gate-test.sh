@@ -38,6 +38,18 @@ status 2 "$GATE" --filtered ios= changes=success ios=skipped; check "gate: an em
 status 2 "$GATE" --filtered ios=maybe changes=success ios=skipped; check "gate: a filter decision other than true/false is an error" $?
 status 2 "$GATE" --filtered ios=false build-test=success; check "gate: a filter for a job with no result is an error" $?
 status 2 "$GATE"; check "gate: no arguments is an error" $?
+status 0 "$GATE" --filtered ios=true --reused '["web","ios"]' changes=success web=skipped ios=skipped web-apps=success
+check "gate: jobs whose earlier success is confirmed may be skipped" $?
+grep -q "^ok   web .*skipped (passed in an earlier run" "$T/out"; check "gate: the reuse is reported" $?
+status 1 "$GATE" --reused '["web-apps"]' web-apps=skipped web=skipped; check "gate: a skipped job that the list does not name fails" $?
+status 1 "$GATE" --reused '[]' web=skipped; check "gate: an empty list excuses nothing" $?
+for result in failure cancelled ""; do
+    status 1 "$GATE" --reused '["web"]' web=$result; check "gate: a reused job with the result '$result' fails" $?
+done
+status 1 "$GATE" --reused '["web"]' changes=failure web=skipped; check "gate: a failed changes job fails, whatever the list says" $?
+for list in "" "web" '["web"' '["web" "ios"]' "null"; do
+    status 2 "$GATE" --reused "$list" web=success; check "gate: '$list' is no list" $?
+done
 
 # The path filter's list.
 match() { printf '%s\n' "$@" | "$PATHS" --match >/dev/null; }
