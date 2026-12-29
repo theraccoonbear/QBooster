@@ -769,6 +769,8 @@ jobs:
   # in headless Chrome. What the site publishes of it (scripts/web-ide-publish.sh, docs/adr/1767-*.md) is kept
   # for the site job; nothing else is, screenshots included (scripts/web-unpublished-test.sh).
   web-ide:
+    needs: sss-web-ref
+    if: needs.sss-web-ref.outputs.build == 'true'
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -789,6 +791,8 @@ jobs:
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
   # assembles. An app that does not build fails here, by name.
   web-apps-list:
+    needs: sss-web-ref
+    if: needs.sss-web-ref.outputs.build == 'true'
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
@@ -824,22 +828,35 @@ jobs:
   # sss-web-ref also settles, once for the run, which SSS commit the site is published with: off pull
   # requests the newest green commit of SSS's master (docs/adr/1773-*.md).
   sss-web-ref:
+    needs: changes
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.ref.outputs.sha }}
       published: ${{ steps.ref.outputs.published }}
+      build: ${{ steps.run.outputs.build }}
+      publish: ${{ steps.run.outputs.publish }}
     steps:
+      # with the parents of a pull request's merge commit, for what it changes
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
       - id: ref
         run: scripts/sss-published.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
+      - id: run
+        run: scripts/site-run.sh "$EVENT" "$PUBLISHED" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ needs.changes.outputs.mode == 'site' && 'refresh' || github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ steps.ref.outputs.published }}
 
   # Also the page the site job embeds at apps/sss/ (docs/adr/1550-*.md), so a push to main
   # builds it with the telemetry credentials, as the web job's page was built, and a pull
   # request without (docs/adr/1486-*.md).
   sss-web-reusable:
     needs: sss-web-ref
+    if: needs.sss-web-ref.outputs.build == 'true'
     uses: ./.github/workflows/sss-web.yml
     with:
       sss_ref: ${{ needs.sss-web-ref.outputs.sha }}
@@ -884,13 +901,13 @@ jobs:
       - run: scripts/web-site.sh --pages build/web-apps sss=build/sss-web-page
       - uses: ./.github/actions/dev-image
       - run: scripts/dev.sh scripts/web-site-test.sh
-      - if: github.event_name != 'pull_request'
+      - if: needs.sss-web-ref.outputs.publish != 'false'
         run: scripts/sss-publish.sh "$PUBLISHED" --pages build/web-apps
         env:
-          PUBLISHED: ${{ needs.sss-web-ref.outputs.published }}
+          PUBLISHED: ${{ needs.sss-web-ref.outputs.publish == 'test' && '--test' || needs.sss-web-ref.outputs.published }}
           SSS_TOKEN: ${{ github.token }}
-          SSS_DB_URL: ${{ secrets.SSS_DB_URL }}
-          SSS_DB_KEY: ${{ secrets.SSS_DB_KEY }}
+          SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
+          SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site
