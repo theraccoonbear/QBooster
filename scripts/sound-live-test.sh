@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# What SOUND and PLAY start is heard whatever the program does next, and voices started at different
+# moments are heard together (docs/adr/1622-*.md). qb64pe does both; the numbers are in #622.
+#
+# usage: scripts/sound-live-test.sh          the headless backend, playing in real time
+#        BACKEND=sdl2 scripts/sound-live-test.sh   the sdl2 backend under SDL's disk driver, which writes
+#                                            what the device plays to a file in real time
+#
+# Checks, straight through and host-driven:
+#   - a tune of a second reaches the device while the program waits for a line, waits at END, loops on
+#     INKEY$, on TIMER or on _DISPLAY, or only computes;
+#   - a sound on another voice, started half a second or more into a tune of two seconds after an
+#     answered question, a loop on INKEY$ and a loop that only computes, is heard with the tune, not
+#     after it: what is heard lasts as long as the tune.
+#
+# Environment: CC (default cc), QBOOSTER_RUN_TIMEOUT (seconds, default 20).
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+CC=${CC:-cc}
+RUN_TIMEOUT=${QBOOSTER_RUN_TIMEOUT:-20}
+cd "$ROOT" || exit 2
+mkdir -p build
+T=$(mktemp -d "$ROOT/build/sound-live-XXXXXX")
+trap 'rm -rf "$T"' EXIT
+timeout 600 make --no-print-directory -s all >"$T/make.log" 2>&1 || { tail -n 30 "$T/make.log"; echo "sound-live-test: build failed"; exit 2; }
+CFLAGS=$(make --no-print-directory -s print-cflags)
+LIBS=$(make --no-print-directory -s print-libs)
+if [ "$(make --no-print-directory -s print-target)" != native ]; then
+    echo "sound-live-test: native only"
+    exit 0
+fi
+"$CC" -std=c99 -Wall -Wextra -O2 -o "$T/trim" scripts/sound-trim.c || exit 2
+
+fail=0
+check() { # NAME CONDITION-EXIT-STATUS
+    if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
+}
+
+if [ "${BACKEND:-}" = sdl2 ]; then
+    kind=raw
+    device=(-u QBRT_AUDIO_DRAIN -u QBRT_EXEC SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk "SDL_DISKAUDIOFILE=$T/heard" QBRT_AUDIO_REQUIRED=1)
+else
+    kind=wav
+    device=(QBRT_AUDIO_DRAIN=realtime "QBRT_AUDIO_WAV=$T/heard")
+fi
+
+# the frames between the first and the last that are not silent
+heard() {
+    [ -f "$T/heard" ] || { echo 0; return; }
+    "$T/trim" $kind "$T/heard" "$T/trimmed" 2>/dev/null || echo 0
+}
+
+build() { # NAME, from $T/NAME.bas
+    timeout 30 build/qbooster "$T/$1.bas" -o "$T/$1.c" </dev/null &&
+        timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
+}
+
+# start NAME MODE: the program, with a question's answer to come through file descriptor 9
+start() {
+    local mode=(QBRT_EXEC=)
+    [ "$2" = straight ] || mode=(QBRT_EXEC=host)
+    rm -f "$T/heard" "$T/answer" "$T/go"
+    mkfifo "$T/answer" && [ ! -e "$T/heard" ] || { echo "sound-live-test: cannot set up $1"; exit 2; }
+    exec 9<>"$T/answer"
+    (cd "$T" && exec env "${device[@]}" "${mode[@]}" timeout "$RUN_TIMEOUT" "./$1" <"$T/answer" >"$T/out" 2>"$T/err") &
+    pid=$!
+}
+
+until_heard() { # FRAMES: 0 once so many are heard, 1 when the program ends or 8 seconds pass before
+    local i
+    for ((i = 0; i < 80; i++)); do
+        [ "$(heard)" -lt "$1" ] || return 0
+        kill -0 "$pid" 2>/dev/null || return 1
+        sleep 0.1
+    done
+    return 1
+}
+
+i=0
+while IFS='|' read -r what header wait; do
+    i=$((i + 1))
+    printf '%b\nPLAY "MBT240L4CDEF"\n%b\n' "$header" "$wait" >"$T/w$i.bas"
+    build "w$i"; check "$what: builds" $?
+    for mode in straight host; do
+        start "w$i" $mode
+        until_heard 40000; check "$what: the tune is heard meanwhile, $mode" $?
+        kill "$pid" 2>/dev/null
+        wait "$pid" 2>/dev/null
+        exec 9>&-
+    done
+done <<'EOF'
+LINE INPUT|$CONSOLE:ONLY|LINE INPUT a$
+END|$CONSOLE:ONLY|END
+a loop on INKEY$|$CONSOLE:ONLY|DO: LOOP UNTIL INKEY$ = "x"
+a loop on TIMER|$CONSOLE:ONLY|t = TIMER: DO: LOOP UNTIL TIMER > t + 100
+a loop on _DISPLAY|SCREEN _NEWIMAGE(64, 64, 32)|DO: _DISPLAY: LOOP
+a loop that only computes|$CONSOLE:ONLY|DO: x = x + 1: IF x > 100 THEN x = 0\nLOOP
+EOF
+
+# The second voice is on the right only, so that it is known to be heard.
+i=0
+while IFS='|' read -r what wait; do
+    i=$((i + 1))
+    printf '$CONSOLE:ONLY\nDEFLNG A-Z\nPLAY "MBT120L4CDEF"\n%b\nSOUND 880, 9.1, , 1, , , 1\nDO: _LIMIT 50: LOOP UNTIL PLAY(0) + PLAY(1) = 0\n_DELAY 0.2\nSYSTEM\n' "$wait" >"$T/v$i.bas"
+    build "v$i"; check "a second voice after $what: builds" $?
+    for mode in straight host; do
+        start "v$i" $mode
+        until_heard 20000
+        : >"$T/go"
+        echo x >&9
+        wait "$pid"; status=$?
+        exec 9>&-
+        n=$(heard)
+        right=$(od -An -v -tfF -w8 "$T/trimmed" | awk '{ d = $2 - $1 } d > 0.01 || d < -0.01 { n++ } END { print n + 0 }')
+        [ $status -eq 0 ] && [ "$n" -ge 90000 ] && [ "$n" -le 104000 ] && [ "$right" -ge 20000 ] && [ "$right" -le 24000 ]
+        check "a second voice after $what is heard with the first, $mode ($n frames, voice 1 in $right)" $?
+    done
+done <<'EOF'
+an answered question|LINE INPUT a$
+a loop on INKEY$|DO: k$ = INKEY$: LOOP UNTIL _FILEEXISTS("go")
+a loop that only computes|FOR i = 1 TO 200000000: x = x + 1: IF x > 100 THEN x = 0\nNEXT
+EOF
+
+if [ "$fail" -ne 0 ]; then
+    echo "sound-live-test: $fail failed"
+    exit 1
+fi
+echo "sound-live-test: all passed"

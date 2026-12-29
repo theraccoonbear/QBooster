@@ -46,6 +46,8 @@
 #define qbrt_plat_push_audio qbrt_headless_push_audio
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
 #define qbrt_plat_audio_queued qbrt_headless_audio_queued
+#define qbrt_plat_audio_live qbrt_headless_audio_live
+#define qbrt_plat_push_voices qbrt_headless_push_voices
 #define qbrt_plat_pad_poll qbrt_headless_pad_poll
 #ifdef QBRT_BROWSER_LAYER
 /* a page's console input is typed into it (docs/adr/1830-*.md): browser.c answers these itself */
@@ -70,6 +72,8 @@ void qbrt_headless_sleep_ns(uint64_t ns);
 size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
 int qbrt_headless_audio_rate(void);
 size_t qbrt_headless_audio_queued(void);
+int qbrt_headless_audio_live(void);
+void qbrt_headless_push_voices(const qbrt_plat_voice voices[QBRT_AUDIO_VOICES], int rate);
 int qbrt_headless_pad_poll(qbrt_pad_event *ev);
 int qbrt_headless_rename(const char *from, const char *to);
 
@@ -99,6 +103,7 @@ typedef struct qbrt_sdl2_place {
 typedef struct qbrt_sdl2_audio {
     const float *samples;
     size_t frames;      /* push: in; queued: out */
+    const qbrt_plat_voice *voices; /* push_voices: in, QBRT_AUDIO_VOICES of them */
     int rate;           /* rate: out, 0 when there is no device */
 } qbrt_sdl2_audio;
 typedef struct qbrt_sdl2_fullscreen {
@@ -133,6 +138,7 @@ void qbrt_sdl2_op_desktop(void *size);        /* qbrt_sdl2_size: the display's s
 void qbrt_sdl2_op_dialogs(void *usable);      /* an int *: 1 when a dialog can be shown */
 void qbrt_sdl2_op_message(void *message);     /* _MESSAGEBOX: qbrt_sdl2_message; returns when it is answered */
 void qbrt_sdl2_op_audio_push(void *audio);    /* qbrt_sdl2_audio */
+void qbrt_sdl2_op_audio_push_voices(void *audio); /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_rate(void *audio);    /* qbrt_sdl2_audio */
 void qbrt_sdl2_op_audio_queued(void *audio);  /* qbrt_sdl2_audio: rate 0 when there is no device */
 void qbrt_sdl2_op_pad_poll(void *pad);        /* qbrt_sdl2_pad (pads.c) */
@@ -155,8 +161,9 @@ extern uint64_t qbrt_sdl2_last_show; /* when the window last showed a frame */
 #endif
 /* QBRT_AUDIO_DRAIN as headless.c read it: 0 never, 1 realtime, -1 unset. */
 int qbrt_headless_audio_drain(void);
-/* Makes the headless queue drain in real time (the sdl2 backend's fallback
- * when it has no audio device). */
+/* Makes the headless queues drain in real time: the sdl2 backend's fallback
+ * when it has no audio device, and beside a device what tells QBRT_AUDIO_WAV
+ * where a voice is heard. */
 void qbrt_headless_audio_drain_realtime(void);
 
 #endif

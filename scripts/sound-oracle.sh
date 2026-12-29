@@ -7,6 +7,12 @@
 #        scripts/sound-oracle.sh --bless             qb64pe builds; (re)write the recorded sums
 #        scripts/sound-oracle.sh --check [NAME...]   qb64pe builds; compare with the recorded sums,
 #                                                    writing nothing
+#        scripts/sound-oracle.sh --device [NAME...]  qbooster builds with BACKEND=sdl2; compare what the
+#                                                    device plays with the recorded sums
+#
+# --device runs them under SDL's disk driver, which writes what the audio callback mixes to a file
+# in real time (docs/adr/1622-*.md): the voices must start on the same frame and be summed there as
+# qb64pe's engine sums them.
 #
 # The programs are conformance/sound/NAME.bas. Each wraps its sounds in
 # SOUND WAIT ... SOUND RESUME (or is one PLAY with several strings, which
@@ -70,10 +76,11 @@ MODE=qbooster
 case "${1:-}" in
 --bless) MODE=bless; shift ;;
 --check) MODE=check; shift ;;
--*) die "usage: $0 [--bless | --check] [NAME...]" ;;
+--device) MODE=device; shift ;;
+-*) die "usage: $0 [--bless | --check | --device] [NAME...]" ;;
 esac
-BUILDER=qbooster
-[ "$MODE" = qbooster ] || BUILDER=qb64pe
+BUILDER=$MODE # qbooster, device, or
+case $MODE in bless | check) BUILDER=qb64pe ;; esac
 [ "$MODE" != bless ] || [ $# -eq 0 ] || die "--bless takes no case names: it rewrites every sum"
 OUT="$ROOT/build/sound-oracle/$BUILDER"
 
@@ -91,7 +98,8 @@ fi
 
 cd "$ROOT" || exit 2
 
-if [ "$MODE" = qbooster ]; then
+if [ "$BUILDER" != qb64pe ]; then
+    [ "$MODE" != device ] || export BACKEND=sdl2
     timeout 300 make --no-print-directory -s all >/dev/null 2>&1 || die "build failed"
     CFLAGS=$(make --no-print-directory -s print-cflags)
     LIBS=$(make --no-print-directory -s print-libs)
@@ -115,7 +123,7 @@ MIXCHECK="$OUT/bin/sound-mixcheck"
 build_case() {
     local name=$1 src="$DATA/$1.bas" exe="$OUT/bin/$1"
     rm -f "$exe" "$exe.log"
-    if [ "$BUILDER" = qbooster ]; then
+    if [ "$BUILDER" != qb64pe ]; then
         timeout 60 build/qbooster "$src" -o "$exe.c" </dev/null >"$exe.log" 2>&1 || { head -n 5 "$exe.log" >&2; echo "sound-oracle: $name: qbooster rejected it" >&2; return 1; }
         # shellcheck disable=SC2086
         timeout 300 scripts/cc-program.sh "$exe" "$exe.c" "$CC" $CFLAGS -Iruntime/core -- $LIBS </dev/null >>"$exe.log" 2>&1 ||
@@ -135,6 +143,12 @@ capture_case() {
             exit "${PIPESTATUS[0]}") || { echo "sound-oracle: $name: run failed" >&2; tail -n 5 "$exe.err" >&2; return 1; }
         "$TRIM" wav "$OUT/frames/$name.wav" "$trimmed" >/dev/null || return 1
         rm -f "$OUT/frames/$name.wav"
+    elif [ "$BUILDER" = device ]; then
+        (cd "$OUT" && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE="$OUT/frames/$name.raw" QBRT_AUDIO_REQUIRED=1 \
+            timeout "$RUN_TIMEOUT" "$exe" </dev/null 2>"$exe.err" | head -c 65536 >"$exe.out"
+            exit "${PIPESTATUS[0]}") || { echo "sound-oracle: $name: run failed" >&2; tail -n 5 "$exe.err" >&2; return 1; }
+        "$TRIM" raw "$OUT/frames/$name.raw" "$trimmed" >/dev/null || return 1
+        rm -f "$OUT/frames/$name.raw"
     else
         # the file plugin writes to a FIFO that scripts/sound-pace.c drains at the pace of a real device (ADR-1644)
         cat >"$conf" <<EOF

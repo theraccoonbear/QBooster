@@ -57,6 +57,7 @@
 #include "../../platform.h"
 #include "../../gfx/qbrt_gfx.h"
 #include "layer.h"
+#include "../voices.h"
 #include "libretro.h"
 
 #include <errno.h>
@@ -127,8 +128,7 @@ static int frame_auto, mark_auto;
 static size_t frame_cap;
 static uint64_t last_stage_ns;
 
-static float *audio;   /* interleaved stereo */
-static size_t audio_n, audio_cap; /* frames */
+static voices_queues audio;
 
 static int wait_pending; /* the program's next sleep ends at wait_deadline */
 static uint64_t wait_deadline;
@@ -317,20 +317,22 @@ int qbrt_plat_pad_poll(qbrt_pad_event *ev) {
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
     (void)rate;
     qbrt_headless_push_audio(samples, frames, AUDIO_RATE);
-    if (audio_n + frames > audio_cap) {
-        size_t cap = audio_cap ? audio_cap : 8192;
-        float *p;
-        while (cap < audio_n + frames)
-            cap *= 2;
-        p = realloc(audio, cap * 2 * sizeof *audio);
-        if (!p)
-            abort();
-        audio = p;
-        audio_cap = cap;
-    }
-    memcpy(audio + audio_n * 2, samples, frames * 2 * sizeof *audio);
-    audio_n += frames;
+    voices_link(&audio, VOICES_RAW, voices_make(samples, frames));
+    voices_free(voices_take_used(&audio));
     return frames;
+}
+
+int qbrt_plat_audio_live(void) {
+    return 1;
+}
+
+void qbrt_plat_push_voices(const qbrt_plat_voice voices[QBRT_AUDIO_VOICES], int rate) {
+    (void)rate;
+    qbrt_headless_audio_drain_realtime(); /* QBRT_AUDIO_WAV has a voice where the clock says it is heard */
+    qbrt_headless_push_voices(voices, AUDIO_RATE);
+    for (int v = 0; v < QBRT_AUDIO_VOICES; v++)
+        voices_link(&audio, v, voices_make(voices[v].samples, voices[v].frames));
+    voices_free(voices_take_used(&audio));
 }
 
 int qbrt_plat_audio_rate(void) {
@@ -338,7 +340,7 @@ int qbrt_plat_audio_rate(void) {
 }
 
 size_t qbrt_plat_audio_queued(void) {
-    return audio_n;
+    return audio.frames[VOICES_RAW];
 }
 
 /* ---- the host side: input ------------------------------------------------- */
@@ -820,14 +822,21 @@ static int16_t sample16(float f) {
 }
 
 static void play_audio(void) {
+    float mixed[2 * 1024];
     int16_t buf[2 * 1024];
-    size_t n = finished ? audio_n : (audio_n < FRAME_AUDIO ? audio_n : FRAME_AUDIO), done = 0;
+    size_t n = 0, done = 0;
+    for (int q = 0; q < VOICES_QUEUES; q++)
+        if (audio.frames[q] > n)
+            n = audio.frames[q];
+    if (!finished && n > FRAME_AUDIO)
+        n = FRAME_AUDIO;
     while (done < n) {
         size_t k = n - done, i, sent = 0;
         if (k > 1024)
             k = 1024;
+        voices_read(&audio, mixed, k);
         for (i = 0; i < k * 2; i++)
-            buf[i] = sample16(audio[done * 2 + i]);
+            buf[i] = sample16(mixed[i]);
         while (sent < k) {
             size_t took = audio_batch_cb(buf + sent * 2, k - sent);
             if (!took)
@@ -835,10 +844,6 @@ static void play_audio(void) {
             sent += took;
         }
         done += k;
-    }
-    if (n) {
-        memmove(audio, audio + n * 2, (audio_n - n) * 2 * sizeof *audio);
-        audio_n -= n;
     }
 }
 

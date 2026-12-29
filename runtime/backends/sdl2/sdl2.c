@@ -51,6 +51,7 @@
 #include "layer.h"
 #include "pads.h"
 #include "touch.h"
+#include "../voices.h"
 #ifdef __SWITCH__
 #include "switch_host.h"
 #endif
@@ -843,13 +844,16 @@ void qbrt_sdl2_op_desktop(void *arg) {
     }
 }
 
-/* Audio (docs/adr/1057-*.md). The raw queue plays on SDL's default device
- * through SDL_QueueAudio. SDL_GetQueuedAudioSize counts the frames not yet
- * handed to the device callback, which is what qb64pe's _SNDRAWLEN counts
+/* Audio (docs/adr/1057-*.md, docs/adr/1622-*.md). The raw queue and the voices
+ * of SOUND and PLAY play on SDL's default device: its callback, on SDL's audio
+ * thread, adds the queues up (voices.h), and it neither allocates, frees, prints
+ * nor waits but for the device's lock, which SDL holds around it.
+ * _SNDRAWLEN counts the raw frames not yet handed to it, as qb64pe's does
  * (RawStream's producer and consumer frames not yet read by miniaudio); the
  * device's own period buffer is in neither. An empty queue plays silence.
  * Every pushed frame goes through the headless backend first, so
- * QBRT_AUDIO_WAV captures exactly what is queued.
+ * QBRT_AUDIO_WAV captures exactly what is queued raw, and the voices where
+ * the clock says they are heard.
  *
  * The device opens at the first audio call, at the default device's own
  * rate when SDL reports one (qb64pe's miniaudio engine opens at the native
@@ -865,6 +869,23 @@ static SDL_AudioDeviceID audio_dev;
 static int audio_freq, audio_log;
 static uint64_t log_t0, log_reads;
 static size_t log_min, log_max;
+static voices_queues queues; /* read and linked under the device's lock */
+
+static void SDLCALL play_queues(void *unused, Uint8 *out, int bytes) {
+    (void)unused;
+    voices_read(&queues, (float *)(void *)out, (size_t)bytes / (2 * sizeof(float)));
+}
+
+/* Links what was made for each queue, in one go, and frees what has been played. */
+static void queue_blocks(voices_block *const made[VOICES_QUEUES]) {
+    voices_block *used;
+    SDL_LockAudioDevice(audio_dev);
+    for (int q = 0; q < VOICES_QUEUES; q++)
+        voices_link(&queues, q, made[q]);
+    used = voices_take_used(&queues);
+    SDL_UnlockAudioDevice(audio_dev);
+    voices_free(used);
+}
 
 static void audio_fail(const char *what) {
     const char *req = qbrt_plat_getenv("QBRT_AUDIO_REQUIRED");
@@ -914,6 +935,7 @@ static int audio_ready(void) {
     want.format = AUDIO_F32SYS;
     want.channels = 2;
     want.samples = period_frames(want.freq);
+    want.callback = play_queues;
     audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
     if (!audio_dev) {
         audio_fail("cannot open an audio device");
@@ -952,8 +974,22 @@ static void log_queue(size_t q) {
 void qbrt_sdl2_op_audio_push(void *arg) {
     qbrt_sdl2_audio *a = arg;
     a->rate = audio_ready() ? audio_freq : 0;
-    if (a->rate && a->frames)
-        SDL_QueueAudio(audio_dev, a->samples, (Uint32)(a->frames * 2 * sizeof *a->samples));
+    if (a->rate && a->frames) {
+        voices_block *made[VOICES_QUEUES] = {0};
+        made[VOICES_RAW] = voices_make(a->samples, a->frames);
+        queue_blocks(made);
+    }
+}
+
+void qbrt_sdl2_op_audio_push_voices(void *arg) {
+    qbrt_sdl2_audio *a = arg;
+    a->rate = audio_ready() ? audio_freq : 0;
+    if (a->rate) {
+        voices_block *made[VOICES_QUEUES] = {0};
+        for (int v = 0; v < QBRT_AUDIO_VOICES; v++)
+            made[v] = voices_make(a->voices[v].samples, a->voices[v].frames);
+        queue_blocks(made);
+    }
 }
 
 void qbrt_sdl2_op_audio_rate(void *arg) {
@@ -966,7 +1002,9 @@ void qbrt_sdl2_op_audio_queued(void *arg) {
     a->rate = audio_ready() ? audio_freq : 0;
     if (!a->rate)
         return;
-    a->frames = SDL_GetQueuedAudioSize(audio_dev) / (2 * sizeof(float));
+    SDL_LockAudioDevice(audio_dev);
+    a->frames = queues.frames[VOICES_RAW];
+    SDL_UnlockAudioDevice(audio_dev);
     if (audio_log)
         log_queue(a->frames);
 }
@@ -974,8 +1012,13 @@ void qbrt_sdl2_op_audio_queued(void *arg) {
 void qbrt_sdl2_op_shutdown(void *unused) {
     (void)unused;
     destroy_window();
-    if (audio == 1)
-        SDL_CloseAudioDevice(audio_dev);
+    if (audio == 1) {
+        SDL_CloseAudioDevice(audio_dev); /* the callback has ended when it returns */
+        for (int q = 0; q < VOICES_QUEUES; q++)
+            voices_free(queues.head[q]);
+        voices_free(queues.used);
+        memset(&queues, 0, sizeof queues);
+    }
     qbrt_sdl2_pads_shutdown();
     if (qbrt_sdl2_video == 1 || qbrt_sdl2_clipboard == 1 || audio == 1)
         SDL_Quit();

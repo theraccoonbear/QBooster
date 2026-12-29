@@ -195,6 +195,23 @@ int qbrt_plat_audio_rate(void);
 /* Frames pushed and not yet played (_SNDRAWLEN reports it in seconds). */
 size_t qbrt_plat_audio_queued(void);
 
+/* The voices of SOUND and PLAY (docs/adr/1622-*.md). 1: the device plays as the
+ * program runs and takes them with qbrt_plat_push_voices. 0: nothing plays
+ * (QBRT_AUDIO_DRAIN=never), and the runtime pushes the voices' sum with
+ * qbrt_plat_push_audio. */
+int qbrt_plat_audio_live(void);
+
+/* Queue the frames of voices 0 to 3, at the device's rate; 0 frames for a
+ * voice that has none. A voice plays after its own earlier frames, and
+ * together with the other voices and the raw samples, whatever the program
+ * does meanwhile; voices with nothing left to play start together, now. */
+#define QBRT_AUDIO_VOICES 4
+typedef struct {
+    const float *samples; /* interleaved stereo in [-1, 1] */
+    size_t frames;
+} qbrt_plat_voice;
+void qbrt_plat_push_voices(const qbrt_plat_voice voices[QBRT_AUDIO_VOICES], int rate);
+
 /* BEEP: the host's alert sound, outside the audio queue (qb64pe: the operating
  * system's beep, which does not touch the audio engine). */
 void qbrt_plat_beep(void);

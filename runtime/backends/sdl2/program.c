@@ -268,6 +268,8 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
  * device the headless queue answers without a host operation. */
 static void audio_op(void (*op)(void *), qbrt_sdl2_audio *a) {
     host(op, a);
+    if (audio == 0 && a->rate)
+        qbrt_headless_audio_drain_realtime();
     audio = a->rate ? 1 : -1;
     audio_freq = a->rate;
 }
@@ -288,6 +290,20 @@ int qbrt_plat_audio_rate(void) {
     if (audio == 0)
         audio_op(qbrt_sdl2_op_audio_rate, &a);
     return audio == 1 ? audio_freq : qbrt_headless_audio_rate();
+}
+
+int qbrt_plat_audio_live(void) {
+    qbrt_plat_audio_rate(); /* opens the device if it has not been tried */
+    return audio == 1 || qbrt_headless_audio_live();
+}
+
+void qbrt_plat_push_voices(const qbrt_plat_voice voices[QBRT_AUDIO_VOICES], int rate) {
+    qbrt_sdl2_audio a;
+    qbrt_headless_push_voices(voices, rate);
+    if (audio == 1) {
+        a.voices = voices;
+        audio_op(qbrt_sdl2_op_audio_push_voices, &a);
+    }
 }
 
 size_t qbrt_plat_audio_queued(void) {
