@@ -1,8 +1,8 @@
 1093 LICENSE.txt
-132693 asyncify/qtrek.js
+132811 asyncify/qtrek.js
 392073 asyncify/qtrek.wasm
 782 config.js
 1005 credits.html
 5946 index.html
-128967 jspi/qtrek.js
+129085 jspi/qtrek.js
 289582 jspi/qtrek.wasm
