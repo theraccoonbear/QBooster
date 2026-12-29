@@ -1,0 +1,26 @@
+ 65  193  67  195  71  199 
+ 96  97  225  120  248 
+ 121  249  127  64  192 
+_BIT -1: 0 
+_BIT 0: 0 
+_UNSIGNED _BIT 1: 5 
+_BIT * 3, 3: 0 
+_BIT * 3, -1: 0 
+_UNSIGNED _BIT * 3, 3: 0 
+_UNSIGNED _BIT * 3, 7: 5 
+_BIT * 7, -1: 5 
+_UNSIGNED _BIT * 7, 5: 0 
+_BIT * 32, 6: 0 
+_BIT * 32, -1: 5 
+_BIT * 33, 4: 0 
+_UNSIGNED _BIT * 33, all ones: 0 
+_BIT * 56, 3: 0 
+_BIT * 56, -1: 5 
+_UNSIGNED _BIT * 56, all ones: 0 
+_BIT * 57: 5 
+_UNSIGNED _BIT * 57: 5 
+_BIT * 63: 5 
+_BIT * 64: 0 
+_UNSIGNED _BIT * 64: 0 
+DRAW, _BIT * 7: 5 
+DRAW, _UNSIGNED _BIT * 7: 5 

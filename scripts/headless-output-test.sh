@@ -17,7 +17,9 @@
 #     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused;
 #   - a SCREEN 10 page is presented with its blink in both phases of the
 #     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
-#     expectations come from libqb's source, docs/adr/1580-*.md).
+#     expectations come from libqb's source, docs/adr/1580-*.md);
+#   - PLAY's X and = give their errors where qb64pe reads whatever memory holds
+#     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md).
 #
 # The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
 # programs are built with emcc and run with node (docs/adr/1064-*.md).
@@ -46,13 +48,13 @@ check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
 
-build() { # NAME
+build() { # NAME [SOURCE]
     local list=() link=()
     if [ "$target" = wasm-asyncify ]; then
         list=(--asyncify-list "$T/$1.only")
         link=(scripts/asyncify-link.sh "$T/$1.only")
     fi
-    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "conformance/$1.bas" -o "$T/$1.c" &&
+    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "${2:-conformance/$1.bas}" -o "$T/$1.c" &&
         timeout 120 ${link[@]+"${link[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
 }
 
@@ -152,6 +154,24 @@ same_output "$d" snd_raw_file; check "no wav: output unchanged" $?
 d=$T/baddrain
 run snd_raw_file "$d" QBRT_AUDIO_DRAIN=sometimes
 [ "$(cat "$d/status")" = 2 ] && grep -q QBRT_AUDIO_DRAIN "$d/err.txt"; check "QBRT_AUDIO_DRAIN=sometimes is refused" $?
+
+# PLAY's X and = where qbooster differs from qb64pe on purpose (ADR-1339).
+build play_varptr runtime/tests/play_varptr.bas; check "play_varptr builds" $?
+d=$T/play
+run play_varptr "$d" QBRT_AUDIO_DRAIN=never
+cat >"$d/want.txt" <<'EOF'
+X, a name of nothing: 5 
+=, a name of nothing: 5 
+X of a number: 5 
+a string that names itself: 6 
+an error in the string: 5 
+the PLAY after it: 0 
+an emptied string: 0 
+nothing to hear:-1 
+EOF
+[ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
+check "PLAY: X and = of what VARPTR$ does not name, a string that names itself, an error in a string" $ok
+[ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
 
 if [ "$fail" -ne 0 ]; then
     echo "headless-output-test: $fail failed"

@@ -253,10 +253,15 @@ void qbrt_paint_tile(float x, float y, struct qbrt_str *fill, uint32_t bordercol
  * the colour set by C and P stay as the command left them up to the error. */
 void qbrt_draw(struct qbrt_str *commands);
 /* VARPTR$(variable) (func_varptr_helper): a 3 byte string naming a variable for
- * DRAW's "=" and X commands. type is the type byte (3 for a string), p the
- * address of the variable (of the qbrt_str * for a string; of the bytes of a
+ * the "=" and X commands of DRAW and PLAY. type is the type byte (3 for a string),
+ * p the address of the variable (of the qbrt_str * for a string; of the bytes of a
  * STRING * n, fixlen long). The 16-bit offset in the string is a handle for p. */
 struct qbrt_str *qbrt_varptr_str(int32_t type, void *p, int32_t fixlen);
+/* What the 3 bytes at ref name, for DRAW and PLAY: the number of a numeric
+ * variable (2 for a _BIT * n, which only PLAY takes), and the bytes a
+ * string holds now. 0 when they name no such variable. */
+int qbrt_varptr_num(const uint8_t *ref, long double *v);
+int qbrt_varptr_bytes(const uint8_t *ref, const uint8_t **bytes, int32_t *len);
 /* _PUTIMAGE (sub__putimage). passed: 1 = (dx1,dy1), 2 = STEP on it,
  * 4 = (dx2,dy2), 16 = STEP on it, 8 = source, 32 = destination,
  * 64 = (sx1,sy1), 256 = STEP on it, 512 = (sx2,sy2), 1024 = STEP on it,
