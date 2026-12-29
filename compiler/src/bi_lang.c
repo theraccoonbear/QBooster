@@ -62,7 +62,10 @@ static void swap_operand(StrBuf *b, Expr *e, int n) {
 static void emit_swap(Emitter *E, Stmt *st) {
     Expr *a = st->args[0];
     StrBuf b;
-    ex_hold(E, (const ExHold[]){{st->args[1], 1, 1}, {a, 1, 1}}, 2, 0);
+    if (a->qt == QT_UDT) /* a block copied by qb64pe itself, not an argument list */
+        ex_hold(E, (const ExHold[]){{a, 1, 1}, {st->args[1], 1, 1}}, 2, 0);
+    else
+        ex_hold(E, (const ExHold[]){{st->args[1], 1, 1}, {a, 1, 1}}, 2, 0);
     sb_init(&b);
     sb_puts(&b, "{ ");
     swap_operand(&b, st->args[1], 1);

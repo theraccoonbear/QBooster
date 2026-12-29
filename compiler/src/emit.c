@@ -1638,7 +1638,9 @@ static void operand_wraps(Expr *e, int *wa, int *wb) {
                 *wa = WRAP_WIDEN;
             return;
         }
-        if (!ca && !cb) {
+        /* the text is thrown away, and that of a call may have declared temporaries (held subscripts);
+         * no compiler takes two calls for the same value (conformance/elem_ref_cond) */
+        if (!ca && !cb && !calls_func(e->a) && !calls_func(e->b)) {
             char *x = expr_str(e->a), *y = expr_str(e->b);
             if (!strcmp(x, y))
                 *wb = WRAP_SAME;
@@ -3114,9 +3116,11 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
             /* qb64pe's store is "element = value" (C++17: the value first) or
              * qbs_set(element, value) (g++: right to left): the value is
              * evaluated before the element's subscripts (conformance/eval_order_assign) */
-            if (s->target->qt != QT_UDT && !addr_is_fixed(s->target) && !is_fixed(s->value) &&
-                (has_effect(s->value) || has_effect(s->target))) {
-                const char *vt = s->target->qt == QT_STRING ? RT("str") " *" : qt_ctype(s->target->qt);
+            if (!addr_is_fixed(s->target) && !is_fixed(s->value) && (has_effect(s->value) || has_effect(s->target))) {
+                /* a whole value here is a _MEM: those of the program's TYPEs are copied in parts, above */
+                const char *vt = s->target->qt == QT_STRING ? RT("str") " *"
+                               : s->target->qt == QT_UDT    ? s->target->udt->cname
+                                                            : qt_ctype(s->target->qt);
                 if (is_elem_str(s->value) && calls_func(s->target)) {
                     char *p = xmalloc(strlen(v) + sizeof RT("str_pin") + 2);
                     sprintf(p, RT("str_pin") "(%s)", v);

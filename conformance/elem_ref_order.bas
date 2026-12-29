@@ -12,8 +12,16 @@ TYPE q8
     n AS LONG
     w(3) AS LONG
 END TYPE
+TYPE pq
+    n AS LONG
+    d AS DOUBLE
+END TYPE
+TYPE tm
+    n AS LONG
+    m AS _MEM
+END TYPE
 DIM SHARED lg$, im2
-REDIM a(9) AS LONG, g2(9, 9) AS LONG, s(9) AS STRING, x(9) AS STRING * 6, r(9) AS t, e8(9) AS q8, mm(3) AS _MEM, d(9) AS DOUBLE, u(300) AS LONG
+REDIM a(9) AS LONG, g2(9, 9) AS LONG, s(9) AS STRING, x(9) AS STRING * 6, r(9) AS t, e8(9) AS q8, mm(3) AS _MEM, d(9) AS DOUBLE, u(300) AS LONG, p(9) AS pq, ru(9) AS tm
 DIM dd AS DOUBLE, ev AS q8
 DIM mb AS _MEM: mb = _MEMNEW(64)
 FOR i = 0 TO 3: mm(i) = mb: NEXT
@@ -86,6 +94,15 @@ m2 = _MEM(e8(1).w(t(1))): l "e(1).w()"
 m2 = _MEM(e8(t(1)).w(t(2))): l "e.w()"
 z = _OFFSET(a(t(1))): l "off"
 z = _OFFSET(e8(t(1)).w(t(2))): l "offm"
+SWAP p(t(1)), p(t(2)): l "swapu"
+SWAP r(t(1)), r(t(2)): l "swapr"
+SWAP mm(t(1)), mm(t(2)): l "swapmem"
+SWAP ru(t(1)).m, mm(t(2)): l "swapmemm"
+mm(t(1)) = mm(t(2)): l "mem="
+mm(t(1)) = _MEMNEW(t(8)): l "mem=new"
+ru(t(1)).m = mm(t(2)): l "memm="
+ru(t(1)).m = _MEMNEW(t(16)): l "memm=new"
+ru(t(1)) = ru(t(2)): l "typemem="
 im8 = _NEWIMAGE(8, 8, 256): _DEST im8: PALETTE USING u(t(1)): l "palu"
 SYSTEM
 DATA 1,2,3,4,5

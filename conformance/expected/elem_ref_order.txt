@@ -62,4 +62,13 @@ e(1).w(): 1
 e.w(): 1 2
 off: 1
 offm: 1 2
+swapu: 1 2
+swapr: 1 2
+swapmem: 1 2
+swapmemm: 1 2
+mem=: 2 1
+mem=new: 8 1
+memm=: 2 1
+memm=new: 16 1
+typemem=: 2 1
 palu: 1 1

@@ -540,9 +540,15 @@ static void emit_input(Emitter *E, Stmt *st) {
         sb_init(&b);
         sb_puts(&b, "if (!" RT("new_error") ") ");
         if (t->qt == QT_STRING) {
+            /* a STRING * n target takes its field back at once: a later one can be the same variable, or
+             * its subscript can resize the array (conformance/input_fixstr_targets) */
+            if (t->fixlen)
+                sb_puts(&b, "{ size_t qbq = " RT("tmp_mark") "(); ");
             sb_puts(&b, RT("file_input_string") "(qbf, ");
             ex_string_target(&b, t);
             sb_puts(&b, ");");
+            if (t->fixlen)
+                sb_puts(&b, " " RT("fixstr_flush") "(qbq); }");
         } else {
             StrBuf vb;
             sb_init(&vb);
