@@ -126,7 +126,8 @@ runs_of() { # STATUS: tab-separated id, url, event, times of creation and last c
 judge_run() { # ID CONCLUSION URL EVENT: sets red_* and returns 0 when the run is red, 2 when it says nothing about main
     jobs=$(timeout 60 gh run view "$1" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv' </dev/null) ||
         die "cannot read the jobs of main's run $1; refusing to merge"
-    if [ "$4" = schedule ] && grep -qx "build-test$(printf '\t')skipped" <<<"$jobs"; then return 2; fi
+    # left out on purpose, not because the job that decides it failed
+    if [ "$4" = schedule ] && grep -qx "changes$(printf '\t')success" <<<"$jobs" && grep -qx "build-test$(printf '\t')skipped" <<<"$jobs"; then return 2; fi
     jobs=$(awk -F '\t' '$2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" { print $1 " (" $2 ")" }' <<<"$jobs")
     if [ -z "$jobs" ]; then
         case $2 in failure | timed_out | startup_failure) jobs="  (run $2)" ;; esac

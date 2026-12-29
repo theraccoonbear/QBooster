@@ -277,7 +277,7 @@ runs() { # "ID CONCLUSION EVENT BEGAN ENDED"... on one day, hours and minutes
         printf '%s\t%s\thttps://example.invalid/runs/%s\t%s\t2026-01-01T%s:00Z\t2026-01-01T%s:00Z\n' "$1" "$2" "$1" "$3" "$4" "$5"
     done
 }
-whole='build-test\tsuccess\nios\t%s\n' site='build-test\tskipped\nsite\t%s\nAll checks pass\tskipped\n'
+whole='build-test\tsuccess\nios\t%s\n' site='changes\tsuccess\nbuild-test\tskipped\nsite\t%s\nAll checks pass\tskipped\n'
 says() { # red|green: what the script makes of main's runs
     pr OPEN false main MERGEABLE
     rm -f "$T/calls"
@@ -307,6 +307,13 @@ runs "952 success schedule 09:23 09:40" "950 failure push 08:00 08:30" >"$T/done
 says red runs/950; check "a green daily run without the tests does not hide a red push" $?
 runs "953 failure schedule 09:23 09:40" "951 success push 08:00 08:30" >"$T/done"
 says green; check "a red daily run without the tests is not a red main" $?
+printf 'changes\tfailure\nbuild-test\tskipped\nsite\tsuccess\nAll checks pass\tfailure\n' >"$T/jobs.953"
+says red "changes (failure)"; check "a daily run whose job changes failed, so that no test ran, is" $?
+printf 'changes\tfailure\nbuild-test\tskipped\n' >"$T/jobs.953"
+green
+runs "953 - schedule 09:23 09:23" >"$T/prog"
+says red runs/953; check "also while it is in progress" $?
+printf "$site" failure >"$T/jobs.953"
 green
 runs "951 - push 09:40 09:40" "950 - schedule 09:23 09:23" >"$T/prog"
 says red runs/950; check "a failed job of a daily run in progress makes main red, also behind a newer run" $?

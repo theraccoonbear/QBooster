@@ -22,6 +22,10 @@
 #   the list, and so is sss-http then, whose artifact it needs. A push that changes what the Actions caches
 #   are made from is a full run: pull requests can only use the caches that a run on main has written.
 #
+#   And the net under all this must hold: the last run on main with every job, mostly the daily one, must be
+#   green and at most two days old. Else a push is a full run too, so a red one is only followed by full
+#   runs until one of them is green, and a daily run that does not come is replaced by the next push.
+#
 # site: the daily run, when a run on main has tested this commit with every job. Else it is a full run.
 #
 # Any answer of GitHub that is missing or cannot be read gives a full run, never an error. The reason goes to
@@ -58,6 +62,41 @@ ask() { # API-PATH: retried after 5 and 15 s
     return 1
 }
 
+jobs_of() { # RUN-ID: [{job, result}, ...] of the last attempt; a job of a matrix is "JOB (...)", one of a called workflow "JOB / ..."
+    ask "actions/runs/$1/jobs?filter=latest&per_page=100" |
+        jq -ec 'select(.total_count == (.jobs | length)) | [.jobs[] | {job: (.name | sub(" [(/].*"; "")), result: .conclusion}]'
+}
+
+# Succeeds when the last run on main with every job is green and at most two days old, or says why not. A run
+# that left out the tests has build-test skipped after a decision in changes, and says nothing. As in
+# scripts/merge-pr.sh, a run that ended after the green one began counts too.
+net() {
+    local rows id began ended result old jobs link green=
+    why="the runs of main cannot be read"
+    rows=$(ask "actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100" | jq -r '[.workflow_runs[]
+        | select(.event == "push" or .event == "schedule" or .event == "workflow_dispatch")] | sort_by(.created_at) | reverse[]
+        | (.created_at | fromdate) as $began | [.id, $began, (.updated_at | fromdate), .conclusion, now - $began > 2 * 24 * 3600] | @tsv') || return 1
+    while IFS=$'\t' read -r id began ended result old; do
+        [ -n "$id" ] || continue
+        if [ -n "$green" ]; then [ "$ended" -gt "$green" ] || continue
+        elif [ "$old" != false ]; then break; fi
+        link="[$id](https://github.com/$GITHUB_REPOSITORY/actions/runs/$id)"
+        why="the jobs of run $link cannot be read"
+        jobs=$(jobs_of "$id") || return 1
+        case $(jq -r --arg gate "$GATE" --arg run "$result" '
+            def every($names): map(select(.job as $job | $names | index($job)) | .result) | length > 0 and all(. == "success");
+            if every(["changes"]) and any(.job == "build-test" and .result == "skipped") then "part"
+            elif $run == "success" and every([$gate]) and every(["build-test"]) and every($ARGS.positional) then "green"
+            else "red" end' --args "${tests[@]}" <<<"$jobs") in
+        part) ;;
+        green) green=$began ;;
+        *) why="the last complete run of main, $link, is not green"; return 1 ;;
+        esac
+    done <<<"$rows"
+    why="main has had no complete run for two days"
+    [ -n "$green" ]
+}
+
 # Sets passed to the jobs that the run has passed, as a JSON list, or fails and says why not.
 judge() { # RUN (JSON)
     local commit there jobs
@@ -84,9 +123,7 @@ judge() { # RUN (JSON)
     [ "$there" = "$tree" ] || return 1
 
     why="the jobs of run $link cannot be read"
-    jobs=$(ask "actions/runs/$id/jobs?filter=latest&per_page=100") || return 1
-    # a job of a matrix is "JOB (...)", one of a called workflow "JOB / ..."
-    jobs=$(jq -ec 'select(.total_count == (.jobs | length)) | [.jobs[] | {job: (.name | sub(" [(/].*"; "")), result: .conclusion}]' <<<"$jobs") || return 1
+    jobs=$(jobs_of "$id") || return 1
     why=$(jq -r --arg gate "$GATE" '. as $jobs
         | (map(select(.result != "success" and .result != "skipped") | "\(.job) (\(.result))")
         + ($ARGS.positional | map(select(. as $job | $jobs | all(.job != $job)) | "\(.) (missing)"))
@@ -124,5 +161,6 @@ hits=$(grep -E "$CACHED" <<<"$files" | head -n 5 | paste -s -d ' ' -)
 run=$(ask "actions/workflows/ci.yml/runs?event=pull_request&head_sha=$merged&per_page=1" | jq -ce '.workflow_runs[0] | objects') ||
     full "no ci run of a pull request with the head $merged could be read"
 judge "$run" || full "$why"
+net || full "$why"
 again=$(jq -r '$ARGS.positional - . | join(", ")' --args "${tests[@]}" <<<"$passed")
 decide reuse "$passed" "The tests are not repeated: run $link has passed them with the same files (tree $tree). Besides the site's jobs this run has: ${again:-no other}."

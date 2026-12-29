@@ -34,7 +34,8 @@ without() { # WORKFLOW: the jobs that have no condition on their own name, or do
         /^    if: / && index($0, "!contains(fromJSON(needs.changes.outputs.reuse), \047" job "\047)") { cond = 1 }
         END { end() }' "$1" | LC_ALL=C sort | tr '\n' ' '
 }
-[ "$(without "$CI")" = "$SITE" ]; ok "ci.yml: only the site's jobs have no condition: $(without "$CI")" $?
+bare=$(without "$CI")
+[ "$bare" = "$SITE" ]; ok "ci.yml: only the site's jobs have no condition: $bare" $?
 { cat "$CI"; printf '\n  a-new-job:\n    runs-on: ubuntu-24.04\n'; } >"$T/ci.yml"
 [ "$(without "$T/ci.yml")" = "a-new-job $SITE" ]; ok "ci.yml: a new job without the condition is found" $?
 sed "s/reuse), 'wiiu')/reuse), 'vita')/" "$CI" >"$T/ci.yml"
@@ -48,6 +49,16 @@ for job in $(grep -oE '^  [a-z0-9-]+:$' <(sed -n '/^jobs:/,$p' "$CI") | tr -d ' 
     grep -qx "      - $job" <<<"$gate" && grep -qF " $job=\${{ needs.$job.result }}" <<<"$gate" || missing+="$job "
 done
 [ -z "$missing" ]; ok "ci.yml: the gate needs and checks every other job ${missing:+(not: $missing)}" $?
+grep -qF -- "--reused '\${{ needs.changes.outputs.reuse }}'" <<<"$gate" && grep -qxF "    if: always() && needs.changes.outputs.mode != 'site'" <<<"$gate"
+ok "ci.yml: the gate gets the list, and is there unless only the site's jobs run" $?
+# what decides must run always: without it the daily run would have no tests, and nothing would say so
+job() { sed -n "/^  $1:\$/,/^  [a-z0-9-]*:\$/p" "$CI" | sed '$d'; }
+[ -n "$(job changes)" ] && ! job changes | grep -qE '^    (if|needs):'; ok "ci.yml: the job changes has no condition and waits for no job" $?
+[ "$(sed -n '/^on:/,/^[a-z]*:$/p' "$CI" | grep -cE '^  schedule:$|^    - cron: "[0-9]+ [0-9]+ \* \* \*"$')" -eq 2 ]; ok "ci.yml: one run every day" $?
+job pages | grep -qF "needs.site.result == 'success' &&" &&
+    job pages | grep -qF "(needs.web.result == 'success' || (needs.web.result == 'skipped' && contains(fromJSON(needs.changes.outputs.reuse), 'web'))) &&"
+ok "ci.yml: pages needs a site and a web that passed, here or in the run that is reused" $?
+job build-test | grep -qF "outputs.reuse), 'build-test')"; ok "ci.yml: build-test, which tells a run without the tests, can be left out" $?
 # whoever takes sss-http's artifact is a job for which ci-reuse.sh keeps sss-http
 [ "$(grep -B1 'reuse), ' "$CI" | grep -oE '^    needs: \[.*' | sort -u)" = "    needs: [changes, sss-http]" ] &&
     [ "$(grep -c 'needs: \[changes, sss-http\]' "$CI")" -eq 3 ]
@@ -148,6 +159,7 @@ echo "$2" >>"$STUB/calls"
 case $2 in
 "repos/o/r/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=1") f=runs ;;
 "repos/o/r/actions/workflows/ci.yml/runs?branch=main&head_sha=$MERGED&status=success&per_page=20") f=main ;;
+"repos/o/r/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100") f=done ;;
 repos/o/r/git/commits/*) f=commit.${2##*/} ;;
 "repos/o/r/actions/runs/"*"/jobs?filter=latest&per_page=100") f=${2#*/runs/}; f=jobs.${f%%/*} ;;
 *) f=none ;;
@@ -172,8 +184,19 @@ fresh() { # the answers as recorded
     jq -n --argjson run "$(run_json 7 pull_request "$HEAD_SHA" "$TESTED" refs/pull/3/merge)" '{total_count: 1, workflow_runs: [$run]}' >"$STUB/runs"
     jq -n --arg tree "$TREE" '{tree: {sha: $tree}}' | tee "$STUB/commit.$TESTED" >"$STUB/commit.$MERGED"
     jobs_json "$JOBS" >"$STUB/jobs.7"
-    main 8 push "${JOBS/ios|skipped/ios|success}"
+    main 8 push "$ALL"
+    net "20 success schedule 60 30"
 }
+ALL=${JOBS/ios|skipped/ios|success}
+left=$(sed -E "/^($site|All checks pass)( .*)?\|/!s/\|.*/|skipped/" <<<"$JOBS")
+net() { # "ID CONCLUSION EVENT BEGAN ENDED"...: main's finished runs, newest first, in minutes ago; every job passed
+    printf '%s\n' "$@" | jq -Rn '[inputs | split(" ") | {id: (.[0] | tonumber), conclusion: .[1], event: .[2], status: "completed",
+        created_at: (now - (.[3] | tonumber) * 60 | floor | todate), updated_at: (now - (.[4] | tonumber) * 60 | floor | todate)}]
+        | {total_count: length, workflow_runs: .}' >"$STUB/done"
+    for r in "$@"; do jobs_json "$ALL" >"$STUB/jobs.${r%% *}"; done
+}
+without_tests() { jobs_json "$left" >"$STUB/jobs.$1"; }
+fails() { change "jobs.$1" "(.jobs[] | select(.name == \"$2\" or .name == \"All checks pass\")).conclusion = \"failure\""; } # ID JOB
 main() { # ID EVENT JOBS: the one run on main
     jq -n --argjson run "$(run_json "$1" "$2" "$MERGED" "$MERGED" refs/heads/main)" '{total_count: 1, workflow_runs: [$run]}' >"$STUB/main"
     jobs_json "$3" >"$STUB/jobs.$1"
@@ -277,6 +300,69 @@ g checkout -q --detach main^; g merge -q --no-ff -m "the merge on main" ref; fre
 full "the caches for pull requests have to be made again: sss.ref"
 ok "push: a change of what the caches are made from" $?
 g checkout -q main
+
+# the net: main's last run with every job
+day=1440
+fresh; net "22 success push 10 5" "21 failure push 40 30" "20 success schedule 600 560"; without_tests 22; without_tests 21; fails 21 site; call push
+gives reuse "$most" "run [7]"
+ok "net: runs without the tests, red ones too, do not count, and the green daily run behind them does" $?
+fresh; fails 20 "windows (cases)"; change done '.workflow_runs[0].conclusion = "failure"'; call push
+full "the last complete run of main, [20](https://github.com/o/r/actions/runs/20), is not green"
+ok "net: after a red daily run every job runs" $?
+for event in push workflow_dispatch; do
+    fresh; net "21 failure $event 50 20" "20 success schedule 600 560"; fails 21 ios; call push
+    full "[21](https://github.com/o/r/actions/runs/21), is not green"
+    ok "net: so it does after a red complete $event run" $?
+done
+fresh; net "22 success push 10 5" "21 failure schedule 60 30" "20 success push 600 560"; without_tests 22; fails 21 ios; call push
+full "[21]"
+ok "net: a green run without the tests does not end a red one" $?
+fresh; net "22 success push 20 5" "21 failure schedule 60 30"; fails 21 ios; call push
+gives reuse "$most" ""
+ok "net: a green run with every job does" $?
+fresh; net "22 success push 50 20" "21 failure schedule 60 30"; fails 21 ios; call push
+full "[21]"
+ok "net: not if it began before the red one ended" $?
+fresh; net "21 failure schedule 60 58" "20 success push 600 560"; jobs_json "$(sed -E 's/^changes\|.*/changes|failure/' <<<"$left")" >"$STUB/jobs.21"; call push
+full "[21]"
+ok "net: a run whose job changes failed tested nothing, and is not green" $?
+fresh; net "21 cancelled schedule 60 30" "20 success push 600 560"; change jobs.21 '(.jobs[] | select(.name == "ios")).conclusion = "cancelled"'; call push
+full "[21]"
+ok "net: a cancelled one is not green" $?
+for result in skipped missing; do
+    fresh; change jobs.20 "if \"$result\" == \"missing\" then .jobs |= map(select(.name != \"All checks pass\")) | .total_count -= 1
+        else (.jobs[] | select(.name == \"ios\")).conclusion = \"skipped\" end"; call push
+    full "[20]"
+    ok "net: nor one in which a job or the gate is $result" $?
+done
+fresh; change done '.workflow_runs[0].conclusion = "failure"'; change jobs.20 '(.jobs[] | select(.name == "site")).conclusion = "failure"'; call push
+full "[20]"
+ok "net: nor one in which every test passed and the site failed" $?
+fresh; change jobs.20 '.jobs |= map(select(.name != "android")) | .total_count -= 1'; call push
+gives reuse "$most" ""
+ok "net: a job that is new since that run does not matter" $?
+fresh; net "20 success schedule $((2 * day - 10)) $((2 * day - 40))"; call push
+gives reuse "$most" ""
+ok "net: a complete run of almost two days ago" $?
+fresh; net "20 success schedule $((2 * day + 10)) $((2 * day - 40))"; call push
+full "main has had no complete run for two days"
+ok "net: an older one is too old" $?
+fresh; net "21 success push 10 5"; without_tests 21; call push
+full "no complete run"
+ok "net: there is no complete run" $?
+fresh; net "21 success pull_request 10 5"; call push
+full "no complete run"
+ok "net: a pull request's run from a fork's branch main is not main's" $?
+for answer in done jobs.20; do
+    fresh; rm "$STUB/$answer"; call push
+    full "cannot be read" && [ "$(sort "$STUB/calls" | uniq -c | sort -rn | awk 'NR == 1 { print $1 }')" -eq 3 ]
+    ok "net: GitHub does not answer for $answer, after three attempts" $?
+    for text in "" "<html>" "{}" "null"; do
+        fresh; echo "$text" >"$STUB/$answer"; call push
+        full ""
+        ok "net: the answer for $answer is '$text'" $?
+    done
+done
 
 # the daily run
 fresh; call schedule
