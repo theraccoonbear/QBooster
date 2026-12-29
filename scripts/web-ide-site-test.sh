@@ -11,6 +11,7 @@
 #   - a page that was open when the site got the other version: still the old one only
 #   - the next visit: the new one
 #   - a saved program, which is there with another version too
+#   - the phone's keyboard: a program typed, run, saved and opened again by touch alone (docs/adr/1779-*.md)
 #   - each file of the page that does not come, in each way (scripts/web-load-test.mjs)
 # Needs node, python3, git, jq and perl.
 set -uo pipefail
@@ -69,6 +70,7 @@ check "a page that was open when the other version came" --url "${base}apps/ide/
 check "the next visit" --url "${base}apps/ide/" --version "$B" site
 check "a saved program and another version" --url "${base}apps/ide/" --update "$T/back" saved
 check "a saved program in a preview" --url "${base}pr-7/apps/ide/" saved
+check "a phone, in a preview" --url "${base}pr-7/apps/ide/" phone phonesaved
 timeout 120 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}pr-7/" --wasm jspi --check gallery </dev/null || failed=1
 timeout 900 node scripts/web-load-test.mjs --chrome "$CHROME" --url "$base" --path apps/ide/ --name "the IDE" --want 11 </dev/null || failed=1
 [ "$(ls "$T/www/ide/v" | wc -l)" = 2 ] || { echo "web-ide-site-test: FAIL the site does not have both versions"; failed=1; }

@@ -48,6 +48,7 @@
 
 /* browser.js */
 void qbrt_browser_js_present(const uint32_t *bgra, int w, int h);
+void qbrt_browser_js_cursor(int shown, int x, int y, int w, int h);
 int qbrt_browser_js_poll_input(int *ev);
 int qbrt_browser_js_pad_poll(float *ev, char *name, int name_cap);
 void qbrt_browser_js_title(const char *title);
@@ -73,9 +74,13 @@ int qbrt_browser_js_move(const char *from, const char *to);
 static uint64_t last_show;
 
 static void show(const uint32_t *bgra, int w, int h) {
+    int32_t box[4] = {0, 0, 0, 0};
+    int cursor;
     if (w <= 0 || h <= 0)
         return;
     qbrt_browser_js_present(bgra, w, h);
+    cursor = qbrt_gfx_window_cursor(box);
+    qbrt_browser_js_cursor(cursor, box[0], box[1], box[2], box[3]);
     last_show = qbrt_headless_time_ns();
 }
 

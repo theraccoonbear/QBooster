@@ -48,9 +48,11 @@ SSS=$(scripts/fetch-sss.sh | tail -n 1) && [ -d "$SSS" ] || die "scripts/fetch-s
 SSS=$(cd "$SSS" && pwd -P)
 
 if command -v emcc >/dev/null 2>&1; then
+    # the pad, as the gallery's manifest has it: a page that names no touch controls gets the phone's keyboard
+    touch=$(jq -ec '.apps[] | select(.name == "sss") | .touch' apps/apps.json) || die "apps/apps.json names no touch controls for sss"
     SSS_DIR="$SSS" SSS_GAME_OUT="$GAME" scripts/sss-game.sh --root-only || die "cannot make SSS's launch tree"
     scripts/web-build.sh --build-vars "$ROOT/tools/apps/sss/build-vars" --data "$GAME/root/assets@/app/assets" --program /app/sss --start-dir / \
-        --title "Super Spaceguy Shooter" "$GAME/root/sss.bas" "$OUT" ||
+        --title "Super Spaceguy Shooter" --touch "$touch" "$GAME/root/sss.bas" "$OUT" ||
         die "the build failed (see above)"
 else
     case "$SSS" in "$ROOT"/*) ;; *) die "the SSS checkout must be inside $ROOT for the container to see it, not $SSS" ;; esac
