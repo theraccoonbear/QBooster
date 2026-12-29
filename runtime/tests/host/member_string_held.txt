@@ -1,0 +1,5 @@
+array allocated once, local record: kept
+array allocated once, array resized: kept
+plain record, local record: kept
+record parameter, array resized: kept
+finished 0
