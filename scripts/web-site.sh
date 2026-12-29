@@ -14,7 +14,8 @@
 # The site:
 #   index.html, gallery.js, gallery.css   the gallery (apps/gallery/)
 #   apps.json                             the publishable entries of the manifest, and as .run the
-#                                         number of the CI run (GITHUB_RUN_NUMBER; scripts/pages-order.sh)
+#                                         number of the CI run (GITHUB_RUN_NUMBER; scripts/pages-order.sh) and
+#                                         as .commit this repository's (GITHUB_SHA; scripts/site-run.sh)
 #   runtime/page.js                       the one copy of the page code
 #   apps/NAME/                            each publishable app's page, loading
 #                                         ../../runtime/page.js
@@ -85,7 +86,7 @@ for name in $(jq -r '.apps[] | select(.source.kind == "pin" or .source.kind == "
 done
 # the IDE's notices are in its version (docs/adr/1767-*.md)
 ide=$(sed -n 's/.*<meta name="ide-version" content="\([0-9a-f]*\)">.*/\1/p' "${PAGE[ide]:-none}/page/index.html" 2>/dev/null)
-jq --argjson pins "$pins" --arg ide "$ide" --argjson run "${GITHUB_RUN_NUMBER:-null}" '(if $run then {run: $run} else {} end) + {apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue,
+jq --argjson pins "$pins" --arg ide "$ide" --argjson run "${GITHUB_RUN_NUMBER:-null}" --arg sha "${GITHUB_SHA:-}" '(if $run then {run: $run, commit: $sha} else {} end) + {apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue,
         licence: (if .source.kind == "ide" then .licence + {url: "ide/v/\($ide)/credits.html"} else .licence end)}
     + (if .action then {action} else {} end)
     + (if .credit then {credit: (.credit + {commit: $pins[.name]})} else {} end)

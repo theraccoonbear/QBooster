@@ -47,6 +47,9 @@
 # a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
 # the program step on, with no animation frame given while hidden.
 #
+# Automatic frames (docs/adr/1066-*.md): runtime/tests/browser/auto_frames.bas, how often they are shown, and
+# that only those which differ from the canvas are drawn.
+#
 # Files kept across visits and HTTP (docs/adr/1067-*.md):
 #   - conformance/files_persist.bas, built with its directory under the kept
 #     $HOME and the argument "once", is loaded three times in one browser
@@ -185,6 +188,8 @@ scripts/web-build.sh --shell shell.mjs runtime/tests/browser/shell.bas "$OUT/she
 scripts/web-build.sh runtime/tests/browser/clipboard.bas "$OUT/clipboard" >/dev/null || die "cannot build clipboard for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
+# automatic frames (docs/adr/1066-*.md)
+scripts/web-build.sh runtime/tests/browser/auto_frames.bas "$OUT/auto_frames" >/dev/null || die "cannot build auto_frames for the browser"
 # files kept across reloads: the program's directory under the kept $HOME
 scripts/web-build.sh --program /home/web_user/files_persist/files_persist --args once \
     conformance/files_persist.bas "$OUT/files_persist" >/dev/null || die "cannot build files_persist for the browser"
@@ -346,6 +351,7 @@ for mech in jspi asyncify; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt
     done
+    check 120 --url "${base}web-test/auto_frames/?scale=1" --wasm "$mech" --check autoframes
     if [ "$SSS" = 1 ]; then
         check 300 --url "${base}web/?args=--no-telem" --wasm "$mech" --check sss --touch 1 --shot "$OUT/sss-touch-$mech.png"
     fi
