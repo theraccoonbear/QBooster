@@ -868,6 +868,39 @@ static int overridden(Expr *e) {
     return 0;
 }
 
+/* The string that the expression gives can be an array element or an element of
+ * a TYPE array itself, not a copy: the runtime string functions pass on their
+ * argument (ADR-0008). */
+static int is_elem_str(Expr *e) {
+    if (!e || e->qt != QT_STRING || e->fixlen)
+        return 0;
+    switch (e->kind) {
+    case EX_INDEX: return 1;
+    case EX_FIELD: {
+        Expr *root = e->a;
+        while (root->kind == EX_FIELD)
+            root = root->a;
+        return root->kind == EX_INDEX;
+    }
+    case EX_BINARY: return is_elem_str(e->a) || is_elem_str(e->b);
+    case EX_CALL:
+        for (int i = 0; e->bi && i < e->nargs; i++)
+            if (is_elem_str(e->args[i]))
+                return 1;
+        return 0;
+    default: return 0;
+    }
+}
+
+/* Such a string is kept until the statement ends, whatever a SUB or FUNCTION
+ * does to its array before (#797). */
+static int pin_open(StrBuf *b, Expr *e) {
+    if (!is_elem_str(e))
+        return 0;
+    sb_puts(b, RT("str_pin") "(");
+    return 1;
+}
+
 /* Items in evaluation order (an item with no expression is a point the
  * sequence must reach last: every operand before it is evaluated first). When
  * one of them has an effect and at least two are not fixed, writes "(t1 = item1, t2 = item2, " for each item before the
@@ -906,6 +939,7 @@ static int seq_open(StrBuf *b, SeqItem *items, int n) {
             free(d);
         }
         sb_printf(b, "%s = ", x->evtmp);
+        int pinned = pin_open(b, x);
         if (!at)
             emit_expr(b, x);
         else if (x->qt == QT_STRING)
@@ -914,6 +948,8 @@ static int seq_open(StrBuf *b, SeqItem *items, int n) {
             sb_putc(b, '&');
             emit_lvalue(b, x);
         }
+        if (pinned)
+            sb_putc(b, ')');
         sb_puts(b, ", ");
         if (n_overrides == (int)(sizeof overrides / sizeof overrides[0]))
             fatal("internal error: expression too deeply sequenced");
@@ -1119,12 +1155,18 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
             /* the element itself; a STRING element even in parentheses */
             if (pt != QT_STRING)
                 sb_putc(b, '&');
+            int pinned = pin_open(b, a);
             emit_field(b, a);
+            if (pinned)
+                sb_putc(b, ')');
         } else if (a->kind == EX_INDEX && (refs[i] || pt == QT_STRING)) {
             /* the element itself; a string element even in parentheses (conformance/arr_param_more) */
             if (pt != QT_STRING)
                 sb_putc(b, '&');
+            int pinned = pin_open(b, a);
             emit_index(b, a);
+            if (pinned)
+                sb_putc(b, ')');
         } else if (refs[i] || (pt == QT_STRING && a->kind == EX_VAR && a->var->kind != VK_CONST)) {
             /* a string variable is passed by reference even in parentheses */
             Var *v = a->var;
@@ -1138,7 +1180,10 @@ static void emit_proc_args(StrBuf *b, Proc *pr, Expr **args, int nargs, Conv *co
                 emit_expr(b, a);
                 sb_putc(b, ')');
             } else {
+                int pinned = pin_open(b, a);
                 emit_expr(b, a);
+                if (pinned)
+                    sb_putc(b, ')');
             }
         } else {
             sb_printf(b, "&(%s){", qt_ctype(pt));

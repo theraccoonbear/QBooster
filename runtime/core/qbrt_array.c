@@ -111,7 +111,9 @@ static void release(qbrt_array *a) {
  * With keep, an array of strings takes over its first strings (the lesser of
  * keep_n and the new count, none for a count of zero), and keep has NULL in
  * their place. A string that a FIELD statement bound to a file loses that,
- * as the copy that qb64pe makes has never had it (conformance/arr_preserve_field). */
+ * as the copy that qb64pe makes has never had it (conformance/arr_preserve_field).
+ * One that a caller's statement still uses stays behind, as qb64pe's does, and
+ * the new array gets a copy (conformance/arr_elem_ref_redim). */
 static void allocate_keeping(qbrt_array *a, const int64_t *bounds, qbrt_str **keep, uint64_t keep_n) {
     uint64_t elems = 1;
     for (int d = 0; d < a->ndims; d++) {
@@ -149,6 +151,11 @@ static void allocate_keeping(qbrt_array *a, const int64_t *bounds, qbrt_str **ke
         for (uint64_t i = 0; i < elems; i++) {
             if (i >= keep_n) {
                 s[i] = qbrt_str_new_var();
+                continue;
+            }
+            if (keep[i]->pins) {
+                s[i] = qbrt_str_new_var();
+                qbrt_str_set(s[i], keep[i]);
                 continue;
             }
             s[i] = keep[i];

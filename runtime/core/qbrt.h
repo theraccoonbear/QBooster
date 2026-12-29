@@ -22,6 +22,8 @@ typedef struct qbrt_str {
     int32_t len;
     int32_t cap;
     uint8_t tmp; /* 1 = statement temporary, freed by qbrt_tmp_free_to() */
+    uint8_t dead;  /* 1 = its variable is gone; freed with its last pin */
+    int32_t pins;  /* the statements that still use it: qbrt_str_pin() */
     struct qbrt_field *field; /* FIELD: the record buffer window this string mirrors, or NULL */
 } qbrt_str;
 
@@ -29,6 +31,7 @@ qbrt_str *qbrt_str_new_var(void);                    /* empty, owned by a variab
 void qbrt_str_free(qbrt_str *var);                   /* frees a variable's string */
 qbrt_str *qbrt_str_lit(const char *s, int32_t len); /* temporary copy of a literal */
 qbrt_str *qbrt_str_tmp_copy(qbrt_str *s);            /* temporary copy (a value argument) */
+qbrt_str *qbrt_str_pin(qbrt_str *s);                 /* s, not freed before the mark's temporaries are */
 qbrt_str *qbrt_str_ret(qbrt_str *var);               /* turns a FUNCTION's result variable into a temporary */
 qbrt_str *qbrt_str_ret_fit(qbrt_str *var, int32_t n); /* the same for a result typed STRING * n: n bytes */
 void qbrt_str_nul(qbrt_str *var, int32_t n);          /* var = n NUL bytes */
