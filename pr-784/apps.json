@@ -1,5 +1,5 @@
 {
-  "run": 983,
+  "run": 990,
   "apps": [
     {
       "name": "sss",
@@ -80,7 +80,7 @@
       "issue": "https://github.com/theraccoonbear/QBooster/issues/708",
       "licence": {
         "text": "MIT, Copyright 2007-2022 Galleon & The QB64 Team, 2022-2023 QB64 Phoenix Edition Team",
-        "url": "ide/v/be46d91f863663f4e6cb253f738d903bc1e3bdde8e6989c7d4008930c2d25a8d/credits.html"
+        "url": "ide/v/9237cea0d6efd8d132ce23bed95078b9810a72563afd01b6ab59275c94078d53/credits.html"
       },
       "action": "Go to the"
     }
