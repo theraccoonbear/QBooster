@@ -614,7 +614,7 @@ static int emit_dim(Emitter *E, Stmt *s) {
             continue;
         }
         Var *a = s->decls[i].var;
-        if (!a || (a->is_static && !s->mode) || s->decls[i].ndims < 0)
+        if (!a || (a->is_static && !s->mode && a->bounds == s->decls[i].bounds) || s->decls[i].ndims < 0)
             continue;
         StrBuf b;
         sb_init(&b);

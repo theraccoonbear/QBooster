@@ -799,9 +799,16 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     /* a second DIM of a dynamic array allocates it again, or raises error 10
      * at run time if it is allocated (conformance/arr_dup) */
     int same_scope = v && (v->owner == s->proc || !s->proc);
-    int opened = same_scope && v->open && !s->cur->static_decl;
+    /* STATIC name() is the SHARED array of that name and type if there is one (conformance/static_array_shared) */
+    int is_shared = v && open && !same_scope;
+    int opened = v && !s->cur->static_decl && ((same_scope && v->open) || (s->proc && v->opened_in == s->proc));
     if (persist && !redim && !is_const && !open && !opened)
         fatal_at(d->line, "a STATIC array with bounds that are not constant is not supported yet ('%s')", d->name);
+    if (is_shared) {
+        v->opened_in = s->proc;
+        d->var = v;
+        return;
+    }
     if (v && (redim || opened || (same_scope && !v->is_static && !is_const && !open))) {
         if (d->as_type != QT_NONE && v->fixlen != fixlen) {
             if (v->fixlen)
