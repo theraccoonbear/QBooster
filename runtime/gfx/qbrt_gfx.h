@@ -61,6 +61,9 @@ void qbrt_screenshow(void);
  * does, with its cursor and flash by the clock, ADR-1655); *autodisplay is 1
  * while automatic display is on. 0 otherwise ($CONSOLE:ONLY, $SCREENHIDE). */
 int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisplay);
+/* The text cursor of that page in its pixels, x, y, width, height of the cell,
+ * at either half of its blink; 0 when the page is no text page or shows none. */
+int qbrt_gfx_window_cursor(int32_t box[4]);
 
 /* END's "Press any key to continue" on the display page of a shown window (sub_end);
  * 0 with nothing printed when there is no shown window. */

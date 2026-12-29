@@ -60,6 +60,7 @@ while [ \$# -gt 2 ]; do
     --data) (cd "\$out" && python3 "$PACKAGER" qb64pe.data --js-output=qb64pe.data.js --preload "\$2") >/dev/null 2>&1 || exit 2 ;;
     --fixed-args) config+='  "fixedArgs": true,'\$'\\n' ;;
     --credits) config+='  "credits": true,'\$'\\n' ;;
+    --touch) config+="  \\"touch\\": \$(tr -d '\\n' <<<"\$2"),"\$'\\n' ;;
     --shell) config+="  \\"shell\\": \\"\$2\\","\$'\\n' ;;
     esac
     shift
@@ -159,6 +160,7 @@ refuses "a script that is not this checkout's" "is not this checkout's tools/web
 refuses "a page.js that is not this checkout's" "is not this checkout's runtime/backends/browser/page.js" 'echo >>$v/run/program/page.js'
 refuses "a page that takes arguments from its address" "no fixedArgs" 'sed -i /fixedArgs/d $v/config.js'
 refuses "a page without a link to the credits" "does not link to the credits" 'sed -i /credits/d $v/config.js'
+refuses "a page without the IDE's keys for a phone" "no keys for the IDE's actions" 'sed -i /actions/d $v/config.js'
 refuses "another module" "is not the IDE's module" 'printf "\0asm" >$v/jspi/qb64pe.wasm'
 refuses "a data package with more bytes" "has bytes of no file" 'echo x >>$v/qb64pe.data'
 refuses "a data package with another file's content" "has other files than" 'printf X | dd of=$v/qb64pe.data bs=1 seek=100 conv=notrunc'

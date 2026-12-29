@@ -415,6 +415,25 @@ int qbrt_gfx_has_console(void) {
     return !no_console;
 }
 
+/* qbg_sub_locate's "page-linked attribute" loops: they go over the pages there
+ * are and write img[i], the image with the page's number, not img[page[i]]
+ * (conformance/window-text/cursor_pages). */
+void qbrt_gfx_link_cursor(const qbrt_img *wp, int32_t passed) {
+    int32_t i;
+    if (!wp->screen)
+        return;
+    for (i = 0; i < pages && i < nextimg; i++) {
+        if (!page[i])
+            continue;
+        if (passed & 4)
+            qbrt_gfx_imgs[i].cursor_show = wp->cursor_show;
+        if (passed & (8 | 16)) {
+            qbrt_gfx_imgs[i].cursor_first = wp->cursor_first;
+            qbrt_gfx_imgs[i].cursor_last = wp->cursor_last;
+        }
+    }
+}
+
 /* validatepage: SCREEN page n, created on first use. */
 static int32_t validatepage(int32_t n) {
     if (n >= pages) {
@@ -1012,6 +1031,14 @@ int qbrt_gfx_window_page(const uint32_t **px, int *w, int *h, int *autodisp) {
     }
     *autodisp = autodisplay;
     return 1;
+}
+
+int qbrt_gfx_window_cursor(int32_t box[4]) {
+    const qbrt_img *im;
+    if (!initialised || !windowed || screen_hide)
+        return 0;
+    im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    return im->text && qbrt_gfx_text_cursor_box(im, box);
 }
 
 void qbrt_freeimage(int32_t i, int32_t passed) {

@@ -70,6 +70,8 @@ same tools/web-run/program.js run/program/program.js
 for f in panel.mjs shell.mjs; do same "tools/web-ide/$f" "web-ide/$f"; done
 grep -q '"fixedArgs": true' "$v/config.js" || die "$v/config.js: a link could give the IDE arguments (no fixedArgs)"
 grep -q '"credits": true' "$v/config.js" || die "$v/config.js: the page does not link to the credits"
+# with keys for Run, Save and Undo, which only a page built with scripts/web-ide.sh's --touch has
+grep -q '"actions"' "$v/config.js" || die "$v/config.js: the phone's keyboard has no keys for the IDE's actions (docs/adr/1779-*.md)"
 while IFS= read -r f; do
     case "$f" in licenses/*) grep -qF "href=\"$f\"" "$v/credits.html" || die "$v/credits.html does not link to $f" ;; esac
 done <"$T/there"

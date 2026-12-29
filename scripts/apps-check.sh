@@ -15,8 +15,9 @@
 # licence line quoted from the program's licence (licence.text) and its https
 # address (licence.url): nothing is published without one. A pinned program also names its
 # credit: author, repo (https) and licence_file, the file of its repository that holds the
-# licence text, which is published with it. An app may have a touch layout (touch: dpad, buttons
-# of a label and a key code; docs/adr/1668-*.md) for the browser's on-screen keys.
+# licence text, which is published with it. An app may name what a touch
+# screen gives it (touch: "pad", or dpad and buttons of a label and a key code; docs/adr/1668-*.md);
+# one that does not gets the device's own keyboard (docs/adr/1779-*.md).
 #
 # The site (scripts/web-site.sh's output): index.html, gallery.js, gallery.css,
 # apps.json and runtime/page.js are present; every publishable app has
@@ -67,16 +68,21 @@ for ((i = 0; i < n; i++)); do
     done
     [ "$(jq -r ".apps[$i].publishable | type" "$MANIFEST")" = boolean ] || die "$at: publishable must be true or false"
     jq -e ".apps[$i].size_budget_mb | type == \"number\" and . > 0" "$MANIFEST" >/dev/null || die "$at: size_budget_mb must be a positive number"
-    # on-screen keys of a keyboard program (docs/adr/1668-*.md); that every code is a key
-    # keys.js knows is checked by scripts/browser-touch-keys-test.sh
+    # what a touch screen gives the program (docs/adr/1779-*.md): that every code is a key keys.js
+    # knows is checked by scripts/browser-touch-keys-test.sh and scripts/browser-keyboard-test.sh
     if jq -e ".apps[$i] | has(\"touch\")" "$MANIFEST" >/dev/null; then
-        jq -e ".apps[$i].touch | type == \"object\" and ((keys - [\"dpad\", \"buttons\"]) | length == 0)
+        jq -e ".apps[$i].touch | . == \"pad\" or . == \"keyboard\" or . == {pad: true, keyboard: true} or (type == \"object\"
+            and keys == [\"keyboard\"] and (.keyboard | type == \"object\" and keys == [\"actions\"] and (.actions | type == \"array\"
+                and all(.[]; type == \"object\" and keys == [\"keys\", \"label\"] and (.label | type == \"string\" and length > 0)
+                             and (.keys | type == \"array\" and length > 0 and all(.[]; type == \"string\"))))))
+            or type == \"object\" and ((keys - [\"dpad\", \"buttons\", \"keyboard\"]) | length == 0)
+            and ((has(\"keyboard\") | not) or .keyboard == true)
             and ((has(\"dpad\") | not) or .dpad == true or (.dpad | type == \"object\"))
             and ((.buttons // []) | type == \"array\" and length <= 8
                  and all(.[]; type == \"object\" and ((keys - [\"label\", \"code\"]) | length == 0)
                               and (.label | type == \"string\" and length > 0) and (.code | type == \"string\" and length > 0)))
             and (.dpad == true or (.dpad | type == \"object\") or ((.buttons // []) | length > 0))" "$MANIFEST" >/dev/null ||
-            die "$at: touch must be an object with a dpad (true or four codes) and/or at most 8 buttons of a label and a code"
+            die "$at: touch must be \"pad\", \"keyboard\", or an object with a dpad (true or four codes) and/or at most 8 buttons of a label and a code, or with keyboard (runtime/backends/browser/keyboard.js, controls)"
     fi
     kind=$(field .source.kind)
     case "$kind" in
