@@ -131,23 +131,30 @@ class Ide {
         throw new Error('the page says: ' + said);
       return t.page.eval(expression).catch(() => false);
     }, ms);
+    if (t.phone)
+      await t.page.touchScreen(390, 844);
     if (opt.site) {
       await loaded('the button', 'document.getElementById("open")?.disabled === false');
       t.launcher = await t.page.eval(`({ text: document.body.innerText, version: document.querySelector('meta[name="ide-version"]').content, credits: document.getElementById('credits').href,
         loaded: performance.getEntriesByType('resource').map((e) => e.name) })`);
       if (opt.between)
         console.log(execFileSync(opt.between, { encoding: 'utf8', timeout: 120000 }).trim());
-      await t.click('open');
+      if (t.phone) {
+        // the button is below the text, past the end of a phone's screen
+        await t.ide('document.getElementById("open").scrollIntoView({ block: "center" })');
+        const [left, top, right, bottom] = await t.box('document.getElementById("open")');
+        await t.tap((left + right) / 2, (top + bottom) / 2);
+      } else
+        await t.click('open');
     }
     await loaded('the page', 'window.qbrtPage?.phase === "ready"', 60000);
     t.ready = Math.round(await t.page.eval('performance.now()'));
     for (const [path, text] of Object.entries(files))
       await t.page.eval(`FS.mkdirTree(${JSON.stringify(path.replace(/\/[^/]*$/, ''))}); FS.writeFile(${JSON.stringify(path)}, ${JSON.stringify(text)}); 1`);
     const start = Date.now();
-    if (t.phone) {
-      await t.page.touchScreen(390, 844);
+    if (t.phone)
       await t.tap(195, 700);
-    } else {
+    else {
       await t.page.mouse('mousePressed', 640, 700, 'left');
       await t.page.mouse('mouseReleased', 640, 700, 'left');
     }
