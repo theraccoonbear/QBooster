@@ -59,6 +59,20 @@ job pages | grep -qF "needs.site.result == 'success' &&" &&
     job pages | grep -qF "(needs.web.result == 'success' || (needs.web.result == 'skipped' && contains(fromJSON(needs.changes.outputs.reuse), 'web'))) &&"
 ok "ci.yml: pages needs a site and a web that passed, here or in the run that is reused" $?
 job build-test | grep -qF "outputs.reuse), 'build-test')"; ok "ci.yml: build-test, which tells a run without the tests, can be left out" $?
+# web-ide and site leave out their full checks only when the mode is reuse: an empty or unknown one, a pull
+# request, a manual and a daily run have them. What they build, keep and publish has no such condition
+steps() { # JOB: "CONDITION: COMMAND" of each step that depends on the mode
+    job "$1" | awk '/^      - / { cond = "" } /^      - if: .*outputs\.mode/ { cond = $0; sub(/^      - if: /, "", cond) }
+        cond != "" && /^        run: / { sub(/^        run: /, ""); print cond ": " $0 }'
+}
+[ "$(steps web-ide)" = "needs.changes.outputs.mode != 'reuse': scripts/dev.sh make TARGET=wasm web-ide-test
+needs.changes.outputs.mode == 'reuse': scripts/dev.sh scripts/web-ide.sh --build-only" ] && [ "$(job web-ide | grep -c 'outputs\.mode')" -eq 2 ]
+ok "ci.yml: web-ide checks the IDE unless the mode is reuse, and builds it then too" $?
+[ "$(steps site)" = "needs.changes.outputs.mode != 'reuse': scripts/dev.sh scripts/web-site-test.sh
+needs.changes.outputs.mode == 'reuse': scripts/dev.sh scripts/web-site-test.sh --sss site" ] && [ "$(job site | grep -c 'outputs\.mode')" -eq 2 ]
+ok "ci.yml: site makes every check unless the mode is reuse, and starts the gallery and SSS then too" $?
+job web-ide | grep -qE '^    needs: (changes|\[changes, .*\])$' && job site | grep -qE '^    needs: \[changes, '
+ok "ci.yml: both know the mode: without the need it would be empty" $?
 # whoever takes sss-http's artifact is a job for which ci-reuse.sh keeps sss-http
 [ "$(grep -B1 'reuse), ' "$CI" | grep -oE '^    needs: \[.*' | sort -u)" = "    needs: [changes, sss-http]" ] &&
     [ "$(grep -c 'needs: \[changes, sss-http\]' "$CI")" -eq 3 ]

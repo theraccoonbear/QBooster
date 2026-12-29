@@ -26,6 +26,9 @@
 #   green and at most two days old. Else a push is a full run too, so a red one is only followed by full
 #   runs until one of them is green, and a daily run that does not come is replaced by the next push.
 #
+#   In this mode the jobs web-ide and site build everything and leave out the checks that the run has passed;
+#   they had to succeed there, or its gate would not have passed.
+#
 # site: the daily run, when a run on main has tested this commit with every job. Else it is a full run.
 #
 # Any answer of GitHub that is missing or cannot be read gives a full run, never an error. The reason goes to

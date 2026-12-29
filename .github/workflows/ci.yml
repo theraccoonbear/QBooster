@@ -770,9 +770,10 @@ jobs:
 
   # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
   # in headless Chrome. What the site publishes of it (scripts/web-ide-publish.sh, docs/adr/1767-*.md) is kept
-  # for the site job; nothing else is, screenshots included (scripts/web-unpublished-test.sh).
+  # for the site job; nothing else is, screenshots included (scripts/web-unpublished-test.sh). A push whose
+  # files a pull request's run has tested only builds it (docs/adr/1802-*.md, addendum).
   web-ide:
-    needs: sss-web-ref
+    needs: [changes, sss-web-ref]
     if: needs.sss-web-ref.outputs.build == 'true'
     runs-on: ubuntu-24.04
     env:
@@ -783,7 +784,10 @@ jobs:
       # our own compiler: from the cache or the published site; only a new one is built here (docs/adr/1767-*.md)
       - uses: ./.github/actions/web-llvm
         with: { mode: need }
-      - run: scripts/dev.sh make TARGET=wasm web-ide-test
+      - if: needs.changes.outputs.mode != 'reuse'
+        run: scripts/dev.sh make TARGET=wasm web-ide-test
+      - if: needs.changes.outputs.mode == 'reuse'
+        run: scripts/dev.sh scripts/web-ide.sh --build-only
       - run: scripts/dev.sh scripts/web-ide-publish.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -887,9 +891,11 @@ jobs:
   # old-style SSS link, runs SSS from apps/sss/ and uses the IDE (scripts/web-site-test.sh). The artifact `site`
   # is what the pages job publishes. All of that is with the SSS commit of sss.ref. Off pull requests
   # scripts/sss-publish.sh then puts in SSS at the commit to publish, if that builds and starts; if not,
-  # the site stays as tested and the run's summary says so (docs/adr/1773-*.md).
+  # the site stays as tested and the run's summary says so (docs/adr/1773-*.md). A push whose files a pull
+  # request's run has tested starts only the gallery and SSS, whose page no pull request has built with the
+  # credentials (docs/adr/1802-*.md, addendum).
   site:
-    needs: [sss-web-ref, sss-web-reusable, web-apps, web-ide]
+    needs: [changes, sss-web-ref, sss-web-reusable, web-apps, web-ide]
     runs-on: ubuntu-24.04
     env:
       QBOOSTER_DEV_TARGET: emscripten
@@ -905,7 +911,10 @@ jobs:
           path: build/web-apps
       - run: scripts/web-site.sh --pages build/web-apps sss=build/sss-web-page
       - uses: ./.github/actions/dev-image
-      - run: scripts/dev.sh scripts/web-site-test.sh
+      - if: needs.changes.outputs.mode != 'reuse'
+        run: scripts/dev.sh scripts/web-site-test.sh
+      - if: needs.changes.outputs.mode == 'reuse'
+        run: scripts/dev.sh scripts/web-site-test.sh --sss site
       - if: needs.sss-web-ref.outputs.publish != 'false'
         run: scripts/sss-publish.sh "$PUBLISHED" --pages build/web-apps
         env:
