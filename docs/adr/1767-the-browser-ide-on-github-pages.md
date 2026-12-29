@@ -120,3 +120,31 @@ What was once added stays in the history. A first visit with a Run downloads abo
 - `scripts/web-ide-publish-test.sh` (CI job `web-ide`): what is published is exactly the list, and the guard refuses each kind of file that is not.
 - `scripts/web-ide-test.sh` (CI job `web-ide`): `help`, without the files, and `link`, an address with arguments.
 - `scripts/web-ide-site-test.sh` (CI job `site`): in the assembled site, what the page says and its sizes, F5, the notices, what a program can see; and after real runs of the deploy script on a local repository, two versions with different compilers side by side: a preview, a page that was open during the change, and the next visit, each with requests for one version only; a program that is saved and opened again after the page got another version; and each of the page's files missing, refused, cut short, silent and slow (`scripts/web-load-test.mjs`).
+
+### Our own compiler against the interim one (#813)
+
+Both versions as published, from GitHub Pages, one after the other in headless Chrome on an i7-6700, 2026-12-29. Two values are two runs. "Next visit" is a new Builder in the same browser, whose files the browser has kept, with no compiled part kept. The builder has two workers unless one is named.
+
+| | interim | our own |
+|---|---|---|
+| Compiler, packed / unpacked | 22.7 / 74.8 MB in 38 files | 22.3 / 66.2 MB in 2 files |
+| All that the first F5 downloads, packed | 24.5 MB | 24.1 MB |
+| Small program: first F5 | 13.5 s, of it 12.9 s download | 12.4 and 13.8 s, of it 11.4 and 13.1 s download |
+| Small program: next visit / again, unchanged | 1.2 s / 0.1 s | 0.9 and 1.0 s / 0.1 s |
+| SSS: next visit | 15.3 and 18.2 s | 11.0 and 14.6 s |
+| SSS: its C compiled in that | 10.4 and 12.7 s | 5.9 and 8.9 s |
+| SSS: again, unchanged | 4.1 and 4.7 s | 4.5 and 5.1 s |
+| SSS with one worker: next visit | 26.0 s | 17.3 s |
+| Program with functions as large as the IDE's: next visit | stopped after 120 s | 10.2 s |
+| the same with one worker | stopped after 120 s | 16.4 s |
+| Largest tool in memory: SSS / large program | 263 MB / not built | 294 / 424 MB |
+| Chrome in all, first F5: small program | 478 MiB | 560 and 583 MiB |
+| Chrome in all, first F5: SSS | 1,076 and 1,086 MiB | 1,171 and 1,059 MiB |
+| Chrome in all, first F5: SSS with one worker | 895 MiB | 998 MiB |
+| Chrome in all, first F5: large program | 4,648 MiB, then stopped | 1,229 MiB |
+| the same with one worker | 2,874 MiB, then stopped | 867 MiB |
+
+- A small program needs about 80 to 100 MiB more than with the interim compiler, and so does SSS with one worker; with two workers SSS needs about the same. Why was not looked into.
+- The time of a first F5 is the download. It varied between 11 and 19 s for the same files.
+- `scripts/fetch-web-llvm.sh` took 35 s from the published preview. In the pull request's first full run neither the cache nor the site had the compiler, and the job `web-ide` built it.
+- The page builds the IDE's own source in 10.0 s on a CI runner, in 32 parts, with 245 MB for the largest tool (`web-ide-self`).
