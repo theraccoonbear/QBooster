@@ -75,13 +75,13 @@ With the tests left out, nearly all of a push run was `web-ide` (9.0 and 10.8 mi
 
 1. **In the mode `reuse`, `main` still builds everything it publishes, and repeats no check of files that are the same.** `web-ide` builds and packs the IDE without `web-ide-test`. `site` assembles the site and runs `web-site-test.sh --sss site` in place of every check.
 2. **What only `main` can show stays:** SSS's page built with the credentials, the start of the assembled site (the gallery, an old link and SSS, in both builds), the published SSS (ADR-1773) and the deployment. The checks of the finished files (`apps-check.sh --site`, with `web-ide-check.sh`) stay too, since `web-site.sh` runs them.
-3. **Every other mode has all checks**, the daily run for the site alone included. The condition is "unless the mode is `reuse`", so an empty or unknown answer gives them too, and every doubt in `ci-reuse.sh` is a full run.
+3. **Every other mode has all checks**, the daily run for the site alone included when it builds one (ADR-1773). The condition is "unless the mode is `reuse`", so an empty or unknown answer gives them too, and every doubt in `ci-reuse.sh` is a full run.
 4. **No rule is needed for a `web-ide` or `site` that did not pass on the pull request.** The gate checks both and accepts neither as skipped, and `ci-reuse.sh` asks for a gate that passed.
 
-**Why this is enough:** the app and IDE artifacts of the pull request's run 52468244133 and the push run 52476836767 have the same 135 files, without a difference.
+**Why this is enough:** the same files give the same page. The version that `web-ide-publish.sh` prints, a hash over all published files of the IDE, was the same in the pull request's run and the push run of all three merges so far: 52468244133 and 52476836767, 52478685399 and 52488216896, 52489911692 and 52494449172. For the first pair the artifacts of the other apps were compared too: 135 files with the IDE's, without a difference.
 
 **Not taken: publishing the pull request's files.** It would save about two minutes more and 10 job minutes. But the IDE's artifact is kept for one day only, so `main` would have to be able to build it anyway, and a pull request's run can read caches that an earlier state of its branch has written.
 
-**The price** is the one of the decision above: a browser check that fails only now and then shows on pull requests and in the daily run, no longer at a push. And if `main`'s build of the IDE ever differed from the tested one, a push would not notice.
+**The price** is the one of the decision above: a browser check that fails only now and then shows on pull requests and in the daily run, no longer at a push. And if `main`'s build of the IDE ever differed from the tested one, a push would not notice, and the page would stay up until the next complete run; #836 proposes to compare the versions.
 
 Expected, not measured yet: about 10 minutes from the merge to the green gate, and 18 to 20 job minutes.
