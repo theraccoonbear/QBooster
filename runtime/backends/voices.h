@@ -68,6 +68,7 @@ static void voices_free(voices_block *b) {
 /* The next frames of every queue, added up from voice 3 to voice 0 and then the raw samples (the order of
  * qb64pe's engine, docs/adr/1339-*.md), into out; silence where no queue has any. Raw samples alone are
  * copied: added to zeros, a negative zero would change. */
+__attribute__((no_instrument_function)) /* the one function sdl2's audio callback calls (runtime/tests/host/host_driver.c) */
 static void voices_read(voices_queues *q, float *out, size_t frames) {
     int alone = 1;
     memset(out, 0, frames * 2 * sizeof *out);

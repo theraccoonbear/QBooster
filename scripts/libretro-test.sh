@@ -132,17 +132,18 @@ V=$OUT/voices
 mkdir -p "$V"
 scripts/libretro-core.sh -o "$V/voices_libretro.so" "$TESTS/voices.bas" >"$V/core.log" 2>&1 ||
     { cat "$V/core.log"; die "the voices core does not build"; }
-(cd "$V" && timeout 60 "$FRONTEND" --shutdown --runs 100000 --save-dir . --audio audio.s16 \
+# While the program waits, the frontend calls on without a clock, a million times in a second: the limit is the timeout.
+(cd "$V" && timeout 60 "$FRONTEND" --shutdown --runs 1000000000 --save-dir . --audio audio.s16 \
     "$V/voices_libretro.so" </dev/null >out.txt 2>err.txt) ||
     fail "voices: the core in the frontend exited $?: $(grep -v '^core: ' "$V/err.txt" | head -n 20)"
 # the frames played, the first and the last in which the right side differs, and how many do
 heard=$(od -An -v -td2 -w4 "$V/audio.s16" | awk '{ d = $2 - $1 } $1 || $2 { last = NR } d > 300 || d < -300 { if (!n++) from = NR; to = NR }
     END { print last + 0, from + 0, to + 0, n + 0 }')
 read -r last from to n <<<"$heard"
-if [ "$last" -ge 90000 ] && [ "$last" -le 97000 ] && [ "$from" -ge 4000 ] && [ "$to" -le 90000 ] && [ $((to - from)) -le 24000 ] && [ "$n" -ge 20000 ]; then
+if [ "$last" -ge 90000 ] && [ "$last" -le 97000 ] && [ "$from" -ge 20000 ] && [ "$from" -le 28000 ] && [ $((to - from)) -le 24000 ] && [ "$n" -ge 20000 ]; then
     echo "voices: ok, $last frames, the second voice in frames $from to $to"
 else
-    fail "voices: $last frames, the second voice in frames $from to $to ($n of them): not a tune of 96000 with the second voice within it (from about frame 24000, by the clock)"
+    fail "voices: $last frames, the second voice in frames $from to $to ($n of them): not a tune of 96000 with the second voice from about frame 24000"
 fi
 
 # ---- SSS's render scenes ----------------------------------------------------------

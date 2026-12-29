@@ -52,6 +52,16 @@ heard() {
     "$T/trim" $kind "$T/heard" "$T/trimmed" 2>/dev/null || echo 0
 }
 
+written() { # the frames of the raw file, silent ones too
+    echo $(($(wc -c <"$T/heard") / 8))
+}
+
+rate() { # what the program says of the device
+    local r=0
+    [ ! -f "$T/rate" ] || r=$(tr -cd 0-9 <"$T/rate")
+    echo "${r:-0}"
+}
+
 build() { # NAME, from $T/NAME.bas
     timeout 30 build/qbooster "$T/$1.bas" -o "$T/$1.c" </dev/null &&
         timeout 120 "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
@@ -61,7 +71,7 @@ build() { # NAME, from $T/NAME.bas
 start() {
     local mode=(QBRT_EXEC=)
     [ "$2" = straight ] || mode=(QBRT_EXEC=host)
-    rm -f "$T/heard" "$T/answer" "$T/go" "$T/done"
+    rm -f "$T/heard" "$T/answer" "$T/go" "$T/done" "$T/rate" "$T/over"
     mkfifo "$T/answer" && [ ! -e "$T/heard" ] || { echo "sound-live-test: cannot set up $1"; exit 2; }
     exec 9<>"$T/answer"
     (cd "$T" && exec env "${device[@]}" "${mode[@]}" timeout "$RUN_TIMEOUT" "./$1" <"$T/answer" >"$T/out" 2>"$T/err") &
@@ -78,18 +88,22 @@ until_heard() { # FRAMES: 0 once so many are heard, 1 when the program ends or 8
     return 1
 }
 
-# Until nothing more is heard for a second. A device can be slower than the clock, by which PLAY(n) counts: SDL's
-# disk driver is on a machine that sleeps longer than it is told.
-until_quiet() {
-    local i n was=0 same=0
-    for ((i = 0; i < 150 && same < 10; i++)); do
-        sleep 0.1
+# Until the tune is written: 0 then, 1 when the program ends or 15 seconds pass before. PLAY(n) counts by the clock, and
+# SDL's disk driver can be slower, so there it is what the device has taken that counts: FROM frames were in the file
+# with 20000 of the tune heard, and 4.2 seconds of frames more are past its end, also with a sound after it.
+until_played() { # FROM
+    local i rate
+    for ((i = 0; i < 150; i++)); do
+        rate=$(rate)
+        if [ $kind = wav ]; then
+            [ ! -e "$T/over" ] || return 0
+        elif [ "$rate" -gt 0 ] && [ "$(written)" -ge $(($1 + rate * 42 / 10)) ]; then
+            return 0
+        fi
         kill -0 "$pid" 2>/dev/null || return 1
-        n=$(heard)
-        if [ "$n" -gt 0 ] && [ "$n" = "$was" ]; then same=$((same + 1)); else same=0; fi
-        was=$n
+        sleep 0.1
     done
-    [ $same = 10 ]
+    return 1
 }
 
 i=0
@@ -119,22 +133,23 @@ raw='FOR n = 1 TO 24000: _SNDRAW 0, 0.25: NEXT\nDO: _LIMIT 50: LOOP UNTIL _SNDRA
 i=0
 while IFS='|' read -r what sound wait; do
     i=$((i + 1))
-    printf '$CONSOLE:ONLY\nDEFLNG A-Z\nPLAY "MBT60L4CDEF"\n%b\n%b\nDO: _LIMIT 50: LOOP UNTIL PLAY(0) + PLAY(1) = 0\nPRINT "rate"; _SNDRATE\nDO: _LIMIT 50: LOOP UNTIL _FILEEXISTS("done")\nSYSTEM\n' "$wait" "${!sound}" >"$T/v$i.bas"
+    printf '$CONSOLE:ONLY\nDEFLNG A-Z\nPLAY "MBT60L4CDEF"\nOPEN "rate" FOR OUTPUT AS #1: PRINT #1, _SNDRATE: CLOSE\n%b\n%b\nDO: _LIMIT 50: LOOP UNTIL PLAY(0) + PLAY(1) = 0\nOPEN "over" FOR OUTPUT AS #1: CLOSE\nDO: _LIMIT 50: LOOP UNTIL _FILEEXISTS("done")\nSYSTEM\n' "$wait" "${!sound}" >"$T/v$i.bas"
     build "v$i"; check "$what: builds" $?
     for mode in straight host; do
         start "v$i" $mode
         until_heard 20000
+        from=$(written)
         : >"$T/go"
         echo x >&9
-        until_quiet
+        until_played "$from"; played=$?
         : >"$T/done"
         wait "$pid"; status=$?
         exec 9>&-
         n=$(heard)
         right=$(od -An -v -tfF -w8 "$T/trimmed" | awk '{ d = $2 - $1 } d > 0.01 || d < -0.01 { n++ } END { print n + 0 }')
-        rate=$(sed -n 's/^.*rate *\([0-9][0-9]*\).*$/\1/p' "$T/out")
+        rate=$(rate)
         # the tune is four seconds with the pause after its last note, 3.87 without
-        [ $status -eq 0 ] && [ "${rate:-0}" -gt 0 ] && [ "$n" -ge $((rate * 375 / 100)) ] && [ "$n" -le $((rate * 415 / 100)) ] && [ "$right" -ge 20000 ] && [ "$right" -le 24000 ]
+        [ $played -eq 0 ] && [ $status -eq 0 ] && [ "$rate" -gt 0 ] && [ "$n" -ge $((rate * 375 / 100)) ] && [ "$n" -le $((rate * 415 / 100)) ] && [ "$right" -ge 20000 ] && [ "$right" -le 24000 ]
         check "$what is heard with the tune, $mode ($n frames, both in $right)" $?
     done
 done <<'EOF'

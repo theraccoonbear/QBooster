@@ -64,7 +64,6 @@ static void fail(const char *what) {
 
 static pthread_t host_thread;
 static long host_shows, host_pumps, off_host;
-static __thread int audio_thread; /* SDL's own, which runs the backend's callback and nothing else of it */
 
 /* Called at each function entry of the backend's host side. The program
  * thread and the host thread alternate strictly, so the counts need no lock. */
@@ -72,11 +71,9 @@ void __cyg_profile_func_enter(void *fn, void *site) {
     (void)site;
     if (!pthread_equal(pthread_self(), host_thread)) {
         if (fn == (void *)qbrt_sdl2_play_queues)
-            audio_thread = 1;
-        if (audio_thread)
-            return;
+            return; /* SDL's audio thread; what it calls is checked as everything else */
         if (!off_host++)
-            fprintf(stderr, "host_driver: sdl2 host side entered on the program thread at %p\n", fn);
+            fprintf(stderr, "host_driver: sdl2 host side entered off the host thread at %p\n", fn);
         return;
     }
     if (fn == (void *)qbrt_sdl2_op_show)
@@ -91,7 +88,7 @@ void __cyg_profile_func_exit(void *fn, void *site) {
 }
 
 static void check_threads(int expect_window) {
-    fprintf(stderr, "host_driver: sdl2 host side: %ld frames shown and %ld event reads on the host thread, %ld entries on the program thread\n",
+    fprintf(stderr, "host_driver: sdl2 host side: %ld frames shown and %ld event reads on the host thread, %ld entries off the host thread\n",
             host_shows, host_pumps, off_host);
     if (off_host)
         fail("the sdl2 backend's host side runs only on the host thread");
