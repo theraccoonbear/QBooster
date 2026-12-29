@@ -14,7 +14,8 @@
 #     stops with the message and status 1;
 #   - a key already buffered when END begins does not end it (END drops it);
 #   - INPUT on the screen waits, takes the script's keys, and stops the same way
-#     when none can come (docs/adr/1599-*.md).
+#     when none can come (docs/adr/1599-*.md); so does INPUT$, which in a $CONSOLE:ONLY program
+#     never gets a key.
 # With BACKEND=sdl2 the programs' text page is shown in a window (ADR-1655), which can always take a
 # key, so the checks of the stop with no key to come expect END to wait instead.
 #
@@ -152,6 +153,28 @@ else
     run input 3 ''
     [ "$(status input)" = 124 ] && [ ! -s "$T/input/err" ]; check "a window and no script: INPUT waits for a key (status 124)" $?
 fi
+
+# INPUT$ from the keyboard, too; its keys never come from stdin
+printf 'a$ = INPUT$(2)\nOPEN "/dev/stdout" FOR APPEND AS #1\nPRINT #1, "got "; a$\nSYSTEM\n' >"$T/keys.bas"
+build "$T/keys.bas" keys; check "a program with INPUT\$ builds" $?
+run keys "$RUN_TIMEOUT" $'tap a\ntap b\n'
+[ "$(status keys)" = 0 ] && grep -q '^got ab' "$T/keys/out"; check "INPUT\$ takes the script's keys" $?
+run keys 3 $'tap a\nwait never-created\n'
+[ "$(status keys)" = 124 ]; check "a step that never comes holds INPUT\$" $?
+no_key='qbrt: INPUT$ from the keyboard: no key can arrive'
+if [ "$WINDOW" -eq 0 ]; then
+    run keys "$RUN_TIMEOUT" $'tap a\n'
+    [ "$(status keys)" = 1 ] && [ "$(cat "$T/keys/err")" = "$no_key" ] && [ ! -s "$T/keys/out" ]
+    check "INPUT\$ with too few keys to come: the message and status 1" $?
+else
+    run keys 3 $'tap a\n'
+    [ "$(status keys)" = 124 ] && [ ! -s "$T/keys/err" ]; check "a window and too few keys: INPUT\$ waits (status 124)" $?
+fi
+printf '$CONSOLE:ONLY\nPRINT "start"\na$ = INPUT$(1)\nPRINT "got "; a$\nSYSTEM\n' >"$T/keys_console.bas"
+build "$T/keys_console.bas" keys_console; check "a console program with INPUT\$ builds" $?
+run keys_console "$RUN_TIMEOUT" ''
+[ "$(status keys_console)" = 1 ] && [ "$(cat "$T/keys_console/err")" = "$no_key" ] && [ "$(cat "$T/keys_console/out")" = start ]
+check "INPUT\$ in a console program, which no key reaches: the message and status 1" $?
 
 if [ "$fail" -ne 0 ]; then
     echo "end-wait-test: $fail failed"

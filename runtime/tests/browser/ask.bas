@@ -1,6 +1,6 @@
-' INPUT and LINE INPUT in a page (docs/adr/1599-*.md; scripts/web-test-keyboard.mjs, ask): on a text page and on a 32-bit image, near the last row, and in a program that uses _DISPLAY, which shows no more after it; each answer is also printed on the console
+' INPUT and LINE INPUT in a page (docs/adr/1599-*.md; scripts/web-test-keyboard.mjs, ask): on a text page and on a 32-bit image, near the last row, and in a program that uses _DISPLAY, which shows no more after it; then INPUT$ on the image and on a text page; each answer is also printed on the console
 $CONSOLE
-DIM who AS STRING, age AS LONG, k AS STRING
+DIM who AS STRING, age AS LONG, k AS STRING, i AS LONG
 LOCATE 22, 1
 INPUT "Your name"; who
 INPUT "Your age"; age
@@ -24,9 +24,16 @@ DO
 LOOP UNTIL LEN(k)
 _DISPLAY
 say "key " + k
-DO
-    _LIMIT 30
-LOOP UNTIL LEN(INKEY$)
+k = INPUT$(3)
+who = "keys"
+FOR i = 1 TO 3: who = who + STR$(ASC(k, i)): NEXT
+say who
+SCREEN 0
+_AUTODISPLAY
+LOCATE 3, 1
+PRINT "Press any key"
+k = INPUT$(1)
+say "pressed " + k
 SYSTEM
 
 SUB say (text AS STRING)

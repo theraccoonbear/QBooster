@@ -43,4 +43,4 @@ Expected output is blessed from qb64pe 4.5.0 on Linux x86-64 (glibc). The `porta
 
 ## Addendum: one filtered job (ADR-1307, #452)
 
-Every job still gates. The one exception to "every needed job succeeded" is `ios` on a pull request that changes none of its paths: the gate passes it as skipped only when the `changes` job, which is gated too, said it need not run (`scripts/ci-gate.sh --filtered`). The portability jobs now run on Linux arm64 only; macOS's headless suite runs in `sdl2-macos (straight)`.
+Every job still gates. The one exception to "every needed job succeeded" is `ios` on a pull request that changes none of its paths: the gate passes it as skipped only when the `changes` job, which is gated too, said it need not run (`scripts/ci-gate.sh --filtered`). The portability jobs now run on Linux arm64 only; macOS's headless suite runs in the job `macos` (ADR-1803).

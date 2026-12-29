@@ -3,8 +3,9 @@
 #
 # usage: scripts/web-site-test.sh               build/site, every check below
 #        scripts/web-site-test.sh --sss NAME    build/NAME: the gallery, the redirect and SSS alone, for a
-#                                               site that differs from a tested one in SSS's commit
-#                                               (scripts/sss-publish.sh, docs/adr/1773-*.md)
+#                                               site that differs from a tested one in SSS's page
+#                                               (scripts/sss-publish.sh, docs/adr/1773-*.md; the job site
+#                                               after a merge, docs/adr/1802-*.md, addendum)
 #
 # Serves build/ on 127.0.0.1 with scripts/web-serve.py, so the site (build/site,
 # made by scripts/web-site.sh) is under the sub-path /site/, as a preview is

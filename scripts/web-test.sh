@@ -21,7 +21,7 @@
 # build/web-test/typed-pad with a pad and a button for the keyboard
 # (scripts/web-test-keyboard.mjs).
 #
-# INPUT on the screen (docs/adr/1599-*.md): the win_input_* cases of the list below, and
+# INPUT on the screen and INPUT$ (docs/adr/1599-*.md): the win_input_* cases of the list below, and
 # runtime/tests/browser/ask.bas, answered with keys and by the phone's keyboard, with composed
 # text and the text cursor in view.
 #
@@ -137,7 +137,8 @@ fi
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
-        win_keys_early win_input_keys win_input_early win_input_image win_input_state win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
+        win_keys_early win_input_keys win_input_early win_input_image win_input_state
+        win_input_dollar_keys win_input_dollar_state win_input_dollar_early win_mouse win_mouse_device win_mouse_touch win_exit_mouse win_resize_stretch console_end
         filedrop_window window_place_window screenmove_window name_slash name_slash_order)
     for f in "$ROOT"/conformance/win_keyboard_*.bas; do
         [ -f "$f" ] || continue

@@ -204,11 +204,11 @@ const ROWS = '(' + (() => {
   return Array.from({ length: 25 }, (_, y) => y + 1).filter((y) => d.subarray((y - 1) * 16 * c.width, y * 16 * c.width).some((p) => p !== d[d.length - 1]));
 }) + ')()';
 
-// INPUT in a program (docs/adr/1599-*.md), runtime/tests/browser/ask.bas: answered with the keys of a computer,
+// INPUT and INPUT$ in a program (docs/adr/1599-*.md), runtime/tests/browser/ask.bas: answered with the keys of a computer,
 // or on a phone, on its side and with half of its screen covered, by its keyboard, with composed text
 export async function ask(page, tools, touch) {
   const p = new Phone(page, tools);
-  const kinds = ['text', 'image', 'displayed', 'last', 'key'];
+  const kinds = ['text', 'image', 'displayed', 'last', 'key', 'keys', 'pressed'];
   const type = async (text) => {
     for (const c of text)
       if (c === '\n')
@@ -269,7 +269,18 @@ export async function ask(page, tools, touch) {
   await type('q');
   await p.gives('INKEY$ after INPUT', ['key q'], kinds);
   await until('the rest after _DISPLAY', async () => JSON.stringify(await page.eval(ROWS)) === '[1,10,12]', 5000).catch(async (e) => tools.fail(e.message + ': rows ' + await page.eval(ROWS)));
-  await type('q');
+  if (touch) {
+    for (const part of ['H', 'Hi'])
+      await p.compose(part);
+    await p.insert('Hi');
+  } else
+    await type('Hi');
+  await p.gives('INPUT$ with two of its three keys', [], kinds);
+  await p.press('ArrowLeft', 'ArrowLeft');
+  await p.gives('INPUT$ of two letters and a cursor key', ['keys 72 105 0'], kinds);
+  await until('the text page while INPUT$ waits', async () => JSON.stringify(await page.eval(ROWS)) === '[3]', 5000).catch(async (e) => tools.fail(e.message + ': rows ' + await page.eval(ROWS)));
+  await type('z');
+  await p.gives('INPUT$ of one key', ['pressed z'], kinds);
   await until('the end', () => page.eval('qbrtPage.phase === "ended" || qbrtPage.status !== undefined'), 5000).catch(() => {});
   tools.say('INPUT was answered ' + (touch ? "with the phone's keyboard" : 'with the keyboard'));
 }

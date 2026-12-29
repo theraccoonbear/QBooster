@@ -4,14 +4,15 @@
 // the program runs in its sandboxed frame. scripts/web-ide.sh puts this file in the page's web-ide/, beside
 // run/, a run page. FS is the IDE's file system.
 //
-// window.qbrtIde is for the tests: commands, each command and its status, null until it has ended; times, of
-// the last build and run in milliseconds from its make; builder.
+// window.qbrtIde is for the tests: commands, each command but web-ide-keys and its status, null until it has
+// ended; times, of the last build and run in milliseconds from its make; builder.
 import { BuildError, Builder } from '../run/build.mjs';
 import { Panel } from './panel.mjs';
 
 const panel = new Panel(() => builder.cancel());
 const builder = new Builder({ onprogress: (step, done, total) => panel.progress(step, done, total) });
 const page = window.qbrtIde = { commands: [], times: {}, builder };
+let pressed;                   // the last event that waited for the IDE when a build ended that can be tried again
 const programs = new Map();    // what make built, by the path of its output file: { wasm, glue }
 
 // The IDE's text and paths are bytes; FS takes and gives names as text, and has them as UTF-8.
@@ -151,6 +152,11 @@ async function make(command, exe) {
     const error = e.kind === 'program' && firstError(e.text, main, source);
     if (error)
       FS.writeFile(temp + '/web-ide.err', error.line + '\n' + error.what + '\n');
+    // the same text can give a program the next time, but not after an error in it or in the C made from it
+    if (!['program', 'c', 'link'].includes(e.kind)) {
+      FS.writeFile(temp + '/web-ide.again', '');
+      pressed = Module.qbrtState().events.at(-1);
+    }
     // the IDE shows the program's own errors, and for the rest only that the build failed
     if (e.kind === 'program' || e.kind === 'stopped')
       panel.idle();
@@ -226,6 +232,9 @@ function failed(line, e) {
 }
 
 export function shell(line, nowait) {
+  // insert.bas asks at each look for a key, until it is 0: whether the IDE has yet to read what was pressed before
+  if (line === 'web-ide-keys')
+    return Module.qbrtState().events.includes(pressed) ? 1 : 0;
   const entry = { command: line, status: null };
   page.commands.push(entry);
   const end = (status) => (entry.status = status);

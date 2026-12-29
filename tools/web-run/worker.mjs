@@ -4,9 +4,9 @@
 //
 // In:  { init: { clang, qbooster, files } } once: the compiled modules by file name, the two loaders'
 //      source, and the files clang and wasm-ld see in every run (the kit and the compiler's headers), by
-//      absolute path; then { tool, args, files, out }: files by absolute path, and the directory in the
+//      absolute path; then one { tool, args, files, out }: files by absolute path, and the directory in the
 //      root whose files are the result. qbooster runs in /src, so that its messages have the name alone.
-// Out: { failed: text } when a loader does not start; else per run { status, text, reason, files, memory }:
+// Out: { failed: text } when a loader does not start; else { status, text, reason, files, memory }:
 //      the exit status, what the tool printed, the files of out and the size its memory grew to. A tool that
 //      stops abnormally (a trap, no memory left) has the status 'trap', and reason the exception's text.
 let clang, qbooster, modules, common;
@@ -124,7 +124,8 @@ async function runEmscripten(create, module, name, dir, args, files, out) {
   });
   for (const [path, data] of Object.entries(files)) {
     m.FS.mkdirTree(path.replace(/[^/]*$/, ''));
-    m.FS.writeFile(path, data);
+    // not a copy: this worker has no other run (build.mjs), and the data came to it as a copy
+    m.FS.writeFile(path, data, { canOwn: true });
   }
   m.FS.mkdirTree(out);
   // not there when every file has an absolute path

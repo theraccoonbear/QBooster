@@ -37,13 +37,15 @@ NAMES=':(.*[^A-Za-z0-9])?(web-(run|kit|clang|llvm|ide)|web-apps?[/-]ide)([^A-Za-
 ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit|ide):|- web-(run|kit|ide)|web-(run|kit|ide)=\$\{\{ needs\.web-(run|kit|ide)\.result \}\})
 \.github/workflows/ci\.yml:if: \$\{\{ !contains\(fromJSON\(needs\.changes\.outputs\.reuse\), '"'"'web-(run|kit)'"'"'\) \}\}
 scripts/ci-reuse-test\.sh:(web-(run|kit|ide)\|success|SITE="[a-z -]*")
-\.github/workflows/ci\.yml:- run: scripts/dev\.sh make TARGET=wasm web-(run|kit|ide)-test
+scripts/ci-reuse-test\.sh:(\[ "\$\(steps web-ide\)" = "needs\.changes\.outputs\.mode != '"'"'reuse'"'"': scripts/dev\.sh make TARGET=wasm web-ide-test|needs\.changes\.outputs\.mode == '"'"'reuse'"'"': scripts/dev\.sh scripts/web-ide\.sh --build-only" \] && \[ "\$\(job web-ide \| grep -c [^&;>]*\)" -eq 2 \]|ok "ci\.yml: web-ide [A-Za-z ,]*" \$\?|job web-ide \| grep -qE [^&;>]* && job site \| grep -qE [^&;>]*)
+\.github/workflows/ci\.yml:(- )?run: scripts/dev\.sh make TARGET=wasm web-(run|kit|ide)-test
+\.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-ide\.sh --build-only
 \.github/workflows/(ci|web-llvm)\.yml:- run: scripts/fetch-web-clang\.sh
 \.github/workflows/ci\.yml:- run: scripts/dev\.sh scripts/web-ide-publish\.sh
 scripts/apps-check\.sh:(\[ -z "\$ide" \] \|\| "\$ROOT/scripts/web-ide-check\.sh" "\$SITE" \|\| exit 1|! LC_ALL=C grep -qaF '"'"'web-ide: this is the QB64-PE IDE'"'"' "\$f" \|\| die "[^"]*")
 scripts/web-site-test\.sh:if timeout 2400 scripts/web-ide-site-test\.sh "\$CHROME" "\$ROOT/build/site" "\$OUT/ide" </dev/null; then [^&|]*
 apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ signs\. -->
-\.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[sss-web-ref, sss-web-reusable, web-apps, web-ide\])
+\.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[changes, sss-web-ref, sss-web-reusable, web-apps, web-ide\])
 \.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-run-test\.sh --compiler own
 \.github/workflows/web-llvm\.yml:test: \[web-run-test\.sh --compiler own, web-kit-test\.sh --compiler own, web-llvm-test\.sh\]
 \.github/workflows/ci\.yml:ABSENT: Our own Clang is neither in the Actions cache nor published, so only the interim compiler was tested here\. The workflow web-llvm and the job web-ide build it \(docs/adr/1728-\*\.md\)\.
@@ -180,6 +182,7 @@ plant "a script that copies one by a variable" scripts/x.sh 'KIT=$ROOT/build/web
 plant "a script that copies the IDE's page" scripts/x.sh 'cp -r "$ROOT/build/web-ide/page" "$ROOT/build/site/ide"'
 plant "a screenshot of the IDE" "$W" '          path: build/web-ide-test/*.png'
 plant "an allowed IDE line with more on it" "$W" '      - run: scripts/dev.sh make TARGET=wasm web-ide-test && mv build/web-ide site'
+plant "the build of the IDE with more on it" "$W" '        run: scripts/dev.sh scripts/web-ide.sh --build-only && mv build/web-ide site'
 plant "what is published of the IDE, in another workflow" .github/workflows/release.yml '          path: build/web-apps/ide/'
 plant "its artifact in another workflow" .github/workflows/release.yml '          name: web-app-ide'
 plant "a second artifact of it" "$W" '          name: web-app-ide
