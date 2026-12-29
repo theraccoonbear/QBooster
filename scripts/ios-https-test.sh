@@ -127,9 +127,10 @@ stall_evidence() { # TRACE
     done
     echo "ios-https-test: phases of the transfers that took 1 s or more ($1):"
     "$ROOT/scripts/ios-trace-gaps.sh" "$1" | head -n 40
+    # the last lines, not the first: the stall is at the end, and one busy client of trustd fills thousands
     timeout 120 xcrun simctl spawn "$DEV" log show --last 10m --style compact \
         --predicate 'process == "trustd" OR process == "mDNSResponder" OR process == "nsurlsessiond"' \
-        </dev/null 2>&1 | head -n 6000 >simlog.txt
+        </dev/null 2>&1 | tail -n 20000 >simlog.txt
 }
 # trustd answers nothing for a while after a simulator boots (#571), and a SecTrust evaluation cannot
 # be interrupted: the probe's transfers that wait on it end with 28 where 60 is expected. Fetch a good
