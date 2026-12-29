@@ -1129,7 +1129,7 @@ const opened = {
 
 const direct = process.argv[1] === fileURLToPath(import.meta.url);
 let failed = 0;
-for (const name of names.length ? names : Object.keys(checks).filter((n) => n !== 'site')) {
+for (const name of !direct ? [] : names.length ? names : Object.keys(checks).filter((n) => n !== 'site')) {
   if (!checks[name]) {
     console.error('web-ide-test: no check ' + name);
     process.exit(2);
