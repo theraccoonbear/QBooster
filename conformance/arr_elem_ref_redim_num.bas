@@ -145,9 +145,9 @@ END SUB
 SUB fixed (v, v$, g$, n, s$, f$)
     PRINT v; v$; " "; g$; n; s$; " "; f$;
     ERASE c, w, g, u
-    PRINT v; "["; v$; "] "; g$; n; f$;
-    v = 5: v$ = "five": g$ = "six": n = 7: f$ = "eight"
-    PRINT v; v$; " "; g$; n; f$
+    PRINT v; "["; v$; "] "; g$; n; "["; s$; "] "; f$;
+    v = 5: v$ = "five": g$ = "six": n = 7: s$ = "seven": f$ = "eight"
+    PRINT v; v$; " "; g$; n; s$; " "; f$
 END SUB
 SUB locals
     REDIM lp(1000) AS LONG, lw(1000) AS STRING * 5, lz(1000) AS STRING, lk(1000) AS LONG

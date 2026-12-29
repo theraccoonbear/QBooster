@@ -74,7 +74,7 @@ void qbrt_arr_init_udt(qbrt_array *a, int32_t ndims, int32_t elsize, qbrt_udt_op
     set_unallocated(a);
 }
 
-/* Each value of an array of a TYPE, for its init or free. */
+/* Each value of an array of a TYPE, for its init, free or clear. */
 static void each_udt(qbrt_array *a, int64_t count, void (*fn)(void *)) {
     char *p = a->data;
     for (int64_t i = 0; i < count; i++)
@@ -277,9 +277,8 @@ void qbrt_arr_erase(qbrt_array *a) {
         return;
     }
     int64_t t = total(a);
-    if (a->ops) {
-        each_udt(a, t, a->ops->free);
-        each_udt(a, t, a->ops->init);
+    if (a->ops && a->ops->clear) {
+        each_udt(a, t, a->ops->clear);
     } else if (a->flags & QBRT_ARR_STR) {
         qbrt_str **s = a->data;
         for (int64_t i = 0; i < t; i++)

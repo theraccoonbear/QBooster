@@ -18,8 +18,8 @@
  50 i 50 60  0 
  50  5  200  50 
  50 [m 50  ]  5 abc    s 50 60  0 []
- 3 w 3 g 3   3 u 3 f 3    0 [] g 3   0 f 3    5 five six 7 eight
- 5 five six   7 [] eight 
+ 3 w 3 g 3   3 u 3 f 3    0 [] g 3   0 [] f 3    5 five six 7 seven eight
+ 5 five six   7 [seven] eight 
  50 w 50  z 50-50  5 five six 7 
  200  0 [] [] 7 
 deep 3  100  101 

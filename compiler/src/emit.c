@@ -219,17 +219,21 @@ void ex_field_index(StrBuf *b, Expr *e) {
     }
 }
 
-enum { UDT_INIT, UDT_FREE, UDT_COPY };
+enum { UDT_INIT, UDT_FREE, UDT_COPY, UDT_CLEAR };
 
-/* One element of a TYPE value: what init, free or copy does to it. A
+/* One element of a TYPE value: what init, free, copy or clear does to it. A
  * nested TYPE without strings is plain memory. */
 static void udt_field_code(StrBuf *out, Field *f, int what) {
     int str = f->type == QT_STRING && !f->fixlen;
     int nested = f->type == QT_UDT && f->udt->has_strings;
     const char *idx = f->ndims ? "[i]" : "";
-    if (what != UDT_COPY && !str && !nested)
+    if ((what == UDT_INIT || what == UDT_FREE) && !str && !nested)
         return;
     sb_printf(out, "    ");
+    if (what == UDT_CLEAR && !str && !nested) {
+        sb_printf(out, "memset(&u->%s, 0, sizeof u->%s);\n", f->cname, f->cname);
+        return;
+    }
     if (f->fixlen) {
         sb_printf(out, "memcpy(d->%s, s->%s, sizeof d->%s);\n", f->cname, f->cname, f->cname);
         return;
@@ -246,6 +250,11 @@ static void udt_field_code(StrBuf *out, Field *f, int what) {
             sb_printf(out, RT("str_free") "(u->%s%s);\n", f->cname, idx);
         else
             sb_printf(out, "%s_free(&u->%s%s);\n", f->udt->cname, f->cname, idx);
+    } else if (what == UDT_CLEAR) {
+        if (str)
+            sb_printf(out, "u->%s%s->len = 0;\n", f->cname, idx);
+        else
+            sb_printf(out, "%s_clear(&u->%s%s);\n", f->udt->cname, f->cname, idx);
     } else if (str) {
         sb_printf(out, RT("str_set") "(d->%s%s, s->%s%s);\n", f->cname, idx, f->cname, idx);
     } else if (nested) {
@@ -306,7 +315,8 @@ static void emit_udt_bytes(StrBuf *types, StrBuf *out, Udt *u) {
 }
 
 /* The C struct of each TYPE, with _init and _free (used through _ops by
- * arrays) and, when it holds strings, _copy for whole-value assignment.
+ * arrays) and, when it holds strings, _copy for whole-value assignment and
+ * _clear for ERASE, which empties the strings in place.
  * Each is referenced from _ops, so an unused one draws no warning. The
  * struct, the sizes and (split) the declarations go to types, the functions
  * to out (see emit_udt_bytes). */
@@ -337,7 +347,7 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
         if (types != out) {
             sb_printf(types, "void %s_init(void *p);\nvoid %s_free(void *p);\n", u->cname, u->cname);
             if (u->has_strings)
-                sb_printf(types, "void %s_copy(void *dp, const void *sp);\n", u->cname);
+                sb_printf(types, "void %s_copy(void *dp, const void *sp);\nvoid %s_clear(void *p);\n", u->cname, u->cname);
             sb_printf(types, "extern " RT("udt_ops") " %s_ops;\n", u->cname);
         }
         sb_printf(out, "%svoid %s_init(void *p) {\n    %s *u = p;\n    memset(u, 0, sizeof *u);\n", link, u->cname,
@@ -353,11 +363,14 @@ static void emit_udts(StrBuf *types, StrBuf *out, Program *prog) {
                       link, u->cname, u->cname, u->cname);
             for (int i = 0; i < u->nfields; i++)
                 udt_field_code(out, &u->fields[i], UDT_COPY);
+            sb_printf(out, "}\n%svoid %s_clear(void *p) {\n    %s *u = p;\n", link, u->cname, u->cname);
+            for (int i = 0; i < u->nfields; i++)
+                udt_field_code(out, &u->fields[i], UDT_CLEAR);
             sb_printf(out, "}\n");
-            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, 0};\n\n", u->cname, u->cname,
-                      u->cname, u->cname);
+            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, %s_copy, %s_clear, 0};\n\n", u->cname, u->cname,
+                      u->cname, u->cname, u->cname);
         } else {
-            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0};\n\n", u->cname, u->cname, u->cname);
+            sb_printf(out, RT("udt_ops") " %s_ops = {%s_init, %s_free, 0, 0, 0};\n\n", u->cname, u->cname, u->cname);
         }
         if (u->fileio)
             emit_udt_bytes(types, out, u);
@@ -594,8 +607,8 @@ void ex_member_clear(Emitter *E, Expr *e) {
         ex_line(E, "{ " RT("str") " **qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) qbmp[i]->len = 0; }", lv.s,
                 f->count);
     else if (f->type == QT_UDT && f->udt->has_strings)
-        ex_line(E, "{ %s *qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) { %s_free(&qbmp[i]); %s_init(&qbmp[i]); } }",
-                f->udt->cname, lv.s, f->count, f->udt->cname, f->udt->cname);
+        ex_line(E, "{ %s *qbmp = %s; for (int64_t i = 0; i < %" PRId64 "; i++) %s_clear(&qbmp[i]); }", f->udt->cname,
+                lv.s, f->count, f->udt->cname);
     else
         ex_line(E, "memset(&%s, 0, sizeof(((%s *)0)->%s));", lv.s, e->a->udt->cname, f->cname);
     sb_free(&lv);
@@ -889,7 +902,7 @@ static int is_elem_str(Expr *e) {
         Expr *root = e->a;
         while (root->kind == EX_FIELD)
             root = root->a;
-        return root->kind == EX_INDEX;
+        return root->kind == EX_INDEX && !never_moves(root->var);
     }
     case EX_BINARY: return is_elem_str(e->a) || is_elem_str(e->b);
     case EX_CALL:
