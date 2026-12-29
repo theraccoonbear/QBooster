@@ -50,8 +50,41 @@ n "_FONT": _FONT e(99) + 8: r _FONT: _FONT 16 '16 or 8
 n "_DEST": _DEST e(99) + im2: r (_DEST = im2): _DEST im '0 or -1
 n "_SOURCE": _SOURCE e(99) + im2: r (_SOURCE = im2): _SOURCE im '0 or -1
 n "_FREEIMAGE": _FREEIMAGE e(99) + t1: r _WIDTH(t1) '8 or error 258
+n "SCREEN": SCREEN e(99) + im2: r (_DISPLAY = im2) '0 or -1
+_DEST im: _SOURCE im
+n "WIDTH": _DEST 0: WIDTH e(99) + 40: r _WIDTH(0): _DEST im '80 or 40
+n "_MAPUNICODE": _MAPUNICODE e(99) + 65 TO 200: r (_MAPUNICODE(200) = 65) '0 or -1
+n "CLS , , image": _DEST im2: CLS , 7: _DEST im: CLS , 3, e(99) + im2: _SOURCE im2: r POINT(1, 1): _SOURCE im: CLS '7 or 3
 n "_SAVEIMAGE": _SAVEIMAGE "error_skips.png", e(99) + im2: r _FILEEXISTS("error_skips.png") '0 or -1
+' the graphics cursor, the colours and the text position stay as they are: the next line starts at (20, 20)
+n "cursor, PSET": PSET (20, 20), 1: PSET (e(99) + 90, 90), 3: LINE -(24, 20), 2: r POINT(22, 20)
+n "cursor, PSET STEP": PSET (20, 21), 1: PSET STEP(e(99) + 90, 90), 3: LINE -(24, 21), 2: r POINT(22, 21)
+n "cursor, PSET colour": PSET (20, 22), 1: PSET (90, 90), e(99) + 3: LINE -(24, 22), 2: r POINT(22, 22)
+n "cursor, PRESET": PSET (20, 23), 1: PRESET (e(99) + 90, 90): LINE -(24, 23), 2: r POINT(22, 23)
+n "cursor, LINE": PSET (20, 24), 1: LINE (1, 1)-(e(99) + 90, 90), 3: LINE -(24, 24), 2: r POINT(22, 24)
+n "cursor, CIRCLE": PSET (20, 25), 1: CIRCLE (90, 90), e(99) + 5: LINE -(24, 25), 2: r POINT(22, 25)
+n "cursor, PAINT": PSET (20, 26), 1: PAINT (90, 90), e(99) + 5: LINE -(24, 26), 2: r POINT(22, 26)
+n "cursor, DRAW": PSET (20, 27), 1: DRAW "R50" + s0(99): LINE -(24, 27), 2: r POINT(22, 27)
+n "cursor, PUT": PSET (20, 28), 1: PUT (e(99) + 90, 90), spr(0): LINE -(24, 28), 2: r POINT(22, 28)
+n "cursor, GET": PSET (20, 29), 1: GET (90, 90)-(e(99) + 95, 95), g(0): LINE -(24, 29), 2: r POINT(22, 29)
+n "colour, LINE": LINE (0, 1)-(5, 1), e(99) + 3: PSET (60, 60): r POINT(60, 60)
+n "colour, DRAW": DRAW "C3" + s0(99): DRAW "BM70,70R5": r POINT(72, 70)
+n "background, COLOR": COLOR 15, e(99) + 4: r _BACKGROUNDCOLOR
+n "position, LOCATE": LOCATE 3, 4: LOCATE 7, e(99) + 9: r CSRLIN: r POS(0)
+n "position, _PRINTSTRING": _PRINTSTRING (e(99), 40), "xyz": r CSRLIN: r POS(0)
+n "position, CLS": CLS e(99): r CSRLIN: r POS(0)
+n "position, VIEW PRINT": VIEW PRINT e(99) + 5 TO 9: r CSRLIN: r POS(0)
+' RESUME runs the statement again once the operand is right, and the statement after it acts
+ON ERROR GOTO again
+h = 99: n "RESUME, PSET": PSET (e(h) + 30, 30), 3: r POINT(30, 30)
+h = 99: n "RESUME, LINE": LINE (e(h) + 30, 31)-(35, 31), 3: r POINT(32, 31)
+h = 99: n "RESUME, CIRCLE": CIRCLE (e(h) + 150, 100), 10, 3: r POINT(160, 100)
+h = 99: n "RESUME, _PRINTSTRING": _PRINTSTRING (e(h) + 200, 100), CHR$(219): r POINT(203, 105)
+h = 99: n "RESUME, COLOR": COLOR e(h) + 3: r _DEFAULTCOLOR
+h = 99: n "RESUME, _DEST": _DEST e(h) + im2: r (_DEST = im2)
 SYSTEM
+again:
+d = _DEST: _DEST _CONSOLE: PRINT " error"; ERR;: _DEST d: h = 1: RESUME
 fail:
 d = _DEST: _DEST _CONSOLE: PRINT " error"; ERR;: _DEST d: RESUME NEXT
 SUB n (q$)

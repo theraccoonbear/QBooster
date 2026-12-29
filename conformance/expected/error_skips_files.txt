@@ -30,6 +30,7 @@ INPUT # target: error 9  0
 LINE INPUT #: error 9  [z]
 WRITE:1, error 9 
 _ECHO: error 9 
+FILES: error 9 
 KILL: error 9 -1 
 NAME: error 9  0 
 MKDIR: error 9  0 
@@ -43,4 +44,12 @@ _CLIPBOARD$: error 9  [q]
 _TITLE: error 9  []
 REDIM: error 9  5 
 ERROR: error 9 
+ERASE: error 9  0 
+DIM: error 9  5 
+IF: error 9  1 
+SELECT CASE: error 9  1 
+FOR: error 9  0  1 
+_DELAY: error 9  0 
+SLEEP: error 9  0 
+_LIMIT: error 9  0 
 SUB: error 9 

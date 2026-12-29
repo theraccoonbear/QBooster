@@ -39,4 +39,31 @@ _FONT: error 9  16
 _DEST: error 9  0 
 _SOURCE: error 9  0 
 _FREEIMAGE: error 9  8 
+SCREEN: error 9  0 
+WIDTH: error 9  80 
+_MAPUNICODE: error 9  0 
+CLS , , image: error 9  7 
 _SAVEIMAGE: error 9  0 
+cursor, PSET: error 9  2 
+cursor, PSET STEP: error 9  2 
+cursor, PSET colour: error 9  2 
+cursor, PRESET: error 9  2 
+cursor, LINE: error 9  2 
+cursor, CIRCLE: error 9  2 
+cursor, PAINT: error 9  2 
+cursor, DRAW: error 9  2 
+cursor, PUT: error 9  2 
+cursor, GET: error 9  2 
+colour, LINE: error 9  15 
+colour, DRAW: error 9  15 
+background, COLOR: error 9  0 
+position, LOCATE: error 9  3  4 
+position, _PRINTSTRING: error 9  3  4 
+position, CLS: error 9  3  4 
+position, VIEW PRINT: error 9  3  4 
+RESUME, PSET: error 9  3 
+RESUME, LINE: error 9  3 
+RESUME, CIRCLE: error 9  3 
+RESUME, _PRINTSTRING: error 9  15 
+RESUME, COLOR: error 9  3 
+RESUME, _DEST: error 9 -1 

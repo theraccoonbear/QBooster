@@ -3,6 +3,10 @@ $CONSOLE:ONLY
 DEFLNG A-Z
 DIM SHARED e(9) AS LONG, s0(9) AS STRING
 DIM a(9) AS LONG, x AS STRING * 6, m AS _MEM, m2 AS _MEM, v AS _BYTE, mm(3) AS _MEM
+TYPE tw
+    w(3) AS LONG
+END TYPE
+DIM ta(2) AS tw: ta(0).w(1) = 6
 ON ERROR GOTO fail
 m = _MEMNEW(16): m2 = _MEMNEW(16): _MEMFILL m, m.OFFSET, 16, 1 AS _BYTE: _MEMFILL m2, m2.OFFSET, 16, 2 AS _BYTE
 n "MID$": q$ = "abcdef": MID$(q$, e(99) + 2) = "X": ts q$
@@ -41,6 +45,7 @@ n "LINE INPUT #": q$ = "z": LINE INPUT #e(99) + 1, q$: ts q$
 CLOSE
 n "WRITE": WRITE 1, e(99), 2
 n "_ECHO": _ECHO "x" + s0(99)
+n "FILES": FILES "error_skips_4" + s0(99)
 n "KILL": KILL "error_skips_4" + s0(99): r _FILEEXISTS("error_skips_4")
 n "NAME": NAME "error_skips_4" AS "error_skips_5" + s0(99): r _FILEEXISTS("error_skips_5")
 n "MKDIR": MKDIR "error_skips_d" + s0(99): r _DIREXISTS("error_skips_d")
@@ -55,6 +60,14 @@ n "_CLIPBOARD$": _CLIPBOARD$ = "p": _CLIPBOARD$ = "q" + s0(99): ts _CLIPBOARD$
 n "_TITLE": _TITLE "q" + s0(99): ts _TITLE$
 n "REDIM": REDIM z(3): REDIM z(e(99) + 5): r UBOUND(z)
 n "ERROR": ERROR e(99) + 7
+n "ERASE": ERASE ta(e(99)).w: r ta(0).w(1)
+n "DIM": DIM y(e(99) + 5): r UBOUND(y)
+n "IF": IF e(99) = 0 THEN r 1 ELSE r 2
+n "SELECT CASE": SELECT CASE e(99): CASE 0: r 1: CASE ELSE: r 2: END SELECT
+n "FOR": FOR i = e(99) TO 1: r i: NEXT
+n "_DELAY": t# = TIMER(.001): _DELAY e(99) + 9: r (TIMER(.001) - t# > 8)
+n "SLEEP": t# = TIMER(.001): SLEEP e(99) + 9: r (TIMER(.001) - t# > 8)
+n "_LIMIT": _LIMIT 100: t# = TIMER(.001): _LIMIT e(99) + .11: r (TIMER(.001) - t# > 8)
 n "SUB": two e(99), 5
 DATA 5,6
 SYSTEM
