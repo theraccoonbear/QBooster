@@ -7,7 +7,8 @@
 #   1. build refuses to start outside CI, with emcc on the PATH (in the dev container) or without, before any
 #      tool is run and before anything is written; in CI it starts the container and passes that on;
 #   2. verify accepts only the files whose id is in tools/web-llvm/manifest.id: not a changed, missing or
-#      added file, nor files with a manifest of their own that fits them.
+#      added file, nor files with a manifest of their own that fits them, nor a manifest that says something else
+#      about the build.
 set -uo pipefail
 
 if ! command -v jq >/dev/null; then
@@ -64,8 +65,7 @@ manifest() { # writes the manifest that fits the files of build/web-llvm, and pr
     (cd "$T/build/web-llvm" && for f in clang.mjs clang.wasm licenses/LLVM.txt; do
         [ ! -f "$f" ] || printf '%s\t%s\t%s\n' "$f" "$(wc -c <"$f" | tr -d ' ')" "$(sum <"$f")"
     done) >"$T/files.tsv"
-    jq -Rn --arg id "$(sum <"$T/files.tsv")" '{$id, files: ([inputs / "\t" | {(.[0]): {size: (.[1] | tonumber), sha256: .[2]}}] | add)}' \
-        <"$T/files.tsv" >"$T/build/web-llvm/manifest.json"
+    "$T/scripts/web-llvm.sh" manifest <"$T/files.tsv" >"$T/build/web-llvm/manifest.json"
     sum <"$T/files.tsv"
 }
 fresh() {
@@ -100,6 +100,16 @@ wrong "a missing file that the manifest does not have either" "manifest.id"
 fresh
 echo x >"$T/build/web-llvm/more"
 wrong "a file more" "is not what its manifest says"
+for change in '.llvm.commit = "1"' '.llvm.tar_sha256 = "1"' '.emscripten = "7.0.4 (1)"' '.options = ""' '.more = 1' 'del(.llvm)'; do
+    fresh
+    jq "$change" "$T/build/web-llvm/manifest.json" >"$T/m" && mv "$T/m" "$T/build/web-llvm/manifest.json"
+    wrong "a manifest with $change" "says something else about the build"
+done
+for change in '.files = {}' 'del(.files)' 'del(.files["licenses/LLVM.txt"])'; do
+    fresh
+    jq "$change" "$T/build/web-llvm/manifest.json" >"$T/m" && mv "$T/m" "$T/build/web-llvm/manifest.json"
+    wrong "a manifest with $change" "is not what its manifest says"
+done
 fresh
 rm "$T/build/web-llvm/manifest.json"
 wrong "no manifest" "no "

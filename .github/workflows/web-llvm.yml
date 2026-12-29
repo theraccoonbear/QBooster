@@ -3,9 +3,9 @@ name: web-llvm
 # The page's own Clang and LLD as WebAssembly (scripts/web-llvm.sh, docs/adr/1728-*.md): built from LLVM's
 # sources when the Actions cache does not have them, then checked. It runs when a file listed below changes:
 # the inputs of the build, and the kit, the page and their checks, which the check job runs with it; and by
-# hand. Started by hand on main it brings the compiler back after GitHub removed it from the cache. ci.yml
-# never builds it: its web-run job tests the page with it when the cache has it. Nothing of the compiler is
-# uploaded: artifacts of a public repository can be downloaded (scripts/web-unpublished-test.sh).
+# hand. ci.yml takes the compiler from the cache or from the browser IDE on the Pages site, and builds it only when
+# its id is new (docs/adr/1767-*.md). Nothing is uploaded here: artifacts of a public repository can be
+# downloaded (scripts/web-unpublished-test.sh).
 on:
   pull_request:
     paths: &paths

@@ -754,7 +754,7 @@ jobs:
       - uses: ./.github/actions/dev-image
       - run: scripts/fetch-web-clang.sh
       - run: scripts/dev.sh make TARGET=wasm web-run-test
-      # our own compiler, when the cache has it; it is built only by web-llvm.yml
+      # our own compiler, when the cache or the published site has it; it is not built for this job
       - id: own
         uses: ./.github/actions/web-llvm
         with: { mode: restore }
@@ -763,7 +763,7 @@ jobs:
       - if: steps.own.outputs.hit != 'true'
         run: echo "::warning::$ABSENT"; echo "$ABSENT" >> "$GITHUB_STEP_SUMMARY"
         env:
-          ABSENT: Our own Clang is not in the Actions cache, so only the interim compiler was tested. Start the workflow web-llvm on main to build it (docs/adr/1728-*.md).
+          ABSENT: Our own Clang is neither in the Actions cache nor published, so only the interim compiler was tested here. The workflow web-llvm and the job web-ide build it (docs/adr/1728-*.md).
 
   # The QB64-PE IDE of the image as a page that builds and runs programs by itself (docs/adr/1711-*.md),
   # in headless Chrome. What the site publishes of it (scripts/web-ide-publish.sh, docs/adr/1767-*.md) is kept
@@ -777,7 +777,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/dev-image
-      - run: scripts/fetch-web-clang.sh
+      # our own compiler: from the cache or the published site; only a new one is built here (docs/adr/1767-*.md)
+      - uses: ./.github/actions/web-llvm
+        with: { mode: need }
       - run: scripts/dev.sh make TARGET=wasm web-ide-test
       - run: scripts/dev.sh scripts/web-ide-publish.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
