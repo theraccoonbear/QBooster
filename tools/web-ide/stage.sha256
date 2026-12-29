@@ -1,0 +1,19 @@
+# The files that the browser IDE has in its data package, all that is published of QB64-PE 4.5.0's files as they
+# are (docs/adr/1767-*.md). scripts/web-ide-stage.sh takes them from the install of the project's image;
+# scripts/web-ide-check.sh allows no others. After a change of the image or of that script each difference is
+# read before the list is written again.
+d9d22b098f459a886c28ef000ca4714930fb9d5a66c4b5f8d44a7f7f13c43655  internal/c/parts/core/gl_header_for_parsing/gl.h
+2cf67fa3e9fcb7ff7359cf1080cc83054d1799a110451523a3429729199af4b6  internal/c/parts/core/gl_header_for_parsing/readme.txt
+7aeb2f368f56c6bbeb792fd33891bcf38a438ace48c4ee80518b1f2b870abf07  internal/c/parts/core/gl_header_for_parsing/temp/gl_helper_code.h
+ecc80f1c199a793f99e4178901584ada0879bd3a2e9e6d9199aa0bdb28f0bf9c  internal/c/parts/core/gl_header_for_parsing/temp/gl_kit.bas
+9bc821359e3f5a7daea95c19fc4ff3134d8e77d11f27e4f47b73ed7923af55fa  internal/c/parts/core/gl_header_for_parsing/temp/readme.txt
+69982735b0077a7e592e03a87d2c8b70e862cf62d405288074ba6c76c8d3d54e  internal/support/color/color0.bi
+be33b803ae78a6004cdac3e0c22494b88575a5570dc60ee8151a47fe862c2207  internal/support/color/color32.bi
+f6c01934e21edfea044599e19875ccbd5d667d4ce6b93050d967d76975092606  internal/support/include/afterlastline.bm
+5da7f8fd76b3f58f2cb2a3660e9824ab25172ad279ca32a11901670a2c6c6e87  internal/support/include/aftermain.bas
+857bf18003badca327a04b7124ca7b5a0be3ff2bae46bfdc867a8e441a473b7a  internal/support/include/beforefirstline.bi
+d289e352879f0a5279352fde6ed3cc1f8bf9deae505be44ad2ca56a785e603bc  internal/support/vwatch/vwatch.bi
+f76834653753af1490c0f13c2f87cc8c6d103bb2aac41150c7bdc1cfbc742bb6  internal/support/vwatch/vwatch.bm
+f9359dc0a5ec34b847c75133211666d4b4ad25d64a6a2540d62497f6d3df9f51  internal/support/vwatch/vwatch_stub.bm
+78ca54126b4e75f6b9ca1141e4688dc9114aa097bd2a5d5ad900587a97818049  internal/temp/web-ide.txt
+f42bdb70ec5a3e21438ba028a5c4c7288353e3667302a5cdf741f8ed696028a0  settings/config.ini

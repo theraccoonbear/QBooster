@@ -26,7 +26,8 @@
 #   - each of those apps that has a touch layout in the manifest, with each build, on a phone's
 #     screen (--touch 1): played by touch on its on-screen keys, in landscape and portrait, with the
 #     controls clear of the canvas (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md); the same with
-#     a wrong mapping, which must fail; and ?touch=0, which must show no controls.
+#     a wrong mapping, which must fail; and ?touch=0, which must show no controls;
+#   - the browser IDE, when the site has it: scripts/web-ide-site-test.sh.
 #
 # Runs in the dev image's emscripten stage, which has node, python3 and Chrome's
 # headless shell (QBOOSTER_CHROME):
@@ -99,5 +100,9 @@ for app in $(jq -r '.apps[] | select(.touch != null and (.source.kind == "in-rep
 done
 touchapp=$(jq -r '[.apps[] | select(.touch != null and .source.kind == "in-repo") | .name][0]' "$ROOT/apps/apps.json")
 check 120 --url "${base}site/apps/$touchapp/?touch=0" --wasm jspi --check touchoff --touch 1 --name "$touchapp touch=0"
+# the browser IDE: its page, its files and two versions of it (docs/adr/1767-*.md)
+if [ -d "$ROOT/build/site/ide" ]; then
+    if timeout 2400 scripts/web-ide-site-test.sh "$CHROME" "$ROOT/build/site" "$OUT/ide" </dev/null; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
+fi
 echo "web-site-test: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

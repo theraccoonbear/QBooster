@@ -1,14 +1,17 @@
 // The checks of the page that compiles and runs BASIC (scripts/web-run.sh, docs/adr/1731-*.md), in
 // headless Chrome. Called by scripts/web-run-test.sh.
 //
-// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [NAME...]
-//   URL serves the page; NAME: only these checks (default: all). DIR gets a screenshot of the
-//   graphics program.
+// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [--files DIR] [NAME...]
+//   URL serves the page; NAME: only these checks (default: all but packed, which is for a page changed by
+//   scripts/web-pack.mjs and takes --files, the directory it moved the files to). --shots gets a screenshot
+//   of the graphics program.
 // Prints one line per check, and at the end the times of the first check; exits 0 when all pass.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { Browser, sleep, until } from './web-cdp.mjs';
+import { Faults, KINDS } from './web-faults.mjs';
 
 const opt = {}, names = [];
 for (let i = 2; i < process.argv.length; i++) {
@@ -59,12 +62,13 @@ const expect = (what, got, want) => {
 
 // A tab with the page
 class Tab {
-  static async open(browser, init = '') {
+  static async open(browser, init = '', url = opt.url) {
     const t = new Tab();
+    t.browser = browser;
     t.frames = [];
     t.log = [];
     browser.log = (line) => t.log.push(line);
-    t.page = await browser.page(opt.url, WATCH + init);
+    t.page = await browser.page(url, WATCH + init);
     t.page.on((m) => {
       if (m.method === 'Runtime.executionContextCreated')
         t.frames.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
@@ -144,7 +148,7 @@ class Tab {
       if (!change)
         return this.page.send('Fetch.fulfillRequest', { requestId, responseCode, body: '' });
       const { body } = await this.page.send('Fetch.getResponseBody', { requestId });
-      return this.page.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders, body: change(Buffer.from(body, 'base64')).toString('base64') });
+      return this.page.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: responseHeaders.filter((h) => !/^content-length$/i.test(h.name)), body: change(Buffer.from(body, 'base64')).toString('base64') });
     });
   }
 }
@@ -378,13 +382,47 @@ const checks = {
     expect('a build after it', await t.builds(), 'built');
   },
 
-  async missing(t) {
-    await t.answer('/lib/libqbrt.a', 404);
-    const s = await t.run('PRINT 1\n');
-    expect('a file that is not there', [s.state, s.error].join(), 'error,download');
-    expect('the message', s.message, 'Cannot download kit/lib/libqbrt.a: the server answered 404.');
-    await t.page.send('Fetch.disable');
-    await t.works('a download that failed');
+  // Each file that is loaded after Run, in each way that it can fail to come: once, and the program runs; every
+  // time, and the message says which file, and the next Run works. One of the Builder's stands for all of them, as
+  // they come in one way
+  async faults(t) {
+    const faults = await Faults.start(opt.url);
+    try {
+      const tab = await Tab.open(t.browser, 'window.qbrtPatience = 1500;', faults.url);
+      const why = { missing: 'the server answered 404', refused: 'the connection failed', cut: 'the connection failed', silent: 'nothing came for 2 seconds', stuck: 'nothing came for 2 seconds' };
+      let fresh = () => tab.page.eval('qbrtRun.builder = new qbrtRun.Builder({}); 1');
+      const program = '$CONSOLE:ONLY\nPRINT 1\nSYSTEM\n';
+      for (const path of ['files.json', 'worker.mjs', 'kit/lib/libqbrt.a', 'program/index.html', 'program/program.js', 'program/page.js'])
+        for (const kind of Object.keys(KINDS)) {
+          const frame = path.startsWith('program/');
+          // the Builder keeps what it has, which the frame is not part of
+          if (frame)
+            fresh = () => {};
+          if (kind === 'slow') {
+            // the frame's files are small, and are waited for in all, not by their parts
+            faults.harm('/' + path, kind, 1000, { gap: frame ? 100 : 300 });
+            await fresh();
+            expect(`${path}, slow`, (await tab.run(program)).message, '');
+            continue;
+          }
+          faults.harm('/' + path, kind, 1);
+          await fresh();
+          expect(`${path}, once ${kind}`, [(await tab.run(program)).message, faults.times].join(), ',0');
+          faults.harm('/' + path, kind, 1000);
+          await fresh();
+          const s = await tab.run(program);
+          expect(`${path}, always ${kind}`, [s.state, s.error, s.frames].join(), 'error,download,0');
+          if (frame)
+            expect(`${path}, always ${kind}: the message`, s.message.startsWith('Cannot load program/') && s.message.split(', a part')[0].includes(path)
+              && s.message.endsWith(', a part of this page that runs programs. Check the connection and start the program again.'), true) || t.log.push(s.message);
+          else
+            expect(`${path}, always ${kind}: the message`, s.message, `Cannot download ${path}: ${why[kind]}. Check the connection and try again.`);
+        }
+      faults.harm('', '', 0);
+      await tab.works('files that did not come');
+    } finally {
+      faults.close();
+    }
   },
 
   async wronghash(t) {
@@ -395,32 +433,78 @@ const checks = {
       });
       const s = await t.run('PRINT 1\n');
       expect(path + ' changed', [s.state, s.error].join(), 'error,download');
-      expect('the message', s.message, path + ' is not the file this page was made with: its checksum differs. Reload the page to try again.');
+      expect('the message', s.message, path + ' is not the file this page was made with: its checksum differs. Check the connection and try again.');
       await t.page.send('Fetch.disable');
       t.page.handlers.pop();
     }
     await t.works('a download with a wrong checksum');
   },
 
-  async noworker(t) {
-    await t.answer('/worker.mjs', 404);
-    const s = await t.run('PRINT 1\n');
-    expect('no worker', [s.state, s.error].join(), 'error,download');
-    expect('the message', s.message, /^The worker that runs the compiler did not start: /);
-    await t.page.send('Fetch.disable');
-    await t.works('a worker that did not start');
-  },
-
-  async noframe(t) {
-    for (const [path, message] of [['/program/index.html', /cannot load program\/index\.html/], ['/program/program.js', /cannot load program\/index\.html or program\/program\.js/], ['/program/page.js', /cannot load http\S*page\.js/]]) {
-      await t.answer(path, 404);
-      const s = await t.run('PRINT 1\n');
-      expect(path + ' missing', [s.state, s.error, s.frames].join(), 'error,module,0');
-      expect('the message', s.message, message);
+  async packed(t) {
+    const path = 'kit/lib/libqbrt.a';
+    const { file, total, packed } = await t.page.eval(`fetch('files.json').then((r) => r.json()).then(({ files }) => ({ file: files['${path}'],
+      total: Object.values(files).reduce((sum, f) => sum + f.packed, 0), packed: Object.values(files).every((f) => /^\\.\\.\\/files\\/[0-9a-f]{64}\\.gz$/.test(f.url)) }))`);
+    expect('every file is one of the shared ones', packed, true);
+    // each case starts with a builder that has downloaded nothing
+    const fresh = () => t.page.eval('window.__last = null; window.__over = false; qbrtRun.builder = new qbrtRun.Builder({ onprogress: (step, done, total) => { if (step === "download") { __over ||= done > total; __last = [done, total]; } } }); 1');
+    const progress = async () => JSON.stringify(await t.page.eval('[__last, __over]'));
+    const differs = path + ' is not the file this page was made with: its checksum differs. Check the connection and try again.';
+    const name = '/' + file.url.split('/').pop();
+    const unpacked = gunzipSync(readFileSync(join(opt.files, name)));
+    const damaged = (b) => { b[b.length >> 1] ^= 1; return b; };
+    await fresh();
+    await t.works('compressed downloads');
+    expect('the progress counts compressed bytes', await progress(), JSON.stringify([[total, total], false]));
+    let asked = 0;
+    const cases = {
+      'a damaged file': [damaged, differs, 2],
+      'a file cut short': [(b) => b.subarray(0, b.length >> 1), differs, 2],
+      'a file with more in it': [() => gzipSync(Buffer.concat([unpacked, unpacked])), differs, 2],
+      'another file of the same size': [() => gzipSync(damaged(Buffer.from(unpacked))), differs, 2],
+      'a file that is damaged the first time': [(b) => (asked === 1 ? damaged(b) : b), '', 2],
+      'a file the server has unpacked': [() => unpacked, '', 1],
+    };
+    for (const [what, [change, message, times]] of Object.entries(cases)) {
+      asked = 0;
+      await t.answer(name, 200, (b) => { t.log.push(`${what}: request ${++asked}, ${b.length} bytes`); return change(b); });
+      await fresh();
+      const s = await t.run('$CONSOLE:ONLY\nPRINT 1\nSYSTEM\n');
+      expect(what, [s.state, s.error ?? '', s.message].join(), message ? 'error,download,' + message : 'ended,,');
+      expect(what + ': requests', asked, times);
+      expect(what + ': the progress stays within the total', await progress(), /,false\]$/);
       await t.page.send('Fetch.disable');
       t.page.handlers.pop();
     }
-    await t.works('a frame that did not load');
+    // with the browser's own cache, which keeps every answer, that a file is missing too
+    const real = join(opt.files, name), good = readFileSync(real), missing = `Cannot download ${path}: the server answered 404. Check the connection and try again.`;
+    const at = {
+      'a file that was missing': [() => renameSync(real, real + '.away'), missing, () => renameSync(real + '.away', real)],
+      'a file that was damaged': [() => writeFileSync(real, damaged(Buffer.from(good))), differs, () => writeFileSync(real, good)],
+    };
+    for (const [what, [harm, message, repair]] of Object.entries(at)) {
+      await t.page.send('Network.clearBrowserCache');
+      harm();
+      await fresh();
+      expect(what + ': while it is', (await t.run('PRINT 1\n')).message, message);
+      repair();
+      await fresh();
+      await t.works(what);
+    }
+    // what is kept and good is not asked for again
+    renameSync(real, real + '.away');
+    await fresh();
+    await t.works('a download that the browser has kept');
+    renameSync(real + '.away', real);
+    return `${total} bytes`;
+  },
+
+  async noworker(t) {
+    await t.answer('/worker.mjs', 200, () => Buffer.from('<html>'));
+    const s = await t.run('PRINT 1\n');
+    expect('a worker that is no script', [s.state, s.error].join(), 'error,download');
+    expect('the message', s.message, /^The worker that runs the compiler did not start: /);
+    await t.page.send('Fetch.disable');
+    await t.works('a worker that did not start');
   },
 
   // The page's own scripts, which nothing checks: one that is missing is reported.
@@ -622,7 +706,7 @@ const checks = {
       return got.join('\\n');
     })()`);
     expect('frames', got, ['of this site: failed its frame is not sandboxed', 'of another site: failed its frame is not sandboxed',
-      'sandboxed: waiting, ran null', 'sandboxed, a message of another window: waiting'].join('\n'));
+      'sandboxed: loading, waiting, ran null', 'sandboxed, a message of another window: loading, waiting'].join('\n'));
   },
 
   // Script in the frame can send the page anything: it is ignored, or shown, and Stop still works.
@@ -725,11 +809,13 @@ const checks = {
     return `${got.length} files as qb64pe's; first output after ${Math.round(s.times.output)} ms`;
   },
 };
+// Checks of a page whose files scripts/web-pack.mjs has moved, run by name only
+const PACKED = ['packed'];
 const NOJSPI = 'delete WebAssembly.Suspending; delete WebAssembly.promising;';
 const chromes = { memory: ['--js-flags=--wasm-max-mem-pages=560'], noroom: ['--js-flags=--wasm-max-mem-pages=560'], stopstuck: ['--site-per-process'] };
 
 let failed = 0;
-for (const name of names.length ? names : Object.keys(checks)) {
+for (const name of names.length ? names : Object.keys(checks).filter((n) => !PACKED.includes(n))) {
   if (!checks[name]) {
     console.error('web-run-test: no check ' + name);
     process.exit(2);
@@ -740,8 +826,9 @@ for (const name of names.length ? names : Object.keys(checks)) {
   try {
     browser = await Browser.launch(opt.chrome, { args: chromes[name] ?? [] });
     tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : '');
-    // a page that hangs answers nothing
-    const late = sleep(240000).then(() => { throw new Error('no result after 240 s'); });
+    // a page that hangs answers nothing; faults waits for each file that does not come
+    const seconds = name === 'faults' ? 900 : 240;
+    const late = sleep(seconds * 1000).then(() => { throw new Error(`no result after ${seconds} s`); });
     late.catch(() => {});
     note = await Promise.race([checks[name](tab), late]) ?? '';
   } catch (e) {

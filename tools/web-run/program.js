@@ -2,8 +2,8 @@
 // page and hands it to the browser page code of every other program, page.js and the kit's glue
 // (docs/adr/1066-*.md, 1728), which stay as they are. The frame is sandboxed, with an origin of its own.
 //
-// To the page:   { state: 'waiting' }, then 'output' at the first text or frame, and at the end 'ended'
-//                with the exit status as code, and frames true when it showed a window, 'failed' with a
+// To the page:   { state: 'loading' }, then 'waiting' when page.js is there too, or 'missing'; after the program
+//                has come, 'output' at the first text or frame, and at the end 'ended' with the exit status as code, and frames true when it showed a window, 'failed' with a
 //                text when the module cannot start, or 'crashed' with a text when it stops by itself in
 //                another way than a program ends
 // From the page: { wasm, glue, args, files }: the bytes of the module and of the glue, the program's
@@ -29,6 +29,14 @@
 
   function begin(given) {
     window.qbrtConfig = { name: 'program', program: '/app/program', args: given.args || [], title: 'Program' };
+    // page.js asks for the glue, whose bytes the page has checked, and for the module, which goes in below
+    window.qbrtLoad = function (url, read) { return Promise.resolve(/\.js$/.test(url) ? read(new Response(given.glue)) : null); };
+    window.qbrtLoad.run = function (text) {
+      var glue = document.createElement('script');
+      glue.textContent = text;
+      document.body.appendChild(glue);
+    };
+    window.qbrtLoad.failed = failed;
     var script = document.createElement('script');
     script.src = 'page.js';
     script.onload = function () {
@@ -74,12 +82,6 @@
       };
     };
     document.body.appendChild(script);
-    // the next script is the glue, which page.js asks for by its address: the page has checked these bytes
-    document.body.appendChild = function (glue) {
-      delete document.body.appendChild;
-      glue.src = URL.createObjectURL(new Blob([given.glue], { type: 'text/javascript' }));
-      return document.body.appendChild(glue);
-    };
   }
 
   if (self.origin !== 'null') {
@@ -92,10 +94,18 @@
     if (e.source === parent && e.data && e.data.wasm && e.data.glue)
       begin(e.data);
   });
-  // page.js or the glue cannot be loaded
+  // page.js cannot be loaded after all
   window.addEventListener('error', function (e) {
     if (e.target && e.target.src)
       failed('cannot load ' + e.target.src);
   }, true);
-  tell('waiting');
+  // page.js before the program: once the page has handed that over, there is nothing left to wait for
+  tell('loading');
+  var ahead = document.createElement('link');
+  ahead.rel = 'preload';
+  ahead.as = 'script';
+  ahead.onload = function () { tell('waiting'); };
+  ahead.onerror = function () { tell('missing'); };
+  ahead.href = 'page.js';
+  document.head.appendChild(ahead);
 })();

@@ -6,8 +6,9 @@
 //
 // element gets the frame; the program is what program.js takes, and its wasm is moved to the frame. on has
 // functions: started(); output() at the first text or frame; ended(code, frames), frames true when it showed a
-// window; crashed(text) when the program
-// stopped by itself in another way; failed(text) when it cannot start, after which the frame is gone.
+// window; crashed(text) when the program stopped by itself in another way; failed(text, loading) when it cannot
+// start, after which the frame is gone: loading is true when a file of the frame did not come, and text is then
+// all there is to say.
 export class ProgramFrame {
   #frame = null;
   #started = false;
@@ -32,7 +33,12 @@ export class ProgramFrame {
 
   #failed(text) {
     this.close();
-    this.#on.failed(text);
+    this.#on.failed(text, false);
+  }
+
+  #missing(file) {
+    this.close();
+    this.#on.failed(`Cannot load ${file}, a part of this page that runs programs. Check the connection and start the program again.`, true);
   }
 
   // Sandboxed without allow-same-origin: the frame has an origin of its own, so the program reaches
@@ -46,15 +52,38 @@ export class ProgramFrame {
     f.inert = true;
     f.src = new URL('program/index.html', import.meta.url);
     const waits = () => this.#frame === f && !this.#started;
+    const patience = window.qbrtPatience ?? 30000;
+    let limit, said = false;
+    // in a new frame after a pause, when one is left
+    const again = (left, pause, file) => {
+      clearTimeout(limit);
+      f.remove();
+      setTimeout(() => {
+        if (waits() && left > 0)
+          this.#show(element, left);
+        else if (waits())
+          this.#missing(file);
+      }, pause);
+    };
+    // a file that does not come is asked for once more
+    const once = Math.min(tries, 2) - 1;
     // What the frame says is only taken when it has the form that program.js gives it: a program that got
     // hold of the frame's script could send anything.
     const hear = (m) => {
+      said = true;
       const text = typeof m?.text === 'string' ? m.text.slice(0, 10000) : null;
       if (m?.state === 'failed' && text !== null) {
         this.#failed(text);
       } else if (waits()) {
+        if (m?.state === 'loading') {
+          clearTimeout(limit);
+          limit = setTimeout(() => waits() && again(once, 0, 'program/page.js'), patience);
+        } else if (m?.state === 'missing') {
+          again(once, patience / 15, 'program/page.js');
+        }
         if (m?.state !== 'waiting')
           return;
+        clearTimeout(limit);
         f.contentWindow.postMessage(this.#program, '*', [this.#program.wasm.buffer]);
         this.#started = true;
         this.#program = null;
@@ -76,20 +105,12 @@ export class ProgramFrame {
         hear(e.data);
     };
     window.addEventListener('message', listen);
-    f.addEventListener('load', () => setTimeout(() => waits() && this.#failed('cannot load program/index.html or program/program.js'), 1000));
+    // it is there, and its script is not
+    f.addEventListener('load', () => setTimeout(() => waits() && !said && again(once, 0, 'program/index.html or program/program.js'), 1000));
     // A stopped program that let nothing in may still run in the browser's process for such frames, and
-    // this frame then waits behind it. The process ends when it has no frame: try again after a pause.
-    setTimeout(() => {
-      if (!waits())
-        return;
-      f.remove();
-      setTimeout(() => {
-        if (waits() && tries > 1)
-          this.#show(element, tries - 1);
-        else if (waits())
-          this.#failed('its frame did not start');
-      }, 2000);
-    }, 4000);
+    // this frame then waits behind it. The process ends when it has no frame: try again after a pause. The last
+    // one gets the time that a slow connection needs.
+    limit = setTimeout(() => waits() && again(tries - 1, Math.min(2000, patience), 'program/index.html or program/program.js'), tries > 1 ? Math.min(4000, patience) : patience);
     element.append(f);
   }
 }

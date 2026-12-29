@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Serve a directory built by scripts/web-build.sh on 127.0.0.1 (docs/adr/1066-*.md).
 
-usage: scripts/web-serve.py [--port N] DIR
+usage: scripts/web-serve.py [--port N] [--max-age N] DIR
 
 A static server: the page needs no special headers (no COOP/COEP; it uses no
 SharedArrayBuffer), only the right types, which are set here for .wasm, .js
@@ -14,6 +14,10 @@ with PREFIX to URL plus the rest of the path, and returns the answer as it
 came: so a page can reach a server on another port of this host as its own
 origin, without CORS (scripts/web-test.sh puts SSS's mock HTTP server under
 /mock/; docs/adr/1067-*.md).
+
+--max-age N: a file may be kept by the browser, for N seconds without a question,
+and an error is sent as GitHub Pages sends it, with an ETag and no word about
+keeping it (docs/adr/1767-*.md). Without it nothing may be kept.
 """
 import argparse
 import functools
@@ -38,9 +42,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     }
 
     proxies = []
+    max_age = None
+
+    def send_response(self, code, message=None):
+        self.code = code
+        super().send_response(code, message)
 
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
+        if self.max_age is None:
+            self.send_header("Cache-Control", "no-store")
+        elif self.code >= 400:
+            self.send_header("ETag", '"error"')
+        else:
+            self.send_header("Cache-Control", "max-age=%d" % self.max_age)
         super().end_headers()
 
     def forward(self):
@@ -97,6 +111,7 @@ def main():
     ap = argparse.ArgumentParser(description="Serve a web build on 127.0.0.1.")
     ap.add_argument("--port", type=int, default=8066)
     ap.add_argument("--proxy", action="append", default=[], metavar="PREFIX=URL")
+    ap.add_argument("--max-age", type=int, metavar="N")
     ap.add_argument("dir")
     a = ap.parse_args()
     for p in a.proxy:
@@ -104,6 +119,7 @@ def main():
         if not sep or not prefix.startswith("/") or not target.startswith("http://"):
             ap.error("--proxy %s: PREFIX=http://HOST:PORT/PATH" % p)
         Handler.proxies.append((prefix, target))
+    Handler.max_age = a.max_age
     handler = functools.partial(Handler, directory=a.dir)
     with http.server.ThreadingHTTPServer(("127.0.0.1", a.port), handler) as srv:
         print("http://127.0.0.1:%d/" % srv.server_address[1], flush=True)
