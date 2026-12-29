@@ -4,7 +4,7 @@
 # SSS's goldens exactly as SSS compares them (tools/imgdiff.bas, tolerance 0,
 # the scenes' masks).
 #
-# usage: scripts/sss-render.sh [--qb64pe] [--no-build] [-j N] [SCENE ...]
+# usage: scripts/sss-render.sh [--qb64pe] [--no-build] [-j N] [--part K/N] [--list] [SCENE ...]
 #
 #   (default)  qbooster builds of sss.bas and tools/imgdiff.bas; checks imgdiff
 #              against conformance/sss-game/imgdiff.txt, then gates on the ratchet
@@ -13,6 +13,8 @@
 #              scripts/sss-game-oracle.sh uses it to record the qb64pe baseline.
 #   --no-build use the builds scripts/sss-game.sh already made
 #   -j N       scenes at once (default QBOOSTER_JOBS, else the number of CPUs)
+#   --part K/N part K of N of all scenes: they are dealt out in the order in which they start
+#   --list     print the scenes in the order in which they start, and run nothing
 #   SCENE      only these scenes (names of tests/render/scenes/*.txt); default all
 #
 # Each scene runs in a launch tree of its own, build/sss-render/<builder>/tree/SCENE:
@@ -26,9 +28,12 @@
 # scripts/sss-shims/ is first on PATH: its xvfb-run runs the game directly,
 # because the headless backend needs no X server.
 #
+# The scenes that take longest start first: slingshot2*, which take minutes each under qemu (#540), then by
+# the last frame that is compared.
+#
 # Results: build/sss-render/<builder>/results.tsv, one line per scene:
 #   scene, group, status (pass, differ: a frame does not match its golden, or error:
-#   no screenshot, a non-zero exit or a timeout), frames ("100:match 160:differ")
+#   no screenshot, a non-zero exit or a timeout), frames ("100:match 160:differ"), seconds
 # and for each scene log/SCENE.log (run.sh's output) and out/SCENE/ (the
 # screenshots, and diff-N.png for each frame that differs: red differs, blue masked).
 #
@@ -54,6 +59,8 @@ die() { echo "sss-render: $*" >&2; exit 2; }
 
 BUILDER=qbooster
 BUILD=1
+PART=
+LIST=0
 JOBS=${QBOOSTER_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 while [ $# -gt 0 ]; do
     case $1 in
@@ -61,7 +68,9 @@ while [ $# -gt 0 ]; do
     --no-build) BUILD=0 ;;
     -j) [ $# -ge 2 ] || die "-j needs a number"; JOBS=$2; shift ;;
     -j*) JOBS=${1#-j} ;;
-    -*) die "usage: $0 [--qb64pe] [--no-build] [-j N] [SCENE ...]" ;;
+    --part) [[ ${2:-} =~ ^([1-9])/([1-9])$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] || die "--part needs K/N"; PART=$2; shift ;;
+    --list) LIST=1 ;;
+    -*) die "usage: $0 [--qb64pe] [--no-build] [-j N] [--part K/N] [--list] [SCENE ...]" ;;
     *) break ;;
     esac
     shift
@@ -75,6 +84,31 @@ SSS=${SSS_DIR:+$(SSS_DIR=$SSS_DIR scripts/fetch-sss.sh | tail -n 1)}
 [ -n "$SSS" ] || SSS=$(scripts/fetch-sss.sh | tail -n 1)
 [ -x "$SSS/tests/render/run.sh" ] || die "no tests/render/run.sh in $SSS"
 SSS=$(cd "$SSS" && pwd -P)
+
+if [ $# -gt 0 ]; then
+    [ -z "$PART" ] || die "--part is a part of all scenes"
+    scenes=("$@")
+else
+    # in byte order, whatever the host's locale
+    mapfile -t scenes < <(for f in "$SSS"/tests/render/scenes/*.txt; do basename "$f" .txt; done | LC_ALL=C sort)
+fi
+mapfile -t order < <(for s in "${scenes[@]}"; do
+    last=$(sed -n 's/^#! *shots: *//p' "$SSS/tests/render/scenes/$s.txt" 2>/dev/null | tr -s ', ' '\n' | sort -n | tail -n 1)
+    case $s in slingshot2*) last=1000000 ;; esac
+    printf '%s\t%s\n' "${last:-0}" "$s"
+done | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 | cut -f 2)
+if [ -n "$PART" ]; then
+    # a scene that has to pass and is in no part would go unnoticed
+    gone=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$RATCHET" | tr -d '\r' | grep -vxF -f <(printf '%s\n' "${scenes[@]}"))
+    [ -z "$gone" ] || die "SSS has no scene $gone, which conformance/sss-render-passing.txt lists"
+    mapfile -t order < <(printf '%s\n' "${order[@]}" | awk -v k="${PART%/*}" -v n="${PART#*/}" 'NR % n == k % n')
+    mapfile -t scenes < <(printf '%s\n' "${order[@]}" | LC_ALL=C sort)
+    set -- "${scenes[@]}"
+fi
+if [ "$LIST" = 1 ]; then
+    printf '%s\n' "${order[@]}"
+    exit
+fi
 
 if [ "$BUILDER" = qbooster ]; then
     [ "$BUILD" = 0 ] || scripts/sss-game.sh sss.bas tools/imgdiff.bas || die "scripts/sss-game.sh failed"
@@ -91,13 +125,6 @@ export PATH
 OUT="$ROOT/build/sss-render/$BUILDER"
 rm -rf "$OUT"
 mkdir -p "$OUT/tree" "$OUT/log" "$OUT/out" "$OUT/res"
-
-if [ $# -gt 0 ]; then
-    scenes=("$@")
-else
-    # in byte order, whatever the host's locale
-    mapfile -t scenes < <(for f in "$SSS"/tests/render/scenes/*.txt; do basename "$f" .txt; done | LC_ALL=C sort)
-fi
 
 group_of() {
     if [ "$(sed -n 's/^#! *group: *//p' "$SSS/tests/render/scenes/$1.txt" 2>/dev/null)" = gameplay ]; then
@@ -132,7 +159,7 @@ make_tree() { # SCENE
 
 # One scene through run.sh; leaves res/SCENE.tsv.
 render_scene() { # SCENE
-    local s=$1 t="$OUT/tree/$1" log="$OUT/log/$1.log" status frames fr verdict result shots
+    local s=$1 t="$OUT/tree/$1" log="$OUT/log/$1.log" began=$SECONDS status frames fr verdict result shots
     make_tree "$s"
     (cd "$t" && timeout "$RUN_TIMEOUT" tests/render/run.sh --no-build "$s" </dev/null >"$log" 2>&1)
     status=$?
@@ -159,12 +186,12 @@ render_scene() { # SCENE
     elif [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
         result=error
     fi
-    printf '%s\t%s\t%s\t%s\n' "$s" "$(group_of "$s")" "$result" "${frames# }" >"$OUT/res/$s.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$s" "$(group_of "$s")" "$result" "${frames# }" "$((SECONDS - began))" >"$OUT/res/$s.tsv"
 }
 
 trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
 start=$SECONDS
-for s in "${scenes[@]}"; do
+for s in "${order[@]}"; do
     [ -f "$SSS/tests/render/scenes/$s.txt" ] || die "no scene $s in $SSS/tests/render/scenes"
     while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do
         wait -n 2>/dev/null || true
@@ -184,7 +211,7 @@ for s in "${scenes[@]}"; do
 done
 
 echo "SSS render scenes, $BUILDER build (SSS $(git -C "$SSS" rev-parse --short=12 HEAD 2>/dev/null || echo unknown))"
-awk -F'\t' '{ printf "%-20s %-9s %-7s %s\n", $1, $2, $3, $4 }' "$OUT/results.tsv"
+awk -F'\t' '{ printf "%-20s %-9s %-7s %4ss %s\n", $1, $2, $3, $5, $4 }' "$OUT/results.tsv"
 n_scenes=$(wc -l <"$OUT/results.tsv" | tr -d ' ')
 n_pass=$(awk -F'\t' '$3 == "pass"' "$OUT/results.tsv" | wc -l | tr -d ' ')
 n_frames=$(awk -F'\t' '{ n += split($4, a, " ") } END { print n + 0 }' "$OUT/results.tsv")

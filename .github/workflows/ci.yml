@@ -720,6 +720,10 @@ jobs:
     needs: changes
     if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'web') }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        wasm: [jspi, asyncify]
     env:
       QBOOSTER_DEV_TARGET: emscripten
     steps:
@@ -728,14 +732,15 @@ jobs:
       - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=jspi WERROR=1
       - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=asyncify WERROR=1
       - uses: ./.github/actions/sss
-      - run: scripts/dev.sh make TARGET=wasm web-test
+      - run: scripts/dev.sh make TARGET=wasm web-test WEB_WASM=${{ matrix.wasm }}
         env:
           SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
           SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: web
+          # both have the page with both builds; the one called web is the page to download
+          name: ${{ matrix.wasm == 'jspi' && 'web' || 'web-asyncify' }}
           path: |
             build/web/
             build/web-test/*.png
@@ -1440,7 +1445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [cases, render]
+        part: [cases, playthrough, render-1, render-2]
     env:
       QBOOSTER_DEV_TARGET: wiiu
     steps:
@@ -1449,14 +1454,20 @@ jobs:
       - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1
       - if: matrix.part == 'cases'
         run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
-      - uses: ./.github/actions/sss
-      - run: scripts/dev.sh make TARGET=wiiu-linux sss-game
+      - if: matrix.part != 'cases'
+        uses: ./.github/actions/sss
+      - if: matrix.part != 'cases'
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-game
       # the slingshot2 scenes take most of the default 300 s a scene gets under qemu (#540)
-      - if: matrix.part == 'render'
-        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)"
+      - if: matrix.part == 'render-1'
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)" RENDER_PART=1/2
         env:
           QBOOSTER_RENDER_TIMEOUT: "900"
-      - if: ${{ matrix.part == 'cases' && !cancelled() }}
+      - if: matrix.part == 'render-2'
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)" RENDER_PART=2/2
+        env:
+          QBOOSTER_RENDER_TIMEOUT: "900"
+      - if: matrix.part == 'playthrough'
         run: scripts/dev.sh make TARGET=wiiu-linux sss-playthrough
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
