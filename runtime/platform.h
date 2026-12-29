@@ -239,7 +239,8 @@ int qbrt_plat_poll_input(qbrt_input_event *ev);
  * none ever will: a window or a frontend (the sdl2 backend with a window, the
  * browser, a libretro core) always can; the headless backend only while its
  * input script (QBRT_INPUT) has steps left. END in a program without $CONSOLE
- * waits for a key only while this is 1 (docs/adr/1628-*.md). */
+ * (docs/adr/1628-*.md) and INPUT on the screen (docs/adr/1599-*.md) wait for a key only
+ * while this is 1. */
 int qbrt_plat_key_can_arrive(void);
 
 /* Game controllers (_DEVICES, _DEVICEINPUT, _BUTTON, _AXIS; docs/adr/1056-*.md).

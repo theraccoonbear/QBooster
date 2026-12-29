@@ -243,6 +243,22 @@ const checks = {
     expect('the focus after the end', await t.page.eval('document.activeElement.id'), 'run');
   },
 
+  // INPUT on the program's screen is answered with the keys (docs/adr/1599-*.md); a console program has
+  // no input here, and ends at its first INPUT
+  async input(t) {
+    await t.start('$CONSOLE\nINPUT "Name"; n$\n_DEST _CONSOLE\nPRINT "Hello, "; n$\nSYSTEM\n');
+    await t.wait('running', 'error');
+    await until('the cursor of INPUT', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2').catch(() => false));
+    for (const [code, key] of [['KeyA', 'a'], ['KeyD', 'd'], ['KeyA', 'a'], ['Enter', 'Enter']]) {
+      await t.page.key('keyDown', code, key);
+      await t.page.key('keyUp', code, key);
+    }
+    expect('after Enter', (await t.wait('ended', 'error')).state, 'ended');
+    expect('the answer', await t.output(), 'Hello, ada\n');
+    const s = await t.run('$CONSOLE:ONLY\nPRINT "before"\nINPUT a$\nPRINT "after"\nSYSTEM\n');
+    expect('a console program', s.code + ' ' + s.status, '1 The program ended with status 1');
+  },
+
   // A program on a phone: it has the page, and is typed to by the phone's keyboard, by touch alone
   // (docs/adr/1779-*.md; what the emulation leaves out: scripts/web-test-keyboard.mjs)
   async phone(t) {

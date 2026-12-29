@@ -48,7 +48,7 @@ static long close_at = -1;
 static int n_feeds;
 static struct {
     long at;
-    char text[256];
+    char text[2048];
 } feeds[MAX_FEEDS];
 
 static void fail(const char *what) {

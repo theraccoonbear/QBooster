@@ -308,6 +308,9 @@ void qbrt_file_ctx_end(void);
 
 void qbrt_program(void);   /* defined by the generated code */
 void qbrt_end(int code);   /* END [code] */
+/* A wait for a key that can never arrive (qbrt_plat_key_can_arrive): ends the program with
+ * msg on stderr and status 1. */
+void qbrt_no_key(const char *msg);
 void qbrt_system(int code); /* SYSTEM */
 
 /* Host-driven execution (core/qbrt_host.c, docs/adr/1062-*.md). In the
@@ -1088,6 +1091,16 @@ int64_t qbrt_ubound(qbrt_array *a, int32_t dim);
 static inline int64_t qbrt_arr_check(int64_t off, int64_t n) {
     if ((uint64_t)off < (uint64_t)n)
         return off;
+    if (!qbrt_new_error)
+        qbrt_new_error = 9;
+    return 0;
+}
+
+/* 1 when the offset is still inside after a FUNCTION may have changed the array; else error 9,
+ * and nothing may be stored (qb64pe writes behind the array's memory). */
+static inline int qbrt_arr_has(int64_t off, int64_t n) {
+    if ((uint64_t)off < (uint64_t)n)
+        return 1;
     if (!qbrt_new_error)
         qbrt_new_error = 9;
     return 0;

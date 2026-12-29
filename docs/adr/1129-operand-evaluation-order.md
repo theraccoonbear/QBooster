@@ -26,14 +26,14 @@ g++ folds more than rule 3. With unary minus, NOT or a comparison as an operand 
 ## Decision
 
 - The emitter (`compiler/src/emit.c`, "evaluation order") orders the operands of a binary operator, the arguments of a call (FUNCTION, SUB, builtin function, generic builtin statement) and the subscripts of an array element by rules 1 to 5. Where the order can be observed, that is when one operand calls a FUNCTION or a stateful builtin (RND, `_NEWIMAGE`, `_KEYHIT`, `_DEVICEINPUT`, `INKEY$`, `_MOUSEINPUT`, `INPUT$`) and at least two operands are not constants, every operand but the last one evaluated is stored first in a temporary with the comma operator: `(qbt1 = F_F(&V_V_S), qbt1 + V_V_S)`. Temporaries have the operand's C type (`Expr.ct`; `qbrt_str *` for strings; a pointer for an element passed by reference), are declared once per operand with the function's other locals (file-scope statics for the module code), and are named `qbtN`.
-- An assignment to a subscripted TYPE element whose value or subscripts call a FUNCTION stores the value in a block-local temporary of the element's type before the element is addressed (rule 6). Array elements already compute their offset first.
+- An assignment to a subscripted TYPE element whose value or subscripts call a FUNCTION stores the value in a block-local temporary of the element's type before the element is addressed (rule 6). The address of an array element is taken after the last call of the statement, since the call can resize the array; its subscripts keep their place in the order (ADR-1822).
 - Expressions where no FUNCTION or stateful builtin can be observed are emitted as before.
 
 ## Consequences
 
 - The order no longer depends on the C compiler: macOS (clang), arm and x86-64 builds print what x86-64 qb64pe prints for the modelled forms (ADR-1036).
 - SSS `backdrop_test` passes and joins the ratchet.
-- The model follows g++ folds only as far as rule 3; an expression that hits another fold (#137) can still differ from qb64pe. A builtin statement with its own emit hook (file statements, `LINE`, ...) keeps C's order for its arguments.
+- The model follows g++ folds only as far as rule 3; an expression that hits another fold (#137) can still differ from qb64pe. A builtin statement with its own emit hook (`OPEN`, `LINE`, ...) keeps C's order for its arguments, except those that take the address of an array element (ADR-1822).
 - If qb64pe's compiler changes (another GCC version, or clang on macOS), qb64pe's own output can change for these forms; the cases pin the x86-64 g++ behaviour.
 
 ## Evidence
