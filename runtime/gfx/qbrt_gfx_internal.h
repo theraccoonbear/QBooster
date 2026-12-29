@@ -240,6 +240,11 @@ uint32_t *qbrt_gfx_text_pixels(const qbrt_img *im, int32_t *w, int32_t *h);
  * qbrt_gfx_ticks_ms), owned by qbrt_text.c and valid until the next call;
  * NULL when out of memory. */
 const uint32_t *qbrt_gfx_text_window(const qbrt_img *im, int32_t *w, int32_t *h);
+/* LOCATE's cursor arguments on a SCREEN page, for the images of the other pages:
+ * passed as qbrt_locate's (4 the cursor, 8 and 16 the shape). */
+void qbrt_gfx_link_cursor(const qbrt_img *wp, int32_t passed);
+/* qbrt_gfx_window_cursor of a text page. */
+int qbrt_gfx_text_cursor_box(const qbrt_img *im, int32_t box[4]);
 
 extern const uint8_t qbrt_font8[256][8];
 extern const uint8_t qbrt_font16[256][16];

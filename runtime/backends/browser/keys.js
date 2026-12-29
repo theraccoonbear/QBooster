@@ -8,8 +8,9 @@
 // USB HID Usage Tables, keyboard page; the runtime's tables then give the
 // qb64pe codes for a pc105 keyboard with the X server's "us" layout
 // (runtime/core/qbrt_keys.c), as for every backend. KeyboardEvent.key, the
-// layout's character, is not used, and there is no text input or IME path:
-// an input method would hide or merge key events (PR #275).
+// layout's character, is not used, and there is no text input or IME path
+// here: an input method hides or merges key events (PR #275). What one writes
+// on a touch device, keyboard.js makes into such events.
 //
 // Modifiers follow the X server's key state, as the sdl2 backend and the
 // headless input script give it: each event carries the modifier and lock
