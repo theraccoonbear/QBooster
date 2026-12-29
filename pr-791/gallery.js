@@ -22,7 +22,7 @@
     c.setAttribute('aria-labelledby', h.id);
     c.appendChild(h);
     c.appendChild(el('p', '', app.description));
-    var play = el('a', 'play', 'Play ' + app.title);
+    var play = el('a', 'play', (app.action || 'Play') + ' ' + app.title);
     play.href = 'apps/' + app.name + '/';
     play.dataset.app = app.name;
     c.appendChild(play);
@@ -58,7 +58,8 @@
       var m = el('p', 'meta');
       m.appendChild(document.createTextNode('Licence: '));
       var l = el('a', '', app.licence.text);
-      l.href = app.licence.url;
+      // the IDE's notices are in ide/, which a preview in pr-N/ takes from the site around it
+      l.href = (/^ide\//.test(app.licence.url) && /\/pr-\d+\/[^\/]*$/.test(location.pathname) ? '../' : '') + app.licence.url;
       m.appendChild(l);
       c.appendChild(m);
     }
