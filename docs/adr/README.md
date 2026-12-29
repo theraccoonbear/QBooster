@@ -132,11 +132,12 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1709](1709-clipboard.md) | Accepted | The clipboard is the program's own store, joined to the system's where there is one |
 | [1710](1710-desktop-dialogs-through-system-tools.md) | Accepted (implemented: #710) | Desktop dialogs are shown through the system's dialog tool; with none, the answer is cancelled |
 | [1711](1711-browser-ide-shell-backend-and-build-time-insertions.md) | Accepted (implemented, #714, but for `$DEBUG` and an Asyncify build, #724) | In a browser build of the QB64-PE IDE, the runtime serves the IDE's SHELL commands and two build-time insertions carry the source text and the error line |
-| [1728](1728-clang-in-the-page-toolchain-and-kit.md) | Accepted (implemented: the kit, #730; the page, #731, ADR-1731; the compiler, #729, which the page uses in CI only) | A browser page compiles QBooster's C with Clang and LLD as WebAssembly, linked against a kit built ahead of time from the pinned Emscripten |
+| [1728](1728-clang-in-the-page-toolchain-and-kit.md) | Accepted (implemented: the kit, #730; the page, #731, ADR-1731; the compiler, #729; in the published IDE, #813) | A browser page compiles QBooster's C with Clang and LLD as WebAssembly, linked against a kit built ahead of time from the pinned Emscripten |
 | [1731](1731-compiling-and-running-basic-in-the-page.md) | Accepted | A page builds BASIC programs in web workers and runs each in a sandboxed frame |
 | [1767](1767-the-browser-ide-on-github-pages.md) | Accepted (implemented, #767; the help files are open, #770) | The browser IDE is published on GitHub Pages, with its large files stored once and every version found by a hash |
 | [1773](1773-the-published-sss-follows-master.md) | Accepted | The published SSS is the newest green commit of its master; the tests keep the pin |
 | [1779](1779-phone-keyboard-in-the-browser-page.md) | Accepted | A phone's own keyboard types to the program, the default where a page names no touch controls |
 | [1802](1802-a-push-to-main-reuses-the-pull-requests-tests.md) | Accepted | A push to `main` does not repeat the tests that its files have passed; every job runs each night |
 | [1803](1803-the-three-slowest-ci-jobs-in-two-parts.md) | Accepted | The three slowest CI jobs run in two parts each |
+| [1822](1822-element-address-last.md) | Accepted | The address of an array element is taken after the last FUNCTION call of its statement |
 <!-- adr-index:end -->

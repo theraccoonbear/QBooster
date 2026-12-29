@@ -8,7 +8,7 @@
 # The build runs where emcc is: here when it is on PATH, else in the dev image's emscripten stage
 # through scripts/dev.sh. --compiler says which Clang and LLD the page gets (docs/adr/1728-*.md): the
 # interim package, the default, which is fetched first (scripts/fetch-web-clang.sh, which needs the network
-# once), or our own build of LLVM, which must be in build/web-llvm (scripts/web-llvm.sh; CI only). Then
+# once), or our own build of LLVM (scripts/fetch-web-llvm.sh, the same). Then
 # scripts/web-serve.py serves the page on http://127.0.0.1:N/ (default 8067) until Ctrl-C, unless
 # --build-only. A port in use is reported before anything is built.
 #
@@ -29,8 +29,8 @@
 #                     unchanged, started by program.js
 #   kit/              the kit (scripts/web-kit.sh)
 #   clang/            the compiler: the interim one with its headers, and rodata.o for its linker
-#                     (tools/web-run/rodata.c), or our own, which uses the kit's headers. Its licenses/ and the
-#                     kit's are not downloaded by build.mjs
+#                     (tools/web-run/rodata.c), or our own, which uses the kit's headers. Its licenses/, with what
+#                     it was built from, and the kit's are not downloaded by build.mjs
 #   qbooster/         qbooster as WebAssembly
 #   files.json        the size and SHA-256 of each file build.mjs downloads, and an id over all of them
 #
@@ -58,8 +58,7 @@ done
 # each letter by itself: a range such as a-z can take in others, depending on the locale
 case "$NAME" in '' | *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) die "--name takes lower-case letters, digits and hyphens, not '$NAME'" ;; esac
 case "$COMPILER" in
-interim) ;;
-own) [ -f "$LLVM/clang.wasm" ] || die "no $LLVM: scripts/web-llvm.sh builds it, in CI only" ;;
+interim | own) ;;
 *) die "--compiler is interim or own, not '$COMPILER'" ;;
 esac
 DEST=$PAGES/$NAME
@@ -92,7 +91,9 @@ build() {
     scripts/web-kit.sh "$KIT" || die "cannot build the kit"
     cp -r "$KIT"/{manifest.json,glue,lib,runtime,sys,clang,licenses} "$OUT/kit/" || exit 2
     if [ "$COMPILER" = own ]; then
-        cp -r "$LLVM"/{clang.mjs,clang.wasm,licenses} "$OUT/clang/" || exit 2
+        cp -r "$LLVM"/{clang.mjs,clang.wasm,licenses} "$OUT/clang/" && cp "$LLVM/manifest.json" "$OUT/clang/licenses/" || exit 2
+        jq -r '"Clang and LLD of the LLVM project, compiled to WebAssembly by QBooster from commit \(.llvm.commit) of https://github.com/llvm/llvm-project, whose files were not changed, with Emscripten \(.emscripten). The manifest has the options of the build and the SHA-256 of each file."' \
+            "$LLVM/manifest.json" >"$OUT/clang/licenses/SOURCE.txt" || exit 2
     else
         cp -r "$CLANG"/{clang.mjs,include,licenses} "$CLANG"/*.wasm "$OUT/clang/" || exit 2
         local llvm
@@ -133,10 +134,16 @@ quiet() { # CMD...: must succeed and print nothing
 }
 
 if command -v emcc >/dev/null 2>&1; then
-    [ "$COMPILER" = own ] || [ -f "$CLANG/clang.mjs" ] || die "no $CLANG: run scripts/fetch-web-clang.sh first, where there is a network"
+    if [ "$COMPILER" = own ]; then
+        [ -f "$LLVM/clang.wasm" ] || die "no $LLVM: run scripts/fetch-web-llvm.sh first, where there is a network"
+    else
+        [ -f "$CLANG/clang.mjs" ] || die "no $CLANG: run scripts/fetch-web-clang.sh first, where there is a network"
+    fi
     build
 else
-    [ "$COMPILER" = own ] || scripts/fetch-web-clang.sh || die "cannot fetch the compiler"
+    fetch=scripts/fetch-web-clang.sh
+    [ "$COMPILER" = interim ] || fetch=scripts/fetch-web-llvm.sh
+    "$fetch" || die "cannot fetch the compiler"
     QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh scripts/web-run.sh --build-only --name "$NAME" --compiler "$COMPILER" || die "the build failed (see above)"
 fi
 [ "$BUILD_ONLY" = 1 ] && exit 0

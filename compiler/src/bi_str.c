@@ -346,6 +346,7 @@ static void sema_mid_stmt(Sema *s, Stmt *st) {
 
 static void emit_mid_stmt(Emitter *E, Stmt *st) {
     StrBuf b;
+    ex_hold(E, (const ExHold[]){{st->value, 0, 1}, {st->args[1], 0, 1}, {st->args[0], 0, 1}, {st->target, 1, 1}}, 4, 0);
     sb_init(&b);
     sb_puts(&b, RT("mid_set") "(");
     ex_string_target(&b, st->target);
@@ -408,9 +409,16 @@ static void sema_asc_stmt(Sema *s, Stmt *st) {
 
 static void emit_asc_stmt(Emitter *E, Stmt *st) {
     StrBuf b;
+    /* a FUNCTION in the position or the code: the target's address is taken after it */
+    int late = st->target->kind != EX_VAR && (ex_calls(st->args[0]) || ex_calls(st->value));
+    if (late)
+        ex_hold(E, (const ExHold[]){{st->target, 1, 1}}, 1, 1);
     sb_init(&b);
     sb_puts(&b, "{ " RT("str") " *qba = ");
-    ex_string_target(&b, st->target);
+    if (late)
+        sb_putc(&b, '0');
+    else
+        ex_string_target(&b, st->target);
     sb_puts(&b, "; int32_t qbp = 1, qbc = 0; if (!" RT("new_error") ") { ");
     if (st->args[0]) {
         sb_puts(&b, "qbp = ");
@@ -419,7 +427,15 @@ static void emit_asc_stmt(Emitter *E, Stmt *st) {
     }
     sb_puts(&b, "qbc = ");
     ex_as(&b, st->value, 'L');
-    sb_puts(&b, "; if (!" RT("new_error") ") " RT("asc_set") "(qba, qbp, qbc); }");
+    sb_puts(&b, "; if (!" RT("new_error") ") ");
+    if (late) {
+        sb_puts(&b, "{ qba = ");
+        ex_string_target(&b, st->target);
+        sb_puts(&b, "; if (!" RT("new_error") ") ");
+    }
+    sb_puts(&b, RT("asc_set") "(qba, qbp, qbc); }");
+    if (late)
+        sb_puts(&b, " }");
     if (st->args[0])
         sb_puts(&b, " }");
     sb_puts(&b, " }");

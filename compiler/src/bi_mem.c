@@ -280,7 +280,24 @@ static void field_offset(StrBuf *b, Expr *e) {
     }
 }
 
+static void emit_mem_call(StrBuf *b, Expr *e);
+
+/* qb64pe's call has the offset of an array element, or of a plain element of one, in it twice, for the
+ * block's address and for its size, so the subscripts are evaluated twice; once when the element of
+ * the TYPE is itself an array (conformance/elem_ref_order) */
 static void emit_mem(StrBuf *b, Expr *e) {
+    Expr *a = e->args[0];
+    int elem = (e->passed & ~MEM_IN_PROC) != MEM_AT;
+    int once = a->kind == EX_FIELD && a->field->ndims && a->a->kind != EX_VAR;
+    ExMark m = {0, 0, 0};
+    if (elem)
+        m = ex_hold_in(b, (const ExHold[]){{a, 1, once ? 1 : 2}}, 1);
+    emit_mem_call(b, e);
+    if (elem)
+        ex_hold_in_end(b, m);
+}
+
+static void emit_mem_call(StrBuf *b, Expr *e) {
     Expr *a = e->args[0];
     int mode = e->passed & ~MEM_IN_PROC;
     if (mode == MEM_AT) {
@@ -417,11 +434,13 @@ static void type_memget(Sema *s, Expr *e) {
 }
 
 static void emit_memget(StrBuf *b, Expr *e) {
+    ExMark m = ex_hold_in(b, (const ExHold[]){{e->args[1], 0, 1}, {e->args[0], 1, 1}}, 2);
     sb_printf(b, RT("memget_%s") "(", get_suffix(e->qt));
     mem_ref(b, e->args[0]);
     sb_puts(b, ", ");
     ex_as(b, e->args[1], 'Q');
     sb_putc(b, ')');
+    ex_hold_in_end(b, m);
 }
 
 /* _OFFSET(variable): its address, an _UNSIGNED _OFFSET (qb64pe source/qb64pe.bas,
@@ -540,6 +559,7 @@ static void sema_memget(Sema *s, Stmt *st) {
 
 static void emit_memget_stmt(Emitter *E, Stmt *st) {
     StrBuf b;
+    ex_hold(E, (const ExHold[]){{st->args[1], 0, 1}, {st->args[0], 1, 6}, {st->args[2], 1, 1}}, 3, 0);
     sb_init(&b);
     sb_puts(&b, RT("memget_to") "(");
     mem_ref(&b, st->args[0]);
@@ -564,6 +584,7 @@ static void sema_memput(Sema *s, Stmt *st) {
 
 static void emit_memput(Emitter *E, Stmt *st) {
     StrBuf b;
+    ex_hold(E, (const ExHold[]){{st->args[1], 0, 1}, {st->args[0], 1, 6}, {st->args[2], st->as_type == QT_NONE, 1}}, 3, 0);
     sb_init(&b);
     sb_puts(&b, RT("memput_from") "(");
     mem_ref(&b, st->args[0]);
@@ -596,6 +617,7 @@ static void sema_memfill(Sema *s, Stmt *st) {
 
 static void emit_memfill(Emitter *E, Stmt *st) {
     StrBuf b;
+    ex_hold(E, (const ExHold[]){{st->args[3], st->as_type == QT_NONE, 1}, {st->args[2], 0, 1}, {st->args[1], 0, 1}, {st->args[0], 1, 1}}, 4, 0);
     sb_init(&b);
     sb_puts(&b, RT("memfill") "(");
     mem_ref(&b, st->args[0]);
@@ -625,6 +647,7 @@ static void sema_memcopy(Sema *s, Stmt *st) {
 
 static void emit_memcopy(Emitter *E, Stmt *st) {
     StrBuf b;
+    ex_hold(E, (const ExHold[]){{st->args[4], 0, 1}, {st->args[3], 1, 1}, {st->args[2], 0, 1}, {st->args[1], 0, 1}, {st->args[0], 1, 1}}, 5, 0);
     sb_init(&b);
     sb_puts(&b, RT("memcopy") "(");
     mem_ref(&b, st->args[0]);

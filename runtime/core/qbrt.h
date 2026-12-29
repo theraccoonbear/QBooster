@@ -1097,6 +1097,16 @@ static inline int64_t qbrt_arr_check(int64_t off, int64_t n) {
     return 0;
 }
 
+/* 1 when the offset is still inside after a FUNCTION may have changed the array; else error 9,
+ * and nothing may be stored (qb64pe writes behind the array's memory). */
+static inline int qbrt_arr_has(int64_t off, int64_t n) {
+    if ((uint64_t)off < (uint64_t)n)
+        return 1;
+    if (!qbrt_new_error)
+        qbrt_new_error = 9;
+    return 0;
+}
+
 /* An element of a _BIT * n array, one uint64_t per element. qb64pe packs the
  * elements and reads and writes each through the 64 bits at its first byte
  * (libqb/src/bitops.cpp getbits, getubits, setbits), so element i keeps only
