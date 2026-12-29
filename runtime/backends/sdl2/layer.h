@@ -48,7 +48,7 @@
 #define qbrt_plat_audio_queued qbrt_headless_audio_queued
 #define qbrt_plat_pad_poll qbrt_headless_pad_poll
 #ifdef QBRT_BROWSER_LAYER
-/* a page has no console input: browser.c answers these itself */
+/* a page's console input is typed into it (docs/adr/1830-*.md): browser.c answers these itself */
 #define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
 #define qbrt_plat_console_read_line qbrt_headless_console_read_line
 /* a page may serve SHELL (docs/adr/1711-*.md) */

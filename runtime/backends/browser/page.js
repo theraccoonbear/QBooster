@@ -66,13 +66,14 @@
 
   // The console: the program's text, and behind it, while a line of input is wanted, a field for it
   // (docs/adr/1830-*.md).
-  var typed = con.appendChild(document.createTextNode(''));
+  var typed = con.appendChild(document.createElement('span')).appendChild(document.createTextNode(''));
   var begun = '';    // what is shown of a line that the program has not finished
   var field = document.createElement('input');
   var lines = [];    // typed and not yet read
   var give = null;   // hands a line to the program that waits for one
   var leave = 0;     // the timer that ends the field in a program with a window
-  var down = {};     // keys pressed for the field, whose release is not for the program either
+  var down = {};     // keys pressed for the field, whose repeats and release are not for the program either
+  var atEnd = true;  // the end of the text is in sight; false once a person has scrolled up
 
   function show(text) {
     typed.data += text;
@@ -113,9 +114,11 @@
       var done = give;
       give = null;
       field.classList.add('idle');
-      // it stays for a moment: with it goes the phone's keyboard, and the program may ask again at once
-      if (page.frames())
+      // on a phone it stays for a moment: with it goes the keyboard, and the program may ask again at once
+      if (page.frames() && coarse)
         leave = setTimeout(hideField, 100);
+      else if (page.frames())
+        hideField();
       done(lines.shift());
     } else if (give) {
       clearTimeout(leave);
@@ -142,14 +145,24 @@
     con.hidden = page.frames() > 0 && !keepConsole;
   }
 
-  // as wide as its text, and in sight: a phone's keyboard covers a part of the page and tells only the
-  // visualViewport
-  function toEnd() {
+  // The console is what can be seen of the stage: a phone's keyboard covers a part of the page and tells
+  // only the visualViewport
+  function fit() {
+    if (!field.parentNode)
+      return;
     var vv = window.visualViewport, r = stage.getBoundingClientRect();
     if (vv && Math.abs(vv.scale - 1) < 0.01) {
       con.style.top = Math.max(0, vv.offsetTop - r.top) + 'px';
       con.style.bottom = Math.max(0, r.bottom - vv.offsetTop - vv.height) + 'px';
     }
+    if (atEnd)
+      con.scrollTop = con.scrollHeight;
+  }
+
+  // the field as wide as its text, and in sight
+  function toEnd() {
+    atEnd = true;
+    fit();
     field.style.width = '0';
     field.style.width = field.scrollWidth + 2 + 'px';
     con.scrollTop = con.scrollHeight;
@@ -169,23 +182,32 @@
   }
 
   // Before the browser's own listeners and the program's (browser.js): while the field is there, the keys
-  // are its. Before the first question of a program without a window they are the program's too, and what
+  // are its. A key stays with the one it was pressed for until its release. Before the first question of a program without a window they are the program's too, and what
   // they type is kept, as a terminal keeps it.
   function keys(e) {
-    var on = field.parentNode;
+    var on = field.parentNode, mine = down[e.code];
     if (e.type === 'keyup') {
-      if (down[e.code]) {
+      if (mine) {
         delete down[e.code];
         e.stopImmediatePropagation();
       }
       return;
     }
+    if (e.repeat && (on ? !mine && page.frames() : mine)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    // of a press before this one the release was lost, as with Alt+Tab
+    if (!on)
+      delete down[e.code];
     if (!on && (page.phase !== 'running' || page.frames()))
       return;
     var key = e.key || '', composed = e.isComposing || e.keyCode === 229;
     var plain = !e.ctrlKey && !e.altKey && !e.metaKey || e.getModifierState('AltGraph'), char = plain && Array.from(key).length === 1;
     if (on) {
-      down[e.code] = true;
+      if (!e.repeat)
+        down[e.code] = true;
       e.stopImmediatePropagation();
       if (document.activeElement !== field && (char || key === 'Backspace' || key === 'Enter'))
         field.focus({ preventScroll: true });
@@ -211,6 +233,8 @@
   window.addEventListener('keydown', keys, true);
   window.addEventListener('keyup', keys, true);
   field.addEventListener('input', toEnd);
+  field.addEventListener('focus', toEnd);
+  con.addEventListener('scroll', function () { atEnd = con.scrollHeight - con.scrollTop - con.clientHeight < 8; });
   // Enter of a keyboard that gives no key for it
   field.addEventListener('beforeinput', function (e) {
     if (e.inputType === 'insertLineBreak') {
@@ -237,11 +261,9 @@
     field.blur();
     field.focus({ preventScroll: true });
   });
-  window.addEventListener('resize', function () { if (field.parentNode) toEnd(); });
+  window.addEventListener('resize', fit);
   if (window.visualViewport)
-    ['resize', 'scroll'].forEach(function (type) {
-      visualViewport.addEventListener(type, function () { if (field.parentNode) toEnd(); });
-    });
+    ['resize', 'scroll'].forEach(function (type) { visualViewport.addEventListener(type, fit); });
 
   // The site has one page.js for its apps, and an index.html that the browser kept from before the loader does
   // not go with it: get the one that does

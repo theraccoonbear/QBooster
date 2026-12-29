@@ -293,6 +293,7 @@ export async function line(page, tools, touch) {
     const f = document.querySelector('#console input'), r = f && f.getBoundingClientRect(), c = document.getElementById('console');
     return { asks: qbrtPage.asks(), there: !!f && getComputedStyle(f).opacity === '1', focus: !!f && document.activeElement === f, value: f && f.value,
       box: r && [r.left, r.top, r.right, r.bottom], text: c.textContent, shown: !c.hidden, phase: qbrtPage.phase,
+      line: f && getComputedStyle(f).borderBottomColor, top: c.scrollTop,
       bar: !!document.querySelector('.qbrt-keys') && getComputedStyle(document.querySelector('.qbrt-keys')).display !== 'none' };
   }) + ')()';
   const look = () => page.eval(LINE);
@@ -328,20 +329,48 @@ export async function line(page, tools, touch) {
   if (window_) {
     await until('the window', () => page.eval('qbrtPage.frames() > 2'));
     p.check('the console is away before a question', !(await look()).shown);
-    if (!touch)
+    if (!touch) {
       await p.press('KeyQ', 'q');
+      await page.key('keyDown', 'KeyW', 'w');
+    }
     await go();
     await asked('the first question', 'line: ');
-    if (touch)
+    // the picture can be seen beside the text
+    const [r, g, b] = await page.eval(`new Promise((done) => { const im = new Image(); im.onload = () => {
+      const c = document.createElement('canvas'), g = c.getContext('2d'), k = im.width / innerWidth, r = document.getElementById('canvas').getBoundingClientRect(); c.width = im.width; c.height = im.height; g.drawImage(im, 0, 0);
+      done([...g.getImageData((r.left + r.right) / 2 * k, (r.top + r.bottom) / 2 * k, 1, 1).data]); }; im.src = 'data:image/png;base64,${(await page.send('Page.captureScreenshot', { format: 'png' })).data}'; })`);
+    p.check('the picture is not covered', r === 170 && g === 0 && b === 0, [r, g, b]);
+    if (touch) {
       await tap('the first question');
+    } else {
+      // a key held since before the question is the window's until its release; Alt loses its release here
+      for (let i = 0; i < 5; i++)
+        await page.key('keyDown', 'KeyW', 'w', 0, { autoRepeat: true });
+      await page.key('keyUp', 'KeyW', 'w');
+      await page.key('keyDown', 'AltLeft', 'Alt', 1);
+    }
     p.check('a key of the window is not in the line', (await look()).value === '', (await look()).value);
     await type('ada');
+    if (tools.shot)
+      await tools.shot('line');
     await enter();
     await asked('the second question', '[ada]\nline: ');
     p.check('the keyboard stays between two questions', (await look()).focus);
     await type('bob');
-    await enter();
-    await output('two lines', 'line: [ada]\nline: [bob]\n' + (touch ? '' : 'key 113 \nkey-113 \n'));
+    if (touch) {
+      await enter();
+    } else {
+      // Enter is held, and what is pressed at once is the window's again
+      await page.key('keyDown', 'Enter', 'Enter');
+      await p.press('KeyJ', 'j');
+      for (let i = 0; i < 5; i++)
+        await page.key('keyDown', 'Enter', 'Enter', 0, { autoRepeat: true });
+      await page.key('keyUp', 'Enter', 'Enter');
+      await page.key('keyDown', 'AltLeft', 'Alt', 1);
+      await page.key('keyUp', 'AltLeft', 'Alt');
+    }
+    const keys = touch ? '' : [113, 119, 106, 100308].map((k) => `key ${k} \nkey-${k} \n`).join('');
+    await output('two lines', 'line: [ada]\nline: [bob]\n' + keys);
     await until('the window is back', async () => { const v = await look(); return !v.shown && !v.focus; }, 3000);
     p.check('the key bar is back', (await look()).bar === !!touch);
     await p.press('KeyK', 'k');
@@ -353,7 +382,7 @@ export async function line(page, tools, touch) {
     await type('x');
     await enter();
     await until('the end', async () => (await look()).phase === 'ended', 5000);
-    await output('all of it', 'line: [ada]\nline: [bob]\n' + (touch ? '' : 'key 113 \nkey-113 \n') + 'key 107 \nkey-107 \nkey 27 \nmore: [x]\n');
+    await output('all of it', 'line: [ada]\nline: [bob]\n' + keys + 'key 107 \nkey-107 \nkey 27 \nmore: [x]\n');
     tools.say('a program with a window got its lines' + (touch ? ' by touch' : ''));
     return;
   }
@@ -408,13 +437,22 @@ export async function line(page, tools, touch) {
   await type('ee');
   await enter();
   await asked('a question under many rows', 'row 200 \nbelow: ');
+  // scrolled up, the text stays where it is until something is typed
+  const moved = (top) => page.eval(`new Promise((done) => { const c = document.getElementById('console'); c.scrollTop = ${top};
+    requestAnimationFrame(() => requestAnimationFrame(() => { for (const [t, e] of [[visualViewport, 'scroll'], [visualViewport, 'resize'], [window, 'resize']]) t.dispatchEvent(new Event(e)); done(c.scrollTop); })); })`);
+  p.check('text scrolled up stays', await moved(40) === 40, await moved(40));
+  p.check('the end stays the end', await moved(1e6) > 1000 && within((await look()).box, (await p.look()).see), await look());
+  await moved(40);
   // a key after a click elsewhere goes to the line
   if (!touch) {
+    const lit = (await look()).line;
     await page.eval('document.activeElement.blur()');
+    p.check('the focus can be seen', (await look()).line !== lit, lit);
     await p.press('Tab', 'Tab');
     await page.eval('document.querySelector("#console input").focus()');
   }
   await type('z');
+  p.check('typing brings the line back in sight', within((await look()).box, (await p.look()).see), await look());
   await enter();
   const last = await asked('END', 'Press enter to continue');
   p.check('END waits', last.phase === 'running');
