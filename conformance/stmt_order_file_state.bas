@@ -39,6 +39,8 @@ nx "423": ASC(s(VAL(INPUT$(1, #9))), VAL(INPUT$(1, #9))) = VAL(INPUT$(1, #9)) + 
 nx "35": SWAP a(VAL(INPUT$(1, #9))), b(VAL(INPUT$(1, #9))): nums
 nx "35": SWAP s(VAL(INPUT$(1, #9))), x(VAL(INPUT$(1, #9))): strs
 nx "3542": SWAP r(VAL(INPUT$(1, #9))).w(VAL(INPUT$(1, #9))), g(VAL(INPUT$(1, #9)), VAL(INPUT$(1, #9))): nums
+DIM er(9) AS t: FOR i = 0 TO 9: er(i).w(1) = i + 1: NEXT
+nx "35": ERASE r(VAL(INPUT$(1, #9))).w, er(VAL(INPUT$(1, #9))).w: l r(3).w(1): l r(5).w(1): l er(3).w(1): l er(5).w(1): FOR i = 0 TO 9: r(3).w(i) = 2030 + i: NEXT
 nx "82": LINE INPUT #VAL(INPUT$(1, #9)), s(VAL(INPUT$(1, #9))): strs
 nx "83": INPUT #VAL(INPUT$(1, #9)), s(VAL(INPUT$(1, #9))): strs
 nx "523": g(VAL(INPUT$(1, #9)), VAL(INPUT$(1, #9))) = VAL(INPUT$(1, #9)): nums
