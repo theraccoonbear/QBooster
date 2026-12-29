@@ -45,7 +45,12 @@ async function visit(patience = PATIENCE) {
     return look && (look.phase === 'ready' || look.reload);
   }, 30000, 20).catch(() => {});
   look ??= { phase: '', text: '', reload: false };
-  return { page, look, ms: Date.now() - start, close: () => page.send('Page.close').catch(() => {}).then(() => page.close()) };
+  // the tab may be gone before it has answered that it goes
+  const close = () => new Promise((done) => {
+    page.ws.addEventListener('close', done);
+    page.send('Page.close').then(done, done);
+  }).then(() => page.close());
+  return { page, look, ms: Date.now() - start, close };
 }
 
 let failed = 0;
