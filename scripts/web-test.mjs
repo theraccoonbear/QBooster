@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
@@ -12,7 +12,8 @@
 //         person would, Chrome's own key and mouse events (DevTools
 //         Input.dispatchKeyEvent and dispatchMouseEvent; the keys as the
 //         KeyboardEvent.code of the physical key), and its console output
-//         must equal the blessed output. A "wait FILE" waits for FILE in the
+//         must equal the blessed output. Its lines of console input (the "'< " lines, docs/adr/1290-*.md) are
+//         typed into the page's line, each when the program asks. A "wait FILE" waits for FILE in the
 //         program's directory (/app) in its file system. With --touch 1 the
 //         page is on a touch screen and is started with a tap, and the left
 //         button is a finger (Input.dispatchTouchEvent): it goes down at the
@@ -92,6 +93,8 @@
 //   ask   runtime/tests/browser/ask.bas: INPUT on a text page, an image and in a program that uses _DISPLAY is
 //         answered with keys or, with --touch 1, by the phone's keyboard; the text cursor is in view while it
 //         waits (scripts/web-test-keyboard.mjs; docs/adr/1599-*.md)
+//   line  runtime/tests/browser/ask_line.bas and ask_console.bas: the line of console input in the page, on a
+//         computer or, with --touch 1, on a phone (scripts/web-test-keyboard.mjs; docs/adr/1830-*.md)
 //   keyswitch  with --touch 1: typed.bas with a pad and a button for the keyboard
 //   qtrek  without --touch: the game's screens and keys, and its high score after a reload
 //         (pinned() and qtrekHighScore() below).
@@ -108,7 +111,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { keepFaults, keepHook } from './web-test-keep.mjs';
 import { keptOps, opsHook } from './web-test-ops.mjs';
-import { VIEW, ask, desktop, keyboard, keySwitch } from './web-test-keyboard.mjs';
+import { VIEW, ask, desktop, keyboard, keySwitch, line } from './web-test-keyboard.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
@@ -116,7 +119,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -147,7 +150,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : ['keyboard', 'keyswitch', 'ask'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -187,8 +190,8 @@ async function main() {
       await sss(page);
     else if (opt.check === 'touchoff')
       await touchOff(page);
-    else if (['keyboard', 'keyswitch', 'ask'].includes(opt.check))
-      await (opt.check === 'ask' ? ask : opt.check === 'keyswitch' ? keySwitch : touch ? keyboard : desktop)(page, { say, fail,
+    else if (['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check))
+      await (opt.check === 'ask' ? ask : opt.check === 'line' ? line : opt.check === 'keyswitch' ? keySwitch : touch ? keyboard : desktop)(page, { say, fail,
         shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) }, touch);
     else if (keyTouchGame)
       await keyTouch(page, opt.check, { say, fail, opt, sizes: { landscape: PHONE, portrait: PORTRAIT },
@@ -865,6 +868,15 @@ const buttonName = { 1: 'left', 2: 'middle', 3: 'right', 8: 'back', 9: 'forward'
 const buttonBit = { left: 1, right: 2, middle: 4, back: 8, forward: 16 };
 
 async function runCase(page) {
+  for (const l of readFileSync(opt.case, 'utf8').split('\n').filter((l) => l.startsWith("'<"))) {
+    if (l.startsWith("'<x"))
+      throw new Error('raw bytes cannot be typed: ' + l);
+    await until('a question', () => page.eval(`qbrtPage.phase !== 'running' || qbrtPage.asks()`), 30000, 5);
+    if (l.length > 3)
+      await page.send('Input.insertText', { text: l.slice(3) });
+    await page.key('keyDown', 'Enter', 'Enter');
+    await page.key('keyUp', 'Enter', 'Enter');
+  }
   const steps = readFileSync(opt.case, 'utf8').split('\n').filter((l) => l.startsWith("'> "))
     .map((l) => l.slice(3).replace(/#.*/, '').trim().split(/\s+/));
   const down = new Set();
@@ -947,7 +959,8 @@ async function runCase(page) {
 async function endsWithExpected(page) {
   await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`), 60000);
   const p = await page.eval('qbrtPage');
-  const want = readFileSync(opt.expected, 'utf8');
+  // the page ends the last line, which END's prompt does not
+  const want = readFileSync(opt.expected, 'utf8').replace(/[^\n]$/, '$&\n');
   if (p.output !== want) {
     fail('the output differs from ' + opt.expected);
     console.log('--- page\n' + p.output + '--- expected\n' + want + '---');

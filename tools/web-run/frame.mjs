@@ -5,7 +5,7 @@
 //   frame.close();       // removes it, whatever the program does; nothing is called after that
 //
 // element gets the frame; the program is what program.js takes, and its wasm is moved to the frame. on has
-// functions: started(); output() at the first text or frame; ended(code, frames), frames true when it showed a
+// functions: started(); output() at the first text, question or frame; ended(code, frames), frames true when it showed a
 // window; crashed(text) when the program stopped by itself in another way; failed(text, loading) when it cannot
 // start, after which the frame is gone: loading is true when a file of the frame did not come, and text is then
 // all there is to say.

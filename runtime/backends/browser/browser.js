@@ -42,6 +42,7 @@ addToLibrary({
     shell: null, shellStatus: null,
     pasted: null, clipOwn: false, clipWrites: 0,
     letGo: null, pace: null, given: 0,
+    askLine: null, asked: null, line: null,
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -611,6 +612,36 @@ addToLibrary({
     }
   },
 
+  // A line of console input (docs/adr/1830-*.md): opts.askLine of Module.qbrtStart, a function of the text
+  // of the line that the program has begun, which gives a promise for the line that was typed. Without
+  // that function every read is at the end of input. s.asked settles once there is something to read.
+  qbrt_browser_js_line_ready__deps: ['$qbrtWeb', '$FS', '$UTF8ArrayToString'],
+  qbrt_browser_js_line_ready: () => {
+    var s = qbrtWeb;
+    if (!s.askLine || s.line)
+      return 1;
+    if (!s.asked) {
+      var out = FS.getStream(1), begun = out && out.tty && out.tty.output || [];
+      s.asked = s.askLine(UTF8ArrayToString(begun, 0, begun.length)).then((text) => {
+        s.line = new TextEncoder().encode(text + '\n');
+        s.asked = null;
+      });
+    }
+    return 0;
+  },
+
+  qbrt_browser_js_read_line__deps: ['$qbrtWeb'],
+  qbrt_browser_js_read_line: (buf, cap) => {
+    var s = qbrtWeb, line = s.line;
+    if (!line)
+      return -1;
+    var n = Math.min(line.length, cap - 1);
+    HEAPU8.set(line.subarray(0, n), buf);
+    HEAPU8[buf + n] = 0;
+    s.line = n < line.length ? line.subarray(n) : null;
+    return n;
+  },
+
   // SHELL (docs/adr/1711-*.md): opts.shell of Module.qbrtStart, a function of the command and of
   // whether the program goes on without waiting (SHELL _DONTWAIT). It gives the exit status, 0 to 255, or -1
   // for a command it does not have; or a promise for one. An exception is the status -1.
@@ -1026,7 +1057,7 @@ addToLibrary({
   // --- the host loop ---------------------------------------------------------
 
   // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, touchKeys, pollBudgetNs, persist, storageKey,
-  // startDir, shell, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
+  // startDir, shell, askLine, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
@@ -1035,7 +1066,8 @@ addToLibrary({
   // directories kept across visits (default none), storageKey names their
   // databases ($qbrtWebStorage). startDir is the directory the program is
   // started from, its _STARTDIR$ (default the file system's current one, /). shell serves the
-  // program's SHELL (qbrt_browser_js_shell; default none: SHELL has no effect).
+  // program's SHELL (qbrt_browser_js_shell; default none: SHELL has no effect), and
+  // askLine its console input (qbrt_browser_js_line_ready; default none: a read is at the end of input).
   $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
@@ -1045,6 +1077,7 @@ addToLibrary({
     s.scale = opts.scale > 0 ? opts.scale : 0;
     s.onFirstFrame = opts.onFirstFrame;
     s.shell = opts.shell || null;
+    s.askLine = opts.askLine || null;
     s.ctx = s.canvas.getContext('2d', { alpha: false });
     // a browser may drop a canvas's content, as of a page in the background, and give it back empty; Safari
     // has no contextrestored event, so a page that is visible again counts as such a one too
@@ -1147,7 +1180,8 @@ addToLibrary({
       } else if (kind === 2) {   // QBRT_STEP_WAIT
         var ms = _qbrt_browser_wait_ms();
         s.waitStart = performance.now();
-        await (ms > 0 ? later(ms) : soon());
+        // below 0, a wait for a line: asked is there once the program has looked for one
+        await (ms > 0 ? later(ms) : ms < 0 && s.asked || soon());
       } else if (kind === 3) {   // QBRT_STEP_POLL
         await soon();
       } else {                   // QBRT_STEP_FINISHED
