@@ -775,7 +775,8 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     if (d->ndims > MAX_ARRAY_DIMS)
         fatal_at(d->line, "array '%s' has more than %d dimensions", d->name, MAX_ARRAY_DIMS);
     int fixlen = fixlen_of(s, d, 0);
-    int is_const = !redim && !dyn;
+    int open = d->ndims < 0; /* STATIC name(): a REDIM or the first subscript says how many dimensions */
+    int is_const = !redim && !dyn && !open;
     for (int i = 0; i < 2 * d->ndims; i++) {
         Expr *b = d->bounds[i];
         if (!b)
@@ -784,7 +785,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
         sx_need_num(b, "an array bound");
         is_const = is_const && const_expr(b);
     }
-    if (persist && !redim && !is_const)
+    if (persist && !redim && !is_const && !open)
         fatal_at(d->line, "a STATIC array with bounds that are not constant is not supported yet ('%s')", d->name);
     if (d->as_type == QT_UDT)
         d->udt = need_udt(s, d->udt_name, d->line);
@@ -800,7 +801,7 @@ static void declare_array(Sema *s, DimDecl *d, int shared, int redim, int persis
     /* a second DIM of a dynamic array allocates it again, or raises error 10
      * at run time if it is allocated (conformance/arr_dup) */
     int same_scope = v && (v->owner == s->proc || !s->proc);
-    if (v && (redim || (same_scope && !v->is_static && !is_const))) {
+    if (v && (redim || (same_scope && !v->is_static && !is_const && !open))) {
         if (d->as_type != QT_NONE && v->fixlen != fixlen) {
             if (v->fixlen)
                 fatal_at(d->line, "array '%s' was declared AS STRING * %d", d->name, v->fixlen);
