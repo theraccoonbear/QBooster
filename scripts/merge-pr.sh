@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Merge a pull request safely, and do nothing else.
 #
-# Usage: scripts/merge-pr.sh [--no-local] [--fixes-red RUN_ID] N
+# Usage: scripts/merge-pr.sh [--local] [--fixes-red RUN_ID] N
 #   N            pull request number (positive integer)
-#   --no-local   skip the local verification of step 5 (CI checks still gate)
+#   --local      also verify the head on this machine (step 5); by default the
+#                checks of the exact, up-to-date head decide (docs/adr/1802-*.md)
 #   --fixes-red RUN_ID
 #                the one way past the red-main stop (step 2b), for the PR that
 #                fixes main: RUN_ID must be main's current red run and the PR
@@ -16,7 +17,10 @@
 #      run that was not cancelled or skipped (the newest 20 are walked; none
 #      judgeable refuses) and any run in progress are read, and a job that concluded failure,
 #      timed_out or startup_failure refuses the merge, printing the run URL
-#      and the job names (cancelled and skipped jobs do not count). Checked
+#      and the job names (cancelled and skipped jobs do not count). Push,
+#      daily and manual runs count, but a daily run without the tests
+#      (docs/adr/1802-*.md) says nothing. A red daily or manual run also counts
+#      behind a green newer one that began before the red one ended. Checked
 #      again right before step 6. Unreadable runs refuse too.
 #   3. fetch origin main and refs/pull/N/head; the branch is behind main when
 #      "git merge-base --is-ancestor origin/main HEAD" fails (git ancestry,
@@ -29,7 +33,7 @@
 #      head (gh pr checks --watch, timeout 1800, MERGE_PR_ALL_CHECKS_SECS
 #      overrides): any check that failed, was cancelled or is still pending
 #      blocks the merge, and its name is printed
-#   5. verify that exact head SHA in a throwaway worktree under build/merge-pr/N:
+#   5. with --local: verify that exact head SHA in a throwaway worktree under build/merge-pr/N:
 #      make (any "warning:" fails), make test, make rt-test, each under
 #      timeout 900 with stdin from /dev/null; the worktree is always removed
 #   5b. fetch again: if main moved meanwhile, go back to step 3 (at most 3
@@ -42,15 +46,12 @@
 #
 # Guarantees: never force-pushes, never pushes, never rewrites history, never
 # changes repository settings; never passes --admin, --auto, --squash, --rebase
-# or --delete-branch; never touches remote branches. Needs only git, gh, make
-# and coreutils.
-#
-# Note: no --container option yet; scripts/dev.sh does not exist. Add one that
-# runs step 5 through it once it does.
+# or --delete-branch; never touches remote branches. Needs only git, gh and
+# coreutils, and make with --local.
 set -eu
 
 usage() {
-    echo "usage: scripts/merge-pr.sh [--no-local] [--fixes-red RUN_ID] N" >&2
+    echo "usage: scripts/merge-pr.sh [--local] [--fixes-red RUN_ID] N" >&2
     exit 2
 }
 die() {
@@ -58,12 +59,12 @@ die() {
     exit 1
 }
 
-local_check=1
+local_check=0
 n=
 fixes_red=
 while [ $# -gt 0 ]; do
     case $1 in
-        --no-local) local_check=0 ;;
+        --local) local_check=1 ;;
         --fixes-red)
             [ $# -ge 2 ] || usage
             fixes_red=$2
@@ -104,25 +105,29 @@ branch=$(field headRefName)
 # completed ci run, or of one still running, that concluded failure, timed_out
 # or startup_failure makes main red; cancelled and skipped jobs do not (the
 # Pages job cancels itself, #407). A run with no jobs that itself failed is red
-# too. A run cancelled by a later push says nothing about main, so the newest
-# completed runs are walked (window of 20) past cancelled and skipped ones to
-# the first that can be judged; none in the window refuses. Fails closed: if
-# the runs cannot be read, the merge is refused.
+# too. A cancelled run says nothing about main, and neither does a daily run
+# for the site alone, whose build-test is skipped; so the newest completed runs
+# are walked (window of 20) past them to the first that can be judged; none in
+# the window refuses. When that one is green, a daily or manual run behind it
+# still counts if it ended after the green one began: nobody knew its result
+# then, and it can have found what the green one did not run again
+# (docs/adr/1802-*.md). Fails closed: if the runs cannot be read, the merge is
+# refused.
 red_id=
 red_url=
 red_jobs=
 runs_window=20
-runs_of() { # STATUS LIMIT: tab-separated id, conclusion, url of main's newest runs
-    timeout 60 gh run list --branch main --workflow ci.yml --event push --status "$1" --limit "$2" \
-        --json databaseId,conclusion,url --jq '.[] | [.databaseId, .conclusion, .url] | @tsv' </dev/null
+runs_of() { # STATUS: tab-separated id, url, event, times of creation and last change, conclusion of main's newest runs
+    # a pull request from a fork's branch main has that branch name too
+    timeout 60 gh run list --branch main --workflow ci.yml --status "$1" --limit "$runs_window" \
+        --json databaseId,url,event,createdAt,updatedAt,conclusion --jq '.[] | select(.event == "push" or .event == "schedule" or .event == "workflow_dispatch")
+            | [.databaseId, .url, .event, .createdAt, .updatedAt, .conclusion] | @tsv' </dev/null
 }
-bad_jobs_of() { # RUN_ID: names of its failed jobs, one per line
-    timeout 60 gh run view "$1" --json jobs \
-        --jq '.jobs[] | [.name, .conclusion] | @tsv' </dev/null |
-        awk -F '\t' '$2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" { print $1 " (" $2 ")" }'
-}
-judge_run() { # ID CONCLUSION URL: sets red_* and returns 0 when the run is red
-    jobs=$(bad_jobs_of "$1") || die "cannot read the jobs of main's run $1; refusing to merge"
+judge_run() { # ID CONCLUSION URL EVENT: sets red_* and returns 0 when the run is red, 2 when it says nothing about main
+    jobs=$(timeout 60 gh run view "$1" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv' </dev/null) ||
+        die "cannot read the jobs of main's run $1; refusing to merge"
+    if [ "$4" = schedule ] && grep -qx "build-test$(printf '\t')skipped" <<<"$jobs"; then return 2; fi
+    jobs=$(awk -F '\t' '$2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" { print $1 " (" $2 ")" }' <<<"$jobs")
     if [ -z "$jobs" ]; then
         case $2 in failure | timed_out | startup_failure) jobs="  (run $2)" ;; esac
     fi
@@ -133,23 +138,25 @@ judge_run() { # ID CONCLUSION URL: sets red_* and returns 0 when the run is red
 }
 find_red() { # sets red_id, red_url, red_jobs; returns 0 when main is red
     red_id=
-    rows=$(runs_of completed "$runs_window") || die "cannot read main's completed ci runs; refusing to merge"
-    judged=0
-    while IFS=$'\t' read -r id concl url; do
+    rows=$(runs_of completed) || die "cannot read main's completed ci runs; refusing to merge"
+    green= # when the newest judgeable run began
+    while IFS=$'\t' read -r id url event began ended concl; do
         [ -n "$id" ] || continue
         case $concl in cancelled | skipped) continue ;; esac
-        judged=1
-        if judge_run "$id" "$concl" "$url"; then return 0; fi
-        break
+        if [ -n "$green" ]; then
+            [ "$event" != push ] && [[ $ended > $green ]] || continue
+        fi
+        verdict=0
+        judge_run "$id" "$concl" "$url" "$event" || verdict=$?
+        [ "$verdict" -ne 0 ] || return 0
+        [ "$verdict" -eq 2 ] || green=${green:-$began}
     done <<<"$rows"
-    [ "$judged" -eq 1 ] || die "main has no judgeable completed ci run in its newest $runs_window (all cancelled or none); refusing to merge"
-    row=$(runs_of in_progress 1) || die "cannot read main's in_progress ci runs; refusing to merge"
-    if [ -n "$row" ]; then
-        id=$(printf '%s' "$row" | cut -f1)
-        concl=$(printf '%s' "$row" | cut -f2)
-        url=$(printf '%s' "$row" | cut -f3)
-        if judge_run "$id" "$concl" "$url"; then return 0; fi
-    fi
+    [ -n "$green" ] || die "main has no judgeable completed ci run in its newest $runs_window (all cancelled or none); refusing to merge"
+    rows=$(runs_of in_progress) || die "cannot read main's in_progress ci runs; refusing to merge"
+    while IFS=$'\t' read -r id url event began ended concl; do
+        [ -n "$id" ] || continue
+        if judge_run "$id" "$concl" "$url" "$event"; then return 0; fi
+    done <<<"$rows"
     return 1
 }
 check_main_green() {

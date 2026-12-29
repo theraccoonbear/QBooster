@@ -6,7 +6,9 @@
 # stand-in refuses every gh call other than "pr view", "run list", "run view"
 # and, when a test sets them up, "pr checks" and "pr merge". Main's runs come
 # from $T/done[.N] (completed runs; N is the call number) and $T/prog, one
-# "id<TAB>conclusion<TAB>url" row each, and their jobs from $T/jobs.ID.
+# "id<TAB>conclusion<TAB>url[<TAB>event<TAB>began<TAB>ended]" row each (a push of
+# 2026-01-01 without the last three), and their jobs from $T/jobs.ID. With
+# $T/raw.json the script's own --jq filter picks the rows from it.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -30,9 +32,15 @@ if [ "$1 $2" = "run list" ]; then
             c=$(cat "$STUB_DIR/calls" 2>/dev/null || echo 0)
             c=$((c + 1))
             echo "$c" >"$STUB_DIR/calls"
-            if [ -f "$STUB_DIR/done.$c" ]; then cat "$STUB_DIR/done.$c"; else cat "$STUB_DIR/done"; fi ;;
-        *) cat "$STUB_DIR/prog" ;;
+            rows=$STUB_DIR/done
+            [ ! -f "$rows.$c" ] || rows=$rows.$c
+            if [ -f "$STUB_DIR/raw.json" ]; then
+                while [ "$1" != --jq ]; do shift; done
+                exec jq -r "$2" "$STUB_DIR/raw.json"
+            fi ;;
+        *) rows=$STUB_DIR/prog ;;
     esac
+    awk -F '\t' -v OFS='\t' '{ if (NF < 6) { $4 = "push"; $5 = $6 = "2026-01-01T00:00:00Z" } print $1, $3, $4, $5, $6, $2 }' "$rows"
     exit 0
 fi
 if [ "$1 $2" = "run view" ]; then
@@ -77,6 +85,7 @@ pr() { # STATE DRAFT BASE MERGEABLE
 [ "$(status 0)" = 2 ]; check "zero is a usage error" $?
 [ "$(status -5)" = 2 ]; check "negative number is a usage error" $?
 [ "$(status --force 5)" = 2 ]; check "unknown option is a usage error" $?
+[ "$(status --no-local 5)" = 2 ]; check "--no-local, the default now, is a usage error" $?
 [ ! -s "$T/log" ]; check "usage errors make no gh call" $?
 
 green() { # main is green: a successful completed run, nothing in progress
@@ -140,14 +149,14 @@ check "checks not yet registered are retried a bounded number of times" $?
 
 printf 'build-test\tpass\t1m\turl\t\nportability (macos-latest)\tfail\t1m\turl\t\n' >"$T/checks"
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" runin --no-local 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" runin 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "not every check passed" "$T/out" &&
     grep -q "portability (macos-latest) (fail)" "$T/out" && ! grep -q '^pr merge' "$T/log"
 check "a failing non-required check blocks the merge" $?
 
 printf 'build-test\tpass\t1m\turl\t\nportability (macos-latest)\tpending\t0\turl\t\n' >"$T/checks"
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" MERGE_PR_ALL_CHECKS_SECS=1 runin --no-local 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" MERGE_PR_ALL_CHECKS_SECS=1 runin 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "portability (macos-latest) (pending)" "$T/out" && ! grep -q '^pr merge' "$T/log"
 check "a check still pending at the timeout blocks the merge" $?
 
@@ -214,14 +223,14 @@ check "a red run behind a cancelled run still refuses" $?
 pr OPEN false main MERGEABLE
 printf 'Fixes main red run 940\n' >"$T/body"
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 940 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --fixes-red 940 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 0 ] && grep -q "RED-MAIN EXCEPTION" "$T/out"
 check "--fixes-red names the red run behind a cancelled run" $?
 
 pr OPEN false main MERGEABLE
 printf 'Fixes main red run 941\n' >"$T/body"
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 941 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --fixes-red 941 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "current red run is 940" "$T/out" && ! grep -q '^pr merge' "$T/log"
 check "--fixes-red naming the cancelled run refuses" $?
 : >"$T/body"
@@ -250,9 +259,76 @@ printf 'build-test\tpass\t1m\turl\t\n' >"$T/checks"
 pr OPEN false main MERGEABLE
 green
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 0 ] && grep -q "merge-pr: done" "$T/out" && grep -q '^pr merge 7 --merge' "$T/log"
 check "main green: a verified PR merges and the script exits 0" $?
+! grep -q "merge-pr: make" "$T/out"; check "nothing is built on this machine by default" $?
+
+pr OPEN false main MERGEABLE
+: >"$T/log"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --local 7 >"$T/rc"
+[ "$(cat "$T/rc")" = 1 ] && grep -q "merge-pr: make$" "$T/out" && grep -q "make failed" "$T/out" && ! grep -q '^pr merge' "$T/log"
+check "--local builds the head, and a failure there blocks the merge" $?
+
+# The daily run (docs/adr/1802-*.md). Rows: newest first, as gh lists them.
+runs() { # "ID CONCLUSION EVENT BEGAN ENDED"... on one day, hours and minutes
+    for r in "$@"; do
+        set -- $r
+        printf '%s\t%s\thttps://example.invalid/runs/%s\t%s\t2026-01-01T%s:00Z\t2026-01-01T%s:00Z\n' "$1" "$2" "$1" "$3" "$4" "$5"
+    done
+}
+whole='build-test\tsuccess\nios\t%s\n' site='build-test\tskipped\nsite\t%s\nAll checks pass\tskipped\n'
+says() { # red|green: what the script makes of main's runs
+    pr OPEN false main MERGEABLE
+    rm -f "$T/calls"
+    case $1 in
+    red) [ "$(runin 7)" = 1 ] && grep -q "main is red" "$T/out" && grep -q "$2" "$T/out" ;;
+    green) [ "$(runin 7)" = 1 ] && ! grep -q "main is red" "$T/out" && grep -q "required checks did not pass" "$T/out" ;;
+    esac
+}
+green
+printf "$whole" failure >"$T/jobs.950"
+printf "$whole" success >"$T/jobs.951"
+runs "950 failure schedule 09:23 10:00" "951 success push 08:00 08:30" >"$T/done"
+says red runs/950; check "a red complete daily run makes main red" $?
+runs "950 failure workflow_dispatch 09:23 10:00" "951 success push 08:00 08:30" >"$T/done"
+says red runs/950; check "so does a red manual run on main" $?
+runs "951 success push 09:40 09:50" "950 failure schedule 09:23 10:00" >"$T/done"
+says red runs/950; check "a green push that began before the red daily run ended does not hide it" $?
+runs "951 success push 10:20 10:30" "950 failure schedule 09:23 10:00" >"$T/done"
+says green; check "a green push after the red daily run, which only its fix can be, ends it" $?
+runs "951 success push 09:40 10:10" "950 failure push 09:23 10:00" >"$T/done"
+says green; check "a green push after a red push counts, as before" $?
+runs "951 success schedule 09:23 10:00" "950 failure push 08:00 08:30" >"$T/done"
+says green; check "a green complete daily run after a red push ends it" $?
+printf "$site" success >"$T/jobs.952"
+printf "$site" failure >"$T/jobs.953"
+runs "952 success schedule 09:23 09:40" "950 failure push 08:00 08:30" >"$T/done"
+says red runs/950; check "a green daily run without the tests does not hide a red push" $?
+runs "953 failure schedule 09:23 09:40" "951 success push 08:00 08:30" >"$T/done"
+says green; check "a red daily run without the tests is not a red main" $?
+green
+runs "951 - push 09:40 09:40" "950 - schedule 09:23 09:23" >"$T/prog"
+says red runs/950; check "a failed job of a daily run in progress makes main red, also behind a newer run" $?
+runs "953 - schedule 09:23 09:23" >"$T/prog"
+says green; check "one without the tests does not" $?
+green
+printf "$site" success >"$T/jobs.951"
+runs "951 success push 10:20 10:30" >"$T/done"
+says green; check "a push that did not repeat the tests is a green main" $?
+printf "$site" failure >"$T/jobs.951"
+runs "951 failure push 10:20 10:30" >"$T/done"
+says red "site (failure)"; check "one whose site failed is red" $?
+if command -v jq >/dev/null 2>&1; then
+    green
+    printf "$whole" success >"$T/jobs.951"
+    jq -n '[{databaseId: 950, event: "pull_request", conclusion: "failure"}, {databaseId: 951, event: "push", conclusion: "success"}
+        | . + {url: "https://example.invalid/runs/\(.databaseId)", createdAt: "2026-01-01T09:00:00Z", updatedAt: "2026-01-01T09:30:00Z"}]' >"$T/raw.json"
+    says green; check "a red pull request run from a fork's branch main is not main's" $?
+    jq '.[0].event = "schedule"' "$T/raw.json" >"$T/raw" && mv "$T/raw" "$T/raw.json"
+    says red runs/950; check "a daily run is read" $?
+    rm "$T/raw.json"
+fi
 
 pr OPEN false main MERGEABLE
 green
@@ -260,7 +336,7 @@ red 920 failure failure
 rm -f "$T/calls"
 printf '900\tsuccess\thttps://example.invalid/runs/900\n' >"$T/done.1"
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "main is red" "$T/out" && grep -q "runs/920" "$T/out" &&
     grep -q '^pr checks' "$T/log" && ! grep -q '^pr merge' "$T/log"
 check "main going red during the wait refuses at the second check" $?
@@ -271,20 +347,20 @@ pr OPEN false main MERGEABLE
 : >"$T/body"
 printf 'Closes #1\nFixes main red run 930\n' >"$T/body"
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 930 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --fixes-red 930 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 0 ] && grep -q "RED-MAIN EXCEPTION" "$T/out" && grep -q '^pr merge 7 --merge' "$T/log"
 check "--fixes-red with the red run and the PR text merges, loudly" $?
 
 pr OPEN false main MERGEABLE
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 931 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --fixes-red 931 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "current red run is 930" "$T/out" && grep -q "main is red" "$T/out" && ! grep -q '^pr merge' "$T/log"
 check "--fixes-red with another run id refuses" $?
 
 printf 'Closes #1\n' >"$T/body"
 pr OPEN false main MERGEABLE
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 930 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --fixes-red 930 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 1 ] && grep -q "has no line containing" "$T/out" && ! grep -q '^pr merge' "$T/log"
 check "--fixes-red without the PR text refuses" $?
 
@@ -292,7 +368,7 @@ printf 'Fixes main red run 930\n' >"$T/body"
 green
 pr OPEN false main MERGEABLE
 : >"$T/log"
-STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --no-local --fixes-red 930 7 >"$T/rc"
+STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin --fixes-red 930 7 >"$T/rc"
 [ "$(cat "$T/rc")" = 0 ] && ! grep -q "RED-MAIN EXCEPTION" "$T/out"
 check "--fixes-red on a green main is not an exception" $?
 
