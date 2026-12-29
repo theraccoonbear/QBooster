@@ -666,10 +666,6 @@ int qbrt_gfx_print_to_console(void) {
     return qbrt_gfx_wp()->console;
 }
 
-int qbrt_gfx_dest_is_text(void) {
-    return !initialised || qbrt_gfx_wp()->text;
-}
-
 void qbrt_console_show(int32_t on) {
     (void)on;
 }
@@ -993,6 +989,19 @@ int32_t qbrt_autodisplay_get(void) {
     return autodisplay ? -1 : 0;
 }
 
+int qbrt_gfx_autodisplay_on(void) {
+    int was = autodisplay;
+    autodisplay = 1;
+    return was;
+}
+
+/* qbs_input's end (autodisplay = -1): one more frame is shown first. The wait is
+ * longer than the 16 ms between two frames that every window backend keeps. */
+void qbrt_gfx_autodisplay_off(void) {
+    qbrt_wait_ns(24000000u);
+    autodisplay = 0;
+}
+
 void qbrt_screenshow(void) {
     screen_hide = 0;
     qbrt_plat_window_show();
@@ -1038,7 +1047,7 @@ int qbrt_gfx_window_cursor(int32_t box[4]) {
     if (!initialised || !windowed || screen_hide)
         return 0;
     im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
-    return im->text && qbrt_gfx_text_cursor_box(im, box);
+    return im->text ? qbrt_gfx_text_cursor_box(im, box) : qbrt_gfx_input_box(im, box);
 }
 
 void qbrt_freeimage(int32_t i, int32_t passed) {

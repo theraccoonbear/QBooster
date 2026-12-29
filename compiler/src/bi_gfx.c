@@ -363,6 +363,7 @@ static void emit_palette(Emitter *E, Stmt *st) {
         Expr *e = st->args[0];
         Var *v = e->var;
         StrBuf b;
+        ex_hold(E, (const ExHold[]){{e, 1, 2}}, 1, 0);
         sb_init(&b);
         open_array_bytes(&b, e, v);
         sb_puts(&b, RT("palette_using") "(");
@@ -447,6 +448,11 @@ void gfx_getput_emit(Emitter *E, Stmt *st) {
     Expr *e = st->args[ai];
     Var *v = e->var;
     StrBuf b;
+    /* the arguments of one C++ call, right to left; the array's offset is in it twice */
+    ExHold refs[6];
+    for (int i = 0; i <= ai + 1; i++)
+        refs[ai + 1 - i] = (ExHold){st->args[i], i == ai, i == ai ? 2 : 1};
+    ex_hold(E, refs, ai + 2, 0);
     sb_init(&b);
     open_array_bytes(&b, e, v);
     sb_puts(&b, is_get ? RT("graphics_get") "(" : RT("graphics_put") "(");

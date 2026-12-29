@@ -165,6 +165,25 @@ void ex_num_store(StrBuf *b, Expr *e, const char *value);
 /* The store into an array element whose offset an earlier statement computed into the C
  * variable off (ex_arr_offset), only if no error is pending (console INPUT). */
 void ex_elem_store(StrBuf *b, Expr *e, const char *off, const char *value);
+/* The operands of a statement, in the order in which qb64pe evaluates them; elem: one whose address
+ * the statement takes, else its value. ex_hold writes a line that evaluates them up to the last one
+ * that calls a FUNCTION (all: every one), and they then emit as what it stored: the statement's own
+ * text calls nothing and takes the addresses last (docs/adr/1822-element-address-last.md). It writes
+ * nothing and returns 0 when none calls. What it stored lasts until the statement ends. */
+int ex_calls(Expr *e); /* evaluating e calls a FUNCTION */
+typedef struct {
+    Expr *e;   /* may be NULL */
+    int elem;
+    int times; /* more than 1: qb64pe evaluates it so often; the last result stays */
+} ExHold;
+int ex_hold(Emitter *E, const ExHold *items, int n, int all);
+/* The same inside an expression, up to ex_hold_in_end: writes "(t = operand, ... ", closed there by
+ * ')', or nothing when no operand calls. */
+typedef struct {
+    int held, over, open;
+} ExMark;
+ExMark ex_hold_in(StrBuf *b, const ExHold *items, int n);
+void ex_hold_in_end(StrBuf *b, ExMark m);
 /* A qbrt_array * to an array variable's descriptor. */
 void ex_array(StrBuf *b, Var *arr);
 /* The element number (0-based, storage order, subscripts checked) of an array element expression. */

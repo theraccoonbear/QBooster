@@ -113,6 +113,7 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1580](1580-palette-images-and-screen-modes.md) | Accepted | Palette images and SCREEN modes |
 | [1592](1592-unnamed-declare-library-allowlist.md) | Accepted | An unnamed DECLARE LIBRARY block is accepted only for a fixed allowlist |
 | [1597](1597-draw-and-varptr-string.md) | Accepted | DRAW is a port of sub_draw; VARPTR$ names a variable through a handle |
+| [1599](1599-input-on-a-page-or-an-image.md) | Accepted | INPUT and LINE INPUT on a page or an image read INKEY$'s keys and draw as libqb's qbs_input does |
 | [1609](1609-text-images-render-to-pixels.md) | Accepted | a text image is drawn to pixels by _SAVEIMAGE and _PUTIMAGE |
 | [1628](1628-end-waits-for-a-key-in-a-shown-window.md) | Accepted | END waits for a key in a shown window; with no key able to arrive it stops with status 1 |
 | [1629](1629-instrumented-copies-for-graphics-oracle-programs.md) | Accepted | Graphics oracle programs are compared through a per-program instrumented copy, built identically by qb64pe and qbooster |
@@ -138,4 +139,5 @@ The index below is generated from the ADR files (number from the file name, titl
 | [1779](1779-phone-keyboard-in-the-browser-page.md) | Accepted | A phone's own keyboard types to the program, the default where a page names no touch controls |
 | [1802](1802-a-push-to-main-reuses-the-pull-requests-tests.md) | Accepted | A push to `main` does not repeat the tests that its files have passed; every job runs each night |
 | [1803](1803-the-three-slowest-ci-jobs-in-two-parts.md) | Accepted | The three slowest CI jobs run in two parts each |
+| [1822](1822-element-address-last.md) | Accepted | The address of an array element is taken after the last FUNCTION call of its statement |
 <!-- adr-index:end -->

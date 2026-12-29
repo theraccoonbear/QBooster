@@ -58,10 +58,10 @@
 # answered as cancelled. scripts/dialog-test.sh runs the ones that are answered.
 #
 # An input case whose header (first five lines) has "' realtime-input" needs its
-# keys to arrive while the program does not read them, as a window's do: the
-# headless backend hands a script's steps out as the program polls, so the case
-# runs only where a real source delivers them (QBOOSTER_INPUT_INJECT, and
-# scripts/web-test.sh in a browser) and elsewhere prints
+# keys to arrive while the program does not read them, as a window's do, or closes
+# the window: the headless backend hands a script's steps out as the program polls
+# and has no window, so the case runs only where a real source delivers them
+# (QBOOSTER_INPUT_INJECT, and scripts/web-test.sh in a browser) and elsewhere prints
 # "skip NAME (needs keys that arrive in real time)" (docs/adr/1670-*.md).
 #
 # A case that fails after running (exit status, output, timeout) is followed by the first 20 lines

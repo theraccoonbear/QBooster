@@ -1,0 +1,42 @@
+how 1 
+RESTORE: READ a(f(5)) 1  1  11  5 s 1,s 5, 3  2 
+RESTORE: READ b(f(5)) 1  1  5  11 s 1,s 5, 3  2 
+RESTORE: READ r(f(3)).n 1  1  5  5 s 1,s 5, 11  2 
+INPUT #1, a(1), a(f(5)) 1  21  22  5 s 1,s 5, 3  2 
+LINE INPUT #f(1), s(5) 1  1  5  5 s 1,line, 3  2 
+PRINT #3, s(1); g$(2); s(5) 1  1  5  5 s 1,s 5, 3  2 
+"s 1",2,"s 5"
+WRITE s(1), f(2), s(5) 1  1  5  5 s 1,s 5, 3  2 
+ 2 mm = _MEM(e8(f(2)).n): PRINT _MEMGET(mm, mm.OFFSET, LONG); 2  1  5  5 s 1,s 5, 3  2 
+ 4 mm = _MEM(e8(f(2)).w): PRINT _MEMGET(mm, mm.OFFSET + 8, LONG); 1  1  5  5 s 1,s 5, 3  2 
+_MEMPUT mb, mb.OFFSET, 99 AS LONG: _MEMGET mb, mb.OFFSET + f(0), a(5) 1  1  99  5 s 1,s 5, 3  2 
+ 5 _MEMPUT mb, mb.OFFSET + f(0), a(5): PRINT _MEMGET(mb, mb.OFFSET, LONG); 1  1  5  5 s 1,s 5, 3  2 
+ 4 _MEMPUT mb, mb.OFFSET, e8(f(2)).w: PRINT _MEMGET(mb, mb.OFFSET + 8, LONG); 1  1  5  5 s 1,s 5, 3  2 
+how 2 
+RESTORE: READ a(f(5)) 1  1  11  5 s 1,s 5, 3  2 
+RESTORE: READ b(f(5)) 1  1  5  11 s 1,s 5, 3  2 
+RESTORE: READ r(f(3)).n 1  1  5  5 s 1,s 5, 11  2 
+INPUT #1, a(1), a(f(5)) 1  21  22  5 s 1,s 5, 3  2 
+LINE INPUT #f(1), s(5) 1  1  5  5 s 1,line, 3  2 
+PRINT #3, s(1); g$(2); s(5) 1  1  5  5 s 1,s 5, 3  2 
+"s 1",2,"s 5"
+WRITE s(1), f(2), s(5) 1  1  5  5 s 1,s 5, 3  2 
+ 2 mm = _MEM(e8(f(2)).n): PRINT _MEMGET(mm, mm.OFFSET, LONG); 2  1  5  5 s 1,s 5, 3  2 
+ 4 mm = _MEM(e8(f(2)).w): PRINT _MEMGET(mm, mm.OFFSET + 8, LONG); 1  1  5  5 s 1,s 5, 3  2 
+_MEMPUT mb, mb.OFFSET, 99 AS LONG: _MEMGET mb, mb.OFFSET + f(0), a(5) 1  1  99  5 s 1,s 5, 3  2 
+ 5 _MEMPUT mb, mb.OFFSET + f(0), a(5): PRINT _MEMGET(mb, mb.OFFSET, LONG); 1  1  5  5 s 1,s 5, 3  2 
+ 4 _MEMPUT mb, mb.OFFSET, e8(f(2)).w: PRINT _MEMGET(mb, mb.OFFSET + 8, LONG); 1  1  5  5 s 1,s 5, 3  2 
+how 3 
+RESTORE: READ a(f(5)) 1  0  11  0 ,, 0  0 
+RESTORE: READ b(f(5)) 1  0  0  11 ,, 0  0 
+RESTORE: READ r(f(3)).n 1  0  0  0 ,, 11  0 
+INPUT #1, a(1), a(f(5)) 1  0  22  0 ,, 0  0 
+LINE INPUT #f(1), s(5) 1  0  0  0 ,line, 0  0 
+PRINT #3, s(1); g$(2); s(5) 1  0  0  0 ,, 0  0 
+"s 1",2,""
+WRITE s(1), f(2), s(5) 1  0  0  0 ,, 0  0 
+ 0 mm = _MEM(e8(f(2)).n): PRINT _MEMGET(mm, mm.OFFSET, LONG); 2  0  0  0 ,, 0  0 
+ 0 mm = _MEM(e8(f(2)).w): PRINT _MEMGET(mm, mm.OFFSET + 8, LONG); 1  0  0  0 ,, 0  0 
+_MEMPUT mb, mb.OFFSET, 99 AS LONG: _MEMGET mb, mb.OFFSET + f(0), a(5) 1  0  99  0 ,, 0  0 
+ 0 _MEMPUT mb, mb.OFFSET + f(0), a(5): PRINT _MEMGET(mb, mb.OFFSET, LONG); 1  0  0  0 ,, 0  0 
+ 0 _MEMPUT mb, mb.OFFSET, e8(f(2)).w: PRINT _MEMGET(mb, mb.OFFSET + 8, LONG); 1  0  0  0 ,, 0  0 

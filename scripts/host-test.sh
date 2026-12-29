@@ -15,10 +15,12 @@
 #     status of its last line (it exits 99 when a check of its own fails);
 #   - unless the host stops the program (--stop-after), the same program built
 #     with the runtime's own main() and run straight through prints the same
-#     output without the step lines and exits with the same status.
+#     output without the step lines and exits with the same status. Its stdin is
+#     the text of the --feed arguments, all of it at once.
 # NAME.txt is a handshake trace, written for these tests: the programs print
 # only string literals, and their output in straight-through mode is checked
-# against host-driven mode by the second check, not against qb64pe.
+# against host-driven mode by the second check, not against qb64pe. (elem_address_*
+# print values too: qb64pe uses freed memory in their statements; ADR-1822.)
 #
 # --sanitize LIST builds the runtime with -fsanitize=LIST into build/san-LIST
 # (for example thread, or address,undefined) and links the tests with it;
@@ -180,12 +182,16 @@ for name in "${names[@]}"; do
     *" --stop-after "*) ;;
     *)
         rm -rf "$T/run-$name" && mkdir -p "$T/run-$name"
-        (cd "$T/run-$name" && QBRT_EXEC=straight timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/$name-straight" </dev/null 2>"$T/$name.straight.err" | head -c 65536 >"$T/$name.straight.out"
+        read -r -a words <<<"$hargs"
+        for ((i = 0; i < ${#words[@]}; i++)); do
+            [ "${words[i]}" = --feed ] && printf '%b' "${words[i + 2]}"
+        done >"$T/$name.stdin"
+        (cd "$T/run-$name" && QBRT_EXEC=straight timeout "$RUN_TIMEOUT" ${RUN[@]+"${RUN[@]}"} "$T/$name-straight" <"$T/$name.stdin" 2>"$T/$name.straight.err" | head -c 65536 >"$T/$name.straight.out"
          exit "${PIPESTATUS[0]}")
         sst=$?
         # a step line can follow output without a newline (the END prompt);
         # the comparison ignores the newline that then ends the output
-        sed -e 's/step wait input$//' -e '/^step /d' -e '/^finished /d' "$T/$name.host.out" >"$T/$name.host.prog"
+        sed -e '/^step /d' -e '/^finished /d' -e 's/step wait input$//' "$T/$name.host.out" >"$T/$name.host.prog"
         if [ "$sst" != "$st" ] || [ "$(cat "$T/$name.straight.out")" != "$(cat "$T/$name.host.prog")" ]; then
             report_fail "$name" "straight-through run differs (exit $sst, host-driven $st)"
             diff -u "$T/$name.straight.out" "$T/$name.host.prog" | head -n 20
