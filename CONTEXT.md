@@ -122,6 +122,7 @@ runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make 
   browser/       NAME.bas with NAME.txt, tests of the page itself that scripts/web-test.sh runs with the input cases
     console_end.bas  END's prompt ends the program at Enter (ADR-1066, ADR-1830)
     ask_line.bas, ask_console.bas  the line of console input in the page, of a console program and of one with a window (ADR-1830)
+    long_text.bas  much console text, and programs that print for ever (ADR-1842)
     page_hidden.bas  the file /tmp/qbrt_hidden exists while the page is hidden (ADR-1511)
     auto_frames.bas  how often automatic frames are shown and which of them are drawn (ADR-1066)
     early_keys.bas  600 taps sent before the program reads keys all wait in the page's queue (ADR-1670; expected output from scripts/early-keys-oracle.sh)
@@ -276,7 +277,7 @@ scripts/         one entry a line, in order of name
   web-serve.py  serves a web build on 127.0.0.1; --proxy forwards a path to another local server
   web-site.sh  the Pages site from apps/apps.json and the built pages: gallery, one runtime/page.js, apps/NAME/; --pages DIR takes the web-app-NAME artifacts
   web-site-test.sh  the site in headless Chrome: gallery, redirect of old SSS links, SSS at apps/sss/; ADR-1550
-  web-test.sh with web-test.mjs and web-cdp.mjs  input cases, files kept across reloads, HTTP against SSS's mock, and SSS in headless Chrome over the DevTools protocol; web-load-test.mjs loads a page with each of its files missing, cut short or silent, by web-faults.mjs, a server that does so; ADR-1067; with touches on an emulated phone screen: the touch controls' pad, mouse cases a finger can give, SSS's layout; ADR-1071
+  web-test.sh with web-test.mjs and web-cdp.mjs  input cases, files kept across reloads, HTTP against SSS's mock, and SSS in headless Chrome over the DevTools protocol; web-load-test.mjs loads a page with each of its files missing, cut short or silent, by web-faults.mjs, a server that does so; ADR-1067; with touches on an emulated phone screen: the touch controls' pad, mouse cases a finger can give, SSS's layout; ADR-1071; web-test-text.mjs, much console text and Stop while it is printed; ADR-1842
   web-unpublished-test.sh  the run page, the compiler and the kit are named only in an allowed list of lines and files, so that no workflow or script publishes them
   wiiu-rpx.sh  a program's libretro core built with make TARGET=wiiu, no fused multiply-add, linked into RetroArch's Wii U port as NAME.rpx and NAME.elf with RetroArch's own elf2rpl, optionally with an SD card layout; ADR-1431
   windows-sss.sh  SSS for Windows as one sss.exe: SDL2 2.32.10 from its pinned release built static with its configure script under MSYS2, linked through SDL2_CONFIG with -static, build/windows/dist/sss.exe and a zip holding only it; ADR-1462

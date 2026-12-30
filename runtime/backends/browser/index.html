@@ -19,12 +19,13 @@
   #console { position: absolute; inset: 0; margin: 0; padding: 1em; overflow: auto; color: #ccc;
              font: 14px monospace; white-space: pre-wrap; }
   #console[hidden] { display: none; }
+  #console p { width: fit-content; margin: 0 0 1em; color: #999; font-family: sans-serif; }
   #console input { font: inherit; color: #fff; background: none; border: 0; border-bottom: 1px solid #888; border-radius: 0; margin: 0;
                    padding: 0; outline: none; min-width: 9em; max-width: 100%; box-sizing: border-box; }
   #console input:focus { border-bottom-color: #6cf; box-shadow: 0 1px #6cf; }
   #console input.idle { opacity: 0; }
   /* over the program's picture only the text has a ground */
-  #stage.asking #console span, #stage.asking #console input { background: rgba(0, 0, 0, 0.8); }
+  #stage.asking #console span, #stage.asking #console p, #stage.asking #console input { background: rgba(0, 0, 0, 0.8); }
   #stage.asking .qbrt-keys { display: none; }
   /* Safari zooms the page for a field with smaller letters */
   @media (pointer: coarse) { #console input { font-size: 16px; } }
