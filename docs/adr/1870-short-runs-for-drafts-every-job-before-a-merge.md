@@ -38,6 +38,7 @@ The last one was marked ready while its short run was going. Of its 32.3 minutes
 
 - A fault that shows only on Windows, macOS or a console, in a change outside their paths, is found in the train and not before. An author who expects one marks the pull request ready for the full run, and can make it a draft again.
 - A push to a pull request that is ready runs every job again. A pull request opened as a draft and marked ready later has two runs, so a train is opened ready.
+- The WebAssembly branches of `headless-input-test.sh`, `headless-output-test.sh`, `midnight-test.sh` and `pad-test.sh` run only in complete runs, since a short run has only the part `cases` of `wasm`.
 - Running a short run again gives a short run: GitHub keeps the state that the run began with.
 
 ## Alternatives

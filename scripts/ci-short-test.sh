@@ -36,7 +36,7 @@ list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide site pages 
 list=$(leave tools/web-ide/panel.mjs) && runs web-ide site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
 list=$(leave runtime/snd/mix.c) && runs sdl2 host-driven-sdl2 web; check "sound: the device builds and the page" $?
 list=$(leave runtime/backends/sdl2/main.c) && runs sdl2 sdl2-sss sss-game-sdl2 host-driven-sdl2; check "sdl2: its jobs" $?
-for p in scripts/xshot.c scripts/xinject.c scripts/window-text-test.sh scripts/dialog-test.sh scripts/clipboard-test.sh; do
+for p in scripts/xshot.c scripts/xinject.c scripts/window-text-test.sh scripts/dialog-test.sh scripts/clipboard-test.sh scripts/pad-test.sh scripts/end-wait-test.sh; do
     list=$(leave "$p") && runs sdl2 && left ios && left windows; check "$p: the sdl2 job, which runs it" $?
 done
 list=$(leave scripts/single-binary-check.sh) && runs windows steamdeck sdl2-macos && left sdl2; check "single-binary-check.sh: the three systems that run it" $?
