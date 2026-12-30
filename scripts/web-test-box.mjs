@@ -67,6 +67,8 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   };
 
   if (kind === 'keys') {
+    // a page that may not read gamepads, as in a frame that is not allowed them
+    await page.eval('navigator.getGamepads = () => { throw new DOMException("not allowed", "SecurityError"); }; 1');
     const type = await page.eval('qbrtConfig.args.concat(new URLSearchParams(location.search).get("args") || []).pop()');
     for (const [i, act] of [() => press('Enter'), () => press('Enter'), () => press('Enter'), () => press('Escape'), () => page.eval(`${BOX}.requestClose()`), () => press('Enter')].entries()) {
       const v = await opened('box ' + i);
