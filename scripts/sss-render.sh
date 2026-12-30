@@ -99,8 +99,9 @@ mapfile -t order < <(for s in "${scenes[@]}"; do
 done | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 | cut -f 2)
 if [ -n "$PART" ]; then
     # a scene that has to pass and is in no part would go unnoticed
-    gone=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$RATCHET" | tr -d '\r' | grep -vxF -f <(printf '%s\n' "${scenes[@]}"))
-    [ -z "$gone" ] || die "SSS has no scene $gone, which conformance/sss-render-passing.txt lists"
+    for s in $(grep -v '^[[:space:]]*#' "$RATCHET" | tr -d '\r'); do
+        [[ " ${scenes[*]} " = *" $s "* ]] || die "SSS has no scene $s, which conformance/sss-render-passing.txt lists"
+    done
     mapfile -t order < <(printf '%s\n' "${order[@]}" | awk -v k="${PART%/*}" -v n="${PART#*/}" 'NR % n == k % n')
     mapfile -t scenes < <(printf '%s\n' "${order[@]}" | LC_ALL=C sort)
     set -- "${scenes[@]}"

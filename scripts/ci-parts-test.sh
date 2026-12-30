@@ -16,7 +16,7 @@ mkdir -p "$T/sss/tests/render/scenes"
 printf '#!/bin/sh\n' >"$T/sss/tests/render/run.sh"
 chmod +x "$T/sss/tests/render/run.sh"
 n=0
-for s in $(grep -v '^[[:space:]]*#' "$ROOT/conformance/sss-render-passing.txt") slingshot2 zz_new; do
+for s in $(grep -v '^[[:space:]]*#' "$ROOT/conformance/sss-render-passing.txt" | tr -d '\r') slingshot2 zz_new; do
     n=$((n + 1))
     printf '#! shots: 5, %s\n' $((n * 10)) >"$T/sss/tests/render/scenes/$s.txt"
 done
@@ -26,7 +26,7 @@ list >"$T/all"
 case $(head -n 1 "$T/all") in slingshot2*) true ;; *) false ;; esac; check "render: the slowest start first" $?
 for parts in 2 3; do
     for k in $(seq "$parts"); do list --part "$k/$parts"; done | sort >"$T/parts"
-    [ -s "$T/parts" ] && cmp -s "$T/parts" <(sort "$T/all"); check "render: $parts parts have every scene, each once" $?
+    [ -s "$T/parts" ] && [ "$(cat "$T/parts")" = "$(sort "$T/all")" ]; check "render: $parts parts have every scene, each once" $?
 done
 ! list --part 3/2 >/dev/null; check "render: a part that does not exist is refused" $?
 rm "$T/sss/tests/render/scenes/title.txt"
