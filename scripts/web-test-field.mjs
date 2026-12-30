@@ -14,9 +14,9 @@ const LOOK = '(' + (() => {
   if (!el)
     return null;
   const r = (x) => { const b = x.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-  const [body, row, foot] = el.children, field = row.firstChild, all = [field, ...foot.children], vv = window.visualViewport, title = body.querySelector('h2');
+  const [body, row, foot] = el.children, field = row.firstChild, all = [...row.children, ...foot.children], vv = window.visualViewport, title = body.querySelector('h2');
   return { title: title && title.textContent, text: body.querySelector('p').textContent, type: field.type, value: field.value, name: field.getAttribute('aria-label'),
-    chosen: field.type === 'color' ? null : [field.selectionStart, field.selectionEnd], labels: all.slice(1).map((b) => b.textContent), focus: all.indexOf(document.activeElement),
+    chosen: field.type === 'color' ? null : [field.selectionStart, field.selectionEnd], labels: [...foot.children].map((b) => b.textContent), code: row.children[1] && [row.children[1].value, row.children[1].getAttribute('aria-invalid')], focus: all.indexOf(document.activeElement),
     elements: el.querySelectorAll('*').length, box: r(el), body: r(body), all: all.map(r), see: [vv.offsetLeft, vv.offsetTop, vv.offsetLeft + vv.width, vv.offsetTop + vv.height] };
 }) + ')()';
 
@@ -52,7 +52,7 @@ export async function field(page, { say, fail, shot, logs, kind }, touch) {
   const choose = async (label) => {
     await waited();
     const v = await look();
-    await point(middle(v.all[1 + v.labels.indexOf(label)]));
+    await point(middle(v.all[v.all.length - v.labels.length + v.labels.indexOf(label)]));
   };
   // what a person's choice in the browser's own window of colours leaves
   const colour = (c) => page.eval(`((f) => { f.value = '${c}'; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true })); return 1; })(${FIELD})`);
@@ -182,6 +182,22 @@ export async function field(page, { say, fail, shot, logs, kind }, touch) {
     await until('a tap to open the choice', () => page.eval('qbClicks === 1'), 2000);
     await choose('OK');
     await gives('the default colour', ['colour FF0000FF']);
+    // the colour as text, with the phone's keyboard
+    await cover(0);
+    const w = await ask('colour', '255', { title: 'Which colour?' });
+    inside('the colour', w);
+    check('its fields and buttons are large enough for a finger', w.all.every((b) => b[2] - b[0] >= 44 && b[3] - b[1] >= 44), w.all);
+    await waited();
+    await point(middle(w.all[1]));
+    await cover(250);
+    inside('the colour above the keyboard', await look());
+    if (shot)
+      await shot('field-colour');
+    await all();
+    await insert('#0a0b0c');
+    await cover(0);
+    await choose('OK');
+    await gives('a colour typed on a phone', ['colour FF0A0B0C']);
     say('answered by touch, with the field above the phone\'s keyboard');
     return;
   }
@@ -329,6 +345,10 @@ export async function field(page, { say, fail, shot, logs, kind }, touch) {
   await choose('OK');
   await got('a password', SECRET);
   same('the state after it', await page.eval('[Module.qbrtState().boxText, document.querySelectorAll("dialog").length]'), [null, 0]);
+  v = await ask('initial', '');
+  same('nothing is offered for it', await page.eval(FIELD + '.autocomplete'), 'new-password');
+  await press('Escape');
+  await got('a password cancelled', '');
   check('it stands in no log, output or page', ![...logs, await output(), await page.eval('document.documentElement.outerHTML')].some((s) => s.includes(SECRET)));
 
   // colours: alpha is 255 and that of the default does not count
@@ -354,6 +374,42 @@ export async function field(page, { say, fail, shot, logs, kind }, touch) {
   await ask('colour', '255');
   await choose('Cancel');
   await gives('Cancel', ['colour 0']);
+  // the colour as text, beside the browser's choice
+  v = await ask('colour', '&HFF8000');
+  same('the text of the colour', v.code, ['#ff8000', null]);
+  await colour('#010203');
+  same('the text after a choice', (await look()).code, ['#010203', 'false']);
+  await press('Tab');
+  same('Tab goes to the text', (await look()).focus, 1);
+  await insert('ABCDEF');
+  v = await look();
+  same('typed over', [v.value, v.code], ['#abcdef', ['ABCDEF', 'false']]);
+  await press('Enter');
+  await gives('a colour typed', ['colour FFABCDEF']);
+  await ask('colour', '255');
+  await press('Tab');
+  await insert('#12 45');
+  await press('Enter');
+  await choose('OK');
+  v = await look();
+  same('a text that is no colour is not answered', [v?.value, v?.code, v?.focus], ['#0000ff', ['#12 45', 'true'], 1]);
+  if (shot)
+    await shot('field-no-colour');
+  await insert('#123456');
+  await choose('OK');
+  await gives('mended', ['colour FF123456']);
+  await ask('colour', '255');
+  await press('Tab');
+  await insert('red');
+  await press('Escape');
+  await gives('Escape with a text that is no colour', ['colour 0']);
+  await page.eval('navigator.clipboard.writeText("#00ff7f\\r\\n").then(() => 1)');
+  await ask('colour', '255');
+  await press('Tab');
+  await press('KeyV', 'v', 2, { commands: ['paste'] });
+  await until('the pasted colour', async () => (await look()).value === '#00ff7f', 2000);
+  await press('Enter');
+  await gives('a colour pasted', ['colour FF00FF7F']);
 
   // a controller: A is OK in the field, the d-pad moves, B cancels
   await page.eval(`fp.make(0, 'Test pad (STANDARD GAMEPAD Vendor: 045e Product: 028e)', 'standard', 17, 4)`);

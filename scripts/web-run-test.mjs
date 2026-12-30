@@ -409,10 +409,25 @@ const checks = {
       await t.page.key('keyDown', code, name, modifiers, { windowsVirtualKeyCode: vk });
       await t.page.key('keyUp', code, name, modifiers, { windowsVirtualKeyCode: vk });
     };
-    await t.start('$CONSOLE:ONLY\nPRINT "["; _INPUTBOX$("Name", "Your name?", "old"); "]"\nPRINT HEX$(_COLORCHOOSERDIALOG("Colour", &H102030))\nPRINT "["; _INPUTBOX$("Again"); "]"\nSYSTEM\n');
+    const outside = (id) => until('the focus on ' + id, () => t.page.eval(`document.activeElement.id === "${id}"`), 5000);
+    // The first box comes when the editor has the focus, and what is typed goes on into the editor. (Chrome lets a
+    // frame take the focus only when it had a press a moment before, Firefox always)
+    await t.start('$CONSOLE:ONLY\n_DELAY 1.5\nPRINT "["; _INPUTBOX$("Name", "Your name?", "old"); "]"\nPRINT HEX$(_COLORCHOOSERDIALOG("Colour", &H102030))\nPRINT "["; _INPUTBOX$("Again"); "]"\nSYSTEM\n');
     await t.wait('running', 'error');
+    const middle = await t.page.eval('((r) => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector("iframe").getBoundingClientRect())');
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await t.page.mouse(type, ...middle, 'left');
+    await t.page.eval('document.getElementById("source").focus()');
+    expect('no box yet', await t.inFrame('!' + field), true);
     await asks('text');
-    expect('the focus', await t.inFrame(`document.hasFocus() && document.activeElement === ${field}`), true);
+    await sleep(200);
+    expect('the focus when a box comes', await t.page.eval('document.activeElement.id'), 'source');
+    await t.page.send('Input.insertText', { text: 'typed' });
+    expect('the text in the editor', await t.page.eval('document.getElementById("source").value.includes("typed")'), true);
+    expect('the text in the box', await t.inFrame(field + '.value'), 'old');
+    await key('Tab', 'Tab', 0, 9);
+    await until('the focus in the box', () => t.inFrame(`document.hasFocus() && document.activeElement === ${field}`), 5000);
+    expect('its text is selected', await t.inFrame(`[${field}.selectionStart, ${field}.selectionEnd].join()`), '0,3');
     await t.page.send('Input.insertText', { text: 'new  name' });
     await key('Enter');
     await asks('color');
@@ -422,7 +437,7 @@ const checks = {
     // out of the box to the page's Stop, and back into it with the text as it was
     await t.page.send('Input.insertText', { text: 'kept' });
     await key('Tab', 'Tab', 8, 9);
-    await until('the focus outside', async () => !await t.inFrame('document.hasFocus()'), 5000);
+    await outside('stop');
     const back = () => t.inFrame(`document.hasFocus() && document.activeElement === ${field}`);
     for (let i = 0; i < 3 && !await back(); i++) {
       await key('Tab', 'Tab', 0, 9);
@@ -434,6 +449,24 @@ const checks = {
     expect('after the answers', (await t.wait('ended', 'error')).state, 'ended');
     expect('its output', await t.output(), '[new  name]\nFF102030\n[kept]\n');
     await t.works('boxes with a field');
+    // Stop with a box open that comes again and again, by the keyboard and with a click
+    for (const how of ['the keyboard', 'a click']) {
+      await t.start('$CONSOLE:ONLY\nDO\nx$ = _INPUTBOX$("Name", "Your name?", "")\nPRINT LEN(x$)\nLOOP\n');
+      await t.wait('running', 'error');
+      await asks('password');
+      await t.page.send('Input.insertText', { text: 'typed' });
+      if (how === 'a click') {
+        await t.click('stop');
+      } else {
+        await key('Tab', 'Tab', 8, 9);
+        await outside('stop');
+        await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+        await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+      }
+      const e = await t.wait('idle', 'error');
+      expect('Stop with ' + how, [e.status, e.frames].join(), 'Stopped,0');
+      await t.works('Stop with ' + how + ' and a field open');
+    }
   },
 
   // INPUT on the program's screen is answered with the keys (docs/adr/1599-*.md), and in a console program

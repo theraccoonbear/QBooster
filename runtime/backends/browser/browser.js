@@ -821,7 +821,7 @@ addToLibrary({
   // A box with the title and the text, C strings of the program's: they are only ever set as text. icon and
   // buttons are QBRT_ICON_* and QBRT_BUTTONS_*; chosen is the answer of the default button. Escape is the last
   // button, as in sdl2.c. ask is a field between the text and the buttons, OK and Cancel: 1 a text, 2 one that is
-  // hidden, both with the C string initial in it, 3 a colour, 0xRRGGBB. Returns 0 when this browser has no such box.
+  // hidden, both with the C string initial in it, 3 a colour, 0xRRGGBB, and its text. Returns 0 when this browser has no such box.
   qbrt_browser_js_box__deps: ['$qbrtWeb', '$qbrtWebBoxKeys', '$qbrtWebPadsHold', '$qbrtWebGamepads', '$qbrtWebFullscreen', '$qbrtWebQueue'],
   qbrt_browser_js_box: (title, text, icon, buttons, chosen, ask, initial, colour) => {
     var s = qbrtWeb, el = document.createElement('dialog');
@@ -857,11 +857,12 @@ addToLibrary({
   border-top: 1px solid #444; }
 .qbrt-box-buttons > button { min-width: 84px; min-height: 44px; padding: 0 1rem; border: 1px solid #777; border-radius: 8px;
   background: #3a3a3a; color: #eee; font: inherit; cursor: pointer; touch-action: manipulation; }
-.qbrt-box-field { flex: none; padding: 0 1rem 1rem; }
-.qbrt-box-field > input { display: block; box-sizing: border-box; width: 100%; height: 44px; margin: 0; padding: 0 0.6rem; border: 1px solid #777;
+.qbrt-box-field { flex: none; display: flex; gap: 0.6rem; padding: 0 1rem 1rem; }
+.qbrt-box-field > input { box-sizing: border-box; flex: 1; width: 0; min-width: 0; height: 44px; margin: 0; padding: 0 0.6rem; border: 1px solid #777;
   border-radius: 8px; background: #111; color: #eee; font: 16px/1.4 sans-serif; }
 .qbrt-box-field > input::selection { background: #2a6fb0; color: #fff; }
 .qbrt-box-field > input[type=color] { padding: 0.3rem; cursor: pointer; }
+.qbrt-box-field > input[aria-invalid=true] { border-color: #f66; color: #f99; }
 .qbrt-box-buttons > button:focus, .qbrt-box-field > input:focus { outline: 3px solid #6cf; outline-offset: 1px; }
 .qbrt-box-small { max-width: calc(100% - 0.4rem); max-height: calc(var(--qbrt-box-see, 100%) - 0.4rem); }
 .qbrt-box-small > .qbrt-box-text { padding: 0.5rem; gap: 0 0.5rem; }
@@ -888,7 +889,9 @@ addToLibrary({
     };
     el.className = 'qbrt-box';
     el.setAttribute('role', ask ? 'dialog' : 'alertdialog');
-    var body = add(el, 'div'), field = ask ? add(add(el, 'div'), 'input') : null, foot = add(el, 'div');
+    var body = add(el, 'div'), row = ask ? add(el, 'div') : null, foot = add(el, 'div');
+    // field has what the program gets; line is what one types in: the same, or for a colour its text beside it
+    var field = row && add(row, 'input'), line = ask === 3 ? add(row, 'input') : field, fields = row ? Array.from(row.children) : [];
     body.className = 'qbrt-box-text';
     body.tabIndex = -1;
     foot.className = 'qbrt-box-buttons';
@@ -903,18 +906,35 @@ addToLibrary({
     var words = add(body, 'p', plain(text));
     words.id = 'qbrt-box-words';
     el.setAttribute('aria-describedby', words.id);
-    // what can have the focus: the field and the buttons
-    var all = (field ? [field] : []).concat(set.map(([label]) => add(foot, 'button', label)));
+    // what can have the focus: the fields and the buttons
+    var all = fields.concat(set.map(([label]) => add(foot, 'button', label)));
     var first = field ? 0 : Math.max(0, set.findIndex(([, value]) => value === chosen)), last = all.length - 1;
     if (field) {
-      field.parentNode.className = 'qbrt-box-field';
+      row.className = 'qbrt-box-field';
       field.type = ['text', 'password', 'color'][ask - 1];
       field.setAttribute('aria-label', words.textContent || title || (ask === 3 ? 'Colour' : 'Text'));
-      for (var [name, value] of [['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false'], ['enterkeyhint', 'done']])
-        field.setAttribute(name, value);
+      for (var [name, value] of [['autocomplete', ask === 2 ? 'new-password' : 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false'], ['enterkeyhint', 'done']])
+        line.setAttribute(name, value);
       field.value = ask === 3 ? '#' + colour.toString(16).padStart(6, '0') : plain(initial).replace(/\n/g, ' ');
     }
     var given = field && field.value;
+    // the colour typed as text goes to the field; false: it is none
+    var typed = () => {
+      var hex = /^\s*#?([0-9a-f]{6})\s*$/i.exec(line.value);
+      if (hex)
+        field.value = '#' + hex[1].toLowerCase();
+      line.setAttribute('aria-invalid', !hex);
+      return !!hex;
+    };
+    if (ask === 3) {
+      line.setAttribute('aria-label', 'The colour as #rrggbb');
+      line.value = given;
+      line.addEventListener('input', typed);
+      field.addEventListener('input', () => {
+        line.value = field.value;
+        typed();
+      });
+    }
     // a frame's program (tools/web-run/program.js) has a page around it, with a button that stops it
     var framed = window.parent !== window, entered = true;
     // a pointer's press counts when it began in this box, and not in its first moment: a finger that was on the
@@ -954,8 +974,8 @@ addToLibrary({
         el.style.setProperty('--qbrt-box-see', see.height + 'px');
         el.classList.toggle('qbrt-box-low', see.height <= 260);
         el.classList.toggle('qbrt-box-small', see.height <= 260 || see.width <= 330);
-        if (field && document.activeElement === field)
-          field.scrollIntoView({ block: 'nearest' });
+        if (fields.includes(document.activeElement))
+          document.activeElement.scrollIntoView({ block: 'nearest' });
       },
       show: () => {
         box.place();
@@ -1023,7 +1043,7 @@ addToLibrary({
         var at = all.indexOf(document.activeElement), page = body.clientHeight * 0.9;
         if (!e.repeat)
           mine.add(e.code);
-        var typing = field && field === all[at] && ask !== 3;
+        var typing = at >= 0 && all[at] === line;
         if (typing && edits(e))
           return true;
         var by = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page, Home: -body.scrollHeight, End: body.scrollHeight }[e.key];
@@ -1059,10 +1079,18 @@ addToLibrary({
       s.boxText = value && field && (ask === 3 || field.value !== given) ? field.value : null;
       box.close();
     };
-    // the field's Enter is OK
-    var answer = (i) => end(set[field ? Math.max(0, i - 1) : i][1]);
+    // a field's Enter is OK, which waits for a colour if the text is none
+    var answer = (i) => {
+      var value = set[Math.max(0, i - fields.length)][1];
+      if (value && ask === 3 && !typed()) {
+        line.focus();
+        line.select();
+        return;
+      }
+      end(value);
+    };
     all.forEach((b, i) => {
-      if (b === field)
+      if (fields.includes(b))
         return;
       b.type = 'button';
       b.addEventListener('click', (e) => meant(e) && answer(i));
@@ -1070,7 +1098,7 @@ addToLibrary({
     if (field) {
       field.addEventListener('click', (e) => meant(e) || e.preventDefault());
       // Enter of a keyboard that gives no key for it
-      field.addEventListener('beforeinput', (e) => {
+      line.addEventListener('beforeinput', (e) => {
         if (e.inputType === 'insertLineBreak') {
           e.preventDefault();
           answer(0);
@@ -1078,14 +1106,19 @@ addToLibrary({
       });
       // Not the program's clipboard, which the window's listener would make it. A line break is a space in every
       // browser, as it is in qb64pe's answer.
-      field.addEventListener('paste', (e) => {
+      line.addEventListener('paste', (e) => {
         e.stopPropagation();
         var pasted = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
         if (!/[\r\n]/.test(pasted))
           return;
         e.preventDefault();
-        field.setRangeText(pasted.replace(/[\r\n]+$/, '').replace(/\r\n?|\n/g, ' '), field.selectionStart, field.selectionEnd, 'end');
+        line.setRangeText(pasted.replace(/[\r\n]+$/, '').replace(/\r\n?|\n/g, ' '), line.selectionStart, line.selectionEnd, 'end');
+        if (ask === 3)
+          typed();
       });
+      // The first focus selects the text, so typing replaces it. Not before: select() takes the focus, also from
+      // the page around
+      line.addEventListener('focus', () => line.select(), { once: true });
     }
     if (Module['qbrtLeave'])
       all[0].title = 'Shift+Tab leaves this box.';
@@ -1113,8 +1146,6 @@ addToLibrary({
         qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
     }
     box.show();
-    if (field && ask !== 3)
-      field.select();
     // the second of two frames begins after the first has shown it, which takes its time for a long text
     requestAnimationFrame(() => requestAnimationFrame(() => { shown = performance.now(); }));
     return 1;
