@@ -862,6 +862,9 @@ ifeq ($(filter switch-linux vita-linux wiiu-linux,$(TARGET)),)
 	scripts/pad-test.sh
 	scripts/host-test.sh
 endif
+ifneq ($(filter native wasm,$(TARGET)),)
+	scripts/web-ide-unsaved-test.sh
+endif
 ifeq ($(TARGET),wasm)
 	scripts/browser-keys-test.sh $(if $(JOBS),-j $(JOBS))
 	scripts/browser-touch-keys-test.sh

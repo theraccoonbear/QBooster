@@ -62,10 +62,10 @@ scripts/web-firefox-test\.sh:(PAGE=\$ROOT/build/web-apps/web-app-ide|\[ -f "\$PA
 \.github/actions/web-llvm/action\.yml:(name: web-llvm|description: look .*|path: build/web-llvm|run: echo "key=\$\(scripts/web-llvm\.sh key\)" >> "\$GITHUB_OUTPUT"|run: scripts/web-llvm\.sh verify|run: scripts/fetch-web-llvm\.sh \$OR_BUILD && echo hit=true >> "\$GITHUB_OUTPUT" \|\| \[ \$\? -eq 3 \])
 \.github/actions/web-llvm/action\.yml:(Look up, restore or save|Actions cache, under a key|comes from the browser IDE).*
 Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit|ide)(-test)?:|\$\(error make web-(run|kit|ide)[^&|;]*(; scripts/web-(run|ide)\.sh builds and serves it\))?)
-Makefile:scripts/(fetch-web-llvm-test\.sh|web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh))
-scripts/(fetch-web-clang|fetch-web-llvm(-test)?|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-ide-(script-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
+Makefile:scripts/(fetch-web-llvm-test\.sh|web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh|ide-unsaved-test\.sh))
+scripts/(fetch-web-clang|fetch-web-llvm(-test)?|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-ide-(script-test|unsaved-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
 tools/web-llvm/(CMakeLists\.txt|main\.cpp):.*
-scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-self|ide-source)\.mjs:.*
+scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-unsaved-test|ide-self|ide-source)\.mjs:.*
 tools/web-ide/[a-z0-9.-]*:.*
 tools/web-run/[a-z.]*:.*'
 # the lines that put the compiler in the Actions cache, which 3. looks at

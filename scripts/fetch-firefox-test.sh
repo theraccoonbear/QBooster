@@ -91,7 +91,8 @@ firefox() { # ANSWERS: as libs()
     : >"$T/calls"; : >"$T/waits"
     "$W/scripts/fetch-firefox.sh" >"$T/out" 2>&1 </dev/null
 }
-mkdir "$T/firefox" && echo program >"$T/firefox/firefox" && chmod +x "$T/firefox/firefox" && tar -cJf "$T/archive" -C "$T" firefox || exit 2
+# (what begins with #! is a program for Windows too)
+mkdir "$T/firefox" && printf '#!/bin/sh\n' >"$T/firefox/firefox" && chmod +x "$T/firefox/firefox" && tar -cf "$T/archive" -C "$T" firefox || exit 2
 ref() { echo "https://example.org/firefox.tar.xz $1" >"$W/tools/firefox/firefox.ref"; }
 ref "$(sha256sum <"$T/archive" | cut -d ' ' -f 1)"
 firefox $'56 000\n22 503\n' && [ "$(tail -n 1 "$T/out")" = "$W/build/firefox/firefox/firefox" ] && [ "$(calls)" = 3 ] && [ "$(tr '\n' ' ' <"$T/waits")" = "10 30 " ]; ok "Firefox itself: a connection that is reset and a busy server are tried again" $?

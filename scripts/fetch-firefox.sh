@@ -40,7 +40,7 @@ for delay in 10 30 none; do
     sleep "$delay"
 done
 printf '%s  %s\n' "$sum" "$OUT/firefox.tar.xz" | sha256sum -c - >&2
-tar -xJf "$OUT/firefox.tar.xz" -C "$OUT"
+tar -xf "$OUT/firefox.tar.xz" -C "$OUT"
 rm "$OUT/firefox.tar.xz"
 [ -x "$OUT/firefox/firefox" ] || { echo "fetch-firefox: no firefox/firefox in the archive" >&2; exit 1; }
 printf '%s\n' "$line" >"$OUT/ref"

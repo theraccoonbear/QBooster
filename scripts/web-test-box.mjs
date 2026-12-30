@@ -471,6 +471,16 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   await gives('its release after A', []);
   await pad(...tap(15));
   await gives('the d-pad pressed anew', ['hat 1', 'hat 0']);
+  // a trigger is a position: the program's again at once
+  for (const [i, n] of [[6, 1], [7, 2]]) {
+    await pad(set(i, 1));
+    await gives('trigger ' + n, ['trigger ' + n]);
+    await ask('ok');
+    await pad('1', ...tap(0));
+    await gives('trigger ' + n + ' held through a box', [...answered(1), 'trigger 0', 'trigger ' + n]);
+    await pad(set(i, 0));
+    await gives('the release of trigger ' + n, ['trigger 0']);
+  }
   await ask('ok', { text: LONG });
   await pad('1', set(13, 1), set(13, 0));
   check('the d-pad scrolls', (await look()).top > 10, (await look()).top);
