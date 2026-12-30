@@ -208,6 +208,8 @@ names of variables that are gone are used again
 names at once: 65536 then error 7 
 full table: calls are quick
 table of names that are gone: calls are quick
+100 new names: 0 
+the name just gone: 5 
 EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
 check "VARPTR$: entries are used again, and freeing strings does not search the table" $ok

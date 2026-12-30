@@ -1,4 +1,4 @@
-' Many VARPTR$ names (docs/adr/1597-*.md): the entries of variables that are gone are used again, a full table is error 7, and freeing strings does not search it; run by scripts/headless-output-test.sh
+' Many VARPTR$ names (docs/adr/1597-*.md): the entries of variables that are gone are used again, a full table is error 7, freeing strings does not search it, and a name just gone is the last to be used again; run by scripts/headless-output-test.sh
 $CONSOLE:ONLY
 DIM k AS STRING, i AS LONG, r AS LONG, e AS LONG, n AS LONG
 ON ERROR GOTO handler
@@ -23,6 +23,17 @@ PRINT "names at once:"; n; "then error"; e
 Calls "full table"
 REDIM a(1) AS STRING
 Calls "table of names that are gone"
+k = VARPTR$(a(1))
+REDIM a(1) AS STRING
+REDIM b(100) AS STRING
+e = 0
+FOR i = 1 TO 100
+    b(i) = VARPTR$(b(i))
+    b(i) = "O3"
+NEXT i
+PRINT "100 new names:"; e
+PLAY "X" + k
+PRINT "the name just gone:"; e
 SYSTEM
 handler:
 e = ERR

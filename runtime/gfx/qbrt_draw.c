@@ -906,7 +906,8 @@ typedef struct {
 static varptr_entry *varptr_tab;
 static int32_t *varptr_first; /* by hash; -1: none */
 static int32_t varptr_n;      /* entries used so far */
-static int32_t varptr_free = -1;
+static int32_t varptr_free = -1; /* the free entries, the longest free first */
+static int32_t varptr_free_last;
 int qbrt_varptr_used;
 
 static uint32_t varptr_hash(const void *p) {
@@ -940,7 +941,8 @@ qbrt_str *qbrt_varptr_str(int32_t type, void *p, int32_t fixlen) {
         if (varptr_tab[i].p == p && varptr_tab[i].fixlen == fixlen && varptr_tab[i].type == type)
             break;
     if (i < 0) {
-        /* an entry of a variable that is gone comes last, so that its name stays one of nothing for long */
+        /* never-used entries first, then the longest free one, so that the name of a variable
+         * that is gone stays one of nothing for long */
         if (varptr_n < VARPTR_SLOTS) {
             i = varptr_n++;
         } else if (varptr_free >= 0) {
@@ -974,8 +976,12 @@ void qbrt_varptr_drop(const void *p) {
         }
         *at = varptr_tab[i].next;
         varptr_tab[i].p = NULL;
-        varptr_tab[i].next = varptr_free;
-        varptr_free = i;
+        varptr_tab[i].next = -1;
+        if (varptr_free < 0)
+            varptr_free = i;
+        else
+            varptr_tab[varptr_free_last].next = i;
+        varptr_free_last = i;
     }
 }
 
