@@ -1,6 +1,6 @@
 {
-  "run": 1097,
-  "commit": "80775ec3d30e7ea8ea4c8255612ed34ea1b71db3",
+  "run": 1106,
+  "commit": "b3a868a75e9a4c1f64a39debf0cb4d4424453f74",
   "apps": [
     {
       "name": "sss",
@@ -10,11 +10,11 @@
       "issue": "https://github.com/theraccoonbear/QBooster/issues/316",
       "licence": {
         "text": "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",
-        "url": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter/blob/7b7d65d3cda51bd0b4c2c891ff2d313e25cca9a4/LICENSE"
+        "url": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter/blob/0bfc2b1d68ffa6a34eacdf4e9f9b9c6bf9c8a132/LICENSE"
       },
       "built": {
         "repo": "https://github.com/theraccoonbear/Super-Spaceguy-Shooter",
-        "commit": "7b7d65d3cda51bd0b4c2c891ff2d313e25cca9a4"
+        "commit": "0bfc2b1d68ffa6a34eacdf4e9f9b9c6bf9c8a132"
       }
     },
     {
@@ -81,7 +81,7 @@
       "issue": "https://github.com/theraccoonbear/QBooster/issues/708",
       "licence": {
         "text": "MIT, Copyright 2007-2022 Galleon & The QB64 Team, 2022-2023 QB64 Phoenix Edition Team",
-        "url": "ide/v/edf83bbbabb05421e35319f0551ae294da26c64edb90f0f87e6f416c91e54026/credits.html"
+        "url": "ide/v/38b54437c2fe398eb8511be3d702523b104dd8eb9d99244975f41c6753eb5606/credits.html"
       },
       "action": "Go to the"
     }
