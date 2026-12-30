@@ -4,7 +4,7 @@
  * with "cc -o xshot xshot.c -lX11" and runs the same program built by qb64pe
  * and by qbooster's sdl2 backend through it.
  *
- *   xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] [-p PLACE] [-m MINIMISE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]
+ *   xshot [-n COUNT] [-i MS] [-k] [-b] [-t TITLE] [-I ICON] [-p PLACE] [-m MINIMISE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]
  *
  * COMMAND runs as a child with the caller's stdin, stdout and stderr. Once the
  * file READY exists (the program writes it when its screen is drawn) and
@@ -31,7 +31,13 @@
  * The window is the largest viewable child of the root window; the server has
  * no window manager, so it is the program's own window and nothing around it.
  * qb64pe puts its window at -1,-1, where the server refuses to read it, so a
- * window at a negative position is moved to 20,20 first.
+ * window at a negative position is moved to 20,20 first. The part that was
+ * outside the screen would then show what the screen had there before, since
+ * qb64pe does not always draw it again (#881). So the server is asked, before
+ * the first window is mapped, to keep all of its content (a backing store).
+ * With -b it is not asked: in a window minimised before it opened qb64pe draws
+ * only once the window has been moved, and with a backing store not even then
+ * (conformance/window-text/screenicon.bas).
  * A wait of more than XSHOT_WAIT_SECS seconds (default 20) for READY, or for
  * a window, stops the child and ends with status 125 and a line "xshot:" on
  * stderr. Otherwise the exit status is the child's.
@@ -80,6 +86,34 @@ static void die(const char *msg) {
 static int exists(const char *path) {
     struct stat st;
     return stat(path, &st) == 0;
+}
+
+/* While the root window's requests are redirected here, as to a window manager,
+ * passes them on. The first window to be mapped gets a backing store, and the
+ * server handles the requests itself from then on. */
+static void first_window(Display *dpy, Window root) {
+    XEvent ev;
+    while (XCheckMaskEvent(dpy, SubstructureRedirectMask, &ev)) {
+        if (ev.type == ConfigureRequest) {
+            const XConfigureRequestEvent *c = &ev.xconfigurerequest;
+            XWindowChanges ch;
+            ch.x = c->x;
+            ch.y = c->y;
+            ch.width = c->width;
+            ch.height = c->height;
+            ch.border_width = c->border_width;
+            ch.sibling = c->above;
+            ch.stack_mode = c->detail;
+            XConfigureWindow(dpy, c->window, (unsigned)c->value_mask, &ch);
+        } else if (ev.type == MapRequest) {
+            XSetWindowAttributes at;
+            at.backing_store = Always;
+            XChangeWindowAttributes(dpy, ev.xmaprequest.window, CWBackingStore, &at);
+            XMapWindow(dpy, ev.xmaprequest.window);
+            XSelectInput(dpy, root, SubstructureNotifyMask);
+        }
+        XSync(dpy, False);
+    }
 }
 
 static Window find_window(Display *dpy, Window root) {
@@ -168,7 +202,7 @@ int main(int argc, char **argv) {
     Window root, win;
     static char title[8192];
     int icon_seen = 0, placed = 0, place_x = 0, place_y = 0;
-    int a = 1, kill_child = 0;
+    int a = 1, kill_child = 0, keep = 1;
     while (a < argc && argv[a][0] == '-' && strcmp(argv[a], "--")) {
         if (!strcmp(argv[a], "-n") && a + 1 < argc)
             count = atoi(argv[++a]);
@@ -176,6 +210,8 @@ int main(int argc, char **argv) {
             interval = atoi(argv[++a]);
         else if (!strcmp(argv[a], "-k"))
             kill_child = 1;
+        else if (!strcmp(argv[a], "-b"))
+            keep = 0;
         else if (!strcmp(argv[a], "-t") && a + 1 < argc)
             title_file = argv[++a];
         else if (!strcmp(argv[a], "-I") && a + 1 < argc)
@@ -189,11 +225,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[a], "-o") && a + 1 < argc)
             dir = argv[++a];
         else
-            die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] [-p PLACE] [-m MINIMISE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
+            die("usage: xshot [-n COUNT] [-i MS] [-k] [-b] [-t TITLE] [-I ICON] [-p PLACE] [-m MINIMISE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
         a++;
     }
     if (!dir || !list || a + 3 >= argc || strcmp(argv[a + 2], "--"))
-        die("usage: xshot [-n COUNT] [-i MS] [-k] [-t TITLE] [-I ICON] [-p PLACE] [-m MINIMISE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
+        die("usage: xshot [-n COUNT] [-i MS] [-k] [-b] [-t TITLE] [-I ICON] [-p PLACE] [-m MINIMISE] -o DIR -l LIST READY DONE -- COMMAND [ARGS...]");
     ready = argv[a];
     done = argv[a + 1];
     if (mkdir(dir, 0777) && errno != EEXIST)
@@ -202,7 +238,7 @@ int main(int argc, char **argv) {
     if (!dpy)
         die("cannot open the display");
     root = DefaultRootWindow(dpy);
-    XSelectInput(dpy, root, SubstructureNotifyMask);
+    XSelectInput(dpy, root, SubstructureNotifyMask | (keep ? SubstructureRedirectMask : 0));
     XSync(dpy, False);
     child = fork();
     if (child < 0)
@@ -219,15 +255,20 @@ int main(int argc, char **argv) {
             die("the program ended before it made the ready file");
         if (now_s() - t0 > limit)
             die("the ready file never came");
+        first_window(dpy, root);
         nap(20);
     }
-    nap(300);
+    for (i = 0; i < 15; i++) {
+        first_window(dpy, root);
+        nap(20);
+    }
     win = 0;
     for (i = 0; i < count; i++) {
         XWindowAttributes at;
         XImage *img;
         uint64_t h = 1469598103934665603ULL;
         int x, y;
+        first_window(dpy, root);
         win = find_window(dpy, root);
         if (!win) {
             if (now_s() - t0 > limit)

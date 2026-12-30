@@ -1,5 +1,6 @@
 ' _SCREENICON: the window is asked to be minimised, once it is open and before; as a function it asks nothing
 ' args: open | early | function
+' xshot: -b
 IF COMMAND$ = "early" THEN _SCREENICON
 SCREEN 0
 COLOR 14, 1
