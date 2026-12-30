@@ -5,7 +5,8 @@
 //   panel.building(); panel.progress(step, done, total); panel.idle();
 //   panel.show(text);                         // stays until Close
 //   panel.tell(text);                         // the same, below what is there, and after a build that runs
-//   panel.offer(text, { Download() {} });     // the same with more buttons
+//   const close = panel.offer(text, { Delete() {} }, closed);  // a box of its own with these buttons and Close,
+//                                             // which stays until it is answered; closed() when it has gone
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
 //   panel.failed(command, error);             // an exception while one was served
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
@@ -15,18 +16,20 @@
 import { ProgramFrame, keepVisible } from '../run/frame.mjs';
 
 const STYLE = `
-#ide-box, #ide-program { font: 14px sans-serif; color: #ddd; }
-#ide-box { position: fixed; top: 0.5em; right: 0.5em; max-width: 40em; background: #333; border: 1px solid #888; padding: 0.5em; }
+#ide-side, #ide-program { font: 14px sans-serif; color: #ddd; }
+#ide-side { position: fixed; top: 0.5em; right: 0.5em; max-width: min(40em, calc(100vw - 1em)); }
+#ide-box, #ide-offers > div { background: #333; border: 1px solid #888; padding: 0.5em; margin-bottom: 0.5em; }
+#ide-program:not([hidden]) ~ #ide-side #ide-offers { display: none; }
 #ide-program { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; background: #222; }
 #ide-program > div { display: flex; gap: 0.7em; align-items: center; padding: 0.4em; }
 #ide-screen iframe { width: 100%; height: 100%; border: 0; display: block; }
-#ide-box pre { margin: 0 0 0.5em; max-height: 50vh; overflow: auto; font: 13px monospace; white-space: pre-wrap; }
+#ide-side pre { margin: 0 0 0.5em; max-height: 50vh; overflow: auto; font: 13px monospace; white-space: pre-wrap; }
 #ide-program > #ide-screen { display: block; padding: 0; background: #000; }
 #ide-box[hidden], #ide-program[hidden], #ide-box [hidden] { display: none; }
-#ide-box button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
+#ide-side button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
 const HTML = `
 <div id="ide-program" tabindex="-1" hidden><div><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
-<div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-more"></span> <span id="ide-status" role="status"></span></div>`;
+<div id="ide-side"><div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-status" role="status"></span></div><div id="ide-offers" role="status"></div></div>`;
 
 const MB = (bytes) => (bytes / 1e6).toFixed(0);
 const STEPS = {
@@ -120,16 +123,25 @@ export class Panel {
       this.#add(text);
   }
 
-  offer(text, buttons) {
-    this.show(text);
-    for (const [name, action] of Object.entries(buttons)) {
+  offer(text, buttons, closed) {
+    const box = document.createElement('div');
+    const close = () => {
+      if (!box.isConnected)
+        return;
+      box.remove();
+      closed();
+    };
+    box.append(Object.assign(document.createElement('pre'), { textContent: text }));
+    for (const [name, action] of Object.entries({ ...buttons, Close: close })) {
       const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
       button.addEventListener('click', () => {
         button.blur();
         action();
       });
-      at('ide-more').append(' ', button);
+      box.append(button, ' ');
     }
+    at('ide-offers').append(box);
+    return close;
   }
 
   unknown(command) {
@@ -206,7 +218,6 @@ export class Panel {
     at('ide-text').textContent = text;
     at('ide-text').hidden = !text;
     at('ide-button').textContent = button;
-    at('ide-more').textContent = '';
     at('ide-status').textContent = status;
     at('ide-box').hidden = false;
   }

@@ -58,17 +58,24 @@ FUNCTION web_ide_again&
     web_ide_again& = -1
 END FUNCTION
 
-' The text that is not saved (docs/adr/1762-*.md, tools/web-ide/unsaved.mjs). After each change, a save and at Exit:
-' tells the page whether there is any, and where the undo file has what is on the screen, which after Undo is not
-' its newest entry. An empty text is not worth keeping: idet$ then has 8 bytes.
+' The text that is not saved (docs/adr/1762-*.md, tools/web-ide/unsaved.mjs). After each change and at Exit: tells
+' the page whether there is any, and where the undo file has what is on the screen, which after Undo is not its
+' newest entry. An empty text is not worth keeping: idet$ then has 8 bytes.
 SUB web_ide_keep
     DIM web_ide_said AS LONG
     IF idemode = 0 THEN EXIT SUB
     IF ideunsaved = 1 AND ideundopos <> 0 AND LEN(idet$) > 8 THEN
         web_ide_said = SHELL("web-ide-unsaved" + STR$(ideundopos) + CHR$(10) + idepath$ + CHR$(10) + ideprogname$)
     ELSE
-        web_ide_said = SHELL("web-ide-saved")
+        web_ide_said = SHELL("web-ide-none" + STR$(ideundopos))
     END IF
+END SUB
+
+' After a save: the text is in this file
+SUB web_ide_written (web_ide_path$)
+    DIM web_ide_said AS LONG
+    IF idemode = 0 THEN EXIT SUB
+    web_ide_said = SHELL("web-ide-written " + web_ide_path$)
 END SUB
 
 ' The IDE is about to load its backup, which the page put there: the folder and the name of the program, which the

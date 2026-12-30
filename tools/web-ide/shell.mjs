@@ -238,9 +238,13 @@ export function shell(line, nowait) {
   // insert.bas asks at each look for a key, until it is 0: whether the IDE has yet to read what was pressed before
   if (line === 'web-ide-keys')
     return Module.qbrtState().events.includes(pressed) ? 1 : 0;
-  // and says after each change whether the text is saved
-  if (line === 'web-ide-saved') {
-    unsaved.forget();
+  // and says after each change whether the text is saved, and after a save, in which file
+  if (line.startsWith('web-ide-none ')) {
+    unsaved.none(Number(line.slice(13)));
+    return 0;
+  }
+  if (line.startsWith('web-ide-written ')) {
+    unsaved.written(absolute(line.slice(16)));
     return 0;
   }
   const change = /^web-ide-unsaved ([1-9]\d*)\n([^\n]*)\n([^\n]*)$/.exec(line);

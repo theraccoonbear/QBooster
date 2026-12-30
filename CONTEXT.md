@@ -172,6 +172,7 @@ scripts/         one entry a line, in order of name
   bas-tokens.awk  a BASIC source's tokens outside strings and comments, for coverage.sh and oracle-programs.sh --keywords
   bless.sh  --check: changed cases only, --all: every case; ADR-1113
   bless-test.sh
+  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs  what the IDE's page does with unsaved text, under node with stand-ins for the browser, skipped without node; ADR-1762
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page; ADR-1779
   web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622
   browser-keys-test.sh with browser-keys-filter.mjs  every key case through keys.js under node
