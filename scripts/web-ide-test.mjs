@@ -186,7 +186,8 @@ class Ide {
       t.leaves = true;
       t.page.reload().catch(() => {});
     }
-    await until('the next visit', () => t.page.eval('!window.__old && !!window.qbrtPage').catch(() => false));
+    // on the site it begins with the button
+    await until('the next visit', () => t.page.eval('!window.__old && !!(window.qbrtPage || document.getElementById("open"))').catch(() => false));
     await t.enter(files);
   }
 
