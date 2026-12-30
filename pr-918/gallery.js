@@ -21,23 +21,31 @@
     h.id = 'app-' + app.name;
     c.setAttribute('aria-labelledby', h.id);
     c.appendChild(h);
+    if (app.picture) {
+      var pic = el('img', 'picture');
+      pic.src = 'apps/' + app.name + '/picture.png';
+      pic.alt = app.picture.alt;
+      c.appendChild(pic);
+    }
     c.appendChild(el('p', '', app.description));
     var play = el('a', 'play', (app.action || 'Play') + ' ' + app.title);
     play.href = 'apps/' + app.name + '/';
     play.dataset.app = app.name;
     c.appendChild(play);
     if (app.credit) {
-      // a third-party program: author, upstream repository, the pinned commit and the licence text
+      // a program by somebody else: author, repository, the pinned commit if it has one, and the licence text
       var cr = el('p', 'meta credit');
       cr.appendChild(document.createTextNode('By ' + app.credit.author + '. Source: '));
       var u = el('a', '', app.credit.repo.replace(/^https:\/\//, ''));
       u.href = app.credit.repo;
       cr.appendChild(u);
-      cr.appendChild(document.createTextNode(' at commit '));
-      var cm = el('a', '', String(app.credit.commit).slice(0, 7));
-      cm.href = app.credit.repo + '/tree/' + app.credit.commit;
-      cr.appendChild(cm);
-      cr.appendChild(document.createTextNode(', unmodified, compiled by QBooster. '));
+      if (app.credit.commit) {
+        cr.appendChild(document.createTextNode(' at commit '));
+        var cm = el('a', '', String(app.credit.commit).slice(0, 7));
+        cm.href = app.credit.repo + '/tree/' + app.credit.commit;
+        cr.appendChild(cm);
+      }
+      cr.appendChild(document.createTextNode(', ' + (app.credit.changes || 'unmodified') + ', compiled by QBooster. '));
       var lt = el('a', '', 'Licence text');
       lt.href = 'apps/' + app.name + '/LICENSE.txt';
       cr.appendChild(lt);
