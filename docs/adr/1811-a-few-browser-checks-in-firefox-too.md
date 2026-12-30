@@ -1,0 +1,46 @@
+# ADR-1811: A few checks of the browser IDE run in Firefox too, over WebDriver BiDi
+
+- **Status:** Accepted
+- **Date:** 2026-12-30
+- **Related:** issue #811; ADR-1711 and ADR-1767 (the IDE's page), ADR-1779 (the phone's keyboard), ADR-1830, ADR-1692, ADR-1083 (the dev image), ADR-1802 and ADR-1870 (which jobs run)
+
+## Context
+
+Every browser check ran in one engine, Chrome's headless shell, over the DevTools protocol (`scripts/web-cdp.mjs`). The IDE's page is meant for Firefox and Safari too. Nothing would have noticed a change that breaks it there.
+
+What differs in Firefox: its own JSPI, on by default from 153; the events of a text field, from which the phone's keyboard is read; when a page may play sound; and where the focus goes between the page and the frame of a program.
+
+## Decision
+
+1. **The checks are the same, not copies.** `scripts/web-ide-test.mjs` takes `--firefox BIN` in place of `--chrome BIN`. `scripts/web-bidi.mjs` has the calls of `web-cdp.mjs` for Firefox. What a check needed the DevTools for and Firefox can do too became a call of both: text without a key, eval in the frame of a program, reload, the browser's questions, the list of requests. Checks that compose text, hold requests back or grant permissions still send the DevTools' own commands and are Chrome's only.
+2. **WebDriver BiDi, straight to Firefox.** It is the standard protocol, it goes over a WebSocket, which node has, and Firefox serves it itself (`--remote-debugging-port`). So there is no geckodriver, no package, and nothing between the check and the browser.
+3. **Seven checks, on the finished page.** The job `web-firefox` takes the artifact that the job `site` publishes, puts it where the site has it, and runs `scripts/web-firefox-test.sh`:
+
+   | Check | What it shows in Firefox |
+   |---|---|
+   | `run` | the page opens by its button; a typed program is built by F5 and its output is right; a changed and an unchanged one |
+   | `saved` | a saved program is there after the page is loaded again, and runs |
+   | `leave` | leaving with unsaved text asks first |
+   | `asks` | `INPUT` in the window and on the console; Shift+Tab goes from the line to Stop (ADR-1830) |
+   | `box` | `_MESSAGEBOX` by the keyboard alone, and Shift+Tab from it to Stop (ADR-1692) |
+   | `phone` | by touch alone: the keyboard's button gives the focus to the field, text typed there, keys of the bar, the keyboard of a program |
+   | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |
+
+   `sound` is new and runs in Chrome too. The page is only the one with JSPI, as the IDE has no other.
+4. **Firefox is an extended support release, fetched by the job and not in the image.** `tools/firefox/firefox.ref` has its address and SHA-256; `scripts/fetch-firefox.sh` checks the sum before it unpacks. In the image it would be about 93 MB more in a cache that every job of the `emscripten` stage loads, and the caches are near GitHub's limit of 10 GB for a repository. Only the libraries that Firefox links and the stage lacked are in the image: `libgtk-3-0t64` and what it needs, 45 packages of the pinned Ubuntu snapshot, 86 MB installed.
+5. **It is moved by hand, with Chrome's version.** Nothing in this repository notices that the support of an extended support release has ended, as nothing does for the other pinned tools. An old one is no danger: it opens pages of this repository only, in a container without a network. But it drifts from what people use. So whoever moves Chrome's version in `install-emscripten-image.sh` moves this one to the newest extended support release too.
+
+## What the driver sets, and why
+
+- **A tab that it opens itself.** The first tab of a headless Firefox can be seen but never has the focus: `document.hasFocus()` stays false and no focus event comes, also after `browsingContext.activate` and a press of the mouse. The phone keyboard then never opens, since it waits for the focus. A tab made by `browsingContext.create` has it. The driver presses the mouse once on that tab while it is still empty, which takes the focus from the address bar; the page that is loaded after it has seen no press.
+- **A sound device that is not there** (`media.cubeb.force_mock_context`). A container has no sound device, and without one an `AudioContext` stays `suspended` for ever, whatever was touched. With Firefox's own stand-in it is `suspended` before the first touch and `running` after it. So Firefox's rule about sound without a touch is what the check meets; the preferences that turn that rule off are not used.
+- **A touch screen** (`dom.w3c_touch_events.enabled`, `ui.primaryPointerCapabilities`, `ui.allPointerCapabilities`), for the phone's checks only. The page then sees a coarse pointer. Firefox does not know BiDi's `emulation.setTouchOverride`.
+- **The question on leaving a page** (`dom.disable_beforeunload` false), so that it does not depend on what automation turns off.
+- **Text without a key** by `document.execCommand('insertText')`, since BiDi has no command for it. It gives an `input` event on the field, with a made key event 229 around it, as Android's keyboards send. Every other key is a real key event of Firefox.
+
+## What this does not show
+
+- Firefox for Android, which no container here runs, and a real phone: its keyboard, the text that it composes, and the part of the screen that it covers, for which the checks have a stand-in (ADR-1779).
+- Sound that can be heard. The clock of the sound runs and the program's sound is given to it; nobody listens.
+- Safari, and anything on iOS.
+- The rest of the browser checks: the games, the run page, files that do not come, the clipboard.

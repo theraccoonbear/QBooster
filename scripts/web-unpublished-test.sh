@@ -2,8 +2,8 @@
 # Checks that nothing keeps or publishes the page that compiles BASIC, its compilers or its kit
 # (docs/adr/1731-*.md), or the QB64-PE IDE built for a page, its source, C, logs and screenshots
 # (docs/adr/1711-*.md), but in the one approved way (docs/adr/1767-*.md): scripts/web-ide-publish.sh takes the
-# approved files into build/web-apps/ide, the job web-ide keeps that as the artifact web-app-ide for the job
-# site, and scripts/web-ide-check.sh checks each of them in the site. Run by make test; no network.
+# approved files into build/web-apps/ide, the job web-ide keeps that as the artifact web-app-ide for the jobs
+# web-firefox, which only tests it (docs/adr/1811-*.md), and site, and scripts/web-ide-check.sh checks each of them in the site. Run by make test; no network.
 #
 # usage: scripts/web-unpublished-test.sh
 #
@@ -48,6 +48,9 @@ scripts/apps-check\.sh:(\[ -z "\$ide" \] \|\| "\$ROOT/scripts/web-ide-check\.sh"
 scripts/web-site-test\.sh:if timeout 2400 scripts/web-ide-site-test\.sh "\$CHROME" "\$ROOT/build/site" "\$OUT/ide" </dev/null; then [^&|]*
 apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ signs\. -->
 \.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[changes, sss-web-ref, sss-web-reusable, web-apps, web-ide\])
+\.github/workflows/ci\.yml:(needs: \[changes, web-ide\]|pattern: web-app-ide)
+scripts/ci-reuse-test\.sh:(\[ "\$\(grep -B1 [^;>]* web-ide\]'"'"'\)" = "    needs: \[changes, sss-http\]" \] &&|job web-firefox \| grep -qxF [^&;>]* && \[\[ " \$SITE" = \*" web-ide "\* \]\]; ok "[A-Za-z :.-]*" \$\?)
+scripts/web-firefox-test\.sh:(PAGE=\$ROOT/build/web-apps/web-app-ide|\[ -f "\$PAGE/page/index\.html" \] && \[ -d "\$PAGE/ide/v" \] \|\| die "[^"]*"|timeout 1500 node scripts/web-ide-test\.mjs --firefox [^&|;>]*)
 \.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-run-test\.sh --compiler own
 \.github/workflows/web-llvm\.yml:test: \[web-run-test\.sh --compiler own, web-kit-test\.sh --compiler own, web-llvm-test\.sh\]
 \.github/workflows/ci\.yml:ABSENT: Our own Clang is neither in the Actions cache nor published, so only the interim compiler was tested here\. The workflow web-llvm and the job web-ide build it \(docs/adr/1728-\*\.md\)\.

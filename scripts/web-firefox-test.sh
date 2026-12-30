@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Some checks of the browser IDE in headless Firefox (docs/adr/1811-*.md), on the page that the site publishes: it
+# opens, builds and runs a program, keeps files, warns of unsaved text, takes text from a phone's keyboard, is heard
+# only after a touch, and a question, a message box and Stop can be used by the keyboard alone. The checks are those
+# of scripts/web-ide-test.mjs, which Chrome passes too.
+#
+# usage: scripts/web-firefox-test.sh [--page DIR] [--show] [NAME...]
+#   --page DIR  what scripts/web-ide-publish.sh made (default build/web-apps/web-app-ide, the artifact of the job
+#               web-ide as the job web-firefox downloads it)
+#   --show      a failed check prints the IDE's screen; not in CI, whose logs are public (#708)
+#   NAME        only these checks
+#
+# scripts/fetch-firefox.sh, which needs a network, must have put Firefox in build/firefox. Its libraries are in the
+# emscripten stage of the dev image:
+#   scripts/fetch-firefox.sh && QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh scripts/web-firefox-test.sh
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+FIREFOX=$ROOT/build/firefox/firefox/firefox
+PAGE=$ROOT/build/web-apps/web-app-ide
+CHECKS=(run saved leave asks box phone sound)
+die() { echo "web-firefox-test: $*" >&2; exit 2; }
+SHOW=()
+while :; do
+    case "${1:-}" in
+    --page) [ $# -ge 2 ] || die "--page needs a directory"; PAGE=$(cd "$2" && pwd -P) || exit 2; shift 2 ;;
+    --show) SHOW=(--show 1); shift ;;
+    --*) die "usage: $0 [--page DIR] [--show] [NAME...]" ;;
+    *) break ;;
+    esac
+done
+[ $# -eq 0 ] || CHECKS=("$@")
+[ -x "$FIREFOX" ] || die "no Firefox in build/firefox (scripts/fetch-firefox.sh)"
+[ -f "$PAGE/page/index.html" ] && [ -d "$PAGE/ide/v" ] || die "$PAGE is not the published IDE (scripts/web-ide-publish.sh)"
+for t in node python3 ldd; do command -v "$t" >/dev/null 2>&1 || die "no $t here"; done
+missing=$(LD_LIBRARY_PATH=$ROOT/build/firefox/firefox${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ldd "$ROOT/build/firefox/firefox/libxul.so" | grep 'not found') && die "this system lacks libraries of Firefox: $missing"
+cd "$ROOT" || exit 2
+mkdir -p "$HOME" || exit 2
+T=$(mktemp -d "$ROOT/build/web-firefox-test.XXXXXX") || exit 2
+server=
+trap 'kill $server 2>/dev/null; rm -rf "$T"' EXIT
+
+# where scripts/web-site.sh puts them
+mkdir -p "$T/site/apps" && cp -r "$PAGE/page" "$T/site/apps/ide" && cp -r "$PAGE/ide" "$T/site/ide" || exit 2
+python3 scripts/web-serve.py --port 0 "$T/site" >"$T/server.txt" 2>"$T/server.err" </dev/null &
+server=$!
+for _ in $(seq 100); do
+    [ -s "$T/server.txt" ] && break
+    sleep 0.1
+done
+base=$(head -n 1 "$T/server.txt")
+case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$T/server.txt" "$T/server.err")" ;; esac
+
+timeout 1500 node scripts/web-ide-test.mjs --firefox "$FIREFOX" --url "${base}apps/ide/" --site 1 "${SHOW[@]}" "${CHECKS[@]}" </dev/null

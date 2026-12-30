@@ -9,7 +9,12 @@
 //   await page.key('keyDown', 'KeyA', 'a');
 //   await page.touchScreen(844, 390);   // a phone's touch screen
 //   await page.finger('start', 1, x, y); // a finger down; 'move', 'end'
+//   await page.insertText('é');         // text without a key, as an input method gives it
+//   await page.frame('1 + 1');          // eval in the newest frame in the page
+//   await page.onDialog((type) => true); // accept the browser's questions, or not
+//   await page.onRequest((url) => {});  // every request over HTTP, of its frames too
 //   await b.close();
+// scripts/web-bidi.mjs has the same calls for Firefox.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,6 +28,11 @@ class Session {
     this.next = 1;
     this.waiting = new Map();
     this.handlers = [];
+    this.contexts = [];
+    this.on((msg) => {
+      if (msg.method === 'Runtime.executionContextCreated')
+        this.contexts.push({ id: msg.params.context.id, frame: msg.params.context.auxData.frameId });
+    });
     ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);
       if (msg.id && this.waiting.has(msg.id)) {
@@ -51,11 +61,17 @@ class Session {
     this.handlers.push(fn);
   }
 
-  async eval(expr) {
-    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  async eval(expr, contextId, where = 'in the page: ') {
+    const r = await this.send('Runtime.evaluate', { expression: expr, contextId, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails)
-      throw new Error('in the page: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+      throw new Error(where + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
+  }
+
+  async frame(expr) {
+    this.main ??= (await this.send('Page.getFrameTree')).frameTree.frame.id;
+    const context = this.contexts.findLast((c) => c.frame !== this.main);
+    return this.eval(expr, context.id, 'in the frame: ');
   }
 
   // a key as a keyboard gives it: code is KeyboardEvent.code, key the
@@ -65,6 +81,10 @@ class Session {
     if (type === 'keyDown' && key.length === 1 && !(modifiers & 2))
       p.text = key;
     return this.send('Input.dispatchKeyEvent', p);
+  }
+
+  insertText(text) {
+    return this.send('Input.insertText', { text });
   }
 
   mouse(type, x, y, button = 'none', extra = {}) {
@@ -93,6 +113,26 @@ class Session {
     }
     f.set(id, { id, x, y });
     return this.send('Input.dispatchTouchEvent', { type: type === 'start' ? 'touchStart' : 'touchMove', touchPoints: [...f.values()] });
+  }
+
+  reload() {
+    return this.send('Page.reload');
+  }
+
+  async onDialog(fn) {
+    this.on((msg) => {
+      if (msg.method === 'Page.javascriptDialogOpening')
+        this.send('Page.handleJavaScriptDialog', { accept: fn(msg.params.type) });
+    });
+    await this.send('Page.enable');
+  }
+
+  async onRequest(fn) {
+    this.on((msg) => {
+      if (msg.method === 'Network.requestWillBeSent' && /^http/.test(msg.params.request.url))
+        fn(msg.params.request.url);
+    });
+    await this.send('Network.enable');
   }
 
   close() {

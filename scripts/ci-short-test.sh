@@ -33,8 +33,11 @@ list=$(leave docs/adr/1.md) && runs $always; check "docs: the Linux build, SSS's
 [ "$(tr ',' '\n' <<<"$list" | grep -c '"')" -eq $(($(wc -l <<<"$jobs") - $(wc -w <<<"$always"))) ]; check "docs: nothing else runs" $?
 list=$(leave .github/workflows/ci.yml) && runs $always && left web && left windows; check "ci.yml: the short set, whose build-test has the tests of ci.yml" $?
 list=$(leave compiler/src/emit.c) && runs $always && left web && left sdl2 && left windows; check "compiler: the same short set" $?
-list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide site pages pages-comment wasm-sss && left sdl2; check "page: its checks and its preview" $?
-list=$(leave tools/web-ide/panel.mjs) && runs web-ide site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
+list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide web-firefox site pages pages-comment wasm-sss && left sdl2; check "page: its checks and its preview" $?
+list=$(leave tools/web-ide/panel.mjs) && runs web-ide web-firefox site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
+for p in tools/firefox/firefox.ref scripts/fetch-firefox.sh scripts/web-firefox-test.sh scripts/web-bidi.mjs; do
+    list=$(leave "$p") && runs web-firefox && left sdl2; check "$p: the checks in Firefox" $?
+done
 list=$(leave runtime/snd/mix.c) && runs sdl2 host-driven-sdl2 web; check "sound: the device builds and the page" $?
 list=$(leave runtime/backends/sdl2/main.c) && runs sdl2 sdl2-sss sss-game-sdl2 host-driven-sdl2; check "sdl2: its jobs" $?
 for p in scripts/xshot.c scripts/xinject.c scripts/window-text-test.sh scripts/dialog-test.sh scripts/clipboard-test.sh scripts/pad-test.sh scripts/end-wait-test.sh; do

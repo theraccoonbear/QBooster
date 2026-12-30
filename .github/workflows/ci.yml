@@ -812,6 +812,23 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # Some checks of that IDE in Firefox (docs/adr/1811-*.md), on the files that the site job takes too.
+  web-firefox:
+    needs: [changes, web-ide]
+    if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'web-firefox') }}
+    runs-on: ubuntu-24.04
+    env:
+      QBOOSTER_DEV_TARGET: emscripten
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: web-app-ide
+          path: build/web-apps
+      - uses: ./.github/actions/dev-image
+      - run: scripts/fetch-firefox.sh
+      - run: scripts/dev.sh scripts/web-firefox-test.sh
+
   # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the
   # page directory that scripts/web-app.sh builds is the artifact web-app-NAME, which the site job
   # assembles. An app that does not build fails here, by name.
@@ -1549,6 +1566,7 @@ jobs:
       - web-kit
       - web-run
       - web-ide
+      - web-firefox
       - web-apps-list
       - web-apps
       - sss-web-reusable
@@ -1604,6 +1622,7 @@ jobs:
           web-kit=${{ needs.web-kit.result }}
           web-run=${{ needs.web-run.result }}
           web-ide=${{ needs.web-ide.result }}
+          web-firefox=${{ needs.web-firefox.result }}
           web-apps-list=${{ needs.web-apps-list.result }}
           web-apps=${{ needs.web-apps.result }}
           sss-web-reusable=${{ needs.sss-web-reusable.result }}
