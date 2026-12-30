@@ -89,7 +89,7 @@ class Ide {
   async open(browser, files = {}, args = '', query = '', { phone = false } = {}) {
     const t = this;
     t.phone = phone;
-    t.host = browser;
+    t.chrome = browser;
     t.log = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
@@ -1646,7 +1646,7 @@ const checks = {
     t.page.send('Page.close').catch(() => {});
     await until('the end of the tab', () => t.page.ws.readyState === 3);
     const next = new Ide();
-    await next.open(t.host);
+    await next.open(t.chrome);
     expect('a question in a new tab', await next.recovers('y'), true);
     await next.shows("'left by a link");
     return 'pageshow.persisted after Back: ' + persisted;
@@ -1658,7 +1658,7 @@ const checks = {
     await t.type("'of the first");
     await t.settled();
     await t.stored();
-    await other.open(t.host);
+    await other.open(t.chrome);
     expect('a question in a second tab', await other.recovers(), false);
     await other.type("'of the second");
     await other.settled();
@@ -1803,7 +1803,7 @@ const checks = {
     const audio = `(({ audio, audioEnd }) => [audio?.state, audio?.currentTime, audioEnd])(Module.qbrtState())`;
     const heard = async () => { const [state, now, end] = await t.inFrame(audio); return state === 'running' && now > 0.5 && end > now; };
     await until('sound that is played', heard, 10000).catch(async (e) => failures.push(e.message + ': ' + await t.inFrame(audio)));
-    const other = await t.host.page(opt.url);
+    const other = await t.chrome.page(opt.url);
     await until('another tab', () => other.eval('document.readyState === "complete" && location.protocol === "http:"').catch(() => false));
     expect('sound in a tab that nobody has touched', await other.eval(`new Promise((done) => { const a = new AudioContext(); a.resume(); setTimeout(() => done(a.state + ' ' + a.currentTime), 1500); })`), 'suspended 0');
   },
