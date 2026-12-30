@@ -2523,7 +2523,9 @@ static char *elseif_cond_str(Expr *c) {
 }
 
 /* A function whose ELSEIF can raise an error leaves it pending into the next
- * statement, so there every statement checks. */
+ * statement, so there every statement checks. ON ... GOTO or GOSUB leaves an
+ * error of its selector pending only up to the label, so its labels check
+ * (conformance/on_goto_err). */
 static int block_defers_error(Block *b) {
     for (int i = 0; i < b->n; i++) {
         Stmt *s = b->v[i];
@@ -2534,6 +2536,11 @@ static int block_defers_error(Block *b) {
                     return 1;
             if (s->else_block && block_defers_error(s->else_block))
                 return 1;
+            break;
+        case ST_ON:
+            if (expr_fx(s->value) & FX_ERR)
+                for (int j = 0; j < s->ntargets; j++)
+                    s->targets[j]->lab->err_target = 1;
             break;
         case ST_FOR:
         case ST_DO:
@@ -3365,8 +3372,8 @@ static void emit_stmt_inner(Emitter *E, Stmt *s) {
         if (isdigit((unsigned char)s->lab->name[0]))
             ex_line(E, RT("last_line") " = %s.0;", s->lab->name);
         /* qb64pe handles a pending error at every label (evnt() after LABEL_N), after
-         * last_line is set: one an ELSEIF left pending, or RETURN label's (ADR-1087) */
-        if (s->lab->ret_target || E->full_checks) {
+         * last_line is set: one an ELSEIF left pending, RETURN label's (ADR-1087) or ON GOTO's */
+        if (s->lab->err_target || E->full_checks) {
             char *l = loc_args(s->line);
             emit_error_check(E, l, "");
             free(l);

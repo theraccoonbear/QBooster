@@ -30,7 +30,7 @@ A page had no console input: a read was at the end of input at once (ADR-1066). 
 - There is no key for the end of input (Ctrl+D).
 - A page's check that plays a console program to its END presses Enter. `runCase` of `scripts/web-test.mjs` types a case's `'< ` lines whenever the page asks; bytes that are no text (`'<x `) cannot be typed there.
 - The libretro core still has no console input (ADR-1069).
-- Background music does not play while a console program waits for a line, because nothing hands the queue to the backend during the read: a tune of `PLAY "MB..."` directly before `LINE INPUT` was silent in the page for the 4 seconds of a trial and began after Enter. With `PLAY(0)` read before the question it played on (#846).
+- Background music plays while a console program waits for a line: the wait hands what `SOUND` and `PLAY` queued to the backend before it begins (#846, ADR-1339).
 
 ## Evidence
 

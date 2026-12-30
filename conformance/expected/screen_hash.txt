@@ -1,0 +1,76 @@
+13 blank: B87180BB
+pixel 0 0: 8C5685CC
+pixel 0 1: 357754B1
+pixel 1 0: 82330865
+pixel 1 1: 37C013F5
+pixel 2 0: 170B050
+pixel 2 1: 1BFD977A
+pixel 3 0: E92F5C9F
+pixel 3 1: 7D047AC2
+pixel 4 0: DBC296CB
+pixel 4 1: 86449BE0
+pixel 5 0: 1B745AFA
+pixel 5 1: 8BB8C6F6
+pixel 6 0: 7C6F1971
+pixel 6 1: D3C6027
+pixel 7 0: EEB7AA75
+pixel 7 1: 5EBD25B9
+last pixel: 79AB084E
+two in words 0: 3924F0AB
+two in rows 0: 31AE9B2D
+two rows apart 0: 808899F4
+two in words 1: 10F1145E
+two in rows 1: D63471D1
+two rows apart 1: D43B4B82
+two in words 2: A91A5459
+two in rows 2: F7F824CE
+two rows apart 2: A0232970
+two in words 3: C701FCC
+two in rows 3: 9877FDE7
+two rows apart 3: 4E312EDC
+two of 16 pixels in 1: 150 screens, 0 seen before
+two of 16 pixels in 128: 266 screens, 0 seen before
+lines at 0: 466 screens, 0 seen before
+lines at 1: 666 screens, 0 seen before
+lines at 2: 866 screens, 0 seen before
+lines at 3: 1066 screens, 0 seen before
+13 blank again: the hash of screen 1
+red of 1: E812FE9
+green of 1: 8AFCD553
+blue of 1: C7EFB01D
+red of 128: 2E56D6AD
+green of 128: 6C346CE0
+blue of 128: 4519DE6A
+red of 255: 631F2FB0
+green of 255: F7A6E8E7
+blue of 255: E8FB7E8
+the palette as it was: the hash of screen 1
+7 blank: 979CACB5
+page 1 drawn, page 0 shown: the hash of screen 1076
+page 1 shown: 8905A49F
+page 0 shown again: the hash of screen 1076
+text 80 25: 41E3D13D
+a letter: FCA0E51C
+text cleared: the hash of screen 1078
+a blue letter: 52069343
+a colour of the text's palette: 4ED330D3
+text 40 50: 4E3D4BA9
+text 80 50: F50C90ED
+mode 1: F6784E
+mode 2: 4B99B72F
+mode 8: 7BE64CB5
+mode 9: D0E6171A
+mode 12: D5D810DB
+200 320 256: F66222F6
+640 100 256: B5DD76B4
+320 200 32: A51DA1C6
+200 320 32: CD785BAA
+alpha of the last pixel: D4578B3C
+33 33 256: A522D5E9
+its last pixel: 8D71B6EA
+34 33 256: 7EE9B8CA
+its last pixel: C684071
+the one before: 23FA76BE
+33 35 256: AC3EA6BE
+the first of the three left over: F4939E78
+ 1100 screens, 0 seen before

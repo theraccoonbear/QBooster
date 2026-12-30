@@ -10,7 +10,8 @@ END SELECT
 IF a$ = "cursor" THEN LOCATE , , 1, 4, 7
 IF a$ = "hidden" THEN LOCATE , , 0
 ' (a space first: after _DISPLAY on a graphics image qb64pe's window here lacks some pixels of the left edge)
-IF LEFT$(a$, 7) = "display" THEN PRINT " shown": _DISPLAY
+' (and one _DISPLAY before: the first one can show a half-drawn page in qb64pe, docs/adr/1655-*.md)
+IF LEFT$(a$, 7) = "display" THEN _DISPLAY: PRINT " shown": _DISPLAY
 PRINT "Press a key "; a$;
 _DELAY 0.3
 OPEN "ready" FOR OUTPUT AS #9

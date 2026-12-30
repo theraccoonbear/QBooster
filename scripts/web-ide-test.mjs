@@ -758,6 +758,12 @@ const checks = {
     await t.settled();
     await t.bar('Run');
     await consoleAsks(t, 'Name? ');
+    const stop = await t.box('document.getElementById("ide-stop")');
+    await t.tap((stop[0] + stop[2]) / 2, (stop[1] + stop[3]) / 2);
+    expect('Stop at a question', await t.state(), 'no program|no box|0');
+    await until('the keyboard of the IDE after Stop', () => t.ide(TOUCH + '.state === "open"'), 5000);
+    await t.bar('Run');
+    await consoleAsks(t, 'Name? ');
     const field = 'document.querySelector("#console input")';
     const at = await t.box('document.querySelector("iframe")');
     await t.tap(at[0] + 200, at[1] + 100);
@@ -798,7 +804,7 @@ const checks = {
     await t.settled();
     await t.shows(/k\$ = INKEY\$: LOOP UNTIL LEN\(k\$\)/i);
     await inView('after typing');
-    expect('the bar has the actions of the IDE', await t.ide('["Run", "Save", "Undo"].every((k) => ' + T + '.rects()[k])'), true);
+    expect('the bar has the actions of the IDE and all keys on one page', await t.ide('["Run", "Save", "Undo", "Enter", "F12", "more"].map((k) => !!' + T + '.rects()[k]).join()'), 'true,true,true,true,true,false');
     await type('z');
     await t.shows(/^\S*\s*\d*\s*z\b/i);
     await key('Undo');
