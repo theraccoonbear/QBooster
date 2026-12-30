@@ -1495,6 +1495,7 @@ addToLibrary({
       mark: (m) => s.events.push(m),
       quiet: () => (s.events.length ? 0 : performance.now() - s.given),
       caps: () => s.keys.caps,
+      capitals: !!use.capitals,
       pasting: () => s.events.some((w) => w.until > 0),
       letGo: () => s.letGo(),
       place: () => qbrtWebLayout(),

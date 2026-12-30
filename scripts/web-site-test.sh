@@ -22,11 +22,13 @@
 #     cave's colours; artillery: Space on the title and a shot, keeps running
 #     with the sky's colours; qtrek and mars-rescue, the third-party games: their screens by colour from
 #     the title to leaving the game, qtrek's high score after a reload, Mars-Rescue's END
-#     waiting for a key); the gallery's grid
+#     waiting for a key; revolution: the silence and the length of its opening, its tune, an answer and
+#     E, which ends it); the gallery's grid
 #     links resolve and a third-party card's credit, licence text and credits page are served;
 #   - each of those apps that has a touch layout in the manifest, with each build, on a phone's
 #     screen (--touch 1): played by touch on its on-screen keys, in landscape and portrait, with the
-#     controls clear of the canvas (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md); the same with
+#     controls clear of the canvas (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md), or, for revolution, by the
+#     phone's keyboard in capitals (scripts/web-test-revolution.mjs); on-screen keys also with
 #     a wrong mapping, which must fail; and ?touch=0, which must show no controls;
 #   - the browser IDE, when the site has it: scripts/web-ide-site-test.sh.
 #
@@ -96,7 +98,7 @@ if [ "$APPS" = 0 ]; then
 fi
 # a wrong mapping must be found: the same play with the buttons' codes rotated and the d-pad's directions
 # swapped fails (one build is enough), and ?touch=0 gives a touch screen no controls
-for app in $(jq -r '.apps[] | select(.touch != null and (.source.kind == "in-repo" or .source.kind == "pin")) | .name' "$ROOT/apps/apps.json"); do
+for app in $(jq -r '.apps[] | select((.touch | type == "object" and has("buttons")) and (.source.kind == "in-repo" or .source.kind == "pin")) | .name' "$ROOT/apps/apps.json"); do
     check 300 --url "${base}site/apps/$app/" --wasm jspi --check "$app" --touch 1 --mutate 1 --expect-fail 1 --name "$app wrong mapping"
 done
 touchapp=$(jq -r '[.apps[] | select(.touch != null and .source.kind == "in-repo") | .name][0]' "$ROOT/apps/apps.json")

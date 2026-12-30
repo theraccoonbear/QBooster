@@ -89,14 +89,24 @@ check "manifest: a touch d-pad of false" 1 "$CHK" --manifest "$T/m-touch-dpad.js
 touch '{ "extra": 1 }' >"$T/m-touch-empty.json"
 check "manifest: a touch layout with an unknown field and no controls" 1 "$CHK" --manifest "$T/m-touch-empty.json"
 for t in '"pad"' '"keyboard"' '{ "pad": true, "keyboard": true }' '{ "dpad": true, "keyboard": true }' \
-    '{ "keyboard": { "actions": [ { "label": "Run", "keys": ["F5"] } ] } }'; do
+    '{ "keyboard": { "actions": [ { "label": "Run", "keys": ["F5"] } ] } }' '{ "keyboard": { "capitals": true } }' \
+    '{ "keyboard": { "actions": [ { "label": "Run", "keys": ["F5"] } ], "capitals": true } }'; do
     touch "$t" >"$T/m-touch-way.json"
     check "manifest: touch $t" 0 "$CHK" --manifest "$T/m-touch-way.json"
 done
 for t in '"stick"' true '{}' '{ "pad": true }' '{ "pad": true, "dpad": true, "keyboard": true }' '{ "dpad": true, "keyboard": false }' \
-    '{ "keyboard": { "actions": [ { "label": "Run" } ] } }' '{ "keyboard": { "actions": [ { "label": "Run", "keys": [] } ] } }'; do
+    '{ "keyboard": { "actions": [ { "label": "Run" } ] } }' '{ "keyboard": { "actions": [ { "label": "Run", "keys": [] } ] } }' \
+    '{ "keyboard": {} }' '{ "keyboard": { "capitals": false } }' '{ "keyboard": { "capitals": true, "small": true } }'; do
     touch "$t" >"$T/m-touch-way.json"
     check "manifest: touch $t is refused" 1 "$CHK" --manifest "$T/m-touch-way.json"
+done
+# a picture for the card
+picture() { jq --argjson p "$1" '.apps[0].picture = $p' "$T/m-two.json"; }
+picture '{ "file": "apps/gallery/pictures/revolution.png", "alt": "a city" }' >"$T/m-picture.json"
+check "manifest: a picture" 0 "$CHK" --manifest "$T/m-picture.json"
+for p in '{ "file": "apps/gallery/pictures/revolution.png" }' '{ "file": "apps/gallery/pictures/none.png", "alt": "a city" }' '{ "file": "README.md", "alt": "a city" }'; do
+    picture "$p" >"$T/m-picture-bad.json"
+    check "manifest: picture $p is refused" 1 "$CHK" --manifest "$T/m-picture-bad.json"
 done
 check "manifest: no apps" 1 "$CHK" --manifest "$T/m-empty.json"
 echo 'not json' >"$T/m-bad.json"
@@ -137,7 +147,7 @@ check "site: --pages takes the artifacts' directories" 0 "$SITE" --out "$T/site3
 [ -f "$T/site3/apps/a/index.html" ] && [ ! -e "$T/site3/apps/b" ]
 check "site: --pages layout" 0 test $? -eq 0
 check "site: --pages directory missing" 2 "$SITE" --out "$T/site3" --manifest "$T/m.json" --pages "$T/no-pages"
-check "web-app: the in-repo apps as a matrix" 0 test "$("$ROOT/scripts/web-app.sh" --list)" = 'matrix=["deepcable","artillery","qtrek","mars-rescue"]'
+check "web-app: the in-repo apps as a matrix" 0 test "$("$ROOT/scripts/web-app.sh" --list)" = 'matrix=["deepcable","artillery","qtrek","mars-rescue","revolution"]'
 check "web-app: an app that is not in-repo" 2 "$ROOT/scripts/web-app.sh" sss
 check "web-app: an unknown app" 2 "$ROOT/scripts/web-app.sh" no-such-app
 check "site: no page for a publishable app" 2 "$SITE" --out "$T/site2" --manifest "$T/m.json"
@@ -168,13 +178,20 @@ rm "$T/site-r/apps/a/credits.html"
 check "site check: a reusable app without credits.html" 1 "$CHK" --manifest "$T/m-reuse.json" --site "$T/site-r"
 
 # the checks on a site
-sed "s/\"licence\": { \"text\": \"MIT License\"/$CREDIT \"licence\": { \"text\": \"MIT License\"/" "$T/m.json" >"$T/m-credit.json"
+sed "s/\"licence\": { \"text\": \"MIT License\"/$CREDIT \"licence\": { \"text\": \"MIT License\"/" "$T/m.json" >"$T/m-credit-file.json"
+check "manifest: an in-repo app with a credit and no licence file beside it" 1 "$CHK" --manifest "$T/m-credit-file.json"
+sed 's/"path": "README.md"/"path": "."/' "$T/m-credit-file.json" >"$T/m-credit.json"
 check "site: assembly stops on an app with a credit but no credit files" 1 "$SITE" --out "$T/site-c" --manifest "$T/m-credit.json" "a=$T/page-a"
 check "site check: an app with a credit lacks credits.html and LICENSE.txt" 1 "$CHK" --manifest "$T/m-credit.json" --site "$T/site-c"
 echo "<html></html>" >"$T/site-c/apps/a/credits.html"
 check "site check: credits.html without LICENSE.txt" 1 "$CHK" --manifest "$T/m-credit.json" --site "$T/site-c"
 echo "licence text" >"$T/site-c/apps/a/LICENSE.txt"
 check "site check: credits.html and LICENSE.txt present" 0 "$CHK" --manifest "$T/m-credit.json" --site "$T/site-c"
+check "site check: an in-repo app's credit names no commit" 0 test "$(jq -c '.apps[0].credit | [.author, has("commit")]' "$T/site-c/apps.json")" = '["An Author",false]'
+check "site: an app with a picture" 0 "$SITE" --out "$T/site-p" --manifest "$T/m-picture.json" "a=$T/page-a" "b=$T/page-a"
+check "site: the picture and what it shows" 0 test "$(cmp "$ROOT/apps/gallery/pictures/revolution.png" "$T/site-p/apps/a/picture.png" && jq -c '[.apps[].picture]' "$T/site-p/apps.json")" = '[{"alt":"a city"},null]'
+rm "$T/site-p/apps/a/picture.png"
+check "site check: the picture is missing" 1 "$CHK" --manifest "$T/m-picture.json" --site "$T/site-p"
 cp -r "$T/site" "$T/bad" || exit 2
 mkdir "$T/bad/apps/b" || exit 2
 check "site check: a non-publishable app present" 1 "$CHK" --manifest "$T/m.json" --site "$T/bad"

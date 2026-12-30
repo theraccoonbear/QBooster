@@ -142,6 +142,7 @@ web-apps (artillery)|success
 web-apps (deepcable)|success
 web-apps (mars-rescue)|success
 web-apps (qtrek)|success
+web-apps (revolution)|success
 web-apps-list|success
 web-ide|success
 web-kit|success

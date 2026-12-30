@@ -133,7 +133,8 @@ SRC=$(cd "$(dirname "$SRC")" && pwd -P)/$(basename "$SRC")
 mkdir -p "$OUT" || die "cannot make $OUT"
 OUT=$(cd "$OUT" && pwd -P)
 OBJ=$OUT.obj
-NAME=$(basename "$SRC" .bas)
+NAME=$(basename "$SRC")
+NAME=${NAME%.[bB][aA][sS]}
 [ -n "$PROGRAM" ] || PROGRAM=/app/$NAME
 [ -n "$TITLE" ] || TITLE=$NAME
 # the program's directory, where a file saved with a bare name goes, is kept

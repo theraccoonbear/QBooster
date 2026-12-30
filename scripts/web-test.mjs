@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|revolution|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
@@ -101,6 +101,8 @@
 //   keyswitch  with --touch 1: typed.bas with a pad and a button for the keyboard
 //   qtrek  without --touch: the game's screens and keys, and its high score after a reload
 //         (pinned() and qtrekHighScore() below).
+//   revolution  the quiz of the gallery with the keys of a computer or, with --touch 1, by a phone's keyboard,
+//         and the silence and the length of its waits (scripts/web-test-revolution.mjs; docs/adr/1899-*.md)
 //   deepcable, qtrek, mars-rescue  with --touch 1: the game played by touch on the on-screen
 //         keys of its manifest entry (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md), in
 //         landscape and in portrait. --mutate 1 rotates the buttons' key codes and swaps the
@@ -117,6 +119,7 @@ import { keptOps, opsHook } from './web-test-ops.mjs';
 import { VIEW, ask, desktop, keyboard, keySwitch, line } from './web-test-keyboard.mjs';
 import { text } from './web-test-text.mjs';
 import { box } from './web-test-box.mjs';
+import { revolution } from './web-test-revolution.mjs';
 import { SOUND_HOOK, STILL_CLOCK, sound } from './web-test-sound.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
@@ -125,7 +128,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|revolution|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -156,7 +159,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'box' ? FAKE_PADS + ';' + SOUND_HOOK : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'sound' ? (opt.kind === 'still' ? STILL_CLOCK : '') + SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'box' ? FAKE_PADS + ';' + SOUND_HOOK : opt.check === 'revolution' ? VIEW + ';' + SOUND_HOOK : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'sound' ? (opt.kind === 'still' ? STILL_CLOCK : '') + SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -211,6 +214,8 @@ async function main() {
     else if (keyTouchGame)
       await keyTouch(page, opt.check, { say, fail, opt, sizes: { landscape: PHONE, portrait: PORTRAIT },
         shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) });
+    else if (opt.check === 'revolution')
+      await revolution(page, { say, fail, shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) }, touch);
     else if (opt.check === 'deepcable')
       await deepcable(page);
     else if (opt.check === 'artillery')
@@ -1146,19 +1151,27 @@ async function gallery(page) {
   for (const a of listed.apps.filter((x) => x.credit)) {
     const text = await page.eval(`(document.getElementById('app-${a.name}').closest('article') || {}).textContent || ''`);
     const links = await page.eval(`[...document.getElementById('app-${a.name}').closest('article').querySelectorAll('a')].map((x) => x.href)`);
-    for (const want of [a.title, a.credit.author, 'compiled by QBooster', a.credit.commit.slice(0, 7)])
+    const commit = a.credit.commit || '';   // none for a program in this repository
+    for (const want of [a.title, a.credit.author, 'compiled by QBooster', commit.slice(0, 7)])
       if (!text.includes(want))
         fail(`${a.name}: its card lacks "${want}"`);
-    for (const want of [a.credit.repo, `${a.credit.repo}/tree/${a.credit.commit}`, new URL(`apps/${a.name}/LICENSE.txt`, url0).href])
+    for (const want of [a.credit.repo, ...(commit ? [`${a.credit.repo}/tree/${commit}`] : []), new URL(`apps/${a.name}/LICENSE.txt`, url0).href])
       if (!links.includes(want))
         fail(`${a.name}: its card does not link ${want}`);
     const lic = await page.eval(`fetch('apps/${a.name}/LICENSE.txt').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
     if (!/Permission is hereby granted, free of charge/.test(lic) || !lic.includes(a.licence.text.split(' Copyright ')[1] || '\0'))
       fail(`${a.name}: apps/${a.name}/LICENSE.txt is not the licence text with its copyright line: ${lic.slice(0, 60)}`);
     const cr = await page.eval(`fetch('apps/${a.name}/credits.html').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
-    for (const want of [a.credit.author, a.credit.commit, a.credit.repo, 'QBooster'])
+    for (const want of [a.credit.author, commit, a.credit.repo, 'QBooster'])
       if (!cr.includes(want))
         fail(`${a.name}: credits.html lacks "${want}"`);
+  }
+  // a card's picture is there and says what it shows
+  for (const a of listed.apps.filter((x) => x.picture)) {
+    const pic = `document.getElementById('app-${a.name}').closest('article').querySelector('img')`;
+    await until(a.name + "'s picture", () => page.eval(`!!${pic} && ${pic}.complete && ${pic}.naturalWidth > 0`), 10000).catch((e) => fail(e.message));
+    if ((await page.eval(`(${pic} || {}).alt`)) !== a.picture.alt)
+      fail(`${a.name}: its picture does not say what it shows`);
   }
   // the IDE's card says what it is not, and its licence link leads to the page with every notice (docs/adr/1767-*.md)
   for (const a of listed.apps.filter((x) => x.name === 'ide')) {

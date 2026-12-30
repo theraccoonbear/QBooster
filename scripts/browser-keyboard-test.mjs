@@ -505,11 +505,23 @@ check('cells stay wide where narrower ones save no page', kb.barLayout(390, 220,
   check('a screen that fits is in the middle', [small.x, small.y], [60, 120]);
 }
 
+// --- capitals, for a program that wants Caps Lock on ---------------------------
+for (const [caps, want] of [[false, ['ShiftLeft KeyA', 'ShiftLeft KeyB', 'Digit1', 'Space']], [true, ['KeyA', 'KeyB', 'Digit1', 'Space']]]) {
+  let codes = [];
+  const t = new kb.Typist((e) => e.type === 'keydown' && codes.push(e.code), { caps: () => caps, capitals: true });
+  const got = [...'aB1 '].map((c) => { codes = []; t.type(c); return codes.join(' '); });
+  check('small and capital letters in capitals, Caps Lock ' + (caps ? 'on' : 'off'), got, want);
+  codes = [];
+  t.modifier('ControlLeft', false);
+  t.type('c');
+  check('not with Ctrl held, Caps Lock ' + (caps ? 'on' : 'off'), codes, caps ? ['ControlLeft', 'ShiftLeft', 'KeyC'] : ['ControlLeft', 'KeyC']);
+}
+
 // --- which controls a config gives -------------------------------------------
 const use = (spec) => {
   try {
     const c = kb.controls(spec, known);
-    return [c.own === 'pad' ? 'pad' : c.own ? 'keys' : '', c.keyboard ? 'keyboard' : '', c.actions.length];
+    return [c.own === 'pad' ? 'pad' : c.own ? 'keys' : '', (c.keyboard ? 'keyboard' : '') + (c.capitals ? ' in capitals' : ''), c.actions.length];
   } catch {
     return 'refused';
   }
@@ -522,15 +534,17 @@ check('on-screen keys', use(fire), ['keys', '', 0]);
 check('a pad and the keyboard', use({ pad: true, keyboard: true }), ['pad', 'keyboard', 0]);
 check('on-screen keys and the keyboard', use({ ...fire, keyboard: true }), ['keys', 'keyboard', 0]);
 check('actions', use({ keyboard: { actions: [runs] } }), ['', 'keyboard', 1]);
+check('capitals', use({ keyboard: { capitals: true } }), ['', 'keyboard in capitals', 0]);
+check('actions and capitals', use({ keyboard: { actions: [runs], capitals: true } }), ['', 'keyboard in capitals', 1]);
 for (const spec of ['stick', {}, [], 1, true, { pad: false }, { pad: true, ...fire }, { ...fire, keyboard: false }, { keyboard: {} }, { keyboard: false },
   { ...fire, keyboard: { actions: [runs] } }, { keyboard: { actions: [{ label: 'Run' }] } }, { keyboard: { actions: [runs, runs] } },
   { keyboard: { actions: [{ label: 'Esc', keys: ['F5'] }] } }, { keyboard: { actions: [{ label: 'Run', keys: ['F55'] }] } },
-  { keyboard: { actions: [{ label: 'Run', keys: [] }] } }, { buttons: [] }])
+  { keyboard: { actions: [{ label: 'Run', keys: [] }] } }, { keyboard: { capitals: false } }, { keyboard: { capitals: true, small: true } }, { buttons: [] }])
   check('refused: ' + JSON.stringify(spec), use(spec), 'refused');
 // Every published app and what a touch screen gives it. An app without a setting gets the keyboard: a new
 // entry is added here with what was chosen for it.
 check('the apps of the gallery', Object.fromEntries(manifest.apps.map((a) => [a.name, use(a.touch).slice(0, 2).join('')])),
-  { sss: 'pad', deepcable: 'keys', artillery: 'keys', qtrek: 'keys', 'mars-rescue': 'keys', ide: 'keyboard' });
+  { sss: 'pad', deepcable: 'keys', artillery: 'keys', qtrek: 'keys', 'mars-rescue': 'keys', revolution: 'keyboard in capitals', ide: 'keyboard' });
 
 console.log('browser-keyboard-test: ' + (checks - failures) + ' of ' + checks + ' checks passed');
 process.exit(failures ? 1 : 0);
