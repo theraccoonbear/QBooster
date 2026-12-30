@@ -27,7 +27,7 @@
  *     the canvas is the left button;
  *   - the clipboard: the program's own, offered to the system's; the system's
  *     when the user pastes (docs/adr/1709-*.md);
- *   - _MESSAGEBOX: a box of the page's (docs/adr/1692-*.md); the other dialogs are
+ *   - _MESSAGEBOX, _INPUTBOX$ and _COLORCHOOSERDIALOG: a box of the page's (docs/adr/1692-*.md, 1904-*.md); the other dialogs are
  *     answered as cancelled;
  *   - controllers: the browser's gamepads, and the touch controls (touch.js,
  *     docs/adr/1071-*.md) as an Xbox 360 pad under xpad;
@@ -75,8 +75,9 @@ long qbrt_browser_js_read_line(char *buf, size_t cap);
 int qbrt_browser_js_shell(const char *cmd, int nowait);
 int qbrt_browser_js_shell_status(int *status);
 int qbrt_browser_js_move(const char *from, const char *to);
-int qbrt_browser_js_box(const char *title, const char *text, int icon, int buttons, int button);
+int qbrt_browser_js_box(const char *title, const char *text, int icon, int buttons, int button, int ask, const char *initial, uint32_t colour);
 int qbrt_browser_js_box_answer(void);
+char *qbrt_browser_js_box_text(void);
 
 static uint64_t last_show;
 
@@ -192,20 +193,38 @@ int qbrt_plat_shell_nowait(const char *cmd) {
     return qbrt_browser_js_shell(cmd, 1) ? 0 : -1;
 }
 
-/* _MESSAGEBOX: a dialog element over the stage (docs/adr/1692-*.md). */
+/* _MESSAGEBOX, _INPUTBOX$ and _COLORCHOOSERDIALOG: a dialog element over the stage, for the last two with a
+ * field (docs/adr/1692-*.md, 1904-*.md). */
+static const qbrt_dialog *box;
+
 int qbrt_plat_dialog_start(const qbrt_dialog *d) {
-    if (d->kind != QBRT_DIALOG_MESSAGE)
+    int ask = d->kind == QBRT_DIALOG_COLOUR ? 3 : d->kind == QBRT_DIALOG_INPUT ? 1 + d->password : 0;
+    if (d->kind != QBRT_DIALOG_MESSAGE && !ask)
         return 0;
+    box = d;
     /* not console_flush: an unfinished line goes on after the box */
     fflush(stdout);
-    return qbrt_browser_js_box(d->title, d->text, d->icon, d->buttons, d->button);
+    return qbrt_browser_js_box(d->title, d->text, ask ? QBRT_ICON_QUESTION : d->icon, ask ? QBRT_BUTTONS_OKCANCEL : d->buttons,
+                               ask ? 1 : d->button, ask, d->initial, d->colour);
 }
 
 int qbrt_plat_dialog_poll(qbrt_dialog_answer *a) {
     int button = qbrt_browser_js_box_answer();
+    char *text;
     if (button < 0)
         return 0;
     a->button = button;
+    if (!button || box->kind == QBRT_DIALOG_MESSAGE)
+        return 1;
+    text = qbrt_browser_js_box_text();
+    if (box->kind == QBRT_DIALOG_COLOUR) {
+        a->colour = text ? 0xFF000000u | (uint32_t)strtoul(text + 1, NULL, 16) : 0;
+        free(text);
+        return 1;
+    }
+    if (!text && (text = malloc(strlen(box->initial) + 1)))
+        strcpy(text, box->initial);
+    a->text = text;
     return 1;
 }
 
