@@ -260,6 +260,8 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
         pump();
         qbrt_headless_sleep_ns(end - now < PUMP_NS ? end - now : PUMP_NS);
     }
+    /* a sleep that came back late has ended the wait: the page has not been looked at since */
+    auto_display(now);
 }
 
 /* Audio (docs/adr/1057-*.md, sdl2.c): every pushed frame goes through the

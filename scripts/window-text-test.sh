@@ -10,9 +10,10 @@
 #
 #   scripts/window-text-test.sh [-j N] [NAME...]   every program, or the named ones
 #
-# Without a NAME, or with the name sdl_place, it also builds and runs
-# runtime/tests/window/sdl_place.c, which checks _SCREENMOVE around a window's
-# frame and in full screen under SDL's dummy driver, without qb64pe.
+# Without a NAME, or by their names, it also builds and runs the C programs of
+# runtime/tests/window/ under SDL's dummy driver, without qb64pe: sdl_place
+# (_SCREENMOVE around a window's frame and in full screen) and late_sleep
+# (INPUT's last picture when a sleep comes back late).
 #
 # A program writes the file "ready" when its screen is drawn and waits for the
 # file "done" (xshot makes it once the pictures are taken) before SYSTEM. Its
@@ -31,6 +32,8 @@
 # So must the number of times it asked to be minimised (-m, _SCREENICON).
 # A program with "'> " lines is typed to: scripts/xinject.c, between xshot and the
 # program, plays them as in an input case (docs/adr/1055-*.md).
+# WINDOW_TEXT_BUILD is qb64pe or qbooster in the program's environment, for one that
+# must ask qb64pe for a picture which qbooster has to show by itself (input_after).
 # A mismatch prints both lists of pictures (hash, size, reads). N runs
 # (a program with one of its words, both builds) go at once; the default is the
 # number of CPUs, at most 4.
@@ -90,14 +93,14 @@ timeout 120 "$CC" -std=c99 -Wall -Wextra -o "$OUT/xinject" scripts/xinject.c -lX
     exit 2
 }
 
-sdl_place=0
+drivers=()
 if [ $# -gt 0 ]; then
     names=()
     for n in "$@"; do
-        if [ "$n" = sdl_place ]; then sdl_place=1; else names+=("$n"); fi
+        case $n in sdl_place | late_sleep) drivers+=("$n") ;; *) names+=("$n") ;; esac
     done
 else
-    sdl_place=1
+    drivers=(sdl_place late_sleep)
     names=()
     for f in conformance/window-text/*.bas; do
         n=${f##*/}
@@ -107,13 +110,14 @@ fi
 
 # run_side DIR XFLAGS ARG: the pictures of the program DIR/prog into DIR/pics and DIR/shots.txt; 0 when it was read
 run_side() {
-    local dir=$1 xflags=$2 arg=$3 status inject=()
+    local dir=$1 xflags=$2 arg=$3 status inject=() build=qbooster
+    [ "${dir##*/}" = oracle ] && build=qb64pe
     mkdir -p "$dir/pics"
     rm -f "$dir/ready" "$dir/done"
     [ -s "$OUT/$name-build/input.txt" ] && inject=("$OUT/xinject" "$OUT/$name-build/input.txt" --)
     (
         cd "$dir" || exit 2
-        export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1
+        export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 WINDOW_TEXT_BUILD=$build
         # shellcheck disable=SC2086
         timeout "$RUN_LIMIT" "$XVFB_RUN" -a -s "-screen 0 1280x1024x24" \
             "$OUT/xshot" $SHOT_FLAGS $xflags -t "$dir/title.txt" -I "$dir/icon.txt" -p "$dir/place.txt" -m "$dir/minimise.txt" -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- ${inject[@]+"${inject[@]}"} "$dir/prog" ${arg:+"$arg"} \
@@ -179,26 +183,28 @@ run_arg() {
 }
 
 fail=0
-if [ "$sdl_place" = 1 ]; then
-    dir="$OUT/sdl_place"
+for name in ${drivers[@]+"${drivers[@]}"}; do
+    dir="$OUT/$name"
     rm -rf "$dir"
     mkdir -p "$dir"
-    if ! timeout 300 "$CC" $CFLAGS $(pkg-config --cflags sdl2) -Iruntime/core -Iruntime/gfx -o "$dir/prog" runtime/tests/window/sdl_place.c $LIBS \
+    wrap=()
+    [ "$name" = late_sleep ] && wrap=(-Wl,--wrap=qbrt_headless_sleep_ns,--wrap=qbrt_sdl2_op_show)
+    if ! timeout 300 "$CC" $CFLAGS $(pkg-config --cflags sdl2) -Iruntime/core -Iruntime/gfx -o "$dir/prog" "runtime/tests/window/$name.c" ${wrap[@]+"${wrap[@]}"} $LIBS \
         </dev/null >"$dir/build.log" 2>&1 || [ -s "$dir/build.log" ]; then
-        echo "FAIL sdl_place: build failed or printed output"
+        echo "FAIL $name: build failed or printed output"
         tail -n 20 "$dir/build.log"
         fail=$((fail + 1))
     else
         SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout "$RUN_LIMIT" "$dir/prog" </dev/null >"$dir/out.txt" 2>"$dir/err.txt"
-        if [ $? -eq 0 ] && grep -qx 'sdl_place: all passed' "$dir/out.txt"; then
-            echo "ok   sdl_place ($(grep -c '^ok ' "$dir/out.txt") checks)"
+        if [ $? -eq 0 ] && grep -qx "$name: all passed" "$dir/out.txt"; then
+            echo "ok   $name ($(grep -c '^ok ' "$dir/out.txt") checks)"
         else
-            echo "FAIL sdl_place"
+            echo "FAIL $name"
             head -n 20 "$dir/out.txt" "$dir/err.txt"
             fail=$((fail + 1))
         fi
     fi
-fi
+done
 verdicts=()
 for name in ${names[@]+"${names[@]}"}; do
     src="conformance/window-text/$name.bas"
