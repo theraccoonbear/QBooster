@@ -171,7 +171,7 @@ class Tab {
 
   async onRequest(fn) {
     this.on((m) => {
-      if (m.method === 'network.beforeRequestSent')
+      if (m.method === 'network.beforeRequestSent' && /^http/.test(m.params.request.url))
         fn(m.params.request.url);
     });
     await this.send('session.subscribe', { events: ['network.beforeRequestSent'] });

@@ -45,7 +45,7 @@ const STYLE = `
 #ide-box[hidden], #ide-program[hidden], #ide-box [hidden] { display: none; }
 #ide-side button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
 const HTML = `
-<div id="ide-files"><button type="button" id="ide-open" title="Shift+F6 goes to the buttons, Escape back to the IDE" aria-keyshortcuts="Shift+F6" disabled>Open from this device</button><button type="button" id="ide-download" disabled>Download</button><input type="file" id="ide-file" hidden></div>
+<div id="ide-files"><button type="button" id="ide-open" title="Shift+F6 goes to the buttons, Escape back to the IDE" aria-keyshortcuts="Shift+F6" disabled>Open from this device</button><button type="button" id="ide-download" disabled>Download</button><input id="ide-file" hidden></div>
 <div id="ide-program" tabindex="-1" hidden><div><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
 <div id="ide-side"><div role="status" aria-atomic="false"><div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-status"></span></div></div><div id="ide-offers" role="status"></div></div>`;
 
@@ -145,8 +145,15 @@ export class Panel {
   }
 
   device({ open, download }) {
-    const chosen = at('ide-file');
-    for (const [id, action] of [['ide-open', () => chosen.click()], ['ide-download', download]]) {
+    // A new field for each press: the same file again is then a change too, and a window that the browser still takes to
+    // be open does not stop the next one
+    const choose = () => {
+      const field = Object.assign(document.createElement('input'), { type: 'file', id: 'ide-file', hidden: true });
+      field.addEventListener('change', () => field.files.length && open(field.files[0]));
+      at('ide-file').replaceWith(field);
+      field.click();
+    };
+    for (const [id, action] of [['ide-open', choose], ['ide-download', download]]) {
       // the focus, and with it a phone's keyboard, stays where it is
       at(id).addEventListener('mousedown', (e) => e.preventDefault());
       at(id).addEventListener('click', () => {
@@ -154,13 +161,6 @@ export class Panel {
         action();
       });
     }
-    chosen.addEventListener('change', () => {
-      const [file] = chosen.files;
-      // the same file again is a change too
-      chosen.value = '';
-      if (file)
-        open(file);
-    });
   }
 
   opens() {
