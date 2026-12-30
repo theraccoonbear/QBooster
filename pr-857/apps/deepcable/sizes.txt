@@ -1,6 +1,0 @@
-132227 asyncify/deepcable.js
-241507 asyncify/deepcable.wasm
-573 config.js
-6018 index.html
-128460 jspi/deepcable.js
-210061 jspi/deepcable.wasm
