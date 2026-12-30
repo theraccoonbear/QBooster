@@ -1,7 +1,7 @@
 ' browser: SOUND and PLAY after MB with qbooster --qbasic-sound: the pace of two loops as it was measured with a DOS build (docs/adr/1914-*.md); run by scripts/headless-output-test.sh and scripts/web-test.sh
 $CONSOLE:ONLY
 DEFINT A-Z
-DIM SHARED t0 AS DOUBLE, at(50) AS DOUBLE, m(50) AS DOUBLE, tune AS STRING
+DIM SHARED t0 AS DOUBLE, at(50) AS DOUBLE, tune AS STRING
 mode$ = COMMAND$ + ENVIRON$("QBASIC_SOUND_TEST")
 IF mode$ = "wait" THEN
     DO UNTIL _FILEEXISTS("/tmp/go"): _DELAY .05: LOOP
@@ -76,32 +76,44 @@ FUNCTION Since#
     Since# = s#
 END FUNCTION
 
-' The notes and ticks of the DOS build are 3 % longer than those of qb64pe, which stay as they are here. One entry
-' more or fewer in the queue moves steps by .35 s; the measured ones are within .04 s of a queue of 38. A machine
-' that is held up makes steps late, but none early: such a loop gets a second try, which a queue of 37 or 39 fails too.
+' Two judgements. By the program's own queue, whatever the machine's delays: when PLAY or a SOUND returns, 38 entries
+' at most wait, and at times 38 do; so neither 37 nor 39 will do. By the clock: no step comes before the measured one,
+' which is within .04 s of a queue of 38 and .35 s from one of 39, at some of them; a machine that is held up makes
+' steps late. The notes and ticks of the DOS build are 3 % longer than those of qb64pe, which stay as they are here.
 SUB Pace (t AS STRING, ticks AS SINGLE)
-    DIM d AS DOUBLE
-    FOR i = 0 TO 50: READ m(i): NEXT
-    FOR try = 1 TO 2
-        Drain
-        PLAY "MB"
-        Begin
-        PLAY "O2X" + VARPTR$(tune)
-        at(0) = Since#
-        FOR i = 1 TO 50
-            SOUND 32000, ticks
-            at(i) = Since#
-        NEXT
-        early = 0: late = 0
-        FOR i = 0 TO 50
-            d = at(i) * 1.03 - m(i)
-            IF d < -.1 THEN early = early + 1
-            IF d > .1 THEN late = late + 1
-        NEXT
-        IF early = 0 AND late <= 5 THEN EXIT FOR
+    DIM m AS DOUBLE, d AS DOUBLE, ends AS DOUBLE, starts(104) AS DOUBLE, left(50) AS DOUBLE
+    ' the entries of the tune, a sound and a rest for each note, tenths and fifths of a whole note of 2 s
+    lengths$ = "111111211112211111111111222"
+    FOR i = 1 TO 27
+        d = .2 * VAL(MID$(lengths$, i, 1))
+        starts(2 * i - 1) = ends: starts(2 * i) = ends + d * 7 / 8
+        ends = ends + d
     NEXT
-    PRINT t; ": steps too early:"; early; " most in time:"; late <= 5
-    IF early > 0 OR late > 5 THEN
+    FOR i = 1 TO 50: starts(54 + i) = ends + (i - 1) * ticks / 18.2: NEXT
+    Drain
+    PLAY "MB"
+    Begin
+    PLAY "O2X" + VARPTR$(tune)
+    at(0) = Since#: left(0) = PLAY(0)
+    FOR i = 1 TO 50
+        SOUND 32000, ticks
+        at(i) = Since#: left(i) = PLAY(0)
+    NEXT
+    early = 0: late = 0: most = 0
+    FOR i = 0 TO 50
+        READ m
+        d = at(i) * 1.03 - m
+        IF d < -.1 THEN early = early + 1
+        IF d > 1 THEN late = late + 1
+        d = ends + i * ticks / 18.2 - left(i) + .01
+        waits = 0
+        FOR k = 1 TO 54 + i
+            IF starts(k) > d THEN waits = waits + 1
+        NEXT
+        IF waits > most THEN most = waits
+    NEXT
+    PRINT t; ": steps too early:"; early; " a second late:"; late; " most entries that waited:"; most
+    IF early > 0 OR late > 0 OR most <> 38 THEN
         FOR i = 0 TO 50: PRINT at(i);: NEXT
         PRINT
     END IF

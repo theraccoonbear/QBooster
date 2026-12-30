@@ -231,8 +231,8 @@ one more waits for the first to end:-1
 after an error the queue is empty:-1 
 and with SOUND WAIT:-1 
 ready
-title: steps too early: 0  most in time:-1 
-YOU WON: steps too early: 0  most in time:-1 
+title: steps too early: 0  a second late: 0  most entries that waited: 38 
+YOU WON: steps too early: 0  a second late: 0  most entries that waited: 38 
 after MF a SOUND waits for the queue:-1 
 EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
@@ -244,7 +244,9 @@ done
 [ "$(cat "$T/qbasic_none.d/out.txt")" = "39 fit:-1 
 one more waits for the first to end: 0 " ]; check "without --qbasic-sound the queue has no limit" $?
 [ -s "$T/qbasic_none.d/out.wav" ] && cmp -s "$T/qbasic_none.d/out.wav" "$T/qbasic_sound.d/out.wav"; check "--qbasic-sound: the same samples" $?
-grep -v ' qbrt_qbasic_sound = 1;$' "$T/qbasic_sound.c" | cmp -s - "$T/qbasic_none.c"; check "--qbasic-sound: one line of the generated C" $?
+# on Windows the lines of the C end with CR and LF
+tr -d '\r' <"$T/qbasic_none.c" >"$T/none.c"
+tr -d '\r' <"$T/qbasic_sound.c" | grep -v ' qbrt_qbasic_sound = 1;$' | cmp -s - "$T/none.c"; check "--qbasic-sound: one line of the generated C" $?
 timeout 30 build/qbooster --qbasic-sounds runtime/tests/qbasic_sound.bas >/dev/null 2>"$T/usage.txt"
 [ $? = 2 ] && grep -q '^usage: .*\[--qbasic-sound\]' "$T/usage.txt"; check "--qbasic-sounds is refused" $?
 
