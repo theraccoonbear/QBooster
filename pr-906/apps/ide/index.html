@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!-- The browser IDE's place in the gallery (docs/adr/1767-*.md). It names one version of the IDE, in ide/v/ at
+     the root of the site, and loads nothing of it before the button is pressed.
+     scripts/web-ide-publish.sh puts in what stands between @ signs. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ide-version" content="979c9ef7a1b81e2e069ed311537071f0c271b51f2d781d34ce362c0d00cc559d">
+<title>QB64-PE IDE</title>
+<style>
+  body { font: 16px/1.5 sans-serif; max-width: 44em; margin: 2em auto; padding: 0 1em; background: #111; color: #ddd; }
+  a { color: #8cf; }
+  button { font: inherit; font-size: 1.2em; padding: 0.4em 1.2em; }
+  button[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+<h1>QB64-PE IDE</h1>
+<p>The IDE of QB64 Phoenix Edition 4.5.0, compiled for the browser by
+  <a href="https://github.com/theraccoonbear/QBooster">QBooster</a>. Write a program and press F5: it is built and
+  run in this page, and no server gets to see it.</p>
+<p><strong>This is not an official build of the QB64-PE project</strong>, which has no part in it.</p>
+<ul>
+  <li><strong>It needs a browser with JSPI</strong> (JavaScript Promise Integration): Chrome or Edge from version 137,
+    Firefox from 153, Safari from 27. On a phone or a tablet you type with its own keyboard: tap the button
+    Keyboard.</li>
+  <li><strong>It downloads 5 MB when it opens, and 25 MB more at the first F5</strong>: the C compiler. The
+    browser keeps them for the next visit as long as it has room.</li>
+  <li>Save your program (Ctrl+S; on a phone, the key Save above the keyboard) before you leave: what is not saved is
+    lost. Files saved in the folder that the IDE starts in, and in folders in it, stay in this browser at this
+    address, and are there at the next visit. They are gone when the data of this site is cleared, and files saved in
+    a preview do not move to the final address. Copy what matters to a file of your own.</li>
+  <li>The IDE's help is not here.</li>
+</ul>
+<p><button type="button" id="open" disabled>Open the IDE</button></p>
+<p id="status" role="status"></p>
+<p><button type="button" id="reload" hidden>Reload</button></p>
+<p><a id="credits" hidden>Credits and licences</a></p>
+<noscript><p>The IDE needs JavaScript.</p></noscript>
+</main>
+<script>
+(function () {
+  'use strict';
+  var at = function (id) { return document.getElementById(id); };
+  var say = function (text) { at('status').textContent = text; };
+  // a preview is in pr-N/ and uses the ide/ of the site around it
+  var root = /\/pr-\d+\/apps\/ide\/[^\/]*$/.test(location.pathname) ? '../../../' : '../../';
+  var dir = new URL(root + 'ide/v/' + document.querySelector('meta[name="ide-version"]').content + '/', location.href).href;
+  at('credits').href = dir + 'credits.html';
+  at('credits').hidden = false;
+  if (typeof WebAssembly !== 'object' || typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function') {
+    say('This browser does not have JSPI, so the IDE cannot run in it.');
+    return;
+  }
+  // The version's page, which loads the rest in the same way (qbrtLoad there): a download that fails, or from
+  // which nothing comes for 30 seconds, is started once more, past what the browser keeps
+  var patience = window.qbrtPatience || 30000;
+  function once(cache) {
+    var stop = new AbortController(), silent = false, watch;
+    var wait = function () {
+      clearTimeout(watch);
+      watch = setTimeout(function () { silent = true; stop.abort(); }, patience);
+    };
+    wait();
+    return fetch(dir + 'index.html', { cache: cache, signal: stop.signal }).then(function (r) {
+      wait();
+      if (!r.ok)
+        throw new Error('the server answered ' + r.status);
+      var parts = r.clone().body.getReader();
+      (function next() {
+        parts.read().then(function (part) {
+          if (part.done)
+            return;
+          wait();
+          next();
+        }, function () {});
+      })();
+      return r.text();
+    }).catch(function (e) {
+      throw silent ? new Error('nothing came for ' + Math.round(patience / 1000) + ' seconds') : e instanceof TypeError ? new Error('the connection failed') : e;
+    }).finally(function () { clearTimeout(watch); });
+  }
+  at('reload').addEventListener('click', function () { location.reload(); });
+  at('open').disabled = false;
+  at('open').addEventListener('click', function () {
+    at('open').disabled = true;
+    say('Loading');
+    once('default').catch(function () {
+      return new Promise(function (go) { setTimeout(go, patience / 15); }).then(function () { return once('reload'); });
+    }).then(function (text) {
+      // the version's own page at this address, so that what it keeps in the browser stays when the version changes
+      document.open();
+      document.write(text.replace('<head>', '<head>\n<base href="' + dir + '">'));
+      document.close();
+    }).catch(function (e) {
+      say('Cannot load the IDE: ' + e.message + '. Check the connection, then reload the page.');
+      at('reload').hidden = false;
+    });
+  });
+})();
+</script>
+</body>
+</html>
