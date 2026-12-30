@@ -1592,6 +1592,12 @@ async function pads(page) {
   if (touch)
     return padTouch(page, step, { ev, std, press, stick, ID, line, rest });
 
+  // a browser that refuses the page its gamepads: the program goes on without one
+  await step('gamepads that are not allowed', ev('fp.allowed = navigator.getGamepads; navigator.getGamepads = () => { throw new DOMException("not allowed", "SecurityError"); }; 1'), []);
+  const phase = await ev('navigator.getGamepads = fp.allowed; qbrtPage.phase');
+  if (phase !== 'running')
+    fail('gamepads that are not allowed: the program is ' + phase);
+
   // a standard pad at rest: every resting value is reported (the triggers at
   // -1, the sticks within a hair of 0), and the first line is the first event
   await step('a standard pad at rest', std(0, ID),

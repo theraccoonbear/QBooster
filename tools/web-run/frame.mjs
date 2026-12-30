@@ -65,7 +65,8 @@ export class ProgramFrame {
     const f = this.#frame = document.createElement('iframe');
     f.title = 'The running program';
     f.setAttribute('sandbox', 'allow-scripts');
-    f.allow = 'autoplay; fullscreen; gamepad';
+    // to every origin: that of the sandbox is not the address's, and Firefox then allows nothing to a bare name
+    f.allow = 'autoplay *; fullscreen *; gamepad *';
     // no keyboard, by a click either, before program.js takes the browser's keys
     f.inert = true;
     f.src = new URL('program/index.html', import.meta.url);
