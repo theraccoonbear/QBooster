@@ -19,7 +19,8 @@
 # file "done" (xshot makes it once the pictures are taken) before SYSTEM. Its
 # second line may be "' args: A | B | C": the program then runs once for each
 # of the words, which it reads as COMMAND$. A line "' xshot: FLAGS" among the
-# first four gives xshot flags (-k: the program waits in END and is ended).
+# first four gives xshot flags (-k: the program waits in END and is ended; -b:
+# the window gets no backing store, see scripts/xshot.c).
 # The window's title, which xshot reads as well (-t), must be the same in both.
 # So must its icon property (-I): none in both, since libqb sets an icon only on
 # Windows. A program with a line "' icon: yes" among the first four calls _ICON

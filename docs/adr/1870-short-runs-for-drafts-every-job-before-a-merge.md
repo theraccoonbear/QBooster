@@ -21,21 +21,25 @@ Most pull requests land in a train. Each had a full `ci` run of its own, and the
 
 What a merge needs does not change: every job green on the exact head, up to date with `main`.
 
-## Expected times
+## Times
 
-Worked out from the job times of the runs 52541180109, 52570412293 and 52588570614; no short run has been measured yet.
+Worked out from the job times of the runs 52541180109, 52570412293 and 52588570614, and measured on 2026-12-30 from creation to end:
 
-| Run | Job minutes | Longest path, without the wait for runners |
-|---|---|---|
-| Draft: compiler, core runtime, cases, docs | 27 | 13 min (`wasm`, one part) |
-| Draft: window and SDL2 | 68 | 13 min |
-| Draft: page | 104 | 22 min (`web-ide`, then `site`) |
-| Every job | 442 | 24 to 29 min from creation to end with free runners, 36 to 40 when runs overlap |
+| Run | Job minutes, worked out | Longest path, worked out, without the wait for runners | Measured |
+|---|---|---|---|
+| Draft: compiler, core runtime, cases, docs | 27 | 13 min (`wasm`, one part) | |
+| Draft: window and SDL2 | 68 | 13 min | |
+| Draft: page | 104 | 22 min (`web-ide`, then `site`) | 22.7 min, 117 job minutes (52732696272, 25 jobs) |
+| Every job | 442 | 24 to 29 min from creation to end with free runners, 36 to 40 when runs overlap | a train: 29.1 min, 476 job minutes (52727339765); a single pull request: 32.3 min, 461 job minutes (52736440815) |
+
+The last one was marked ready while its short run was going. Of its 32.3 minutes 5.2 were a wait for the cancelled run, in which a step with `always()` ran on (#886). Now only the gate has `always()`: a run starts when the one that it cancels has ended.
 
 ## Consequences
 
 - A fault that shows only on Windows, macOS or a console, in a change outside their paths, is found in the train and not before. An author who expects one marks the pull request ready for the full run, and can make it a draft again.
+- That holds for `ci.yml` too, which a draft runs with the short set: the script tests in `build-test` check its structure, but a mistake in a job that is left out shows only in the train. An author who changes such a job marks the pull request ready. A change of the `Makefile`, of an action or of any path that the table does not know runs every job.
 - A push to a pull request that is ready runs every job again. A pull request opened as a draft and marked ready later has two runs, so a train is opened ready.
+- The WebAssembly branches of `headless-input-test.sh`, `headless-output-test.sh`, `midnight-test.sh` and `pad-test.sh` run only in complete runs, since a short run has only the part `cases` of `wasm`.
 - Running a short run again gives a short run: GitHub keeps the state that the run began with.
 
 ## Alternatives
