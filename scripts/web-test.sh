@@ -372,6 +372,8 @@ near near+70+50
 near near+50+43
 near near+40+79
 EOF
+    # a phone keeps fewer lines
+    check 120 --url "${base}web-test/long_text/?args=rows+21500" --wasm "$mech" --check text --kind cut --name "long_text cut" --touch 1
     for kind in endless endline; do
         check 120 --url "${base}web-test/long_text/" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"
         check 120 --url "${base}web-test/long_text/" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind" --touch 1

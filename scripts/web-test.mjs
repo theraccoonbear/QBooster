@@ -163,9 +163,14 @@ async function main() {
     const nopromising = opt.check === 'nopromising';
     const init = nopromising ? 'delete WebAssembly.promising' : keyTouchGame && opt.mutate === '1' ? MUTATE_HOOK : hook;
     const extra = keyTouchGame && KEY_ARGS[opt.check] ? '&args=' + encodeURIComponent(KEY_ARGS[opt.check]).replace(/%20/g, '+') : '';
-    const page = await b.page(nopromising || opt.check === 'gallery' ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm + extra, init);
+    const url = nopromising || opt.check === 'gallery' ? opt.url : opt.url + (opt.url.includes('?') ? '&' : '?') + 'wasm=' + opt.wasm + extra;
+    // the text's limit is a phone's only when the page finds one as it loads
+    const early = touch && opt.check === 'text';
+    const page = await b.page(early ? 'about:blank' : url, init);
     if (touch)
       await page.touchScreen(...(opt.check === 'case' ? [] : PHONE));
+    if (early)
+      await page.send('Page.navigate', { url });
     if (opt.check === 'redirect')
       await settled(page, `location.pathname.endsWith('/apps/sss/')`, 'the old link to reach apps/sss/');
     if (opt.check !== 'gallery' && opt.check !== 'ops')

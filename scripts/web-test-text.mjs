@@ -1,7 +1,7 @@
 // The console text of a page (scripts/web-test.mjs --check text; docs/adr/1842-*.md): runtime/tests/browser/long_text.bas
 // prints much of it, in the ways of --kind:
 //   rows     100,000 lines, all of them there, to be selected and in time, with the question behind them
-//   cut      more than are kept: the oldest go, and a person who has scrolled up keeps the place
+//   cut      more than are kept, 100,000 on a computer and 20,000 on a phone: the oldest go, and a person who has scrolled up keeps the place
 //   line     one long line of characters of 1 to 4 bytes: in pieces, and no character lost
 //   near     a question, short or long, that begins where a piece is nearly full: its line stays whole
 //   wide     more text than qbrtPage.output keeps: reading it fails
@@ -84,18 +84,19 @@ export async function text(page, { say, fail, kind, url }, touch) {
     await until('the end', () => page.eval('qbrtPage.phase === "ended"'));
     check('the answer', await page.eval('qbrtPage.output.endsWith("[abcdefghij]\\n")'), true);
   } else if (kind === 'cut') {
-    await until('the first lines', () => page.eval('qbrtPage.output.endsWith("row 109000 \\n")'), 30000);
-    const NOTE = 'Only the end of the text is kept here: about 100,000 lines, or fewer long ones.';
+    const keep = touch ? 20000 : 100000, first = touch ? 21500 : 109000;
+    await until('the first lines', () => page.eval('qbrtPage.output.endsWith("row ' + first + ' \\n")'), 30000);
+    const NOTE = 'Only the end of the text is kept here: about ' + keep / 1000 + ',000 lines, or fewer long ones.';
     const kept = async (what) => {
       const v = await page.eval(`(() => { const t = ${CON}.textContent, note = ${JSON.stringify(NOTE)}, rest = t.slice(note.length), lines = rest.split('\\n');
         return { note: t.startsWith(note) && t.lastIndexOf(note) === 0, end: qbrtPage.output.endsWith(rest), lines: lines.length, first: lines[0] }; })()`);
       check(what + ': the first line says so, once', v.note, true);
       check(what + ': the rest is the end of the output', v.end, true);
       check(what + ': it begins with a whole line', /^row \d+ $/.test(v.first), true);
-      if (v.lines < 99000 || v.lines > 110600)
+      if (v.lines < keep * 0.99 || v.lines > keep * 1.1 + 600)
         fail(what + ': ' + v.lines + ' lines are kept');
     };
-    check('all 109,000 lines', await page.eval(CON + '.textContent === qbrtPage.output'), true);
+    check('all of the first ' + first + ' lines', await page.eval(CON + '.textContent === qbrtPage.output'), true);
     // the line of text near the top of what is seen
     const seen = () => page.eval(`(() => { const r = document.caretRangeFromPoint(30, 40), t = r.startContainer.data, i = r.startOffset;
       return [t.slice(t.lastIndexOf('\\n', i - 1) + 1).split('\\n')[0], Math.round(${CON}.scrollTop)]; })()`);
@@ -110,7 +111,7 @@ export async function text(page, { say, fail, kind, url }, touch) {
     check('the line that is seen once lines above it went', after[0], before[0]);
     if (after[1] > before[1] - 1000)
       fail('nothing above it went: ' + JSON.stringify([before, after]));
-    await kept('115,000 lines');
+    await kept('6000 more lines');
     check('over a picture the line at the top has the ground of the text', await page.eval(`(() => { const stage = document.getElementById('stage'), ground = (e) => getComputedStyle(${CON}.querySelector(e)).backgroundColor;
       stage.classList.add('asking'); const same = ground('p') === ground('span') && ground('p') !== 'rgba(0, 0, 0, 0)'; stage.classList.remove('asking'); return same; })()`), true);
     await file('ask');
