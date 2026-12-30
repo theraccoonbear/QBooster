@@ -31,12 +31,13 @@ check "table: three columns, and every area that a job names" $?
 always='build-test sss-tests oracle-programs qb64pe-tests wasm changes gate sss-web-ref'
 list=$(leave docs/adr/1.md) && runs $always; check "docs: the Linux build, SSS's tests, the oracle's programs and wasm run" $?
 [ "$(tr ',' '\n' <<<"$list" | grep -c '"')" -eq $(($(wc -l <<<"$jobs") - $(wc -w <<<"$always"))) ]; check "docs: nothing else runs" $?
+list=$(leave .github/workflows/ci.yml) && runs $always && left web && left windows; check "ci.yml: the short set, whose build-test has the tests of ci.yml" $?
 list=$(leave compiler/src/emit.c) && runs $always && left web && left sdl2 && left windows; check "compiler: the same short set" $?
 list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide site pages pages-comment wasm-sss && left sdl2; check "page: its checks and its preview" $?
 list=$(leave tools/web-ide/panel.mjs) && runs web-ide site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
 list=$(leave runtime/snd/mix.c) && runs sdl2 host-driven-sdl2 web; check "sound: the device builds and the page" $?
 list=$(leave runtime/backends/sdl2/main.c) && runs sdl2 sdl2-sss sss-game-sdl2 host-driven-sdl2; check "sdl2: its jobs" $?
-for p in scripts/xshot.c scripts/xinject.c scripts/window-text-test.sh scripts/dialog-test.sh scripts/clipboard-test.sh; do
+for p in scripts/xshot.c scripts/xinject.c scripts/window-text-test.sh scripts/dialog-test.sh scripts/clipboard-test.sh scripts/pad-test.sh scripts/end-wait-test.sh; do
     list=$(leave "$p") && runs sdl2 && left ios && left windows; check "$p: the sdl2 job, which runs it" $?
 done
 list=$(leave scripts/single-binary-check.sh) && runs windows steamdeck sdl2-macos && left sdl2; check "single-binary-check.sh: the three systems that run it" $?
@@ -49,7 +50,7 @@ list=$(leave scripts/ios-run.sh) && runs ios macos sdl2-macos sss-http; check "A
 list=$(leave tools/wiiu/devkitppc.ref scripts/switch-nro.sh scripts/vita-vpk.sh) && runs wiiu wiiu-newlib switch switch-newlib vita vita-native vita-newlib; check "consoles: their jobs, several areas at once" $?
 
 # whatever is unknown runs
-for p in .github/workflows/ci.yml .github/actions/sss/action.yml Makefile sss.ref runtime/platform.h tools/container/Containerfile scripts/dev.sh scripts/conformance.sh scripts/cc-program.sh a-new-file; do
+for p in .github/workflows/sss-web.yml .github/actions/sss/action.yml Makefile sss.ref runtime/platform.h tools/container/Containerfile scripts/dev.sh scripts/conformance.sh scripts/cc-program.sh a-new-file; do
     ! leave docs/a.md "$p" >"$T/out" && [ ! -s "$T/out" ] && grep -qF "no area has $p" "$T/err"
     check "$p, which the table does not know, runs every job" $?
 done
@@ -97,6 +98,7 @@ job changes | grep -qxF "      mode: \${{ steps.short.outputs.short == 'true' &&
     job changes | grep -qxF "      reuse: \${{ steps.short.outputs.short == 'true' && steps.short.outputs.leave || steps.reuse.outputs.reuse }}"
 check "ci.yml: jobs are left out by the table only in the mode short" $?
 grep -qxF "    types: [opened, synchronize, reopened, ready_for_review]" "$CI"; check "ci.yml: ready for review starts a run on the same head" $?
+[ "$(grep 'always()' "$CI")" = "    if: always() && needs.changes.outputs.mode != 'site'" ]; check "ci.yml: only the gate runs on after a cancel, which the next run waits for" $?
 job wasm | grep -c "needs.changes.outputs.mode == 'short' && " | grep -qx 3; check "ci.yml: only a short run has one wasm part" $?
 gate() { "$ROOT/scripts/ci-gate.sh" "$@" >"$T/out"; }
 gate --reused '["web"]' --mode short build-test=success web=skipped && grep -q "left out" "$T/out" && ! grep -q "All checks passed" "$T/out"

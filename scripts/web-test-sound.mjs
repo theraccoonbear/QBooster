@@ -11,14 +11,16 @@ const RECORDER = `registerProcessor('heard', class extends AudioWorkletProcessor
 
 export const SOUND_HOOK = `(() => {
   const connect = AudioNode.prototype.connect;
-  // every start is on a whole frame; late: ms that pass before the audio thread hears of one
+  // every start is on a whole frame; late: ms that pass before the audio thread hears of one; ahead: s that the
+  // first block of 1024 frames, as the raw samples have, is given
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (t, ...more) {
     const f = t * this.context.sampleRate;
     if (Math.abs(f - Math.round(f)) > 1e-3) __sound.between++;
+    if (this.buffer.length === 1024) __sound.ahead ??= t - this.context.currentTime;
     for (const end = performance.now() + __sound.late; performance.now() < end;);
     return start.call(this, t, ...more); };
-  window.__sound = { made: 0, ended: 0, heard: [], node: null, between: 0, late: 0,
+  window.__sound = { made: 0, ended: 0, heard: [], node: null, between: 0, late: 0, ahead: null,
     async record(a) { await a.audioWorklet.addModule(URL.createObjectURL(new Blob([${JSON.stringify(RECORDER)}], { type: 'text/javascript' })));
       this.context = a;
       const n = new AudioWorkletNode(a, 'heard', { channelCount: 2, channelCountMode: 'explicit' });
@@ -96,12 +98,31 @@ export async function sound(page, { say, fail, begin, kind }) {
   await page.eval('__sound.late = 20');
   await go('go5');
   await until('two notes one after the other to end', async () => (await page.eval('qbrtPage.output')).includes('followed') && quiet(), 60000);
-  await page.eval('__sound.late = 0');
+  await page.eval('__sound.late = 0; __sound.ahead = null');
   const two = (await heard()).right, pair = s(two);
   if (!(pair > 0.9 && pair < 1.02))
     fail(`two notes of 0.5 s one after the other are heard for ${pair} s`);
   if (!(two?.[2] <= 1.001))
     fail(`of two notes one after the other, as loud as 1, a sample is ${two?.[2]}: they are heard together, or one goes on past its end`);
+  // the first block of raw samples has time ahead, which _SNDRAWLEN does not count
+  await go('go6');
+  await until('a block of raw samples to end', async () => /left.*\n/.test(await page.eval('qbrtPage.output')) && quiet(), 60000);
+  const ahead = await page.eval('__sound.ahead'), rest = +/left *(-?\d+)/.exec(await page.eval('qbrtPage.output'))?.[1];
+  if (!(ahead > 0.005 && ahead < 0.02))
+    fail(`the first raw samples are started ${ahead} s ahead`);
+  if (!(rest >= 0 && rest <= 1024))
+    fail(`_SNDRAWLEN has ${rest} of 1024 raw samples`);
+  await heard();
+  // held up beyond that, the first blocks begin late, and none is to be heard over the end of another
+  await page.eval('__sound.late = 20');
+  await go('go7');
+  await until('the raw samples to end', async () => (await page.eval('qbrtPage.output')).includes('raw') && quiet(), 60000);
+  await page.eval('__sound.late = 0');
+  const raw = (await heard()).right, stream = s(raw);
+  if (!(stream > 0.1 && stream < 1 && raw[2] > 0.99))
+    fail(`raw samples of level 1 for 0.19 s are heard for ${stream} s, at ${raw?.[2]}`);
+  else if (!(raw[2] <= 1.001))
+    fail(`of raw samples of level 1, one is ${raw[2]}: two blocks are heard together`);
 
   const before = await page.eval('__sound.made - __sound.ended');
   await go('go3');
@@ -135,6 +156,6 @@ export async function sound(page, { say, fail, begin, kind }) {
       fail(`the sound outputs after a gesture: ${states || 'none'}`);
     await again();
   }
-  say(`20 pairs of voices, each on one frame; a tune of ${length?.toFixed(2)} s while the program computed, a second voice ${after?.toFixed(2)} s into it; two notes in ${pair?.toFixed(2)} s; ` +
+  say(`20 pairs of voices, each on one frame; a tune of ${length?.toFixed(2)} s while the program computed, a second voice ${after?.toFixed(2)} s into it; two notes in ${pair?.toFixed(2)} s; raw samples at ${raw?.[2].toFixed(2)}; ` +
       `4000 short sounds in ${many.waiting.join(' + ')} waiting sources; silent after the end${kind === 'own' ? ' and a reload' : ''}`);
 }
