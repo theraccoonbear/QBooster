@@ -4,6 +4,8 @@
 //   const panel = new Panel(cancel);          // cancel(): Stop during a build
 //   panel.building(); panel.progress(step, done, total); panel.idle();
 //   panel.show(text);                         // stays until Close
+//   panel.tell(text);                         // the same, below what is there, and after a build that runs
+//   panel.offer(text, { Download() {} });     // the same with more buttons
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
 //   panel.failed(command, error);             // an exception while one was served
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
@@ -24,7 +26,7 @@ const STYLE = `
 #ide-box button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
 const HTML = `
 <div id="ide-program" tabindex="-1" hidden><div><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
-<div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-status" role="status"></span></div>`;
+<div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-more"></span> <span id="ide-status" role="status"></span></div>`;
 
 const MB = (bytes) => (bytes / 1e6).toFixed(0);
 const STEPS = {
@@ -38,6 +40,7 @@ const at = (id) => document.getElementById(id);
 export class Panel {
   #cancel;
   #build = false;
+  #later = '';        // what to tell after the build
   #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
 
   constructor(cancel) {
@@ -79,11 +82,33 @@ export class Panel {
   idle() {
     this.#build = false;
     at('ide-box').hidden = true;
+    if (this.#later)
+      this.show(this.#later);
+    this.#later = '';
   }
 
   show(text) {
     this.#build = false;
     this.#box(text, 'Close', '');
+  }
+
+  tell(text) {
+    if (this.#build)
+      this.#later = text;
+    else
+      this.#add(text);
+  }
+
+  offer(text, buttons) {
+    this.show(text);
+    for (const [name, action] of Object.entries(buttons)) {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+      button.addEventListener('click', () => {
+        button.blur();
+        action();
+      });
+      at('ide-more').append(' ', button);
+    }
   }
 
   unknown(command) {
@@ -157,6 +182,7 @@ export class Panel {
     at('ide-text').textContent = text;
     at('ide-text').hidden = !text;
     at('ide-button').textContent = button;
+    at('ide-more').textContent = '';
     at('ide-status').textContent = status;
     at('ide-box').hidden = false;
   }

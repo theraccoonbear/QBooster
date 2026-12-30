@@ -153,6 +153,7 @@ tools/web-llvm/  our own Clang and LLD for that page as one program (main.cpp, C
 tools/web-ide/   the page of the QB64-PE IDE, which builds and runs the program in its editor
   source.json, shell-sites.txt and insert.bas  what scripts/web-ide-source.mjs changes in a scratch copy of the source, without any of its lines
   shell.mjs  serves the IDE's SHELL commands
+  unsaved.mjs  keeps the text that is not saved, and gives it back at the next visit (ADR-1762)
   panel.mjs  shows builds and programs
   credits.html, published.txt and stage.sha256  the notices' page, and what may be published
   scripts: scripts/web-ide.sh builds it with the files of scripts/web-ide-stage.sh, scripts/web-ide-publish.sh takes from it what the site gets and scripts/web-ide-check.sh checks that in the site, scripts/web-ide-self.mjs has the page build the IDE's own source, and scripts/web-ide-log.mjs says what a failed build may show (ADR-1711, ADR-1767)

@@ -58,6 +58,35 @@ FUNCTION web_ide_again&
     web_ide_again& = -1
 END FUNCTION
 
+' The text that is not saved (docs/adr/1762-*.md, tools/web-ide/unsaved.mjs). After each change, a save and at Exit:
+' tells the page whether there is any, and where the undo file has what is on the screen, which after Undo is not
+' its newest entry. An empty text is not worth keeping: idet$ then has 8 bytes.
+SUB web_ide_keep
+    DIM web_ide_said AS LONG
+    IF idemode = 0 THEN EXIT SUB
+    IF ideunsaved = 1 AND ideundopos <> 0 AND LEN(idet$) > 8 THEN
+        web_ide_said = SHELL("web-ide-unsaved" + STR$(ideundopos) + CHR$(10) + idepath$ + CHR$(10) + ideprogname$)
+    ELSE
+        web_ide_said = SHELL("web-ide-saved")
+    END IF
+END SUB
+
+' The IDE is about to load its backup, which the page put there: the folder and the name of the program, which the
+' backup does not have. The page leaves out what it does not find.
+SUB web_ide_recover
+    DIM web_ide_file AS LONG, web_ide_said AS LONG, web_ide_text AS STRING
+    web_ide_said = SHELL("web-ide-recover " + tmpdir$ + "web-ide.back")
+    IF _FILEEXISTS(tmpdir$ + "web-ide.back") = 0 THEN EXIT SUB
+    web_ide_file = FREEFILE
+    OPEN tmpdir$ + "web-ide.back" FOR INPUT AS #web_ide_file
+    LINE INPUT #web_ide_file, web_ide_text
+    IF LEN(web_ide_text) THEN idepath$ = web_ide_text
+    LINE INPUT #web_ide_file, web_ide_text
+    IF LEN(web_ide_text) THEN ideprogname$ = web_ide_text: _TITLE ideprogname$ + " - " + WindowTitle
+    CLOSE #web_ide_file
+    KILL tmpdir$ + "web-ide.back"
+END SUB
+
 ' In place of statements that qbooster does not have yet (source.json, standins)
 SUB web_ide_nothing
 END SUB
