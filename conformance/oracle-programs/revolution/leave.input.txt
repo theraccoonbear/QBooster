@@ -1,0 +1,68 @@
+# REVOLUTION, script "leave" (ADR-1899): x is no level, c is; one right answer, the next one right but in
+# small letters, which is wrong to the program, and E, which ends it.
+wait ask1
+tap space
+wait ask2
+tap space
+wait ask3
+tap space
+wait ask4
+tap x
+wait ask5
+tap c
+wait ask6
+tap Caps_Lock
+tap space
+# question 17: JAMES COOK
+wait ask7
+tap j
+tap a
+tap m
+tap e
+tap s
+tap space
+tap c
+tap o
+tap o
+tap k
+tap Return
+# question 21: 1776, for which Caps Lock does not matter
+wait ask8
+tap 1
+tap 7
+tap 7
+tap 6
+tap Return
+# question 16: small letters
+wait ask9
+tap Caps_Lock
+tap i
+tap n
+tap d
+tap u
+tap s
+tap t
+tap r
+tap i
+tap a
+tap l
+tap space
+tap r
+tap e
+tap v
+tap o
+tap l
+tap u
+tap t
+tap i
+tap o
+tap n
+tap Caps_Lock
+tap Return
+# E leaves
+wait ask10
+tap e
+tap Return
+wait exitready
+tap Return
+tap Return

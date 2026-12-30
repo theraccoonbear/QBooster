@@ -26,7 +26,7 @@ Facts established with the container's qb64pe (`varptr_forms`, `draw_vars`, `dra
 
 - A program that prints `ASC` of the offset bytes or compares them with a number sees handles, not DOS offsets; only equality and the type byte are comparable with qb64pe (`varptr_forms`).
 - An address in the table is read when `DRAW` or `PLAY` runs. When the variable goes (a local at the end of its SUB, a string element with its array), its entry is dropped and the name is error 5, where qb64pe's cmem stays readable; the entry may later serve another variable, once all 65536 have been used, the longest free first (`qbrt_varptr_drop`; `runtime/tests/play_varptr.bas`). Entries are found by a hash of the address with the entries of one hash in a chain, so freeing a string reads that chain only, however full the table is (#876; `runtime/tests/varptr_many.bas`). Programs use `VARPTR$` in the same statement as the `DRAW` or `PLAY`.
-- `X` reads the string's current contents; qb64pe's stale length after a shorter assignment is not reproduced, and the cases avoid that sequence.
+- `X` reads the string's current contents; qb64pe's stale length after a shorter assignment is not reproduced, and the cases avoid that sequence (what it changes in a whole program: ADR-1899); `runtime/tests/play_varptr.bas`, run by `scripts/headless-output-test.sh`, checks what qbooster does with `S50` and then `S1`.
 - `VARPTR` (numeric), `SADD`, `VARSEG`, `PEEK` and `POKE` stay unimplemented (#272, #341).
 
 ## Evidence

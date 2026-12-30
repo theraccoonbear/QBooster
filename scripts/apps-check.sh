@@ -15,7 +15,9 @@
 # licence line quoted from the program's licence (licence.text) and its https
 # address (licence.url): nothing is published without one. A pinned program also names its
 # credit: author, repo (https) and licence_file, the file of its repository that holds the
-# licence text, which is published with it. An app may name what a touch
+# licence text, which is published with it; an in-repo program by somebody else may have one too, its
+# licence_file beside its source, and changes, what was changed in it since. An app may have a picture for its card: file, a .png of this
+# repository, and alt, what it shows. An app may name what a touch
 # screen gives it (touch: "pad", or dpad and buttons of a label and a key code; docs/adr/1668-*.md);
 # one that does not gets the device's own keyboard (docs/adr/1779-*.md). qbasic_sound true builds its page
 # with qbooster --qbasic-sound (docs/adr/1914-*.md).
@@ -23,7 +25,7 @@
 # The site (scripts/web-site.sh's output): index.html, gallery.js, gallery.css,
 # apps.json and runtime/page.js are present; every publishable app has
 # apps/NAME/index.html, config.js and sizes.txt, no page.js of its own, and is
-# within its size budget, and, when it has a credit, credits.html and LICENSE.txt; for an app of kind
+# within its size budget, and, when it has a credit, credits.html and LICENSE.txt, with a picture picture.png; for an app of kind
 # reusable apps.json and credits.html name the same commit (docs/adr/1773-*.md); no other directory is under apps/, so a
 # non-publishable app is absent, and so is it from the site's apps.json; the
 # whole site is below SITE_MAX_MB (default 400) megabytes. It holds only the kinds of file such pages
@@ -77,7 +79,8 @@ for ((i = 0; i < n; i++)); do
     # knows is checked by scripts/browser-touch-keys-test.sh and scripts/browser-keyboard-test.sh
     if jq -e ".apps[$i] | has(\"touch\")" "$MANIFEST" >/dev/null; then
         jq -e ".apps[$i].touch | . == \"pad\" or . == \"keyboard\" or . == {pad: true, keyboard: true} or (type == \"object\"
-            and keys == [\"keyboard\"] and (.keyboard | type == \"object\" and keys == [\"actions\"] and (.actions | type == \"array\"
+            and keys == [\"keyboard\"] and (.keyboard | type == \"object\" and length > 0 and ((keys - [\"actions\", \"capitals\"]) | length == 0)
+                and ((has(\"capitals\") | not) or .capitals == true) and ((.actions // []) | type == \"array\"
                 and all(.[]; type == \"object\" and keys == [\"keys\", \"label\"] and (.label | type == \"string\" and length > 0)
                              and (.keys | type == \"array\" and length > 0 and all(.[]; type == \"string\"))))))
             or type == \"object\" and ((keys - [\"dpad\", \"buttons\", \"keyboard\"]) | length == 0)
@@ -118,10 +121,25 @@ for ((i = 0; i < n; i++)); do
     in-repo)
         p=$(field .source.path)
         [ -n "$p" ] && [ -e "$ROOT/$p" ] || die "$at: source.path '$p' does not exist"
+        if jq -e ".apps[$i] | has(\"credit\")" "$MANIFEST" >/dev/null; then
+            [ -n "$(field .credit.author)" ] || die "$at: a credit needs an author"
+            [ -n "$(field .credit.licence_file)" ] && [ -f "$ROOT/$p/$(field .credit.licence_file)" ] || die "$at: credit.licence_file is not a file of $p"
+            case "$(field .credit.repo)" in
+            https://?*) ;;
+            *) die "$at: credit.repo is not an https address" ;;
+            esac
+        fi
         ;;
     ide) [ "$name" = ide ] || die "$at: source.kind ide is for the app ide only" ;;
     *) die "$at: source.kind must be pin, reusable, in-repo or ide, not '$kind'" ;;
     esac
+    if jq -e ".apps[$i] | has(\"picture\")" "$MANIFEST" >/dev/null; then
+        case "$(field .picture.file)" in
+        *.png) [ -f "$ROOT/$(field .picture.file)" ] || die "$at: no picture $(field .picture.file)" ;;
+        *) die "$at: picture.file must be a .png of this repository" ;;
+        esac
+        [ -n "$(field .picture.alt)" ] || die "$at: a picture needs picture.alt, what it shows"
+    fi
     if [ "$(field .publishable)" = true ]; then
         [ -n "$(field .licence.text)" ] || die "$at: publishable but no licence.text (the quoted licence line)"
         case "$(field .licence.url)" in
@@ -171,6 +189,9 @@ for name in $pub; do
             for f in credits.html LICENSE.txt; do
                 [ -s "$d/$f" ] || die "$d/$f is missing or empty (the app has a credit)"
             done
+        fi
+        if [ "$(jq -r ".apps[] | select(.name == \"$name\") | .picture | type" "$MANIFEST")" = object ]; then
+            [ -s "$d/picture.png" ] || die "$d/picture.png is missing or empty (the app has a picture)"
         fi
         [ ! -e "$d/page.js" ] || die "$d/page.js: an app of the site loads /runtime/page.js"
         grep -q '<script src="\.\./\.\./runtime/page\.js"></script>' "$d/index.html" || die "$d/index.html does not load ../../runtime/page.js"

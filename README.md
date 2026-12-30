@@ -8,6 +8,8 @@
 
 **Third-party games on the gallery: qTrek** (Johann Philipp Strathausen, [strathausen/qtrek.bas](https://github.com/strathausen/qtrek.bas)) **and Mars Rescue** (Kronoman, [alvarogonzalezferrer/Mars-Rescue](https://github.com/alvarogonzalezferrer/Mars-Rescue)), both MIT-licensed: built by qbooster from the commits pinned in `oracle-programs.ref`, with no change to their sources; each page carries the licence text and a credits page ([ADR-1654](docs/adr/1654-qtrek-and-mars-rescue-in-the-browser-gallery.md)).
 
+**And REVOLUTION** (`apps/revolution/REVOLUTI.BAS`), a quiz about the American Revolutionary War with marching Redcoats, `PLAY` music and an INVASION screen, written about 1995 by Don Smith and published under the MIT licence (`apps/revolution/LICENSE`) with two lines added in 2026 that let the march take its time. It is also an oracle program: each step of its animations is compared with its qb64pe build ([ADR-1899](docs/adr/1899-revolution-as-oracle-program-and-gallery-app.md)).
+
 A transpiler from the QB64 (QB64-PE) dialect of BASIC to C99, plus a small C runtime that talks to the host only through a narrow platform interface.
 
 QBooster is the project name, `qbooster` the command-line tool, and `qbrt_` the prefix of runtime symbols (QBooster runtime). The tool name is spelled in one place, `compiler/src/names.h`, for everything the transpiler writes.
@@ -112,7 +114,7 @@ scripts/fetch-qb64pe-tests.sh && scripts/dev.sh make qb64pe-test   # QB64-PE 4.5
                           # output in build/qb64pe-tests/expected, about 7 minutes at 8 compiles at once
 make sss-audio-test       # SSS's musrender and voicerender: WAVs vs the qb64pe builds' sums (M4)
 scripts/dev.sh scripts/sss-audio-oracle.sh --bless   # re-record those sums from the qb64pe builds
-make oracle-test          # the oracle programs of oracle-programs.ref (INI-Manager, qtrek, Mars-Rescue; the last two as instrumented copies compared frame by frame, ADR-1629) Deepcable (apps/deepcable, ADR-1639) and Hoverlob (apps/artillery, ADR-1638), games built unmodified with scripted runs compared frame by frame, vs their qb64pe builds (ratchet: conformance/oracle-passing.txt)
+make oracle-test          # the oracle programs of oracle-programs.ref (INI-Manager, qtrek, Mars-Rescue; the last two as instrumented copies compared frame by frame, ADR-1629) Deepcable (apps/deepcable, ADR-1639) and Hoverlob (apps/artillery, ADR-1638), games built unmodified with scripted runs compared frame by frame, and REVOLUTION (apps/revolution, ADR-1899), an instrumented copy, vs their qb64pe builds (ratchet: conformance/oracle-passing.txt)
 scripts/dev.sh scripts/oracle-programs.sh --bless   # re-record their transcripts from the qb64pe builds
 make sss-determinism      # SSS's playthrough flat out vs --realtime with the qbooster build (M4; about 4 minutes)
 make sss-game             # SSS's game and imgdiff built with qbooster (build/sss-game/); --version/--help vs the qb64pe build
@@ -345,7 +347,7 @@ conformance/          small .bas programs, expected/ output from qb64pe, errors/
 third_party/mbedtls/  Mbed TLS 3.6.8, vendored for the Linux HTTP backend: its headers, the sources the configuration links, qbrt_mbedtls_config.h, LICENSE; scripts/vendor-mbedtls.sh writes it from the checksummed tarball (ADR-1505)
 tools/http-backend/   http_backend_test.c: the HTTP backends of platform.h driven against an in-process HTTP/1.1 server, libcurl's and Mbed TLS's output compared by scripts/http-backend-test.sh (ADR-1505)
 scripts/              bless.sh, conformance.sh, headless-output-test.sh, headless-input-test.sh, midnight-test.sh, rt-test.sh, sss-tests.sh, sss-audio-oracle.sh, sss-http-test.sh, sdl2-audio-test.sh, sss-game.sh, sss-play.sh, sss-render.sh, sss-playthrough.sh, sss-bench.sh, sss-game-oracle.sh, libretro-core.sh, libretro-test.sh, libretro-sss.sh, switch-nro.sh, switch-app.sh, vita-vpk.sh, vita-app.sh, native-app-lib.sh, vita-fp-check.sh, wiiu-rpx.sh, fetch-qemu.sh, fetch-retroarch.sh, fetch-sss.sh, fetch-qb64pe-tests.sh, qb64pe-tests.sh, qb64pe-tests-oracle.sh, qb64pe-tests-lib.sh, oracle-programs.sh, fetch-oracle.sh, install-qb64pe.sh, ci-summary.sh, dev.sh, ci-image.sh, asyncify-link.sh, asyncify-check.sh, cc-cached.sh, ci-cc-cache.sh
-apps/                 apps.json, the Pages gallery's manifest, the gallery page, and the in-repo apps: artillery/ (Hoverlob, an original two-player artillery game: an oracle program and a gallery app, ADR-1638)
+apps/                 apps.json, the Pages gallery's manifest, the gallery page, and the in-repo apps: artillery/ (Hoverlob, an original two-player artillery game: an oracle program and a gallery app, ADR-1638), deepcable/ (ADR-1639) and revolution/ (REVOLUTION, a quiz of about 1995 by Don Smith, ADR-1899)
 tools/apps/           per-app build-time variables: APP/build-vars, applied by scripts/app-build-vars.sh; scripts/build-platform.sh resolves the platform lines (ADR-1486)
 tools/container/      the dev image: Containerfile, the qb64pe install wrapper and the Emscripten stage's install script
 tools/switch/         the Switch build's pins: devkitPro's devkitA64 image by digest, RetroArch's commit (ADR-1382), the newlib archives' hashes (ADR-1414)

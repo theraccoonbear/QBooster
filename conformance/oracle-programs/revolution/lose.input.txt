@@ -1,0 +1,221 @@
+# REVOLUTION, script "lose" (ADR-1899): level E and a wrong answer to every question, until the Redcoats
+# reach the city.
+wait ask1
+tap space
+wait ask2
+tap space
+wait ask3
+tap space
+wait ask4
+tap e
+wait ask5
+tap Caps_Lock
+tap space
+# question 17
+wait ask6
+tap n
+tap o
+tap Return
+# question 21
+wait ask7
+tap n
+tap o
+tap Return
+# question 16
+wait ask8
+tap n
+tap o
+tap Return
+# question 11
+wait ask9
+tap n
+tap o
+tap Return
+# question 6
+wait ask10
+tap n
+tap o
+tap Return
+# question 12
+wait ask11
+tap n
+tap o
+tap Return
+# question 30
+wait ask12
+tap n
+tap o
+tap Return
+# question 24
+wait ask13
+tap n
+tap o
+tap Return
+# question 28
+wait ask14
+tap n
+tap o
+tap Return
+# question 20
+wait ask15
+tap n
+tap o
+tap Return
+# question 9
+wait ask16
+tap n
+tap o
+tap Return
+# question 19
+wait ask17
+tap n
+tap o
+tap Return
+# question 17
+wait ask18
+tap n
+tap o
+tap Return
+# question 10
+wait ask19
+tap n
+tap o
+tap Return
+# question 21
+wait ask20
+tap n
+tap o
+tap Return
+# question 9
+wait ask21
+tap n
+tap o
+tap Return
+# question 15
+wait ask22
+tap n
+tap o
+tap Return
+# question 29
+wait ask23
+tap n
+tap o
+tap Return
+# question 11
+wait ask24
+tap n
+tap o
+tap Return
+# question 3
+wait ask25
+tap n
+tap o
+tap Return
+# question 7
+wait ask26
+tap n
+tap o
+tap Return
+# question 11
+wait ask27
+tap n
+tap o
+tap Return
+# question 24
+wait ask28
+tap n
+tap o
+tap Return
+# question 1
+wait ask29
+tap n
+tap o
+tap Return
+# question 29
+wait ask30
+tap n
+tap o
+tap Return
+# question 5
+wait ask31
+tap n
+tap o
+tap Return
+# question 15
+wait ask32
+tap n
+tap o
+tap Return
+# question 29
+wait ask33
+tap n
+tap o
+tap Return
+# question 1
+wait ask34
+tap n
+tap o
+tap Return
+# question 8
+wait ask35
+tap n
+tap o
+tap Return
+# question 8
+wait ask36
+tap n
+tap o
+tap Return
+# question 11
+wait ask37
+tap n
+tap o
+tap Return
+# question 11
+wait ask38
+tap n
+tap o
+tap Return
+# question 7
+wait ask39
+tap n
+tap o
+tap Return
+# question 23
+wait ask40
+tap n
+tap o
+tap Return
+# question 20
+wait ask41
+tap n
+tap o
+tap Return
+# question 2
+wait ask42
+tap n
+tap o
+tap Return
+# question 30
+wait ask43
+tap n
+tap o
+tap Return
+# question 6
+wait ask44
+tap n
+tap o
+tap Return
+# question 26
+wait ask45
+tap n
+tap o
+tap Return
+# question 27
+wait ask46
+tap n
+tap o
+tap Return
+wait exitready
+tap Return
+tap Return

@@ -44,13 +44,15 @@
 # scripts/xinject.c and QBRT_INPUT, ADR-1055): the program's END waits for a key in a window
 # (ADR-1628), so its keys are typed after it, by xinject under qb64pe and by the headless
 # backend's QBRT_INPUT under qbooster. The program makes the file the script waits for just
-# before END, so keys sent earlier cannot be dropped by END.
+# before END, so keys sent earlier cannot be dropped by END. The same script types the answers of a program
+# that asks with INPUT or INPUT$, whose copy calls QBAsk of the helper before it asks (ADR-1899).
 #
 # A program written for this repository (apps/NAME/, the gallery's own apps) is not
 # fetched: its runs.tsv has a "source<TAB>in-repo<TAB>PATH" line (PATH relative to the
 # repository). The program that is built, run and shipped is that source, unmodified:
 # it takes its own test hooks from its arguments (a key script and a seed, listed in the
-# run lines), so there is no instrument.sed. Its pin, recorded in the expected
+# run lines), so there is no instrument.sed, but for an old program that has none
+# (apps/revolution, ADR-1899), whose entries are as a fetched one's. Its pin, recorded in the expected
 # transcripts' "commit" line, is "in-repo sha256:" and a hash of the files under PATH,
 # so any change to the program needs a re-bless in the same change. Each entry is built
 # from a copy of PATH, and its fifth field (here the fourth is empty) names the files of
@@ -349,7 +351,7 @@ for name in "$@"; do
             bsrc="$run.src"
             rm -rf "$bsrc"
             cp -R "$src" "$bsrc" || { RESULT[$id]=transpile-fail; DETAIL[$id]="cannot copy $src"; continue; }
-            if [ -n "$keys" ]; then
+            if [ -n "$keys" ] && [ -z "$sedname" ]; then
                 # shellcheck disable=SC2086
                 cp "$DATA/$name"/$keys "$run/" 2>>"$run.build.log" || { RESULT[$id]=transpile-fail; DETAIL[$id]="no $keys in $DATA/$name"; continue; }
             fi

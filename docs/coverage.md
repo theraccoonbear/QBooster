@@ -751,3 +751,9 @@ The keywords that each oracle program besides SSS ([ADR-1345](adr/1345-further-o
 | Class | Keywords |
 |---|---|
 | supported | `ABS`, `AND`, `APPEND`, `AS`, `CASE`, `CHR$`, `CINT`, `CLNG`, `CLOSE`, `CLS`, `COLOR`, `CONST`, `DECLARE`, `DIM`, `DO`, `DRAW`, `ELSE`, `END`, `EOF`, `ERROR`, `EXIT`, `FOR`, `GOTO`, `IF`, `INKEY$`, `INPUT`, `INT`, `LEN`, `LINE`, `LOCATE`, `LOOP`, `MOD`, `NEXT`, `NOT`, `ON`, `OPEN`, `OR`, `OUTPUT`, `PAINT`, `PALETTE`, `PLAY`, `POINT`, `PRINT`, `PSET`, `RANDOMIZE`, `RESUME`, `RND`, `SCREEN`, `SELECT`, `SHARED`, `SINGLE`, `SQR`, `STEP`, `STR$`, `SUB`, `SYSTEM`, `THEN`, `TIMER`, `TO`, `UNTIL`, `WEND`, `WHILE`, `WIDTH` |
+
+### revolution (in-repo sha2)
+
+| Class | Keywords |
+|---|---|
+| supported | `AND`, `CIRCLE`, `CLS`, `COLOR`, `DO`, `DRAW`, `END`, `FOR`, `GOSUB`, `GOTO`, `IF`, `INKEY$`, `INPUT`, `INPUT$`, `INT`, `LINE`, `LOCATE`, `LOOP`, `NEXT`, `OR`, `PAINT`, `PLAY`, `PRINT`, `RANDOMIZE`, `RETURN`, `RND`, `SCREEN`, `SOUND`, `STR$`, `THEN`, `TIMER`, `TO`, `VARPTR$`, `WHILE` |
