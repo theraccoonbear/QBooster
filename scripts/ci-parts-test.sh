@@ -40,9 +40,20 @@ for want in "cases:WERROR=1 test JOBS" "playthrough:sss-playthrough" "render-1:R
 done
 [ "$(job web | grep -cxF '        wasm: [jspi, asyncify]')" -eq 1 ] && job web | grep -qF 'web-test WEB_WASM=${{ matrix.wasm }}'; check "ci.yml: web has both builds of the page" $?
 
-# web-test.sh itself, with stand-ins for what builds, serves and opens the pages: what it would check
+# web-test.sh itself, with stand-ins for what builds, serves and opens the pages, and for SSS and qb64pe:
+# what it would check
 W=$T/web
-mkdir -p "$W/scripts" "$W/bin" "$W/conformance" "$W/runtime/tests/browser"
+mkdir -p "$W/scripts" "$W/bin" "$W/conformance" "$W/runtime/tests/browser" "$W/tools/sss-http" "$W/sss/tests" "$W/sss/tools" "$W/sss/src/sys"
+: >"$W/sss/tests/http_queue_test.bas" >"$W/sss/tools/http_mock_server.bas" >"$W/sss/src/sys/curl_qb64.h" >"$W/tools/sss-http/curl_qb64_probe.bas"
+printf '#!/bin/sh\n' >"$W/scripts/sss-web.sh"
+printf '#!/bin/sh\necho "%s"\n' "$W/sss" >"$W/scripts/fetch-sss.sh"
+cat >"$W/scripts/with-qb64pe-lock.sh" <<'EOF'
+#!/usr/bin/env bash
+# timeout SECONDS QB64PE ... -o PROGRAM: the mock server or the probe
+while [ "$1" != -o ]; do shift; done
+printf '#!/bin/sh\necho "--- GET bad scheme"\n' >"$2"
+chmod +x "$2"
+EOF
 cp "$ROOT/scripts/web-test.sh" "$W/scripts/"
 cp "$ROOT/conformance/win_mouse_touch.bas" "$W/conformance/"
 cp "$ROOT/runtime/tests/browser/console_end.bas" "$ROOT/runtime/tests/browser/shell.mjs" "$W/runtime/tests/browser/"
@@ -68,7 +79,7 @@ printf '#!/bin/sh\necho http://127.0.0.1:1/\n' >"$W/bin/python3"
 printf '#!/bin/sh\n' >"$W/bin/emcc"
 chmod +x "$W"/bin/* "$W"/scripts/*
 checks() { # NAME ARGS...: the checks, one to a line, in $T/NAME
-    CALLS=$T/$1 QBOOSTER_CHROME=$W/bin/emcc PATH=$W/bin:$PATH "$W/scripts/web-test.sh" --no-sss "${@:2}" win_mouse_touch console_end </dev/null >"$T/$1.out" 2>&1 ||
+    CALLS=$T/$1 QBOOSTER_CHROME=$W/bin/emcc QB64PE=$W/bin/emcc PATH=$W/bin:$PATH "$W/scripts/web-test.sh" "${@:2}" win_mouse_touch console_end </dev/null >"$T/$1.out" 2>&1 ||
         { tail -n 5 "$T/$1.out"; return 1; }
     sort -o "$T/$1" "$T/$1"
 }
@@ -78,6 +89,7 @@ checks both && checks jspi --wasm jspi && checks asyncify --wasm asyncify; check
 only='web-load-test|--check nopromising'
 [ "$(sed 's/jspi/asyncify/g' "$T/jspi" | sort)" = "$(grep -vE -e "$only" "$T/asyncify")" ]; check "web-test.sh: --wasm asyncify makes the same checks of the other build" $?
 [ "$(grep -cE -e "$only" "$T/asyncify")" -eq 2 ]; check "web-test.sh: and the two that are for Asyncify alone" $?
+[ "$(grep -cE -e '--check (sss|sssnet|keepalive)( |$)|--name (curl_qb64_probe|http_queue_test)' "$T/jspi")" -eq 6 ]; check "web-test.sh: SSS and HTTP are among them" $?
 "$ROOT/scripts/web-test.sh" --wasm other </dev/null >/dev/null 2>&1; [ $? -eq 2 ]; check "web-test.sh: another build is refused" $?
 
 [ "$fail" -eq 0 ] || { echo "$fail ci-parts test(s) failed"; exit 1; }

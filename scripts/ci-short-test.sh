@@ -36,13 +36,20 @@ list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide site pages 
 list=$(leave tools/web-ide/panel.mjs) && runs web-ide site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
 list=$(leave runtime/snd/mix.c) && runs sdl2 host-driven-sdl2 web; check "sound: the device builds and the page" $?
 list=$(leave runtime/backends/sdl2/main.c) && runs sdl2 sdl2-sss sss-game-sdl2 host-driven-sdl2; check "sdl2: its jobs" $?
+for p in scripts/xshot.c scripts/xinject.c scripts/window-text-test.sh scripts/dialog-test.sh scripts/clipboard-test.sh; do
+    list=$(leave "$p") && runs sdl2 && left ios && left windows; check "$p: the sdl2 job, which runs it" $?
+done
+list=$(leave scripts/single-binary-check.sh) && runs windows steamdeck sdl2-macos && left sdl2; check "single-binary-check.sh: the three systems that run it" $?
+list=$(leave scripts/dialog-lib.sh) && runs sdl2 sdl2-macos; check "dialog-lib.sh: both tests that read it" $?
+list=$(leave scripts/fetch-qemu.sh scripts/native-app-lib.sh) && runs vita-newlib wiiu-newlib switch vita-native && left sdl2; check "fetch-qemu.sh, native-app-lib.sh: the consoles that use them" $?
+list=$(leave scripts/lock-test.sh scripts/oracle-programs.sh scripts/qb64pe-tests-lib.sh) && left sdl2 && left web; check "what only the short set runs calls for no other job" $?
 list=$(leave scripts/windows-sss.sh) && runs windows http-windows; check "Windows: its jobs" $?
 runs sss-http; check "a job comes with the job that it needs" $?
 list=$(leave scripts/ios-run.sh) && runs ios macos sdl2-macos sss-http; check "Apple: its jobs, with sss-http" $?
 list=$(leave tools/wiiu/devkitppc.ref scripts/switch-nro.sh scripts/vita-vpk.sh) && runs wiiu wiiu-newlib switch switch-newlib vita vita-native vita-newlib; check "consoles: their jobs, several areas at once" $?
 
 # whatever is unknown runs
-for p in .github/workflows/ci.yml .github/actions/sss/action.yml Makefile sss.ref runtime/platform.h tools/container/Containerfile scripts/dev.sh a-new-file; do
+for p in .github/workflows/ci.yml .github/actions/sss/action.yml Makefile sss.ref runtime/platform.h tools/container/Containerfile scripts/dev.sh scripts/conformance.sh scripts/cc-program.sh a-new-file; do
     ! leave docs/a.md "$p" >"$T/out" && [ ! -s "$T/out" ] && grep -qF "no area has $p" "$T/err"
     check "$p, which the table does not know, runs every job" $?
 done
