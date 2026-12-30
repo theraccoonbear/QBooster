@@ -154,6 +154,7 @@ tools/web-llvm/  our own Clang and LLD for that page as one program (main.cpp, C
 tools/web-ide/   the page of the QB64-PE IDE, which builds and runs the program in its editor
   source.json, shell-sites.txt and insert.bas  what scripts/web-ide-source.mjs changes in a scratch copy of the source, without any of its lines
   shell.mjs  serves the IDE's SHELL commands
+  unsaved.mjs  keeps the text that is not saved, and gives it back at the next visit (ADR-1762)
   panel.mjs  shows builds and programs
   credits.html, published.txt and stage.sha256  the notices' page, and what may be published
   scripts: scripts/web-ide.sh builds it with the files of scripts/web-ide-stage.sh, scripts/web-ide-publish.sh takes from it what the site gets and scripts/web-ide-check.sh checks that in the site, scripts/web-ide-self.mjs has the page build the IDE's own source, and scripts/web-ide-log.mjs says what a failed build may show (ADR-1711, ADR-1767)
@@ -171,6 +172,7 @@ scripts/         one entry a line, in order of name
   bas-tokens.awk  a BASIC source's tokens outside strings and comments, for coverage.sh and oracle-programs.sh --keywords
   bless.sh  --check: changed cases only, --all: every case; ADR-1113
   bless-test.sh
+  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs  what the IDE's page does with unsaved text, under node with stand-ins for the browser, skipped without node; ADR-1762
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page; ADR-1779
   web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622
   browser-keys-test.sh with browser-keys-filter.mjs  every key case through keys.js under node
