@@ -248,6 +248,12 @@ export function shell(line, nowait) {
   }
 }
 
+// Files that another tab has changed too are not lost, and the IDE cannot know (docs/adr/1067-*.md)
+export function copied(copies) {
+  for (const { file, copy } of copies)
+    panel.tell(`${file} was also saved in another tab. That version is kept as ${copy}.`);
+}
+
 // The text in the editor is only in the memory of the page
 window.addEventListener('beforeunload', (e) => {
   if (window.qbrtPage.phase === 'running')

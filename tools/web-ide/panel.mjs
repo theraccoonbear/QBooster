@@ -4,6 +4,7 @@
 //   const panel = new Panel(cancel);          // cancel(): Stop during a build
 //   panel.building(); panel.progress(step, done, total); panel.idle();
 //   panel.show(text);                         // stays until Close
+//   panel.tell(text);                         // the same, below what is there, and after a build that runs
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
 //   panel.failed(command, error);             // an exception while one was served
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
@@ -55,6 +56,7 @@ function letGo(code) {
 export class Panel {
   #cancel;
   #build = false;
+  #later = '';        // what to tell after the build
   #key = '';          // the code of the key that is held on the program's page
   #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
 
@@ -100,11 +102,21 @@ export class Panel {
   idle() {
     this.#build = false;
     at('ide-box').hidden = true;
+    if (this.#later)
+      this.show(this.#later);
+    this.#later = '';
   }
 
   show(text) {
     this.#build = false;
     this.#box(text, 'Close', '');
+  }
+
+  tell(text) {
+    if (this.#build)
+      this.#later += (this.#later && '\n') + text;
+    else
+      this.#add(text);
   }
 
   unknown(command) {

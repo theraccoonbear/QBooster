@@ -398,7 +398,7 @@
     return;
   }
   var load = window.qbrtLoad;
-  var data = null, wasm = null, shell = null;
+  var data = null, wasm = null, shell = null, copied = null;
 
   window.Module = {
     qbrtProgram: cfg.program,
@@ -456,6 +456,8 @@
       persist: cfg.persist || [], storageKey: storageKey(), startDir: cfg.startDir,
       // config.js's shell: a module whose function shell serves SHELL (docs/adr/1711-*.md)
       shell: shell,
+      // and copied, which hears of the copies of files that two tabs have changed (docs/adr/1067-*.md)
+      copied: copied,
       askLine: askLine,
       moreText: more,
       // the console text stays only until the program shows its window
@@ -520,6 +522,7 @@
   ]).then(function (got) {
     wasm = got[1];
     shell = got[2].shell || null;
+    copied = got[2].copied || null;
     data = got[4];
     // the data package's script, when the build has one, is before the program's
     if (cfg.data)
