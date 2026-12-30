@@ -158,7 +158,8 @@ if [ "$EVENT" = schedule ]; then
 fi
 
 merged=$(git rev-parse -q --verify 'HEAD^2') || full "HEAD is no merge commit"
-files=$(git diff --name-only HEAD^1 HEAD) || full "git diff failed"
+# without renames, whose old path would not be listed
+files=$(git diff --no-renames --name-only HEAD^1 HEAD) || full "git diff failed"
 hits=$(grep -E "$CACHED" <<<"$files" | head -n 5 | paste -s -d ' ' -)
 [ -z "$hits" ] || full "the caches for pull requests have to be made again: $hits"
 run=$(ask "actions/workflows/ci.yml/runs?event=pull_request&head_sha=$merged&per_page=1" | jq -ce '.workflow_runs[0] | objects') ||

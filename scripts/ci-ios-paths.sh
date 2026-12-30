@@ -46,7 +46,8 @@ else
     git rev-parse -q --verify HEAD^2 >/dev/null || decide true "HEAD is not a merge commit; cannot tell what the pull request changes"
     base=HEAD^1 head=HEAD
 fi
-files=$(git diff --name-only "$base" "$head") || decide true "git diff $base $head failed"
+# without renames, whose old path would not be listed
+files=$(git diff --no-renames --name-only "$base" "$head") || decide true "git diff $base $head failed"
 hits=$(printf '%s\n' "$files" | match)
 if [ -n "$hits" ]; then
     decide true "iOS paths changed: $(printf '%s\n' "$hits" | head -n 5 | tr '\n' ' ')"
