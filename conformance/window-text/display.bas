@@ -3,6 +3,7 @@
 SCREEN 0
 a$ = COMMAND$
 LOCATE , , 0
+_DISPLAY ' the first one can show a half-drawn page in qb64pe (docs/adr/1655-*.md)
 COLOR 14, 1
 PRINT "shown by _DISPLAY"
 _DISPLAY

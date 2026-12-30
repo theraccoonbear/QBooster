@@ -27,7 +27,7 @@ export const VIEW = '(' + (() => {
 }) + ')()';
 
 // what each key of the bar is, not taken from the bar's own table
-const BAR = { Esc: 'Escape', Tab: 'Tab', Left: 'ArrowLeft', Up: 'ArrowUp', Down: 'ArrowDown', Right: 'ArrowRight', Del: 'Delete',
+const BAR = { Enter: 'Enter', Tab: 'Tab', Esc: 'Escape', Left: 'ArrowLeft', Up: 'ArrowUp', Down: 'ArrowDown', Right: 'ArrowRight', Del: 'Delete',
               Home: 'Home', End: 'End', PgUp: 'PageUp', PgDn: 'PageDown',
               ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['F' + (i + 1), 'F' + (i + 1)])) };
 
@@ -170,7 +170,11 @@ class Phone {
       Math.min(v.canvas[3], v.see[3] - this.bar(v))])), v.canvas);
     this.check(what + ': every key can be seen', keys.every(([, r]) => within(r, v.see)), v);
     this.check(what + ': no key covers another', keys.every(([a, r], i) => keys.slice(i + 1).every(([b, q]) => apart(r, q))));
-    this.check(what + ': a key is large enough for a finger', keys.every(([, r]) => r[2] - r[0] >= 38 && r[3] - r[1] >= 38), v.keys);
+    this.check(what + ': a key is large enough for a finger', keys.every(([, r]) => r[2] - r[0] >= 40 && r[3] - r[1] >= 40), v.keys);
+    const { Enter: enter, Esc: esc } = Object.fromEntries(keys);
+    this.check(what + ': Esc is a key away from Enter', !enter || !esc || Math.max(esc[0] - enter[2], enter[0] - esc[2], esc[1] - enter[3], enter[1] - esc[3]) >= 36, [enter, esc]);
+    const long = await this.page.eval('[...document.querySelectorAll(".qbrt-bar [data-control]")].filter((k) => k.scrollWidth > k.clientWidth).map((k) => k.textContent)');
+    this.check(what + ': every label fits its key', !long.length, long);
     this.check(what + ': the page has not scrolled', v.scrolled.every((n) => !n), v.scrolled);
     return v;
   }
@@ -261,11 +265,25 @@ export async function ask(page, tools, touch) {
   await p.gives('an answer on an image', ['image hello you', 'displayed'], kinds);
   await cursorRow('the question of a program that uses _DISPLAY', 10);
   await until('the prompt without _DISPLAY', async () => JSON.stringify(await page.eval(ROWS)) === '[1,10]', 5000).catch(async (e) => tools.fail(e.message + ': rows ' + await page.eval(ROWS)));
-  await type('ok\n');
+  if (touch) {
+    // the phone's keyboard is put away before Enter
+    await type('ok');
+    await p.tap('type');
+    await p.state('bar');
+    await p.cover(0);
+    await p.tap('Enter');
+  } else
+    await type('ok\n');
   await p.gives('its answer', ['last ok'], kinds);
   p.check('rows shown after INPUT, before _DISPLAY', JSON.stringify(await page.eval(ROWS)) === '[1,10]', await page.eval(ROWS));
   if (touch)
     p.check('no cursor after INPUT on an image', !(await p.look()).cursor);
+  if (touch) {
+    p.check('Enter of the bar leaves the keyboard away', (await p.look()).state === 'bar');
+    await p.tap('type');
+    await p.state('open');
+    await p.cover(LANDSCAPE[2]);
+  }
   await type('q');
   await p.gives('INKEY$ after INPUT', ['key q'], kinds);
   await until('the rest after _DISPLAY', async () => JSON.stringify(await page.eval(ROWS)) === '[1,10,12]', 5000).catch(async (e) => tools.fail(e.message + ': rows ' + await page.eval(ROWS)));
@@ -743,6 +761,19 @@ export async function keyboard(page, tools) {
   await p.tap('Esc');
   await p.gives('a key of the bar without the keyboard', wanted.Esc);
   p.check('which stays away', (await p.look()).state === 'bar');
+  // narrow phones, and one whose person has enlarged the text
+  for (const size of [[360, 740], [320, 568]]) {
+    await p.screen(size);
+    v = await p.layout('the keys ' + size[0] + ' wide');
+    p.check('all keys are on one page ' + size[0] + ' wide', !v.keys.more);
+  }
+  await page.eval('document.documentElement.style.textSizeAdjust = "200%"');
+  await sleep(100);
+  await p.layout('the keys 320 wide with text twice as large');
+  if (tools.shot)
+    await tools.shot('large text');
+  await page.eval('document.documentElement.style.textSizeAdjust = ""');
+  await p.screen(PORTRAIT);
   await p.tap('type');
   await p.state('open');
   await p.cover(PORTRAIT[2]);

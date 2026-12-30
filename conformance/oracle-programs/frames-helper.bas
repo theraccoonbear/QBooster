@@ -13,6 +13,9 @@
 ' TOKEN is esc, space, enter, up, down, left, right, f9, f10, or the character itself.
 ' Counting calls instead of reading the clock makes a run the same in any build, however
 ' it is paced.
+'
+' Every QBKey$ call also adds a line to poll-hashes.txt: the call's number and a hash of the
+' screen (ADR-1839). scripts/oracle-programs.sh compares the lines with those of the qb64pe build.
 
 SUB QBInit
     qbMax& = 0: qbEvery& = 0: qbNK% = 0: qbWN% = 0: qbWI% = 0
@@ -56,6 +59,55 @@ FUNCTION QBTok$ (qbt$)
     END SELECT
 END FUNCTION
 
+' One line for the screen as it is at call qbn&. The file is closed between calls, since the program
+' may CLOSE all its files.
+SUB QBHash (qbn&)
+    OPEN "poll-hashes.txt" FOR APPEND AS #98
+    PRINT #98, LTRIM$(STR$(qbn&)); " "; QBScreen$
+    CLOSE #98
+END SUB
+
+' A hash of the page that is shown: its size, its bytes and its palette. Each step is a bijection of
+' the hash's state, so a screen that differs in one 32-bit word only, or in one colour only, never gives
+' the same hash.
+FUNCTION QBScreen$
+    DIM qbm AS _MEM, qbh AS _UNSIGNED _INTEGER64, qbo AS _OFFSET, qbe AS _OFFSET
+    qbd& = _DISPLAY
+    qbh = 2166136261
+    QBMix qbh, _WIDTH(qbd&)
+    QBMix qbh, _HEIGHT(qbd&)
+    QBMix qbh, _PIXELSIZE(qbd&)
+    qbm = _MEMIMAGE(qbd&)
+    qbo = qbm.OFFSET: qbe = qbo + qbm.SIZE
+    DO WHILE qbo + 4 <= qbe
+        QBMix qbh, _MEMGET(qbm, qbo, _UNSIGNED LONG)
+        qbo = qbo + 4
+    LOOP
+    DO WHILE qbo < qbe
+        QBMix qbh, _MEMGET(qbm, qbo, _UNSIGNED _BYTE)
+        qbo = qbo + 1
+    LOOP
+    _MEMFREE qbm
+    IF _PIXELSIZE(qbd&) < 4 THEN
+        qbc% = 15
+        IF _PIXELSIZE(qbd&) = 1 THEN qbc% = 255
+        FOR qbi% = 0 TO qbc%
+            QBMix qbh, _PALETTECOLOR(qbi%, qbd&) AND &HFFFFFF
+        NEXT
+    END IF
+    QBScreen$ = HEX$(qbh)
+END FUNCTION
+
+' The last step of MurmurHash3 (32 bits) for every word. A multiplication carries only upwards, so with
+' one of them a difference in the highest bit stays a difference in known bits, which the next word can
+' cancel; two with the high bits brought down before, between and after them spread it.
+SUB QBMix (qbh AS _UNSIGNED _INTEGER64, qbv AS _UNSIGNED LONG)
+    qbh = qbh XOR qbv
+    qbh = ((qbh XOR (qbh \ 65536)) * 2246822507) AND &HFFFFFFFF&&
+    qbh = ((qbh XOR (qbh \ 8192)) * 3266489909) AND &HFFFFFFFF&&
+    qbh = qbh XOR (qbh \ 65536)
+END SUB
+
 SUB QBDump (qbtag$)
     _SAVEIMAGE qbtag$ + ".png"
 END SUB
@@ -70,6 +122,7 @@ END SUB
 
 FUNCTION QBKey$
     qbFr& = qbFr& + 1
+    QBHash qbFr&
     qbk$ = ""
     FOR qbi% = 1 TO qbNK%
         IF qbKF&(qbi%) = qbFr& THEN qbk$ = qbKV$(qbi%)
