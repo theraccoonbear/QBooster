@@ -1,6 +1,6 @@
 {
-  "run": 1112,
-  "commit": "f28a896f78ea1d86167aa56976895849508e6990",
+  "run": 1125,
+  "commit": "6d13426c93d3efe542e1b9de6713c1cb3ca0dbe7",
   "apps": [
     {
       "name": "sss",
@@ -76,7 +76,7 @@
     {
       "name": "revolution",
       "title": "REVOLUTION",
-      "description": "A quiz about the American Revolutionary War with marching Redcoats, PLAY music and an INVASION screen. Written about 1995 and published unchanged. It wants its answers in capitals: turn Caps Lock on, as it says; a phone's keyboard gives capitals here by itself.",
+      "description": "A quiz about the American Revolutionary War with marching Redcoats, PLAY music and an INVASION screen. Written about 1995; two lines were added in 2026 that let the march take its time. It wants its answers in capitals: turn Caps Lock on, as it says; a phone's keyboard gives capitals here by itself.",
       "featured": false,
       "issue": "https://github.com/theraccoonbear/QBooster/issues/899",
       "licence": {
@@ -86,6 +86,7 @@
       "credit": {
         "author": "Don Smith",
         "repo": "https://github.com/theraccoonbear/QBooster/tree/main/apps/revolution",
+        "changes": "with two lines added in 2026 that let the march take its time",
         "licence_file": "LICENSE"
       },
       "picture": {
@@ -100,7 +101,7 @@
       "issue": "https://github.com/theraccoonbear/QBooster/issues/708",
       "licence": {
         "text": "MIT, Copyright 2007-2022 Galleon & The QB64 Team, 2022-2023 QB64 Phoenix Edition Team",
-        "url": "ide/v/848b35f11d1b27c1c53a673a4505e2a69f33770f05154a050f032ba81a79cad5/credits.html"
+        "url": "ide/v/0ec5d737e44c69242f2b84f8c1b93bfa54c94ebf48160a6732a8f266f39da06d/credits.html"
       },
       "action": "Go to the"
     }

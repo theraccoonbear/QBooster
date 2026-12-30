@@ -1,6 +1,6 @@
-134880 asyncify/deepcable.js
-244923 asyncify/deepcable.wasm
+138953 asyncify/deepcable.js
+246072 asyncify/deepcable.wasm
 573 config.js
 6255 index.html
-131113 jspi/deepcable.js
-213263 jspi/deepcable.wasm
+135186 jspi/deepcable.js
+214491 jspi/deepcable.wasm
