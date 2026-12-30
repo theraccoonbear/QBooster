@@ -65,7 +65,7 @@ export async function outputs(page) {
 }
 
 // runtime/tests/qbasic_sound.bas, built with --qbasic-sound: web-test.mjs --check qbasicsound (docs/adr/1914-*.md).
-// The program compares its pace with the one measured; here its two tunes, of 6.35 s each without the last rest, are
+// The program compares its pace with the one measured; here its tunes, two or, after a second try, more, of 6.35 s each without the last rest, are
 // to be heard without a gap, though the program goes on beside them. The rests between notes are of .05 s at most.
 export async function qbasicSound(page, { say, fail }) {
   const output = () => page.eval('qbrtPage.output');
@@ -73,7 +73,8 @@ export async function qbasicSound(page, { say, fail }) {
   await until('the recorder', () => page.eval('!!__sound.node'));
   await page.eval(`Module.qbrtFS.writeFile('/tmp/go', '')`);
   await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`), 60000);
-  const said = (await output()).trim().split(/ *\n/), want = ['39 fit:-1', 'one more waits for the first to end:-1', 'ready',
+  const said = (await output()).trim().split(/ *\n/), want = ['39 fit:-1', 'one more waits for the first to end:-1',
+    'after an error the queue is empty:-1', 'and with SOUND WAIT:-1', 'ready',
     'title: steps too early: 0  most in time:-1', 'YOU WON: steps too early: 0  most in time:-1', 'after MF a SOUND waits for the queue:-1'];
   const paced = said.join('\n') === want.join('\n');
   if (!paced)
@@ -83,10 +84,10 @@ export async function qbasicSound(page, { say, fail }) {
       const t = (at + i) / rate, last = r[r.length - 1];
       if (last && t - last[1] < 0.08) last[1] = t; else r.push([t, t]); }
     return r.map(([a, b]) => b - a); })()`);
-  if (tunes.length !== 2 || tunes.some((s) => Math.abs(s - 6.35) > 0.1))
-    fail(`two tunes of 6.35 s are heard as pieces of ${tunes.map((s) => s.toFixed(2)).join(', ')} s`);
+  if (tunes.length < 2 || tunes.length > 4 || tunes.some((s) => Math.abs(s - 6.35) > 0.1))
+    fail(`tunes of 6.35 s are heard as pieces of ${tunes.map((s) => s.toFixed(2)).join(', ')} s`);
   if (paced)
-    say(`the steps of two loops come as in the DOS build, beside tunes of ${tunes.map((s) => s.toFixed(2)).join(' and ')} s without a gap`);
+    say(`the steps of two loops come as in the DOS build, beside tunes of ${tunes.map((s) => s.toFixed(2)).join(', ')} s without a gap`);
 }
 
 export async function sound(page, { say, fail, begin, kind }) {
