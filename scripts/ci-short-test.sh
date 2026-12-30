@@ -31,6 +31,7 @@ check "table: three columns, and every area that a job names" $?
 always='build-test sss-tests oracle-programs qb64pe-tests wasm changes gate sss-web-ref'
 list=$(leave docs/adr/1.md) && runs $always; check "docs: the Linux build, SSS's tests, the oracle's programs and wasm run" $?
 [ "$(tr ',' '\n' <<<"$list" | grep -c '"')" -eq $(($(wc -l <<<"$jobs") - $(wc -w <<<"$always"))) ]; check "docs: nothing else runs" $?
+list=$(leave .github/workflows/ci.yml) && runs $always && left web && left windows; check "ci.yml: the short set, whose build-test has the tests of ci.yml" $?
 list=$(leave compiler/src/emit.c) && runs $always && left web && left sdl2 && left windows; check "compiler: the same short set" $?
 list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide site pages pages-comment wasm-sss && left sdl2; check "page: its checks and its preview" $?
 list=$(leave tools/web-ide/panel.mjs) && runs web-ide site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
@@ -49,7 +50,7 @@ list=$(leave scripts/ios-run.sh) && runs ios macos sdl2-macos sss-http; check "A
 list=$(leave tools/wiiu/devkitppc.ref scripts/switch-nro.sh scripts/vita-vpk.sh) && runs wiiu wiiu-newlib switch switch-newlib vita vita-native vita-newlib; check "consoles: their jobs, several areas at once" $?
 
 # whatever is unknown runs
-for p in .github/workflows/ci.yml .github/actions/sss/action.yml Makefile sss.ref runtime/platform.h tools/container/Containerfile scripts/dev.sh scripts/conformance.sh scripts/cc-program.sh a-new-file; do
+for p in .github/workflows/sss-web.yml .github/actions/sss/action.yml Makefile sss.ref runtime/platform.h tools/container/Containerfile scripts/dev.sh scripts/conformance.sh scripts/cc-program.sh a-new-file; do
     ! leave docs/a.md "$p" >"$T/out" && [ ! -s "$T/out" ] && grep -qF "no area has $p" "$T/err"
     check "$p, which the table does not know, runs every job" $?
 done
