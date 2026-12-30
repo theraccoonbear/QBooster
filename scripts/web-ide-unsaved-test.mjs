@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 const HOME = '/home/web_user';
 const PLACE = 'qbooster:/apps/ide/:unsaved';
 // Each page has the module with globals of its own, so that two can be open
-const GLOBALS = ['FS', 'Module', 'navigator', 'document', 'window', 'indexedDB', 'sessionStorage', 'location', 'URL', 'Blob', 'crypto', 'setTimeout', 'clearTimeout', 'console'];
+const GLOBALS = ['FS', 'Module', 'navigator', 'document', 'window', 'indexedDB', 'sessionStorage', 'location', 'URL', 'Blob', 'crypto', 'setTimeout', 'clearTimeout', 'console', 'Date'];
 const load = new Function(...GLOBALS, readFileSync(new URL('../tools/web-ide/unsaved.mjs', import.meta.url), 'utf8').replace('export class', 'class') + '\nreturn Unsaved;');
 
 let checks = 0, failures = 0, name = '';
@@ -197,7 +197,9 @@ class Tab {
     // no randomUUID, as in a page without HTTPS
     { getRandomValues: (data) => data.fill(0).map((byte, i) => (i < 4 ? ++world.ids >> 8 * i : tab.world.ids) & 255) },
     (fn, ms) => { const timer = { tab, at: world.now + ms, fn }; world.timers.push(timer); return timer; },
-    (timer) => { const i = world.timers.indexOf(timer); if (i >= 0) world.timers.splice(i, 1); }, { error() {} });
+    (timer) => { const i = world.timers.indexOf(timer); if (i >= 0) world.timers.splice(i, 1); }, { error() {} },
+    // the world's time, so that every run has the same order; no two texts have the same
+    { now: () => ++world.now });
     tab.unsaved = new Unsaved({
       tell: (text) => tab.told.push(text),
       offer: (text, buttons, closed) => {
@@ -913,6 +915,11 @@ else {
     try {
       await order(seed, (s) => steps.push(s));
       checks++;
+      if (seed <= 300) {
+        const again = [];
+        await order(seed, (s) => again.push(s));
+        check('the same steps in a second run', again.join('\n') === steps.join('\n'), true);
+      }
     } catch (e) {
       check(`after ${steps.length} steps`, e.stack.split('\n').slice(0, 3).join(' '), '');
     }
