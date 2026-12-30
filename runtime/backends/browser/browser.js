@@ -35,7 +35,7 @@ addToLibrary({
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
     stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
-    audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioLast: [], audioStarts: [], audioSeen: -1, audioSeenAt: 0,
+    audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioLast: [], audioStarts: [], audioFrom: 0, audioSeen: -1, audioSeenAt: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
     waitStart: null, frames: 0, drawn: 0, lost: false, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
@@ -627,32 +627,37 @@ addToLibrary({
   // together: at one moment, far enough ahead that the audio thread, which works through a device's
   // buffer at a time, does not pass it before the last of them is started. All start on a whole frame: at a
   // part of one Chrome reckons a last sample beyond the block's own, up to three times as loud. A voice that
-  // starts alone has no time ahead and can begin some milliseconds late; its next block ends it, or the two
-  // would be heard together for as long.
+  // starts alone has no time ahead and can begin some milliseconds late. The raw samples get 12.5 ms: their
+  // blocks are one wave, in which a late one leaves a step, which clicks. Where a block is late all the same the
+  // next one ends it, or the two would be heard together for as long; the end is set before the start, which
+  // may be late itself.
   qbrt_browser_js_audio_start__deps: ['$qbrtWeb', '$qbrtAudioNow'],
   qbrt_browser_js_audio_start: () => {
     var s = qbrtWeb, a = s.audio, starts = s.audioStarts;
     var now = starts[0].queue < 4 ? qbrtAudioNow() : a.currentTime;
     var idle = starts.filter((p) => p.at <= now).length;
-    var soon = idle > 1 ? now + 0.01 + 2 * (a.baseLatency || 0) : now;
+    var soon = idle > 1 ? now + 0.01 + 2 * (a.baseLatency || 0) : starts[0].queue < 4 ? now : now + 0.0125;
     for (var p of starts) {
-      p.at = Math.round((p.at <= now ? soon : p.at) * a.sampleRate) / a.sampleRate;
+      var dry = p.at <= now;
+      p.at = Math.round((dry ? soon : p.at) * a.sampleRate) / a.sampleRate;
+      if (dry && p.queue === 4)
+        s.audioFrom = p.at;
+      s.audioLast[p.queue]?.stop(p.at);
+      s.audioLast[p.queue] = p.node;
       p.node.start(p.at);
       s.audioEnds[p.queue] = p.at + p.buf.length / a.sampleRate;
-      if (s.audioWaiting[p.queue]) {
+      if (s.audioWaiting[p.queue])
         s.audioWaiting[p.queue].push(p);
-        s.audioLast[p.queue]?.stop(p.at);
-        s.audioLast[p.queue] = p.node;
-      }
     }
     s.audioStarts = [];
     s.audioEnd = Math.max(...s.audioEnds);
   },
 
+  // The raw samples not played yet, without the time ahead of the first: never more than were queued.
   qbrt_browser_js_audio_queued__deps: ['$qbrtWeb'],
   qbrt_browser_js_audio_queued: () => {
-    var a = qbrtWeb.audio;
-    return Math.max(0, Math.round((qbrtWeb.audioEnds[4] - a.currentTime) * a.sampleRate));
+    var s = qbrtWeb, a = s.audio;
+    return Math.max(0, Math.round((s.audioEnds[4] - Math.max(a.currentTime, s.audioFrom)) * a.sampleRate));
   },
 
   // Emscripten's terminal hands output to Module.print a line at a time; this

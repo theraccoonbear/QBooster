@@ -1,4 +1,4 @@
-' browser: the voices of SOUND and PLAY while the program computes, many short sounds, and silence after the end (docs/adr/1622-*.md)
+' browser: the voices of SOUND and PLAY while the program computes, raw samples, many short sounds, and silence after the end (docs/adr/1622-*.md)
 $CONSOLE:ONLY
 DEFLNG A-Z
 DIM SHARED steps
@@ -36,6 +36,15 @@ DO
 LOOP
 SOUND 660, 9.1, 1, 1, , , 2
 PRINT "followed"
+Await "/tmp/go6"
+' a block of raw samples from silence, and how many are left at once
+FOR i = 1 TO 1024: _SNDRAW 1: NEXT
+n = _SNDRAWLEN * _SNDRATE
+PRINT "left"; n
+Await "/tmp/go7"
+' the same from silence, in eight blocks
+FOR i = 1 TO 8192: _SNDRAW 1: NEXT
+PRINT "raw"
 Await "/tmp/go3"
 FOR v = 0 TO 3: SOUND 200, .2, .1, , , , v: NEXT
 FOR i = 1 TO 4000: PLAY "MB", "MB", "MB", "MB": SOUND 200 + i MOD 50, .2, .1, , , , i MOD 4: NEXT
