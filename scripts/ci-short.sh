@@ -29,8 +29,8 @@ leave() {
         }
         FILENAME == ARGV[2] {
             if (/^jobs:/) jobs = 1
-            if (jobs && /^  [A-Za-z0-9_-]+:/) { job = $0; gsub(/^  |:.*/, "", job); order[++n] = job }
-            if (jobs && /^    needs:/) { needs[job] = $0; sub(/^    needs:/, "", needs[job]); gsub(/[][,]/, " ", needs[job]) }
+            if (jobs && /^  [A-Za-z0-9_-]+:/) { job = $0; sub(/^  /, "", job); sub(/:.*/, "", job); order[++n] = job }
+            if (jobs && /^    needs:/) { needs[job] = $0; sub(/^    needs:/, "", needs[job]); gsub(/\[|\]|,/, " ", needs[job]) }
             next
         }
         $0 == "" { next }
