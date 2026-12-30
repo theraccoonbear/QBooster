@@ -16,7 +16,7 @@
 static float *stage;        /* interleaved stereo */
 static size_t stage_frames, stage_cap;
 
-#define MIX_STREAMS 4
+#define MIX_STREAMS QBRT_AUDIO_VOICES
 static float *mix[MIX_STREAMS]; /* interleaved stereo: what SOUND and PLAY queued on each voice, not yet handed on */
 static size_t mix_len[MIX_STREAMS], mix_cap[MIX_STREAMS];
 static int mix_pending(void);
@@ -90,7 +90,8 @@ void qbrt_sndrawdone(void) {
 /* The streams of SOUND and PLAY (voices 0 to 3) and the default raw queue are
  * mixed as qb64pe's engine mixes its streams: the frames of every stream are
  * summed, a stream's frames follow its own earlier ones, and streams that
- * start together play together. The mix is held here, from the first frame
+ * start together play together. A device that plays does that itself
+ * (qbrt_snd_voices). With QBRT_AUDIO_DRAIN=never the mix is held here, from the first frame
  * of every stream not yet handed on, and goes to the backend (summed with the
  * staged raw samples) when the program waits or polls: at _DELAY, _LIMIT and
  * SLEEP, at a read of a console line (INPUT, LINE INPUT, END's prompt), at
@@ -121,10 +122,23 @@ void qbrt_snd_mix(unsigned stream, const float *lr, size_t frames) {
     mix_len[stream] = end;
 }
 
+/* On a device that plays as the program runs, every voice goes to a queue of its own at once, and what
+ * the program does next does not matter (docs/adr/1622-*.md). */
+void qbrt_snd_voices(void) {
+    qbrt_plat_voice v[MIX_STREAMS];
+    if (!mix_pending() || !qbrt_plat_audio_live())
+        return;
+    for (int s = 0; s < MIX_STREAMS; s++)
+        v[s] = (qbrt_plat_voice){mix[s], mix_len[s]};
+    qbrt_plat_push_voices(v, qbrt_plat_audio_rate());
+    memset(mix_len, 0, sizeof mix_len);
+}
+
 /* Hands the voices and the staged raw samples to the backend, summed. The engine's node graph adds
  * the streams into a buffer of zeros, the stream made last first (conformance/sound/sound_voices_mix,
  * mix_raw_voices pin the order, to the last bit of a float sum). */
 void qbrt_snd_poll(void) {
+    qbrt_snd_voices();
     size_t frames = stage_frames;
     for (int v = 0; v < MIX_STREAMS; v++)
         if (mix_len[v] > frames)

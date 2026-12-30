@@ -82,6 +82,8 @@ qbrt_str *qbrt_str_new_var(void) {
 void qbrt_str_free(qbrt_str *var) {
     if (!var)
         return;
+    if (qbrt_varptr_used)
+        qbrt_varptr_drop(var);
     if (var->field)
         qbrt_field_free(var);
     if (var->pins) {

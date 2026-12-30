@@ -13,6 +13,9 @@
 #     (snd_raw_play pushes no all-zero frame), at the rate the WAV header gives;
 #   - QBRT_AUDIO_DRAIN=never opens no device and keeps the accumulating queue;
 #   - a program without sound opens no device;
+#   - the frames that the voices of SOUND and PLAY make on the device are qb64pe's, and they are heard
+#     whatever the program does (docs/adr/1622-*.md: sound-oracle.sh --device, sound-live-test.sh);
+#   - the thread sanitizer finds no race between the program and the audio thread;
 #   - with no usable driver the program says so on stderr and the queue
 #     drains in real time (snd_raw_drain), and QBRT_AUDIO_REQUIRED=1 makes
 #     that an exit with status 1.
@@ -97,6 +100,34 @@ grep -q 'audio plays to no device' "$d/err.txt"; check "no device: one line on s
 d=$T/required
 run snd_raw_drain "$d" SDL_AUDIODRIVER=nosuchdriver QBRT_AUDIO_REQUIRED=1
 [ "$(cat "$d/status")" = 1 ]; check "no device, QBRT_AUDIO_REQUIRED=1: exit status 1" $?
+
+# The whole runtime with the thread sanitizer, in a build directory of its own.
+if [ "$(uname -s)" = Linux ]; then
+    d=$T/tsan
+    mkdir -p "$d"
+    tsan=(BUILD=build/tsan BACKEND=sdl2 "CFLAGS=-O1 -g -fsanitize=thread")
+    timeout 600 make --no-print-directory -s "${tsan[@]}" all >"$d/make.log" 2>&1 &&
+        timeout 30 build/qbooster runtime/tests/audio_stress.bas -o "$T/audio_stress.c" &&
+        timeout 200 "$CC" $(make --no-print-directory -s "${tsan[@]}" print-cflags) -Iruntime/core -o "$T/audio_stress" "$T/audio_stress.c" \
+            $(make --no-print-directory -s "${tsan[@]}" print-libs)
+    check "thread sanitizer: audio_stress builds" $?
+    for mode in straight host; do
+        run audio_stress "$d/$mode" SDL_AUDIODRIVER=dummy QBRT_AUDIO_REQUIRED=1 QBRT_EXEC=$mode TSAN_OPTIONS=exitcode=66
+        [ "$(cat "$d/$mode/status")" = 0 ] && [ "$(cat "$d/$mode/out.txt")" = done ] && ! grep -q 'WARNING: ThreadSanitizer' "$d/$mode/err.txt"
+        rc=$?
+        check "thread sanitizer: four voices and raw samples, no race, $mode" $rc
+        [ $rc -eq 0 ] || head -n 40 "$d/$mode/err.txt"
+    done
+fi
+
+# What the voices make, on the disk driver. The recorded sums are those of x86-64 Linux (docs/adr/1339-*.md).
+if [ "$(uname -sm)" = "Linux x86_64" ]; then
+    timeout 600 scripts/sound-oracle.sh --device >"$T/oracle.log" 2>&1; rc=$?
+    check "disk: the voices' frames are qb64pe's: $(tail -n 1 "$T/oracle.log")" $rc
+fi
+timeout 300 env BACKEND=sdl2 scripts/sound-live-test.sh >"$T/live.log" 2>&1; rc=$?
+grep -v '^ok' "$T/live.log"
+check "disk: sound goes on whatever the program does" $rc
 
 # A program without sound opens no device, whatever it waits for, as qb64pe's opens none.
 printf '$CONSOLE:ONLY\nPRINT "start"\n_DELAY 0.05\nLINE INPUT a$\nPRINT "got "; a$\nSYSTEM\n' >"$T/silent.bas"

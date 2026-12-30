@@ -33,7 +33,8 @@
 # drivers with a window and an audio device required (docs/adr/1222-*.md).
 # It checks first that no other object of the runtime refers to an SDL
 # function; the driver, built with QBRT_HOST_TEST_SDL2, then checks that the
-# host side runs only on the host's thread and, for a test whose "' host:"
+# host side runs only on the host's thread, but for the audio callback on SDL's
+# (docs/adr/1622-*.md), and, for a test whose "' host:"
 # line has --expect-window, that the host thread showed frames and read
 # events. Needs SDL2's development files: run it in the dev container.
 #

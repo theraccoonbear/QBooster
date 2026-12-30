@@ -196,7 +196,7 @@ static void output_init(void) {
         output_fail("frames to", frame_dir);
     wav_path = env_path("QBRT_AUDIO_WAV");
     if (wav_path) {
-        wav = fopen(wav_path, "wb");
+        wav = fopen(wav_path, "w+b"); /* read too: a voice is added to what is there */
         if (!wav)
             output_fail("audio", wav_path);
         wav_update();
@@ -458,46 +458,96 @@ int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_sc
  * QBRT_AUDIO_DRAIN=realtime it plays at the device rate against the
  * monotonic clock, as qb64pe's console build does
  * (docs/adr/0005-headless-audio-queue.md). */
-static uint64_t audio_queued;  /* frames pushed and not yet played */
-static uint64_t audio_t0;      /* ns: when the frame at the head started playing */
+#define RAW_QUEUE QBRT_AUDIO_VOICES /* the raw samples' queue, after those of the voices (docs/adr/1622-*.md) */
+static uint64_t audio_queued[QBRT_AUDIO_VOICES + 1]; /* frames pushed and not yet played */
+static uint64_t audio_t0; /* ns: when the frame at the heads started playing */
+
+static uint64_t audio_longest(void) {
+    uint64_t n = 0;
+    for (int q = 0; q <= RAW_QUEUE; q++)
+        if (audio_queued[q] > n)
+            n = audio_queued[q];
+    return n;
+}
 
 static void audio_drain(void) {
     if (!audio_realtime)
         return;
     uint64_t now = qbrt_plat_time_ns();
-    uint64_t played = (now - audio_t0) * AUDIO_RATE / 1000000000u;
-    if (played >= audio_queued) {
-        audio_queued = 0;
+    uint64_t played = (now - audio_t0) * wav_rate / 1000000000u;
+    if (played >= audio_longest())
         audio_t0 = now;
-    } else {
-        audio_queued -= played;
-        audio_t0 += played * 1000000000u / AUDIO_RATE;
+    else
+        audio_t0 += played * 1000000000u / wav_rate;
+    for (int q = 0; q <= RAW_QUEUE; q++)
+        audio_queued[q] -= played < audio_queued[q] ? played : audio_queued[q];
+}
+
+/* Writes frames to the file where the queue's end is heard: the file ends with the last frame
+ * of the longest queue. What another queue has there already is added to. */
+static void wav_put(int queue, const float *samples, size_t frames) {
+    unsigned char b[4096];
+    uint64_t at = wav_frames - audio_longest() + audio_queued[queue];
+    size_t done = 0;
+    if (fseek(wav, (long)(44 + at * 8), SEEK_SET))
+        output_fail("audio", wav_path);
+    while (done < frames) {
+        size_t n = frames - done, there, i;
+        if (n > sizeof b / 8)
+            n = sizeof b / 8;
+        there = at >= wav_frames ? 0 : wav_frames - at < n ? (size_t)(wav_frames - at) : n;
+        if (there && (fseek(wav, (long)(44 + at * 8), SEEK_SET) || fread(b, 8, there, wav) != there ||
+                      fseek(wav, (long)(44 + at * 8), SEEK_SET)))
+            output_fail("audio", wav_path);
+        for (i = 0; i < n * 2; i++) {
+            float f = samples[(done * 2) + i];
+            uint32_t u;
+            if (i < there * 2) {
+                float was;
+                u = (uint32_t)b[i * 4] | (uint32_t)b[i * 4 + 1] << 8 | (uint32_t)b[i * 4 + 2] << 16 | (uint32_t)b[i * 4 + 3] << 24;
+                memcpy(&was, &u, 4);
+                f += was;
+            }
+            memcpy(&u, &f, 4);
+            put_le(b + i * 4, u, 4);
+        }
+        if (fwrite(b, 8, n, wav) != n)
+            output_fail("audio", wav_path);
+        at += n;
+        done += n;
+        if (at > wav_frames)
+            wav_frames = at;
     }
 }
 
+static void audio_push(int queue, const float *samples, size_t frames) {
+    if (wav && frames)
+        wav_put(queue, samples, frames);
+    audio_queued[queue] += frames;
+}
+
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
-    if (wav && frames) {
-        if (rate > 0)
-            wav_rate = (uint32_t)rate;
-        unsigned char b[4096];
-        size_t i, k = 0;
-        for (i = 0; i < frames * 2; i++) {
-            uint32_t u;
-            memcpy(&u, &samples[i], 4);
-            put_le(b + k, u, 4);
-            k += 4;
-            if (k == sizeof b || i + 1 == frames * 2) {
-                if (fwrite(b, 1, k, wav) != k)
-                    output_fail("audio", wav_path);
-                k = 0;
-            }
-        }
-        wav_frames += frames;
-        wav_update();
-    }
+    if (rate > 0)
+        wav_rate = (uint32_t)rate;
     audio_drain();
-    audio_queued += frames;
+    audio_push(RAW_QUEUE, samples, frames);
+    if (wav && frames)
+        wav_update();
     return frames;
+}
+
+int qbrt_plat_audio_live(void) {
+    return audio_realtime;
+}
+
+void qbrt_plat_push_voices(const qbrt_plat_voice voices[QBRT_AUDIO_VOICES], int rate) {
+    if (rate > 0)
+        wav_rate = (uint32_t)rate;
+    audio_drain();
+    for (int q = 0; q < QBRT_AUDIO_VOICES; q++)
+        audio_push(q, voices[q].samples, voices[q].frames);
+    if (wav)
+        wav_update();
 }
 
 int qbrt_plat_audio_rate(void) {
@@ -506,7 +556,7 @@ int qbrt_plat_audio_rate(void) {
 
 size_t qbrt_plat_audio_queued(void) {
     audio_drain();
-    return (size_t)audio_queued;
+    return (size_t)audio_queued[RAW_QUEUE];
 }
 
 /* BEEP: nothing is played or printed, as qb64pe's console build prints nothing. */
@@ -698,7 +748,7 @@ int qbrt_headless_audio_drain(void) {
     return audio_drain_mode;
 }
 
-#ifdef QBRT_SDL2_LAYER
+#if defined(QBRT_SDL2_LAYER) || defined(QBRT_LIBRETRO_LAYER)
 void qbrt_headless_audio_drain_realtime(void) {
     audio_realtime = 1;
 }

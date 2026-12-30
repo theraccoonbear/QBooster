@@ -1,0 +1,70 @@
+X at the end: 5 
+X and two bytes: 5 
+X of a bad command: 5 
+X of a command with no number: 5 
+X of a number alone: 5 
+bad command in the second string: 5 
+number after the string: 0 
+a good X: 0 
+X in an M command: 0 
+= at the end: 5 
+= and two bytes: 5 
+= of a string: 5 
+= of a fixed-length string: 5 
+= of type 0: 5 
+= of type 7: 5 
+digits before =: 5 
+digits after =: 5 
+= twice: 5 
+dot before =: 5 
+the note after it: 0 
+= alone: 5 
+= before a note: 0 
+= after M: 5 
+no = : 5 
+O=, dot: 5 
+a good =: 0 
+space after =: 5 
+space before =: 0 
+O -1: 5 
+O 7: 0 
+O 8: 5 
+L 0: 5 
+L 64: 0 
+L 65: 5 
+T 0: 0 
+T 31: 0 
+T 256: 0 
+N -3: 0 
+N 84: 0 
+N 85: 5 
+C -1: 5 
+C 64: 0 
+C 65: 5 
+P 0: 5 
+P 65: 5 
+V -1: 5 
+V 100: 0 
+V 101: 5 
+@ 0: 5 
+@ 11: 5 
+Q 101: 5 
+/ 101: 5 
+\ -1: 5 
+^ 101: 5 
+_ 101: 5 
+Y 101: 5 
+S 101: 5 
+T LONG 2147483647: 0 
+T _UNSIGNED LONG 2147483648: 5 
+T _INTEGER64 -2147483648: 0 
+T _INTEGER64 -2147483649: 5 
+T _INTEGER64 4294967300: 5 
+T _UNSIGNED _INTEGER64 18446744073709551615: 0 
+T SINGLE 1E10: 5 
+T SINGLE -1E30: 5 
+T DOUBLE 2147483647.5: 0 
+T DOUBLE 2147483648: 5 
+T DOUBLE -2147483648.5: 0 
+T DOUBLE 1D300: 5 
+T _FLOAT 1E30: 5 

@@ -17,7 +17,11 @@
 #     QBRT_FRAME_EVERY or QBRT_AUDIO_DRAIN is refused;
 #   - a SCREEN 10 page is presented with its blink in both phases of the
 #     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
-#     expectations come from libqb's source, docs/adr/1580-*.md).
+#     expectations come from libqb's source, docs/adr/1580-*.md);
+#   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds
+#     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md);
+#   - 65536 VARPTR$ names fit at once, those of variables that are gone are used again, and
+#     freeing strings costs the same with a full table (runtime/tests/varptr_many.bas).
 #
 # The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
 # programs are built with emcc and run with node (docs/adr/1064-*.md).
@@ -46,13 +50,13 @@ check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
 
-build() { # NAME
+build() { # NAME [SOURCE]
     local list=() link=()
     if [ "$target" = wasm-asyncify ]; then
         list=(--asyncify-list "$T/$1.only")
         link=(scripts/asyncify-link.sh "$T/$1.only")
     fi
-    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "conformance/$1.bas" -o "$T/$1.c" &&
+    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "${2:-conformance/$1.bas}" -o "$T/$1.c" &&
         timeout 120 ${link[@]+"${link[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
 }
 
@@ -152,6 +156,64 @@ same_output "$d" snd_raw_file; check "no wav: output unchanged" $?
 d=$T/baddrain
 run snd_raw_file "$d" QBRT_AUDIO_DRAIN=sometimes
 [ "$(cat "$d/status")" = 2 ] && grep -q QBRT_AUDIO_DRAIN "$d/err.txt"; check "QBRT_AUDIO_DRAIN=sometimes is refused" $?
+
+# PLAY's X and = where qbooster differs from qb64pe on purpose (ADR-1339).
+build play_varptr runtime/tests/play_varptr.bas; check "play_varptr builds" $?
+d=$T/play
+# A string of notes that names itself must not fill the memory before its error.
+(
+    [ "$target" != native ] || ulimit -S -v 786432 2>/dev/null
+    run play_varptr "$d" QBRT_AUDIO_DRAIN=never
+)
+cat >"$d/want.txt" <<'EOF'
+X, a name of nothing: 5 
+=, a name of nothing: 5 
+X of a number: 5 
+a string that names itself: 6 
+a string of a note that names itself: 6 
+nothing to hear:-1 
+the PLAY after it: 0 
+one short note to hear:-1 
+two strings that name each other: 6 
+an error in the string: 5 
+the PLAY after it: 0 
+an emptied string: 0 
+nothing to hear:-1 
+X, a number named as a string: 5 
+=, an INTEGER named as a LONG: 5 
+=, a string named as an INTEGER: 5 
+in the SUB: 0 
+X of a string of a SUB that has returned: 5 
+= of a number of a SUB that has returned: 5 
+X of a fixed-length string of a SUB that has returned: 5 
+X of an element: 0 
+X of an element after ERASE: 5 
+_BITs set one after another: 0 
+they keep their values: 5  4  3  200 
+the last of them: 5 
+DRAW X, a number named as a string: 5 
+DRAW =, an INTEGER named as a LONG: 5 
+DRAW X of a string of a SUB that has returned: 5 
+EOF
+[ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
+check "PLAY and DRAW: X and = of what VARPTR$ does not name, strings that name themselves, an error in a string, _BITs" $ok
+[ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
+
+# Many VARPTR$ names (#876).
+build varptr_many runtime/tests/varptr_many.bas; check "varptr_many builds" $?
+d=$T/many
+run varptr_many "$d" QBRT_AUDIO_DRAIN=never
+cat >"$d/want.txt" <<'EOF'
+names of variables that are gone are used again
+names at once: 65536 then error 7 
+full table: calls are quick
+table of names that are gone: calls are quick
+100 new names: 0 
+the name just gone: 5 
+EOF
+[ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
+check "VARPTR$: entries are used again, and freeing strings does not search the table" $ok
+[ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
 
 if [ "$fail" -ne 0 ]; then
     echo "headless-output-test: $fail failed"

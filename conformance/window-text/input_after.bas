@@ -1,4 +1,4 @@
-' After INPUT: the text cursor is hidden again where LOCATE hid it and shown where it asked for one; a program that uses _DISPLAY shows the page INPUT has left, scrolled by Enter, and nothing printed later (a _DISPLAY after INPUT, since what INPUT itself shows last can be older in qb64pe, docs/adr/1655-*.md); "ready" is written once INPUT has ended (docs/adr/1599-*.md)
+' After INPUT: the text cursor is hidden again where LOCATE hid it and shown where it asked for one; a program that uses _DISPLAY has shown INPUT's last picture, scrolled by Enter, and shows nothing printed later (what INPUT itself shows last can be older in qb64pe, docs/adr/1655-*.md, so only its build has a _DISPLAY after INPUT); "ready" is written once INPUT has ended (docs/adr/1599-*.md)
 ' args: hidden|asked|7|13|display
 '> wait asking
 '> tap o
@@ -18,7 +18,7 @@ _DELAY 0.3
 OPEN "asking" FOR OUTPUT AS #9
 CLOSE #9
 INPUT "Name"; b$
-IF a$ = "display" THEN _DISPLAY
+IF a$ = "display" AND ENVIRON$("WINDOW_TEXT_BUILD") = "qb64pe" THEN _DISPLAY
 _DELAY 0.3
 IF a$ = "display" THEN LOCATE 10, 5: PRINT "not shown"
 _DELAY 0.2

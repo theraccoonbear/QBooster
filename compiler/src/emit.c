@@ -3622,6 +3622,8 @@ static void emit_proc(StrBuf *out, Program *prog, Proc *pr) {
     for (Var *v = pr->locals; v; v = v->next)
         if (v->kind != VK_LOCAL || v->persist)
             continue;
+        else if (v->varptr && !v->ndims && (v->type != QT_STRING || v->fixlen))
+            sb_printf(out, "    " RT("varptr_drop") "(%s%s);\n", v->fixlen ? "" : "&", v->cname);
         else if (v->ndims)
             sb_printf(out, "    " RT("arr_free") "(&%s);\n", v->cname);
         else if (v->type == QT_STRING && !v->fixlen)

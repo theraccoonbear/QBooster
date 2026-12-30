@@ -37,6 +37,8 @@ NAMES=':(.*[^A-Za-z0-9])?(web-(run|kit|clang|llvm|ide)|web-apps?[/-]ide)([^A-Za-
 ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit|ide):|- web-(run|kit|ide)|web-(run|kit|ide)=\$\{\{ needs\.web-(run|kit|ide)\.result \}\})
 \.github/workflows/ci\.yml:if: \$\{\{ !contains\(fromJSON\(needs\.changes\.outputs\.reuse\), '"'"'web-(run|kit)'"'"'\) \}\}
 scripts/ci-reuse-test\.sh:(web-(run|kit|ide)\|success|SITE="[a-z -]*")
+scripts/ci-short\.tsv:(area[[:space:]](light|page|ide)[[:space:]]\^[^[:space:]]*|job[[:space:]]web-(run|kit|ide)[[:space:]][a-z ]*)
+scripts/ci-short-test\.sh:list=\$\(leave (scripts/web-kit\.sh|tools/web-ide/panel\.mjs)\) && runs [a-z -]* && left [a-z0-9-]*; check "[A-Za-z ,:]*" \$\?
 scripts/ci-reuse-test\.sh:(\[ "\$\(steps web-ide\)" = "needs\.changes\.outputs\.mode != '"'"'reuse'"'"': scripts/dev\.sh make TARGET=wasm web-ide-test|needs\.changes\.outputs\.mode == '"'"'reuse'"'"': scripts/dev\.sh scripts/web-ide\.sh --build-only" \] && \[ "\$\(job web-ide \| grep -c [^&;>]*\)" -eq 2 \]|ok "ci\.yml: web-ide [A-Za-z ,]*" \$\?|job web-ide \| grep -qE [^&;>]* && job site \| grep -qE [^&;>]*)
 \.github/workflows/ci\.yml:(- )?run: scripts/dev\.sh make TARGET=wasm web-(run|kit|ide)-test
 \.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-ide\.sh --build-only

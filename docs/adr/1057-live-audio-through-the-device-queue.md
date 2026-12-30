@@ -1,8 +1,10 @@
 # ADR-1057: Live audio feeds an SDL audio device through SDL_QueueAudio; tests keep the accumulating queue
 
-- **Status:** Accepted
+- **Status:** Accepted; `SDL_QueueAudio` replaced by a callback over a queue for each voice in ADR-1622
 - **Date:** 2026-12-15
-- **Related:** #57, #39, #53, #54; ADR-0005, ADR-1047, ADR-1053, ADR-1054
+- **Related:** #57, #39, #53, #54, #622; ADR-0005, ADR-1047, ADR-1053, ADR-1054, ADR-1622
+
+> **ADR-1622:** the device is fed by a callback, because `SDL_QueueAudio` cannot mix a voice into what it already holds. What this record says about `_SNDRAWLEN`, `QBRT_AUDIO_DRAIN`, the device's rate, the capture and a missing device still holds: the length is the raw samples that the callback has not read, the number `SDL_GetQueuedAudioSize` gave.
 
 ## Context
 
