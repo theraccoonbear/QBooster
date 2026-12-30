@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-26
-- **Amended by:** ADR-1839 (a hash of the screen at every key poll, besides the pictures)
+- **Amended by:** ADR-1839 (a hash of the screen at every key poll, besides the pictures), ADR-1899 (a copy of a program of this repository; `QBAsk`, for answers that are typed)
 - **Related:** #629, #549, #316, #628, #609, ADR-1345, ADR-1042, ADR-1047, ADR-1055, ADR-1083
 
 ## Context

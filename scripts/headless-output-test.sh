@@ -18,8 +18,11 @@
 #   - a SCREEN 10 page is presented with its blink in both phases of the
 #     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
 #     expectations come from libqb's source, docs/adr/1580-*.md);
-#   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds
+#   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds, and X
+#     reads no more than a string that was made shorter now holds
 #     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md);
+#   - with qbooster --qbasic-sound, PLAY and SOUND after MB keep the pace measured with a DOS build and
+#     make the same samples; without it they return at once (runtime/tests/qbasic_sound.bas; docs/adr/1914-*.md);
 #   - 65536 VARPTR$ names fit at once, those of variables that are gone are used again, and
 #     freeing strings costs the same with a full table (runtime/tests/varptr_many.bas).
 #
@@ -50,13 +53,13 @@ check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
 
-build() { # NAME [SOURCE]
+build() { # NAME [SOURCE [FLAG]]
     local list=() link=()
     if [ "$target" = wasm-asyncify ]; then
         list=(--asyncify-list "$T/$1.only")
         link=(scripts/asyncify-link.sh "$T/$1.only")
     fi
-    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "${2:-conformance/$1.bas}" -o "$T/$1.c" &&
+    timeout 30 build/qbooster ${3:+"$3"} ${list[@]+"${list[@]}"} "${2:-conformance/$1.bas}" -o "$T/$1.c" &&
         timeout 120 ${link[@]+"${link[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
 }
 
@@ -194,9 +197,11 @@ the last of them: 5
 DRAW X, a number named as a string: 5 
 DRAW =, an INTEGER named as a LONG: 5 
 DRAW X of a string of a SUB that has returned: 5 
+DRAW X of S50, then of S1 in the same string: 0 
+R8 at scale 1, where qb64pe reads S10 and moves by 20: 2 
 EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
-check "PLAY and DRAW: X and = of what VARPTR$ does not name, strings that name themselves, an error in a string, _BITs" $ok
+check "PLAY and DRAW: X and = of what VARPTR$ does not name, strings that name themselves, an error in a string, _BITs, a string made shorter" $ok
 [ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
 
 # Many VARPTR$ names (#876).
@@ -214,6 +219,65 @@ EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
 check "VARPTR$: entries are used again, and freeing strings does not search the table" $ok
 [ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
+
+# qbooster --qbasic-sound (ADR-1914)
+build qbasic_sound runtime/tests/qbasic_sound.bas --qbasic-sound; check "qbasic_sound builds with --qbasic-sound" $?
+build qbasic_none runtime/tests/qbasic_sound.bas; check "qbasic_sound builds without it" $?
+d=$T/qbasic
+RUN_TIMEOUT=60 run qbasic_sound "$d" QBRT_AUDIO_DRAIN=never
+cat >"$d/want.txt" <<'EOF'
+39 fit:-1 
+one more waits for the first to end:-1 
+after an error the queue is empty:-1 
+and with SOUND WAIT:-1 
+ready
+title: steps too early: 0  a second late: 0  most entries that waited: 38 
+YOU WON: steps too early: 0  a second late: 0  most entries that waited: 38 
+after MF a SOUND waits for the queue:-1 
+EOF
+[ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
+check "--qbasic-sound: 39 entries fit, and two loops keep the pace of a DOS build" $ok
+[ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
+for name in qbasic_sound qbasic_none; do
+    run $name "$T/$name.d" QBASIC_SOUND_TEST=short QBRT_AUDIO_WAV=out.wav QBRT_AUDIO_DRAIN=never
+done
+[ "$(cat "$T/qbasic_none.d/out.txt")" = "39 fit:-1 
+one more waits for the first to end: 0 " ]; check "without --qbasic-sound the queue has no limit" $?
+[ -s "$T/qbasic_none.d/out.wav" ] && cmp -s "$T/qbasic_none.d/out.wav" "$T/qbasic_sound.d/out.wav"; check "--qbasic-sound: the same samples" $?
+# on Windows the lines of the C end with CR and LF
+tr -d '\r' <"$T/qbasic_none.c" >"$T/none.c"
+tr -d '\r' <"$T/qbasic_sound.c" | grep -v ' qbrt_qbasic_sound = 1;$' | cmp -s - "$T/none.c"; check "--qbasic-sound: one line of the generated C" $?
+timeout 30 build/qbooster --qbasic-sounds runtime/tests/qbasic_sound.bas >/dev/null 2>"$T/usage.txt"
+[ $? = 2 ] && grep -q '^usage: .*\[--qbasic-sound\]' "$T/usage.txt"; check "--qbasic-sounds is refused" $?
+
+# The march of REVOLUTION, whose sounds last 714 ms, the second footstep 522 ms after the first (ADR-1899).
+tr -d '\r' <apps/revolution/REVOLUTI.BAS | awk -f runtime/tests/revolution_march.awk >"$T/march.bas"
+build revolution_march "$T/march.bas" --qbasic-sound; check "revolution_march builds" $?
+for way in lost won; do
+    RUN_TIMEOUT=60 run revolution_march "$T/march-$way" WAY=$way QBRT_AUDIO_DRAIN=never &
+done
+wait
+# Four marches, the first while the title's sounds wait. A picture may be .1 s before its footstep, and one march of the
+# four later than .15 s, by a machine that is held up; the figure moves on between the footsteps.
+awk '
+    $1 == "answer" { n++; p = 0; wait[n] = $3 }
+    $1 == "picture" && n <= 4 { at[n, ++p] = $2; from[n] = $2 + $3 - 714 }
+    $1 == "footstep" && n == 5 { right = $2 }
+    $1 == "invasion" { scale = $2 < 200 && $3 > 1000 }
+    END {
+        for (i = 1; i <= 4; i++) {
+            a = at[i, 2] - from[i]; b = at[i, 3] - from[i]; c = at[i, 5] - from[i]
+            if (a < -100 || b < 150 || c < 422) early++
+            if (a > 150 || b > 422 || c > 672) late++
+            printf "march %d: held up %d ms, pictures at %d, %d and %d ms\n", i, from[i], a, b, c
+        }
+        printf "queue at the first answer %d ms, right answer %d ms, scale beside INVASION: %d\n", wait[1], right, scale
+        exit !(n == 6 && !early && late <= 1 && wait[1] > 1700 && wait[1] < 2300 && right < 100 && scale)
+    }' "$T/march-lost/out.txt" >"$T/march.txt"; ok=$?
+check "REVOLUTION: a Redcoat marches in step with his footsteps, soon after the title too" $ok
+[ "$ok" = 0 ] || head -n 40 "$T/march.txt" "$T/march-lost/out.txt" "$T/march-lost/err.txt"
+awk '$1 == "won" { n++; if (n == 9) early = $2 } $1 == "rank" { exit !(n == 50 && early > 2500 && $2 > 6800 && $2 < 8000) }
+    END { if (!n) exit 1 }' "$T/march-won/out.txt"; check "REVOLUTION: YOU WON keeps its pace beside the tune after a march" $?
 
 if [ "$fail" -ne 0 ]; then
     echo "headless-output-test: $fail failed"

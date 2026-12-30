@@ -11,6 +11,8 @@
 '   wait TOKEN     the next QBWait$ call returns TOKEN (in order); each call saves wNNN.png,
 '                  and a call past the last token saves waitend.png and ends with SYSTEM 3
 ' TOKEN is esc, space, enter, up, down, left, right, f9, f10, or the character itself.
+' QBAsk, called before a program's own INPUT or INPUT$, is a call of QBKey$ whose key is dropped; it
+' saves aNNN.png and makes the file askN, for which the script that types the answer waits.
 ' Counting calls instead of reading the clock makes a run the same in any build, however
 ' it is paced.
 '
@@ -138,6 +140,15 @@ FUNCTION QBKey$
     END IF
     QBKey$ = qbk$
 END FUNCTION
+
+SUB QBAsk
+    STATIC qban%
+    qban% = qban% + 1
+    qbk$ = QBKey$
+    QBDump "a" + RIGHT$("00" + LTRIM$(STR$(qban%)), 3)
+    OPEN "ask" + LTRIM$(STR$(qban%)) FOR OUTPUT AS #99
+    CLOSE #99
+END SUB
 
 FUNCTION QBWait$
     qbWI% = qbWI% + 1

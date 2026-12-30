@@ -1,0 +1,5 @@
+# Written by scripts/oracle-programs.sh --bless from the qb64pe build; never edit by hand.
+# qb64pe: QB64-PE Compiler V4.5.0
+# commit: in-repo sha256:34235114e5d248038c1fd6a778c3247113faa4bc776529f45af5c4327823451b
+# host: Linux x86_64
+== files

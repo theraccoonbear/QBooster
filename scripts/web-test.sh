@@ -68,6 +68,9 @@
 # before and after the user's gesture and after a reload; with Chrome's own clock, and with one that stands still
 # while a script runs in a page that is slow to make its blocks.
 #
+# qbooster --qbasic-sound (docs/adr/1914-*.md): runtime/tests/qbasic_sound.bas keeps the pace measured with a DOS
+# build, and its tunes are heard without a gap.
+#
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
 # a pagehide with a pageshow: the file /tmp/qbrt_hidden must appear and go, and
@@ -240,6 +243,7 @@ scripts/web-build.sh --shell shell.mjs runtime/tests/browser/shell.bas "$OUT/she
 scripts/web-build.sh runtime/tests/browser/clipboard.bas "$OUT/clipboard" >/dev/null || die "cannot build clipboard for the browser"
 # the voices of SOUND and PLAY (docs/adr/1622-*.md)
 scripts/web-build.sh runtime/tests/browser/sound_voices.bas "$OUT/sound_voices" >/dev/null || die "cannot build sound_voices for the browser"
+scripts/web-build.sh --qbasic-sound --args wait runtime/tests/qbasic_sound.bas "$OUT/qbasic_sound" >/dev/null || die "cannot build qbasic_sound for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # automatic frames (docs/adr/1066-*.md)
@@ -445,6 +449,7 @@ EOF
     for kind in own still; do
         check 180 --url "${base}web-test/sound_voices/" --wasm "$mech" --check sound --kind "$kind"
     done
+    check 120 --url "${base}web-test/qbasic_sound/" --wasm "$mech" --check qbasicsound
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt

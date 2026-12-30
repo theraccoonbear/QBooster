@@ -1,0 +1,5 @@
+# REVOLUTION, script "lose" (ADR-1899). Calls 195 to 355 are the 41 questions with the three waits of the
+# march after each but the last; then INVASION is written at every call, until a key.
+every 20
+key 456 space
+max 1000

@@ -1,0 +1,6 @@
+# REVOLUTION, script "win" (ADR-1899). Calls 1 to 139 are the waits of the opening, 142 to 191 those of the
+# title, 195 to 204 the ten questions, 205 to 339 the first pass of the circles, which go on until a key, and
+# 361 to 410 the waits of YOU WON.
+every 20
+key 360 space
+max 1000

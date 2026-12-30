@@ -18,7 +18,8 @@
 #                                         as .commit this repository's (GITHUB_SHA; scripts/site-run.sh)
 #   runtime/page.js                       the one copy of the page code
 #   apps/NAME/                            each publishable app's page, loading
-#                                         ../../runtime/page.js
+#                                         ../../runtime/page.js, and picture.png, the picture of its
+#                                         card, when it has one
 #   apps/ide/index.html, ide/             the browser IDE (scripts/web-ide-publish.sh's page/ and
 #                                         ide/; docs/adr/1767-*.md)
 # The page of an app of kind reusable also gets credits.html, which names the commit it was built from,
@@ -89,7 +90,8 @@ ide=$(sed -n 's/.*<meta name="ide-version" content="\([0-9a-f]*\)">.*/\1/p' "${P
 jq --argjson pins "$pins" --arg ide "$ide" --argjson run "${GITHUB_RUN_NUMBER:-null}" --arg sha "${GITHUB_SHA:-}" '(if $run then {run: $run, commit: $sha} else {} end) + {apps: [.apps[] | select(.publishable == true) | {name, title, description, featured: (.featured // false), issue,
         licence: (if .source.kind == "ide" then .licence + {url: "ide/v/\($ide)/credits.html"} else .licence end)}
     + (if .action then {action} else {} end)
-    + (if .credit then {credit: (.credit + {commit: $pins[.name]})} else {} end)
+    + (if .credit then {credit: (.credit + if $pins[.name] then {commit: $pins[.name]} else {} end)} else {} end)
+    + (if .picture then {picture: {alt: .picture.alt}} else {} end)
     + (if .source.kind == "reusable" then {built: {repo: .source.repo, commit: $pins[.name]}} else {} end)
     | .built.commit as $commit | if $commit then .licence.url |= gsub("@COMMIT@"; $commit) else . end]}' \
     "$MANIFEST" >"$OUT/apps.json" || exit 2
@@ -109,6 +111,8 @@ for name in $(jq -r '.apps[].name' "$MANIFEST"); do
     fi
     cmp -s "$src/page.js" "$ROOT/runtime/backends/browser/page.js" || die "$src/page.js is not this checkout's runtime/backends/browser/page.js"
     cp -r "$src" "$OUT/apps/$name" || exit 2
+    picture=$(jq -r --arg n "$name" '.apps[] | select(.name == $n) | .picture.file // empty' "$MANIFEST")
+    [ -z "$picture" ] || cp "$ROOT/$picture" "$OUT/apps/$name/picture.png" || exit 2
     up=$(jq -r --arg n "$name" '.apps[] | select(.name == $n) | .storage_key_up // 0' "$MANIFEST")
     args=()
     [ "$up" = 0 ] || args=(--storage-up "$up")

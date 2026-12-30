@@ -11,7 +11,7 @@
 # oracle-programs.ref and which stays unmodified), with its data, program, persist and args fields
 # and its title. A pinned app also gets credits.html and its licence file, LICENSE.txt, in the page
 # directory (the credit of the manifest entry, the pinned commit, and the line that qbooster compiled
-# it) and a link to the credits on its page. It runs where emcc is: here when
+# it) and a link to the credits on its page; so does an in-repo app with a credit, without a commit. It runs where emcc is: here when
 # it is on PATH, else in the dev image's emscripten stage through
 # QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh. The result is a page directory that
 # scripts/web-site.sh puts under apps/NAME/ of the site; CI uploads it as the artifact
@@ -73,7 +73,9 @@ args+=(--title "$(app .title)")
 # the on-screen keys of a keyboard program (docs/adr/1668-*.md)
 touch=$(jq -c --arg n "$NAME" '.apps[] | select(.name == $n) | .touch // empty' "$MANIFEST")
 [ -z "$touch" ] || args+=(--touch "$touch")
-[ "$kind" != pin ] || args+=(--credits)
+credit=$(app .credit.author)
+[ -z "$credit" ] || args+=(--credits)
+[ "$(app .qbasic_sound)" != true ] || args+=(--qbasic-sound)
 scripts/web-build.sh "${args[@]}" "$ROOT/$path/$entry" "$OUT" || die "the build failed (see above)"
 [ -f "$OUT/index.html" ] || die "no $OUT/index.html"
 
@@ -81,6 +83,8 @@ if [ "$kind" = pin ]; then
     # the checkout is still at the commit and unmodified: what was built is the upstream program
     [ "$(git -C "$ROOT/$path" rev-parse HEAD)" = "$pin" ] && [ -z "$(git -C "$ROOT/$path" status --porcelain --untracked-files=all)" ] ||
         die "$path is not the unmodified commit $pin"
+fi
+if [ -n "$credit" ]; then
     lic=$(app .credit.licence_file)
     [ -f "$ROOT/$path/$lic" ] || die "no licence file $path/$lic"
     cp "$ROOT/$path/$lic" "$OUT/LICENSE.txt" || exit 2
@@ -94,9 +98,17 @@ if [ "$kind" = pin ]; then
         echo '</head><body>'
         echo "<h1>$(esc "$(app .title)")</h1>"
         echo "<p>By $(esc "$(app .credit.author)").</p>"
-        echo "<p>Source: <a href=\"$(esc "$repo")\">$(esc "$repo")</a>, at commit <a href=\"$(esc "$repo")/tree/$pin\"><code>$pin</code></a>.</p>"
-        echo "<p>Licence: $(esc "$(app .licence.text)") (<a href=\"LICENSE.txt\">the licence text</a>, as it stands in the repository at that commit).</p>"
-        echo '<p>This page runs the game compiled by <a href="https://github.com/theraccoonbear/QBooster">QBooster</a> from that commit, with no change to the source.</p>'
+        if [ "$kind" = pin ]; then
+            echo "<p>Source: <a href=\"$(esc "$repo")\">$(esc "$repo")</a>, at commit <a href=\"$(esc "$repo")/tree/$pin\"><code>$pin</code></a>.</p>"
+            echo "<p>Licence: $(esc "$(app .licence.text)") (<a href=\"LICENSE.txt\">the licence text</a>, as it stands in the repository at that commit).</p>"
+            echo '<p>This page runs the game compiled by <a href="https://github.com/theraccoonbear/QBooster">QBooster</a> from that commit, with no change to the source.</p>'
+        else
+            echo "<p>$(esc "$(app .description)")</p>"
+            echo "<p>Source: <a href=\"$(esc "$repo")\">$(esc "$repo")</a>.</p>"
+            echo "<p>Licence: $(esc "$(app .licence.text)") (<a href=\"LICENSE.txt\">the licence text</a>).</p>"
+            changes=$(app .credit.changes)
+            echo "<p>This page runs the program, $(esc "${changes:-unmodified}"), compiled by <a href=\"https://github.com/theraccoonbear/QBooster\">QBooster</a>.</p>"
+        fi
         echo '</body></html>'
     } >"$OUT/credits.html" || exit 2
     (cd "$OUT" && find . -type f ! -name sizes.txt -printf '%s %P\n' | sort -k2 >sizes.txt) || exit 2

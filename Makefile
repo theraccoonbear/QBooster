@@ -842,6 +842,7 @@ ifeq ($(TARGET),native)
 	scripts/web-unpublished-test.sh
 	scripts/web-llvm-script-test.sh
 	scripts/fetch-web-llvm-test.sh
+	scripts/fetch-firefox-test.sh
 	scripts/build-platform-test.sh
 	scripts/bless-test.sh
 	scripts/sss-tests-test.sh
