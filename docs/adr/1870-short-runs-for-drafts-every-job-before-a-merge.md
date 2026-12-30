@@ -17,6 +17,8 @@ Most pull requests land in a train. Each had a full `ci` run of its own, and the
 5. **A train is not tested in full on the machine that makes it.** It needs `make`, the light checks and the tests aimed at its conflicts; CI runs the rest on the same head. Authors keep `make test` before the first push of a change.
 6. **A red train:** the member is looked for by its changed paths first, then by splitting the train.
 
+7. **The newest `ci` run of a head decides.** The checks of a short run stay on the head when the pull request is marked ready, with the names of jobs that the full run never uses, and a short run that is cancelled leaves a failed gate. `merge-pr.sh` leaves out the checks of older `ci` runs of the same head, by the run they belong to. That holds for an older red run with every job too, as for a job that is started again (ADR-1802, decision 6). Checks of other workflows always count.
+
 What a merge needs does not change: every job green on the exact head, up to date with `main`.
 
 ## Expected times

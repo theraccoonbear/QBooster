@@ -53,6 +53,10 @@ for event in push workflow_dispatch schedule; do
     ok "run: $event builds and publishes, and asks nothing" $?
 done
 
+call site-run.sh left-out "$GREEN $LAST"
+gives false false && [ ! -e "$STUB/calls" ]
+ok "run: a short run that leaves out the site's jobs builds and publishes nothing" $?
+
 # the daily run for the site alone
 echo "$HERE $GREEN" >"$STUB/there"
 call site-run.sh refresh "$GREEN $LAST"
