@@ -894,71 +894,103 @@ void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf,
  * variable's place in its DOS data segment, which qbooster has no equivalent
  * of; here it is a handle for the variable's address (ADR-1597). */
 typedef struct {
-    void *p;       /* a numeric variable, a qbrt_str * (fixlen 0) or a STRING * n's bytes; varptr_gone */
+    void *p;       /* a numeric variable, a qbrt_str * (fixlen 0) or a STRING * n's bytes; NULL: free */
     int32_t fixlen;
+    int32_t next;  /* the next entry of the same hash, or the next free one; -1: none */
     uint8_t type;  /* the type byte */
 } varptr_entry;
 
+/* The entries are found by the variable's address through varptr_first, so a
+ * look-up reads only the entries of one hash, however many there are. */
 #define VARPTR_SLOTS 65536
 static varptr_entry *varptr_tab;
-static char varptr_gone[1]; /* the p of an entry whose variable is gone */
+static int32_t *varptr_first; /* by hash; -1: none */
+static int32_t varptr_n;      /* entries used so far */
+static int32_t varptr_free = -1; /* the free entries, the longest free first */
+static int32_t varptr_free_last;
 int qbrt_varptr_used;
 
 static uint32_t varptr_hash(const void *p) {
     return (uint32_t)(((uintptr_t)p >> 3) * 2654435761u >> 8) & (VARPTR_SLOTS - 1);
 }
 
+static int varptr_init(void) {
+    varptr_tab = malloc(VARPTR_SLOTS * sizeof *varptr_tab);
+    varptr_first = malloc(VARPTR_SLOTS * sizeof *varptr_first);
+    if (!varptr_tab || !varptr_first) {
+        free(varptr_tab);
+        free(varptr_first);
+        varptr_tab = NULL;
+        varptr_first = NULL;
+        return 0;
+    }
+    memset(varptr_first, 0xff, VARPTR_SLOTS * sizeof *varptr_first);
+    qbrt_varptr_used = 1;
+    return 1;
+}
+
 qbrt_str *qbrt_varptr_str(int32_t type, void *p, int32_t fixlen) {
-    uint32_t h;
     char b[3];
-    int32_t n, gone = -1;
-    if (!varptr_tab) {
-        varptr_tab = calloc(VARPTR_SLOTS, sizeof *varptr_tab);
-        if (!varptr_tab) {
-            qbrt_error(7);
-            return qbrt_str_lit("", 0);
-        }
-        qbrt_varptr_used = 1;
-    }
-    h = varptr_hash(p);
-    for (n = 0; n < VARPTR_SLOTS && varptr_tab[h].p; n++, h = (h + 1) & (VARPTR_SLOTS - 1)) {
-        if (varptr_tab[h].p == p && varptr_tab[h].fixlen == fixlen && varptr_tab[h].type == type)
-            break;
-        if (gone < 0 && varptr_tab[h].p == varptr_gone)
-            gone = (int32_t)h;
-    }
-    if (n == VARPTR_SLOTS && gone < 0) {
+    int32_t *first, i;
+    if (!varptr_tab && !varptr_init()) {
         qbrt_error(7);
         return qbrt_str_lit("", 0);
     }
-    if (n == VARPTR_SLOTS || !varptr_tab[h].p) {
-        if (gone >= 0)
-            h = (uint32_t)gone;
-        varptr_tab[h].p = p;
-        varptr_tab[h].fixlen = fixlen;
-        varptr_tab[h].type = (uint8_t)type;
+    first = &varptr_first[varptr_hash(p)];
+    for (i = *first; i >= 0; i = varptr_tab[i].next)
+        if (varptr_tab[i].p == p && varptr_tab[i].fixlen == fixlen && varptr_tab[i].type == type)
+            break;
+    if (i < 0) {
+        /* never-used entries first, then the longest free one, so that the name of a variable
+         * that is gone stays one of nothing for long */
+        if (varptr_n < VARPTR_SLOTS) {
+            i = varptr_n++;
+        } else if (varptr_free >= 0) {
+            i = varptr_free;
+            varptr_free = varptr_tab[i].next;
+        } else {
+            qbrt_error(7);
+            return qbrt_str_lit("", 0);
+        }
+        varptr_tab[i].p = p;
+        varptr_tab[i].fixlen = fixlen;
+        varptr_tab[i].type = (uint8_t)type;
+        varptr_tab[i].next = *first;
+        *first = i;
     }
     b[0] = (char)type;
-    b[1] = (char)(h & 255);
-    b[2] = (char)(h >> 8);
+    b[1] = (char)(i & 255);
+    b[2] = (char)(i >> 8);
     return qbrt_str_lit(b, 3);
 }
 
 void qbrt_varptr_drop(const void *p) {
-    uint32_t h = varptr_hash(p);
+    int32_t *at, i;
     if (!varptr_tab)
         return;
-    for (int32_t n = 0; n < VARPTR_SLOTS && varptr_tab[h].p; n++, h = (h + 1) & (VARPTR_SLOTS - 1))
-        if (varptr_tab[h].p == p)
-            varptr_tab[h].p = varptr_gone;
+    at = &varptr_first[varptr_hash(p)];
+    while ((i = *at) >= 0) {
+        if (varptr_tab[i].p != p) {
+            at = &varptr_tab[i].next;
+            continue;
+        }
+        *at = varptr_tab[i].next;
+        varptr_tab[i].p = NULL;
+        varptr_tab[i].next = -1;
+        if (varptr_free < 0)
+            varptr_free = i;
+        else
+            varptr_tab[varptr_free_last].next = i;
+        varptr_free_last = i;
+    }
 }
 
 /* The variable a VARPTR$ string names, or NULL when its offset is no handle of one of its type */
 static const varptr_entry *varptr_find(const uint8_t *ref) {
-    uint32_t h = (uint32_t)ref[2] * 256u + ref[1];
-    if (!varptr_tab || !varptr_tab[h].p || varptr_tab[h].p == varptr_gone || varptr_tab[h].type != ref[0])
+    int32_t i = ref[2] * 256 + ref[1];
+    if (i >= varptr_n || !varptr_tab[i].p || varptr_tab[i].type != ref[0])
         return NULL;
-    return &varptr_tab[h];
+    return &varptr_tab[i];
 }
 
 int qbrt_varptr_num(const uint8_t *ref, int play, long double *v) {
