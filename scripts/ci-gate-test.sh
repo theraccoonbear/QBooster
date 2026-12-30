@@ -103,6 +103,8 @@ decide_on() { # BRANCH: the decision for a pull request of BRANCH into main
 decide_on docs-only; grep -qx "ios=false" "$T/out"
 check "decide: a docs-only pull request skips ios, main's own Makefile change not counted" $?
 grep -qx "ios=false" "$T/gh-output"; check "decide: the decision goes to GITHUB_OUTPUT" $?
+g checkout -q -b ios-moved main; mkdir -p "$R/docs"; g mv Makefile docs/make.md; g commit -q -m moved
+decide_on ios-moved; grep -qx "ios=true" "$T/out"; check "decide: a pull request that moves an iOS path elsewhere runs ios" $?
 decide_on ios-change; grep -qx "ios=true" "$T/out"; check "decide: a pull request changing runtime/platform.h runs ios" $?
 g checkout -q main
 (cd "$R" && "$PATHS" pull_request docs-only) </dev/null >"$T/out" 2>&1

@@ -111,6 +111,7 @@ g add README.md Makefile scripts/web-site.sh
 g commit -q -m base
 g checkout -q -b docs; echo b >"$G/README.md"; g commit -q -am docs
 g checkout -q -b site main; echo b >"$G/scripts/web-site.sh"; g commit -q -am site
+g checkout -q -b moved main; g mv scripts/web-site.sh moved.sh; g commit -q -m moved
 g checkout -q main; echo c >"$G/Makefile"; g commit -q -am main-moved
 pull() { # BRANCH: the decision on its merge commit
     g checkout -q --detach main
@@ -125,6 +126,9 @@ ok "run: a pull request that changes nothing of the publishing, main's own chang
 pull site
 gives true test && has "$T/err" "scripts/web-site.sh"
 ok "run: a pull request that changes the publishing tests it" $?
+pull moved
+gives true test && has "$T/err" "scripts/web-site.sh"
+ok "run: so does one that moves a file of the publishing elsewhere" $?
 g checkout -q main
 cd "$G" && call site-run.sh pull_request "$LAST"; cd "$ROOT" || exit 2
 gives true test

@@ -10,7 +10,9 @@
 # 2026-01-01 without the last three), and their jobs from $T/jobs.ID. With
 # $T/raw.json the script's own --jq filter picks the rows from it. The ci run
 # of the pull request's head is $T/head, "id<TAB>status<TAB>conclusion", with
-# older ones below it; $T/head.any is what gh lists without --event.
+# older ones below it; $T/head.any is what gh lists without --event. The run
+# tested $T/commit, a merge of $T/parents: "BASE HEAD", main and the head
+# without that file.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -46,6 +48,19 @@ if [ "$1 $2" = "run list" ]; then
     esac
     awk -F '\t' -v OFS='\t' '{ if (NF < 6) { $4 = "push"; $5 = $6 = "2026-01-01T00:00:00Z" } print $1, $3, $4, $5, $6, $2 }' "$rows"
     exit 0
+fi
+if [ "$1" = api ]; then
+    case $2 in
+    */actions/runs/*)
+        case "$*" in *'"refs/pull/7/merge"'*) cat "$STUB_DIR/commit" ;; esac
+        exit 0 ;;
+    */git/commits/*)
+        [ ! -f "$STUB_DIR/gone" ] || exit 1
+        [ ! -f "$STUB_DIR/later" ] || git -C "$STUB_DIR/origin.git" update-ref refs/heads/main "$(cat "$STUB_DIR/later")"
+        if [ -f "$STUB_DIR/parents" ]; then exec cat "$STUB_DIR/parents"; fi
+        echo "$(git -C "$STUB_DIR/origin.git" rev-parse main) $(git -C "$STUB_DIR/origin.git" rev-parse refs/pull/7/head)"
+        exit 0 ;;
+    esac
 fi
 if [ "$1 $2" = "run view" ]; then
     cat "$STUB_DIR/jobs.$3"
@@ -126,6 +141,8 @@ printf 'name: ci\non:\n  push:\njobs:\n  build-test:\n    runs-on: x\n  # a comm
 git -C "$G" add .github/workflows/ci.yml
 git -C "$G" commit -q -m base
 whole_head() { # the head's ci run has every job
+    echo 0123456789 >"$T/commit"
+    rm -f "$T/parents"
     printf '700\tcompleted\tsuccess\n' >"$T/head"
     printf '%s\tsuccess\n' build-test 'wasm (jspi)' 'wasm (asyncify)' ios 'sss-web / build' pages-comment 'All checks pass' >"$T/jobs.700"
 }
@@ -339,6 +356,10 @@ two_runs "Short run passes|fail|700" "wasm (jspi, cases)|fail|700"
 head_says merges; check "nor does the failed gate of a short run that was cancelled" $?
 two_runs "windows (cases)|fail|700" "All checks pass|fail|700"
 head_says merges; check "nor does an older red run with every job: the newest run decides" $?
+for id in 70 00 7001; do
+    two_runs "windows (cases)|fail|$id"
+    head_says refuses "windows (cases) (fail)"; check "a run whose id $id is only like that of the older one, 700, counts" $?
+done
 two_runs "windows (cases)|fail|701"
 head_says refuses "windows (cases) (fail)"; check "a failed check of the newest run does" $?
 two_runs "Short run passes|fail|800"
@@ -347,6 +368,30 @@ two_runs "web|skipping|800"
 head_says refuses "web (skipped)"; check "and a skipped one of another workflow" $?
 two_runs; sed 's/^All checks pass/Short run passes/' "$T/jobs.700" >"$T/jobs.701"
 head_says refuses "All checks pass (did not succeed in this run)"; check "a complete run before a newer short one does not count" $?
+
+# the base that the run tested against
+whole_head; now=$(git -C "$G" rev-parse origin/main) before=$(git -C "$G" rev-parse origin/main~1)
+other_base=$(git -C "$G" commit-tree -p origin/main -m other 'origin/main^{tree}')
+printf 'build-test\tpass\t1m\turl\t\n' >"$T/checks"
+echo "$other_base $now" >"$T/parents"
+head_says refuses "tested the pull request against $other_base, which is not on main"; check "a run against another base refuses" $?
+echo "1111111111111111111111111111111111111111 $now" >"$T/parents"
+head_says refuses "which is not on main"; check "so does one against a base that is not known here" $?
+echo "$before $now" >"$T/parents"
+head_says merges; check "an earlier main is main" $?
+echo "$now $other_base" >"$T/parents"
+head_says refuses "tested another commit than the head"; check "a run that tested another head refuses" $?
+whole_head; : >"$T/commit"
+head_says refuses "does not say which commit it tested"; check "a run that does not name its commit refuses" $?
+whole_head; : >"$T/gone"
+head_says refuses "cannot read the commit 0123456789 that ci run 700 tested (closing and reopening" && ! grep -qF "tested another commit" "$T/out"; check "a commit that cannot be read refuses" $?
+rm "$T/gone"
+later=$(git -C "$G" commit-tree -p origin/main -m later 'origin/main^{tree}')
+git -C "$G" push -q origin "$later:refs/heads/later"
+echo "$later" >"$T/later"; echo "$later $now" >"$T/parents"
+head_says refuses "main moved while waiting; updating again"; check "a run against a main that moved after the first fetch is one against main" $?
+rm "$T/later"; git -C "$T/origin.git" update-ref refs/heads/main "$now"
+grep -qF 'uses: ./.github/workflows/sss-web.yml' "$ROOT/.github/workflows/ci.yml"; check "ci.yml calls a workflow, without which no run names its commit" $?
 whole_head
 other() { # "NAME|STATE"...: checks of run 800, next to one of the ci run
     printf 'build-test\tpass\t1m\thttps://example.invalid/runs/700/job/1\t\nios\tskipping\t0\thttps://example.invalid/runs/700/job/2\t\n' >"$T/checks"
