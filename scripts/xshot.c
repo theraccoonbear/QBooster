@@ -109,8 +109,8 @@ static void first_window(Display *dpy, Window root) {
             XSetWindowAttributes at;
             at.backing_store = Always;
             XChangeWindowAttributes(dpy, ev.xmaprequest.window, CWBackingStore, &at);
-            XMapWindow(dpy, ev.xmaprequest.window);
             XSelectInput(dpy, root, SubstructureNotifyMask);
+            XMapWindow(dpy, ev.xmaprequest.window);
         }
         XSync(dpy, False);
     }
