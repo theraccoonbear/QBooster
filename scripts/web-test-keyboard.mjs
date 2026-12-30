@@ -516,7 +516,12 @@ export async function line(page, tools, touch) {
     await asked('the first question again', 'first: ');
   }
   if (!touch) {
+    const hint = () => page.eval('((w) => w ? [w.textContent, document.getElementById("console").contains(w), w.getBoundingClientRect().width > 0].join() : "")(document.getElementById("way"))');
+    p.check('nothing is said before Tab', await hint() === '', await hint());
+    // an empty line has no text to select, and its cursor is left alone
+    p.check('the cursor of an empty line', await page.eval(`(async () => { const f = document.querySelector('#console input'); let n = 0; f.setSelectionRange = () => n++; f.blur(); f.focus(); await new Promise((r) => setTimeout(r, 50)); delete f.setSelectionRange; return n; })()`) === 0);
     await tab();
+    p.check('the way out is shown once Tab has typed', await hint() === 'Shift+Tab leaves this line,false,true', await hint());
     p.check('Tab types a tab', await look().then((v) => v.focus && v.value === '\t'), await look());
     await type('a');
     await leaves('a line');
@@ -539,6 +544,11 @@ export async function line(page, tools, touch) {
     p.check('a letter is', v.focus && v.value === '\tabc', v);
     await enter();
     await asked('the next question', '\tabc\nsecond: ');
+    p.check('it goes with the line', await hint() === '', await hint());
+  } else {
+    await tap('the first question again');
+    await tab();
+    p.check('by touch only the tab', (await look()).value === '\t' && await page.eval('!document.getElementById("way")'), await look());
   }
   tools.say('lines were typed ' + (touch ? "with the phone's keyboard" : 'with the keyboard'));
 }

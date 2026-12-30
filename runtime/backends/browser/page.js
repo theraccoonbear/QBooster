@@ -181,6 +181,11 @@
     title: 'Tab types a tab. Shift+Tab leaves the line.' })
     .forEach(function (a) { field.setAttribute(a[0], a[1]); });
 
+  // shown once Tab has typed a tab into the line, until the line is done; outside the console, whose text a person may copy
+  var way = document.createElement('div');
+  way.id = 'way';
+  way.textContent = 'Shift+Tab leaves this line';
+
   // Module.qbrtStart's askLine
   function askLine(text) {
     show(text.slice(begun.length));
@@ -224,6 +229,7 @@
     if (!field.parentNode)
       return;
     field.remove();
+    way.remove();
     stage.classList.remove('asking');
     con.style.top = con.style.bottom = '';
     con.hidden = page.frames() > 0 && !keepConsole;
@@ -256,6 +262,7 @@
   function enter() {
     var line = field.value;
     field.value = '';
+    way.remove();
     lines.push(line);
     show(line + '\n');
     next();
@@ -319,6 +326,8 @@
       insert('\t');
       if (on)
         toEnd();
+      if (give && !coarse)
+        stage.appendChild(way);
     } else if (on && (/^F\d+$/.test(key) || key === 'Escape')) {
       e.preventDefault();
     }
@@ -330,7 +339,7 @@
     toEnd();
     // a browser selects all of the text when Tab comes to it, and the next key would replace it
     setTimeout(function () {
-      if (field.selectionStart === 0 && field.selectionEnd === field.value.length)
+      if (field.value && field.selectionStart === 0 && field.selectionEnd === field.value.length)
         field.setSelectionRange(field.value.length, field.value.length);
     });
   });

@@ -276,10 +276,10 @@ const checks = {
     // by the keyboard alone: Shift+Tab goes to the editor and from there to Stop
     await t.start(ASKS);
     await asks(t, 'Name? ');
-    for (const id of ['source', 'stop']) {
-      await t.page.key('rawKeyDown', 'Tab', 'Tab', 8, { windowsVirtualKeyCode: 9 });
-      await t.page.key('keyUp', 'Tab', 'Tab', 8, { windowsVirtualKeyCode: 9 });
-      await until('the focus on ' + id, () => t.page.eval('document.activeElement.id === "' + id + '"'), 5000);
+    for (const [id, held] of [['source', 8], ['', 0], ['source', 8], ['stop', 8]]) {
+      await t.page.key('rawKeyDown', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await t.page.key('keyUp', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await until('the focus on ' + (id || 'the line'), () => id ? t.page.eval('document.activeElement.id === "' + id + '"') : t.inFrame('document.hasFocus() && document.activeElement.matches("#console input")'), 5000);
     }
     await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
     await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
