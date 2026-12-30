@@ -22,7 +22,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `saved` | a saved program is there after the page is loaded again, and runs |
    | `leave` | leaving with unsaved text asks first |
    | `asks` | `INPUT` in the window and on the console; Shift+Tab goes from the line to Stop (ADR-1830) |
-   | `box` | `_MESSAGEBOX` by the keyboard alone, and Shift+Tab from it to Stop (ADR-1692) |
+   | `box` | `_MESSAGEBOX` by the keyboard alone, and Shift+Tab from it to Stop, which Firefox does not do by itself (ADR-1692) |
    | `phone` | by touch alone: the keyboard's button gives the focus to the field, text typed there, keys of the bar, the keyboard of a program |
    | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |
 
@@ -40,7 +40,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 
 ## What this does not show
 
-- Firefox for Android, which no container here runs, and a real phone: its keyboard, the text that it composes, and the part of the screen that it covers, for which the checks have a stand-in (ADR-1779).
+- Firefox for Android on an emulator, which is #902, and a real phone: its keyboard, the text that it composes, and the part of the screen that it covers, for which the checks have a stand-in (ADR-1779).
 - Sound that can be heard. The clock of the sound runs and the program's sound is given to it; nobody listens.
 - Safari, and anything on iOS.
 - The rest of the browser checks: the games, the run page, files that do not come, the clipboard.
