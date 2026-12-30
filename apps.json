@@ -1,6 +1,6 @@
 {
-  "run": 1128,
-  "commit": "8ae89e07af19bbdbe734c919902ddf7b6a819ad6",
+  "run": 1137,
+  "commit": "5a589db7d34f7e02b0ed427833698adf5d286d45",
   "apps": [
     {
       "name": "sss",
@@ -74,6 +74,26 @@
       }
     },
     {
+      "name": "revolution",
+      "title": "REVOLUTION",
+      "description": "A quiz about the American Revolutionary War with marching Redcoats, PLAY music and an INVASION screen. Written about 1995; two lines were added in 2026 that let the march take its time. It wants its answers in capitals: turn Caps Lock on, as it says; a phone's keyboard gives capitals here by itself.",
+      "featured": false,
+      "issue": "https://github.com/theraccoonbear/QBooster/issues/899",
+      "licence": {
+        "text": "MIT License Copyright (c) 1995 Don Smith",
+        "url": "https://github.com/theraccoonbear/QBooster/blob/main/apps/revolution/LICENSE"
+      },
+      "credit": {
+        "author": "Don Smith",
+        "repo": "https://github.com/theraccoonbear/QBooster/tree/main/apps/revolution",
+        "changes": "with two lines added in 2026 that let the march take its time",
+        "licence_file": "LICENSE"
+      },
+      "picture": {
+        "alt": "A question at the top of the screen; below it a Redcoat on his way to the city"
+      }
+    },
+    {
       "name": "ide",
       "title": "QB64-PE IDE",
       "description": "The IDE of QB64 Phoenix Edition 4.5.0: write a program, press F5, and it is built and run in the page. This is not an official build of the QB64-PE project. It needs a browser with JSPI (Chrome or Edge from version 137, Firefox from 153, Safari from 27), and downloads about 30 MB; the page says how much before it starts. On a phone or a tablet it is typed to with the device's own keyboard.",
@@ -81,7 +101,7 @@
       "issue": "https://github.com/theraccoonbear/QBooster/issues/708",
       "licence": {
         "text": "MIT, Copyright 2007-2022 Galleon & The QB64 Team, 2022-2023 QB64 Phoenix Edition Team",
-        "url": "ide/v/d47b632baea7d7d10939d2ebb33b213ae1709df40a06a04431ecde1f1dc4e0e2/credits.html"
+        "url": "ide/v/2c453f627cea9af067c94e91774dbdb11e16503451a89b5fb21bc850937ec94f/credits.html"
       },
       "action": "Go to the"
     }
