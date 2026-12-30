@@ -60,14 +60,16 @@ END FUNCTION
 
 ' The text that is not saved (docs/adr/1762-*.md, tools/web-ide/unsaved.mjs). After each change and at Exit: tells
 ' the page whether there is any, and where the undo file has what is on the screen, which after Undo is not its
-' newest entry. An empty text is not worth keeping: idet$ then has 8 bytes.
+' newest entry. An empty text is not worth keeping: idet$ then has 8 bytes. A saved text has its file.
 SUB web_ide_keep
     DIM web_ide_said AS LONG
     IF idemode = 0 THEN EXIT SUB
     IF ideunsaved = 1 AND ideundopos <> 0 AND LEN(idet$) > 8 THEN
         web_ide_said = SHELL("web-ide-unsaved" + STR$(ideundopos) + CHR$(10) + idepath$ + CHR$(10) + ideprogname$)
-    ELSE
+    ELSEIF ideunsaved = 1 THEN
         web_ide_said = SHELL("web-ide-none")
+    ELSE
+        web_ide_said = SHELL("web-ide-none" + CHR$(10) + idepath$ + CHR$(10) + ideprogname$)
     END IF
 END SUB
 
@@ -92,6 +94,29 @@ SUB web_ide_recover
     IF LEN(web_ide_text) THEN ideprogname$ = web_ide_text: _TITLE ideprogname$ + " - " + WindowTitle
     CLOSE #web_ide_file
     KILL tmpdir$ + "web-ide.back"
+END SUB
+
+' While the IDE waits for a key in the editor: -1 when the page has a file of the person's device to open
+' (docs/adr/1916-*.md, tools/web-ide/files.mjs). It is then opened as a file is that was dropped on the window.
+FUNCTION web_ide_open&
+    DIM web_ide_file AS LONG
+    ' the last one was opened or, with Cancel at the question about unsaved text, not
+    web_ide_device = 0
+    IF _FILEEXISTS("internal/temp/web-ide.open") = 0 THEN EXIT FUNCTION
+    web_ide_file = FREEFILE
+    OPEN "internal/temp/web-ide.open" FOR INPUT AS #web_ide_file
+    LINE INPUT #web_ide_file, IdeOpenFile
+    CLOSE #web_ide_file
+    KILL "internal/temp/web-ide.open"
+    web_ide_device = -1
+    web_ide_open& = -1
+END FUNCTION
+
+' After that question and before the IDE loads a file: the page puts it there now, as the answer may have been a save
+' to the same name
+SUB web_ide_place
+    DIM web_ide_said AS LONG
+    IF web_ide_device THEN web_ide_said = SHELL("web-ide-place " + IdeOpenFile)
 END SUB
 
 ' In place of statements that qbooster does not have yet (source.json, standins)

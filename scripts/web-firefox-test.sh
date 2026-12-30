@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Some checks of the browser IDE in headless Firefox (docs/adr/1811-*.md), on the page that the site publishes: it
 # opens, builds and runs a program, keeps files and unsaved text, asks before the page is left, takes text from a
-# phone's keyboard, is heard only after a touch, and a question, a message box and Stop can be used by the keyboard
-# alone. The checks are those of scripts/web-ide-test.mjs, which Chrome passes too.
+# phone's keyboard, is heard only after a touch, opens a file of the device and puts a download on the disk, and a
+# question, a message box, Stop and the page's buttons can be used by the keyboard alone. The checks are those of
+# scripts/web-ide-test.mjs, which Chrome passes too. One more, boxfield, is of scripts/web-run-test.mjs: a text box
+# and a colour box beside an editor that has the focus.
 #
 # usage: scripts/web-firefox-test.sh [--page DIR] [--show] [NAME...]
 #   --page DIR  what scripts/web-ide-publish.sh made (default build/web-apps/web-app-ide, the artifact of the job
@@ -19,7 +21,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 FIREFOX=$ROOT/build/firefox/firefox/firefox
 LIBS=$ROOT/build/firefox-libs/usr
 PAGE=$ROOT/build/web-apps/web-app-ide
-CHECKS=(run saved unsaved leave asks box phone sound)
+CHECKS=(run saved unsaved leave asks box device phone phonedevice sound)
+RUN_CHECKS=(boxfield)
 die() { echo "web-firefox-test: $*" >&2; exit 2; }
 SHOW=()
 while :; do
@@ -30,7 +33,13 @@ while :; do
     *) break ;;
     esac
 done
-[ $# -eq 0 ] || CHECKS=("$@")
+if [ $# -gt 0 ]; then
+    all=" ${RUN_CHECKS[*]} "
+    CHECKS=() RUN_CHECKS=()
+    for n in "$@"; do
+        case "$all" in *" $n "*) RUN_CHECKS+=("$n") ;; *) CHECKS+=("$n") ;; esac
+    done
+fi
 [ -x "$FIREFOX" ] || die "no Firefox in build/firefox (scripts/fetch-firefox.sh)"
 [ -d "$LIBS/lib/x86_64-linux-gnu" ] || die "no libraries in build/firefox-libs (scripts/fetch-firefox-libs.sh)"
 [ -f "$PAGE/page/index.html" ] && [ -d "$PAGE/ide/v" ] || die "$PAGE is not the published IDE (scripts/web-ide-publish.sh)"
@@ -44,6 +53,9 @@ trap 'kill $server 2>/dev/null; rm -rf "$T"' EXIT
 
 # where scripts/web-site.sh puts them
 mkdir -p "$T/site/apps" && cp -r "$PAGE/page" "$T/site/apps/ide" && cp -r "$PAGE/ide" "$T/site/ide" || exit 2
+# the run page of scripts/web-run.sh: the IDE has all of it, packed, but these two
+run=$(cd "$T/site" && echo ide/v/*/run) || exit 2
+cp tools/web-run/{index.html,page.mjs} "$T/site/$run/" || exit 2
 python3 scripts/web-serve.py --port 0 "$T/site" >"$T/server.txt" 2>"$T/server.err" </dev/null &
 server=$!
 for _ in $(seq 100); do
@@ -55,4 +67,13 @@ case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "
 
 timeout 60 node scripts/web-bidi-test.mjs </dev/null || exit 1
 export LD_LIBRARY_PATH=$LIBS/lib/x86_64-linux-gnu XDG_DATA_DIRS=$LIBS/share:/usr/share
-timeout 1500 node scripts/web-ide-test.mjs --firefox "$FIREFOX" --url "${base}apps/ide/" --site 1 "${SHOW[@]}" "${CHECKS[@]}" </dev/null
+failed=0
+if [ ${#CHECKS[@]} -gt 0 ]; then
+    timeout 1500 node scripts/web-ide-test.mjs --firefox "$FIREFOX" --url "${base}apps/ide/" --site 1 "${SHOW[@]}" "${CHECKS[@]}" </dev/null
+    [ $? -eq 0 ] || failed=1
+fi
+if [ ${#RUN_CHECKS[@]} -gt 0 ]; then
+    timeout 300 node scripts/web-run-test.mjs --firefox "$FIREFOX" --url "${base}$run/" "${RUN_CHECKS[@]}" </dev/null
+    [ $? -eq 0 ] || failed=1
+fi
+exit $failed

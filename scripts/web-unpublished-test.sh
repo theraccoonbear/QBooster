@@ -50,7 +50,7 @@ apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ s
 \.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[changes, sss-web-ref, sss-web-reusable, web-apps, web-ide\])
 \.github/workflows/ci\.yml:(needs: \[changes, web-ide\]|pattern: web-app-ide)
 scripts/ci-reuse-test\.sh:(\[ "\$\(grep -B1 [^;>]* web-ide\]'"'"'\)" = "    needs: \[changes, sss-http\]" \] &&|job web-firefox \| grep -qxF [^&;>]* && \[\[ " \$SITE" = \*" web-ide "\* \]\]; ok "[A-Za-z :.-]*" \$\?)
-scripts/web-firefox-test\.sh:(PAGE=\$ROOT/build/web-apps/web-app-ide|\[ -f "\$PAGE/page/index\.html" \] && \[ -d "\$PAGE/ide/v" \] \|\| die "[^"]*"|timeout 1500 node scripts/web-ide-test\.mjs --firefox [^&|;>]*)
+scripts/web-firefox-test\.sh:(PAGE=\$ROOT/build/web-apps/web-app-ide|\[ -f "\$PAGE/page/index\.html" \] && \[ -d "\$PAGE/ide/v" \] \|\| die "[^"]*"|cp tools/web-run/\{index\.html,page\.mjs\} "\$T/site/\$run/" \|\| exit 2|timeout (1500 node scripts/web-ide-test|300 node scripts/web-run-test)\.mjs --firefox [^&|;>]*)
 \.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-run-test\.sh --compiler own
 \.github/workflows/web-llvm\.yml:test: \[web-run-test\.sh --compiler own, web-kit-test\.sh --compiler own, web-llvm-test\.sh\]
 \.github/workflows/ci\.yml:ABSENT: Our own Clang is neither in the Actions cache nor published, so only the interim compiler was tested here\. The workflow web-llvm and the job web-ide build it \(docs/adr/1728-\*\.md\)\.
@@ -65,7 +65,7 @@ Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit|ide)(-test)?:|\$\(error make web-
 Makefile:scripts/(fetch-web-llvm-test\.sh|web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh|ide-unsaved-test\.sh))
 scripts/(fetch-web-clang|fetch-web-llvm(-test)?|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-ide-(script-test|unsaved-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
 tools/web-llvm/(CMakeLists\.txt|main\.cpp):.*
-scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-unsaved-test|ide-self|ide-source)\.mjs:.*
+scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-unsaved-test|ide-files-test|ide-self|ide-source)\.mjs:.*
 tools/web-ide/[a-z0-9.-]*:.*
 tools/web-run/[a-z.]*:.*'
 # the lines that put the compiler in the Actions cache, which 3. looks at

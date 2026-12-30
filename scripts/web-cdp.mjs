@@ -13,18 +13,21 @@
 //   await page.frame('1 + 1');          // eval in the newest frame in the page
 //   await page.onDialog((type) => true); // accept the browser's questions, or not
 //   await page.onRequest((url) => {});  // every request over HTTP, of its frames too
+//   await page.chooseFile(press, path); // press opens the browser's window for a file, which gives this one
+//   await page.download(press);         // { name, data } of the file that press puts on the disk
 //   await b.close();
 // scripts/web-bidi.mjs has the same calls for Firefox.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Session {
-  constructor(ws) {
+  constructor(ws, downloads) {
     this.ws = ws;
+    this.downloads = downloads;
     this.next = 1;
     this.waiting = new Map();
     this.handlers = [];
@@ -139,6 +142,25 @@ class Session {
     await this.send('Network.enable');
   }
 
+  async chooseFile(press, path) {
+    let input = null;
+    this.on((msg) => {
+      if (msg.method === 'Page.fileChooserOpened')
+        input ??= msg.params.backendNodeId;
+    });
+    await this.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    await press();
+    await until('the window for a file', () => input, 5000);
+    await this.send('DOM.setFileInputFiles', { files: [path], backendNodeId: input });
+  }
+
+  async download(press) {
+    mkdirSync(this.downloads, { recursive: true });
+    await this.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: this.downloads });
+    await press();
+    return downloaded(this.downloads);
+  }
+
   close() {
     this.ws.close();
   }
@@ -154,7 +176,7 @@ export class Browser {
       '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
       `--window-size=${width},${height}`, '--remote-debugging-port=0', `--user-data-dir=${b.dir}`, ...args, 'about:blank',
-    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    ], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // for names of files that are not ASCII
     let err = '';
     const url = await new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('Chrome did not start:\n' + err.slice(-2000))), 30000);
@@ -184,7 +206,7 @@ export class Browser {
       ws.addEventListener('open', res);
       ws.addEventListener('error', () => rej(new Error('cannot connect to the tab')));
     });
-    const s = new Session(ws);
+    const s = new Session(ws, join(this.dir, 'downloads'));
     s.on((msg) => {
       if (msg.method === 'Runtime.consoleAPICalled')
         this.log('console.' + msg.params.type + ': ' + msg.params.args.map((a) => a.value ?? a.description).join(' '));
@@ -213,6 +235,18 @@ export class Browser {
     }
     rmSync(this.dir, { recursive: true, force: true });
   }
+}
+
+// The one file in the directory, once the browser has all of it there: until then it has another name, and Firefox
+// holds the right one with an empty file. It is taken away, for the next one
+export async function downloaded(dir) {
+  const name = await until('a file on the disk', () => {
+    const [name, ...more] = readdirSync(dir);
+    return name && !more.length && !/^\.|\.(part|crdownload)$/.test(name) && statSync(join(dir, name)).size && name;
+  }, 10000);
+  const data = readFileSync(join(dir, name));
+  rmSync(join(dir, name));
+  return { name, data };
 }
 
 // polls fn until it returns a truthy value; fails after ms

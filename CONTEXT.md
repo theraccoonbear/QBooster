@@ -159,8 +159,9 @@ tools/web-llvm/  our own Clang and LLD for that page as one program (main.cpp, C
 tools/web-ide/   the page of the QB64-PE IDE, which builds and runs the program in its editor
   source.json, shell-sites.txt and insert.bas  what scripts/web-ide-source.mjs changes in a scratch copy of the source, without any of its lines
   shell.mjs  serves the IDE's SHELL commands
-  unsaved.mjs  keeps the text that is not saved, and gives it back at the next visit (ADR-1762)
-  panel.mjs  shows builds and programs
+  unsaved.mjs  keeps the text that is not saved, gives it back at the next visit (ADR-1762), and downloads the program
+  files.mjs  opens a file of the person's device (ADR-1916)
+  panel.mjs  shows builds and programs, and the buttons Open from this device and Download
   credits.html, published.txt and stage.sha256  the notices' page, and what may be published
   scripts: scripts/web-ide.sh builds it with the files of scripts/web-ide-stage.sh, scripts/web-ide-publish.sh takes from it what the site gets and scripts/web-ide-check.sh checks that in the site, scripts/web-ide-self.mjs has the page build the IDE's own source, and scripts/web-ide-log.mjs says what a failed build may show (ADR-1711, ADR-1767)
 tools/nightly/   notes.md.in: the `nightly` release's notes, one line per asset, filled in by scripts/nightly-release.sh (ADR-1506)
@@ -177,7 +178,7 @@ scripts/         one entry a line, in order of name
   bas-tokens.awk  a BASIC source's tokens outside strings and comments, for coverage.sh and oracle-programs.sh --keywords
   bless.sh  --check: changed cases only, --all: every case; ADR-1113
   bless-test.sh
-  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs  what the IDE's page does with unsaved text, under node with stand-ins for the browser, skipped without node; ADR-1762
+  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs and web-ide-files-test.mjs  what the IDE's page does with unsaved text and with files of the device, under node with stand-ins for the browser, skipped without node; ADR-1762, ADR-1916
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page, web-test-revolution.mjs a program that wants capitals; ADR-1779
   browser-files-test.sh with browser-files-test.mjs  what several tabs of a page store of their kept files, under node, in random orders; its stand-ins, browser-files-world.mjs, are used by web-ide-unsaved-test.mjs too; ADR-1067
   web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622, ADR-1914
@@ -280,7 +281,7 @@ scripts/         one entry a line, in order of name
   vita-vpk.sh  a program's libretro core built with make TARGET=vita, checked by vita-fp-check.sh for fused and NEON float arithmetic, linked into RetroArch as NAME.vpk, optionally with a ux0: layout; ADR-1430
   web-app.sh  an in-repo or pinned app of the manifest built for the browser; --list gives the CI matrix; ADR-1638, ADR-1639, ADR-1654
   web-build.sh  a program for the browser: the page and both builds; ADR-1066
-  web-firefox-test.sh with web-bidi.mjs, web-bidi-test.mjs  a few checks of web-ide-test.mjs in headless Firefox over WebDriver BiDi, on the published IDE; run by the CI job web-firefox after fetch-firefox.sh and fetch-firefox-libs.sh; ADR-1811
+  web-firefox-test.sh with web-bidi.mjs, web-bidi-test.mjs  a few checks of web-ide-test.mjs and one of web-run-test.mjs in headless Firefox over WebDriver BiDi, on the published IDE and the run page made from it; run by the CI job web-firefox after fetch-firefox.sh and fetch-firefox-libs.sh; ADR-1811
   web-kit.sh with web-kit.mjs  the kit in build/web-kit: libraries, headers, one glue file and manifest.json, with which a Clang and LLD in a page build any program; `make TARGET=wasm web-kit`; ADR-1728
   web-kit-test.sh with web-kit-test.mjs  the kit against what emcc makes for real programs: every case linked, glue compared, the same results in headless Chrome, breaks found; ADR-1728
   web-llvm.sh  our own Clang and LLD as WebAssembly from LLVM's sources at the pinned Emscripten's commit, into build/web-llvm: `key`, `fetch`, `build`, `verify`; builds in CI only and accepts only the result whose id is in tools/web-llvm/manifest.id, .github/workflows/web-llvm.yml, which keeps the result in the Actions cache through .github/actions/web-llvm; ADR-1728

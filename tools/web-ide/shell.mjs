@@ -7,12 +7,15 @@
 // window.qbrtIde is for the tests: commands, each command but those of insert.bas and its status, null until it
 // has ended; times, of the last build and run in milliseconds from its make; builder; unsaved.
 import { BuildError, Builder } from '../run/build.mjs';
+import { Files } from './files.mjs';
 import { Panel } from './panel.mjs';
 import { Unsaved } from './unsaved.mjs';
 
 const panel = new Panel(() => builder.cancel());
 const builder = new Builder({ onprogress: (step, done, total) => panel.progress(step, done, total) });
 const unsaved = new Unsaved(panel);
+const files = new Files(panel, unsaved);
+panel.device({ open: (file) => files.open(file).catch((e) => panel.failed('Open from this device', e)), download: () => unsaved.download() });
 const page = window.qbrtIde = { commands: [], times: {}, builder, unsaved };
 let pressed;                   // the last event that waited for the IDE when a build ended that can be tried again
 const programs = new Map();    // what make built, by the path of its output file: { wasm, glue }
@@ -206,6 +209,8 @@ function serve(line, nowait) {
   // the IDE's first command, before it looks for a backup of its own
   if (name === 'pwd') {
     print(command, FS.cwd() + '\n');
+    files.start();
+    panel.opens();
     return unsaved.start().then(() => 0);
   }
   if (name === 'command' && args[0] === '-v')
@@ -239,21 +244,37 @@ export function shell(line, nowait) {
   if (line === 'web-ide-keys')
     return Module.qbrtState().events.includes(pressed) ? 1 : 0;
   // and says after each change whether the text is saved, and after a save, in which file
-  if (line === 'web-ide-none') {
-    unsaved.none();
+  const none = /^web-ide-none(?:\n([^\n]*)\n([^\n]*))?$/.exec(line);
+  if (none) {
+    unsaved.none(none[2] && absolute(none[2], absolute(none[1])));
+    panel.opened();
+    panel.program(unsaved.name);
     return 0;
   }
   if (line.startsWith('web-ide-written ')) {
     unsaved.written(absolute(line.slice(16)));
+    panel.program(unsaved.name);
     return 0;
   }
   const change = /^web-ide-unsaved ([1-9]\d*)\n([^\n]*)\n([^\n]*)$/.exec(line);
   if (change) {
     unsaved.keep(Number(change[1]), change[2], change[3]);
+    panel.program(unsaved.name);
     return 0;
   }
   if (line.startsWith('web-ide-recover '))
     return unsaved.recover(absolute(line.slice(16))).then(() => 0);
+  // it is about to load a file of the device
+  if (line.startsWith('web-ide-place ')) {
+    const path = line.slice(14);
+    try {
+      files.place(path);
+    } catch (e) {
+      failed(line, e);
+      return 0;
+    }
+    return panel.opening(path.split('/').pop()).then(() => 0);
+  }
   const entry = { command: line, status: null };
   page.commands.push(entry);
   const end = (status) => (entry.status = status);

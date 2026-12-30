@@ -317,6 +317,68 @@ const tests = {
     check('and then has it', world.texts(), ['PRINT 2\n']);
   },
 
+  async 'Download gives the program on the screen, saved or not'() {
+    const tab = await new Tab(new World()).start(), file = HOME + '/x.bas';
+    const got = () => { tab.got = ''; tab.unsaved.download(); return [tab.unsaved.name, tab.got]; };
+    check('the name at the start', tab.unsaved.name, '');
+    tab.types('PRINT 1\n');
+    check('without a name', got(), ['untitled.bas', 'untitled.bas: PRINT 1\n']);
+    tab.saves('Print 1\n', file);
+    check('after a save, the file', got(), ['x.bas', 'x.bas: Print 1\n']);
+    tab.types('PRINT 2\n', HOME, 'x.bas');
+    check('what is not saved', got(), ['x.bas', 'x.bas: PRINT 2\n']);
+    tab.files.set(HOME + '/y.bas', bytes('PRINT 3\r\n'));
+    tab.unsaved.none(HOME + '/y.bas');
+    check('a file that was opened, as it is', got(), ['y.bas', 'y.bas: PRINT 3\r\n']);
+    tab.files.delete(HOME + '/y.bas');
+    check('and when it is gone', [got()[1], tab.told], ['', ['The page does not have the text of y.bas any more.']]);
+    tab.unsaved.none();
+    check('after New', tab.unsaved.name, '');
+  },
+
+  async 'a saved version whose file the page gives another name'() {
+    const file = HOME + '/x.bas', copy = HOME + '/x-copy1.bas';
+    for (const stored of [true, false]) {
+      const world = new World(), tab = await new Tab(world).start();
+      tab.types('PRINT 1\n', HOME, 'x.bas');
+      tab.storage.busy = true;
+      tab.saves('PRINT 1\n', file);
+      await turn();
+      while (world.jobs.length)
+        await world.step();
+      const [old] = world.records.keys();
+      // as Files.place() does it, and then the IDE has loaded the file
+      tab.files.set(copy, tab.files.get(file));
+      tab.unsaved.moved(file, copy);
+      tab.files.set(file, bytes('PRINT 2\n'));
+      tab.unsaved.placed(file);
+      tab.unsaved.download();
+      check('until the IDE has loaded it, Download gives the saved version', tab.got, 'x-copy1.bas: PRINT 1\n');
+      tab.unsaved.none(file);
+      if (stored) {
+        tab.storage.busy = false;
+        await tab.stored();
+        check('no record is left', world.texts(), []);
+        check('told', tab.told, []);
+      } else {
+        tab.hide();
+        await turn();
+        while (world.jobs.length)
+          await world.step();
+        check('the record until then', [...world.records.values()].map((r) => [r.path, r.name, string(r.text)]), [[HOME, 'x-copy1.bas', 'PRINT 1\n']]);
+        check('it is a new one', [old !== undefined, world.records.has(old)], [true, false]);
+      }
+    }
+  },
+
+  async 'a file of the page itself that the browser does not store'() {
+    const tab = await new Tab(new World(), { storage: { error: 'no room' } }).start();
+    tab.files.set(HOME + '/x.bas', bytes('PRINT 1\n'));
+    tab.unsaved.placed(HOME + '/x.bas');
+    await tab.stored();
+    check('told', tab.told.join(), /^The file \/home\/web_user\/x\.bas is lost when this page goes\.\nno room$/);
+  },
+
   async 'the newest of the texts that are left comes first'() {
     for (const last of ['a', 'b']) {
       const world = new World(), a = await new Tab(world).start(), b = await new Tab(world).start();
