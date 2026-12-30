@@ -219,13 +219,16 @@ addToLibrary({
     // buttons, so each change of that mask is a press or a release.
     var bits = [[1, 1], [4, 2], [2, 3], [8, 8], [16, 9]];
     var held = 0, lastMove = null, owner = null;
-    // The mouse's buttons that were down when a message box opened, or went down while it was open: not the
-    // program's until they are up.
-    var stale = 0;
-    for (var type of ['pointerdown', 'pointermove', 'pointerup'])
+    // By pointerId, a mouse or a pen: the buttons that were down when a message box opened, or went down while
+    // it was open. They are not the program's until they are up.
+    var stale = new Map();
+    for (var type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
       window.addEventListener(type, (e) => {
-        if (e.pointerType === 'mouse')
-          stale = s.box ? e.buttons : stale & e.buttons;
+        var still = s.box ? e.buttons : stale.get(e.pointerId) & e.buttons;
+        if (still)
+          stale.set(e.pointerId, still);
+        else
+          stale.delete(e.pointerId);
       }, true);
     var moveTo = (p) => {
       if (!lastMove || lastMove[0] !== p[0] || lastMove[1] !== p[1]) {
@@ -238,7 +241,7 @@ addToLibrary({
     // server emulates the pointer from a touch screen.
     var pointer = (e) => {
       var p = qbrtWebPoint(e);
-      var now = e.pointerType === 'mouse' ? e.buttons & ~stale : e.buttons | 0;
+      var now = e.buttons & ~stale.get(e.pointerId);
       if (e.type === 'pointermove' || e.type === 'pointerdown' && (now & ~held))
         moveTo(p);
       if (e.pointerType === 'touch' && now !== held)
@@ -262,8 +265,8 @@ addToLibrary({
     // everything held is released, where the pointer was last
     s.letGo = () => {
       var p = lastMove || [0, 0];
-      if (s.box)
-        stale = held;
+      if (s.box && held)
+        stale.set(owner, held);
       for (var [bit, x11] of bits)
         if (held & bit)
           qbrtWebQueue(4, x11, 0, 0, p[0], p[1]);
@@ -457,14 +460,15 @@ addToLibrary({
         seen.add(g.index);
         var p = s.pads.get(g.index);
         var std = g.mapping === 'standard';
-        // the button that has answered a message box is up for the program until it is released
+        // what was down when a message box closed is up for the program until it is released
         var mute = s.padMute.get(g.index);
-        if (mute !== undefined && !(g.buttons[mute] && g.buttons[mute].pressed)) {
-          s.padMute.delete(g.index);
-          mute = undefined;
-        }
-        var now = std ? qbrtTouch.fromStandard({ axes: g.axes, buttons: g.buttons.map((b, i) => i === mute ? { pressed: false, value: 0 } : b) })
-                      : { buttons: Array.from(g.buttons, (b) => b.pressed ? 1 : 0), axes: Array.from(g.axes) };
+        var buttons = Array.from(g.buttons, (b, i) => {
+          if (mute && !b.pressed)
+            mute.delete(i);
+          return mute && mute.has(i) ? { pressed: false, value: 0 } : b;
+        });
+        var now = std ? qbrtTouch.fromStandard({ buttons: buttons, axes: g.axes })
+                      : { buttons: buttons.map((b) => b.pressed ? 1 : 0), axes: Array.from(g.axes) };
         if (!p || p.gid !== g.id || p.std !== std) {
           if (p) {
             qbrtWebPadRelease(p);
@@ -482,6 +486,7 @@ addToLibrary({
       for (var [idx, p2] of Array.from(s.pads))
         if (!seen.has(idx)) {
           s.pads.delete(idx);
+          s.padMute.delete(idx);
           qbrtWebPadRelease(p2);
           s.padEvents.push([2, p2.id, 0, 0, 0, 0, 0, 0]);
         }
@@ -887,7 +892,7 @@ addToLibrary({
     var framed = window.parent !== window, entered = true;
     // a pointer's press counts when it began in this box, and not in its first moment: a finger that was on the
     // canvas, or the second tap of two, would answer what nobody has read
-    var shown = performance.now(), presses = new Set();
+    var shown = Infinity, presses = new Set();
     el.addEventListener('pointerdown', (e) => {
       if (e.timeStamp - shown > 300)
         presses.add(e.pointerId);
@@ -926,15 +931,16 @@ addToLibrary({
         for (var g of navigator.getGamepads()) {
           if (!g || !g.connected || g.mapping !== 'standard')
             continue;
-          var is = (i, axis, sign) => !!(g.buttons[i] && g.buttons[i].pressed) || g.axes[axis] * sign > 0.5;
-          var now = { yes: is(0), no: is(1), back: is(14, 0, -1), on: is(15, 0, 1) }, was = pads.get(g.index);
+          var was = pads.get(g.index), before = was || {};
+          // (a stick that trembles in one place does not move twice)
+          var is = (i, axis, sign, held) => !!(g.buttons[i] && g.buttons[i].pressed) || g.axes[axis] * sign > (held ? 0.3 : 0.5);
+          var now = { yes: is(0), no: is(1), back: is(14, 0, -1, before.back), on: is(15, 0, 1, before.on) };
           pads.set(g.index, now);
           body.scrollTop += (is(13, 1, 1) - is(12, 1, -1)) * 6;
           if (!was)
             continue;
           var at = all.indexOf(document.activeElement);
           if (now.yes && !was.yes || now.no && !was.no) {
-            s.padMute.set(g.index, now.yes && !was.yes ? 0 : 1);
             answer(now.yes && !was.yes ? at < 0 ? first : at : last);
             return;
           }
@@ -947,6 +953,9 @@ addToLibrary({
       // cursor, and keys would type nothing there
       close: () => {
         s.box = null;
+        for (var g of navigator.getGamepads ? navigator.getGamepads() : [])
+          if (g && g.connected)
+            s.padMute.set(g.index, new Set(Array.from(g.buttons, (b, i) => b.pressed ? i : -1)));
         el.close();
         el.remove();
         var at = document.activeElement;
@@ -1014,6 +1023,8 @@ addToLibrary({
         qbrtWebQueue(1, k[0], k[1], k[2], 0, 0);
     }
     box.show();
+    // the second of two frames begins after the first has shown it, which takes its time for a long text
+    requestAnimationFrame(() => requestAnimationFrame(() => { shown = performance.now(); }));
     return 1;
   },
 

@@ -272,7 +272,7 @@ const checks = {
     const frame = await t.page.eval('((r) => [r.x, r.y])(document.querySelector("iframe").getBoundingClientRect())');
     if (opt.shots)
       writeFileSync(join(opt.shots, 'web-run-box.png'), Buffer.from((await t.page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-    await sleep(330); // a press in the box's first moment does not count
+    await sleep(400); // a press in the box's first moment does not count
     for (const type of ['mousePressed', 'mouseReleased'])
       await t.page.mouse(type, frame[0] + at[0], frame[1] + at[1], 'left');
     expect('after a click on No', (await t.wait('ended', 'error')).state, 'ended');
@@ -361,7 +361,7 @@ const checks = {
     // out of the box, and back into it with the mouse
     await tab(8);
     await outside('source');
-    await sleep(330);
+    await sleep(400);
     const at = await t.inFrame(`((r) => [r.x + r.width / 2, r.y + r.height / 2])(${box}.querySelectorAll('button')[1].getBoundingClientRect())`);
     const frame = await t.page.eval('((r) => [r.x, r.y])(document.querySelector("iframe").getBoundingClientRect())');
     for (const type of ['mousePressed', 'mouseReleased'])

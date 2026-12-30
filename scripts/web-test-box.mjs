@@ -41,6 +41,7 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   let since = 0;
   const opened = async (what) => {
     await until(what + ': a box', () => page.eval(`(() => { const el = ${BOX}; if (!el || el.dataset.seen) return false; el.dataset.seen = 1; return true; })()`), 5000, 20);
+    await page.eval('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))');
     since = Date.now();
     return look();
   };
@@ -58,7 +59,7 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
       await page.mouse('mouseReleased', x, y, 'left');
     }
   };
-  // a press in the first 300 ms of a box does not count
+  // a press in the first 300 ms after the first frame of a box does not count
   const choose = async (label) => {
     const v = await look();
     await sleep(Math.max(0, since + 330 - Date.now()));
@@ -314,29 +315,31 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   await choose('OK');
   await gives('three boxes', ['answer 1', 'answer 0', 'answer 1', 'down 0  0']);
 
-  // the mouse: a button that is down as the box comes is up for the program, and stays so until it is pressed again
+  // the mouse, or a pen: a button that is down as the box comes is up for the program, and stays so until it is pressed again
   const [x, y] = await page.eval('((r) => [r.left + 5, r.top + 5])(Module.qbrtState().canvas.getBoundingClientRect())');
-  const hold = () => page.mouse('mousePressed', x, y, 'left', { buttons: 1 });
-  const move = (d, buttons) => page.mouse('mouseMoved', x + d, y + d, buttons ? 'left' : 'none', { buttons });
-  const release = () => page.mouse('mouseReleased', x, y, 'left');
-  await hold();
-  await gives('a mouse button', ['mouse-1']);
-  await ask('ok');
-  await press('Enter');
-  await gives('it is up after the box', [...answered(1), 'mouse 0']);
-  await move(3, 1);
-  await release();
-  await gives('its release', []);
-  await ask('ok');
-  await hold();
-  await move(2, 1);
-  await press('Enter');
-  await move(4, 1);
-  await release();
-  await gives('a button that went down beside the box', answered(1));
-  await hold();
-  await release();
-  await gives('the next click', ['mouse-1', 'mouse 0']);
+  for (const pointerType of ['mouse', 'pen']) {
+    const hold = () => page.mouse('mousePressed', x, y, 'left', { buttons: 1, pointerType });
+    const move = (d, buttons) => page.mouse('mouseMoved', x + d, y + d, buttons ? 'left' : 'none', { buttons, pointerType });
+    const release = () => page.mouse('mouseReleased', x, y, 'left', { pointerType });
+    await hold();
+    await gives(pointerType + ': a button', ['mouse-1']);
+    await ask('ok');
+    await press('Enter');
+    await gives(pointerType + ': it is up after the box', [...answered(1), 'mouse 0']);
+    await move(3, 1);
+    await release();
+    await gives(pointerType + ': its release', []);
+    await ask('ok');
+    await hold();
+    await move(2, 1);
+    await press('Enter');
+    await move(4, 1);
+    await release();
+    await gives(pointerType + ': a button that went down beside the box', answered(1));
+    await hold();
+    await release();
+    await gives(pointerType + ': the next click', ['mouse-1', 'mouse 0']);
+  }
 
   // a double click answers one of two boxes at the same place; a click without a pointer, as a screen reader's, counts at once
   let u = await ask('ok', { n: 2 });
@@ -349,6 +352,28 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   check('a double click answers one box', !!await look());
   await page.eval(BOX + '.querySelector("button").click()');
   await gives('a click without a pointer', ['answer 1', 'answer 1', 'down 0  0']);
+
+  // a text that takes long to lay out: a click before the first frame does not answer
+  await page.eval(`(() => {
+    const dialog = HTMLDialogElement.prototype, show = dialog.showModal;
+    dialog.showModal = function () {
+      dialog.showModal = show;
+      show.call(this);
+      for (const end = performance.now() + 400; performance.now() < end;);
+      setTimeout(() => {
+        for (const type of ['pointerdown', 'pointerup', 'click'])
+          this.querySelector('button').dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'mouse', detail: 1 }));
+        window.qbEarly = true;
+      });
+    };
+    return 1;
+  })()`);
+  await ask('yesno');
+  await until('the early click', () => page.eval('!!window.qbEarly'), 3000);
+  await sleep(50);
+  check('a click before the box could be seen does not answer', !!await look());
+  await choose('No');
+  await gives('a click after it', answered(0));
 
   // the wheel is not the program's under a box, on the canvas beside it either
   const wheel = () => page.mouse('mouseWheel', x, y, 'none', { deltaX: 0, deltaY: 100 });
@@ -399,6 +424,32 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   await gives('its release', []);
   await pad(set(0, 1), set(0, 0));
   await gives('A again', ['pad-1', 'pad 0']);
+  // a stick that trembles moves once
+  await ask('yesnocancel');
+  await pad('1', ...[0.53, 0.47, 0.53, 0.47, 0.53].map((v) => `fp.axis(0, 0, ${v})`));
+  same('the button with the focus after a trembling stick', (await look()).focus, 1);
+  await pad('fp.axis(0, 0, 0)', ...tap(0));
+  await gives('the stick, A', answered(2));
+  // A held through a box that a key closes, and the d-pad held when A closes one, are not the program's until they are up
+  await pad(set(0, 1));
+  await gives('A once more', ['pad-1']);
+  await ask('ok');
+  await sleep(100);
+  await press('Enter');
+  await gives('A held through a box', [...answered(1), 'pad 0']);
+  await pad(set(0, 0));
+  await gives('its release after the box', []);
+  await pad(...tap(0));
+  await gives('A pressed anew', ['pad-1', 'pad 0']);
+  await pad(...tap(15));
+  await gives('the d-pad', ['hat 1', 'hat 0']);
+  await ask('yesnocancel');
+  await pad('1', set(15, 1), ...tap(0));
+  await gives('the d-pad held as A answers', answered(2));
+  await pad(set(15, 0));
+  await gives('its release after A', []);
+  await pad(...tap(15));
+  await gives('the d-pad pressed anew', ['hat 1', 'hat 0']);
   await ask('ok', { text: LONG });
   await pad('1', set(13, 1), set(13, 0));
   check('the d-pad scrolls', (await look()).top > 10, (await look()).top);
