@@ -108,7 +108,8 @@
 #     stores and pages that are gone after a transaction. After every
 #     transaction each stored file that the program still has must be stored.
 #     With --check keep --kind tabs, two tabs move the files of an earlier
-#     version of the page at once, each waiting at each step for the other.
+#     version of the page at once, each waiting at each step for the other,
+#     and then change and delete the same files.
 #   - Unless --no-sss: SSS's mock HTTP server (tools/http_mock_server.bas,
 #     built with qb64pe) listens on 127.0.0.1:QBOOSTER_HTTP_PORT (default
 #     18752) and the server forwards /mock/ to it, so the page reaches it as its

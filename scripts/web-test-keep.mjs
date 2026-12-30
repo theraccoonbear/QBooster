@@ -21,7 +21,8 @@
 //   tabs     (keep_ops.bas) two tabs find the files of an earlier version at once: one
 //            waits after each step of the move while the other goes on, by one step or to
 //            the end, or opens the old database late. Each starts with every file, no old
-//            file replaces what the other tab has saved, and a save in each loses none
+//            file replaces what the other tab has saved, and a save in each loses none. Then
+//            both change the same files: none is lost, and there is a copy of each
 //
 // scripts/web-test-ops.mjs checks the rule of ADR-1067 for other orders of operations.
 import { isDeepStrictEqual } from 'node:util';
@@ -208,6 +209,7 @@ async function keepTabs(b, page, t) {
   const paths = (o) => Object.fromEntries(Object.entries(o).map(([p, v]) => [PROG + '/' + p, v]));
   const all = Object.fromEntries(OLD.map(([p, text]) => [p, text === null ? 'folder' : text.length + ' ' + text.slice(0, 8)]));
   const changed = paths(CHANGED);
+  const saved = { ...all, [PROG + '/one.txt']: '3 one', [START + '/two.txt']: '3 two' };
   // files that differ from want; others beside them are no matter
   const differs = (got, want) => Object.keys(want).filter((p) => got[p] !== want[p]).map((p) => `${p} is '${got[p]}', not '${want[p]}'`);
   const check = (what, got, want) => {
@@ -225,12 +227,12 @@ async function keepTabs(b, page, t) {
       check(`${what}: tab ${i + 1} started`, await local(tab), all);
     await run(one, [`w|${PROG}/one.txt|one`]);
     await run(two, [`w|${START}/two.txt|two`]);
-    check(`${what}: stored after a save in each`, await page.eval('qbKeep.stored()'), { ...all, [START + '/two.txt']: '3 two' });
+    check(`${what}: stored after a save in each`, await page.eval('qbKeep.stored()'), saved);
   };
   const again = async (what) => {
     await start(two, 'x');
     await running(two);
-    check(`${what}: loaded again`, await local(two), { ...all, [START + '/two.txt']: '3 two' });
+    check(`${what}: loaded again`, await local(two), saved);
   };
 
   // how many steps the start has
@@ -312,6 +314,36 @@ async function keepTabs(b, page, t) {
         await both(what);
       }
   await again('after the last run');
+
+  // both change and delete the same files
+  await put('fresh', Date.now());
+  for (const tab of tabs) {
+    await start(tab, 'x');
+    await running(tab);
+  }
+  const at2 = (p) => PROG + '/' + p;
+  await run(one, [`w|${at2('edit.txt')}|from one`, `k|${at2('gone.txt')}`, `w|${at2('dir/x.txt')}|x new`]);
+  await run(two, [`w|${at2('edit.txt')}|from two`, `k|${at2('dir/x.txt')}`]);
+  const both1 = { ...paths({ 'a.txt': '5 a old', 'c.txt': '5 c old', dir: 'folder', 'dir/x.txt': '5 x new', 'edit.txt': '8 from two', 'edit-copy1.txt': '8 from one' }) };
+  const only = (what, got, want) => {
+    check(what, got, want);
+    const more = Object.keys(got).filter((p) => !(p in want));
+    if (more.length)
+      bad++, t.fail(`${what}: more files are there: ${more.join(', ')}`);
+  };
+  only('stored after both changed the same files', await page.eval('qbKeep.stored()'), both1);
+  const copies = await two.eval('JSON.stringify(Module.qbrtState().storage.copies)'), told = JSON.stringify([{ file: at2('edit.txt'), copy: at2('edit-copy1.txt') }]);
+  if (copies !== told)
+    bad++, t.fail(`the copies of the second tab are ${copies}, not ${told}`);
+  // at the same moment: whichever is first
+  await Promise.all([run(one, [`w|${at2('c.txt')}|c one`]), run(two, [`w|${at2('c.txt')}|c two`])]);
+  const now = await page.eval('qbKeep.stored()'), last = now[at2('c.txt')] === '5 c one' ? ['5 c one', '5 c two'] : ['5 c two', '5 c one'];
+  const both2 = { ...both1, ...paths({ 'c.txt': last[0], 'c-copy1.txt': last[1] }) };
+  only('stored after both changed a file at once', now, both2);
+  await start(one, 'x');
+  await running(one);
+  only('loaded after it', await local(one), both2);
+  runs++;
   if (!bad)
     t.say(`${runs} orders of the ${steps} steps of two tabs: each starts with every file, and none is lost by a save in each`);
   else

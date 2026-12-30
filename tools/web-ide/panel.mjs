@@ -119,7 +119,7 @@ export class Panel {
 
   tell(text) {
     if (this.#build)
-      this.#later = text;
+      this.#later += (this.#later && '\n') + text;
     else
       this.#add(text);
   }
