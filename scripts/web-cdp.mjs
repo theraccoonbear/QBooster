@@ -176,7 +176,7 @@ export class Browser {
       '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
       `--window-size=${width},${height}`, '--remote-debugging-port=0', `--user-data-dir=${b.dir}`, ...args, 'about:blank',
-    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    ], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // for names of files that are not ASCII
     let err = '';
     const url = await new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('Chrome did not start:\n' + err.slice(-2000))), 30000);

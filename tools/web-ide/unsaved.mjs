@@ -278,9 +278,10 @@ export class Unsaved {
     const at = to.lastIndexOf('/');
     if (this.#file === from)
       this.#file = to;
+    // in a new record, as the old one may be of another page
     for (const saved of this.#saves.filter((s) => whole(s.data) === from)) {
-      saved.data = { ...saved.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) };
-      saved.dirty = true;
+      this.#drop(saved);
+      this.#saves.push(this.#make({ ...saved.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) }, [...(saved.sent ? [saved.id] : []), ...saved.over]));
     }
   }
 

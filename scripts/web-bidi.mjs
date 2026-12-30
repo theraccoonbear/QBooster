@@ -200,7 +200,7 @@ export class Browser {
     b.downloads = join(b.dir, 'downloads');
     mkdirSync(b.downloads);
     writeFileSync(join(b.dir, 'user.js'), Object.entries({ ...PREFS, ...(touch ? TOUCH : {}), 'browser.download.dir': b.downloads }).map(([k, v]) => `user_pref("${k}", ${JSON.stringify(v)});\n`).join(''));
-    b.proc = spawn(firefox, ['--headless', '--no-remote', '--profile', b.dir, '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    b.proc = spawn(firefox, ['--headless', '--no-remote', '--profile', b.dir, '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // as in web-cdp.mjs
     let err = '', timer;
     const address = new Promise((res) => b.proc.stderr.on('data', (d) => {
       err += d;

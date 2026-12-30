@@ -1702,6 +1702,7 @@ const checks = {
       await t.choose(file(named, "'summer\r\n"));
       await t.shows("'summer");
       await t.settled();
+      expect('no message about it', await box(), 'no box');
       expect('a name with a space and accents', await t.download(), named + ": 'summer\r\n");
       // what the file dialog of the IDE shows is what the page put there
       await t.press('Control', 'o');

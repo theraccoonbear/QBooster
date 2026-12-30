@@ -343,11 +343,17 @@ const tests = {
       tab.types('PRINT 1\n', HOME, 'x.bas');
       tab.storage.busy = true;
       tab.saves('PRINT 1\n', file);
+      await turn();
+      while (world.jobs.length)
+        await world.step();
+      const [old] = world.records.keys();
       // as Files.place() does it, and then the IDE has loaded the file
       tab.files.set(copy, tab.files.get(file));
       tab.unsaved.moved(file, copy);
       tab.files.set(file, bytes('PRINT 2\n'));
       tab.unsaved.placed(file);
+      tab.unsaved.download();
+      check('until the IDE has loaded it, Download gives the saved version', tab.got, 'x-copy1.bas: PRINT 1\n');
       tab.unsaved.none(file);
       if (stored) {
         tab.storage.busy = false;
@@ -360,6 +366,7 @@ const tests = {
         while (world.jobs.length)
           await world.step();
         check('the record until then', [...world.records.values()].map((r) => [r.path, r.name, string(r.text)]), [[HOME, 'x-copy1.bas', 'PRINT 1\n']]);
+        check('it is a new one', [old !== undefined, world.records.has(old)], [true, false]);
       }
     }
   },
