@@ -34,7 +34,8 @@
 #      overrides): any check that failed, was cancelled or is still pending
 #      blocks the merge, and its name is printed
 #   4b. the head must have a complete ci run (docs/adr/1802-*.md, addendum for #868):
-#      its newest ci run is finished and green, the gate "All checks pass" succeeded,
+#      its newest ci run is finished and green, it tested the head against main and not against
+#      an earlier base of the pull request, the gate "All checks pass" succeeded,
 #      and every job of the head's ci.yml is there and succeeded. A skipped job counts
 #      only when the run explains it: ios (the gate has checked its path filter),
 #      pages-comment (no test), and first and second of web-llvm when its look and
@@ -247,8 +248,21 @@ without_older() { # stdin: gh pr checks; leaves out the checks of the older ci r
         sub(/.*\/runs\//, "", run) { sub(/\/.*/, "", run); if (index(older, " " run " ")) next }
         { print }'
 }
+# The newest ci run tested the head merged into main, and not into another base that the pull request had
+# before. Its commit is GitHub's merge of the two, which the run names as in scripts/ci-reuse.sh.
+tested_against_main() {
+    commit=$(timeout 60 gh api "repos/{owner}/{repo}/actions/runs/$ci_run" \
+        --jq "[.referenced_workflows[] | select(.ref == \"refs/pull/$n/merge\") | .sha] | unique | select(length == 1)[0]" </dev/null) && [ -n "$commit" ] ||
+        die "ci run $ci_run does not say which commit it tested"
+    parents=$(timeout 60 gh api "repos/{owner}/{repo}/git/commits/$commit" --jq '[.parents[].sha] | join(" ")' </dev/null) ||
+        die "cannot read the commit $commit that ci run $ci_run tested"
+    [ "${parents#* }" = "$sha" ] || die "ci run $ci_run tested another commit than the head $sha"
+    git_ merge-base --is-ancestor "${parents% *}" origin/main 2>/dev/null ||
+        die "ci run $ci_run tested the pull request against ${parents% *}, which is not on main: it needs a run against main (closing and reopening the pull request starts one)"
+}
 complete_run() { # the head's newest ci run has every job
     [ "$state $concl" = "completed success" ] || die "the head's newest ci run $ci_run is not finished and green ($state $concl)"
+    tested_against_main
     jobs=$(timeout 60 gh run view "$ci_run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv' </dev/null) ||
         die "cannot read the jobs of the head's ci run $ci_run"
     wanted=$(git_ show "$sha:.github/workflows/ci.yml" | sed -n '/^jobs:/,$s/^  \([A-Za-z0-9_-]*\):.*/\1/p')

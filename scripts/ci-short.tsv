@@ -3,7 +3,7 @@
 #                     A changed path that is in none runs every job.
 #   job  NAME AREAS   the areas whose changes call for the job, or "always". The jobs that a job
 #                     needs come with it. A job of ci.yml that is not here runs.
-area	light	^(docs/|(README|CLAUDE|CONTEXT)\.md$|LICENSE$|\.gitignore$|\.github/workflows/(nightly|oracle|pages-cleanup|sanitize|sss-behind|sss-bench|sss-determinism|web-llvm)\.yml$|scripts/(adr-index|bless|ci-(gate|ios-paths|reuse|short|summary)|coverage|difftest|merge-pr|nightly-release|sss-behind|sss-pin)(-test)?\.(sh|tsv)$|tools/(difftest|nightly)/)
+area	light	^(docs/|(README|CLAUDE|CONTEXT)\.md$|LICENSE$|\.gitignore$|\.github/workflows/(nightly|oracle|pages-cleanup|sanitize|sss-behind|sss-bench|sss-determinism|web-llvm)\.yml$|scripts/(adr-index|bless|ci-(gate|ios-paths|parts|reuse|short|summary)|coverage|difftest|merge-pr|nightly-release|sss-behind|sss-pin)(-test)?\.(sh|tsv)$|tools/(difftest|nightly)/)
 area	core	^(compiler/|conformance/|runtime/(core|gfx|lib|math|snd|tests)/)
 area	sound	^(runtime/snd/|conformance/(sound|snd_|play_|sss-audio)|scripts/(sound|sss-audio)-)
 area	window	^(runtime/backends/(sdl2|thread|headless)/|conformance/(win_|window|clipboard|dialog|icon_|title_|filedrop|screenmove|desktop))
