@@ -699,6 +699,15 @@ const checks = {
     await consoleAsks(t, 'Name? ');
     await t.click('ide-stop');
     expect('Stop at a question', await t.state(), 'no program|no box|0');
+    // by the keyboard alone: Shift+Tab goes from the line to Stop
+    await t.press('F5');
+    await consoleAsks(t, 'Name? ');
+    await t.page.key('rawKeyDown', 'Tab', 'Tab', 8, { windowsVirtualKeyCode: 9 });
+    await t.page.key('keyUp', 'Tab', 'Tab', 8, { windowsVirtualKeyCode: 9 });
+    await until('the focus on Stop', () => t.ide('document.activeElement.id === "ide-stop"'), 5000);
+    await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+    await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    expect('Stop with the keyboard', await t.state(), 'no program|no box|0');
     await t.press('F5');
     await consoleAsks(t, 'Name? ');
     // the browser's field wants key events with their text, which press does not send

@@ -333,6 +333,24 @@ export async function line(page, tools, touch) {
     for (const c of text)
       await (touch ? p.insert(c) : p.press(/[a-z]/.test(c) ? 'Key' + c.toUpperCase() : /\d/.test(c) ? 'Digit' + c : c === ',' ? 'Comma' : 'Space', c));
   };
+  // Shift+Tab goes from the field to a button before it and Tab comes back, with the text as it was and the cursor at its end
+  const tab = async (modifiers = 0) => {
+    for (const type of ['rawKeyDown', 'keyUp'])
+      await page.key(type, 'Tab', 'Tab', modifiers, { windowsVirtualKeyCode: 9 });
+  };
+  const leaves = async (what) => {
+    const { value } = await look();
+    await page.eval('document.body.prepend(Object.assign(document.createElement("button"), { id: "qb-before" }))');
+    await tab(8);
+    let v = await look();
+    p.check(what + ': Shift+Tab leaves the field', await page.eval('document.activeElement.id') === 'qb-before' && v.value === value, v);
+    await tab();
+    await sleep(50);
+    v = await look();
+    const cursor = await page.eval('((f) => [f.selectionStart, f.selectionEnd].join())(document.querySelector("#console input"))');
+    p.check(what + ': Tab comes back to it', v.focus && v.value === value && cursor === [value.length, value.length].join(), [v, cursor]);
+    await page.eval('document.getElementById("qb-before").remove()');
+  };
   // a tap on the text, not on the field, brings the phone's keyboard
   const tap = async (what) => {
     const v = await look();
@@ -369,6 +387,8 @@ export async function line(page, tools, touch) {
     }
     p.check('a key of the window is not in the line', (await look()).value === '', (await look()).value);
     await type('ada');
+    if (!touch)
+      await leaves('beside a window');
     if (tools.shot)
       await tools.shot('line');
     await enter();
@@ -494,6 +514,31 @@ export async function line(page, tools, touch) {
     await until('the start again', async () => (await look()).text === 'begin\n', 5000);
     await go();
     await asked('the first question again', 'first: ');
+  }
+  if (!touch) {
+    await tab();
+    p.check('Tab types a tab', await look().then((v) => v.focus && v.value === '\t'), await look());
+    await type('a');
+    await leaves('a line');
+    await type('b');
+    p.check('the text goes on after it', (await look()).value === '\tab', (await look()).value);
+    p.check('the way out is named', /Shift\+Tab leaves/.test(await page.eval('document.querySelector("#console input").title')));
+    // Tab, Enter and Space are a link's while it has the focus; a letter is the line's
+    await page.eval(`{ const a = document.getElementById('credits'); a.hidden = false; a.addEventListener('click', (e) => { e.preventDefault(); window.qbClicks = (window.qbClicks ?? 0) + 1; }); a.focus(); }`);
+    await page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+    await page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    await p.press('Space', ' ');
+    let v = await look();
+    p.check('Enter and Space on a link are not the line\'s', await page.eval('window.qbClicks') === 1 && !v.focus && v.value === '\tab' && v.text.endsWith('first: '), v);
+    await tab();
+    v = await look();
+    p.check('nor is Tab', v.value === '\tab' && await page.eval('document.activeElement.id') !== 'credits', v);
+    await page.eval('document.getElementById("credits").focus()');
+    await type('c');
+    v = await look();
+    p.check('a letter is', v.focus && v.value === '\tabc', v);
+    await enter();
+    await asked('the next question', '\tabc\nsecond: ');
   }
   tools.say('lines were typed ' + (touch ? "with the phone's keyboard" : 'with the keyboard'));
 }

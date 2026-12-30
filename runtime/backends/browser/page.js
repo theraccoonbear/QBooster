@@ -176,7 +176,9 @@
   }
 
   Object.entries({ type: 'text', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false',
-    enterkeyhint: 'enter', 'aria-label': 'A line of input for the program', placeholder: coarse ? 'Tap to type' : '' })
+    enterkeyhint: 'enter', 'aria-label': 'A line of input for the program', placeholder: coarse ? 'Tap to type' : '',
+    // the description that a screen reader gives, too
+    title: 'Tab types a tab. Shift+Tab leaves the line.' })
     .forEach(function (a) { field.setAttribute(a[0], a[1]); });
 
   // Module.qbrtStart's askLine
@@ -263,9 +265,16 @@
     field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end');
   }
 
+  // the text that scrolls (Firefox stops at it) or a link has the focus
+  function elsewhere() {
+    var at = document.activeElement;
+    return at === con || !!at && at !== field && at.tabIndex >= 0;
+  }
+
   // Before the browser's own listeners and the program's (browser.js): while the field is there, the keys
   // are its. A key stays with the one it was pressed for until its release. Before the first question of a program without a window they are the program's too, and what
-  // they type is kept, as a terminal keeps it.
+  // they type is kept, as a terminal keeps it. Shift+Tab is the browser's, to leave the field by, and on another
+  // control of the page Tab, Enter and Space are that one's.
   function keys(e) {
     var on = field.parentNode, mine = down[e.code];
     if (e.type === 'keyup') {
@@ -291,6 +300,8 @@
       if (!e.repeat)
         down[e.code] = true;
       e.stopImmediatePropagation();
+      if (plain && (key === 'Tab' && e.shiftKey || /^(Tab|Enter| )$/.test(key) && elsewhere()))
+        return;
       if (document.activeElement !== field && (char || key === 'Backspace' || key === 'Enter'))
         field.focus({ preventScroll: true });
     } else if (char) {
@@ -303,7 +314,7 @@
     if (key === 'Enter' && plain) {
       e.preventDefault();
       enter();
-    } else if (key === 'Tab' && plain) {
+    } else if (key === 'Tab' && plain && !e.shiftKey) {
       e.preventDefault();
       insert('\t');
       if (on)
@@ -315,7 +326,14 @@
   window.addEventListener('keydown', keys, true);
   window.addEventListener('keyup', keys, true);
   field.addEventListener('input', toEnd);
-  field.addEventListener('focus', toEnd);
+  field.addEventListener('focus', function () {
+    toEnd();
+    // a browser selects all of the text when Tab comes to it, and the next key would replace it
+    setTimeout(function () {
+      if (field.selectionStart === 0 && field.selectionEnd === field.value.length)
+        field.setSelectionRange(field.value.length, field.value.length);
+    });
+  });
   con.addEventListener('scroll', function () { atEnd = con.scrollHeight - con.scrollTop - con.clientHeight < 8; });
   // Enter of a keyboard that gives no key for it
   field.addEventListener('beforeinput', function (e) {
