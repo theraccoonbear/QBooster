@@ -529,7 +529,7 @@ The class platform-limited records what each target can offer, not what qbooster
 | `_FULLSCREEN` | function, statement | supported | [win_fullscreen_shown.bas](../conformance/win_fullscreen_shown.bas) |  |
 | `_ICON` | statement | [platform-limited](platforms.md#kw-icon) | [icon_console.bas](../conformance/icon_console.bas) | Window icon; the page's icon in the browser; none in libretro or mobile |
 | `_INPUTBOX$` | function | [platform-limited](platforms.md#kw-inputbox) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | The system's dialog tool on a desktop; the cancelled answer elsewhere |
-| `_MESSAGEBOX` | function, statement | [platform-limited](platforms.md#kw-messagebox) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | SDL's message box; the cancelled answer elsewhere |
+| `_MESSAGEBOX` | function, statement | [platform-limited](platforms.md#kw-messagebox) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | SDL's message box, in the browser a box of the page's; the cancelled answer elsewhere |
 | `_MIDDLE` | keyword | [platform-limited](platforms.md#kw-middle) | [screenmove_forms.bas](../conformance/screenmove_forms.bas) | Clause word of _SCREENMOVE |
 | `_NOTIFYPOPUP` | statement | [platform-limited](platforms.md#kw-notifypopup) | [dialog_statements.bas](../conformance/dialog_statements.bas) | The system's notification tool on a desktop; no effect elsewhere |
 | `_OFF` | keyword | supported | [win_fullscreen_forms.bas](../conformance/win_fullscreen_forms.bas) | Clause word of _FULLSCREEN and _ALLOWFULLSCREEN |

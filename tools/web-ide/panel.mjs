@@ -37,10 +37,28 @@ const STEPS = {
 };
 const at = (id) => document.getElementById(id);
 
+// A key that has closed the program may still be held: its repeats and its release are not for the IDE.
+function letGo(code) {
+  const hear = (e) => {
+    if (e.code !== code)
+      return;
+    if (e.type === 'keyup' || !e.repeat)
+      for (const type of ['keydown', 'keyup'])
+        window.removeEventListener(type, hear, true);
+    if (e.type === 'keyup' || e.repeat) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+  for (const type of ['keydown', 'keyup'])
+    window.addEventListener(type, hear, true);
+}
+
 export class Panel {
   #cancel;
   #build = false;
   #later = '';        // what to tell after the build
+  #key = '';          // the code of the key that is held on the program's page
   #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
 
   constructor(cancel) {
@@ -50,7 +68,10 @@ export class Panel {
     keepVisible(at('ide-program'));
     // the runtime takes every key of the page for the IDE
     for (const type of ['keydown', 'keyup'])
-      at('ide-program').addEventListener(type, (e) => e.stopPropagation());
+      at('ide-program').addEventListener(type, (e) => {
+        e.stopPropagation();
+        this.#key = type === 'keydown' ? e.code : '';
+      });
     at('ide-program').addEventListener('keydown', (e) => {
       if (!this.#program?.ended) {
         // the browser's own F5, Ctrl+R and the like would lose the text in the IDE; these use the button
@@ -170,6 +191,9 @@ export class Panel {
     if (!p)
       return;
     this.#program = null;
+    if (this.#key)
+      letGo(this.#key);
+    this.#key = '';
     p.frame.close();
     at('ide-program').hidden = true;
     // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE

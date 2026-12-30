@@ -92,7 +92,7 @@ runtime/
   backends/wiiu-linux/  `make TARGET=wiiu-linux`: linux.c, the entry and libsysbase's devices and hooks over Linux's 32-bit PowerPC system calls, so programs built with devkitPPC, the Wii U's flags and its newlib run big-endian under build/qemu/qemu-ppc; a test harness, never linked into a Wii U build (ADR-1431)
   backends/android/   the Android app around a program (scripts/android-build.sh): qbrt_android.c, SDL_main (the app's storage as HOME, current and program directory; the APK's assets copied there; qbrt_host_main on SDL's thread), QbrtActivity.java (SDLActivity; arguments and environment from a debuggable build's intent; the process ends with the activity), AndroidManifest.xml (ADR-1072)
   backends/browser/   `make TARGET=wasm BACKEND=browser`: headless.c under the sdl2 layer's renames with browser.c over it, the C half of a web page's backend
-    browser.js  (JS library) the page side: canvas, pointer and focus events, gamepads (standard mapping translated to the native numbering, state seeded and released; ADR-1498), Web Audio, the kept directories (IDBFS; ADR-1067), the host loop stepping qbrt_browser_step (by timers while the page is hidden), the page-hidden file /tmp/qbrt_hidden (ADR-1511)
+    browser.js  (JS library) the page side: canvas, pointer and focus events, gamepads (standard mapping translated to the native numbering, state seeded and released; ADR-1498), Web Audio, the kept directories (IDBFS; ADR-1067), the host loop stepping qbrt_browser_step (by timers while the page is hidden), the page-hidden file /tmp/qbrt_hidden (ADR-1511), the box of _MESSAGEBOX (ADR-1692)
     keys.js  KeyboardEvent.code to HID usage and the X-style modifier state
     touch.js  the touch controls: an on-screen stick, A, B, X, Y, Back and Start reported as an Xbox 360 pad under xpad, laid out beside the canvas (ADR-1071); for a program whose manifest entry has a touch layout, a d-pad and labelled buttons that send the keyboard's key events instead (ADR-1668)
     keyboard.js  a phone's own keyboard read from the text it writes, with a bar of the keys it lacks, for a page that names no touch controls (ADR-1779)
@@ -104,7 +104,7 @@ conformance/     NAME.bas cases
   errors/  for qbooster diagnostics
   failfast/  for forms the runtime reports as not implemented (ADR-0016)
   clipboard-x11/  the programs of scripts/clipboard-test.sh
-  dialog-tools/  the programs of scripts/dialog-test.sh
+  dialog-tools/  the programs of scripts/dialog-test.sh; box.bas also of scripts/web-test.sh
   first lines of a case:
     `' env: NAME=VALUE` sets environment for its run (ADR-1087)
     `' window` marks a window case, blessed under xvfb-run (ADR-1041)
@@ -125,6 +125,7 @@ runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make 
   browser/       NAME.bas with NAME.txt, tests of the page itself that scripts/web-test.sh runs with the input cases
     console_end.bas  END's prompt ends the program at Enter (ADR-1066, ADR-1830)
     ask_line.bas, ask_console.bas  the line of console input in the page, of a console program and of one with a window (ADR-1830)
+    box.bas, box_console.bas  _MESSAGEBOX, a box in the page (ADR-1692)
     long_text.bas  much console text, and programs that print for ever (ADR-1842)
     page_hidden.bas  the file /tmp/qbrt_hidden exists while the page is hidden (ADR-1511)
     auto_frames.bas  how often automatic frames are shown and which of them are drawn (ADR-1066)
@@ -285,7 +286,7 @@ scripts/         one entry a line, in order of name
   web-serve.py  serves a web build on 127.0.0.1; --proxy forwards a path to another local server
   web-site.sh  the Pages site from apps/apps.json and the built pages: gallery, one runtime/page.js, apps/NAME/; --pages DIR takes the web-app-NAME artifacts
   web-site-test.sh  the site in headless Chrome: gallery, redirect of old SSS links, SSS at apps/sss/; ADR-1550
-  web-test.sh with web-test.mjs and web-cdp.mjs  input cases, files kept across reloads, HTTP against SSS's mock, and SSS in headless Chrome over the DevTools protocol; web-load-test.mjs loads a page with each of its files missing, cut short or silent, by web-faults.mjs, a server that does so; ADR-1067; with touches on an emulated phone screen: the touch controls' pad, mouse cases a finger can give, SSS's layout; ADR-1071; web-test-text.mjs, much console text and Stop while it is printed; ADR-1842
+  web-test.sh with web-test.mjs and web-cdp.mjs  input cases, files kept across reloads, HTTP against SSS's mock, and SSS in headless Chrome over the DevTools protocol; web-load-test.mjs loads a page with each of its files missing, cut short or silent, by web-faults.mjs, a server that does so; ADR-1067; with touches on an emulated phone screen: the touch controls' pad, mouse cases a finger can give, SSS's layout; ADR-1071; web-test-text.mjs, much console text and Stop while it is printed; ADR-1842; web-test-box.mjs, _MESSAGEBOX; ADR-1692
   web-unpublished-test.sh  the run page, the compiler and the kit are named only in an allowed list of lines and files, so that no workflow or script publishes them
   wiiu-rpx.sh  a program's libretro core built with make TARGET=wiiu, no fused multiply-add, linked into RetroArch's Wii U port as NAME.rpx and NAME.elf with RetroArch's own elf2rpl, optionally with an SD card layout; ADR-1431
   windows-sss.sh  SSS for Windows as one sss.exe: SDL2 2.32.10 from its pinned release built static with its configure script under MSYS2, linked through SDL2_CONFIG with -static, build/windows/dist/sss.exe and a zip holding only it; ADR-1462
