@@ -64,6 +64,31 @@ export async function outputs(page) {
   };
 }
 
+// runtime/tests/qbasic_sound.bas, built with --qbasic-sound: web-test.mjs --check qbasicsound (docs/adr/1914-*.md).
+// The program compares its pace with the one measured; here its two tunes, of 6.35 s each without the last rest, are
+// to be heard without a gap, though the program goes on beside them. The rests between notes are of .05 s at most.
+export async function qbasicSound(page, { say, fail }) {
+  const output = () => page.eval('qbrtPage.output');
+  await page.eval('__sound.record(Module.qbrtState().audio)', { awaitPromise: true });
+  await until('the recorder', () => page.eval('!!__sound.node'));
+  await page.eval(`Module.qbrtFS.writeFile('/tmp/go', '')`);
+  await until('the program to end', () => page.eval(`qbrtPage.phase !== 'running'`), 60000);
+  const said = (await output()).trim().split(/ *\n/), want = ['39 fit:-1', 'one more waits for the first to end:-1', 'ready',
+    'title: steps too early: 0  most in time:-1', 'YOU WON: steps too early: 0  most in time:-1', 'after MF a SOUND waits for the queue:-1'];
+  const paced = said.join('\n') === want.join('\n');
+  if (!paced)
+    fail(`the pace is not the one measured:\n${said.join('\n')}`);
+  const tunes = await page.eval(`(() => { const r = [], rate = __sound.context.sampleRate;
+    for (const [at, l] of __sound.heard) for (let i = 0; i < l.length; i++) if (Math.abs(l[i]) > 1e-4) {
+      const t = (at + i) / rate, last = r[r.length - 1];
+      if (last && t - last[1] < 0.08) last[1] = t; else r.push([t, t]); }
+    return r.map(([a, b]) => b - a); })()`);
+  if (tunes.length !== 2 || tunes.some((s) => Math.abs(s - 6.35) > 0.1))
+    fail(`two tunes of 6.35 s are heard as pieces of ${tunes.map((s) => s.toFixed(2)).join(', ')} s`);
+  if (paced)
+    say(`the steps of two loops come as in the DOS build, beside tunes of ${tunes.map((s) => s.toFixed(2)).join(' and ')} s without a gap`);
+}
+
 export async function sound(page, { say, fail, begin, kind }) {
   const go = (name) => page.eval(`Module.qbrtFS.writeFile('/tmp/${name}', '')`);
   const quiet = () => page.eval('Module.qbrtState().audio.currentTime > Module.qbrtState().audioEnd + 0.2');

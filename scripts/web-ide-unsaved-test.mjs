@@ -6,6 +6,7 @@
 //   SEED  only this one of the random orders, with its steps
 // Run by scripts/web-ide-unsaved-test.sh; exits 1 when a check fails.
 import { readFileSync } from 'node:fs';
+import { Store, Tab as FilesTab } from './browser-files-world.mjs';
 
 const HOME = '/home/web_user';
 const PLACE = 'qbooster:/apps/ide/:unsaved';
@@ -392,6 +393,42 @@ const tests = {
     next.saves('PRINT 2\n', HOME + '/x.bas');
     await next.stored();
     check('the records after Save in a kept folder', world.texts(), []);
+  },
+  // The kept files are those of browser.js here. A tab with a page made before #900 stores its whole state
+  async 'a saved file that a tab with an older page removes'() {
+    const store = new Store(), old = new FilesTab(store, true), files = new FilesTab(store);
+    const world = new World(), tab = new Tab(world);
+    tab.storage = files.storage;
+    await tab.start();
+    const save = (text) => {
+      files.write('x.bas', text);
+      files.asks();
+      tab.saves(text, HOME + '/x.bas');
+    };
+    await tab.put('PRINT 1\n', HOME, 'x.bas');
+    check('the record', world.texts(), ['PRINT 1\n']);
+    // the older page is first at the database
+    old.write('y.bas', 'y');
+    old.asks();
+    save('PRINT 1\n');
+    await world.advance(200);
+    check('while the file waits', [world.texts(), store.files()], [['PRINT 1\n'], {}]);
+    await files.stored();
+    await tab.stored();
+    check('stored', [world.texts(), store.files()], [[], { 'x.bas': 'PRINT 1\n', 'y.bas': 'y' }]);
+    await old.save('y.bas', 'y again');
+    check('removed', store.files(), { 'y.bas': 'y again' });
+    await tab.put('PRINT 2\n', HOME, 'x.bas');
+    check('a change is in a record, whatever is stored', world.texts(), ['PRINT 2\n']);
+    // the next write-back is of another file
+    await files.save('z.bas', 'z');
+    await tab.stored();
+    check('the saved text is back, and the record stays', [world.texts(), store.files()], [['PRINT 2\n'], { 'x.bas': 'PRINT 1\n', 'y.bas': 'y again', 'z.bas': 'z' }]);
+    await old.save('y.bas', 'y');
+    save('PRINT 2\n');
+    await files.stored();
+    await tab.stored();
+    check('saved after the older page', [world.texts(), store.files()], [[], { 'x.bas': 'PRINT 2\n', 'y.bas': 'y', 'z.bas': 'z' }]);
   },
   async 'the same text saved again where the browser keeps it'() {
     const world = new World(), tab = await new Tab(world).start();

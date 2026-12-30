@@ -267,6 +267,14 @@ export function shell(line, nowait) {
   }
 }
 
+// Files that another tab has changed too are not lost, and the IDE cannot know (docs/adr/1067-*.md)
+export function otherTabs(copies, older) {
+  if (older)
+    panel.tell('Another tab with an older version of this page is open and can replace what is saved here: close that tab.');
+  for (const { file, copy } of copies)
+    panel.tell(`${file} was also saved in another tab. That version is kept as ${copy}.`);
+}
+
 // The last second of typing may not be stored yet (unsaved.mjs), and a built program is only in the page's memory
 window.addEventListener('beforeunload', (e) => {
   if (window.qbrtPage.phase === 'running')

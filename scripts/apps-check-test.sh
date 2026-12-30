@@ -108,6 +108,10 @@ for p in '{ "file": "apps/gallery/pictures/revolution.png" }' '{ "file": "apps/g
     picture "$p" >"$T/m-picture-bad.json"
     check "manifest: picture $p is refused" 1 "$CHK" --manifest "$T/m-picture-bad.json"
 done
+jq '.apps[0].qbasic_sound = true' "$T/m-touch.json" >"$T/m-sound.json"
+check "manifest: qbasic_sound" 0 "$CHK" --manifest "$T/m-sound.json"
+jq '.apps[0].qbasic_sound = "yes"' "$T/m-touch.json" >"$T/m-sound-text.json"
+check "manifest: qbasic_sound as text" 1 "$CHK" --manifest "$T/m-sound-text.json"
 check "manifest: no apps" 1 "$CHK" --manifest "$T/m-empty.json"
 echo 'not json' >"$T/m-bad.json"
 check "manifest: not JSON" 1 "$CHK" --manifest "$T/m-bad.json"

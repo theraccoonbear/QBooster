@@ -21,6 +21,8 @@
 #   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds, and X
 #     reads no more than a string that was made shorter now holds
 #     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md);
+#   - with qbooster --qbasic-sound, PLAY and SOUND after MB keep the pace measured with a DOS build and
+#     make the same samples; without it they return at once (runtime/tests/qbasic_sound.bas; docs/adr/1914-*.md);
 #   - 65536 VARPTR$ names fit at once, those of variables that are gone are used again, and
 #     freeing strings costs the same with a full table (runtime/tests/varptr_many.bas).
 #
@@ -51,13 +53,13 @@ check() { # NAME CONDITION-EXIT-STATUS
     if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi
 }
 
-build() { # NAME [SOURCE]
+build() { # NAME [SOURCE [FLAG]]
     local list=() link=()
     if [ "$target" = wasm-asyncify ]; then
         list=(--asyncify-list "$T/$1.only")
         link=(scripts/asyncify-link.sh "$T/$1.only")
     fi
-    timeout 30 build/qbooster ${list[@]+"${list[@]}"} "${2:-conformance/$1.bas}" -o "$T/$1.c" &&
+    timeout 30 build/qbooster ${3:+"$3"} ${list[@]+"${list[@]}"} "${2:-conformance/$1.bas}" -o "$T/$1.c" &&
         timeout 120 ${link[@]+"${link[@]}"} "$CC" $CFLAGS -Iruntime/core -o "$T/$1" "$T/$1.c" $LIBS
 }
 
@@ -217,6 +219,32 @@ EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
 check "VARPTR$: entries are used again, and freeing strings does not search the table" $ok
 [ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
+
+# qbooster --qbasic-sound (ADR-1914)
+build qbasic_sound runtime/tests/qbasic_sound.bas --qbasic-sound; check "qbasic_sound builds with --qbasic-sound" $?
+build qbasic_none runtime/tests/qbasic_sound.bas; check "qbasic_sound builds without it" $?
+d=$T/qbasic
+RUN_TIMEOUT=60 run qbasic_sound "$d" QBRT_AUDIO_DRAIN=never
+cat >"$d/want.txt" <<'EOF'
+39 fit:-1 
+one more waits for the first to end:-1 
+ready
+title: steps too early: 0  most in time:-1 
+YOU WON: steps too early: 0  most in time:-1 
+after MF a SOUND waits for the queue:-1 
+EOF
+[ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
+check "--qbasic-sound: 39 entries fit, and two loops keep the pace of a DOS build" $ok
+[ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
+for name in qbasic_sound qbasic_none; do
+    run $name "$T/$name.d" QBASIC_SOUND_TEST=short QBRT_AUDIO_WAV=out.wav QBRT_AUDIO_DRAIN=never
+done
+[ "$(cat "$T/qbasic_none.d/out.txt")" = "39 fit:-1 
+one more waits for the first to end: 0 " ]; check "without --qbasic-sound the queue has no limit" $?
+[ -s "$T/qbasic_none.d/out.wav" ] && cmp -s "$T/qbasic_none.d/out.wav" "$T/qbasic_sound.d/out.wav"; check "--qbasic-sound: the same samples" $?
+grep -v ' qbrt_qbasic_sound = 1;$' "$T/qbasic_sound.c" | cmp -s - "$T/qbasic_none.c"; check "--qbasic-sound: one line of the generated C" $?
+timeout 30 build/qbooster --qbasic-sounds runtime/tests/qbasic_sound.bas >/dev/null 2>"$T/usage.txt"
+[ $? = 2 ] && grep -q '^usage: .*\[--qbasic-sound\]' "$T/usage.txt"; check "--qbasic-sounds is refused" $?
 
 if [ "$fail" -ne 0 ]; then
     echo "headless-output-test: $fail failed"

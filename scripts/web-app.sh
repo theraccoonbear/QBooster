@@ -75,6 +75,7 @@ touch=$(jq -c --arg n "$NAME" '.apps[] | select(.name == $n) | .touch // empty' 
 [ -z "$touch" ] || args+=(--touch "$touch")
 credit=$(app .credit.author)
 [ -z "$credit" ] || args+=(--credits)
+[ "$(app .qbasic_sound)" != true ] || args+=(--qbasic-sound)
 scripts/web-build.sh "${args[@]}" "$ROOT/$path/$entry" "$OUT" || die "the build failed (see above)"
 [ -f "$OUT/index.html" ] || die "no $OUT/index.html"
 

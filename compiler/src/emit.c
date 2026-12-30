@@ -785,6 +785,12 @@ void emit_set_watchdog(int on) {
     watchdog = on;
 }
 
+static int qbasic_sound; /* qbooster --qbasic-sound */
+
+void emit_set_qbasic_sound(int on) {
+    qbasic_sound = on;
+}
+
 /* The back-edge check of the watchdog (ADR-1062); nothing without --watchdog. */
 static void emit_watchdog(Emitter *E) {
     if (watchdog)
@@ -3807,6 +3813,8 @@ void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_
     sb_printf(out, "    (void)qbm;\n    " RT("end") "(0);\n}\n");
 
     sb_printf(out, "\nvoid " RT("program") "(void) {\n    size_t qbm = " RT("tmp_mark") "();\n    (void)qbm;\n");
+    if (qbasic_sound)
+        sb_puts(out, "    " RT("qbasic_sound") " = 1;\n");
     if (prog->windowed || prog->screen_hide)
         sb_printf(out, "    " RT("gfx_startup") "(%d, %d, %d);\n", prog->windowed, prog->screen_hide, prog->console_only);
     if (prog->resize)

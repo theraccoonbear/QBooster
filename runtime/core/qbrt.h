@@ -244,6 +244,7 @@ void qbrt_wave(uint32_t voice, const void *data, int64_t bytes, uint32_t frames,
 double qbrt_play_func(uint32_t voice, int32_t passed);     /* PLAY(n): seconds still to play */
 void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t waveform, float param, uint32_t voice,
                 int32_t option, int32_t passed);           /* SOUND; passed: 1 f and ticks, 2 volume, 4 pan, 8 waveform, 16 parameter, 32 voice; option 1 WAIT, 2 RESUME */
+extern int32_t qbrt_qbasic_sound; /* 1: after MB, SOUND and PLAY wait while the queue is full (qbooster --qbasic-sound) */
 void qbrt_snd_finish(void); /* at END and SYSTEM: hands the staged samples to the backend */
 
 /* ---- PRINT -------------------------------------------------------------- */

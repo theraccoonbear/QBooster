@@ -24,7 +24,7 @@ compiler/src/
   embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   libshim.[ch]   the libraries DECLARE LIBRARY may name: each C name and signature the runtime shims (ADR-1048), and the allowlist of an unnamed block (ADR-1592)
   asyncify.[ch]  the ASYNCIFY_ONLY list of a generated program: the functions that can reach a yield, from the C it wrote and a table of the runtime's yielding calls (ADR-1064)
-  main.c         CLI: qbooster [--watchdog] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]; qbooster --asyncify-runtime
+  main.c         CLI: qbooster [--watchdog] [--qbasic-sound] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]; qbooster --asyncify-runtime
 runtime/
   platform.h     the platform interface
   core/qbrt.h    API used by generated code; inline numeric helpers (qbr, pow2, CINT...)
@@ -113,6 +113,7 @@ conformance/     NAME.bas cases
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
   play_varptr.bas  what X and = of PLAY and DRAW do differently from qb64pe on purpose, run by scripts/headless-output-test.sh (ADR-1339)
+  qbasic_sound.bas  the pace of SOUND and PLAY after MB with --qbasic-sound, against times measured with a DOS build, run by scripts/headless-output-test.sh and scripts/web-test.sh (ADR-1914)
   varptr_many.bas  65536 VARPTR$ names at once and their entries used again, run by scripts/headless-output-test.sh (ADR-1597)
   alloc_count/   programs with a file of runtime/core compiled in and its allocator calls counted, run by scripts/alloc-count-test.sh (#790)
   end_wait/      dump.c, linked into a program by scripts/end-wait-test.sh: at exit writes the display page's cells or pixels (ADR-1628)
@@ -175,7 +176,8 @@ scripts/         one entry a line, in order of name
   bless-test.sh
   web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs  what the IDE's page does with unsaved text, under node with stand-ins for the browser, skipped without node; ADR-1762
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page, web-test-revolution.mjs a program that wants capitals; ADR-1779
-  web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622
+  browser-files-test.sh with browser-files-test.mjs  what several tabs of a page store of their kept files, under node, in random orders; its stand-ins, browser-files-world.mjs, are used by web-ide-unsaved-test.mjs too; ADR-1067
+  web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622, ADR-1914
   browser-keys-test.sh with browser-keys-filter.mjs  every key case through keys.js under node
   cc-cached.sh  compile one C file to an object; with QBOOSTER_CC_CACHE, reuse the object of an identical earlier compile, keyed on the preprocessed source, the command line and the toolchain; cc-program.sh compiles each part through it when QBOOSTER_CC_CACHE is set; ADR-1307
   cc-program.sh  compiles a translated program, a split one's parts in parallel, and links it; ADR-1309
@@ -342,7 +344,7 @@ docs/platforms.md what each target does with the platform-limited keywords, and 
 - **run page**: the page that turns typed BASIC into a running program without a server (`build/web-run-pages`, sources in `tools/web-run/`): `build.mjs` (the Builder, which knows no page, for the browser IDE too) runs qbooster, Clang and LLD in web workers (`worker.mjs`), and `frame.mjs` runs the module in a sandboxed frame (`program.js`). The page itself is for local use (ADR-1731).
 - **IDE page**: the QB64-PE IDE built by QBooster as a page (`build/web-ide`, sources in `tools/web-ide/`), whose Run builds with the run page's Builder. The Pages site has it at `apps/ide/` and `ide/`, exactly the approved files, without help files (ADR-1767); the guards are `scripts/web-unpublished-test.sh`, `scripts/apps-check.sh --site` and `scripts/web-ide-check.sh` (ADR-1711).
 - **site**: what the Pages site serves (`build/site`): a gallery at the root, `runtime/page.js` and each publishable app of `apps/apps.json` as a web build under `apps/NAME/` (an `in-repo` or `pin` app is built by `scripts/web-app.sh` in its own CI job, `web-app-NAME` artifact; ADR-1639; a `pin` app, a third-party game built unmodified from its checkout at the commit of `oracle-programs.ref`, also gets `LICENSE.txt` and `credits.html` and a credit on its gallery card, ADR-1654); a pull request's preview is the same under `pr-N/`. SSS is tested there at `sss.ref` and published, off pull requests, at the newest green commit of its `master`, or as it was when that does not build or start, which the card and `credits.html` name (ADR-1773). A **refresh** is the daily `ci` run on a commit that a complete run has tested already: it has the site's jobs only, and builds nothing when nothing has changed. The daily workflow `sss-behind` is red when the published SSS lags; it is no red `main`, and is read at the start of a session. Old SSS links to the root (page parameters or a fragment) are redirected to `apps/sss/` by a script in the gallery's page (ADR-1550).
-- **kept directory**: a directory of a web build's file system that the page keeps across visits in IndexedDB, an IDBFS mount written back at the program's yields: `/home/web_user` (the program's `$HOME`), the program's own directory when the build packages nothing in it, and each `web-build.sh --persist DIR`; one database per page directory, written in one transaction (ADR-1067).
+- **kept directory**: a directory of a web build's file system that the page keeps across visits in IndexedDB, an IDBFS mount written back at the program's yields: `/home/web_user` (the program's `$HOME`), the program's own directory when the build packages nothing in it, and each `web-build.sh --persist DIR`; one database per page directory, written in one transaction (ADR-1067). A page stores and removes only what it has changed itself; of a file that two tabs have changed, the version stored first stays beside the other as `NAME-copyN.EXT`.
 - **dev image / dev container**: the image built from `tools/container/Containerfile` (Ubuntu 24.04 pinned by digest, libc and compilers at the versions in `tools/container/pinned-packages.txt`, qb64pe in `/opt/qb64pe`) and a container run from it by `scripts/dev.sh CMD...`. The reproducible environment for builds, tests and blessing; CI's Linux jobs use it. Each container has its own copy of the qb64pe install and its own install lock (ADR-1083).
 - **probe**: one labelled line of a generated difftest program (`PRINT "p17:"; expr`, or a store and its PRINT); probes only read shared variables, so each can be compared, regenerated and reduced alone (ADR-0010).
 - **straight-through / host-driven mode**: the program runs to its end on the process's thread and calls the platform itself (the default), or a host owns the loop and steps it from yield to yield through platform.h section 9 (`QBRT_EXEC=host` on the desktop: a program thread with a 64 MiB stack, in strict alternation with the host thread). Same output, same exit status, same generated C (ADR-1062).
@@ -350,6 +352,7 @@ docs/platforms.md what each target does with the platform-limited keywords, and 
 - **host call**: `qbrt_host_call(fn, arg)`: a backend's work that runs on the host thread while the program waits, inside the step and unseen by the host (`qbrt_plat_ctx_call`); straight through, a plain call. The sdl2 backend makes every SDL call this way, so its window, events, presentation, audio device and controllers live on the host thread (ADR-1222).
 - **poll budget**: how long a host-driven program may run since its last yield (or the end of its last wait) before a poll point yields; one 60 Hz frame by default, `QBRT_POLL_BUDGET_NS` on the desktop (0: the stress setting, a yield at every poll point).
 - **watchdog**: `qbooster --watchdog`: `if (--qbrt_wd_left < 0) qbrt_watchdog();` on every loop back-edge (DO, WHILE, FOR, a backward GOTO or ON GOTO), a poll yield every 1025 back-edges; off by default, and then the C has no check.
+- **qbasic-sound**: `qbooster --qbasic-sound`: after `PLAY "MB"`, `SOUND` and `PLAY` hold the program up while 38 entries wait behind the one that sounds (a `SOUND` is one, a note two), as measured with a DOS build; off by default, and then the queue has no limit, as in qb64pe (ADR-1914). In `apps/apps.json`: `"qbasic_sound": true`.
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)
 
