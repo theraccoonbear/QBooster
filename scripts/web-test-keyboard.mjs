@@ -522,6 +522,7 @@ export async function line(page, tools, touch) {
     p.check('the cursor of an empty line', await page.eval(`(async () => { const f = document.querySelector('#console input'); let n = 0; f.setSelectionRange = () => n++; f.blur(); f.focus(); await new Promise((r) => setTimeout(r, 50)); delete f.setSelectionRange; return n; })()`) === 0);
     await tab();
     p.check('the way out is shown once Tab has typed', await hint() === 'Shift+Tab leaves this line,false,true', await hint());
+    p.check('a screen reader has it from the title alone', await page.eval('document.getElementById("way").getAttribute("aria-hidden")') === 'true');
     p.check('Tab types a tab', await look().then((v) => v.focus && v.value === '\t'), await look());
     await type('a');
     await leaves('a line');

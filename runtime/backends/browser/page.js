@@ -185,6 +185,7 @@
   var way = document.createElement('div');
   way.id = 'way';
   way.textContent = 'Shift+Tab leaves this line';
+  way.setAttribute('aria-hidden', 'true');     // the field's title says it
 
   // Module.qbrtStart's askLine
   function askLine(text) {
