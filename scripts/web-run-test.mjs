@@ -273,6 +273,17 @@ const checks = {
     expect('a question is output', (await t.state()).times.output > 0, true);
     await t.click('stop');
     expect('Stop at a question', await t.state().then((s) => [s.state, s.frames, s.run, s.stop].join()), 'idle,0,true,false');
+    // by the keyboard alone: Shift+Tab goes to the editor and from there to Stop
+    await t.start(ASKS);
+    await asks(t, 'Name? ');
+    for (const [id, held] of [['source', 8], ['', 0], ['source', 8], ['stop', 8]]) {
+      await t.page.key('rawKeyDown', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await t.page.key('keyUp', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await until('the focus on ' + (id || 'the line'), () => id ? t.page.eval('document.activeElement.id === "' + id + '"') : t.inFrame('document.hasFocus() && document.activeElement.matches("#console input")'), 5000);
+    }
+    await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+    await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    expect('Stop with the keyboard', await t.state().then((s) => [s.state, s.frames, s.run, s.stop].join()), 'idle,0,true,false');
     await t.start(ASKS);
     await asks(t, 'Name? ');
     const old = t.frames.length;

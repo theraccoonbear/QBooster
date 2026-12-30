@@ -699,6 +699,26 @@ const checks = {
     await consoleAsks(t, 'Name? ');
     await t.click('ide-stop');
     expect('Stop at a question', await t.state(), 'no program|no box|0');
+    // by the keyboard alone: Shift+Tab goes from the line to Stop
+    await t.press('F5');
+    await consoleAsks(t, 'Name? ');
+    for (const [what, held] of [['Stop', 8], ['the line', 0], ['Stop', 8]]) {
+      await t.page.key('rawKeyDown', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await t.page.key('keyUp', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await until('the focus on ' + what, () => held ? t.ide('document.activeElement.id === "ide-stop"') : t.inFrame('document.hasFocus() && document.activeElement.matches("#console input")'), 5000);
+    }
+    // Enter is held for longer than the program is there: none of it comes to the IDE's text
+    const enter = async () => {
+      for (let i = 0; i < 6; i++)
+        await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r', autoRepeat: i > 0 });
+      await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    };
+    await enter();
+    expect('Stop with the keyboard', await t.state(), 'no program|no box|0');
+    await t.settled();
+    await t.type("'here");
+    // behind the four lines of the program, whose numbers the IDE shows
+    await t.shows(/^\S*\s*5 *'here/);
     await t.press('F5');
     await consoleAsks(t, 'Name? ');
     // the browser's field wants key events with their text, which press does not send
@@ -709,8 +729,11 @@ const checks = {
     await consoleAsks(t, 'Hello, Ada\n\nPress enter to continue');
     await t.press('Enter');
     expect('its output', await t.output(), 'Name? Hello, Ada\n\nPress enter to continue\n');
-    await t.press('Enter');
+    await enter();
     expect('the page after it', await t.state(), 'no program|no box|0');
+    await t.settled();
+    await t.type("'there");
+    await t.shows("'here'there");
     await t.program('$CONSOLE:ONLY\nPRINT "done"\nEND\n');
     await t.run();
     await consoleAsks(t, 'done\n\nPress enter to continue');
