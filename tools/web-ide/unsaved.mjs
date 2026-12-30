@@ -7,7 +7,8 @@
 //   unsaved.keep(position, folder, name);     // a change that is not saved
 //   unsaved.written(file);                    // the IDE has written the text to this file
 //   unsaved.none(file);                       // nothing is unsaved; the file of the program, '' without one
-//   unsaved.placed(file);                     // the page itself has written this file
+//   unsaved.moved(file, other);               // the page itself has given this file another name
+//   unsaved.placed(file);                     // and has written this one
 //   unsaved.name                              // of the program on the screen, '' when there is nothing to download
 //   unsaved.download();                       // that program, saved or not, as a file of the person's own
 //   await unsaved.recover(file);              // the answer to the IDE's question was Yes
@@ -33,11 +34,13 @@ const whole = ({ path, name }) => (path + '/' + name).replace(/\/+/g, '/');
 // not crypto.randomUUID, which a page without HTTPS does not have
 const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 const reason = (e) => e?.message || String(e);
-// The bytes as they are, in a file that the browser puts where it puts downloads
+// The bytes as they are, in a file that the browser puts where it puts downloads. It may ask where, for as long as the
+// person likes: the address is good until the next one
+let given = '';
 function give(name, data) {
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
-  Object.assign(document.createElement('a'), { href: url, download: name || 'untitled.bas' }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  URL.revokeObjectURL(given);
+  given = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+  Object.assign(document.createElement('a'), { href: given, download: name || 'untitled.bas' }).click();
 }
 
 // The text of an entry, its lines ended by line feeds, or null when it is not a whole entry. All numbers have
@@ -267,6 +270,17 @@ export class Unsaved {
       this.#own = null;
       this.#tries = 0;
       this.#write();
+    }
+  }
+
+  // A saved version that the browser may not have yet is now looked for, and offered, under the other name
+  moved(from, to) {
+    const at = to.lastIndexOf('/');
+    if (this.#file === from)
+      this.#file = to;
+    for (const saved of this.#saves.filter((s) => whole(s.data) === from)) {
+      saved.data = { ...saved.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) };
+      saved.dirty = true;
     }
   }
 

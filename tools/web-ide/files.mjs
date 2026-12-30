@@ -14,7 +14,11 @@
 const LIMIT = 2e6;
 const LONGEST = 255;       // bytes of a name, as in the write-back of the kept files
 
+// A program in the binary form of QuickBASIC 4.5, QBX or VBDOS, by the marks that BinaryFormatCheck of the IDE goes by.
+// The IDE does not load it, as the converter is not in this build
+const binary = (data) => data[0] === 0xfc && [0, 2, 8].includes(data[1]) && data.includes(0);
 const bytesOf = (text) => new TextEncoder().encode(text).length;
+const last = (path) => path.split('/').pop();
 const equal = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 // The first characters of a text that have so many bytes at most, whole ones
@@ -42,15 +46,17 @@ function named(name, tail = '') {
 
 // The name of a file of the device as one of the IDE's: without a path and without characters that nobody sees
 export function clean(name) {
-  const last = name.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u{fffd}]/gu, '').split(/[\/\\]/).pop().trim();
-  return /^\.{0,2}$/.test(last) ? 'untitled.bas' : named(last);
+  const end = name.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u{fffd}]/gu, '').split(/[\/\\]/).pop().trim();
+  return /^\.{0,2}$/.test(end) ? 'untitled.bas' : named(end);
 }
 
 export class Files {
   #panel;
   #unsaved;
   #flag = '';                // the file by which the IDE knows that there is one to open, with its path
-  #waiting = new Map();      // the bytes by path: of the one that the IDE asks about, and of a later one
+  #waiting = new Map();      // the bytes by path, of these two:
+  #asked = '';               // the one that the IDE has taken last, and may be asking about
+  #newest = '';
 
   constructor(panel, unsaved) {
     this.#panel = panel;
@@ -64,7 +70,7 @@ export class Files {
   async open(file) {
     const name = clean(file.name);
     if (file.size > LIMIT)
-      return this.#panel.tell(`${name} is too large: it has ${(file.size / 1e6).toFixed(1)} MB, and this page opens files of up to ${LIMIT / 1e6} MB.`);
+      return this.#panel.tell(`${name} is too large: it has ${file.size.toLocaleString('en')} bytes, and this page opens files of up to ${LIMIT.toLocaleString('en')}.`);
     let data;
     try {
       data = new Uint8Array(await file.arrayBuffer());
@@ -73,26 +79,37 @@ export class Files {
     }
     if (!data.length)
       return this.#panel.tell(`${name} is empty.`);
+    if (binary(data))
+      return this.#panel.tell(`${name} is a program in the binary form of an old QuickBASIC, which the IDE cannot read here. Save it as text in QuickBASIC first.`);
     if (window.qbrtPage.phase !== 'running')
       return this.#panel.tell('The IDE has ended. Reload the page to open a file.');
-    const path = (Module.qbrtState().storage?.dirs[0] ?? '/home/web_user') + '/' + name;
-    this.#waiting.delete(path);
+    let path = (Module.qbrtState().storage?.dirs[0] ?? '/home/web_user') + '/' + name;
+    if (FS.analyzePath(path).exists && !FS.isFile(FS.stat(path).mode)) {
+      const folder = path;
+      path = this.#beside(path);
+      this.#panel.tell(`${folder} is a folder here. The file gets the name ${path}.`);
+    }
+    const taken = !FS.analyzePath(this.#flag).exists, instead = !taken && this.#newest !== path ? this.#newest : '';
+    if (taken)
+      this.#asked = this.#newest;
+    this.#newest = path;
+    for (const other of this.#waiting.keys())
+      if (other !== this.#asked)
+        this.#waiting.delete(other);
     this.#waiting.set(path, data);
-    if (this.#waiting.size > 2)
-      this.#waiting.delete(this.#waiting.keys().next().value);
     FS.writeFile(this.#flag, path + '\n');
-    this.#look(name, data);
+    this.#look(path, data, instead);
   }
 
   // The IDE looks for the file while it waits for a key in the editor, and not in a menu or a window of its own
-  #look(name, data) {
+  #look(path, data, instead) {
     setTimeout(() => {
-      if (![...this.#waiting.values()].includes(data) || !FS.analyzePath(this.#flag).exists)
+      if (this.#newest !== path || this.#waiting.get(path) !== data || !FS.analyzePath(this.#flag).exists)
         return;
       if (this.#panel.busy)
-        this.#look(name, data);
+        this.#look(path, data, instead);
       else
-        this.#panel.tell(`The IDE opens ${name} when its menu or window is closed.`);
+        this.#panel.tell(`The IDE opens ${last(path)} when its menu or window is closed${instead && `, and not ${last(instead)}`}.`);
     }, 1500);
   }
 
@@ -107,6 +124,7 @@ export class Files {
         return;
       const copy = this.#beside(path);
       FS.rename(path, copy);
+      this.#unsaved.moved(path, copy);
       this.#panel.tell(`There was another ${path} here. It is kept as ${copy}.`);
     }
     FS.writeFile(path, data);

@@ -336,6 +336,42 @@ const tests = {
     check('after New', tab.unsaved.name, '');
   },
 
+  async 'a saved version whose file the page gives another name'() {
+    const file = HOME + '/x.bas', copy = HOME + '/x-copy1.bas';
+    for (const stored of [true, false]) {
+      const world = new World(), tab = await new Tab(world).start();
+      tab.types('PRINT 1\n', HOME, 'x.bas');
+      tab.storage.busy = true;
+      tab.saves('PRINT 1\n', file);
+      // as Files.place() does it, and then the IDE has loaded the file
+      tab.files.set(copy, tab.files.get(file));
+      tab.unsaved.moved(file, copy);
+      tab.files.set(file, bytes('PRINT 2\n'));
+      tab.unsaved.placed(file);
+      tab.unsaved.none(file);
+      if (stored) {
+        tab.storage.busy = false;
+        await tab.stored();
+        check('no record is left', world.texts(), []);
+        check('told', tab.told, []);
+      } else {
+        tab.hide();
+        await turn();
+        while (world.jobs.length)
+          await world.step();
+        check('the record until then', [...world.records.values()].map((r) => [r.path, r.name, string(r.text)]), [[HOME, 'x-copy1.bas', 'PRINT 1\n']]);
+      }
+    }
+  },
+
+  async 'a file of the page itself that the browser does not store'() {
+    const tab = await new Tab(new World(), { storage: { error: 'no room' } }).start();
+    tab.files.set(HOME + '/x.bas', bytes('PRINT 1\n'));
+    tab.unsaved.placed(HOME + '/x.bas');
+    await tab.stored();
+    check('told', tab.told.join(), /^The file \/home\/web_user\/x\.bas is lost when this page goes\.\nno room$/);
+  },
+
   async 'the newest of the texts that are left comes first'() {
     for (const last of ['a', 'b']) {
       const world = new World(), a = await new Tab(world).start(), b = await new Tab(world).start();

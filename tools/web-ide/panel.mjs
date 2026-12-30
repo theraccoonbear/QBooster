@@ -13,7 +13,10 @@
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
 //   panel.device({ open(file) {}, download() {} });  // what the two buttons do
 //   panel.opens(); panel.program(name);       // the IDE can open a file; what Download gives, '' for nothing
+//   await panel.opening(name); panel.opened(); // the IDE loads a file, in which the page can stand still: it is drawn before
 //   panel.busy                                // a build runs
+//
+// Shift+F6 goes to the buttons of the strip and Tab to the next ones, those of the boxes too; Escape goes back to the IDE.
 //
 // A program that showed a window goes away when it ends, as its window does on a desktop. The text of a
 // console program, or of one that ended with a status, stays until a key or Close.
@@ -42,9 +45,9 @@ const STYLE = `
 #ide-box[hidden], #ide-program[hidden], #ide-box [hidden] { display: none; }
 #ide-side button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
 const HTML = `
-<div id="ide-files"><button type="button" id="ide-open" disabled>Open from this device</button><button type="button" id="ide-download" disabled>Download</button><input type="file" id="ide-file" hidden></div>
+<div id="ide-files"><button type="button" id="ide-open" title="Shift+F6 goes to the buttons, Escape back to the IDE" aria-keyshortcuts="Shift+F6" disabled>Open from this device</button><button type="button" id="ide-download" disabled>Download</button><input type="file" id="ide-file" hidden></div>
 <div id="ide-program" tabindex="-1" hidden><div><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
-<div id="ide-side"><div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-status" role="status"></span></div><div id="ide-offers" role="status"></div></div>`;
+<div id="ide-side"><div role="status" aria-atomic="false"><div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-status"></span></div></div><div id="ide-offers" role="status"></div></div>`;
 
 const MB = (bytes) => (bytes / 1e6).toFixed(0);
 const STEPS = {
@@ -101,12 +104,40 @@ export class Panel {
       this.#close();
     });
     at('ide-stop').addEventListener('click', () => this.#close());
+    this.#keys();
     at('ide-button').addEventListener('click', () => {
+      at('ide-button').blur();
       if (this.#build)
         this.#cancel();
       else
         this.idle();
     });
+  }
+
+  // Of the buttons beside the IDE
+  #keys() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'F6' || !e.shiftKey || e.ctrlKey || e.altKey || this.#program)
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      document.querySelector('#ide-files button:enabled')?.focus();
+    });
+    for (const id of ['ide-files', 'ide-side'])
+      for (const type of ['keydown', 'keyup'])
+        at(id).addEventListener(type, (e) => {
+          // pressed in the IDE, perhaps, which then has to know that it is up
+          if (type === 'keyup' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key))
+            return;
+          e.stopPropagation();
+          if (![' ', 'Enter', 'Tab'].includes(e.key))
+            e.preventDefault();
+          // a button gives the focus back when it is pressed
+          if (type === 'keydown' && ['Enter', 'Escape'].includes(e.key))
+            letGo(e.code);
+          if (type === 'keydown' && e.key === 'Escape')
+            document.activeElement.blur();
+        });
   }
 
   get busy() {
@@ -141,6 +172,25 @@ export class Panel {
     at('ide-download').disabled = !name;
     if (at('ide-download').textContent !== label)
       at('ide-download').title = at('ide-download').textContent = label;
+  }
+
+  opening(name) {
+    if (at('ide-box').hidden)
+      this.#box('', 'Close', '');
+    at('ide-status').textContent = 'Opening ' + name;
+    // the second frame comes when the first has been drawn; a page that nobody sees has none
+    return new Promise((drawn) => {
+      requestAnimationFrame(() => requestAnimationFrame(drawn));
+      setTimeout(drawn, 300);
+    });
+  }
+
+  opened() {
+    if (this.#build)
+      return;
+    at('ide-status').textContent = '';
+    if (!at('ide-text').textContent)
+      at('ide-box').hidden = true;
   }
 
   building() {

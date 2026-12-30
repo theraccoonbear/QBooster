@@ -1647,6 +1647,21 @@ const checks = {
       expect('its text', await t.download(), "untitled.bas: 'mine\n");
       expect('the focus after a press', await t.ide('document.activeElement.id.startsWith("ide-")'), false);
 
+      const focus = () => t.ide('document.activeElement.id');
+      const key = async (k, code, more) => { await t.page.key('keyDown', k, k, 0, { windowsVirtualKeyCode: code, ...more }); await t.page.key('keyUp', k, k, 0, { windowsVirtualKeyCode: code }); };
+      await t.press('Shift', 'F6');
+      expect('the focus after Shift+F6', await focus(), 'ide-open');
+      await key('Tab', 9);
+      expect('and Tab', await focus(), 'ide-download');
+      expect('Download with Enter', await t.download(() => key('Enter', 13, { text: '\r' })), "untitled.bas: 'mine\n");
+      expect('the focus after Enter', await focus(), '');
+      await t.press('Shift', 'F6');
+      await key('Escape', 27);
+      expect('the focus after Escape', await focus(), '');
+      await t.type(' too');
+      await t.shows("'mine too");
+      await t.settled();
+
       const text = '$CONSOLE:ONLY\r\nPRINT "from the device"; 6 * 7\r\nSYSTEM\r\n\'\xe9';
       const chosen = file('prog.bas', text);
       await t.choose(chosen);
@@ -1700,14 +1715,18 @@ const checks = {
       await t.settled();
 
       await t.choose(file('big.bas', 'x'.repeat(2000001)));
-      await until('the message about a large file', async () => /^big\.bas is too large: it has 2\.0 MB, and this page opens files of up to 2 MB\.$/.test(await box()), 5000).catch((e) => failures.push(e.message));
+      await until('the message about a large file', async () => /^big\.bas is too large: it has 2,000,001 bytes, and this page opens files of up to 2,000,000\.$/.test(await box()), 5000).catch((e) => failures.push(e.message));
       await t.click('ide-button');
       const line = "'" + 'a line of a large file '.repeat(2) + '\n', most = "'the largest\n" + line.repeat(Math.floor(1999900 / line.length));
+      await t.ide(`window.__drawn = []; (function look(at) { if (document.getElementById('ide-status').textContent === 'Opening most.bas') __drawn.push(at); requestAnimationFrame(look); })(0); 1`);
       const start = Date.now();
       await t.choose(file('most.bas', most));
       await t.shows("'the largest", 60000);
       const took = Date.now() - start;
       await t.settled();
+      const drawn = await t.ide('__drawn');
+      expect(`Opening is drawn before the file is loaded (${drawn.slice(0, 3).map(Math.round)})`, drawn.length > 1 && drawn[1] - drawn[0] < 1000, true);
+      expect('and is gone then', await box(), 'no box');
       expect('a file at the limit', await t.ide("FS.stat('/home/web_user/most.bas').size"), most.length);
       expect('requests elsewhere', t.requests.filter((u) => new URL(u).host !== new URL(opt.url).host).join(), '');
       await t.works('files of the device');

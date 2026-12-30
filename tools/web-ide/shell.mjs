@@ -247,6 +247,7 @@ export function shell(line, nowait) {
   const none = /^web-ide-none(?:\n([^\n]*)\n([^\n]*))?$/.exec(line);
   if (none) {
     unsaved.none(none[2] && absolute(none[2], absolute(none[1])));
+    panel.opened();
     panel.program(unsaved.name);
     return 0;
   }
@@ -265,12 +266,14 @@ export function shell(line, nowait) {
     return unsaved.recover(absolute(line.slice(16))).then(() => 0);
   // it is about to load a file of the device
   if (line.startsWith('web-ide-place ')) {
+    const path = line.slice(14);
     try {
-      files.place(line.slice(14));
+      files.place(path);
     } catch (e) {
       failed(line, e);
+      return 0;
     }
-    return 0;
+    return panel.opening(path.split('/').pop()).then(() => 0);
   }
   const entry = { command: line, status: null };
   page.commands.push(entry);
