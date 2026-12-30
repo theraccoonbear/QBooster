@@ -26,6 +26,8 @@
 #define TAU_D 6.28318530717958647693
 
 #define PSG_VOICES 4
+/* the entries that wait behind the one that sounds in a full queue of a DOS build, measured (ADR-1914) */
+#define QUEUE_ENTRIES 38
 #define CUSTOM_WAVEFORM_FRAMES_MIN 2
 
 /* PSG::WaveformType */
@@ -323,6 +325,11 @@ static float custom_sample(Custom *c) {
     return out;
 }
 
+/* the frames at which n entries of the queue start; only the last QUEUE_ENTRIES + 1 are kept */
+typedef struct {
+    uint64_t at[QUEUE_ENTRIES + 1], n;
+} Marks;
+
 /* PSG */
 typedef struct {
     int init;
@@ -348,6 +355,11 @@ typedef struct {
     int dots;
     int play_it;
     double end_s; /* the platform clock instant the queued frames end at */
+    /* with qbrt_qbasic_sound, the entries in buf and in paused, and the instants at which the last
+     * QUEUE_ENTRIES + 1 of those in the queue start */
+    Marks buf_marks, paused_marks;
+    double start_s[QUEUE_ENTRIES + 1];
+    uint64_t starts;
 } Psg;
 
 static Psg psgs[PSG_VOICES];
@@ -566,18 +578,43 @@ static void psg_generate(Psg *p, double wave_duration, int mix) {
     }
 }
 
-static void push_frames(Psg *p, const float (*lr)[2], size_t n) {
+int32_t qbrt_qbasic_sound;
+
+/* An entry of the queue starts here, frame frames into the string that is made: a SOUND, or a
+ * note's sound, or its rest (ADR-1914). */
+static void queue_entry(Psg *p, uint64_t frame) {
+    if (qbrt_qbasic_sound)
+        p->buf_marks.at[p->buf_marks.n++ % (QUEUE_ENTRIES + 1)] = frame;
+}
+
+/* the sound that is not queued yet is dropped, and its entries */
+static void drop_buffer(Psg *p) {
+    p->buf_marks.n = 0;
+    p->buf_len = 0;
+}
+
+/* the first mark that is kept */
+static uint64_t marks_from(const Marks *m) {
+    return m->n > QUEUE_ENTRIES + 1 ? m->n - (QUEUE_ENTRIES + 1) : 0;
+}
+
+static void push_frames(Psg *p, const float (*lr)[2], size_t n, Marks *m) {
     double now = now_s();
     if (p->end_s < now)
         p->end_s = now;
+    for (uint64_t i = marks_from(m); i < m->n; i++)
+        p->start_s[p->starts++ % (QUEUE_ENTRIES + 1)] = p->end_s + (double)m->at[i % (QUEUE_ENTRIES + 1)] / (double)p->rate;
+    m->n = 0;
     p->end_s += (double)n / (double)p->rate;
     qbrt_snd_mix((unsigned)(p - psgs), &lr[0][0], n);
 }
 
 /* PSG::PushBufferForPlayback */
 static void psg_push_buffer(Psg *p) {
-    if (!p->buf_len)
+    if (!p->buf_len) {
+        p->buf_marks.n = 0;
         return;
+    }
     size_t n = p->buf_len;
     float (*lr)[2] = malloc(n * sizeof *lr);
     if (!lr) {
@@ -601,9 +638,13 @@ static void psg_push_buffer(Psg *p) {
             p->paused_cap = cap;
         }
         memcpy(p->paused + p->paused_len, lr, n * sizeof *lr);
+        Marks *m = &p->paused_marks;
+        for (uint64_t i = marks_from(&p->buf_marks); i < p->buf_marks.n; i++)
+            m->at[m->n++ % (QUEUE_ENTRIES + 1)] = p->paused_len + p->buf_marks.at[i % (QUEUE_ENTRIES + 1)];
+        p->buf_marks.n = 0;
         p->paused_len += n;
     } else {
-        push_frames(p, (const float (*)[2])lr, n);
+        push_frames(p, (const float (*)[2])lr, n, &p->buf_marks);
     }
     free(lr);
     p->buf_len = 0;
@@ -617,8 +658,17 @@ static double remaining(const Psg *p) {
 
 /* PSG::AwaitPlaybackCompletion */
 static void psg_await(Psg *p) {
-    if (p->background || p->is_paused)
+    if (p->is_paused)
         return;
+    if (p->background) {
+        /* a full queue: until the entry QUEUE_ENTRIES before the last one starts */
+        if (qbrt_qbasic_sound && p->starts > QUEUE_ENTRIES) {
+            double wait = p->start_s[p->starts % (QUEUE_ENTRIES + 1)] - now_s();
+            if (wait > 0)
+                qbrt_delay(wait);
+        }
+        return;
+    }
     double t = remaining(p) * 0.95 - 0.25;
     if (t > 0)
         qbrt_delay(t);
@@ -628,7 +678,7 @@ static void psg_pause(Psg *p, int state) {
     p->is_paused = state;
     if (!state) {
         if (p->paused_len)
-            push_frames(p, (const float (*)[2])p->paused, p->paused_len);
+            push_frames(p, (const float (*)[2])p->paused, p->paused_len, &p->paused_marks);
         p->paused_len = 0;
     }
 }
@@ -650,11 +700,12 @@ static void resume_voices(void) {
 static void psg_sound(Psg *p, double frequency, double ticks) {
     psg_set_frequency(p, frequency);
     double d = ticks / 18.2;
-    p->buf_len = 0;
+    drop_buffer(p);
     if (!buf_resize(p, (size_t)(d * p->rate), 1))
         return;
     memset(p->buf, 0, p->buf_len * sizeof *p->buf);
     psg_generate(p, d, 0);
+    queue_entry(p, 0);
     psg_push_buffer(p);
     psg_await(p);
 }
@@ -711,7 +762,7 @@ next_string:
             }
             if (play_depth == PLAY_STACK || (xlen && (xbyte == start || play_runs(xbyte, base)))) {
                 /* the notes that are not queued yet are dropped */
-                p->buf_len = 0;
+                drop_buffer(p);
                 p->mix_cursor = 0;
                 p->play_it = 0;
                 p->dots = 0;
@@ -891,8 +942,10 @@ next_string:
             uint64_t noteFrames = (uint64_t)(p->duration * p->rate);
             if (p->mix_cursor + noteFrames > p->buf_len && !buf_resize(p, p->mix_cursor + noteFrames, 1))
                 return;
-            if (currentChar != ',')
+            if (currentChar != ',') {
+                queue_entry(p, p->mix_cursor);
                 p->mix_cursor += noteFrames;
+            }
             p->play_it = 1;
             followUp = 0;
             if (currentChar == ',')
@@ -1025,8 +1078,12 @@ next_string:
                 return;
             if (noteOffset > -45)
                 psg_generate(p, p->duration * (1.0 - p->pause), p->mix_cursor != p->buf_len);
-            if (currentChar != ',')
+            if (currentChar != ',') {
+                queue_entry(p, p->mix_cursor);
+                if (noteOffset > -45 && p->pause > 0)
+                    queue_entry(p, p->mix_cursor + (uint64_t)(p->duration * (1.0 - p->pause) * p->rate));
                 p->mix_cursor += noteFrames;
+            }
             p->play_it = 1;
             noteShifted = 0;
             followUp = 0;

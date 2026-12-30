@@ -15,3 +15,7 @@ mars-rescue/quit
 artillery/match
 artillery/duel
 deepcable/main
+revolution/unmodified
+revolution/win
+revolution/lose
+revolution/leave

@@ -49,7 +49,7 @@ const apart = (a, b) => a[2] <= b[0] + 1 || b[2] <= a[0] + 1 || a[3] <= b[1] + 1
 const sides = (r) => [r.x, r.y, r.x + r.w, r.y + r.h];
 const codes = (text) => [...text].map((c) => 'key ' + (c === '<' ? 8 : c === '\n' ? 13 : c.charCodeAt(0)));
 
-class Phone {
+export class Phone {
   constructor(page, { say, fail, shot }) {
     Object.assign(this, { page, say, fail, shot, read: 0 });
   }

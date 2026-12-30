@@ -8,6 +8,7 @@ on:
     paths:
       - "conformance/**"
       - "apps/artillery/**"
+      - "apps/revolution/**"
       - "scripts/bless*.sh"
       - "scripts/sss-audio-oracle.sh"
       - "scripts/sound-oracle.sh"

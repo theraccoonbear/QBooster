@@ -97,8 +97,9 @@ var qbrtKeyboard = ((touch, keys) => {
   // 'next' (held until the next key is up) or 'locked'. mark(m) puts a mark for
   // Pace in the queue that emit's events go to.
   class Typist {
-    constructor(emit, { mark = () => {}, caps = () => false, onchange = () => {} } = {}) {
-      Object.assign(this, { emit, mark, caps, onchange });
+    // capitals: a letter is a capital one, whatever the keyboard gives (controls)
+    constructor(emit, { mark = () => {}, caps = () => false, capitals = false, onchange = () => {} } = {}) {
+      Object.assign(this, { emit, mark, caps, capitals, onchange });
       this.mods = new Map();
     }
 
@@ -146,6 +147,8 @@ var qbrtKeyboard = ((touch, keys) => {
     // the characters as key presses; returns those that no key gives
     type(text) {
       const none = [];
+      if (this.capitals && !this.mods.size)
+        text = text.replace(/[a-z]/g, (c) => c.toUpperCase());
       for (const c of plain(text)) {
         const key = US.get(c);
         if (!key) {
@@ -467,7 +470,7 @@ var qbrtKeyboard = ((touch, keys) => {
     constructor(stage, canvas, host, actions, own, onEnable) {
       super(stage, null, onEnable);
       Object.assign(this, { canvas, host, own });
-      this.typist = new Typist(host.emit, { mark: host.mark, caps: host.caps, onchange: () => this.show() });
+      this.typist = new Typist(host.emit, { mark: host.mark, caps: host.caps, capitals: host.capitals, onchange: () => this.show() });
       this.keypad = new touch.KeyPad(host.emit);
       this.keys = actions.map((a) => ({ id: a.label, label: a.label, codes: a.keys, chord: true, title: a.label })).concat(KEYS);
       this.state = 'closed';
@@ -495,7 +498,7 @@ var qbrtKeyboard = ((touch, keys) => {
       const root = this.root = document.createElement('div');
       root.className = 'qbrt-keys';
       const area = this.area = document.createElement('textarea');
-      for (const [name, value] of Object.entries({ autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false',
+      for (const [name, value] of Object.entries({ autocapitalize: this.typist.capitals ? 'characters' : 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false',
         writingsuggestions: 'false', inputmode: 'text', tabindex: '-1', 'aria-label': 'Keyboard input for the program' }))
         area.setAttribute(name, value);
       this.bar = document.createElement('div');
@@ -898,7 +901,9 @@ var qbrtKeyboard = ((touch, keys) => {
   //                           the same with a button for the phone's keyboard
   //   { "keyboard": { "actions": [ { "label": TEXT, "keys": [CODE, ...] }, ... ] } }
   //                           the phone's keyboard with more keys on its bar, each a press of all its codes
-  // controls() gives { own: null, 'pad' or the keys' layout, keyboard, actions }, or throws.
+  //   { "keyboard": { "capitals": true } }, also beside actions
+  //                           letters are capitals, for a program that wants Caps Lock on
+  // controls() gives { own: null, 'pad' or the keys' layout, keyboard, actions, capitals }, or throws.
   function controls(spec, known) {
     const wrong = (what) => { throw new Error('the touch layout: ' + what); };
     if (spec === undefined || spec === null || spec === 'keyboard')
@@ -920,10 +925,12 @@ var qbrtKeyboard = ((touch, keys) => {
       return { own, keyboard: keyboard === true, actions: [] };
     if (own)
       wrong('keyboard must be true beside other controls');
-    if (!keyboard || typeof keyboard !== 'object' || Object.keys(keyboard).join() !== 'actions' || !Array.isArray(keyboard.actions))
-      wrong('keyboard must be true or have actions');
+    const { actions = [], capitals = false, ...more } = Object(keyboard);
+    if (!keyboard || typeof keyboard !== 'object' || !Object.keys(keyboard).length || Object.keys(more).length || !Array.isArray(actions) ||
+        'capitals' in keyboard && capitals !== true)
+      wrong('keyboard must be true, or have actions or capitals (true)');
     const names = new Set(['open', ...[...FIXED, ...KEYS, MORE].map((k) => k.id)]);
-    for (const a of keyboard.actions) {
+    for (const a of actions) {
       if (!a || Object.keys(a).sort().join() !== 'keys,label' || typeof a.label !== 'string' || !a.label.trim())
         wrong('an action needs a label and keys');
       if (names.has(a.label))
@@ -932,7 +939,7 @@ var qbrtKeyboard = ((touch, keys) => {
       if (!Array.isArray(a.keys) || !a.keys.length || !a.keys.every((c) => typeof c === 'string' && known(c)))
         wrong('action ' + a.label + ': keys must be key codes');
     }
-    return { own: null, keyboard: true, actions: keyboard.actions };
+    return { own: null, keyboard: true, actions, capitals };
   }
 
   return { US, Pace, Typist, PAD, edit, Editor, FIXED, KEYS, MORE, CELL, barLayout, viewLayout, KeyboardControls, controls };

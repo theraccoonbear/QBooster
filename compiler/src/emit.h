@@ -30,5 +30,8 @@ void emit_program(EmitOutput *o, Program *prog, SemaResult *sr, const char *src_
 /* on: a watchdog check on every loop back-edge (DO, WHILE, FOR, backward
  * GOTO); off (the default) emits none (docs/adr/1062-*.md) */
 void emit_set_watchdog(int on);
+/* on: the program sets the runtime's limit of the queue of SOUND and PLAY
+ * (qbooster --qbasic-sound). Off by default. */
+void emit_set_qbasic_sound(int on);
 
 #endif

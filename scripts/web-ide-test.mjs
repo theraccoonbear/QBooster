@@ -1,7 +1,7 @@
 // The checks of the IDE page (scripts/web-ide.sh, docs/adr/1711-*.md) in headless Chrome. Called by
-// scripts/web-ide-test.sh.
+// scripts/web-ide-test.sh. Some of them in Firefox too (docs/adr/1811-*.md): scripts/web-firefox-test.sh.
 //
-// usage: node scripts/web-ide-test.mjs --chrome BIN --url URL [--show 1] [--site 1 [--version V] [--between FILE]] [NAME...]
+// usage: node scripts/web-ide-test.mjs --chrome BIN|--firefox BIN --url URL [--show 1] [--site 1 [--version V] [--between FILE]] [NAME...]
 //   URL serves the page; NAME: only these checks (default: all but site)
 //   --site 1: URL is the site's apps/ide/, whose button opens the IDE (docs/adr/1767-*.md); the check site is for
 //   it only. --version: the version that must be used, and no other. --between: a program that is run when that
@@ -9,12 +9,13 @@
 //   after which the site must have another version
 //   --show 1: a failed check prints the IDE's screen. For local use only: CI's logs are public, and the
 //   screen has the IDE's texts (#708). Nothing here takes or keeps a screenshot.
-// The IDE is used as a person would: its keys are Chrome's key events, and its screen is read from the
+// The IDE is used as a person would: its keys are the browser's key events, and its screen is read from the
 // canvas by the shapes of the runtime's 8 by 16 font. Prints one line per check, with the times and the
 // memory measured; exits 0 when all pass.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { Browser as Firefox } from './web-bidi.mjs';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { VIEW } from './web-test-keyboard.mjs';
 
@@ -25,8 +26,8 @@ for (let i = 2; i < process.argv.length; i++) {
   else
     names.push(process.argv[i]);
 }
-if (!opt.chrome || !opt.url) {
-  console.error('usage: web-ide-test.mjs --chrome BIN --url URL [--show 1] [NAME...]');
+if (!opt.chrome === !opt.firefox || !opt.url || (opt.firefox && !names.length)) {
+  console.error('usage: web-ide-test.mjs --chrome BIN|--firefox BIN --url URL [--show 1] [NAME...] (Firefox: the names of the checks)');
   process.exit(2);
 }
 
@@ -91,7 +92,6 @@ class Ide {
     t.phone = phone;
     t.chrome = browser;
     t.log = [];
-    t.contexts = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
     t.requests = [];
@@ -122,18 +122,11 @@ class Ide {
         window.__pause = 0;
         setInterval(() => { const now = performance.now(); __pause = Math.max(__pause, now - last); last = now; }, 10); }`);
     t.dialogs = [];
-    t.page.on((m) => {
-      if (m.method === 'Page.javascriptDialogOpening') {
-        t.dialogs.push(m.params.type);
-        t.page.send('Page.handleJavaScriptDialog', { accept: t.leaves === true });
-      }
-      if (m.method === 'Runtime.executionContextCreated')
-        t.contexts.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
-      if (m.method === 'Network.requestWillBeSent' && /^http/.test(m.params.request.url))
-        t.requests.push(m.params.request.url);
+    await t.page.onDialog((type) => {
+      t.dialogs.push(type);
+      return t.leaves === true;
     });
-    await t.page.send('Network.enable');
-    t.main = (await t.page.send('Page.getFrameTree')).frameTree.frame.id;
+    await t.page.onRequest((url) => t.requests.push(url));
     await t.enter(files);
   }
 
@@ -192,9 +185,10 @@ class Ide {
     } else {
       await t.ide('window.__old = 1');
       t.leaves = true;
-      t.page.send('Page.reload').catch(() => {});
+      t.page.reload().catch(() => {});
     }
-    await until('the next visit', () => t.page.eval('!window.__old && !!window.qbrtPage').catch(() => false));
+    // on the site it begins with the button
+    await until('the next visit', () => t.page.eval('!window.__old && !!(window.qbrtPage || document.getElementById("open"))').catch(() => false));
     await t.enter(files);
   }
 
@@ -232,21 +226,14 @@ class Ide {
   }
 
   // a press of Open from this device, and this file chosen in the browser's window
-  async choose(path, press = () => this.click('ide-open')) {
-    await this.page.send('Page.setInterceptFileChooserDialog', { enabled: true });
-    let window = null;
-    this.page.on((m) => { if (m.method === 'Page.fileChooserOpened') window ??= m.params; });
-    await press();
-    await until('the window for a file', () => window, 5000);
-    await this.page.send('DOM.setFileInputFiles', { files: [path], backendNodeId: window.backendNodeId });
+  choose(path, press = () => this.click('ide-open')) {
+    return this.page.chooseFile(press, path);
   }
 
   // a press of Download: the name and the bytes, a character for each
   async download(press = () => this.click('ide-download')) {
-    await this.ide(`window.__got = ''; HTMLAnchorElement.prototype.click = function () { window.__got = fetch(this.href).then((r) => r.arrayBuffer())
-      .then((b) => this.download + ': ' + Array.from(new Uint8Array(b), (c) => String.fromCharCode(c)).join('')); }; 1`);
-    await press();
-    return this.ide('__got');
+    const { name, data } = await this.page.download(press);
+    return name + ': ' + data.toString('latin1');
   }
 
   async tap(x, y) {
@@ -274,7 +261,7 @@ class Ide {
         await this.page.key('keyUp', '', 'Enter', 0, { windowsVirtualKeyCode: 13 });
       } else {
         await this.page.key('rawKeyDown', '', 'Unidentified', 0, { windowsVirtualKeyCode: 229 });
-        await this.page.send('Input.insertText', { text: c });
+        await this.page.insertText(c);
         await this.page.key('keyUp', '', 'Unidentified', 0, { windowsVirtualKeyCode: 229 });
       }
   }
@@ -288,6 +275,12 @@ class Ide {
     let lines = [];
     await until('the program to show ' + what, async () => (lines = read(await this.inFrame(SCREEN).catch(() => []))).some((l) => l.startsWith(what)), ms)
       .catch((e) => failures.push(e.message + (opt.show ? '\n' + lines.join('\n') : '')));
+  }
+
+  // the program with a window waits for a key at END, which drops those that came before
+  async programEnds() {
+    await this.programShows('Press any key to continue');
+    await until('the wait at END', () => this.inFrame('Module.qbrtState().waitStart !== null'), 5000);
   }
 
   async shows(what, ms = 15000) {
@@ -380,11 +373,7 @@ class Ide {
   }
 
   async inFrame(expression) {
-    const context = this.contexts.findLast((c) => c.frame !== this.main);
-    const r = await this.page.send('Runtime.evaluate', { expression, contextId: context.id, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails)
-      throw new Error('in the frame: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
-    return r.result.value;
+    return this.page.frame(expression);
   }
 
   // the text of a console program that has ended
@@ -413,20 +402,20 @@ class Ide {
     expect('the page after ' + after, await this.state(), 'no program|no box|0');
   }
 
-  // of the IDE's WebAssembly, the largest tool of the last build, and all processes of Chrome, their
+  // of the IDE's WebAssembly, the largest tool of the last build, and all processes of the browser, their
   // shared pages counted once
   async memory() {
     const [wasm, tool] = await this.ide('[HEAPU8.length, qbrtIde.built.memory]');
     let all = 0;
     for (const pid of readdirSync('/proc').filter((p) => /^\d+$/.test(p)))
       try {
-        if (readFileSync(`/proc/${pid}/cmdline`, 'latin1').startsWith(opt.chrome))
+        if (readFileSync(`/proc/${pid}/cmdline`, 'latin1').startsWith(opt.chrome ?? opt.firefox))
           all += Number(/^Pss: +(\d+)/m.exec(readFileSync(`/proc/${pid}/smaps_rollup`, 'latin1'))[1]) * 1024;
       } catch {
         // ended, or not ours
       }
     const mb = (n) => Math.round(n / 1048576) + ' MB';
-    return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, Chrome in all ${mb(all)}`;
+    return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, ${opt.firefox ? 'Firefox' : 'Chrome'} in all ${mb(all)}`;
   }
 }
 
@@ -699,7 +688,7 @@ const checks = {
       console.log(execFileSync(opt.update, { encoding: 'utf8', timeout: 120000 }).trim());
     await t.ide('window.__old = 1');
     t.leaves = true;
-    t.page.send('Page.reload').catch(() => {});
+    t.page.reload().catch(() => {});
     await until('the next visit', () => t.page.eval('!window.__old').catch(() => false));
     await t.enter();
     expect('another version', await t.ide(version) !== before, !!opt.update);
@@ -794,6 +783,7 @@ const checks = {
       await t.programShows(line);
     await t.type('x');
     await t.programShows('It was x');
+    await t.programEnds();
     await t.press('Enter');
     await until('the IDE', async () => await t.state() === 'no program|no box|0', 5000);
 
@@ -875,6 +865,7 @@ const checks = {
       await t.programShows(line);
     await t.write('x');
     await t.programShows('It was x');
+    await t.programEnds();
     await t.write('\n');
     await until('the IDE', async () => await t.state() === 'no program|no box|0', 5000);
 
@@ -897,7 +888,7 @@ const checks = {
     await until('the line to have the focus', () => t.inFrame('document.activeElement === ' + field), 3000);
     for (const part of ['Z', 'Zo', 'Zoë'])
       await compose(part);
-    await t.page.send('Input.insertText', { text: 'Zoë' });
+    await t.page.insertText('Zoë');
     await t.write('\n');
     await consoleAsks(t, 'Hello, Zoë\n\nPress enter to continue');
     expect('the line is in sight', at[3] <= 505 && await t.inFrame('(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(' + field + '.getBoundingClientRect())'), true);
@@ -972,7 +963,7 @@ const checks = {
   // (docs/adr/1779-*.md, decision 1). And the size of the text at the start
   async phonemoves(t) {
     const compose = (text) => t.page.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
-    const insert = (text) => t.page.send('Input.insertText', { text });
+    const insert = (text) => t.page.insertText(text);
     const cell = () => t.ide(`(() => { const { canvas } = Module.qbrtState(); return canvas.getBoundingClientRect().width / canvas.width * 8; })()`);
     // the place of a character of the editor's text, from line 1 and column 1
     const spot = async (line, column) => {
@@ -1071,7 +1062,7 @@ const checks = {
     await t.settled();
     await t.ide('window.__old = 1');
     t.leaves = true;
-    t.page.send('Page.reload').catch(() => {});
+    t.page.reload().catch(() => {});
     await until('the next visit', () => t.page.eval('!window.__old').catch(() => false));
     await t.enter();
     await keyboard();
@@ -1099,14 +1090,14 @@ const checks = {
     await until('text of a size to read', async () => !await whole(), 5000).catch(failed);
     await t.ide('{ const { canvas } = Module.qbrtState(); window.__sizes = []; const look = () => { const w = Math.round(canvas.getBoundingClientRect().width); if (__sizes.at(-1) !== w) __sizes.push(w); requestAnimationFrame(look); }; look(); } 1');
     for (const c of "'" + 'a comment as long as this '.repeat(4).slice(0, 88)) {
-      await t.page.send('Input.insertText', { text: c });
+      await t.page.insertText(c);
       await sleep(40);
     }
     await t.settled();
     expect('widths of the screen while a line was typed', (await t.ide('__sizes')).length, 1);
     expect('the start of the line is out of view', (await canvas())[0] < -100, true);
     await t.bar('Alt');
-    await t.page.send('Input.insertText', { text: 'f' });
+    await t.page.insertText('f');
     await t.shows('Save As');
     await until('the whole width with a menu', whole, 5000).catch(failed);
     for (let i = 0; i < 3 && (await t.lines()).some((l) => l.includes('Save As')); i++) {
@@ -1707,6 +1698,11 @@ const checks = {
       await t.press('Escape');
       await t.shows("'second");
       await t.settled();
+      const named = 'mon \u{e9}t\u{e9} 1.bas';
+      await t.choose(file(named, "'summer\r\n"));
+      await t.shows("'summer");
+      await t.settled();
+      expect('a name with a space and accents', await t.download(), named + ": 'summer\r\n");
       // what the file dialog of the IDE shows is what the page put there
       await t.press('Control', 'o');
       await t.shows(/< *Cancel *>/);
@@ -1980,11 +1976,28 @@ const checks = {
     await t.shows(/^\S*\s*6 *'here/);
   },
 
+  // A program started by touch is heard, though its frame was never touched. A page that nobody has touched is
+  // not: the browser that lets every page play would show nothing here
+  async sound(t) {
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.write('PLAY "MBL1CDEFG"\nSLEEP\n');
+    await t.settled();
+    await t.bar('Run');
+    await until('the program', () => t.inFrame('qbrtPage.frames() > 0').catch(() => false), 120000);
+    const audio = `(({ audio, audioEnd }) => [audio?.state, audio?.currentTime, audioEnd])(Module.qbrtState())`;
+    const heard = async () => { const [state, now, end] = await t.inFrame(audio); return state === 'running' && now > 0.5 && end > now; };
+    await until('sound that is played', heard, 10000).catch(async (e) => failures.push(e.message + ': ' + await t.inFrame(audio)));
+    const other = await t.chrome.page(opt.url);
+    await until('another tab', () => other.eval('document.readyState === "complete" && location.protocol === "http:"').catch(() => false));
+    expect('sound in a tab that nobody has touched', await other.eval(`new Promise((done) => { const a = new AudioContext(); a.resume(); setTimeout(() => done(a.state + ' ' + a.currentTime), 1500); })`), 'suspended 0');
+  },
+
   // Leaving the page by a way that no key handler sees asks first: what is built is only in its memory
   async leave(t) {
     await t.type('PRINT "unsaved"\n');
     await t.settled();
-    t.page.send('Page.reload').catch(() => {});
+    t.page.reload().catch(() => {});
     await until('the question', () => t.dialogs.length > 0, 5000).catch((e) => failures.push(e.message));
     expect('the question', t.dialogs.join(), 'beforeunload');
     await t.shows(/PRINT "unsaved"/i);
@@ -2016,6 +2029,7 @@ const opened = {
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],
+  sound: [{}, '', '', { phone: true }],
 };
 
 let failed = 0;
@@ -2028,7 +2042,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
   let browser, tab, note = '';
   failures = [];
   try {
-    browser = await Browser.launch(opt.chrome);
+    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone }) : Browser.launch(opt.chrome));
     tab = new Ide();
     await tab.open(browser, ...(opened[name] ?? []));
     // a page that hangs answers nothing

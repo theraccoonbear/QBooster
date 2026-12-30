@@ -1,0 +1,3 @@
+# REVOLUTION, script "leave" (ADR-1899): no key is read by INKEY$.
+every 20
+max 1000

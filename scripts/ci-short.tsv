@@ -8,7 +8,7 @@ area	core	^(compiler/|conformance/|runtime/(core|gfx|lib|math|snd|tests)/)
 area	sound	^(runtime/snd/|conformance/(sound|snd_|play_|sss-audio)|scripts/(sound|sss-audio)-)
 area	window	^(runtime/backends/(sdl2|thread|headless)/|conformance/(win_|window|clipboard|dialog|icon_|title_|filedrop|screenmove|desktop)|scripts/((clipboard|dialog|end-wait|host|pad|sdl2-audio|window-text)-test\.sh|dialog-(lib|standin)\.sh|(xclip|xinject|xshot)\.c)$)
 area	http	^(runtime/(backends/http|lib)/|third_party/mbedtls/|tools/(sss-http|http-backend)/|scripts/(sss-https-|vendor-mbedtls|(http-backend|sss-http)-test\.sh$))
-area	page	^(runtime/backends/(browser|emscripten)/|apps/|tools/(apps|web-run|web-llvm)/|scripts/(web-(app|build|cdp|faults|kit|llvm|load|pack|run|runtime|serve|site|test)|app-|apps-|asyncify-|browser-keys|fetch-(oracle\.sh$|web-)|pages-|phone-keyboards|site-run|sss-publish|sss-web))
+area	page	^(runtime/backends/(browser|emscripten)/|apps/|tools/(apps|firefox|web-run|web-llvm)/|scripts/(web-(app|bidi|build|cdp|faults|firefox|kit|llvm|load|pack|run|runtime|serve|site|test)|app-|apps-|asyncify-|browser-keys|fetch-(firefox|oracle\.sh$|web-)|pages-|phone-keyboards|site-run|sss-publish|sss-web))
 area	ide	^(apps/ide/|tools/web-ide/|scripts/web-ide)
 area	windows	^scripts/(windows-|single-binary-check\.sh$)
 area	apple	^(tools/ios/|runtime/tests/ios/|scripts/((brew|ios|macos)-|((cocoa-window|dialog-osascript|host|sdl2-audio)-test|dialog-(lib|standin)|single-binary-check)\.sh$))
@@ -48,6 +48,7 @@ job	web	page sound
 job	web-kit	page
 job	web-run	page
 job	web-ide	page ide
+job	web-firefox	page ide
 job	web-apps-list	page ide
 job	web-apps	page ide
 job	sss-web-reusable	page ide

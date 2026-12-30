@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (implemented, #916)
 - **Date:** 2026-12-30
-- **Related:** #916, #692, #917, #900, #708; ADR-1711 (amended: two more insertions), ADR-1762 (amended: what the IDE says of a saved text), ADR-1067, ADR-1767, ADR-1779
+- **Related:** #916, #692, #917, #900, #708; ADR-1711 (amended: two more insertions), ADR-1762 (amended: what the IDE says of a saved text), ADR-1067, ADR-1767, ADR-1779, ADR-1811
 
 ## Context
 
@@ -61,4 +61,4 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 ## Evidence
 
 - `scripts/web-ide-files-test.mjs` and `scripts/web-ide-unsaved-test.mjs`, under node: names, copies, order, refusals, storage that is refused, and what Download gives.
-- The checks `device` and `phonedevice` of `scripts/web-ide-test.mjs`, in headless Chrome with the IDE itself. They take the download before it is on the disk. Firefox is not covered by them; its checks, with a download on the disk, come with the driver of #811.
+- The checks `device` and `phonedevice` of `scripts/web-ide-test.mjs`, in headless Chrome and headless Firefox (ADR-1811) with the IDE itself. They read the download from the disk. Not covered: the windows of a phone's browser for choosing a file and for a download.

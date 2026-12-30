@@ -1,0 +1,14 @@
+# revolution (ADR-1899): the program, instrumented (revolution/instrument.sed and frames-helper.bas): a fixed seed, its screen
+# compared at every wait, and its answers typed by an input script. Fields are separated by single TABs.
+#   source in-repo PATH
+#   entry NAME SOURCE SED KEYS INPUT   (INPUT: keys typed when the program asks, see scripts/oracle-programs.sh)
+#   run NAME
+source	in-repo	apps/revolution
+entry	win	REVOLUTI.BAS	instrument.sed	win.keys.txt	win.input.txt
+run	win
+entry	lose	REVOLUTI.BAS	instrument.sed	lose.keys.txt	lose.input.txt
+run	lose
+entry	leave	REVOLUTI.BAS	instrument.sed	leave.keys.txt	leave.input.txt
+run	leave
+entry	unmodified	REVOLUTI.BAS
+# unmodified: the file itself, without instrumentation, compile only. It waits for a key after its opening, and its questions come by the clock.

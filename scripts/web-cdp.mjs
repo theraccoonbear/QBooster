@@ -9,20 +9,33 @@
 //   await page.key('keyDown', 'KeyA', 'a');
 //   await page.touchScreen(844, 390);   // a phone's touch screen
 //   await page.finger('start', 1, x, y); // a finger down; 'move', 'end'
+//   await page.insertText('é');         // text without a key, as an input method gives it
+//   await page.frame('1 + 1');          // eval in the newest frame in the page
+//   await page.onDialog((type) => true); // accept the browser's questions, or not
+//   await page.onRequest((url) => {});  // every request over HTTP, of its frames too
+//   await page.chooseFile(press, path); // press opens the browser's window for a file, which gives this one
+//   await page.download(press);         // { name, data } of the file that press puts on the disk
 //   await b.close();
+// scripts/web-bidi.mjs has the same calls for Firefox.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Session {
-  constructor(ws) {
+  constructor(ws, downloads) {
     this.ws = ws;
+    this.downloads = downloads;
     this.next = 1;
     this.waiting = new Map();
     this.handlers = [];
+    this.contexts = [];
+    this.on((msg) => {
+      if (msg.method === 'Runtime.executionContextCreated')
+        this.contexts.push({ id: msg.params.context.id, frame: msg.params.context.auxData.frameId });
+    });
     ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);
       if (msg.id && this.waiting.has(msg.id)) {
@@ -51,11 +64,21 @@ class Session {
     this.handlers.push(fn);
   }
 
-  async eval(expr) {
-    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  async evalIn(contextId, expr, where) {
+    const r = await this.send('Runtime.evaluate', { expression: expr, contextId, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails)
-      throw new Error('in the page: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+      throw new Error(where + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
+  }
+
+  eval(expr) {
+    return this.evalIn(undefined, expr, 'in the page');
+  }
+
+  async frame(expr) {
+    this.main ??= (await this.send('Page.getFrameTree')).frameTree.frame.id;
+    const context = this.contexts.findLast((c) => c.frame !== this.main);
+    return this.evalIn(context.id, expr, 'in the frame');
   }
 
   // a key as a keyboard gives it: code is KeyboardEvent.code, key the
@@ -65,6 +88,10 @@ class Session {
     if (type === 'keyDown' && key.length === 1 && !(modifiers & 2))
       p.text = key;
     return this.send('Input.dispatchKeyEvent', p);
+  }
+
+  insertText(text) {
+    return this.send('Input.insertText', { text });
   }
 
   mouse(type, x, y, button = 'none', extra = {}) {
@@ -93,6 +120,45 @@ class Session {
     }
     f.set(id, { id, x, y });
     return this.send('Input.dispatchTouchEvent', { type: type === 'start' ? 'touchStart' : 'touchMove', touchPoints: [...f.values()] });
+  }
+
+  reload() {
+    return this.send('Page.reload');
+  }
+
+  async onDialog(fn) {
+    this.on((msg) => {
+      if (msg.method === 'Page.javascriptDialogOpening')
+        this.send('Page.handleJavaScriptDialog', { accept: fn(msg.params.type) });
+    });
+    await this.send('Page.enable');
+  }
+
+  async onRequest(fn) {
+    this.on((msg) => {
+      if (msg.method === 'Network.requestWillBeSent' && /^http/.test(msg.params.request.url))
+        fn(msg.params.request.url);
+    });
+    await this.send('Network.enable');
+  }
+
+  async chooseFile(press, path) {
+    let input = null;
+    this.on((msg) => {
+      if (msg.method === 'Page.fileChooserOpened')
+        input ??= msg.params.backendNodeId;
+    });
+    await this.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    await press();
+    await until('the window for a file', () => input, 5000);
+    await this.send('DOM.setFileInputFiles', { files: [path], backendNodeId: input });
+  }
+
+  async download(press) {
+    mkdirSync(this.downloads, { recursive: true });
+    await this.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: this.downloads });
+    await press();
+    return downloaded(this.downloads);
   }
 
   close() {
@@ -140,7 +206,7 @@ export class Browser {
       ws.addEventListener('open', res);
       ws.addEventListener('error', () => rej(new Error('cannot connect to the tab')));
     });
-    const s = new Session(ws);
+    const s = new Session(ws, join(this.dir, 'downloads'));
     s.on((msg) => {
       if (msg.method === 'Runtime.consoleAPICalled')
         this.log('console.' + msg.params.type + ': ' + msg.params.args.map((a) => a.value ?? a.description).join(' '));
@@ -169,6 +235,18 @@ export class Browser {
     }
     rmSync(this.dir, { recursive: true, force: true });
   }
+}
+
+// The one file in the directory, once the browser has all of it there: until then it has another name, and Firefox
+// holds the right one with an empty file. It is taken away, for the next one
+export async function downloaded(dir) {
+  const name = await until('a file on the disk', () => {
+    const [name, ...more] = readdirSync(dir);
+    return name && !more.length && !/^\.|\.(part|crdownload)$/.test(name) && statSync(join(dir, name)).size && name;
+  }, 10000);
+  const data = readFileSync(join(dir, name));
+  rmSync(join(dir, name));
+  return { name, data };
 }
 
 // polls fn until it returns a truthy value; fails after ms

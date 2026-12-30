@@ -55,6 +55,7 @@ What the browsers do (documentation read on 2026-12-28; "BCD" is MDN's browser-c
    |---|---|
    | none, `"keyboard"` | the phone's keyboard. **The default**, where the pad was before |
    | `{ "keyboard": { "actions": [...] } }` | the same with more keys on the bar |
+   | `{ "keyboard": { "capitals": true } }`, also beside `actions` | the same, and letters are capitals, for a program that wants Caps Lock on (ADR-1899) |
    | `"pad"` | the pad of ADR-1071 |
    | `{ "dpad": ..., "buttons": [...] }` | the keys of ADR-1668 |
    | `{ "pad": true, "keyboard": true }`, `{ "dpad": ..., "buttons": ..., "keyboard": true }` | those, and a button that puts the phone's keyboard in their place, as for a name in a list of scores |
