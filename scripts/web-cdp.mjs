@@ -61,17 +61,21 @@ class Session {
     this.handlers.push(fn);
   }
 
-  async eval(expr, contextId, where = 'in the page: ') {
+  async evalIn(contextId, expr, where) {
     const r = await this.send('Runtime.evaluate', { expression: expr, contextId, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails)
-      throw new Error(where + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+      throw new Error(where + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
+  }
+
+  eval(expr) {
+    return this.evalIn(undefined, expr, 'in the page');
   }
 
   async frame(expr) {
     this.main ??= (await this.send('Page.getFrameTree')).frameTree.frame.id;
     const context = this.contexts.findLast((c) => c.frame !== this.main);
-    return this.eval(expr, context.id, 'in the frame: ');
+    return this.evalIn(context.id, expr, 'in the frame');
   }
 
   // a key as a keyboard gives it: code is KeyboardEvent.code, key the
