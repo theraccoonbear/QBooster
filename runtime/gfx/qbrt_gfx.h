@@ -258,10 +258,14 @@ void qbrt_draw(struct qbrt_str *commands);
  * STRING * n, fixlen long). The 16-bit offset in the string is a handle for p. */
 struct qbrt_str *qbrt_varptr_str(int32_t type, void *p, int32_t fixlen);
 /* What the 3 bytes at ref name, for DRAW and PLAY: the number of a numeric
- * variable (2 for a _BIT * n, which only PLAY takes), and the bytes a
- * string holds now. 0 when they name no such variable. */
-int qbrt_varptr_num(const uint8_t *ref, long double *v);
+ * variable (play: as PLAY reads it, which takes a _BIT * n too), and the bytes a
+ * string holds now. 0 when they name no variable of the type they give. */
+int qbrt_varptr_num(const uint8_t *ref, int play, long double *v);
 int qbrt_varptr_bytes(const uint8_t *ref, const uint8_t **bytes, int32_t *len);
+/* The variable at p is gone: what VARPTR$ made of it names nothing from now on.
+ * qbrt_varptr_used: VARPTR$ has made a string. */
+void qbrt_varptr_drop(const void *p);
+extern int qbrt_varptr_used;
 /* _PUTIMAGE (sub__putimage). passed: 1 = (dx1,dy1), 2 = STEP on it,
  * 4 = (dx2,dy2), 16 = STEP on it, 8 = source, 32 = destination,
  * 64 = (sx1,sy1), 256 = STEP on it, 512 = (sx2,sy2), 1024 = STEP on it,

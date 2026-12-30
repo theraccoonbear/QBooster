@@ -18,7 +18,7 @@
 #   - a SCREEN 10 page is presented with its blink in both phases of the
 #     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
 #     expectations come from libqb's source, docs/adr/1580-*.md);
-#   - PLAY's X and = give their errors where qb64pe reads whatever memory holds
+#   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds
 #     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md).
 #
 # The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
@@ -158,19 +158,43 @@ run snd_raw_file "$d" QBRT_AUDIO_DRAIN=sometimes
 # PLAY's X and = where qbooster differs from qb64pe on purpose (ADR-1339).
 build play_varptr runtime/tests/play_varptr.bas; check "play_varptr builds" $?
 d=$T/play
-run play_varptr "$d" QBRT_AUDIO_DRAIN=never
+# A string of notes that names itself must not fill the memory before its error.
+(
+    [ "$target" != native ] || ulimit -S -v 786432 2>/dev/null
+    run play_varptr "$d" QBRT_AUDIO_DRAIN=never
+)
 cat >"$d/want.txt" <<'EOF'
 X, a name of nothing: 5 
 =, a name of nothing: 5 
 X of a number: 5 
 a string that names itself: 6 
+a string of a note that names itself: 6 
+nothing to hear:-1 
+the PLAY after it: 0 
+one short note to hear:-1 
+two strings that name each other: 6 
 an error in the string: 5 
 the PLAY after it: 0 
 an emptied string: 0 
 nothing to hear:-1 
+X, a number named as a string: 5 
+=, an INTEGER named as a LONG: 5 
+=, a string named as an INTEGER: 5 
+in the SUB: 0 
+X of a string of a SUB that has returned: 5 
+= of a number of a SUB that has returned: 5 
+X of a fixed-length string of a SUB that has returned: 5 
+X of an element: 0 
+X of an element after ERASE: 5 
+_BITs set one after another: 0 
+they keep their values: 5  4  3  200 
+the last of them: 5 
+DRAW X, a number named as a string: 5 
+DRAW =, an INTEGER named as a LONG: 5 
+DRAW X of a string of a SUB that has returned: 5 
 EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
-check "PLAY: X and = of what VARPTR$ does not name, a string that names itself, an error in a string" $ok
+check "PLAY and DRAW: X and = of what VARPTR$ does not name, strings that name themselves, an error in a string, _BITs" $ok
 [ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
 
 if [ "$fail" -ne 0 ]; then

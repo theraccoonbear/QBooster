@@ -1179,6 +1179,7 @@ static void type_varptr_str(Sema *s, Expr *e) {
         fatal_at(e->line, "VARPTR$ only accepts variable-length string arrays");
     if (a->qt == QT_UDT)
         fatal_at(e->line, "VARPTR$ of a TYPE value is not supported");
+    a->var->varptr = 1;
     e->qt = QT_STRING;
     e->ct = CT_STR;
 }

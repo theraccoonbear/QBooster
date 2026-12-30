@@ -659,13 +659,22 @@ static void psg_sound(Psg *p, double frequency, double ticks) {
     psg_await(p);
 }
 
-/* The strings X has left to go on with (PSG::stateStack) */
+/* The strings X has left to go on with (PSG::stateStack): where each starts and where it goes on */
 #define PLAY_STACK 8192
 static struct {
-    const uint8_t *byte;
+    const uint8_t *start, *byte;
     int32_t len;
 } play_stack[PLAY_STACK];
 static int play_depth;
+
+/* A string that runs already never ends when it is run again (nothing can change it meanwhile):
+ * its notes would fill the memory first. */
+static int play_runs(const uint8_t *start, int base) {
+    for (int i = play_depth; i > base; i--)
+        if (play_stack[i - 1].start == start)
+            return 1;
+    return 0;
+}
 
 /* PSG::Play. base: play_depth on entry, the caller puts it back */
 static void psg_play_strings(Psg *p, const qbrt_str *mml, int base) {
@@ -673,7 +682,7 @@ static void psg_play_strings(Psg *p, const qbrt_str *mml, int base) {
     int64_t number = 0;
     int noteShifted = 0, noteOffset = 0;
     double noDotDuration = 1.0 / (p->tempo / 60.0) * (4.0 / p->length);
-    const uint8_t *byte = (const uint8_t *)mml->chr;
+    const uint8_t *start = (const uint8_t *)mml->chr, *byte = start;
     int32_t len = mml->len;
     double dotDuration;
 
@@ -700,14 +709,20 @@ next_string:
                 qbrt_error(5);
                 return;
             }
-            if (play_depth == PLAY_STACK) {
+            if (play_depth == PLAY_STACK || (xlen && (xbyte == start || play_runs(xbyte, base)))) {
+                /* the notes that are not queued yet are dropped */
+                p->buf_len = 0;
+                p->mix_cursor = 0;
+                p->play_it = 0;
+                p->dots = 0;
                 qbrt_error(6);
                 return;
             }
+            play_stack[play_depth].start = start;
             play_stack[play_depth].byte = byte + 3;
             play_stack[play_depth].len = len - 3;
             play_depth++;
-            byte = xbyte;
+            start = byte = xbyte;
             len = xlen;
             continue;
         } else if (currentChar == '=') {
@@ -716,13 +731,7 @@ next_string:
                 return;
             }
             long double v;
-            if (len < 3) {
-                qbrt_error(5);
-                return;
-            }
-            /* an _UNSIGNED _INTEGER64 is read as signed (play_varptr_errors) */
-            const uint8_t ref[3] = {byte[0] == 5 + 128 ? 5 : byte[0], byte[1], byte[2]};
-            if (!qbrt_varptr_num(ref, &v) || !(v > -2147483649.0L && v < 2147483648.0L)) {
+            if (len < 3 || !qbrt_varptr_num(byte, 1, &v) || !(v > -2147483649.0L && v < 2147483648.0L)) {
                 qbrt_error(5);
                 return;
             }
@@ -1108,6 +1117,7 @@ next_string:
     }
     if (play_depth > base) {
         play_depth--;
+        start = play_stack[play_depth].start;
         byte = play_stack[play_depth].byte;
         len = play_stack[play_depth].len;
         goto next_string;
