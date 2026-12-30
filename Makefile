@@ -24,6 +24,7 @@
 #                       ratchet in conformance/qb64pe-tests-passing.txt; docs/adr/1374-*.md), JOBS at a time
 #   make sss-audio-test scripts/sss-audio-oracle.sh (SSS's musrender and voicerender WAVs vs the qb64pe builds')
 #   make sound-test     scripts/sound-oracle.sh (the frames SOUND and PLAY queue vs the qb64pe builds'; ADR-1339)
+#                       and scripts/sound-live-test.sh (they are heard whatever the program does; ADR-1622)
 #   make oracle-test    scripts/oracle-programs.sh (the oracle programs of oracle-programs.ref vs their
 #                       qb64pe builds' transcripts; ratchet in conformance/oracle-passing.txt; ADR-1345)
 #   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
@@ -880,6 +881,7 @@ sss-audio-test: all
 
 sound-test: all
 	scripts/sound-oracle.sh
+	scripts/sound-live-test.sh
 
 oracle-test: all
 	$(TIMED) --total "make oracle-test" scripts/oracle-programs.sh

@@ -11,6 +11,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Browser, sleep, until } from './web-cdp.mjs';
+import { outputs } from './web-test-sound.mjs';
 import { Faults, KINDS } from './web-faults.mjs';
 import { VIEW } from './web-test-keyboard.mjs';
 
@@ -800,6 +801,16 @@ const checks = {
         expect(what + ': the time to stop', Date.now() - at, 'at most 1000 ms');
       expect('after Stop', [stopped.status, stopped.frames, stopped.run, stopped.stop].join(), 'Stopped,0,true,false');
     }
+    // the sound goes with the frame, also what is queued
+    const sounds = await outputs(t.page);
+    await t.start('$CONSOLE:ONLY\nPLAY "MBT60L1CCCCCCCC"\nDO\nLOOP\n');
+    await t.wait('running', 'error');
+    await until('the tune', () => t.inFrame('typeof qbrtPage === "object" && !!Module.qbrtState?.().audio && Module.qbrtState().audioEnd > Module.qbrtState().audio.currentTime + 5').catch(() => false));
+    expect('the sound output of a tune', await sounds(), 'running');
+    await t.click('stop');
+    await t.wait('idle');
+    await until('the sound output to go with Stop', async () => await sounds() === '', 5000).catch(() => {});
+    expect('the sound outputs after Stop', await sounds(), '');
     await t.works('Stop');
     // Run while a program runs starts the new one
     await t.start('DO\nLOOP\n');

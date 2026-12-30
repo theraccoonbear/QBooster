@@ -235,6 +235,7 @@ double qbrt_sndrawlen(void); /* seconds of audio queued and not yet played */
 void qbrt_sndrawdone(void);
 void qbrt_snd_mix(unsigned stream, const float *lr, size_t frames); /* frames of SOUND and PLAY voice 0 to 3, summed with the other streams */
 void qbrt_snd_attach(unsigned stream);                             /* a voice (0 to 3) is made: the order streams are made in is the order the mixer adds them in */
+void qbrt_snd_voices(void);                                        /* at the end of SOUND and PLAY: gives the voices to a device that plays them by itself */
 void qbrt_snd_poll(void);                                          /* hands the mixed streams and the raw samples to the backend */
 void qbrt_beep(void);                                      /* BEEP */
 void qbrt_play(qbrt_str *voice1, qbrt_str *voice2, qbrt_str *voice3, qbrt_str *voice4,

@@ -1148,6 +1148,7 @@ void qbrt_play(qbrt_str *s1, qbrt_str *s2, qbrt_str *s3, qbrt_str *s4, int32_t p
     if (!passed) {
         if (psg_get(0))
             psg_play(&psgs[0], s1);
+        qbrt_snd_voices();
         return;
     }
     pause_voices();
@@ -1160,6 +1161,7 @@ void qbrt_play(qbrt_str *s1, qbrt_str *s2, qbrt_str *s3, qbrt_str *s4, int32_t p
     if (psg_get(0))
         psg_play(&psgs[0], s1);
     resume_voices();
+    qbrt_snd_voices();
 }
 
 /* AudioEngine::DefineWaveform: the bytes of a _BYTE array, or the first frames of them, are voice's waveform */
@@ -1255,4 +1257,5 @@ void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t w
     }
     if (option == 2)
         resume_voices();
+    qbrt_snd_voices();
 }

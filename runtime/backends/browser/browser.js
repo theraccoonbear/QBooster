@@ -25,7 +25,8 @@
 //     paste by the user brings the system's text to the program
 //     (docs/adr/1709-*.md).
 //   audio: each pushed block becomes an AudioBuffer scheduled right after the
-//     one before; the frames still scheduled are _SNDRAWLEN's queue.
+//     one before in its queue, voices 0 to 3 of SOUND and PLAY and then the raw
+//     samples (docs/adr/1622-*.md); the raw frames still scheduled are _SNDRAWLEN's queue.
 //   files: the directories the page keeps across visits are IDBFS mounts,
 //     filled before the program starts and written back as it changes them
 //     (docs/adr/1067-*.md).
@@ -34,7 +35,7 @@ addToLibrary({
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
     stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
     events: [], keys: null,
-    audio: null, audioEnd: 0,
+    audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioLast: [], audioStarts: [], audioSeen: -1, audioSeenAt: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
     waitStart: null, frames: 0, drawn: 0, lost: false, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
@@ -576,28 +577,82 @@ addToLibrary({
   qbrt_browser_js_audio_rate__deps: ['$qbrtWeb'],
   qbrt_browser_js_audio_rate: () => qbrtWeb.audio ? qbrtWeb.audio.sampleRate : 0,
 
-  qbrt_browser_js_audio_push__deps: ['$qbrtWeb'],
-  qbrt_browser_js_audio_push: (samples, frames) => {
-    var a = qbrtWeb.audio;
-    var buf = a.createBuffer(2, frames, a.sampleRate);
-    var l = buf.getChannelData(0), r = buf.getChannelData(1), src = samples >> 2;
+  // Seconds on the AudioContext's clock. A browser may hold currentTime still while a script runs: to a
+  // time that has not moved, the time since it was first seen is added.
+  $qbrtAudioNow__deps: ['$qbrtWeb'],
+  $qbrtAudioNow: () => {
+    var s = qbrtWeb, t = s.audio.currentTime, wall = performance.now();
+    if (t !== s.audioSeen || s.audio.state !== 'running') {
+      s.audioSeen = t;
+      s.audioSeenAt = wall;
+    }
+    return s.audioSeen + (wall - s.audioSeenAt) / 1000;
+  },
+
+  // Prepares a block for its queue; qbrt_browser_js_audio_start starts all that are prepared.
+  qbrt_browser_js_audio_push__deps: ['$qbrtWeb', '$qbrtAudioNow'],
+  qbrt_browser_js_audio_push: (queue, samples, frames) => {
+    var a = qbrtWeb.audio, now = qbrtAudioNow(), at = qbrtWeb.audioEnds[queue], waiting = qbrtWeb.audioWaiting[queue];
+    // A voice's blocks that are not due yet are joined, so that a program that starts many short sounds
+    // leaves few sources waiting: each is at least twice as long as the next
+    var before = [], n = frames;
+    if (waiting) {
+      while (waiting.length && waiting[0].at <= now)
+        waiting.shift();
+      for (var last; (last = waiting[waiting.length - 1]) && last.at > now + 0.1 && last.buf.length < 2 * n; waiting.pop()) {
+        last.node.stop();
+        last.node.disconnect();
+        before.unshift(last.buf);
+        n += last.buf.length;
+        at = last.at;
+      }
+    }
+    var buf = a.createBuffer(2, n, a.sampleRate), l = buf.getChannelData(0), r = buf.getChannelData(1), src = samples >> 2, to = 0;
+    for (var b of before) {
+      l.set(b.getChannelData(0), to);
+      r.set(b.getChannelData(1), to);
+      to += b.length;
+    }
     for (var i = 0; i < frames; i++) {
-      l[i] = HEAPF32[src + 2 * i];
-      r[i] = HEAPF32[src + 2 * i + 1];
+      l[to + i] = HEAPF32[src + 2 * i];
+      r[to + i] = HEAPF32[src + 2 * i + 1];
     }
     var node = a.createBufferSource();
     node.buffer = buf;
     node.connect(a.destination);
-    var at = Math.max(qbrtWeb.audioEnd, a.currentTime);
-    node.start(at);
-    qbrtWeb.audioEnd = at + frames / a.sampleRate;
-    return frames;
+    qbrtWeb.audioStarts.push({ queue, node, buf, at });
+  },
+
+  // Each block starts when its queue has played what it holds. Queues that have nothing left start
+  // together: at one moment, far enough ahead that the audio thread, which works through a device's
+  // buffer at a time, does not pass it before the last of them is started. All start on a whole frame: at a
+  // part of one Chrome reckons a last sample beyond the block's own, up to three times as loud. A voice that
+  // starts alone has no time ahead and can begin some milliseconds late; its next block ends it, or the two
+  // would be heard together for as long.
+  qbrt_browser_js_audio_start__deps: ['$qbrtWeb', '$qbrtAudioNow'],
+  qbrt_browser_js_audio_start: () => {
+    var s = qbrtWeb, a = s.audio, starts = s.audioStarts;
+    var now = starts[0].queue < 4 ? qbrtAudioNow() : a.currentTime;
+    var idle = starts.filter((p) => p.at <= now).length;
+    var soon = idle > 1 ? now + 0.01 + 2 * (a.baseLatency || 0) : now;
+    for (var p of starts) {
+      p.at = Math.round((p.at <= now ? soon : p.at) * a.sampleRate) / a.sampleRate;
+      p.node.start(p.at);
+      s.audioEnds[p.queue] = p.at + p.buf.length / a.sampleRate;
+      if (s.audioWaiting[p.queue]) {
+        s.audioWaiting[p.queue].push(p);
+        s.audioLast[p.queue]?.stop(p.at);
+        s.audioLast[p.queue] = p.node;
+      }
+    }
+    s.audioStarts = [];
+    s.audioEnd = Math.max(...s.audioEnds);
   },
 
   qbrt_browser_js_audio_queued__deps: ['$qbrtWeb'],
   qbrt_browser_js_audio_queued: () => {
     var a = qbrtWeb.audio;
-    return Math.max(0, Math.round((qbrtWeb.audioEnd - a.currentTime) * a.sampleRate));
+    return Math.max(0, Math.round((qbrtWeb.audioEnds[4] - a.currentTime) * a.sampleRate));
   },
 
   // Emscripten's terminal hands output to Module.print a line at a time; this
@@ -1092,7 +1147,7 @@ addToLibrary({
   // program's SHELL (qbrt_browser_js_shell; default none: SHELL has no effect), and
   // askLine its console input (qbrt_browser_js_line_ready; default none: a read is at the end of input).
   // moreText takes the parts of a long unfinished line ($qbrtWebLongLines; default none: Module.print gets it whole).
-  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtWebLongLines', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
+  $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtAudioNow', '$qbrtWebLongLines', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
   $qbrtWebStart: async (opts) => {
     var s = qbrtWeb;
@@ -1200,6 +1255,8 @@ addToLibrary({
     chan.port1.onmessage = () => pending.shift()();
     var soon = () => new Promise((res) => { pending.push(res); chan.port2.postMessage(0); });
     for (;;) {
+      if (s.audio)
+        qbrtAudioNow();        // seen at the start of each step, before the program computes
       var kind = await _qbrt_browser_step();
       if (kind === 1) {          // QBRT_STEP_FRAME
         await frame();
