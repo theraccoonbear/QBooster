@@ -1905,7 +1905,19 @@ const checks = {
     await sleep(200);
     expect('the focus on Stop when a box comes', await onStop(), true);
     await tab(0);
-    await until('the focus on OK', () => t.inFrame('document.hasFocus() && document.activeElement.textContent === "OK"'), 5000);
+    const onOK = () => t.inFrame('document.hasFocus() && document.activeElement.textContent === "OK"');
+    await until('the focus on OK', onOK, 5000);
+    // only a key that was pressed leaves the box, and nothing that the program sends takes the focus from the page
+    await t.inFrame('document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", code: "Tab", shiftKey: true, bubbles: true, cancelable: true })); 1');
+    await sleep(200);
+    expect('the focus on OK after an event without a key', await onOK(), true);
+    await t.ide('document.getElementById("ide-program").focus()');
+    await t.inFrame('parent.postMessage({ state: "leave" }, "*"); 1');
+    await sleep(200);
+    expect('the focus after a message without a key', await t.ide('document.activeElement.id'), 'ide-program');
+    await t.ide('document.getElementById("ide-stop").focus()');
+    await tab(0);
+    await until('the focus on OK again', onOK, 5000);
     await tab(8);
     await until('the focus on Stop', onStop, 5000);
     await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });

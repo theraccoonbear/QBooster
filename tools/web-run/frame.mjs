@@ -5,7 +5,8 @@
 //   frame.close();       // removes it, whatever the program does; nothing is called after that
 //
 // element gets the frame; the program is what program.js takes, and its wasm is moved to the frame. on has
-// functions: started(); output() at the first text, question or frame; ended(code, frames), frames true when it showed a
+// functions: started(); output() at the first text, question or frame; leave() when the focus is to go from the
+// program to the page's Stop; ended(code, frames), frames true when it showed a
 // window; crashed(text) when the program stopped by itself in another way; failed(text, loading) when it cannot
 // start, after which the frame is gone: loading is true when a file of the frame did not come, and text is then
 // all there is to say.
@@ -111,6 +112,10 @@ export class ProgramFrame {
         f.focus();
       } else if (m?.state === 'output') {
         this.#on.output();
+      } else if (m?.state === 'leave') {
+        // only the focus that the program has: nobody is taken away from another part of the page
+        if (this.focused)
+          this.#on.leave();
       } else if (m?.state === 'ended' && Number.isInteger(m.code)) {
         this.#on.ended(m.code, m.frames === true);
       } else if (m?.state === 'crashed' && text !== null) {

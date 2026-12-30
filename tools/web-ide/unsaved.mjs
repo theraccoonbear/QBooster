@@ -113,6 +113,7 @@ export class Unsaved {
   #gone = new Set();        // ids of records to be deleted
   #timer = 0;
   #writes = 0;
+  #time = 0;                // of the last text
   #settling = false;
   #last = '';               // the file of the last save
   #tries = 0;
@@ -221,12 +222,17 @@ export class Unsaved {
     FS.writeFile(file, path + '\n' + name + '\n');
   }
 
+  // Texts of one millisecond, or of a clock that was put back, keep their order
+  #now() {
+    return this.#time = Math.max(Date.now(), this.#time + 1);
+  }
+
   // position is where undo.bin has the text of the screen, counted from 1. It is copied here, as the IDE can
   // write over it later
   keep(position, path, name) {
     this.#no();
     this.#own ??= this.#make();
-    this.#own.data = { path, name, entry: this.#entry(position), time: Date.now() };
+    this.#own.data = { path, name, entry: this.#entry(position), time: this.#now() };
     this.#own.dirty = true;
     this.#timer ||= setTimeout(() => this.#write(), EVERY);
   }
@@ -240,7 +246,7 @@ export class Unsaved {
     if (own) {
       const before = [path, whole(own.data)];
       this.#own = null;
-      own.data = { ...own.data, path: path.slice(0, at) || '/', name: path.slice(at + 1), text: FS.readFile(path), time: Date.now() };
+      own.data = { ...own.data, path: path.slice(0, at) || '/', name: path.slice(at + 1), text: FS.readFile(path), time: this.#now() };
       own.dirty = true;
       for (const old of this.#saves.filter((s) => before.includes(whole(s.data)))) {
         this.#drop(old);
