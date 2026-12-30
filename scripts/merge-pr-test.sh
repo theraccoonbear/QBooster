@@ -51,8 +51,12 @@ if [ "$1 $2" = "run list" ]; then
 fi
 if [ "$1" = api ]; then
     case $2 in
-    */actions/runs/*) cat "$STUB_DIR/commit"; exit 0 ;;
+    */actions/runs/*)
+        case "$*" in *'"refs/pull/7/merge"'*) cat "$STUB_DIR/commit" ;; esac
+        exit 0 ;;
     */git/commits/*)
+        [ ! -f "$STUB_DIR/gone" ] || exit 1
+        [ ! -f "$STUB_DIR/later" ] || git -C "$STUB_DIR/origin.git" update-ref refs/heads/main "$(cat "$STUB_DIR/later")"
         if [ -f "$STUB_DIR/parents" ]; then exec cat "$STUB_DIR/parents"; fi
         echo "$(git -C "$STUB_DIR/origin.git" rev-parse main) $(git -C "$STUB_DIR/origin.git" rev-parse refs/pull/7/head)"
         exit 0 ;;
@@ -379,6 +383,14 @@ echo "$now $other_base" >"$T/parents"
 head_says refuses "tested another commit than the head"; check "a run that tested another head refuses" $?
 whole_head; : >"$T/commit"
 head_says refuses "does not say which commit it tested"; check "a run that does not name its commit refuses" $?
+whole_head; : >"$T/gone"
+head_says refuses "cannot read the commit 0123456789 that ci run 700 tested (closing and reopening" && ! grep -qF "tested another commit" "$T/out"; check "a commit that cannot be read refuses" $?
+rm "$T/gone"
+later=$(git -C "$G" commit-tree -p origin/main -m later 'origin/main^{tree}')
+git -C "$G" push -q origin "$later:refs/heads/later"
+echo "$later" >"$T/later"; echo "$later $now" >"$T/parents"
+head_says refuses "main moved while waiting; updating again"; check "a run against a main that moved after the first fetch is one against main" $?
+rm "$T/later"; git -C "$T/origin.git" update-ref refs/heads/main "$now"
 grep -qF 'uses: ./.github/workflows/sss-web.yml' "$ROOT/.github/workflows/ci.yml"; check "ci.yml calls a workflow, without which no run names its commit" $?
 whole_head
 other() { # "NAME|STATE"...: checks of run 800, next to one of the ci run

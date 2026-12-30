@@ -3,23 +3,23 @@
 #                     A changed path that is in none runs every job.
 #   job  NAME AREAS   the areas whose changes call for the job, or "always". The jobs that a job
 #                     needs come with it. A job of ci.yml that is not here runs.
-area	light	^(docs/|(README|CLAUDE|CONTEXT)\.md$|LICENSE$|\.gitignore$|\.github/workflows/(nightly|oracle|pages-cleanup|sanitize|sss-behind|sss-bench|sss-determinism|web-llvm)\.yml$|scripts/(adr-index|bless|ci-(gate|ios-paths|parts|reuse|short|summary)|coverage|difftest|merge-pr|nightly-release|sss-behind|sss-pin)(-test)?\.(sh|tsv)$|tools/(difftest|nightly)/)
+area	light	^(docs/|(README|CLAUDE|CONTEXT)\.md$|LICENSE$|\.gitignore$|\.github/workflows/(nightly|oracle|pages-cleanup|sanitize|sss-behind|sss-bench|sss-determinism|web-llvm)\.yml$|scripts/(adr-index|bless|ci-(gate|ios-paths|parts|reuse|short|summary)|coverage|difftest|merge-pr|nightly-release|sss-behind|sss-pin)(-test)?\.(sh|tsv)$|scripts/(alloc-count|build-platform|case-stdin|end-wait|fail-stderr|hang-diag|headless-(input|output)|lock|make-capture|midnight|oracle-programs|pad|stmt-order|symlink|timed|web-unpublished)-test\.sh$|scripts/(bas-tokens\.awk|coverage-probes\.tsv|curl-strerror-table\.c|(early-keys-oracle|fetch-qb64pe-tests|oracle-programs|qb64pe-tests(-lib|-oracle)?|sss-bench|sss-determinism)\.sh)$|tools/(difftest|nightly)/)
 area	core	^(compiler/|conformance/|runtime/(core|gfx|lib|math|snd|tests)/)
 area	sound	^(runtime/snd/|conformance/(sound|snd_|play_|sss-audio)|scripts/(sound|sss-audio)-)
-area	window	^(runtime/backends/(sdl2|thread|headless)/|conformance/(win_|window|clipboard|dialog|icon_|title_|filedrop|screenmove|desktop))
-area	http	^(runtime/(backends/http|lib)/|third_party/mbedtls/|tools/(sss-http|http-backend)/|scripts/(sss-https-|vendor-mbedtls))
-area	page	^(runtime/backends/(browser|emscripten)/|apps/|tools/(apps|web-run|web-llvm)/|scripts/(web-(app|build|cdp|faults|kit|llvm|pack|run|runtime|serve|site|test)|app-|apps-|asyncify-|browser-keys|fetch-web-|pages-|phone-keyboards|site-run|sss-publish|sss-web))
+area	window	^(runtime/backends/(sdl2|thread|headless)/|conformance/(win_|window|clipboard|dialog|icon_|title_|filedrop|screenmove|desktop)|scripts/((clipboard|dialog|host|sdl2-audio|window-text)-test\.sh|dialog-(lib|standin)\.sh|(xclip|xinject|xshot)\.c)$)
+area	http	^(runtime/(backends/http|lib)/|third_party/mbedtls/|tools/(sss-http|http-backend)/|scripts/(sss-https-|vendor-mbedtls|(http-backend|sss-http)-test\.sh$))
+area	page	^(runtime/backends/(browser|emscripten)/|apps/|tools/(apps|web-run|web-llvm)/|scripts/(web-(app|build|cdp|faults|kit|llvm|load|pack|run|runtime|serve|site|test)|app-|apps-|asyncify-|browser-keys|fetch-(oracle\.sh$|web-)|pages-|phone-keyboards|site-run|sss-publish|sss-web))
 area	ide	^(apps/ide/|tools/web-ide/|scripts/web-ide)
-area	windows	^scripts/windows-
-area	apple	^(tools/ios/|runtime/tests/ios/|scripts/(brew|ios|macos)-)
+area	windows	^scripts/(windows-|single-binary-check\.sh$)
+area	apple	^(tools/ios/|runtime/tests/ios/|scripts/((brew|ios|macos)-|((cocoa-window|dialog-osascript|host|sdl2-audio)-test|dialog-(lib|standin)|single-binary-check)\.sh$))
 area	libretro	^(runtime/backends/libretro/|scripts/(libretro-|fetch-retroarch))
 area	android	^(runtime/backends/android/|scripts/(android-|ci-kvm))
-area	steamdeck	^(tools/steamdeck/|scripts/steamdeck-)
-area	newlib	^runtime/backends/newlib-linux/
-area	switch	^(tools/switch/|scripts/switch-)
-area	vita	^(tools/vita/|runtime/backends/vita-linux/|scripts/vita-)
+area	steamdeck	^(tools/steamdeck/|scripts/(steamdeck-|single-binary-check\.sh$))
+area	newlib	^(runtime/backends/newlib-linux/|scripts/fetch-qemu\.sh$)
+area	switch	^(tools/switch/|scripts/(switch-|native-app-lib\.sh$))
+area	vita	^(tools/vita/|runtime/backends/vita-linux/|scripts/(vita-|native-app-lib\.sh$))
 area	wiiu	^(tools/wiiu/|runtime/backends/wiiu-linux/|scripts/wiiu-)
-area	sss	^(conformance/sss-(game|render)|scripts/sss-(game|play|playthrough|render|imgdiff)[-.])
+area	sss	^(conformance/sss-(game|render)|scripts/sss-((game|play|playthrough|render|imgdiff|tests)[-.]|shims/))
 job	changes	always
 job	gate	always
 job	sss-web-ref	always

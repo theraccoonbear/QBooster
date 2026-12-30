@@ -251,14 +251,17 @@ without_older() { # stdin: gh pr checks; leaves out the checks of the older ci r
 # The newest ci run tested the head merged into main, and not into another base that the pull request had
 # before. Its commit is GitHub's merge of the two, which the run names as in scripts/ci-reuse.sh.
 tested_against_main() {
+    again='closing and reopening the pull request starts a new run'
     commit=$(timeout 60 gh api "repos/{owner}/{repo}/actions/runs/$ci_run" \
         --jq "[.referenced_workflows[] | select(.ref == \"refs/pull/$n/merge\") | .sha] | unique | select(length == 1)[0]" </dev/null) && [ -n "$commit" ] ||
-        die "ci run $ci_run does not say which commit it tested"
+        die "ci run $ci_run does not say which commit it tested ($again)"
     parents=$(timeout 60 gh api "repos/{owner}/{repo}/git/commits/$commit" --jq '[.parents[].sha] | join(" ")' </dev/null) ||
-        die "cannot read the commit $commit that ci run $ci_run tested"
+        die "cannot read the commit $commit that ci run $ci_run tested ($again)"
     [ "${parents#* }" = "$sha" ] || die "ci run $ci_run tested another commit than the head $sha"
+    # main can have moved between the fetch of the head and the start of the run
+    git_ fetch origin main </dev/null >/dev/null 2>&1 || die "cannot fetch origin main"
     git_ merge-base --is-ancestor "${parents% *}" origin/main 2>/dev/null ||
-        die "ci run $ci_run tested the pull request against ${parents% *}, which is not on main: it needs a run against main (closing and reopening the pull request starts one)"
+        die "ci run $ci_run tested the pull request against ${parents% *}, which is not on main: it needs a run against main ($again)"
 }
 complete_run() { # the head's newest ci run has every job
     [ "$state $concl" = "completed success" ] || die "the head's newest ci run $ci_run is not finished and green ($state $concl)"
