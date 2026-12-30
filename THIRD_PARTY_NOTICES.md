@@ -96,7 +96,7 @@ Where it enters: `runtime/backends/http/qbrt_http_mbedtls.c`, the HTTP and HTTPS
 
 ### REVOLUTION
 
-`apps/revolution/REVOLUTI.BAS`, a program written about 1995 by Don Smith, unchanged; the sound case `conformance/sound/revolution_tune.bas` has its tune. Licence: MIT (`apps/revolution/LICENSE`); its page on the gallery carries the text.
+`apps/revolution/REVOLUTI.BAS`, a program written about 1995 by Don Smith, with two lines added in 2026 that let the march take its time; the sound case `conformance/sound/revolution_tune.bas` has its tune. Licence: MIT (`apps/revolution/LICENSE`); its page on the gallery carries the text.
 
 ```
 MIT License
