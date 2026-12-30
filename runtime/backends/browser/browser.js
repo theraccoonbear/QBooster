@@ -1291,7 +1291,7 @@ addToLibrary({
       lines = new Map(st.lines);
       copies = [];
       older = false;
-      var asked = [], here = new Map(), changed = new Set();
+      var asked = [], here = new Map(), changed = new Set(), forgotten = false;
       var ask = (req) => asked.push(qbrtWebRequest(req));
       var about = (p) => qbrtWebAbout(note, p, times.get(p));
       var same = (p) => times.get(p) === known.get(p).time && about(p).mark === known.get(p).mark;
@@ -1400,13 +1400,17 @@ addToLibrary({
       // the innermost first
       for (var p of [...known.keys()].sort().reverse())
         if (!here.has(p)) {
-          if (times.has(p) && (known.get(p).folder ? (same(p) || about(p).folder) && !below(p).length : same(p)))
+          var k = known.get(p), n = note.get(p);
+          if (times.has(p) && (k.folder ? (same(p) || about(p).folder) && !below(p).length : same(p)))
             remove(p);
+          else if (n && n.mark === k.mark && n.time === k.time && !same(p))
+            // a page made before #900 was first: the one that stored the file is not to put it back
+            forgotten = note.delete(p);
           known.delete(p);
         }
       changed.forEach(keep);
       await Promise.all(asked);
-      if (asked.length)
+      if (asked.length || forgotten)
         await qbrtWebRequest(store.put(note, 'versions:'));
     });
     st.known = known;

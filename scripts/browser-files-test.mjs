@@ -374,6 +374,21 @@ const tests = {
         : { 'moved.bas': 'a1', 'x-copy1.bas': 'another', 'x.bas': 'b2' });
     }
   },
+  async 'deleted or renamed in a tab after a tab with an older page has removed it'() {
+    for (const way of ['deleted', 'renamed', 'deleted, and replaced by the older page']) {
+      const store = new Store(), first = new Tab(store);
+      await first.save('w.bas', 'w');
+      const old = new Tab(store, true), a = new Tab(store);
+      await a.save('x.bas', 'x');
+      const b = new Tab(store);
+      await old.save(way.includes('replaced') ? 'x.bas' : 'y.bas', 'old');
+      way === 'renamed' ? b.move('x.bas', 'z.bas') : b.remove('x.bas');
+      await b.stored();
+      await a.save('v.bas', 'v');
+      check(way, store.files(), way === 'renamed' ? { 'v.bas': 'v', 'w.bas': 'w', 'y.bas': 'old', 'z.bas': 'x' }
+        : way === 'deleted' ? { 'v.bas': 'v', 'w.bas': 'w', 'y.bas': 'old' } : { 'v.bas': 'v', 'w.bas': 'w', 'x.bas': 'old' });
+    }
+  },
   async 'a renamed file begins a line of its own'() {
     const [store, a] = await open({}, 1);
     await a.save('one', '1');
