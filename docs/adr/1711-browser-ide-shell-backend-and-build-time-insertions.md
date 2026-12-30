@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (implemented, #714, but for `$DEBUG` and an Asyncify build, #724)
 - **Date:** 2026-12-27
-- **Related:** #711, #708, #712, #714, #318, #551; ADR-1343 (amended: the browser's `SHELL`), ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1331, ADR-1592, ADR-1629, ADR-1709, ADR-1710, ADR-1731, ADR-1762
+- **Related:** #711, #708, #712, #714, #318, #551; ADR-1343 (amended: the browser's `SHELL`), ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1331, ADR-1592, ADR-1629, ADR-1709, ADR-1710, ADR-1731, ADR-1762, ADR-1770
 
 ## Context
 
@@ -33,7 +33,7 @@ A switch per page, off by default, turns it on. A page without it keeps ADR-1343
 | `make` with `EXE=` | QBooster builds the program; its messages are appended to the log the command names; the output file is written only on success; the call returns when the build has ended |
 | the path of a built program, alone or after that terminal name | the program is started; `SHELL` waits for its end and `SHELL _DONTWAIT` does not |
 | `xdg-open` of the compile log | the page shows the log |
-| `curl`, for the IDE's help | `--version` succeeds; a download brings no file, and the page says that the help is not there (ADR-1767) |
+| `curl`, for the IDE's help | `--version` succeeds; a page of the IDE's wiki that a person opens is fetched into the file that the command names (ADR-1770) |
 | `chmod` of the helper scripts | no effect: every compile issues it before `make` (M:13470, 13490), and a page has no use for the scripts |
 
 - A command is recognised by its first word and the operands it needs, not by its whole text, so an added `make` variable does not break it.
@@ -48,7 +48,7 @@ They are made in a scratch copy of the pinned source when the browser build is m
 3. **A build that can be tried again.** At the same place: when the page says that the same text may give a program the next time, clear `compfailed` and be ready without a program. That is so after Stop, a download that failed, no memory, the time limit, a tool that crashed and an exception in the page; not after an error in the program or in the C made from it. After a compile that failed the IDE ignores Run and Make until the text changes, so without this F5 did nothing after a download that failed (#832). The IDE then shows OK, and the page the reason.
    The IDE reads the keys that were pressed during a build after it, and each F5 among them would start another one, so that one Stop did not stop. So Run and Make are still ignored until all of those keys are read or the text changes, for which four more lines are inserted: the variable for it, its reset where the IDE resets its own flag of a failed compile, the test before a start, and, where the IDE looks for a key and there is none, the question to the page whether some still wait (`web-ide-keys`; the page holds back the keys of a phone, one at a time). All other keys do what they always do.
 
-Another insertion, one `GOTO` in `source/ide/wiki/wiki_methods.bas`, skips three tries of the network that a page does not have, 3.3 seconds each, before the IDE uses `curl` for its help (ADR-1767). Four more keep the text that is not saved across the loss of the page (ADR-1762), and two open a file of the person's device (ADR-1916).
+Another insertion, in `source/ide/wiki/wiki_methods.bas`, skips three tries of the network that a page does not have, 3.3 seconds each, before the IDE uses `curl` for its help, and tells the page the address of the wiki (ADR-1770). Four more keep the text that is not saved across the loss of the page (ADR-1762), and two open a file of the person's device (ADR-1916).
 
 ### 3. The form of the insertions
 
@@ -102,7 +102,6 @@ The compilers quote the source that they reject, and CI's logs are public. So `s
 - Files shared between the program and the IDE, arguments of the program from the IDE's Run menu (they are passed, no test covers them), and `$DEBUG`, which needs a connection between the two.
 - An Asyncify build of the IDE, for browsers without JSPI (#724). The page is built for JSPI only.
 - Outside the one place where the IDE may be published, the guards know its files by name and by a few strings, not by content (#763).
-- The help files, which are in no build for a page (#770).
 
 ## Consequences
 

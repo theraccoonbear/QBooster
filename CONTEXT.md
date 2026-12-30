@@ -161,6 +161,7 @@ tools/web-ide/   the page of the QB64-PE IDE, which builds and runs the program 
   shell.mjs  serves the IDE's SHELL commands
   unsaved.mjs  keeps the text that is not saved, gives it back at the next visit (ADR-1762), and downloads the program
   files.mjs  opens a file of the person's device (ADR-1916)
+  help.mjs  fetches a page of the IDE's help from its wiki when a person opens it (ADR-1770)
   panel.mjs  shows builds and programs, and the buttons Open from this device and Download
   credits.html, published.txt and stage.sha256  the notices' page, and what may be published
   scripts: scripts/web-ide.sh builds it with the files of scripts/web-ide-stage.sh, scripts/web-ide-publish.sh takes from it what the site gets and scripts/web-ide-check.sh checks that in the site, scripts/web-ide-self.mjs has the page build the IDE's own source, and scripts/web-ide-log.mjs says what a failed build may show (ADR-1711, ADR-1767)
@@ -178,7 +179,7 @@ scripts/         one entry a line, in order of name
   bas-tokens.awk  a BASIC source's tokens outside strings and comments, for coverage.sh and oracle-programs.sh --keywords
   bless.sh  --check: changed cases only, --all: every case; ADR-1113
   bless-test.sh
-  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs and web-ide-files-test.mjs  what the IDE's page does with unsaved text and with files of the device, under node with stand-ins for the browser, skipped without node; ADR-1762, ADR-1916
+  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs, web-ide-files-test.mjs and web-ide-help-test.mjs  what the IDE's page does with unsaved text, with files of the device and with a help page, under node with stand-ins for the browser, skipped without node; ADR-1762, ADR-1916, ADR-1770
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page, web-test-revolution.mjs a program that wants capitals; ADR-1779
   browser-files-test.sh with browser-files-test.mjs  what several tabs of a page store of their kept files, under node, in random orders; its stand-ins, browser-files-world.mjs, are used by web-ide-unsaved-test.mjs too; ADR-1067
   web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622, ADR-1914
