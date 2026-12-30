@@ -79,6 +79,7 @@ async function build(main, files, given = {}) {
     output() {
       page.times.output ??= performance.now() - start;
     },
+    leave: () => stop.focus(),
     ended(code) {
       page.exitCode = code;
       enter('ended', code ? `The program ended with status ${code}` : 'The program ended');

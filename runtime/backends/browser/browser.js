@@ -970,9 +970,9 @@ addToLibrary({
         if (entered)
           all[at < 0 ? first : at].focus();
       },
-      // the focus has come to this page
+      // the focus has come to this page; Firefox gives it to the box itself, not to a button
       enter: () => setTimeout(() => {
-        if (s.box === box && !el.contains(document.activeElement))
+        if (s.box === box && all.indexOf(document.activeElement) < 0)
           all[first].focus();
       }),
       // Standard gamepads: the d-pad or the left stick moves and scrolls, A is Enter and B Escape. What is down
@@ -1037,7 +1037,12 @@ addToLibrary({
           if (!e.repeat)
             answer(last);
         } else if (framed && at === 0 && e.key === 'Tab' && e.shiftKey) {
-          return true; // out of the box, as out of a line of input (docs/adr/1830-*.md): to the page's Stop
+          // out of the box, to the Stop of the page around (tools/web-run/program.js). Any other page leaves it to
+          // the browser's own order, which in Firefox keeps the focus in a modal element
+          if (!Module['qbrtLeave'])
+            return true;
+          if (e.isTrusted && !e.repeat)
+            Module['qbrtLeave']();
         } else if (e.key === 'Tab' || !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
           var step = e.key === 'ArrowLeft' || e.key === 'Tab' && e.shiftKey ? last : 1;
           all[at < 0 ? first : (at + step) % all.length].focus();
@@ -1082,7 +1087,7 @@ addToLibrary({
         field.setRangeText(pasted.replace(/[\r\n]+$/, '').replace(/\r\n?|\n/g, ' '), field.selectionStart, field.selectionEnd, 'end');
       });
     }
-    if (framed)
+    if (Module['qbrtLeave'])
       all[0].title = 'Shift+Tab leaves this box.';
     // the first focus that comes from the page around is the default button's
     el.addEventListener('focusin', () => {

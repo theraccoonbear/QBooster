@@ -179,6 +179,7 @@ export class Panel {
           at('ide-state').textContent = 'The program is running';
           on.started();
         },
+        leave: () => at('ide-stop').focus(),
         ended: (code, frames) => {
           p.status = code & 255;
           if (frames && !code)
