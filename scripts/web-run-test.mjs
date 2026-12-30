@@ -417,7 +417,9 @@ const checks = {
       await t.page.mouse(type, ...middle, 'left');
     await t.page.eval('document.getElementById("source").focus()');
     expect('no box yet', await t.inFrame('!' + field), true);
-    await until('the program', () => t.inFrame('FS.writeFile("/tmp/go", ""), true').catch(() => false));
+    // not before it runs: a write that fails while the module loads keeps descriptor 0, and the program's text is lost
+    await until('the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.phase === "running"').catch(() => false));
+    await t.inFrame('FS.writeFile("/tmp/go", ""); 1');
     await asks('text');
     await sleep(200);
     expect('the focus when a box comes', await t.page.eval('document.activeElement.id'), 'source');
