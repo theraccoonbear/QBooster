@@ -174,7 +174,7 @@ scripts/         one entry a line, in order of name
   bless-test.sh
   web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs  what the IDE's page does with unsaved text, under node with stand-ins for the browser, skipped without node; ADR-1762
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page; ADR-1779
-  browser-files-test.sh with browser-files-test.mjs  what several tabs of a page store of their kept files, under node, in random orders; ADR-1067
+  browser-files-test.sh with browser-files-test.mjs  what several tabs of a page store of their kept files, under node, in random orders; its stand-ins, browser-files-world.mjs, are used by web-ide-unsaved-test.mjs too; ADR-1067
   web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622
   browser-keys-test.sh with browser-keys-filter.mjs  every key case through keys.js under node
   cc-cached.sh  compile one C file to an object; with QBOOSTER_CC_CACHE, reuse the object of an identical earlier compile, keyed on the preprocessed source, the command line and the toolchain; cc-program.sh compiles each part through it when QBOOSTER_CC_CACHE is set; ADR-1307
