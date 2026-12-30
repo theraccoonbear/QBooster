@@ -19,6 +19,8 @@ What was measured:
 - At 3000, 8000 and 20000 cycles of the emulated processor the title and the marches keep the same pace. YOU WON was measured at 8000.
 - Notes and ticks of the build are about 3 % longer than those of qb64pe (a tick .057 s, not .055 s).
 
+Before `MB`, in the opening, where `MF` is in force, each `SOUND` returned when the one before it began to sound: the pictures come one `SOUND` ahead. That is a difference of `MF` from qb64pe, not one of the queue after `MB`, and the flag leaves it out.
+
 Not shown by this program, so not known: how many entries `ML`, `MS` and rests by `P` take, what `MF` does while the queue still has entries, and what `PLAY(n)` counts.
 
 ## Decision
