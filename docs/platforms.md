@@ -1,6 +1,6 @@
 # Platform differences
 
-What a QB64-PE program gets on each QBooster target where the targets differ. The decisions are in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md), for the desktop dialogs in [ADR-1710](adr/1710-desktop-dialogs-through-system-tools.md), for the browser's message box in [ADR-1692](adr/1692-message-box-in-the-page.md) and for the clipboard in [ADR-1709](adr/1709-clipboard.md); every keyword here is a platform-limited row of [coverage.md](coverage.md).
+What a QB64-PE program gets on each QBooster target where the targets differ. The decisions are in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md), for the desktop dialogs in [ADR-1710](adr/1710-desktop-dialogs-through-system-tools.md), for the browser's boxes in [ADR-1692](adr/1692-message-box-in-the-page.md) and [ADR-1904](adr/1904-input-box-and-colour-chooser-in-the-page.md) and for the clipboard in [ADR-1709](adr/1709-clipboard.md); every keyword here is a platform-limited row of [coverage.md](coverage.md).
 
 The rule, in short:
 
@@ -40,7 +40,7 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 | <a id="kw-screenmove"></a>`_SCREENMOVE`, <a id="kw-middle"></a>`_MIDDLE` | moves the window | no effect | no effect | no effect | no effect | as decided (`screenmove_*`, `window-text/screenmove`; error 5 under `$SCREENHIDE` until `_SCREENSHOW`, on every target) | #700 |
 | <a id="kw-screenx"></a>`_SCREENX`, <a id="kw-screeny"></a>`_SCREENY` | 0 | 0 | 0 | 0 | 0 | as decided (`window_place_*`) | #699 |
 | <a id="kw-screenicon"></a>`_SCREENICON` | statement minimises the window; function 0 | no effect; 0 | no effect; 0 | no effect; 0 | no effect; 0 | as decided (`screenmove_*`; error 5 under `$SCREENHIDE` until `_SCREENSHOW`, on every target) | #700 |
-| <a id="kw-desktopwidth"></a>`_DESKTOPWIDTH`, <a id="kw-desktopheight"></a>`_DESKTOPHEIGHT` | the display's size | 0 in a `$CONSOLE:ONLY` program; in a window program, what qb64pe reports under the test X server | the screen's size | 0 | the display's size | rejected when translating | #337, #366 |
+| <a id="kw-desktopwidth"></a>`_DESKTOPWIDTH`, <a id="kw-desktopheight"></a>`_DESKTOPHEIGHT` | the display's size | 0 in a `$CONSOLE:ONLY` program; in a window program, what qb64pe reports under the test X server | the screen's size | 0 | the display's size | as decided, but 0 in a headless window program (`desktop_size_console`) | #337, #366 |
 | <a id="kw-icon"></a>`_ICON` | sets the window icon | no effect | sets the page's icon | no effect | no effect | as decided (`icon_*`, `window-text/icon*`) | #691 |
 | <a id="kw-windowhandle"></a>`_WINDOWHANDLE` | 0 | 0 | 0 | 0 | 0 | as decided (`window_place_*`) | #699 |
 | <a id="kw-screenimage"></a>`_SCREENIMAGE` | a blank image of the desktop's size (no capture) | error 5 | a blank image of the screen's size | error 5 | a blank image of the display's size | rejected when translating | #337, #366 |
@@ -54,9 +54,9 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 | <a id="kw-clipboard"></a>`_CLIPBOARD$` | the system clipboard | the program's own clipboard | the program's own clipboard; text set is also copied to the system clipboard where the browser allows it, and Ctrl+V, Command+V or Shift+Insert brings the system's text | the program's own clipboard | the system clipboard | as decided (`clipboard_*`) | #709, #751 |
 | <a id="kw-clipboardimage"></a>`_CLIPBOARDIMAGE` | the program's own clipboard | the same | the same | the same | the same | as decided (`clipboard_image`, `clipboard_window`) | #709 |
 | <a id="kw-messagebox"></a>`_MESSAGEBOX` | a message box | answered as cancelled (function: 0) | a box in the page | answered as cancelled | a message box | as decided (`dialog_*`) | #710, #692 |
-| <a id="kw-inputbox"></a>`_INPUTBOX$` | the system's dialog tool; "" (cancelled) with none | "" | the browser's `prompt` | "" | "" | as decided, but in the browser "" (`dialog_*`) | #710, #366 |
+| <a id="kw-inputbox"></a>`_INPUTBOX$` | the system's dialog tool; "" (cancelled) with none | "" | a box in the page with a text field, hidden for a password; "" when cancelled | "" | "" | as decided (`dialog_*`) | #710, #904 |
 | <a id="kw-openfiledialog"></a>`_OPENFILEDIALOG$`, <a id="kw-savefiledialog"></a>`_SAVEFILEDIALOG$`, <a id="kw-selectfolderdialog"></a>`_SELECTFOLDERDIALOG$` | the system's dialog tool; "" (cancelled) with none | "" | "" | "" | "" | as decided (`dialog_*`) | #710 |
-| <a id="kw-colorchooserdialog"></a>`_COLORCHOOSERDIALOG` | the system's dialog tool; 0 (cancelled) with none | 0 | 0 | 0 | 0 | as decided (`dialog_*`) | #710 |
+| <a id="kw-colorchooserdialog"></a>`_COLORCHOOSERDIALOG` | the system's dialog tool; 0 (cancelled) with none | 0 | a box in the page with a colour field; 0 when cancelled | 0 | 0 | as decided (`dialog_*`) | #710, #904 |
 | <a id="kw-notifypopup"></a>`_NOTIFYPOPUP` | the system's notification tool; no effect with none | no effect | no effect | no effect | no effect | as decided (`dialog_*`) | #710 |
 | <a id="kw-acceptfiledrop"></a>`_ACCEPTFILEDROP`, <a id="kw-totaldroppedfiles"></a>`_TOTALDROPPEDFILES`, <a id="kw-droppedfile"></a>`_DROPPEDFILE$`, <a id="kw-finishdrop"></a>`_FINISHDROP` | no effect; 0 and "" (qb64pe takes drops on Windows only) | the same | the same | the same | the same | as decided (`filedrop_*`) | #699 |
 
