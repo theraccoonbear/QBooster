@@ -25,15 +25,15 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 
 ### The rules of the records
 
-They hold after every event, in every order of events and with any number of pages; `scripts/web-ide-unsaved-test.mjs` checks them after each step of random orders, with one and two pages, with and without locks.
+They hold after every event, in every order of events and with any number of pages; `scripts/web-ide-unsaved-test.mjs` checks them after each step of random orders, with one to three pages, with and without locks.
 
 1. **A record is deleted only when** its text
    - is in a file that the browser has stored; or
    - was refused by the person: No to the question whether to save, Delete in the page's box, or No to the recovery and then Close of the box; or
-   - has a newer one from the same page, in such a file or in a record that is stored in the same transaction. The version of a save that the browser did not store gives way only to a newer save.
+   - has a newer one from the page that deletes it, in such a file or in a record that is stored in the same transaction; after a recovery the older record is another page's. The exception is a newer text that is empty: it is not kept, and the record goes all the same. The version of a save that the browser did not store gives way only to a newer save.
 2. **Only the page that made a record writes its text.** A recovered text gets a new record from the page that recovered it, and a page that is shown again after it was left makes new records for its text.
 3. **A page deletes a record of another page only** when a lock tells it that no open page has it, or the person presses Delete.
-4. **The unsaved text of an open page is in a record a second later**, or the page has said that it is not, or the person has deleted it in another.
+4. **The unsaved text of an open page is in a record a second later**, or the page has said that it is not, or the person has deleted it in another. An empty text is not kept.
 
 A text can so be offered once more than needed, but it is not lost.
 

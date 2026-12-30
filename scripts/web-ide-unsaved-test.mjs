@@ -562,6 +562,27 @@ const tests = {
       check(way + ' and another text', world.texts(), ['PRINT 3\n']);
     }
   },
+  async 'a recovery, and at the next visit No, Close and typing'() {
+    for (const locks of [true, null]) {
+      const world = await left('PRINT 1\n'), a = await new Tab(world, { locks }).start();
+      await a.yes();
+      await a.put('PRINT 2\n');
+      // without locks the page that left the first text may be open
+      const both = locks ? ['PRINT 2\n'] : ['PRINT 1\n', 'PRINT 2\n'];
+      check('after the recovery', world.texts(), both);
+      await a.ends();
+      const b = await new Tab(world, { locks }).start();
+      b.unsaved.none();
+      b.offers[0].close();
+      await b.stored();
+      check('after No and Close', world.texts(), both);
+      await b.put('PRINT 3\n');
+      check('after typing', world.texts(), locks ? ['PRINT 3\n'] : [...both, 'PRINT 3\n']);
+      b.saves('PRINT 3\n', HOME + '/x.bas');
+      await b.stored();
+      check('after a save', world.texts(), locks ? [] : both);
+    }
+  },
   async 'No, and a change before the IDE says anything else'() {
     const world = await left('PRINT 1\n'), tab = await new Tab(world).start();
     await tab.put('PRINT 2\n');
@@ -659,7 +680,7 @@ const tests = {
   },
 };
 
-// The ADR's rules with random events in one or two tabs. The events are what a person, the IDE and the browser do.
+// The ADR's rules with random events in one to three tabs. The events are what a person, the IDE and the browser do.
 // Each text is written once. parents: from which text each was made. Of each page: saved, the versions that it saved,
 // with where, and which save of the same program or file came next; refused, the texts that the person did not want there; byHand,
 // those of them with the button Delete
@@ -673,7 +694,7 @@ async function order(seed, say) {
   };
   const one = (list) => list[random(list.length)];
   // given: how often its maker had been left when it made a record. What a page made before it was left is for any
-  const world = new World(), locks = random(4) ? true : null, most = 1 + random(2), parents = new Map(), seen = new Set(), maker = new Map(), given = new Map(), disk = new Map(), kept = new Set(), thrown = new Set();
+  const world = new World(), locks = random(4) ? true : null, most = 1 + random(3), parents = new Map(), seen = new Set(), maker = new Map(), given = new Map(), disk = new Map(), kept = new Set(), thrown = new Set();
   say(`${most} pages, ${locks ? 'locks' : 'no locks'}`);
   const text = (parent) => { const t = `T${parents.size}\n`; parents.set(t, parent); return t; };
   const from = (t, old) => { for (; t; t = parents.get(t)) if (t === old) return true; return false; };
