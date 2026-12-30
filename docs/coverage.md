@@ -520,7 +520,7 @@ The class platform-limited records what each target can offer, not what qbooster
 | `_ALLOWFULLSCREEN` | statement | missing | rejected: SUB '_ALLOWFULLSCREEN' is not defined |  |
 | `_CLIPBOARD$` | function, statement | [platform-limited](platforms.md#kw-clipboard) | [clipboard_text.bas](../conformance/clipboard_text.bas) | Host clipboard; in the browser the system's text comes only when the user pastes; the program's own in libretro |
 | `_CLIPBOARDIMAGE` | function, statement | [platform-limited](platforms.md#kw-clipboardimage) | [clipboard_errors.bas](../conformance/clipboard_errors.bas) | The program's own image on every target |
-| `_COLORCHOOSERDIALOG` | function | [platform-limited](platforms.md#kw-colorchooserdialog) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | The system's dialog tool on a desktop; the cancelled answer elsewhere |
+| `_COLORCHOOSERDIALOG` | function | [platform-limited](platforms.md#kw-colorchooserdialog) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | The system's dialog tool on a desktop, in the browser a box of the page's; the cancelled answer elsewhere |
 | `_DESKTOPHEIGHT` | function | [platform-limited](platforms.md#kw-desktopheight) | [desktop_size_console.bas](../conformance/desktop_size_console.bas) | Desktop size; the screen's size in the browser, 0 in libretro |
 | `_DESKTOPWIDTH` | function | [platform-limited](platforms.md#kw-desktopwidth) | [desktop_size_console.bas](../conformance/desktop_size_console.bas) | Desktop size; the screen's size in the browser, 0 in libretro |
 | `_DROPPEDFILE` | function | [platform-limited](platforms.md#kw-droppedfile) | [filedrop_console.bas](../conformance/filedrop_console.bas) | Drag and drop from the desktop |
@@ -528,7 +528,7 @@ The class platform-limited records what each target can offer, not what qbooster
 | `_FINISHDROP` | statement | [platform-limited](platforms.md#kw-finishdrop) | [filedrop_console.bas](../conformance/filedrop_console.bas) | Drag and drop from the desktop |
 | `_FULLSCREEN` | function, statement | supported | [win_fullscreen_shown.bas](../conformance/win_fullscreen_shown.bas) |  |
 | `_ICON` | statement | [platform-limited](platforms.md#kw-icon) | [icon_console.bas](../conformance/icon_console.bas) | Window icon; the page's icon in the browser; none in libretro or mobile |
-| `_INPUTBOX$` | function | [platform-limited](platforms.md#kw-inputbox) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | The system's dialog tool on a desktop; the cancelled answer elsewhere |
+| `_INPUTBOX$` | function | [platform-limited](platforms.md#kw-inputbox) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | The system's dialog tool on a desktop, in the browser a box of the page's; the cancelled answer elsewhere |
 | `_MESSAGEBOX` | function, statement | [platform-limited](platforms.md#kw-messagebox) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | SDL's message box, in the browser a box of the page's; the cancelled answer elsewhere |
 | `_MIDDLE` | keyword | [platform-limited](platforms.md#kw-middle) | [screenmove_forms.bas](../conformance/screenmove_forms.bas) | Clause word of _SCREENMOVE |
 | `_NOTIFYPOPUP` | statement | [platform-limited](platforms.md#kw-notifypopup) | [dialog_statements.bas](../conformance/dialog_statements.bas) | The system's notification tool on a desktop; no effect elsewhere |
