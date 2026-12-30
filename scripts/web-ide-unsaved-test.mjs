@@ -56,6 +56,7 @@ class World {
   locks = new Map();         // the page that has each
   jobs = [];                 // of the database, in their order
   now = 1e6;
+  still = false;             // whether the clock stands still while something is done
   timers = [];
   refuse = () => null;       // (what, id): the error of a request, or null
   before = () => {};         // (what, id), before each request
@@ -200,7 +201,7 @@ class Tab {
     (fn, ms) => { const timer = { tab, at: world.now + ms, fn }; world.timers.push(timer); return timer; },
     (timer) => { const i = world.timers.indexOf(timer); if (i >= 0) world.timers.splice(i, 1); }, { error() {} },
     // the world's time, so that every run has the same order; no two texts have the same
-    { now: () => ++world.now });
+    { now: () => (world.still ? world.now : ++world.now) });
     tab.unsaved = new Unsaved({
       tell: (text) => tab.told.push(text),
       offer: (text, buttons, closed) => {
@@ -314,6 +315,32 @@ const tests = {
     check('the record stays until the text is stored again', world.texts(), ['PRINT 1\n']);
     await tab.put('PRINT 2\n');
     check('and then has it', world.texts(), ['PRINT 2\n']);
+  },
+
+  async 'the newest of the texts that are left comes first'() {
+    for (const last of ['a', 'b']) {
+      const world = new World(), a = await new Tab(world).start(), b = await new Tab(world).start();
+      await a.put('of a\n');
+      await b.put('of b\n');
+      if (last === 'a')
+        await a.put('of a\n');
+      await a.ends();
+      await b.ends();
+      const tab = await new Tab(world).start();
+      check(`the last was ${last}`, [...tab.asks()], [...entry(`of ${last}\n`)]);
+    }
+  },
+  async 'what is typed after a save is newer, also when the clock stands still'() {
+    const world = new World(), tab = await new Tab(world, { storage: { error: 'no room' } }).start();
+    world.still = true;
+    tab.types('PRINT 1\n');
+    tab.saves('PRINT 1\n', HOME + '/x.bas');
+    tab.types('PRINT 2\n', HOME, 'x.bas');
+    tab.hide();
+    await tab.stored();
+    check('the records', world.texts(), ['PRINT 1\n', 'PRINT 2\n']);
+    await tab.ends();
+    check('the first that is offered', [...(await new Tab(world).start()).asks()], [...entry('PRINT 2\n')]);
   },
 
   // Save
