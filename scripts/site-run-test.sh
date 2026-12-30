@@ -53,6 +53,10 @@ for event in push workflow_dispatch schedule; do
     ok "run: $event builds and publishes, and asks nothing" $?
 done
 
+call site-run.sh left-out "$GREEN $LAST"
+gives false false && [ ! -e "$STUB/calls" ]
+ok "run: a short run that leaves out the site's jobs builds and publishes nothing" $?
+
 # the daily run for the site alone
 echo "$HERE $GREEN" >"$STUB/there"
 call site-run.sh refresh "$GREEN $LAST"
@@ -74,7 +78,7 @@ ok "run: daily, the published record cannot be read, after three attempts: built
 ok "ci.yml: the jobs that build the site's parts run only when it is built" $?
 job() { awk -v job="$1:" '/^  [a-z0-9-]+:$/ { on = $1 == job } on' "$ROOT/.github/workflows/ci.yml"; }
 job sss-web-ref >"$T/job"
-grep -qxF "    needs: changes" "$T/job" && grep -qxF "          EVENT: \${{ needs.changes.outputs.mode == 'site' && 'refresh' || github.event_name }}" "$T/job"
+grep -qxF "    needs: changes" "$T/job" && grep -qxF "          EVENT: \${{ needs.changes.outputs.mode == 'site' && 'refresh' || contains(fromJSON(needs.changes.outputs.reuse), 'site') && 'left-out' || github.event_name }}" "$T/job"
 ok "ci.yml: it is a refresh only when the run has the site's jobs alone" $?
 grep -qxF "          fetch-depth: 2" "$T/job"
 ok "ci.yml: the decision has the parents of a pull request's merge commit" $?

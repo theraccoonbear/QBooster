@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The browser page in headless Chrome, with both builds (docs/adr/1066-*.md).
 #
-# usage: scripts/web-test.sh [--no-sss] [NAME...]
+# usage: scripts/web-test.sh [--no-sss] [--wasm jspi|asyncify] [NAME...]
+#   --wasm   the checks of this build alone; CI runs the two side by side (docs/adr/1803-*.md)
 #
 # Builds each case NAME (default: the list below; an input case in
 # conformance/, or a test of the page in runtime/tests/browser/) for the browser with
@@ -136,10 +137,17 @@ CHROME=${QBOOSTER_CHROME:-/opt/emsdk/chrome/chrome-headless-shell}
 die() { echo "web-test: $*" >&2; exit 2; }
 
 SSS=1
-if [ "${1:-}" = --no-sss ]; then
-    SSS=0
+MECHS=(jspi asyncify)
+while :; do
+    case ${1:-} in
+    --no-sss) SSS=0 ;;
+    --wasm)
+        case ${2:-} in jspi | asyncify) MECHS=("$2") ;; *) die "--wasm needs jspi or asyncify" ;; esac
+        shift ;;
+    *) break ;;
+    esac
     shift
-fi
+done
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
@@ -318,7 +326,8 @@ check() { # SECONDS ARGS...: one run of web-test.mjs, counted
         failed=$((failed + 1))
     fi
 }
-for mech in jspi asyncify; do
+built=$SECONDS times="built in ${SECONDS}s"
+for mech in "${MECHS[@]}"; do
     for name in "${CASES[@]}"; do
         read -r bas expected <<<"$(src "$name")"
         # at 1:1, as a desktop window shows it, so that the pointer positions
@@ -456,10 +465,12 @@ EOF
         # a POST of a small body is sent with keepalive, one over 64 KiB without (docs/adr/1067-*.md)
         check 180 --url "${base}web-test/http_keepalive/?args=${base}mock" --wasm "$mech" --check keepalive
     fi
+    times="$times, $mech $((SECONDS - built))s" built=$SECONDS
 done
+with_asyncify() { [[ " ${MECHS[*]} " = *" asyncify "* ]]; }
 # each file of a page that does not come, in each way (docs/adr/1066-*.md); the IDE's page has a shell too, and
 # scripts/web-ide-site-test.sh does the same with the JSPI build there
-if [ -d "$OUT/start_dir" ]; then
+if with_asyncify && [ -d "$OUT/start_dir" ]; then
     if timeout 600 node scripts/web-load-test.mjs --chrome "$CHROME" --url "$base" --path web-test/start_dir/ --query '?wasm=asyncify' \
         --name start_dir --want 6 --old 1 </dev/null; then
         passed=$((passed + 1))
@@ -469,9 +480,9 @@ if [ -d "$OUT/start_dir" ]; then
 fi
 # A browser with WebAssembly.Suspending but not WebAssembly.promising gets the
 # Asyncify build with no ?wasm= (docs/adr/1066-*.md)
-if [ -d "$OUT/console_end" ]; then
+if with_asyncify && [ -d "$OUT/console_end" ]; then
     check 180 --url "${base}web-test/console_end/" --wasm asyncify --check nopromising --name nopromising \
         --case runtime/tests/browser/console_end.bas --expected runtime/tests/browser/console_end.txt
 fi
-echo "web-test: $passed passed, $failed failed"
+echo "web-test: $passed passed, $failed failed ($times)"
 [ "$failed" -eq 0 ]

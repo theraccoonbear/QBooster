@@ -179,6 +179,8 @@ scripts/         one entry a line, in order of name
   ci-image.sh  CI: build or load it
   ci-ios-paths.sh  whether a pull request changes a path the ios job alone covers; always yes off pull requests and on train/*
   ci-kvm.sh  CI: /dev/kvm for the runner's user
+  ci-parts-test.sh  the parts of the CI jobs web and wiiu-newlib together run everything; ADR-1803
+  ci-short.sh with ci-short-test.sh  whether a pull request's run is a short one, and which jobs it leaves out by the table ci-short.tsv; ADR-1870
   ci-reuse.sh with ci-reuse-test.sh  which jobs a run on main leaves out because a finished run has passed them with the same files; ADR-1802
   clipboard-test.sh with xclip.c  `_CLIPBOARD$` between two programs on an X server of its own, the sdl2 build against qb64pe's; ADR-1709
   cocoa-window-test.sh  the window cases with real Cocoa windows on macOS; ADR-1304

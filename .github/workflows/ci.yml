@@ -3,7 +3,9 @@ name: ci
 on:
   push:
     branches: [main]
+  # a draft gets a short run; ready for review starts every job on the same head (docs/adr/1870-*.md)
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   # once a day: every job, when main has changed since its last complete green run (docs/adr/1802-*.md);
   # else the site's jobs alone, so that the site gets the newest SSS (docs/adr/1773-*.md)
@@ -286,8 +288,9 @@ jobs:
       actions: read
     outputs:
       ios: ${{ steps.ios.outputs.ios }}
-      mode: ${{ steps.reuse.outputs.mode }}
-      reuse: ${{ steps.reuse.outputs.reuse }}
+      mode: ${{ steps.short.outputs.short == 'true' && 'short' || steps.reuse.outputs.mode }}
+      # the jobs that need not run: passed before with the same files, or left out by a short run
+      reuse: ${{ steps.short.outputs.short == 'true' && steps.short.outputs.leave || steps.reuse.outputs.reuse }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -297,6 +300,10 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref }}
+      - id: short
+        run: scripts/ci-short.sh "$GITHUB_EVENT_NAME" "$DRAFT" >>"$GITHUB_OUTPUT"
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
       - id: reuse
         run: scripts/ci-reuse.sh "$GITHUB_EVENT_NAME" >>"$GITHUB_OUTPUT"
         env:
@@ -633,11 +640,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        wasm: [jspi, asyncify]
-        part: [cases, cases-stress, split, scripts]
-        include:
-          - wasm: asyncify
-            part: asyncify-check
+        # a short run has one part (docs/adr/1870-*.md)
+        wasm: ${{ fromJSON(needs.changes.outputs.mode == 'short' && '["jspi"]' || '["jspi","asyncify"]') }}
+        part: ${{ fromJSON(needs.changes.outputs.mode == 'short' && '["cases"]' || '["cases","cases-stress","split","scripts"]') }}
+        include: ${{ fromJSON(needs.changes.outputs.mode == 'short' && '[{"wasm":"jspi","part":"cases"}]' || '[{"wasm":"asyncify","part":"asyncify-check"}]') }}
     env:
       QBOOSTER_DEV_TARGET: emscripten
       MK: make TARGET=wasm WASM=${{ matrix.wasm }}
@@ -714,6 +720,10 @@ jobs:
     needs: changes
     if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'web') }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        wasm: [jspi, asyncify]
     env:
       QBOOSTER_DEV_TARGET: emscripten
     steps:
@@ -722,14 +732,15 @@ jobs:
       - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=jspi WERROR=1
       - run: scripts/dev.sh make TARGET=wasm BACKEND=browser WASM=asyncify WERROR=1
       - uses: ./.github/actions/sss
-      - run: scripts/dev.sh make TARGET=wasm web-test
+      - run: scripts/dev.sh make TARGET=wasm web-test WEB_WASM=${{ matrix.wasm }}
         env:
           SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
           SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: web
+          # both have the page with both builds; the one called web is the page to download
+          name: ${{ matrix.wasm == 'jspi' && 'web' || 'web-asyncify' }}
           path: |
             build/web/
             build/web-test/*.png
@@ -861,7 +872,7 @@ jobs:
       - id: run
         run: scripts/site-run.sh "$EVENT" "$PUBLISHED" >> "$GITHUB_OUTPUT"
         env:
-          EVENT: ${{ needs.changes.outputs.mode == 'site' && 'refresh' || github.event_name }}
+          EVENT: ${{ needs.changes.outputs.mode == 'site' && 'refresh' || contains(fromJSON(needs.changes.outputs.reuse), 'site') && 'left-out' || github.event_name }}
           GH_TOKEN: ${{ github.token }}
           PUBLISHED: ${{ steps.ref.outputs.published }}
 
@@ -1434,7 +1445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [cases, render]
+        part: [cases, playthrough, render-1, render-2]
     env:
       QBOOSTER_DEV_TARGET: wiiu
     steps:
@@ -1443,14 +1454,20 @@ jobs:
       - run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1
       - if: matrix.part == 'cases'
         run: scripts/dev.sh make TARGET=wiiu-linux WERROR=1 test JOBS="$(nproc)"
-      - uses: ./.github/actions/sss
-      - run: scripts/dev.sh make TARGET=wiiu-linux sss-game
+      - if: matrix.part != 'cases'
+        uses: ./.github/actions/sss
+      - if: matrix.part != 'cases'
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-game
       # the slingshot2 scenes take most of the default 300 s a scene gets under qemu (#540)
-      - if: matrix.part == 'render'
-        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)"
+      - if: matrix.part == 'render-1'
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)" RENDER_PART=1/2
         env:
           QBOOSTER_RENDER_TIMEOUT: "900"
-      - if: ${{ matrix.part == 'cases' && !cancelled() }}
+      - if: matrix.part == 'render-2'
+        run: scripts/dev.sh make TARGET=wiiu-linux sss-render JOBS="$(nproc)" RENDER_PART=2/2
+        env:
+          QBOOSTER_RENDER_TIMEOUT: "900"
+      - if: matrix.part == 'playthrough'
         run: scripts/dev.sh make TARGET=wiiu-linux sss-playthrough
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
@@ -1503,7 +1520,8 @@ jobs:
             build/wiiu/sss/fma.txt
 
   gate:
-    name: All checks pass
+    # another name for a short run, so that it is no pass for a merge (scripts/merge-pr.sh, scripts/ci-reuse.sh)
+    name: ${{ needs.changes.outputs.mode == 'short' && 'Short run passes' || 'All checks pass' }}
     needs:
       - build-test
       - sss-tests
@@ -1559,6 +1577,7 @@ jobs:
           scripts/ci-gate.sh
           --filtered ios=${{ needs.changes.outputs.ios }}
           --reused '${{ needs.changes.outputs.reuse }}'
+          --mode '${{ needs.changes.outputs.mode }}'
           build-test=${{ needs.build-test.result }}
           sss-tests=${{ needs.sss-tests.result }}
           oracle-programs=${{ needs.oracle-programs.result }}

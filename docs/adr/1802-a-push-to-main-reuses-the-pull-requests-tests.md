@@ -85,3 +85,11 @@ With the tests left out, nearly all of a push run was `web-ide` (9.0 and 10.8 mi
 **The price** is the one of the decision above: a browser check that fails only now and then shows on pull requests and in the daily run, no longer at a push. And if `main`'s build of the IDE ever differed from the tested one, a push would not notice, and the page would stay up until the next complete run; #836 proposes to compare the versions.
 
 Expected, not measured yet: about 10 minutes from the merge to the green gate, and 18 to 20 job minutes.
+
+## Addendum (#868): what a complete run is
+
+`merge-pr.sh` accepted every skipped check and left it to the gate to refuse one, so a run that leaves out tests could have passed for a merge.
+
+1. **A pull request merges only when the newest `ci` run of its exact head is complete:** finished and green, with every job of that head's `ci.yml`, each one successful.
+2. **A skipped job counts only when the run explains it:** `ios`, whose path filter the gate has checked; `pages-comment`, which tests nothing; `first` and `second` of `web-llvm` when its `look` and `check` passed, since the compiler was then in the cache. Any other skipped, missing or unknown job refuses the merge and is named.
+3. **The mark of a complete run is the job "All checks pass".** A run that leaves out tests on purpose must give its gate another name. `merge-pr.sh` then refuses it, and `ci-reuse.sh`, which asks for the same name, does not reuse it. ADR-1870 has such runs, for drafts; decision 8's "always `full`" holds for the others.

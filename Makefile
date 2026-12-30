@@ -29,7 +29,8 @@
 #   make sss-determinism scripts/sss-determinism.sh (SSS's playthrough flat out vs --realtime, qbooster build)
 #   make sss-game       scripts/sss-game.sh (SSS's game and imgdiff built with qbooster: build/sss-game/)
 #   make sss-render     scripts/sss-render.sh (SSS's render scenes vs its goldens; ratchet in
-#                       conformance/sss-render-passing.txt), JOBS scenes at a time
+#                       conformance/sss-render-passing.txt), JOBS scenes at a time;
+#                       RENDER_PART=K/N: part K of N
 #   make sss-playthrough scripts/sss-playthrough.sh (SSS's playthrough and tutorial runs)
 #   make sss-bench      scripts/sss-bench.sh (SSS's frame-time bench, qbooster build vs the qb64pe
 #                       builds; dev container only; RUNS=N runs each, default 5; CPU=LIST pins; a measurement)
@@ -46,7 +47,8 @@
 #   make TARGET=wasm BACKEND=browser [WASM=...]  the runtime for a web page (docs/adr/1066-*.md;
 #                       files kept across visits and HTTP through fetch: docs/adr/1067-*.md)
 #   make TARGET=wasm web     SSS for the browser in build/web (scripts/sss-web.sh --build-only)
-#   make TARGET=wasm web-test  input cases and SSS in headless Chrome, both builds (scripts/web-test.sh)
+#   make TARGET=wasm web-test  input cases and SSS in headless Chrome, both builds (scripts/web-test.sh);
+#                       WEB_WASM=jspi|asyncify: one of them
 #   make TARGET=wasm web-kit   what a compiler in the page needs to build programs, in build/web-kit
 #                       (scripts/web-kit.sh; docs/adr/1728-*.md)
 #   make TARGET=wasm web-kit-test  the kit against what emcc makes for real programs (scripts/web-kit-test.sh)
@@ -827,6 +829,8 @@ ifeq ($(TARGET),native)
 	scripts/stmt-order-test.sh
 	scripts/merge-pr-test.sh
 	scripts/ci-gate-test.sh
+	scripts/ci-short-test.sh
+	scripts/ci-parts-test.sh
 	scripts/ci-reuse-test.sh
 	scripts/ios-sim-timeout-test.sh
 	scripts/app-build-vars-test.sh
@@ -887,7 +891,7 @@ sss-game: all
 	scripts/sss-game.sh
 
 sss-render: all
-	scripts/sss-render.sh $(if $(JOBS),-j $(JOBS))
+	scripts/sss-render.sh $(if $(JOBS),-j $(JOBS)) $(if $(RENDER_PART),--part $(RENDER_PART))
 
 sss-playthrough: all
 	scripts/sss-playthrough.sh
@@ -919,7 +923,7 @@ web-test:
 ifneq ($(TARGET),wasm)
 	$(error make web-test needs TARGET=wasm (QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh make TARGET=wasm web-test))
 endif
-	scripts/web-test.sh
+	scripts/web-test.sh $(if $(WEB_WASM),--wasm $(WEB_WASM))
 
 # The kit for compiling QBooster's C inside a page (docs/adr/1728-*.md), and its
 # test against emcc (both TARGET=wasm, in the emscripten stage).
