@@ -717,9 +717,8 @@ const checks = {
     expect('Stop with the keyboard', await t.state(), 'no program|no box|0');
     await t.settled();
     await t.type("'here");
-    await t.shows("'here");
-    const text = await t.lines();
-    expect('lines from END to what is typed after Stop', text.findIndex((l) => l.includes("'here")) - text.findIndex((l) => /^\W*END\b/.test(l)), 1);
+    // behind the four lines of the program, whose numbers the IDE shows
+    await t.shows(/^\S*\s*5 *'here/);
     await t.press('F5');
     await consoleAsks(t, 'Name? ');
     // the browser's field wants key events with their text, which press does not send
