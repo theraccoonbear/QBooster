@@ -62,7 +62,7 @@ Not checked:
 
 - **Libretro, a loop that only computes.** `retro_run` does not return while the program computes without looking at anything, so the frontend gets neither a picture nor sound. `qbooster --watchdog` gives it turns (ADR-1062).
 - **Raw samples.** Up to 1024 frames of `_SNDRAW` (21 ms) still wait for the next block or wait (ADR-1057).
-- **A program that queues without end.** `PLAY "MB"` and then `SOUND` in a loop without a wait makes notes faster than they are played; the queue grows without bound, as qb64pe's does.
+- **A program that queues without end.** `PLAY "MB"` and then `SOUND` in a loop without a wait makes notes faster than they are played; the queue grows without bound, as qb64pe's does; `qbooster --qbasic-sound` gives it a limit (ADR-1914).
 
 ## Evidence
 

@@ -73,6 +73,7 @@ args+=(--title "$(app .title)")
 # the on-screen keys of a keyboard program (docs/adr/1668-*.md)
 touch=$(jq -c --arg n "$NAME" '.apps[] | select(.name == $n) | .touch // empty' "$MANIFEST")
 [ -z "$touch" ] || args+=(--touch "$touch")
+[ "$(app .qbasic_sound)" != true ] || args+=(--qbasic-sound)
 [ "$kind" != pin ] || args+=(--credits)
 scripts/web-build.sh "${args[@]}" "$ROOT/$path/$entry" "$OUT" || die "the build failed (see above)"
 [ -f "$OUT/index.html" ] || die "no $OUT/index.html"

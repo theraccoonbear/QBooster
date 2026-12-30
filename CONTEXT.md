@@ -24,7 +24,7 @@ compiler/src/
   embed.[ch]     the $EMBED registry: path resolution, checks, file bytes (ADR-0015)
   libshim.[ch]   the libraries DECLARE LIBRARY may name: each C name and signature the runtime shims (ADR-1048), and the allowlist of an unnamed block (ADR-1592)
   asyncify.[ch]  the ASYNCIFY_ONLY list of a generated program: the functions that can reach a yield, from the C it wrote and a table of the runtime's yielding calls (ADR-1064)
-  main.c         CLI: qbooster [--watchdog] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]; qbooster --asyncify-runtime
+  main.c         CLI: qbooster [--watchdog] [--qbasic-sound] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]; qbooster --asyncify-runtime
 runtime/
   platform.h     the platform interface
   core/qbrt.h    API used by generated code; inline numeric helpers (qbr, pow2, CINT...)
@@ -113,6 +113,7 @@ conformance/     NAME.bas cases
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
   play_varptr.bas  what X and = of PLAY and DRAW do differently from qb64pe on purpose, run by scripts/headless-output-test.sh (ADR-1339)
+  qbasic_sound.bas  the pace of SOUND and PLAY after MB with --qbasic-sound, against times measured with a DOS build, run by scripts/headless-output-test.sh and scripts/web-test.sh (ADR-1914)
   varptr_many.bas  65536 VARPTR$ names at once and their entries used again, run by scripts/headless-output-test.sh (ADR-1597)
   alloc_count/   programs with a file of runtime/core compiled in and its allocator calls counted, run by scripts/alloc-count-test.sh (#790)
   end_wait/      dump.c, linked into a program by scripts/end-wait-test.sh: at exit writes the display page's cells or pixels (ADR-1628)
@@ -177,7 +178,7 @@ scripts/         one entry a line, in order of name
   web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs  what the IDE's page does with unsaved text, under node with stand-ins for the browser, skipped without node; ADR-1762
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page; ADR-1779
   browser-files-test.sh with browser-files-test.mjs  what several tabs of a page store of their kept files, under node, in random orders; its stand-ins, browser-files-world.mjs, are used by web-ide-unsaved-test.mjs too; ADR-1067
-  web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622
+  web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622, ADR-1914
   browser-keys-test.sh with browser-keys-filter.mjs  every key case through keys.js under node
   cc-cached.sh  compile one C file to an object; with QBOOSTER_CC_CACHE, reuse the object of an identical earlier compile, keyed on the preprocessed source, the command line and the toolchain; cc-program.sh compiles each part through it when QBOOSTER_CC_CACHE is set; ADR-1307
   cc-program.sh  compiles a translated program, a split one's parts in parallel, and links it; ADR-1309
@@ -354,6 +355,7 @@ docs/platforms.md what each target does with the platform-limited keywords, and 
 - **host call**: `qbrt_host_call(fn, arg)`: a backend's work that runs on the host thread while the program waits, inside the step and unseen by the host (`qbrt_plat_ctx_call`); straight through, a plain call. The sdl2 backend makes every SDL call this way, so its window, events, presentation, audio device and controllers live on the host thread (ADR-1222).
 - **poll budget**: how long a host-driven program may run since its last yield (or the end of its last wait) before a poll point yields; one 60 Hz frame by default, `QBRT_POLL_BUDGET_NS` on the desktop (0: the stress setting, a yield at every poll point).
 - **watchdog**: `qbooster --watchdog`: `if (--qbrt_wd_left < 0) qbrt_watchdog();` on every loop back-edge (DO, WHILE, FOR, a backward GOTO or ON GOTO), a poll yield every 1025 back-edges; off by default, and then the C has no check.
+- **qbasic-sound**: `qbooster --qbasic-sound`: after `PLAY "MB"`, `SOUND` and `PLAY` hold the program up while 38 entries wait behind the one that sounds (a `SOUND` is one, a note two), as measured with a DOS build; off by default, and then the queue has no limit, as in qb64pe (ADR-1914). In `apps/apps.json`: `"qbasic_sound": true`.
 
 ## qb64pe behaviour established so far (qb64pe 4.5.0, Linux x86-64)
 

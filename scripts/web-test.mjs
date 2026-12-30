@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|qbasicsound|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
@@ -119,7 +119,7 @@ import { VIEW, ask, desktop, keyboard, keySwitch, line } from './web-test-keyboa
 import { text } from './web-test-text.mjs';
 import { box } from './web-test-box.mjs';
 import { field } from './web-test-field.mjs';
-import { SOUND_HOOK, STILL_CLOCK, sound } from './web-test-sound.mjs';
+import { SOUND_HOOK, STILL_CLOCK, qbasicSound, sound } from './web-test-sound.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
 const opt = {};
@@ -127,7 +127,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|qbasicsound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -158,7 +158,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'box' ? FAKE_PADS + ';' + SOUND_HOOK : opt.check === 'field' ? FAKE_PADS + ';' + VIEW : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'sound' ? (opt.kind === 'still' ? STILL_CLOCK : '') + SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'box' ? FAKE_PADS + ';' + SOUND_HOOK : opt.check === 'field' ? FAKE_PADS + ';' + VIEW : opt.check === 'clipboard' ? CLIPBOARD_HOOK : ['sound', 'qbasicsound'].includes(opt.check) ? (opt.kind === 'still' ? STILL_CLOCK : '') + SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -236,6 +236,8 @@ async function main() {
       await autoFrames(page);
     else if (opt.check === 'run')
       await run(page);
+    else if (opt.check === 'qbasicsound')
+      await qbasicSound(page, { say, fail });
     else if (opt.check === 'sound')
       await sound(page, { say, fail, begin, kind: opt.kind });
     else if (opt.check === 'gallery')
