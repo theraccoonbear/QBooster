@@ -1,0 +1,7 @@
+# The Firefox that scripts/web-firefox-test.sh drives (docs/adr/1811-*.md): Mozilla's
+# release archive for x86-64 Linux, an extended support release, and its SHA-256 from
+# the SHA256SUMS beside the version's directory. scripts/fetch-firefox.sh unpacks it
+# into build/firefox/. It is moved by hand, with Chrome's version in
+# tools/container/install-emscripten-image.sh: nothing here notices that the
+# support of this one has ended.
+https://ftp.mozilla.org/pub/firefox/releases/153.9.0esr/linux-x86_64/en-US/firefox-153.9.0esr.tar.xz 59d3245692ab4522bac50a8fe06d55e5783f95fe0bae9416bc93b113d3d8bc99
