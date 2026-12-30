@@ -47,7 +47,8 @@ decide() { # BUILD PUBLISH REASON
 case $1 in
 pull_request)
     git rev-parse -q --verify HEAD^2 >/dev/null || decide true test "HEAD is no merge commit: nobody can tell what the pull request changes"
-    files=$(git diff --name-only HEAD^1 HEAD) || decide true test "git diff failed"
+    # without renames, whose old path would not be listed
+    files=$(git diff --no-renames --name-only HEAD^1 HEAD) || decide true test "git diff failed"
     hits=$(match <<<"$files")
     [ -z "$hits" ] || decide true test "the publishing is changed: $(head -n 5 <<<"$hits" | tr '\n' ' ')"
     decide true false "nothing of the publishing is changed" ;;

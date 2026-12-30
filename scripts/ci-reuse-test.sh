@@ -313,6 +313,10 @@ g checkout -q -B ref main^; echo b >"$G/sss.ref"; g commit -q -am ref; REF_SHA=$
 g checkout -q --detach main^; g merge -q --no-ff -m "the merge on main" ref; fresh; HEAD_SHA=$REF_SHA call push
 full "the caches for pull requests have to be made again: sss.ref"
 ok "push: a change of what the caches are made from" $?
+g checkout -q -B ref-moved main^; g mv sss.ref moved; g commit -q -m moved; REF_SHA=$(git -C "$G" rev-parse HEAD)
+g checkout -q --detach main^; g merge -q --no-ff -m "the merge on main" ref-moved; fresh; HEAD_SHA=$REF_SHA call push
+full "the caches for pull requests have to be made again: sss.ref"
+ok "push: a file that the caches are made from is moved elsewhere" $?
 g checkout -q main
 
 # the net: main's last run with every job
