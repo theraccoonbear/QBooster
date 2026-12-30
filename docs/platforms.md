@@ -1,6 +1,6 @@
 # Platform differences
 
-What a QB64-PE program gets on each QBooster target where the targets differ. The decisions are in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md), for the desktop dialogs in [ADR-1710](adr/1710-desktop-dialogs-through-system-tools.md) and for the clipboard in [ADR-1709](adr/1709-clipboard.md); every keyword here is a platform-limited row of [coverage.md](coverage.md).
+What a QB64-PE program gets on each QBooster target where the targets differ. The decisions are in [ADR-1343](adr/1343-platform-limited-features-follow-qb64pe-on-linux.md), for the desktop dialogs in [ADR-1710](adr/1710-desktop-dialogs-through-system-tools.md), for the browser's message box in [ADR-1692](adr/1692-message-box-in-the-page.md) and for the clipboard in [ADR-1709](adr/1709-clipboard.md); every keyword here is a platform-limited row of [coverage.md](coverage.md).
 
 The rule, in short:
 
@@ -53,7 +53,7 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 |---|---|---|---|---|---|---|---|
 | <a id="kw-clipboard"></a>`_CLIPBOARD$` | the system clipboard | the program's own clipboard | the program's own clipboard; text set is also copied to the system clipboard where the browser allows it, and Ctrl+V, Command+V or Shift+Insert brings the system's text | the program's own clipboard | the system clipboard | as decided (`clipboard_*`) | #709, #751 |
 | <a id="kw-clipboardimage"></a>`_CLIPBOARDIMAGE` | the program's own clipboard | the same | the same | the same | the same | as decided (`clipboard_image`, `clipboard_window`) | #709 |
-| <a id="kw-messagebox"></a>`_MESSAGEBOX` | a message box | answered as cancelled (function: 0) | `alert` or `confirm` | answered as cancelled | a message box | as decided, but in the browser answered as cancelled (`dialog_*`) | #710, #366 |
+| <a id="kw-messagebox"></a>`_MESSAGEBOX` | a message box | answered as cancelled (function: 0) | a box in the page | answered as cancelled | a message box | as decided (`dialog_*`) | #710, #692 |
 | <a id="kw-inputbox"></a>`_INPUTBOX$` | the system's dialog tool; "" (cancelled) with none | "" | the browser's `prompt` | "" | "" | as decided, but in the browser "" (`dialog_*`) | #710, #366 |
 | <a id="kw-openfiledialog"></a>`_OPENFILEDIALOG$`, <a id="kw-savefiledialog"></a>`_SAVEFILEDIALOG$`, <a id="kw-selectfolderdialog"></a>`_SELECTFOLDERDIALOG$` | the system's dialog tool; "" (cancelled) with none | "" | "" | "" | "" | as decided (`dialog_*`) | #710 |
 | <a id="kw-colorchooserdialog"></a>`_COLORCHOOSERDIALOG` | the system's dialog tool; 0 (cancelled) with none | 0 | 0 | 0 | 0 | as decided (`dialog_*`) | #710 |

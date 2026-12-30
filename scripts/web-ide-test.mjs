@@ -699,6 +699,26 @@ const checks = {
     await consoleAsks(t, 'Name? ');
     await t.click('ide-stop');
     expect('Stop at a question', await t.state(), 'no program|no box|0');
+    // by the keyboard alone: Shift+Tab goes from the line to Stop
+    await t.press('F5');
+    await consoleAsks(t, 'Name? ');
+    for (const [what, held] of [['Stop', 8], ['the line', 0], ['Stop', 8]]) {
+      await t.page.key('rawKeyDown', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await t.page.key('keyUp', 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+      await until('the focus on ' + what, () => held ? t.ide('document.activeElement.id === "ide-stop"') : t.inFrame('document.hasFocus() && document.activeElement.matches("#console input")'), 5000);
+    }
+    // Enter is held for longer than the program is there: none of it comes to the IDE's text
+    const enter = async () => {
+      for (let i = 0; i < 6; i++)
+        await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r', autoRepeat: i > 0 });
+      await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    };
+    await enter();
+    expect('Stop with the keyboard', await t.state(), 'no program|no box|0');
+    await t.settled();
+    await t.type("'here");
+    // behind the four lines of the program, whose numbers the IDE shows
+    await t.shows(/^\S*\s*5 *'here/);
     await t.press('F5');
     await consoleAsks(t, 'Name? ');
     // the browser's field wants key events with their text, which press does not send
@@ -709,8 +729,11 @@ const checks = {
     await consoleAsks(t, 'Hello, Ada\n\nPress enter to continue');
     await t.press('Enter');
     expect('its output', await t.output(), 'Name? Hello, Ada\n\nPress enter to continue\n');
-    await t.press('Enter');
+    await enter();
     expect('the page after it', await t.state(), 'no program|no box|0');
+    await t.settled();
+    await t.type("'there");
+    await t.shows("'here'there");
     await t.program('$CONSOLE:ONLY\nPRINT "done"\nEND\n');
     await t.run();
     await consoleAsks(t, 'done\n\nPress enter to continue');
@@ -1370,6 +1393,84 @@ const checks = {
     await t.press('Escape');
     await kept('its own dialog');
     await t.works('dialogs');
+  },
+
+  // _MESSAGEBOX of a program is a box in its frame (docs/adr/1692-*.md): the IDE gets no key of it
+  async box(t) {
+    const box = '(typeof qbrtPage === "object" && document.querySelector("dialog.qbrt-box[open]"))';
+    const open = async () => {
+      await t.run();
+      await until('the box', () => t.inFrame('!!' + box).catch(() => false), 60000);
+    };
+    await t.type('$CONSOLE:ONLY\nPRINT "answer"; _MESSAGEBOX("Title", "Text", "yesnocancel")\nSYSTEM\n');
+    await t.settled();
+    await open();
+    expect('its text', await t.inFrame(`[...${box}.querySelectorAll('h2, p, button')].map((e) => e.textContent).join('|')`), 'Title|Text|Yes|No|Cancel');
+    await t.press('Tab');
+    await t.press('Enter');
+    expect('the output', await t.output(), 'answer 2 \n');
+    await t.press('Enter');
+    expect('the page after it', await t.state(), 'no program|no box|0');
+    await t.program('$CONSOLE:ONLY\n_MESSAGEBOX "Title", "Text"\nSYSTEM\n');
+    await open();
+    await t.click('ide-stop');
+    expect('the page after Stop with a box open', await t.state(), 'no program|no box|0');
+    await t.works('Stop with a box open');
+    // by the keyboard alone: a box that comes leaves the focus on Stop, and Shift+Tab goes back there
+    const tab = async (held) => {
+      for (const type of ['rawKeyDown', 'keyUp'])
+        await t.page.key(type, 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+    };
+    const onStop = () => t.ide('document.activeElement.id === "ide-stop"');
+    await t.program('$CONSOLE:ONLY\n_DELAY 2\nDO: _MESSAGEBOX "Title", "Text": LOOP\n');
+    await t.run();
+    await t.ide('document.getElementById("ide-stop").focus()');
+    await until('the box', () => t.inFrame('!!' + box).catch(() => false), 60000);
+    await sleep(200);
+    expect('the focus on Stop when a box comes', await onStop(), true);
+    await tab(0);
+    await until('the focus on OK', () => t.inFrame('document.hasFocus() && document.activeElement.textContent === "OK"'), 5000);
+    await tab(8);
+    await until('the focus on Stop', onStop, 5000);
+    await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+    await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    expect('Stop with the keyboard', await t.state(), 'no program|no box|0');
+    // a box between two lines of input: Shift+Tab goes to Stop from both, and Enter held there stays out of the text
+    const inLine = (what) => until('the focus on ' + what, () => t.inFrame('document.hasFocus() && document.activeElement.matches("#console input")'), 5000);
+    const press = async (code, key) => {
+      await t.page.key('keyDown', code, key);
+      await t.page.key('keyUp', code, key);
+    };
+    await t.program('$CONSOLE:ONLY\nLINE INPUT "first: ", a$\n_MESSAGEBOX "Title", a$\nLINE INPUT "second: ", a$\n_MESSAGEBOX "Title", a$\n');
+    await t.run();
+    await consoleAsks(t, 'first: ');
+    await press('KeyA', 'a');
+    await tab(8);
+    await until('the focus on Stop from the line', onStop, 5000);
+    await tab(0);
+    await inLine('the line');
+    await press('Enter', 'Enter');
+    await until('the box after the line', () => t.inFrame(`${box}?.querySelector('p').textContent === 'a'`), 5000);
+    await tab(8);
+    await until('the focus on Stop from the box', onStop, 5000);
+    await tab(0);
+    await until('the focus on OK again', () => t.inFrame('document.hasFocus() && document.activeElement.textContent === "OK"'), 5000);
+    await press('Enter', 'Enter');
+    await consoleAsks(t, 'second: ');
+    await inLine('the second line');
+    await press('KeyB', 'b');
+    await press('Enter', 'Enter');
+    await until('the second box', () => t.inFrame(`${box}?.querySelector('p').textContent === 'b'`), 5000);
+    await tab(8);
+    await until('the focus on Stop from the second box', onStop, 5000);
+    for (let i = 0; i < 6; i++)
+      await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r', autoRepeat: i > 0 });
+    await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    expect('Enter held on Stop with a box open', await t.state(), 'no program|no box|0');
+    await t.settled();
+    await t.type("'here");
+    // behind the five lines of the program, whose numbers the IDE shows
+    await t.shows(/^\S*\s*6 *'here/);
   },
 
   // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory

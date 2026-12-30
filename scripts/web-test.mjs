@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
@@ -97,6 +97,7 @@
 //         computer or, with --touch 1, on a phone (scripts/web-test-keyboard.mjs; docs/adr/1830-*.md)
 //   text  runtime/tests/browser/long_text.bas: much console text, and programs that print for ever
 //         (scripts/web-test-text.mjs, with --kind rows|cut|line|near|wide|endless|endline; docs/adr/1842-*.md)
+//   box   _MESSAGEBOX, a box in the page (scripts/web-test-box.mjs, with --kind keys|page|line; docs/adr/1692-*.md)
 //   keyswitch  with --touch 1: typed.bas with a pad and a button for the keyboard
 //   qtrek  without --touch: the game's screens and keys, and its high score after a reload
 //         (pinned() and qtrekHighScore() below).
@@ -115,6 +116,7 @@ import { keepFaults, keepHook } from './web-test-keep.mjs';
 import { keptOps, opsHook } from './web-test-ops.mjs';
 import { VIEW, ask, desktop, keyboard, keySwitch, line } from './web-test-keyboard.mjs';
 import { text } from './web-test-text.mjs';
+import { box } from './web-test-box.mjs';
 import { SOUND_HOOK, STILL_CLOCK, sound } from './web-test-sound.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
 
@@ -123,7 +125,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|sssnet|persist|keep|ops|hidden|autoframes|run|sound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -154,7 +156,7 @@ async function main() {
     // (sssnet: the page's requests to other origins; keepalive: every one,
     // with the init's keepalive flag and the body's size in bytes)
     const recordAll = opt.check === 'keepalive';
-    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'sound' ? (opt.kind === 'still' ? STILL_CLOCK : '') + SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
+    const hook = opt.check === 'hidden' || opt.check === 'autoframes' ? HIDDEN_HOOK : opt.check === 'keep' ? keepHook(opt.kind) : opt.check === 'ops' ? opsHook() : opt.check === 'pads' ? FAKE_PADS : opt.check === 'box' ? FAKE_PADS + ';' + SOUND_HOOK : opt.check === 'clipboard' ? CLIPBOARD_HOOK : opt.check === 'sound' ? (opt.kind === 'still' ? STILL_CLOCK : '') + SOUND_HOOK : ['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check) ? VIEW : opt.check !== 'sssnet' && !recordAll ? undefined : `(() => { const f = window.fetch; window.qbFetches = [];
         window.fetch = (...a) => { const i = a[1] || {}; const e = { url: String(a[0]), method: i.method || 'GET', state: 'pending',
             keepalive: !!i.keepalive, bytes: i.body ? i.body.byteLength : 0 };
           if (!${recordAll} && new URL(e.url, location.href).origin === location.origin) return f.apply(window, a);
@@ -202,6 +204,8 @@ async function main() {
     else if (['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check))
       await (opt.check === 'ask' ? ask : opt.check === 'line' ? line : opt.check === 'keyswitch' ? keySwitch : touch ? keyboard : desktop)(page, { say, fail,
         shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) }, touch);
+    else if (opt.check === 'box')
+      await box(page, { say, fail, begin, kind: opt.kind, shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) }, touch);
     else if (opt.check === 'text')
       await text(page, { say, fail, kind: opt.kind, url: (args) => opt.url + '?args=' + args + '&wasm=' + opt.wasm }, touch);
     else if (keyTouchGame)

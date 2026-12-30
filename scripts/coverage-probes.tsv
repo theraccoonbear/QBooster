@@ -463,7 +463,7 @@ _FINISHDROP	window	_FINISHDROP	platform-limited	Drag and drop from the desktop
 _FULLSCREEN	window	_FULLSCREEN\nPRINT _FULLSCREEN
 _ICON	window	_ICON	platform-limited	Window icon; the page's icon in the browser; none in libretro or mobile
 _INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
-_MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	SDL's message box; the cancelled answer elsewhere
+_MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	SDL's message box, in the browser a box of the page's; the cancelled answer elsewhere
 _MIDDLE	window	_SCREENMOVE _MIDDLE	platform-limited	Clause word of _SCREENMOVE
 _NOTIFYPOPUP	window	_NOTIFYPOPUP "t", "m"	platform-limited	The system's notification tool on a desktop; no effect elsewhere
 _OFF	window	_FULLSCREEN _OFF		Clause word of _FULLSCREEN and _ALLOWFULLSCREEN
