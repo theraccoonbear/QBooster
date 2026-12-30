@@ -61,7 +61,7 @@ GAME="$ROOT/build/sss-game/qb64pe"
 xvfb-run -a -s "-screen 0 1280x720x24" scripts/sss-cli.sh "$GAME/sss" "$OUT/cli-run" >"$OUT/cli.txt" 2>&1 </dev/null
 scripts/sss-imgdiff-check.sh "$GAME/imgdiff" "$SSS" "$OUT/imgdiff-run" >"$OUT/imgdiff.txt" 2>&1
 scripts/sss-render.sh --qb64pe --no-build
-cp "$ROOT/build/sss-render/qb64pe/results.tsv" "$OUT/render-baseline.txt"
+cut -f 1-4 "$ROOT/build/sss-render/qb64pe/results.tsv" >"$OUT/render-baseline.txt"
 scripts/sss-playthrough.sh --qb64pe --no-build
 for c in playthrough tutorial waiver gated; do
     f="$ROOT/build/sss-playthrough/qb64pe/$c/milestones.log"

@@ -5,7 +5,8 @@
 #
 # usage: scripts/site-run.sh EVENT "SHA..."
 #        scripts/site-run.sh --match <FILE-LIST
-#   EVENT    refresh for a daily run that has the site's jobs only, else github.event_name
+#   EVENT    refresh for a daily run that has the site's jobs only, left-out for a short run without them
+#            (scripts/ci-short.sh), else github.event_name
 #   SHA...   the commits of SSS to try (scripts/sss-published.sh)
 #   --match  print the paths of FILE-LIST (one per line) that are part of the publishing; exit 0 if there is
 #            one, 1 if not
@@ -50,6 +51,7 @@ pull_request)
     hits=$(match <<<"$files")
     [ -z "$hits" ] || decide true test "the publishing is changed: $(head -n 5 <<<"$hits" | tr '\n' ' ')"
     decide true false "nothing of the publishing is changed" ;;
+left-out) decide false false "the short run leaves it out" ;;
 refresh) ;;
 *) decide true true "event $1" ;;
 esac

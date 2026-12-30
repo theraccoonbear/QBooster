@@ -23,7 +23,8 @@
  * Built with QBRT_HOST_TEST_SDL2 (scripts/host-test.sh --sdl2), against the
  * sdl2 backend with its host side (sdl2.c, pads.c, the only objects that
  * call SDL) compiled with -finstrument-functions: every function entry
- * there must be on this, the host's, thread, and with --expect-window the
+ * there must be on this, the host's, thread, but for the audio callback on
+ * SDL's own (qbrt_sdl2_play_queues, docs/adr/1622-*.md), and with --expect-window the
  * host thread must have shown a frame (qbrt_sdl2_op_show) and read the
  * window's events (qbrt_sdl2_op_input, _pump or _pad_poll) (docs/adr/1222-*.md). */
 #define _XOPEN_SOURCE 700
@@ -69,8 +70,10 @@ static long host_shows, host_pumps, off_host;
 void __cyg_profile_func_enter(void *fn, void *site) {
     (void)site;
     if (!pthread_equal(pthread_self(), host_thread)) {
+        if (fn == (void *)qbrt_sdl2_play_queues)
+            return; /* SDL's audio thread; what it calls is checked as everything else */
         if (!off_host++)
-            fprintf(stderr, "host_driver: sdl2 host side entered on the program thread at %p\n", fn);
+            fprintf(stderr, "host_driver: sdl2 host side entered off the host thread at %p\n", fn);
         return;
     }
     if (fn == (void *)qbrt_sdl2_op_show)
@@ -85,7 +88,7 @@ void __cyg_profile_func_exit(void *fn, void *site) {
 }
 
 static void check_threads(int expect_window) {
-    fprintf(stderr, "host_driver: sdl2 host side: %ld frames shown and %ld event reads on the host thread, %ld entries on the program thread\n",
+    fprintf(stderr, "host_driver: sdl2 host side: %ld frames shown and %ld event reads on the host thread, %ld entries off the host thread\n",
             host_shows, host_pumps, off_host);
     if (off_host)
         fail("the sdl2 backend's host side runs only on the host thread");

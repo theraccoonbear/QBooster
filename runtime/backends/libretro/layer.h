@@ -29,6 +29,8 @@
 #define qbrt_plat_push_audio qbrt_headless_push_audio
 #define qbrt_plat_audio_rate qbrt_headless_audio_rate
 #define qbrt_plat_audio_queued qbrt_headless_audio_queued
+#define qbrt_plat_audio_live qbrt_headless_audio_live
+#define qbrt_plat_push_voices qbrt_headless_push_voices
 #define qbrt_plat_argv qbrt_headless_argv
 #else
 void qbrt_headless_init(int argc, char **argv);
@@ -40,6 +42,8 @@ int qbrt_headless_poll_input(qbrt_input_event *ev);
 int qbrt_headless_key_can_arrive(void);
 int qbrt_headless_pad_poll(qbrt_pad_event *ev);
 size_t qbrt_headless_push_audio(const float *samples, size_t frames, int rate);
+void qbrt_headless_push_voices(const qbrt_plat_voice voices[QBRT_AUDIO_VOICES], int rate);
+void qbrt_headless_audio_drain_realtime(void);
 const char *qbrt_headless_argv(int i);
 #endif
 

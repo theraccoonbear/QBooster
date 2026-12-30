@@ -63,7 +63,8 @@ int qbrt_browser_js_desktop_height(void);
 int qbrt_browser_js_screen_place(float *place);
 double qbrt_browser_js_sleep_end(double ms);
 int qbrt_browser_js_audio_rate(void);
-double qbrt_browser_js_audio_push(const float *samples, int frames);
+void qbrt_browser_js_audio_push(int queue, const float *samples, int frames);
+void qbrt_browser_js_audio_start(void);
 double qbrt_browser_js_audio_queued(void);
 void qbrt_browser_js_shutdown(void);
 void qbrt_browser_js_console_flush(void);
@@ -400,21 +401,37 @@ static int audio; /* 1 Web Audio, -1 headless queue, 0 not tried */
 static int audio_ready(void) {
     if (audio)
         return audio == 1;
-    if (qbrt_headless_audio_drain() != 0 && qbrt_browser_js_audio_rate() > 0) {
-        audio = 1;
-    } else {
-        if (qbrt_headless_audio_drain() != 0)
-            qbrt_headless_audio_drain_realtime();
-        audio = -1;
-    }
+    audio = qbrt_headless_audio_drain() != 0 && qbrt_browser_js_audio_rate() > 0 ? 1 : -1;
+    if (qbrt_headless_audio_drain() != 0)
+        qbrt_headless_audio_drain_realtime();
     return audio == 1;
 }
 
 size_t qbrt_plat_push_audio(const float *samples, size_t frames, int rate) {
     qbrt_headless_push_audio(samples, frames, rate);
-    if (frames && audio_ready())
-        qbrt_browser_js_audio_push(samples, (int)frames);
+    if (frames && audio_ready()) {
+        qbrt_browser_js_audio_push(QBRT_AUDIO_VOICES, samples, (int)frames);
+        qbrt_browser_js_audio_start();
+    }
     return frames;
+}
+
+int qbrt_plat_audio_live(void) {
+    return audio_ready() || qbrt_headless_audio_live();
+}
+
+void qbrt_plat_push_voices(const qbrt_plat_voice voices[QBRT_AUDIO_VOICES], int rate) {
+    int n = 0;
+    qbrt_headless_push_voices(voices, rate);
+    if (!audio_ready())
+        return;
+    for (int v = 0; v < QBRT_AUDIO_VOICES; v++)
+        if (voices[v].frames) {
+            qbrt_browser_js_audio_push(v, voices[v].samples, (int)voices[v].frames);
+            n++;
+        }
+    if (n)
+        qbrt_browser_js_audio_start();
 }
 
 int qbrt_plat_audio_rate(void) {

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The browser page in headless Chrome, with both builds (docs/adr/1066-*.md).
 #
-# usage: scripts/web-test.sh [--no-sss] [NAME...]
+# usage: scripts/web-test.sh [--no-sss] [--wasm jspi|asyncify] [NAME...]
+#   --wasm   the checks of this build alone; CI runs the two side by side (docs/adr/1803-*.md)
 #
 # Builds each case NAME (default: the list below; an input case in
 # conformance/, or a test of the page in runtime/tests/browser/) for the browser with
@@ -28,6 +29,9 @@
 # INPUT in a console program (docs/adr/1830-*.md): the input_console* cases, their '< lines typed into the page's
 # field, and runtime/tests/browser/ask_line.bas and ask_console.bas, answered with keys and by the phone's keyboard.
 #
+# Much console text (docs/adr/1842-*.md): runtime/tests/browser/long_text.bas prints 100,000 lines, more than the
+# page keeps, one long line, and for ever, which a button beside its frame must stop at once.
+#
 # Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
@@ -48,6 +52,12 @@
 #
 # _CLIPBOARD$ (docs/adr/1709-*.md): runtime/tests/browser/clipboard.bas copies to and pastes from Chrome's own
 # system clipboard, with keys, with copies refused and with no clipboard at all.
+#
+# SOUND and PLAY (docs/adr/1622-*.md): runtime/tests/browser/sound_voices.bas, recorded on the audio thread
+# (scripts/web-test-sound.mjs): voices that start together, a tune and a second voice while the program computes,
+# two notes of which the first begins late, 4000 short sounds, silence after the end, and the sound output
+# before and after the user's gesture and after a reload; with Chrome's own clock, and with one that stands still
+# while a script runs in a page that is slow to make its blocks.
 #
 # The page-hidden signal (docs/adr/1511-*.md): runtime/tests/browser/page_hidden.bas
 # in a page whose hiding and showing are emulated, as a visibilitychange and as
@@ -133,10 +143,17 @@ CHROME=${QBOOSTER_CHROME:-/opt/emsdk/chrome/chrome-headless-shell}
 die() { echo "web-test: $*" >&2; exit 2; }
 
 SSS=1
-if [ "${1:-}" = --no-sss ]; then
-    SSS=0
+MECHS=(jspi asyncify)
+while :; do
+    case ${1:-} in
+    --no-sss) SSS=0 ;;
+    --wasm)
+        case ${2:-} in jspi | asyncify) MECHS=("$2") ;; *) die "--wasm needs jspi or asyncify" ;; esac
+        shift ;;
+    *) break ;;
+    esac
     shift
-fi
+done
 CASES=("$@")
 if [ ${#CASES[@]} -eq 0 ]; then
     CASES=(win_keys_hit win_keys_shift win_keys_ctrl_alt win_keydown win_keyclear win_sleep_key win_alt_enter
@@ -190,6 +207,8 @@ scripts/web-build.sh runtime/tests/browser/ask.bas "$OUT/ask" >/dev/null || die 
 for name in ask_line ask_console; do
     scripts/web-build.sh "runtime/tests/browser/$name.bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
 done
+# much console text, and programs that print for ever (docs/adr/1842-*.md)
+scripts/web-build.sh --watchdog runtime/tests/browser/long_text.bas "$OUT/long_text" >/dev/null || die "cannot build long_text for the browser"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
 # _TITLE as the page's title (docs/adr/1337-*.md)
 scripts/web-build.sh runtime/tests/browser/title.bas "$OUT/title" >/dev/null || die "cannot build title for the browser"
@@ -200,6 +219,8 @@ scripts/web-build.sh runtime/tests/browser/shell.bas "$OUT/shell_none" >/dev/nul
 scripts/web-build.sh --shell shell.mjs runtime/tests/browser/shell.bas "$OUT/shell" >/dev/null && cp runtime/tests/browser/shell.mjs "$OUT/shell/" || die "cannot build shell with --shell for the browser"
 # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
 scripts/web-build.sh runtime/tests/browser/clipboard.bas "$OUT/clipboard" >/dev/null || die "cannot build clipboard for the browser"
+# the voices of SOUND and PLAY (docs/adr/1622-*.md)
+scripts/web-build.sh runtime/tests/browser/sound_voices.bas "$OUT/sound_voices" >/dev/null || die "cannot build sound_voices for the browser"
 # the page-hidden signal (docs/adr/1511-*.md)
 scripts/web-build.sh runtime/tests/browser/page_hidden.bas "$OUT/page_hidden" >/dev/null || die "cannot build page_hidden for the browser"
 # automatic frames (docs/adr/1066-*.md)
@@ -313,7 +334,8 @@ check() { # SECONDS ARGS...: one run of web-test.mjs, counted
         failed=$((failed + 1))
     fi
 }
-for mech in jspi asyncify; do
+built=$SECONDS times="built in ${SECONDS}s"
+for mech in "${MECHS[@]}"; do
     for name in "${CASES[@]}"; do
         read -r bas expected <<<"$(src "$name")"
         # at 1:1, as a desktop window shows it, so that the pointer positions
@@ -354,6 +376,25 @@ for mech in jspi asyncify; do
         check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name"
         check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name" --touch 1 --shot "$OUT/$name-$mech.png"
     done
+    # much console text, and programs that print for ever, on a computer and a phone (docs/adr/1842-*.md)
+    while read -r kind args; do
+        check 120 --url "${base}web-test/long_text/?args=$args" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"
+    done <<EOF
+rows rows+94000
+cut rows+109000
+line line+40000
+wide wide+17000
+near near+105+0
+near near+70+50
+near near+50+43
+near near+40+79
+EOF
+    # a phone keeps fewer lines
+    check 120 --url "${base}web-test/long_text/?args=rows+21500" --wasm "$mech" --check text --kind cut --name "long_text cut" --touch 1
+    for kind in endless endline; do
+        check 120 --url "${base}web-test/long_text/" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"
+        check 120 --url "${base}web-test/long_text/" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind" --touch 1
+    done
     # 600 taps before the program reads keys all wait in the page's queue (docs/adr/1670-*.md)
     check 120 --url "${base}web-test/early_keys/?scale=1" --wasm "$mech" --check earlykeys \
         --name early_keys --expected runtime/tests/browser/early_keys.txt
@@ -369,6 +410,10 @@ for mech in jspi asyncify; do
     done
     # _CLIPBOARD$ and the system clipboard (docs/adr/1709-*.md)
     check 120 --url "${base}web-test/clipboard/?scale=1" --wasm "$mech" --check clipboard
+    # the voices of SOUND and PLAY (docs/adr/1622-*.md)
+    for kind in own still; do
+        check 180 --url "${base}web-test/sound_voices/" --wasm "$mech" --check sound --kind "$kind"
+    done
     for kind in visibility pagehide; do
         check 120 --url "${base}web-test/page_hidden/?scale=1" --wasm "$mech" --check hidden --kind "$kind" \
             --name "page_hidden $kind" --expected runtime/tests/browser/page_hidden.txt
@@ -432,10 +477,12 @@ for mech in jspi asyncify; do
         # a POST of a small body is sent with keepalive, one over 64 KiB without (docs/adr/1067-*.md)
         check 180 --url "${base}web-test/http_keepalive/?args=${base}mock" --wasm "$mech" --check keepalive
     fi
+    times="$times, $mech $((SECONDS - built))s" built=$SECONDS
 done
+with_asyncify() { [[ " ${MECHS[*]} " = *" asyncify "* ]]; }
 # each file of a page that does not come, in each way (docs/adr/1066-*.md); the IDE's page has a shell too, and
 # scripts/web-ide-site-test.sh does the same with the JSPI build there
-if [ -d "$OUT/start_dir" ]; then
+if with_asyncify && [ -d "$OUT/start_dir" ]; then
     if timeout 600 node scripts/web-load-test.mjs --chrome "$CHROME" --url "$base" --path web-test/start_dir/ --query '?wasm=asyncify' \
         --name start_dir --want 6 --old 1 </dev/null; then
         passed=$((passed + 1))
@@ -445,9 +492,9 @@ if [ -d "$OUT/start_dir" ]; then
 fi
 # A browser with WebAssembly.Suspending but not WebAssembly.promising gets the
 # Asyncify build with no ?wasm= (docs/adr/1066-*.md)
-if [ -d "$OUT/console_end" ]; then
+if with_asyncify && [ -d "$OUT/console_end" ]; then
     check 180 --url "${base}web-test/console_end/" --wasm asyncify --check nopromising --name nopromising \
         --case runtime/tests/browser/console_end.bas --expected runtime/tests/browser/console_end.txt
 fi
-echo "web-test: $passed passed, $failed failed"
+echo "web-test: $passed passed, $failed failed ($times)"
 [ "$failed" -eq 0 ]

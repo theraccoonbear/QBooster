@@ -14,6 +14,7 @@
  * the platform clock (the clock _DELAY and TIMER use); PLAY(n) is that
  * instant minus now. */
 #include "../core/qbrt.h"
+#include "../gfx/qbrt_gfx.h"
 #include "../platform.h"
 
 #include <ctype.h>
@@ -658,19 +659,35 @@ static void psg_sound(Psg *p, double frequency, double ticks) {
     psg_await(p);
 }
 
-/* PSG::Play */
-static void psg_play(Psg *p, const qbrt_str *mml) {
-    if (!mml || !mml->len)
-        return;
+/* The strings X has left to go on with (PSG::stateStack): where each starts and where it goes on */
+#define PLAY_STACK 8192
+static struct {
+    const uint8_t *start, *byte;
+    int32_t len;
+} play_stack[PLAY_STACK];
+static int play_depth;
+
+/* A string that runs already never ends when it is run again (nothing can change it meanwhile):
+ * its notes would fill the memory first. */
+static int play_runs(const uint8_t *start, int base) {
+    for (int i = play_depth; i > base; i--)
+        if (play_stack[i - 1].start == start)
+            return 1;
+    return 0;
+}
+
+/* PSG::Play. base: play_depth on entry, the caller puts it back */
+static void psg_play_strings(Psg *p, const qbrt_str *mml, int base) {
     int currentChar = 0, processedChar = 0, numberEntered = 0, followUp = 0;
     int64_t number = 0;
     int noteShifted = 0, noteOffset = 0;
     double noDotDuration = 1.0 / (p->tempo / 60.0) * (4.0 / p->length);
-    const uint8_t *byte = (const uint8_t *)mml->chr;
+    const uint8_t *start = (const uint8_t *)mml->chr, *byte = start;
     int32_t len = mml->len;
     double dotDuration;
 
     p->play_it = 0;
+next_string:
     while ((len--) || followUp) {
         if (len < 0) {
             currentChar = ' ';
@@ -686,19 +703,43 @@ static void psg_play(Psg *p, const qbrt_str *mml) {
                 qbrt_error(5);
                 return;
             }
-            qbrt_unimplemented("PLAY X with VARPTR$");
-            return;
+            const uint8_t *xbyte;
+            int32_t xlen;
+            if (!qbrt_varptr_bytes(byte, &xbyte, &xlen)) {
+                qbrt_error(5);
+                return;
+            }
+            if (play_depth == PLAY_STACK || (xlen && (xbyte == start || play_runs(xbyte, base)))) {
+                /* the notes that are not queued yet are dropped */
+                p->buf_len = 0;
+                p->mix_cursor = 0;
+                p->play_it = 0;
+                p->dots = 0;
+                qbrt_error(6);
+                return;
+            }
+            play_stack[play_depth].start = start;
+            play_stack[play_depth].byte = byte + 3;
+            play_stack[play_depth].len = len - 3;
+            play_depth++;
+            start = byte = xbyte;
+            len = xlen;
+            continue;
         } else if (currentChar == '=') {
             if (p->dots || numberEntered) {
                 qbrt_error(5);
                 return;
             }
-            if (len < 3) {
+            long double v;
+            if (len < 3 || !qbrt_varptr_num(byte, 1, &v) || !(v > -2147483649.0L && v < 2147483648.0L)) {
                 qbrt_error(5);
                 return;
             }
-            qbrt_unimplemented("PLAY = with VARPTR$");
-            return;
+            number = (int64_t)v;
+            numberEntered = 2;
+            byte += 3;
+            len -= 3;
+            continue;
         } else if (currentChar >= '0' && currentChar <= '9') {
             if (p->dots || numberEntered == 2) {
                 qbrt_error(5);
@@ -1074,6 +1115,21 @@ static void psg_play(Psg *p, const qbrt_str *mml) {
         psg_push_buffer(p);
         psg_await(p);
     }
+    if (play_depth > base) {
+        play_depth--;
+        start = play_stack[play_depth].start;
+        byte = play_stack[play_depth].byte;
+        len = play_stack[play_depth].len;
+        goto next_string;
+    }
+}
+
+static void psg_play(Psg *p, const qbrt_str *mml) {
+    int base = play_depth;
+    if (!mml || !mml->len)
+        return;
+    psg_play_strings(p, mml, base);
+    play_depth = base;
 }
 
 /* ---- the statements --------------------------------------------------- */
@@ -1092,6 +1148,7 @@ void qbrt_play(qbrt_str *s1, qbrt_str *s2, qbrt_str *s3, qbrt_str *s4, int32_t p
     if (!passed) {
         if (psg_get(0))
             psg_play(&psgs[0], s1);
+        qbrt_snd_voices();
         return;
     }
     pause_voices();
@@ -1104,6 +1161,7 @@ void qbrt_play(qbrt_str *s1, qbrt_str *s2, qbrt_str *s3, qbrt_str *s4, int32_t p
     if (psg_get(0))
         psg_play(&psgs[0], s1);
     resume_voices();
+    qbrt_snd_voices();
 }
 
 /* AudioEngine::DefineWaveform: the bytes of a _BYTE array, or the first frames of them, are voice's waveform */
@@ -1199,4 +1257,5 @@ void qbrt_sound(float frequency, float ticks, float volume, float pan, int32_t w
     }
     if (option == 2)
         resume_voices();
+    qbrt_snd_voices();
 }

@@ -9,7 +9,7 @@ Read [CONTEXT.md](CONTEXT.md) first in any session that touches code: it is the 
 - every CI job is green, the portability jobs included, and no job is `continue-on-error`;
 - the branch is up to date with `main`, and the checks are those of its exact head.
 
-Merges go only through `scripts/merge-pr.sh`, invoked exactly as `/var/home/don/code/qbooster/scripts/merge-pr.sh N` (no env prefix or wrapper, so the project allow rule matches; merge commit; never admin, auto, squash or rebase). This is the project pre-authorisation that the global Change control section permits. Beyond green CI, a PR merges only when it is (1) done: everything its issue asks, nothing stubbed or silently deferred; (2) good: correct on a review of its own diff; (3) covered: each behaviour, form and error path it adds has a case that would fail without it. Ready PRs merge in trains by default: they are merged into one train branch, tested once, and landed as one PR through `scripts/merge-pr.sh`; a red train is split to find the culprit. A PR merges alone only when its body says `Fixes main red run`, when it is a flake fix that unblocks other PRs, or when the coordinator says so. An auto-mode denial of merge-pr.sh is reported verbatim as a block, never turned into an approval request.
+Merges go only through `scripts/merge-pr.sh`, invoked exactly as `/var/home/don/code/qbooster/scripts/merge-pr.sh N` (no env prefix or wrapper, so the project allow rule matches; merge commit; never admin, auto, squash or rebase). This is the project pre-authorisation that the global Change control section permits. Beyond green CI, a PR merges only when it is (1) done: everything its issue asks, nothing stubbed or silently deferred; (2) good: correct on a review of its own diff; (3) covered: each behaviour, form and error path it adds has a case that would fail without it. PRs merge in trains by default: a member stays a draft, runs the short set (ADR-1870) and is reviewed; the members are merged into one train branch, whose PR is opened ready for review so that it runs every job, and landed as one PR through `scripts/merge-pr.sh`. A train merges only with every job of its own run green; a short run is never a pass for a merge. When a train is red, the member is looked for by its changed paths first, then by splitting the train. A PR merges alone only when its body says `Fixes main red run`, when it is a flake fix that unblocks other PRs, or when the coordinator says so. An auto-mode denial of merge-pr.sh is reported verbatim as a block, never turned into an approval request.
 
 After each merge, check `main`'s CI run for the merge commit. It leaves out the tests that the same files have passed on the pull request; when `main` has changed, the daily run repeats every job, and a failure there is a red `main` too (ADR-1802). A red run is classified from its log before anything is done, citing the failing step:
 
@@ -39,8 +39,8 @@ A known or pre-existing code failure is fixed first, or, when it comes from the 
 - Start new work from `main`, never from a feature branch. Branch name: `type/short-description-ISSUENUMBER` (e.g. `feat/arrays-12`), issue number last. Before writing a plan or code, check that the current branch has one; if not, stop and raise it. Work in a worktree: `git -C /var/home/don/code/qbooster worktree add /var/home/don/code/qbooster/.claude/worktrees/<name> -b <branch> origin/main`. Bring main forward by merging, never rebasing.
 - Before opening a PR: `git log --oneline origin/main..HEAD` shows only this branch's commits.
 - Stay on task. A bug or idea found along the way becomes an issue, not a change on the current branch, unless the current branch introduced it.
-- PR body: `Closes #N` for every issue it resolves. Push after every commit on a PR branch. Open the PR as a draft once `make test` passes; mark it ready when CI is green.
-- Push once `make` and `make test` pass, plus the test that targets the change; CI runs the rest of the matrix in parallel. Do not run long serial local suites that CI already runs before pushing, and do not leave a branch that others depend on unpushed while waiting on background runs.
+- PR body: `Closes #N` for every issue it resolves. Push after every commit on a PR branch. Open the PR as a draft once `make test` passes: a draft gets the short run. Mark it ready for review only when it is to merge alone, or when the full run is wanted early (sound, Mac, Windows): that starts every job on the same head. Open a train ready, not as a draft.
+- Push once `make` and `make test` pass, plus the test that targets the change; CI runs the rest of the matrix in parallel. A train needs `make`, the light checks and the tests aimed at its conflicts on this machine, not `make test`: CI runs the same tests on the same head. Do not run long serial local suites that CI already runs before pushing, and do not leave a branch that others depend on unpushed while waiting on background runs.
 - No AI attribution trailers in commits or PR bodies (`Co-Authored-By: ...` and similar).
 - Write commits, issues, PRs and docs in neutral, impersonal terms: state decisions and requirements, never who said what.
 
@@ -120,8 +120,8 @@ A qb64pe-compiled console program that hits an unhandled runtime error prints `C
 1. `make` builds without warnings and `make test` passes.
 2. Behaviour changes have qb64pe-blessed conformance cases.
 3. Docs that state the changed behaviour (README, CONTEXT.md, ADRs, script headers) are updated in the same change; `scripts/coverage.sh` rows are updated when it can run (it needs qb64pe's source/, in the container at /opt/qb64pe).
-4. Committed and pushed to the PR branch; PR open with `Closes #N` and marked ready.
-5. Every CI job green, the portability jobs included (see Change control).
+4. Committed and pushed to the PR branch; PR open with `Closes #N`: a draft when it goes with a train, ready for review when it merges alone.
+5. Every job of its CI run green; before a merge, every job of a complete run, the portability jobs included (see Change control).
 
 Do not report a task as done before all of these hold.
 
