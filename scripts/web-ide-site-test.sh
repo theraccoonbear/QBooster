@@ -78,6 +78,6 @@ check "a saved program and another version" --url "${base}apps/ide/" --update "$
 check "a saved program in a preview" --url "${base}pr-7/apps/ide/" saved
 check "a phone, in a preview" --url "${base}pr-7/apps/ide/" phone phonesaved
 timeout 120 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}pr-7/" --wasm jspi --check gallery </dev/null || failed=1
-timeout 900 node scripts/web-load-test.mjs --chrome "$CHROME" --url "$base" --path apps/ide/ --name "the IDE" --want 11 </dev/null || failed=1
+timeout 900 node scripts/web-load-test.mjs --chrome "$CHROME" --url "$base" --path apps/ide/ --name "the IDE" --want 12 </dev/null || failed=1
 [ "$(ls "$T/www/ide/v" | wc -l)" = 2 ] || { echo "web-ide-site-test: FAIL the site does not have both versions"; failed=1; }
 exit $failed

@@ -961,8 +961,9 @@ addToLibrary({
       // cursor, and keys would type nothing there
       close: () => {
         s.box = null;
+        // (6 and 7 of a standard pad are its triggers: positions, as the sticks are)
         for (var g of qbrtWebGamepads())
-          s.padMute.set(g.index, new Set(Array.from(g.buttons, (b, i) => b.pressed ? i : -1)));
+          s.padMute.set(g.index, new Set(Array.from(g.buttons, (b, i) => b.pressed && !(g.mapping === 'standard' && (i === 6 || i === 7)) ? i : -1)));
         el.close();
         el.remove();
         var at = document.activeElement;
