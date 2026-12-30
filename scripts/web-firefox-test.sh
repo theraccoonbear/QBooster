@@ -53,5 +53,6 @@ done
 base=$(head -n 1 "$T/server.txt")
 case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$T/server.txt" "$T/server.err")" ;; esac
 
+timeout 60 node scripts/web-bidi-test.mjs </dev/null || exit 1
 export LD_LIBRARY_PATH=$LIBS/lib/x86_64-linux-gnu XDG_DATA_DIRS=$LIBS/share:/usr/share
 timeout 1500 node scripts/web-ide-test.mjs --firefox "$FIREFOX" --url "${base}apps/ide/" --site 1 "${SHOW[@]}" "${CHECKS[@]}" </dev/null

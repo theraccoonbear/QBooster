@@ -6,7 +6,8 @@
 #
 # usage: scripts/fetch-firefox.sh
 #
-# Exit status 3: the network or the server failed, after the tries of curl.
+# Three tries, 13 minutes at most. Exit status 3: the network or the server failed in all of them; 1: anything
+# else, an address that is gone included.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -23,10 +24,21 @@ if [ -x "$OUT/firefox/firefox" ] && [ "$(cat "$OUT/ref" 2>/dev/null)" = "$line" 
 fi
 rm -rf "$OUT"
 mkdir -p "$OUT"
-curl -fsSL --retry 6 --retry-connrefused --connect-timeout 30 --max-time 900 -o "$OUT/firefox.tar.xz" "$url" || {
-    echo "fetch-firefox: NETWORK: $url could not be downloaded (curl says why above; a 404 means that the address in $REF is gone). No code of this repository has failed: run the job again" >&2
-    exit 3
-}
+for delay in 10 30 none; do
+    status=0
+    answer=$(curl -fsSL --connect-timeout 30 --max-time 240 -w '%{http_code}' -o "$OUT/firefox.tar.xz" "$url" </dev/null) || status=$?
+    [ "$status" -eq 0 ] && break
+    case $answer in
+    408 | 429) ;;
+    4??) echo "fetch-firefox: $url is gone (HTTP $answer): $REF needs another address" >&2; exit 1 ;;
+    esac
+    if [ "$delay" = none ]; then
+        echo "fetch-firefox: NETWORK: $url did not come in three tries. No code of this repository has failed: run the job again" >&2
+        exit 3
+    fi
+    echo "fetch-firefox: failed (exit $status); trying again in $delay s" >&2
+    sleep "$delay"
+done
 printf '%s  %s\n' "$sum" "$OUT/firefox.tar.xz" | sha256sum -c - >&2
 tar -xJf "$OUT/firefox.tar.xz" -C "$OUT"
 rm "$OUT/firefox.tar.xz"

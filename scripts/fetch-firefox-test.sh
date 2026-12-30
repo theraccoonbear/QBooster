@@ -30,12 +30,24 @@ if [ -s "$T/answers" ]; then
 fi
 case " $* " in
 *" -s install "*) printf '%s\n' 'Inst libb [1] (2 Ubuntu [amd64])' 'Inst liba (1:1.0-1 Ubuntu:24.04/noble [amd64])' 'Conf liba (1:1.0-1 Ubuntu:24.04/noble [amd64])' ;;
-*" download "*) for a in "$@"; do case $a in lib*=*) echo "$a" >"${a%%=*}.deb" ;; esac; done ;;
+*" download "*) for a in "$@"; do case $a in liblost=*) ;; lib*=*) echo "$a" >"${a%%=*}.deb" ;; esac; done ;;
 esac
 EOF
 printf '#!/usr/bin/env bash\nmkdir -p "$3/usr/lib" && cp "$2" "$3/usr/lib/"\n' >"$T/bin/dpkg-deb"
 printf '#!/usr/bin/env bash\necho "$1" >>"$T/waits"\n' >"$T/bin/sleep"
-printf '#!/usr/bin/env bash\necho "curl: (6) Could not resolve host" >&2\nexit 6\n' >"$T/bin/curl"
+# curl fails while a line of $T/answers is left: its exit status and the HTTP status
+cat >"$T/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$T/calls"
+if [ -s "$T/answers" ]; then
+    read -r status http <"$T/answers"
+    sed 1d "$T/answers" >"$T/rest" && mv "$T/rest" "$T/answers"
+    printf '%s' "$http"
+    exit "$status"
+fi
+while [ "$1" != -o ]; do shift; done
+cp "$T/archive" "$2" && printf 200
+EOF
 chmod +x "$T"/bin/* || exit 2
 
 libs() { # ANSWERS [ARGUMENT]: the script's exit status, its output in $T/out
@@ -67,15 +79,27 @@ done
 libs "-"$'\n'"E: Version '1:1.0-4' for 'liba' was not found"$'\n'; [ $? -eq 1 ] && [ "$(calls)" = 2 ] && grep -q -- --list "$T/out" && ! grep -q NETWORK "$T/out"; ok "a version that the snapshot does not have: no second try" $?
 bad='E: Read-only file system'
 libs "$bad"$'\n'"$bad"$'\n'"$bad"$'\n'; [ $? -eq 1 ] && ! grep -q NETWORK "$T/out"; ok "another failure is not called the network" $?
+printf 'liba=1:1.0-4\nliblost=1\n' >"$LIST"
+libs ''; [ $? -eq 1 ] && grep -q '1 packages came, not 2' "$T/out" && [ "$(cat "$OUT/packages.txt")" = liba=1:1.0-3 ]; ok "a package that did not come" $?
 echo 'liba; rm x=1' >"$LIST"
 libs ''; [ $? -eq 1 ] && [ "$(calls)" = 0 ]; ok "a line that is no package" $?
 printf 'liba=1\n' >"$LIST"
 libs '' --list && [ "$(cat "$T/out")" = liba=1:1.0-1 ]; ok "--list: the packages that are not in the image" $?
 
-echo "https://example.org/firefox.tar.xz $(printf '%064d' 0)" >"$W/tools/firefox/firefox.ref"
-"$W/scripts/fetch-firefox.sh" >"$T/out" 2>&1 </dev/null; [ $? -eq 3 ] && grep -q NETWORK "$T/out"; ok "Firefox itself without a network: exit 3, and it says so" $?
-printf '#!/usr/bin/env bash\nwhile [ "$1" != -o ]; do shift; done\necho other >"$2"\n' >"$T/bin/curl"
-"$W/scripts/fetch-firefox.sh" >"$T/out" 2>&1 </dev/null; [ $? -eq 1 ] && ! grep -q NETWORK "$T/out" && [ ! -e "$W/build/firefox/firefox" ]; ok "another archive than the pinned one is not unpacked" $?
+firefox() { # ANSWERS: as libs()
+    printf '%s' "$1" >"$T/answers"
+    : >"$T/calls"; : >"$T/waits"
+    "$W/scripts/fetch-firefox.sh" >"$T/out" 2>&1 </dev/null
+}
+mkdir "$T/firefox" && echo program >"$T/firefox/firefox" && chmod +x "$T/firefox/firefox" && tar -cJf "$T/archive" -C "$T" firefox || exit 2
+ref() { echo "https://example.org/firefox.tar.xz $1" >"$W/tools/firefox/firefox.ref"; }
+ref "$(sha256sum <"$T/archive" | cut -d ' ' -f 1)"
+firefox $'56 000\n22 503\n' && [ "$(tail -n 1 "$T/out")" = "$W/build/firefox/firefox/firefox" ] && [ "$(calls)" = 3 ] && [ "$(tr '\n' ' ' <"$T/waits")" = "10 30 " ]; ok "Firefox itself: a connection that is reset and a busy server are tried again" $?
+firefox '' && [ "$(calls)" = 0 ]; ok "Firefox that is there is not fetched again" $?
+ref "$(printf '%064d' 0)"
+firefox $'6 000\n28 000\n6 000\n'; [ $? -eq 3 ] && [ "$(calls)" = 3 ] && grep -q NETWORK "$T/out"; ok "Firefox itself without a network in three tries: exit 3, and it says so" $?
+firefox $'22 404\n'; [ $? -eq 1 ] && [ "$(calls)" = 1 ] && grep -q 'is gone (HTTP 404)' "$T/out" && ! grep -q NETWORK "$T/out"; ok "an address that is gone: no second try, and not called the network" $?
+firefox ''; [ $? -eq 1 ] && ! grep -q NETWORK "$T/out" && [ ! -e "$W/build/firefox/firefox" ]; ok "another archive than the pinned one is not unpacked" $?
 
 grep -v '^#' "$ROOT/tools/firefox/packages.txt" | LC_ALL=C sort -c 2>"$T/out" && grep -q '^libgtk-3-0t64=' "$ROOT/tools/firefox/packages.txt"; ok "packages.txt is sorted, as --list prints it" $?
 

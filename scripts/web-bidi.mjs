@@ -173,46 +173,61 @@ class Tab {
 }
 
 export class Browser {
-  static async launch(firefox, { log = () => {}, width = 1280, height = 800, touch = false } = {}) {
+  static async launch(firefox, { log = () => {}, width = 1280, height = 800, touch = false, limit = 60000 } = {}) {
     const b = new Browser();
-    Object.assign(b, { log, width, height, touch, next: 1, waiting: new Map(), handlers: [] });
+    Object.assign(b, { log, width, height, touch, next: 1, waiting: new Map(), handlers: [], lost: null });
     b.dir = mkdtempSync(join(tmpdir(), 'qbooster-firefox-'));
     writeFileSync(join(b.dir, 'user.js'), Object.entries({ ...PREFS, ...(touch ? TOUCH : {}) }).map(([k, v]) => `user_pref("${k}", ${JSON.stringify(v)});\n`).join(''));
     b.proc = spawn(firefox, ['--headless', '--no-remote', '--profile', b.dir, '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    let err = '';
+    let err = '', timer;
+    const address = new Promise((res) => b.proc.stderr.on('data', (d) => {
+      err += d;
+      const m = /WebDriver BiDi listening on (ws:\S+)/.exec(err);
+      if (m)
+        res(m[1]);
+    }));
     try {
-      const url = await new Promise((res, rej) => {
-        const t = setTimeout(() => rej(new Error('Firefox did not start:\n' + err.slice(-2000))), 60000);
-        b.proc.stderr.on('data', (d) => {
-          err += d;
-          const m = /WebDriver BiDi listening on (ws:\S+)/.exec(err);
-          if (m) {
-            clearTimeout(t);
-            res(m[1]);
-          }
-        });
+      await Promise.race([address.then((url) => b.start(url)), new Promise((res, rej) => {
+        timer = setTimeout(() => rej(new Error('Firefox did not start:\n' + err.slice(-2000))), limit);
         b.proc.on('error', rej);
-        b.proc.on('exit', (code) => rej(new Error(`Firefox exited (${code}):\n` + err.slice(-2000))));
-      });
-      b.ws = new WebSocket(url + '/session');
-      await new Promise((res, rej) => {
-        b.ws.addEventListener('open', res);
-        b.ws.addEventListener('error', () => rej(new Error('cannot connect to Firefox')));
-      });
-      b.ws.addEventListener('message', (m) => b.got(JSON.parse(m.data)));
-      // a dialog waits for onDialog's answer
-      const { capabilities } = await b.send('session.new', { capabilities: { alwaysMatch: { unhandledPromptBehavior: { default: 'ignore' } } } });
-      b.version = { Browser: 'Firefox/' + capabilities.browserVersion };
-      b.handlers.push((m) => {
-        if (m.method === 'log.entryAdded')
-          b.log((m.params.type === 'console' ? 'console.' + m.params.method : 'exception') + ': ' + m.params.text);
-      });
-      await b.send('session.subscribe', { events: ['log.entryAdded'] });
+        b.proc.on('exit', (code, signal) => {
+          rej(new Error(`Firefox exited (${code ?? signal}):\n` + err.slice(-2000)));
+          b.end(`Firefox exited (${code ?? signal})`);
+        });
+      })]);
     } catch (e) {
       await b.close();
       throw e;
+    } finally {
+      clearTimeout(timer);
     }
     return b;
+  }
+
+  async start(url) {
+    this.ws = new WebSocket(url + '/session');
+    await new Promise((res, rej) => {
+      this.ws.addEventListener('open', res);
+      this.ws.addEventListener('error', () => rej(new Error('cannot connect to Firefox')));
+    });
+    this.ws.addEventListener('message', (m) => this.got(JSON.parse(m.data)));
+    this.ws.addEventListener('close', () => this.end('Firefox closed the connection'));
+    // a dialog waits for onDialog's answer
+    const { capabilities } = await this.send('session.new', { capabilities: { alwaysMatch: { unhandledPromptBehavior: { default: 'ignore' } } } });
+    this.version = { Browser: 'Firefox/' + capabilities.browserVersion };
+    this.handlers.push((m) => {
+      if (m.method === 'log.entryAdded')
+        this.log((m.params.type === 'console' ? 'console.' + m.params.method : 'exception') + ': ' + m.params.text);
+    });
+    await this.send('session.subscribe', { events: ['log.entryAdded'] });
+  }
+
+  // Firefox is gone: no command gets an answer any more
+  end(why) {
+    this.lost ??= new Error(why);
+    for (const [, rej] of this.waiting.values())
+      rej(this.lost);
+    this.waiting.clear();
   }
 
   got(msg) {
@@ -229,6 +244,8 @@ export class Browser {
   send(method, params = {}) {
     const id = this.next++;
     return new Promise((res, rej) => {
+      if (this.lost)
+        return rej(this.lost);
       this.waiting.set(id, [res, rej]);
       this.ws.send(JSON.stringify({ id, method, params }));
     });
@@ -250,6 +267,8 @@ export class Browser {
   }
 
   async close() {
+    // what an abandoned check still waits for is not an error now
+    this.waiting.clear();
     if (this.proc.exitCode === null && this.proc.signalCode === null) {
       const gone = new Promise((res) => this.proc.on('exit', res));
       this.proc.kill('SIGTERM');
