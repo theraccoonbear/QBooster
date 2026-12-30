@@ -1,6 +1,6 @@
-' browser: _MESSAGEBOX, a box in the page (docs/adr/1692-*.md; scripts/web-test-box.mjs). The check writes /tmp/ask: type, icon, default button, how many boxes in a row, title and text, with CHR$(1) between them; type "statement" is the statement. Prints each answer, and every key, mouse button, wheel step, controller button and d-pad (left, right) that the program gets
+' browser: _MESSAGEBOX, a box in the page (docs/adr/1692-*.md; scripts/web-test-box.mjs). The check writes /tmp/ask: type, icon, default button, how many boxes in a row, title and text, with CHR$(1) between them; type "statement" is the statement. Prints each answer, and every key, mouse button, wheel step, controller button, d-pad (left, right) and triggers (left 1, right 2) that the program gets
 $CONSOLE
-DIM k AS LONG, d AS LONG, button AS LONG, wasbutton AS LONG, pad AS LONG, waspad AS LONG, wheel AS LONG, hat AS LONG, washat AS LONG
+DIM k AS LONG, d AS LONG, button AS LONG, wasbutton AS LONG, pad AS LONG, waspad AS LONG, wheel AS LONG, hat AS LONG, washat AS LONG, trigger AS LONG, wastrigger AS LONG
 SCREEN _NEWIMAGE(320, 200, 32)
 CLS , _RGB32(0, 0, 170)
 _DEST _CONSOLE
@@ -21,11 +21,13 @@ DO
     LOOP
     DO
         d = _DEVICEINPUT
-        IF d > 2 THEN pad = _BUTTON(1): hat = _AXIS(7)
+        IF d > 2 THEN pad = _BUTTON(1): hat = _AXIS(7): trigger = -(_AXIS(3) > 0) - 2 * (_AXIS(6) > 0)
         IF pad <> waspad THEN PRINT "pad"; pad
         waspad = pad
         IF hat <> washat THEN PRINT "hat"; hat
         washat = hat
+        IF trigger <> wastrigger THEN PRINT "trigger"; trigger
+        wastrigger = trigger
     LOOP WHILE d
 LOOP UNTIL _FILEEXISTS("/tmp/end")
 SYSTEM

@@ -7,9 +7,10 @@
 #   --show    a failed check prints the IDE's screen; not in CI, whose logs are public (#708)
 #   NAME      only these checks of scripts/web-ide-test.mjs, or self
 #
-# First the scripts themselves (scripts/web-ide-script-test.sh, web-ide-publish-test.sh), then the page is built, and every check
-# passes in headless Chrome. Last, self: the page's Builder builds the IDE's own source (scripts/web-ide-self.mjs), and
-# a page with the IDE that it made passes the check run. Nothing here keeps a screenshot, and CI uploads nothing of build/web-ide.
+# First the page's store of unsaved text and the scripts themselves (scripts/web-ide-unsaved-test.sh,
+# web-ide-script-test.sh, web-ide-publish-test.sh), then the page is built, and every check passes in headless
+# Chrome. Last, self: the page's Builder builds the IDE's own source (scripts/web-ide-self.mjs), and a page with the
+# IDE that it made passes the check run. Nothing here keeps a screenshot, and CI uploads nothing of build/web-ide.
 #
 # build/web-llvm must be there already (scripts/fetch-web-llvm.sh, which needs a network). Then, where emcc,
 # QB64-PE and Chrome's headless shell are:
@@ -37,6 +38,7 @@ server=
 trap 'kill $server 2>/dev/null; rm -rf "$T"' EXIT
 
 failed=0
+timeout 60 scripts/web-ide-unsaved-test.sh </dev/null || failed=1
 if [ "$BUILT" = 0 ]; then
     timeout 300 scripts/web-ide-script-test.sh </dev/null || failed=1
     timeout 300 scripts/web-ide-publish-test.sh </dev/null || failed=1

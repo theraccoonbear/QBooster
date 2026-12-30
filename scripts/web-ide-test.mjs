@@ -88,12 +88,14 @@ class Ide {
   async open(browser, files = {}, args = '', query = '', { phone = false } = {}) {
     const t = this;
     t.phone = phone;
+    t.chrome = browser;
     t.log = [];
     t.contexts = [];
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
     t.requests = [];
-    t.page = await browser.page(opt.url + (phone ? '?' : '?scale=1') + query, `window.__runs = [];
+    t.address = opt.url + (phone ? '?' : '?scale=1') + query;
+    t.page = await browser.page(t.address, `window.__runs = [];
       if (${JSON.stringify(args)} && window === top) {
         let config;
         Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => config, set: (c) => { config = Object.assign(c, { args: [${JSON.stringify(args)}] }); } });
@@ -174,6 +176,58 @@ class Ide {
     await until('the IDE', () => t.page.eval('window.qbrtPage.frames() > 0 && document.getElementById("canvas").width === 960'), 60000);
     t.shown = Date.now() - start;
     await t.settled();
+  }
+
+  // The page again: after a reload, or, with crash, after its process has gone, as when a browser throws away a page
+  // in the background: nothing in it runs any more
+  async visit(files, crash = false) {
+    const t = this;
+    if (crash) {
+      const gone = new Promise((done) => t.page.on((m) => m.method === 'Inspector.targetCrashed' && done()));
+      await t.page.send('Inspector.enable');
+      t.page.send('Page.crash').catch(() => {});
+      await gone;
+      t.page.send('Page.navigate', { url: t.address }).catch(() => {});
+    } else {
+      await t.ide('window.__old = 1');
+      t.leaves = true;
+      t.page.send('Page.reload').catch(() => {});
+    }
+    await until('the next visit', () => t.page.eval('!window.__old && !!window.qbrtPage').catch(() => false));
+    await t.enter(files);
+  }
+
+  // Whether the IDE asks if it is to recover a program; answer: the key for Yes or No
+  async recovers(answer) {
+    const asks = (await this.lines()).some((l) => /Recover program/.test(l));
+    if (asks && answer) {
+      await this.press(answer);
+      await this.settled();
+    }
+    return asks;
+  }
+
+  // The boxes with a text that the IDE did not get, and a button of the first
+  offers() {
+    return this.ide("[...document.querySelectorAll('#ide-offers pre')].map((e) => e.textContent).join('|')");
+  }
+
+  answer(button) {
+    return this.ide(`[...document.querySelectorAll('#ide-offers button')].find((b) => b.textContent === '${button}').click()`);
+  }
+
+  // Everything that changed is stored
+  stored() {
+    return until('the text to be stored', () => this.ide('qbrtIde.unsaved.idle'), 10000);
+  }
+
+  // The records of unsaved text, each after change, the body of a function of it that says whether it is to be put back
+  records(change = '') {
+    return this.ide(`new Promise((done, failed) => { const open = indexedDB.open('qbooster:' + new URL('.', location.href).pathname + ':unsaved');
+      open.onerror = () => failed(open.error);
+      open.onsuccess = () => { const all = open.result.transaction('texts', 'readwrite'), store = all.objectStore('texts'), get = store.getAll();
+        get.onsuccess = () => { for (const r of get.result) if (((r) => { ${change} })(r)) store.put(r); };
+        all.oncomplete = () => { open.result.close(); done(get.result.map(({ path, name, tries, text }) => ({ path, name, tries, text: new TextDecoder().decode(text) }))); }; }; })`);
   }
 
   async tap(x, y) {
@@ -576,7 +630,7 @@ const checks = {
     expect('loaded before the button', loaded.filter((u) => !/favicon/.test(u)).join(), '');
     expect('it says what it needs', /JSPI/.test(text) && /help is not here/.test(text), true);
     expect('it says what it is not', /not an official build of the QB64-PE project/.test(text), true);
-    expect('it says what stays', /what is not saved is lost\.[^]*stay in this browser at this address[^]*data of this site is cleared[^]*preview do not move/.test(text.replace(/\s+/g, ' ')), true);
+    expect('it says what stays', /the text stays in this browser[^]*offers it to whoever opens this page next\.[^]*the button Delete[^]*stay in this browser at this address[^]*data of this site is cleared[^]*preview do not move/.test(text.replace(/\s+/g, ' ')), true);
     const [, open, run] = /downloads (\d+) MB when it opens, and (\d+) MB more at the first F5/.exec(text) ?? [];
     const files = await t.ide(`fetch('${root}ide/v/${version}/run/files.json').then((r) => r.json()).then((l) => Object.values(l.files).reduce((sum, f) => sum + f.packed, 0))`);
     expect('the size of the first F5', Number(run), Math.ceil(files / 1e6));
@@ -588,9 +642,11 @@ const checks = {
       'null,SecurityError,SecurityError,SecurityError');
     expect('databases for the program', await t.inFrame('new Promise((done) => { try { const r = indexedDB.open("x"); r.onsuccess = () => done("open"); r.onerror = () => done("error"); } catch (e) { done(e.name); } })'), 'SecurityError');
     await t.press('x');
-    // the home directory, as every page does, under its own address and not the version's
-    expect('what the page keeps', await t.ide('indexedDB.databases().then((d) => [...d.map((x) => x.name), localStorage.length, sessionStorage.length].join())'),
-      'qbooster:' + new URL(opt.url).pathname + ':files,0,0');
+    // the home directory, as every page does, and the unsaved text, under its own address and not the version's;
+    // and in the tab which text is its own
+    const kept = 'qbooster:' + new URL(opt.url).pathname;
+    expect('what the page keeps', await t.ide('indexedDB.databases().then((d) => [...d.map((x) => x.name).sort(), localStorage.length, ...Object.keys(sessionStorage)].join())'),
+      [kept + ':files', kept + ':unsaved', 0, kept + ':unsaved'].join());
     const used = t.requests.filter((u) => !/favicon/.test(u)), ours = [opt.url.replace(/\?.*/, ''), root + 'ide/v/' + version + '/'];
     expect('requests elsewhere', used.filter((u) => !ours.some((o) => u.startsWith(o)) && !/^[0-9a-f]{64}\.gz$/.test(u.replace(root + 'ide/files/', ''))).join(), '');
     expect('requests for the compiler', used.some((u) => u.startsWith(root + 'ide/files/')), true);
@@ -604,7 +660,7 @@ const checks = {
     return `version ${version.slice(0, 12)}, ${open} MB and ${run} MB, ${notices.length} notices`;
   },
 
-  // A program saved where the IDE starts is there at the next visit, and one that was not saved is not. With
+  // A program saved where the IDE starts is there at the next visit, and what was not saved is offered. With
   // --update, a program that is run between the two, the next visit has another version of the page
   async saved(t) {
     await t.type('$CONSOLE:ONLY\nPRINT "kept"; 6 * 7\nSYSTEM\n');
@@ -617,6 +673,7 @@ const checks = {
     await t.settled();
     await t.type("'unsaved");
     await t.settled();
+    await t.stored();
     const version = 'document.querySelector("base")?.href ?? ""', before = await t.ide(version);
     if (opt.update)
       console.log(execFileSync(opt.update, { encoding: 'utf8', timeout: 120000 }).trim());
@@ -626,6 +683,7 @@ const checks = {
     await until('the next visit', () => t.page.eval('!window.__old').catch(() => false));
     await t.enter();
     expect('another version', await t.ide(version) !== before, !!opt.update);
+    expect('the unsaved text is offered', await t.recovers('n'), true);
     const kept = async () => (await t.lines()).filter((l) => /"kept"|unsaved/.test(l)).map((l) => l.trim().slice(2).trim()).join();
     expect('the editor at the next visit', await kept(), '');
     await t.press('Control', 'o');
@@ -1396,6 +1454,238 @@ const checks = {
     await t.works('dialogs');
   },
 
+  // A text that is not saved comes back after a reload, as it was on the screen, with its folder and name, and so
+  // does one that was saved where the browser keeps no files. One that was saved in the start folder does not
+  async unsaved(t) {
+    const files = opened.unsaved[0], main = opened.unsaved[1];
+    const text = async () => (await t.lines()).filter((l) => /'|"disk"/.test(l)).join('\n');
+    await t.type("'one\n");
+    await t.settled();
+    await t.type("'two");
+    await t.settled();
+    for (let i = 0; i < 30 && /'two/.test(await text()); i++) {
+      await t.press('Control', 'z');
+      await t.settled();
+    }
+    const before = await text();
+    expect('the text after Undo', [/'one/, /'two/, /"disk"/].map((w) => w.test(before)).join(), 'true,false,true');
+    await t.stored();
+    await t.visit(files);
+    expect('a question after a reload', await t.recovers('y'), true);
+    expect('the text is as it was', await text() === before, true);
+    await t.press('Control', 's');
+    await t.settled();
+    expect('no dialog, as it has a name', (await t.lines()).some((l) => /< *Cancel *>/.test(l)), false);
+    expect('it is saved to its file', await t.ide(`FS.readFile(${JSON.stringify(main)}, { encoding: 'utf8' })`), /^'one\n[^]*"disk"/i);
+    await t.stored();
+    expect('the page', await t.state(), /main\.bas is lost when this page goes[^]*keeps only files in \/home\/web_user/);
+    await t.visit(files);
+    expect('a question after Save in a folder that is not kept', await t.recovers('y'), true);
+    expect('that text', /'one/.test(await text()), true);
+    await t.press('Control', 'n');
+    await t.settled();
+    await t.press('n');
+    await t.settled();
+    await t.stored();
+    expect('records after New', (await t.records()).length, 0);
+    await t.type("'three");
+    await t.settled();
+    await t.press('Control', 's');
+    await t.shows(/< *Cancel *>/);
+    await t.press('Enter');
+    await until('the file', () => t.ide('FS.analyzePath("/home/web_user/untitled.bas").exists && Module.qbrtStorageIdle()'));
+    await t.settled();
+    await t.stored();
+    expect('records after Save', (await t.records()).length, 0);
+    await t.visit(files);
+    expect('a question after Save', await t.recovers(), false);
+    await t.type("'four");
+    await t.settled();
+    await t.stored();
+    await t.visit(files);
+    expect('a question again', await t.recovers('n'), true);
+    expect('the text after No', /'four/.test(await text()), false);
+    await t.stored();
+    expect('the box after No', await t.offers(), /^You chose not to recover the unsaved program, main\.bas,/);
+    expect('records after No', (await t.records()).map((r) => /'four/.test(r.text)).join(), 'true');
+    await t.answer('Close');
+    await t.type("'five");
+    await t.settled();
+    await t.stored();
+    expect('records of the next text', (await t.records()).map((r) => /'five/.test(r.text) && !/'four/.test(r.text)).join(), 'true');
+    await t.press('Alt', 'f');
+    await t.settled();
+    await t.press('x');
+    await t.settled();
+    await t.press('n');
+    await until('the end of the IDE', () => t.ide('qbrtPage.phase === "ended" && qbrtIde.unsaved.idle'));
+    expect('records after Exit', (await t.records()).length, 0);
+  },
+
+  // A phone's browser throws a page in the background away. What was typed just before the page was hidden is there
+  // when it is opened again. And a text whose recovery ends the page does so twice at most
+  async discarded(t) {
+    const hide = async () => {
+      await t.ide("Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange'))");
+      await t.stored();
+    };
+    const tries = async () => (await t.records()).map((r) => r.tries).join();
+    // no write by the time that has passed
+    await t.ide('{ const later = setTimeout; window.setTimeout = (f, ms, ...more) => (ms === 1000 ? 0 : later(f, ms, ...more)); } 1');
+    await t.type("'typed late");
+    await t.settled();
+    expect('records before the page is hidden', (await t.records()).length, 0);
+    await hide();
+    await t.visit({}, true);
+    expect('a question after the page was thrown away', await t.recovers('y'), true);
+    await t.shows("'typed late");
+    await t.stored();
+    await hide();
+    expect('failed recoveries, when the page has lived to be hidden', await tries(), '0');
+    for (const n of [1, 2]) {
+      await t.visit({}, true);
+      expect('a question after ' + (n - 1) + ' failed recoveries', await t.recovers(), true);
+      await t.press('y');
+      await until('recovery ' + n, async () => await tries() === String(n), 5000);
+    }
+    await t.visit({}, true);
+    expect('a question after 2 failed recoveries', await t.recovers(), false);
+    expect('the editor is empty', (await t.lines()).some((l) => l.includes('typed late')), false);
+    await t.works('a text that could not be recovered');
+    expect('the box, also after a build and a run', await t.offers(), /^The unsaved program of an earlier visit could not be recovered/);
+    await t.ide('HTMLAnchorElement.prototype.click = function () { window.__got = fetch(this.href).then((r) => r.text()).then((text) => this.download + ": " + text); }; 1');
+    await t.answer('Download');
+    expect('the download', await t.ide('__got'), /^untitled\.bas: 'typed late\n/);
+    await t.answer('Delete');
+    await until('no box', async () => await t.offers() === '');
+    expect('records after Delete', (await t.records()).some((r) => r.text.includes('typed late')), false);
+  },
+
+  // On a phone the box leaves most of the screen free, and goes with a tap
+  async phonebox(t) {
+    await t.type("'here");
+    await t.settled();
+    await t.stored();
+    await t.visit();
+    expect('a question', await t.recovers('n'), true);
+    const [left, top, right, bottom] = await t.box("document.querySelector('#ide-offers > div')"), canvas = await t.box('Module.qbrtState().canvas');
+    expect('the box is on the screen', left >= 0 && top >= 0 && right <= 390, true);
+    expect('its height is at most a quarter of it', bottom - top <= 844 / 4, true);
+    for (const name of ['Download', 'Delete', 'Close']) {
+      const [l, u, r, b] = await t.box(`[...document.querySelectorAll('#ide-offers button')].find((b) => b.textContent === '${name}')`);
+      expect(name + ' is in it', l >= left && u >= top && r <= right && b <= bottom, true);
+      if (name === 'Close')
+        await t.tap((l + r) / 2, (u + b) / 2);
+    }
+    await until('no box', async () => await t.offers() === '', 5000);
+    return `the box from ${Math.round(top)} to ${Math.round(bottom)}, the editor from ${Math.round(canvas[1])} to ${Math.round(canvas[3])}`;
+  },
+
+  // The browser takes the text and refuses the file: after a reload the text is offered
+  async refusedsave(t) {
+    await t.type("'only here");
+    await t.settled();
+    await t.ide(`{ const { put } = IDBObjectStore.prototype;
+      IDBObjectStore.prototype.put = function (...a) { if (this.transaction.db.name.endsWith(':files')) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); }; } 1`);
+    await t.press('Control', 's');
+    await t.shows(/< *Cancel *>/);
+    await t.press('Enter');
+    await until('the page to say so', async () => /untitled\.bas is lost when this page goes[^]*no room/.test(await t.state()), 10000);
+    await t.stored();
+    await t.visit();
+    expect('the file', await t.ide('FS.analyzePath("/home/web_user/untitled.bas").exists'), false);
+    expect('a question', await t.recovers('y'), true);
+    await t.shows("'only here");
+  },
+
+  // The page left by a link and opened again by a link, then Back to the first one, and its tab closed and the page
+  // opened in a new one
+  async returns(t) {
+    const follow = (to) => t.ide(`{ const a = document.createElement('a'); a.href = ${JSON.stringify(to)}; document.body.append(a); a.click(); } 1`).catch(() => {});
+    await t.type("'left by a link");
+    await t.settled();
+    await t.ide("addEventListener('pageshow', (e) => { window.__persisted = e.persisted; }); 1");
+    t.leaves = true;
+    await follow(new URL('credits.html', t.address).href);
+    await until('the other page', () => t.page.eval('location.pathname.endsWith("credits.html") && document.readyState === "complete"').catch(() => false));
+    await follow(t.address);
+    await until('the page', () => t.page.eval('!!window.qbrtPage').catch(() => false));
+    await t.enter();
+    expect('a question after a link', await t.recovers('y'), true);
+    await t.shows("'left by a link");
+    await t.press('End');
+    await t.type(' and more');
+    await t.settled();
+    await t.stored();
+    await t.ide('window.__second = 1');
+    await t.ide('history.go(-2)').catch(() => {});
+    await until('the first page', () => t.page.eval('!window.__second && !!window.qbrtPage').catch(() => false));
+    const persisted = await t.ide('window.__persisted === true');
+    if (!persisted) {
+      await t.enter();
+      expect('a question after Back', await t.recovers('y'), true);
+    }
+    await t.settled();
+    await t.stored();
+    expect('the text of the second page after Back', (await t.records()).some((r) => r.text.includes('by a link and more')), true);
+    t.page.send('Page.close').catch(() => {});
+    await until('the end of the tab', () => t.page.ws.readyState === 3);
+    const next = new Ide();
+    await next.open(t.chrome);
+    expect('a question in a new tab', await next.recovers('y'), true);
+    await next.shows("'left by a link");
+    return 'pageshow.persisted after Back: ' + persisted;
+  },
+
+  // Each tab has its own text, and the text of one that is open is not offered in another
+  async tabs(t) {
+    const other = new Ide();
+    await t.type("'of the first");
+    await t.settled();
+    await t.stored();
+    await other.open(t.chrome);
+    expect('a question in a second tab', await other.recovers(), false);
+    await other.type("'of the second");
+    await other.settled();
+    await other.stored();
+    for (const [tab, own] of [[t, 'first'], [other, 'second']]) {
+      await tab.visit();
+      expect('a question in the ' + own + ' tab', await tab.recovers('y'), true);
+      const text = (await tab.lines()).join('\n');
+      expect('the text of the ' + own + ' tab', /'of the (\w+)/.exec(text)?.[1], own);
+    }
+  },
+
+  // What the browser's storage says is not trusted, and without it the IDE goes on
+  async storage(t) {
+    await t.type("'here");
+    await t.settled();
+    await t.stored();
+    await t.records("r.path = '/home/web_user/../../app'; r.name = '../elsewhere.bas'; return true;");
+    await t.visit({}, true);
+    expect('a question', await t.recovers('y'), true);
+    await t.shows("'here");
+    await t.press('Control', 's');
+    await t.shows(/< *Cancel *>/);
+    await t.shows(/Path: \/home\/web_user$/);
+    await t.press('Escape');
+    await t.settled();
+    await t.stored();
+    await t.records("r.format = 'of a later version'; return true;");
+    await t.visit({}, true);
+    expect('a question about a text in another format', await t.recovers(), false);
+    expect('the box', await t.offers(), /could not be recovered/);
+    await t.ide("IDBObjectStore.prototype.put = () => { throw new DOMException('no room', 'QuotaExceededError'); }; 1");
+    await t.type("'more");
+    await until('the page to say so', async () => /does not let the page keep text[^]*no room/.test(await t.state()), 10000);
+    await t.click('ide-button');
+    await t.type(' and more');
+    await t.settled();
+    await t.stored();
+    expect('it says so once', await t.state(), 'no program|no box|0');
+    await t.works('storage that is full');
+  },
+
   // _MESSAGEBOX of a program is a box in its frame (docs/adr/1692-*.md): the IDE gets no key of it
   async box(t) {
     const box = '(typeof qbrtPage === "object" && document.querySelector("dialog.qbrt-box[open]"))';
@@ -1486,7 +1776,7 @@ const checks = {
     await t.shows(/^\S*\s*6 *'here/);
   },
 
-  // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory
+  // Leaving the page by a way that no key handler sees asks first: what is built is only in its memory
   async leave(t) {
     await t.type('PRINT "unsaved"\n');
     await t.settled();
@@ -1512,10 +1802,12 @@ const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/fir
 const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
+  unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
   phoneagain: [{}, '', '', { phone: true }],
   phoneasks: [{}, '', '', { phone: true }],
+  phonebox: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],
