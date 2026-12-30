@@ -1155,7 +1155,7 @@ static void sema_controlchr(Sema *s, Stmt *st) { (void)s, (void)st; }
 
 static void emit_controlchr(Emitter *E, Stmt *st) { ex_line(E, RT("controlchr_set") "(%d);", st->mode); }
 
-/* VARPTR$(variable): the 3 byte string DRAW reads with "=" and X (runtime/gfx/qbrt_draw.c).
+/* VARPTR$(variable): the 3 byte string DRAW and PLAY read with "=" and X (runtime/gfx/qbrt_draw.c).
  * qb64pe takes a numeric variable or a variable-length string or element of
  * one (the elements of any other array are "VARPTR$ only accepts variable-length
  * string arrays"); anything else that is not a variable is "Expected reference to
@@ -1179,18 +1179,22 @@ static void type_varptr_str(Sema *s, Expr *e) {
         fatal_at(e->line, "VARPTR$ only accepts variable-length string arrays");
     if (a->qt == QT_UDT)
         fatal_at(e->line, "VARPTR$ of a TYPE value is not supported");
+    a->var->varptr = 1;
     e->qt = QT_STRING;
     e->ct = CT_STR;
 }
 
 /* The type byte VARPTR$ puts first: 1 BYTE, 2 INTEGER, 3 STRING, 4 SINGLE, 5
- * _INTEGER64 and _OFFSET, 6 _FLOAT, 8 DOUBLE, 20 LONG, plus 128 for _UNSIGNED */
+ * _INTEGER64 and _OFFSET, 6 _FLOAT, 8 DOUBLE, 20 LONG, 64 + n _BIT * n (64
+ * for n = 64), plus 128 for _UNSIGNED (varptr_bit) */
 static int varptr_type_byte(QType t) {
     int code;
     if (t == QT_STRING)
         return 3;
     if (qt_is_float(t))
         code = t == QT_SINGLE ? 4 : t == QT_DOUBLE ? 8 : 6;
+    else if (qt_is_bit(t))
+        code = 64 + (qt_bits(t) & 63);
     else
         code = qt_bits(t) == 8 ? 1 : qt_bits(t) == 16 ? 2 : qt_bits(t) == 32 ? 20 : 5;
     return code + (qt_is_unsigned(t) ? 128 : 0);

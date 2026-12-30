@@ -894,42 +894,117 @@ void qbrt_line(float x1, float y1, float x2, float y2, uint32_t col, int32_t bf,
  * variable's place in its DOS data segment, which qbooster has no equivalent
  * of; here it is a handle for the variable's address (ADR-1597). */
 typedef struct {
-    void *p;       /* a numeric variable, a qbrt_str * (fixlen < 0) or a STRING * n's bytes */
+    void *p;       /* a numeric variable, a qbrt_str * (fixlen 0) or a STRING * n's bytes; varptr_gone */
     int32_t fixlen;
+    uint8_t type;  /* the type byte */
 } varptr_entry;
 
 #define VARPTR_SLOTS 65536
 static varptr_entry *varptr_tab;
+static char varptr_gone[1]; /* the p of an entry whose variable is gone */
+int qbrt_varptr_used;
+
+static uint32_t varptr_hash(const void *p) {
+    return (uint32_t)(((uintptr_t)p >> 3) * 2654435761u >> 8) & (VARPTR_SLOTS - 1);
+}
 
 qbrt_str *qbrt_varptr_str(int32_t type, void *p, int32_t fixlen) {
     uint32_t h;
     char b[3];
-    int32_t n;
+    int32_t n, gone = -1;
     if (!varptr_tab) {
         varptr_tab = calloc(VARPTR_SLOTS, sizeof *varptr_tab);
         if (!varptr_tab) {
             qbrt_error(7);
             return qbrt_str_lit("", 0);
         }
+        qbrt_varptr_used = 1;
     }
-    h = (uint32_t)(((uintptr_t)p >> 3) * 2654435761u >> 8) & (VARPTR_SLOTS - 1);
-    for (n = 0; n < VARPTR_SLOTS; n++, h = (h + 1) & (VARPTR_SLOTS - 1)) {
-        if (!varptr_tab[h].p) {
-            varptr_tab[h].p = p;
-            varptr_tab[h].fixlen = fixlen;
+    h = varptr_hash(p);
+    for (n = 0; n < VARPTR_SLOTS && varptr_tab[h].p; n++, h = (h + 1) & (VARPTR_SLOTS - 1)) {
+        if (varptr_tab[h].p == p && varptr_tab[h].fixlen == fixlen && varptr_tab[h].type == type)
             break;
-        }
-        if (varptr_tab[h].p == p && varptr_tab[h].fixlen == fixlen)
-            break;
+        if (gone < 0 && varptr_tab[h].p == varptr_gone)
+            gone = (int32_t)h;
     }
-    if (n == VARPTR_SLOTS) {
+    if (n == VARPTR_SLOTS && gone < 0) {
         qbrt_error(7);
         return qbrt_str_lit("", 0);
+    }
+    if (n == VARPTR_SLOTS || !varptr_tab[h].p) {
+        if (gone >= 0)
+            h = (uint32_t)gone;
+        varptr_tab[h].p = p;
+        varptr_tab[h].fixlen = fixlen;
+        varptr_tab[h].type = (uint8_t)type;
     }
     b[0] = (char)type;
     b[1] = (char)(h & 255);
     b[2] = (char)(h >> 8);
     return qbrt_str_lit(b, 3);
+}
+
+void qbrt_varptr_drop(const void *p) {
+    uint32_t h = varptr_hash(p);
+    if (!varptr_tab)
+        return;
+    for (int32_t n = 0; n < VARPTR_SLOTS && varptr_tab[h].p; n++, h = (h + 1) & (VARPTR_SLOTS - 1))
+        if (varptr_tab[h].p == p)
+            varptr_tab[h].p = varptr_gone;
+}
+
+/* The variable a VARPTR$ string names, or NULL when its offset is no handle of one of its type */
+static const varptr_entry *varptr_find(const uint8_t *ref) {
+    uint32_t h = (uint32_t)ref[2] * 256u + ref[1];
+    if (!varptr_tab || !varptr_tab[h].p || varptr_tab[h].p == varptr_gone || varptr_tab[h].type != ref[0])
+        return NULL;
+    return &varptr_tab[h];
+}
+
+int qbrt_varptr_num(const uint8_t *ref, int play, long double *v) {
+    const varptr_entry *e = varptr_find(ref);
+    if (!e || ref[0] == 3)
+        return 0;
+    switch (ref[0]) {
+    case 1: *v = *(const int8_t *)e->p; return 1;
+    case 1 + 128: *v = *(const uint8_t *)e->p; return 1;
+    case 2: *v = *(const int16_t *)e->p; return 1;
+    case 2 + 128: *v = *(const uint16_t *)e->p; return 1;
+    case 4: *v = *(const float *)e->p; return 1;
+    case 5: *v = (long double)*(const int64_t *)e->p; return 1;
+    case 5 + 128: /* PSG::Play reads it as signed (play_varptr_errors), draw_num does not */
+        *v = play ? (long double)*(const int64_t *)e->p : (long double)*(const uint64_t *)e->p;
+        return 1;
+    case 6: *v = *(const long double *)e->p; return 1;
+    case 8: *v = *(const double *)e->p; return 1;
+    case 20: *v = *(const int32_t *)e->p; return 1;
+    case 20 + 128: *v = *(const uint32_t *)e->p; return 1;
+    }
+    /* PSG::Play's reading of a _BIT * n: the _UNSIGNED ones are taken as signed, the others not; n = 64
+     * has the type byte of n = 0 and reads 0 (varptr_bit) */
+    int n = ref[0] & 63;
+    if (!play || !(ref[0] & 64) || n > 56)
+        return 0;
+    uint64_t bits = (n > 32 ? *(const uint64_t *)e->p : *(const uint32_t *)e->p) & ((UINT64_C(1) << n) - 1);
+    *v = (long double)bits;
+    if (n && (ref[0] & 128) && bits >> (n - 1))
+        *v -= (long double)(UINT64_C(1) << n);
+    return 1;
+}
+
+int qbrt_varptr_bytes(const uint8_t *ref, const uint8_t **bytes, int32_t *len) {
+    const varptr_entry *e = ref[0] == 3 ? varptr_find(ref) : NULL;
+    if (!e)
+        return 0;
+    if (e->fixlen) {
+        *bytes = (const uint8_t *)e->p;
+        *len = e->fixlen;
+    } else {
+        const qbrt_str *s = (const qbrt_str *)e->p;
+        *bytes = (const uint8_t *)s->chr;
+        *len = s->len;
+    }
+    return 1;
 }
 
 /* The state sub_draw shares with draw_num (sub_draw_cp, sub_draw_i, ...). */
@@ -938,11 +1013,6 @@ typedef struct {
     int32_t len, i;
     int invalid, undefined;
 } draw_state;
-
-static const varptr_entry *varptr_find(const draw_state *ds) {
-    uint32_t h = (uint32_t)ds->cp[ds->i + 2] * 256u + ds->cp[ds->i + 1];
-    return varptr_tab && varptr_tab[h].p ? &varptr_tab[h] : NULL;
-}
 
 /* draw_num: a number of a DRAW command: digits with an optional decimal
  * point and sign (spaces and tabs skipped before them), or '=' and a VARPTR$
@@ -959,37 +1029,15 @@ static double draw_num(draw_state *ds) {
             return d * sgn;
         c = ds->cp[ds->i];
         if (vptr) {
-            const varptr_entry *e;
-            if (ds->i + 2 >= ds->len) {
+            long double v;
+            if (ds->i + 2 >= ds->len || !qbrt_varptr_num(ds->cp + ds->i, 0, &v)) {
                 ds->invalid = 1;
                 return 0;
             }
-            e = varptr_find(ds);
             ds->i += 3;
-            vptr = 0;
-            if (!e || e->fixlen || c == 3) {
-                ds->invalid = 1;
-                return 0;
-            }
-            switch (c) {
-            case 1: d = *(const int8_t *)e->p; break;
-            case 1 + 128: d = *(const uint8_t *)e->p; break;
-            case 2: d = *(const int16_t *)e->p; break;
-            case 2 + 128: d = *(const uint16_t *)e->p; break;
-            case 4: d = *(const float *)e->p; break;
-            case 5: d = (double)*(const int64_t *)e->p; break;
-            case 5 + 128: d = (double)*(const uint64_t *)e->p; break;
-            case 6: d = (double)*(const long double *)e->p; break;
-            case 8: d = *(const double *)e->p; break;
-            case 20: d = *(const int32_t *)e->p; break;
-            case 20 + 128: d = *(const uint32_t *)e->p; break;
-            default:
-                ds->invalid = 1;
-                return 0;
-            }
             ds->invalid = 0;
             ds->undefined = 0;
-            return d;
+            return (double)v;
         }
         if (c == 32 || c == 9) {
             ds->i++;
@@ -1297,19 +1345,14 @@ void qbrt_draw(qbrt_str *s) {
             col = (uint32_t)c64c;
             continue;
         case 'X': {
-            const varptr_entry *e;
-            const qbrt_str *xs;
+            const uint8_t *xp;
+            int32_t xlen;
             ds.i++;
-            if (ds.i + 2 >= ds.len || ds.cp[ds.i] != 3) {
+            if (ds.i + 2 >= ds.len || !qbrt_varptr_bytes(ds.cp + ds.i, &xp, &xlen)) {
                 qbrt_error(5);
                 return;
             }
-            e = varptr_find(&ds);
             ds.i += 3;
-            if (!e) {
-                qbrt_error(5);
-                return;
-            }
             if (stacksize == DRAW_STACK) {
                 qbrt_error(6);
                 return;
@@ -1319,14 +1362,8 @@ void qbrt_draw(qbrt_str *s) {
             stack_i[stacksize] = ds.i;
             stacksize++;
             ds.i = 0;
-            if (e->fixlen) {
-                ds.cp = (const uint8_t *)e->p;
-                ds.len = e->fixlen;
-            } else {
-                xs = (const qbrt_str *)e->p;
-                ds.cp = (const uint8_t *)xs->chr;
-                ds.len = xs->len;
-            }
+            ds.cp = xp;
+            ds.len = xlen;
             continue;
         }
         case 32:

@@ -603,7 +603,7 @@ The class platform-limited records what each target can offer, not what qbooster
 | Keyword | Kind | Class | Evidence | Note |
 |---|---|---|---|---|
 | `BEEP` | statement | supported | [sound_beep.bas](../conformance/sound_beep.bas) |  |
-| `PLAY` | function, statement | supported | [play_voices_func.bas](../conformance/play_voices_func.bas) | The X and = (VARPTR$) commands are not supported yet (#621); ON PLAY needs #333 |
+| `PLAY` | function, statement | supported | [play_voices_func.bas](../conformance/play_voices_func.bas) | ON PLAY needs #333 |
 | `SOUND` | statement | supported | [sound_lfsr.bas](../conformance/sound_lfsr.bas) |  |
 | `_MEMSOUND` | function | missing | rejected: Invalid array name |  |
 | `_MIDISOUNDBANK` | statement | missing | rejected: SUB '_MIDISOUNDBANK' is not defined |  |
@@ -692,7 +692,7 @@ The class platform-limited records what each target can offer, not what qbooster
 | `TROFF` | statement | missing | rejected: SUB 'TRON' is not defined | qb64pe compiles it as a no-op (sub_stub) |
 | `TRON` | statement | missing | rejected: SUB 'TRON' is not defined | qb64pe compiles it as a no-op (sub_stub) |
 | `VARPTR` | function | missing | rejected: the function VARPTR is not supported | Emulated DOS conventional memory (#272) |
-| `VARPTR$` | function | supported | [draw_vars.bas](../conformance/draw_vars.bas) | For DRAW's = and X: the offset is a handle, not a DOS offset; not of a parameter or a TYPE element (ADR-1597) |
+| `VARPTR$` | function | supported | [draw_vars.bas](../conformance/draw_vars.bas) | For = and X of DRAW and PLAY: the offset is a handle, not a DOS offset; not of a parameter or a TYPE element (ADR-1597) |
 | `VARSEG` | function | missing | rejected: the function VARSEG is not supported | Emulated DOS conventional memory (#272) |
 | `WAIT` | statement | [platform-limited](platforms.md#kw-wait) | [sound_lfsr.bas](../conformance/sound_lfsr.bas); rejected: SUB 'WAIT' is not defined | Waits on an emulated I/O port |
 | `_PRINTIMAGE` | statement | [platform-limited](platforms.md#kw-printimage) | rejected: SUB '_PRINTIMAGE' is not defined | Printer |
