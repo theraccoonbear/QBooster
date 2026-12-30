@@ -19,7 +19,7 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 
 ### The IDE says what is unsaved, the page keeps it, the IDE asks
 
-1. **Four insertions**, in the form of ADR-1711, section 3. After each change (I:1372) and at Exit (I:6505) the IDE tells the page, by a `SHELL` command of our own, whether there is unsaved text, with `ideundopos`, the folder and the name; and after a save (I:12778), to which file. After the answer Yes (I:545) it takes the folder and the name back.
+1. **Four insertions**, in the form of ADR-1711, section 3. After each change (I:1372) and at Exit (I:6505) the IDE tells the page, by a `SHELL` command of our own, whether there is unsaved text, with `ideundopos`, the folder and the name, or, when all is saved, the folder and the name alone, for Download (ADR-1916); and after a save (I:12778), to which file. After the answer Yes (I:545) it takes the folder and the name back.
 2. **The page** (`tools/web-ide/unsaved.mjs`) copies the entry at that place at once, since the IDE can write over it later. An empty text is not kept.
 3. **At the next visit** the page writes an `undo.bin` with that one entry, and `autosave.bin`, before the IDE looks for them: during its first command, `pwd`. So the question, the cursor and the bookmarks are the IDE's own. The text comes back as unsaved.
 

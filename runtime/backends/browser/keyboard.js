@@ -593,7 +593,7 @@ var qbrtKeyboard = ((touch, keys) => {
         return this.seenBox || { x: 0, y: 0, w, h };
       const r = this.stage.getBoundingClientRect();
       const x = Math.max(0, vv.offsetLeft - r.left), y = Math.max(0, vv.offsetTop - r.top);
-      return this.seenBox = { x, y, w: Math.min(vv.width, w - x), h: Math.min(vv.height, h - y) };
+      return this.seenBox = { x, y, w: Math.min(vv.offsetLeft + vv.width - r.left, w) - x, h: Math.min(vv.offsetTop + vv.height - r.top, h) - y };
     }
 
     // The visible area changed. While the textarea has the focus, an area that

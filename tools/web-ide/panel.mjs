@@ -1,5 +1,6 @@
 // What the browser build of the IDE shows beside the IDE itself (docs/adr/1711-*.md): a box in the corner
-// with the progress of a build and Stop, or with a message; and over the whole page the program that runs.
+// with the progress of a build and Stop, or with a message; over the whole page the program that runs; and in a strip
+// that the IDE leaves free the buttons Open from this device and Download (docs/adr/1916-*.md).
 //
 //   const panel = new Panel(cancel);          // cancel(): Stop during a build
 //   panel.building(); panel.progress(step, done, total); panel.idle();
@@ -10,6 +11,9 @@
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
 //   panel.failed(command, error);             // an exception while one was served
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
+//   panel.device({ open(file) {}, download() {} });  // what the two buttons do
+//   panel.opens(); panel.program(name);       // the IDE can open a file; what Download gives, '' for nothing
+//   panel.busy                                // a build runs
 //
 // A program that showed a window goes away when it ends, as its window does on a desktop. The text of a
 // console program, or of one that ended with a status, stays until a key or Close.
@@ -17,7 +21,16 @@ import { ProgramFrame, keepVisible } from '../run/frame.mjs';
 
 const STYLE = `
 #ide-side, #ide-program { font: 14px sans-serif; color: #ddd; }
-#ide-side { position: fixed; top: 0.5em; right: 0.5em; max-width: min(40em, calc(100vw - 1em)); }
+#stage { right: 120px; }
+#ide-files { position: fixed; top: 0; right: 0; width: 120px; box-sizing: border-box; padding: 4px; display: flex; flex-direction: column; gap: 6px; }
+#ide-files button { font: 13px sans-serif; min-height: 32px; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; }
+#ide-side { position: fixed; top: 0.5em; right: 128px; max-width: min(40em, calc(100vw - 136px)); }
+@media (max-aspect-ratio: 8/5) {
+  #stage { top: 40px; right: 0; }
+  #ide-files { left: 0; width: auto; flex-direction: row; }
+  #ide-files button { white-space: nowrap; }
+  #ide-side { top: 44px; right: 0.5em; max-width: min(40em, calc(100vw - 1em)); }
+}
 #ide-box, #ide-offers > div { background: #333; border: 1px solid #888; padding: 0.5em; margin-bottom: 0.5em; }
 #ide-offers pre { max-height: 20vh; }
 #ide-program:not([hidden]) ~ #ide-side #ide-offers { display: none; }
@@ -29,6 +42,7 @@ const STYLE = `
 #ide-box[hidden], #ide-program[hidden], #ide-box [hidden] { display: none; }
 #ide-side button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
 const HTML = `
+<div id="ide-files"><button type="button" id="ide-open" disabled>Open from this device</button><button type="button" id="ide-download" disabled>Download</button><input type="file" id="ide-file" hidden></div>
 <div id="ide-program" tabindex="-1" hidden><div><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
 <div id="ide-side"><div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-status" role="status"></span></div><div id="ide-offers" role="status"></div></div>`;
 
@@ -93,6 +107,40 @@ export class Panel {
       else
         this.idle();
     });
+  }
+
+  get busy() {
+    return this.#build;
+  }
+
+  device({ open, download }) {
+    const chosen = at('ide-file');
+    for (const [id, action] of [['ide-open', () => chosen.click()], ['ide-download', download]]) {
+      // the focus, and with it a phone's keyboard, stays where it is
+      at(id).addEventListener('mousedown', (e) => e.preventDefault());
+      at(id).addEventListener('click', () => {
+        at(id).blur();
+        action();
+      });
+    }
+    chosen.addEventListener('change', () => {
+      const [file] = chosen.files;
+      // the same file again is a change too
+      chosen.value = '';
+      if (file)
+        open(file);
+    });
+  }
+
+  opens() {
+    at('ide-open').disabled = false;
+  }
+
+  program(name) {
+    const label = ('Download ' + name).trim();
+    at('ide-download').disabled = !name;
+    if (at('ide-download').textContent !== label)
+      at('ide-download').title = at('ide-download').textContent = label;
   }
 
   building() {

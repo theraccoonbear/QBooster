@@ -314,6 +314,25 @@ const tests = {
     check('and then has it', world.texts(), ['PRINT 2\n']);
   },
 
+  async 'Download gives the program on the screen, saved or not'() {
+    const tab = await new Tab(new World()).start(), file = HOME + '/x.bas';
+    const got = () => { tab.got = ''; tab.unsaved.download(); return [tab.unsaved.name, tab.got]; };
+    check('the name at the start', tab.unsaved.name, '');
+    tab.types('PRINT 1\n');
+    check('without a name', got(), ['untitled.bas', 'untitled.bas: PRINT 1\n']);
+    tab.saves('Print 1\n', file);
+    check('after a save, the file', got(), ['x.bas', 'x.bas: Print 1\n']);
+    tab.types('PRINT 2\n', HOME, 'x.bas');
+    check('what is not saved', got(), ['x.bas', 'x.bas: PRINT 2\n']);
+    tab.files.set(HOME + '/y.bas', bytes('PRINT 3\r\n'));
+    tab.unsaved.none(HOME + '/y.bas');
+    check('a file that was opened, as it is', got(), ['y.bas', 'y.bas: PRINT 3\r\n']);
+    tab.files.delete(HOME + '/y.bas');
+    check('and when it is gone', [got()[1], tab.told], ['', ['The page does not have the text of y.bas any more.']]);
+    tab.unsaved.none();
+    check('after New', tab.unsaved.name, '');
+  },
+
   // Save
   async 'the record stays until the browser has the file'() {
     const world = new World(), tab = await new Tab(world).start();
