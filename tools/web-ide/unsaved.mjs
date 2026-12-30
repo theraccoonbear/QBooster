@@ -6,7 +6,11 @@
 //   await unsaved.start();                    // before the IDE looks for its own backup
 //   unsaved.keep(position, folder, name);     // a change that is not saved
 //   unsaved.written(file);                    // the IDE has written the text to this file
-//   unsaved.none();                           // nothing is unsaved
+//   unsaved.none(file);                       // nothing is unsaved; the file of the program, '' without one
+//   unsaved.moved(file, other);               // the page itself has given this file another name
+//   unsaved.placed(file);                     // and has written this one
+//   unsaved.name                              // of the program on the screen, '' when there is nothing to download
+//   unsaved.download();                       // that program, saved or not, as a file of the person's own
 //   await unsaved.recover(file);              // the answer to the IDE's question was Yes
 //   unsaved.idle                              // for the tests: nothing waits to be stored
 //
@@ -30,6 +34,14 @@ const whole = ({ path, name }) => (path + '/' + name).replace(/\/+/g, '/');
 // not crypto.randomUUID, which a page without HTTPS does not have
 const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 const reason = (e) => e?.message || String(e);
+// The bytes as they are, in a file that the browser puts where it puts downloads. It may ask where, for as long as the
+// person likes: the address is good until the next one
+let given = '';
+function give(name, data) {
+  URL.revokeObjectURL(given);
+  given = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+  Object.assign(document.createElement('a'), { href: given, download: name || 'untitled.bas' }).click();
+}
 
 // The text of an entry, its lines ended by line feeds, or null when it is not a whole entry. All numbers have
 // 4 bytes: the length of what is between the first and the last, which has it too; column and line of the
@@ -97,6 +109,7 @@ export class Unsaved {
   #locks = new Map();       // of the records that are this page's: what gives each lock back
   #offered = null;          // the record that the IDE asks about: { id, r, held }
   #own = null;              // the text that is not saved
+  #file = '';               // of the program on the screen, when all of it is saved
   #saves = [];              // saved versions of which the browser may not have the file
   #declined = new Set();    // the records for which the answer was No: { id, r, held, closed }
   #boxes = new Map();       // what closes the box of a record
@@ -231,6 +244,7 @@ export class Unsaved {
   // the file, by which the next visit knows that the two are the same: the IDE lays out a line without a new entry
   written(path) {
     this.#no();
+    this.#file = path;
     const own = this.#own, at = path.lastIndexOf('/');
     if (own) {
       const before = [path, whole(own.data)];
@@ -248,14 +262,45 @@ export class Unsaved {
   }
 
   // The program is saved, or it is closed and its changes are not wanted
-  none() {
+  none(path = '') {
     this.#no();
+    this.#file = path;
     if (this.#own) {
       this.#end(this.#own);
       this.#own = null;
       this.#tries = 0;
       this.#write();
     }
+  }
+
+  // A saved version that the browser may not have yet is now looked for, and offered, under the other name
+  moved(from, to) {
+    const at = to.lastIndexOf('/');
+    if (this.#file === from)
+      this.#file = to;
+    // in a new record, as the old one may be of another page
+    for (const saved of this.#saves.filter((s) => whole(s.data) === from)) {
+      this.#drop(saved);
+      this.#saves.push(this.#make({ ...saved.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) }, [...(saved.sent ? [saved.id] : []), ...saved.over]));
+    }
+  }
+
+  placed(path) {
+    this.#settle(path);
+  }
+
+  get name() {
+    return this.#own ? this.#own.data.name || 'untitled.bas' : this.#file.replace(/.*\//, '');
+  }
+
+  // A saved program is given as its file is, whose line ends the IDE changes only with a save
+  download() {
+    const own = this.#own?.data, { name } = this;
+    const data = own ? own.text ?? plain(own.entry) : FS.analyzePath(this.#file).exists && FS.readFile(this.#file);
+    if (data)
+      give(name, data);
+    else
+      this.#panel.tell(`The page does not have the text of ${name} any more.`);
   }
 
   // What the IDE says first after its question, when the answer was not Yes
@@ -432,11 +477,7 @@ export class Unsaved {
   #offer(found, words) {
     const { id, r } = found;
     const close = this.#panel.offer(words, {
-      Download: () => {
-        const url = URL.createObjectURL(new Blob([r.text], { type: 'application/octet-stream' }));
-        Object.assign(document.createElement('a'), { href: url, download: typeof r.name === 'string' && r.name || 'untitled.bas' }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-      },
+      Download: () => give(typeof r.name === 'string' && r.name, r.text),
       // only the text of this box: without locks, the page that made the record can have written another since
       Delete: async () => {
         this.#toldGone = false;

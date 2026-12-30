@@ -465,6 +465,22 @@ for (const { name, gives, steps } of PHONES) {
 }
 
 // --- the layout --------------------------------------------------------------
+// the part of a stage that can be seen, when the page has a strip above it or beside it
+{
+  const seen = (stage, view) => {
+    globalThis.window = { visualViewport: { offsetLeft: 0, offsetTop: 0, scale: 1, ...view } };
+    const [left, top, width, height] = stage;
+    const { x, y, w, h } = kb.KeyboardControls.prototype.box.call({ stage: { clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left, top }) } });
+    delete globalThis.window;
+    return [x, y, w, h].join();
+  };
+  check('all of a page', seen([0, 0, 390, 844], { width: 390, height: 844 }), '0,0,390,844');
+  check('above a phone\'s keyboard', seen([0, 0, 390, 844], { width: 390, height: 504 }), '0,0,390,504');
+  check('below a strip', seen([0, 40, 390, 804], { width: 390, height: 844 }), '0,0,390,804');
+  check('below a strip and above the keyboard', seen([0, 40, 390, 804], { width: 390, height: 504 }), '0,0,390,464');
+  check('the page moved up by the keyboard', seen([0, 40, 390, 804], { width: 390, height: 504, offsetTop: 100 }), '0,60,390,504');
+  check('beside a strip', seen([0, 0, 724, 390], { width: 844, height: 190 }), '0,0,724,190');
+}
 for (const [w, spare, count] of [[390, 220, 24], [390, 0, 27], [360, 180, 27], [320, 100, 27], [320, 340, 24], [844, -300, 24], [844, -300, 27], [200, 0, 27]]) {
   const L = kb.barLayout(w, spare, count), what = 'a bar ' + w + ' wide, ' + spare + ' spare, ' + count + ' keys: ';
   check(what + 'every key is on a page', L.pages * L.each >= count, true);

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # What the page of the browser IDE does with text that is not saved (tools/web-ide/unsaved.mjs,
-# docs/adr/1762-*.md), without a browser and without the IDE: scripts/web-ide-unsaved-test.mjs.
+# docs/adr/1762-*.md) and with files of the device (tools/web-ide/files.mjs, docs/adr/1916-*.md), without a browser and
+# without the IDE: scripts/web-ide-unsaved-test.mjs and scripts/web-ide-files-test.mjs.
 #
 # usage: scripts/web-ide-unsaved-test.sh
 #
@@ -10,4 +11,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$ROOT" || exit 2
 command -v node >/dev/null 2>&1 || { echo "web-ide-unsaved-test: skipped, no node here"; exit 0; }
-exec timeout 60 node scripts/web-ide-unsaved-test.mjs </dev/null
+failed=0
+timeout 60 node scripts/web-ide-unsaved-test.mjs </dev/null || failed=1
+timeout 60 node scripts/web-ide-files-test.mjs </dev/null || failed=1
+exit $failed

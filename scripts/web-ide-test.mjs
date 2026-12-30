@@ -13,7 +13,8 @@
 // canvas by the shapes of the runtime's 8 by 16 font. Prints one line per check, with the times and the
 // memory measured; exits 0 when all pass.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Browser as Firefox } from './web-bidi.mjs';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { VIEW } from './web-test-keyboard.mjs';
@@ -222,6 +223,17 @@ class Ide {
       open.onsuccess = () => { const all = open.result.transaction('texts', 'readwrite'), store = all.objectStore('texts'), get = store.getAll();
         get.onsuccess = () => { for (const r of get.result) if (((r) => { ${change} })(r)) store.put(r); };
         all.oncomplete = () => { open.result.close(); done(get.result.map(({ path, name, tries, text }) => ({ path, name, tries, text: new TextDecoder().decode(text) }))); }; }; })`);
+  }
+
+  // a press of Open from this device, and this file chosen in the browser's window
+  choose(path, press = () => this.click('ide-open')) {
+    return this.page.chooseFile(press, path);
+  }
+
+  // a press of Download: the name and the bytes, a character for each
+  async download(press = () => this.click('ide-download')) {
+    const { name, data } = await this.page.download(press);
+    return name + ': ' + data.toString('latin1');
   }
 
   async tap(x, y) {
@@ -624,6 +636,7 @@ const checks = {
     expect('the version', version, opt.version ?? /^[0-9a-f]{64}$/);
     expect('the credits', credits, root + 'ide/v/' + version + '/credits.html');
     expect('loaded before the button', loaded.filter((u) => !/favicon/.test(u)).join(), '');
+    expect('it says how a file goes in and out', /Open from this device[^]*Download/.test(text), true);
     expect('it says what it needs', /JSPI/.test(text) && /help is not here/.test(text), true);
     expect('it says what it is not', /not an official build of the QB64-PE project/.test(text), true);
     expect('it says what stays', /the text stays in this browser[^]*offers it to whoever opens this page next\.[^]*the button Delete[^]*stay in this browser at this address[^]*data of this site is cleared[^]*preview do not move/.test(text.replace(/\s+/g, ' ')), true);
@@ -1604,6 +1617,171 @@ const checks = {
     return `the box from ${Math.round(top)} to ${Math.round(bottom)}, the editor from ${Math.round(canvas[1])} to ${Math.round(canvas[3])}`;
   },
 
+  // Open from this device and Download: the bytes, the IDE's question about unsaved text with each answer, a name that
+  // is there, a menu that is open, the limit, and the program is built (docs/adr/1916-*.md)
+  async device(t) {
+    const dir = mkdtempSync(resolve('build') + '/web-ide-device.');
+    const file = (name, text) => { writeFileSync(dir + '/' + name, text, 'latin1'); return dir + '/' + name; };
+    const has = (name) => t.ide(`FS.analyzePath('/home/web_user/${name}').exists ? String.fromCharCode(...FS.readFile('/home/web_user/${name}')) : null`);
+    const button = (id) => t.ide(`(({ textContent, disabled }) => textContent + '|' + disabled)(document.getElementById('${id}'))`);
+    const box = async () => (await t.state()).split('|')[1];
+    const asks = /Program is not saved/;
+    try {
+      expect('Open at the start', await button('ide-open'), 'Open from this device|false');
+      expect('Download at the start', await button('ide-download'), 'Download|true');
+      const [strip, canvas] = [await t.box("document.getElementById('ide-files')"), await t.box('Module.qbrtState().canvas')];
+      expect('the buttons beside the IDE', strip[0] >= canvas[2] || strip[3] <= canvas[1], true);
+
+      await t.type("'mine");
+      await t.settled();
+      expect('Download of what has no name', await button('ide-download'), 'Download untitled.bas|false');
+      expect('its text', await t.download(), "untitled.bas: 'mine\n");
+      expect('the focus after a press', await t.ide('document.activeElement.id.startsWith("ide-")'), false);
+
+      const focus = () => t.ide('document.activeElement.id');
+      const key = async (k, code, more) => { await t.page.key('keyDown', k, k, 0, { windowsVirtualKeyCode: code, ...more }); await t.page.key('keyUp', k, k, 0, { windowsVirtualKeyCode: code }); };
+      await t.press('Shift', 'F6');
+      expect('the focus after Shift+F6', await focus(), 'ide-open');
+      await key('Tab', 9);
+      expect('and Tab', await focus(), 'ide-download');
+      expect('Download with Enter', await t.download(() => key('Enter', 13, { text: '\r' })), "untitled.bas: 'mine\n");
+      expect('the focus after Enter', await focus(), '');
+      await t.press('Shift', 'F6');
+      await key('Escape', 27);
+      expect('the focus after Escape', await focus(), '');
+      await t.type(' too');
+      await t.shows("'mine too");
+      await t.settled();
+
+      const text = '$CONSOLE:ONLY\r\nPRINT "from the device"; 6 * 7\r\nSYSTEM\r\n\'\xe9';
+      const chosen = file('prog.bas', text);
+      await t.choose(chosen);
+      await t.shows(asks);
+      expect('nothing is there while the IDE asks', await has('prog.bas'), null);
+      await t.press('c');
+      await t.settled();
+      expect('nor after Cancel', [await has('prog.bas'), await button('ide-download')].join(), ',Download untitled.bas|false');
+      await t.shows("'mine");
+      await t.choose(chosen);
+      await t.shows(asks);
+      await t.press('n');
+      await t.shows(/PRINT "from the device"/i);
+      await t.settled();
+      expect('the file in the browser', await has('prog.bas'), text);
+      expect('its name on Download', await button('ide-download'), 'Download prog.bas|false');
+      expect('the same bytes back', await t.download(), 'prog.bas: ' + text);
+      await until('the browser has stored it', () => t.ide('Module.qbrtStorageIdle()'));
+      expect('no message', await box(), 'no box');
+      await t.run();
+      expect('the output', await t.output(), 'from the device 42 \n');
+      await t.press('x');
+      await t.settled();
+
+      await t.type("'more");
+      await t.settled();
+      expect('what is not saved yet', await t.download(), /^prog\.bas: 'more\$CONSOLE:ONLY\n[^\r]*'\xe9\n$/i);
+      await t.choose(file('prog.bas', "'another\n"));
+      await t.shows(asks);
+      await t.press('y');
+      await t.shows("'another");
+      await t.settled();
+      expect('the new file', await has('prog.bas'), "'another\n");
+      expect('what was saved under the name', await has('prog-copy1.bas'), /^'more\$CONSOLE:ONLY\n/i);
+      expect('the message', await box(), 'There was another /home/web_user/prog.bas here. It is kept as /home/web_user/prog-copy1.bas.');
+      await t.click('ide-button');
+
+      await t.press('Alt', 'f');
+      await t.shows('Save As');
+      await t.choose(file('second.bas', "'second\n"));
+      await until('the message with a menu open', async () => await box() === 'The IDE opens second.bas when its menu or window is closed.', 5000).catch((e) => failures.push(e.message));
+      await t.click('ide-button');
+      await t.press('Escape');
+      await t.shows("'second");
+      await t.settled();
+      const named = 'mon \u{e9}t\u{e9} 1.bas';
+      await t.choose(file(named, "'summer\r\n"));
+      await t.shows("'summer");
+      await t.settled();
+      expect('no message about it', await box(), 'no box');
+      expect('a name with a space and accents', await t.download(), named + ": 'summer\r\n");
+      // what the file dialog of the IDE shows is what the page put there
+      await t.press('Control', 'o');
+      await t.shows(/< *Cancel *>/);
+      await t.shows('prog-copy1.bas');
+      await t.press('Escape');
+      await t.settled();
+
+      await t.choose(file('big.bas', 'x'.repeat(2000001)));
+      await until('the message about a large file', async () => /^big\.bas is too large: it has 2,000,001 bytes, and this page opens files of up to 2,000,000\.$/.test(await box()), 5000).catch((e) => failures.push(e.message));
+      await t.click('ide-button');
+      const line = "'" + 'a line of a large file '.repeat(2) + '\n', most = "'the largest\n" + line.repeat(Math.floor(1999900 / line.length));
+      await t.ide(`window.__drawn = []; (function look(at) { if (document.getElementById('ide-status').textContent === 'Opening most.bas') __drawn.push(at); requestAnimationFrame(look); })(0); 1`);
+      const start = Date.now();
+      await t.choose(file('most.bas', most));
+      await t.shows("'the largest", 60000);
+      const took = Date.now() - start;
+      await t.settled();
+      const drawn = await t.ide('__drawn');
+      expect(`Opening is drawn before the file is loaded (${drawn.slice(0, 3).map(Math.round)})`, drawn.length > 1 && drawn[1] - drawn[0] < 1000, true);
+      expect('and is gone then', await box(), 'no box');
+      expect('a file at the limit', await t.ide("FS.stat('/home/web_user/most.bas').size"), most.length);
+      expect('requests elsewhere', t.requests.filter((u) => new URL(u).host !== new URL(opt.url).host).join(), '');
+      await t.works('files of the device');
+      return `${most.length} bytes were in the editor after ${took} ms`;
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  },
+
+  // The same on a phone, upright and on its side: the buttons cover nothing, and leave its keyboard open
+  async phonedevice(t) {
+    const dir = mkdtempSync(resolve('build') + '/web-ide-device.');
+    const press = (id) => async () => { const [l, u, r, b] = await t.box(`document.getElementById('${id}')`); await t.tap((l + r) / 2, (u + b) / 2); };
+    const apart = ([l, u, r, b], [l2, u2, r2, b2]) => r <= l2 + 1 || r2 <= l + 1 || b <= u2 + 1 || b2 <= u + 1;
+    const look = async (what, width, height, keyboard) => {
+      const all = await t.ide(`(() => { const box = (e) => (({ left, top, right, bottom }) => [left, top, right, bottom])(e.getBoundingClientRect()), { touch } = Module.qbrtState();
+        return { stage: box(document.getElementById('stage')), canvas: box(document.getElementById('canvas')), open: box(document.getElementById('ide-open')), download: box(document.getElementById('ide-download')),
+          keys: Object.values(touch.rects()).map((r) => [r.x, r.y, r.x + r.w, r.y + r.h]) }; })()`);
+      for (const name of ['open', 'download']) {
+        const b = all[name];
+        expect(`${what}: ${name} at ${b.map(Math.round)} is on the screen`, b[0] >= 0 && b[1] >= 0 && b[2] <= width && b[3] <= height && b[3] - b[1] >= 32, true);
+        expect(`${what}: ${name} is outside the stage`, apart(b, all.stage), true);
+      }
+      const low = Math.max(...all.keys.map((k) => k[3]));
+      expect(`${what}: the keys end at ${Math.round(low)}`, low <= height + 1, true);
+      // with the keyboard open the screen can be larger than its part of the stage
+      if (!keyboard)
+        expect(`${what}: the IDE at ${all.canvas.map(Math.round)}`, all.canvas[0] >= -1 && all.canvas[1] >= -1 && all.canvas[2] <= width + 1 && all.keys.every((k) => apart(k, all.canvas)), true);
+    };
+    try {
+      mkdirSync(dir + '/x');
+      writeFileSync(dir + '/x/a program with a long name, as they are.bas', "'by touch\n");
+      await look('upright', 390, 844);
+      await t.bar('open');
+      await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+      await t.ide('qbCover(340)');
+      await t.write("'typed");
+      await t.settled();
+      await look('upright with the keyboard', 390, 504, true);
+      expect('the text', await t.download(press('ide-download')), "untitled.bas: 'typed\n");
+      expect('the keyboard after a tap on Download', await t.ide(TOUCH + '.state + document.activeElement.tagName'), 'openTEXTAREA');
+      await t.choose(dir + '/x/a program with a long name, as they are.bas', press('ide-open'));
+      await t.shows(/Program is not saved/);
+      await t.write('n');
+      await t.shows("'by touch");
+      await t.settled();
+      await look('upright with a long name', 390, 504, true);
+      await t.ide('qbCover(0)');
+      await until('the bar without the keyboard', () => t.ide(TOUCH + '.state !== "open"'), 5000);
+      await t.page.touchScreen(844, 390);
+      await sleep(1500);
+      await t.settled();
+      await look('on its side', 844, 390);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  },
+
   // The browser takes the text and refuses the file: after a reload the text is offered
   async refusedsave(t) {
     await t.type("'only here");
@@ -1848,6 +2026,7 @@ const opened = {
   phoneagain: [{}, '', '', { phone: true }],
   phoneasks: [{}, '', '', { phone: true }],
   phonebox: [{}, '', '', { phone: true }],
+  phonedevice: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],

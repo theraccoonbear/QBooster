@@ -4,15 +4,16 @@
 //
 //   const b = await Browser.launch(firefoxPath, { log, touch }); // touch: a phone's screen, for touchScreen()
 //   const page = await b.page(url, src); // a new tab at url; src run first in the page and its frames
-//   page.eval, frame, key, insertText, mouse, touchScreen, finger, reload, onDialog, onRequest: as there
+//   page.eval, frame, key, insertText, mouse, touchScreen, finger, reload, onDialog, onRequest, chooseFile,
+//   download: as there
 //   page.send('browsingContext.getTree', {})    // a command of BiDi: a check that uses the DevTools' own
 //                                               // commands is for Chrome only
 //   await b.close();
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sleep } from './web-cdp.mjs';
+import { downloaded, sleep, until } from './web-cdp.mjs';
 
 const PREFS = {
   // without a sound device an AudioContext never starts, whatever the page may do. With this one it starts
@@ -20,6 +21,11 @@ const PREFS = {
   'media.cubeb.force_mock_context': true,
   // the question on leaving a page, which preferences for automation may turn off
   'dom.disable_beforeunload': false,
+  // downloads go into the driver's folder, which launch() names
+  'browser.download.folderList': 2,
+  // Firefox's list of downloads opens by itself at a download, and takes the focus and the keys from the page
+  'browser.download.alwaysOpenPanel': false,
+  'browser.download.panel.shown': true,
 };
 // a touch screen and no mouse: BiDi has no command for it that Firefox knows
 const TOUCH = { 'dom.w3c_touch_events.enabled': 1, 'ui.primaryPointerCapabilities': 1, 'ui.allPointerCapabilities': 1 };
@@ -165,10 +171,27 @@ class Tab {
 
   async onRequest(fn) {
     this.on((m) => {
-      if (m.method === 'network.beforeRequestSent')
+      if (m.method === 'network.beforeRequestSent' && /^http/.test(m.params.request.url))
         fn(m.params.request.url);
     });
     await this.send('session.subscribe', { events: ['network.beforeRequestSent'] });
+  }
+
+  async chooseFile(press, path) {
+    let element = null;
+    this.on((m) => {
+      if (m.method === 'input.fileDialogOpened' && m.params.context === this.context)
+        element ??= m.params.element;
+    });
+    await this.send('session.subscribe', { events: ['input.fileDialogOpened'] });
+    await press();
+    await until('the window for a file', () => element, 5000);
+    await this.send('input.setFiles', { context: this.context, element: { sharedId: element.sharedId }, files: [path] });
+  }
+
+  async download(press) {
+    await press();
+    return downloaded(this.browser.downloads);
   }
 }
 
@@ -177,8 +200,10 @@ export class Browser {
     const b = new Browser();
     Object.assign(b, { log, width, height, touch, next: 1, waiting: new Map(), handlers: [], lost: null });
     b.dir = mkdtempSync(join(tmpdir(), 'qbooster-firefox-'));
-    writeFileSync(join(b.dir, 'user.js'), Object.entries({ ...PREFS, ...(touch ? TOUCH : {}) }).map(([k, v]) => `user_pref("${k}", ${JSON.stringify(v)});\n`).join(''));
-    b.proc = spawn(firefox, ['--headless', '--no-remote', '--profile', b.dir, '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    b.downloads = join(b.dir, 'downloads');
+    mkdirSync(b.downloads);
+    writeFileSync(join(b.dir, 'user.js'), Object.entries({ ...PREFS, ...(touch ? TOUCH : {}), 'browser.download.dir': b.downloads }).map(([k, v]) => `user_pref("${k}", ${JSON.stringify(v)});\n`).join(''));
+    b.proc = spawn(firefox, ['--headless', '--no-remote', '--profile', b.dir, '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // as in web-cdp.mjs
     let err = '', timer;
     const address = new Promise((res) => b.proc.stderr.on('data', (d) => {
       err += d;
@@ -212,8 +237,8 @@ export class Browser {
     });
     this.ws.addEventListener('message', (m) => this.got(JSON.parse(m.data)));
     this.ws.addEventListener('close', () => this.end('Firefox closed the connection'));
-    // a dialog waits for onDialog's answer
-    const { capabilities } = await this.send('session.new', { capabilities: { alwaysMatch: { unhandledPromptBehavior: { default: 'ignore' } } } });
+    // a dialog waits for onDialog's answer. No window for a file is shown: chooseFile() gives the file
+    const { capabilities } = await this.send('session.new', { capabilities: { alwaysMatch: { unhandledPromptBehavior: { default: 'ignore', file: 'dismiss' } } } });
     this.version = { Browser: 'Firefox/' + capabilities.browserVersion };
     this.handlers.push((m) => {
       if (m.method === 'log.entryAdded')
