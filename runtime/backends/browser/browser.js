@@ -42,7 +42,7 @@ addToLibrary({
     waitStart: null, frames: 0, drawn: 0, lost: false, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
     hidden: false, wake: null,
-    shell: null, shellStatus: null, copied: null,
+    shell: null, shellStatus: null, otherTabs: null,
     pasted: null, clipOwn: false, clipWrites: 0,
     letGo: null, pace: null, given: 0,
     askLine: null, asked: null, line: null,
@@ -1073,11 +1073,11 @@ addToLibrary({
   // under different paths of one origin (GitHub Pages: main's page and each
   // preview) keep their own files. Without IndexedDB, or when it refuses, the
   // directories stay in memory and the program runs the same.
-  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS', '$qbrtWebTruncates', '$qbrtWebWriteBack', '$qbrtWebStored', '$qbrtWebVersion'],
+  $qbrtWebStorage__deps: ['$qbrtWeb', '$FS', '$IDBFS', '$qbrtWebTruncates', '$qbrtWebWriteBack', '$qbrtWebStored', '$qbrtWebAbout'],
   $qbrtWebStorage: async (dirs, key) => {
-    var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [], db: null, busy: false, again: false, copies: [],
-      // of this page: its name, how many files it has stored, and what it knows of the store ($qbrtWebStore)
-      page: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2), count: 0, known: new Map() };
+    var st = qbrtWeb.storage = { state: 'none', dirs: [], error: '', roots: [], db: null, busy: false, again: false, copies: [], older: false,
+      // of this page: its name, how many versions it has made, and what it knows of the store ($qbrtWebStore)
+      page: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2), count: 0, known: new Map(), lines: new Map() };
     if (!dirs.length)
       return;
     var roots = [];
@@ -1101,7 +1101,7 @@ addToLibrary({
           });
           FS.lookupPath(p).node.qbrtStored = p;
           var { timestamp, contents } = files.get(p), time = timestamp.getTime();
-          st.known.set(p, { time, version: qbrtWebVersion(files.get('versions:'), p, time), line: '', folder: !contents });
+          st.known.set(p, { time, mark: qbrtWebAbout(files.get('versions:'), p, time).mark, folder: !contents });
         }
     } catch (e) {
       for (var r of roots)
@@ -1259,13 +1259,13 @@ addToLibrary({
     }, 0);
   },
 
-  // Which version of a file is stored: its time, and the mark that the page
-  // which stored it left in the note 'versions:', a Map by path. A page made
-  // before #900 leaves none; then the note is of an earlier version, whose time
-  // it has too.
-  $qbrtWebVersion: (note, p, time) => {
+  // What the note 'versions:' says of the stored version of a file with this
+  // time: { mark, line, folder, of }. The note is a Map by path that each page
+  // writes with what it stores; a page made before #900 does not, and then the
+  // note is of an earlier version, with another time, and says nothing.
+  $qbrtWebAbout: (note, p, time) => {
     var n = note && note.get(p);
-    return time + ' ' + (n && n.time === time ? n.mark : '');
+    return n && n.time === time ? n : { mark: '' };
   },
 
   // One write-back, in one transaction, which also compares: so two tabs that
@@ -1276,67 +1276,96 @@ addToLibrary({
   // write-backs, and what another tab has stored stays (docs/adr/1067-*.md):
   // a file that this page has deleted and another has changed since is not
   // removed, and one that both have changed is kept beside this page's as a copy.
-  $qbrtWebStore__deps: ['$FS', '$IDBFS', '$PATH', '$qbrtWeb', '$qbrtWebTransaction', '$qbrtWebRequest', '$qbrtWebTimes', '$qbrtWebVersion'],
+  // A tab with a page made before #900 stores and removes without all this:
+  // what it did to a file that this page has stored is put right here.
+  $qbrtWebStore__deps: ['$FS', '$IDBFS', '$PATH', '$qbrtWeb', '$qbrtWebTransaction', '$qbrtWebRequest', '$qbrtWebTimes', '$qbrtWebAbout'],
   $qbrtWebStore: async (st) => {
-    var sent = new Map(), known, copies = [];
+    var sent = new Map(), known, lines, copies, older;
     await qbrtWebTransaction(st.db, 'readwrite', async (store) => {
       var [times, note] = await Promise.all([qbrtWebTimes(store), qbrtWebRequest(store.get('versions:'))]);
       // from here to the last request of a file of this page nothing else runs: this is the moment
       st.again = false;
       note = note || new Map();
       known = new Map(st.known);
-      var asked = [], here = new Map();
+      // of each name that this page has stored: its line of versions, which a new file with the name goes on with
+      lines = new Map(st.lines);
+      copies = [];
+      older = false;
+      var asked = [], here = new Map(), changed = new Set();
       var ask = (req) => asked.push(qbrtWebRequest(req));
+      var about = (p) => qbrtWebAbout(note, p, times.get(p));
+      var same = (p) => times.get(p) === known.get(p).time && about(p).mark === known.get(p).mark;
+      var below = (p) => [...times.keys()].filter((q) => q.startsWith(p + '/'));
       for (var r of st.roots)
         IDBFS.getLocalSet(r.mount, (err, set) => {
           if (err)
             throw err;
-          for (var [p, { timestamp }] of set.entries)
-            here.set(p, { time: timestamp.getTime(), node: FS.lookupPath(p).node });
+          for (var [p, { timestamp }] of set.entries) {
+            var time = timestamp.getTime(), node = FS.lookupPath(p).node, k = known.get(p), n = note.get(p), from = known.get(node.qbrtStored);
+            var lost = k && k.own && n && n.mark === k.mark && n.time === k.time && times.get(p) !== n.time;
+            older = older || lost;
+            // changed, or another file than the one stored under this name, which can have the same time
+            if (!k || k.time !== time || node.qbrtStored !== p || lost)
+              changed.add(p);
+            // a file that was only moved is the version that it was
+            here.set(p, { time, node, mark: from && from.time === time && from.mark || st.page + ':' + ++st.count });
+            if (node.qbrtStored && node.qbrtStored !== p && lines.has(node.qbrtStored))
+              lines.set(node.qbrtStored, { ...lines.get(node.qbrtStored), moved: true });
+          }
         });
-      var version = (p) => qbrtWebVersion(note, p, times.get(p));
-      // what is known of a stored version: { mark, line, folder, of }, nothing for one of an earlier page
-      var about = (p) => { var n = note.get(p); return n && n.time === times.get(p) ? n : {}; };
-      var below = (p) => [...times.keys()].filter((q) => q.startsWith(p + '/'));
       var remove = (p) => {
         ask(store.delete(p));
         times.delete(p);
         note.delete(p);
       };
 
-      // A name for the stored version of p. A copy that a page has made of an earlier state of the same version
-      // gives its name, unless anyone has changed it: so there is one copy while two tabs take turns
-      var beside = (p, theirs, ours) => {
-        var copy = (line) => line && [...note.keys()].find((q) => about(q).of === p && about(q).line === line && !about(q).folder && !here.has(q));
-        var name = copy(theirs), old = copy(ours);
-        if (name && old)
-          remove(old);
-        if (name || old)
-          return name || old;
+      // The copy that was made of a version of p in this line. It is an earlier state of what the line has now,
+      // so it can give its name to another, unless anyone has changed it: then it is not in the note any more
+      var copyOf = (p, line) => line && [...note.keys()].find((q) => about(q).of === p && about(q).line === line && !about(q).folder && !here.has(q));
+      // whether a file that is no copy has this version when the write-back is done
+      var stands = (mark) => mark && ([...changed].some((q) => here.get(q).mark === mark)
+        || [...note.keys()].some((q) => about(q).mark === mark && !about(q).of && !changed.has(q)));
+      var newName = (p) => {
         var file = PATH.basename(p), dot = file.lastIndexOf('.'), end = dot > 0 ? file.slice(dot) : '';
+        // a name has 255 bytes at most; whole characters are cut
+        var cut = (s, most) => {
+          var all = Array.from(s);
+          while (new TextEncoder().encode(all.join('')).length > most)
+            all.pop();
+          return all.join('');
+        };
+        end = cut(end, 200);
         for (var n = 1; ; n++) {
-          name = PATH.dirname(p) + '/' + (dot > 0 ? file.slice(0, dot) : file).slice(0, 200) + '-copy' + n + end;
+          var tail = '-copy' + n + end;
+          var name = PATH.dirname(p) + '/' + cut(dot > 0 ? file.slice(0, dot) : file, 255 - new TextEncoder().encode(tail).length) + tail;
           if (!times.has(name) && !here.has(name))
             return name;
         }
       };
-      // The stored version of p, a file or a folder with all that is in it, makes room for entry
+      // The stored version of p, a file or a folder with all that is in it, makes room for entry, of the line ours.
+      // While two tabs take turns there is one copy
       var aside = (p, entry, ours) => {
         var theirs = about(p), mine = entry.contents && entry.contents.slice();
         if (theirs.folder && !mine)
           return;
-        var inside = mine ? below(p) : [], name = beside(p, theirs.line, ours);
+        var inside = mine ? below(p) : [], one = copyOf(p, theirs.line), other = copyOf(p, ours), name = one || other || newName(p);
         for (let q of [p, ...inside]) {
-          let to = name + q.slice(p.length);
+          let to = name + q.slice(p.length), n = { ...about(q), time: times.get(q), of: q === p ? p : undefined };
           asked.push(qbrtWebRequest(store.get(q)).then((old) => {
             // two folders are one, and so are two files with the same in them
             if (q === p && (old.contents ? mine && old.contents.length === mine.length && old.contents.every((b, i) => b === mine[i]) : !mine))
               return;
-            if (q === p)
+            note.set(to, n);
+            if (q === p) {
               copies.push({ file: p, copy: name });
+              if (one && other) {
+                note.delete(other);
+                return Promise.all([store.put(old, to), store.delete(other)].map(qbrtWebRequest));
+              }
+            }
             return qbrtWebRequest(store.put(old, to));
           }));
-          note.set(to, { ...about(q), time: times.get(q), of: q === p ? p : undefined });
+          // the name is taken
           times.set(to, times.get(q));
           if (q !== p)
             remove(q);
@@ -1345,51 +1374,55 @@ addToLibrary({
       var keep = (p) => {
         if (sent.has(p))
           return;
-        var { time, node } = here.get(p), was = known.get(p), up = PATH.dirname(p), entry;
+        var { time, node, mark } = here.get(p), was = known.get(p), up = PATH.dirname(p), entry;
         sent.set(p, node);
         // the folder it is in, when another tab has removed it or put a file there
-        if (!st.dirs.includes(up) && !(times.has(up) && known.has(up) && known.get(up).folder && version(up) === known.get(up).version))
+        if (!st.dirs.includes(up) && !(times.has(up) && known.has(up) && known.get(up).folder && same(up)))
           keep(up);
         IDBFS.loadLocalEntry(p, (err, e) => {
           if (err)
             throw err;
           entry = e;
         });
-        var folder = !entry.contents, mark = st.page + ':' + ++st.count;
-        // a file that stays in its place is one line of versions
-        var line = was && node.qbrtStored === p && was.line || mark;
-        if (times.has(p) && (!was || version(p) !== was.version || was.folder && !folder && below(p).length))
+        var folder = !entry.contents, { line, moved } = lines.get(p) || {}, copy = copyOf(p, line);
+        // the file that had the name is there under another: a copy of it is only given up when the text stands elsewhere
+        if (!line || moved && copy && !stands(about(copy).mark))
+          line = st.page + ':' + ++st.count;
+        lines.set(p, { line });
+        if (times.has(p) && (!was || !same(p) || was.folder && !folder && below(p).length))
           aside(p, entry, line);
         ask(store.put(entry, p));
         times.set(p, time);
         note.set(p, { time, mark, line, folder });
-        known.set(p, { time, version: version(p), line, folder });
+        known.set(p, { time, mark, folder, own: true });
       };
 
       // the innermost first
       for (var p of [...known.keys()].sort().reverse())
         if (!here.has(p)) {
-          var was = known.get(p);
-          if (times.has(p) && (was.folder ? (version(p) === was.version || about(p).folder) && !below(p).length : version(p) === was.version))
+          if (times.has(p) && (known.get(p).folder ? (same(p) || about(p).folder) && !below(p).length : same(p)))
             remove(p);
           known.delete(p);
         }
-      for (var [p, { time, node }] of here)
-        // changed, or another file than the one stored under this name, which can have the same time
-        if (!known.has(p) || known.get(p).time !== time || node.qbrtStored !== p)
-          keep(p);
-      if (asked.length)
-        ask(store.put(new Map([...note].filter(([p]) => times.has(p))), 'versions:'));
+      changed.forEach(keep);
       await Promise.all(asked);
+      if (asked.length)
+        await qbrtWebRequest(store.put(note, 'versions:'));
     });
     st.known = known;
+    st.lines = lines;
     for (var [p, node] of sent)
       node.qbrtStored = p;
     for (var c of copies)
       console.warn(`${c.file} was changed in another tab too: that version is now ${c.copy}`);
     st.copies.push(...copies);
-    if (copies.length)
-      qbrtWeb.copied?.(copies);
+    older = older && !st.older;
+    if (older) {
+      st.older = true;
+      console.warn('another tab with an older version of this page is open, and replaces files that this one has stored');
+    }
+    if (copies.length || older)
+      qbrtWeb.otherTabs?.(copies, older);
   },
 
   // IDBFS writes a file back after a write to it is followed by its close, and
@@ -1545,7 +1578,7 @@ addToLibrary({
     s.scale = opts.scale > 0 ? opts.scale : 0;
     s.onFirstFrame = opts.onFirstFrame;
     s.shell = opts.shell || null;
-    s.copied = opts.copied || null;
+    s.otherTabs = opts.otherTabs || null;
     s.askLine = opts.askLine || null;
     if (opts.moreText)
       qbrtWebLongLines(opts.moreText);

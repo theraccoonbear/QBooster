@@ -12,9 +12,43 @@ const HOME = '/home/web_user';
 let lib;
 new Function('addToLibrary', readFileSync(new URL('../runtime/backends/browser/browser.js', import.meta.url), 'utf8'))((o) => { lib = o; });
 // the functions of the store, each as the linker puts it in the page
-const PARTS = ['Transaction', 'Request', 'Times', 'Version', 'Store', 'WriteBack'].map((n) => 'qbrtWeb' + n);
-const load = new Function('qbrtWeb', 'FS', 'IDBFS', 'PATH', 'console', 'setTimeout',
+const PARTS = ['Transaction', 'Request', 'Times', 'About', 'Store', 'WriteBack'].map((n) => 'qbrtWeb' + n);
+const make = () => new Function('qbrtWeb', 'FS', 'IDBFS', 'PATH', 'console', 'setTimeout',
   PARTS.map((n) => `const ${n} = ${lib['$' + n]};`).join('\n') + `\nreturn { ${PARTS.join(', ')} };`);
+const load = make();
+// $qbrtWebStore as it was in the pages before #900, which can still be open
+lib.$qbrtWebStore = async (st) => {
+  var files = [];
+  await qbrtWebTransaction(st.db, 'readwrite', async (store) => {
+    var times = await qbrtWebTimes(store);
+    // from here to the last request nothing else runs: this is the moment
+    st.again = false;
+    var asked = [];
+    for (var r of st.roots)
+      IDBFS.getLocalSet(r.mount, (err, set) => {
+        for (var [p, { timestamp }] of set.entries) {
+          var node = FS.lookupPath(p).node;
+          files.push([node, p]);
+          // changed, or another file than the one stored under this name,
+          // which can have the same time
+          if (times.get(p) !== timestamp.getTime() || node.qbrtStored !== p)
+            IDBFS.loadLocalEntry(p, (err, entry) => {
+              if (err)
+                throw err;
+              asked.push(store.put(entry, p));
+            });
+          times.delete(p);
+        }
+      });
+    for (var p of times.keys())
+      if (st.dirs.some((d) => p.startsWith(d + '/')))
+        asked.push(store.delete(p));
+    await Promise.all(asked.map(qbrtWebRequest));
+  });
+  for (var [node, p] of files)
+    node.qbrtStored = p;
+};
+const loadOlder = make();
 
 let checks = 0, failures = 0, name = '';
 function check(what, got, want) {
@@ -101,27 +135,30 @@ class Store {
 // A tab: the files that it has loaded, and those that its program changes
 class Tab {
   said = [];
+  told = 0;                  // how often of a tab with an older page
   gone = false;
 
-  constructor(store) {
+  // older: with a page made before #900
+  constructor(store, older) {
     const tab = this, nodes = tab.nodes = new Map();
     tab.store = store;
-    const st = tab.storage = { state: 'persistent', dirs: [HOME], roots: [{ mount: {} }], error: '', busy: false, again: false, copies: [], page: 'page' + ++store.now, count: 0, known: new Map(),
+    tab.older = older;
+    const st = tab.storage = { state: 'persistent', dirs: [HOME], roots: [{ mount: {} }], error: '', busy: false, again: false, copies: [], older: false, page: 'page' + ++store.now, count: 0, known: new Map(), lines: new Map(),
       db: { transaction: () => store.transaction(tab) } };
-    tab.web = { storage: st };
+    tab.web = { storage: st, otherTabs: (copies, old) => { tab.told += old; } };
     const FS = { lookupPath: (p) => ({ node: nodes.get(p) }) };
     const IDBFS = {
       getLocalSet: (mount, done) => done(null, { entries: new Map([...nodes].map(([p, n]) => [p, { timestamp: new Date(n.time) }])) }),
       loadLocalEntry: (p, done) => { const n = nodes.get(p); done(null, n.data ? { timestamp: new Date(n.time), mode: 33206, contents: n.data } : { timestamp: new Date(n.time), mode: 16877 }); },
     };
-    tab.page = load(tab.web, FS, IDBFS, { basename: posix.basename, dirname: posix.dirname }, { error() {}, warn: (text) => tab.said.push(text) }, (fn) => setImmediate(() => tab.gone || fn()));
+    tab.page = (older ? loadOlder : load)(tab.web, FS, IDBFS, { basename: posix.basename, dirname: posix.dirname }, { error() {}, warn: (text) => tab.said.push(text) }, (fn) => setImmediate(() => tab.gone || fn()));
     // as $qbrtWebStorage fills the folders
     for (const [p, e] of [...store.records].filter(([path]) => path[0] === '/').sort(byPath)) {
       if (posix.dirname(p) !== HOME && nodes.get(posix.dirname(p))?.data !== null)
         throw new Error('a stored file is in no folder: ' + p);
       const time = e.timestamp.getTime();
       nodes.set(p, { time, data: e.contents ? e.contents.slice() : null, qbrtStored: p });
-      st.known.set(p, { time, version: tab.page.qbrtWebVersion(store.records.get('versions:'), p, time), line: '', folder: !e.contents });
+      st.known.set(p, { time, mark: tab.page.qbrtWebAbout(store.records.get('versions:'), p, time).mark, folder: !e.contents });
     }
   }
 
@@ -274,16 +311,148 @@ const tests = {
     await e.save('x.bas', 'e');
     check('a name that this tab has', other.files(), { 'x-copy1.bas': 'also mine', 'x-copy2.bas': 'd', 'x.bas': 'e' });
   },
-  async 'a copy is not replaced by another line of versions'() {
+  async 'turns, in every way to replace a file'() {
+    const ways = {
+      'one open': (tab, text) => tab.save('x.bas', text),
+      async 'KILL and a new file'(tab, text) {
+        tab.remove('x.bas');
+        await tab.stored();
+        await tab.save('x.bas', text);
+      },
+      async 'KILL and a new file at once'(tab, text) {
+        tab.remove('x.bas');
+        await tab.save('x.bas', text);
+      },
+      async 'another file and NAME'(tab, text) {
+        await tab.save('x.tmp', text);
+        tab.remove('x.bas');
+        tab.move('x.tmp', 'x.bas');
+        await tab.stored();
+      },
+      async 'another file, KILL and NAME, all stored'(tab, text) {
+        await tab.save('x.tmp', text);
+        tab.remove('x.bas');
+        await tab.stored();
+        tab.move('x.tmp', 'x.bas');
+        await tab.stored();
+      },
+    };
+    for (const [one, first] of Object.entries(ways))
+      for (const [two, second] of Object.entries(ways)) {
+        const [store, a, b] = await open({ 'x.bas': 'old' }, 2);
+        for (let n = 1; n <= 50; n++) {
+          await first(a, 'a' + n);
+          await second(b, 'b' + n);
+        }
+        check(`${one} / ${two}`, store.files(), { 'x-copy1.bas': 'a50', 'x.bas': 'b50' });
+      }
+  },
+  async 'turns with the file before kept under another name'() {
     const [store, a, b] = await open({ 'x.bas': 'old' }, 2);
+    for (let n = 1; n <= 20; n++) {
+      a.remove('x.bak');
+      a.move('x.bas', 'x.bak');
+      await a.save('x.bas', 'a' + n);
+      await b.save('x.bas', 'b' + n);
+    }
+    check('the store', store.files(), { 'x-copy1.bas': 'a20', 'x.bak': 'a19', 'x.bas': 'b20' });
+  },
+  async 'a copy whose text stands nowhere else is not replaced for a new file with the name'() {
+    for (const more of [false, true]) {
+      const [store, a, b] = await open({ 'x.bas': 'old' }, 2);
+      await a.save('x.bas', 'a1');
+      await b.save('x.bas', 'b1');
+      a.move('x.bas', 'moved.bas');
+      if (more)
+        a.write('moved.bas', 'a2');
+      a.write('x.bas', 'another');
+      await a.stored();
+      check('stored', store.files(), more ? { 'moved.bas': 'a2', 'x-copy1.bas': 'a1', 'x-copy2.bas': 'b1', 'x.bas': 'another' }
+        : { 'moved.bas': 'a1', 'x-copy1.bas': 'b1', 'x.bas': 'another' });
+      await b.save('x.bas', 'b2');
+      check('and changed again', store.files(), more ? { 'moved.bas': 'a2', 'x-copy1.bas': 'a1', 'x-copy2.bas': 'another', 'x.bas': 'b2' }
+        : { 'moved.bas': 'a1', 'x-copy1.bas': 'another', 'x.bas': 'b2' });
+    }
+  },
+  async 'a renamed file begins a line of its own'() {
+    const [store, a] = await open({}, 1);
+    await a.save('one', '1');
+    a.move('one', 'two');
+    await a.stored();
+    const b = new Tab(store), c = new Tab(store);
+    await a.save('one', 'a');
+    await b.save('one', 'b');
+    c.move('two', 'one');
+    await c.stored();
+    check('the store', store.files(), { one: '1', 'one-copy1': 'a', 'one-copy2': 'b' });
+  },
+  async 'a line that is stored again takes its copy with it'() {
+    const [store, a, b, c] = await open({ 'x.bas': 'old' }, 3);
     await a.save('x.bas', 'a1');
     await b.save('x.bas', 'b1');
-    // a has a new file with that name
-    a.move('x.bas', 'moved.bas');
-    a.write('x.bas', 'another');
-    await a.stored();
+    await c.save('x.bas', 'c1');
+    c.remove('x.bas');
+    await c.stored();
+    await a.save('x.bas', 'a2');
+    check('no version is there to set aside', store.files(), { 'x-copy1.bas': 'a1', 'x-copy2.bas': 'b1', 'x.bas': 'a2' });
     await b.save('x.bas', 'b2');
-    check('the store', store.files(), { 'moved.bas': 'a1', 'x-copy1.bas': 'a1', 'x-copy2.bas': 'another', 'x.bas': 'b2' });
+    check('the last of each', store.files(), { 'x-copy1.bas': 'a2', 'x.bas': 'b2' });
+  },
+  async 'long names'() {
+    for (const [file, copy] of [['a'.repeat(255), 'a'.repeat(249) + '-copy1'], ['a.' + 'e'.repeat(253), 'a-copy1.' + 'e'.repeat(199)],
+      ['a'.repeat(251) + '.bas', 'a'.repeat(245) + '-copy1.bas'], ['xx' + '\u{1F600}'.repeat(62) + '.bas', 'xx' + '\u{1F600}'.repeat(60) + '-copy1.bas'],
+      ['.' + 'r'.repeat(254), '.' + 'r'.repeat(248) + '-copy1']]) {
+      const [store, a, b] = await open({}, 2);
+      await a.save(file, 'a');
+      await b.save(file, 'b');
+      check('the names', store.files(), Object.fromEntries([[copy, 'a'], [file, 'b']].sort(byPath)));
+      check('their length', Object.keys(store.files()).every((name) => Buffer.byteLength(name) <= 255 && name.isWellFormed()), true);
+    }
+  },
+  async 'a tab with an older page beside one of this'() {
+    const store = new Store(), first = new Tab(store);
+    first.write('w.bas', 'old w');
+    first.write('z.bas', 'old z');
+    await first.stored();
+    const old = new Tab(store, true), tab = new Tab(store);
+    await tab.save('x.bas', 'x');
+    await tab.save('w.bas', 'new w');
+    for (let n = 1; n <= 3; n++) {
+      await old.save('y.bas', 'y' + n);
+      check('the older page stores all that it has', store.files(), { 'w.bas': 'old w', 'y.bas': 'y' + n, 'z.bas': 'old z' });
+      await tab.save('v.bas', 'v' + n);
+      check('the next write-back puts it right', store.files(), { 'v.bas': 'v' + n, 'w-copy1.bas': 'old w', 'w.bas': 'new w', 'x.bas': 'x', 'y.bas': 'y' + n, 'z.bas': 'old z' });
+      check('told once', tab.told, 1);
+    }
+    await old.save('w.bas', 'from the older page');
+    await tab.stored();
+    check('what it has changed is kept too', [store.files()['w.bas'], store.files()['w-copy1.bas']], ['new w', 'from the older page']);
+    // with a third tab that stores in between
+    const third = new Tab(store);
+    await old.save('y.bas', 'y');
+    await third.save('t.bas', 't');
+    await tab.stored();
+    check('after another tab has stored', Object.keys(store.files()), ['t.bas', 'v.bas', 'w-copy1.bas', 'w.bas', 'x.bas', 'y.bas', 'z.bas']);
+    check('a tab that nothing was taken from', third.told, 0);
+    // a newer version of another tab of this version is not replaced by the one before it
+    const next = new Tab(store);
+    await next.save('v.bas', 'next');
+    await old.save('y.bas', 'y again');
+    check('without it', store.files()['v.bas'], undefined);
+    await tab.stored();
+    check('the tab before does not know', store.files()['v.bas'], undefined);
+    await next.stored();
+    check('put right by the one that has it', [store.files()['v.bas'], next.told], ['next', 1]);
+    await third.stored();
+    await tab.stored();
+    // a file that this page deletes, and one that another tab of this version does
+    tab.remove('x.bas');
+    await tab.stored();
+    const fourth = new Tab(store);
+    fourth.remove('v.bas');
+    await fourth.stored();
+    await tab.stored();
+    check('what is deleted stays so', Object.keys(store.files()), ['t.bas', 'w-copy1.bas', 'w.bas', 'y.bas', 'z.bas']);
   },
   async 'deleted in one and changed in the other'() {
     const [store, a, b] = await open({ 'x.bas': 'old', 'y.bas': 'old' }, 2);
@@ -380,7 +549,8 @@ const tests = {
 };
 
 // Random events in one to three tabs. Each text is written once. gave: the texts that a tab had and then overwrote or
-// deleted; author: the tab that wrote a text
+// deleted; author: the tab that wrote a text. older: one of two tabs has a page made before #900, beside
+// one of this version, which has all that is its own in the store after its next write-back
 async function order(seed, say) {
   let state = seed;
   const random = (n) => {
@@ -390,16 +560,22 @@ async function order(seed, say) {
     return ((t ^ (t >>> 14)) >>> 0) % n;
   };
   const one = (list) => list[random(list.length)];
-  const store = new Store(), most = 1 + random(3), author = new Map(), wrong = (rule, t) => { throw new Error(`${rule}: ${t}`); };
+  const store = new Store(), older = seed % 4 === 0, most = older ? 2 : 1 + random(3), author = new Map(), wrong = (rule, t) => { throw new Error(`${rule}: ${t}`); };
   const names = ['a.b', 'a.b', 'a.b', 'c', 'c', 'd', 'd/a.b', 'd/c', 'a-copy1.b', 'c-copy1'];
   let tabs = [], count = 0;
 
+  const lineOf = (records, t) => {
+    const at = [...records].find(([p, e]) => p[0] === '/' && e.contents && string(e.contents) === t)[0], line = records.get('versions:')?.get(at)?.line;
+    return tabs.find((tab) => line?.startsWith(tab.storage.page + ':'));
+  };
   store.changed = (tab, before, after) => {
     const texts = (records) => new Set([...records].filter(([p, e]) => p[0] === '/' && e.contents).map(([, e]) => string(e.contents)));
     const now = texts(after);
-    for (const t of texts(before))
-      // the page that writes had it and gave it up, or whoever wrote it did, and the store has a later state of that
-      if (!now.has(t) && !tab.gave.has(t) && !author.get(t).gave.has(t))
+    // an older page does not keep to the rule
+    for (const t of older ? [] : texts(before))
+      // the page that writes had it and gave it up, or whoever wrote it did, or the page whose line it was in, and
+      // the store has a later state of that
+      if (!now.has(t) && ![tab, author.get(t), lineOf(before, t)].some((page) => page?.gave.has(t)))
         wrong('a text is lost', t);
     for (const [p, e] of after)
       if (p[0] === '/' && posix.dirname(p) !== HOME && (!after.has(posix.dirname(p)) || after.get(posix.dirname(p)).contents))
@@ -453,18 +629,20 @@ async function order(seed, say) {
     },
   };
   const visit = () => {
-    const tab = Object.assign(new Tab(store), { gave: new Set() });
+    const tab = Object.assign(new Tab(store, older && !tabs.some((other) => !other.gone && other.older)), { gave: new Set() });
     tabs.push(tab);
   };
   // when all have stored, each text that a page wrote and still has is in the store, unless a page that had it gave it up
   const quiet = async () => {
     store.refuse = () => false;
     const open = tabs.filter((tab) => !tab.gone);
-    for (const tab of open)
+    for (const tab of open.sort((a, b) => !!b.older - !!a.older))
       await tab.stored();
     const texts = Object.values(store.files());
     for (const tab of open) {
       check('no error', tab.storage.error, '');
+      if (tab.older)
+        continue;
       for (const t of Object.values(tab.files()))
         if (author.get(t) === tab && !texts.includes(t) && !tabs.some((other) => other.gave.has(t)))
           wrong('a text of an open page is not stored', t);
