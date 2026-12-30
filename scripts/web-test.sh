@@ -32,6 +32,11 @@
 # Much console text (docs/adr/1842-*.md): runtime/tests/browser/long_text.bas prints 100,000 lines, more than the
 # page keeps, one long line, and for ever, which a button beside its frame must stop at once.
 #
+# _MESSAGEBOX (docs/adr/1692-*.md): conformance/dialog-tools/box.bas, answered in the page as scripts/dialog-test.sh
+# answers it on a desktop, with the same results; runtime/tests/browser/box.bas, what a box shows, its buttons by
+# mouse, key and touch, and that the program gets nothing of them; box_console.bas, a box between two lines of
+# console input (scripts/web-test-box.mjs).
+#
 # Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
@@ -207,6 +212,12 @@ scripts/web-build.sh runtime/tests/browser/ask.bas "$OUT/ask" >/dev/null || die 
 for name in ask_line ask_console; do
     scripts/web-build.sh "runtime/tests/browser/$name.bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
 done
+# _MESSAGEBOX as a box in the page (docs/adr/1692-*.md)
+for bas in conformance/dialog-tools/box runtime/tests/browser/box runtime/tests/browser/box_console; do
+    name=${bas##*/}
+    [ "$bas" = conformance/dialog-tools/box ] && name=box_desktop
+    scripts/web-build.sh "$bas.bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
+done
 # much console text, and programs that print for ever (docs/adr/1842-*.md)
 scripts/web-build.sh --watchdog runtime/tests/browser/long_text.bas "$OUT/long_text" >/dev/null || die "cannot build long_text for the browser"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
@@ -376,6 +387,14 @@ for mech in "${MECHS[@]}"; do
         check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name"
         check 120 --url "${base}web-test/$name/" --wasm "$mech" --check line --name "$name" --touch 1 --shot "$OUT/$name-$mech.png"
     done
+    # _MESSAGEBOX, a box in the page (docs/adr/1692-*.md)
+    for type in ok okcancel yesno yesnocancel; do
+        check 120 --url "${base}web-test/box_desktop/?args=$type" --wasm "$mech" --check box --kind keys --name "box_desktop $type"
+    done
+    check 180 --url "${base}web-test/box/" --wasm "$mech" --check box --kind page --name box --shot "$OUT/box-$mech.png"
+    check 120 --url "${base}web-test/box/" --wasm "$mech" --check box --kind page --name box --touch 1 --shot "$OUT/box-touch-$mech.png"
+    check 120 --url "${base}web-test/box_console/" --wasm "$mech" --check box --kind line --name box_console
+    check 120 --url "${base}web-test/box_console/" --wasm "$mech" --check box --kind line --name box_console --touch 1
     # much console text, and programs that print for ever, on a computer and a phone (docs/adr/1842-*.md)
     while read -r kind args; do
         check 120 --url "${base}web-test/long_text/?args=$args" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"

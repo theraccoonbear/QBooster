@@ -1395,6 +1395,48 @@ const checks = {
     await t.works('dialogs');
   },
 
+  // _MESSAGEBOX of a program is a box in its frame (docs/adr/1692-*.md): the IDE gets no key of it
+  async box(t) {
+    const box = '(typeof qbrtPage === "object" && document.querySelector("dialog.qbrt-box[open]"))';
+    const open = async () => {
+      await t.run();
+      await until('the box', () => t.inFrame('!!' + box).catch(() => false), 60000);
+    };
+    await t.type('$CONSOLE:ONLY\nPRINT "answer"; _MESSAGEBOX("Title", "Text", "yesnocancel")\nSYSTEM\n');
+    await t.settled();
+    await open();
+    expect('its text', await t.inFrame(`[...${box}.querySelectorAll('h2, p, button')].map((e) => e.textContent).join('|')`), 'Title|Text|Yes|No|Cancel');
+    await t.press('Tab');
+    await t.press('Enter');
+    expect('the output', await t.output(), 'answer 2 \n');
+    await t.press('Enter');
+    expect('the page after it', await t.state(), 'no program|no box|0');
+    await t.program('$CONSOLE:ONLY\n_MESSAGEBOX "Title", "Text"\nSYSTEM\n');
+    await open();
+    await t.click('ide-stop');
+    expect('the page after Stop with a box open', await t.state(), 'no program|no box|0');
+    await t.works('Stop with a box open');
+    // by the keyboard alone: a box that comes leaves the focus on Stop, and Shift+Tab goes back there
+    const tab = async (held) => {
+      for (const type of ['rawKeyDown', 'keyUp'])
+        await t.page.key(type, 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+    };
+    const onStop = () => t.ide('document.activeElement.id === "ide-stop"');
+    await t.program('$CONSOLE:ONLY\n_DELAY 2\nDO: _MESSAGEBOX "Title", "Text": LOOP\n');
+    await t.run();
+    await t.ide('document.getElementById("ide-stop").focus()');
+    await until('the box', () => t.inFrame('!!' + box).catch(() => false), 60000);
+    await sleep(200);
+    expect('the focus on Stop when a box comes', await onStop(), true);
+    await tab(0);
+    await until('the focus on OK', () => t.inFrame('document.hasFocus() && document.activeElement.textContent === "OK"'), 5000);
+    await tab(8);
+    await until('the focus on Stop', onStop, 5000);
+    await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+    await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    expect('Stop with the keyboard', await t.state(), 'no program|no box|0');
+  },
+
   // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory
   async leave(t) {
     await t.type('PRINT "unsaved"\n');

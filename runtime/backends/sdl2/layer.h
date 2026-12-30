@@ -36,10 +36,8 @@
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_desktop_size qbrt_headless_desktop_size
 #define qbrt_plat_exit_requests qbrt_headless_exit_requests
-#ifndef QBRT_BROWSER_LAYER
 #define qbrt_plat_dialog_start qbrt_headless_dialog_start
 #define qbrt_plat_dialog_poll qbrt_headless_dialog_poll
-#endif
 #define qbrt_plat_poll_input qbrt_headless_poll_input
 #define qbrt_plat_key_can_arrive qbrt_headless_key_can_arrive
 #define qbrt_plat_screen_place qbrt_headless_screen_place

@@ -279,6 +279,16 @@
     return at === con || !!at && at !== field && at.tabIndex >= 0;
   }
 
+  // Whether a key press is a message box's of the program (browser.js, $qbrtWebBoxKeys).
+  function boxed(e) {
+    var s = page.phase === 'running' && Module.qbrtState();
+    if (!s || !s.boxKeys || s.box)
+      return s && s.box;
+    if (!e.repeat)
+      s.boxKeys.delete(e.code);
+    return s.boxKeys.has(e.code);
+  }
+
   // Before the browser's own listeners and the program's (browser.js): while the field is there, the keys
   // are its. A key stays with the one it was pressed for until its release. Before the first question of a program without a window they are the program's too, and what
   // they type is kept, as a terminal keeps it. Shift+Tab is the browser's, to leave the field by, and on another
@@ -292,6 +302,8 @@
       }
       return;
     }
+    if (boxed(e))
+      return;
     if (e.repeat && (on ? !mine && page.frames() : mine)) {
       e.preventDefault();
       e.stopImmediatePropagation();
