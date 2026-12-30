@@ -412,13 +412,14 @@ const checks = {
     const outside = (id) => until('the focus on ' + id, () => t.page.eval(`document.activeElement.id === "${id}"`), 5000);
     // The first box comes when the editor has the focus, and what is typed goes on into the editor. (Chrome lets a
     // frame take the focus only when it had a press a moment before, Firefox always)
-    await t.start('$CONSOLE:ONLY\n_DELAY 1.5\nPRINT "["; _INPUTBOX$("Name", "Your name?", "old"); "]"\nPRINT HEX$(_COLORCHOOSERDIALOG("Colour", &H102030))\nPRINT "["; _INPUTBOX$("Again"); "]"\nSYSTEM\n');
+    await t.start('$CONSOLE:ONLY\nDO: _LIMIT 50: LOOP UNTIL _FILEEXISTS("/tmp/go")\nPRINT "["; _INPUTBOX$("Name", "Your name?", "old"); "]"\nPRINT HEX$(_COLORCHOOSERDIALOG("Colour", &H102030))\nPRINT "["; _INPUTBOX$("Again"); "]"\nSYSTEM\n');
     await t.wait('running', 'error');
     const middle = await t.page.eval('((r) => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector("iframe").getBoundingClientRect())');
     for (const type of ['mousePressed', 'mouseReleased'])
       await t.page.mouse(type, ...middle, 'left');
     await t.page.eval('document.getElementById("source").focus()');
     expect('no box yet', await t.inFrame('!' + field), true);
+    await until('the program', () => t.inFrame('FS.writeFile("/tmp/go", ""), true').catch(() => false));
     await asks('text');
     await sleep(200);
     expect('the focus when a box comes', await t.page.eval('document.activeElement.id'), 'source');
