@@ -439,6 +439,16 @@ addToLibrary({
       s.touch.release();
   },
 
+  // The connected gamepads: none where the page may not read them, as in a frame whose page does not allow it,
+  // which the browser says with an exception
+  $qbrtWebGamepads: () => {
+    try {
+      return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter((g) => g && g.connected);
+    } catch (e) {
+      return [];
+    }
+  },
+
   // Gamepads, as the platform's controller events (docs/adr/1498-*.md): a pad
   // that appears is added, then everything it holds is reported as changes
   // from zero, then each change of a button or an axis is an event. A pad
@@ -449,14 +459,12 @@ addToLibrary({
   // with another id at its index, first has everything released; so has every
   // pad when the page loses focus or is hidden, and nothing is read until it
   // is back (the pad's held state is then reported afresh).
-  qbrt_browser_js_pad_poll__deps: ['$qbrtWeb', '$stringToUTF8', '$qbrtWebPadSync', '$qbrtWebPadRelease'],
+  qbrt_browser_js_pad_poll__deps: ['$qbrtWeb', '$qbrtWebGamepads', '$stringToUTF8', '$qbrtWebPadSync', '$qbrtWebPadRelease'],
   qbrt_browser_js_pad_poll: (out, name, cap) => {
     var s = qbrtWeb;
-    if (!s.padEvents.length && !s.padsHold && navigator.getGamepads) {
+    if (!s.padEvents.length && !s.padsHold) {
       var seen = new Set();
-      for (var g of navigator.getGamepads()) {
-        if (!g || !g.connected)
-          continue;
+      for (var g of qbrtWebGamepads()) {
         seen.add(g.index);
         var p = s.pads.get(g.index);
         var std = g.mapping === 'standard';
@@ -813,7 +821,7 @@ addToLibrary({
   // A box with the title and the text, C strings of the program's: they are only ever set as text. icon and
   // buttons are QBRT_ICON_* and QBRT_BUTTONS_*; chosen is the answer of the default button. Escape is the last
   // button, as in sdl2.c. Returns 0 when this browser has no such box.
-  qbrt_browser_js_box__deps: ['$qbrtWeb', '$qbrtWebBoxKeys', '$qbrtWebPadsHold', '$qbrtWebFullscreen', '$qbrtWebQueue', '$UTF8ToString'],
+  qbrt_browser_js_box__deps: ['$qbrtWeb', '$qbrtWebBoxKeys', '$qbrtWebPadsHold', '$qbrtWebGamepads', '$qbrtWebFullscreen', '$qbrtWebQueue', '$UTF8ToString'],
   qbrt_browser_js_box: (title, text, icon, buttons, chosen) => {
     var s = qbrtWeb, el = document.createElement('dialog');
     if (!s.stage || !el.showModal)
@@ -924,12 +932,12 @@ addToLibrary({
       // Standard gamepads: the d-pad or the left stick moves and scrolls, A is Enter and B Escape. What is down
       // when the box comes, or when the focus does, is not a press.
       pads: () => {
-        if (s.blurred || s.hidden || !navigator.getGamepads) {
+        if (s.blurred || s.hidden) {
           pads.clear();
           return;
         }
-        for (var g of navigator.getGamepads()) {
-          if (!g || !g.connected || g.mapping !== 'standard')
+        for (var g of qbrtWebGamepads()) {
+          if (g.mapping !== 'standard')
             continue;
           var was = pads.get(g.index), before = was || {};
           // (a stick that trembles in one place does not move twice)
@@ -953,9 +961,8 @@ addToLibrary({
       // cursor, and keys would type nothing there
       close: () => {
         s.box = null;
-        for (var g of navigator.getGamepads ? navigator.getGamepads() : [])
-          if (g && g.connected)
-            s.padMute.set(g.index, new Set(Array.from(g.buttons, (b, i) => b.pressed ? i : -1)));
+        for (var g of qbrtWebGamepads())
+          s.padMute.set(g.index, new Set(Array.from(g.buttons, (b, i) => b.pressed ? i : -1)));
         el.close();
         el.remove();
         var at = document.activeElement;

@@ -483,6 +483,7 @@ const checks = {
     const cold = await ms(t), memory = await t.memory();
     expect('the frame', await t.ide('document.querySelector("iframe").getAttribute("sandbox")'), 'allow-scripts');
     expect('the origin of the program', await t.inFrame('self.origin'), 'null');
+    expect('gamepads and full screen for the program', await t.inFrame('((pads) => [pads(), document.fullscreenEnabled].join())(() => { try { return navigator.getGamepads().length >= 0; } catch (e) { return e.name; } })'), 'true,true');
     await t.press('x');
     expect('the page after a key', await t.state(), 'no program|no box|0');
     await t.shows(/PRINT "typed"; 6 \* 7/i);
