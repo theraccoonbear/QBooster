@@ -1,7 +1,7 @@
 ' browser: SOUND and PLAY after MB with qbooster --qbasic-sound: the pace of two loops as it was measured with a DOS build (docs/adr/1914-*.md); run by scripts/headless-output-test.sh and scripts/web-test.sh
 $CONSOLE:ONLY
 DEFINT A-Z
-DIM SHARED t0 AS DOUBLE, at(50) AS DOUBLE, tune AS STRING
+DIM SHARED t0 AS DOUBLE, at(50) AS DOUBLE, m(50) AS DOUBLE, tune AS STRING
 mode$ = COMMAND$ + ENVIRON$("QBASIC_SOUND_TEST")
 IF mode$ = "wait" THEN
     DO UNTIL _FILEEXISTS("/tmp/go"): _DELAY .05: LOOP
@@ -20,29 +20,27 @@ PRINT "39 fit:"; at(39) < .3
 PRINT "one more waits for the first to end:"; at(40) > .35 AND at(40) < .9
 IF mode$ = "short" THEN PLAY "O2X" + VARPTR$(tune): SYSTEM
 Drain
+
+' the notes of a string with an error, 60 of them, are dropped with their entries, whether SOUND WAIT collects or not
+ON ERROR GOTO Bad
+bad$ = STRING$(60, "C") + "Z"
+PLAY "MB"
+PLAY bad$
+Begin
+SOUND 32000, .5
+PRINT "after an error the queue is empty:"; Since# < .2
+SOUND WAIT
+SOUND 32000, .5
+PLAY bad$
+SOUND RESUME
+SOUND 32000, .5
+PRINT "and with SOUND WAIT:"; Since# < .3
+Drain
 PRINT "ready"
 
-' the title: a tune of 27 notes, 54 entries, and 50 waits of a tick
-PLAY "MB"
-Begin
-PLAY "O2X" + VARPTR$(tune)
-at(0) = Since#
-FOR i = 1 TO 50
-    SOUND 32000, 1
-    at(i) = Since#
-NEXT
-Compare "title"
-Drain
-
-' YOU WON: the same with waits of .75 ticks
-Begin
-PLAY "O2X" + VARPTR$(tune)
-at(0) = Since#
-FOR i = 1 TO 50
-    SOUND 32000, .75
-    at(i) = Since#
-NEXT
-Compare "YOU WON"
+' a tune of 27 notes, 54 entries, and 50 waits: of a tick in the title, of .75 ticks in YOU WON
+Pace "title", 1
+Pace "YOU WON", .75
 
 ' MF takes effect while the queue still has 1.5 s
 PLAY "MF"
@@ -50,6 +48,9 @@ Begin
 SOUND 32000, 1
 PRINT "after MF a SOUND waits for the queue:"; Since# > 1
 SYSTEM
+
+Bad:
+RESUME NEXT
 
 ' s from the start of the tune at which PLAY and each SOUND returned, read from a video of the DOS build
 DATA 1.815,1.829,2.029,2.029,2.228,2.228,2.442,2.442,2.828,2.87,3.227,3.284,3.47
@@ -77,15 +78,27 @@ END FUNCTION
 
 ' The notes and ticks of the DOS build are 3 % longer than those of qb64pe, which stay as they are here. One entry
 ' more or fewer in the queue moves steps by .35 s; the measured ones are within .04 s of a queue of 38. A machine
-' that is held up makes steps late, but none early.
-SUB Compare (t AS STRING)
-    DIM m AS DOUBLE, d AS DOUBLE
-    early = 0: late = 0
-    FOR i = 0 TO 50
-        READ m
-        d = at(i) * 1.03 - m
-        IF d < -.1 THEN early = early + 1
-        IF d > .1 THEN late = late + 1
+' that is held up makes steps late, but none early: such a loop gets a second try, which a queue of 37 or 39 fails too.
+SUB Pace (t AS STRING, ticks AS SINGLE)
+    DIM d AS DOUBLE
+    FOR i = 0 TO 50: READ m(i): NEXT
+    FOR try = 1 TO 2
+        Drain
+        PLAY "MB"
+        Begin
+        PLAY "O2X" + VARPTR$(tune)
+        at(0) = Since#
+        FOR i = 1 TO 50
+            SOUND 32000, ticks
+            at(i) = Since#
+        NEXT
+        early = 0: late = 0
+        FOR i = 0 TO 50
+            d = at(i) * 1.03 - m(i)
+            IF d < -.1 THEN early = early + 1
+            IF d > .1 THEN late = late + 1
+        NEXT
+        IF early = 0 AND late <= 5 THEN EXIT FOR
     NEXT
     PRINT t; ": steps too early:"; early; " most in time:"; late <= 5
     IF early > 0 OR late > 5 THEN

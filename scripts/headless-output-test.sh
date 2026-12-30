@@ -225,6 +225,8 @@ RUN_TIMEOUT=60 run qbasic_sound "$d" QBRT_AUDIO_DRAIN=never
 cat >"$d/want.txt" <<'EOF'
 39 fit:-1 
 one more waits for the first to end:-1 
+after an error the queue is empty:-1 
+and with SOUND WAIT:-1 
 ready
 title: steps too early: 0  most in time:-1 
 YOU WON: steps too early: 0  most in time:-1 

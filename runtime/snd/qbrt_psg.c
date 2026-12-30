@@ -325,6 +325,11 @@ static float custom_sample(Custom *c) {
     return out;
 }
 
+/* the frames at which n entries of the queue start; only the last QUEUE_ENTRIES + 1 are kept */
+typedef struct {
+    uint64_t at[QUEUE_ENTRIES + 1], n;
+} Marks;
+
 /* PSG */
 typedef struct {
     int init;
@@ -350,9 +355,9 @@ typedef struct {
     int dots;
     int play_it;
     double end_s; /* the platform clock instant the queued frames end at */
-    /* with qbrt_qbasic_sound, the last QUEUE_ENTRIES + 1 entries: the frames they start at in the
-     * sound that is not queued yet, and the instants they start at in the queue */
-    uint64_t mark[QUEUE_ENTRIES + 1], marks;
+    /* with qbrt_qbasic_sound, the entries in buf and in paused, and the instants at which the last
+     * QUEUE_ENTRIES + 1 of those in the queue start */
+    Marks buf_marks, paused_marks;
     double start_s[QUEUE_ENTRIES + 1];
     uint64_t starts;
 } Psg;
@@ -579,31 +584,37 @@ int32_t qbrt_qbasic_sound;
  * note's sound, or its rest (ADR-1914). */
 static void queue_entry(Psg *p, uint64_t frame) {
     if (qbrt_qbasic_sound)
-        p->mark[p->marks++ % (QUEUE_ENTRIES + 1)] = p->paused_len + frame;
+        p->buf_marks.at[p->buf_marks.n++ % (QUEUE_ENTRIES + 1)] = frame;
 }
 
 /* the sound that is not queued yet is dropped, and its entries */
 static void drop_buffer(Psg *p) {
-    for (int i = 0; i <= QUEUE_ENTRIES && p->marks && p->mark[(p->marks - 1) % (QUEUE_ENTRIES + 1)] >= p->paused_len; i++)
-        p->marks--;
+    p->buf_marks.n = 0;
     p->buf_len = 0;
 }
 
-static void push_frames(Psg *p, const float (*lr)[2], size_t n) {
+/* the first mark that is kept */
+static uint64_t marks_from(const Marks *m) {
+    return m->n > QUEUE_ENTRIES + 1 ? m->n - (QUEUE_ENTRIES + 1) : 0;
+}
+
+static void push_frames(Psg *p, const float (*lr)[2], size_t n, Marks *m) {
     double now = now_s();
     if (p->end_s < now)
         p->end_s = now;
-    for (uint64_t i = p->marks > QUEUE_ENTRIES + 1 ? p->marks - (QUEUE_ENTRIES + 1) : 0; i < p->marks; i++)
-        p->start_s[p->starts++ % (QUEUE_ENTRIES + 1)] = p->end_s + (double)p->mark[i % (QUEUE_ENTRIES + 1)] / (double)p->rate;
-    p->marks = 0;
+    for (uint64_t i = marks_from(m); i < m->n; i++)
+        p->start_s[p->starts++ % (QUEUE_ENTRIES + 1)] = p->end_s + (double)m->at[i % (QUEUE_ENTRIES + 1)] / (double)p->rate;
+    m->n = 0;
     p->end_s += (double)n / (double)p->rate;
     qbrt_snd_mix((unsigned)(p - psgs), &lr[0][0], n);
 }
 
 /* PSG::PushBufferForPlayback */
 static void psg_push_buffer(Psg *p) {
-    if (!p->buf_len)
+    if (!p->buf_len) {
+        p->buf_marks.n = 0;
         return;
+    }
     size_t n = p->buf_len;
     float (*lr)[2] = malloc(n * sizeof *lr);
     if (!lr) {
@@ -627,9 +638,13 @@ static void psg_push_buffer(Psg *p) {
             p->paused_cap = cap;
         }
         memcpy(p->paused + p->paused_len, lr, n * sizeof *lr);
+        Marks *m = &p->paused_marks;
+        for (uint64_t i = marks_from(&p->buf_marks); i < p->buf_marks.n; i++)
+            m->at[m->n++ % (QUEUE_ENTRIES + 1)] = p->paused_len + p->buf_marks.at[i % (QUEUE_ENTRIES + 1)];
+        p->buf_marks.n = 0;
         p->paused_len += n;
     } else {
-        push_frames(p, (const float (*)[2])lr, n);
+        push_frames(p, (const float (*)[2])lr, n, &p->buf_marks);
     }
     free(lr);
     p->buf_len = 0;
@@ -663,7 +678,7 @@ static void psg_pause(Psg *p, int state) {
     p->is_paused = state;
     if (!state) {
         if (p->paused_len)
-            push_frames(p, (const float (*)[2])p->paused, p->paused_len);
+            push_frames(p, (const float (*)[2])p->paused, p->paused_len, &p->paused_marks);
         p->paused_len = 0;
     }
 }
