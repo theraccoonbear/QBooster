@@ -30,7 +30,7 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 4. **A file of that name with other content is kept beside it** as `NAME-copyN.EXT`, the rule of two tabs (ADR-1067, amendment #900), and the page says so. The same content makes no copy.
 5. **The bytes are copied as they are**, into the folder that the browser keeps and the IDE starts in. The IDE changes line ends when it saves.
 6. **The name** loses its path, control and format characters and what is over 255 bytes, whole characters with the extension kept. What is then no name is `untitled.bas`.
-7. **At most 2 MB**, an empty file is refused, and each refusal says why. The largest file of the IDE's own source has 1.2 MB.
+7. **At most 2 MB**, an empty file is refused, and each refusal says why. The largest file of the IDE's own source has 1.2 MB. A file of 2 MB with 41,000 lines was in the editor after 8.2 s in CI, in headless Chrome.
 8. While the IDE is in a menu or a window of its own it does not look. The page says after 1.5 seconds that the file is opened when that is closed.
 9. The file goes nowhere but into this browser.
 
