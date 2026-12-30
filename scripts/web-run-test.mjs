@@ -308,10 +308,13 @@ const checks = {
     await button('No');
     await tab(8);
     await button('Yes');
-    // only a key that was pressed leaves the box, and nothing that the program sends takes the focus from the editor
+    // only a new press of the key leaves the box, and nothing that the program sends takes the focus from the editor
     await t.inFrame('document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", code: "Tab", shiftKey: true, bubbles: true, cancelable: true })); 1');
+    await t.page.key('rawKeyDown', 'Tab', 'Tab', 8, { windowsVirtualKeyCode: 9, autoRepeat: true });
+    await t.page.key('keyUp', 'Tab', 'Tab', 8, { windowsVirtualKeyCode: 9 });
     await sleep(200);
     await button('Yes');
+    expect('the title of the first button', await t.inFrame('document.activeElement.title'), 'Shift+Tab leaves this box.');
     await t.page.eval('document.getElementById("source").focus()');
     await t.inFrame('parent.postMessage({ state: "leave" }, "*"); 1');
     await sleep(200);

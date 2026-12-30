@@ -116,6 +116,25 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
     await press('Enter');
     await until('the end', () => page.eval('qbrtPage.phase === "ended"'), 5000);
     same('the output', await output(), 'first: answer 1 \nsecond: [xxxxx]\n');
+    // In a frame of a page that is not of tools/web-run/, Shift+Tab is left to the browser
+    if (!touch) {
+      await page.eval(`(() => {
+        const frame = document.createElement('iframe');
+        frame.src = location.href;
+        document.body.innerHTML = '<button>Before</button>';
+        document.body.appendChild(frame);
+      })()`);
+      const inner = 'document.querySelector("iframe").contentWindow', first = `${inner}.${BOX}?.querySelector('button')`;
+      await until('the page in the frame', () => page.eval(inner + '.qbrtPage?.phase === "ready"'), 60000);
+      await page.eval(`${inner}.focus(); ${inner}.document.getElementById('overlay').click()`);
+      await until('the question in the frame', () => page.eval(`${inner}.qbrtPage.asks() && ${inner}.document.hasFocus() && ${inner}.document.activeElement.matches('#console input')`), 5000);
+      await press('Enter');
+      await until('the box in the frame', () => page.eval(`!!${first} && ${inner}.document.activeElement === ${first}`), 5000);
+      same('the title of its first button', await page.eval(first + '.title'), '');
+      for (const type of ['rawKeyDown', 'keyUp'])
+        await page.key(type, 'Tab', 'Tab', 8, { windowsVirtualKeyCode: 9 });
+      await until('the button before the frame to have the focus', () => page.eval('document.activeElement.textContent === "Before"'), 5000);
+    }
     say('between two lines of input, which kept their keys and the focus');
     return;
   }
