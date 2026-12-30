@@ -107,7 +107,9 @@ export const opsHook = () => `(() => {
         Promise.resolve().then(() => { try { tx.abort(); } catch { /* aborted already */ } });
         throw new DOMException('injected', 'QuotaExceededError');
       }
-      (tx.qbOps ||= []).push([path, op === 'delete' ? undefined : a[0].contents ? text(a[0].contents) : 'folder']);
+      // not the note of the versions
+      if (path[0] === '/')
+        (tx.qbOps ||= []).push([path, op === 'delete' ? undefined : a[0].contents ? text(a[0].contents) : 'folder']);
       return f.apply(this, a);
     };
   }

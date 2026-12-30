@@ -685,6 +685,31 @@ const checks = {
     expect('its output', await t.output(), 'kept 42 \n');
   },
 
+  // Two tabs save a program under one name: both are kept, and the later tab says so
+  async copies(t) {
+    const other = new Ide();
+    await other.open(t.chrome);
+    for (const [tab, text] of [[t, 'first'], [other, 'second']]) {
+      await tab.type(`PRINT "the ${text}"\n`);
+      await tab.settled();
+      await tab.press('Control', 's');
+      await tab.shows(/< *Cancel *>/);
+      await tab.press('Enter');
+      await until('the file', () => tab.ide('FS.analyzePath("/home/web_user/untitled.bas").exists && Module.qbrtStorageIdle()'));
+      await tab.settled();
+    }
+    const box = 'document.getElementById("ide-box").hidden ? "" : document.getElementById("ide-text").textContent';
+    expect('the first tab', await t.ide(box), '');
+    expect('the second tab', await other.ide(box), '/home/web_user/untitled.bas was also saved in another tab. That version is kept as /home/web_user/untitled-copy1.bas.');
+    await t.ide('window.__old = 1');
+    t.leaves = true;
+    t.page.send('Page.reload').catch(() => {});
+    await until('the next visit', () => t.page.eval('!window.__old').catch(() => false));
+    await t.enter();
+    for (const [file, text] of [['untitled', 'second'], ['untitled-copy1', 'first']])
+      expect(file + '.bas', /the \w+/.exec(await t.ide(`new TextDecoder().decode(FS.readFile("/home/web_user/${file}.bas"))`))?.[0], 'the ' + text);
+  },
+
   // A conformance case opened as a file: the output that qb64pe gave
   async file(t) {
     await t.run();
