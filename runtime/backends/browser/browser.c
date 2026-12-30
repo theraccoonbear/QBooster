@@ -27,6 +27,8 @@
  *     the canvas is the left button;
  *   - the clipboard: the program's own, offered to the system's; the system's
  *     when the user pastes (docs/adr/1709-*.md);
+ *   - _MESSAGEBOX: a box of the page's (docs/adr/1692-*.md); the other dialogs are
+ *     answered as cancelled;
  *   - controllers: the browser's gamepads, and the touch controls (touch.js,
  *     docs/adr/1071-*.md) as an Xbox 360 pad under xpad;
  *   - audio: _SNDRATE is the AudioContext's rate; _SNDRAWLEN the frames
@@ -73,6 +75,8 @@ long qbrt_browser_js_read_line(char *buf, size_t cap);
 int qbrt_browser_js_shell(const char *cmd, int nowait);
 int qbrt_browser_js_shell_status(int *status);
 int qbrt_browser_js_move(const char *from, const char *to);
+int qbrt_browser_js_box(const char *title, const char *text, int icon, int buttons, int button);
+int qbrt_browser_js_box_answer(void);
 
 static uint64_t last_show;
 
@@ -186,6 +190,23 @@ int qbrt_plat_shell_pending(int *raw, int *exit_status) {
 int qbrt_plat_shell_nowait(const char *cmd) {
     fflush(stdout);
     return qbrt_browser_js_shell(cmd, 1) ? 0 : -1;
+}
+
+/* _MESSAGEBOX: a dialog element over the stage (docs/adr/1692-*.md). */
+int qbrt_plat_dialog_start(const qbrt_dialog *d) {
+    if (d->kind != QBRT_DIALOG_MESSAGE)
+        return 0;
+    /* not console_flush: an unfinished line goes on after the box */
+    fflush(stdout);
+    return qbrt_browser_js_box(d->title, d->text, d->icon, d->buttons, d->button);
+}
+
+int qbrt_plat_dialog_poll(qbrt_dialog_answer *a) {
+    int button = qbrt_browser_js_box_answer();
+    if (button < 0)
+        return 0;
+    a->button = button;
+    return 1;
 }
 
 static int ends_in_slash(const char *path) {

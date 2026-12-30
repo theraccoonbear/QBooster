@@ -1372,6 +1372,29 @@ const checks = {
     await t.works('dialogs');
   },
 
+  // _MESSAGEBOX of a program is a box in its frame (docs/adr/1692-*.md): the IDE gets no key of it
+  async box(t) {
+    const box = '(typeof qbrtPage === "object" && document.querySelector("dialog.qbrt-box[open]"))';
+    const open = async () => {
+      await t.run();
+      await until('the box', () => t.inFrame('!!' + box).catch(() => false), 60000);
+    };
+    await t.type('$CONSOLE:ONLY\nPRINT "answer"; _MESSAGEBOX("Title", "Text", "yesnocancel")\nSYSTEM\n');
+    await t.settled();
+    await open();
+    expect('its text', await t.inFrame(`[...${box}.querySelectorAll('h2, p, button')].map((e) => e.textContent).join('|')`), 'Title|Text|Yes|No|Cancel');
+    await t.press('Tab');
+    await t.press('Enter');
+    expect('the output', await t.output(), 'answer 2 \n');
+    await t.press('Enter');
+    expect('the page after it', await t.state(), 'no program|no box|0');
+    await t.program('$CONSOLE:ONLY\n_MESSAGEBOX "Title", "Text"\nSYSTEM\n');
+    await open();
+    await t.click('ide-stop');
+    expect('the page after Stop with a box open', await t.state(), 'no program|no box|0');
+    await t.works('Stop with a box open');
+  },
+
   // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory
   async leave(t) {
     await t.type('PRINT "unsaved"\n');

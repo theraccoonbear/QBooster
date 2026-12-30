@@ -113,6 +113,11 @@ var qbrtKeys = (() => {
       return out;
     }
 
+    // the codes of the keys that are down
+    held() {
+      return Object.keys(usages).filter((code) => this.down.has(usages[code]));
+    }
+
     // The browser's flags on another key's event are the state before it.
     sync(e) {
       const want = [[MOD_SHIFT, e.shiftKey, [0xE1, 0xE5]], [MOD_CTRL, e.ctrlKey, [0xE0, 0xE4]],
