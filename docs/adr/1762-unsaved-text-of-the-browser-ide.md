@@ -25,7 +25,7 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 
 ### Where and how often
 
-- **A database of its own in the browser**, named after the page's address like the one of the saved files (ADR-1067), so a preview has its own and a new version of the IDE at the same address finds it. Not `/home/web_user`: the tabs share that folder, and the person sees it in the IDE's dialogs. Nothing is sent anywhere.
+- **A database of its own in the browser**, `qbooster:` + the page's directory + `:unsaved`, beside the one of the saved files (`:files`, ADR-1067). So a preview has its own and a new version of the IDE at the same address finds it. Not `/home/web_user`: the tabs share that folder, and the person sees it in the IDE's dialogs. Nothing is sent anywhere.
 - **At most one write a second** while the text changes, one at a time, and at once when the page is hidden or left. A crash loses about the last second. A write has the whole text twice (below).
 
 ### Several tabs

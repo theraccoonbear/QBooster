@@ -214,7 +214,7 @@ class Ide {
 
   // The records of unsaved text, each after change, the body of a function of it that says whether it is to be put back
   records(change = '') {
-    return this.ide(`new Promise((done, failed) => { const open = indexedDB.open(new URL('.', location.href).pathname + 'unsaved');
+    return this.ide(`new Promise((done, failed) => { const open = indexedDB.open('qbooster:' + new URL('.', location.href).pathname + ':unsaved');
       open.onerror = () => failed(open.error);
       open.onsuccess = () => { const all = open.result.transaction('texts', 'readwrite'), store = all.objectStore('texts'), get = store.getAll();
         get.onsuccess = () => { for (const r of get.result) if (((r) => { ${change} })(r)) store.put(r); };
@@ -632,9 +632,11 @@ const checks = {
       'null,SecurityError,SecurityError,SecurityError');
     expect('databases for the program', await t.inFrame('new Promise((done) => { try { const r = indexedDB.open("x"); r.onsuccess = () => done("open"); r.onerror = () => done("error"); } catch (e) { done(e.name); } })'), 'SecurityError');
     await t.press('x');
-    // the home directory, as every page does, under its own address and not the version's
-    expect('what the page keeps', await t.ide('indexedDB.databases().then((d) => [...d.map((x) => x.name), localStorage.length, sessionStorage.length].join())'),
-      'qbooster:' + new URL(opt.url).pathname + ':files,0,0');
+    // the home directory, as every page does, and the unsaved text, under its own address and not the version's;
+    // and in the tab which text is its own
+    const kept = 'qbooster:' + new URL(opt.url).pathname;
+    expect('what the page keeps', await t.ide('indexedDB.databases().then((d) => [...d.map((x) => x.name).sort(), localStorage.length, ...Object.keys(sessionStorage)].join())'),
+      [kept + ':files', kept + ':unsaved', 0, kept + ':unsaved'].join());
     const used = t.requests.filter((u) => !/favicon/.test(u)), ours = [opt.url.replace(/\?.*/, ''), root + 'ide/v/' + version + '/'];
     expect('requests elsewhere', used.filter((u) => !ours.some((o) => u.startsWith(o)) && !/^[0-9a-f]{64}\.gz$/.test(u.replace(root + 'ide/files/', ''))).join(), '');
     expect('requests for the compiler', used.some((u) => u.startsWith(root + 'ide/files/')), true);

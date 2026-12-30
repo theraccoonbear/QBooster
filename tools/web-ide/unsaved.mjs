@@ -17,7 +17,8 @@ const EVERY = 1000;        // ms between two writes while the text changes
 const LIVED = 10000;       // ms after a recovery until it counts as one that worked
 const TRIES = 2;           // recoveries in a row that did not, after which the IDE does not get the text again
 
-const place = new URL('.', location.href).pathname + 'unsaved';
+// of the database, of the locks and in sessionStorage; beside the saved files' database (docs/adr/1067-*.md)
+const place = 'qbooster:' + new URL('.', location.href).pathname + ':unsaved';
 
 // The text of an entry, its lines ended by line feeds, or null when it is not a whole entry. All numbers have
 // 4 bytes: the length of what is between the first and the last, which has it too; 7 of the screen, the cursor
