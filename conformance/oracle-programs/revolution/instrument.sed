@@ -14,7 +14,7 @@ s/^LOOP WHILE INKEY\$/LOOP WHILE QBKey$/
 # The three ways out: E as an answer, the rank after a win, and the end of the text after INVASION.
 s/^IF A1\$ = "A: E" THEN END/IF A1$ = "A: E" THEN QBExit: END/
 s/^END/QBExit: END/
-611s/^CLS/CLS: QBExit/
+613s/^CLS/CLS: QBExit/
 # qb64pe draws a string named by VARPTR$ with the length of an earlier, longer value (ADR-1597): "TA0"
 # after "TA360" turns by 60, and "S1" to "S9" after "S50" are drawn as S10 to S90. qbooster draws what
 # the string holds. Numbers of one length keep these ten pictures out of the comparison (ADR-1899).

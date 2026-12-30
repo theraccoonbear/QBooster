@@ -11,4 +11,4 @@ run	lose
 entry	leave	REVOLUTI.BAS	instrument.sed	leave.keys.txt	leave.input.txt
 run	leave
 entry	unmodified	REVOLUTI.BAS
-# unmodified: compile only. It waits for a key after its opening, and its questions come by the clock.
+# unmodified: the file itself, without instrumentation, compile only. It waits for a key after its opening, and its questions come by the clock.

@@ -248,6 +248,35 @@ grep -v ' qbrt_qbasic_sound = 1;$' "$T/qbasic_sound.c" | cmp -s - "$T/qbasic_non
 timeout 30 build/qbooster --qbasic-sounds runtime/tests/qbasic_sound.bas >/dev/null 2>"$T/usage.txt"
 [ $? = 2 ] && grep -q '^usage: .*\[--qbasic-sound\]' "$T/usage.txt"; check "--qbasic-sounds is refused" $?
 
+# The march of REVOLUTION, whose sounds last 714 ms, the second footstep 522 ms after the first (ADR-1899).
+tr -d '\r' <apps/revolution/REVOLUTI.BAS | sed -f runtime/tests/revolution_march.sed >"$T/march.bas"
+build revolution_march "$T/march.bas" --qbasic-sound; check "revolution_march builds" $?
+for way in lost won; do
+    RUN_TIMEOUT=60 run revolution_march "$T/march-$way" WAY=$way QBRT_AUDIO_DRAIN=never &
+done
+wait
+# Four marches, the first while the title's sounds wait. A picture may be .1 s before its footstep, and one march of the
+# four later than .15 s, by a machine that is held up; the figure moves on between the footsteps.
+awk '
+    $1 == "answer" { n++; p = 0; wait[n] = $3 }
+    $1 == "picture" && n <= 4 { at[n, ++p] = $2; from[n] = $2 + $3 - 714 }
+    $1 == "footstep" && n == 5 { right = $2 }
+    $1 == "invasion" { scale = $2 < 200 && $3 > 1000 }
+    END {
+        for (i = 1; i <= 4; i++) {
+            a = at[i, 2] - from[i]; b = at[i, 3] - from[i]; c = at[i, 5] - from[i]
+            if (a < -100 || b < 150 || c < 422) early++
+            if (a > 150 || b > 422 || c > 672) late++
+            printf "march %d: held up %d ms, pictures at %d, %d and %d ms\n", i, from[i], a, b, c
+        }
+        printf "queue at the first answer %d ms, right answer %d ms, scale beside INVASION: %d\n", wait[1], right, scale
+        exit !(n == 6 && !early && late <= 1 && wait[1] > 1900 && wait[1] < 2300 && right < 100 && scale)
+    }' "$T/march-lost/out.txt" >"$T/march.txt"; ok=$?
+check "REVOLUTION: a Redcoat marches in step with his footsteps, soon after the title too" $ok
+[ "$ok" = 0 ] || head -n 40 "$T/march.txt" "$T/march-lost/out.txt" "$T/march-lost/err.txt"
+awk '$1 == "won" { n++; if (n == 9) early = $2 } $1 == "rank" { exit !(n == 50 && early > 2500 && $2 > 6800 && $2 < 8000) }
+    END { if (!n) exit 1 }' "$T/march-won/out.txt"; check "REVOLUTION: YOU WON keeps its pace beside the tune after a march" $?
+
 if [ "$fail" -ne 0 ]; then
     echo "headless-output-test: $fail failed"
     exit 1

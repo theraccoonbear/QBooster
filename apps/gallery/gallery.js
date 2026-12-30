@@ -45,7 +45,7 @@
         cm.href = app.credit.repo + '/tree/' + app.credit.commit;
         cr.appendChild(cm);
       }
-      cr.appendChild(document.createTextNode(', unmodified, compiled by QBooster. '));
+      cr.appendChild(document.createTextNode(', ' + (app.credit.changes || 'unmodified') + ', compiled by QBooster. '));
       var lt = el('a', '', 'Licence text');
       lt.href = 'apps/' + app.name + '/LICENSE.txt';
       cr.appendChild(lt);

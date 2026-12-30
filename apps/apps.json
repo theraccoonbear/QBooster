@@ -173,7 +173,7 @@
     {
       "name": "revolution",
       "title": "REVOLUTION",
-      "description": "A quiz about the American Revolutionary War with marching Redcoats, PLAY music and an INVASION screen. Written about 1995 and published unchanged. It wants its answers in capitals: turn Caps Lock on, as it says; a phone's keyboard gives capitals here by itself.",
+      "description": "A quiz about the American Revolutionary War with marching Redcoats, PLAY music and an INVASION screen. Written about 1995; two lines were added in 2026 that let the march take its time. It wants its answers in capitals: turn Caps Lock on, as it says; a phone's keyboard gives capitals here by itself.",
       "featured": false,
       "issue": "https://github.com/theraccoonbear/QBooster/issues/899",
       "publishable": true,
@@ -184,6 +184,7 @@
       "credit": {
         "author": "Don Smith",
         "repo": "https://github.com/theraccoonbear/QBooster/tree/main/apps/revolution",
+        "changes": "with two lines added in 2026 that let the march take its time",
         "licence_file": "LICENSE"
       },
       "picture": {
@@ -202,6 +203,7 @@
       "touch": {
         "keyboard": { "capitals": true }
       },
+      "qbasic_sound": true,
       "size_budget_mb": 12
     },
     {

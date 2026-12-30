@@ -1154,7 +1154,7 @@ async function gallery(page) {
     const text = await page.eval(`(document.getElementById('app-${a.name}').closest('article') || {}).textContent || ''`);
     const links = await page.eval(`[...document.getElementById('app-${a.name}').closest('article').querySelectorAll('a')].map((x) => x.href)`);
     const commit = a.credit.commit || '';   // none for a program in this repository
-    for (const want of [a.title, a.credit.author, 'compiled by QBooster', commit.slice(0, 7)])
+    for (const want of [a.title, a.credit.author, 'compiled by QBooster', a.credit.changes || 'unmodified', commit.slice(0, 7)])
       if (!text.includes(want))
         fail(`${a.name}: its card lacks "${want}"`);
     for (const want of [a.credit.repo, ...(commit ? [`${a.credit.repo}/tree/${commit}`] : []), new URL(`apps/${a.name}/LICENSE.txt`, url0).href])
@@ -1164,7 +1164,7 @@ async function gallery(page) {
     if (!/Permission is hereby granted, free of charge/.test(lic) || !lic.includes(a.licence.text.split(' Copyright ')[1] || '\0'))
       fail(`${a.name}: apps/${a.name}/LICENSE.txt is not the licence text with its copyright line: ${lic.slice(0, 60)}`);
     const cr = await page.eval(`fetch('apps/${a.name}/credits.html').then((r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
-    for (const want of [a.credit.author, commit, a.credit.repo, 'QBooster'])
+    for (const want of [a.credit.author, commit, a.credit.repo, 'QBooster', a.credit.changes || ''])
       if (!cr.includes(want))
         fail(`${a.name}: credits.html lacks "${want}"`);
   }

@@ -308,6 +308,7 @@ ANS$ = ""
 IF X% > 245 THEN GOTO INVASION
 LINE (X%, 179)-(X%, 179), 32
 DRAW "C0 X" + VARPTR$(REDCOAT1$)
+PLAY "MF"
 SOUND 37, 2
 SOUND 32000, 1.5
 LINE (X%, 179)-(X%, 179), 32
@@ -324,6 +325,7 @@ DRAW "C32 X" + VARPTR$(REDCOAT4$)
 X% = X% + 3
 LINE (X%, 179)-(X%, 179), 31
 DRAW "C32 X" + VARPTR$(REDCOAT3$)
+PLAY "MB"
 GOTO QAGAIN
 Q1:
 Q$ = "Q: What year was the battle of Yorktown? 1782 or 1783."

@@ -106,7 +106,8 @@ if [ -n "$credit" ]; then
             echo "<p>$(esc "$(app .description)")</p>"
             echo "<p>Source: <a href=\"$(esc "$repo")\">$(esc "$repo")</a>.</p>"
             echo "<p>Licence: $(esc "$(app .licence.text)") (<a href=\"LICENSE.txt\">the licence text</a>).</p>"
-            echo '<p>This page runs the program compiled by <a href="https://github.com/theraccoonbear/QBooster">QBooster</a>, with no change to the source.</p>'
+            changes=$(app .credit.changes)
+            echo "<p>This page runs the program, $(esc "${changes:-unmodified}"), compiled by <a href=\"https://github.com/theraccoonbear/QBooster\">QBooster</a>.</p>"
         fi
         echo '</body></html>'
     } >"$OUT/credits.html" || exit 2

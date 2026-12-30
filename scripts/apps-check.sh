@@ -16,7 +16,7 @@
 # address (licence.url): nothing is published without one. A pinned program also names its
 # credit: author, repo (https) and licence_file, the file of its repository that holds the
 # licence text, which is published with it; an in-repo program by somebody else may have one too, its
-# licence_file beside its source. An app may have a picture for its card: file, a .png of this
+# licence_file beside its source, and changes, what was changed in it since. An app may have a picture for its card: file, a .png of this
 # repository, and alt, what it shows. An app may name what a touch
 # screen gives it (touch: "pad", or dpad and buttons of a label and a key code; docs/adr/1668-*.md);
 # one that does not gets the device's own keyboard (docs/adr/1779-*.md). qbasic_sound true builds its page
