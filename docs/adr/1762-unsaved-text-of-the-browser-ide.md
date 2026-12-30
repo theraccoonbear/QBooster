@@ -23,6 +23,20 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 2. **The page** (`tools/web-ide/unsaved.mjs`) copies the entry at that place at once, since the IDE can write over it later. An empty text is not kept.
 3. **At the next visit** the page writes an `undo.bin` with that one entry, and `autosave.bin`, before the IDE looks for them: during its first command, `pwd`. So the question, the cursor and the bookmarks are the IDE's own. The text comes back as unsaved.
 
+### The rules of the records
+
+They hold after every event, in every order of events and with any number of pages; `scripts/web-ide-unsaved-test.mjs` checks them after each step of random orders, with one and two pages, with and without locks.
+
+1. **A record is deleted only when** its text
+   - is in a file that the browser has stored; or
+   - was refused by the person: No to the question whether to save, Delete in the page's box, or No to the recovery and then Close of the box; or
+   - has a newer one from the same page, in such a file or in a record that is stored in the same transaction. The version of a save that the browser did not store gives way only to a newer save.
+2. **Only the page that made a record writes its text.** A recovered text gets a new record from the page that recovered it, and a page that is shown again after it was left makes new records for its text.
+3. **A page deletes a record of another page only** when a lock tells it that no open page has it, or the person presses Delete.
+4. **The unsaved text of an open page is in a record a second later**, or the page has said that it is not, or the person has deleted it in another.
+
+A text can so be offered once more than needed, but it is not lost.
+
 ### Where and how often
 
 - **A database of its own in the browser**, `qbooster:` + the page's directory + `:unsaved`, beside the one of the saved files (`:files`, ADR-1067). So a preview has its own and a new version of the IDE at the same address finds it. Not `/home/web_user`: the tabs share that folder, and the person sees it in the IDE's dialogs. Nothing is sent anywhere.
@@ -30,9 +44,9 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 
 ### Several tabs
 
-Each tab has its own record and holds a Web Lock on it. The browser lets go of the lock when the tab is gone, however that happens. A tab that starts looks at the records that no tab holds: first its own from before a reload (`sessionStorage` has its number), then the newest. It reads a record again once it has the lock, as the other tab may have changed or deleted it before. The IDE can ask about one; others wait for the next opening. A page that is left gives its locks back, since the browser may keep it for Back; when it is shown again and another tab has its record, its text gets a new one.
+Each page has its own records and holds a Web Lock on each. The browser lets go of the lock when the tab is gone, however that happens. A tab that starts looks at the records that no tab holds: first its own from before a reload (`sessionStorage` has its number), then the newest. It reads a record again once it has the lock, as the other tab may have changed or deleted it before. The IDE can ask about one; others wait for the next opening. A page that is left gives its locks back, since the browser may keep it for Back; when it is shown again, its text gets a new record, whatever another page did with the one before.
 
-A browser without locks: the text is offered all the same, and the page says that the tabs are not kept apart. It deletes no record then that it has not offered.
+A browser without locks: the text is offered all the same, and the page says that the tabs are not kept apart. The record of a recovered text then stays, since the page that made it may be open, and it is offered again until the person presses Delete. (Browsers have no locks for a page that did not come over HTTPS or from the same machine.)
 
 ### A recovery that fails
 
@@ -47,11 +61,11 @@ A browser without locks: the text is offered all the same, and the page says tha
 
 ### What is deleted, and when
 
-- **After a save the record goes only when the browser has the file:** it is in a folder that the page keeps, and its write-back has ended without an error. Else the record stays, and the page says that the file is lost with the page and that the text is offered again. A record whose text is in its file at the next visit is deleted without a question.
+- **After a save the record goes only when the browser has the file:** it is in a folder that the page keeps, and its write-back has ended without an error. Else the record stays as that of the saved version, whatever is changed, opened or refused later, until its file is stored or a newer version is saved, and the page says that the file is lost with the page and that the text is offered again. What is changed after the save has a record of its own, which names that of the saved version: who recovers the one has the other too. A record whose text is in its file at the next visit is deleted without a question.
 - **It goes when another program is opened, with New and at Exit**, after the IDE's own question whether to save.
-- **The answer No deletes nothing at once.** The question comes as the page opens, and a letter typed too early, or Escape, is an answer. So the page then has a box for that text, with Download and Delete. The record goes with Delete, or, once the box is closed, when this tab stores its next unsaved text.
+- **The answer No deletes nothing at once.** The question comes as the page opens, and a letter typed too early, or Escape, is an answer. So the page then has a box for that text, with Download and Delete. The record goes with Delete, or, once the box is closed, when this page stores its next text.
 - A text whose recovery failed goes with Delete only.
-- These boxes stay until they are answered, also after a build and a run.
+- These boxes stay until they are answered, also after a build and a run. On a phone too they leave most of the editor free.
 - There is no age limit. The browser deletes it with the data of the site.
 
 ### Without storage

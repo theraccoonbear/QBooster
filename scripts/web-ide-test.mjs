@@ -1477,7 +1477,7 @@ const checks = {
     expect('no dialog, as it has a name', (await t.lines()).some((l) => /< *Cancel *>/.test(l)), false);
     expect('it is saved to its file', await t.ide(`FS.readFile(${JSON.stringify(main)}, { encoding: 'utf8' })`), /^'one\n[^]*"disk"/i);
     await t.stored();
-    expect('the page', await t.state(), /main\.bas is lost when this page goes[^]*not in a folder that this browser keeps/);
+    expect('the page', await t.state(), /main\.bas is lost when this page goes[^]*keeps only files in \/home\/web_user/);
     await t.visit(files);
     expect('a question after Save in a folder that is not kept', await t.recovers('y'), true);
     expect('that text', /'one/.test(await text()), true);
@@ -1551,13 +1551,33 @@ const checks = {
     expect('a question after 2 failed recoveries', await t.recovers(), false);
     expect('the editor is empty', (await t.lines()).some((l) => l.includes('typed late')), false);
     await t.works('a text that could not be recovered');
-    expect('the box, also after a build and a run', await t.offers(), /^An unsaved program of an earlier visit could not be recovered/);
+    expect('the box, also after a build and a run', await t.offers(), /^The unsaved program of an earlier visit could not be recovered/);
     await t.ide('HTMLAnchorElement.prototype.click = function () { window.__got = fetch(this.href).then((r) => r.text()).then((text) => this.download + ": " + text); }; 1');
     await t.answer('Download');
     expect('the download', await t.ide('__got'), /^untitled\.bas: 'typed late\n/);
     await t.answer('Delete');
     await until('no box', async () => await t.offers() === '');
     expect('records after Delete', (await t.records()).some((r) => r.text.includes('typed late')), false);
+  },
+
+  // On a phone the box leaves most of the screen free, and goes with a tap
+  async phonebox(t) {
+    await t.type("'here");
+    await t.settled();
+    await t.stored();
+    await t.visit();
+    expect('a question', await t.recovers('n'), true);
+    const [left, top, right, bottom] = await t.box("document.querySelector('#ide-offers > div')"), canvas = await t.box('Module.qbrtState().canvas');
+    expect('the box is on the screen', left >= 0 && top >= 0 && right <= 390, true);
+    expect('its height is at most a quarter of it', bottom - top <= 844 / 4, true);
+    for (const name of ['Download', 'Delete', 'Close']) {
+      const [l, u, r, b] = await t.box(`[...document.querySelectorAll('#ide-offers button')].find((b) => b.textContent === '${name}')`);
+      expect(name + ' is in it', l >= left && u >= top && r <= right && b <= bottom, true);
+      if (name === 'Close')
+        await t.tap((l + r) / 2, (u + b) / 2);
+    }
+    await until('no box', async () => await t.offers() === '', 5000);
+    return `the box from ${Math.round(top)} to ${Math.round(bottom)}, the editor from ${Math.round(canvas[1])} to ${Math.round(canvas[3])}`;
   },
 
   // The browser takes the text and refuses the file: after a reload the text is offered
@@ -1577,11 +1597,13 @@ const checks = {
     await t.shows("'only here");
   },
 
-  // The page left by a link and opened again by a link, and its tab closed and the page opened in a new one
+  // The page left by a link and opened again by a link, then Back to the first one, and its tab closed and the page
+  // opened in a new one
   async returns(t) {
     const follow = (to) => t.ide(`{ const a = document.createElement('a'); a.href = ${JSON.stringify(to)}; document.body.append(a); a.click(); } 1`).catch(() => {});
     await t.type("'left by a link");
     await t.settled();
+    await t.ide("addEventListener('pageshow', (e) => { window.__persisted = e.persisted; }); 1");
     t.leaves = true;
     await follow(new URL('credits.html', t.address).href);
     await until('the other page', () => t.page.eval('location.pathname.endsWith("credits.html") && document.readyState === "complete"').catch(() => false));
@@ -1590,13 +1612,28 @@ const checks = {
     await t.enter();
     expect('a question after a link', await t.recovers('y'), true);
     await t.shows("'left by a link");
+    await t.press('End');
+    await t.type(' and more');
+    await t.settled();
     await t.stored();
+    await t.ide('window.__second = 1');
+    await t.ide('history.go(-2)').catch(() => {});
+    await until('the first page', () => t.page.eval('!window.__second && !!window.qbrtPage').catch(() => false));
+    const persisted = await t.ide('window.__persisted === true');
+    if (!persisted) {
+      await t.enter();
+      expect('a question after Back', await t.recovers('y'), true);
+    }
+    await t.settled();
+    await t.stored();
+    expect('the text of the second page after Back', (await t.records()).some((r) => r.text.includes('by a link and more')), true);
     t.page.send('Page.close').catch(() => {});
     await until('the end of the tab', () => t.page.ws.readyState === 3);
     const next = new Ide();
     await next.open(t.chrome);
     expect('a question in a new tab', await next.recovers('y'), true);
     await next.shows("'left by a link");
+    return 'pageshow.persisted after Back: ' + persisted;
   },
 
   // Each tab has its own text, and the text of one that is open is not offered in another
@@ -1757,6 +1794,7 @@ const opened = {
   phone: [{}, '', '', { phone: true }],
   phoneagain: [{}, '', '', { phone: true }],
   phoneasks: [{}, '', '', { phone: true }],
+  phonebox: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],

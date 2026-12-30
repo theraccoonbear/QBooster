@@ -67,7 +67,7 @@ SUB web_ide_keep
     IF ideunsaved = 1 AND ideundopos <> 0 AND LEN(idet$) > 8 THEN
         web_ide_said = SHELL("web-ide-unsaved" + STR$(ideundopos) + CHR$(10) + idepath$ + CHR$(10) + ideprogname$)
     ELSE
-        web_ide_said = SHELL("web-ide-none" + STR$(ideundopos))
+        web_ide_said = SHELL("web-ide-none")
     END IF
 END SUB
 

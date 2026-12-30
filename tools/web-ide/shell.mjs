@@ -239,8 +239,8 @@ export function shell(line, nowait) {
   if (line === 'web-ide-keys')
     return Module.qbrtState().events.includes(pressed) ? 1 : 0;
   // and says after each change whether the text is saved, and after a save, in which file
-  if (line.startsWith('web-ide-none ')) {
-    unsaved.none(Number(line.slice(13)));
+  if (line === 'web-ide-none') {
+    unsaved.none();
     return 0;
   }
   if (line.startsWith('web-ide-written ')) {

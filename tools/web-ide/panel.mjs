@@ -19,6 +19,7 @@ const STYLE = `
 #ide-side, #ide-program { font: 14px sans-serif; color: #ddd; }
 #ide-side { position: fixed; top: 0.5em; right: 0.5em; max-width: min(40em, calc(100vw - 1em)); }
 #ide-box, #ide-offers > div { background: #333; border: 1px solid #888; padding: 0.5em; margin-bottom: 0.5em; }
+#ide-offers pre { max-height: 20vh; }
 #ide-program:not([hidden]) ~ #ide-side #ide-offers { display: none; }
 #ide-program { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; background: #222; }
 #ide-program > div { display: flex; gap: 0.7em; align-items: center; padding: 0.4em; }
