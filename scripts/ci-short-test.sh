@@ -13,7 +13,8 @@ trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=$((fail + 1)); fi; }
 leave() { printf '%s\n' "$@" | "$SHORT" --leave 2>"$T/err"; }
-left() { jq -e --arg job "$1" 'index($job) != null' <<<"$list" >/dev/null; } # JOB: whether $list has it
+# without jq, which the containers of some jobs do not have
+left() { [[ $list = *"\"$1\""* ]]; } # JOB: whether $list has it
 runs() { local job; for job in "$@"; do ! left "$job" || { echo "  $job is left out"; return 1; }; done; }
 
 # the table
@@ -29,7 +30,7 @@ check "table: three columns, and every area that a job names" $?
 # the short set
 always='build-test sss-tests oracle-programs qb64pe-tests wasm changes gate sss-web-ref'
 list=$(leave docs/adr/1.md) && runs $always; check "docs: the Linux build, SSS's tests, the oracle's programs and wasm run" $?
-[ "$(jq length <<<"$list")" -eq $(($(wc -l <<<"$jobs") - $(wc -w <<<"$always"))) ]; check "docs: nothing else runs" $?
+[ "$(tr ',' '\n' <<<"$list" | grep -c '"')" -eq $(($(wc -l <<<"$jobs") - $(wc -w <<<"$always"))) ]; check "docs: nothing else runs" $?
 list=$(leave compiler/src/emit.c) && runs $always && left web && left sdl2 && left windows; check "compiler: the same short set" $?
 list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide site pages pages-comment wasm-sss && left sdl2; check "page: its checks and its preview" $?
 list=$(leave tools/web-ide/panel.mjs) && runs web-ide site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
