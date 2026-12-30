@@ -84,14 +84,11 @@ ENV QB64PE=/opt/qb64pe/qb64pe \
 # Exact versions, each archive checked against its SHA-256, in
 # install-emscripten-image.sh; emcc needs python3. Chrome's headless shell
 # runs the browser tests (#66, scripts/web-test.sh); the second line is the
-# libraries it links, which install-emscripten-image.sh checks with ldd. The
-# third is what Firefox links besides: scripts/fetch-firefox.sh gets Firefox
-# itself, and scripts/web-firefox-test.sh checks it with ldd (docs/adr/1811-*.md).
+# libraries it links, which install-emscripten-image.sh checks with ldd.
 FROM dev AS emscripten
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends python3 \
       libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libexpat1 fonts-dejavu-core \
-      libgtk-3-0t64 \
  && rm -rf /var/lib/apt/lists/*
 COPY install-emscripten-image.sh /tmp/
 RUN bash /tmp/install-emscripten-image.sh /opt/emsdk && rm -f /tmp/install-emscripten-image.sh

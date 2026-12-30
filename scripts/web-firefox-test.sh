@@ -10,13 +10,14 @@
 #   --show      a failed check prints the IDE's screen; not in CI, whose logs are public (#708)
 #   NAME        only these checks
 #
-# scripts/fetch-firefox.sh, which needs a network, must have put Firefox in build/firefox. Its libraries are in the
-# emscripten stage of the dev image:
-#   scripts/fetch-firefox.sh && QBOOSTER_DEV_TARGET=emscripten scripts/dev.sh scripts/web-firefox-test.sh
+# Before it, with a network: scripts/fetch-firefox.sh, which puts Firefox in build/firefox, and
+# scripts/fetch-firefox-libs.sh, which puts the libraries that the emscripten stage of the dev image lacks in
+# build/firefox-libs.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 FIREFOX=$ROOT/build/firefox/firefox/firefox
+LIBS=$ROOT/build/firefox-libs/usr
 PAGE=$ROOT/build/web-apps/web-app-ide
 CHECKS=(run saved leave asks box phone sound)
 die() { echo "web-firefox-test: $*" >&2; exit 2; }
@@ -31,9 +32,10 @@ while :; do
 done
 [ $# -eq 0 ] || CHECKS=("$@")
 [ -x "$FIREFOX" ] || die "no Firefox in build/firefox (scripts/fetch-firefox.sh)"
+[ -d "$LIBS/lib/x86_64-linux-gnu" ] || die "no libraries in build/firefox-libs (scripts/fetch-firefox-libs.sh)"
 [ -f "$PAGE/page/index.html" ] && [ -d "$PAGE/ide/v" ] || die "$PAGE is not the published IDE (scripts/web-ide-publish.sh)"
 for t in node python3 ldd; do command -v "$t" >/dev/null 2>&1 || die "no $t here"; done
-missing=$(LD_LIBRARY_PATH=$ROOT/build/firefox/firefox${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ldd "$ROOT/build/firefox/firefox/libxul.so" | grep 'not found') && die "this system lacks libraries of Firefox: $missing"
+missing=$(LD_LIBRARY_PATH=$ROOT/build/firefox/firefox:$LIBS/lib/x86_64-linux-gnu ldd "$ROOT/build/firefox/firefox/libxul.so" | grep 'not found') && die "libraries of Firefox are in neither the image nor tools/firefox/packages.txt: $missing"
 cd "$ROOT" || exit 2
 mkdir -p "$HOME" || exit 2
 T=$(mktemp -d "$ROOT/build/web-firefox-test.XXXXXX") || exit 2
@@ -51,4 +53,5 @@ done
 base=$(head -n 1 "$T/server.txt")
 case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$T/server.txt" "$T/server.err")" ;; esac
 
+export LD_LIBRARY_PATH=$LIBS/lib/x86_64-linux-gnu XDG_DATA_DIRS=$LIBS/share:/usr/share
 timeout 1500 node scripts/web-ide-test.mjs --firefox "$FIREFOX" --url "${base}apps/ide/" --site 1 "${SHOW[@]}" "${CHECKS[@]}" </dev/null

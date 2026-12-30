@@ -35,7 +35,7 @@ list=$(leave .github/workflows/ci.yml) && runs $always && left web && left windo
 list=$(leave compiler/src/emit.c) && runs $always && left web && left sdl2 && left windows; check "compiler: the same short set" $?
 list=$(leave scripts/web-kit.sh) && runs web web-kit web-run web-ide web-firefox site pages pages-comment wasm-sss && left sdl2; check "page: its checks and its preview" $?
 list=$(leave tools/web-ide/panel.mjs) && runs web-ide web-firefox site pages pages-comment web && left web-run; check "IDE: the IDE, and the preview with the web job that it needs" $?
-for p in tools/firefox/firefox.ref scripts/fetch-firefox.sh scripts/web-firefox-test.sh scripts/web-bidi.mjs; do
+for p in tools/firefox/firefox.ref tools/firefox/packages.txt scripts/fetch-firefox.sh scripts/fetch-firefox-libs.sh scripts/web-firefox-test.sh scripts/web-bidi.mjs; do
     list=$(leave "$p") && runs web-firefox && left sdl2; check "$p: the checks in Firefox" $?
 done
 list=$(leave runtime/snd/mix.c) && runs sdl2 host-driven-sdl2 web; check "sound: the device builds and the page" $?

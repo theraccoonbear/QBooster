@@ -826,7 +826,9 @@ jobs:
           pattern: web-app-ide
           path: build/web-apps
       - uses: ./.github/actions/dev-image
+      # exit status 3 of these two: the network, not the project's code
       - run: scripts/fetch-firefox.sh
+      - run: QBOOSTER_DEV_NET=1 scripts/dev.sh scripts/fetch-firefox-libs.sh
       - run: scripts/dev.sh scripts/web-firefox-test.sh
 
   # The in-repo and pinned apps of apps/apps.json (docs/adr/1550-*.md, 1639, 1654), one job each: the

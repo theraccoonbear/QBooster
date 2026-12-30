@@ -5,6 +5,8 @@
 # nothing is installed on the host. Prints the path of the program.
 #
 # usage: scripts/fetch-firefox.sh
+#
+# Exit status 3: the network or the server failed, after the tries of curl.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -21,7 +23,10 @@ if [ -x "$OUT/firefox/firefox" ] && [ "$(cat "$OUT/ref" 2>/dev/null)" = "$line" 
 fi
 rm -rf "$OUT"
 mkdir -p "$OUT"
-curl -fsSL --retry 6 --retry-connrefused --connect-timeout 30 --max-time 900 -o "$OUT/firefox.tar.xz" "$url"
+curl -fsSL --retry 6 --retry-connrefused --connect-timeout 30 --max-time 900 -o "$OUT/firefox.tar.xz" "$url" || {
+    echo "fetch-firefox: NETWORK: $url could not be downloaded (curl says why above; a 404 means that the address in $REF is gone). No code of this repository has failed: run the job again" >&2
+    exit 3
+}
 printf '%s  %s\n' "$sum" "$OUT/firefox.tar.xz" | sha256sum -c - >&2
 tar -xJf "$OUT/firefox.tar.xz" -C "$OUT"
 rm "$OUT/firefox.tar.xz"
