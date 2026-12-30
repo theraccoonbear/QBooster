@@ -9,7 +9,8 @@
 # "id<TAB>conclusion<TAB>url[<TAB>event<TAB>began<TAB>ended]" row each (a push of
 # 2026-01-01 without the last three), and their jobs from $T/jobs.ID. With
 # $T/raw.json the script's own --jq filter picks the rows from it. The ci run
-# of the pull request's head is $T/head, "id<TAB>status<TAB>conclusion".
+# of the pull request's head is $T/head, "id<TAB>status<TAB>conclusion", with
+# older ones below it; $T/head.any is what gh lists without --event.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -29,7 +30,8 @@ if [ "$1 $2" = "pr view" ]; then
 fi
 if [ "$1 $2" = "run list" ]; then
     case "$*" in
-        *--commit*) cat "$STUB_DIR/head"; exit 0 ;;
+        *--commit*"--event pull_request"*) cat "$STUB_DIR/head"; exit 0 ;;
+        *--commit*) cat "$STUB_DIR/head.any"; exit 0 ;;
         *"--status completed"*)
             c=$(cat "$STUB_DIR/calls" 2>/dev/null || echo 0)
             c=$((c + 1))
@@ -316,6 +318,36 @@ head_says refuses "(completed cancelled)"; check "a cancelled newest run refuses
 head_says refuses "has no ci run"; check "a head without a ci run refuses" $?
 whole_head; ends no-such-job skipped
 ! head_says merges >/dev/null; check "a case whose preparation failed fails" $?
+# a manual run of the same head, newer and complete, says nothing about the pull request
+whole_head; cp "$T/jobs.700" "$T/jobs.701"
+printf '700\tcompleted\tcancelled\n' >"$T/head"
+printf '701\tcompleted\tsuccess\n700\tcompleted\tcancelled\n' >"$T/head.any"
+head_says refuses "newest ci run 700"; check "only runs of the pull request count" $?
+
+# marked ready for review: an older run of the same head, 700, before the complete one, 701
+two_runs() { # "NAME|STATE|RUN"...: the checks of the head besides one of 701
+    whole_head; cp "$T/jobs.700" "$T/jobs.701"
+    printf '701\tcompleted\tsuccess\n700\tcompleted\tfailure\n' >"$T/head"
+    printf 'build-test\tpass\t1m\thttps://example.invalid/runs/701/job/1\t\n' >"$T/checks"
+    for c in "$@"; do
+        printf '%s\t%s\t0\thttps://example.invalid/runs/%s/job/2\t\n' "${c%%|*}" "$(cut -d '|' -f 2 <<<"$c")" "${c##*|}" >>"$T/checks"
+    done
+}
+two_runs "windows|skipping|700" 'portability (${{ matrix.os }}, ${{ matrix.part }})|skipping|700' "web-apps|skipping|700" "Short run passes|pass|700"
+head_says merges; check "the skipped jobs of an older short run do not count" $?
+two_runs "Short run passes|fail|700" "wasm (jspi, cases)|fail|700"
+head_says merges; check "nor does the failed gate of a short run that was cancelled" $?
+two_runs "windows (cases)|fail|700" "All checks pass|fail|700"
+head_says merges; check "nor does an older red run with every job: the newest run decides" $?
+two_runs "windows (cases)|fail|701"
+head_says refuses "windows (cases) (fail)"; check "a failed check of the newest run does" $?
+two_runs "Short run passes|fail|800"
+head_says refuses "Short run passes (fail)"; check "and so does one of another workflow, whatever its name" $?
+two_runs "web|skipping|800"
+head_says refuses "web (skipped)"; check "and a skipped one of another workflow" $?
+two_runs; sed 's/^All checks pass/Short run passes/' "$T/jobs.700" >"$T/jobs.701"
+head_says refuses "All checks pass (did not succeed in this run)"; check "a complete run before a newer short one does not count" $?
+whole_head
 other() { # "NAME|STATE"...: checks of run 800, next to one of the ci run
     printf 'build-test\tpass\t1m\thttps://example.invalid/runs/700/job/1\t\nios\tskipping\t0\thttps://example.invalid/runs/700/job/2\t\n' >"$T/checks"
     for c in "$@"; do printf '%s\t%s\t0\thttps://example.invalid/runs/800/job/3\t\n' "${c%|*}" "${c#*|}" >>"$T/checks"; done

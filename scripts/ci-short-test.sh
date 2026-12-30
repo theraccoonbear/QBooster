@@ -71,6 +71,15 @@ says docs pull_request false; is_full; check "a pull request that is ready for r
 says docs pull_request ''; is_full; check "so does one whose state is unknown" $?
 says docs push true; is_full; check "so does any other event" $?
 says main pull_request true; is_full; check "so does a checkout that is no merge commit" $?
+g checkout -q --detach docs
+(cd "$R" && "$SHORT" pull_request true) </dev/null >"$T/out" 2>"$T/err"
+is_full && grep -q "no merge commit" "$T/err"; check "so does a commit that is no merge, though its change is known" $?
+mkdir -p "$T/bin"
+printf '#!/bin/sh\n[ "$1" != diff ] || { echo docs/a.md; exit 128; }\nexec "%s" "$@"\n' "$(command -v git)" >"$T/bin/git"
+chmod +x "$T/bin/git"
+g checkout -q --detach main; g merge -q --no-ff --no-edit docs
+(cd "$R" && PATH=$T/bin:$PATH "$SHORT" pull_request true) </dev/null >"$T/out" 2>"$T/err"
+is_full && grep -q "git diff failed" "$T/err"; check "so does a diff that fails half-way" $?
 says renamed pull_request true; is_full; check "a file that is moved counts with its old path too" $?
 
 # ci.yml

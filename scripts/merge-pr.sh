@@ -40,7 +40,9 @@
 #      pages-comment (no test), and first and second of web-llvm when its look and
 #      check passed (the compiler was in the cache). Any other skipped, missing or
 #      unknown job blocks the merge and is named. A run that leaves out tests names
-#      its gate otherwise, so it never counts as complete
+#      its gate otherwise, so it never counts as complete. The checks of older ci runs of the
+#      same head do not count, whatever their result: a pull request that is marked ready after
+#      a short run has them (docs/adr/1870-*.md)
 #   5. with --local: verify that exact head SHA in a throwaway worktree under build/merge-pr/N:
 #      make (any "warning:" fails), make test, make rt-test, each under
 #      timeout 900 with stdin from /dev/null; the worktree is always removed
@@ -231,12 +233,21 @@ wait_registered() { # a fresh head has no checks until GitHub registers them
 
 all_secs=${MERGE_PR_ALL_CHECKS_SECS:-1800}
 GATE='All checks pass'
-complete_run() { # the head's newest ci run has every job; sets ci_run
-    row=$(timeout 60 gh run list --workflow ci.yml --commit "$sha" --event pull_request --limit 1 \
+read_ci_runs() { # sets ci_run, state and concl to the head's newest ci run, and older to the ids of those before it
+    rows=$(timeout 60 gh run list --workflow ci.yml --commit "$sha" --event pull_request --limit 20 \
         --json databaseId,status,conclusion --jq '.[] | [.databaseId, .status, .conclusion] | @tsv' </dev/null) ||
         die "cannot read the ci runs of the head $sha"
-    [ -n "$row" ] || die "the head $sha has no ci run"
-    IFS=$'\t' read -r ci_run state concl <<<"$row"
+    [ -n "$rows" ] || die "the head $sha has no ci run"
+    IFS=$'\t' read -r ci_run state concl <<<"$rows"
+    older=" $(tail -n +2 <<<"$rows" | cut -f 1 | tr '\n' ' ')"
+}
+without_older() { # stdin: gh pr checks; leaves out the checks of the older ci runs, by the run in their link
+    awk -F '\t' -v older="$older" '
+        { run = $4 }
+        sub(/.*\/runs\//, "", run) { sub(/\/.*/, "", run); if (index(older, " " run " ")) next }
+        { print }'
+}
+complete_run() { # the head's newest ci run has every job
     [ "$state $concl" = "completed success" ] || die "the head's newest ci run $ci_run is not finished and green ($state $concl)"
     jobs=$(timeout 60 gh run view "$ci_run" --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv' </dev/null) ||
         die "cannot read the jobs of the head's ci run $ci_run"
@@ -271,7 +282,8 @@ unexplained_skips() {
 wait_all_checks() { # every check on the head, required or not, must pass
     echo "merge-pr: waiting for all checks"
     timeout "$all_secs" gh pr checks "$n" --watch </dev/null >/dev/null 2>&1 || true
-    out=$(timeout 60 gh pr checks "$n" </dev/null 2>&1 || true)
+    read_ci_runs
+    out=$( (timeout 60 gh pr checks "$n" </dev/null 2>&1 || true) | without_older)
     printf '%s\n' "$out"
     bad=$(printf '%s\n' "$out" | awk -F '\t' 'NF >= 2 && $2 != "pass" && $2 != "skipping" { print "  " $1 " (" $2 ")" }')
     if [ -n "$bad" ] || ! printf '%s\n' "$out" | grep -q "$(printf '\tpass\t')"; then
