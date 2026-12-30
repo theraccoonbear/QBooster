@@ -114,7 +114,7 @@ conformance/     NAME.bas cases
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
   play_varptr.bas  what X and = of PLAY and DRAW do differently from qb64pe on purpose, run by scripts/headless-output-test.sh (ADR-1339)
   qbasic_sound.bas  the pace of SOUND and PLAY after MB with --qbasic-sound, against times measured with a DOS build, run by scripts/headless-output-test.sh and scripts/web-test.sh (ADR-1914)
-  revolution_march.sed  makes the copy of REVOLUTION that times its march against its footsteps, run by scripts/headless-output-test.sh (ADR-1899)
+  revolution_march.awk  makes the copy of REVOLUTION that times its march against its footsteps, run by scripts/headless-output-test.sh (ADR-1899)
   varptr_many.bas  65536 VARPTR$ names at once and their entries used again, run by scripts/headless-output-test.sh (ADR-1597)
   alloc_count/   programs with a file of runtime/core compiled in and its allocator calls counted, run by scripts/alloc-count-test.sh (#790)
   end_wait/      dump.c, linked into a program by scripts/end-wait-test.sh: at exit writes the display page's cells or pixels (ADR-1628)

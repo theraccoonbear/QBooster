@@ -40,5 +40,5 @@
 
 - `scripts/dev.sh scripts/oracle-programs.sh --check revolution`, `make oracle-test`, `scripts/sound-oracle.sh revolution_tune`.
 - `scripts/web-test.mjs --check revolution` (`scripts/web-test-revolution.mjs`, in `scripts/web-site-test.sh`, both builds, with a computer's keys and on a phone): the opening's 180.5 ticks of `SOUND 32000` take their 9.9 s and nothing is heard; the tune is, and the title takes its time; a Redcoat marches in step with his footsteps, soon after the title and long after the tune; E ends the program, on a phone typed small. Without the setting the phone's check fails.
-- `scripts/headless-output-test.sh` (`runtime/tests/revolution_march.sed`): four marches, the first right after the title, a right answer, INVASION and YOU WON.
+- `scripts/headless-output-test.sh` (`runtime/tests/revolution_march.awk`): four marches, the first right after the title, a right answer, INVASION and YOU WON.
 - `scripts/browser-keyboard-test.sh`, `scripts/apps-check-test.sh`.

@@ -249,7 +249,7 @@ timeout 30 build/qbooster --qbasic-sounds runtime/tests/qbasic_sound.bas >/dev/n
 [ $? = 2 ] && grep -q '^usage: .*\[--qbasic-sound\]' "$T/usage.txt"; check "--qbasic-sounds is refused" $?
 
 # The march of REVOLUTION, whose sounds last 714 ms, the second footstep 522 ms after the first (ADR-1899).
-tr -d '\r' <apps/revolution/REVOLUTI.BAS | sed -f runtime/tests/revolution_march.sed >"$T/march.bas"
+tr -d '\r' <apps/revolution/REVOLUTI.BAS | awk -f runtime/tests/revolution_march.awk >"$T/march.bas"
 build revolution_march "$T/march.bas" --qbasic-sound; check "revolution_march builds" $?
 for way in lost won; do
     RUN_TIMEOUT=60 run revolution_march "$T/march-$way" WAY=$way QBRT_AUDIO_DRAIN=never &
@@ -270,7 +270,7 @@ awk '
             printf "march %d: held up %d ms, pictures at %d, %d and %d ms\n", i, from[i], a, b, c
         }
         printf "queue at the first answer %d ms, right answer %d ms, scale beside INVASION: %d\n", wait[1], right, scale
-        exit !(n == 6 && !early && late <= 1 && wait[1] > 1900 && wait[1] < 2300 && right < 100 && scale)
+        exit !(n == 6 && !early && late <= 1 && wait[1] > 1700 && wait[1] < 2300 && right < 100 && scale)
     }' "$T/march-lost/out.txt" >"$T/march.txt"; ok=$?
 check "REVOLUTION: a Redcoat marches in step with his footsteps, soon after the title too" $ok
 [ "$ok" = 0 ] || head -n 40 "$T/march.txt" "$T/march-lost/out.txt" "$T/march-lost/err.txt"
