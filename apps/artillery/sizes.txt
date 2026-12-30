@@ -1,6 +1,6 @@
-134011 asyncify/artillery.js
+134546 asyncify/artillery.js
 214504 asyncify/artillery.wasm
 575 config.js
-6064 index.html
-130285 jspi/artillery.js
+6255 index.html
+130820 jspi/artillery.js
 191604 jspi/artillery.wasm
