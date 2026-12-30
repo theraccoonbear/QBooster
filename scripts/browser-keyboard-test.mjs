@@ -465,14 +465,32 @@ for (const { name, gives, steps } of PHONES) {
 }
 
 // --- the layout --------------------------------------------------------------
-for (const [w, spare, count] of [[390, 220, 23], [390, 0, 26], [360, 180, 26], [320, 100, 26], [844, -300, 23], [844, -300, 26], [200, 0, 26]]) {
+for (const [w, spare, count] of [[390, 220, 24], [390, 0, 27], [360, 180, 27], [320, 100, 27], [320, 340, 24], [844, -300, 24], [844, -300, 27], [200, 0, 27]]) {
   const L = kb.barLayout(w, spare, count), what = 'a bar ' + w + ' wide, ' + spare + ' spare, ' + count + ' keys: ';
   check(what + 'every key is on a page', L.pages * L.each >= count, true);
   check(what + 'no more than its cells', kb.FIXED.length + Math.min(count, L.each) + (L.pages > 1 ? 1 : 0) <= L.cols * L.rows, true);
   check(what + 'cells for a finger', w / L.cols >= 40, true);
 }
-check('a phone upright shows all keys at once', kb.barLayout(390, 220, 26).pages, 1);
-check('on its side the bar is one row', kb.barLayout(844, -300, 26).rows, 1);
+// a program's own keys and with the IDE's three more
+check('phones upright show all keys at once', [430, 412, 390, 375, 360].flatMap((w) => [24, 27].map((n) => kb.barLayout(w, 220, n).pages)).join(), Array(10).fill(1).join());
+check('the narrowest ones those of a program, and two pages in the IDE', [24, 27].map((n) => kb.barLayout(320, 220, n).pages).join(), '1,2');
+check('on its side the bar is one row', kb.barLayout(844, -300, 27).rows, 1);
+check('cells stay wide where narrower ones save no page', kb.barLayout(390, 220, 24).cols, 8);
+// Esc beside, above or below Enter, or at a corner of it, would be hit for it: in a program's bar and with the IDE's
+// three actions, on any page and at any width
+{
+  const touching = [];
+  for (let w = 160; w <= 932; w++)
+    for (const spare of [-300, 60, 100, 140, 220])
+      for (const more of [0, 3]) {
+        const ids = [...Array(more).fill(''), ...kb.KEYS.map((k) => k.id)], L = kb.barLayout(w, spare, ids.length);
+        const at = (id) => { const i = ids.indexOf(id), n = kb.FIXED.length + i % L.each; return [Math.floor(i / L.each), n % L.cols, Math.floor(n / L.cols)]; };
+        const [a, b] = [at('Enter'), at('Esc')];
+        if (a[0] === b[0] && Math.abs(a[1] - b[1]) < 2 && Math.abs(a[2] - b[2]) < 2)
+          touching.push([w, spare, more]);
+      }
+  check('Esc never touches Enter', touching.slice(0, 3), []);
+}
 {
   const g = { x: 0, y: 0, w: 844, h: 160 }, k = 844 / 640;
   const at = (row, pan = [0, 0]) => kb.viewLayout(g, 640, 400, k, pan, [8, row * 16, 8, 16]);

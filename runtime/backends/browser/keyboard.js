@@ -367,7 +367,8 @@ var qbrtKeyboard = ((touch, keys) => {
     { id: 'zoom', label: 'Zoom', title: 'Zoom' },
   ];
   const KEYS = [
-    key('Esc', 'Esc', 'Escape', 'Escape'), key('Tab', 'Tab', 'Tab'),
+    // Esc does not touch Enter: a finger that slips would close a dialog that it meant to accept, or accept it
+    key('Enter', 'Enter', 'Enter'), key('Tab', 'Tab', 'Tab'), key('Esc', 'Esc', 'Escape', 'Escape'),
     key('Left', '\u{2190}', 'ArrowLeft', 'Left'), key('Up', '\u{2191}', 'ArrowUp', 'Up'),
     key('Down', '\u{2193}', 'ArrowDown', 'Down'), key('Right', '\u{2192}', 'ArrowRight', 'Right'),
     key('Del', 'Del', 'Delete', 'Delete'), key('Home', 'Home', 'Home'), key('End', 'End', 'End'),
@@ -376,6 +377,8 @@ var qbrtKeyboard = ((touch, keys) => {
   ];
   const MORE = { id: 'more', label: '\u{2026}', title: 'More keys' };
   const CELL = 44, STRIP = 44, COLUMN = 52;
+  // no key is narrower than this on a page 200 pixels wide or more: a finger covers some 40
+  const LEAST = 40;
   const ZOOMS = [1, 1.5, 2, 3];
   // Characters narrower than this, in the page's pixels, are shown at ZOOMED
   // times the size while the phone's keyboard is open, until a tap on Zoom: the
@@ -397,9 +400,14 @@ var qbrtKeyboard = ((touch, keys) => {
   const MENU = 600;
 
   // The rows and pages of a bar as wide as w for count keys beside the fixed
-  // ones, where the screen would leave the height spare
+  // ones, where the screen would leave the height spare; in narrower cells where that saves a page
   function barLayout(w, spare, count) {
-    const cols = Math.max(5, Math.floor(w / CELL)), fixed = FIXED.length;
+    const [wide, narrow] = [CELL, LEAST].map((cell) => cells(Math.max(5, Math.floor(w / cell)), spare, count));
+    return narrow.pages < wide.pages ? narrow : wide;
+  }
+
+  function cells(cols, spare, count) {
+    const fixed = FIXED.length;
     const least = cols > 10 ? 1 : 2;
     const most = Math.max(least, Math.min(4, Math.floor(spare / CELL)));
     if (fixed + count <= cols * most)
@@ -432,7 +440,9 @@ var qbrtKeyboard = ((touch, keys) => {
   }
 
   const CSS = `
-.qbrt-keys { position: absolute; inset: 0; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.qbrt-keys { position: absolute; inset: 0; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  /* the keys have a size in pixels, so their labels do too when a person has enlarged the text */
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .qbrt-keys > textarea { position: absolute; width: 2px; height: 20px; padding: 0; margin: 0; border: 0; resize: none; overflow: hidden;
   opacity: 0; font-size: 16px; }
 .qbrt-keys > div { position: absolute; box-sizing: border-box; touch-action: none; }
@@ -632,7 +642,9 @@ var qbrtKeyboard = ((touch, keys) => {
       const { cols, rows, pages, each } = barLayout(v.w, spare, this.keys.length);
       this.page %= pages;
       const now = this.keys.slice(this.page * each, (this.page + 1) * each), all = [...FIXED, ...now, ...pages > 1 ? [MORE] : []];
-      const height = rows * CELL, width = v.w / cols;
+      const height = rows * CELL, width = v.w / cols, cell = Math.floor(width);
+      // two pixels between keys, unless a key would then be narrower than LEAST
+      const wide = Math.max(cell - 2, Math.min(cell, LEAST)), left = (cell - wide) / 2;
       put(this.bar, v.x, v.y + v.h - height, v.w, height);
       put(this.none, v.x, v.y + v.h - height - 28, Math.min(v.w, 260), 28);
       Object.assign(this.area.style, { left: v.x + 'px', top: v.y + v.h - height + 'px' });
@@ -640,7 +652,7 @@ var qbrtKeyboard = ((touch, keys) => {
         this.el[k.id].hidden = !all.includes(k);
       all.forEach((k, i) => {
         const place = k === MORE ? cols * rows - 1 : i;
-        put(this.el[k.id], Math.round(place % cols * width) + 1, Math.floor(place / cols) * CELL + 2, Math.floor(width) - 2, CELL - 4);
+        put(this.el[k.id], Math.round(place % cols * width) + left, Math.floor(place / cols) * CELL + 2, wide, CELL - 4);
         this.el[k.id].style.fontSize = k.label.length > 4 ? '11px' : k.label.length > 3 ? '12px' : '14px';
       });
       return { x: v.x, y: v.y, w: v.w, h: v.h - height };

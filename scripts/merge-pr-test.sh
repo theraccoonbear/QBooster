@@ -284,23 +284,29 @@ check "--local builds the head, and a failure there blocks the merge" $?
 head_says() { # merges | refuses PATTERN
     pr OPEN false main MERGEABLE
     : >"$T/log"
+    [ -z "$broken" ] || { broken=; echo "  the case could not be prepared"; return 1; }
     STUB_ALL_CHECKS="$T/checks" STUB_MERGE_OK=1 runin 7 >"$T/rc"
     case $1 in
     merges) [ "$(cat "$T/rc")" = 0 ] && grep -q '^pr merge' "$T/log" ;;
     refuses) [ "$(cat "$T/rc")" = 1 ] && grep -qF -e "$2" "$T/out" && ! grep -q '^pr merge' "$T/log" ;;
     esac
 }
-ends() { sed -i "s|^$1\t.*|$1\t$2|" "$T/jobs.700"; } # JOB RESULT
+broken= # set when a preparation failed or changed nothing; the case after it fails then
+change() { # RULE JOB [VALUE]: an awk rule for the lines of the head's run whose job is JOB
+    awk -F '\t' -v OFS='\t' -v job="$2" -v value="${3:-}" "\$1 ~ job { hit = 1; $1 } { print } END { exit !hit }" \
+        "$T/jobs.700" >"$T/changed" && mv "$T/changed" "$T/jobs.700" || broken=1
+}
+ends() { change '$2 = value' "^$1\$" "$2"; } # JOB RESULT
 ends ios skipped
 ends pages-comment skipped
 head_says merges; check "ios by its filter and pages-comment may be skipped" $?
-whole_head; ends 'wasm (jspi)' skipped
+whole_head; ends 'wasm [(]jspi[)]' skipped
 head_says refuses "wasm (jspi) (skipped)"; check "any other skipped job refuses, although the gate passed" $?
 whole_head; ends build-test ''
 head_says refuses "build-test (unknown)"; check "a job without a result refuses" $?
-whole_head; sed -i '/^wasm/d' "$T/jobs.700"
+whole_head; change next '^wasm'
 head_says refuses "wasm (missing)"; check "a job of ci.yml that the run does not have refuses" $?
-whole_head; sed -i 's/^All checks pass/Short run passes/' "$T/jobs.700"
+whole_head; change '$1 = value' '^All checks pass$' 'Short run passes'
 head_says refuses "All checks pass (did not succeed in this run)"; check "a run whose gate has another name, the mark of a short run, refuses" $?
 whole_head; printf '700\tin_progress\t\n' >"$T/head"
 head_says refuses "newest ci run 700 is not finished and green"; check "an unfinished newest run refuses" $?
@@ -308,7 +314,8 @@ printf '700\tcompleted\tcancelled\n' >"$T/head"
 head_says refuses "(completed cancelled)"; check "a cancelled newest run refuses" $?
 : >"$T/head"
 head_says refuses "has no ci run"; check "a head without a ci run refuses" $?
-whole_head
+whole_head; ends no-such-job skipped
+! head_says merges >/dev/null; check "a case whose preparation failed fails" $?
 other() { # "NAME|STATE"...: checks of run 800, next to one of the ci run
     printf 'build-test\tpass\t1m\thttps://example.invalid/runs/700/job/1\t\nios\tskipping\t0\thttps://example.invalid/runs/700/job/2\t\n' >"$T/checks"
     for c in "$@"; do printf '%s\t%s\t0\thttps://example.invalid/runs/800/job/3\t\n' "${c%|*}" "${c#*|}" >>"$T/checks"; done

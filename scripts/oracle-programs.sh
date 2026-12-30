@@ -37,6 +37,9 @@
 # screen with _SAVEIMAGE at fixed calls. The frames are files left in the run
 # directory, so the transcript holds their sha256 and the goldens are hashes.
 # qb64pe runs such an entry under xvfb-run. The checkout itself is never written.
+# The helper also writes poll-hashes.txt, a hash of the screen at every key poll (ADR-1839).
+# It is left out of the transcript's files and compared line by line with
+# expected/ENTRY.hashes.txt, so that a difference names the first poll whose screen differs.
 # An entry may name a sixth field, an exit-input script (an input script as in
 # scripts/xinject.c and QBRT_INPUT, ADR-1055): the program's END waits for a key in a window
 # (ADR-1628), so its keys are typed after it, by xinject under qb64pe and by the headless
@@ -288,14 +291,30 @@ transcript() {
         [ "$status" -ne 124 ] || echo "oracle-programs: $name/$entry run $n: past the ${RUN_TIMEOUT}s limit" >&2
     done < <(grep -v '^#' "$DATA/$name/runs.tsv")
     echo "== files"
-    # The executable is not a file the program left; on Windows the linker names it NAME.exe
-    (cd "$run" && find . -mindepth 1 ! -path "./$(basename "$exe")" ! -path "./$(basename "$exe").exe" | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r p; do
+    # The executable is not a file the program left; on Windows the linker names it NAME.exe.
+    # The screen hashes are compared by hash_diff.
+    (cd "$run" && find . -mindepth 1 ! -path ./poll-hashes.txt ! -path "./$(basename "$exe")" ! -path "./$(basename "$exe").exe" | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r p; do
         if [ -d "$p" ]; then
             printf 'dir %s\n' "$p"
         else
             printf '%s %s %s\n' "$({ sha256sum 2>/dev/null || shasum -a 256; } <"$p" | cut -d' ' -f1)" "$(wc -c <"$p" | tr -d ' ')" "$p"
         fi
     done)
+}
+
+# hash_diff EXPECTED ACTUAL: what differs between two lists of screen hashes ("POLL HASH" lines; either
+# file may be missing), in one phrase; nothing when they are equal
+hash_diff() {
+    [ -f "$1" ] || [ -f "$2" ] || return 0
+    [ -f "$1" ] || { echo "no expected screen hashes; bless them"; return; }
+    [ -f "$2" ] || { echo "the program wrote no screen hashes"; return; }
+    { grep -v '^#' "$1" | sed 's/^/want /'; tr -d '\r' <"$2" | sed 's/^/got /'; } | awk '
+        $1 == "want" { want[++n] = $2 " " $3; next }
+        { m++; if (m <= n && $2 " " $3 != want[m]) { d++; if (!first) first = $2 } }
+        END {
+            if (d) printf "the screen at key poll %s differs, the first of %d in %d polls", first, d, n
+            if (m != n) printf "%s%d key polls instead of %d", d ? "; " : "", m, n
+        }'
 }
 
 declare -A RESULT DETAIL
@@ -376,15 +395,21 @@ for name in "$@"; do
             } >"$exp/$entry.txt"
             RESULT[$id]=blessed
             DETAIL[$id]="$(grep -c '^== run ' "$run.txt") runs"
+            if [ -f "$run/poll-hashes.txt" ]; then
+                { grep '^#' "$exp/$entry.txt"; tr -d '\r' <"$run/poll-hashes.txt"; } >"$exp/$entry.hashes.txt"
+                DETAIL[$id]+=", $(grep -vc '^#' "$exp/$entry.hashes.txt") screen hashes"
+            fi
         elif [ ! -f "$exp/$entry.txt" ]; then
             RESULT[$id]=differs
             DETAIL[$id]="no expected transcript; bless with scripts/dev.sh $0 --bless $name"
-        elif diff <(grep -v '^#' "$exp/$entry.txt") "$run.txt" >"$run.diff"; then
-            RESULT[$id]=pass
-            DETAIL[$id]=""
         else
-            RESULT[$id]=differs
-            DETAIL[$id]="first difference at line $(grep -m1 -E '^[0-9]' "$run.diff" | sed 's/[^0-9].*//') (diff in ${run#"$ROOT"/}.diff)"
+            RESULT[$id]=pass
+            DETAIL[$id]=$(hash_diff "$exp/$entry.hashes.txt" "$run/poll-hashes.txt")
+            [ -z "${DETAIL[$id]}" ] || RESULT[$id]=differs
+            if ! diff <(grep -v '^#' "$exp/$entry.txt") "$run.txt" >"$run.diff"; then
+                RESULT[$id]=differs
+                DETAIL[$id]+="${DETAIL[$id]:+; }first difference at line $(grep -m1 -E '^[0-9]' "$run.diff" | sed 's/[^0-9].*//') (diff in ${run#"$ROOT"/}.diff)"
+            fi
         fi
     done < <(grep -v '^#' "$DATA/$name/runs.tsv")
 
