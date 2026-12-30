@@ -46,7 +46,7 @@ addToLibrary({
     pasted: null, clipOwn: false, clipWrites: 0,
     letGo: null, pace: null, given: 0,
     askLine: null, asked: null, line: null,
-    box: null, boxAnswer: 0, boxKeys: null, padMute: new Map(),
+    box: null, boxAnswer: 0, boxText: null, boxKeys: null, padMute: new Map(),
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -795,7 +795,7 @@ addToLibrary({
     return 1;
   },
 
-  // --- _MESSAGEBOX (docs/adr/1692-*.md) ----------------------------------------
+  // --- _MESSAGEBOX (docs/adr/1692-*.md), _INPUTBOX$ and _COLORCHOOSERDIALOG (docs/adr/1904-*.md) ---------------
 
   // Before every other listener of the program's, from its first box on. While one is open every key is the
   // box's, and what is left of a press that it had, the repeats and the release, is never the program's.
@@ -820,9 +820,10 @@ addToLibrary({
 
   // A box with the title and the text, C strings of the program's: they are only ever set as text. icon and
   // buttons are QBRT_ICON_* and QBRT_BUTTONS_*; chosen is the answer of the default button. Escape is the last
-  // button, as in sdl2.c. Returns 0 when this browser has no such box.
-  qbrt_browser_js_box__deps: ['$qbrtWeb', '$qbrtWebBoxKeys', '$qbrtWebPadsHold', '$qbrtWebGamepads', '$qbrtWebFullscreen', '$qbrtWebQueue', '$UTF8ToString'],
-  qbrt_browser_js_box: (title, text, icon, buttons, chosen) => {
+  // button, as in sdl2.c. ask is a field between the text and the buttons, OK and Cancel: 1 a text, 2 one that is
+  // hidden, both with the C string initial in it, 3 a colour, 0xRRGGBB, and its text. Returns 0 when this browser has no such box.
+  qbrt_browser_js_box__deps: ['$qbrtWeb', '$qbrtWebBoxKeys', '$qbrtWebPadsHold', '$qbrtWebGamepads', '$qbrtWebFullscreen', '$qbrtWebQueue'],
+  qbrt_browser_js_box: (title, text, icon, buttons, chosen, ask, initial, colour) => {
     var s = qbrtWeb, el = document.createElement('dialog');
     if (!s.stage || !el.showModal)
       return 0;
@@ -835,10 +836,14 @@ addToLibrary({
         if (s.box && document.fullscreenElement)
           s.box.show();
       });
+      var place = () => s.box && s.box.place();
+      window.addEventListener('resize', place);
+      if (window.visualViewport)
+        ['resize', 'scroll'].forEach((type) => visualViewport.addEventListener(type, place));
       var style = document.createElement('style');
       style.textContent = `
 .qbrt-box { box-sizing: border-box; scrollbar-width: thin; width: fit-content; min-width: min(18rem, calc(100% - 1rem)); max-width: min(38rem, calc(100% - 1rem));
-  max-height: calc(100% - 1rem); margin: auto; padding: 0; overflow: auto; border: 1px solid #777; border-radius: 10px;
+  max-height: calc(var(--qbrt-box-see, 100%) - 1rem); margin: auto; padding: 0; overflow: auto; border: 1px solid #777; border-radius: 10px;
   background: #262626; color: #eee; color-scheme: dark; font: 16px/1.4 sans-serif; text-align: left; cursor: auto; -webkit-user-select: text; user-select: text; }
 .qbrt-box[open] { display: flex; flex-direction: column; }
 .qbrt-box::backdrop { background: rgba(0, 0, 0, 0.5); }
@@ -852,41 +857,48 @@ addToLibrary({
   border-top: 1px solid #444; }
 .qbrt-box-buttons > button { min-width: 84px; min-height: 44px; padding: 0 1rem; border: 1px solid #777; border-radius: 8px;
   background: #3a3a3a; color: #eee; font: inherit; cursor: pointer; touch-action: manipulation; }
-.qbrt-box-buttons > button:focus { outline: 3px solid #6cf; outline-offset: 1px; }
-@media (max-width: 330px), (max-height: 260px) {
-  .qbrt-box { max-width: calc(100% - 0.4rem); max-height: calc(100% - 0.4rem); }
-  .qbrt-box-text { padding: 0.5rem; gap: 0 0.5rem; }
-  .qbrt-box-buttons { padding: 0.4rem; gap: 0.5rem; }
-  .qbrt-box-buttons > button { min-width: 56px; padding: 0 0.5rem; }
-}
-@media (max-height: 260px) {
-  .qbrt-box { font-size: 14px; }
-  .qbrt-box-text > h2 { font-size: 14px; padding-bottom: 0; }
-  .qbrt-box-text > [role=img] { width: 24px; height: 24px; font: bold 16px/24px sans-serif; }
-  .qbrt-box-buttons > button { min-height: 32px; }
-}
+.qbrt-box-field { flex: none; display: flex; gap: 0.6rem; padding: 0 1rem 1rem; }
+.qbrt-box-field > input { box-sizing: border-box; flex: 1; width: 0; min-width: 0; height: 44px; margin: 0; padding: 0 0.6rem; border: 1px solid #777;
+  border-radius: 8px; background: #111; color: #eee; font: 16px/1.4 sans-serif; }
+.qbrt-box-field > input::selection { background: #2a6fb0; color: #fff; }
+.qbrt-box-field > input[type=color] { padding: 0.3rem; cursor: pointer; }
+.qbrt-box-field > input[aria-invalid=true] { border-color: #f66; color: #f99; }
+.qbrt-box-buttons > button:focus, .qbrt-box-field > input:focus { outline: 3px solid #6cf; outline-offset: 1px; }
+.qbrt-box-small { max-width: calc(100% - 0.4rem); max-height: calc(var(--qbrt-box-see, 100%) - 0.4rem); }
+.qbrt-box-small > .qbrt-box-text { padding: 0.5rem; gap: 0 0.5rem; }
+.qbrt-box-small > .qbrt-box-field { padding: 0 0.5rem 0.5rem; }
+.qbrt-box-small > .qbrt-box-buttons { padding: 0.4rem; gap: 0.5rem; }
+.qbrt-box-small > .qbrt-box-buttons > button { min-width: 56px; padding: 0 0.5rem; }
+.qbrt-box-low { font-size: 14px; }
+.qbrt-box-low > .qbrt-box-text > h2 { font-size: 14px; padding-bottom: 0; }
+.qbrt-box-low > .qbrt-box-text > [role=img] { width: 24px; height: 24px; font: bold 16px/24px sans-serif; }
+.qbrt-box-low > .qbrt-box-field > input { height: 32px; }
+.qbrt-box-low > .qbrt-box-buttons > button { min-height: 32px; }
 `;
       document.head.appendChild(style);
     }
     var set = [[['OK', 1]], [['OK', 1], ['Cancel', 0]], [['Yes', 1], ['No', 0]], [['Yes', 1], ['No', 2], ['Cancel', 0]]][buttons];
-    var [sign, kind, colour] = [['i', 'Information', ''], ['!', 'Warning', '#a86a00'], ['\u{D7}', 'Error', '#b02a2a'], ['?', 'Question', '']][icon];
-    // (a carriage return is a line end too, as in the system's boxes)
-    var plain = (ptr) => UTF8ToString(ptr).replace(/\r\n?/g, '\n');
+    var [sign, kind, tint] = [['i', 'Information', ''], ['!', 'Warning', '#a86a00'], ['\u{D7}', 'Error', '#b02a2a'], ['?', 'Question', '']][icon];
+    // (a carriage return is a line end too, as in the system's boxes; UTF8ToString takes a byte that is no UTF-8
+    // for the beginning of a longer character)
+    var plain = (ptr) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(HEAPU8.slice(ptr, HEAPU8.indexOf(0, ptr))).replace(/\r\n?/g, '\n');
     var add = (parent, tag, content) => {
       var child = document.createElement(tag);
       child.textContent = content || '';
       return parent.appendChild(child);
     };
     el.className = 'qbrt-box';
-    el.setAttribute('role', 'alertdialog');
-    var body = add(el, 'div'), foot = add(el, 'div');
+    el.setAttribute('role', ask ? 'dialog' : 'alertdialog');
+    var body = add(el, 'div'), row = ask ? add(el, 'div') : null, foot = add(el, 'div');
+    // field has what the program gets; line is what one types in: the same, or for a colour its text beside it
+    var field = row && add(row, 'input'), line = ask === 3 ? add(row, 'input') : field, fields = row ? Array.from(row.children) : [];
     body.className = 'qbrt-box-text';
     body.tabIndex = -1;
     foot.className = 'qbrt-box-buttons';
     var mark = add(body, 'span', sign);
     mark.setAttribute('role', 'img');
     mark.setAttribute('aria-label', kind);
-    mark.style.background = colour;
+    mark.style.background = tint;
     title = plain(title);
     el.setAttribute('aria-label', title || kind);
     if (title)
@@ -894,8 +906,35 @@ addToLibrary({
     var words = add(body, 'p', plain(text));
     words.id = 'qbrt-box-words';
     el.setAttribute('aria-describedby', words.id);
-    var all = set.map(([label]) => add(foot, 'button', label));
-    var first = Math.max(0, set.findIndex(([, value]) => value === chosen)), last = all.length - 1;
+    // what can have the focus: the fields and the buttons
+    var all = fields.concat(set.map(([label]) => add(foot, 'button', label)));
+    var first = field ? 0 : Math.max(0, set.findIndex(([, value]) => value === chosen)), last = all.length - 1;
+    if (field) {
+      row.className = 'qbrt-box-field';
+      field.type = ['text', 'password', 'color'][ask - 1];
+      field.setAttribute('aria-label', words.textContent || title || (ask === 3 ? 'Colour' : 'Text'));
+      for (var [name, value] of [['autocomplete', ask === 2 ? 'new-password' : 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false'], ['enterkeyhint', 'done']])
+        line.setAttribute(name, value);
+      field.value = ask === 3 ? '#' + colour.toString(16).padStart(6, '0') : plain(initial).replace(/\n/g, ' ');
+    }
+    var given = field && field.value;
+    // the colour typed as text goes to the field; false: it is none
+    var typed = () => {
+      var hex = /^\s*#?([0-9a-f]{6})\s*$/i.exec(line.value);
+      if (hex)
+        field.value = '#' + hex[1].toLowerCase();
+      line.setAttribute('aria-invalid', !hex);
+      return !!hex;
+    };
+    if (ask === 3) {
+      line.setAttribute('aria-label', 'The colour as #rrggbb');
+      line.value = given;
+      line.addEventListener('input', typed);
+      field.addEventListener('input', () => {
+        line.value = field.value;
+        typed();
+      });
+    }
     // a frame's program (tools/web-run/program.js) has a page around it, with a button that stops it
     var framed = window.parent !== window, entered = true;
     // a pointer's press counts when it began in this box, and not in its first moment: a finger that was on the
@@ -910,9 +949,36 @@ addToLibrary({
     // a key's or a screen reader's click has no pointer; older browsers' clicks do not say which one
     var meant = (e) => (e.pointerType === undefined ? !e.detail : !e.pointerType) ||
                        (e.pointerId === undefined ? presses.size > 0 : presses.has(e.pointerId));
+    // the keys pressed in this box: one that was down before it types nothing
+    var mine = new Set();
+    // whether a key is the text field's, to edit its text; the browser's others would end the program
+    var edits = (e) => {
+      if (e.isComposing || e.keyCode === 229)
+        return true;
+      var key = e.key || '', command = (e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph') && !(e.ctrlKey && e.altKey);
+      if (e.repeat && !mine.has(e.code))
+        return false;
+      if (Array.from(key).length === 1)
+        return !command || /^[acvxyz]$/i.test(key) || key.charCodeAt(0) > 127 && /^Key[ACVXYZ]$/.test(e.code);
+      return /^(Dead|Process|Unidentified|Backspace|Delete)$/.test(key) || !e.altKey && /^(Home|End|ArrowLeft|ArrowRight|Insert)$/.test(key);
+    };
     var pads = new Map();
     var box = {
+      // Over the part of the page that can be seen: a phone's keyboard covers a part of it, and tells only the
+      // visualViewport. Not in a page that a person has zoomed.
+      place: () => {
+        var vv = window.visualViewport, page = document.documentElement;
+        var see = vv && Math.abs(vv.scale - 1) < 0.01 ? vv : { offsetLeft: 0, offsetTop: 0, width: page.clientWidth, height: page.clientHeight };
+        el.style.inset = [see.offsetTop, page.clientWidth - see.offsetLeft - see.width, page.clientHeight - see.offsetTop - see.height, see.offsetLeft]
+          .map((n) => Math.max(0, n) + 'px').join(' ');
+        el.style.setProperty('--qbrt-box-see', see.height + 'px');
+        el.classList.toggle('qbrt-box-low', see.height <= 260);
+        el.classList.toggle('qbrt-box-small', see.height <= 260 || see.width <= 330);
+        if (fields.includes(document.activeElement))
+          document.activeElement.scrollIntoView({ block: 'nearest' });
+      },
       show: () => {
+        box.place();
         var at = all.indexOf(document.activeElement);
         if (el.open)
           el.close();
@@ -975,10 +1041,17 @@ addToLibrary({
       // true: the key is the browser's
       key: (e) => {
         var at = all.indexOf(document.activeElement), page = body.clientHeight * 0.9;
+        if (!e.repeat)
+          mine.add(e.code);
+        var typing = at >= 0 && all[at] === line;
+        if (typing && edits(e))
+          return true;
         var by = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page, Home: -body.scrollHeight, End: body.scrollHeight }[e.key];
         if (e.key === 'Enter' || e.key === ' ') {
           // a repeat is of a key that was down before the box came
-          if (!e.repeat)
+          if (!e.repeat && ask === 3 && at === 0 && e.key === ' ')
+            field.click(); // the browser's choice of colours
+          else if (!e.repeat)
             answer(at < 0 ? first : at);
         } else if (e.key === 'Escape') {
           if (!e.repeat)
@@ -990,7 +1063,7 @@ addToLibrary({
             return true;
           if (e.isTrusted && !e.repeat)
             Module['qbrtLeave']();
-        } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        } else if (e.key === 'Tab' || !typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
           var step = e.key === 'ArrowLeft' || e.key === 'Tab' && e.shiftKey ? last : 1;
           all[at < 0 ? first : (at + step) % all.length].focus();
         } else if (by) {
@@ -1003,13 +1076,50 @@ addToLibrary({
       if (s.box !== box)
         return;
       s.boxAnswer = value;
+      s.boxText = value && field && (ask === 3 || field.value !== given) ? field.value : null;
       box.close();
     };
-    var answer = (i) => end(set[i][1]);
+    // a field's Enter is OK, which waits for a colour if the text is none
+    var answer = (i) => {
+      var value = set[Math.max(0, i - fields.length)][1];
+      if (value && ask === 3 && !typed()) {
+        line.focus();
+        line.select();
+        return;
+      }
+      end(value);
+    };
     all.forEach((b, i) => {
+      if (fields.includes(b))
+        return;
       b.type = 'button';
       b.addEventListener('click', (e) => meant(e) && answer(i));
     });
+    if (field) {
+      field.addEventListener('click', (e) => meant(e) || e.preventDefault());
+      // Enter of a keyboard that gives no key for it
+      line.addEventListener('beforeinput', (e) => {
+        if (e.inputType === 'insertLineBreak') {
+          e.preventDefault();
+          answer(0);
+        }
+      });
+      // Not the program's clipboard, which the window's listener would make it. A line break is a space in every
+      // browser, as it is in qb64pe's answer.
+      line.addEventListener('paste', (e) => {
+        e.stopPropagation();
+        var pasted = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        if (!/[\r\n]/.test(pasted))
+          return;
+        e.preventDefault();
+        line.setRangeText(pasted.replace(/[\r\n]+$/, '').replace(/\r\n?|\n/g, ' '), line.selectionStart, line.selectionEnd, 'end');
+        if (ask === 3)
+          typed();
+      });
+      // The first focus selects the text, so typing replaces it. Not before: select() takes the focus, also from
+      // the page around
+      line.addEventListener('focus', () => line.select(), { once: true });
+    }
     if (Module['qbrtLeave'])
       all[0].title = 'Shift+Tab leaves this box.';
     // the first focus that comes from the page around is the default button's
@@ -1047,6 +1157,15 @@ addToLibrary({
     if (qbrtWeb.box)
       qbrtWeb.box.pads();
     return qbrtWeb.box ? -1 : qbrtWeb.boxAnswer;
+  },
+
+  // What the field of the last box had at OK, for the program alone: a text, or a colour as #rrggbb. 0: the text
+  // that the program gave, which nobody has changed.
+  qbrt_browser_js_box_text__deps: ['$qbrtWeb', '$stringToNewUTF8'],
+  qbrt_browser_js_box_text: () => {
+    var text = qbrtWeb.boxText;
+    qbrtWeb.boxText = null;
+    return text === null ? 0 : stringToNewUTF8(text);
   },
 
   // Every program links this call, so it carries what the page uses:

@@ -30,7 +30,7 @@ Requirements that follow from running an outside program:
 - **The window stays alive.** The dialog blocks the program (ADR-1343, point 7); the window keeps presenting and handling events while the dialog is open, where the platform allows it.
 - **Headless and test runs never open a dialog.** The headless backend answers as cancelled without looking for a tool. No test run opens a dialog on a desktop; tests of the dialog path substitute a stand-in for the tool.
 
-Not changed: the headless backend, libretro, Android, iOS and the browser keep ADR-1343's results (the browser's `_MESSAGEBOX` until ADR-1692), and Windows follows qb64pe on Windows (#365).
+Not changed: the headless backend, libretro, Android, iOS and the browser keep ADR-1343's results (the browser's `_MESSAGEBOX` until ADR-1692, its `_INPUTBOX$` and `_COLORCHOOSERDIALOG` until ADR-1904), and Windows follows qb64pe on Windows (#365).
 
 The browser's `_MESSAGEBOX` was left open here; ADR-1692 makes it a box of the page's own.
 
@@ -44,7 +44,7 @@ The browser's `_MESSAGEBOX` was left open here; ADR-1692 makes it a box of the p
 - **Answers.** An open dialog's answer must be a file that can be opened (of several, the ones that cannot are left out), a save dialog's a valid name in a directory that exists, a folder dialog's a directory that can be read; otherwise the program gets "". A colour has alpha 255.
 - **`_INPUTBOX$`** asks for a password, with the text hidden, when the initial text is given and is "" (Decision, point 4).
 - **`_MESSAGEBOX`.** SDL shows its message box on the thread of the window and returns when it is answered, so the window does not present meanwhile. Closing the box is a cancel. If SDL cannot show a box, the answer is the cancelled one.
-- **Other targets.** Android and iOS show SDL's message box and answer the other dialogs as cancelled; the Switch, the Vita and the Wii U answer all of them as cancelled, as headless and libretro do, and the browser but for `_MESSAGEBOX` (ADR-1692).
+- **Other targets.** Android and iOS show SDL's message box and answer the other dialogs as cancelled; the Switch, the Vita and the Wii U answer all of them as cancelled, as headless and libretro do, and the browser but for `_MESSAGEBOX` (ADR-1692), `_INPUTBOX$` and `_COLORCHOOSERDIALOG` (ADR-1904).
 
 ## Alternatives rejected
 

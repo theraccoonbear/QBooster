@@ -454,7 +454,7 @@ _ALL	window	_ALLOWFULLSCREEN _ALL, _ALL		Clause word of _ALLOWFULLSCREEN
 _ALLOWFULLSCREEN	window	_ALLOWFULLSCREEN _OFF
 _CLIPBOARD$	window	_CLIPBOARD$ = "x"\nPRINT _CLIPBOARD$	platform-limited	Host clipboard; in the browser the system's text comes only when the user pastes; the program's own in libretro
 _CLIPBOARDIMAGE	window	_CLIPBOARDIMAGE = 0\nPRINT _CLIPBOARDIMAGE	platform-limited	The program's own image on every target
-_COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
+_COLORCHOOSERDIALOG	window	PRINT _COLORCHOOSERDIALOG	platform-limited	The system's dialog tool on a desktop, in the browser a box of the page's; the cancelled answer elsewhere
 _DESKTOPHEIGHT	window	PRINT _DESKTOPHEIGHT	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
 _DESKTOPWIDTH	window	PRINT _DESKTOPWIDTH	platform-limited	Desktop size; the screen's size in the browser, 0 in libretro
 _DROPPEDFILE	window	PRINT _DROPPEDFILE	platform-limited	Drag and drop from the desktop
@@ -462,7 +462,7 @@ _DROPPEDFILE$	window	PRINT _DROPPEDFILE$(1)	platform-limited	Drag and drop from 
 _FINISHDROP	window	_FINISHDROP	platform-limited	Drag and drop from the desktop
 _FULLSCREEN	window	_FULLSCREEN\nPRINT _FULLSCREEN
 _ICON	window	_ICON	platform-limited	Window icon; the page's icon in the browser; none in libretro or mobile
-_INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	The system's dialog tool on a desktop; the cancelled answer elsewhere
+_INPUTBOX$	window	PRINT _INPUTBOX$("t", "m")	platform-limited	The system's dialog tool on a desktop, in the browser a box of the page's; the cancelled answer elsewhere
 _MESSAGEBOX	window	_MESSAGEBOX "t", "m"	platform-limited	SDL's message box, in the browser a box of the page's; the cancelled answer elsewhere
 _MIDDLE	window	_SCREENMOVE _MIDDLE	platform-limited	Clause word of _SCREENMOVE
 _NOTIFYPOPUP	window	_NOTIFYPOPUP "t", "m"	platform-limited	The system's notification tool on a desktop; no effect elsewhere
