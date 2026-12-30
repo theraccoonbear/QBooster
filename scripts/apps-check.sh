@@ -17,7 +17,8 @@
 # credit: author, repo (https) and licence_file, the file of its repository that holds the
 # licence text, which is published with it. An app may name what a touch
 # screen gives it (touch: "pad", or dpad and buttons of a label and a key code; docs/adr/1668-*.md);
-# one that does not gets the device's own keyboard (docs/adr/1779-*.md).
+# one that does not gets the device's own keyboard (docs/adr/1779-*.md). qbasic_sound true builds its page
+# with qbooster --qbasic-sound (docs/adr/1914-*.md).
 #
 # The site (scripts/web-site.sh's output): index.html, gallery.js, gallery.css,
 # apps.json and runtime/page.js are present; every publishable app has
@@ -67,6 +68,10 @@ for ((i = 0; i < n; i++)); do
         [ -n "$(field ".$k")" ] || die "$at: no $k"
     done
     [ "$(jq -r ".apps[$i].publishable | type" "$MANIFEST")" = boolean ] || die "$at: publishable must be true or false"
+    case "$(jq -r ".apps[$i].qbasic_sound | type" "$MANIFEST")" in
+    boolean | null) ;;
+    *) die "$at: qbasic_sound must be true or false" ;;
+    esac
     jq -e ".apps[$i].size_budget_mb | type == \"number\" and . > 0" "$MANIFEST" >/dev/null || die "$at: size_budget_mb must be a positive number"
     # what a touch screen gives the program (docs/adr/1779-*.md): that every code is a key keys.js
     # knows is checked by scripts/browser-touch-keys-test.sh and scripts/browser-keyboard-test.sh

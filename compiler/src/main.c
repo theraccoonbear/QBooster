@@ -1,11 +1,13 @@
 /* qbooster: translate a QB64 BASIC program to C99.
  *
- * usage: qbooster [--watchdog] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]
+ * usage: qbooster [--watchdog] [--qbasic-sound] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]
  *                                                    (default output: stdout)
  *        qbooster --asyncify-runtime
  *
  * --watchdog: a budget check on every loop back-edge, so that a host-driven
  * program yields from a loop that reads no input or time (ADR-1062).
+ * --qbasic-sound: after PLAY "MB", SOUND and PLAY wait while the queue is full, as
+ * in a DOS build; without it the queue has no limit, as in qb64pe (ADR-1914).
  * --split-size BYTES: a program whose SUBs and FUNCTIONs come to more than
  * BYTES of C is written as several files that compile separately, each part
  * holding up to BYTES of them (ADR-1309); 0 writes one file. The default is
@@ -30,7 +32,7 @@
 
 static void usage(void) {
     fprintf(stderr, "usage: " QBOOSTER_TOOL_NAME
-                    " [--watchdog] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]\n"
+                    " [--watchdog] [--qbasic-sound] [--split-size BYTES] [--asyncify-list LIST] INPUT.bas [-o OUTPUT.c]\n"
                     "       " QBOOSTER_TOOL_NAME " --asyncify-runtime\n");
     exit(2);
 }
@@ -55,6 +57,8 @@ int main(int argc, char **argv) {
             out = argv[i];
         } else if (!strcmp(argv[i], "--watchdog")) {
             emit_set_watchdog(1);
+        } else if (!strcmp(argv[i], "--qbasic-sound")) {
+            emit_set_qbasic_sound(1);
         } else if (!strcmp(argv[i], "--split-size")) {
             if (++i >= argc || !argv[i][0] || strspn(argv[i], "0123456789") != strlen(argv[i]))
                 usage();
