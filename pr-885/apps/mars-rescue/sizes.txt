@@ -3,6 +3,6 @@
 217141 asyncify/mars22.wasm
 714 config.js
 1027 credits.html
-6064 index.html
+6255 index.html
 129988 jspi/mars22.js
 192157 jspi/mars22.wasm
