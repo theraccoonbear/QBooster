@@ -373,7 +373,8 @@ const checks = {
       const run = await box('document.getElementById("run")');
       await tap((run[0] + run[2]) / 2, (run[1] + run[3]) / 2);
       await t.wait('running', 'error');
-      await until('its text', () => t.inFrame('document.getElementById("console").textContent.length > 200000').catch(() => false), 20000);
+      // a phone keeps 20,000 lines of the six characters (docs/adr/1842-*.md)
+      await until('its text', () => t.inFrame('document.getElementById("console").textContent.length > 100000').catch(() => false), 20000);
       const stop = await box('document.getElementById("stop")'), at = Date.now();
       await tap((stop[0] + stop[2]) / 2, (stop[1] + stop[3]) / 2);
       expect('after Stop during ' + what, (await t.wait('idle')).frames, 0);
