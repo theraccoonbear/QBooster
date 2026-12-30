@@ -38,8 +38,10 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   const look = () => page.eval(LOOK);
   const output = () => page.eval('qbrtPage.output');
   // a box that no earlier call has given
+  let since = 0;
   const opened = async (what) => {
-    await until(what + ': a box', () => page.eval(`(() => { const el = ${BOX}; if (!el || el.dataset.seen) return false; el.dataset.seen = 1; return true; })()`), 5000);
+    await until(what + ': a box', () => page.eval(`(() => { const el = ${BOX}; if (!el || el.dataset.seen) return false; el.dataset.seen = 1; return true; })()`), 5000, 20);
+    since = Date.now();
     return look();
   };
   const down = (code, key, extra) => page.key('keyDown', code, key, 0, extra);
@@ -56,7 +58,12 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
       await page.mouse('mouseReleased', x, y, 'left');
     }
   };
-  const choose = async (label) => { const v = await look(); await point(middle(v.buttons[v.labels.indexOf(label)])); };
+  // a press in the first 300 ms of a box does not count
+  const choose = async (label) => {
+    const v = await look();
+    await sleep(Math.max(0, since + 330 - Date.now()));
+    await point(middle(v.buttons[v.labels.indexOf(label)]));
+  };
 
   if (kind === 'keys') {
     const type = await page.eval('qbrtConfig.args.concat(new URLSearchParams(location.search).get("args") || []).pop()');
@@ -150,6 +157,35 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
       await choose('No');
       await gives(name + ': No', answered(2));
     }
+    // a finger that was down before the box came does not answer it, wherever it is lifted
+    for (const ms of [0, 60, 200]) {
+      const asks = { text: 'Unseen' };
+      const at = middle((await ask('yesnocancel', asks)).buttons[0]);
+      await choose('Cancel');
+      await gives('a box where the finger will be', answered(0));
+      await page.finger('start', 4, ...at);
+      await gives('a finger on the canvas', ['mouse-1']);
+      const v = await ask('yesnocancel', asks);
+      check('Yes is under the finger', at[0] > v.buttons[0][0] && at[0] < v.buttons[0][2] && at[1] > v.buttons[0][1] && at[1] < v.buttons[0][3], [at, v.buttons]);
+      await sleep(ms);
+      await page.finger('end', 4);
+      await sleep(150);
+      check('a finger lifted ' + ms + ' ms after the box came does not answer', !!await look());
+      await choose('No');
+      await gives('a new tap does', [...answered(2), 'mouse 0']);
+    }
+    // nor does a tap in its first moment, nor the second of two taps the box that comes after the first
+    await ask('ok', { n: 2 });
+    await point(middle((await look()).buttons[0]));
+    await sleep(100);
+    check('a tap in the first moment does not answer', !!await look() && await page.eval(BOX + '.dataset.seen') === '1');
+    await choose('OK');
+    await sleep(100);
+    await point(middle((await opened('the second box')).buttons[0]));
+    await sleep(100);
+    check('a double tap answers one box', !!await look());
+    await choose('OK');
+    await gives('two boxes', ['answer 1', 'answer 1', 'down 0  0']);
     // the phone's keyboard goes with the focus, and comes back with it
     await point(await bar('open'));
     await until('the keyboard', typing);
@@ -302,6 +338,28 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   await release();
   await gives('the next click', ['mouse-1', 'mouse 0']);
 
+  // a double click answers one of two boxes at the same place; a click without a pointer, as a screen reader's, counts at once
+  let u = await ask('ok', { n: 2 });
+  await choose('OK');
+  await sleep(60);
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await page.mouse(type, ...middle(u.buttons[0]), 'left', { clickCount: 2 });
+  await opened('the second box after a double click');
+  await sleep(100);
+  check('a double click answers one box', !!await look());
+  await page.eval(BOX + '.querySelector("button").click()');
+  await gives('a click without a pointer', ['answer 1', 'answer 1', 'down 0  0']);
+
+  // the wheel is not the program's under a box, on the canvas beside it either
+  const wheel = () => page.mouse('mouseWheel', x, y, 'none', { deltaX: 0, deltaY: 100 });
+  await wheel();
+  await gives('the wheel', ['wheel 1']);
+  await ask('ok');
+  await wheel();
+  await sleep(100);
+  await press('Enter');
+  await gives('the wheel beside the box', answered(1));
+
   // a controller
   await page.eval(`fp.make(0, 'Test pad (STANDARD GAMEPAD Vendor: 045e Product: 028e)', 'standard', 17, 4)`);
   await sleep(200);
@@ -309,12 +367,43 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   await until('a button of the controller', async () => (await lines()).pop() === 'pad-1', 3000);
   read = (await lines()).length;
   await ask('ok');
-  for (const v of [0, 1, 0]) {
-    await page.eval(`fp.button(0, 0, ${v})`);
-    await sleep(60);
-  }
+  await page.eval('fp.button(0, 0, 0)');
+  await sleep(60);
   await press('Enter');
-  await gives('the controller is let go, and not read while the box is open', [...answered(1), 'pad 0']);
+  await gives('the controller is let go when the box comes', [...answered(1), 'pad 0']);
+  // it answers a box: A is Enter, B Escape, the d-pad and the stick move, and the program gets none of it
+  const pad = async (...sets) => { for (const js of sets) { await page.eval(js); await sleep(50); } };
+  const set = (i, v) => `fp.button(0, ${i}, ${v})`, tap = (i) => [set(i, 1), set(i, 0)];
+  for (const [what, moves, want] of [['A', [], 1], ['right, A', tap(15), 2], ['left, A', tap(14), 0], ['right twice, A', [...tap(15), ...tap(15)], 0],
+    ['the stick right, A', ['fp.axis(0, 0, 1)', 'fp.axis(0, 0, 0)'], 2], ['the stick left, A', ['fp.axis(0, 0, -1)', 'fp.axis(0, 0, 0)'], 0]]) {
+    await ask('yesnocancel');
+    await pad('1', ...moves, ...tap(0));
+    await gives('controller: ' + what, answered(want));
+  }
+  await ask('okcancel');
+  await pad('1', ...tap(1));
+  await gives('controller: B', answered(0));
+  // A is down before the box: the press that answers is a new one, and the program gets that only when it is a newer one
+  await pad(set(0, 1));
+  await gives('A', ['pad-1']);
+  await ask('ok', { n: 2 });
+  await sleep(100);
+  check('A held into a box does not answer', !!await look());
+  await pad(set(0, 0), set(0, 1));
+  await opened('the second box');
+  await sleep(100);
+  check('A held on does not answer the next box', !!await look());
+  await pad(set(0, 0), set(0, 1));
+  await gives('A held after the boxes', ['answer 1', 'answer 1', 'down 0  0', 'pad 0']);
+  await pad(set(0, 0));
+  await gives('its release', []);
+  await pad(set(0, 1), set(0, 0));
+  await gives('A again', ['pad-1', 'pad 0']);
+  await ask('ok', { text: LONG });
+  await pad('1', set(13, 1), set(13, 0));
+  check('the d-pad scrolls', (await look()).top > 10, (await look()).top);
+  await pad(...tap(0));
+  await gives('A in a long text', answered(1));
   await page.eval('fp.drop(0)');
   await sleep(100);
   read = (await lines()).length;
@@ -338,6 +427,28 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   check('PageDown and Down go on', (await look()).top > 200, (await look()).top);
   await press('Escape');
   await gives('Escape in a long text', answered(0));
+
+  // small stages, as in a page around: every button and a part of the text is there
+  for (const [w, h] of [[320, 180], [240, 135], [160, 90]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await until(w + ' by ' + h, () => page.eval(`innerWidth === ${w} && innerHeight === ${h}`));
+    v = await ask('yesnocancel', { title: 'Save the program?', text: 'It has changed since it was last saved.' });
+    if (shot)
+      await shot('box-' + w);
+    if (w > 200) {
+      inside(w + ' by ' + h, v);
+      check(w + ': the buttons are in one row', v.buttons[0][1] === v.buttons[2][1], v.buttons);
+      check(w + ': three lines', v.body[3] - v.body[1] >= 60, v.body);
+    }
+    await press('Tab');
+    await press('Tab');
+    v = await look();
+    check(w + ': Cancel comes into sight', v.focus === 2 && v.buttons[2][0] >= 0 && v.buttons[2][1] >= 0 && v.buttons[2][2] <= w && v.buttons[2][3] <= h, v.buttons);
+    await press('Enter');
+    await gives(w + ' by ' + h, answered(0));
+  }
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await until('the size as before', () => page.eval('innerWidth > 1000'));
 
   // the page is idle while the program waits, and sound goes on
   await page.eval('__sound.record(Module.qbrtState().audio)');
@@ -372,6 +483,17 @@ export async function box(page, { say, fail, shot, begin, kind }, touch) {
   inside('full screen came after the box', await look());
   await choose('Yes');
   await gives('Yes in full screen', answered(1));
+  await page.eval('document.exitFullscreen()');
+  await until('the end of full screen', async () => !await full());
+  // the default button keeps the focus when the focus was on the text
+  v = await ask('yesno', { chosen: 0 });
+  await point(middle(v.body));
+  await fill();
+  await until('full screen under a box again', full);
+  await sleep(100);
+  same('the button with the focus in full screen', (await look()).focus, 1);
+  await press('Enter');
+  await gives('No, the default', answered(0));
   await page.eval('document.exitFullscreen()');
   await until('the end of full screen', async () => !await full());
   // the program's own request waits for the end of the box

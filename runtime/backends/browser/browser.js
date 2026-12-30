@@ -25,7 +25,7 @@
 //     paste by the user brings the system's text to the program
 //     (docs/adr/1709-*.md).
 //   message boxes: _MESSAGEBOX is a modal dialog element over the stage; while it is open no key,
-//     pointer or gamepad is the program's (docs/adr/1692-*.md).
+//     pointer or gamepad is the program's, and all of them can answer it (docs/adr/1692-*.md).
 //   audio: each pushed block becomes an AudioBuffer scheduled right after the
 //     one before in its queue, voices 0 to 3 of SOUND and PLAY and then the raw
 //     samples (docs/adr/1622-*.md); the raw frames still scheduled are _SNDRAWLEN's queue.
@@ -46,7 +46,7 @@ addToLibrary({
     pasted: null, clipOwn: false, clipWrites: 0,
     letGo: null, pace: null, given: 0,
     askLine: null, asked: null, line: null,
-    box: null, boxAnswer: 0, boxKeys: null,
+    box: null, boxAnswer: 0, boxKeys: null, padMute: new Map(),
   },
 
   $qbrtWebLayout__deps: ['$qbrtWeb'],
@@ -202,6 +202,8 @@ addToLibrary({
     });
     window.addEventListener('focus', () => {
       s.blurred = false;
+      if (s.box)
+        s.box.enter();
       qbrtWebPadsHold();
       qbrtWebQueue(2, 0, 1, 0, 0, 0);
     });
@@ -455,7 +457,13 @@ addToLibrary({
         seen.add(g.index);
         var p = s.pads.get(g.index);
         var std = g.mapping === 'standard';
-        var now = std ? qbrtTouch.fromStandard(g)
+        // the button that has answered a message box is up for the program until it is released
+        var mute = s.padMute.get(g.index);
+        if (mute !== undefined && !(g.buttons[mute] && g.buttons[mute].pressed)) {
+          s.padMute.delete(g.index);
+          mute = undefined;
+        }
+        var now = std ? qbrtTouch.fromStandard({ axes: g.axes, buttons: g.buttons.map((b, i) => i === mute ? { pressed: false, value: 0 } : b) })
                       : { buttons: Array.from(g.buttons, (b) => b.pressed ? 1 : 0), axes: Array.from(g.axes) };
         if (!p || p.gid !== g.id || p.std !== std) {
           if (p) {
@@ -787,10 +795,9 @@ addToLibrary({
       return;
     e.stopImmediatePropagation();
     // the browser may copy a part of the text; its other keys (F5) would end the program
-    if (!((e.ctrlKey || e.metaKey) && e.code === 'KeyC'))
+    var copies = (e.ctrlKey || e.metaKey) && e.code === 'KeyC';
+    if (!(box && press && box.key(e)) && !copies)
       e.preventDefault();
-    if (box && press)
-      box.key(e);
   },
 
   // A box with the title and the text, C strings of the program's: they are only ever set as text. icon and
@@ -812,12 +819,12 @@ addToLibrary({
       });
       var style = document.createElement('style');
       style.textContent = `
-.qbrt-box { box-sizing: border-box; width: fit-content; min-width: min(18rem, calc(100% - 1rem)); max-width: min(38rem, calc(100% - 1rem));
-  max-height: calc(100% - 1rem); margin: auto; padding: 0; overflow: hidden; border: 1px solid #777; border-radius: 10px;
+.qbrt-box { box-sizing: border-box; scrollbar-width: thin; width: fit-content; min-width: min(18rem, calc(100% - 1rem)); max-width: min(38rem, calc(100% - 1rem));
+  max-height: calc(100% - 1rem); margin: auto; padding: 0; overflow: auto; border: 1px solid #777; border-radius: 10px;
   background: #262626; color: #eee; color-scheme: dark; font: 16px/1.4 sans-serif; text-align: left; cursor: auto; -webkit-user-select: text; user-select: text; }
 .qbrt-box[open] { display: flex; flex-direction: column; }
 .qbrt-box::backdrop { background: rgba(0, 0, 0, 0.5); }
-.qbrt-box-text { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; display: grid;
+.qbrt-box-text { flex: 0 1 auto; min-height: 3rem; overflow: auto; overscroll-behavior: contain; padding: 1rem; display: grid;
   grid-template-columns: auto 1fr; gap: 0 0.8rem; outline: none; }
 .qbrt-box-text > :not([role=img]) { grid-column: 2; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qbrt-box-text > h2 { font: bold 17px/1.4 sans-serif; padding-bottom: 0.4rem; }
@@ -828,6 +835,18 @@ addToLibrary({
 .qbrt-box-buttons > button { min-width: 84px; min-height: 44px; padding: 0 1rem; border: 1px solid #777; border-radius: 8px;
   background: #3a3a3a; color: #eee; font: inherit; cursor: pointer; touch-action: manipulation; }
 .qbrt-box-buttons > button:focus { outline: 3px solid #6cf; outline-offset: 1px; }
+@media (max-width: 330px), (max-height: 260px) {
+  .qbrt-box { max-width: calc(100% - 0.4rem); max-height: calc(100% - 0.4rem); }
+  .qbrt-box-text { padding: 0.5rem; gap: 0 0.5rem; }
+  .qbrt-box-buttons { padding: 0.4rem; gap: 0.5rem; }
+  .qbrt-box-buttons > button { min-width: 56px; padding: 0 0.5rem; }
+}
+@media (max-height: 260px) {
+  .qbrt-box { font-size: 14px; }
+  .qbrt-box-text > h2 { font-size: 14px; padding-bottom: 0; }
+  .qbrt-box-text > [role=img] { width: 24px; height: 24px; font: bold 16px/24px sans-serif; }
+  .qbrt-box-buttons > button { min-height: 32px; }
+}
 `;
       document.head.appendChild(style);
     }
@@ -859,15 +878,65 @@ addToLibrary({
     el.setAttribute('aria-describedby', words.id);
     var all = set.map(([label]) => add(foot, 'button', label));
     var first = Math.max(0, set.findIndex(([, value]) => value === chosen)), last = all.length - 1;
+    // a frame's program (tools/web-run/program.js) has a page around it, with a button that stops it
+    var framed = window.parent !== window, entered = true;
+    // a pointer's press counts when it began in this box, and not in its first moment: a finger that was on the
+    // canvas, or the second tap of two, would answer what nobody has read
+    var shown = performance.now(), presses = new Set();
+    el.addEventListener('pointerdown', (e) => {
+      if (e.timeStamp - shown > 300)
+        presses.add(e.pointerId);
+      else
+        presses.delete(e.pointerId);
+    }, true);
+    // a key's or a screen reader's click has no pointer; older browsers' clicks do not say which one
+    var meant = (e) => (e.pointerType === undefined ? !e.detail : !e.pointerType) ||
+                       (e.pointerId === undefined ? presses.size > 0 : presses.has(e.pointerId));
+    var pads = new Map();
     var box = {
       show: () => {
-        var at = Math.max(0, all.indexOf(document.activeElement));
+        var at = all.indexOf(document.activeElement);
         if (el.open)
           el.close();
-        else
-          at = first;
+        // the page around has the focus: showModal would take it from there, but not for an inert box
+        entered = !framed || document.hasFocus();
+        el.inert = !entered;
         el.showModal();
-        all[at].focus({ preventScroll: true });
+        el.inert = false;
+        if (entered)
+          all[at < 0 ? first : at].focus();
+      },
+      // the focus has come to this page
+      enter: () => setTimeout(() => {
+        if (s.box === box && !el.contains(document.activeElement))
+          all[first].focus();
+      }),
+      // Standard gamepads: the d-pad or the left stick moves and scrolls, A is Enter and B Escape. What is down
+      // when the box comes, or when the focus does, is not a press.
+      pads: () => {
+        if (s.blurred || s.hidden || !navigator.getGamepads) {
+          pads.clear();
+          return;
+        }
+        for (var g of navigator.getGamepads()) {
+          if (!g || !g.connected || g.mapping !== 'standard')
+            continue;
+          var is = (i, axis, sign) => !!(g.buttons[i] && g.buttons[i].pressed) || g.axes[axis] * sign > 0.5;
+          var now = { yes: is(0), no: is(1), back: is(14, 0, -1), on: is(15, 0, 1) }, was = pads.get(g.index);
+          pads.set(g.index, now);
+          body.scrollTop += (is(13, 1, 1) - is(12, 1, -1)) * 6;
+          if (!was)
+            continue;
+          var at = all.indexOf(document.activeElement);
+          if (now.yes && !was.yes || now.no && !was.no) {
+            s.padMute.set(g.index, now.yes && !was.yes ? 0 : 1);
+            answer(now.yes && !was.yes ? at < 0 ? first : at : last);
+            return;
+          }
+          var step = now.on && !was.on ? 1 : now.back && !was.back ? last : 0;
+          if (step)
+            all[at < 0 ? first : (at + step) % all.length].focus();
+        }
       },
       // the browser gives the focus back to what had it, but after a click on a button without the text
       // cursor, and keys would type nothing there
@@ -881,6 +950,7 @@ addToLibrary({
         qbrtWebPadsHold();
         qbrtWebFullscreen();
       },
+      // true: the key is the browser's
       key: (e) => {
         var at = all.indexOf(document.activeElement), page = body.clientHeight * 0.9;
         var by = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page, Home: -body.scrollHeight, End: body.scrollHeight }[e.key];
@@ -891,12 +961,15 @@ addToLibrary({
         } else if (e.key === 'Escape') {
           if (!e.repeat)
             answer(last);
+        } else if (framed && at === 0 && e.key === 'Tab' && e.shiftKey) {
+          return true; // out of the box, as out of a line of input (docs/adr/1830-*.md): to the page's Stop
         } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           var step = e.key === 'ArrowLeft' || e.key === 'Tab' && e.shiftKey ? last : 1;
-          all[at < 0 ? first : (at + step) % all.length].focus({ preventScroll: true });
+          all[at < 0 ? first : (at + step) % all.length].focus();
         } else if (by) {
           body.scrollTop += by;
         }
+        return false;
       },
     };
     var end = (value) => {
@@ -908,7 +981,16 @@ addToLibrary({
     var answer = (i) => end(set[i][1]);
     all.forEach((b, i) => {
       b.type = 'button';
-      b.addEventListener('click', () => answer(i));
+      b.addEventListener('click', (e) => meant(e) && answer(i));
+    });
+    if (framed)
+      all[0].title = 'Shift+Tab leaves this box.';
+    // the first focus that comes from the page around is the default button's
+    el.addEventListener('focusin', () => {
+      if (!entered) {
+        entered = true;
+        all[first].focus();
+      }
     });
     // The browser closes the box, as at a phone's Back: no button, so cancelled
     el.addEventListener('cancel', (e) => {
@@ -932,7 +1014,11 @@ addToLibrary({
 
   // the answer of the last box, -1 while it is open
   qbrt_browser_js_box_answer__deps: ['$qbrtWeb'],
-  qbrt_browser_js_box_answer: () => qbrtWeb.box ? -1 : qbrtWeb.boxAnswer,
+  qbrt_browser_js_box_answer: () => {
+    if (qbrtWeb.box)
+      qbrtWeb.box.pads();
+    return qbrtWeb.box ? -1 : qbrtWeb.boxAnswer;
+  },
 
   // Every program links this call, so it carries what the page uses:
   // Module.qbrtStart (the host loop, below), Module.qbrtState() (this file's

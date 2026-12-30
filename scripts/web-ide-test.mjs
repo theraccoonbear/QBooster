@@ -1393,6 +1393,25 @@ const checks = {
     await t.click('ide-stop');
     expect('the page after Stop with a box open', await t.state(), 'no program|no box|0');
     await t.works('Stop with a box open');
+    // by the keyboard alone: a box that comes leaves the focus on Stop, and Shift+Tab goes back there
+    const tab = async (held) => {
+      for (const type of ['rawKeyDown', 'keyUp'])
+        await t.page.key(type, 'Tab', 'Tab', held, { windowsVirtualKeyCode: 9 });
+    };
+    const onStop = () => t.ide('document.activeElement.id === "ide-stop"');
+    await t.program('$CONSOLE:ONLY\n_DELAY 2\nDO: _MESSAGEBOX "Title", "Text": LOOP\n');
+    await t.run();
+    await t.ide('document.getElementById("ide-stop").focus()');
+    await until('the box', () => t.inFrame('!!' + box).catch(() => false), 60000);
+    await sleep(200);
+    expect('the focus on Stop when a box comes', await onStop(), true);
+    await tab(0);
+    await until('the focus on OK', () => t.inFrame('document.hasFocus() && document.activeElement.textContent === "OK"'), 5000);
+    await tab(8);
+    await until('the focus on Stop', onStop, 5000);
+    await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+    await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    expect('Stop with the keyboard', await t.state(), 'no program|no box|0');
   },
 
   // Leaving the page by a way that no key handler sees asks first, as the text is only in its memory

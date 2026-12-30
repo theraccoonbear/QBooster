@@ -1,6 +1,6 @@
-' browser: _MESSAGEBOX, a box in the page (docs/adr/1692-*.md; scripts/web-test-box.mjs). The check writes /tmp/ask: type, icon, default button, how many boxes in a row, title and text, with CHR$(1) between them; type "statement" is the statement. Prints each answer, and every key, mouse button and controller button that the program gets
+' browser: _MESSAGEBOX, a box in the page (docs/adr/1692-*.md; scripts/web-test-box.mjs). The check writes /tmp/ask: type, icon, default button, how many boxes in a row, title and text, with CHR$(1) between them; type "statement" is the statement. Prints each answer, and every key, mouse button, wheel step and controller button that the program gets
 $CONSOLE
-DIM k AS LONG, d AS LONG, button AS LONG, wasbutton AS LONG, pad AS LONG, waspad AS LONG
+DIM k AS LONG, d AS LONG, button AS LONG, wasbutton AS LONG, pad AS LONG, waspad AS LONG, wheel AS LONG
 SCREEN _NEWIMAGE(320, 200, 32)
 CLS , _RGB32(0, 0, 170)
 _DEST _CONSOLE
@@ -16,6 +16,8 @@ DO
         button = _MOUSEBUTTON(1)
         IF button <> wasbutton THEN PRINT "mouse"; button
         wasbutton = button
+        wheel = _MOUSEWHEEL
+        IF wheel THEN PRINT "wheel"; wheel
     LOOP
     DO
         d = _DEVICEINPUT

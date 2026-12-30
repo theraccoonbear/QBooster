@@ -272,6 +272,7 @@ const checks = {
     const frame = await t.page.eval('((r) => [r.x, r.y])(document.querySelector("iframe").getBoundingClientRect())');
     if (opt.shots)
       writeFileSync(join(opt.shots, 'web-run-box.png'), Buffer.from((await t.page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await sleep(330); // a press in the box's first moment does not count
     for (const type of ['mousePressed', 'mouseReleased'])
       await t.page.mouse(type, frame[0] + at[0], frame[1] + at[1], 'left');
     expect('after a click on No', (await t.wait('ended', 'error')).state, 'ended');
@@ -286,6 +287,35 @@ const checks = {
     const s = await t.wait('idle', 'error');
     expect('after Stop with a box open', [s.status, s.frames].join(), 'Stopped,0');
     await t.works('Stop with a box open');
+    // Boxes without an end, by the keyboard alone. The first comes when the editor has the focus, and leaves it there
+    const tab = async (modifiers) => {
+      for (const type of ['rawKeyDown', 'keyUp'])
+        await t.page.key(type, 'Tab', 'Tab', modifiers, { windowsVirtualKeyCode: 9 });
+    };
+    const outside = (id) => until('the focus on ' + id, () => t.page.eval(`document.activeElement.id === "${id}"`), 5000);
+    const button = (label) => until('the focus on ' + label, () => t.inFrame(`document.hasFocus() && document.activeElement.textContent === "${label}"`), 5000);
+    await t.start('$CONSOLE:ONLY\n_DELAY 1.5\nDO\nn = n + 1\nx = _MESSAGEBOX("Box" + STR$(n), "Text", "yesno", "info", 0)\nLOOP\n');
+    await t.wait('running', 'error');
+    await t.page.eval('document.getElementById("source").focus()');
+    await until('the first box', () => t.inFrame('!!' + box).catch(() => false));
+    await sleep(200);
+    expect('the focus when a box comes', await t.page.eval('document.activeElement.id'), 'source');
+    await tab(0);
+    await button('No');
+    await t.page.key('keyDown', 'Enter', 'Enter');
+    await t.page.key('keyUp', 'Enter', 'Enter');
+    await until('the second box', () => t.inFrame(box + '?.querySelector("h2").textContent === "Box 2"'));
+    await button('No');
+    await tab(8);
+    await button('Yes');
+    await tab(8);
+    await outside('source');
+    await tab(8);
+    await outside('stop');
+    await t.page.key('keyDown', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13, text: '\r' });
+    await t.page.key('keyUp', 'Enter', 'Enter', 0, { windowsVirtualKeyCode: 13 });
+    const e = await t.wait('idle', 'error');
+    expect('Stop with the keyboard', [e.status, e.frames].join(), 'Stopped,0');
   },
 
   // INPUT on the program's screen is answered with the keys (docs/adr/1599-*.md), and in a console program
