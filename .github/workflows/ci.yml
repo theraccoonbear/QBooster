@@ -69,10 +69,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: scripts/dev.sh make sound-test
       - name: Summary
-        if: always()
+        if: ${{ !cancelled() }}
         run: scripts/dev.sh scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: sss-test-results
           path: build/sss-tests/results.tsv
@@ -93,7 +93,7 @@ jobs:
       - uses: ./.github/actions/oracle-programs
       - run: scripts/dev.sh make oracle-test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: oracle-programs
           path: build/oracle-programs/
@@ -128,7 +128,7 @@ jobs:
           path: build/qb64pe-tests/expected
           key: ${{ steps.key.outputs.key }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: qb64pe-tests-results
           path: build/qb64pe-tests/results.tsv
@@ -737,7 +737,7 @@ jobs:
           SSS_DB_URL: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_URL || '' }}
           SSS_DB_KEY: ${{ github.event_name != 'pull_request' && secrets.SSS_DB_KEY || '' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           # both have the page with both builds; the one called web is the page to download
           name: ${{ matrix.wasm == 'jspi' && 'web' || 'web-asyncify' }}
@@ -945,7 +945,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: site-test
           path: build/site-test/**/*.png

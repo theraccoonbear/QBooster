@@ -21,16 +21,18 @@ Most pull requests land in a train. Each had a full `ci` run of its own, and the
 
 What a merge needs does not change: every job green on the exact head, up to date with `main`.
 
-## Expected times
+## Times
 
-Worked out from the job times of the runs 52541180109, 52570412293 and 52588570614; no short run has been measured yet.
+Worked out from the job times of the runs 52541180109, 52570412293 and 52588570614, and measured on 2026-12-30 from creation to end:
 
-| Run | Job minutes | Longest path, without the wait for runners |
-|---|---|---|
-| Draft: compiler, core runtime, cases, docs | 27 | 13 min (`wasm`, one part) |
-| Draft: window and SDL2 | 68 | 13 min |
-| Draft: page | 104 | 22 min (`web-ide`, then `site`) |
-| Every job | 442 | 24 to 29 min from creation to end with free runners, 36 to 40 when runs overlap |
+| Run | Job minutes, worked out | Longest path, worked out, without the wait for runners | Measured |
+|---|---|---|---|
+| Draft: compiler, core runtime, cases, docs | 27 | 13 min (`wasm`, one part) | |
+| Draft: window and SDL2 | 68 | 13 min | |
+| Draft: page | 104 | 22 min (`web-ide`, then `site`) | 22.7 min, 117 job minutes (52732696272, 25 jobs) |
+| Every job | 442 | 24 to 29 min from creation to end with free runners, 36 to 40 when runs overlap | a train: 29.1 min, 476 job minutes (52727339765); a single pull request: 32.3 min, 461 job minutes (52736440815) |
+
+The last one was marked ready while its short run was going. Of its 32.3 minutes 5.2 were a wait for the cancelled run, in which a step with `always()` ran on (#886). Now only the gate has `always()`: a run starts when the one that it cancels has ended.
 
 ## Consequences
 
