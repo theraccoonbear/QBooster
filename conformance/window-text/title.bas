@@ -1,6 +1,7 @@
 ' The window's title: _TITLE before the window opens, then changed after it shows (the last title is what xshot reads)
 SCREEN 0
 _TITLE "first title"
+_DISPLAY ' the first one can show a half-drawn page in qb64pe (docs/adr/1655-*.md)
 PRINT "title test"
 _DISPLAY
 _DELAY 0.2

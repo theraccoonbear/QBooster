@@ -122,6 +122,54 @@ printf "' changed\n" >>"$I/p.bas"
 hi ""
 [ "$st" -eq 2 ] && grep -q 'blessed for inrepo in-repo sha256' "$T/out.txt"; check "changing the in-repo source needs a re-bless" $?
 
+# the screen hashes of an instrumented entry (ADR-1839), with the real frames helper. DRAW and COLOUR are
+# the polls before which one pixel, or one palette colour the screen does not use, is changed; at the
+# next poll it is as before, so the pictures (every 4th poll) do not show it
+G="$T/draw"
+mkdir -p "$G" "$T/gdata/draw"
+{
+    printf 'RANDOMIZE TIMER\nSCREEN 13\nd = VAL(COMMAND$(1)): c = VAL(COMMAND$(2))\nDO\np = p + 1\nLINE (p, 5)-(p + 9, 9), 4, BF\n'
+    printf 'PSET (319, 199), -(p = d)\n_PALETTECOLOR 77, _RGB32(9, 9, 9 + (p = c))\nk$ = INKEY$\nLOOP\n'
+} >"$G/draw.bas"
+git -C "$G" init -q
+git -C "$G" add draw.bas
+git -C "$G" -c user.name=t -c user.email=t@t commit -q -m t
+cp "$ROOT/conformance/oracle-programs/frames-helper.bas" "$T/gdata/"
+cp "$ROOT/conformance/oracle-programs/qtrek/instrument.sed" "$T/gdata/draw/"
+printf 'max 9\nevery 4\n' >"$T/gdata/draw/draw.keys.txt"
+hg() { # DRAW COLOUR PASSING-CONTENT
+    printf 'entry\tdraw\tdraw.bas\tinstrument.sed\tdraw.keys.txt\nrun\tdraw\t%s\t%s\n' "$1" "$2" >"$T/gdata/draw/runs.tsv"
+    # the arguments are in the transcript, and are not what is tested
+    [ ! -f "$gexp/draw.txt" ] || edit "s/^== run 1:.*/== run 1: [$1] [$2]/" "$gexp/draw.txt"
+    printf '%s\n' "$3" >"$T/passing.txt"
+    QBOOSTER_ORACLE_DATA="$T/gdata" QBOOSTER_ORACLE_PASSING="$T/passing.txt" QBOOSTER_ORACLE_OUT="$T/gbuild" \
+        QBOOSTER_ORACLE_CHECKOUT="$G" timeout 600 "$ROOT/scripts/oracle-programs.sh" draw </dev/null >"$T/out.txt" 2>&1
+    st=$?
+}
+gexp="$T/gdata/draw/expected"
+ghash="$T/gbuild/qbooster/draw/draw/poll-hashes.txt"
+gresult() { awk '$1 == "draw/draw" { print $2 }' "$T/out.txt"; }
+hg 0 0 ""
+[ "$(tr -d '\r' <"$ghash" | grep -cE '^[1-9] [0-9A-F]+$')" -eq 9 ] && [ "$(wc -l <"$ghash")" -eq 9 ] && ! grep -q 'poll-hashes' "$T/gbuild/qbooster/draw/draw.txt"
+check "a hash of the screen at every key poll, kept out of the transcript" $?
+mkdir -p "$gexp"
+head=$(git -C "$G" rev-parse HEAD)
+{ echo "# commit: $head"; cat "$T/gbuild/qbooster/draw/draw.txt"; } >"$gexp/draw.txt"
+hg 0 0 ""
+[ "$(gresult)" = differs ] && grep -q 'no expected screen hashes' "$T/out.txt"; check "screen hashes with no expected ones differ" $?
+{ echo "# commit: $head"; tr -d '\r' <"$ghash"; } >"$gexp/draw.hashes.txt"
+hg 0 0 "draw/draw"
+[ "$st" -eq 0 ] && [ "$(gresult)" = pass ]; check "the same screens at every poll pass" $?
+hg 6 0 "draw/draw"
+[ "$st" -eq 1 ] && grep -q 'differs  *the screen at key poll 6 differs, the first of 1 in 9 polls$' "$T/out.txt"
+check "one pixel in one poll fails the entry and names the poll" $?
+hg 0 6 "draw/draw"
+[ "$st" -eq 1 ] && grep -q 'differs  *the screen at key poll 6 differs, the first of 1 in 9 polls$' "$T/out.txt"
+check "one palette colour in one poll fails the entry and names the poll" $?
+echo "10 0" >>"$gexp/draw.hashes.txt"
+hg 0 0 "draw/draw"
+[ "$st" -eq 1 ] && grep -q '9 key polls instead of 10$' "$T/out.txt"; check "a missing poll fails the entry" $?
+
 if [ "$fail" -gt 0 ]; then
     echo "oracle-programs-test: $fail failed"
     exit 1
