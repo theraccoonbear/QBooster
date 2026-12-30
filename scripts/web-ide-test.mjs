@@ -271,6 +271,12 @@ class Ide {
       .catch((e) => failures.push(e.message + (opt.show ? '\n' + lines.join('\n') : '')));
   }
 
+  // the program with a window waits for a key at END, which drops those that came before
+  async programEnds() {
+    await this.programShows('Press any key to continue');
+    await until('the wait at END', () => this.inFrame('Module.qbrtState().waitStart !== null'), 5000);
+  }
+
   async shows(what, ms = 15000) {
     const found = (l) => l.some((line) => (what instanceof RegExp ? what.test(line) : line.includes(what)));
     const end = Date.now() + ms;
@@ -774,6 +780,7 @@ const checks = {
       await t.programShows(line);
     await t.type('x');
     await t.programShows('It was x');
+    await t.programEnds();
     await t.press('Enter');
     await until('the IDE', async () => await t.state() === 'no program|no box|0', 5000);
 
@@ -855,6 +862,7 @@ const checks = {
       await t.programShows(line);
     await t.write('x');
     await t.programShows('It was x');
+    await t.programEnds();
     await t.write('\n');
     await until('the IDE', async () => await t.state() === 'no program|no box|0', 5000);
 
