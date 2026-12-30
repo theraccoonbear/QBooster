@@ -8,7 +8,7 @@
 
 **Third-party games on the gallery: qTrek** (Johann Philipp Strathausen, [strathausen/qtrek.bas](https://github.com/strathausen/qtrek.bas)) **and Mars Rescue** (Kronoman, [alvarogonzalezferrer/Mars-Rescue](https://github.com/alvarogonzalezferrer/Mars-Rescue)), both MIT-licensed: built by qbooster from the commits pinned in `oracle-programs.ref`, with no change to their sources; each page carries the licence text and a credits page ([ADR-1654](docs/adr/1654-qtrek-and-mars-rescue-in-the-browser-gallery.md)).
 
-**And REVOLUTION** (`apps/revolution/REVOLUTI.BAS`), a quiz about the American Revolutionary War with marching Redcoats, `PLAY` music and an INVASION screen, written about 1995 by Don Smith and published unchanged, warts and all, under the MIT licence (`apps/revolution/LICENSE`). It is also an oracle program: each step of its animations is compared with its qb64pe build ([ADR-1899](docs/adr/1899-revolution-as-oracle-program-and-gallery-app.md)).
+**And REVOLUTION** (`apps/revolution/REVOLUTI.BAS`), a quiz about the American Revolutionary War with marching Redcoats, `PLAY` music and an INVASION screen, written about 1995 by Don Smith and published unchanged under the MIT licence (`apps/revolution/LICENSE`). It is also an oracle program: each step of its animations is compared with its qb64pe build ([ADR-1899](docs/adr/1899-revolution-as-oracle-program-and-gallery-app.md)).
 
 A transpiler from the QB64 (QB64-PE) dialect of BASIC to C99, plus a small C runtime that talks to the host only through a narrow platform interface.
 

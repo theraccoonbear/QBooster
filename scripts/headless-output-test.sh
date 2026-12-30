@@ -18,7 +18,8 @@
 #   - a SCREEN 10 page is presented with its blink in both phases of the
 #     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
 #     expectations come from libqb's source, docs/adr/1580-*.md);
-#   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds
+#   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds, and X
+#     reads no more than a string that was made shorter now holds
 #     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md);
 #   - 65536 VARPTR$ names fit at once, those of variables that are gone are used again, and
 #     freeing strings costs the same with a full table (runtime/tests/varptr_many.bas).
@@ -194,9 +195,11 @@ the last of them: 5
 DRAW X, a number named as a string: 5 
 DRAW =, an INTEGER named as a LONG: 5 
 DRAW X of a string of a SUB that has returned: 5 
+DRAW X of S50, then of S1 in the same string: 0 
+R8 at scale 1, where qb64pe reads S10 and moves by 20: 2 
 EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
-check "PLAY and DRAW: X and = of what VARPTR$ does not name, strings that name themselves, an error in a string, _BITs" $ok
+check "PLAY and DRAW: X and = of what VARPTR$ does not name, strings that name themselves, an error in a string, _BITs, a string made shorter" $ok
 [ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
 
 # Many VARPTR$ names (#876).

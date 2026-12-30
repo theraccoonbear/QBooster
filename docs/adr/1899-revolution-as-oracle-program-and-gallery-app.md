@@ -6,7 +6,7 @@
 
 ## Context
 
-`apps/revolution/REVOLUTI.BAS` is a quiz about the American Revolutionary War, written about 1995 by Don Smith and published here under the MIT licence (`apps/revolution/LICENSE`). It is one file of 614 lines and stays as it is, byte for byte, with its spelling and its answers. It draws everything with `DRAW` and `X` + `VARPTR$`, paces itself by `SOUND 32000`, asks with `INPUT` and `INPUT$` on SCREEN 13 and seeds its random numbers from the clock three times. It has no test hooks, unlike the other programs of this repository (ADR-1638, ADR-1639).
+`apps/revolution/REVOLUTI.BAS` is a quiz about the American Revolutionary War, written about 1995 by Don Smith and published here under the MIT licence (`apps/revolution/LICENSE`). It is one file of 614 lines (sha256 `6a42a6f667252d81260fe53e6e125848ec53c9f12c4733d40c8886e2a37bb6d7`) and stays as it is, byte for byte, with its spelling and its answers. It draws everything with `DRAW` and `X` + `VARPTR$`, paces itself by `SOUND 32000`, asks with `INPUT` and `INPUT$` on SCREEN 13 and seeds its random numbers from the clock three times. It has no test hooks, unlike the other programs of this repository (ADR-1638, ADR-1639).
 
 ## Decision
 
@@ -19,7 +19,7 @@
   - one in the opening of each run (poll 73): `"TA0"` after `"TA360"` is drawn as `TA060`, turned by 60 degrees. It is the same screen in all three runs, so it counts three times in the lists;
   - the first nine of YOU WON (polls 361 to 369 of `win`): `"S1"` to `"S9"` after `"S50"` are drawn as `S10` to `S90`, and the first also turned by 60 degrees.
 
-  That this is all: with these strings written out as qb64pe reads them, qbooster gave every one of qb64pe's hashes. qbooster draws what the string holds and goes on doing so. For the comparison the copy writes the numbers with leading zeros, so that no value is shorter than the one before, as the cases of ADR-1597 avoid the sequence; qbooster's own screens are the same with and without them.
+  That this is all: with these strings written out as qb64pe reads them, qbooster gave every one of qb64pe's hashes. qbooster draws what the string holds and goes on doing so. For the comparison the copy writes the numbers with leading zeros, so that no value is shorter than the one before, as the cases of ADR-1597 avoid the sequence; qbooster's own screens are the same with and without them. The sequence itself is checked by `runtime/tests/play_varptr.bas`.
 - **Sound.** `conformance/sound/revolution_tune.bas` has the tune, waits, the steps of the march and the scale of INVASION: 417862 frames, equal to qb64pe's.
 - **Gallery.** The manifest entry has a `credit` without a commit, since the source is here: the card and `credits.html` name the author and link the file. An entry may have a `picture` (`file`, `alt`), which its card shows; the site keeps it as `apps/NAME/picture.png`. This one is a screen of the run `lose`.
 - **Phones.** The program compares with capital letters. The page's config has `"touch": { "keyboard": { "capitals": true } }` (ADR-1779): the phone's keyboard is asked for capitals, and a letter that it gives small is typed as a capital one all the same. A real keyboard is not changed: there Caps Lock does what the program says.

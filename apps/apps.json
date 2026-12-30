@@ -173,7 +173,7 @@
     {
       "name": "revolution",
       "title": "REVOLUTION",
-      "description": "A quiz about the American Revolutionary War with marching Redcoats, PLAY music and an INVASION screen, warts and all. Written about 1995; the program is as it was. It wants its answers in capitals: turn Caps Lock on, as it says; a phone's keyboard gives capitals here by itself.",
+      "description": "A quiz about the American Revolutionary War with marching Redcoats, PLAY music and an INVASION screen. Written about 1995 and published unchanged. It wants its answers in capitals: turn Caps Lock on, as it says; a phone's keyboard gives capitals here by itself.",
       "featured": false,
       "issue": "https://github.com/theraccoonbear/QBooster/issues/899",
       "publishable": true,

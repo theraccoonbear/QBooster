@@ -81,6 +81,15 @@ _DEST _NEWIMAGE(32, 16, 32)
 DRAW "X" + ks
 _DEST _CONSOLE
 Show "DRAW X of a string of a SUB that has returned"
+_DEST _NEWIMAGE(200, 16, 32)
+a = "S50"
+DRAW "X" + VARPTR$(a)
+a = "S1"
+DRAW "X" + VARPTR$(a) + " R8"
+n = POINT(0) - 100
+_DEST _CONSOLE
+Show "DRAW X of S50, then of S1 in the same string"
+PRINT "R8 at scale 1, where qb64pe reads S10 and moves by 20:"; n
 SYSTEM
 handler:
 e = ERR
