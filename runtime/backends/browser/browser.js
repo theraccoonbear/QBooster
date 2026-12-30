@@ -983,7 +983,12 @@ addToLibrary({
           if (!e.repeat)
             answer(last);
         } else if (framed && at === 0 && e.key === 'Tab' && e.shiftKey) {
-          return true; // out of the box, as out of a line of input (docs/adr/1830-*.md): to the page's Stop
+          // out of the box, to the Stop of the page around (tools/web-run/program.js). Any other page leaves it to
+          // the browser's own order, which in Firefox keeps the focus in a modal element
+          if (!Module['qbrtLeave'])
+            return true;
+          if (e.isTrusted && !e.repeat)
+            Module['qbrtLeave']();
         } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           var step = e.key === 'ArrowLeft' || e.key === 'Tab' && e.shiftKey ? last : 1;
           all[at < 0 ? first : (at + step) % all.length].focus();

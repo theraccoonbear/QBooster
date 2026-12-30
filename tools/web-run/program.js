@@ -5,7 +5,7 @@
 // To the page:   { state: 'loading' }, then 'waiting' when page.js is there too, or 'missing'; after the program
 //                has come, 'output' at the first text, frame or question, and at the end 'ended' with the exit status as code, and frames true when it showed a window, 'failed' with a
 //                text when the module cannot start, or 'crashed' with a text when it stops by itself in
-//                another way than a program ends
+//                another way than a program ends. 'leave' when Shift+Tab was pressed to leave a message box
 // From the page: { wasm, glue, args, files }: the bytes of the module and of the glue, the program's
 //                arguments, and files by absolute path that are there before it starts
 //
@@ -48,6 +48,7 @@
       after('print', output);
       after('printErr', output);
       after('onAbort', failed);
+      Module.qbrtLeave = function () { tell('leave'); };
       Module.instantiateWasm = function (imports, done) {
         WebAssembly.instantiate(given.wasm, imports).then(function (r) { done(r.instance, r.module); }).catch(failed);
         return {};
