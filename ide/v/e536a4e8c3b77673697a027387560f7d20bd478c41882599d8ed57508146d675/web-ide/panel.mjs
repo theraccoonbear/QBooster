@@ -1,0 +1,189 @@
+// What the browser build of the IDE shows beside the IDE itself (docs/adr/1711-*.md): a box in the corner
+// with the progress of a build and Stop, or with a message; and over the whole page the program that runs.
+//
+//   const panel = new Panel(cancel);          // cancel(): Stop during a build
+//   panel.building(); panel.progress(step, done, total); panel.idle();
+//   panel.show(text);                         // stays until Close
+//   panel.tell(text);                         // the same, below what is there, and after a build that runs
+//   panel.offer(text, { Download() {} });     // the same with more buttons
+//   panel.unknown(command);                   // a SHELL command that nothing here serves
+//   panel.failed(command, error);             // an exception while one was served
+//   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
+//
+// A program that showed a window goes away when it ends, as its window does on a desktop. The text of a
+// console program, or of one that ended with a status, stays until a key or Close.
+import { ProgramFrame, keepVisible } from '../run/frame.mjs';
+
+const STYLE = `
+#ide-box, #ide-program { font: 14px sans-serif; color: #ddd; }
+#ide-box { position: fixed; top: 0.5em; right: 0.5em; max-width: 40em; background: #333; border: 1px solid #888; padding: 0.5em; }
+#ide-program { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; background: #222; }
+#ide-program > div { display: flex; gap: 0.7em; align-items: center; padding: 0.4em; }
+#ide-screen iframe { width: 100%; height: 100%; border: 0; display: block; }
+#ide-box pre { margin: 0 0 0.5em; max-height: 50vh; overflow: auto; font: 13px monospace; white-space: pre-wrap; }
+#ide-program > #ide-screen { display: block; padding: 0; background: #000; }
+#ide-box[hidden], #ide-program[hidden], #ide-box [hidden] { display: none; }
+#ide-box button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
+const HTML = `
+<div id="ide-program" tabindex="-1" hidden><div><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
+<div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-more"></span> <span id="ide-status" role="status"></span></div>`;
+
+const MB = (bytes) => (bytes / 1e6).toFixed(0);
+const STEPS = {
+  download: (done, total) => `Loading the compiler: ${MB(done)} of ${MB(total)} MB`,
+  translate: () => 'Translating',
+  compile: (done, total) => (total > 1 ? `Compiling: ${done} of ${total} parts` : 'Compiling'),
+  link: () => 'Linking',
+};
+const at = (id) => document.getElementById(id);
+
+export class Panel {
+  #cancel;
+  #build = false;
+  #later = '';        // what to tell after the build
+  #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
+
+  constructor(cancel) {
+    this.#cancel = cancel;
+    document.head.append(Object.assign(document.createElement('style'), { textContent: STYLE }));
+    document.body.insertAdjacentHTML('beforeend', HTML);
+    keepVisible(at('ide-program'));
+    // the runtime takes every key of the page for the IDE
+    for (const type of ['keydown', 'keyup'])
+      at('ide-program').addEventListener(type, (e) => e.stopPropagation());
+    at('ide-program').addEventListener('keydown', (e) => {
+      if (!this.#program?.ended) {
+        // the browser's own F5, Ctrl+R and the like would lose the text in the IDE; these use the button
+        if (![' ', 'Enter', 'Tab'].includes(e.key))
+          e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      this.#close();
+    });
+    at('ide-stop').addEventListener('click', () => this.#close());
+    at('ide-button').addEventListener('click', () => {
+      if (this.#build)
+        this.#cancel();
+      else
+        this.idle();
+    });
+  }
+
+  building() {
+    this.#build = true;
+    this.#box('', 'Stop', 'Starting');
+  }
+
+  progress(step, done, total) {
+    at('ide-status').textContent = STEPS[step](done, total);
+  }
+
+  idle() {
+    this.#build = false;
+    at('ide-box').hidden = true;
+    if (this.#later)
+      this.show(this.#later);
+    this.#later = '';
+  }
+
+  show(text) {
+    this.#build = false;
+    this.#box(text, 'Close', '');
+  }
+
+  tell(text) {
+    if (this.#build)
+      this.#later = text;
+    else
+      this.#add(text);
+  }
+
+  offer(text, buttons) {
+    this.show(text);
+    for (const [name, action] of Object.entries(buttons)) {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+      button.addEventListener('click', () => {
+        button.blur();
+        action();
+      });
+      at('ide-more').append(' ', button);
+    }
+  }
+
+  unknown(command) {
+    this.#add('The IDE asked for a command that this page does not have: ' + command);
+  }
+
+  failed(command, error) {
+    this.#add(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
+  }
+
+  #add(text) {
+    const before = !this.#build && !at('ide-box').hidden && at('ide-text').textContent;
+    this.show((before ? before + '\n' : '') + text);
+  }
+
+  run(program, on) {
+    this.#close();
+    at('ide-program').hidden = false;
+    at('ide-stop').textContent = 'Stop';
+    at('ide-state').textContent = 'Starting';
+    return new Promise((end) => {
+      // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
+      const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
+      const p = this.#program = { end, typing, ended: false, status: 0 };
+      const over = (text) => {
+        p.ended = true;
+        at('ide-stop').textContent = 'Close';
+        at('ide-state').textContent = text + '. Press a key to go back to the IDE.';
+        at('ide-program').focus();
+      };
+      p.frame = new ProgramFrame(at('ide-screen'), program, {
+        ...on,
+        started() {
+          at('ide-state').textContent = 'The program is running';
+          on.started();
+        },
+        ended: (code, frames) => {
+          p.status = code & 255;
+          if (frames && !code)
+            this.#close();
+          else
+            over(code ? `The program ended with status ${code}` : 'The program ended');
+        },
+        crashed(text) {
+          p.status = 1;
+          over('The program stopped by itself: ' + text);
+        },
+        failed(text, loading) {
+          p.status = 1;
+          over(loading ? text.slice(0, -1) : 'Internal error: the browser cannot run the compiled program: ' + text);
+        },
+      });
+    });
+  }
+
+  // removes the program, whether it has ended or not
+  #close() {
+    const p = this.#program;
+    if (!p)
+      return;
+    this.#program = null;
+    p.frame.close();
+    at('ide-program').hidden = true;
+    // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
+    document.activeElement?.blur();
+    p.typing?.focus({ preventScroll: true });
+    p.end(p.status);
+  }
+
+  #box(text, button, status) {
+    at('ide-text').textContent = text;
+    at('ide-text').hidden = !text;
+    at('ide-button').textContent = button;
+    at('ide-more').textContent = '';
+    at('ide-status').textContent = status;
+    at('ide-box').hidden = false;
+  }
+}
