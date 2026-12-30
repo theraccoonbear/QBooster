@@ -50,7 +50,7 @@ apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ s
 \.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[changes, sss-web-ref, sss-web-reusable, web-apps, web-ide\])
 \.github/workflows/ci\.yml:(needs: \[changes, web-ide\]|pattern: web-app-ide)
 scripts/ci-reuse-test\.sh:(\[ "\$\(grep -B1 [^;>]* web-ide\]'"'"'\)" = "    needs: \[changes, sss-http\]" \] &&|job web-firefox \| grep -qxF [^&;>]* && \[\[ " \$SITE" = \*" web-ide "\* \]\]; ok "[A-Za-z :.-]*" \$\?)
-scripts/web-firefox-test\.sh:(PAGE=\$ROOT/build/web-apps/web-app-ide|\[ -f "\$PAGE/page/index\.html" \] && \[ -d "\$PAGE/ide/v" \] \|\| die "[^"]*"|timeout 1500 node scripts/web-ide-test\.mjs --firefox [^&|;>]*)
+scripts/web-firefox-test\.sh:(PAGE=\$ROOT/build/web-apps/web-app-ide|\[ -f "\$PAGE/page/index\.html" \] && \[ -d "\$PAGE/ide/v" \] \|\| die "[^"]*"|cp tools/web-run/\{index\.html,page\.mjs\} "\$T/site/\$run/" \|\| exit 2|timeout (1500 node scripts/web-ide-test|300 node scripts/web-run-test)\.mjs --firefox [^&|;>]*)
 \.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-run-test\.sh --compiler own
 \.github/workflows/web-llvm\.yml:test: \[web-run-test\.sh --compiler own, web-kit-test\.sh --compiler own, web-llvm-test\.sh\]
 \.github/workflows/ci\.yml:ABSENT: Our own Clang is neither in the Actions cache nor published, so only the interim compiler was tested here\. The workflow web-llvm and the job web-ide build it \(docs/adr/1728-\*\.md\)\.

@@ -1,7 +1,8 @@
 // The checks of the page that compiles and runs BASIC (scripts/web-run.sh, docs/adr/1731-*.md), in
-// headless Chrome. Called by scripts/web-run-test.sh.
+// headless Chrome. Called by scripts/web-run-test.sh. One of them, boxfield, in Firefox too (docs/adr/1811-*.md):
+// scripts/web-firefox-test.sh.
 //
-// usage: node scripts/web-run-test.mjs --chrome BIN --url URL [--shots DIR] [--compiler own] [--files DIR] [NAME...]
+// usage: node scripts/web-run-test.mjs --chrome BIN|--firefox BIN --url URL [--shots DIR] [--compiler own] [--files DIR] [NAME...]
 //   URL serves the page, built with the interim compiler or with our own (scripts/web-run.sh --compiler);
 //   NAME: only these checks (default: all but packed, which is for a page changed by scripts/web-pack.mjs and
 //   takes --files, the directory it moved the files to). --shots gets a screenshot of the graphics program.
@@ -10,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { Browser as Firefox } from './web-bidi.mjs';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { outputs } from './web-test-sound.mjs';
 import { Faults, KINDS } from './web-faults.mjs';
@@ -22,8 +24,8 @@ for (let i = 2; i < process.argv.length; i++) {
   else
     names.push(process.argv[i]);
 }
-if (!opt.chrome || !opt.url) {
-  console.error('usage: web-run-test.mjs --chrome BIN --url URL [--shots DIR] [NAME...]');
+if (!opt.chrome === !opt.firefox || !opt.url || (opt.firefox && !names.length)) {
+  console.error('usage: web-run-test.mjs --chrome BIN|--firefox BIN --url URL [--shots DIR] [NAME...] (Firefox: the names of the checks)');
   process.exit(2);
 }
 
@@ -78,8 +80,7 @@ class Tab {
       if (m.method === 'Runtime.executionContextCreated')
         t.frames.push({ id: m.params.context.id, frame: m.params.context.auxData.frameId });
     });
-    t.main = (await t.page.send('Page.getFrameTree')).frameTree.frame.id;
-    await until('the page', () => t.page.eval('!!window.qbrtRun?.builder && document.readyState === "complete"'));
+    await until('the page', () => t.page.eval('!!window.qbrtRun?.builder && document.readyState === "complete"').catch(() => false));
     return t;
   }
 
@@ -103,7 +104,7 @@ class Tab {
     await this.click('source');
     await this.page.key('keyDown', 'KeyA', 'a', 2, { commands: ['selectAll'] });
     await this.page.key('keyUp', 'KeyA', 'a', 2);
-    await this.page.send('Input.insertText', { text: source });
+    await this.page.insertText(source);
     expect('the editor\'s text', await this.page.eval('document.getElementById("source").value'), source);
     await this.click('run');
   }
@@ -121,10 +122,7 @@ class Tab {
 
   // an expression in the program's frame
   async inFrame(expression) {
-    const r = await this.page.send('Runtime.evaluate', { expression, contextId: this.frames.findLast((f) => f.frame !== this.main).id, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails)
-      throw new Error('in the frame: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
-    return r.result.value;
+    return this.page.frame(expression);
   }
 
   output() {
@@ -412,7 +410,7 @@ const checks = {
     const outside = (id) => until('the focus on ' + id, () => t.page.eval(`document.activeElement.id === "${id}"`), 5000);
     // The first box comes when the editor has the focus, and what is typed goes on into the editor. (Chrome lets a
     // frame take the focus only when it had a press a moment before, Firefox always)
-    await t.start('$CONSOLE:ONLY\nDO: _LIMIT 50: LOOP UNTIL _FILEEXISTS("/tmp/go")\nPRINT "["; _INPUTBOX$("Name", "Your name?", "old"); "]"\nPRINT HEX$(_COLORCHOOSERDIALOG("Colour", &H102030))\nPRINT "["; _INPUTBOX$("Again"); "]"\nSYSTEM\n');
+    await t.start('$CONSOLE:ONLY\nDO: _LIMIT 50: LOOP UNTIL _FILEEXISTS("/tmp/go")\nPRINT "["; _INPUTBOX$("Name", "Your name?", "old"); "]"\nPRINT HEX$(_COLORCHOOSERDIALOG("Colour", &H102030))\nPRINT HEX$(_COLORCHOOSERDIALOG("Typed", &H102030))\nPRINT "["; _INPUTBOX$("Again"); "]"\nSYSTEM\n');
     await t.wait('running', 'error');
     const middle = await t.page.eval('((r) => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector("iframe").getBoundingClientRect())');
     for (const type of ['mousePressed', 'mouseReleased'])
@@ -423,20 +421,29 @@ const checks = {
     await asks('text');
     await sleep(200);
     expect('the focus when a box comes', await t.page.eval('document.activeElement.id'), 'source');
-    await t.page.send('Input.insertText', { text: 'typed' });
-    expect('the text in the editor', await t.page.eval('document.getElementById("source").value.includes("typed")'), true);
+    await t.page.insertText('typed');
+    await key('KeyZ', 'z', 0, 90);
+    expect('the text in the editor', await t.page.eval('document.getElementById("source").value.includes("typedz")'), true);
     expect('the text in the box', await t.inFrame(field + '.value'), 'old');
     await key('Tab', 'Tab', 0, 9);
     await until('the focus in the box', () => t.inFrame(`document.hasFocus() && document.activeElement === ${field}`), 5000);
     expect('its text is selected', await t.inFrame(`[${field}.selectionStart, ${field}.selectionEnd].join()`), '0,3');
-    await t.page.send('Input.insertText', { text: 'new  name' });
+    await t.page.insertText('new  name');
     await key('Enter');
     await asks('color');
     expect('the colour', await t.inFrame(field + '.value'), '#102030');
     await key('Enter');
+    // the second one typed, in the line beside the colour
+    await until('the second colour', () => t.inFrame(`${field}.closest('dialog').querySelector('h2').textContent === 'Typed'`).catch(() => false));
+    await key('Tab', 'Tab', 0, 9);
+    const line = `${field}.nextElementSibling`;
+    expect('the line beside the colour', await t.inFrame(`[document.activeElement === ${line}, ${line}.value, ${line}.selectionStart, ${line}.selectionEnd].join()`), 'true,#102030,0,7');
+    await t.page.insertText('#0a0b0c');
+    expect('the colour that was typed', await t.inFrame(field + '.value'), '#0a0b0c');
+    await key('Enter');
     await asks('text');
     // out of the box to the page's Stop, and back into it with the text as it was
-    await t.page.send('Input.insertText', { text: 'kept' });
+    await t.page.insertText('kept');
     await key('Tab', 'Tab', 8, 9);
     await outside('stop');
     const back = () => t.inFrame(`document.hasFocus() && document.activeElement === ${field}`);
@@ -448,14 +455,14 @@ const checks = {
     expect('the text', await t.inFrame(field + '.value'), 'kept');
     await key('Enter');
     expect('after the answers', (await t.wait('ended', 'error')).state, 'ended');
-    expect('its output', await t.output(), '[new  name]\nFF102030\n[kept]\n');
+    expect('its output', await t.output(), '[new  name]\nFF102030\nFF0A0B0C\n[kept]\n');
     await t.works('boxes with a field');
     // Stop with a box open that comes again and again, by the keyboard and with a click
     for (const how of ['the keyboard', 'a click']) {
       await t.start('$CONSOLE:ONLY\nDO\nx$ = _INPUTBOX$("Name", "Your name?", "")\nPRINT LEN(x$)\nLOOP\n');
       await t.wait('running', 'error');
       await asks('password');
-      await t.page.send('Input.insertText', { text: 'typed' });
+      await t.page.insertText('typed');
       if (how === 'a click') {
         await t.click('stop');
       } else {
@@ -1244,7 +1251,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => !PAC
   let browser, tab, note = '';
   failures = [];
   try {
-    browser = await Browser.launch(opt.chrome, { args: chromes[name] ?? [] });
+    browser = await (opt.firefox ? Firefox.launch(opt.firefox) : Browser.launch(opt.chrome, { args: chromes[name] ?? [] }));
     tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : name === 'phone' ? VIEW : '');
     // a page that hangs answers nothing; faults waits for each file that does not come
     const seconds = name === 'faults' ? 900 : 240;
