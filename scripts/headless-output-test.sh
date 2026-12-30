@@ -228,8 +228,8 @@ one more waits for the first to end:-1
 after an error the queue is empty:-1 
 and with SOUND WAIT:-1 
 ready
-title: steps too early: 0  most in time:-1 
-YOU WON: steps too early: 0  most in time:-1 
+title: steps too early: 0  a second late: 0  most entries that waited: 38 
+YOU WON: steps too early: 0  a second late: 0  most entries that waited: 38 
 after MF a SOUND waits for the queue:-1 
 EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
