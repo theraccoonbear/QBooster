@@ -924,9 +924,9 @@ addToLibrary({
         if (entered)
           all[at < 0 ? first : at].focus();
       },
-      // the focus has come to this page
+      // the focus has come to this page; Firefox gives it to the box itself, not to a button
       enter: () => setTimeout(() => {
-        if (s.box === box && !el.contains(document.activeElement))
+        if (s.box === box && all.indexOf(document.activeElement) < 0)
           all[first].focus();
       }),
       // Standard gamepads: the d-pad or the left stick moves and scrolls, A is Enter and B Escape. What is down
@@ -1009,7 +1009,7 @@ addToLibrary({
       b.type = 'button';
       b.addEventListener('click', (e) => meant(e) && answer(i));
     });
-    if (framed)
+    if (Module['qbrtLeave'])
       all[0].title = 'Shift+Tab leaves this box.';
     // the first focus that comes from the page around is the default button's
     el.addEventListener('focusin', () => {
