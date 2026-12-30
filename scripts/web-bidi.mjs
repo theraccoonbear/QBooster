@@ -23,6 +23,9 @@ const PREFS = {
   'dom.disable_beforeunload': false,
   // downloads go into the driver's folder, which launch() names
   'browser.download.folderList': 2,
+  // Firefox's list of downloads opens by itself at a download, and takes the focus and the keys from the page
+  'browser.download.alwaysOpenPanel': false,
+  'browser.download.panel.shown': true,
 };
 // a touch screen and no mouse: BiDi has no command for it that Firefox knows
 const TOUCH = { 'dom.w3c_touch_events.enabled': 1, 'ui.primaryPointerCapabilities': 1, 'ui.allPointerCapabilities': 1 };

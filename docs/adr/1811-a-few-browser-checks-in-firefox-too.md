@@ -46,7 +46,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 - **A touch screen** (`dom.w3c_touch_events.enabled`, `ui.primaryPointerCapabilities`, `ui.allPointerCapabilities`), for the phone's checks only. The page then sees a coarse pointer. Firefox does not know BiDi's `emulation.setTouchOverride`.
 - **The question on leaving a page** (`dom.disable_beforeunload` false), so that it does not depend on what automation turns off.
 - **No window for a file** (`unhandledPromptBehavior`, `file: 'dismiss'`). Firefox says that the page opened one (`input.fileDialogOpened`), and the check gives the file by `input.setFiles`.
-- **A folder of its own for downloads** (`browser.download.dir`). The check reads there what Firefox has written.
+- **A folder of its own for downloads** (`browser.download.dir`). The check reads there what Firefox has written. Firefox's own list of downloads stays closed (`browser.download.alwaysOpenPanel`): on a desktop it opens by itself at a download and has the focus until it is closed. The checks are about where the page leaves the focus.
 - **Text without a key** by `document.execCommand('insertText')`, since BiDi has no command for it. It gives an `input` event on the field, with a made key event 229 around it, as Android's keyboards send. Every other key is a real key event of Firefox.
 
 ## What this does not show
