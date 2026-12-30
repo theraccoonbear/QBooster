@@ -8,7 +8,7 @@
 
 After `PLAY "MB"`, qb64pe puts every `SOUND` and `PLAY` into a queue without a limit and returns at once (`AwaitPlaybackCompletion` in `audio.cpp`); so does qbooster (ADR-1339). Programs written for DOS met a queue of limited size, which held them up while it was full, and some pace their animations by `SOUND 32000` beside music in the background. Under qb64pe's rule such an animation runs without a pause.
 
-qb64pe is no oracle here, so a DOS build of such a program, REVOLUTION (#899), made with Microsoft BASIC 7.1 (a plain MS-DOS program; the object file that goes with it names the compiler, the program itself does not), was measured in an emulator (DOSBox 0.74-3, the PC speaker), from the emulator's own video of 70 pictures a second and the sound in it. QuickBASIC and the QBasic interpreter were not measured. The build has all 30 questions of the source and its other strings, the tune included; in one question, on James Watt, the characters of the gap differ. Its numbers cannot be compared that way, but the pace fits them.
+qb64pe is no oracle here, so the rule was measured with a DOS build of such a program, REVOLUTION (#899), made with Microsoft BASIC 7.1, in an emulator (DOSBox 0.74-3, the PC speaker), from the emulator's own video of 70 pictures a second and its sound. QuickBASIC and the QBasic interpreter were not measured.
 
 What was measured:
 
