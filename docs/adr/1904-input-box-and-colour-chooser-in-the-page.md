@@ -33,5 +33,5 @@ The file dialogs and `_NOTIFYPOPUP` stay as ADR-1343 has them. The other targets
 
 - qb64pe 4.5.0, `internal/c/parts/gui/gui.cpp`. Answers that a person gives cannot be blessed; `conformance/dialog-tools/answers.bas` gets them from a stand-in for the desktop's tool under qb64pe (`scripts/dialog-test.sh`), with the results in `runtime/tests/dialogs/result.txt`. `scripts/web-test.sh` answers the same program in the page with the same texts and colours, and its results must be those.
 - `scripts/web-test-field.mjs`, with both builds, on `runtime/tests/browser/box_field.bas`: texts typed, composed, pasted and very long, bytes that are no UTF-8, passwords, colours chosen and typed, keys and a controller, small stages and full screen; and by touch on a phone's screen in three sizes with a part covered by its keyboard.
-- `scripts/web-run-test.mjs` (`boxfield`): the same boxes in the sandboxed frame, one that comes while the editor has the focus, out of the field to Stop and back, and Stop with a box open.
+- `scripts/web-run-test.mjs` (`boxfield`), in Chrome and in Firefox (ADR-1811): the same boxes in the sandboxed frame, one that comes while the editor has the focus, out of the field to Stop and back, and Stop with a box open.
 - What a real phone's keyboard and window of colours do is for a person to check.

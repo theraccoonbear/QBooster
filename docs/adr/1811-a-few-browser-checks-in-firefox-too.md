@@ -30,6 +30,8 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |
 
    `sound` is new and runs in Chrome too. The page is only the one with JSPI, as the IDE has no other.
+
+   One more is of the run page (ADR-1731), `boxfield` of `scripts/web-run-test.mjs` (#922), which has the same two drivers: `_INPUTBOX$` and `_COLORCHOOSERDIALOG` (ADR-1904). A box that comes leaves the focus to the editor and typing goes on there; the first focus selects the field's text; a colour is taken as it is and typed as `#rrggbb`; Shift+Tab goes to Stop and Tab comes back to the text as it was; Stop ends a program with a box open. It needs a page whose editor stays in reach while a program runs, which the IDE's is not. The run page is not built for it: the artifact has all of it but `index.html` and `page.mjs` of `tools/web-run/`, which the script puts there.
 4. **The job fetches Firefox and its libraries; the image stays as it is.** `tools/firefox/firefox.ref` has the address and the SHA-256 of an extended support release, and `scripts/fetch-firefox.sh` checks the sum before it unpacks. `tools/firefox/packages.txt` lists the libraries that Firefox links and the image's stage `emscripten` lacks: `libgtk-3-0t64` and what it needs, 45 packages with exact versions, 86 MB. `scripts/fetch-firefox-libs.sh` gets them from the pinned Ubuntu snapshot that the image was built from. apt checks the signature of its index and the hash of each package. They are unpacked into `build/firefox-libs`, not installed, so no other job and no build sees them. That took 19 seconds in a trial run (52783564447), so nothing of it is cached.
 
    A download that fails is tried three times within limits. After that the step ends with status 3 and says that it was the network, so that such a red run is not taken for a failure of the project's code. A wrong signature or hash, an address that is gone, or a version that the snapshot does not have, says that instead.
@@ -54,4 +56,5 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 - Firefox for Android on an emulator, which is #902, and a real phone: its keyboard, its window for a file and where it puts a download, the text that it composes, and the part of the screen that it covers, for which the checks have a stand-in (ADR-1779).
 - Sound that can be heard. The clock of the sound runs and the program's sound is given to it; nobody listens.
 - Safari, and anything on iOS.
-- The rest of the browser checks: the games, the run page, files that do not come, the clipboard.
+- The rest of the browser checks: the games, the other checks of the run page, files that do not come, the clipboard.
+- The browser's own window of colours, which stays for a check by hand.
