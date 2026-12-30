@@ -112,6 +112,7 @@ conformance/     NAME.bas cases
   pending/       cases qbooster cannot compile yet (pending/expected/NAME.txt, blessed with bless.sh --pending)
 runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make rt-test
   play_varptr.bas  what X and = of PLAY and DRAW do differently from qb64pe on purpose, run by scripts/headless-output-test.sh (ADR-1339)
+  varptr_many.bas  65536 VARPTR$ names at once and their entries used again, run by scripts/headless-output-test.sh (ADR-1597)
   alloc_count/   programs with a file of runtime/core compiled in and its allocator calls counted, run by scripts/alloc-count-test.sh (#790)
   end_wait/      dump.c, linked into a program by scripts/end-wait-test.sh: at exit writes the display page's cells or pixels (ADR-1628)
   pads/          scripts/pad-test.sh's controller checks (ADR-1056); touch.bas with touch.pads and touch.txt, the touch controls' pad as a program sees it, under QBRT_PADS and in headless Chrome (ADR-1071)

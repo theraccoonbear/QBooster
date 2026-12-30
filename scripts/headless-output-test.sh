@@ -19,7 +19,9 @@
 #     clock (runtime/tests/gfx/mode10_blink.c, a self-checking driver whose
 #     expectations come from libqb's source, docs/adr/1580-*.md);
 #   - X and = of PLAY and DRAW give their errors where qb64pe reads whatever memory holds
-#     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md).
+#     (runtime/tests/play_varptr.bas; docs/adr/1339-*.md);
+#   - 65536 VARPTR$ names fit at once, those of variables that are gone are used again, and
+#     freeing strings costs the same with a full table (runtime/tests/varptr_many.bas).
 #
 # The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
 # programs are built with emcc and run with node (docs/adr/1064-*.md).
@@ -195,6 +197,20 @@ DRAW X of a string of a SUB that has returned: 5
 EOF
 [ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
 check "PLAY and DRAW: X and = of what VARPTR$ does not name, strings that name themselves, an error in a string, _BITs" $ok
+[ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
+
+# Many VARPTR$ names (#876).
+build varptr_many runtime/tests/varptr_many.bas; check "varptr_many builds" $?
+d=$T/many
+run varptr_many "$d" QBRT_AUDIO_DRAIN=never
+cat >"$d/want.txt" <<'EOF'
+names of variables that are gone are used again
+names at once: 65536 then error 7 
+full table: calls are quick
+table of names that are gone: calls are quick
+EOF
+[ "$(cat "$d/status")" = 0 ] && cmp -s "$d/out.txt" "$d/want.txt"; ok=$?
+check "VARPTR$: entries are used again, and freeing strings does not search the table" $ok
 [ "$ok" = 0 ] || diff "$d/want.txt" "$d/out.txt" | head -n 20
 
 if [ "$fail" -ne 0 ]; then
