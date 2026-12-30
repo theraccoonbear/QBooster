@@ -1,6 +1,6 @@
 # ADR-1343: Platform-limited features follow qb64pe on Linux; a target that cannot act gives qb64pe's no-host result
 
-- **Status:** Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available), which also implements the dialog rows, the browser's excepted (#366); in the browser `_MESSAGEBOX` is ADR-1692's; the clipboard rows are implemented by ADR-1709
+- **Status:** Accepted; the desktop (Linux and macOS) results of the dialogs other than `_MESSAGEBOX` are superseded by ADR-1710 (a system dialog tool where one is available), which also implements the dialog rows, the browser's excepted (#366); in the browser `_MESSAGEBOX` is ADR-1692's, `_INPUTBOX$` and `_COLORCHOOSERDIALOG` are ADR-1904's; the clipboard rows are implemented by ADR-1709
 - **Date:** 2026-12-16
 - **Related:** issues #343, #316 (M6), #326, #327, #328, #332, #337, #338, #341, #342, #344, #364, #365, #366; ADR-0009, ADR-0016, ADR-1036, ADR-1059, ADR-1062, ADR-1064, ADR-1066, ADR-1067, ADR-1069, ADR-1072, ADR-1073, ADR-1304, ADR-1317
 
@@ -91,9 +91,9 @@ The columns: **desktop**, native Linux and macOS with the sdl2 backend; **headle
 | `_CLIPBOARD$` | the host clipboard (SDL's text clipboard) | the program's own store | the program's own store; text set is also offered to `navigator.clipboard.writeText` where the browser allows it; reading never asks for permission (ADR-1709: a paste by the user brings the system's text) | the program's own store | the host clipboard (SDL) |
 | `_CLIPBOARDIMAGE` | the program's own store (SDL 2's clipboard carries text only) | the program's own store | the program's own store | the program's own store | the program's own store |
 | `_MESSAGEBOX` | SDL's message box, its buttons mapped to tinyfiledialogs' return values | the cancelled answer: statement no effect, function 0 | a box of the page's for every set of buttons (ADR-1692; before it `alert` / `confirm`, which a sandboxed frame blocks and which lack a third button) | the cancelled answer | SDL's message box |
-| `_INPUTBOX$` | the cancelled answer, "" (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; "" with none) | "" | `prompt` (cancelled: "") | "" | "" |
+| `_INPUTBOX$` | the cancelled answer, "" (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; "" with none) | "" | a box of the page's with a text field (ADR-1904; before it `prompt`, which a sandboxed frame blocks and which cannot hide a password); cancelled: "" | "" | "" |
 | `_OPENFILEDIALOG$`, `_SAVEFILEDIALOG$`, `_SELECTFOLDERDIALOG$` | "" (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; "" with none) | "" | "" | "" | "" |
-| `_COLORCHOOSERDIALOG` | 0 (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; 0 with none) | 0 | 0 | 0 | 0 |
+| `_COLORCHOOSERDIALOG` | 0 (superseded for native Linux and macOS with a window by ADR-1710: the system's dialog tool; 0 with none) | 0 | a box of the page's with a colour field; cancelled: 0 (ADR-1904; before it 0) | 0 | 0 |
 | `_NOTIFYPOPUP` | no effect (superseded for native Linux and macOS with a window by ADR-1710: the system's notification tool; no effect with none) | no effect | no effect | no effect | no effect |
 | `_ACCEPTFILEDROP`, `_TOTALDROPPEDFILES`, `_DROPPEDFILE$`, `_FINISHDROP` | no effect; 0 and "" | the same | the same | the same | the same |
 | `_CONSOLETITLE`, `_CONSOLECURSOR`, `_CONSOLEFONT` | no effect | no effect | no effect | no effect | no effect |

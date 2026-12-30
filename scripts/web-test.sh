@@ -37,6 +37,10 @@
 # mouse, key and touch, and that the program gets nothing of them; box_console.bas, a box between two lines of
 # console input (scripts/web-test-box.mjs).
 #
+# _INPUTBOX$ and _COLORCHOOSERDIALOG (docs/adr/1904-*.md): conformance/dialog-tools/answers.bas, whose results must
+# be those of qb64pe, and runtime/tests/browser/box_field.bas, what is typed and pasted into the box's field, with
+# keys, by touch above a phone's keyboard, and with a controller (scripts/web-test-field.mjs).
+#
 # Gamepads (docs/adr/1498-*.md): runtime/tests/browser/pads.bas, built into
 # build/web-test/pads, against synthetic navigator.getGamepads objects, alone
 # and beside the touch controls' pad.
@@ -218,6 +222,9 @@ for bas in conformance/dialog-tools/box runtime/tests/browser/box runtime/tests/
     [ "$bas" = conformance/dialog-tools/box ] && name=box_desktop
     scripts/web-build.sh "$bas.bas" "$OUT/$name" >/dev/null || die "cannot build $name for the browser"
 done
+# _INPUTBOX$ and _COLORCHOOSERDIALOG, a box with a field (docs/adr/1904-*.md)
+scripts/web-build.sh conformance/dialog-tools/answers.bas "$OUT/answers_desktop" >/dev/null || die "cannot build answers_desktop for the browser"
+scripts/web-build.sh runtime/tests/browser/box_field.bas "$OUT/box_field" >/dev/null || die "cannot build box_field for the browser"
 # much console text, and programs that print for ever (docs/adr/1842-*.md)
 scripts/web-build.sh --watchdog runtime/tests/browser/long_text.bas "$OUT/long_text" >/dev/null || die "cannot build long_text for the browser"
 scripts/web-build.sh runtime/tests/browser/early_keys.bas "$OUT/early_keys" >/dev/null || die "cannot build early_keys for the browser"
@@ -395,6 +402,10 @@ for mech in "${MECHS[@]}"; do
     check 120 --url "${base}web-test/box/" --wasm "$mech" --check box --kind page --name box --touch 1 --shot "$OUT/box-touch-$mech.png"
     check 120 --url "${base}web-test/box_console/" --wasm "$mech" --check box --kind line --name box_console
     check 120 --url "${base}web-test/box_console/" --wasm "$mech" --check box --kind line --name box_console --touch 1
+    # _INPUTBOX$ and _COLORCHOOSERDIALOG, a box with a field (docs/adr/1904-*.md)
+    check 120 --url "${base}web-test/answers_desktop/" --wasm "$mech" --check field --kind desktop --name answers_desktop
+    check 180 --url "${base}web-test/box_field/" --wasm "$mech" --check field --kind page --name box_field --shot "$OUT/field-$mech.png"
+    check 120 --url "${base}web-test/box_field/" --wasm "$mech" --check field --kind page --name box_field --touch 1 --shot "$OUT/field-touch-$mech.png"
     # much console text, and programs that print for ever, on a computer and a phone (docs/adr/1842-*.md)
     while read -r kind args; do
         check 120 --url "${base}web-test/long_text/?args=$args" --wasm "$mech" --check text --kind "$kind" --name "long_text $kind"

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
-- **Related:** issues #692, #366; amends ADR-1343; ADR-1710, ADR-1066, ADR-1731, ADR-1779, ADR-1830
+- **Related:** issues #692, #366; amends ADR-1343; ADR-1710, ADR-1066, ADR-1731, ADR-1779, ADR-1830; ADR-1904 (the same box with a field)
 
 ## Context
 
@@ -29,7 +29,7 @@ In a page `_MESSAGEBOX` was answered as cancelled, with nothing shown. ADR-1343 
 7. **Full screen.** The box is over a stage that fills the screen, also when that begins while it is open. A request of the program's that still waits for a click or a key is not made under a box but after it.
 8. **Stop and leaving the page** end the program with the box; nothing is asked.
 
-The other dialogs of #692 (`_INPUTBOX$`, the file dialogs, dropped files) are not part of this and stay answered as cancelled.
+The other dialogs of #692 (`_INPUTBOX$`, the file dialogs, dropped files) are not part of this and stay answered as cancelled; `_INPUTBOX$` and `_COLORCHOOSERDIALOG` are ADR-1904's since.
 
 ## Consequences
 

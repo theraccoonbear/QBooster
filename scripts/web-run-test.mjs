@@ -387,6 +387,41 @@ const checks = {
     await t.works('boxes and lines');
   },
 
+  // _INPUTBOX$ and _COLORCHOOSERDIALOG are the same box with a field (docs/adr/1904-*.md)
+  async boxfield(t) {
+    const field = '(typeof qbrtPage === "object" && document.querySelector("dialog.qbrt-box[open] input"))';
+    const asks = (type) => until('a field of type ' + type, () => t.inFrame(`(${field} || {}).type === "${type}"`).catch(() => false));
+    const key = async (code, name = code, modifiers = 0, vk = 13) => {
+      await t.page.key('keyDown', code, name, modifiers, { windowsVirtualKeyCode: vk });
+      await t.page.key('keyUp', code, name, modifiers, { windowsVirtualKeyCode: vk });
+    };
+    await t.start('$CONSOLE:ONLY\nPRINT "["; _INPUTBOX$("Name", "Your name?", "old"); "]"\nPRINT HEX$(_COLORCHOOSERDIALOG("Colour", &H102030))\nPRINT "["; _INPUTBOX$("Again"); "]"\nSYSTEM\n');
+    await t.wait('running', 'error');
+    await asks('text');
+    expect('the focus', await t.inFrame(`document.hasFocus() && document.activeElement === ${field}`), true);
+    await t.page.send('Input.insertText', { text: 'new  name' });
+    await key('Enter');
+    await asks('color');
+    expect('the colour', await t.inFrame(field + '.value'), '#102030');
+    await key('Enter');
+    await asks('text');
+    // out of the box to the page's Stop, and back into it with the text as it was
+    await t.page.send('Input.insertText', { text: 'kept' });
+    await key('Tab', 'Tab', 8, 9);
+    await until('the focus outside', async () => !await t.inFrame('document.hasFocus()'), 5000);
+    const back = () => t.inFrame(`document.hasFocus() && document.activeElement === ${field}`);
+    for (let i = 0; i < 3 && !await back(); i++) {
+      await key('Tab', 'Tab', 0, 9);
+      await sleep(100);
+    }
+    expect('the focus in the field', await back(), true);
+    expect('the text', await t.inFrame(field + '.value'), 'kept');
+    await key('Enter');
+    expect('after the answers', (await t.wait('ended', 'error')).state, 'ended');
+    expect('its output', await t.output(), '[new  name]\nFF102030\n[kept]\n');
+    await t.works('boxes with a field');
+  },
+
   // INPUT on the program's screen is answered with the keys (docs/adr/1599-*.md), and in a console program
   // in the line behind its text, as END's prompt is (docs/adr/1830-*.md)
   async input(t) {
