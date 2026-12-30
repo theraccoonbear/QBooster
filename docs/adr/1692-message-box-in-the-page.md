@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
-- **Related:** issues #692, #366; amends ADR-1343; ADR-1710, ADR-1066, ADR-1731, ADR-1779, ADR-1830
+- **Related:** issues #692, #366; amends ADR-1343; ADR-1710, ADR-1066, ADR-1731, ADR-1779, ADR-1830; ADR-1904 (the same box with a field)
 
 ## Context
 
@@ -25,11 +25,11 @@ In a page `_MESSAGEBOX` was answered as cancelled, with nothing shown. ADR-1343 
    - The touch controls, the key bar and the canvas are out of reach under a modal element, and a phone's keyboard goes with the focus.
    - A controller with the standard mapping answers: the d-pad or the left stick moves between the buttons and scrolls the text, A is Enter and B is Escape. Only a press made while the box is open counts, and every button that is down when the box closes, the d-pad included, is up for the program until it is released. qb64pe's boxes know no controller; without this a program played with one alone would wait for ever where it was answered as cancelled before. Pads without the standard mapping cannot answer, as nothing says which button is which.
 6. **The focus goes back to where it was**, the line of console input and the phone's keyboard included. The browser does this for a modal element, but after a click on one of its buttons a text field has the focus and no text cursor, and typing gives nothing; the box sets the cursor again.
-   When the page around a program's frame has the focus as a box comes, it keeps it, and the first focus that comes into the box is the default button's. Shift+Tab on the first button leaves the box in the browser's own order, as it leaves a line of input (ADR-1830), so that a person with a keyboard alone gets to Stop also from a program that shows boxes without an end. The first button's title says so. In a page of its own there is nothing to leave for, and Shift+Tab goes round to the last button.
+   When the page around a program's frame has the focus as a box comes, it keeps it, and the first focus that comes into the box is the default button's. Shift+Tab on the first button leaves the box, so that a person with a keyboard alone gets to Stop also from a program that shows boxes without an end. The browser's own order, which takes the focus out of a line of input (ADR-1830), does not do it everywhere: Firefox keeps the focus in a modal element. So the run page and the browser IDE do it themselves (#898): at a real press of the key the program's frame sends a message, and the page gives the focus to Stop, but only while the frame has it. A program that sent the message by itself could give its own focus away and take nobody else's. The first button's title says so there. In a frame of any other page it is still the browser's order, without that title, and in Firefox there is then no way out by the keyboard. In a page of its own there is nothing to leave for, and Shift+Tab goes round to the last button.
 7. **Full screen.** The box is over a stage that fills the screen, also when that begins while it is open. A request of the program's that still waits for a click or a key is not made under a box but after it.
 8. **Stop and leaving the page** end the program with the box; nothing is asked.
 
-The other dialogs of #692 (`_INPUTBOX$`, the file dialogs, dropped files) are not part of this and stay answered as cancelled.
+The other dialogs of #692 (`_INPUTBOX$`, the file dialogs, dropped files) are not part of this and stay answered as cancelled; `_INPUTBOX$` and `_COLORCHOOSERDIALOG` are ADR-1904's since.
 
 ## Consequences
 
