@@ -4,14 +4,16 @@
 // the program runs in its sandboxed frame. scripts/web-ide.sh puts this file in the page's web-ide/, beside
 // run/, a run page. FS is the IDE's file system.
 //
-// window.qbrtIde is for the tests: commands, each command but web-ide-keys and its status, null until it has
-// ended; times, of the last build and run in milliseconds from its make; builder.
+// window.qbrtIde is for the tests: commands, each command but those of insert.bas and its status, null until it
+// has ended; times, of the last build and run in milliseconds from its make; builder; unsaved.
 import { BuildError, Builder } from '../run/build.mjs';
 import { Panel } from './panel.mjs';
+import { Unsaved } from './unsaved.mjs';
 
 const panel = new Panel(() => builder.cancel());
 const builder = new Builder({ onprogress: (step, done, total) => panel.progress(step, done, total) });
-const page = window.qbrtIde = { commands: [], times: {}, builder };
+const unsaved = new Unsaved(panel);
+const page = window.qbrtIde = { commands: [], times: {}, builder, unsaved };
 let pressed;                   // the last event that waited for the IDE when a build ended that can be tried again
 const programs = new Map();    // what make built, by the path of its output file: { wasm, glue }
 
@@ -201,9 +203,10 @@ function serve(line, nowait) {
   const exe = args.find((a) => a.startsWith('EXE='))?.slice(4).replaceAll('$$', '$').replaceAll('\\"', '"');
   if (name === 'make' && exe && command.out)
     return make(command, absolute(exe));
+  // the IDE's first command, before it looks for a backup of its own
   if (name === 'pwd') {
     print(command, FS.cwd() + '\n');
-    return 0;
+    return unsaved.start().then(() => 0);
   }
   if (name === 'command' && args[0] === '-v')
     return args[1] === 'xterm' ? 0 : 1;
@@ -235,6 +238,22 @@ export function shell(line, nowait) {
   // insert.bas asks at each look for a key, until it is 0: whether the IDE has yet to read what was pressed before
   if (line === 'web-ide-keys')
     return Module.qbrtState().events.includes(pressed) ? 1 : 0;
+  // and says after each change whether the text is saved, and after a save, in which file
+  if (line === 'web-ide-none') {
+    unsaved.none();
+    return 0;
+  }
+  if (line.startsWith('web-ide-written ')) {
+    unsaved.written(absolute(line.slice(16)));
+    return 0;
+  }
+  const change = /^web-ide-unsaved ([1-9]\d*)\n([^\n]*)\n([^\n]*)$/.exec(line);
+  if (change) {
+    unsaved.keep(Number(change[1]), change[2], change[3]);
+    return 0;
+  }
+  if (line.startsWith('web-ide-recover '))
+    return unsaved.recover(absolute(line.slice(16))).then(() => 0);
   const entry = { command: line, status: null };
   page.commands.push(entry);
   const end = (status) => (entry.status = status);
@@ -248,7 +267,7 @@ export function shell(line, nowait) {
   }
 }
 
-// The text in the editor is only in the memory of the page
+// The last second of typing may not be stored yet (unsaved.mjs), and a built program is only in the page's memory
 window.addEventListener('beforeunload', (e) => {
   if (window.qbrtPage.phase === 'running')
     e.preventDefault();
