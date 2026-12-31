@@ -1,5 +1,5 @@
 // The box of tools/web-ide/panel.mjs, which a build, a check of the program, a load of the IDE's source and messages share:
-// no message is lost, and what runs has its Stop. With a stand-in for the document; what needs a browser is in
+// a load loses no message, and what runs has its Stop. With a stand-in for the document; what needs a browser is in
 // scripts/web-ide-test.mjs.
 //
 // usage: node scripts/web-ide-panel-test.mjs
@@ -94,12 +94,40 @@ const tests = {
   'the reason of a build that fails during a load'({ panel, box }) {
     panel.loading('1 of 3');
     panel.building();
-    panel.show('no memory');
+    panel.idle();
+    panel.tell('no memory');
     check('after the build', box(), '|1 of 3|Stop');
     panel.loading('2 of 3');
     panel.failed('make', new Error('x'));
     panel.loaded();
     check('after the load', box(), 'no memory\nThis page failed at a command of the IDE: make\nError x||Close');
+  },
+
+  async 'the message that was open comes before one that waited'({ panel, box }) {
+    panel.checking(true, 'a.bas', 1, false);
+    await long();
+    panel.checking(true, 'a.bas', 1000, false);
+    panel.tell('waits for the check');
+    panel.show('open');
+    panel.loading('1 of 3');
+    panel.loaded();
+    check('after the load', box(), 'open\nwaits for the check||Close');
+  },
+
+  'the page itself fails during a build'({ panel, box, press, stopped }) {
+    for (const load of [false, true]) {
+      if (load)
+        panel.loading('1 of 3');
+      panel.building();
+      panel.failed('Open from this device', new Error('x'));
+      check('the build goes on', box(), '|Starting|Stop');
+      press();
+      check('Stop', stopped.pop(), 'build');
+      panel.idle();
+      panel.loaded();
+      check('after it', box(), 'This page failed at a command of the IDE: Open from this device\nError x||Close');
+      press();
+    }
   },
 
   'Stop is that of what the box shows'({ panel, press, stopped }) {
@@ -126,6 +154,7 @@ const tests = {
     panel.show('not loaded');
     panel.tell('other');
     panel.withdraw('not loaded');
+    check('the open box', box(), 'other||Close');
     panel.loading('1 of 3');
     panel.tell('not loaded');
     panel.withdraw('not loaded');

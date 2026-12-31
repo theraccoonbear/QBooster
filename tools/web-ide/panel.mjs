@@ -296,8 +296,10 @@ export class Panel {
   tell(text) {
     if (this.#build || this.#wait)
       this.#later += (this.#later && '\n') + text;
-    else
-      this.#add(text);
+    else {
+      const before = !at('ide-box').hidden && at('ide-text').textContent;
+      this.show((before ? before + '\n' : '') + text);
+    }
   }
 
   offer(text, buttons, closed, long = false) {
@@ -322,16 +324,11 @@ export class Panel {
   }
 
   unknown(command) {
-    this.#add('The IDE asked for a command that this page does not have: ' + command);
+    this.tell('The IDE asked for a command that this page does not have: ' + command);
   }
 
   failed(command, error) {
-    this.#add(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
-  }
-
-  #add(text) {
-    const before = !this.#build && !at('ide-box').hidden && at('ide-text').textContent;
-    this.show((before ? before + '\n' : '') + text);
+    this.tell(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
   }
 
   run(program, on) {

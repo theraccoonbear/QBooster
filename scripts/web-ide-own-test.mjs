@@ -70,7 +70,7 @@ function page(files = {}, host = (path) => SOURCE[path]) {
     failed: (what, e) => t.told.push(what + ': ' + e.stack),
     loading: (text) => t.loading.push(text),
     loaded: () => t.loaded++,
-    withdraw: (text) => t.told.splice(t.told.indexOf(text), 1),
+    withdraw: (text) => { t.told = t.told.filter((l) => l !== text); },
     offer(text, buttons, closed) {
       const box = { text, buttons };
       t.boxes.push(box);
