@@ -111,7 +111,7 @@ export class Own {
       : `Load the originals fetches ${from(edited)}, and keeps each of yours beside it, as NAME-copy1.bas`) +
       `. They come from ${new URL(HOST).host}, where the QB64-PE project publishes them; this site has no copy. The request says nothing about you or your programs. That server sees what every site sees: your network address, the name of this site, and which browser you have, with its languages. The files stay in this browser, in ${folder()}`);
     text.push(`QBooster does not know ${STANDINS.length} words and forms of this source yet, for a window that changes its size, for the network and for colours among others. In what it builds, it puts something simple in the place of each, so what runs is not quite the unchanged program. The files stay as they were loaded.`);
-    text.push('From F5 it takes about a minute, and the browser needs up to 2.5 GB of memory: a phone may not have it. The IDE that you have built cannot run programs itself.');
+    text.push('From F5 it takes about half a minute on a desktop computer, and the browser needs up to 2.5 GB of memory: a phone may not have it. The IDE that you have built cannot run programs itself.');
     const buttons = {}, press = (action) => () => { this.#close?.(); action().catch((e) => this.#panel.failed("The IDE's source", e)); };
     if (!missing.length)
       buttons.Open = press(async () => this.#open());

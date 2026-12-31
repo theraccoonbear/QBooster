@@ -66,19 +66,19 @@ A tool that runs out of memory ends the build with a message that says so, and t
 - The check `stopkeys`: Stop in an included file after F5 and F11 pressed more than once, with F5 and F11 in one moment with it, and in the check after a change. The check `hidden`, in both browsers: a page that is really hidden, whose timers of 10 ms take a second, gets to the build of 30,000 lines as fast as one that is seen.
 - The check `own` of `scripts/web-ide-test.mjs`, in Chrome (job `web-ide`) and Firefox (job `web-firefox`), with a server of another origin in place of the host, which serves the installed copy: all of the above in the page, an edited menu that the built IDE then shows, Stop before the build, no memory in the build, the message at F5 inside, and the text after the loss of the page. No check asks the real host.
 
-Measured by that check in CI (run 52877952764; GitHub's runners, so a guide for a desktop computer only):
+Measured by that check in CI (runs 52891180506 and 52894646335; GitHub's runners, so a guide for a desktop computer only):
 
 | | Chrome | Firefox |
 |---|---|---|
-| from Load until the program is on the screen, the files from a stand-in on the same machine | 3.2 s | 2.0 s |
-| the IDE's check of the program, after Run | 35 s | 22 s (45 s in another run) |
-| the build | 16.5 s | 13.4 s |
-| the IDE inside is on the screen after | 0.6 s | 0.3 s |
-| longest time without a sign of progress | 0.8 s | 0.4 s |
-| longest time without an answer of the page | 0.7 s | 0.4 s |
-| memory of the browser, all its processes, at most: before the build | 618 MB | 1223 MB |
-| in the build | 990 MB | 2242 MB |
-| with the IDE inside | 1010 MB | 1385 MB |
+| from Load until the program is on the screen, the files from a stand-in on the same machine | 1.8, 2.4 s | 2.0, 2.0 s |
+| the IDE's check of the program, after Run | 14, 23 s | 20, 18 s |
+| the build | 9.6, 10.9 s | 8.3, 7.4 s |
+| the IDE inside is on the screen after | 0.3, 0.4 s | 0.2, 0.2 s |
+| longest time without a sign of progress | 0.4, 0.6 s | 0.5, 0.5 s |
+| longest time without an answer of the page | 0.4, 0.4 s | 0.4, 0.3 s |
+| memory of the browser, all its processes, at most: before the build | 569, 586 MB | 1247, 1402 MB |
+| in the build | 1031, 998 MB | 2179, 1577 MB |
+| with the IDE inside | 1155, 1036 MB | 1392, 1388 MB |
 
 The largest tool has 234 MB in both. No phone was measured.
 
