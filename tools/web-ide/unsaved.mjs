@@ -7,6 +7,7 @@
 //   unsaved.keep(position, folder, name);     // a change that is not saved
 //   unsaved.written(file);                    // the IDE has written the text to this file
 //   unsaved.none(file);                       // nothing is unsaved; the file of the program, '' without one
+//   unsaved.none();                           // the text is empty: the one before it stays
 //   unsaved.moved(file, other);               // the page itself has given this file another name
 //   unsaved.placed(file);                     // and has written this one
 //   unsaved.name                              // of the program on the screen, '' when there is nothing to download
@@ -68,6 +69,13 @@ function plain(entry) {
   return number(32) === lines ? text.slice(0, size) : null;
 }
 
+// Whether a text has nothing but spaces, tabs and empty lines, and whether that of an entry has
+const empty = (text) => text.every((byte) => [9, 10, 13, 32].includes(byte));
+const blank = (entry) => {
+  const text = plain(entry);
+  return !!text && empty(text);
+};
+
 // An entry for the IDE, or null. What says where something is in the text is put right: the IDE does not check it
 function checked(entry) {
   if (!(entry instanceof Uint8Array) || !plain(entry))
@@ -109,6 +117,7 @@ export class Unsaved {
   #locks = new Map();       // of the records that are this page's: what gives each lock back
   #offered = null;          // the record that the IDE asks about: { id, r, held }
   #own = null;              // the text that is not saved
+  #before = null;           // the last one, once the editor is empty: until there is another
   #file = '';               // of the program on the screen, when all of it is saved
   #saves = [];              // saved versions of which the browser may not have the file
   #declined = new Set();    // the records for which the answer was No: { id, r, held, closed }
@@ -233,9 +242,13 @@ export class Unsaved {
   // position is where undo.bin has the text of the screen, counted from 1. It is copied here, as the IDE can
   // write over it later
   keep(position, path, name) {
+    const entry = this.#entry(position);
+    if (blank(entry))
+      return this.none();
     this.#no();
-    this.#own ??= this.#make();
-    this.#own.data = { path, name, entry: this.#entry(position), time: this.#now() };
+    this.#own ??= this.#before ?? this.#make();
+    this.#before = null;
+    this.#own.data = { path, name, entry, time: this.#now() };
     this.#own.dirty = true;
     this.#timer ||= setTimeout(() => this.#write(), EVERY);
   }
@@ -257,15 +270,23 @@ export class Unsaved {
       }
       this.#saves.push(own);
       this.#write();
-    }
+    } else if (!empty(FS.readFile(path)))
+      this.#taken(path);
     this.#settle(path);
   }
 
-  // The program is saved, or it is closed and its changes are not wanted
-  none(path = '') {
+  // The program is saved, or it is closed and its changes are not wanted. Without a path the editor is empty: all of
+  // the text was cut, and only the IDE's Undo has it, or a clipboard, as long as the page lives. So its record stays
+  // until the next text takes its place, whatever is opened or saved until then
+  none(path) {
     this.#no();
-    this.#file = path;
-    if (this.#own) {
+    this.#file = path ?? '';
+    if (this.#own && path === undefined) {
+      this.#lived();
+      this.#before = this.#own;
+      this.#own = null;
+      this.#write();
+    } else if (this.#own) {
       this.#end(this.#own);
       this.#own = null;
       this.#tries = 0;
@@ -283,10 +304,28 @@ export class Unsaved {
       this.#drop(saved);
       this.#saves.push(this.#make({ ...saved.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) }, [...(saved.sent ? [saved.id] : []), ...saved.over]));
     }
+    this.#renamed(from, to);
   }
 
   placed(path) {
+    this.#taken(path);
     this.#settle(path);
+  }
+
+  // The text before an empty editor belongs to this file, which has another name now
+  #renamed(from, to) {
+    const at = to.lastIndexOf('/'), before = this.#before;
+    if (!before || whole(before.data) !== from)
+      return;
+    before.data = { ...before.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) };
+    before.dirty = true;
+    this.#write();
+  }
+
+  // or the file is another program's now. Then the text has no name, so that a save of it after its recovery asks for
+  // one and does not replace that program
+  #taken(path) {
+    this.#renamed(path, path.slice(0, path.lastIndexOf('/') + 1));
   }
 
   get name() {
@@ -373,14 +412,14 @@ export class Unsaved {
     clearTimeout(this.#timer);
     this.#timer = 0;
     const puts = [], gone = new Set(this.#gone);
-    for (const kept of [this.#own, ...this.#saves].filter((k) => k?.dirty)) {
+    for (const kept of [this.#own, this.#before, ...this.#saves].filter((k) => k?.dirty)) {
       const { data, over } = kept, text = data.text ?? plain(data.entry);
       kept.dirty = false;
       if (!text) {
         this.#failed(new Error('the backup of the IDE is not as expected'));
         continue;
       }
-      const after = kept === this.#own && this.#saves.find((s) => whole(s.data) === whole(data))?.id;
+      const after = !this.#saves.includes(kept) && this.#saves.find((s) => whole(s.data) === whole(data))?.id;
       puts.push({ kept, data, over: [...over], record: { id: kept.id, format: FORMAT, tries: this.#tries, after: after || null, ...data, text } });
       kept.sent = true;
       over.forEach((id) => gone.add(id));
@@ -391,7 +430,7 @@ export class Unsaved {
           gone.add(id);
     if (!puts.length && !gone.size)
       return;
-    this.#remember((this.#own ?? this.#saves.at(-1))?.id ?? '');
+    this.#remember((this.#own ?? this.#before ?? this.#saves.at(-1))?.id ?? '');
     this.#writes++;
     try {
       await this.#ask('readwrite', (store) => {
@@ -448,6 +487,7 @@ export class Unsaved {
     const others = [this.#offered, ...this.#declined].filter((found) => found);
     others.forEach((found) => { found.held = false; });
     this.#own &&= anew(this.#own);
+    this.#before &&= anew(this.#before);
     this.#saves = this.#saves.map(anew);
     this.#write();
     try {

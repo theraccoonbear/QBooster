@@ -332,7 +332,7 @@ const tests = {
     check('a file that was opened, as it is', got(), ['y.bas', 'y.bas: PRINT 3\r\n']);
     tab.files.delete(HOME + '/y.bas');
     check('and when it is gone', [got()[1], tab.told], ['', ['The page does not have the text of y.bas any more.']]);
-    tab.unsaved.none();
+    tab.unsaved.none('');
     check('after New', tab.unsaved.name, '');
   },
 
@@ -405,6 +405,111 @@ const tests = {
     check('the first that is offered', [...(await new Tab(world).start()).asks()], [...entry('PRINT 2\n')]);
   },
 
+  // The editor is empty
+  async 'the last text stays when all of it is cut, until there is another'() {
+    for (const cut of [(tab) => tab.unsaved.none(), (tab) => tab.types('\n \t\n')]) {
+      const world = new World(), tab = await new Tab(world).start();
+      await tab.put('PRINT 1\n', HOME + '/sub', 'x.bas');
+      // not in its record yet
+      tab.types('PRINT 2\n', HOME + '/sub', 'x.bas');
+      cut(tab);
+      check('there is nothing to download', tab.unsaved.name, '');
+      cut(tab);
+      await tab.stored();
+      check('the record', world.texts(), ['PRINT 2\n']);
+      // the page is lost
+      const again = new World();
+      again.records = structuredClone(world.records);
+      const next = await new Tab(again).start();
+      check('it is offered', [...next.asks() ?? []], [...entry('PRINT 2\n')]);
+      check('folder and name', await next.yes(), HOME + '/sub\nx.bas\n');
+      // or it goes on
+      tab.unsaved.none('');
+      await tab.stored();
+      check('after New and No', world.texts(), ['PRINT 2\n']);
+      tab.files.set(HOME + '/y.bas', bytes(''));
+      tab.unsaved.written(HOME + '/y.bas');
+      await tab.stored();
+      check('after a save without text', world.texts(), ['PRINT 2\n']);
+      world.refuse = refused('put');
+      await tab.put('PRINT 3\n');
+      check('when the next text is not stored', world.texts(), ['PRINT 2\n']);
+      world.refuse = () => null;
+      tab.hide();
+      await tab.stored();
+      check('and when it is', world.texts(), ['PRINT 3\n']);
+      tab.saves('PRINT 3\n', HOME + '/x.bas');
+      await tab.stored();
+      check('and is saved', world.texts(), []);
+    }
+  },
+  async 'the last text is on its way as soon as it is cut'() {
+    const world = new World(), tab = await new Tab(world).start();
+    tab.types('PRINT 1\n');
+    tab.unsaved.none();
+    await tab.ends();
+    while (world.jobs.length)
+      await world.step();
+    check('the record of a page that is gone at once', world.texts(), ['PRINT 1\n']);
+  },
+  async 'the name of a text that was cut, when its file is moved or is another program\'s'() {
+    const x = HOME + '/x.bas', copy = HOME + '/x-copy1.bas';
+    // as Files.place() does it
+    const moved = (tab) => {
+      tab.files.set(copy, tab.files.get(x));
+      tab.unsaved.moved(x, copy);
+      tab.files.set(x, bytes('PRINT 9\n'));
+      tab.unsaved.placed(x);
+    };
+    const placed = (tab) => {
+      tab.files.set(x, bytes('PRINT 9\n'));
+      tab.unsaved.placed(x);
+    };
+    for (const [what, change, want] of [['a file of the device opened, and the one here kept as a copy', moved, HOME + '\nx-copy1.bas\n'], ['a file of the device where there was none', placed, HOME + '\n\n'],
+      ['another program saved there', (tab) => tab.saves('PRINT 9\n', x), HOME + '\n\n'], ['the empty text saved there', (tab) => tab.saves('\n', x), HOME + '\nx.bas\n'],
+      ['another file', (tab) => tab.saves('PRINT 9\n', HOME + '/y.bas'), HOME + '\nx.bas\n']]) {
+      const world = new World(), tab = await new Tab(world, { files: change === placed ? {} : { [x]: 'PRINT 0\n' } }).start();
+      await tab.put('PRINT 1\n', HOME, 'x.bas');
+      tab.unsaved.none();
+      await tab.stored();
+      // at once, before the browser has stored the files: the page can crash until then
+      tab.storage.busy = true;
+      change(tab);
+      await tab.ends();
+      while (world.jobs.length)
+        await world.step();
+      const next = await new Tab(world, { files: Object.fromEntries([...tab.files].filter(([path]) => path.startsWith(HOME)).map(([path, data]) => [path, string(data)])) }).start();
+      check(what + ': the text', [...next.asks() ?? []], [...entry('PRINT 1\n')]);
+      check(what + ': folder and name', await next.yes(), want);
+    }
+  },
+  async 'a text that is cut after its recovery'() {
+    const world = await left('PRINT 1\n', { tries: 1 }), tab = await new Tab(world).start();
+    await tab.yes();
+    tab.unsaved.none();
+    await tab.stored();
+    check('the record, and its tries', [...world.records.values()].map((r) => [string(r.text), r.tries]), [['PRINT 1\n', 0]]);
+    await tab.leave();
+    const next = await new Tab(world).start();
+    check('it is offered to another page', !!next.asks(), true);
+    await tab.comesBack();
+    await tab.stored();
+    check('and stays when the first is shown again', world.texts(), ['PRINT 1\n']);
+  },
+  async 'a text that is cut keeps the saved version that belongs to it'() {
+    const world = new World(), tab = await new Tab(world).start();
+    tab.types('PRINT 1\n');
+    tab.saves('PRINT 1\n', '/tmp/x.bas');
+    tab.types('PRINT 2\n', '/tmp', 'x.bas');
+    tab.unsaved.none();
+    await tab.stored();
+    check('the records', world.texts(), ['PRINT 1\n', 'PRINT 2\n']);
+    const [saved, last] = ['PRINT 1\n', 'PRINT 2\n'].map((text) => [...world.records.values()].find((r) => string(r.text) === text));
+    check('the last text names the saved version', last.after, saved.id);
+    await tab.ends();
+    check('which comes first', [...(await new Tab(world, { session: tab.session }).start()).asks()], [...entry('PRINT 2\n')]);
+  },
+
   // Save
   async 'the record stays until the browser has the file'() {
     const world = new World(), tab = await new Tab(world).start();
@@ -438,7 +543,7 @@ const tests = {
     Object.assign(tab.storage, { busy: false, error: 'the files are not stored: no room' });
     await tab.stored();
     check('told', tab.told.join(), /x\.bas is lost when this page goes[^]*offers it at the next visit[^]*no room/);
-    tab.unsaved.none();
+    tab.unsaved.none('');
     await tab.stored();
     check('the record', world.texts(), ['PRINT 1\n']);
     // the next save of any file stores this one too
@@ -457,7 +562,7 @@ const tests = {
       check(path + ': told', tab.told.join(), says);
       await tab.put('PRINT 2\n', dir, 'x.bas');
       check(path + ': the records after a change', world.texts(), ['PRINT 1\n', 'PRINT 2\n']);
-      tab.unsaved.none();
+      tab.unsaved.none('');
       await tab.stored();
       check(path + ': after New and No', world.texts(), ['PRINT 1\n']);
       // Undo, back into the program before
@@ -589,17 +694,17 @@ const tests = {
       await b.stored();
       check('after a save in the other tab', world.texts(), ['PRINT 2\n']);
       const c = await new Tab(world, { locks }).start();
-      c.unsaved.none();
+      c.unsaved.none('');
       c.offers[0].close();
       await c.put('PRINT 3\n');
       check('after No, Close and a change', world.texts(), ['PRINT 2\n', 'PRINT 3\n']);
       const d = await new Tab(world, { locks, files: { [HOME + '/']: 'PRINT 2\n' } }).start();
-      d.unsaved.none();
+      d.unsaved.none('');
       d.offers[0].buttons.Delete();
       await d.stored();
       check('after Delete', world.records.size, 1);
       const e = await new Tab(world, { locks }).start();
-      e.unsaved.none();
+      e.unsaved.none('');
       await (e.text(e.offers[0]) === 'PRINT 2\n' ? a : c).put('PRINT 4\n');
       e.offers[0].buttons.Delete();
       await e.stored();
@@ -647,7 +752,7 @@ const tests = {
       broken.refuse = refused(what);
       const start = await new Tab(broken).start();
       check('told when the records cannot be read, ' + what, start.told.join(), /does not let the page keep text[^]*no room/);
-      start.unsaved.none();
+      start.unsaved.none('');
       await start.stored();
       check('they stay, ' + what, broken.texts(), ['PRINT 1\n']);
     }
@@ -670,7 +775,7 @@ const tests = {
   async 'No deletes nothing at once'() {
     for (const way of ['Delete', 'Close']) {
       const world = await left('PRINT 1\n'), tab = await new Tab(world).start();
-      tab.unsaved.none();
+      tab.unsaved.none('');
       await tab.stored();
       check('the record', world.texts(), ['PRINT 1\n']);
       const box = tab.offers[0];
@@ -700,7 +805,7 @@ const tests = {
       check('after the recovery', world.texts(), both);
       await a.ends();
       const b = await new Tab(world, { locks }).start();
-      b.unsaved.none();
+      b.unsaved.none('');
       b.offers[0].close();
       await b.stored();
       check('after No and Close', world.texts(), both);
@@ -779,7 +884,7 @@ const tests = {
   },
   async 'Back, and a change at once, while another page asks about what was declined here'() {
     const world = await left('PRINT 1\n'), first = await new Tab(world).start();
-    first.unsaved.none();
+    first.unsaved.none('');
     first.offers[0].close();
     await first.leave();
     const next = await new Tab(world).start();
@@ -792,7 +897,7 @@ const tests = {
   async 'Back to a page with an open box'() {
     for (const answer of ['Yes', 'none']) {
       const world = await left('PRINT 1\n'), first = await new Tab(world).start();
-      first.unsaved.none();
+      first.unsaved.none('');
       await first.leave();
       const next = await new Tab(world).start();
       if (answer === 'Yes') {
@@ -859,16 +964,28 @@ async function order(seed, say) {
     }
   };
   // The person does not want what was changed since the last save, or since the recovery and that text
-  const refuse = (tab) => {
-    for (let t = tab.unsafe; t && !tab.saved.has(t); t = t === tab.recovered ? null : parents.get(t))
+  const refuse = (tab, last = tab.unsafe) => {
+    for (let t = last; t && !tab.saved.has(t); t = t === tab.recovered ? null : parents.get(t))
       tab.refused.add(t);
   };
 
   const events = {
     change(tab) {
-      tab.screen = tab.unsafe = text(tab.screen);
+      tab.screen = tab.unsafe = text(tab.screen === '' ? tab.cut : tab.screen);
+      // the text before an empty editor may go only now
+      refuse(tab, tab.before);
+      tab.before = null;
       say(`  ${JSON.stringify(tab.screen)}`);
       tab.types(tab.screen, tab.path, tab.file);
+    },
+    empty(tab) {
+      if (tab.screen === '' || tab.screen === null)
+        return;
+      Object.assign(tab, { before: tab.unsafe ?? tab.before, cut: tab.screen, screen: '', unsafe: null });
+      if (random(2))
+        tab.unsaved.none();
+      else
+        tab.types(' \n\n', tab.path, tab.file);
     },
     save(tab) {
       const path = one([HOME, HOME, '/tmp']), file = one(['a', 'b']), where = path + '/' + file;
@@ -903,12 +1020,12 @@ async function order(seed, say) {
     },
     again(tab) {
       if (!tab.unsafe)
-        tab.unsaved.none();
+        tab.unsaved.none(tab.screen === '' ? undefined : '');
     },
     new(tab) {
       refuse(tab);
       Object.assign(tab, { screen: null, unsafe: null, path: HOME, file: '' });
-      tab.unsaved.none();
+      tab.unsaved.none('');
     },
     hide: (tab) => tab.hide(),
     leave: (tab) => tab.leave(),
@@ -959,7 +1076,7 @@ async function order(seed, say) {
     } else if (answer === 'end')
       await tab.ends();
     else
-      answer === 'change' ? events.change(tab) : tab.unsaved.none();
+      answer === 'change' ? events.change(tab) : tab.unsaved.none('');
     return tab;
   };
   // rule 4: with a browser that does everything again, each text that is to be kept has had a record, or its file
@@ -973,6 +1090,8 @@ async function order(seed, say) {
       const has = [...world.records.values()].some((r) => string(r.text) === tab.unsafe);
       if (tab.unsafe && !has && !thrown.has(tab.unsafe))
         wrong('4: the text of an open page has no record', tab.unsafe);
+      if (tab.before && !thrown.has(tab.before) && ![...world.records.values()].some((r) => string(r.text) === tab.before))
+        wrong('4: the text before an empty one has no record', tab.before);
       const saved = [...tab.saved.keys()];
       for (const [i, t] of saved.entries())
         if (!seen.has(t) && !kept.has(t) && i === saved.length - 1)
@@ -994,7 +1113,7 @@ async function order(seed, say) {
         await visit(session);
       }
     } else {
-      const event = one(['change', 'change', 'change', 'save', 'save', 'files', 'files', 'again', 'new', 'hide', 'leave', 'end', 'box', 'box', 'fail', 'time', 'time', 'database', 'database', 'database', 'quiet']), tab = one(open);
+      const event = one(['change', 'change', 'change', 'empty', 'save', 'save', 'files', 'files', 'again', 'new', 'hide', 'leave', 'end', 'box', 'box', 'fail', 'time', 'time', 'database', 'database', 'database', 'quiet']), tab = one(open);
       say(`${event} ${tabs.indexOf(tab)}`);
       await (event === 'quiet' ? quiet() : events[event](tab));
     }
@@ -1012,7 +1131,7 @@ async function order(seed, say) {
   while (world.records.size) {
     const tab = await new Tab(world, { files: Object.fromEntries(disk) }).start();
     if (tab.asks())
-      tab.unsaved.none();
+      tab.unsaved.none('');
     await tab.stored();
     if (!tab.offers.length && world.records.size)
       wrong('texts that are not offered', world.texts());
