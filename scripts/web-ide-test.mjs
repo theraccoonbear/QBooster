@@ -503,6 +503,12 @@ async function help(t, on) {
   await on.press('F1');
   await t.shows('The stand-in text for PRINT.');
   expect('asked for the second time', titles(), first);
+  await menu('u');
+  await until('the page again', async () => titles() !== first, 5000).catch(() => {});
+  await t.settled();
+  expect('asked for by Update Current Page', titles(), first + ',PRINT');
+  await t.shows('The stand-in text for PRINT.');
+  expect('the page after it', await box(), 'no box');
   await leave();
 
   const before = titles();
@@ -697,13 +703,17 @@ const checks = {
   },
 
   // Help, whose files are not in the page: each page comes from the wiki when it is opened, here from the stand-in
-  help: (t) => help(t, {
-    press: (...keys) => t.press(...keys), close: () => t.click('ide-button'),
-    async word(name) {
-      await t.program(name);
-      await t.press('Home');
-    },
-  }),
+  async help(t) {
+    const note = await help(t, {
+      press: (...keys) => t.press(...keys), close: () => t.click('ide-button'),
+      async word(name) {
+        await t.program(name);
+        await t.press('Home');
+      },
+    });
+    await t.works('help');
+    return note;
+  },
 
   // the same by touch alone, on a phone
   async phonehelp(t) {
@@ -711,14 +721,25 @@ const checks = {
     await t.bar('open');
     await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
     await t.ide('qbCover(340)');
-    return help(t, {
+    const typing = () => t.ide('((touch) => touch.state === "open" && document.activeElement === touch.area)(' + TOUCH + ')');
+    let kept = 0, gone = 0;
+    const on = {
       async press(...pressed) {
         for (const k of pressed)
           await (k.length > 1 ? t.bar(keys[k] ?? k) : t.write(k));
       },
+      // the tap can take the phone's keyboard away, as any button of a page can; the bar brings it back
       async close() {
         const [left, top, right, bottom] = await t.box('document.getElementById("ide-button")');
         await t.tap((left + right) / 2, (top + bottom) / 2);
+        await until('the box to close', async () => (await t.state()).split('|')[1] === 'no box', 5000);
+        if (await typing())
+          kept++;
+        else {
+          gone++;
+          await t.bar('type');
+          await until('the keyboard again', typing, 5000);
+        }
       },
       async word(name) {
         await t.bar('Ctrl');
@@ -727,7 +748,14 @@ const checks = {
         await t.write(name);
         await t.bar('Home');
       },
-    });
+    };
+    const note = await help(t, on);
+    await on.word('$CONSOLE:ONLY\nPRINT "after help"\nSYSTEM\n');
+    await t.settled();
+    await t.bar('Run');
+    await until('the program', () => t.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 120000);
+    expect('the output of a run after help', await t.output(), 'after help\n');
+    return note + `; Close of the box left the keyboard ${kept} times and took it ${gone} times`;
   },
 
   // The site's page: what it says before anything is downloaded, one version and no other place, the notices,
