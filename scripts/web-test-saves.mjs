@@ -13,11 +13,11 @@
 //
 // For each SET, in a browser of its own, the database is filled as the earlier page left it, under this page's
 // names. Then
-//   - the game starts: the file of its settings is the same, byte for byte;
+//   - the game starts: the file of its settings is the same, byte for byte, and the game has made no other;
 //   - the game is loaded again and plays STORY (a new story, or CONTINUE when the save has one), and saves:
 //     every line is still in the file, but for the number of attempts, which is one more. SSS writes that file from
-//     what it has read, so of a value that it did not read its own default would be there. A story is read too, or
-//     it would not go on.
+//     what it has read, so of a value that it did not read its own default would be there. That says nothing of a line
+//     that has the default: in c61dd41 only "keys" and "tutorial_done". A story is read too, or it would not go on.
 // What is in the browser's database in the end is that file.
 // Prints one line per SET; exits 0 when all pass.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -60,8 +60,8 @@ const FIRST = `@GS_CONSENT +0 S
 `;
 const MAKE = {
   story: '#! seed 1\n#! args --god --nerf\n#! frames 2400\n' + FIRST + NEW,
-  // one flight, until the only ship is lost: a camera of the player's own, volumes changed from the pause
-  // menu, a high score
+  // one flight, until the only ship is lost: a camera of the player's own, the first six rows of the
+  // settings changed from the pause menu, a high score
   flight: `#! seed 1
 #! args --nerf --ships 1 --shields 1
 #! frames 5000
@@ -76,7 +76,15 @@ ${FIRST}@GS_TITLE#1 +0 P
 @GS_OPTIONS#1 +5 LEFT
 @GS_OPTIONS#1 +10 DOWN
 @GS_OPTIONS#1 +15 LEFT
-@GS_OPTIONS#1 +20 ESC
+@GS_OPTIONS#1 +20 DOWN
+@GS_OPTIONS#1 +25 LEFT
+@GS_OPTIONS#1 +30 DOWN
+@GS_OPTIONS#1 +35 LEFT
+@GS_OPTIONS#1 +40 DOWN
+@GS_OPTIONS#1 +45 LEFT
+@GS_OPTIONS#1 +50 DOWN
+@GS_OPTIONS#1 +55 LEFT
+@GS_OPTIONS#1 +60 ESC
 @GS_PLAYING#2 +5 N
 @GS_PLAYING#2 +10 * FIRE
 @GS_DOCK +2 L
@@ -136,6 +144,19 @@ const STORE = `(() => {
       }
       return 1;
     },
+    // the files of settings that there are, wherever the game may look for them
+    files() {
+      const all = [], walk = (path) => {
+        const { mode, contents } = Module.qbrtFS.analyzePath(path || '/').object;
+        if ((mode & 0o170000) !== 0o040000)
+          return path.endsWith('.ini') && all.push(path);
+        for (const name in contents)
+          if (!['/dev', '/proc'].includes(path + '/' + name))
+            walk(path + '/' + name);
+      };
+      walk('');
+      return all.join(' ');
+    },
     // the file as the game has it
     file() {
       const found = Module.qbrtFS.analyzePath('${FILE}');
@@ -189,6 +210,7 @@ async function check(page, set) {
       throw new Error(`${what}:\n${got}\nand not:\n${want}`);
   };
   same('the file after the start', old, await page.eval(STORE + '.file()'));
+  same('the files of settings after the start', FILE, await page.eval(STORE + '.files()'));
   await idle(page);
 
   // a new story needs the frames of the first level
@@ -202,7 +224,7 @@ async function check(page, set) {
   if (lost.length)
     throw new Error('after a story: ' + lost.join('; '));
   same('the file that is stored', text, textIn({ files: (await stored(page)).files }).join('\n--- and\n'));
-  return `${was.size} lines of an earlier version kept and read, ${was.has('story_attempts') ? 'its story goes on' : 'then a story'} (${mechanism})`;
+  return `${was.size} lines of an earlier version kept, ${was.has('story_attempts') ? 'its story goes on' : 'then a story'} (${mechanism})`;
 }
 
 async function make(page, set) {
