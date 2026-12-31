@@ -299,12 +299,12 @@ export class Unsaved {
     const at = to.lastIndexOf('/');
     if (this.#file === from)
       this.#file = to;
-    this.#renamed(from, to);
     // in a new record, as the old one may be of another page
     for (const saved of this.#saves.filter((s) => whole(s.data) === from)) {
       this.#drop(saved);
       this.#saves.push(this.#make({ ...saved.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) }, [...(saved.sent ? [saved.id] : []), ...saved.over]));
     }
+    this.#renamed(from, to);
   }
 
   placed(path) {
@@ -319,6 +319,7 @@ export class Unsaved {
       return;
     before.data = { ...before.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) };
     before.dirty = true;
+    this.#write();
   }
 
   // or the file is another program's now. Then the text has no name, so that a save of it after its recovery asks for

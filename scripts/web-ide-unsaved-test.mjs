@@ -472,9 +472,12 @@ const tests = {
       await tab.put('PRINT 1\n', HOME, 'x.bas');
       tab.unsaved.none();
       await tab.stored();
+      // at once, before the browser has stored the files: the page can crash until then
+      tab.storage.busy = true;
       change(tab);
-      await tab.stored();
       await tab.ends();
+      while (world.jobs.length)
+        await world.step();
       const next = await new Tab(world, { files: Object.fromEntries([...tab.files].filter(([path]) => path.startsWith(HOME)).map(([path, data]) => [path, string(data)])) }).start();
       check(what + ': the text', [...next.asks() ?? []], [...entry('PRINT 1\n')]);
       check(what + ': folder and name', await next.yes(), want);
