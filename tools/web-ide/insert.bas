@@ -130,7 +130,7 @@ END SUB
 ' At each line, those of included files too, while the IDE goes over the program, which it does before Run and after each
 ' change (docs/adr/1929-*.md): tells the page ten times a second where it is, and whether a program is to be made. -1 when
 ' the person has pressed Stop in the page. The IDE then takes it as an error at this line, and Run goes over the program
-' again, but not for a key that was pressed before Stop (web_ide_queued). The IDE itself reads no key in an included file.
+' again, but not for a key that came before Stop and was not read yet (web_ide_queued).
 ' Nothing here waits: TIMER gives the page a turn when it is due, in which it draws and hears, also in a tab that nobody
 ' sees, where a browser lets a page's own timers end once a second at most.
 FUNCTION web_ide_pass&

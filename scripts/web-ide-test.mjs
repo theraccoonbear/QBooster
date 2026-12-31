@@ -1379,12 +1379,11 @@ const checks = {
     await t.works('a stopped program');
   },
 
-  // Stop while the IDE goes over the program (docs/adr/1929-*.md): a key that was pressed before it and waits, as the IDE
-  // reads none in an included file, starts nothing
+  // Stop before a build, in an included file: a key pressed before it starts nothing, the next F5 begins again
   async stopkeys(t) {
     const checking = () => until('the box', async () => /^The IDE checks the program, .*: large\.bi, line [\d,]+$/.test((await t.state()).split('|')[1]), 20000);
-    const stops = async (what) => {
-      await t.click('ide-button');
+    const stops = async (what, stop = () => t.click('ide-button')) => {
+      await stop();
       await until('the keys to be read, ' + what, () => t.ide('!Module.qbrtState().events.some((e) => e[0] === 1)'), 20000);
       await t.shows('Stopped');
       // a check that began again would show its box after half a second
@@ -1397,13 +1396,30 @@ const checks = {
     await checking();
     await t.press('F5');
     await t.press('F11');
-    await stops('F5, then F5 and F11 that wait');
+    await stops('F5, then F5 and F11');
+    // the IDE reads its keys at each line, so these wait only when they come in one moment with Stop, as after a moment
+    // in which the page was busy: here while it asks whether to go on
+    await t.press('F5');
+    await checking();
+    await stops('F5, then F5, F11 and Stop in one moment', () => t.ide(`{
+      const s = Module.qbrtState(), was = s.shell;
+      s.shell = (line, nowait) => {
+        if (line.startsWith('web-ide-pass ')) {
+          s.shell = was;
+          for (const code of ['F5', 'F11'])
+            for (const type of ['keydown', 'keyup'])
+              window.dispatchEvent(new KeyboardEvent(type, { key: code, code, cancelable: true }));
+          document.getElementById('ide-button').click();
+        }
+        return was(line, nowait);
+      };
+    } 1`));
     // the check after a change, which nobody sees, and F5 in it
     await t.type("'");
     await sleep(500);
     await t.press('F5');
     await checking();
-    await stops('F5 that waits in the check after a change');
+    await stops('F5 in the check after a change');
     await t.press('F5');
     await checking();
     await stops('F5 after Stop');

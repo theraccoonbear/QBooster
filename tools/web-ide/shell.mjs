@@ -41,8 +41,6 @@ const programs = new Map();    // what make built, by the path of its output fil
 const decoder = new TextDecoder();
 const text = (path) => decoder.decode(FS.readFile(path));
 const exists = (path) => FS.analyzePath(path).exists;
-// the press of F5 or F11, as an event that waits for the IDE: a key, by its place on a keyboard, down
-const runs = (e) => e[0] === 1 && (e[1] === 0x3e || e[1] === 0x44) && e[2] === 1;
 const append = (path, more) => FS.writeFile(path, more, { flags: 'a' });
 const folder = (path) => path.replace(/\/[^/]*$/, '') || '/';
 function absolute(path, from = FS.cwd()) {
@@ -289,8 +287,7 @@ export function shell(line, nowait) {
   const pass = /^web-ide-pass (\d) (\d) (\d+)\n(.*)$/.exec(line);
   if (pass) {
     const [, run, turn, at, name] = pass;
-    // or whether it will, once it has read the keys that wait
-    panel.checking(run === '1' || Module.qbrtState().events.some(runs), name.split('/').pop() || 'untitled.bas', Number(at), turn === '2');
+    panel.checking(run === '1', name.split('/').pop() || 'untitled.bas', Number(at), turn === '2');
     // a number and no promise, for which the IDE would wait by a timer
     if (!stopped)
       return 0;

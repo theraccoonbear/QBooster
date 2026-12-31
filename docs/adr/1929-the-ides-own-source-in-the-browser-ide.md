@@ -40,7 +40,7 @@ Established for the pinned version 4.5.0:
 ### Before the build
 
 1. **Progress.** At every line, those of included files too, an insertion looks at the clock, and at most ten times a second it asks whether to go on, and says which file and line it is at. When a program is to be made and this has taken half a second, the page's box shows it, with Stop. Nothing waits by a timer for that: the look at the clock (`TIMER`) gives the page a turn when one is due, as in every program, in which it draws and hears. So the check also goes on at its pace in a tab that is not in front, where a browser lets the timers of a page end once a second at most.
-2. **Stop.** The IDE then ends its pass with the message "Stopped" at the line where it was. The next F5 begins again, by the way the IDE takes when an included file was changed. A key pressed before Stop starts nothing, the rule of ADR-1711, section 2; that includes one that still waits, as the IDE reads no key in an included file. This needs two insertions at one line in a certain order: those of one line stay in the order of `source.json`.
+2. **Stop.** The IDE then ends its pass with the message "Stopped" at the line where it was. The next F5 begins again, by the way the IDE takes when an included file was changed. A key pressed before Stop starts nothing, the rule of ADR-1711, section 2; that includes one that the IDE has not read yet, which came in one moment with Stop, as after a moment in which the page was busy. This needs two insertions at one line in a certain order: those of one line stay in the order of `source.json`.
 3. This holds for every large program, not only for this one.
 
 ### The IDE that was built
@@ -59,12 +59,11 @@ A tool that runs out of memory ends the build with a message that says so, and t
 - **The release archive.** One request of a much larger file, in a format that a browser does not unpack.
 - **The tag in the address** instead of the commit. A tag can move.
 - **The insertions in it, too.** The files would no longer be the original ones, or the built program would differ from them without a word.
-- **Progress from the keys that wait only.** The IDE reads no key while it is in an included file.
 
 ## Verification
 
 - `scripts/web-ide-own-test.mjs` (`make test`), without a browser: the requests and what they carry, a host that is not there, says nothing or sends something else, Stop, changed and missing files, what is built, and each stand-in.
-- The check `stopkeys`: Stop with F5 and F11 that wait in an included file, also in the check after a change. The check `hidden`, in both browsers: a page that is really hidden, whose timers of 10 ms take a second, gets to the build of 30,000 lines as fast as one that is seen.
+- The check `stopkeys`: Stop in an included file after F5 and F11 pressed more than once, with F5 and F11 in one moment with it, and in the check after a change. The check `hidden`, in both browsers: a page that is really hidden, whose timers of 10 ms take a second, gets to the build of 30,000 lines as fast as one that is seen.
 - The check `own` of `scripts/web-ide-test.mjs`, in Chrome (job `web-ide`) and Firefox (job `web-firefox`), with a server of another origin in place of the host, which serves the installed copy: all of the above in the page, an edited menu that the built IDE then shows, Stop before the build, no memory in the build, the message at F5 inside, and the text after the loss of the page. No check asks the real host.
 
 Measured by that check in CI (run 52877952764; GitHub's runners, so a guide for a desktop computer only):
