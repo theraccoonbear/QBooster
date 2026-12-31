@@ -64,6 +64,7 @@ A tool that runs out of memory ends the build with a message that says so, and t
 ## Verification
 
 - `scripts/web-ide-own-test.mjs` (`make test`), without a browser: the requests and what they carry, a host that is not there, says nothing or sends something else, Stop, changed and missing files, what is built, and each stand-in.
+- The check `stopkeys`: Stop with F5 and F11 that wait in an included file, also in the check after a change. The check `hidden`, in both browsers: a page that is really hidden, whose timers of 10 ms take a second, gets to the build of 30,000 lines as fast as one that is seen.
 - The check `own` of `scripts/web-ide-test.mjs`, in Chrome (job `web-ide`) and Firefox (job `web-firefox`), with a server of another origin in place of the host, which serves the installed copy: all of the above in the page, an edited menu that the built IDE then shows, Stop before the build, no memory in the build, the message at F5 inside, and the text after the loss of the page. No check asks the real host.
 
 Measured by that check in CI (run 52877952764; GitHub's runners, so a guide for a desktop computer only):
@@ -86,4 +87,11 @@ The largest tool has 234 MB in both. No phone was measured.
 
 - A visit depends on the other project's host for this one thing, and says so when it does not answer.
 - When the pin moves (ADR-1711, section 7), the commit, the version in the folder's name and the 40 sums move with it. The folder of the old version stays in a visitor's browser.
-- The third insertion's place is the IDE's loop over the lines, which every program goes through. It costs a look at the clock for each line.@COST@
+- The third insertion's place is the IDE's loop over the lines, which every program goes through. It costs a look at the clock for each line, which a person does not notice. From F5 to the build, on one machine of CI, medians of 25 in two rounds, without the insertion and with it (run 52892297278):
+
+  | | Chrome, without | with | Firefox, without | with |
+  |---|---|---|---|---|
+  | REVOLUTION, 616 lines | 1916, 1922 ms | 1931, 1942 ms | 1076 ms (one round) | 1089, 1116 ms |
+  | 5000 lines of `x = x + 1` | 1074, 1087 ms | 1092, 1092 ms | 556, 536 ms | 540, 547 ms |
+  | the same in an included file | 986, 1021 ms | 1008, 1028 ms | 553, 552 ms | 554, 539 ms |
+- **The IDE does not wait for the page in it.** The first form waited by a timer at each question, 10 ms or more ten times a second, and in a hidden tab, where such a timer ends once a second, at almost every line.

@@ -29,6 +29,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `phone` | by touch alone: the keyboard's button gives the focus to the field, text typed there, keys of the bar, the keyboard of a program |
    | `device` | Open from this device and Download, by the mouse and by the keyboard: the browser's window for a file opens, also twice for the same file, the bytes and the name of a download on the disk, also with a space and accents (ADR-1916) |
    | `phonedevice` | the same by touch, upright and on its side: the buttons cover nothing, and the keyboard stays open |
+   | `hidden` | F5, and then another tab in front: the program is built all the same (ADR-1929) |
    | `own` | the IDE's own source is loaded from a stand-in for its host, changed, built and run, with the time and the memory (ADR-1929) |
    | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |
 
