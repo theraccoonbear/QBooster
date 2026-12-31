@@ -60,33 +60,32 @@ const FIRST = `@GS_CONSENT +0 S
 `;
 const MAKE = {
   story: '#! seed 1\n#! args --god --nerf\n#! frames 2400\n' + FIRST + NEW,
-  // one flight, until the only ship is lost: a camera of the player's own, the first six rows of the
-  // settings changed from the pause menu, a high score
+  // the first six rows of the settings changed, then one flight, until the only ship is lost: a camera of the
+  // player's own, a high score
   flight: `#! seed 1
 #! args --nerf --ships 1 --shields 1
 #! frames 5000
-${FIRST}@GS_TITLE#1 +0 P
-@GS_TITLE#1 +5 P
+${FIRST}@GS_TITLE#1 +5 ESC
+@GS_TITLE#1 +10 S
+@GS_OPTIONS +5 LEFT
+@GS_OPTIONS +10 DOWN
+@GS_OPTIONS +15 LEFT
+@GS_OPTIONS +20 DOWN
+@GS_OPTIONS +25 LEFT
+@GS_OPTIONS +30 DOWN
+@GS_OPTIONS +35 LEFT
+@GS_OPTIONS +40 DOWN
+@GS_OPTIONS +45 LEFT
+@GS_OPTIONS +50 DOWN
+@GS_OPTIONS +55 LEFT
+@GS_OPTIONS +60 ESC
+@GS_TITLE#2 +5 P
+@GS_TITLE#2 +10 P
 @GS_CRAWL +60 FIRE ENTER
 @GS_PLAYING#1 +30 TAB
 @GS_PLAYING#1 +35 10 UP
 @GS_PLAYING#1 +50 TAB
-@GS_PLAYING#1 +70 ESC
-@GS_PLAYING#1 +75 S
-@GS_OPTIONS#1 +5 LEFT
-@GS_OPTIONS#1 +10 DOWN
-@GS_OPTIONS#1 +15 LEFT
-@GS_OPTIONS#1 +20 DOWN
-@GS_OPTIONS#1 +25 LEFT
-@GS_OPTIONS#1 +30 DOWN
-@GS_OPTIONS#1 +35 LEFT
-@GS_OPTIONS#1 +40 DOWN
-@GS_OPTIONS#1 +45 LEFT
-@GS_OPTIONS#1 +50 DOWN
-@GS_OPTIONS#1 +55 LEFT
-@GS_OPTIONS#1 +60 ESC
-@GS_PLAYING#2 +5 N
-@GS_PLAYING#2 +10 * FIRE
+@GS_PLAYING#1 +60 * FIRE
 @GS_DOCK +2 L
 `,
 };
@@ -149,7 +148,7 @@ const STORE = `(() => {
       const all = [], walk = (path) => {
         const { mode, contents } = Module.qbrtFS.analyzePath(path || '/').object;
         if ((mode & 0o170000) !== 0o040000)
-          return path.endsWith('.ini') && all.push(path);
+          return path.endsWith('/sss_settings.ini') && all.push(path);
         for (const name in contents)
           if (!['/dev', '/proc'].includes(path + '/' + name))
             walk(path + '/' + name);
@@ -173,7 +172,8 @@ async function start(page, args, before) {
   url.search = new URLSearchParams({ args, load, ...(opt.wasm ? { wasm: opt.wasm } : {}) });
   await page.eval('(location.href = ' + JSON.stringify(url.href) + ', 1)');
   const at = await until('the page to be ready', () => page.eval(
-    `location.search.includes('${load}') && window.qbrtPage && ['ready', 'error'].includes(qbrtPage.phase) && [qbrtPage.phase, qbrtPage.mechanism, qbrtPage.errors]`).catch(() => false), 60000);
+    `location.search.includes('${load}') && window.qbrtPage && ['ready', 'error'].includes(qbrtPage.phase) && [qbrtPage.phase, qbrtPage.mechanism, qbrtPage.errors]`).catch(() => false), 60000)
+    .catch(async (e) => { throw new Error(e.message + ', the tab is at ' + await page.eval('location.href')); });
   if (at[0] === 'error')
     throw new Error('the page failed: ' + at[2]);
   if (opt.wasm && at[1] !== opt.wasm)
@@ -242,7 +242,10 @@ for (const set of sets) {
   let browser, note;
   try {
     browser = await (opt.firefox ? Firefox.launch(opt.firefox, { log }) : Browser.launch(opt.chrome, { log }));
-    note = 'ok: ' + await (opt.make ? make : check)(await browser.page(new URL('config.js', opt.url).href), set);
+    const page = await browser.page(new URL('config.js', opt.url).href);
+    // or that navigation may end after the next one has begun, and take its place
+    await until('the tab', () => page.eval("location.pathname.endsWith('/config.js') && document.readyState === 'complete'").catch(() => false));
+    note = 'ok: ' + await (opt.make ? make : check)(page, set);
   } catch (e) {
     failed++;
     note = 'FAIL ' + e.message + logs.slice(-10).map((l) => '\n  log: ' + l.slice(0, 300)).join('');
