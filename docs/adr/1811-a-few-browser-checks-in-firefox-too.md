@@ -21,14 +21,16 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `run` | the page opens by its button; a typed program is built by F5 and its output is right; a changed and an unchanged one |
    | `saved` | a saved program is there after the page is loaded again, and runs |
    | `unsaved` | a text that was not saved is offered after the page is loaded again, with its name, and is gone after Save, New and Exit (ADR-1762) |
-   | `unsavedlarge` | the same with a program of 1 MB (ADR-1762, #935) |
-   | `unsavedbusy` | the page starts while another tab keeps the database of the texts busy, says so, and changes none of them (ADR-1762) |
+   | `unsavedlarge` | the same for a text of 1 MB (#935) |
+   | `unsavedbusy` | the IDE starts when another tab keeps the unsaved texts busy, says so, and the text stays |
    | `leave` | leaving with unsaved text asks first |
    | `asks` | `INPUT` in the window and on the console; Shift+Tab goes from the line to Stop (ADR-1830) |
    | `box` | `_MESSAGEBOX` by the keyboard alone, and Shift+Tab from it to Stop, which Firefox does not do by itself (ADR-1692) |
+   | `help` | F1 on a keyword shows its page, which a stand-in for the wiki gives; Update All Pages asks for nothing; six ways in which the wiki fails, and a page after them (ADR-1770) |
    | `phone` | by touch alone: the keyboard's button gives the focus to the field, text typed there, keys of the bar, the keyboard of a program |
    | `device` | Open from this device and Download, by the mouse and by the keyboard: the browser's window for a file opens, also twice for the same file, the bytes and the name of a download on the disk, also with a space and accents (ADR-1916) |
    | `phonedevice` | the same by touch, upright and on its side: the buttons cover nothing, and the keyboard stays open |
+   | `phonehelp` | the same as `help` by touch |
    | `hidden` | F5, and then another tab in front: the program is built all the same (ADR-1929) |
    | `own` | the IDE's own source is loaded from a stand-in for its host, changed, built and run, with the time and the memory (ADR-1929) |
    | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |

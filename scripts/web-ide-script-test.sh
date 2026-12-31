@@ -89,7 +89,7 @@ fresh_checkout() {
     touch "$T/qb/internal/help/x.txt" "$T/qb/internal/support/converter/x.bas" "$T/qb/internal/support/x.bi" && echo licence >"$T/qb/licenses/license_qb64.txt"
     echo keep >"$T/elsewhere/keep"
     printf 'UseGuiDialogs=True\nExeToSourceFolderFirstTimeMsg=False\nWhiteListQB64FirstTimeMsg=False\n' >"$T/qb/settings/config.ini"
-    touch "$W/build/web-llvm/clang.wasm" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs" "$W"/tools/web-ide/{files,own,own-files,standins,unsaved}.mjs
+    touch "$W/build/web-llvm/clang.wasm" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs" "$W"/tools/web-ide/{files,help,own,own-files,standins,unsaved}.mjs
     cp "$ROOT/tools/web-ide/credits.html" "$W/tools/web-ide/" && cp "$ROOT"/scripts/web-ide{.sh,-log.mjs,-stage.sh} "$W/scripts/" && ln -s "$ROOT/compiler" "$W/compiler" || exit 2
     stub "$T/bin/emcc" ':'
     stub "$T/bin/node" "case \$1 in *-source.mjs) mkdir -p \"\$(dirname \"\$3\")\" && cp -r \"\$2\" \"\$3\" ;; *) exec '$NODE' \"\$@\" ;; esac"

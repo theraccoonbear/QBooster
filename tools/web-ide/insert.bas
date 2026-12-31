@@ -120,6 +120,13 @@ SUB web_ide_place
     IF web_ide_device THEN web_ide_said = SHELL("web-ide-place " + IdeOpenFile)
 END SUB
 
+' Before the IDE looks for curl to fetch a page of its help (docs/adr/1770-*.md, tools/web-ide/help.mjs): whether it
+' renews the pages that it has kept, and the address of its wiki
+SUB web_ide_help
+    DIM web_ide_said AS LONG
+    web_ide_said = SHELL("web-ide-wiki " + _TRIM$(STR$(Help_Recaching)) + " " + wikiBaseAddress$)
+END SUB
+
 ' At each line, those of included files too, while the IDE goes over the program, which it does before Run and after each
 ' change (docs/adr/1929-*.md): tells the page ten times a second where it is, and whether a program is to be made. -1 when
 ' the person has pressed Stop in the page. The IDE then takes it as an error at this line, and Run goes over the program

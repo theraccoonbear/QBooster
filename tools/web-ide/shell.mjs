@@ -8,6 +8,7 @@
 // has ended; times, of the last build and run in milliseconds from its make; builder; unsaved.
 import { BuildError, Builder } from '../run/build.mjs';
 import { Files } from './files.mjs';
+import { Help } from './help.mjs';
 import { Own } from './own.mjs';
 import { Panel } from './panel.mjs';
 import { Unsaved } from './unsaved.mjs';
@@ -21,6 +22,10 @@ const panel = new Panel((what) => {
 const builder = new Builder({ onprogress: (step, done, total) => panel.progress(step, done, total) });
 const unsaved = new Unsaved(panel);
 const files = new Files(panel, unsaved);
+const help = new Help(panel);
+// before the runtime, which takes the keys
+for (const type of ['keydown', 'pointerdown'])
+  window.addEventListener(type, () => help.pressed(), true);
 const own = new Own(panel, files);
 let stopped = false;           // Stop was pressed while the IDE goes over the program, before it asks for a build
 panel.device({
@@ -238,14 +243,12 @@ function serve(line, nowait) {
   // the helper scripts beside the log: nothing in a page runs them
   if (name === 'chmod')
     return 0;
-  // Help: the IDE looks for curl, then has it fetch a page of its wiki. The page has no help files and fetches
-  // none (docs/adr/1767-*.md); with no answer the IDE says in its help window that the download failed
+  // Help: the IDE looks for curl, then has it fetch a page of its wiki. With no answer it says in its help window
+  // that the download failed
   if (name === 'curl' && args[0] === '--version')
     return 0;
-  if (name === 'curl' && args.includes('-o')) {
-    panel.show(`This page does not have the IDE's help. It is on the web: ${args.at(-1).replace(/\/index\.php\?.*$/, '')}`);
-    return 1;
-  }
+  if (name === 'curl' && args.includes('-o') && args.indexOf('-o') < args.length - 2)
+    return help.page(args.at(-1), absolute(args[args.indexOf('-o') + 1]));
   if (name === 'xdg-open' && /(^|\/)compilelog\.txt$/.test(args[0]) && exists(args[0])) {
     panel.show(text(args[0]));
     return 0;
@@ -299,6 +302,11 @@ export function shell(line, nowait) {
   if (line === 'web-ide-passed') {
     stopped = false;
     panel.checked();
+    return 0;
+  }
+  const asks = /^web-ide-wiki (-?\d+) (.*)$/.exec(line);
+  if (asks) {
+    help.asks(asks[1] !== '0', asks[2]);
     return 0;
   }
   if (line.startsWith('web-ide-recover '))

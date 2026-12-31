@@ -68,7 +68,7 @@ same LICENSE licenses/kit/QBooster.txt
 same THIRD_PARTY_NOTICES.md licenses/kit/QBooster-third-party.md
 for f in build.mjs frame.mjs worker.mjs; do same "tools/web-run/$f" "run/$f"; done
 same tools/web-run/program.js run/program/program.js
-for f in files.mjs own-files.mjs own.mjs panel.mjs shell.mjs standins.mjs unsaved.mjs; do same "tools/web-ide/$f" "web-ide/$f"; done
+for f in files.mjs help.mjs own-files.mjs own.mjs panel.mjs shell.mjs standins.mjs unsaved.mjs; do same "tools/web-ide/$f" "web-ide/$f"; done
 grep -q '"fixedArgs": true' "$v/config.js" || die "$v/config.js: a link could give the IDE arguments (no fixedArgs)"
 grep -q '"credits": true' "$v/config.js" || die "$v/config.js: the page does not link to the credits"
 # with keys for Run, Save and Undo, which only a page built with scripts/web-ide.sh's --touch has

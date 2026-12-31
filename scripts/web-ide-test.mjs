@@ -104,6 +104,9 @@ class Ide {
         Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => config, set: (c) => { config = Object.assign(c, { args: [${JSON.stringify(args)}] }); } });
       }
       window.__reads = 0;
+      // no check asks another server than its own
+      window.__wiki = 'http://127.0.0.1:${wiki.port}';
+      { const was = window.fetch; window.fetch = function (address, ...rest) { return was.call(this, String(address).startsWith('https:') ? __wiki + String(address).replace(/^https:\\/\\/[^/]*/, '') : address, ...rest); }; }
       ${silent ? 'window.AudioContext = undefined;' : ''}
       ${phone ? VIEW : ''};
       for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
@@ -491,6 +494,131 @@ async function sourceHost() {
   return host;
 }
 
+// The wiki of the IDE's help, or what stands in for it: the real one is never asked. Every request with https goes here
+// (Ide.open). mode: what it does with one; got: what it was asked for
+const wiki = { mode: 'answers', got: [], port: 0, closed: 0 };
+wiki.server = createServer((request, response) => {
+  const title = new URL(request.url, 'http://wiki').searchParams.get('title');
+  wiki.got.push({ title, url: request.url, cookie: request.headers.cookie ?? '', referrer: request.headers.referer ?? '' });
+  const open = wiki.mode === 'has no header' ? {} : { 'access-control-allow-origin': '*' };
+  if (wiki.mode === 'is silent')
+    return;
+  if (wiki.mode === 'fails')
+    return response.writeHead(500, open).end('stand-in error');
+  if (wiki.mode === 'leads elsewhere')
+    return response.writeHead(302, { ...open, location: '/elsewhere?title=elsewhere' }).end();
+  // the IDE makes its list of keywords from the links of one page
+  if (wiki.mode === 'stops halfway')
+    return response.writeHead(200, open).write('<html><textarea id="wpTextbox1" name="wpTextbox1">');
+  const text = /^Keyword_Reference/.test(title) ? HELPED.map((k) => `* [[${k}]] a keyword\n`).join('') : 'The stand-in text for ' + title + '.\n';
+  response.writeHead(200, { ...open, 'content-type': 'text/html; charset=UTF-8' }).end(`<html><textarea id="wpTextbox1" name="wpTextbox1">${text}</textarea></html>`);
+});
+const HELPED = ['PRINT', 'BEEP', 'CLS', 'COLOR', 'LOCATE', 'SCREEN', 'SLEEP'];
+for (const at of ['closed', 'port']) {
+  const server = at === 'port' ? wiki.server : createServer();
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  wiki[at] = server.address().port;
+  if (at === 'port')
+    server.unref();
+  else
+    server.close();
+}
+
+// Help pages opened by a person, with on: press(...keys), close() the box of the page, word(name) in place of the
+// program, with the cursor on it
+async function help(t, on) {
+  const titles = () => wiki.got.map((g) => g.title).join();
+  const box = async () => (await t.state()).split('|')[1];
+  const close = async () => {
+    if (await box() !== 'no box')
+      await on.close();
+    await t.settled();
+  };
+  const leave = async () => {
+    await on.press('Escape');
+    await t.settled();
+  };
+  const menu = async (...keys) => {
+    await on.press('Alt', 'h');
+    await t.settled();
+    for (const key of keys) {
+      await on.press(key);
+      await t.settled();
+    }
+  };
+  await t.ide('document.cookie = "session=1"; 1');
+  expect('help files', await t.ide('FS.analyzePath("/app/internal/help").exists ? FS.readdir("/app/internal/help").length - 2 : 0'), 0);
+  await on.word('PRINT');
+  await t.settled();
+  expect('asked for before help is opened', titles(), '');
+
+  await on.press('F1');
+  if (await t.shows('not yet initialized'))
+    await on.press('y');
+  await t.shows('The stand-in text for PRINT.');
+  const first = titles();
+  expect('the page after the first help', await box(), 'no box');
+  expect('what the wiki gets to see', JSON.stringify(wiki.got.find((g) => g.cookie || g.referrer) ?? ''), '""');
+  await leave();
+  await on.press('F1');
+  await t.shows('The stand-in text for PRINT.');
+  expect('asked for the second time', titles(), first);
+  await menu('u');
+  await until('the page again', async () => titles() !== first, 5000).catch(() => {});
+  await t.settled();
+  expect('asked for by Update Current Page', titles(), first + ',PRINT');
+  await t.shows('The stand-in text for PRINT.');
+  expect('the page after it', await box(), 'no box');
+  await leave();
+
+  const before = titles();
+  await menu('p', 'y');
+  await until('the message', async () => /^Update All Pages would ask/.test(await box()), 5000).catch(() => {});
+  expect('after Update All Pages', await box(), /^Update All Pages would ask the wiki [^]*does nothing here/);
+  expect('asked for by Update All Pages', titles(), before);
+  await close();
+  await leave();
+
+  const words = HELPED.slice(1), took = {};
+  for (const [mode, reason] of [['fails', 'the server answered 500'], ['has no header', 'does not let this page read it'], ['leads elsewhere', 'the connection failed'], ['is not there', 'the connection failed'], ['stops halfway', 'no answer came in time'], ['is silent', 'no answer came in time']]) {
+    wiki.mode = mode;
+    await t.ide(`window.__wiki = 'http://127.0.0.1:${mode === 'is not there' ? wiki.closed : wiki.port}'; 1`);
+    const word = words.shift(), start = Date.now();
+    await on.word(word);
+    await on.press('F1');
+    await until('the message', async () => (await box()).includes(reason), 20000).catch(() => {});
+    took[mode] = Date.now() - start;
+    expect('the page, when the wiki ' + mode, await box(), new RegExp('^The help page could not be fetched from the wiki: [^]*' + reason));
+    await t.shows(/Sorry, an error occurred/, 3000);
+    await close();
+    await leave();
+  }
+  expect('it did not go elsewhere', titles().includes('elsewhere'), false);
+  expect('a silent wiki is given up in time', took['is silent'] < 18000, true);
+  // the page that failed last opens when the wiki answers again, and Contents Page as well
+  wiki.mode = 'answers';
+  const failed = titles();
+  await on.press('F1');
+  await t.shows('The stand-in text for SLEEP.');
+  expect('asked for after the failures', titles(), failed + ',SLEEP');
+  expect('the page after them', await box(), 'no box');
+  await leave();
+  const count = wiki.got.length;
+  await menu('c');
+  await until('the contents', async () => wiki.got.length > count, 5000).catch(() => {});
+  const contents = wiki.got.slice(count).map((g) => g.title);
+  expect('Contents Page asks for a page', contents.length > 0, true);
+  await t.shows(new RegExp('The stand-in text for ' + /^[A-Za-z0-9]*/.exec(contents.at(-1) ?? 'nothing')[0]));
+  expect('the page after Contents Page', await box(), 'no box');
+  await leave();
+  expect('requests to other hosts', t.requests.filter((u) => ![new URL(opt.url).host, '127.0.0.1:' + wiki.port, '127.0.0.1:' + wiki.closed].includes(new URL(u).host)).join(), '');
+  expect('commands without an answer', (await t.commands('curl')).filter((s) => s === null || s < 0).length, 0);
+  const note = `asked for at the first F1: ${first}, by Contents Page: ${contents.join()}; the message of a silent wiki after ${took['is silent']} ms`;
+  if (failures.length)
+    failures.push('asked for in all: ' + titles());
+  return note;
+}
+
 const ms = (t) => t.ide('({ built: Math.round(qbrtIde.times.built), output: Math.round(qbrtIde.times.output) })');
 
 // A build that was stopped, or failed for a reason that is not in the program, does not count as one: the same text is
@@ -645,47 +773,60 @@ const checks = {
     await t.works('a link with arguments');
   },
 
-  // Help, whose files are not in the page: the IDE asks whether to fetch them, and says at once that it cannot.
-  // Nothing is asked of another host
+  // Help, whose files are not in the page: each page comes from the wiki when it is opened, here from the stand-in
   async help(t) {
-    const place = /^This page does not have the IDE's help\. It is on the web: https:\/\/\S+$/;
-    const said = async (what) => {
-      await until('the message', async () => place.test((await t.state()).split('|')[1]), 5000).catch(() => {});
-      expect(what, (await t.state()).split('|')[1], place);
-      await t.click('ide-button');
-      await t.settled();
-    };
-    expect('help files', await t.ide('FS.analyzePath("/app/internal/help").exists ? FS.readdir("/app/internal/help").length - 2 : 0'), 0);
-    await t.type('PRINT 1');
-    await t.press('Home');
-    const start = Date.now();
-    await t.press('F1');
-    if (await t.shows('not yet initialized')) {
-      await t.press('y');
-      await said('after F1 and Yes');
-    }
-    const took = Date.now() - start;
-    await t.shows(/Sorry, an error occurred/);
-    await t.press('Escape');
-    await t.settled();
-    // from the menu: a page of the help, and all of them, of which the first that fails ends it
-    for (const [what, keys] of [['Contents Page', ['c']], ['Update All Pages', ['p', 'y']]]) {
-      const asked = (await t.commands('curl')).length;
-      await t.press('Alt', 'h');
-      await t.settled();
-      for (const key of keys) {
-        await t.press(key);
-        await t.settled();
-      }
-      await said('after ' + what);
-      expect(what + ': it asked for a page', (await t.commands('curl')).length > asked, true);
-      await t.press('Escape');
-      await t.settled();
-    }
-    expect('requests to other hosts', t.requests.filter((u) => new URL(u).host !== new URL(opt.url).host).join(), '');
-    expect('commands without an answer', (await t.commands('curl')).filter((s) => s === null || s < 0).length, 0);
+    const note = await help(t, {
+      press: (...keys) => t.press(...keys), close: () => t.click('ide-button'),
+      async word(name) {
+        await t.program(name);
+        await t.press('Home');
+      },
+    });
     await t.works('help');
-    return `the message ${took} ms after F1`;
+    return note;
+  },
+
+  // the same by touch alone, on a phone
+  async phonehelp(t) {
+    const keys = { Escape: 'Esc' };
+    await t.bar('open');
+    await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
+    await t.ide('qbCover(340)');
+    const typing = () => t.ide('((touch) => touch.state === "open" && document.activeElement === touch.area)(' + TOUCH + ')');
+    let kept = 0, gone = 0;
+    const on = {
+      async press(...pressed) {
+        for (const k of pressed)
+          await (k.length > 1 ? t.bar(keys[k] ?? k) : t.write(k));
+      },
+      // the tap can take the phone's keyboard away, as any button of a page can; the bar brings it back
+      async close() {
+        const [left, top, right, bottom] = await t.box('document.getElementById("ide-button")');
+        await t.tap((left + right) / 2, (top + bottom) / 2);
+        await until('the box to close', async () => (await t.state()).split('|')[1] === 'no box', 5000);
+        if (await typing())
+          kept++;
+        else {
+          gone++;
+          await t.bar('type');
+          await until('the keyboard again', typing, 5000);
+        }
+      },
+      async word(name) {
+        await t.bar('Ctrl');
+        await t.write('a');
+        await t.bar('Del');
+        await t.write(name);
+        await t.bar('Home');
+      },
+    };
+    const note = await help(t, on);
+    await on.word('$CONSOLE:ONLY\nPRINT "after help"\nSYSTEM\n');
+    await t.settled();
+    await t.bar('Run');
+    await until('the program', () => t.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 120000);
+    expect('the output of a run after help', await t.output(), 'after help\n');
+    return note + `; Close of the box left the keyboard ${kept} times and took it ${gone} times`;
   },
 
   // The site's page: what it says before anything is downloaded, one version and no other place, the notices,
@@ -696,7 +837,7 @@ const checks = {
     expect('the credits', credits, root + 'ide/v/' + version + '/credits.html');
     expect('loaded before the button', loaded.filter((u) => !/favicon/.test(u)).join(), '');
     expect('it says how a file goes in and out', /Open from this device[^]*Download/.test(text), true);
-    expect('it says what it needs', /JSPI/.test(text) && /help is not here/.test(text), true);
+    expect('it says what it needs', /JSPI/.test(text) && /help comes from the wiki of QB64 Phoenix Edition: each page when you open it/.test(text.replace(/\s+/g, ' ')), true);
     expect('it says what it is not', /not an official build of the QB64-PE project/.test(text), true);
     expect('it says what stays', /the text stays in this browser[^]*offers it to whoever opens this page next\.[^]*the button Delete[^]*stay in this browser at this address[^]*data of this site is cleared[^]*preview do not move/.test(text.replace(/\s+/g, ' ')), true);
     const [, open, run] = /downloads (\d+) MB when it opens, and (\d+) MB more at the first F5/.exec(text) ?? [];
@@ -2346,6 +2487,7 @@ const opened = {
   phoneasks: [{}, '', '', { phone: true }],
   phonebox: [{}, '', '', { phone: true }],
   phonedevice: [{}, '', '', { phone: true }],
+  phonehelp: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],
@@ -2360,6 +2502,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
   }
   const start = Date.now();
   let browser, tab, note = '';
+  Object.assign(wiki, { mode: 'answers', got: [] });
   failures = [];
   try {
     browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone, throttled: name === 'hidden' }) : Browser.launch(opt.chrome, { throttled: name === 'hidden' }));
