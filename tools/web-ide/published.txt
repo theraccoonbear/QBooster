@@ -25,6 +25,7 @@ run/program/page.js
 run/program/program.js
 run/worker.mjs
 web-ide/files.mjs
+web-ide/help.mjs
 web-ide/panel.mjs
 web-ide/shell.mjs
 web-ide/unsaved.mjs

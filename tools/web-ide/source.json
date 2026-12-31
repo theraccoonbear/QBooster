@@ -9,7 +9,7 @@
   },
   "append": "qb64pe.bas",
   "insertions": [
-    {"file":"ide/wiki/wiki_methods.bas","line":1157,"text":"GOTO oneLastChance"},
+    {"file":"ide/wiki/wiki_methods.bas","line":1157,"text":"CALL web_ide_help: GOTO oneLastChance"},
     {"file":"utilities/build.bas","line":20,"text":"web_ide_source"},
     {"file":"qb64pe.bas","line":385,"text":"DIM SHARED web_ide_queued AS LONG, web_ide_device AS LONG"},
     {"file":"ide/ide_methods.bas","line":545,"text":"web_ide_recover"},

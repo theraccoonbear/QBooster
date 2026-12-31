@@ -1,6 +1,6 @@
 # ADR-1767: The browser IDE is published on GitHub Pages, with its large files stored once and every version found by a hash
 
-- **Status:** Accepted (implemented, #767; the help files are open, #770)
+- **Status:** Accepted (implemented, #767; the help pages come from the IDE's wiki, ADR-1770)
 - **Date:** 2026-12-28
 - **Related:** #767, #708, #714, #407, #763, #770, #813; ADR-1066 (amended: the deploy), ADR-1550, ADR-1654, ADR-1711, ADR-1728, ADR-1731
 
@@ -42,12 +42,12 @@ pr-N/apps/ide/index.html     a preview names a version in the same ide/ of the r
 
 ### The page
 
-- **`apps/ide/index.html`** (from `apps/ide/index.html` of the repository) says that JSPI is needed, how much is downloaded when the IDE opens and how much more at the first F5, that the help is not there, that it is not an official build of the QB64-PE project, and what becomes of a program. It links to the notices. It loads nothing of the IDE before its button is pressed.
+- **`apps/ide/index.html`** (from `apps/ide/index.html` of the repository) says that JSPI is needed, how much is downloaded when the IDE opens and how much more at the first F5, where the help comes from, that it is not an official build of the QB64-PE project, and what becomes of a program. It links to the notices. It loads nothing of the IDE before its button is pressed.
 - The button puts the version's own `index.html` in place of the page, with a `<base>` that leads to `ide/v/VERSION/`. So the address stays `apps/ide/`, and with it the key of anything the page keeps later, when the version changes.
 - **What is saved stays, and nothing else.** The IDE starts in `/home/web_user`, which the page keeps, as every web build does (ADR-1067), in a database of the browser named after `apps/ide/`: what Ctrl+S saves there, or in a folder in it, is there at the next visit, also with another version of the page. What is not saved is lost with the page, and so is what is saved in another folder. Clearing the site's data removes the files, and a preview has another address and so files of its own, which do not move to the final one.
 - **A link cannot give the IDE a program.** Other pages take arguments from `?args=`; this one is built with `--fixed-args` (`scripts/web-build.sh`), and its `page.js` ignores them. A program runs only when the person presses Run. The other parameters of ADR-1066 work here as in every page, `?scale=`, `?console=` and `?touch=`: they change the size of the picture, whether console text stays over it and the touch controls, and nothing of what the IDE does.
 - **A file that does not come** is asked for once more and then named, with a Reload button: the start page does so for the version's `index.html`, that page for its files (ADR-1066), and the Builder and the program's frame for theirs (ADR-1731).
-- **Other apps.** All apps of the site have one origin, so what the IDE runs must not have it: a program runs in ADR-1731's frame, whose origin is its own, and cannot open the site's storage.- **Help.** The IDE fetches a missing page of its wiki through `curl` (`source/ide/wiki/wiki_methods.bas`). The page answers that `curl` is there, fetches nothing, and shows that the help is not here and where it is on the web. The IDE then shows its own message that the download failed. An insertion (ADR-1711) skips the IDE's three tries of 3.3 seconds each before that. Fetching the pages from the wiki is #770.
+- **Other apps.** All apps of the site have one origin, so what the IDE runs must not have it: a program runs in ADR-1731's frame, whose origin is its own, and cannot open the site's storage.- **Help.** The IDE fetches a missing page of its wiki through `curl` (`source/ide/wiki/wiki_methods.bas`). The page answers that `curl` is there and fetches the page that a person has opened (ADR-1770). An insertion (ADR-1711) skips the IDE's three tries of 3.3 seconds each before that. No help file is published.
 - The gallery has the IDE as an entry with `"kind": "ide"`. Its card says that this is not an official build, and its licence link leads to the version's `credits.html` (`scripts/web-site.sh` puts the address in). The run page of ADR-1731 is not an entry.
 
 ### Notices
@@ -118,7 +118,7 @@ What was once added stays in the history. A first visit with a Run downloads abo
 - `scripts/pages-deploy-test.sh` (`make test`): on local repositories, everything under "The deploy", with a push that comes first, each read failing once, a list of pull requests that cannot be had, and each refusal.
 - `scripts/web-run-test.sh packed` (CI job `web-run`): a build from shared files; a file that is damaged, cut short, longer, another one, missing, damaged only the first time, and already unpacked; and with the browser's own cache a file that was missing or damaged and then is there, and one that is kept.
 - `scripts/web-ide-publish-test.sh` (CI job `web-ide`): what is published is exactly the list, and the guard refuses each kind of file that is not.
-- `scripts/web-ide-test.sh` (CI job `web-ide`): `help`, without the files, and `link`, an address with arguments.
+- `scripts/web-ide-test.sh` (CI job `web-ide`): `help`, with a stand-in for the wiki, and `link`, an address with arguments.
 - `scripts/web-ide-site-test.sh` (CI job `site`): in the assembled site, what the page says and its sizes, F5, the notices, what a program can see; and after real runs of the deploy script on a local repository, two versions with different compilers side by side: a preview, a page that was open during the change, and the next visit, each with requests for one version only; a program that is saved and opened again after the page got another version; and each of the page's files missing, refused, cut short, silent and slow (`scripts/web-load-test.mjs`).
 
 ### Our own compiler against the interim one (#813)
