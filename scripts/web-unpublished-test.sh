@@ -50,7 +50,7 @@ scripts/apps-check\.sh:source=\$\(find "\$SITE" (-path '"'"'\*qb64pe-4\.5\.0\*'"
 scripts/web-site-test\.sh:if timeout 2400 scripts/web-ide-site-test\.sh "\$CHROME" "\$ROOT/build/site" "\$OUT/ide" </dev/null; then [^&|]*
 apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ signs\. -->
 \.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[changes, sss-web-ref, sss-web-reusable, web-apps, web-ide\])
-\.github/workflows/ci\.yml:(needs: \[changes, web-ide\]|pattern: web-app-ide)
+\.github/workflows/ci\.yml:(needs: \[changes, sss-web-reusable, web-ide\]|pattern: web-app-ide)
 scripts/ci-reuse-test\.sh:(\[ "\$\(grep -B1 [^;>]* web-ide\]'"'"'\)" = "    needs: \[changes, sss-http\]" \] &&|job web-firefox \| grep -qxF [^&;>]* && \[\[ " \$SITE" = \*" web-ide "\* \]\]; ok "[A-Za-z :.-]*" \$\?)
 scripts/web-firefox-test\.sh:(PAGE=\$ROOT/build/web-apps/web-app-ide|\[ -f "\$PAGE/page/index\.html" \] && \[ -d "\$PAGE/ide/v" \] \|\| die "[^"]*"|cp tools/web-run/\{index\.html,page\.mjs\} "\$T/site/\$run/" \|\| exit 2|timeout (1500 node scripts/web-ide-test|300 node scripts/web-run-test)\.mjs --firefox [^&|;>]*)
 \.github/workflows/ci\.yml:run: scripts/dev\.sh scripts/web-run-test\.sh --compiler own

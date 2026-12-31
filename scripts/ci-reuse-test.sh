@@ -74,10 +74,11 @@ ok "ci.yml: site makes every check unless the mode is reuse, and starts the gall
 job web-ide | grep -qE '^    needs: (changes|\[changes, .*\])$' && job site | grep -qE '^    needs: \[changes, '
 ok "ci.yml: both know the mode: without the need it would be empty" $?
 # whoever takes sss-http's artifact is a job for which ci-reuse.sh keeps sss-http
-[ "$(grep -B1 'reuse), ' "$CI" | grep -oE '^    needs: \[.*' | sort -u | grep -vxF '    needs: [changes, web-ide]')" = "    needs: [changes, sss-http]" ] &&
+[ "$(grep -B1 'reuse), ' "$CI" | grep -oE '^    needs: \[.*' | sort -u | grep -vxF '    needs: [changes, sss-web-reusable, web-ide]')" = "    needs: [changes, sss-http]" ] &&
     [ "$(grep -c 'needs: \[changes, sss-http\]' "$CI")" -eq 3 ]
 ok "ci.yml: ios, http-macos and http-windows, and nothing else, need another test job" $?
-job web-firefox | grep -qxF '    needs: [changes, web-ide]' && [[ " $SITE" = *" web-ide "* ]]; ok "ci.yml: web-firefox needs a job that is never left out" $?
+job web-firefox | grep -qxF '    needs: [changes, sss-web-reusable, web-ide]' && [[ " $SITE" = *" web-ide "* ]]; ok "ci.yml: web-firefox needs a job that is never left out" $?
+[[ " $SITE" = *" sss-web-reusable "* ]]; ok "ci.yml: and so is the one that makes SSS's page for it" $?
 
 # what the caches are made from
 caches() { printf '%s\n' "$@" | "$SCRIPT" --match >/dev/null; }

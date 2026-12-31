@@ -1,0 +1,37 @@
+{
+ "from": "gh-pages badeb740fe5559b084e87aaa8047548914b89646, SSS c61dd4123519ae14be9739fc58099aa447d1dce7",
+ "databases": {
+  "/home/web_user": {
+   "version": 21,
+   "entries": {
+    "/home/web_user/.config": {
+     "object": {
+      "timestamp": {
+       "date": "2026-12-31T10:35:18.987Z"
+      },
+      "mode": 16872
+     }
+    },
+    "/home/web_user/.config/sss": {
+     "object": {
+      "timestamp": {
+       "date": "2026-12-31T10:35:19.559Z"
+      },
+      "mode": 16872
+     }
+    },
+    "/home/web_user/.config/sss/sss_settings.ini": {
+     "object": {
+      "timestamp": {
+       "date": "2026-12-31T10:35:32.564Z"
+      },
+      "mode": 33188,
+      "contents": {
+       "text": "music=.2\r\nsfx=.8\r\nspeech=.4\r\nnarration=1\r\nnarration_speed=2\r\nfullscreen=1\r\ndifficulty=normal\r\nhighscore=125\r\ntutorial_done=0\r\nplayer_id=1b6b8224-0ae9-43e1-a257-f497ba10318a\r\nlb_player_id=6a3ff74b-7a8b-4136-979a-aa0d0219e917\r\nplayer_name=ace7\r\ntelem_consent=1\r\ncam_phi=.2345\r\ncam_r=6.8\r\nkeys=32,0,101,113,27,9,13,27,119,115,97,100\r\n"
+      }
+     }
+    }
+   }
+  }
+ }
+}

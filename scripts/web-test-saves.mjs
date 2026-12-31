@@ -16,8 +16,8 @@
 //   - the game starts: the file of its settings is the same, byte for byte;
 //   - the game is loaded again and plays STORY (a new story, or CONTINUE when the save has one), and saves:
 //     every line is still in the file, but for the number of attempts, which is one more. SSS writes that file from
-//     what it has read, so a value that it did not read is not there. CONTINUE is offered only when the story
-//     was read.
+//     what it has read, so of a value that it did not read its own default would be there. A story is read too, or
+//     it would not go on.
 // What is in the browser's database in the end is that file.
 // Prints one line per SET; exits 0 when all pass.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -179,7 +179,7 @@ async function play(page, args, script) {
   return page.eval(STORE + '.file()');
 }
 
-const values = (text) => new Map(text.split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+const values = (text) => new Map(text.split(/\r?\n/).filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 
 async function check(page, set) {
   const { databases } = JSON.parse(readFileSync(set, 'utf8')), [old] = textIn(databases), was = values(old);
@@ -191,8 +191,9 @@ async function check(page, set) {
   same('the file after the start', old, await page.eval(STORE + '.file()'));
   await idle(page);
 
-  const script = was.has('story_attempts') ? CONTINUE : NEW;
-  const text = await play(page, '--no-telem', '#! seed 1\n#! args --god --nerf --scene title\n#! frames 1000\n' + script), now = values(text ?? '');
+  // a new story needs the frames of the first level
+  const script = was.has('story_attempts') ? '#! frames 400\n' + CONTINUE : '#! frames 1000\n' + NEW;
+  const text = await play(page, '--no-telem', '#! seed 1\n#! args --god --nerf --scene title\n' + script), now = values(text ?? '');
   const lost = [...was].filter(([k, v]) => k !== 'story_attempts' && now.get(k) !== v).map(([k, v]) => `${k} is '${now.get(k)}', not '${v}'`);
   if (+now.get('story_attempts') !== +(was.get('story_attempts') ?? 0) + 1)
     lost.push(`story_attempts is '${now.get('story_attempts')}' after '${was.get('story_attempts')}'`);

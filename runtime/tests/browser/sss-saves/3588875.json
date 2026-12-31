@@ -1,0 +1,37 @@
+{
+ "from": "gh-pages d1d6645b786a8ca06ac5f9ae606bf9f7b5091a6d, SSS 3588875674207e0417d4c73a7640b2afcb4648c7",
+ "databases": {
+  "files": {
+   "version": 1,
+   "entries": {
+    "/home/web_user/.config": {
+     "object": {
+      "timestamp": {
+       "date": "2026-12-31T10:36:43.389Z"
+      },
+      "mode": 16872
+     }
+    },
+    "/home/web_user/.config/sss": {
+     "object": {
+      "timestamp": {
+       "date": "2026-12-31T10:36:44.001Z"
+      },
+      "mode": 16872
+     }
+    },
+    "/home/web_user/.config/sss/sss_settings.ini": {
+     "object": {
+      "timestamp": {
+       "date": "2026-12-31T10:36:59.041Z"
+      },
+      "mode": 33188,
+      "contents": {
+       "text": "music=.3\r\nsfx=.9\r\nspeech=.4\r\nnarration=1\r\nnarration_speed=2\r\nfullscreen=1\r\ndifficulty=normal\r\nhighscore=0\r\ntutorial_done=0\r\nplayer_id=fe853bfa-eb82-439e-8252-75b671540c60\r\nlb_player_id=f7da4061-7c6d-405e-b76f-9248eb5d5b7a\r\nplayer_name=ace7\r\ntelem_consent=1\r\nstory_v=1\r\nstory_difficulty=normal\r\nstory_attempts=1\r\nstory_deaths=0\r\nstory_done=0\r\nstory_dock1=225,100,100,100,0,0,0,0,0,0,0,0,0,0,0\r\nstory_last_mode=story\r\nkeys=32,0,101,113,27,9,13,27,119,115,97,100\r\n"
+      }
+     }
+    }
+   }
+  }
+ }
+}
