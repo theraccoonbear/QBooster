@@ -88,7 +88,8 @@ const TOUCH = 'Module.qbrtState().touch';
 class Ide {
   // args: what the IDE is started with. No address can say that, so they go in as if they were the build's.
   // query: more of the address; phone: on a phone's screen, upright
-  async open(browser, files = {}, args = '', query = '', { phone = false } = {}) {
+  // silent: without sound, as Firefox does not slow down the timers of a page that has it on
+  async open(browser, files = {}, args = '', query = '', { phone = false, silent = false } = {}) {
     const t = this;
     t.phone = phone;
     t.chrome = browser;
@@ -103,6 +104,7 @@ class Ide {
         Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => config, set: (c) => { config = Object.assign(c, { args: [${JSON.stringify(args)}] }); } });
       }
       window.__reads = 0;
+      ${silent ? 'window.AudioContext = undefined;' : ''}
       ${phone ? VIEW : ''};
       for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
       // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
@@ -193,21 +195,31 @@ class Ide {
     await t.enter(files);
   }
 
-  // Another tab is in front of this one, and this one again
+  // The page is hidden, and seen again: in Firefox another tab is in front; in Chrome, which has each tab in a window of
+  // its own when it is headless, the window is minimized
   async hide() {
-    if (!opt.firefox)
+    if (opt.firefox)
+      await this.chrome.page('about:blank');
+    else {
       await this.page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-    const other = await this.chrome.page('about:blank');
-    if (!opt.firefox)
-      await other.send('Page.bringToFront');
+      await this.windowState('minimized');
+    }
     await until('a hidden page', () => this.page.eval('document.hidden'), 5000);
   }
 
   async unhide() {
-    await (opt.firefox ? this.page.send('browsingContext.activate', { context: this.page.context }) : this.page.send('Page.bringToFront'));
-    if (!opt.firefox)
+    if (opt.firefox)
+      await this.page.send('browsingContext.activate', { context: this.page.context });
+    else {
+      await this.windowState('normal');
       await this.page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    }
     await until('a page that is seen', () => this.page.eval('!document.hidden'), 5000);
+  }
+
+  async windowState(windowState) {
+    const { windowId } = await this.page.send('Browser.getWindowForTarget');
+    await this.page.send('Browser.setWindowBounds', { windowId, bounds: { windowState } });
   }
 
   // Whether the IDE asks if it is to recover a program; answer: the key for Yes or No
@@ -2326,7 +2338,7 @@ const opened = {
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
   stopkeys: [{ '/app/main.bas': "'\n'$INCLUDE:'large.bi'\nSYSTEM\n", '/app/large.bi': 'x = x + 1\n'.repeat(30000) }, '/app/main.bas'],
-  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n" + 'x = x + 1\n'.repeat(30000) }, '/app/hidden.bas'],
+  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n" + 'x = x + 1\n'.repeat(30000) }, '/app/hidden.bas', '', '', { silent: true }],
   unsavedlarge: [{ '/app/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/app/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
