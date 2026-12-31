@@ -11,7 +11,7 @@ const RECORDER = `registerProcessor('heard', class extends AudioWorkletProcessor
 
 export const SOUND_HOOK = `(() => {
   const connect = AudioNode.prototype.connect;
-  // The audio clock goes on by a buffer of the device at a time, also between the page's reading of it and the start
+  // The audio clock goes on by several blocks of 128 frames at once, also between the page's reading of it and the start
   // that it reckons from that, so the time ahead is taken from the reading that the page had: read
   const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime').get;
   Object.defineProperty(BaseAudioContext.prototype, 'currentTime', { configurable: true, get() { return __sound.read = clock.call(this); } });
@@ -137,12 +137,13 @@ export async function sound(page, { say, fail, begin, kind }) {
     fail(`two notes of 0.5 s one after the other are heard for ${pair} s`);
   if (!(two?.[2] <= 1.001))
     fail(`of two notes one after the other, as loud as 1, a sample is ${two?.[2]}: they are heard together, or one goes on past its end`);
-  // the first block of raw samples has time ahead, more than one step of the clock, and _SNDRAWLEN does not count it
-  const step = await page.eval('__sound.context.baseLatency');
+  // the first block of raw samples has time ahead, more than one step of the clock (a buffer of the device, in whole
+  // blocks of 128 frames), and _SNDRAWLEN does not count it
+  const step = await page.eval('(({ baseLatency, sampleRate }) => Math.ceil(baseLatency * sampleRate / 128) * 128 / sampleRate)(__sound.context)');
   const given = async (what) => {
     const first = await page.eval('__sound.first');
     if (!(first?.ahead > Math.max(0.005, step) && first.ahead < 0.02))
-      fail(`${what} are started ${first?.ahead} s ahead, where the clock goes on by ${step} s at a time`);
+      fail(`${what} are started ${first?.ahead} s ahead, where the clock goes on by up to ${step} s at once`);
     return first;
   };
   await go('go6');
@@ -198,6 +199,6 @@ export async function sound(page, { say, fail, begin, kind }) {
     await again();
   }
   say(`20 pairs of voices, each on one frame; a tune of ${length?.toFixed(2)} s while the program computed, a second voice ${after?.toFixed(2)} s into it; two notes in ${pair?.toFixed(2)} s; raw samples at ${raw?.[2].toFixed(2)}, ` +
-      `the first ${ms(first?.ahead)} ms ahead (${ms(first?.left)} left at the start; held up: ${ms(held?.ahead)}, ${ms(held?.left)} left), where the clock goes on by ${ms(step)} ms; ` +
+      `the first ${ms(first?.ahead)} ms ahead (${ms(first?.left)} left at the start; held up: ${ms(held?.ahead)}, ${ms(held?.left)} left), where the clock goes on by up to ${ms(step)} ms at once; ` +
       `4000 short sounds in ${many.waiting.join(' + ')} waiting sources; silent after the end${kind === 'own' ? ' and a reload' : ''}`);
 }
