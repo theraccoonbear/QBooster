@@ -1558,6 +1558,18 @@ const checks = {
     expect('records after Exit', (await t.records()).length, 0);
   },
 
+  // A text of 1 MB, whose result Chrome gives after the end of the transaction
+  async unsavedlarge(t) {
+    await t.type("'mine");
+    await t.settled();
+    await t.stored();
+    await t.visit(opened.unsavedlarge[0]);
+    await until('a question after a reload', () => t.recovers(), 15000);
+    await t.recovers('y');
+    await t.shows("'mine");
+    await t.shows("'line 3 ");
+  },
+
   // A phone's browser throws a page in the background away. What was typed just before the page was hidden is there
   // when it is opened again. And a text whose recovery ends the page does so twice at most
   async discarded(t) {
@@ -2021,6 +2033,7 @@ const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
+  unsavedlarge: [{ '/home/web_user/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/home/web_user/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
   phoneagain: [{}, '', '', { phone: true }],

@@ -601,7 +601,14 @@ export class Unsaved {
   #transaction(mode, request, once) {
     return new Promise((done, failed) => {
       const all = this.#db.transaction('texts', mode), asked = request(all.objectStore('texts'));
-      all.oncomplete = () => done(asked?.result);
+      all.oncomplete = () => {
+        // Chrome says so before it gives a large result, when commit() has ended the transaction
+        if (asked?.readyState === 'pending') {
+          asked.onsuccess = () => done(asked.result);
+          asked.onerror = () => failed(asked.error);
+        } else
+          done(asked?.result);
+      };
       all.onabort = () => failed(all.error ?? new Error('the write was given up'));
       if (once)
         all.commit?.();
