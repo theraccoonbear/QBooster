@@ -51,6 +51,7 @@ A browser without locks: the text is offered all the same, and the page says tha
 ### A recovery that fails
 
 - **The record stays** until the recovered text is stored in its place, in one transaction.
+- **A large result may come late.** Chrome says that a transaction which was ended with `commit()` is complete before it gives a result of 1 MB (#935). The page waits for the result itself. The transactions of the saved files (ADR-1067) are never ended that way: they are complete only after every result was given.
 - **The page counts the try** before the IDE gets the text, and takes it back when the page has lived for 10 seconds with it or was hidden. After two in a row that failed, the IDE starts empty, and the page offers the text itself, in a box: Download and Delete. So a text that ends the page cannot keep a person out of the IDE.
 
 ### What a record has
@@ -72,6 +73,8 @@ A browser without locks: the text is offered all the same, and the page says tha
 ### Without storage
 
 A private window keeps the text as long as the browser keeps the window's data. When the browser refuses the storage or has no room, the IDE works on, and the page says that text that is not saved is not kept: once, and again only after a text could be stored in between. A write or a delete that failed is tried again with the next change and when the page is left.
+
+**No answer keeps a person out.** The IDE waits for the page at its first command and after Yes. When the read fails, or takes more than 10 seconds, the IDE starts without a question, and the page says so. It changes and deletes nothing of what it could not read, and an answer that comes later is not used: the next visit that can read it asks. After Yes the IDE gets the text all the same.
 
 ## Alternatives
 
