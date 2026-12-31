@@ -1560,11 +1560,13 @@ const checks = {
 
   // A text of 1 MB, whose result Chrome gives after the end of the transaction
   async unsavedlarge(t) {
+    await t.shows("'line 3 ", 60000);
     await t.type("'mine");
-    await t.settled();
+    await t.shows("'mine", 60000);
+    await until('the record of all the text', async () => (await t.records()).some((r) => /'mine/.test(r.text) && r.text.length > 900000), 60000);
     await t.stored();
     await t.visit(opened.unsavedlarge[0]);
-    await until('a question after a reload', () => t.recovers(), 15000);
+    await until('a question after a reload', () => t.recovers(), 30000);
     await t.recovers('y');
     await t.shows("'mine");
     await t.shows("'line 3 ");
