@@ -60,6 +60,7 @@ export class Files {
   #waiting = new Map();      // the files to write, [path, data] of each, by the path of the one to open, of these two:
   #asked = '';               // the one that the IDE has taken last, and may be asking about
   #newest = '';
+  #told = '';                // that the IDE opens a file later, while that is so
 
   constructor(panel, unsaved) {
     this.#panel = panel;
@@ -96,6 +97,7 @@ export class Files {
   }
 
   give(path, data, more = []) {
+    this.#untell();
     const files = data ? [...more, [path, data]] : more;
     const taken = !FS.analyzePath(this.#flag).exists, instead = !taken && this.#newest !== path ? this.#newest : '';
     if (taken)
@@ -117,12 +119,19 @@ export class Files {
       if (this.#panel.busy)
         this.#look(path, files, instead);
       else
-        this.#panel.tell(`The IDE opens ${last(path)} when its menu or window is closed${instead && `, and not ${last(instead)}`}.`);
+        this.#panel.tell(this.#told = `The IDE opens ${last(path)} when its menu or window is closed${instead && `, and not ${last(instead)}`}.`, true);
     }, 1500);
+  }
+
+  #untell() {
+    if (this.#told)
+      this.#panel.withdraw(this.#told);
+    this.#told = '';
   }
 
   // A file of this name with other content is kept beside it, as when two tabs have changed one (docs/adr/1067-*.md)
   place(path) {
+    this.#untell();
     const files = this.#waiting.get(path) ?? [];
     this.#waiting.delete(path);
     for (const [name, data] of files)
