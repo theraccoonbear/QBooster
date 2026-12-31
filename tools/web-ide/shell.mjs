@@ -8,22 +8,36 @@
 // has ended; times, of the last build and run in milliseconds from its make; builder; unsaved.
 import { BuildError, Builder } from '../run/build.mjs';
 import { Files } from './files.mjs';
+import { Own } from './own.mjs';
 import { Panel } from './panel.mjs';
 import { Unsaved } from './unsaved.mjs';
 
-const panel = new Panel(() => builder.cancel());
+const panel = new Panel((what) => {
+  if (what === 'load')
+    own.stop();
+  else
+    stopped = !builder.cancel();
+});
 const builder = new Builder({ onprogress: (step, done, total) => panel.progress(step, done, total) });
 const unsaved = new Unsaved(panel);
 const files = new Files(panel, unsaved);
-panel.device({ open: (file) => files.open(file).catch((e) => panel.failed('Open from this device', e)), download: () => unsaved.download() });
+const own = new Own(panel, files);
+let stopped = false;           // Stop was pressed while the IDE goes over the program, before it asks for a build
+panel.device({
+  open: (file) => files.open(file).catch((e) => panel.failed('Open from this device', e)),
+  download: () => unsaved.download(),
+  own: () => own.ask().catch((e) => panel.failed('IDE source', e)),
+});
 const page = window.qbrtIde = { commands: [], times: {}, builder, unsaved };
 let pressed;                   // the last event that waited for the IDE when a build ended that can be tried again
-const programs = new Map();    // what make built, by the path of its output file: { wasm, glue }
+const programs = new Map();    // what make built, by the path of its output file: { wasm, glue, own }
 
 // The IDE's text and paths are bytes; FS takes and gives names as text, and has them as UTF-8.
 const decoder = new TextDecoder();
 const text = (path) => decoder.decode(FS.readFile(path));
 const exists = (path) => FS.analyzePath(path).exists;
+// the press of F5 or F11, as an event that waits for the IDE: a key, by its place on a keyboard, down
+const runs = (e) => e[0] === 1 && (e[1] === 0x3e || e[1] === 0x44) && e[2] === 1;
 const append = (path, more) => FS.writeFile(path, more, { flags: 'a' });
 const folder = (path) => path.replace(/\/[^/]*$/, '') || '/';
 function absolute(path, from = FS.cwd()) {
@@ -92,13 +106,13 @@ function find([where, ...tests]) {
     .filter((path) => { const { mode } = FS.stat(path); return type === 'f' ? FS.isFile(mode) : FS.isDir(mode); });
 }
 
-// The program and every file it takes in with $INCLUDE or $EMBED, as qbooster looks for them: from the
+// The program and every file it takes in with $INCLUDE, $EMBED or $EXEICON, as qbooster looks for them: from the
 // folder of the file that names it, then from the program's (compiler/src/lexer.c, do_include). A file that
 // is not there is qbooster's to report.
 function sources(main, source) {
   const files = { [main]: source }, todo = [main];
   for (let path; (path = todo.pop());)
-    for (const [, kind, name] of decoder.decode(files[path]).matchAll(/\$(INCLUDE|EMBED)\s*:\s*'([^'\r\n]*)'/gi)) {
+    for (const [, kind, name] of decoder.decode(files[path]).matchAll(/\$(INCLUDE|EMBED|EXEICON)\s*:\s*'([^'\r\n]*)'/gi)) {
       const found = [folder(path), folder(main)].map((from) => absolute(name.replaceAll('\\', '/'), from))
         .find((p) => exists(p) && FS.isFile(FS.stat(p).mode));
       if (!found || files[found])
@@ -141,10 +155,15 @@ async function make(command, exe) {
       programs.delete(path);
   panel.building();
   try {
-    const { wasm, glue, ...built } = await builder.build(main, sources(main, source));
+    if (stopped) {
+      stopped = false;
+      throw new BuildError('stopped', 'Stopped.');
+    }
+    const ide = Own.has(main), given = sources(main, source);
+    const { wasm, glue, ...built } = await builder.build(main, ide ? Own.build(main, given) : given);
     page.times.built = performance.now() - start;
     page.built = built;
-    programs.set(exe, { wasm, glue });
+    programs.set(exe, { wasm, glue, own: ide });
     FS.writeFile(exe, 'Built by QBooster in this page. The program itself is in the memory of the page.\n');
     print(command, 'Built ' + exe + '\n');
     panel.idle();
@@ -152,7 +171,7 @@ async function make(command, exe) {
   } catch (e) {
     if (!(e instanceof BuildError))
       console.error(e);
-    const message = e.message + (e.text ? '\n\n' + e.text : '') + '\n';
+    const message = e.message + (e.kind === 'memory' ? ' The IDE and your text are as they were. Close other pages and try again.' : '') + (e.text ? '\n\n' + e.text : '') + '\n';
     print(command, message);
     const error = e.kind === 'program' && firstError(e.text, main, source);
     if (error)
@@ -173,9 +192,9 @@ async function make(command, exe) {
 
 // Starts a built program; its exit status when it has ended or was stopped
 function launch(path, args) {
-  const { wasm, glue } = programs.get(path), { start } = page.times;
+  const { wasm, glue, own: ide } = programs.get(path), { start } = page.times;
   // the frame takes the module with it, and the IDE can start the program again
-  return panel.run({ wasm: wasm.slice(), glue, args }, {
+  return panel.run({ wasm: wasm.slice(), glue, args, commands: ide, files: ide ? own.install() : undefined }, {
     started: () => { page.times.started = performance.now() - start; },
     output: () => { page.times.output ??= performance.now() - start; },
   });
@@ -210,6 +229,7 @@ function serve(line, nowait) {
   if (name === 'pwd') {
     print(command, FS.cwd() + '\n');
     files.start();
+    own.start();
     panel.opens();
     return unsaved.start().then(() => 0);
   }
@@ -260,6 +280,27 @@ export function shell(line, nowait) {
   if (change) {
     unsaved.keep(Number(change[1]), change[2], change[3]);
     panel.program(unsaved.name);
+    return 0;
+  }
+  // where it is in the program, and whether it is to make it: 1 to stop there
+  const pass = /^web-ide-pass (\d) (\d) (\d+)\n(.*)$/.exec(line);
+  if (pass) {
+    const [, run, turn, at, name] = pass;
+    // or whether it will, once it has read the keys that wait
+    panel.checking(run === '1' || Module.qbrtState().events.some(runs), name.split('/').pop() || 'untitled.bas', Number(at), turn === '2');
+    // the page draws and hears a press of Stop in between
+    return new Promise((go) => setTimeout(go)).then(() => {
+      if (!stopped)
+        return 0;
+      stopped = false;
+      pressed = Module.qbrtState().events.at(-1);
+      panel.checked();
+      return 1;
+    });
+  }
+  if (line === 'web-ide-passed') {
+    stopped = false;
+    panel.checked();
     return 0;
   }
   if (line.startsWith('web-ide-recover '))

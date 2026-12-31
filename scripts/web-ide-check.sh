@@ -68,7 +68,7 @@ same LICENSE licenses/kit/QBooster.txt
 same THIRD_PARTY_NOTICES.md licenses/kit/QBooster-third-party.md
 for f in build.mjs frame.mjs worker.mjs; do same "tools/web-run/$f" "run/$f"; done
 same tools/web-run/program.js run/program/program.js
-for f in files.mjs panel.mjs shell.mjs unsaved.mjs; do same "tools/web-ide/$f" "web-ide/$f"; done
+for f in files.mjs own-files.mjs own.mjs panel.mjs shell.mjs standins.mjs unsaved.mjs; do same "tools/web-ide/$f" "web-ide/$f"; done
 grep -q '"fixedArgs": true' "$v/config.js" || die "$v/config.js: a link could give the IDE arguments (no fixedArgs)"
 grep -q '"credits": true' "$v/config.js" || die "$v/config.js: the page does not link to the credits"
 # with keys for Run, Save and Undo, which only a page built with scripts/web-ide.sh's --touch has
@@ -103,6 +103,7 @@ while read -r sha url path; do
     [ -f "$f" ] && [ ! -L "$f" ] && gzip -t "$f" 2>/dev/null && gzip -dc "$f" >"$T/file" || die "$f, for $path, is not there or damaged"
     [ "$(sums <"$T/file")" = "$sha" ] || die "$f is not the file its name says"
     ! grep -qaF "$MARK" "$T/file" || die "$f, for $path, is of the IDE itself"
+    ! grep -qF "'$sha'" "$ROOT/tools/web-ide/own-files.mjs" || die "$f, for $path, is a file of the IDE's source"
     case "$path" in
     kit/runtime/*) cmp -s "$ROOT/${path#kit/}" "$T/file" || die "$f is not this checkout's ${path#kit/}" ;;
     clang/*) printf '%s\t%s\t%s\n' "${path#clang/}" "$(wc -c <"$T/file" | tr -d ' ')" "$sha" >>"$T/compiler" ;;

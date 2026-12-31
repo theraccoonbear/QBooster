@@ -110,7 +110,7 @@ build() {
         grep -qx "${o%.o}" "$DIR/objects/.used" || rm -f -- "$DIR/objects/$o"
     done
 
-    mkdir -p "$DIR/new/web-ide" && cp tools/web-ide/{shell,panel,files,unsaved}.mjs "$DIR/new/web-ide/" && cp -r build/web-run-pages/web-ide "$DIR/new/run" || exit 2
+    mkdir -p "$DIR/new/web-ide" && cp tools/web-ide/{shell,panel,files,own,own-files,standins,unsaved}.mjs "$DIR/new/web-ide/" && cp -r build/web-run-pages/web-ide "$DIR/new/run" || exit 2
     notices "$DIR/new" || die "cannot make the credits"
     rm -rf -- "$DIR/page" && mv "$DIR/new" "$DIR/page" || exit 2
     echo "web-ide: $DIR/page: $(du -sb "$DIR/page" | cut -f1) bytes"

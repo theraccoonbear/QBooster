@@ -5,15 +5,13 @@
 // usage: node scripts/web-ide-source.mjs [--data DIR] SOURCE OUT   write the copy to OUT, which must not exist
 //        node scripts/web-ide-source.mjs --sites SOURCE            print the list of SHELL sites
 //   SOURCE is the source/ directory of the pinned install.
-//   --data DIR: where source.json, shell-sites.txt and insert.bas are (default tools/web-ide)
+//   --data DIR: where source.json, standins.mjs, shell-sites.txt and insert.bas are (default tools/web-ide)
 //
 // source.json, without any line of the source:
 //   files       the SHA-256 of each file that is changed
 //   insertions  { file, line, text }: text goes after that line (0: before the first)
 //   append      the file at whose end insert.bas goes
-//   standins    keywords that qbooster does not translate yet, until their issues are done:
-//               { word, value, call, issue, uses }: value replaces the word, with call its arguments
-//               in parentheses too, outside strings and comments; uses is how often each file has it
+// standins.mjs: its STANDINS, keywords that qbooster does not translate yet, until their issues are done
 // shell-sites.txt: FILE:LINE SHA-256 of each line with a SHELL or _SHELLHIDE. A command that the IDE
 // gives there has to be served by tools/web-ide/shell.mjs or be reported by it, so after a change of the
 // pin each difference is read before the list is written again with --sites.
@@ -22,7 +20,9 @@
 // name, and the exit status is 1.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { names, replacer } from '../tools/web-ide/standins.mjs';
 
 const args = process.argv.slice(2);
 const usage = () => {
@@ -49,28 +49,20 @@ const read = (path) => readFileSync(join(source, path), 'latin1');
 const paths = readdirSync(source, { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile() && /\.(bas|bi|bm)$/i.test(e.name)).map((e) => relative(source, join(e.parentPath, e.name))).sort();
 
-// fn applied to the code of a line, with each string and the comment as one character above the bytes
-const HELD = 0x1000;
-function code(line, fn) {
-  const kept = [];
-  const plain = line.replace(/"[^"]*"?|'.*|(?<![^\s:])REM\b.*/gis, (s) => String.fromCharCode(HELD + kept.push(s) - 1));
-  return Array.from(fn(plain), (c) => kept[c.charCodeAt(0) - HELD] ?? c).join('');
-}
-const word = (w) => new RegExp('(?<![\\w.])' + w.replace(/[$]/g, '\\$&').replace(/ /g, ' +') + '(?![\\w$])', 'gi');
-
 const sites = [];
 for (const path of paths)
-  read(path).split('\n').forEach((line, i) => code(line, (plain) => {
-    if (word('SHELL').test(plain) || word('_SHELLHIDE').test(plain))
+  read(path).split('\n').forEach((line, i) => {
+    if (names(line, 'SHELL', '_SHELLHIDE'))
       sites.push(`${path}:${i + 1} ${sha256(Buffer.from(line.replace(/\r$/, ''), 'latin1'))}`);
-    return plain;
-  }));
+  });
 if (onlySites) {
   console.log(sites.join('\n'));
   process.exit(0);
 }
 
-const { files, insertions, append, standins } = JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8'));
+const { files, insertions, append } = JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8'));
+const { STANDINS: standins } = await import(pathToFileURL(resolve(dir, 'standins.mjs')));
+const replace = replacer(standins);
 const wrong = [];
 const known = readFileSync(join(dir, 'shell-sites.txt'), 'utf8').split('\n').filter(Boolean);
 for (const [path, want] of Object.entries(files)) {
@@ -85,19 +77,10 @@ for (const site of known.filter((s) => !sites.includes(s)))
 
 const changed = new Map();
 for (const path of paths) {
-  const uses = standins.map(() => 0);
-  const lines = read(path).split('\n').map((line) => code(line, (plain) => {
-    standins.forEach((s, n) => {
-      // an argument may itself have parentheses, up to three deep
-      const inside = '(?:[^()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))*';
-      const what = s.call ? new RegExp(word(s.word).source + '\\s*\\(' + inside + '\\)', 'gi') : word(s.word);
-      plain = plain.replace(what, () => { uses[n]++; return s.value; });
-    });
-    return plain;
-  }));
+  const { text, uses } = replace(read(path)), lines = text.split('\n');
   standins.forEach((s, n) => {
     if (uses[n] !== (s.uses[path] ?? 0))
-      wrong.push(`${path}: ${uses[n]} uses of ${s.word}, not ${s.uses[path] ?? 0} as in source.json (#${s.issue})`);
+      wrong.push(`${path}: ${uses[n]} uses of ${s.word}, not ${s.uses[path] ?? 0} as in standins.mjs (#${s.issue})`);
   });
   const here = insertions.filter((i) => i.file === path);
   const count = lines.length;

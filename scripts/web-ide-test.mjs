@@ -13,6 +13,7 @@
 // canvas by the shapes of the runtime's 8 by 16 font. Prints one line per check, with the times and the
 // memory measured; exits 0 when all pass.
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Browser as Firefox } from './web-bidi.mjs';
@@ -405,7 +406,12 @@ class Ide {
   // of the IDE's WebAssembly, the largest tool of the last build, and all processes of the browser, their
   // shared pages counted once
   async memory() {
-    const [wasm, tool] = await this.ide('[HEAPU8.length, qbrtIde.built.memory]');
+    const [wasm, tool] = await this.ide('[HEAPU8.length, qbrtIde.built.memory]'), all = this.browserMemory();
+    const mb = (n) => Math.round(n / 1048576) + ' MB';
+    return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, ${opt.firefox ? 'Firefox' : 'Chrome'} in all ${mb(all)}`;
+  }
+
+  browserMemory() {
     let all = 0;
     for (const pid of readdirSync('/proc').filter((p) => /^\d+$/.test(p)))
       try {
@@ -414,8 +420,7 @@ class Ide {
       } catch {
         // ended, or not ours
       }
-    const mb = (n) => Math.round(n / 1048576) + ' MB';
-    return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, ${opt.firefox ? 'Firefox' : 'Chrome'} in all ${mb(all)}`;
+    return all;
   }
 }
 
@@ -431,6 +436,31 @@ const ASKED = ['What is your name? Ada', 'How old are you? 36', 'Hello, Ada! Nex
 // whatever qbooster learns, since qb64pe has no such name either
 const refuse = (t) => t.ide(`window.__alter = (m) => { if (m.tool === 'qbooster') for (const f in m.files)
   m.files[f] = new TextEncoder().encode(new TextDecoder().decode(m.files[f]).replaceAll('refused', '_refused')); }; 1`);
+
+// The place that the IDE's source comes from (docs/adr/1929-*.md): the files of the installed QB64-PE, from another origin,
+// as the project's own host serves them. harm(name): null, or what goes wrong with the file
+async function sourceHost() {
+  const from = (process.env.QBOOSTER_QB64PE_DIR ?? '/opt/qb64pe') + '/source/', host = { requests: [], harm: () => null };
+  const server = createServer(({ method, url, headers, socket }, response) => {
+    const name = decodeURIComponent(url).replace(/^\/source\//, ''), harm = host.harm(name);
+    host.requests.push({ method, name, headers });
+    if (harm === 'gone')
+      return socket.destroy();
+    if (harm === 'silent')
+      return;
+    const head = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=300' };
+    if (harm === 'missing')
+      return response.writeHead(404, head).end();
+    const data = readFileSync(from + name);
+    if (harm === 'wrong')
+      data[1000] ^= 1;
+    response.writeHead(200, head).end(data);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  host.url = `http://127.0.0.1:${server.address().port}/source/`;
+  host.close = () => { server.closeAllConnections(); server.close(); };
+  return host;
+}
 
 const ms = (t) => t.ide('({ built: Math.round(qbrtIde.times.built), output: Math.round(qbrtIde.times.output) })');
 
@@ -2004,6 +2034,145 @@ const checks = {
     await t.shows(/PRINT "unsaved"/i);
   },
 
+  // The IDE's own source (docs/adr/1929-*.md): it comes only after Load and says nothing about the person, all of it or
+  // nothing; changed, it is built, and the IDE that comes out starts in the frame. Nothing of the text is printed here
+  async own(t) {
+    const root = '/home/web_user/qb64pe-4.5.0/source', METHODS = root + '/ide/ide_methods.bas', host = await sourceHost();
+    const box = async () => (await t.state()).split('|')[1];
+    const says = (what, ms = 20000) => until('the page to say ' + what, async () => what.test(await box()), ms);
+    const files = () => t.ide(`(function count(path) {
+      return !FS.analyzePath(path).exists ? 0 : FS.readdir(path).filter((n) => !/^\\.\\.?$/.test(n)).reduce((sum, n) => sum + (FS.isDir(FS.stat(path + '/' + n).mode) ? count(path + '/' + n) : 1), 0); })('${root}')`);
+    const has = (text) => t.ide(`new TextDecoder('windows-1252').decode(FS.readFile('${METHODS}')).includes(${JSON.stringify(text)})`);
+    const makes = () => t.commands('make');
+    const load = async (button) => { await t.click('ide-own'); await until('the box', async () => (await t.offers()) !== '', 5000); await t.answer(button); };
+    let most = 0;
+    const memory = setInterval(() => { most = Math.max(most, t.browserMemory()); }, 500);
+    const times = {}, time = async (name, wait) => { const start = Date.now(); await wait(); times[name] = ((Date.now() - start) / 1000).toFixed(1) + ' s'; };
+    const mark = () => { const was = Math.round(most / 1048576); most = 0; return was; };
+    try {
+      await t.ide(`window.qbrtOwnSource = '${host.url}'; document.cookie = 'person=1'; 1`);
+      await t.click('ide-own');
+      await until('the box', async () => (await t.offers()) !== '', 5000);
+      for (const what of [/40 files, 2\.7 MB/, /come from raw\.githubusercontent\.com/, /says nothing about you/, /a phone may not have it/, /not quite the unchanged program/])
+        expect('the box says ' + what, what.test(await t.offers()), true);
+      await t.answer('Close');
+      expect('requests before Load', host.requests.length, 0);
+
+      for (const [harm, said] of [['missing', /ide_methods\.bas: the server answered 404\./], ['wrong', /ide_methods\.bas is not the file of QB64-PE 4\.5\.0: its checksum differs\./], ['gone', /ide_methods\.bas: the connection failed\./]]) {
+        host.harm = (name) => (name === 'ide/ide_methods.bas' ? harm : null);
+        await load('Load');
+        await says(said);
+        expect('files after ' + harm, await files(), 0);
+        await t.click('ide-button');
+      }
+      host.harm = (name) => (name === 'ide/ide_methods.bas' ? 'silent' : null);
+      await load('Load');
+      await says(/^Loading the IDE's source: \d+ of 40 files$/);
+      await t.click('ide-button');
+      await says(/^no box$/);
+      expect('files after Stop', await files(), 0);
+
+      host.harm = () => null;
+      host.requests.length = 0;
+      await time('load', async () => { await load('Load'); await until('the files', async () => await files() === 40, 60000); });
+      await time('open', () => until('the IDE to open it', async () => (await t.lines()).some((l) => /qb64pe\.bas/.test(l)), 60000));
+      await t.settled();
+      expect('each file once', [host.requests.length, new Set(host.requests.map((r) => r.name)).size].join(), '40,40');
+      expect('what the requests say', host.requests.flatMap((r) => [r.method, ...Object.keys(r.headers)]).filter((n) => /cookie|authorization|referer|^(?!GET)[A-Z]+$/i.test(n)).join(), '');
+      expect('requests to elsewhere', t.requests.filter((url) => !/^(http:\/\/127\.0\.0\.1:|blob:|data:)/.test(url)).join(), '');
+      expect('the page', await t.state(), 'no program|no box|0');
+
+      // an included file as Save leaves it, and the program itself without Save
+      expect('a text of the IDE', await has('= "Search": i'), true);
+      await t.ide(`{ const text = FS.readFile('${METHODS}'), from = '= "Search": i', at = Array.from(text).map((c) => String.fromCharCode(c)).join('').indexOf(from);
+        text.set(new TextEncoder().encode('= "Sought": i'), at); FS.writeFile('${METHODS}', text); } 1`);
+      await t.type("'mine\n");
+      await t.shows("'mine");
+      const CHECK = /^The IDE checks the program, (first|second) time of two: (\S+), line [\d,]+$/;
+      await time('until a sign of progress', async () => { await t.press('F5'); await says(CHECK, 30000); });
+      await until('an included file', async () => !['qb64pe.bas', undefined].includes(CHECK.exec(await box())?.[2]), 120000);
+      await time('Stop before the build', async () => { await t.click('ide-button'); await says(/^no box$/, 10000); });
+      await t.shows('Stopped');
+      await t.settled();
+      expect('builds after Stop', (await makes()).length, 0);
+
+      // no memory for the C compiler: the text is still there, and the next F5 builds at once
+      await t.ide(`window.__reply = (m) => (m.tool === 'clang' ? { data: { text: '', files: {}, memory: 0, status: 'trap', reason: 'RangeError: WebAssembly.Memory(): out of memory' } } : null); __pause = 0; 1`);
+      mark();
+      let last = '', since = Date.now(), still = 0;
+      await time('check', async () => {
+        await t.press('F5');
+        await until('the build', async () => {
+          const now = await box();
+          if (now !== last) {
+            // a box is there half a second after F5
+            still = Math.max(still, last && last !== 'no box' ? Date.now() - since : 0);
+            since = Date.now();
+            last = now;
+          }
+          return (await makes()).length;
+        }, 300000);
+      });
+      still = Math.max(still, Date.now() - since);
+      const pause = Math.round(await t.ide('__pause')), checking = mark();
+      expect('the longest time without progress in the box is too long', still > 5000 ? still : 0, 0);
+      await until('the end of the build', async () => (await makes()).at(-1) !== null, 120000);
+      await says(/ran out of memory\.[^]* The IDE and your text are as they were\./);
+      await t.click('ide-button');
+      await t.ide('window.__reply = null; 1');
+      await t.settled();
+      await t.shows("'mine");
+
+      mark();
+      await t.press('F5');
+      await until('the next build', async () => (await makes()).length === 2, 10000);
+      await until('its end', async () => (await makes()).at(-1) !== null, 300000);
+      expect('the build', (await makes()).at(-1), 0);
+      const building = mark(), built = await t.ide('({ ...qbrtIde.built.ms, all: qbrtIde.times.built, parts: qbrtIde.built.parts, memory: qbrtIde.built.memory })');
+      const shows = (what, ms = 60000) => until('the IDE inside to show ' + what, async () => read(await t.inFrame(SCREEN).catch(() => [])).some((l) => what.test(l)), ms);
+      await time('the IDE inside', () => shows(/File +Edit +View +Sought/));
+      const bar = () => t.ide('document.getElementById("ide-state").textContent');
+      expect('the bar', await bar(), /^The IDE that you have built is running\./);
+      await t.press('Escape');
+      await t.type('FOR i = 1 TO\nPRINT 2\n');
+      await shows(/ on line \d/);
+      await t.press('Control', 'a');
+      await t.press('Delete');
+      await t.type('print 6*7\n');
+      await shows(/print 6 \* 7/i);
+      await t.press('F5');
+      await until('the bar to say what F5 does there', async () => /^An IDE inside the IDE cannot run programs\./.test(await bar()), 30000);
+      const running = mark();
+      await t.click('ide-stop');
+      expect('the page after Stop', await t.state(), 'no program|no box|0');
+      await t.shows("'mine");
+
+      // the page goes, in Chrome as when a browser has no memory left, and the text comes back
+      await t.stored();
+      await until('the files to be stored', () => t.ide('Module.qbrtStorageIdle()'), 20000);
+      await t.visit({}, !opt.firefox);
+      expect('a question about the text', await t.recovers('y'), true);
+      await t.shows("'mine");
+      await t.press('Control', 's');
+      await t.settled();
+      await t.ide(`window.qbrtOwnSource = '${host.url}'; 1`);
+      host.requests.length = 0;
+      await t.click('ide-own');
+      await until('the box', async () => (await t.offers()) !== '', 5000);
+      expect('the box about changed files', await t.offers(), /You have changed 2 files: qb64pe\.bas, ide\/ide_methods\.bas\./);
+      await t.answer('Load the originals');
+      await until('the files beside the originals', async () => await files() === 42, 60000);
+      expect('what was fetched', host.requests.map((r) => r.name).sort().join(), 'ide/ide_methods.bas,qb64pe.bas');
+      expect('the original', [await has('= "Search": i'), await has('= "Sought": i')].join(), 'true,false');
+      await says(/ide_methods-copy1\.bas\./);
+      return Object.entries(times).map(([name, s]) => name + ' ' + s).join(', ') + `, no longer than ${still} ms without progress and ${pause} ms without an answer of the page; build ` +
+        `${(built.all / 1000).toFixed(1)} s (${built.parts} parts, largest tool ${Math.round(built.memory / 1048576)} MB); the browser had at most ${checking} MB before the build, ${building} MB in it, ${running} MB with the IDE inside`;
+    } finally {
+      clearInterval(memory);
+      host.close();
+    }
+  },
+
   // The page goes on while it builds. The bound is far above what was measured, and far below a build.
   async responsive(t) {
     await t.type('PRINT 1\n');
@@ -2047,7 +2216,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
     tab = new Ide();
     await tab.open(browser, ...(opened[name] ?? []));
     // a page that hangs answers nothing
-    const late = sleep(240000).then(() => { throw new Error('no result after 240 s'); });
+    const limit = name === 'own' ? 600 : 240, late = sleep(limit * 1000).then(() => { throw new Error(`no result after ${limit} s`); });
     late.catch(() => {});
     note = await Promise.race([checks[name](tab), late]) ?? '';
   } catch (e) {
@@ -2061,7 +2230,8 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
     failed++;
     for (const f of failures)
       console.log('  ' + f);
-    for (const l of (tab?.log ?? []).slice(-10))
+    // what the page printed can quote the IDE's source
+    for (const l of name === 'own' ? [] : (tab?.log ?? []).slice(-10))
       console.log('  log: ' + l.slice(0, 300));
   }
 }

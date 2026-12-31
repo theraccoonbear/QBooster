@@ -6,6 +6,8 @@
 //   files.start();                 // the IDE runs: its folder is the current one
 //   await files.open(file);        // a File: the IDE is told, and asks about unsaved text before it takes it
 //   files.place(path);             // it takes it now: the copy is made
+//   files.give(path, data);        // the same for a file that the page itself has got (own.mjs); null: the one that is there
+//   files.put(path, data);         // writes one at once, and keeps another one of that name
 //
 // The copy is made as late as that because the answer to the IDE's question can be a save to the same name, and
 // because nothing is to be changed when the answer is Cancel.
@@ -89,6 +91,10 @@ export class Files {
       path = this.#beside(path);
       this.#panel.tell(`${folder} is a folder here. The file gets the name ${path}.`);
     }
+    this.give(path, data);
+  }
+
+  give(path, data) {
     const taken = !FS.analyzePath(this.#flag).exists, instead = !taken && this.#newest !== path ? this.#newest : '';
     if (taken)
       this.#asked = this.#newest;
@@ -116,9 +122,12 @@ export class Files {
   // A file of this name with other content is kept beside it, as when two tabs have changed one (docs/adr/1067-*.md)
   place(path) {
     const data = this.#waiting.get(path);
-    if (!data)
-      return;
     this.#waiting.delete(path);
+    if (data)
+      this.put(path, data);
+  }
+
+  put(path, data) {
     if (FS.analyzePath(path).exists) {
       if (FS.isFile(FS.stat(path).mode) && equal(FS.readFile(path), data))
         return;
