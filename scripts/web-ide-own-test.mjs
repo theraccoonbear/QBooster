@@ -110,7 +110,7 @@ const tests = {
     await t.own.ask();
     check('requests', t.requests.length, 0);
     check('one box', t.boxes.length, 1);
-    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /sees what every site sees: your network address, the name of this site, and which browser you have, with its languages\./, /18 words/, /not quite the unchanged program/, /about a minute/, /2\.5 GB/, /a phone may not/, /cannot run programs itself/])
+    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /sees what every site sees: your network address, the name of this site, and which browser you have, with its languages\./, /18 words/, /not quite the unchanged program/, /about half a minute/, /2\.5 GB/, /a phone may not/, /cannot run programs itself/])
       check('the box says ' + what, what.test(t.boxes[0].text), true);
     check('the buttons', Object.keys(t.boxes[0].buttons), ['Load']);
     await t.own.ask();
