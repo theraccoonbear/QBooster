@@ -536,6 +536,11 @@ for (const [caps, want] of [[false, ['ShiftLeft KeyA', 'ShiftLeft KeyB', 'Digit1
       t.type(c + c);
       check(`${held.join(' and ')} held for the first of ${c + c}, Caps Lock ${caps ? 'on' : 'off'}`, codes, [...held, 'KeyC', ...(caps ? [] : ['ShiftLeft']), 'KeyC']);
     }
+  codes = [];
+  t.modifier('ControlLeft', false);
+  t.modifier('ControlLeft', true);
+  t.type('Cc');
+  check('a locked Ctrl, Caps Lock ' + (caps ? 'on' : 'off'), codes, ['ControlLeft', 'KeyC', 'KeyC']);
 }
 
 // --- which controls a config gives -------------------------------------------

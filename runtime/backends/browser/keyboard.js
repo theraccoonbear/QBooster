@@ -97,7 +97,8 @@ var qbrtKeyboard = ((touch, keys) => {
   // 'next' (held until the next key is up) or 'locked'. mark(m) puts a mark for
   // Pace in the queue that emit's events go to.
   class Typist {
-    // capitals: a letter is a capital one, whatever the keyboard gives (controls)
+    // capitals: a letter is a capital one, whatever the keyboard gives (controls), and with Ctrl or Alt held
+    // the key without Shift
     constructor(emit, { mark = () => {}, caps = () => false, capitals = false, onchange = () => {} } = {}) {
       Object.assign(this, { emit, mark, caps, capitals, onchange });
       this.mods = new Map();

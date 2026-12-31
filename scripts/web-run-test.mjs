@@ -624,7 +624,7 @@ const checks = {
 
   // A program whose page asks the phone's keyboard for capitals (docs/adr/1779-*.md): a C that comes with the bar's
   // Ctrl or Alt held is the key C, as the c of a keyboard that does not obey is. The codes are those that qb64pe
-  // gives for these keys (conformance/win_keyboard_*.bas)
+  // gives for these keys (conformance/win_keyboard_*.bas; with Shift and Ctrl, win_keys_ctrl_alt.bas)
   async capitals(t) {
     await t.page.touchScreen(390, 844);
     const { tap, box, key } = touching(t);
