@@ -69,8 +69,12 @@ function plain(entry) {
   return number(32) === lines ? text.slice(0, size) : null;
 }
 
-// Whether an entry has nothing but spaces, tabs and empty lines
-const blank = (entry) => plain(entry)?.every((byte) => [9, 10, 32].includes(byte)) ?? false;
+// Whether a text has nothing but spaces, tabs and empty lines, and whether that of an entry has
+const empty = (text) => text.every((byte) => [9, 10, 13, 32].includes(byte));
+const blank = (entry) => {
+  const text = plain(entry);
+  return !!text && empty(text);
+};
 
 // An entry for the IDE, or null. What says where something is in the text is put right: the IDE does not check it
 function checked(entry) {
@@ -266,7 +270,8 @@ export class Unsaved {
       }
       this.#saves.push(own);
       this.#write();
-    }
+    } else if (!empty(FS.readFile(path)))
+      this.#taken(path);
     this.#settle(path);
   }
 
@@ -294,6 +299,7 @@ export class Unsaved {
     const at = to.lastIndexOf('/');
     if (this.#file === from)
       this.#file = to;
+    this.#renamed(from, to);
     // in a new record, as the old one may be of another page
     for (const saved of this.#saves.filter((s) => whole(s.data) === from)) {
       this.#drop(saved);
@@ -302,7 +308,23 @@ export class Unsaved {
   }
 
   placed(path) {
+    this.#taken(path);
     this.#settle(path);
+  }
+
+  // The text before an empty editor belongs to this file, which has another name now
+  #renamed(from, to) {
+    const at = to.lastIndexOf('/'), before = this.#before;
+    if (!before || whole(before.data) !== from)
+      return;
+    before.data = { ...before.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) };
+    before.dirty = true;
+  }
+
+  // or the file is another program's now. Then the text has no name, so that a save of it after its recovery asks for
+  // one and does not replace that program
+  #taken(path) {
+    this.#renamed(path, path.slice(0, path.lastIndexOf('/') + 1));
   }
 
   get name() {

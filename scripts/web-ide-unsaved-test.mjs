@@ -443,6 +443,43 @@ const tests = {
       check('and is saved', world.texts(), []);
     }
   },
+  async 'the last text is on its way as soon as it is cut'() {
+    const world = new World(), tab = await new Tab(world).start();
+    tab.types('PRINT 1\n');
+    tab.unsaved.none();
+    await tab.ends();
+    while (world.jobs.length)
+      await world.step();
+    check('the record of a page that is gone at once', world.texts(), ['PRINT 1\n']);
+  },
+  async 'the name of a text that was cut, when its file is moved or is another program\'s'() {
+    const x = HOME + '/x.bas', copy = HOME + '/x-copy1.bas';
+    // as Files.place() does it
+    const moved = (tab) => {
+      tab.files.set(copy, tab.files.get(x));
+      tab.unsaved.moved(x, copy);
+      tab.files.set(x, bytes('PRINT 9\n'));
+      tab.unsaved.placed(x);
+    };
+    const placed = (tab) => {
+      tab.files.set(x, bytes('PRINT 9\n'));
+      tab.unsaved.placed(x);
+    };
+    for (const [what, change, want] of [['a file of the device opened, and the one here kept as a copy', moved, HOME + '\nx-copy1.bas\n'], ['a file of the device where there was none', placed, HOME + '\n\n'],
+      ['another program saved there', (tab) => tab.saves('PRINT 9\n', x), HOME + '\n\n'], ['the empty text saved there', (tab) => tab.saves('\n', x), HOME + '\nx.bas\n'],
+      ['another file', (tab) => tab.saves('PRINT 9\n', HOME + '/y.bas'), HOME + '\nx.bas\n']]) {
+      const world = new World(), tab = await new Tab(world, { files: change === placed ? {} : { [x]: 'PRINT 0\n' } }).start();
+      await tab.put('PRINT 1\n', HOME, 'x.bas');
+      tab.unsaved.none();
+      await tab.stored();
+      change(tab);
+      await tab.stored();
+      await tab.ends();
+      const next = await new Tab(world, { files: Object.fromEntries([...tab.files].filter(([path]) => path.startsWith(HOME)).map(([path, data]) => [path, string(data)])) }).start();
+      check(what + ': the text', [...next.asks() ?? []], [...entry('PRINT 1\n')]);
+      check(what + ': folder and name', await next.yes(), want);
+    }
+  },
   async 'a text that is cut after its recovery'() {
     const world = await left('PRINT 1\n', { tries: 1 }), tab = await new Tab(world).start();
     await tab.yes();
@@ -923,16 +960,17 @@ async function order(seed, say) {
         wrong('3: a page deleted the record of an open one', t);
     }
   };
-  // The person does not want what was changed since the last save, or since the recovery and that text. Of an empty
-  // editor that is the text before, which stays all the same until there is another
-  const refuse = (tab) => {
-    for (let t = tab.unsafe ?? tab.before; t && !tab.saved.has(t); t = t === tab.recovered ? null : parents.get(t))
+  // The person does not want what was changed since the last save, or since the recovery and that text
+  const refuse = (tab, last = tab.unsafe) => {
+    for (let t = last; t && !tab.saved.has(t); t = t === tab.recovered ? null : parents.get(t))
       tab.refused.add(t);
   };
 
   const events = {
     change(tab) {
       tab.screen = tab.unsafe = text(tab.screen === '' ? tab.cut : tab.screen);
+      // the text before an empty editor may go only now
+      refuse(tab, tab.before);
       tab.before = null;
       say(`  ${JSON.stringify(tab.screen)}`);
       tab.types(tab.screen, tab.path, tab.file);
@@ -947,8 +985,6 @@ async function order(seed, say) {
         tab.types(' \n\n', tab.path, tab.file);
     },
     save(tab) {
-      if (tab.screen === '')
-        refuse(tab);
       const path = one([HOME, HOME, '/tmp']), file = one(['a', 'b']), where = path + '/' + file;
       if (tab.unsafe) {
         for (const v of tab.saved.values())
