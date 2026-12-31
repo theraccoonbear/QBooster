@@ -57,19 +57,26 @@ export class Own {
     return Object.keys(files).some((path) => path.toLowerCase().endsWith('/' + IDE));
   }
 
-  // In what is built, never in the person's files: { files, missing, lines }. procedures is insert.bas. Without the place
-  // of one insertion there is none of them, and missing says so, for the person. lines(messages) gives those of qbooster
-  // with the numbers of the person's lines. A byte is a character on the way
+  // In what is built, never in the person's files: { files, missing, turned, lines }. procedures is insert.bas. Without the
+  // place of one insertion there is none of them, and missing says so, for the person. turned says that two places have
+  // changed their order: a variable would then be used above its DIM SHARED, and nothing is to be built. lines(messages)
+  // gives those of qbooster with the numbers of the person's lines. A byte is a character on the way
   static build(main, given, procedures) {
     const replace = replacer(STANDINS), decoder = new TextDecoder('utf-16le');
     const text = (data) => decoder.decode(Uint16Array.from(data));
     const insertions = new Map();    // by path: [line, text], in the order of the lines
-    let missing = '';
+    let missing = '', turned = '';
+    const last = new Map();
     for (const place of PLACES) {
       const path = place.file === MAIN ? main : folder() + place.file;
       const line = given[path] ? find(text(given[path]).split('\n'), place) : 0;
       if (!line)
         missing ||= `Run does not work in this IDE: what the page needs for it goes after line ${place.line} of the original ${place.file}, and that line is no longer there, or there twice.`;
+      const before = last.get(path);
+      if (line && before?.line > line)
+        turned ||= `The IDE is not built: in ${place.file}, the code around line ${before.place.line} of the original now comes after that around line ${place.line}. What the page adds there, for Run in the IDE inside, needs the two in their old order.`;
+      if (line)
+        last.set(path, { line, place });
       insertions.set(path, [...insertions.get(path) ?? [], [line, place.text]]);
     }
     const files = Object.fromEntries(Object.entries(given).map(([path, data]) => {
@@ -88,7 +95,7 @@ export class Own {
       const above = (insertions.get(path) ?? []).filter(([at], n) => at + n + 1 <= line).length;
       return `${path}:${line - above}`;
     }));
-    return { files, missing, lines };
+    return { files, missing, turned: missing ? '' : turned, lines };
   }
 
   // The files of the install that this site has published with the IDE, as they were when the page started, and one in the

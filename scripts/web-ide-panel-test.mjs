@@ -22,8 +22,12 @@ const dir = mkdtempSync(resolve('build') + '/web-ide-panel-test.');
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 cpSync('tools/web-ide/panel.mjs', dir + '/web-ide/panel.mjs');
 mkdirSync(dir + '/run');
-writeFileSync(dir + '/run/frame.mjs', 'export class ProgramFrame { close() {} focus() {} }\nexport function keepVisible() {}\n');
-globalThis.window = {};
+writeFileSync(dir + '/run/frame.mjs', 'export class ProgramFrame { constructor(element, program, on) { frames.push(on); } close() {} focus() {} }\nexport function keepVisible() {}\n');
+globalThis.window = { on: {}, addEventListener(type, fn) { this.on[type] = fn; } };
+globalThis.frames = [];
+let clock = 0;
+const real = performance.now.bind(performance);
+performance.now = () => real() + clock;
 globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 1);
 const { Panel } = await import(dir + '/web-ide/panel.mjs');
 
@@ -43,6 +47,7 @@ function page() {
     panel, stopped,
     press: () => at('ide-button').on.click(),
     stop: () => at('ide-stop').on.click(),
+    later: (ms) => { clock += ms; },
     bar: () => at('ide-stop').textContent + '|' + at('ide-state').textContent,
     // the message, how far it is, and the button
     box: () => (at('ide-box').hidden ? 'no box' : [at('ide-text').textContent, at('ide-status').textContent, at('ide-button').textContent].join('|')),
@@ -51,7 +56,50 @@ function page() {
 const long = () => new Promise((done) => setTimeout(done, 550));
 
 const tests = {
-  'a message that comes while a program inside runs waits until the IDE inside is closed'({ panel, box, stop, bar }) {
+  'a key or a click in the IDE inside counts once, and one on the page not at all'({ panel, stop }) {
+    panel.run({ shell: 'x' }, {});
+    const ide = frames.at(-1);
+    check('none yet', panel.pressed(), false);
+    ide.pressed();
+    check('one', [panel.pressed(), panel.pressed()].join(), 'true,false');
+    for (const type of ['pointerdown', 'keydown']) {
+      ide.pressed();
+      window.on[type]();
+      check('before ' + type + ' on the page', panel.pressed(), false);
+    }
+    const done = panel.buildingInside(() => {});
+    ide.pressed();
+    done();
+    check('in a build', panel.pressed(), false);
+    panel.runInside({});
+    ide.pressed();
+    stop();
+    check('while a program is over it', panel.pressed(), false);
+    ide.pressed();
+    check('after it', panel.pressed(), true);
+  },
+
+  'the second press of a double click on Stop does not end the IDE inside'({ panel, stop, later, bar }) {
+    const IDE = 'Stop|The IDE that you have built is running. Stop ends the IDE inside, with all that you typed in it.';
+    panel.run({ shell: 'x' }, { started() {} });
+    frames.at(-1).started();
+    panel.runInside({});
+    stop();
+    later(300);
+    stop();
+    check('after a program', bar(), IDE);
+    later(1000);
+    const done = panel.buildingInside(() => done());
+    stop();
+    later(300);
+    stop();
+    check('after a build', bar(), IDE);
+    later(1000);
+    stop();
+    check('a press later', document.getElementById('ide-program').hidden, true);
+  },
+
+  'a message that comes while a program inside runs waits until the IDE inside is closed'({ panel, box, stop, later, bar }) {
     panel.run({ shell: 'x' }, {});
     const done = panel.buildingInside(() => {});
     panel.tell('from the page');
@@ -60,6 +108,7 @@ const tests = {
     panel.runInside({});
     check('the program inside', box(), 'no box');
     stop();
+    later(1000);
     check('the IDE inside', box() + '; ' + bar(), 'no box; Stop|The IDE that you have built is running. Stop ends the IDE inside, with all that you typed in it.');
     stop();
     check('after it', box(), 'from the page||Close');

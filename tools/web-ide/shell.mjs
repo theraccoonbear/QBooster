@@ -95,6 +95,8 @@ async function make(command, exe) {
       stopped = false;
       throw new BuildError('stopped', 'Stopped.');
     }
+    if (ide?.turned)
+      throw new BuildError('own', ide.turned);
     const { wasm, glue, ...built } = await builder.build(main, ide ? ide.files : files);
     page.times.built = performance.now() - start;
     page.built = built;

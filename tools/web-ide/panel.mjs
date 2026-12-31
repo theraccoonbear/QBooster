@@ -69,6 +69,7 @@ const STEPS = {
   link: () => 'Linking',
 };
 const at = (id) => document.getElementById(id);
+const MOMENT = 800;
 const STOPS = 'Stop ends the IDE inside, with all that you typed in it.';
 
 // A key that has closed the program may still be held: its repeats and its release are not for the IDE.
@@ -98,9 +99,10 @@ export class Panel {
   #told = [];         // the messages that were not closed, { text, build }; the box has them when nothing is under way
                       // and no program is over the page
   #key = '';          // the code of the key that is held on the program's page
-  // The program that is seen, while there is one: { frame, end, below, bar, back, ended, cancel }. end gives its status to
+  // The program that is seen, while there is one: { frame, end, below, bar, back, ended, cancel, pressed, since }. end gives its status to
   // run()'s caller; below is the IDE that has started it, when that runs in a frame too; bar, what is over it: the button
-  // and a text; cancel stops the build that it waits for
+  // and a text; cancel stops the build that it waits for; pressed, that there was a key or a click in it since the last
+  // one on the page and the last build; since, when it was seen again after a build or a program of it
   #program = null;
 
   constructor(cancel) {
@@ -125,7 +127,17 @@ export class Panel {
       this.#close();
     });
     // the topmost thing only: a build, a program, and then the IDE in which it was started
-    at('ide-stop').addEventListener('click', () => (this.#program?.cancel ? this.#program.cancel() : this.#close()));
+    at('ide-stop').addEventListener('click', () => {
+      const p = this.#program;
+      if (p?.cancel)
+        p.cancel();
+      // the second press of a double click was for what has just gone
+      else if (p && performance.now() - p.since > MOMENT)
+        this.#close();
+    });
+    // a press on the page is not one in the IDE inside, though the browser takes it for both
+    for (const type of ['keydown', 'pointerdown'])
+      window.addEventListener(type, () => this.pressed(), true);
     this.#keys();
     // the focus, and with it a phone's keyboard, stays in the IDE, or goes back there from another button; a text can
     // still be marked
@@ -370,7 +382,7 @@ export class Panel {
 
   #run(program, on, { below = null, typing = null, back, running }) {
     return new Promise((end) => {
-      const p = this.#program = { end, below, typing, back, ended: false, status: 0 };
+      const p = this.#program = { end, below, typing, back, ended: false, status: 0, pressed: false, since: -Infinity };
       this.#bar(p, 'Stop', 'Starting');
       this.#messages();
       const over = (text) => {
@@ -389,6 +401,10 @@ export class Panel {
           on.started();
         },
         leave: () => at('ide-stop').focus(),
+        pressed: () => {
+          if (this.#program === p && !p.cancel)
+            p.pressed = true;
+        },
         ended: (code, frames) => {
           p.status = code & 255;
           if (frames && !code)
@@ -423,12 +439,26 @@ export class Panel {
     };
   }
 
+  // whether there was a key or a click in the IDE inside, which counts once
+  pressed() {
+    const ide = this.#ide(), was = !!ide?.pressed;
+    if (ide)
+      ide.pressed = false;
+    return was;
+  }
+
   say(text) {
-    let ide = this.#program;
-    while (ide?.below)
-      ide = ide.below;
+    const ide = this.#ide();
     if (ide)
       this.#tells(ide, text);
+  }
+
+  // the program that was started first
+  #ide() {
+    let p = this.#program;
+    while (p?.below)
+      p = p.below;
+    return p;
   }
 
   #tells(ide, text) {
@@ -444,6 +474,7 @@ export class Panel {
 
   // to the IDE that waited: the focus not before the key is up that closed the program over it
   #returns(ide) {
+    ide.since = performance.now();
     ide.frame.covered = false;
     const back = () => {
       if (this.#program === ide && !ide.cancel)

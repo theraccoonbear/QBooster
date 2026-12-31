@@ -11,7 +11,7 @@
 // program to the page's Stop; ended(code, frames), frames true when it showed a
 // window; crashed(text) when the program stopped by itself in another way; failed(text, loading) when it cannot
 // start, after which the frame is gone: loading is true when a file of the frame did not come, and text is then
-// all there is to say; and with shell, ask(request, answer) for each request of it: anything the frame sends, to be
+// all there is to say; and with shell, pressed() at a key or a click in the frame, and ask(request, answer) for each request of it: anything the frame sends, to be
 // checked by whoever takes it, and a function that gives it an answer.
 
 // A phone's keyboard covers the lower part of the page and tells the frame nothing: only the visualViewport
@@ -128,6 +128,8 @@ export class ProgramFrame {
         // only the focus that the program has: nobody is taken away from another part of the page
         if (this.focused)
           this.#on.leave();
+      } else if (m?.state === 'pressed') {
+        this.#on.pressed?.();
       } else if (m?.state === 'ask' && Number.isSafeInteger(m.id)) {
         this.#on.ask?.(m.request, (answer) => {
           if (this.#frame === f)

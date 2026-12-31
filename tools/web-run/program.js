@@ -6,7 +6,8 @@
 //                has come, 'output' at the first text, frame or question, and at the end 'ended' with the exit status as code, and frames true when it showed a window, 'failed' with a
 //                text when the module cannot start, or 'crashed' with a text when it stops by itself in
 //                another way than a program ends. 'leave' when Shift+Tab was pressed to leave a message box
-//                'ask' with a number as id and a request, when shell has one for the page (docs/adr/1930-*.md)
+//                'ask' with a number as id and a request, when shell has one for the page (docs/adr/1930-*.md),
+//                and with shell 'pressed' at each key and click in the frame, which the page does not see
 // From the page: { wasm, glue, args, files, shell }: the bytes of the module and of the glue, the program's
 //                arguments, files by absolute path that are there before it starts, and the text of a script that serves
 //                its SHELL commands: a module whose inside(ask) gives the function that does it. Without one they have no
@@ -102,6 +103,12 @@
       document.body.appendChild(script);
       return;
     }
+    ['keydown', 'pointerdown'].forEach(function (type) {
+      window.addEventListener(type, function (e) {
+        if (e.isTrusted && !e.repeat)
+          tell('pressed');
+      }, true);
+    });
     import(URL.createObjectURL(new Blob([given.shell], { type: 'text/javascript' }))).then(function (module) {
       shell = module.inside(ask);
       document.body.appendChild(script);

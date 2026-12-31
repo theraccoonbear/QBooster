@@ -2521,6 +2521,21 @@ const checks = {
       await t.type('print 6*7\n');
       await shows(/print 6 \* 7/i);
       const inner = await runsInside(t, bar, mark);
+      // one that asks for the next thing at once after each answer gets nothing by a press on Stop: two of them end it
+      await t.inFrame(`{ const ask = (request) => parent.postMessage({ state: 'ask', id: ++__last, request }, '*'),
+          build = () => ask({ build: '/app/a.bas', files: { '/app/a.bas': bytes('PRINT 1: DO: _LIMIT 30: LOOP') } });
+        addEventListener('message', (e) => { if (e.data.program) ask({ start: e.data.program, args: [] }); else build(); });
+        window.__begin = build; } 1`, true);
+      const inside = () => t.ide('[qbrtIde.inside.built, qbrtIde.inside.started, document.querySelectorAll("iframe").length].join()');
+      const [built0, started0] = (await inside()).split(',').map(Number);
+      await t.press('End');
+      await t.inFrame('__begin(); 1', true);
+      await until('its program', async () => await inside() === [built0 + 1, started0 + 1, 2].join(), 30000);
+      await t.click('ide-stop');
+      expect('the browser counts the press on Stop', await t.ide('navigator.userActivation.isActive'), true);
+      await sleep(1000);
+      expect('built, started and frames after Stop', await inside(), [built0 + 1, started0 + 1, 1].join());
+      expect('the bar', await bar(), /^The build was not started: /);
       await t.click('ide-stop');
       expect('the page after Stop', await t.state(), 'no program|no box|0');
       await t.shows("'mine");
@@ -2577,6 +2592,19 @@ const checks = {
       await t.click('ide-stop');
       await t.settled();
     }
+    // two places that have changed their order: nothing is built
+    await t.ide(`import(new URL('web-ide/own-places.mjs', document.baseURI)).then(({ PLACES, fingerprint }) => {
+      const text = ['one = 1', 'two = 2'];
+      FS.writeFile('${root}/mine.bas', "'$INCLUDE:'ide/ide_methods.bas'\\n" + text.join('\\n') + '\\nPRINT "in another order"\\n');
+      PLACES.splice(0, PLACES.length, ...text.toReversed().map((line, n) => ({ file: 'qb64pe.bas', line: 10 * (n + 1), lines: 1, sum: fingerprint([line]), text: '' })));
+      FS.writeFile(FS.cwd() + '/internal/temp/web-ide.open', '${root}/mine.bas\\n');
+      return 1; })`);
+    await t.shows('in another order');
+    await t.settled();
+    await t.press('F5');
+    await until('the reason', async () => /\|The IDE is not built: in qb64pe\.bas, the code around line 10 of the original now comes after that around line 20\./.test(await t.state()), 30000)
+      .catch(async (e) => { throw new Error(e.message + ', not ' + await t.state()); });
+    expect('frames', await t.ide('document.querySelectorAll("iframe").length'), 0);
   },
 
   // The page goes on while it builds. The bound is far above what was measured, and far below a build.
@@ -2627,13 +2655,28 @@ async function runsInside(t, bar, mark) {
   await program(/^inside 42/);
   expect('what Stop ends, with a program of it', await bar(), RUNS);
   for (const below of [false, true])
-    for (const [what, js] of [['the page', 'parent.document.title'], ['the other frame', `parent.frames[${below ? 1 : 0}].document.title`], ['storage', 'localStorage.length'], ['cookies', 'document.cookie'], ['databases', 'indexedDB.open("x")'], ['leaving the page', 'top.location = "about:blank"']])
+    for (const [what, js] of [['the page', 'parent.document.title'], ['the other frame', `parent.frames[${below ? 1 : 0}].document.title`], ['storage', 'localStorage.length'], ['cookies', 'document.cookie'], ['databases', 'indexedDB.open("x")'], ['leaving the page', 'top.location = "about:blank"'], ['sending the other frame away', `parent.frames[${below ? 1 : 0}].location = "about:blank"`]])
       expect(what + ', from the ' + (below ? 'IDE' : 'program') + ' inside', await t.inFrame(`(() => { try { ${js}; return 'reached'; } catch (e) { return e.name; } })()`, below), 'SecurityError');
   expect('the origins', [await t.inFrame('self.origin'), await t.inFrame('self.origin', true)].join(), 'null,null');
   await t.click('ide-stop');
   await back();
   await t.type("'after stop\n");
   await ide(/'after stop/);
+
+  // a double click on Stop, over a program and in a build, leaves the IDE inside with its text
+  const twice = async () => { await t.click('ide-stop'); await t.click('ide-stop'); await sleep(300); await back(); };
+  await write('PRINT "twice"\nDO: _LIMIT 30: LOOP\n');
+  await t.press('F5');
+  await program(/^twice/);
+  await twice();
+  await t.ide('window.__reply = (m) => (m.tool === "clang" ? { data: null } : null); 1');
+  await t.type("'once more\n");
+  await ide(/PRINT "twice"/i);
+  await t.press('F5');
+  await says(/^The IDE inside builds your program: Compiling\. Stop ends only the build\.$/);
+  await twice();
+  await t.ide('window.__reply = null; 1');
+  await ide(/PRINT "twice"/i);
 
   // a loop that lets nothing in by itself
   await write('PRINT "loops"\nDO: LOOP\n');
@@ -2723,6 +2766,8 @@ async function runsInside(t, bar, mark) {
   await says(/^This program is too large for the IDE inside: at most 64 files and 4 MB together\./);
   await asks(t, "{ build: '/app/b.bas', files: { '/app/b.bas': bytes(''), '/app/x/ide/IDE_methods.bas': bytes('') } }");
   await says(/^An IDE inside the IDE inside is not built\. Build it in the outer IDE\. Stop ends the IDE inside/);
+  await asks(t, "{ start: 1, args: Array(101).fill('') }");
+  await says(/^The program was not started: it can have at most 100 arguments, each of at most 10000 characters\. Stop ends the IDE inside/);
   expect('programs built', (await state()).built, built + 1);
   await t.press('End');
   const had = (await answers()).length;
@@ -2732,10 +2777,16 @@ async function runsInside(t, bar, mark) {
   await sleep(500);
   expect('answers to two at once', (await answers()).slice(had).map((a) => a.status).join(), '0');
   expect('programs built', (await state()).built, built + 2);
-  await until('no key that counts', async () => !await t.ide('navigator.userActivation.isActive'), 30000);
   const number = (await answers()).at(-1).program;
+  // one key, one build, though the browser still counts it
+  expect('the browser counts the key', await t.ide('navigator.userActivation.isActive'), true);
+  await asks(t, GOOD);
+  await says(/^The build was not started: .* Press F5 once more/);
+  await until('the answer', async () => (await answers()).length > had + 1, 5000);
+  expect('programs built with one key', (await state()).built, built + 2);
+  await until('no key that counts', async () => !await t.ide('navigator.userActivation.isActive'), 30000);
   await asks(t, `{ start: ${number}, args: [] }`);
-  await until('its end', async () => (await answers()).length > had + 1, 15000);
+  await until('its end', async () => (await answers()).length > had + 2, 15000);
   await back();
   await until('no key that counts', async () => !await t.ide('navigator.userActivation.isActive'), 30000);
   await asks(t, `{ start: ${number}, args: [] }`);
