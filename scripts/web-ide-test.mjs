@@ -2683,7 +2683,7 @@ async function runsInside(t, bar, mark) {
 
   // what only looks like the IDE can say the same: nothing without a key, and nothing but the two requests
   await hears(t);
-  const GOOD = "{ build: '/app/a.bas', files: { '/app/a.bas': bytes('PRINT 1: SYSTEM') } }", answers = () => t.inFrame('__answers', true);
+  const GOOD = "{ build: '/app/a.bas', files: { '/app/a.bas': bytes('PRINT 1: _DELAY .3: SYSTEM') } }", answers = () => t.inFrame('__answers', true);
   await asks(t, GOOD);
   await until('an answer', async () => (await answers()).length === 1, 5000);
   expect('a build without a key', (await answers()).map((a) => [a.status, a.again]).join(), '2,true');
