@@ -139,3 +139,21 @@ Consequences:
 
 - A tab does not see what another has stored until it is loaded again, and a copy is not in the folders of the tab that made it before that either. Opening an old text in one tab and saving it over a newer one of another tab therefore ends in a copy, not in a loss.
 - Copies are never removed by the page.
+
+## Addendum (#783): the saves of earlier published versions are tested
+
+The checks above are of small programs. `scripts/web-test-saves.mjs` checks the saves of SSS itself after an update: a browser has what an earlier published version left there, and then opens the present page at the same address.
+
+1. **What is stored in the repository.** Each file of `runtime/tests/browser/sss-saves/` is all that an earlier page had in IndexedDB after it was played, as text. SSS's own code of that version wrote the settings and that page's own code the database: `--make` plays the page as the branch `gh-pages` still has it, and reads what is there. The file names the commit of `gh-pages` and SSS's.
+
+   | File | Page | What it has |
+   |---|---|---|
+   | `c61dd41.json` | the last one before #741 | a database for `/home/web_user` alone; settings from before Story mode: callsign, consent, a high score, and a value other than SSS's default for each row of the settings and for the camera's angle |
+   | `3588875.json` | the last one with SSS 3588875 | the common database; callsign, consent, SSS's default settings, and a story that has reached its first dock |
+
+2. **What is checked.** After the start the file is the same, byte for byte, and there is no other settings file, so the game has not looked in another folder. Then the game plays Story mode from a script of input and saves: a new story, or the next attempt of the one in the file. Every line but the number of attempts is still there. SSS writes the file from what it has read, so for a line with another value than SSS's default this shows that the game has read it, not only that the page has kept it. In `c61dd41.json` only the keys, the tutorial's mark, the camera's distance and that there is narration (its speed is changed) have the default. In the end the same text is in the database.
+3. **Why not the version published last, made in each run.** That would need the network and the state of another branch in a test, take twice as long, and say nothing about a player who comes back after some months. A stored set does not get older versions by itself: a change of how the page stores files, or of what SSS writes, needs a new set, made with `--make` from the last page before the change. A set must not be from a newer SSS than `sss.ref`, since an older SSS leaves out the lines that it does not know (ADR-1773).
+4. **Where.** In `scripts/web-site-test.sh` with both builds, and with the JSPI build for the SSS that is about to be published, so one that loses saves is not (ADR-1773); in Firefox in `scripts/web-firefox-test.sh` (ADR-1811). The set is stored under the name that the present page has for its database, so a change of that name is not found here but by the check `redirect` of the site, in Chrome.
+5. **When it fails** for the SSS to be published, an older SSS is published with a warning (ADR-1773). So when SSS renames a saved line or changes a value on purpose, the check has to follow.
+
+Not covered: a high score of the present version after a reload, and a tab with the earlier page still open (`--check keep` and #900 above have that for files in general).

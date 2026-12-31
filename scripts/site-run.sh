@@ -26,7 +26,7 @@
 set -uo pipefail
 
 # what sss-publish.sh runs, and what decides on it
-PUBLISH_PATHS='^(scripts/(sss-publish(ed)?|site-run|fetch-sss|sss-web(-check)?|sss-game|web-(site(-test)?|build|runtime-link|serve|app)|apps-check|app-pin|dev)\.(sh|py)$|scripts/web-test\.mjs$|apps/|runtime/backends/browser/|\.github/workflows/(ci|sss-web)\.yml$|sss\.ref$|Makefile$)'
+PUBLISH_PATHS='^(scripts/(sss-publish(ed)?|site-run|fetch-sss|sss-web(-check)?|sss-game|web-(site(-test)?|build|runtime-link|serve|app)|apps-check|app-pin|dev)\.(sh|py)$|scripts/web-test(-saves)?\.mjs$|runtime/tests/browser/sss-saves/|apps/|runtime/backends/browser/|\.github/workflows/(ci|sss-web)\.yml$|sss\.ref$|Makefile$)'
 match() { grep -E "$PUBLISH_PATHS"; }
 if [ "${1:-}" = --match ]; then
     [ $# -eq 1 ] || { echo "usage: $0 --match <FILE-LIST" >&2; exit 2; }
