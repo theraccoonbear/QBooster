@@ -23,7 +23,7 @@ A visitor can load the IDE's own source, build it and use the result in a frame 
 
 1. The page sends the frame a script with the module, `tools/web-ide/commands.mjs`, as it sends the kit's glue. It serves the commands of the IDE inside on the files of the frame: `pwd`, `chmod`, `command -v`, `make` and the start of a built program. All other commands have no effect, as before.
 2. For `make` and a start it asks the page. **These are the only two requests there are** (`tools/web-ide/inside.mjs`): *build*, with the program's path and the bytes of its files, and *start*, with the number of the last program built and its arguments. The answer has the status, and after a build that failed the error with its line.
-3. The page takes a request only in this form. It drops everything else without an answer, and also a request while another one is under way. A build with more than 64 files or 4 MB is refused with a message. Paths are absolute and plain, and not those of the Builder's own files.
+3. The page takes a request only in this form. It drops everything else without an answer, and also a request while another one is under way. Paths are absolute and plain. A build with more than 64 files or 4 MB, or with a file in a folder of the Builder's tools, has the form and is refused with a message, since the IDE inside waits for an answer.
 
 ### 3. Build and display
 
@@ -45,7 +45,7 @@ The page cannot tell a changed IDE from an imitation, so nothing rests on it.
 
 1. Only a program from the folder of the IDE's source that takes in its `ide/ide_methods.bas` gets the script, and its requests are refused when the places of section 1 are not there.
 2. What it can get is a build of a text that it has itself, shown in a sandbox like its own. No answer has anything of the person's.
-3. **A build needs a key or a click just before it**, and so does another start of the same program. The page asks the browser (`navigator.userActivation.isActive`); keys in a frame count for the page around it. When there was none, the bar says that the build was not started because the last key was too long ago, and that F5 once more starts it at once. That can happen to a person whose program is so large that the check before the build takes longer than a key counts: @COUNTS@
+3. **A build needs a key or a click just before it**, and so does another start of the same program. The page asks the browser (`navigator.userActivation.isActive`); keys in a frame count for the page around it. When there was none, the bar says that the build was not started because the last key was too long ago, and that F5 once more starts it at once. That can happen to a person whose program is so large that the check before the build takes longer than a key counts, which is 5.0 s in Chrome and in Firefox, measured in CI.
 4. What remains: such a program can use any key press for one build. It costs the time and the memory of that build, which Stop ends, and shows nothing that the program could not have drawn itself.
 
 ### 6. One level
@@ -70,4 +70,19 @@ File lists in the dialogs of the IDE inside, progress and Stop while it checks a
 - The check `own` of `scripts/web-ide-test.mjs`, in Chrome and Firefox: programs typed in the IDE inside run; Stop and the bar at each level; an error with its line; an included file; a program in a loop; Stop in a build, no memory for it, a build without a key, and F5 after each; malformed requests; the sandbox of both frames; twenty programs in a row with the memory after each; and at the end every file of the outer IDE and its unsaved text as they were.
 - The check `lookalike`, in both: an imitation in the folder and a program elsewhere.
 
-@MEASURED@
+## Measured
+
+In CI, all processes of the browser together, in MB:
+
+| | Chrome | Firefox |
+|---|---|---|
+| the IDE inside, idle | 846 | 1343 |
+| a small program inside: build, then running | 880, 866 | 1355, 1371 |
+| a second Builder in place of the page's one: at most, afterwards | 1165, 983 | 1837, 1655 |
+| the whole check, at most (over several runs) | up to 1.3 GB | up to 2.4 GB |
+| before the first of 80 programs in a row | 939 | 1315 |
+| after 20, 40, 60, 80 | 946, 949, 950, 953 | 1330, 1360, 1392, 1360 |
+| the most after any of them | 959 | 1517 |
+| after 60 s in which nothing was done | 867 | 1303 |
+
+**Programs in a row do not add up.** Both browsers have less after the pause than before the first program. Firefox goes up by about 1 MB with each and gives it back in steps, once from 1406 to 1350. Eighty empty frames, made and removed without a program, went up in the same way, by 11 MB in Chrome and 24 MB in Firefox between the fifth and the last. The check in CI runs 20 and reports the memory after each; it sets no limit, since the figures of one run differ by more than a program adds.
