@@ -81,7 +81,7 @@ In CI, all processes of the browser together, in MB:
 | a second Builder in place of the page's one: at most, afterwards | 1165, 983 | 1837, 1655 |
 | the whole check, at most (over several runs) | up to 1.3 GB | up to 2.4 GB |
 | before the first of 80 programs in a row | 939 | 1315 |
-| after 20, 40, 60, 80 | 946, 949, 950, 953 | 1330, 1360, 1392, 1360 |
+| after 20, 40, 60, 80 | 943, 949, 950, 953 | 1330, 1360, 1392, 1360 |
 | the most after any of them | 959 | 1517 |
 | after 60 s in which nothing was done | 867 | 1303 |
 
