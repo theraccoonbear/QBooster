@@ -456,15 +456,14 @@ wiki.server = createServer((request, response) => {
   response.writeHead(200, { ...open, 'content-type': 'text/html; charset=UTF-8' }).end(`<html><textarea id="wpTextbox1" name="wpTextbox1">${text}</textarea></html>`);
 });
 const HELPED = ['PRINT', 'BEEP', 'CLS', 'COLOR', 'LOCATE', 'SCREEN', 'SLEEP'];
-for (const at of ['closed', 'port']) {
-  const server = at === 'port' ? wiki.server : createServer();
+// closed: where nobody listens. Both listen first, or the wiki could get the port that has just become free (#943)
+const nobody = createServer();
+for (const [at, server] of [['closed', nobody], ['port', wiki.server]]) {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   wiki[at] = server.address().port;
-  if (at === 'port')
-    server.unref();
-  else
-    server.close();
 }
+nobody.close();
+wiki.server.unref();
 
 // Help pages opened by a person, with on: press(...keys), close() the box of the page, word(name) in place of the
 // program, with the cursor on it
