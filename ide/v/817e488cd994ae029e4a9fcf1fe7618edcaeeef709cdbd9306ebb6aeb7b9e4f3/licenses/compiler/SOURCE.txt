@@ -1,0 +1,1 @@
+Clang and LLD of the LLVM project, compiled to WebAssembly by QBooster from commit 57e4f60633e86b57c995d8415ee79b26f9f30c7c of https://github.com/llvm/llvm-project, whose files were not changed, with Emscripten 7.0.5 (8a4769663e53a3b44b1da03809cb079b45e032a4). The manifest has the options of the build and the SHA-256 of each file.
