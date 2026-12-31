@@ -13,7 +13,8 @@
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
 //   panel.checking(run, name, line, second);   // where the IDE is in the program, which it reads twice; run: before a build
 //   panel.checked();                          // it has read it, or stopped
-//   panel.loading(text); panel.loaded();      // the source of the IDE is on its way
+//   panel.loading(text); panel.loaded();      // the source of the IDE is on its way: messages wait for its end
+//   panel.withdraw(text);                     // a message that the next load makes untrue
 //   panel.device({ open(file) {}, download() {}, own() {} });  // what the three buttons do
 //   panel.opens(); panel.program(name);       // the IDE can open a file; what Download gives, '' for nothing
 //   await panel.opening(name); panel.opened(); // the IDE loads a file, in which the page can stand still: it is drawn before
@@ -85,9 +86,10 @@ export class Panel {
   #cancel;
   #build = false;
   #wait = '';         // what the box says is under way when there is no build: 'check' or 'load'
+  #load = '';         // how far a load is that runs, also while a build or a check has the box
   #read = -Infinity;  // when the IDE last said where it is in the program, -Infinity when it is not at it
   #began = 0;         // and when it said so first
-  #later = '';        // what to tell after the build
+  #later = '';        // what to tell after the build or the load
   #key = '';          // the code of the key that is held on the program's page
   #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
 
@@ -230,16 +232,27 @@ export class Panel {
   }
 
   loading(text) {
+    this.#load = text;
     if (this.#build || this.#wait === 'check')
       return;
-    if (this.#wait !== 'load')
+    if (this.#wait !== 'load') {
+      const before = at('ide-box').hidden ? '' : at('ide-text').textContent;
+      this.#later = [before, this.#later].filter(Boolean).join('\n');
       this.#box('', 'Stop', '');
+    }
     this.#wait = 'load';
     at('ide-status').textContent = text;
   }
 
   loaded() {
+    this.#load = '';
     this.#over('load');
+  }
+
+  withdraw(text) {
+    const without = (all) => all.split('\n').filter((line) => line !== text).join('\n');
+    at('ide-text').textContent = without(at('ide-text').textContent);
+    this.#later = without(this.#later);
   }
 
   #over(wait) {
@@ -262,15 +275,19 @@ export class Panel {
     this.#build = false;
     this.#wait = '';
     at('ide-box').hidden = true;
+    // a load has its box and Stop again, and what there is to tell comes after it
+    if (this.#load)
+      return this.loading(this.#load);
     if (this.#later)
       this.show(this.#later);
     this.#later = '';
   }
 
   show(text) {
-    // a load goes on, with its Stop in the box
-    if (this.#wait === 'load')
-      return this.tell(text);
+    if (this.#load) {
+      this.#later += (this.#later && '\n') + text;
+      return this.idle();
+    }
     this.#build = false;
     this.#wait = '';
     this.#box(text, 'Close', '');
