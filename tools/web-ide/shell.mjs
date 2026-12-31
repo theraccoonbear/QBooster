@@ -172,6 +172,7 @@ async function make(command, exe) {
     panel.idle();
     return 0;
   } catch (e) {
+    panel.idle();
     if (!(e instanceof BuildError))
       console.error(e);
     const message = e.message + (e.kind === 'memory' ? ' The IDE and your text are as they were. Close other pages and try again.' : '') + (e.text ? '\n\n' + e.text : '') + '\n';
@@ -185,10 +186,8 @@ async function make(command, exe) {
       pressed = Module.qbrtState().events.at(-1);
     }
     // the IDE shows the program's own errors, and for the rest only that the build failed
-    if (e.kind === 'program' || e.kind === 'stopped')
-      panel.idle();
-    else
-      panel.show(message);
+    if (e.kind !== 'program' && e.kind !== 'stopped')
+      panel.tell(message);
     return 2;
   }
 }

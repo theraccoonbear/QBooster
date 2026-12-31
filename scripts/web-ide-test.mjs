@@ -2038,6 +2038,13 @@ const checks = {
       await t.type(' too');
       await t.shows("'mine too");
       await t.settled();
+      // with the mouse, while another button has the focus: it goes back to the IDE
+      await t.press('Shift', 'F6');
+      expect('Download with the mouse after Shift+F6', await t.download(), "untitled.bas: 'mine too\n");
+      expect('the focus after it', await focus(), '');
+      await t.type(' far');
+      await t.shows("'mine too far");
+      await t.settled();
 
       const text = '$CONSOLE:ONLY\r\nPRINT "from the device"; 6 * 7\r\nSYSTEM\r\n\'\xe9';
       const chosen = file('prog.bas', text);
@@ -2423,10 +2430,18 @@ const checks = {
       }
       host.harm = (name) => (name === 'ide/ide_methods.bas' ? 'silent' : null);
       await load('Load');
-      await says(/^Loading the IDE's source: \d+ of 40 files$/);
+      await says(/^Loading the IDE's source: 39 of 40 files$/);
+      // a help page that fails meanwhile leaves the load its box with Stop, and is told after it
+      wiki.mode = 'fails';
+      const shell = (command) => t.ide(`Module.qbrtState().shell(${JSON.stringify(command)}, false)`);
+      await shell('web-ide-wiki 0 https://wiki.example/w');
+      expect('a help page during the load', await shell('curl --silent --retry 3 -o "/tmp/page.txt" "https://wiki.example/w/index.php?title=PRINT"'), 1);
+      expect('the box then', [await box(), await t.ide('document.getElementById("ide-button").textContent')].join('|'), "Loading the IDE's source: 39 of 40 files|Stop");
       await t.click('ide-button');
-      await says(/^no box$/);
+      await says(/^The help page could not be fetched from the wiki: the server answered 500\./);
       expect('files after Stop', await files(), 0);
+      await t.click('ide-button');
+      expect('the page after Close', await box(), 'no box');
 
       host.harm = () => null;
       host.requests.length = 0;

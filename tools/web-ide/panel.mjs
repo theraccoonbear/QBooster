@@ -4,8 +4,8 @@
 //
 //   const panel = new Panel(cancel);          // cancel(what): Stop, during a 'build', a 'load' or a 'check'
 //   panel.building(); panel.progress(step, done, total); panel.idle();
-//   panel.show(text);                         // stays until Close
-//   panel.tell(text);                         // the same, below what is there, and after a build that runs
+//   panel.show(text);                         // stays until Close; comes after a load that runs
+//   panel.tell(text);                         // the same, below what is there, and after a build or a load that runs
 //   const close = panel.offer(text, { Delete() {} }, closed);  // a box of its own with these buttons and Close,
 //                                             // which stays until it is answered; closed() when it has gone
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
@@ -13,7 +13,8 @@
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
 //   panel.checking(run, name, line, second);   // where the IDE is in the program, which it reads twice; run: before a build
 //   panel.checked();                          // it has read it, or stopped
-//   panel.loading(text); panel.loaded();      // the source of the IDE is on its way
+//   panel.loading(text); panel.loaded();      // the source of the IDE is on its way: messages wait for its end
+//   panel.withdraw(text);                     // a message that the next load makes untrue
 //   panel.device({ open(file) {}, download() {}, own() {} });  // what the three buttons do
 //   panel.opens(); panel.program(name);       // the IDE can open a file; what Download gives, '' for nothing
 //   await panel.opening(name); panel.opened(); // the IDE loads a file, in which the page can stand still: it is drawn before
@@ -85,9 +86,10 @@ export class Panel {
   #cancel;
   #build = false;
   #wait = '';         // what the box says is under way when there is no build: 'check' or 'load'
+  #load = '';         // how far a load is that runs, also while a build or a check has the box
   #read = -Infinity;  // when the IDE last said where it is in the program, -Infinity when it is not at it
   #began = 0;         // and when it said so first
-  #later = '';        // what to tell after the build
+  #later = '';        // what to tell after the build or the load
   #key = '';          // the code of the key that is held on the program's page
   #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
 
@@ -116,13 +118,14 @@ export class Panel {
     this.#keys();
     // the focus, and with it a phone's keyboard, stays in the IDE, or goes back there from another button; a text can
     // still be marked
-    at('ide-side').addEventListener('mousedown', (e) => {
-      if (!e.target.closest('button'))
-        return;
-      e.preventDefault();
-      if (document.activeElement?.closest('#ide-files, #ide-side'))
-        document.activeElement.blur();
-    });
+    for (const id of ['ide-files', 'ide-side'])
+      at(id).addEventListener('mousedown', (e) => {
+        if (!e.target.closest('button'))
+          return;
+        e.preventDefault();
+        if (document.activeElement?.closest('#ide-files, #ide-side'))
+          document.activeElement.blur();
+      });
     at('ide-button').addEventListener('click', () => {
       at('ide-button').blur();
       if (this.#build || this.#wait)
@@ -172,8 +175,6 @@ export class Panel {
       field.click();
     };
     for (const [id, action] of [['ide-open', choose], ['ide-download', download], ['ide-own', own]]) {
-      // the focus, and with it a phone's keyboard, stays where it is
-      at(id).addEventListener('mousedown', (e) => e.preventDefault());
       at(id).addEventListener('click', () => {
         at(id).blur();
         action();
@@ -231,16 +232,27 @@ export class Panel {
   }
 
   loading(text) {
+    this.#load = text;
     if (this.#build || this.#wait === 'check')
       return;
-    if (this.#wait !== 'load')
+    if (this.#wait !== 'load') {
+      const before = at('ide-box').hidden ? '' : at('ide-text').textContent;
+      this.#later = [before, this.#later].filter(Boolean).join('\n');
       this.#box('', 'Stop', '');
+    }
     this.#wait = 'load';
     at('ide-status').textContent = text;
   }
 
   loaded() {
+    this.#load = '';
     this.#over('load');
+  }
+
+  withdraw(text) {
+    const without = (all) => all.split('\n').filter((line) => line !== text).join('\n');
+    at('ide-text').textContent = without(at('ide-text').textContent);
+    this.#later = without(this.#later);
   }
 
   #over(wait) {
@@ -263,12 +275,19 @@ export class Panel {
     this.#build = false;
     this.#wait = '';
     at('ide-box').hidden = true;
+    // a load has its box and Stop again, and what there is to tell comes after it
+    if (this.#load)
+      return this.loading(this.#load);
     if (this.#later)
       this.show(this.#later);
     this.#later = '';
   }
 
   show(text) {
+    if (this.#load) {
+      this.#later += (this.#later && '\n') + text;
+      return this.idle();
+    }
     this.#build = false;
     this.#wait = '';
     this.#box(text, 'Close', '');
@@ -277,8 +296,10 @@ export class Panel {
   tell(text) {
     if (this.#build || this.#wait)
       this.#later += (this.#later && '\n') + text;
-    else
-      this.#add(text);
+    else {
+      const before = !at('ide-box').hidden && at('ide-text').textContent;
+      this.show((before ? before + '\n' : '') + text);
+    }
   }
 
   offer(text, buttons, closed, long = false) {
@@ -303,16 +324,11 @@ export class Panel {
   }
 
   unknown(command) {
-    this.#add('The IDE asked for a command that this page does not have: ' + command);
+    this.tell('The IDE asked for a command that this page does not have: ' + command);
   }
 
   failed(command, error) {
-    this.#add(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
-  }
-
-  #add(text) {
-    const before = !this.#build && !at('ide-box').hidden && at('ide-text').textContent;
-    this.show((before ? before + '\n' : '') + text);
+    this.tell(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
   }
 
   run(program, on) {
