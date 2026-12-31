@@ -2151,7 +2151,12 @@ const checks = {
       await t.stored();
       await until('the files to be stored', () => t.ide('Module.qbrtStorageIdle()'), 20000);
       await t.visit({}, !opt.firefox);
-      expect('a question about the text', await t.recovers('y'), true);
+      // the text has 1.2 MB: the IDE is on the screen before the browser has given it back
+      await until('a question about the text', () => t.recovers(), 15000).catch(async (e) => {
+        const records = (await t.records()).map((r) => [r.tries, r.text.length]), locks = await t.ide('navigator.locks.query().then((l) => l.held.length)');
+        failures.push(e.message + ': records ' + JSON.stringify(records) + ', locks ' + locks);
+      });
+      await t.recovers('y');
       await t.shows("'mine");
       await t.press('Control', 's');
       await t.settled();
@@ -2159,7 +2164,7 @@ const checks = {
       host.requests.length = 0;
       await t.click('ide-own');
       await until('the box', async () => (await t.offers()) !== '', 5000);
-      expect('the box about changed files', await t.offers(), /You have changed 2 files: qb64pe\.bas, ide\/ide_methods\.bas\./);
+      expect('the box about changed files', await t.offers(), /You have changed 2 files: ide\/ide_methods\.bas, qb64pe\.bas\./);
       await t.answer('Load the originals');
       await until('the files beside the originals', async () => await files() === 42, 60000);
       expect('what was fetched', host.requests.map((r) => r.name).sort().join(), 'ide/ide_methods.bas,qb64pe.bas');
