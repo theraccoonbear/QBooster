@@ -1,6 +1,6 @@
 // The checks of the page that compiles and runs BASIC (scripts/web-run.sh, docs/adr/1731-*.md), in
-// headless Chrome. Called by scripts/web-run-test.sh. One of them, boxfield, in Firefox too (docs/adr/1811-*.md):
-// scripts/web-firefox-test.sh.
+// headless Chrome. Called by scripts/web-run-test.sh. Two of them, boxfield and capitals, in Firefox too
+// (docs/adr/1811-*.md): scripts/web-firefox-test.sh.
 //
 // usage: node scripts/web-run-test.mjs --chrome BIN|--firefox BIN --url URL [--shots DIR] [--compiler own] [--files DIR] [NAME...]
 //   URL serves the page, built with the interim compiler or with our own (scripts/web-run.sh --compiler);
@@ -197,6 +197,22 @@ const insteadOf = ([arg, input], c) => `__runs.length = 0; window.__alter = (m) 
     m.files['/w/${input}'] = new TextEncoder().encode(${JSON.stringify(c)});
     m.args.splice(-1, 0, '-x', 'c');
   } }; 1`;
+
+// By touch: a tap at a place, the box of an element of the page and of the program's frame, and a key of the bar there
+const touching = (t) => {
+  const tap = async (x, y) => {
+    await t.page.finger('start', 1, x, y);
+    await t.page.finger('end', 1);
+  };
+  const box = (id) => t.page.eval(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${id}).getBoundingClientRect())`);
+  const frame = () => box('document.querySelector("iframe")');
+  const key = async (name) => {
+    await until('the controls at the lower edge of the frame', () => t.inFrame('(({ touch }) => { const r = Object.values(touch.rects()); return Math.abs(Math.max(...r.map((k) => k.y + k.h)) - innerHeight) < 8; })(Module.qbrtState())'), 5000);
+    const [left, top] = await frame(), r = await t.inFrame('Module.qbrtState().touch.rects()');
+    await tap(left + r[name].x + r[name].w / 2, top + r[name].y + r[name].h / 2);
+  };
+  return { tap, box, frame, key };
+};
 
 const checks = {
   // A console program, twice, and one with an exit status; the first is a conformance case, whose
@@ -535,17 +551,7 @@ const checks = {
   // (docs/adr/1779-*.md; what the emulation leaves out: scripts/web-test-keyboard.mjs)
   async phone(t) {
     await t.page.touchScreen(390, 844);
-    const tap = async (x, y) => {
-      await t.page.finger('start', 1, x, y);
-      await t.page.finger('end', 1);
-    };
-    const box = (id) => t.page.eval(`(({ left, top, right, bottom }) => [left, top, right, bottom])((${id}).getBoundingClientRect())`);
-    const frame = () => box('document.querySelector("iframe")');
-    const key = async (name) => {
-      await until('the controls at the lower edge of the frame', () => t.inFrame('(({ touch }) => { const r = Object.values(touch.rects()); return Math.abs(Math.max(...r.map((k) => k.y + k.h)) - innerHeight) < 8; })(Module.qbrtState())'), 5000);
-      const [left, top] = await frame(), r = await t.inFrame('Module.qbrtState().touch.rects()');
-      await tap(left + r[name].x + r[name].w / 2, top + r[name].y + r[name].h / 2);
-    };
+    const { tap, box, frame, key } = touching(t);
     const keyboard = () => t.inFrame('(({ state, area }) => state + " " + (document.activeElement === area))(Module.qbrtState().touch)');
     await t.page.eval('document.getElementById("source").value = ' + JSON.stringify(
       '$CONSOLE\nLOCATE 1, 1, 1\nDO: _LIMIT 30: k$ = INKEY$: IF k$ >= " " THEN n$ = n$ + k$: PRINT k$;\nLOOP UNTIL k$ = CHR$(13)\n_DEST _CONSOLE\nPRINT "Hello, "; n$\nDO: _LIMIT 30: LOOP UNTIL INKEY$ = CHR$(27)\nSYSTEM\n') + '; 1');
@@ -614,6 +620,36 @@ const checks = {
       if (Date.now() - at > 1000)
         expect(what + ': the time to stop', Date.now() - at, 'at most 1000 ms');
     }
+  },
+
+  // A program whose page asks the phone's keyboard for capitals (docs/adr/1779-*.md): a C that comes with the bar's
+  // Ctrl or Alt held is the key C, as the c of a keyboard that does not obey is. The codes are those that qb64pe
+  // gives for these keys (conformance/win_keyboard_*.bas)
+  async capitals(t) {
+    await t.page.touchScreen(390, 844);
+    const { tap, box, key } = touching(t);
+    await t.page.eval('document.getElementById("source").value = ' + JSON.stringify(
+      '$CONSOLE\nLOCATE 1, 1, 1\n_DEST _CONSOLE\nDO: _LIMIT 100: k& = _KEYHIT: IF k& > 0 THEN PRINT k&;\nLOOP UNTIL k& = 27\nSYSTEM\n') + '; 1');
+    const [left, top, right, bottom] = await box('document.getElementById("run")');
+    await tap((left + right) / 2, (top + bottom) / 2);
+    await t.wait('running', 'error');
+    await until('the program\'s window', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2 && !!Module.qbrtState().touch.cursor').catch(() => false));
+    await key('open');
+    await until('the keyboard', () => t.inFrame('(({ state, area }) => state === "open" && document.activeElement === area)(Module.qbrtState().touch)'));
+    expect('what the keyboard is asked for', await t.inFrame('Module.qbrtState().touch.area.getAttribute("autocapitalize")'), 'characters');
+    const want = [];
+    for (const [held, c, codes] of [[[], 'c', [100304, 67]], [['Ctrl'], 'C', [100306, 99]], [['Ctrl'], 'c', [100306, 99]], [['Alt'], 'C', [100308, 99]],
+      [['Shift', 'Ctrl'], 'C', [100304, 100306, 67]], [[], 'C', [100304, 67]]]) {
+      for (const name of held)
+        await key(name);
+      await t.page.insertText(c);
+      want.push(...codes);
+      const all = want.map((n) => ` ${n} `).join('');
+      await until('the keys', async () => (await t.output()).length >= all.length, 3000).catch(() => {});
+      expect([...held, c].join('+'), await t.output(), all);
+    }
+    await key('Esc');
+    expect('after Esc of the bar', (await t.wait('ended', 'error')).state, 'ended');
   },
 
   async basicerror(t) {
@@ -1238,6 +1274,9 @@ const checks = {
 };
 // Checks of a page whose files scripts/web-pack.mjs has moved, run by name only
 const PACKED = ['packed'];
+// what a program's page gets from its config; the run page has none
+const CAPITALS = `{ let config; Object.defineProperty(window, 'qbrtConfig', { configurable: true, get: () => config,
+  set: (c) => { config = Object.assign(c, { touch: { keyboard: { capitals: true } } }); } }); }`;
 const NOJSPI = 'delete WebAssembly.Suspending; delete WebAssembly.promising;';
 const chromes = { memory: ['--js-flags=--wasm-max-mem-pages=560'], noroom: ['--js-flags=--wasm-max-mem-pages=560'], stopstuck: ['--site-per-process'] };
 
@@ -1251,8 +1290,8 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => !PAC
   let browser, tab, note = '';
   failures = [];
   try {
-    browser = await (opt.firefox ? Firefox.launch(opt.firefox) : Browser.launch(opt.chrome, { args: chromes[name] ?? [] }));
-    tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : name === 'phone' ? VIEW : '');
+    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: name === 'capitals' }) : Browser.launch(opt.chrome, { args: chromes[name] ?? [] }));
+    tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : name === 'phone' ? VIEW : name === 'capitals' ? CAPITALS : '');
     // a page that hangs answers nothing; faults waits for each file that does not come
     const seconds = name === 'faults' ? 900 : 240;
     const late = sleep(seconds * 1000).then(() => { throw new Error(`no result after ${seconds} s`); });
