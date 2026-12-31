@@ -11,16 +11,22 @@ const RECORDER = `registerProcessor('heard', class extends AudioWorkletProcessor
 
 export const SOUND_HOOK = `(() => {
   const connect = AudioNode.prototype.connect;
-  // every start is on a whole frame; late: ms that pass before the audio thread hears of one; ahead: s that the
-  // first block of 1024 frames, as the raw samples have, is given
+  // The audio clock goes on by several blocks of 128 frames at once, also between the page's reading of it and the start
+  // that it reckons from that, so the time ahead is taken from the reading that the page had: read
+  const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime').get;
+  Object.defineProperty(BaseAudioContext.prototype, 'currentTime', { configurable: true, get() { return __sound.read = clock.call(this); } });
+  // every start is on a whole frame; late: ms that pass before the audio thread hears of one; first: of the first
+  // block of 1024 frames, as the raw samples have, the s that it is given ahead, and those left when it is started;
+  // pass: that one is held up until the clock is past its start
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (t, ...more) {
     const f = t * this.context.sampleRate;
     if (Math.abs(f - Math.round(f)) > 1e-3) __sound.between++;
-    if (this.buffer.length === 1024) __sound.ahead ??= t - this.context.currentTime;
-    for (const end = performance.now() + __sound.late; performance.now() < end;);
+    const first = this.buffer.length === 1024 && !__sound.first, held = first && __sound.pass, ahead = t - __sound.read;
+    for (const end = performance.now() + (held ? 5000 : __sound.late); performance.now() < end && !(held && clock.call(this.context) > t););
+    if (first) __sound.first = { ahead, left: t - clock.call(this.context) };
     return start.call(this, t, ...more); };
-  window.__sound = { made: 0, ended: 0, heard: [], node: null, between: 0, late: 0, ahead: null,
+  window.__sound = { made: 0, ended: 0, heard: [], node: null, between: 0, late: 0, read: 0, first: null, pass: false,
     async record(a) { await a.audioWorklet.addModule(URL.createObjectURL(new Blob([${JSON.stringify(RECORDER)}], { type: 'text/javascript' })));
       this.context = a;
       const n = new AudioWorkletNode(a, 'heard', { channelCount: 2, channelCountMode: 'explicit' });
@@ -101,6 +107,7 @@ export async function sound(page, { say, fail, begin, kind }) {
     for (const [at, l, r2] of __sound.heard) for (let i = 0; i < l.length; i++) { const x = Math.abs(l[i]), y = Math.abs(r2[i]);
       if (x > 1e-4) put('left', at + i, x); if (y > 1e-4) put('right', at + i, y); }
     __sound.heard = []; return r; })()`);
+  const ms = (s) => (s * 1000).toFixed(2);
   await page.eval('__sound.record(Module.qbrtState().audio)', { awaitPromise: true });
   await until('the recorder', () => page.eval('!!__sound.node'));
 
@@ -124,26 +131,35 @@ export async function sound(page, { say, fail, begin, kind }) {
   await page.eval('__sound.late = 20');
   await go('go5');
   await until('two notes one after the other to end', async () => (await page.eval('qbrtPage.output')).includes('followed') && quiet(), 60000);
-  await page.eval('__sound.late = 0; __sound.ahead = null');
+  await page.eval('__sound.late = 0; __sound.first = null');
   const two = (await heard()).right, pair = s(two);
   if (!(pair > 0.9 && pair < 1.02))
     fail(`two notes of 0.5 s one after the other are heard for ${pair} s`);
   if (!(two?.[2] <= 1.001))
     fail(`of two notes one after the other, as loud as 1, a sample is ${two?.[2]}: they are heard together, or one goes on past its end`);
-  // the first block of raw samples has time ahead, which _SNDRAWLEN does not count
+  // the first block of raw samples has time ahead, more than one step of the clock (a buffer of the device, in whole
+  // blocks of 128 frames), and _SNDRAWLEN does not count it
+  const step = await page.eval('(({ baseLatency, sampleRate }) => Math.ceil(baseLatency * sampleRate / 128) * 128 / sampleRate)(__sound.context)');
+  const given = async (what) => {
+    const first = await page.eval('__sound.first');
+    if (!(first?.ahead > Math.max(0.005, step) && first.ahead < 0.02))
+      fail(`${what} are started ${first?.ahead} s ahead, where the clock goes on by up to ${step} s at once`);
+    return first;
+  };
   await go('go6');
   await until('a block of raw samples to end', async () => /left.*\n/.test(await page.eval('qbrtPage.output')) && quiet(), 60000);
-  const ahead = await page.eval('__sound.ahead'), rest = +/left *(-?\d+)/.exec(await page.eval('qbrtPage.output'))?.[1];
-  if (!(ahead > 0.005 && ahead < 0.02))
-    fail(`the first raw samples are started ${ahead} s ahead`);
+  const first = await given('the first raw samples'), rest = +/left *(-?\d+)/.exec(await page.eval('qbrtPage.output'))?.[1];
   if (!(rest >= 0 && rest <= 1024))
     fail(`_SNDRAWLEN has ${rest} of 1024 raw samples`);
   await heard();
   // held up beyond that, the first blocks begin late, and none is to be heard over the end of another
-  await page.eval('__sound.late = 20');
+  await page.eval(`__sound.late = 20; __sound.first = null; __sound.pass = ${kind === 'own'}`);
   await go('go7');
   await until('the raw samples to end', async () => (await page.eval('qbrtPage.output')).includes('raw') && quiet(), 60000);
-  await page.eval('__sound.late = 0');
+  await page.eval('__sound.late = 0; __sound.pass = false');
+  const held = await given('raw samples in a page that is held up');
+  if (kind === 'own' && !(held?.left < 0))
+    fail(`the page was held up until ${held?.left} s before the start of the raw samples, not beyond it`);
   const raw = (await heard()).right, stream = s(raw);
   if (!(stream > 0.1 && stream < 1 && raw[2] > 0.99))
     fail(`raw samples of level 1 for 0.19 s are heard for ${stream} s, at ${raw?.[2]}`);
@@ -182,6 +198,7 @@ export async function sound(page, { say, fail, begin, kind }) {
       fail(`the sound outputs after a gesture: ${states || 'none'}`);
     await again();
   }
-  say(`20 pairs of voices, each on one frame; a tune of ${length?.toFixed(2)} s while the program computed, a second voice ${after?.toFixed(2)} s into it; two notes in ${pair?.toFixed(2)} s; raw samples at ${raw?.[2].toFixed(2)}; ` +
+  say(`20 pairs of voices, each on one frame; a tune of ${length?.toFixed(2)} s while the program computed, a second voice ${after?.toFixed(2)} s into it; two notes in ${pair?.toFixed(2)} s; raw samples at ${raw?.[2].toFixed(2)}, ` +
+      `the first ${ms(first?.ahead)} ms ahead (${ms(first?.left)} left at the start; held up: ${ms(held?.ahead)}, ${ms(held?.left)} left), where the clock goes on by up to ${ms(step)} ms at once; ` +
       `4000 short sounds in ${many.waiting.join(' + ')} waiting sources; silent after the end${kind === 'own' ? ' and a reload' : ''}`);
 }
