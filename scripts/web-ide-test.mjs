@@ -2675,8 +2675,8 @@ async function runsInside(t, bar, mark) {
   await t.click('ide-stop');
   await back();
 
-  // how long a key counts
-  await t.press('Escape');
+  // how long a key counts; Escape never does, in any browser
+  await t.press('End');
   const pressed = Date.now();
   await until('the end of the time that a key counts', async () => !await t.ide('navigator.userActivation.isActive'), 30000);
   const counts = ((Date.now() - pressed) / 1000).toFixed(1);
@@ -2687,7 +2687,7 @@ async function runsInside(t, bar, mark) {
   await asks(t, GOOD);
   await until('an answer', async () => (await answers()).length === 1, 5000);
   expect('a build without a key', (await answers()).map((a) => [a.status, a.again]).join(), '2,true');
-  await t.press('Escape');
+  await t.press('End');
   for (const bad of ['null', '1', "{ build: 1, files: {} }", "{ build: '/app/a.bas' }", "{ build: '/app/a.bas', files: {} }", "{ build: '/app/a.bas', files: { '/app/a.bas': 'PRINT 1' } }", "{ build: 'a.bas', files: { 'a.bas': bytes('') } }",
     "{ build: '/app/../a.bas', files: { '/app/../a.bas': bytes('') } }", "{ build: '', files: { '/app/a.bas': bytes('') } }", "{ start: '1', args: [] }", '{ start: 1 }', '{ start: 1, args: [1] }', '{ start: 1.5, args: [] }'])
     await asks(t, bad);
@@ -2701,7 +2701,7 @@ async function runsInside(t, bar, mark) {
   await asks(t, "{ build: '/app/b.bas', files: { '/app/b.bas': bytes(''), '/app/x/ide/IDE_methods.bas': bytes('') } }");
   await says(/^An IDE inside the IDE inside is not built\. Build it in the outer IDE\. Stop ends the IDE inside/);
   expect('programs built', (await state()).built, built + 1);
-  await t.press('Escape');
+  await t.press('End');
   const had = (await answers()).length;
   await asks(t, GOOD);
   await asks(t, GOOD);
