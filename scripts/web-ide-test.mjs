@@ -2479,7 +2479,7 @@ const opened = {
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
   stopkeys: [{ '/app/main.bas': "'\n'$INCLUDE:'large.bi'\nSYSTEM\n", '/app/large.bi': 'x = x + 1\n'.repeat(30000) }, '/app/main.bas'],
-  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n" + 'x = x + 1\n'.repeat(30000) }, '/app/hidden.bas', '', '', { silent: true }],
+  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n" + 'x = x + 1\n'.repeat(30000) }, '/app/hidden.bas', '', { silent: true }],
   unsavedlarge: [{ '/app/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/app/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
