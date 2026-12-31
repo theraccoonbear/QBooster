@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Some checks of the browser IDE in headless Firefox (docs/adr/1811-*.md), on the page that the site publishes: it
-# opens, builds and runs a program, keeps files and unsaved text, starts when it cannot read that, asks before the page is left, takes text from a
-# phone's keyboard, is heard only after a touch, opens a file of the device and puts a download on the disk, and a
-# question, a message box, Stop and the page's buttons can be used by the keyboard alone. The checks are those of
+# opens, builds and runs a program, keeps files and unsaved text, starts when it cannot read that, asks before the
+# page is left, takes text from a phone's keyboard, is heard only after a touch, opens a file of the device and puts a
+# download on the disk, builds and runs the IDE's own source (docs/adr/1929-*.md), and a question, a message box, Stop
+# and the page's buttons can be used by the keyboard alone. The checks are those of
 # scripts/web-ide-test.mjs, which Chrome passes too. One more, boxfield, is of scripts/web-run-test.mjs: a text box
 # and a colour box beside an editor that has the focus.
 #

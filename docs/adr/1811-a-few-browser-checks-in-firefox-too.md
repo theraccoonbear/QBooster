@@ -14,13 +14,15 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 
 1. **The checks are the same, not copies.** `scripts/web-ide-test.mjs` takes `--firefox BIN` in place of `--chrome BIN`. `scripts/web-bidi.mjs` has the calls of `web-cdp.mjs` for Firefox. What a check needed the DevTools for and Firefox can do too became a call of both: text without a key, eval in the frame of a program, reload, the browser's questions, the list of requests. Checks that compose text, hold requests back or grant permissions still send the DevTools' own commands and are Chrome's only.
 2. **WebDriver BiDi, straight to Firefox.** It is the standard protocol, it goes over a WebSocket, which node has, and Firefox serves it itself (`--remote-debugging-port`). So there is no geckodriver, no package, and nothing between the check and the browser.
-3. **Ten checks, on the finished page.** The job `web-firefox` takes the artifact that the job `site` publishes, puts it where the site has it, and runs `scripts/web-firefox-test.sh`:
+3. **Some of the checks, on the finished page.** The job `web-firefox` takes the artifact that the job `site` publishes, puts it where the site has it, and runs `scripts/web-firefox-test.sh`:
 
    | Check | What it shows in Firefox |
    |---|---|
    | `run` | the page opens by its button; a typed program is built by F5 and its output is right; a changed and an unchanged one |
    | `saved` | a saved program is there after the page is loaded again, and runs |
    | `unsaved` | a text that was not saved is offered after the page is loaded again, with its name, and is gone after Save, New and Exit (ADR-1762) |
+   | `unsavedlarge` | the same with a program of 1 MB (ADR-1762, #935) |
+   | `unsavedbusy` | the page starts while another tab keeps the database of the texts busy, says so, and changes none of them (ADR-1762) |
    | `leave` | leaving with unsaved text asks first |
    | `asks` | `INPUT` in the window and on the console; Shift+Tab goes from the line to Stop (ADR-1830) |
    | `box` | `_MESSAGEBOX` by the keyboard alone, and Shift+Tab from it to Stop, which Firefox does not do by itself (ADR-1692) |
