@@ -10,7 +10,7 @@
 //   await page.touchScreen(844, 390);   // a phone's touch screen
 //   await page.finger('start', 1, x, y); // a finger down; 'move', 'end'
 //   await page.insertText('é');         // text without a key, as an input method gives it
-//   await page.frame('1 + 1');          // eval in the newest frame in the page
+//   await page.frame('1 + 1');          // eval in the newest frame in the page, with true after it in the oldest
 //   await page.onDialog((type) => true); // accept the browser's questions, or not
 //   await page.onRequest((url) => {});  // every request over HTTP, of its frames too
 //   await page.chooseFile(press, path); // press opens the browser's window for a file, which gives this one
@@ -35,6 +35,10 @@ class Session {
     this.on((msg) => {
       if (msg.method === 'Runtime.executionContextCreated')
         this.contexts.push({ id: msg.params.context.id, frame: msg.params.context.auxData.frameId });
+      if (msg.method === 'Runtime.executionContextDestroyed')
+        this.contexts = this.contexts.filter((c) => c.id !== msg.params.executionContextId);
+      if (msg.method === 'Runtime.executionContextsCleared')
+        this.contexts = [];
     });
     ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);
@@ -75,9 +79,11 @@ class Session {
     return this.evalIn(undefined, expr, 'in the page');
   }
 
-  async frame(expr) {
+  async frame(expr, oldest = false) {
     this.main ??= (await this.send('Page.getFrameTree')).frameTree.frame.id;
-    const context = this.contexts.findLast((c) => c.frame !== this.main);
+    const context = this.contexts.filter((c) => c.frame !== this.main).at(oldest ? 0 : -1);
+    if (!context)
+      throw new Error('no frame in the page');
     return this.evalIn(context.id, expr, 'in the frame');
   }
 

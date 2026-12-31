@@ -411,8 +411,9 @@ class Ide {
     return until('the program', () => this.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 60000);
   }
 
-  async inFrame(expression) {
-    return this.page.frame(expression);
+  // in the program that is seen; with true in the IDE that has started it, when that runs in a frame too
+  async inFrame(expression, below = false) {
+    return this.page.frame(expression, below);
   }
 
   // the text of a console program that has ended
@@ -2496,9 +2497,7 @@ const checks = {
       await t.press('Delete');
       await t.type('print 6*7\n');
       await shows(/print 6 \* 7/i);
-      await t.press('F5');
-      await until('the bar to say what F5 does there', async () => /^An IDE inside the IDE cannot run programs\./.test(await bar()), 30000);
-      const running = mark();
+      const inner = await runsInside(t, bar, mark);
       await t.click('ide-stop');
       expect('the page after Stop', await t.state(), 'no program|no box|0');
       await t.shows("'mine");
@@ -2527,10 +2526,33 @@ const checks = {
       expect('the original', [await has('= "Search": i'), await has('= "Sought": i')].join(), 'true,false');
       await says(/ide_methods-copy1\.bas\./);
       return Object.entries(times).map(([name, s]) => name + ' ' + s).join(', ') + `, no longer than ${still} ms without progress and ${pause} ms without an answer of the page; build ` +
-        `${(built.all / 1000).toFixed(1)} s (${built.parts} parts, largest tool ${Math.round(built.memory / 1048576)} MB); the browser had at most ${checking} MB before the build, ${building} MB in it, ${running} MB with the IDE inside`;
+        `${(built.all / 1000).toFixed(1)} s (${built.parts} parts, largest tool ${Math.round(built.memory / 1048576)} MB); the browser had at most ${checking} MB before the build, ${building} MB in it; ${inner}`;
     } finally {
       clearInterval(memory);
       host.close();
+    }
+  },
+
+  // Programs in the folder of the IDE's source that take in a file with the name of one of it, but not its text: such a
+  // program runs with a way to the page, and gets nothing by it. One in another folder has no such way
+  async lookalike(t) {
+    const text = "'$INCLUDE:'ide/ide_methods.bas'\nPRINT \"no IDE in ", root = '/home/web_user/qb64pe-4.5.0/source';
+    await t.ide(`for (const dir of ['${root}', '/home/web_user/other']) { FS.mkdirTree(dir + '/ide'); FS.writeFile(dir + '/ide/ide_methods.bas', "'\\n"); FS.writeFile(dir + '/mine.bas', ${JSON.stringify(text)} + dir + '"\\nDO: _LIMIT 30: LOOP\\n'); } 1`);
+    for (const [dir, answers, bar] of [[root, [2], /^Run does not work in this IDE: what the page needs for it goes after line 20 of the original utilities\/build\.bas, .* Stop ends the IDE inside/], ['/home/web_user/other', [], /^The program is running$/]]) {
+      await t.ide(`FS.writeFile(FS.cwd() + '/internal/temp/web-ide.open', '${dir}/mine.bas\\n'); 1`);
+      await t.shows('no IDE in ' + dir);
+      await t.settled();
+      await t.run();
+      await t.programShows('no IDE in ' + dir);
+      await hears(t);
+      await t.press('a');
+      await asks(t, "{ build: '/app/a.bas', files: { '/app/a.bas': bytes('PRINT 1') } }");
+      await sleep(1000);
+      expect('answers to a program in ' + dir, (await t.inFrame('__answers', true)).map((a) => a.status), answers);
+      expect('the bar', await t.ide('document.getElementById("ide-state").textContent'), bar);
+      expect('frames', await t.ide('document.querySelectorAll("iframe").length'), 1);
+      await t.click('ide-stop');
+      await t.settled();
     }
   },
 
@@ -2546,6 +2568,170 @@ const checks = {
     return `longest pause of the page during the first build: ${pause} ms`;
   },
 };
+// What a program in the frame can do that has got hold of its script: say to the page what it likes, and see the answers
+const hears = (t) => t.inFrame(`window.__answers = []; window.__last = 1000; window.bytes = (text) => new TextEncoder().encode(text);
+  addEventListener('message', (e) => __answers.push(e.data)); 1`, true);
+const asks = (t, request, id = '++__last') => t.inFrame(`parent.postMessage({ state: 'ask', id: ${id}, request: ${request} }, '*'); 1`, true);
+
+// The IDE in the frame builds and runs programs (docs/adr/1930-*.md). Leaves it on the screen; gives the figures
+async function runsInside(t, bar, mark) {
+  const IDE = /^The IDE that you have built is running\. Stop ends the IDE inside, with all that you typed in it\.$/, RUNS = /^The program of the IDE inside is running\. Stop ends only this program\.$/;
+  const state = () => t.ide('({ ...qbrtIde.inside, frames: document.querySelectorAll("iframe").length })');
+  const screen = async (below) => read(await t.inFrame(SCREEN, below).catch(() => []));
+  const says = (what, ms = 20000) => until('the bar to say ' + what, async () => what.test(await bar()), ms).catch(async (e) => { throw new Error(e.message + ', not ' + await bar()); });
+  const ide = (what) => until('the IDE inside to show ' + what, async () => (await screen(true)).some((l) => what.test(l)), 20000);
+  const program = async (what) => { await until('two frames', async () => (await state()).frames === 2, 30000); await until('the program inside to show ' + what, async () => (await screen(false)).some((l) => what.test(l)), 15000); };
+  const back = async () => { await until('one frame', async () => (await state()).frames === 1, 5000); await says(IDE, 5000); };
+  const write = async (text) => { await t.press('Control', 'a'); await t.press('Delete'); await t.type(text); };
+  // every file of the outer IDE and its content
+  const outer = () => t.ide(`(async () => { const all = [];
+    for (const todo = ['/home/web_user', FS.cwd()]; todo.length;) {
+      const path = todo.pop();
+      if (FS.isDir(FS.stat(path).mode))
+        todo.push(...FS.readdir(path).filter((n) => !/^\\.\\.?$/.test(n)).map((n) => path + '/' + n));
+      else
+        all.push(path + ' ' + Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', FS.readFile(path))), (b) => b.toString(16)).join(''));
+    }
+    return all.sort(); })()`);
+  await t.ide(`FS.writeFile('/app/untitled.bas', 'outer'); FS.writeFile('/app/untitled', 'outer'); 1`);
+  const before = await outer(), mb = (n) => n + ' MB';
+  expect('what Stop ends, with the IDE inside', await bar(), IDE);
+
+  // a program, its frame, and Stop
+  await write('PRINT "inside"; 6 * 7\nDO: _LIMIT 30: LOOP\n');
+  await t.press('F5');
+  await program(/^inside 42/);
+  expect('what Stop ends, with a program of it', await bar(), RUNS);
+  for (const below of [false, true])
+    for (const [what, js] of [['the page', 'parent.document.title'], ['the other frame', `parent.frames[${below ? 1 : 0}].document.title`], ['storage', 'localStorage.length'], ['cookies', 'document.cookie'], ['databases', 'indexedDB.open("x")'], ['leaving the page', 'top.location = "about:blank"']])
+      expect(what + ', from the ' + (below ? 'IDE' : 'program') + ' inside', await t.inFrame(`(() => { try { ${js}; return 'reached'; } catch (e) { return e.name; } })()`, below), 'SecurityError');
+  expect('the origins', [await t.inFrame('self.origin'), await t.inFrame('self.origin', true)].join(), 'null,null');
+  await t.click('ide-stop');
+  await back();
+  await t.type("'after stop\n");
+  await ide(/'after stop/);
+
+  // a loop that lets nothing in by itself
+  await write('PRINT "loops"\nDO: LOOP\n');
+  await t.press('F5');
+  await program(/^loops/);
+  await t.click('ide-stop');
+  await back();
+
+  // a program that ends by itself is left with a key, which is not for the IDE inside
+  await write('$CONSOLE:ONLY\nPRINT "ends"\nSYSTEM\n');
+  await t.press('F5');
+  await says(/^The program ended\. Press a key to go back to the IDE inside\.$/);
+  expect('its output', await t.inFrame('qbrtPage.output'), 'ends\n');
+  await t.press('q');
+  await back();
+  await t.type("'after it\n");
+  await ide(/'after it/);
+  expect('a line with the key', (await screen(true)).some((l) => /q'after it/.test(l)), false);
+
+  // an error that only qbooster finds, with its line
+  await refuse(t);
+  await write('$CONSOLE:ONLY\nPRINT 1\nrefused$ = "a"\nPRINT 2\nSYSTEM\n');
+  await t.press('F5');
+  await ide(/^ Invalid variable name on line 3\b/);
+  expect('the bar', await bar(), IDE);
+  await t.ide('window.__alter = null; 1');
+
+  // a file that the IDE inside has
+  await t.inFrame(`FS.writeFile('/app/more.bi', 'PRINT "from the file inside"\\n'); 1`, true);
+  await write("'$include:'more.bi'\nDO: _LIMIT 30: LOOP\n");
+  await t.press('F5');
+  await program(/^from the file inside/);
+  await t.click('ide-stop');
+  await back();
+
+  // Stop during a build, and no memory for it: F5 builds again without a change
+  const silent = (reply) => t.ide(`window.__reply = (m) => (m.tool === 'clang' ? ${JSON.stringify(reply)} : null); 1`);
+  await silent({ data: null });
+  await write('PRINT "again"\nDO: _LIMIT 30: LOOP\n');
+  await t.press('F5');
+  await says(/^The IDE inside builds your program: Compiling\. Stop ends only the build\.$/);
+  await t.press('F5');
+  await t.click('ide-stop');
+  await back();
+  await silent({ data: { text: '', files: {}, memory: 0, status: 'trap', reason: 'RangeError: WebAssembly.Memory(): out of memory' } });
+  await sleep(500);
+  await t.press('F5');
+  await says(/ran out of memory.* Stop ends the IDE inside/);
+  await t.ide('window.__reply = null; 1');
+
+  // a build that comes too long after the last key
+  const { built } = await state();
+  await t.ide("Object.defineProperty(navigator.userActivation, 'isActive', { configurable: true, get: () => false }); 1");
+  await sleep(500);
+  await t.press('F5');
+  await says(/^The build was not started: .* Press F5 once more, and it starts at once\. Stop ends the IDE inside/);
+  expect('programs built', (await state()).built, built);
+  await t.ide('delete navigator.userActivation.isActive; 1');
+  await sleep(500);
+  await t.press('F5');
+  await program(/^again/);
+  await t.click('ide-stop');
+  await back();
+
+  // how long a key counts
+  await t.press('Escape');
+  const pressed = Date.now();
+  await until('the end of the time that a key counts', async () => !await t.ide('navigator.userActivation.isActive'), 30000);
+  const counts = ((Date.now() - pressed) / 1000).toFixed(1);
+
+  // what only looks like the IDE can say the same: nothing without a key, and nothing but the two requests
+  await hears(t);
+  const GOOD = "{ build: '/app/a.bas', files: { '/app/a.bas': bytes('PRINT 1: SYSTEM') } }", answers = () => t.inFrame('__answers', true);
+  await asks(t, GOOD);
+  await until('an answer', async () => (await answers()).length === 1, 5000);
+  expect('a build without a key', (await answers()).map((a) => [a.status, a.again]).join(), '2,true');
+  await t.press('Escape');
+  for (const bad of ['null', '1', "{ build: 1, files: {} }", "{ build: '/app/a.bas' }", "{ build: '/app/a.bas', files: {} }", "{ build: '/app/a.bas', files: { '/app/a.bas': 'PRINT 1' } }", "{ build: 'a.bas', files: { 'a.bas': bytes('') } }",
+    "{ build: '/app/../a.bas', files: { '/app/../a.bas': bytes('') } }", "{ build: '/out/a.bas', files: { '/out/a.bas': bytes('') } }", "{ build: '', files: { '/app/a.bas': bytes('') } }", "{ start: '1', args: [] }", '{ start: 1 }', '{ start: 1, args: [1] }', '{ start: 1.5, args: [] }'])
+    await asks(t, bad);
+  await asks(t, GOOD, "'x'");
+  await asks(t, '{ start: 9999, args: [] }');
+  await until('an answer', async () => (await answers()).length > 1, 5000);
+  await sleep(300);
+  expect('answers to what is no request, and to a program that is not there', (await answers()).slice(1).map((a) => a.status).join(), '-1');
+  await asks(t, "{ build: '/app/a.bas', files: Object.fromEntries(Array.from({ length: 65 }, (_, n) => ['/app/' + (n ? n : 'a') + '.bas', bytes('')])) }");
+  await says(/^This program is too large for the IDE inside: at most 64 files and 4 MB together\./);
+  await asks(t, "{ build: '/app/b.bas', files: { '/app/b.bas': bytes(''), '/app/x/ide/IDE_methods.bas': bytes('') } }");
+  await says(/^An IDE inside the IDE inside is not built\. Build it in the outer IDE\. Stop ends the IDE inside/);
+  expect('programs built', (await state()).built, built + 1);
+  await t.press('Escape');
+  const had = (await answers()).length;
+  await asks(t, GOOD);
+  await asks(t, GOOD);
+  await until('the answer', async () => (await answers()).length > had, 30000);
+  await sleep(500);
+  expect('answers to two at once', (await answers()).slice(had).map((a) => a.status).join(), '0');
+  expect('programs built', (await state()).built, built + 2);
+  await until('no key that counts', async () => !await t.ide('navigator.userActivation.isActive'), 30000);
+  const number = (await answers()).at(-1).program;
+  await asks(t, `{ start: ${number}, args: [] }`);
+  await until('its end', async () => (await answers()).length > had + 1, 15000);
+  await back();
+  await until('no key that counts', async () => !await t.ide('navigator.userActivation.isActive'), 30000);
+  await asks(t, `{ start: ${number}, args: [] }`);
+  await says(/^The program was not started: .* Press F5 once more/);
+
+  // twenty programs in a row, each another one
+  const memory = [], start = Date.now(), series = await state();
+  const now = async () => { await sleep(1000); memory.push(Math.round(t.browserMemory() / 1048576)); };
+  mark();
+  await now();
+  for (let n = 1; n <= 20; n++) {
+    await write(`PRINT "run"; ${n}\n_DELAY .3\nSYSTEM\n`);
+    await t.press('F5');
+    await until('program ' + n + ' and its end', async () => { const s = await state(); return s.started === series.started + n && s.frames === 1; }, 30000);
+    await now();
+  }
+  const most = mark(), took = ((Date.now() - start) / 20000 - 1).toFixed(1);
+  expect('the outer files afterwards', (await outer()).join('\n') === before.join('\n'), true);
+  return `a key counts for ${counts} s; 20 programs inside, ${took} s each, at most ${mb(most)}, before the first and after each: ${memory.join(' ')} MB`;
+}
 const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/first.bi'\nSYSTEM\n", '/app/dossié/more/first.bi': "'$INCLUDE:'last.bi'\n", '/app/dossié/more/last.bi': 'PRINT "from the included file"\n' };
 const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],

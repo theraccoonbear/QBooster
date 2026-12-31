@@ -11,6 +11,9 @@
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
 //   panel.failed(command, error);             // an exception while one was served
 //   await panel.run(program, on);             // the program's exit status, 0 when it was stopped
+//   await panel.runInside(program);           // the same for one of the IDE that runs there, over it (docs/adr/1930-*.md)
+//   const done = panel.buildingInside(cancel); done(text);  // that IDE waits for a build, with Stop; text: why it failed, or ''
+//   panel.say(text);                          // about that IDE, in the bar over it
 //   panel.checking(run, name, line, second);   // where the IDE is in the program, which it reads twice; run: before a build
 //   panel.checked();                          // it has read it, or stopped
 //   panel.loading(text); panel.loaded();      // the source of the IDE is on its way
@@ -43,9 +46,9 @@ const STYLE = `
 #ide-program:not([hidden]) ~ #ide-side #ide-offers { display: none; }
 #ide-program { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; background: #222; }
 #ide-program > div { display: flex; gap: 0.7em; align-items: center; padding: 0.4em; }
-#ide-screen iframe { width: 100%; height: 100%; border: 0; display: block; }
+#ide-screen iframe { position: absolute; width: 100%; height: 100%; border: 0; background: #000; }
 #ide-side pre { margin: 0 0 0.5em; max-height: 50vh; overflow: auto; font: 13px monospace; white-space: pre-wrap; }
-#ide-program > #ide-screen { display: block; padding: 0; background: #000; }
+#ide-program > #ide-screen { display: block; position: relative; padding: 0; background: #000; }
 #ide-box[hidden], #ide-program[hidden], #ide-box [hidden] { display: none; }
 #ide-side button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
 const HTML = `
@@ -63,6 +66,7 @@ const STEPS = {
   link: () => 'Linking',
 };
 const at = (id) => document.getElementById(id);
+const STOPS = 'Stop ends the IDE inside, with all that you typed in it.';
 
 // A key that has closed the program may still be held: its repeats and its release are not for the IDE.
 function letGo(code) {
@@ -89,7 +93,10 @@ export class Panel {
   #began = 0;         // and when it said so first
   #later = '';        // what to tell after the build
   #key = '';          // the code of the key that is held on the program's page
-  #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
+  // The program that is seen, while there is one: { frame, end, below, bar, back, ended, cancel }. end gives its status to
+  // run()'s caller; below is the IDE that has started it, when that runs in a frame too; bar, what is over it: the button
+  // and a text; cancel stops the build that it waits for
+  #program = null;
 
   constructor(cancel) {
     this.#cancel = cancel;
@@ -112,7 +119,8 @@ export class Panel {
       e.preventDefault();
       this.#close();
     });
-    at('ide-stop').addEventListener('click', () => this.#close());
+    // the topmost thing only: a build, a program, and then the IDE in which it was started
+    at('ide-stop').addEventListener('click', () => (this.#program?.cancel ? this.#program.cancel() : this.#close()));
     this.#keys();
     // the focus, and with it a phone's keyboard, stays in the IDE, or goes back there from another button; a text can
     // still be marked
@@ -256,7 +264,11 @@ export class Panel {
   }
 
   progress(step, done, total) {
-    at('ide-status').textContent = STEPS[step](done, total);
+    const text = STEPS[step](done, total);
+    if (this.#program?.cancel)
+      this.#bar(this.#program, 'Stop', `The IDE inside builds your program: ${text}. Stop ends only the build.`);
+    else
+      at('ide-status').textContent = text;
   }
 
   idle() {
@@ -316,35 +328,46 @@ export class Panel {
   }
 
   run(program, on) {
-    this.#close();
+    while (this.#program)
+      this.#close();
     at('ide-program').hidden = false;
-    at('ide-stop').textContent = 'Stop';
-    at('ide-state').textContent = 'Starting';
+    // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
+    const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
+    return this.#run(program, on, { typing, back: 'the IDE', running: program.shell ? 'The IDE that you have built is running. ' + STOPS : 'The program is running' });
+  }
+
+  runInside(program) {
+    const ide = this.#program;
+    if (!ide)
+      return Promise.resolve(0);
+    ide.frame.covered = true;
+    return this.#run(program, { started() {}, output() {} }, { below: ide, back: 'the IDE inside', running: 'The program of the IDE inside is running. Stop ends only this program.' });
+  }
+
+  #run(program, on, { below = null, typing = null, back, running }) {
     return new Promise((end) => {
-      // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
-      const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
-      const p = this.#program = { end, typing, ended: false, status: 0 };
+      const p = this.#program = { end, below, typing, back, ended: false, status: 0 };
+      this.#bar(p, 'Stop', 'Starting');
       const over = (text) => {
         p.ended = true;
-        at('ide-stop').textContent = 'Close';
-        at('ide-state').textContent = text + '. Press a key to go back to the IDE.';
-        at('ide-program').focus();
+        p.cancel?.();
+        this.#bar(p, 'Close', `${text}. Press a key to go back to ${back}.`);
+        if (this.#program === p)
+          at('ide-program').focus();
       };
       p.frame = new ProgramFrame(at('ide-screen'), program, {
         ...on,
-        started() {
-          at('ide-state').textContent = program.commands ? 'The IDE that you have built is running. Stop goes back to the IDE around it' : 'The program is running';
+        started: () => {
+          // the frame has the focus now, and gets the end of a key that is held
+          this.#key = '';
+          this.#bar(p, 'Stop', running);
           on.started();
-        },
-        command(line) {
-          if (/^make(\s|$)/.test(line) && !p.ended)
-            at('ide-state').textContent = 'An IDE inside the IDE cannot run programs. Press Stop, and run yours in the IDE around it.';
         },
         leave: () => at('ide-stop').focus(),
         ended: (code, frames) => {
           p.status = code & 255;
           if (frames && !code)
-            this.#close();
+            this.#close(p);
           else
             over(code ? `The program ended with status ${code}` : 'The program ended');
         },
@@ -360,20 +383,74 @@ export class Panel {
     });
   }
 
-  // removes the program, whether it has ended or not
-  #close() {
-    const p = this.#program;
+  buildingInside(cancel) {
+    const ide = this.#program;
+    ide.cancel = cancel;
+    // keys that are pressed now are for nobody: neither for the IDE after the build nor for the one around it
+    ide.frame.covered = true;
+    at('ide-program').focus();
+    this.#bar(ide, 'Stop', 'The IDE inside builds your program. Stop ends only the build.');
+    return (text) => {
+      ide.cancel = null;
+      if (this.#program === ide)
+        this.#returns(ide);
+      this.#tells(ide, text || 'The IDE that you have built is running.');
+    };
+  }
+
+  say(text) {
+    let ide = this.#program;
+    while (ide?.below)
+      ide = ide.below;
+    if (ide)
+      this.#tells(ide, text);
+  }
+
+  #tells(ide, text) {
+    if (!ide.ended)
+      this.#bar(ide, 'Stop', `${text} ${STOPS}`);
+  }
+
+  #bar(p, ...bar) {
+    p.bar = bar;
+    if (this.#program === p)
+      [at('ide-stop').textContent, at('ide-state').textContent] = bar;
+  }
+
+  // to the IDE that waited: the focus not before the key is up that closed the program over it
+  #returns(ide) {
+    ide.frame.covered = false;
+    const back = () => {
+      if (this.#program === ide && !ide.cancel)
+        (ide.ended ? at('ide-program') : ide.frame).focus();
+    };
+    if (!this.#key)
+      return back();
+    at('ide-program').focus();
+    window.addEventListener('keyup', back, { once: true, capture: true });
+  }
+
+  // removes a program, whether it has ended or not, and first what it has started
+  #close(p = this.#program) {
     if (!p)
       return;
-    this.#program = null;
-    if (this.#key)
-      letGo(this.#key);
-    this.#key = '';
+    while (this.#program !== p)
+      this.#close();
+    p.cancel?.();
+    this.#program = p.below;
     p.frame.close();
-    at('ide-program').hidden = true;
-    // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
-    document.activeElement?.blur();
-    p.typing?.focus({ preventScroll: true });
+    if (p.below) {
+      this.#bar(p.below, ...p.below.bar);
+      this.#returns(p.below);
+    } else {
+      if (this.#key)
+        letGo(this.#key);
+      this.#key = '';
+      at('ide-program').hidden = true;
+      // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
+      document.activeElement?.blur();
+      p.typing?.focus({ preventScroll: true });
+    }
     p.end(p.status);
   }
 
