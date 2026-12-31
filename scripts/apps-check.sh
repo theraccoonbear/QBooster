@@ -167,8 +167,8 @@ present=$(ls -A "$SITE/apps" | sort)
 [ "$present" = "$pub" ] || die "$SITE/apps holds [$(echo $present)], the publishable apps are [$(echo $pub)]"
 sums=(sha256sum)
 command -v sha256sum >/dev/null 2>&1 || sums=(shasum -a 256)
-# A visitor's browser gets the IDE's source from the project that has it: no file of it is here, by whatever name
-# (docs/adr/1929-*.md)
+# A visitor's browser gets the IDE's source from the project that has it: no file of it is here, by whatever name,
+# nor packed in ide/files under its sum (docs/adr/1929-*.md)
 source=$(find "$SITE" -type f -exec "${sums[@]}" {} + | grep -F "$(sed -n "s/.*, '\([0-9a-f]\{64\}\)'\].*/\1/p" "$ROOT/tools/web-ide/own-files.mjs")" | cut -c 67- | head -n 1)
 [ -z "$source" ] || die "$source is a file of the QB64-PE IDE's source"
 source=$(find "$SITE" -path '*qb64pe-4.5.0*' | head -n 1)

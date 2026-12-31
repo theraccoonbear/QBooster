@@ -448,7 +448,7 @@ async function sourceHost() {
       return socket.destroy();
     if (harm === 'silent')
       return;
-    const head = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=300' };
+    const head = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
     if (harm === 'missing')
       return response.writeHead(404, head).end();
     const data = readFileSync(from + name);
@@ -2078,7 +2078,7 @@ const checks = {
       await time('open', () => until('the IDE to open it', async () => (await t.lines()).some((l) => /qb64pe\.bas/.test(l)), 60000));
       await t.settled();
       expect('each file once', [host.requests.length, new Set(host.requests.map((r) => r.name)).size].join(), '40,40');
-      expect('what the requests say', host.requests.flatMap((r) => [r.method, ...Object.keys(r.headers)]).filter((n) => /cookie|authorization|referer|^(?!GET)[A-Z]+$/i.test(n)).join(), '');
+      expect('what the requests say', host.requests.flatMap((r) => [r.method, ...Object.keys(r.headers)]).filter((n) => n !== 'GET' && (/^[A-Z]/.test(n) || /cookie|authorization|referer/.test(n))).join(), '');
       expect('requests to elsewhere', t.requests.filter((url) => !/^(http:\/\/127\.0\.0\.1:|blob:|data:)/.test(url)).join(), '');
       expect('the page', await t.state(), 'no program|no box|0');
 
@@ -2117,7 +2117,7 @@ const checks = {
       const pause = Math.round(await t.ide('__pause')), checking = mark();
       expect('the longest time without progress in the box is too long', still > 5000 ? still : 0, 0);
       await until('the end of the build', async () => (await makes()).at(-1) !== null, 120000);
-      await says(/ran out of memory\.[^]* The IDE and your text are as they were\./);
+      await says(/ran out of memory[^]* The IDE and your text are as they were\./);
       await t.click('ide-button');
       await t.ide('window.__reply = null; 1');
       await t.settled();

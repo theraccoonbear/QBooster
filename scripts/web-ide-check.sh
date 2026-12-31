@@ -103,7 +103,6 @@ while read -r sha url path; do
     [ -f "$f" ] && [ ! -L "$f" ] && gzip -t "$f" 2>/dev/null && gzip -dc "$f" >"$T/file" || die "$f, for $path, is not there or damaged"
     [ "$(sums <"$T/file")" = "$sha" ] || die "$f is not the file its name says"
     ! grep -qaF "$MARK" "$T/file" || die "$f, for $path, is of the IDE itself"
-    ! grep -qF "'$sha'" "$ROOT/tools/web-ide/own-files.mjs" || die "$f, for $path, is a file of the IDE's source"
     case "$path" in
     kit/runtime/*) cmp -s "$ROOT/${path#kit/}" "$T/file" || die "$f is not this checkout's ${path#kit/}" ;;
     clang/*) printf '%s\t%s\t%s\n' "${path#clang/}" "$(wc -c <"$T/file" | tr -d ' ')" "$sha" >>"$T/compiler" ;;
