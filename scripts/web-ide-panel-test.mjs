@@ -1,10 +1,10 @@
 // The box of tools/web-ide/panel.mjs, which a build, a check of the program, a load of the IDE's source and messages share:
-// a load loses no message, and what runs has its Stop. With a stand-in for the document; what needs a browser is in
+// none of the first three loses a message, and what runs has its Stop. With a stand-in for the document; what needs a browser is in
 // scripts/web-ide-test.mjs.
 //
 // usage: node scripts/web-ide-panel-test.mjs
 // Run by scripts/web-ide-unsaved-test.sh; exits 1 when a check fails.
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 let checks = 0, failures = 0, name = '';
@@ -16,13 +16,15 @@ function check(what, got, want) {
   }
 }
 
-// the panel as it lies in the page, beside run/
+// the panel as it lies in the page, beside run/ with a stand-in for the frame of a program
 mkdirSync('build', { recursive: true });
 const dir = mkdtempSync(resolve('build') + '/web-ide-panel-test.');
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 cpSync('tools/web-ide/panel.mjs', dir + '/web-ide/panel.mjs');
-cpSync('tools/web-run/frame.mjs', dir + '/run/frame.mjs');
+mkdirSync(dir + '/run');
+writeFileSync(dir + '/run/frame.mjs', 'export class ProgramFrame { close() {} }\nexport function keepVisible() {}\n');
 globalThis.window = {};
+globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 1);
 const { Panel } = await import(dir + '/web-ide/panel.mjs');
 
 function page() {
@@ -40,6 +42,7 @@ function page() {
   return {
     panel, stopped,
     press: () => at('ide-button').on.click(),
+    stop: () => at('ide-stop').on.click(),
     // the message, how far it is, and the button
     box: () => (at('ide-box').hidden ? 'no box' : [at('ide-text').textContent, at('ide-status').textContent, at('ide-button').textContent].join('|')),
   };
@@ -103,13 +106,68 @@ const tests = {
     check('after the load', box(), 'no memory\nThis page failed at a command of the IDE: make\nError x||Close');
   },
 
-  async 'the message that was open comes before one that waited'({ panel, box }) {
+  'a message that is open when a build begins comes back after it'({ panel, box, press, stopped }) {
+    panel.tell('open');
+    panel.building();
+    check('the build', box(), '|Starting|Stop');
+    panel.tell('told in the build');
+    check('still the build', box(), '|Starting|Stop');
+    panel.idle();
+    check('after the build', box(), 'open\ntold in the build||Close');
+    panel.building();
+    press();
+    check('Stop', stopped.join(), 'build');
+    panel.idle();
+    check('after Stop', box(), 'open\ntold in the build||Close');
+    press();
+    check('after Close', box(), 'no box');
+    panel.building();
+    panel.idle();
+    check('what was closed stays away', box(), 'no box');
+  },
+
+  'the reason of a failed build is there until the next build, beside a message that was open'({ panel, box }) {
+    panel.tell('open');
+    for (const reason of ['no memory\n', 'no connection\n']) {
+      panel.building();
+      panel.idle();
+      panel.tell(reason, true);
+      check('after the build', box(), 'open\n' + reason + '||Close');
+    }
+    panel.building();
+    panel.idle();
+    check('after a good one', box(), 'open||Close');
+    panel.show('the log', true);
+    check('the log of the compiler', box(), 'the log||Close');
+    panel.building();
+    panel.idle();
+    check('after the next build', box(), 'no box');
+  },
+
+  async 'a check of the program that takes long'({ panel, box, press, stopped }) {
+    panel.tell('no memory', true);
+    panel.tell('open');
+    panel.checking(true, 'a.bas', 1, false);
+    check('a short one leaves the box', box(), 'no memory\nopen||Close');
+    await long();
+    panel.checking(true, 'a.bas', 1000, false);
+    panel.tell('told in the check');
+    check('the check', box(), '|The IDE checks the program, first time of two: a.bas, line 1,000|Stop');
+    press();
+    check('Stop', stopped.join(), 'check');
+    panel.checked();
+    check('after the check', box(), 'open\ntold in the check||Close');
+  },
+
+  async 'the message that was open comes before one that waited, also with a load'({ panel, box }) {
+    panel.tell('open');
     panel.checking(true, 'a.bas', 1, false);
     await long();
     panel.checking(true, 'a.bas', 1000, false);
     panel.tell('waits for the check');
-    panel.show('open');
     panel.loading('1 of 3');
+    panel.checked();
+    check('the load', box(), '|1 of 3|Stop');
     panel.loaded();
     check('after the load', box(), 'open\nwaits for the check||Close');
   },
@@ -126,6 +184,78 @@ const tests = {
       panel.idle();
       panel.loaded();
       check('after it', box(), 'This page failed at a command of the IDE: Open from this device\nError x||Close');
+      press();
+    }
+  },
+
+  async 'no message over a program, and all of them after it'({ panel, box, stop }) {
+    panel.tell('open');
+    const end = panel.run({}, {});
+    check('over the program', box(), 'no box');
+    panel.tell('told in it');
+    check('nor a new one', box(), 'no box');
+    panel.loading('1 of 3');
+    check('a load has its Stop', box(), '|1 of 3|Stop');
+    panel.loaded();
+    check('after the load', box(), 'no box');
+    stop();
+    check('after the program', box(), 'open\ntold in it||Close');
+    check('its status', await end, 0);
+  },
+
+  'the same message once'({ panel, box }) {
+    for (let n = 0; n < 3; n++) {
+      panel.unknown('nm x.o');
+      panel.building();
+      panel.unknown('nm x.o');
+      panel.idle();
+      check('after a build', box(), 'The IDE asked for a command that this page does not have: nm x.o||Close');
+    }
+  },
+
+  async 'a message while the IDE opens a file'({ panel, box, press }) {
+    panel.tell('open');
+    await panel.opening('a.bas');
+    check('meanwhile', box(), 'open|Opening a.bas|Close');
+    panel.opened();
+    check('after it', box(), 'open||Close');
+    press();
+    await panel.opening('a.bas');
+    check('without a message', box(), '|Opening a.bas|Close');
+    panel.opened();
+    check('and after it', box(), 'no box');
+  },
+
+  async 'a message in place of the others takes none that wait'({ panel, box }) {
+    panel.tell('open');
+    panel.show('help');
+    check('when nothing runs', box(), 'help||Close');
+    panel.building();
+    panel.show('in the build');
+    panel.idle();
+    panel.checking(true, 'a.bas', 1, false);
+    await long();
+    panel.checking(true, 'a.bas', 1000, false);
+    panel.show('in the check');
+    panel.checked();
+    panel.loading('1 of 3');
+    panel.show('in the load');
+    panel.loaded();
+    check('after a build, a check and a load', box(), 'help\nin the build\nin the check\nin the load||Close');
+  },
+
+  'a command that nothing serves, during a build'({ panel, box, press, stopped }) {
+    for (const load of [false, true]) {
+      if (load)
+        panel.loading('1 of 3');
+      panel.building();
+      panel.unknown('nm x.o');
+      check('the build goes on', box(), '|Starting|Stop');
+      press();
+      check('Stop', stopped.pop(), 'build');
+      panel.idle();
+      panel.loaded();
+      check('after it', box(), 'The IDE asked for a command that this page does not have: nm x.o||Close');
       press();
     }
   },
@@ -155,6 +285,9 @@ const tests = {
     panel.tell('other');
     panel.withdraw('not loaded');
     check('the open box', box(), 'other||Close');
+    panel.withdraw('other');
+    check('the only one', box(), 'no box');
+    panel.tell('other');
     panel.loading('1 of 3');
     panel.tell('not loaded');
     panel.withdraw('not loaded');

@@ -753,10 +753,18 @@ const checks = {
     await t.shows(/PRINT "typed"; 6 \* 7/i);
     expect('the key that closed the program is not in the text', (await t.lines()).some((l) => /^\S*\s*\d*\S?\s*x$/i.test(l)), false);
     await t.program('$CONSOLE:ONLY\nPRINT "second"\nSYSTEM\n');
+    // a message that was not closed is there again after the build
+    await t.ide('Module.qbrtState().shell("nm x.o", false)');
+    const message = 'no program|The IDE asked for a command that this page does not have: nm x.o|0';
+    expect('a message before the build', await t.state(), message);
     await t.run();
     expect('the output of a changed program', await t.output(), 'second\n');
+    expect('no message over the program', (await t.state()).split('|')[1], 'no box');
     const warm = await ms(t);
     await t.press('Enter');
+    expect('the message after it', await t.state(), message);
+    await t.click('ide-button');
+    expect('the page after Close', await t.state(), 'no program|no box|0');
     // unchanged: the IDE starts what is there, without a build
     const builds = (await t.commands('make')).length;
     await t.press('F5');
@@ -1604,8 +1612,8 @@ const checks = {
     expect('the log', await t.ide('FS.readFile("/app/internal/temp/compilelog.txt", { encoding: "utf8" })'), /undeclared identifier 'nothing'/);
     await t.settled();
     await t.shows('compilelog.txt');
-    await t.click('ide-button');
     await t.ide('window.__alter = null; 1');
+    // nobody closes the message: it goes with the next build
     await t.works('an internal error');
   },
 
@@ -2087,10 +2095,10 @@ const checks = {
       await t.shows('Save As');
       await t.choose(file('second.bas', "'second\n"));
       await until('the message with a menu open', async () => await box() === 'The IDE opens second.bas when its menu or window is closed.', 5000).catch((e) => failures.push(e.message));
-      await t.click('ide-button');
       await t.press('Escape');
       await t.shows("'second");
       await t.settled();
+      expect('the message when the file is open', await box(), 'no box');
       const named = 'mon \u{e9}t\u{e9} 1.bas';
       await t.choose(file(named, "'summer\r\n"));
       await t.shows("'summer");
