@@ -5,10 +5,13 @@
 // run/, a run page. FS is the IDE's file system.
 //
 // window.qbrtIde is for the tests: commands, each command but those of insert.bas and its status, null until it
-// has ended; times, of the last build and run in milliseconds from its make; builder; unsaved.
+// has ended; times, of the last build and run in milliseconds from its make; builder; unsaved; inside, the state of
+// inside.mjs for the last IDE that was built from its own source.
 import { BuildError, Builder } from '../run/build.mjs';
+import { absolute, exists, firstError, folder, given, left, output, parse, print, program, sources, text } from './commands.mjs';
 import { Files } from './files.mjs';
 import { Help } from './help.mjs';
+import { Inside } from './inside.mjs';
 import { Own } from './own.mjs';
 import { Panel } from './panel.mjs';
 import { Unsaved } from './unsaved.mjs';
@@ -35,57 +38,19 @@ panel.device({
 });
 const page = window.qbrtIde = { commands: [], times: {}, builder, unsaved };
 let pressed;                   // the last event that waited for the IDE when a build ended that can be tried again
-const programs = new Map();    // what make built, by the path of its output file: { wasm, glue, own }
+const programs = new Map();    // what make built, by the path of its output file: { wasm, glue, own }, own for the IDE itself
 
-// The IDE's text and paths are bytes; FS takes and gives names as text, and has them as UTF-8.
-const decoder = new TextDecoder();
-const text = (path) => decoder.decode(FS.readFile(path));
-const exists = (path) => FS.analyzePath(path).exists;
-const append = (path, more) => FS.writeFile(path, more, { flags: 'a' });
-const folder = (path) => path.replace(/\/[^/]*$/, '') || '/';
-function absolute(path, from = FS.cwd()) {
-  const names = [];
-  for (const name of (path.startsWith('/') ? path : from + '/' + path).split('/'))
-    if (name === '..')
-      names.pop();
-    else if (name && name !== '.')
-      names.push(name);
-  return '/' + names.join('/');
-}
-
-// A command line as sh reads it: { args, out, more } for each command in it. out is the file standard
-// output goes to, more true for >>; joined has what stands between the commands: |, ;, && and the like.
-function parse(line) {
-  const commands = [{ args: [] }], joined = [];
-  const token = /\s*(?:(\d*)(>>?)(&\d)?|([|;&<()]+)|((?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\\|;&<>()])+))/gy;
-  let target = null;
-  for (let m; (m = token.exec(line));) {
-    const [, fd, to, dup, join, word] = m, last = commands.at(-1);
-    if (word !== undefined) {
-      const plain = word.replace(/'([^']*)'|"((?:\\[^]|[^"\\])*)"|\\([^])/g,
-        (_, single, double, one) => single ?? double?.replace(/\\(["$`\\])/g, '$1') ?? one);
-      if (target)
-        target(plain);
-      else
-        last.args.push(plain);
-      target = null;
-    } else if (join) {
-      joined.push(join);
-      commands.push({ args: [] });
-    } else if (!dup) {
-      target = (path) => { if (fd === '' || fd === '1') Object.assign(last, { out: path, more: to === '>>' }); };
+// A file of this page's folder as text, for the IDE that is built from its own source
+async function part(name) {
+  for (const cache of ['default', 'reload'])
+    try {
+      const r = await fetch(new URL(name, import.meta.url), { cache, signal: AbortSignal.timeout(globalThis.qbrtPatience ?? 30000) });
+      if (r.ok)
+        return await r.text();
+    } catch {
+      // once more
     }
-  }
-  return { commands, joined: joined.join(' ') };
-}
-
-function print(command, output) {
-  if (!command.out || command.out === '/dev/null')
-    return;
-  if (command.more)
-    append(command.out, output);
-  else
-    FS.writeFile(command.out, output);
+  throw new BuildError('download', `Cannot download ${name}, a part of this page. Check the connection and try again.`);
 }
 
 // find FOLDER [-mindepth 1] -maxdepth 1 -type f|d [-name PATTERN]: the paths, or null for another find
@@ -109,64 +74,33 @@ function find([where, ...tests]) {
     .filter((path) => { const { mode } = FS.stat(path); return type === 'f' ? FS.isFile(mode) : FS.isDir(mode); });
 }
 
-// The program and every file it takes in with $INCLUDE, $EMBED or $EXEICON, as qbooster looks for them: from the
-// folder of the file that names it, then from the program's (compiler/src/lexer.c, do_include). A file that
-// is not there is qbooster's to report.
-function sources(main, source) {
-  const files = { [main]: source }, todo = [main];
-  for (let path; (path = todo.pop());)
-    for (const [, kind, name] of decoder.decode(files[path]).matchAll(/\$(INCLUDE|EMBED|EXEICON)\s*:\s*'([^'\r\n]*)'/gi)) {
-      const found = [folder(path), folder(main)].map((from) => absolute(name.replaceAll('\\', '/'), from))
-        .find((p) => exists(p) && FS.isFile(FS.stat(p).mode));
-      if (!found || files[found])
-        continue;
-      files[found] = FS.readFile(found);
-      if (kind.toUpperCase() === 'INCLUDE')
-        todo.push(found);
-    }
-  return files;
-}
-
-// The first error in what qbooster prints, for the IDE: the line in the program, and the message. An error
-// in an included file has the line of the program's $INCLUDE, or 0, which is no line for the IDE, when
-// another included file has it.
-function firstError(messages, main, source) {
-  const m = /^(.*?):(\d+): error: (.*)$/m.exec(messages);
-  if (!m)
-    return null;
-  const [, file, line, what] = m;
-  if (file === main)
-    return { line: Number(line), what };
-  const name = file.replace(/.*\//, '');
-  const at = decoder.decode(source).split('\n').findIndex((l) => {
-    const include = /\$INCLUDE\s*:\s*'([^']*)'/i.exec(l);
-    return include && include[1].replace(/.*[\\/]/, '') === name;
-  });
-  return { line: at + 1, what: `${what} (line ${line} of the included file ${name})` };
-}
-
 // make ... EXE=PATH >> LOG: builds what web_ide_source (insert.bas) left beside the log. The output file
 // is written only for a program that was built.
 async function make(command, exe) {
-  const temp = folder(absolute(command.out));
-  const [, where, name] = text(temp + '/web-ide.txt').split('\n').map((l) => l.replace(/\r$/, ''));
-  const main = absolute(name || 'untitled.bas', absolute(where)), source = FS.readFile(temp + '/web-ide.bas');
+  const { temp, main, source } = given(command);
   const start = performance.now();
   page.times = { start };
   for (const path of programs.keys())
     if (!exists(path))
       programs.delete(path);
   panel.building();
+  let ide;
   try {
+    const files = sources(main, source);
+    if (Own.is(files)) {
+      const [procedures, shell] = await Promise.all([part('insert.bas'), part('commands.mjs')]);
+      ide = { shell, ...Own.build(main, files, procedures) };
+    }
     if (stopped) {
       stopped = false;
       throw new BuildError('stopped', 'Stopped.');
     }
-    const given = sources(main, source), ide = Own.is(given);
-    const { wasm, glue, ...built } = await builder.build(main, ide ? Own.build(main, given) : given);
+    if (ide?.turned)
+      throw new BuildError('own', ide.turned);
+    const { wasm, glue, ...built } = await builder.build(main, ide ? ide.files : files);
     page.times.built = performance.now() - start;
     page.built = built;
-    programs.set(exe, { wasm, glue, own: ide });
+    programs.set(exe, { wasm, glue, own: ide && { shell: ide.shell, missing: ide.missing } });
     FS.writeFile(exe, 'Built by QBooster in this page. The program itself is in the memory of the page.\n');
     print(command, 'Built ' + exe + '\n');
     panel.idle();
@@ -175,16 +109,15 @@ async function make(command, exe) {
     panel.idle();
     if (!(e instanceof BuildError))
       console.error(e);
+    if (ide && e.text)
+      e.text = ide.lines(e.text);
     const message = e.message + (e.kind === 'memory' ? ' The IDE and your text are as they were. Close other pages and try again.' : '') + (e.text ? '\n\n' + e.text : '') + '\n';
     print(command, message);
-    const error = e.kind === 'program' && firstError(e.text, main, source);
-    if (error)
-      FS.writeFile(temp + '/web-ide.err', error.line + '\n' + error.what + '\n');
     // the same text can give a program the next time, but not after an error in it or in the C made from it
-    if (!['program', 'c', 'link'].includes(e.kind)) {
-      FS.writeFile(temp + '/web-ide.again', '');
+    const again = !['program', 'c', 'link'].includes(e.kind);
+    left(temp, e.kind === 'program' && firstError(e.text, main, source), again);
+    if (again)
       pressed = Module.qbrtState().events.at(-1);
-    }
     // the IDE shows the program's own errors, and for the rest only that the build failed
     if (e.kind !== 'program' && e.kind !== 'stopped')
       panel.tell(message, true);
@@ -195,8 +128,11 @@ async function make(command, exe) {
 // Starts a built program; its exit status when it has ended or was stopped
 function launch(path, args) {
   const { wasm, glue, own: ide } = programs.get(path), { start } = page.times;
+  const inside = ide && new Inside(builder, panel, { missing: ide.missing, own: Own.nested });
+  page.inside = inside?.state;
   // the frame takes the module with it, and the IDE can start the program again
-  return panel.run({ wasm: wasm.slice(), glue, args, commands: ide, files: ide ? own.install() : undefined }, {
+  return panel.run({ wasm: wasm.slice(), glue, args, ...(ide && { shell: ide.shell, files: own.install() }) }, {
+    ...(ide && { ask: (request, answer) => inside.ask(request, answer) }),
     started: () => { page.times.started = performance.now() - start; },
     output: () => { page.times.output ??= performance.now() - start; },
   });
@@ -214,19 +150,17 @@ function serve(line, nowait) {
   }
   if (joined !== '')
     return null;
-  // the one terminal there is: the frame shows a console program's text
-  const [program, ...given] = name === 'xterm' && args[0] === '-e' ? args.slice(1) : command.args;
-  const path = program && absolute(program);
+  const [started, ...rest] = program(command.args), path = started && absolute(started);
   if (programs.has(path) && exists(path)) {
-    const end = launch(path, given);
+    const end = launch(path, rest);
     if (!nowait)
       return end;
     end.catch((e) => failed(line, e));
     return 0;
   }
-  const exe = args.find((a) => a.startsWith('EXE='))?.slice(4).replaceAll('$$', '$').replaceAll('\\"', '"');
-  if (name === 'make' && exe && command.out)
-    return make(command, absolute(exe));
+  const exe = output(command);
+  if (exe)
+    return make(command, exe);
   // the IDE's first command, before it looks for a backup of its own
   if (name === 'pwd') {
     print(command, FS.cwd() + '\n');

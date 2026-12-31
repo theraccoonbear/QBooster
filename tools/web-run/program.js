@@ -6,9 +6,13 @@
 //                has come, 'output' at the first text, frame or question, and at the end 'ended' with the exit status as code, and frames true when it showed a window, 'failed' with a
 //                text when the module cannot start, or 'crashed' with a text when it stops by itself in
 //                another way than a program ends. 'leave' when Shift+Tab was pressed to leave a message box
-//                'command' with the text of each SHELL when the page has asked for them: it has no effect all the same
-// From the page: { wasm, glue, args, files, commands }: the bytes of the module and of the glue, the program's
-//                arguments, files by absolute path that are there before it starts, and whether to tell its commands
+//                'ask' with a number as id and a request, when shell has one for the page (docs/adr/1930-*.md),
+//                and with shell 'pressed' at each key and click in the frame, which the page does not see
+// From the page: { wasm, glue, args, files, shell }: the bytes of the module and of the glue, the program's
+//                arguments, files by absolute path that are there before it starts, and the text of a script that serves
+//                its SHELL commands: a module whose inside(ask) gives the function that does it. Without one they have no
+//                effect. ask(request) is a promise of the page's answer
+//                { answer, ... }: that, with the number of the request
 //
 // It starts only in a frame with an origin of its own. Without the sandbox, any page that frames this file
 // could run a module and script with the origin of this site.
@@ -27,6 +31,14 @@
   var output = once(function () { tell('output'); });
   var started = false;
   var failed = once(function (what) { tell(started ? 'crashed' : 'failed', { text: String(what && (what.message || what.name) || what) }); });
+
+  var asked = {}, questions = 0, shell = null;
+  function ask(request) {
+    return new Promise(function (done) {
+      asked[++questions] = done;
+      tell('ask', { id: questions, request: request });
+    });
+  }
 
   function begin(given) {
     window.qbrtConfig = { name: 'program', program: '/app/program', args: given.args || [], title: 'Program' };
@@ -74,8 +86,8 @@
           if (ask)
             options.askLine = function (text) { output(); return ask(text); };
           options.onEnd = function (code) { end(code); tell('ended', { code: code, frames: Module.qbrtState().frames > 0 }); };
-          if (given.commands)
-            options.shell = function (line) { tell('command', { text: line }); return -1; };
+          if (shell)
+            options.shell = shell;
           started = true;
           // it listens to the keys when this returns
           var run = start(options);
@@ -87,7 +99,20 @@
         document.getElementById('overlay').click();
       };
     };
-    document.body.appendChild(script);
+    if (!given.shell) {
+      document.body.appendChild(script);
+      return;
+    }
+    ['keydown', 'pointerdown'].forEach(function (type) {
+      window.addEventListener(type, function (e) {
+        if (e.isTrusted && !e.repeat)
+          tell('pressed');
+      }, true);
+    });
+    import(URL.createObjectURL(new Blob([given.shell], { type: 'text/javascript' }))).then(function (module) {
+      shell = module.inside(ask);
+      document.body.appendChild(script);
+    }).catch(failed);
   }
 
   if (self.origin !== 'null') {
@@ -97,8 +122,14 @@
   }
   begin = once(begin);
   window.addEventListener('message', function (e) {
-    if (e.source === parent && e.data && e.data.wasm && e.data.glue)
+    if (e.source !== parent || !e.data)
+      return;
+    if (e.data.wasm && e.data.glue) {
       begin(e.data);
+    } else if (asked[e.data.answer]) {
+      asked[e.data.answer](e.data);
+      delete asked[e.data.answer];
+    }
   });
   // page.js cannot be loaded after all
   window.addEventListener('error', function (e) {

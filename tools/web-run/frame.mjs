@@ -1,15 +1,18 @@
 // Runs a built program in a sandboxed frame (docs/adr/1731-*.md), for the page of tools/web-run/ and for the
 // browser IDE (docs/adr/1711-*.md). The frame's side is program.js.
 //
-//   const frame = new ProgramFrame(element, { wasm, glue, args, files, commands }, on);
+//   const frame = new ProgramFrame(element, { wasm, glue, args, files, shell }, on);
 //   frame.close();       // removes it, whatever the program does; nothing is called after that
+//   frame.covered = true;   // it gets no key or click, until this is false again; the program goes on
+//   frame.focus();
 //
 // element gets the frame; the program is what program.js takes, and its wasm is moved to the frame. on has
 // functions: started(); output() at the first text, question or frame; leave() when the focus is to go from the
 // program to the page's Stop; ended(code, frames), frames true when it showed a
 // window; crashed(text) when the program stopped by itself in another way; failed(text, loading) when it cannot
 // start, after which the frame is gone: loading is true when a file of the frame did not come, and text is then
-// all there is to say; and with commands, command(text) for each SHELL of the program, which has no effect.
+// all there is to say; and with shell, pressed() at a key or a click in the frame, and ask(request, answer) for each request of it: anything the frame sends, to be
+// checked by whoever takes it, and a function that gives it an answer.
 
 // A phone's keyboard covers the lower part of the page and tells the frame nothing: only the visualViewport
 // of the outermost page shrinks. box, which takes the whole page, keeps to the part that can be seen, and
@@ -43,6 +46,15 @@ export class ProgramFrame {
   close() {
     this.#frame?.remove();
     this.#frame = null;
+  }
+
+  set covered(on) {
+    if (this.#frame)
+      this.#frame.inert = on;
+  }
+
+  focus() {
+    this.#frame?.focus();
   }
 
   // the program's keys go to the frame
@@ -116,8 +128,13 @@ export class ProgramFrame {
         // only the focus that the program has: nobody is taken away from another part of the page
         if (this.focused)
           this.#on.leave();
-      } else if (m?.state === 'command' && text !== null) {
-        this.#on.command?.(text);
+      } else if (m?.state === 'pressed') {
+        this.#on.pressed?.();
+      } else if (m?.state === 'ask' && Number.isSafeInteger(m.id)) {
+        this.#on.ask?.(m.request, (answer) => {
+          if (this.#frame === f)
+            f.contentWindow.postMessage({ ...answer, answer: m.id }, '*');
+        });
       } else if (m?.state === 'ended' && Number.isInteger(m.code)) {
         this.#on.ended(m.code, m.frames === true);
       } else if (m?.state === 'crashed' && text !== null) {

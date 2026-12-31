@@ -11,6 +11,7 @@
 //   Own.build(main, files);       // the files for a build of it, with the stand-ins
 //   own.install();                // the files that the IDE which was built finds beside it
 import { FILES } from './own-files.mjs';
+import { PLACES, find } from './own-places.mjs';
 import { STANDINS, replacer } from './standins.mjs';
 
 // The commit of the version 4.5.0 (docs/adr/1711-*.md, 7), so the answer for a file is always the same one.
@@ -51,23 +52,56 @@ export class Own {
     return Object.keys(files)[0].startsWith(folder()) && !!files[folder() + IDE];
   }
 
-  // In what is built, never in the person's files. A byte is a character on the way, and no line moves
-  static build(main, given) {
-    const replace = replacer(STANDINS), decoder = new TextDecoder('utf-16le');
-    const text = (data) => decoder.decode(Uint16Array.from(data));
-    return Object.fromEntries(Object.entries(given).map(([path, data]) => {
-      if (!/\.(bas|bi|bm)$/i.test(path))
-        return [path, data];
-      // the procedure that stands for a statement
-      const end = path === main ? '\nSUB web_ide_nothing\nEND SUB\n' : '';
-      return [path, Uint8Array.from(replace(text(data)).text + end, (c) => c.charCodeAt(0))];
-    }));
+  // Whether a build that an IDE in the frame asks for is of the IDE again: there it can be in any folder
+  static nested(files) {
+    return Object.keys(files).some((path) => path.toLowerCase().endsWith('/' + IDE));
   }
 
-  // The files of the install that this site has published with the IDE, as they were when the page started. The IDE has
-  // its first command, pwd, write a file, and opens it: a frame has no commands, so the file is there
+  // In what is built, never in the person's files: { files, missing, turned, lines }. procedures is insert.bas. Without the
+  // place of one insertion there is none of them, and missing says so, for the person. turned says that two places have
+  // changed their order: a variable would then be used above its DIM SHARED, and nothing is to be built. lines(messages)
+  // gives those of qbooster with the numbers of the person's lines. A byte is a character on the way
+  static build(main, given, procedures) {
+    const replace = replacer(STANDINS), decoder = new TextDecoder('utf-16le');
+    const text = (data) => decoder.decode(Uint16Array.from(data));
+    const insertions = new Map();    // by path: [line, text], in the order of the lines
+    let missing = '', turned = '';
+    const last = new Map();
+    for (const place of PLACES) {
+      const path = place.file === MAIN ? main : folder() + place.file;
+      const line = given[path] ? find(text(given[path]).split('\n'), place) : 0;
+      if (!line)
+        missing ||= `Run does not work in this IDE: what the page needs for it goes after line ${place.line} of the original ${place.file}, and that line is no longer there, or there twice.`;
+      const before = last.get(path);
+      if (line && before?.line > line)
+        turned ||= `The IDE is not built: in ${place.file}, the code around line ${before.place.line} of the original now comes after that around line ${place.line}. What the page adds there, for Run in the IDE inside, needs the two in their old order.`;
+      if (line)
+        last.set(path, { line, place });
+      insertions.set(path, [...insertions.get(path) ?? [], [line, place.text]]);
+    }
+    const files = Object.fromEntries(Object.entries(given).map(([path, data]) => {
+      if (!/\.(bas|bi|bm)$/i.test(path))
+        return [path, data];
+      const lines = replace(text(data)).text.split('\n');
+      if (!missing)
+        for (const [line, more] of (insertions.get(path) ?? []).toReversed())
+          lines.splice(line, 0, more);
+      // the procedure that stands for a statement is among them
+      if (path === main)
+        lines.push(missing ? 'SUB web_ide_nothing\nEND SUB\n' : procedures);
+      return [path, Uint8Array.from(lines.join('\n'), (c) => c.charCodeAt(0))];
+    }));
+    const lines = (messages) => (missing ? messages : messages.replace(/^(.+?):(\d+)(?=: )/gm, (all, path, line) => {
+      const above = (insertions.get(path) ?? []).filter(([at], n) => at + n + 1 <= line).length;
+      return `${path}:${line - above}`;
+    }));
+    return { files, missing, turned: missing ? '' : turned, lines };
+  }
+
+  // The files of the install that this site has published with the IDE, as they were when the page started, and one in the
+  // folder for temporary files, in which the IDE has its first command, pwd, write its answer
   install() {
-    const root = FS.cwd(), found = { '/app/internal/temp/root.txt': '/app\n', '/app/settings/config.ini': this.#config };
+    const root = FS.cwd(), found = { '/app/internal/temp/root.txt': '', '/app/settings/config.ini': this.#config };
     const add = (path) => {
       for (const name of FS.readdir(root + path).filter((n) => n !== '.' && n !== '..'))
         if (FS.isDir(FS.stat(root + path + '/' + name).mode))
@@ -111,8 +145,8 @@ export class Own {
       ? `Load fetches ${from(missing)}${missing.length === NAMES.length ? ' (0.5 MB as they are sent)' : edited.length ? ', and leaves what you have changed' : ''}`
       : `Load the originals fetches ${from(edited)}, and keeps each of yours beside it, as NAME-copy1.bas`) +
       `. They come from ${new URL(HOST).host}, where the QB64-PE project publishes them; this site has no copy. The request says nothing about you or your programs. That server sees what every site sees: your network address, the name of this site, and which browser you have, with its languages. The files stay in this browser, in ${folder()}`);
-    text.push(`QBooster does not know ${STANDINS.length} words and forms of this source yet, for a window that changes its size, for the network and for colours among others. In what it builds, it puts something simple in the place of each, so what runs is not quite the unchanged program. The files stay as they were loaded.`);
-    text.push('From F5 it takes about half a minute on a desktop computer, and the browser needs up to 2.5 GB of memory: a phone may not have it. The IDE that you have built cannot run programs itself.');
+    text.push(`QBooster does not know ${STANDINS.length} words and forms of this source yet, for a window that changes its size, for the network and for colours among others. In what it builds, it puts something simple in the place of each, so what runs is not quite the unchanged program. So that Run works in it, it also adds what connects an IDE with this page, as in the IDE you are using. The files stay as they were loaded.`);
+    text.push('From F5 it takes about half a minute on a desktop computer, and the browser needs up to 2.5 GB of memory: a phone may not have it. The IDE that you have built can run programs, but cannot build the IDE once more. What you type and save in it is gone when you leave it.');
     const buttons = {}, press = (action) => () => { this.#close?.(); action().catch((e) => this.#panel.failed("The IDE's source", e)); };
     if (!missing.length)
       buttons.Open = press(async () => this.#open());

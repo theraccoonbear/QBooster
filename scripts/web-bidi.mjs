@@ -82,16 +82,16 @@ class Tab {
     return this.evalIn(this.context, expression, 'in the page');
   }
 
-  async child() {
+  async child(oldest = false) {
     const { contexts } = await this.send('browsingContext.getTree', { root: this.context });
-    const last = contexts[0].children.at(-1);
+    const last = contexts[0].children.at(oldest ? 0 : -1);
     if (!last)
       throw new Error('no frame in the page');
     return last.context;
   }
 
-  async frame(expression) {
-    return this.evalIn(await this.child(), expression, 'in the frame');
+  async frame(expression, oldest = false) {
+    return this.evalIn(await this.child(oldest), expression, 'in the frame');
   }
 
   // where the keys go: the page, or the frame in it that has the focus

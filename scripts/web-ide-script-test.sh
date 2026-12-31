@@ -36,6 +36,7 @@ EOF
 export const STANDINS = [{ "word": "_WORD$", "value": "\"\"", "call": true, "issue": 1, "uses": { "main.bas": 1 } },
   { "word": "_KEYWORD", "value": "0", "issue": 2, "uses": { "main.bas": 1 } }];
 EOF
+    echo 'export const PLACES = [];' >"$T/data/own-places.mjs"
     node "$SRC" --sites "$T/src" >"$T/data/shell-sites.txt" </dev/null || exit 2
 }
 copy() { timeout 60 node "$SRC" --data "$T/data" "$T/src" "$T/out" </dev/null >"$T/log" 2>&1; }
@@ -60,6 +61,11 @@ fresh; sed -i 's/"text": "added" }\]/"text": "first" }, { "file": "sub\/two.bas"
 copy
 printf 'top\na = 1\nfirst\nsecond\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
 ok "source: insertions at one line stay in the order of source.json" $?
+fresh; sed -i 's/"line": 1,/"line": 1, "inside": true,/' "$T/data/source.json"
+refused "a place that own-places.mjs does not have" "own-places.mjs: not the places of the insertions"
+{ echo 'export const PLACES = ['; node "$SRC" --data "$T/data" --places "$T/src" </dev/null; echo '];'; } >"$T/data/own-places.mjs"
+copy && printf 'a = 1\nadded\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
+ok "source: the places that --places prints" $?
 fresh; copy || exit 2
 copy
 [ $? -eq 1 ] && grep -q 'already there; nothing was changed' "$T/log" && cmp -s "$T/want" "$T/out/main.bas"
@@ -89,7 +95,7 @@ fresh_checkout() {
     touch "$T/qb/internal/help/x.txt" "$T/qb/internal/support/converter/x.bas" "$T/qb/internal/support/x.bi" && echo licence >"$T/qb/licenses/license_qb64.txt"
     echo keep >"$T/elsewhere/keep"
     printf 'UseGuiDialogs=True\nExeToSourceFolderFirstTimeMsg=False\nWhiteListQB64FirstTimeMsg=False\n' >"$T/qb/settings/config.ini"
-    touch "$W/build/web-llvm/clang.wasm" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs" "$W"/tools/web-ide/{files,help,own,own-files,standins,unsaved}.mjs
+    touch "$W/build/web-llvm/clang.wasm" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs" "$W"/tools/web-ide/{commands,files,help,inside,own,own-files,own-places,standins,unsaved}.mjs "$W/tools/web-ide/insert.bas"
     cp "$ROOT/tools/web-ide/credits.html" "$W/tools/web-ide/" && cp "$ROOT"/scripts/web-ide{.sh,-log.mjs,-stage.sh} "$W/scripts/" && ln -s "$ROOT/compiler" "$W/compiler" || exit 2
     stub "$T/bin/emcc" ':'
     stub "$T/bin/node" "case \$1 in *-source.mjs) mkdir -p \"\$(dirname \"\$3\")\" && cp -r \"\$2\" \"\$3\" ;; *) exec '$NODE' \"\$@\" ;; esac"

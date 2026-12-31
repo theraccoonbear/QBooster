@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
-- **Related:** #731, #318 (tracker), #714, #729, #732, #733, #734, #744, #745; ADR-1062, ADR-1066, ADR-1067, ADR-1309, ADR-1711, ADR-1728
+- **Related:** #731, #318 (tracker), #714, #729, #732, #733, #734, #744, #745; ADR-1062, ADR-1066, ADR-1067, ADR-1309, ADR-1711, ADR-1728, ADR-1930
 
 ## Context
 
@@ -46,7 +46,7 @@ Looked at and not taken:
 
 **Two workers.** For SSS, two take 11 s where one takes 20 s, and four take 9.4 s. The number is an option.
 
-**Objects are kept in memory, as long as the page is open.** The key is the SHA-256 of the part, of the files all parts share, the arguments, and an id over kit and compiler. They are not kept between visits: a program that was never compiled in this visit costs 0.4 s (hello-world) to 1.2 s (deepcable), and storage in the browser would need a limit and a way to clear it. A program the size of SSS, 11 s, may justify it later.
+**Objects are kept in memory, as long as the page is open**, those of the last program built, but for a build that asks to leave them alone (ADR-1930). The key is the SHA-256 of the part, of the files all parts share, the arguments, and an id over kit and compiler. They are not kept between visits: a program that was never compiled in this visit costs 0.4 s (hello-world) to 1.2 s (deepcable), and storage in the browser would need a limit and a way to clear it. A program the size of SSS, 11 s, may justify it later.
 
 **Errors have kinds** (`BuildError.kind`), each with its own message: the program rejected by QBooster (its messages, with file and line), C rejected (an internal error, with the part and Clang's text), a link that failed, a tool out of memory, over the time limit or ended abnormally, and a download that failed or is not the expected file. The page adds a module that does not start and a program that stopped by itself, and says so when the browser has no JSPI. QBooster's and Clang's messages quote the program, so a tool counts as out of memory only by a whole line that it prints for that alone, among them that it cannot open a file, which must be one the Builder gave it, or by the browser's exception. Words somewhere in the output do not count.
 
@@ -61,7 +61,7 @@ Looked at and not taken:
 - if it could run script, that script would be in the frame, with no access to the page around it, to the site's storage, databases, cookies and files, and could not navigate the page or open windows;
 - HTTP requests of `curl_qb64` carry the origin `null` and reach only servers that allow every origin;
 - files are in memory and are gone with the frame. Kept folders (ADR-1067) are not available;
-- a `SHELL` has no effect. The page can ask to be told the commands as text, which it does only for the IDE that was built from its own source (ADR-1929);
+- a `SHELL` has no effect. The IDE that was built from its own source is the one exception (amended by ADR-1930): the page sends a script with it that serves its commands in the frame, and this can ask the page for two things, to build a text and to show what was built, in another frame like this one. The frame also tells that there was a key or a click in it, without saying which. Nothing else of the page answers a frame;
 - the page takes messages only from the frame it opened, ignores those that do not have the form `program.js` gives them, and shows their text as text, up to 10,000 characters. Script in the frame could still claim that the program ended. So Stop stays usable as long as there is a frame, and removes it.
 
 **Stop removes the frame.** Programs are translated with `--watchdog` (ADR-1062), so a loop that waits for nothing still lets the page's click in. A loop that it does not cover, such as an error handler that retries with `RESUME` for ever (#745), blocks its process. Where the browser gives the frame a process of its own (tested with Chrome's `--site-per-process`), Stop still works, and the page starts the next program after the old process has ended. Where it does not (headless Chrome without that option), the page hangs with the program and has to be closed.

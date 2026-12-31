@@ -4,12 +4,14 @@
 //
 // usage: node scripts/web-ide-source.mjs [--data DIR] SOURCE OUT   write the copy to OUT, which must not exist
 //        node scripts/web-ide-source.mjs --sites SOURCE            print the list of SHELL sites
+//        node scripts/web-ide-source.mjs --places SOURCE           print the list of own-places.mjs
 //   SOURCE is the source/ directory of the pinned install.
-//   --data DIR: where source.json, standins.mjs, shell-sites.txt and insert.bas are (default tools/web-ide)
+//   --data DIR: where source.json, standins.mjs, own-places.mjs, shell-sites.txt and insert.bas are (default tools/web-ide)
 //
 // source.json, without any line of the source:
 //   files       the SHA-256 of each file that is changed
-//   insertions  { file, line, text }: text goes after that line (0: before the first); those of one line in their order here
+//   insertions  { file, line, text }: text goes after that line (0: before the first); those of one line in their order here. Those
+//               with "inside" also go into the source that a person builds in the page; own-places.mjs has their places
 //   append      the file at whose end insert.bas goes
 // standins.mjs: its STANDINS, keywords that qbooster does not translate yet, until their issues are done
 // shell-sites.txt: FILE:LINE SHA-256 of each line with a SHELL or _SHELLHIDE. A command that the IDE
@@ -22,24 +24,27 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { find, fingerprint } from '../tools/web-ide/own-places.mjs';
 import { names, replacer } from '../tools/web-ide/standins.mjs';
 
 const args = process.argv.slice(2);
 const usage = () => {
-  console.error('usage: web-ide-source.mjs [--data DIR] SOURCE OUT | --sites SOURCE');
+  console.error('usage: web-ide-source.mjs [--data DIR] SOURCE OUT | --sites SOURCE | --places SOURCE');
   process.exit(2);
 };
-let dir = 'tools/web-ide', onlySites = false;
+let dir = 'tools/web-ide', onlySites = false, onlyPlaces = false;
 while (args[0]?.startsWith('--')) {
   const option = args.shift();
   if (option === '--data' && args.length)
     dir = args.shift();
   else if (option === '--sites')
     onlySites = true;
+  else if (option === '--places')
+    onlyPlaces = true;
   else
     usage();
 }
-if (args.length !== (onlySites ? 1 : 2))
+if (args.length !== (onlySites || onlyPlaces ? 1 : 2))
   usage();
 const [source, out] = args;
 
@@ -61,6 +66,19 @@ if (onlySites) {
 }
 
 const { files, insertions, append } = JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8'));
+// with the fewest lines above it that are in the file only once
+const places = insertions.filter((i) => i.inside && paths.includes(i.file)).map(({ file, line, text }) => {
+  const lines = read(file).split('\n'), above = (count) => ({ file, line, lines: count, sum: fingerprint(lines.slice(line - count, line)), text });
+  let count = 1;
+  while (count < line && find(lines, above(count)) !== line)
+    count++;
+  return above(count);
+});
+if (onlyPlaces) {
+  console.log(places.map((p) => `  ${JSON.stringify(p)},`).join('\n'));
+  process.exit(0);
+}
+const { PLACES } = await import(pathToFileURL(resolve(dir, 'own-places.mjs')));
 const { STANDINS: standins } = await import(pathToFileURL(resolve(dir, 'standins.mjs')));
 const replace = replacer(standins);
 const wrong = [];
@@ -74,6 +92,9 @@ for (const site of sites.filter((s) => !known.includes(s)))
   wrong.push(`${site.split(' ')[0]}: a SHELL that is not in shell-sites.txt, or a changed one`);
 for (const site of known.filter((s) => !sites.includes(s)))
   wrong.push(`${site.split(' ')[0]}: no longer the SHELL that shell-sites.txt has there`);
+
+if (JSON.stringify(PLACES) !== JSON.stringify(places))
+  wrong.push('own-places.mjs: not the places of the insertions with "inside" in this source; --places prints them');
 
 const changed = new Map();
 for (const path of paths) {

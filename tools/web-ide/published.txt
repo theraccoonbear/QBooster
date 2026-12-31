@@ -24,9 +24,13 @@ run/program/index.html
 run/program/page.js
 run/program/program.js
 run/worker.mjs
+web-ide/commands.mjs
 web-ide/files.mjs
 web-ide/help.mjs
+web-ide/insert.bas
+web-ide/inside.mjs
 web-ide/own-files.mjs
+web-ide/own-places.mjs
 web-ide/own.mjs
 web-ide/panel.mjs
 web-ide/shell.mjs

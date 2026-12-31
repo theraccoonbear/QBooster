@@ -1,6 +1,7 @@
-// tools/web-ide/own.mjs and standins.mjs (docs/adr/1929-*.md) with made-up files in place of the IDE's source, and stand-ins
-// for the host that has it, for the IDE's file system and for the page. What needs a browser or the IDE is in the check own
-// of scripts/web-ide-test.mjs.
+// tools/web-ide/own.mjs and standins.mjs (docs/adr/1929-*.md) and commands.mjs, inside.mjs and own-places.mjs
+// (docs/adr/1930-*.md) with made-up files in place of the IDE's source, and stand-ins for the host that has it, for the
+// IDE's file system and for the page. What needs a browser or the IDE is in the checks own and lookalike of
+// scripts/web-ide-test.mjs.
 //
 // usage: node scripts/web-ide-own-test.mjs
 // Run by scripts/web-ide-unsaved-test.sh; exits 1 when a check fails.
@@ -32,7 +33,11 @@ for (const path in FILES)
   delete FILES[path];
 for (const [path, text] of Object.entries(SOURCE))
   FILES[path] = [text.length, createHash('sha256').update(bytes(text)).digest('hex')];
+const { PLACES, find, fingerprint } = await import('../tools/web-ide/own-places.mjs');
+const KNOWN = PLACES.splice(0);
 const { Own } = await import('../tools/web-ide/own.mjs');
+const { Inside, MOST, form } = await import('../tools/web-ide/inside.mjs');
+const { firstError, inside } = await import('../tools/web-ide/commands.mjs');
 const { Files } = await import('../tools/web-ide/files.mjs');
 
 // host(path, options, n): the answer for the nth request of the file: a text, a status, or an exception
@@ -111,7 +116,7 @@ const tests = {
     await t.own.ask();
     check('requests', t.requests.length, 0);
     check('one box', t.boxes.length, 1);
-    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /sees what every site sees: your network address, the name of this site, and which browser you have, with its languages\./, /18 words/, /not quite the unchanged program/, /about half a minute/, /2\.5 GB/, /a phone may not/, /cannot run programs itself/])
+    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /sees what every site sees: your network address, the name of this site, and which browser you have, with its languages\./, /18 words/, /not quite the unchanged program/, /about half a minute/, /2\.5 GB/, /a phone may not/, /adds what connects an IDE with this page/, /can run programs, but cannot build the IDE once more/, /is gone when you leave it/])
       check('the box says ' + what, what.test(t.boxes[0].text), true);
     check('the buttons', Object.keys(t.boxes[0].buttons), ['Load']);
     await t.own.ask();
@@ -258,8 +263,8 @@ const tests = {
     const word = STANDINS.find((s) => !s.call);
     const given = { [main]: bytes(`x = ${word.word}: a$ = "${word.word}\x93\xff"`), [other]: bytes(`y = ${word.word}\r\n`), [PLACE + 'qb64pe.ico']: bytes(word.word) };
     const before = JSON.stringify(Object.values(given).map(string));
-    check('with the stand-ins, byte for byte', Object.values(Own.build(main, given)).map(string),
-      [`x = ${word.value}: a$ = "${word.word}\x93\xff"\nSUB web_ide_nothing\nEND SUB\n`, `y = ${word.value}\r\n`, word.word]);
+    check('with the stand-ins and the procedures, byte for byte', Object.values(Own.build(main, given, 'SUB s\nEND SUB\n').files).map(string),
+      [`x = ${word.value}: a$ = "${word.word}\x93\xff"\nSUB s\nEND SUB\n`, `y = ${word.value}\r\n`, word.word]);
     check('and what was given stays', JSON.stringify(Object.values(given).map(string)), before);
   },
 
@@ -267,7 +272,149 @@ const tests = {
     const t = page();
     t.kept.set('/app/settings/config.ini', bytes('changed since'));
     check('they are', Object.fromEntries(Object.entries(t.own.install()).map(([path, data]) => [path, typeof data === 'string' ? data : string(data)])),
-      { '/app/internal/temp/root.txt': '/app\n', '/app/settings/config.ini': 'config', '/app/internal/support/x/y.bi': 'y', '/app/internal/c/z.txt': 'z' });
+      { '/app/internal/temp/root.txt': '', '/app/settings/config.ini': 'config', '/app/internal/support/x/y.bi': 'y', '/app/internal/c/z.txt': 'z' });
+  },
+
+  'the places of the insertions'() {
+    page();
+    check('four of source.json', KNOWN.map((p) => [p.file, p.line, /^[0-9a-f]{16}$/.test(p.sum)]), [['utilities/build.bas', 20, true], ['qb64pe.bas', 385, true], ['qb64pe.bas', 13529, true], ['qb64pe.bas', 13529, true]]);
+    const lines = ['IF a THEN', '  b = 1', 'END IF', '', 'c = 2', 'IF d THEN', '  b = 1', 'END IF'];
+    const place = (line, count) => ({ file: 'qb64pe.bas', line, lines: count, sum: fingerprint(lines.slice(line - count, line)), text: 'added ' + line });
+    check('found', find(lines, place(5, 1)), 5);
+    check('there twice', find(lines, place(3, 2)), 0);
+    check('told apart by more lines', find(lines, place(3, 3)), 3);
+    check('in another layout, and moved', find(["'mine", ...lines.map((l) => l.replaceAll(' ', '   ').toLowerCase() + '\r')], place(5, 1)), 6);
+    check('changed', find(lines.map((l) => l.replace('c = 2', 'c = 3')), place(5, 1)), 0);
+
+    const main = PLACE + 'mine.bas', other = PLACE + 'utilities/build.bas', methods = PLACE + 'ide/ide_methods.bas';
+    const given = { [main]: bytes(lines.join('\n')), [other]: bytes('one\ntwo\nthree'), [methods]: bytes('m') };
+    PLACES.push(place(3, 3), { file: 'utilities/build.bas', line: 1, lines: 1, sum: fingerprint(['one']), text: 'more' }, { ...place(5, 1), text: 'first' }, { ...place(5, 1), text: 'second' });
+    const { files, missing, lines: own } = Own.build(main, given, 'PROCEDURES');
+    check('the insertions, in their order', Object.values(files).map(string),
+      [[...lines.slice(0, 3), 'added 3', ...lines.slice(3, 5), 'first', 'second', ...lines.slice(5), 'PROCEDURES'].join('\n'), 'one\nmore\ntwo\nthree', 'm']);
+    check('nothing is missing', missing, '');
+    check('the numbers of the own lines', own([3, 4, 5, 6, 7, 8, 9, 11].map((n) => `${main}:${n}: error: ${n}:5: x`).join('\n') + `\n${other}:3: warning: y\n${methods}:3: error: z\nno line`),
+      [[3, 3], [4, 3], [5, 4], [6, 5], [7, 5], [8, 5], [9, 6], [11, 8]].map(([n, line]) => `${main}:${line}: error: ${n}:5: x`).join('\n') + `\n${other}:2: warning: y\n${methods}:3: error: z\nno line`);
+    check('in their order', Own.build(main, given, '').turned, '');
+    const old = given[main];
+    given[main] = bytes([...lines.slice(3), ...lines.slice(0, 3)].join('\n'));
+    PLACES[0] = { ...PLACES[0], sum: fingerprint(['IF a THEN', '  b = 1', 'END IF']) };
+    const turned = Own.build(main, given, '');
+    check('two that have changed their order', [turned.missing, turned.turned], ['', 'The IDE is not built: in qb64pe.bas, the code around line 3 of the original now comes after that around line 5. What the page adds there, for Run in the IDE inside, needs the two in their old order.']);
+    given[main] = old;
+    given[other] = bytes('uno\ntwo');
+    const without = Own.build(main, given, 'PROCEDURES');
+    check('one place that is gone: none of them, and why', [Object.values(without.files).map(string), /goes after line 1 of the original utilities\/build\.bas/.test(without.missing), without.lines(main + ':9: error: x')],
+      [[lines.join('\n') + '\nSUB web_ide_nothing\nEND SUB\n', 'uno\ntwo', 'm'], true, main + ':9: error: x']);
+    PLACES.length = 0;
+  },
+
+  'what a frame may ask for'() {
+    const data = bytes('x'), good = { build: '/app/a.bas', files: { '/app/b.bi': data, '/app/a.bas': data } };
+    check('a build, the program first', Object.keys(form(good).files), ['/app/a.bas', '/app/b.bi']);
+    check('copies', form(good).files['/app/a.bas'] === data, false);
+    check('no text', form({ build: '', files: {} }), { build: '', files: {} });
+    check('a start', form({ start: 3, args: ['a'], more: 1 }), { start: 3, args: ['a'] });
+    const build = (path) => ({ build: path, files: { [path]: data } });
+    for (const bad of [undefined, null, 'x', {}, { build: 1, files: {} }, { build: '/a' }, { build: '/a', files: null }, { build: '/a', files: { '/b': data } }, { build: '/a', files: { '/a': 'x' } }, { build: '', files: { '/a': data } },
+      build('a.bas'), build('/'), build('/a/'), build('//a'), build('/a//b'), build('/a/../b'), build('/./a'), build('/a/..'), build('/a\0b'), build('__proto__'),
+      { start: '1', args: [] }, { start: 1.5, args: [] }, { start: 1 }, { start: 1, args: 'a' }, { start: 1, args: [1] }])
+      check('refused: ' + JSON.stringify(bad)?.slice(0, 60), form(bad), null);
+    check('names like those', [build('/app/..a'), build('/outer/a')].map((r) => 'files' in form(r)), [true, true]);
+    check('where the tools have files, and a long name', [build('/out/a'), build('/out'), build('/kit/x/a'), build('/' + 'a'.repeat(MOST.path))].map((r) => /Save it in another folder/.test(form(r).why)), [true, true, true, true]);
+    check('arguments', [Array(MOST.args).fill(''), Array(MOST.args + 1).fill(''), ['a'.repeat(MOST.text)], ['a'.repeat(MOST.text + 1)]].map((args) => /at most 100 arguments, each of at most 10000 characters/.test(form({ start: 1, args }).why)), [false, true, false, true]);
+    const many = (n) => ({ build: '/0', files: Object.fromEntries(Array.from({ length: n }, (_, i) => ['/' + i, data])) });
+    check('files', [many(MOST.files), many(MOST.files + 1)].map((r) => /too large/.test(form(r).why)), [false, true]);
+    check('bytes', [{}, { '/b': data }].map((more) => /too large/.test(form({ build: '/a', files: { '/a': new Uint8Array(MOST.bytes), ...more } }).why)), [false, true]);
+  },
+
+  async 'a build and a start for the frame'() {
+    let active = true, pressed = true, build, runs = [], bar = [];
+    const press = () => { pressed = true; };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userActivation: { get isActive() { return active; } } } });
+    const builder = { build: (main, files, options) => new Promise((done, failed) => { build = { main, files, options, done, failed }; }), cancel() {} };
+    const panel = { pressed() { const was = pressed; pressed = false; return was; }, say: (text) => bar.push(text), buildingInside: () => (text) => bar.push('done ' + text), runInside: async (program) => { runs.push(program); return 3; } };
+    const make = (missing = '') => new Inside(builder, panel, { missing, own: Own.nested }), answers = [], ask = (i, request) => i.ask(request, (a) => answers.push(a));
+    const good = { build: '/app/a.bas', files: { '/app/a.bas': bytes('x') } }, i = make();
+    let first = ask(i, good);
+    await ask(i, good);
+    check('one at a time', [answers.length, build.options], [0, { keep: false }]);
+    build.done({ wasm: bytes('w'), glue: bytes('g') });
+    await first;
+    check('built', answers.splice(0), [{ status: 0, text: 'Built.\n', program: 1, error: null, again: false }]);
+    active = false;
+    press();
+    await ask(i, { start: 1, args: ['a'] });
+    check('its first start needs no other key', [answers.splice(0), runs.length, runs[0].args, 'shell' in runs[0]], [[{ status: 3 }], 1, ['a'], false]);
+    bar.length = 0;
+    await ask(i, { start: 1, args: [] });
+    press();
+    await ask(i, good);
+    check('without a key', [answers.splice(0).map((a) => [a.status, a.again]), runs.length, bar.map((b) => /Press F5 once more/.test(b))], [[[2, null], [2, true]].map(([s, a]) => [s, a ?? undefined]), 1, [true, true]]);
+    active = true;
+    bar.length = 0;
+    await ask(i, { start: 1, args: [] });
+    await ask(i, good);
+    check('the browser counts one that was on the page', [answers.splice(0).map((a) => a.status), runs.length, bar.length], [[2, 2], 1, 2]);
+    press();
+    await ask(i, { start: 1, args: [] });
+    await ask(i, { start: 1, args: [] });
+    await ask(i, good);
+    check('one key, one start and no build', [answers.splice(0).map((a) => a.status), runs.length], [[3, 2, 2], 2]);
+    press();
+    first = ask(i, good);
+    build.done({ wasm: bytes('w'), glue: bytes('g') });
+    await first;
+    await ask(i, good);
+    check('one key, one build', answers.splice(0).map((a) => a.status), [0, 2]);
+    press();
+    first = ask(i, good);
+    build.failed(Object.assign(new Error('Stopped.'), { kind: 'stopped' }));
+    await first;
+    await ask(i, { start: 2, args: [] });
+    check('what was built and not started does not start by itself after Stop in the next build', [answers.splice(0).map((a) => a.status), runs.length], [[2, 2], 2]);
+    bar.length = 0;
+    await ask(i, { start: 2, args: Array(MOST.args + 1).fill('') });
+    check('too many arguments get an answer', [answers.splice(0), bar.length], [[{ status: 2 }], 1]);
+    await ask(i, { start: 3, args: [] });
+    check('a program that is not there', [answers.splice(0), runs.length], [[{ status: -1 }], 2]);
+    for (const [kind, error, again, shown] of [['program', { line: 7, what: 'no' }, false, ''], ['c', null, false, 'why'], ['memory', null, true, 'why'], ['stopped', null, true, '']]) {
+      bar.length = 0;
+      press();
+      first = ask(i, good);
+      build.failed(Object.assign(new Error('why'), { kind, text: '/app/a.bas:7: error: no' }));
+      await first;
+      check('failed: ' + kind, [answers.splice(0).map((a) => [a.status, a.error, a.again]), bar], [[[2, error, again]], ['done ' + shown]]);
+    }
+    for (const [what, it, request, said] of [['no place', make('Why not.'), good, /^Why not\.$/], ['no text', make(), { build: '', files: {} }, /did not hand over/], ['the IDE again', make(), { build: '/x/A.bas', files: { '/x/A.bas': bytes(''), '/x/IDE/ide_methods.bas': bytes('') } }, /^An IDE inside the IDE inside is not built\./],
+      ['too large', make(), { build: '/a', files: { '/a': new Uint8Array(MOST.bytes + 1) } }, /at most 64 files and 4 MB/]]) {
+      build = null;
+      bar.length = 0;
+      await ask(it, request);
+      check(what, [build, answers.splice(0).map((a) => [a.status, a.again]), bar.length, said.test(bar[0])], [null, [[2, false]], 1, true]);
+    }
+  },
+
+  async 'the commands in the frame'() {
+    const t = page({ '/app/internal/temp/web-ide.txt': 'mark\n/app/\n\n', '/app/internal/temp/web-ide.bas': "'$INCLUDE:'x.bi'\n", '/app/x.bi': 'x', '/app/log.txt': '' });
+    const asked = [];
+    let answer = { status: 0, text: 'log\n', program: 5, error: null, again: false };
+    const shell = inside(async (request) => { asked.push(request); return answer; });
+    const get = (path) => (t.kept.has(path) ? string(t.kept.get(path)) : null), MAKE = "make OS=lnx EXE='./un titled' >> internal/temp/log.txt";
+    check('others', [shell('chmod +x a'), shell('command -v xterm'), shell('command -v x'), shell('rm a'), shell('find a | sort'), shell('./x')], [0, 0, 1, -1, -1, -1]);
+    check('none of them to the page', asked, []);
+    check('pwd', [shell('pwd > /app/internal/temp/root.txt'), get('/app/internal/temp/root.txt')], [0, '/app\n']);
+    check('make', [await shell(MAKE), asked.length, asked[0].build, Object.keys(asked[0].files)], [0, 1, '/app/untitled.bas', ['/app/untitled.bas', '/app/x.bi']]);
+    check('the program is there', /^Built by QBooster/.test(get('/app/un titled')), true);
+    answer = { status: 7 };
+    check('it starts', [await shell("'/app/un titled' a 'b c'"), asked[1]], [7, { start: 5, args: ['a', 'b c'] }]);
+    check('at once when the IDE does not wait', [shell("xterm -e '/app/un titled'", true), asked[2]], [0, { start: 5, args: [] }]);
+    answer = { status: 2, text: '', error: { line: 4, what: 'no' }, again: true };
+    check('an error', [await shell(MAKE), get('/app/internal/temp/web-ide.err'), get('/app/internal/temp/web-ide.again')], [2, '4\nno\n', '']);
+    t.kept.delete('/app/internal/temp/web-ide.bas');
+    answer = { status: 2 };
+    check('no text', [await shell(MAKE), asked.at(-1)], [2, { build: '', files: {} }]);
+    check('the error of an included file', firstError('/a/x.bi:3: error: no', '/a/m.bas', bytes("1\n'$include:'x.bi'")), { line: 2, what: 'no (line 3 of the included file x.bi)' });
   },
 
   'the stand-ins'() {

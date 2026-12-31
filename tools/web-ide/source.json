@@ -10,8 +10,8 @@
   "append": "qb64pe.bas",
   "insertions": [
     {"file":"ide/wiki/wiki_methods.bas","line":1157,"text":"CALL web_ide_help: GOTO oneLastChance"},
-    {"file":"utilities/build.bas","line":20,"text":"web_ide_source"},
-    {"file":"qb64pe.bas","line":385,"text":"DIM SHARED web_ide_queued AS LONG, web_ide_device AS LONG, web_ide_passing AS LONG, web_ide_stopped AS LONG"},
+    {"file":"utilities/build.bas","line":20,"inside":true,"text":"web_ide_source"},
+    {"file":"qb64pe.bas","line":385,"inside":true,"text":"DIM SHARED web_ide_queued AS LONG, web_ide_device AS LONG, web_ide_passing AS LONG, web_ide_stopped AS LONG"},
     {"file":"qb64pe.bas","line":828,"text":"IF web_ide_pass& THEN a$ = \"Stopped\": GOTO errmes"},
     {"file":"ide/ide_methods.bas","line":545,"text":"web_ide_recover"},
     {"file":"ide/ide_methods.bas","line":1245,"text":"web_ide_queued = 0: web_ide_stopped = 0"},
@@ -24,7 +24,7 @@
     {"file":"ide/ide_methods.bas","line":6642,"text":"web_ide_place"},
     {"file":"ide/ide_methods.bas","line":12778,"text":"web_ide_written f$"},
     {"file":"ide/ide_methods.bas","line":18326,"text":"IF k = 0 AND web_ide_queued <> 0 THEN web_ide_queued = SHELL(\"web-ide-keys\")"},
-    {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_again& THEN compfailed = 0: sendc$ = CHR$(6): GOTO sendcommand"},
-    {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_error& THEN compfailed = 0: GOTO ideerror"}
+    {"file":"qb64pe.bas","line":13529,"inside":true,"text":"IF compfailed THEN IF web_ide_again& THEN compfailed = 0: sendc$ = CHR$(6): GOTO sendcommand"},
+    {"file":"qb64pe.bas","line":13529,"inside":true,"text":"IF compfailed THEN IF web_ide_error& THEN compfailed = 0: GOTO ideerror"}
   ]
 }

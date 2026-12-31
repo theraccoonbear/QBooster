@@ -6,6 +6,7 @@
 //   const { wasm, glue } = await builder.build('program.bas', { 'program.bas': source });
 //   builder.cancel();        // stops a build; build() then fails with the kind 'stopped'
 //
+// build(main, files, { keep: false }) leaves the objects that are kept as they are.
 // build(main, files): files by a path relative to the folder the program is translated in, or absolute, as
 // text or bytes; main is one of them. It gives { wasm, glue, parts, compiled, text, memory, ms }: the module, the
 // kit's script that runs it, both as bytes, the number of parts of C, the names of those compiled now, what
@@ -120,13 +121,13 @@ export class Builder {
     this.#options = { workers, level, locals, seconds, onprogress };
   }
 
-  async build(main, files) {
+  async build(main, files, { keep = true } = {}) {
     if (this.#build)
       throw new Error('a build is running');
     const stop = this.#build = new AbortController();
     const stopped = new Promise((_, reject) => stop.signal.addEventListener('abort', () => reject(stop.signal.reason)));
     try {
-      return await Promise.race([this.#steps(main, files, stop.signal), stopped]);
+      return await Promise.race([this.#steps(main, files, keep, stop.signal), stopped]);
     } catch (e) {
       // the other parts' compiles are of no use, and no new one starts
       stop.abort(e);
@@ -144,7 +145,7 @@ export class Builder {
     return this.#build !== null;
   }
 
-  async #steps(main, files, signal) {
+  async #steps(main, files, keep, signal) {
     const { workers, level, locals } = this.#options, ms = {};
     const onprogress = (...at) => {
       if (!signal.aborted)
@@ -223,7 +224,8 @@ export class Builder {
     }));
     step('compile');
     // only this program's objects: an editor's older versions would pile up
-    this.#objects = new Map([...objects.values()].map((o) => [o.key, o.object]));
+    if (keep)
+      this.#objects = new Map([...objects.values()].map((o) => [o.key, o.object]));
 
     onprogress('link');
     const input = Object.fromEntries([...objects].map(([name, o]) => ['/w/' + name.replace(/c$/, 'o'), o.object]));

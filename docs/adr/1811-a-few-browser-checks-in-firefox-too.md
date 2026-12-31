@@ -33,7 +33,8 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `phonedevice` | the same by touch, upright and on its side: the buttons cover nothing, and the keyboard stays open |
    | `phonehelp` | the same as `help` by touch |
    | `hidden` | F5, and then another tab in front: the program is built all the same (ADR-1929) |
-   | `own` | the IDE's own source is loaded from a stand-in for its host, changed, built and run, with the time and the memory (ADR-1929) |
+   | `own` | the IDE's own source is loaded from a stand-in for its host, changed, built and run, with the time and the memory (ADR-1929), and programs are built and run in that IDE (ADR-1930) |
+   | `lookalike` | a program that only has the place and a file name of that source gets nothing by it (ADR-1930) |
    | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |
 
    `sound` is new and runs in Chrome too. The page is only the one with JSPI, as the IDE has no other.
