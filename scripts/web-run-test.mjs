@@ -629,7 +629,7 @@ const checks = {
     await t.page.touchScreen(390, 844);
     const { tap, box, key } = touching(t);
     await t.page.eval('document.getElementById("source").value = ' + JSON.stringify(
-      '$CONSOLE\nLOCATE 1, 1, 1\n_DEST _CONSOLE\nDO: _LIMIT 100: k& = _KEYHIT: IF k& > 0 THEN PRINT k&;\nLOOP UNTIL k& = 27\nSYSTEM\n') + '; 1');
+      '$CONSOLE\nLOCATE 1, 1, 1\n_DEST _CONSOLE\nDO: _LIMIT 100: k& = _KEYHIT: IF k& > 0 THEN PRINT k&\nLOOP UNTIL k& = 27\nSYSTEM\n') + '; 1');
     const [left, top, right, bottom] = await box('document.getElementById("run")');
     await tap((left + right) / 2, (top + bottom) / 2);
     await t.wait('running', 'error');
@@ -644,7 +644,7 @@ const checks = {
         await key(name);
       await t.page.insertText(c);
       want.push(...codes);
-      const all = want.map((n) => ` ${n} `).join('');
+      const all = want.map((n) => ` ${n} \n`).join('');
       await until('the keys', async () => (await t.output()).length >= all.length, 3000).catch(() => {});
       expect([...held, c].join('+'), await t.output(), all);
     }
