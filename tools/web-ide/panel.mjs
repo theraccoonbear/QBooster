@@ -131,9 +131,11 @@ export class Panel {
       const p = this.#program;
       if (p?.cancel)
         p.cancel();
-      // the second press of a double click was for what has just gone
       else if (p && performance.now() - p.since > MOMENT)
         this.#close();
+      // the second press of a double click was for what has just gone, and has taken the focus to the button
+      else if (p)
+        (p.ended ? at('ide-program') : p.frame).focus();
     });
     // a press on the page is not one in the IDE inside, though the browser takes it for both
     for (const type of ['keydown', 'pointerdown'])

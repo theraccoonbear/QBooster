@@ -2671,7 +2671,7 @@ async function runsInside(t, bar, mark) {
   await twice();
   await t.ide('window.__reply = (m) => (m.tool === "clang" ? { data: null } : null); 1');
   await t.type("'once more\n");
-  await ide(/PRINT "twice"/i);
+  await ide(/'once more/);
   await t.press('F5');
   await says(/^The IDE inside builds your program: Compiling\. Stop ends only the build\.$/);
   await twice();
