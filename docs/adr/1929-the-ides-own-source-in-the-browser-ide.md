@@ -66,7 +66,21 @@ A tool that runs out of memory ends the build with a message that says so, and t
 - `scripts/web-ide-own-test.mjs` (`make test`), without a browser: the requests and what they carry, a host that is not there, says nothing or sends something else, Stop, changed and missing files, what is built, and each stand-in.
 - The check `own` of `scripts/web-ide-test.mjs`, in Chrome (job `web-ide`) and Firefox (job `web-firefox`), with a server of another origin in place of the host, which serves the installed copy: all of the above in the page, an edited menu that the built IDE then shows, Stop before the build, no memory in the build, the message at F5 inside, and the text after the loss of the page. No check asks the real host.
 
-@FIGURES@
+Measured by that check in CI (run 52877952764; GitHub's runners, so a guide for a desktop computer only):
+
+| | Chrome | Firefox |
+|---|---|---|
+| the files, from the stand-in on the same machine | 3.1 s | 1.9 s |
+| the IDE's check of the program, after Run | 35 s | 22 s (45 s in another run) |
+| the build | 16.5 s | 13.4 s |
+| the IDE inside is on the screen after | 0.6 s | 0.3 s |
+| longest time without a sign of progress | 0.8 s | 0.4 s |
+| longest time without an answer of the page | 0.7 s | 0.4 s |
+| memory of the browser, all its processes, at most: before the build | 618 MB | 1223 MB |
+| in the build | 990 MB | 2242 MB |
+| with the IDE inside | 1010 MB | 1385 MB |
+
+The largest tool has 234 MB in both. No phone was measured.
 
 ## Consequences
 
