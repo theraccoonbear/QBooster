@@ -167,14 +167,15 @@ class Session {
 }
 
 export class Browser {
-  static async launch(chrome, { log = () => {}, width = 1280, height = 800, args = [] } = {}) {
+  // throttled: a tab that is not in front is slowed down, as Chrome does it for a person
+  static async launch(chrome, { log = () => {}, width = 1280, height = 800, args = [], throttled = false } = {}) {
     const b = new Browser();
     b.dir = mkdtempSync(join(tmpdir(), 'qbooster-chrome-'));
     b.log = log;
     // --no-sandbox: the container has no user namespaces for Chrome's sandbox
     b.proc = spawn(chrome, [
       '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-      '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+      ...(throttled ? [] : ['--disable-background-timer-throttling', '--disable-renderer-backgrounding']),
       `--window-size=${width},${height}`, '--remote-debugging-port=0', `--user-data-dir=${b.dir}`, ...args, 'about:blank',
     ], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // for names of files that are not ASCII
     let err = '';

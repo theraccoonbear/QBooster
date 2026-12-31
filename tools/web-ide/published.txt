@@ -26,6 +26,9 @@ run/program/program.js
 run/worker.mjs
 web-ide/files.mjs
 web-ide/help.mjs
+web-ide/own-files.mjs
+web-ide/own.mjs
 web-ide/panel.mjs
 web-ide/shell.mjs
+web-ide/standins.mjs
 web-ide/unsaved.mjs

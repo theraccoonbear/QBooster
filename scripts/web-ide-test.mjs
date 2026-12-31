@@ -84,11 +84,14 @@ const CODES = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']
 const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() : /^\d$/.test(c) ? 'Digit' + c : c);
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
 const TOUCH = 'Module.qbrtState().touch';
+// 'open true' with the phone's keyboard, 'bar false' with the bar alone, 'closed false' with neither
+const KEYBOARD = '(({ state, area }) => state + " " + (document.activeElement === area))(' + TOUCH + ')';
 
 class Ide {
   // args: what the IDE is started with. No address can say that, so they go in as if they were the build's.
   // query: more of the address; phone: on a phone's screen, upright
-  async open(browser, files = {}, args = '', query = '', { phone = false } = {}) {
+  // silent: without sound, as Firefox does not slow down the timers of a page that has it on
+  async open(browser, files = {}, args = '', query = '', { phone = false, silent = false } = {}) {
     const t = this;
     t.phone = phone;
     t.chrome = browser;
@@ -106,6 +109,7 @@ class Ide {
       // no check asks another server than its own
       window.__wiki = 'http://127.0.0.1:${wiki.port}';
       { const was = window.fetch; window.fetch = function (address, ...rest) { return was.call(this, String(address).startsWith('https:') ? __wiki + String(address).replace(/^https:\\/\\/[^/]*/, '') : address, ...rest); }; }
+      ${silent ? 'window.AudioContext = undefined;' : ''}
       ${phone ? VIEW : ''};
       for (const name of ['readText', 'read']) { const was = navigator.clipboard?.[name]; if (was) navigator.clipboard[name] = function () { __reads++; return was.call(this); }; }
       // the browser's keys in the page and in the frame of a program: seen, and taken from the browser
@@ -194,6 +198,33 @@ class Ide {
     // on the site it begins with the button
     await until('the next visit', () => t.page.eval('!window.__old && !!(window.qbrtPage || document.getElementById("open"))').catch(() => false));
     await t.enter(files);
+  }
+
+  // The page is hidden, and seen again: in Firefox another tab is in front; in Chrome, which has each tab in a window of
+  // its own when it is headless, the window is minimized
+  async hide() {
+    if (opt.firefox)
+      await this.chrome.page('about:blank');
+    else {
+      await this.page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+      await this.windowState('minimized');
+    }
+    await until('a hidden page', () => this.page.eval('document.hidden'), 5000);
+  }
+
+  async unhide() {
+    if (opt.firefox)
+      await this.page.send('browsingContext.activate', { context: this.page.context });
+    else {
+      await this.windowState('normal');
+      await this.page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    }
+    await until('a page that is seen', () => this.page.eval('!document.hidden'), 5000);
+  }
+
+  async windowState(windowState) {
+    const { windowId } = await this.page.send('Browser.getWindowForTarget');
+    await this.page.send('Browser.setWindowBounds', { windowId, bounds: { windowState } });
   }
 
   // Whether the IDE asks if it is to recover a program; answer: the key for Yes or No
@@ -373,7 +404,11 @@ class Ide {
 
   async run() {
     expect('the build', await this.make(), 0);
-    await until('the program', () => this.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 60000);
+    await this.started();
+  }
+
+  started() {
+    return until('the program', () => this.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 60000);
   }
 
   async inFrame(expression) {
@@ -409,7 +444,12 @@ class Ide {
   // of the IDE's WebAssembly, the largest tool of the last build, and all processes of the browser, their
   // shared pages counted once
   async memory() {
-    const [wasm, tool] = await this.ide('[HEAPU8.length, qbrtIde.built.memory]');
+    const [wasm, tool] = await this.ide('[HEAPU8.length, qbrtIde.built.memory]'), all = this.browserMemory();
+    const mb = (n) => Math.round(n / 1048576) + ' MB';
+    return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, ${opt.firefox ? 'Firefox' : 'Chrome'} in all ${mb(all)}`;
+  }
+
+  browserMemory() {
     let all = 0;
     for (const pid of readdirSync('/proc').filter((p) => /^\d+$/.test(p)))
       try {
@@ -418,8 +458,7 @@ class Ide {
       } catch {
         // ended, or not ours
       }
-    const mb = (n) => Math.round(n / 1048576) + ' MB';
-    return `memory: IDE ${mb(wasm)}, largest tool ${mb(tool)}, ${opt.firefox ? 'Firefox' : 'Chrome'} in all ${mb(all)}`;
+    return all;
   }
 }
 
@@ -435,6 +474,31 @@ const ASKED = ['What is your name? Ada', 'How old are you? 36', 'Hello, Ada! Nex
 // whatever qbooster learns, since qb64pe has no such name either
 const refuse = (t) => t.ide(`window.__alter = (m) => { if (m.tool === 'qbooster') for (const f in m.files)
   m.files[f] = new TextEncoder().encode(new TextDecoder().decode(m.files[f]).replaceAll('refused', '_refused')); }; 1`);
+
+// The place that the IDE's source comes from (docs/adr/1929-*.md): the files of the installed QB64-PE, from another origin,
+// as the project's own host serves them. harm(name): null, or what goes wrong with the file
+async function sourceHost() {
+  const from = (process.env.QBOOSTER_QB64PE_DIR ?? '/opt/qb64pe') + '/source/', host = { requests: [], harm: () => null };
+  const server = createServer(({ method, url, headers, socket }, response) => {
+    const name = decodeURIComponent(url).replace(/^\/source\//, ''), harm = host.harm(name);
+    host.requests.push({ method, name, headers });
+    if (harm === 'gone')
+      return socket.destroy();
+    if (harm === 'silent')
+      return;
+    const head = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
+    if (harm === 'missing')
+      return response.writeHead(404, head).end();
+    const data = readFileSync(from + name);
+    if (harm === 'wrong')
+      data[1000] ^= 1;
+    response.writeHead(200, head).end(data);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  host.url = `http://127.0.0.1:${server.address().port}/source/`;
+  host.close = () => { server.closeAllConnections(); server.close(); };
+  return host;
+}
 
 // The wiki of the IDE's help, or what stands in for it: the real one is never asked. Every request with https goes here
 // (Ide.open). mode: what it does with one; got: what it was asked for
@@ -456,15 +520,14 @@ wiki.server = createServer((request, response) => {
   response.writeHead(200, { ...open, 'content-type': 'text/html; charset=UTF-8' }).end(`<html><textarea id="wpTextbox1" name="wpTextbox1">${text}</textarea></html>`);
 });
 const HELPED = ['PRINT', 'BEEP', 'CLS', 'COLOR', 'LOCATE', 'SCREEN', 'SLEEP'];
-for (const at of ['closed', 'port']) {
-  const server = at === 'port' ? wiki.server : createServer();
+// closed: where nobody listens. Both listen first, or the wiki could get the port that has just become free (#943)
+const nobody = createServer();
+for (const [at, server] of [['closed', nobody], ['port', wiki.server]]) {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   wiki[at] = server.address().port;
-  if (at === 'port')
-    server.unref();
-  else
-    server.close();
 }
+nobody.close();
+wiki.server.unref();
 
 // Help pages opened by a person, with on: press(...keys), close() the box of the page, word(name) in place of the
 // program, with the cursor on it
@@ -734,25 +797,16 @@ const checks = {
     await t.bar('open');
     await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
     await t.ide('qbCover(340)');
-    const typing = () => t.ide('((touch) => touch.state === "open" && document.activeElement === touch.area)(' + TOUCH + ')');
-    let kept = 0, gone = 0;
     const on = {
       async press(...pressed) {
         for (const k of pressed)
           await (k.length > 1 ? t.bar(keys[k] ?? k) : t.write(k));
       },
-      // the tap can take the phone's keyboard away, as any button of a page can; the bar brings it back
       async close() {
         const [left, top, right, bottom] = await t.box('document.getElementById("ide-button")');
         await t.tap((left + right) / 2, (top + bottom) / 2);
         await until('the box to close', async () => (await t.state()).split('|')[1] === 'no box', 5000);
-        if (await typing())
-          kept++;
-        else {
-          gone++;
-          await t.bar('type');
-          await until('the keyboard again', typing, 5000);
-        }
+        expect('the keyboard after Close', await t.ide(KEYBOARD), 'open true');
       },
       async word(name) {
         await t.bar('Ctrl');
@@ -768,7 +822,73 @@ const checks = {
     await t.bar('Run');
     await until('the program', () => t.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 120000);
     expect('the output of a run after help', await t.output(), 'after help\n');
-    return note + `; Close of the box left the keyboard ${kept} times and took it ${gone} times`;
+    return note;
+  },
+
+  // A tap on a button beside the IDE leaves the phone's keyboard as it was, open or not: Close, Stop during a build,
+  // Close of an unsaved text. And with the page's own listener out of the way it does not (docs/adr/1779-*.md)
+  async phoneclose(t) {
+    const button = 'document.getElementById("ide-button")';
+    const tap = async (what) => {
+      const [left, top, right, bottom] = await t.box(what);
+      await t.tap((left + right) / 2, (top + bottom) / 2);
+    };
+    const close = async (what, want) => {
+      await t.ide('Module.qbrtState().shell("not-a-command", false); 1');
+      await until('a box', async () => (await t.state()).split('|')[1].endsWith('does not have: not-a-command'), 5000);
+      await tap(button);
+      await until('no box', async () => (await t.state()).split('|')[1] === 'no box', 5000);
+      expect(what, await t.ide(KEYBOARD), want);
+    };
+    await t.type("'here");
+    await t.settled();
+    await t.stored();
+    await t.visit();
+    expect('a question', await t.recovers('n'), true);
+    expect('an unsaved text', /./.test(await t.offers()), true);
+
+    await close('the keyboard after Close, closed before', 'closed false');
+    // with the mouse, while another button has the focus: it goes back to the IDE
+    await t.ide('Module.qbrtState().shell("not-a-command", false); 1');
+    await until('a box', async () => (await t.state()).split('|')[1] !== 'no box', 5000);
+    await t.press('Shift', 'F6');
+    expect('the focus after Shift+F6', await t.ide('document.activeElement.id'), 'ide-open');
+    await t.click('ide-button');
+    expect('the focus after a click on Close', await t.ide('document.activeElement.tagName'), 'BODY');
+    await t.type("'keys ");
+    await t.settled();
+    await t.shows("'keys");
+    expect('the keyboard after the mouse', await t.ide(KEYBOARD), 'closed false');
+    await t.bar('open');
+    await until('the keyboard', async () => await t.ide(KEYBOARD) === 'open true');
+    await t.ide('qbCover(340)');
+    await tap("[...document.querySelectorAll('#ide-offers button')].find((b) => b.textContent === 'Close')");
+    await until('no unsaved text', async () => await t.offers() === '', 5000);
+    expect('the keyboard after Close of an unsaved text', await t.ide(KEYBOARD), 'open true');
+    await close('the keyboard after Close', 'open true');
+    await t.write("'typed");
+    await t.settled();
+    await t.shows("'typed");
+
+    await t.ide('window.__reply = (m) => (m.tool === "clang" ? { data: null } : null); __runs.length = 0; 1');
+    await t.bar('Run');
+    await until('the C compiler', () => t.ide('__runs.includes("clang")'), 60000);
+    await tap(button);
+    await until('the end of the build', async () => (await t.commands('make')).at(-1) === 2);
+    expect('the keyboard after Stop', await t.ide(KEYBOARD), 'open true');
+    await t.settled();
+    await t.write('more');
+    await t.settled();
+    await t.shows("'typedmore");
+
+    await t.ide('qbCover(0)');
+    await until('the phone\'s own key that closes it', async () => await t.ide(KEYBOARD) === 'bar false', 5000);
+    await close('the keyboard after Close, put away before', 'bar false');
+
+    await t.bar('type');
+    await until('the keyboard again', async () => await t.ide(KEYBOARD) === 'open true', 5000);
+    await t.ide('window.addEventListener("mousedown", (e) => e.stopPropagation(), true); 1');
+    await close('the keyboard after Close of a page without the listener', 'bar false');
   },
 
   // The site's page: what it says before anything is downloaded, one version and no other place, the notices,
@@ -1321,6 +1441,84 @@ const checks = {
     await t.works('a stopped program');
   },
 
+  // Stop before a build, in an included file: a key pressed before it starts nothing, the next F5 begins again
+  async stopkeys(t) {
+    const checking = () => until('the box', async () => /^The IDE checks the program, .*: large\.bi, line [\d,]+$/.test((await t.state()).split('|')[1]), 20000);
+    const stops = async (what, stop = () => t.click('ide-button')) => {
+      await stop();
+      await until('the keys to be read, ' + what, () => t.ide('!Module.qbrtState().events.some((e) => e[0] === 1)'), 20000);
+      await t.shows('Stopped');
+      // a check that began again would show its box after half a second
+      await sleep(1500);
+      expect(what, [await t.state(), (await t.commands('make')).length].join(), 'no program|no box|0,0');
+      expect('the message, ' + what, (await t.lines()).some((l) => /Stopped/.test(l)), true);
+    };
+    await t.shows('large.bi');
+    await t.press('F5');
+    await checking();
+    await t.press('F5');
+    await t.press('F11');
+    await stops('F5, then F5 and F11');
+    // the IDE reads its keys at each line, so these wait only when they come in one moment with Stop, as after a moment
+    // in which the page was busy: here while it asks whether to go on
+    await t.press('F5');
+    await checking();
+    await stops('F5, then F5, F11 and Stop in one moment', () => t.ide(`{
+      const s = Module.qbrtState(), was = s.shell;
+      s.shell = (line, nowait) => {
+        if (line.startsWith('web-ide-pass ')) {
+          s.shell = was;
+          for (const code of ['F5', 'F11'])
+            for (const type of ['keydown', 'keyup'])
+              window.dispatchEvent(new KeyboardEvent(type, { key: code, code, cancelable: true }));
+          document.getElementById('ide-button').click();
+        }
+        return was(line, nowait);
+      };
+    } 1`));
+    // the check after a change, which nobody sees, and F5 in it
+    await t.type("'");
+    await sleep(500);
+    await t.press('F5');
+    await checking();
+    await stops('F5 in the check after a change');
+    await t.press('F5');
+    await checking();
+    await stops('F5 after Stop');
+    await t.works('Stop in the check');
+  },
+
+  // The check before a build in a tab that is not in front, where the browser slows the page's timers down
+  async hidden(t) {
+    const make = async (hide) => {
+      const before = (await t.commands('make')).length;
+      await t.type("'");
+      await t.press('F5');
+      let timers = 0;
+      if (hide) {
+        await t.hide();
+        expect('builds before the page was hidden', (await t.commands('make')).length, before);
+        timers = await t.ide('new Promise((done) => { const start = performance.now(); setTimeout(() => setTimeout(() => setTimeout(() => done(performance.now() - start), 10), 10), 10); })');
+      }
+      await until('the build', async () => (await t.commands('make')).length > before, 60000);
+      const ms = Math.round(await t.ide('qbrtIde.times.start - __f5'));
+      if (hide)
+        await t.unhide();
+      await t.started();
+      expect('the output', await t.output(), 'built\n');
+      await t.press('Enter');
+      expect('the page after the program', await t.state(), 'no program|no box|0');
+      await t.settled();
+      return [ms, timers];
+    };
+    await t.ide("window.addEventListener('keydown', (e) => { if (e.code === 'F5') window.__f5 = performance.now(); }, true); 1");
+    await t.shows("'line 2");
+    await t.settled();
+    const [seen] = await make(false), [hidden, timers] = await make(true);
+    expect('three timers of 10 ms in the hidden page took a second or more', timers >= 1000 || timers, true);
+    return `from F5 to the build ${seen} ms, in a hidden tab ${hidden} ms`;
+  },
+
   async again(t) {
     await t.type('$CONSOLE:ONLY\nPRINT "again"\nSYSTEM\n');
     await t.settled();
@@ -1349,6 +1547,7 @@ const checks = {
     const tap = async (id) => {
       const [left, top, right, bottom] = await t.box(`document.getElementById('${id}')`);
       await t.tap((left + right) / 2, (top + bottom) / 2);
+      expect('the keyboard after a tap on ' + id, await t.ide(KEYBOARD), 'open true');
     };
     const press = async (key) => {
       const name = key === 'F5' ? 'Run' : key;
@@ -1356,15 +1555,7 @@ const checks = {
         await t.bar('more');
       await t.bar(name);
     };
-    const write = async (text) => {
-      // Stop took the focus, and with it the phone's keyboard
-      if (await t.ide(`document.activeElement !== ${TOUCH}.area`)) {
-        await t.bar('type');
-        await until('the keyboard', () => t.ide(`document.activeElement === ${TOUCH}.area && ${TOUCH}.state === 'open'`), 5000);
-      }
-      await t.write(text);
-    };
-    await again(t, { press, write, tap });
+    await again(t, { press, write: (text) => t.write(text), tap });
     expect('its output', await t.output(), 'again\n');
   },
 
@@ -2199,6 +2390,150 @@ const checks = {
     await t.shows(/PRINT "unsaved"/i);
   },
 
+  // The IDE's own source (docs/adr/1929-*.md): it comes only after Load and says nothing about the person, all of it or
+  // nothing; changed, it is built, and the IDE that comes out starts in the frame. Nothing of the text is printed here
+  async own(t) {
+    const root = '/home/web_user/qb64pe-4.5.0/source', METHODS = root + '/ide/ide_methods.bas', host = await sourceHost();
+    const box = async () => (await t.state()).split('|')[1];
+    const says = (what, ms = 20000) => until('the page to say ' + what, async () => what.test(await box()), ms);
+    const files = () => t.ide(`(function count(path) {
+      return !FS.analyzePath(path).exists ? 0 : FS.readdir(path).filter((n) => !/^\\.\\.?$/.test(n)).reduce((sum, n) => sum + (FS.isDir(FS.stat(path + '/' + n).mode) ? count(path + '/' + n) : 1), 0); })('${root}')`);
+    const has = (text) => t.ide(`new TextDecoder('windows-1252').decode(FS.readFile('${METHODS}')).includes(${JSON.stringify(text)})`);
+    const makes = () => t.commands('make');
+    const load = async (button) => { await t.click('ide-own'); await until('the box', async () => (await t.offers()) !== '', 5000); await t.answer(button); };
+    let most = 0;
+    const memory = setInterval(() => { most = Math.max(most, t.browserMemory()); }, 500);
+    const times = {}, time = async (name, wait) => { const start = Date.now(); await wait(); times[name] = ((Date.now() - start) / 1000).toFixed(1) + ' s'; };
+    const mark = () => { const was = Math.round(most / 1048576); most = 0; return was; };
+    try {
+      await t.ide(`window.qbrtOwnSource = '${host.url}'; document.cookie = 'person=1'; 1`);
+      await t.click('ide-own');
+      await until('the box', async () => (await t.offers()) !== '', 5000);
+      for (const what of [/40 files, 2\.7 MB/, /come from raw\.githubusercontent\.com/, /says nothing about you/, /a phone may not have it/, /not quite the unchanged program/])
+        expect('the box says ' + what, what.test(await t.offers()), true);
+      await t.answer('Close');
+      expect('requests before Load', host.requests.length, 0);
+
+      for (const [harm, said] of [['missing', /ide_methods\.bas: the server answered 404\./], ['wrong', /ide_methods\.bas is not the file of QB64-PE 4\.5\.0: its checksum differs\./], ['gone', /ide_methods\.bas: the connection failed\./]]) {
+        host.harm = (name) => (name === 'ide/ide_methods.bas' ? harm : null);
+        await load('Load');
+        await says(said);
+        expect('files after ' + harm, await files(), 0);
+        await t.click('ide-button');
+      }
+      host.harm = (name) => (name === 'ide/ide_methods.bas' ? 'silent' : null);
+      await load('Load');
+      await says(/^Loading the IDE's source: \d+ of 40 files$/);
+      await t.click('ide-button');
+      await says(/^no box$/);
+      expect('files after Stop', await files(), 0);
+
+      host.harm = () => null;
+      host.requests.length = 0;
+      await time('load', async () => { await load('Load'); await until('the files', async () => await files() === 40, 60000); });
+      await time('open', () => until('the IDE to open it', async () => (await t.lines()).some((l) => /qb64pe\.bas/.test(l)), 60000));
+      await t.settled();
+      expect('each file once', [host.requests.length, new Set(host.requests.map((r) => r.name)).size].join(), '40,40');
+      expect('what the requests say', host.requests.flatMap((r) => [r.method, ...Object.keys(r.headers)]).filter((n) => n !== 'GET' && (/^[A-Z]/.test(n) || /cookie|authorization|referer/.test(n))).join(), '');
+      expect('requests to elsewhere', t.requests.filter((url) => !/^(http:\/\/127\.0\.0\.1:|blob:|data:)/.test(url)).join(), '');
+      expect('the page', await t.state(), 'no program|no box|0');
+
+      // an included file as Save leaves it, and the program itself without Save
+      expect('a text of the IDE', await has('= "Search": i'), true);
+      await t.ide(`{ const text = FS.readFile('${METHODS}'), from = '= "Search": i', at = Array.from(text).map((c) => String.fromCharCode(c)).join('').indexOf(from);
+        text.set(new TextEncoder().encode('= "Sought": i'), at); FS.writeFile('${METHODS}', text); } 1`);
+      await t.type("'mine\n");
+      await t.shows("'mine");
+      const CHECK = /^The IDE checks the program, (first|second) time of two: (\S+), line [\d,]+$/;
+      await time('until a sign of progress', async () => { await t.press('F5'); await says(CHECK, 30000); });
+      await until('an included file', async () => !['qb64pe.bas', undefined].includes(CHECK.exec(await box())?.[2]), 120000);
+      await time('Stop before the build', async () => { await t.click('ide-button'); await says(/^no box$/, 10000); });
+      await t.shows('Stopped');
+      await t.settled();
+      expect('builds after Stop', (await makes()).length, 0);
+
+      // no memory for the C compiler: the text is still there, and the next F5 builds at once
+      await t.ide(`window.__reply = (m) => (m.tool === 'clang' ? { data: { text: '', files: {}, memory: 0, status: 'trap', reason: 'RangeError: WebAssembly.Memory(): out of memory' } } : null); __pause = 0; 1`);
+      mark();
+      let last = '', since = Date.now(), still = 0;
+      await time('check', async () => {
+        await t.press('F5');
+        await until('the build', async () => {
+          const now = await box();
+          if (now !== last) {
+            // a box is there half a second after F5
+            still = Math.max(still, last && last !== 'no box' ? Date.now() - since : 0);
+            since = Date.now();
+            last = now;
+          }
+          return (await makes()).length;
+        }, 300000);
+      });
+      still = Math.max(still, Date.now() - since);
+      const pause = Math.round(await t.ide('__pause')), checking = mark();
+      expect('the longest time without progress in the box is too long', still > 5000 ? still : 0, 0);
+      await until('the end of the build', async () => (await makes()).at(-1) !== null, 120000);
+      await says(/ran out of memory[^]* The IDE and your text are as they were\./);
+      await t.click('ide-button');
+      await t.ide('window.__reply = null; 1');
+      await t.settled();
+      await t.shows("'mine");
+
+      mark();
+      await t.press('F5');
+      await until('the next build', async () => (await makes()).length === 2, 10000);
+      await until('its end', async () => (await makes()).at(-1) !== null, 300000);
+      expect('the build', (await makes()).at(-1), 0);
+      const building = mark(), built = await t.ide('({ ...qbrtIde.built.ms, all: qbrtIde.times.built, parts: qbrtIde.built.parts, memory: qbrtIde.built.memory })');
+      const shows = (what, ms = 60000) => until('the IDE inside to show ' + what, async () => read(await t.inFrame(SCREEN).catch(() => [])).some((l) => what.test(l)), ms);
+      await time('the IDE inside', () => shows(/File +Edit +View +Sought/));
+      const bar = () => t.ide('document.getElementById("ide-state").textContent');
+      expect('the bar', await bar(), /^The IDE that you have built is running\./);
+      await t.press('Escape');
+      await t.type('FOR i = 1 TO\nPRINT 2\n');
+      await shows(/ on line \d/);
+      await t.press('Control', 'a');
+      await t.press('Delete');
+      await t.type('print 6*7\n');
+      await shows(/print 6 \* 7/i);
+      await t.press('F5');
+      await until('the bar to say what F5 does there', async () => /^An IDE inside the IDE cannot run programs\./.test(await bar()), 30000);
+      const running = mark();
+      await t.click('ide-stop');
+      expect('the page after Stop', await t.state(), 'no program|no box|0');
+      await t.shows("'mine");
+
+      // the page goes, in Chrome as when a browser has no memory left, and the text comes back
+      await t.stored();
+      await until('the files to be stored', () => t.ide('Module.qbrtStorageIdle()'), 20000);
+      await t.visit({}, !opt.firefox);
+      // the text has 1.2 MB: the IDE is on the screen before the browser has given it back
+      await until('a question about the text', () => t.recovers(), 15000).catch(async (e) => {
+        const records = (await t.records()).map((r) => [r.tries, r.text.length]), locks = await t.ide('navigator.locks.query().then((l) => l.held.length)');
+        failures.push(e.message + ': records ' + JSON.stringify(records) + ', locks ' + locks);
+      });
+      await t.recovers('y');
+      await t.shows("'mine");
+      await t.press('Control', 's');
+      await t.settled();
+      await t.ide(`window.qbrtOwnSource = '${host.url}'; 1`);
+      host.requests.length = 0;
+      await t.click('ide-own');
+      await until('the box', async () => (await t.offers()) !== '', 5000);
+      expect('the box about changed files', await t.offers(), /You have changed 2 files: ide\/ide_methods\.bas, qb64pe\.bas\./);
+      await t.answer('Load the originals');
+      await until('the files beside the originals', async () => await files() === 42, 60000);
+      expect('what was fetched', host.requests.map((r) => r.name).sort().join(), 'ide/ide_methods.bas,qb64pe.bas');
+      expect('the original', [await has('= "Search": i'), await has('= "Sought": i')].join(), 'true,false');
+      await says(/ide_methods-copy1\.bas\./);
+      return Object.entries(times).map(([name, s]) => name + ' ' + s).join(', ') + `, no longer than ${still} ms without progress and ${pause} ms without an answer of the page; build ` +
+        `${(built.all / 1000).toFixed(1)} s (${built.parts} parts, largest tool ${Math.round(built.memory / 1048576)} MB); the browser had at most ${checking} MB before the build, ${building} MB in it, ${running} MB with the IDE inside`;
+    } finally {
+      clearInterval(memory);
+      host.close();
+    }
+  },
+
   // The page goes on while it builds. The bound is far above what was measured, and far below a build.
   async responsive(t) {
     await t.type('PRINT 1\n');
@@ -2216,12 +2551,15 @@ const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
+  stopkeys: [{ '/app/main.bas': "'\n'$INCLUDE:'large.bi'\nSYSTEM\n", '/app/large.bi': 'x = x + 1\n'.repeat(30000) }, '/app/main.bas'],
+  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n$CONSOLE:ONLY\n" + 'x = x + 1\n'.repeat(30000) + 'PRINT "built"\nSYSTEM\n' }, '/app/hidden.bas', '', { silent: true }],
   unsavedlarge: [{ '/app/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/app/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
   phoneagain: [{}, '', '', { phone: true }],
   phoneasks: [{}, '', '', { phone: true }],
   phonebox: [{}, '', '', { phone: true }],
+  phoneclose: [{}, '', '', { phone: true }],
   phonedevice: [{}, '', '', { phone: true }],
   phonehelp: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],
@@ -2241,11 +2579,11 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
   Object.assign(wiki, { mode: 'answers', got: [] });
   failures = [];
   try {
-    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone }) : Browser.launch(opt.chrome));
+    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone, throttled: name === 'hidden' }) : Browser.launch(opt.chrome, { throttled: name === 'hidden' }));
     tab = new Ide();
     await tab.open(browser, ...(opened[name] ?? []));
     // a page that hangs answers nothing
-    const late = sleep(240000).then(() => { throw new Error('no result after 240 s'); });
+    const limit = name === 'own' ? 600 : 240, late = sleep(limit * 1000).then(() => { throw new Error(`no result after ${limit} s`); });
     late.catch(() => {});
     note = await Promise.race([checks[name](tab), late]) ?? '';
   } catch (e) {
@@ -2259,7 +2597,8 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
     failed++;
     for (const f of failures)
       console.log('  ' + f);
-    for (const l of (tab?.log ?? []).slice(-10))
+    // what the page printed can quote the IDE's source
+    for (const l of name === 'own' ? [] : (tab?.log ?? []).slice(-10))
       console.log('  log: ' + l.slice(0, 300));
   }
 }

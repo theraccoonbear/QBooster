@@ -8,7 +8,8 @@
 # usage: scripts/web-unpublished-test.sh
 #
 #   1. The names web-run, web-kit, web-clang, web-llvm and web-ide (the directories under build/, the jobs, the
-#      scripts), and web-apps/ide and web-app-ide, may stand only in the lines and files of ALLOWED below.
+#      scripts), web-apps/ide and web-app-ide, and qb64pe-4.5.0 and qbrtOwnSource, the folder of the IDE's source in a
+#      visitor's browser and the address it comes from (docs/adr/1929-*.md), may stand only in the lines and files of ALLOWED below.
 #      Every line of every text file in .github, scripts/, tools/, apps/ and runtime/ and of the Makefile is read, except those that begin as a
 #      comment (#, //, /* or an asterisk and a space): so an upload, a deploy or a copy that
 #      names one of the directories is found in whatever form it is written.
@@ -19,7 +20,7 @@
 #   3. The one action that keeps the compiler of scripts/web-llvm.sh, in the Actions cache, uses nothing but
 #      actions/cache, and its workflow nothing but the checkout and actions of this repository: so no artifact
 #      of its own. It is published as a part of the IDE only.
-#   4. Git tracks nothing of them, and no file of the IDE's source.
+#   4. Git tracks nothing of them, and no file of the IDE's source, by its name or by its content.
 #
 # Not found: a name that a script puts together from variables, a copy made by an allowed script itself
 # (a change there needs a look in review), and a program that is told to take build/ as a whole outside
@@ -31,7 +32,7 @@ mkdir -p "$ROOT/build" || exit 2
 T=$(mktemp -d "$ROOT/build/web-unpublished-test.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 
-NAMES=':(.*[^A-Za-z0-9])?(web-(run|kit|clang|llvm|ide)|web-apps?[/-]ide)([^A-Za-z0-9]|$)'
+NAMES=':(.*[^A-Za-z0-9])?(web-(run|kit|clang|llvm|ide)|web-apps?[/-]ide|qb64pe-4\.5\.0|qbrtOwnSource)([^A-Za-z0-9]|$)'
 # a FILE:LINE with one of the names, and those that may have one: FILE:LINE as extended regular
 # expressions for all of it, LINE without the spaces around it
 ALLOWED='\.github/workflows/ci\.yml:(web-(run|kit|ide):|- web-(run|kit|ide)|web-(run|kit|ide)=\$\{\{ needs\.web-(run|kit|ide)\.result \}\})
@@ -45,6 +46,7 @@ scripts/ci-reuse-test\.sh:(\[ "\$\(steps web-ide\)" = "needs\.changes\.outputs\.
 \.github/workflows/(ci|web-llvm)\.yml:- run: scripts/fetch-web-clang\.sh
 \.github/workflows/ci\.yml:- run: scripts/dev\.sh scripts/web-ide-publish\.sh
 scripts/apps-check\.sh:(\[ -z "\$ide" \] \|\| "\$ROOT/scripts/web-ide-check\.sh" "\$SITE" \|\| exit 1|! LC_ALL=C grep -qaF '"'"'web-ide: this is the QB64-PE IDE'"'"' "\$f" \|\| die "[^"]*")
+scripts/apps-check\.sh:source=\$\(find "\$SITE" (-path '"'"'\*qb64pe-4\.5\.0\*'"'"' \| head -n 1|-type f -exec "\$\{sums\[@\]\}" \{\} \+ \| grep -F "\$\(sed -n "[^"&;]*" "\$ROOT/tools/web-ide/own-files\.mjs"\)" \| cut -c 67- \| head -n 1)\)
 scripts/web-site-test\.sh:if timeout 2400 scripts/web-ide-site-test\.sh "\$CHROME" "\$ROOT/build/site" "\$OUT/ide" </dev/null; then [^&|]*
 apps/ide/index\.html:scripts/web-ide-publish\.sh puts in what stands between @ signs\. -->
 \.github/workflows/ci\.yml:(name: web-app-ide|path: build/web-apps/ide/|needs: \[changes, sss-web-ref, sss-web-reusable, web-apps, web-ide\])
@@ -65,7 +67,7 @@ Makefile:(\.PHONY: [a-zA-Z0-9 -]*|web-(run|kit|ide)(-test)?:|\$\(error make web-
 Makefile:scripts/(fetch-web-llvm-test\.sh|web-(run --build-only|(run|kit|ide)(-test)?\.sh|(run|ide)\.sh --build-only|llvm-script-test\.sh|ide-unsaved-test\.sh))
 scripts/(fetch-web-clang|fetch-web-llvm(-test)?|web-(run|kit|llvm|ide)(-test)?|web-run-pages-test|web-llvm-script-test|web-ide-(script-test|unsaved-test|stage|publish|publish-test|check|site-test)|web-unpublished-test)\.sh:.*
 tools/web-llvm/(CMakeLists\.txt|main\.cpp):.*
-scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-unsaved-test|ide-files-test|ide-help-test|ide-self|ide-source)\.mjs:.*
+scripts/web-(kit|kit-test|run-test|llvm-test|llvm-node|llvm-program|ide-test|ide-unsaved-test|ide-files-test|ide-help-test|ide-own-test|ide-self|ide-source)\.mjs:.*
 tools/web-ide/[a-z0-9.-]*:.*
 tools/web-run/[a-z.]*:.*'
 # the lines that put the compiler in the Actions cache, which 3. looks at
@@ -199,6 +201,9 @@ plant "the publish script with another output" "$W" '      - run: scripts/dev.sh
 plant "the publish script with more on it" "$W" '      - run: scripts/dev.sh scripts/web-ide-publish.sh && cp -r build/web-apps/ide dist'
 plant "a script that copies what is published of the IDE" scripts/x.sh 'cp -r "$ROOT/build/web-apps/ide" dist'
 plant "a script that publishes the IDE" scripts/x.sh 'scripts/web-ide-publish.sh dist'
+plant "a script that keeps the IDE's source from a browser" scripts/x.mjs "cpSync(profile + '/qb64pe-4.5.0/source', 'site');"
+plant "its folder as an artifact" "$W" '          path: /tmp/qb64pe-4.5.0/'
+plant "a script that fetches it from its address" scripts/x.mjs 'const from = window.qbrtOwnSource;'
 plant "a script that copies a pattern" scripts/x.sh 'cp -r "$ROOT"/build/web* site/'
 plant "a script that copies all" scripts/x.sh 'cp -r build/* site/'
 plant "a node script" scripts/x.mjs "cpSync('build/web-clang', 'site');"
@@ -238,6 +243,10 @@ if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     tracked=$(git -C "$ROOT" ls-files | grep -iE '(^|/)(qb64pe|ide_methods|ide_global|wiki_methods|cfg_methods|const_eval)\.(bas|bi|bm)$')
     [ -z "$tracked" ]
     ok "no file of the IDE's source is tracked by git ${tracked:0:200}" $?
+    sed -n "s/^  '\(.*\)': \[[0-9]*, '\([0-9a-f]\{64\}\)'\],$/\2/p" "$ROOT/tools/web-ide/own-files.mjs" >"$T/sums"
+    tracked=$(cd "$ROOT" && git ls-files -z | xargs -0 sha256sum 2>/dev/null | grep -F -f "$T/sums")
+    [ "$(wc -l <"$T/sums")" -eq 40 ] && [ -z "$tracked" ]
+    ok "nor by another name ${tracked:0:200}" $?
 fi
 
 [ "$fail" -eq 0 ] || { echo "web-unpublished-test: $fail failed" >&2; exit 1; }

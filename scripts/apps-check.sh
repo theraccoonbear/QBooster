@@ -165,13 +165,19 @@ listed=$(jq -r '.apps[].name' "$SITE/apps.json" 2>/dev/null | sort) || die "$SIT
 [ -d "$SITE/apps" ] || die "no $SITE/apps"
 present=$(ls -A "$SITE/apps" | sort)
 [ "$present" = "$pub" ] || die "$SITE/apps holds [$(echo $present)], the publishable apps are [$(echo $pub)]"
+sums=(sha256sum)
+command -v sha256sum >/dev/null 2>&1 || sums=(shasum -a 256)
+# A visitor's browser gets the IDE's source from the project that has it: no file of it is here, by whatever name,
+# nor packed in ide/files under its sum (docs/adr/1929-*.md)
+source=$(find "$SITE" -type f -exec "${sums[@]}" {} + | grep -F "$(sed -n "s/.*, '\([0-9a-f]\{64\}\)'\].*/\1/p" "$ROOT/tools/web-ide/own-files.mjs")" | cut -c 67- | head -n 1)
+[ -z "$source" ] || die "$source is a file of the QB64-PE IDE's source"
+source=$(find "$SITE" -path '*qb64pe-4.5.0*' | head -n 1)
+[ -z "$source" ] || die "$source: the folder of the QB64-PE IDE's source, which is only in a visitor's browser"
 ide=$(jq -r '.apps[] | select(.publishable == true and .source.kind == "ide") | .name' "$MANIFEST")
 [ -n "$ide" ] || [ ! -e "$SITE/ide" ] || die "$SITE/ide is there, and the manifest has no publishable app of the kind ide"
 [ -z "$ide" ] || "$ROOT/scripts/web-ide-check.sh" "$SITE" || exit 1
 if [ -n "$ide" ]; then
     # a copy of one of the IDE's files, under any name, those of ide/files unpacked too; page.js is every page's
-    sums=(sha256sum)
-    command -v sha256sum >/dev/null 2>&1 || sums=(shasum -a 256)
     copy=$(awk '{ sum = substr($0, 1, 64) } NR == FNR { ide[sum] = $0; next } sum in ide { print substr($0, 67) " is " substr(ide[sum], 67); exit }' \
         <(find "$SITE/ide" -type f ! -name page.js -exec "${sums[@]}" {} +; ls "$SITE/ide/files" | sed -n 's|^\([0-9a-f]\{64\}\)\.gz$|\1  ide/files/\1.gz, unpacked|p') \
         <(find "$SITE" -path "$SITE/ide" -prune -o -type f -exec "${sums[@]}" {} +))

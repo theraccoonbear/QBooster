@@ -100,6 +100,7 @@ END SUB
 ' (docs/adr/1916-*.md, tools/web-ide/files.mjs). It is then opened as a file is that was dropped on the window.
 FUNCTION web_ide_open&
     DIM web_ide_file AS LONG
+    IF web_ide_passing <> 0 AND idecompiling = 0 THEN web_ide_passing = 0: web_ide_file = SHELL("web-ide-passed")
     ' the last one was opened or, with Cancel at the question about unsaved text, not
     web_ide_device = 0
     IF _FILEEXISTS("internal/temp/web-ide.open") = 0 THEN EXIT FUNCTION
@@ -126,6 +127,26 @@ SUB web_ide_help
     web_ide_said = SHELL("web-ide-wiki " + _TRIM$(STR$(Help_Recaching)) + " " + wikiBaseAddress$)
 END SUB
 
-' In place of statements that qbooster does not have yet (source.json, standins)
+' At each line, those of included files too, while the IDE goes over the program, which it does before Run and after each
+' change (docs/adr/1929-*.md): tells the page ten times a second where it is, and whether a program is to be made. -1 when
+' the person has pressed Stop in the page. The IDE then takes it as an error at this line, and Run goes over the program
+' again, but not for a key that came before Stop and was not read yet (web_ide_queued).
+' Nothing here waits: TIMER gives the page a turn when it is due, in which it draws and hears, also in a tab that nobody
+' sees, where a browser lets a page's own timers end once a second at most.
+FUNCTION web_ide_pass&
+    DIM web_ide_name AS STRING, web_ide_line AS LONG
+    STATIC web_ide_last AS DOUBLE
+    IF ABS(TIMER(.001) - web_ide_last) < .1 THEN EXIT FUNCTION
+    web_ide_passing = -1
+    web_ide_name = ideprogname$: web_ide_line = idecompiledline
+    IF inclevel THEN web_ide_name = incname$(inclevel): web_ide_line = inclinenumber(inclevel)
+    web_ide_line = SHELL("web-ide-pass" + STR$(ABS(ideautorun <> 0)) + STR$(2 + (prepass <> 0)) + STR$(web_ide_line) + CHR$(10) + web_ide_name)
+    web_ide_last = TIMER(.001)
+    IF web_ide_line <> 1 THEN EXIT FUNCTION
+    web_ide_stopped = -1: web_ide_queued = -1
+    web_ide_pass& = -1
+END FUNCTION
+
+' In place of statements that qbooster does not have yet (standins.mjs)
 SUB web_ide_nothing
 END SUB

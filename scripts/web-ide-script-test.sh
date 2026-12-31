@@ -30,9 +30,11 @@ fresh() {
     cat >"$T/data/source.json" <<EOF
 { "files": { "main.bas": "$(sum "$T/src/main.bas")", "sub/two.bas": "$(sum "$T/src/sub/two.bas")" },
   "append": "main.bas",
-  "insertions": [{ "file": "sub/two.bas", "line": 1, "text": "added" }],
-  "standins": [{ "word": "_WORD$", "value": "\"\"", "call": true, "issue": 1, "uses": { "main.bas": 1 } },
-    { "word": "_KEYWORD", "value": "0", "issue": 2, "uses": { "main.bas": 1 } }] }
+  "insertions": [{ "file": "sub/two.bas", "line": 1, "text": "added" }] }
+EOF
+    cat >"$T/data/standins.mjs" <<'EOF'
+export const STANDINS = [{ "word": "_WORD$", "value": "\"\"", "call": true, "issue": 1, "uses": { "main.bas": 1 } },
+  { "word": "_KEYWORD", "value": "0", "issue": 2, "uses": { "main.bas": 1 } }];
 EOF
     node "$SRC" --sites "$T/src" >"$T/data/shell-sites.txt" </dev/null || exit 2
 }
@@ -54,6 +56,11 @@ cmp -s "$T/want" "$T/out/main.bas"
 ok "source: stand-ins outside strings and comments, insert.bas at the end" $?
 printf 'a = 1\nadded\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
 ok "source: the insertion, and bytes that are not UTF-8 as they were" $?
+fresh; sed -i 's/"text": "added" }\]/"text": "first" }, { "file": "sub\/two.bas", "line": 0, "text": "top" }, { "file": "sub\/two.bas", "line": 1, "text": "second" }]/' "$T/data/source.json"
+copy
+printf 'top\na = 1\nfirst\nsecond\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
+ok "source: insertions at one line stay in the order of source.json" $?
+fresh; copy || exit 2
 copy
 [ $? -eq 1 ] && grep -q 'already there; nothing was changed' "$T/log" && cmp -s "$T/want" "$T/out/main.bas"
 ok "source: an output that is there is refused" $?
@@ -67,8 +74,8 @@ fresh; echo "main.bas:9 $(sum "$T/want")" >>"$T/data/shell-sites.txt"
 refused "a SHELL that is gone" "main.bas:9: no longer the SHELL"
 fresh; sed -i 's/"line": 1/"line": 40/' "$T/data/source.json"
 refused "no line for an insertion" "sub/two.bas: no line 40 to insert after"
-fresh; sed -i 's/"issue": 2, "uses": { "main.bas": 1 }/"issue": 2, "uses": { "main.bas": 2 }/' "$T/data/source.json"
-refused "another number of uses" "main.bas: 1 uses of _KEYWORD, not 2 as in source.json (#2)"
+fresh; sed -i 's/"issue": 2, "uses": { "main.bas": 1 }/"issue": 2, "uses": { "main.bas": 2 }/' "$T/data/standins.mjs"
+refused "another number of uses" "main.bas: 1 uses of _KEYWORD, not 2 as in standins.mjs (#2)"
 fresh; sed -i 's/, "sub\/two.bas": "[0-9a-f]*"//' "$T/data/source.json"
 refused "a changed file without a SHA-256" "sub/two.bas: changed, but source.json has no SHA-256 for it"
 
@@ -82,7 +89,7 @@ fresh_checkout() {
     touch "$T/qb/internal/help/x.txt" "$T/qb/internal/support/converter/x.bas" "$T/qb/internal/support/x.bi" && echo licence >"$T/qb/licenses/license_qb64.txt"
     echo keep >"$T/elsewhere/keep"
     printf 'UseGuiDialogs=True\nExeToSourceFolderFirstTimeMsg=False\nWhiteListQB64FirstTimeMsg=False\n' >"$T/qb/settings/config.ini"
-    touch "$W/build/web-llvm/clang.wasm" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs" "$W/tools/web-ide/files.mjs" "$W/tools/web-ide/help.mjs" "$W/tools/web-ide/unsaved.mjs"
+    touch "$W/build/web-llvm/clang.wasm" "$T/qb/source/qb64pe.bas" "$W/tools/web-ide/shell.mjs" "$W/tools/web-ide/panel.mjs" "$W"/tools/web-ide/{files,help,own,own-files,standins,unsaved}.mjs
     cp "$ROOT/tools/web-ide/credits.html" "$W/tools/web-ide/" && cp "$ROOT"/scripts/web-ide{.sh,-log.mjs,-stage.sh} "$W/scripts/" && ln -s "$ROOT/compiler" "$W/compiler" || exit 2
     stub "$T/bin/emcc" ':'
     stub "$T/bin/node" "case \$1 in *-source.mjs) mkdir -p \"\$(dirname \"\$3\")\" && cp -r \"\$2\" \"\$3\" ;; *) exec '$NODE' \"\$@\" ;; esac"
