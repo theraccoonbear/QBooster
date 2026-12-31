@@ -87,6 +87,14 @@ for p in $(cat "$CI" "$ROOT"/.github/actions/*/action.yml | grep -oE "hashFiles\
     ok "caches: $p" $?
 done
 ! caches README.md compiler/src/emit.c scripts/conformance.sh .github/workflows/ci.yml docs/x.reference; ok "caches: other files" $?
+# the pins left out by name, and nothing of what they fetch in a cache; the loop above finds one that is in a key
+uncached="tools/firefox/firefox.ref tools/vita/qemu.ref tools/wiiu/qemu-ppc.ref"
+for p in $uncached; do
+    [ -e "$ROOT/$p" ] && ! caches "$p"; ok "caches: not $p" $?
+done
+! cat "$CI" "$ROOT"/.github/actions/*/action.yml | grep -E '^ +(path: |  )[^#]*build/(firefox|qemu)'; ok "caches: neither Firefox nor QEMU is kept" $?
+caches tools/new/new.ref && caches tools/firefox/new.ref && [ "$(printf '%s\n' $uncached a sss.ref | "$SCRIPT" --match)" = sss.ref ]
+ok "caches: a new pin, and one beside those left out" $?
 
 command -v jq >/dev/null 2>&1 || { echo "skip the decision: jq is not installed"; finish; }
 
@@ -320,6 +328,11 @@ g checkout -q -B ref-moved main^; g mv sss.ref moved; g commit -q -m moved; REF_
 g checkout -q --detach main^; g merge -q --no-ff -m "the merge on main" ref-moved; fresh; HEAD_SHA=$REF_SHA call push
 full "the caches for pull requests have to be made again: sss.ref"
 ok "push: a file that the caches are made from is moved elsewhere" $?
+g checkout -q -B pin main^; mkdir -p "$G/tools/firefox"; echo b >"$G/tools/firefox/firefox.ref"; g add tools/firefox/firefox.ref; g commit -q -m pin; REF_SHA=$(git -C "$G" rev-parse HEAD)
+g checkout -q --detach main^; g merge -q --no-ff -m "the merge on main" pin
+HEAD_SHA=$REF_SHA fresh; change "commit.$TESTED" ".tree.sha = \"$(git -C "$G" rev-parse 'HEAD^{tree}')\""; HEAD_SHA=$REF_SHA call push
+gives reuse "$most" "run [7]"
+ok "push: a changed pin that no cache is made from" $?
 g checkout -q main
 
 # the net: main's last run with every job

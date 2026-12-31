@@ -38,9 +38,15 @@
 set -uo pipefail
 
 CACHED='^tools/container/|\.ref$|^\.github/actions/|^scripts/(install-qb64pe|qb64pe-tests-(oracle|lib)|ios-sdl2|macos-sss|windows-sss)\.sh$'
+# pins of what a job fetches anew each time (scripts/fetch-firefox.sh, scripts/fetch-qemu.sh). By name, so that a
+# new pin counts as one that a cache is made from until it is listed here
+UNCACHED='tools/firefox/firefox.ref
+tools/vita/qemu.ref
+tools/wiiu/qemu-ppc.ref'
+cached() { grep -vxF "$UNCACHED" | grep -E "$CACHED"; }
 if [ "${1:-}" = --match ]; then
     [ $# -eq 1 ] || { echo "usage: $0 --match <FILE-LIST" >&2; exit 2; }
-    grep -E "$CACHED"
+    cached
     exit
 fi
 [ $# -eq 1 ] || { echo "usage: $0 EVENT" >&2; exit 2; }
@@ -160,7 +166,7 @@ fi
 merged=$(git rev-parse -q --verify 'HEAD^2') || full "HEAD is no merge commit"
 # without renames, whose old path would not be listed
 files=$(git diff --no-renames --name-only HEAD^1 HEAD) || full "git diff failed"
-hits=$(grep -E "$CACHED" <<<"$files" | head -n 5 | paste -s -d ' ' -)
+hits=$(cached <<<"$files" | head -n 5 | paste -s -d ' ' -)
 [ -z "$hits" ] || full "the caches for pull requests have to be made again: $hits"
 run=$(ask "actions/workflows/ci.yml/runs?event=pull_request&head_sha=$merged&per_page=1" | jq -ce '.workflow_runs[0] | objects') ||
     full "no ci run of a pull request with the head $merged could be read"
