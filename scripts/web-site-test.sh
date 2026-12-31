@@ -17,6 +17,8 @@
 #     with both parameters, the page starts, its saves keep the databases they had
 #     when SSS's page was the root, and a link with only a fragment reaches SSS;
 #   - sss, with each build: /site/apps/sss/ runs SSS for 600 frames with audio;
+#   - the saves that earlier published versions left in the browser (runtime/tests/browser/sss-saves) are there and
+#     read by the game (scripts/web-test-saves.mjs), with each build, with --sss the JSPI one;
 #   - each in-repo or pinned app of apps/apps.json, with each build, through the web-test.mjs
 #     check of its name (deepcable: keys on the title and the splash, keeps running with the
 #     cave's colours; artillery: Space on the title and a shot, keeps running
@@ -68,19 +70,23 @@ base=$(head -n 1 "$OUT/server.txt")
 case "$base" in http://127.0.0.1:*) ;; *) die "the server did not start: $(cat "$OUT/server.txt")" ;; esac
 
 failed=0 passed=0
-check() { # SECONDS ARGS...
+run() { # SECONDS SCRIPT ARGS...
     local limit=$1
     shift
-    if timeout "$limit" node scripts/web-test.mjs --chrome "$CHROME" "$@" </dev/null; then
+    if timeout "$limit" node "$1" --chrome "$CHROME" "${@:2}" </dev/null; then
         passed=$((passed + 1))
     else
         failed=$((failed + 1))
     fi
 }
+check() { run "$1" scripts/web-test.mjs "${@:2}"; } # SECONDS ARGS...
 check 120 --url "${base}$SITE/" --wasm jspi --check gallery --shot "$OUT/gallery.png"
 for mech in jspi asyncify; do
     check 300 --url "${base}$SITE/?args=--no-telem" --wasm "$mech" --check redirect --name "old link"
     check 300 --url "${base}$SITE/apps/sss/?args=--no-telem" --wasm "$mech" --check sss --shot "$OUT/sss-$mech.png"
+    if [ "$APPS" = 1 ] || [ "$mech" = jspi ]; then
+        run 300 scripts/web-test-saves.mjs --url "${base}$SITE/apps/sss/" --wasm "$mech" runtime/tests/browser/sss-saves/*.json
+    fi
     [ "$APPS" = 1 ] || continue
     # every in-repo and pinned app of the manifest, with the check of its name in web-test.mjs
     for app in $(jq -r '.apps[] | select(.source.kind == "in-repo" or .source.kind == "pin") | .name' "$ROOT/apps/apps.json"); do
