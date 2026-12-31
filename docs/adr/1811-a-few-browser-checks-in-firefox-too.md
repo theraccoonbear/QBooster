@@ -40,7 +40,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 
    And `capitals` of the same script (#911): the bar's Ctrl and Alt with a letter of a phone's keyboard that was asked for capitals (ADR-1779). No app that the site publishes takes such keys, so the check gives the program of the run page that setting.
 
-   And `editing` of the same script (#934): a tap on Run or Stop leaves the focus, and with it a phone's keyboard, in the editor, and does not bring it there.
+   And `editing` of the same script (#934): while a phone's keyboard is open, a tap on Run or Stop leaves the focus in the editor; it brings no keyboard that is closed.
 4. **The job fetches Firefox and its libraries; the image stays as it is.** `tools/firefox/firefox.ref` has the address and the SHA-256 of an extended support release, and `scripts/fetch-firefox.sh` checks the sum before it unpacks. `tools/firefox/packages.txt` lists the libraries that Firefox links and the image's stage `emscripten` lacks: `libgtk-3-0t64` and what it needs, 45 packages with exact versions, 86 MB. `scripts/fetch-firefox-libs.sh` gets them from the pinned Ubuntu snapshot that the image was built from. apt checks the signature of its index and the hash of each package. They are unpacked into `build/firefox-libs`, not installed, so no other job and no build sees them. That took 19 seconds in a trial run (52783564447), so nothing of it is cached.
 
    A download that fails is tried three times within limits. After that the step ends with status 3 and says that it was the network, so that such a red run is not taken for a failure of the project's code. A wrong signature or hash, an address that is gone, or a version that the snapshot does not have, says that instead.

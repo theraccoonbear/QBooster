@@ -787,6 +787,17 @@ const checks = {
     expect('an unsaved text', /./.test(await t.offers()), true);
 
     await close('the keyboard after Close, closed before', 'closed false');
+    // with the mouse, while another button has the focus: it goes back to the IDE
+    await t.ide('Module.qbrtState().shell("not-a-command", false); 1');
+    await until('a box', async () => (await t.state()).split('|')[1] !== 'no box', 5000);
+    await t.press('Shift', 'F6');
+    expect('the focus after Shift+F6', await t.ide('document.activeElement.id'), 'ide-open');
+    await t.click('ide-button');
+    expect('the focus after a click on Close', await t.ide('document.activeElement.tagName'), 'BODY');
+    await t.type("'keys ");
+    await t.settled();
+    await t.shows("'keys");
+    expect('the keyboard after the mouse', await t.ide(KEYBOARD), 'closed false');
     await t.bar('open');
     await until('the keyboard', async () => await t.ide(KEYBOARD) === 'open true');
     await t.ide('qbCover(340)');
