@@ -105,6 +105,8 @@ export class Panel {
     });
     at('ide-stop').addEventListener('click', () => this.#close());
     this.#keys();
+    // the focus, and with it a phone's keyboard, stays where it is; a text can still be marked
+    at('ide-side').addEventListener('mousedown', (e) => e.target.closest('button') && e.preventDefault());
     at('ide-button').addEventListener('click', () => {
       at('ide-button').blur();
       if (this.#build)

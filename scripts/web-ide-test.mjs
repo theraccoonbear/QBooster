@@ -84,6 +84,8 @@ const CODES = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']
 const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() : /^\d$/.test(c) ? 'Digit' + c : c);
 const MODIFIERS = { Alt: 1, Control: 2, Shift: 8 };
 const TOUCH = 'Module.qbrtState().touch';
+// 'open true' with the phone's keyboard, 'bar false' with the bar alone, 'closed false' with neither
+const KEYBOARD = '(({ state, area }) => state + " " + (document.activeElement === area))(' + TOUCH + ')';
 
 class Ide {
   // args: what the IDE is started with. No address can say that, so they go in as if they were the build's.
@@ -734,25 +736,16 @@ const checks = {
     await t.bar('open');
     await until('the keyboard', () => t.ide(TOUCH + '.state === "open"'));
     await t.ide('qbCover(340)');
-    const typing = () => t.ide('((touch) => touch.state === "open" && document.activeElement === touch.area)(' + TOUCH + ')');
-    let kept = 0, gone = 0;
     const on = {
       async press(...pressed) {
         for (const k of pressed)
           await (k.length > 1 ? t.bar(keys[k] ?? k) : t.write(k));
       },
-      // the tap can take the phone's keyboard away, as any button of a page can; the bar brings it back
       async close() {
         const [left, top, right, bottom] = await t.box('document.getElementById("ide-button")');
         await t.tap((left + right) / 2, (top + bottom) / 2);
         await until('the box to close', async () => (await t.state()).split('|')[1] === 'no box', 5000);
-        if (await typing())
-          kept++;
-        else {
-          gone++;
-          await t.bar('type');
-          await until('the keyboard again', typing, 5000);
-        }
+        expect('the keyboard after Close', await t.ide(KEYBOARD), 'open true');
       },
       async word(name) {
         await t.bar('Ctrl');
@@ -768,7 +761,62 @@ const checks = {
     await t.bar('Run');
     await until('the program', () => t.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 120000);
     expect('the output of a run after help', await t.output(), 'after help\n');
-    return note + `; Close of the box left the keyboard ${kept} times and took it ${gone} times`;
+    return note;
+  },
+
+  // A tap on a button beside the IDE leaves the phone's keyboard as it was, open or not: Close, Stop during a build,
+  // Close of an unsaved text. And with the page's own listener out of the way it does not (docs/adr/1779-*.md)
+  async phoneclose(t) {
+    const button = 'document.getElementById("ide-button")';
+    const tap = async (what) => {
+      const [left, top, right, bottom] = await t.box(what);
+      await t.tap((left + right) / 2, (top + bottom) / 2);
+    };
+    const close = async (what, want) => {
+      await t.ide('Module.qbrtState().shell("not-a-command", false); 1');
+      await until('a box', async () => (await t.state()).split('|')[1].endsWith('does not have: not-a-command'), 5000);
+      await tap(button);
+      await until('no box', async () => (await t.state()).split('|')[1] === 'no box', 5000);
+      expect(what, await t.ide(KEYBOARD), want);
+    };
+    await t.type("'here");
+    await t.settled();
+    await t.stored();
+    await t.visit();
+    expect('a question', await t.recovers('n'), true);
+    expect('an unsaved text', /./.test(await t.offers()), true);
+
+    await close('the keyboard after Close, closed before', 'closed false');
+    await t.bar('open');
+    await until('the keyboard', async () => await t.ide(KEYBOARD) === 'open true');
+    await t.ide('qbCover(340)');
+    await tap("[...document.querySelectorAll('#ide-offers button')].find((b) => b.textContent === 'Close')");
+    await until('no unsaved text', async () => await t.offers() === '', 5000);
+    expect('the keyboard after Close of an unsaved text', await t.ide(KEYBOARD), 'open true');
+    await close('the keyboard after Close', 'open true');
+    await t.write("'typed");
+    await t.settled();
+    await t.shows("'typed");
+
+    await t.ide('window.__reply = (m) => (m.tool === "clang" ? { data: null } : null); __runs.length = 0; 1');
+    await t.bar('Run');
+    await until('the C compiler', () => t.ide('__runs.includes("clang")'), 60000);
+    await tap(button);
+    await until('the end of the build', async () => (await t.commands('make')).at(-1) === 2);
+    expect('the keyboard after Stop', await t.ide(KEYBOARD), 'open true');
+    await t.settled();
+    await t.write('more');
+    await t.settled();
+    await t.shows("'typedmore");
+
+    await t.ide('qbCover(0)');
+    await until('the phone\'s own key that closes it', async () => await t.ide(KEYBOARD) === 'bar false', 5000);
+    await close('the keyboard after Close, put away before', 'bar false');
+
+    await t.bar('type');
+    await until('the keyboard again', async () => await t.ide(KEYBOARD) === 'open true', 5000);
+    await t.ide('window.addEventListener("mousedown", (e) => e.stopPropagation(), true); 1');
+    await close('the keyboard after Close of a page without the listener', 'bar false');
   },
 
   // The site's page: what it says before anything is downloaded, one version and no other place, the notices,
@@ -1349,6 +1397,7 @@ const checks = {
     const tap = async (id) => {
       const [left, top, right, bottom] = await t.box(`document.getElementById('${id}')`);
       await t.tap((left + right) / 2, (top + bottom) / 2);
+      expect('the keyboard after a tap on ' + id, await t.ide(KEYBOARD), 'open true');
     };
     const press = async (key) => {
       const name = key === 'F5' ? 'Run' : key;
@@ -1356,15 +1405,7 @@ const checks = {
         await t.bar('more');
       await t.bar(name);
     };
-    const write = async (text) => {
-      // Stop took the focus, and with it the phone's keyboard
-      if (await t.ide(`document.activeElement !== ${TOUCH}.area`)) {
-        await t.bar('type');
-        await until('the keyboard', () => t.ide(`document.activeElement === ${TOUCH}.area && ${TOUCH}.state === 'open'`), 5000);
-      }
-      await t.write(text);
-    };
-    await again(t, { press, write, tap });
+    await again(t, { press, write: (text) => t.write(text), tap });
     expect('its output', await t.output(), 'again\n');
   },
 
@@ -2222,6 +2263,7 @@ const opened = {
   phoneagain: [{}, '', '', { phone: true }],
   phoneasks: [{}, '', '', { phone: true }],
   phonebox: [{}, '', '', { phone: true }],
+  phoneclose: [{}, '', '', { phone: true }],
   phonedevice: [{}, '', '', { phone: true }],
   phonehelp: [{}, '', '', { phone: true }],
   phonemoves: [{}, '', '', { phone: true }],

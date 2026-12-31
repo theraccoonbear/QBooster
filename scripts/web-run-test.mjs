@@ -1,6 +1,6 @@
 // The checks of the page that compiles and runs BASIC (scripts/web-run.sh, docs/adr/1731-*.md), in
-// headless Chrome. Called by scripts/web-run-test.sh. Two of them, boxfield and capitals, in Firefox too
-// (docs/adr/1811-*.md): scripts/web-firefox-test.sh.
+// headless Chrome. Called by scripts/web-run-test.sh. Three of them, boxfield, capitals and editing, in
+// Firefox too (docs/adr/1811-*.md): scripts/web-firefox-test.sh.
 //
 // usage: node scripts/web-run-test.mjs --chrome BIN|--firefox BIN --url URL [--shots DIR] [--compiler own] [--files DIR] [NAME...]
 //   URL serves the page, built with the interim compiler or with our own (scripts/web-run.sh --compiler);
@@ -654,6 +654,52 @@ const checks = {
     expect('after Esc of the bar', (await t.wait('ended', 'error')).state, 'ended');
   },
 
+  // A phone's keyboard writes in the editor for as long as the editor has the focus. Run and Stop leave it there, so
+  // that a mistake can be mended, and do not bring it there. And without the page's own listener Run takes it
+  async editing(t) {
+    await t.page.touchScreen(390, 844);
+    const { tap, box } = touching(t);
+    const press = async (id) => {
+      const [left, top, right, bottom] = await box(`document.getElementById("${id}")`);
+      await tap((left + right) / 2, (top + bottom) / 2);
+    };
+    const focus = () => t.page.eval('document.activeElement === document.getElementById("source") ? "editor" : document.activeElement?.tagName ?? ""');
+    const put = (source) => t.page.eval('document.getElementById("source").value = ' + JSON.stringify(source) + '; 1');
+    const build = async (...states) => {
+      await t.page.eval('qbrtRun.state = "pressed"; 1');
+      await press('run');
+      return (await t.wait(...states)).state;
+    };
+    await put('x$ = 5\n');
+    await build('error');
+    expect('the focus after Run, outside the editor before', await focus() !== 'editor', true);
+    await press('source');
+    await until('the editor to have the focus', async () => await focus() === 'editor', 3000);
+    await build('error');
+    expect('the focus after a mistake', await focus(), 'editor');
+    await t.page.insertText('Z');
+    expect('the editor\'s text after typing', await t.page.eval('document.getElementById("source").value.length'), 8);
+
+    await put(PARTS());
+    await t.page.eval('__runs.length = 0; 1');
+    await build('building');
+    await until('a compile', () => t.page.eval('__runs.some((r) => r.startsWith("clang"))'));
+    await press('stop');
+    expect('after Stop', (await t.wait('idle', 'running', 'ended', 'error')).state, 'idle');
+    expect('the focus after Stop', await focus(), 'editor');
+
+    await put('$CONSOLE:ONLY\nPRINT "mended"\nSYSTEM\n');
+    expect('the mended program', await build('ended', 'error'), 'ended');
+    expect('its output', await t.output(), 'mended\n');
+
+    await press('source');
+    await until('the editor to have the focus again', async () => await focus() === 'editor', 3000);
+    await put('x$ = 5\n');
+    await t.page.eval('window.addEventListener("mousedown", (e) => e.stopPropagation(), true); 1');
+    await build('error');
+    expect('the focus after a mistake, in a page without the listener', await focus() !== 'editor', true);
+  },
+
   async basicerror(t) {
     const s = await t.run('PRINT "one"\nPRINT "two"\nx$ = 5\n');
     expect('a program with an error', [s.state, s.error, s.frames, s.run, s.stop].join(), 'error,program,0,true,false');
@@ -1292,7 +1338,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => !PAC
   let browser, tab, note = '';
   failures = [];
   try {
-    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: name === 'capitals' }) : Browser.launch(opt.chrome, { args: chromes[name] ?? [] }));
+    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: ['capitals', 'editing'].includes(name) }) : Browser.launch(opt.chrome, { args: chromes[name] ?? [] }));
     tab = await Tab.open(browser, name === 'nojspi' ? NOJSPI : name === 'phone' ? VIEW : name === 'capitals' ? CAPITALS : '');
     // a page that hangs answers nothing; faults waits for each file that does not come
     const seconds = name === 'faults' ? 900 : 240;

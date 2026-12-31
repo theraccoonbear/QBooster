@@ -101,6 +101,9 @@ async function build(main, files, given = {}) {
 }
 
 keepVisible(document.body);
+// the focus, and with it a phone's keyboard, stays in the editor: a program with a mistake is mended there
+for (const button of [run, stop])
+  button.addEventListener('mousedown', (e) => e.preventDefault());
 run.addEventListener('click', () => build('program.bas', { 'program.bas': source.value }));
 stop.addEventListener('click', () => {
   if (!page.builder.cancel()) {
