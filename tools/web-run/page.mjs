@@ -101,6 +101,9 @@ async function build(main, files, given = {}) {
 }
 
 keepVisible(document.body);
+// While a phone's keyboard covers a part of the page, for which keepVisible has made it smaller, the focus stays in the
+// editor: a program with a mistake is mended there. Else a tap could bring a keyboard that was put away
+at('bar').addEventListener('mousedown', (e) => document.body.style.position && e.preventDefault());
 run.addEventListener('click', () => build('program.bas', { 'program.bas': source.value }));
 stop.addEventListener('click', () => {
   if (!page.builder.cancel()) {

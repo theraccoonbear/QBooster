@@ -12,6 +12,8 @@
          padding: 0.5em; background: #222; color: #ddd; font: 16px sans-serif; }
   #bar { display: flex; gap: 0.5em; align-items: center; }
   button { font: inherit; padding: 0.3em 1.2em; }
+  /* a press on it is one on the bar (page.mjs) */
+  button:disabled { pointer-events: none; }
   #source { font: 14px monospace; background: #111; color: #ddd; border: 1px solid #555; padding: 0.5em; resize: none; tab-size: 4; }
   #error { margin: 0; padding: 0.5em; max-height: 30vh; overflow: auto; background: #411; font: 14px monospace; white-space: pre-wrap; }
   #error[hidden] { display: none; }

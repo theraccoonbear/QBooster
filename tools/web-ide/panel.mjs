@@ -114,6 +114,15 @@ export class Panel {
     });
     at('ide-stop').addEventListener('click', () => this.#close());
     this.#keys();
+    // the focus, and with it a phone's keyboard, stays in the IDE, or goes back there from another button; a text can
+    // still be marked
+    at('ide-side').addEventListener('mousedown', (e) => {
+      if (!e.target.closest('button'))
+        return;
+      e.preventDefault();
+      if (document.activeElement?.closest('#ide-files, #ide-side'))
+        document.activeElement.blur();
+    });
     at('ide-button').addEventListener('click', () => {
       at('ide-button').blur();
       if (this.#build || this.#wait)
