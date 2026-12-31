@@ -2538,7 +2538,7 @@ const checks = {
   async lookalike(t) {
     const text = "'$INCLUDE:'ide/ide_methods.bas'\nPRINT \"no IDE in ", root = '/home/web_user/qb64pe-4.5.0/source';
     await t.ide(`for (const dir of ['${root}', '/home/web_user/other']) { FS.mkdirTree(dir + '/ide'); FS.writeFile(dir + '/ide/ide_methods.bas', "'\\n"); FS.writeFile(dir + '/mine.bas', ${JSON.stringify(text)} + dir + '"\\nDO: _LIMIT 30: LOOP\\n'); } 1`);
-    for (const [dir, answers, bar] of [[root, [2], /^Run does not work in this IDE: what the page needs for it goes after line 20 of the original utilities\/build\.bas, .* Stop ends the IDE inside/], ['/home/web_user/other', [], /^The program is running$/]]) {
+    for (const [dir, answers, bar] of [[root, '2', /^Run does not work in this IDE: what the page needs for it goes after line 20 of the original utilities\/build\.bas, .* Stop ends the IDE inside/], ['/home/web_user/other', '', /^The program is running$/]]) {
       await t.ide(`FS.writeFile(FS.cwd() + '/internal/temp/web-ide.open', '${dir}/mine.bas\\n'); 1`);
       await t.shows('no IDE in ' + dir);
       await t.settled();
@@ -2548,7 +2548,7 @@ const checks = {
       await t.press('a');
       await asks(t, "{ build: '/app/a.bas', files: { '/app/a.bas': bytes('PRINT 1') } }");
       await sleep(1000);
-      expect('answers to a program in ' + dir, (await t.inFrame('__answers', true)).map((a) => a.status), answers);
+      expect('answers to a program in ' + dir, (await t.inFrame('__answers', true)).map((a) => a.status).join(), answers);
       expect('the bar', await t.ide('document.getElementById("ide-state").textContent'), bar);
       expect('frames', await t.ide('document.querySelectorAll("iframe").length'), 1);
       await t.click('ide-stop');
@@ -2579,7 +2579,8 @@ async function runsInside(t, bar, mark) {
   const state = () => t.ide('({ ...qbrtIde.inside, frames: document.querySelectorAll("iframe").length })');
   const screen = async (below) => read(await t.inFrame(SCREEN, below).catch(() => []));
   const says = (what, ms = 20000) => until('the bar to say ' + what, async () => what.test(await bar()), ms).catch(async (e) => { throw new Error(e.message + ', not ' + await bar()); });
-  const ide = (what) => until('the IDE inside to show ' + what, async () => (await screen(true)).some((l) => what.test(l)), 20000);
+  const ide = (what) => until('the IDE inside to show ' + what, async () => (await screen(true)).some((l) => what.test(l)), 20000)
+    .catch(async (e) => { throw new Error(e.message + '; the focus is at ' + await t.ide('document.activeElement?.id || document.activeElement?.tagName') + ', the bar: ' + await bar()); });
   const program = async (what) => { await until('two frames', async () => (await state()).frames === 2, 30000); await until('the program inside to show ' + what, async () => (await screen(false)).some((l) => what.test(l)), 15000); };
   const back = async () => { await until('one frame', async () => (await state()).frames === 1, 5000); await says(IDE, 5000); };
   const write = async (text) => { await t.press('Control', 'a'); await t.press('Delete'); await t.type(text); };
@@ -2638,7 +2639,7 @@ async function runsInside(t, bar, mark) {
   await t.ide('window.__alter = null; 1');
 
   // a file that the IDE inside has
-  await t.inFrame(`FS.writeFile('/app/more.bi', 'PRINT "from the file inside"\\n'); 1`, true);
+  await t.inFrame(`{ const dir = new TextDecoder().decode(FS.readFile('/app/internal/temp/web-ide.txt')).split('\\n')[1]; FS.mkdirTree(dir); FS.writeFile(dir + '/more.bi', 'PRINT "from the file inside"\\n'); } 1`, true);
   await write("'$include:'more.bi'\nDO: _LIMIT 30: LOOP\n");
   await t.press('F5');
   await program(/^from the file inside/);
