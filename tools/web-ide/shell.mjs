@@ -17,6 +17,9 @@ const builder = new Builder({ onprogress: (step, done, total) => panel.progress(
 const unsaved = new Unsaved(panel);
 const files = new Files(panel, unsaved);
 const help = new Help(panel);
+// before the runtime, which takes the keys
+for (const type of ['keydown', 'pointerdown'])
+  window.addEventListener(type, () => help.pressed(), true);
 panel.device({ open: (file) => files.open(file).catch((e) => panel.failed('Open from this device', e)), download: () => unsaved.download() });
 const page = window.qbrtIde = { commands: [], times: {}, builder, unsaved };
 let pressed;                   // the last event that waited for the IDE when a build ended that can be tried again

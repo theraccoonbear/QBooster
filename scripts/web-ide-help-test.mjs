@@ -75,12 +75,24 @@ const tests = {
       ['an error of the server', async () => new Response('x', { status: 503 }), 'the server answered 503'],
       ['no connection', async () => { throw new TypeError('x'); }, 'the connection failed, or the wiki does not let this page read it'],
       ['no answer', silent, 'no answer came in time'],
-      ['an answer that stops', async ({ signal }) => ({ ok: true, arrayBuffer: () => silent({ signal }) }), 'no answer came in time']]) {
+      ['an answer that stops', async ({ signal }) => new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(9)); signal.addEventListener('abort', () => c.error(signal.reason)); } })), 'no answer came in time'],
+      ['an answer without a body', async () => new Response(null, { status: 204 }), 'the server answered 204'],
+      ['an answer one byte too long', async () => new Response(new Uint8Array(4 * 1024 * 1024 + 1)), 'the answer is longer than 4 MB']]) {
       const t = page(answer, { limit: 50 });
       check(what, await t.help.page(PAGE, FILE), 1);
       check(what + ': shown', t.shown, [`The help page could not be fetched from the wiki: ${want}.\nThe help is also on the web: ${WIKI}`]);
       check(what + ': kept', [...t.kept], []);
     }
+  },
+
+  async 'an answer is not read further than its longest length'() {
+    let given = 0, stopped = false;
+    const t = page(async () => new Response(new ReadableStream({ pull(c) { given++; c.enqueue(new Uint8Array(1 << 20)); }, cancel() { stopped = true; } })));
+    check('the status', await t.help.page(PAGE, FILE), 1);
+    check('parts of 1 MB', given >= 5 && given <= 8, true);
+    check('the rest is refused', stopped, true);
+    const most = page(async () => new Response(new Uint8Array(4 << 20)));
+    check('the longest', [await most.help.page(PAGE, FILE), most.kept.get(FILE)?.length], [0, 4 << 20]);
   },
 
   async 'the pages of one opening have the time limit together'() {
@@ -92,6 +104,18 @@ const tests = {
     await t.help.page(PAGE, FILE);
     check('the first takes the limit', first > 150, true);
     check('the second no time', performance.now() - start < 100, true);
+    globalThis.fetch = says(1);
+    check('a page opened by a press at once after it comes', (t.help.pressed(), await t.help.page(PAGE, FILE)), 0);
+    globalThis.fetch = (_, options) => silent(options);
+    t.help.pressed();
+    const pressed = t.help.page(PAGE, FILE);
+    t.help.pressed();
+    start = performance.now();
+    await pressed;
+    check('what is opened after a press has a limit of its own', performance.now() - start > 150, true);
+    start = performance.now();
+    await t.help.page(PAGE, FILE);
+    check('a press during the wait gives none', performance.now() - start < 100, true);
     await new Promise((done) => setTimeout(done, 1100));
     start = performance.now();
     await t.help.page(PAGE, FILE);

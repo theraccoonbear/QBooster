@@ -450,10 +450,12 @@ wiki.server = createServer((request, response) => {
   if (wiki.mode === 'leads elsewhere')
     return response.writeHead(302, { ...open, location: '/elsewhere?title=elsewhere' }).end();
   // the IDE makes its list of keywords from the links of one page
+  if (wiki.mode === 'stops halfway')
+    return response.writeHead(200, open).write('<html><textarea id="wpTextbox1" name="wpTextbox1">');
   const text = /^Keyword_Reference/.test(title) ? HELPED.map((k) => `* [[${k}]] a keyword\n`).join('') : 'The stand-in text for ' + title + '.\n';
   response.writeHead(200, { ...open, 'content-type': 'text/html; charset=UTF-8' }).end(`<html><textarea id="wpTextbox1" name="wpTextbox1">${text}</textarea></html>`);
 });
-const HELPED = ['PRINT', 'BEEP', 'CLS', 'COLOR', 'LOCATE', 'SLEEP'];
+const HELPED = ['PRINT', 'BEEP', 'CLS', 'COLOR', 'LOCATE', 'SCREEN', 'SLEEP'];
 for (const at of ['closed', 'port']) {
   const server = at === 'port' ? wiki.server : createServer();
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -520,7 +522,7 @@ async function help(t, on) {
   await leave();
 
   const words = HELPED.slice(1), took = {};
-  for (const [mode, reason] of [['fails', 'the server answered 500'], ['has no header', 'does not let this page read it'], ['leads elsewhere', 'the connection failed'], ['is not there', 'the connection failed'], ['is silent', 'no answer came in time']]) {
+  for (const [mode, reason] of [['fails', 'the server answered 500'], ['has no header', 'does not let this page read it'], ['leads elsewhere', 'the connection failed'], ['is not there', 'the connection failed'], ['stops halfway', 'no answer came in time'], ['is silent', 'no answer came in time']]) {
     wiki.mode = mode;
     await t.ide(`window.__wiki = 'http://127.0.0.1:${mode === 'is not there' ? wiki.closed : wiki.port}'; 1`);
     const word = words.shift(), start = Date.now();
@@ -535,14 +537,25 @@ async function help(t, on) {
   }
   expect('it did not go elsewhere', titles().includes('elsewhere'), false);
   expect('a silent wiki is given up in time', took['is silent'] < 18000, true);
-  // and the last page is there when the wiki is
+  // the page that failed last opens when the wiki answers again, and Contents Page as well
   wiki.mode = 'answers';
+  const failed = titles();
   await on.press('F1');
-  await until('the next opening', async () => wiki.got.at(-1).title === 'SLEEP', 5000).catch(() => {});
+  await t.shows('The stand-in text for SLEEP.');
+  expect('asked for after the failures', titles(), failed + ',SLEEP');
+  expect('the page after them', await box(), 'no box');
+  await leave();
+  const count = wiki.got.length;
+  await menu('c');
+  await until('the contents', async () => wiki.got.length > count, 5000).catch(() => {});
+  const contents = wiki.got.slice(count).map((g) => g.title);
+  expect('Contents Page asks for a page', contents.length > 0, true);
+  await t.shows(new RegExp('The stand-in text for ' + /^[A-Za-z0-9]*/.exec(contents.at(-1) ?? 'nothing')[0]));
+  expect('the page after Contents Page', await box(), 'no box');
   await leave();
   expect('requests to other hosts', t.requests.filter((u) => ![new URL(opt.url).host, '127.0.0.1:' + wiki.port, '127.0.0.1:' + wiki.closed].includes(new URL(u).host)).join(), '');
   expect('commands without an answer', (await t.commands('curl')).filter((s) => s === null || s < 0).length, 0);
-  const note = `asked for at the first F1: ${first}; the message of a silent wiki after ${took['is silent']} ms`;
+  const note = `asked for at the first F1: ${first}, by Contents Page: ${contents.join()}; the message of a silent wiki after ${took['is silent']} ms`;
   if (failures.length)
     failures.push('asked for in all: ' + titles());
   return note;

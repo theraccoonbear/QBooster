@@ -24,7 +24,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `leave` | leaving with unsaved text asks first |
    | `asks` | `INPUT` in the window and on the console; Shift+Tab goes from the line to Stop (ADR-1830) |
    | `box` | `_MESSAGEBOX` by the keyboard alone, and Shift+Tab from it to Stop, which Firefox does not do by itself (ADR-1692) |
-   | `help` | F1 on a keyword shows its page, which a stand-in for the wiki gives; Update All Pages asks for nothing; five ways in which the wiki fails (ADR-1770) |
+   | `help` | F1 on a keyword shows its page, which a stand-in for the wiki gives; Update All Pages asks for nothing; six ways in which the wiki fails, and a page after them (ADR-1770) |
    | `phone` | by touch alone: the keyboard's button gives the focus to the field, text typed there, keys of the bar, the keyboard of a program |
    | `device` | Open from this device and Download, by the mouse and by the keyboard: the browser's window for a file opens, also twice for the same file, the bytes and the name of a download on the disk, also with a space and accents (ADR-1916) |
    | `phonedevice` | the same by touch, upright and on its side: the buttons cover nothing, and the keyboard stays open |
