@@ -812,9 +812,10 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Some checks of that IDE in Firefox (docs/adr/1811-*.md), on the files that the site job takes too.
+  # Some checks of that IDE in Firefox (docs/adr/1811-*.md), and SSS with the saves of earlier versions, on the files
+  # that the site job takes too.
   web-firefox:
-    needs: [changes, web-ide]
+    needs: [changes, sss-web-reusable, web-ide]
     if: ${{ !contains(fromJSON(needs.changes.outputs.reuse), 'web-firefox') }}
     runs-on: ubuntu-24.04
     env:
@@ -825,6 +826,10 @@ jobs:
         with:
           pattern: web-app-ide
           path: build/web-apps
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.sss-web-reusable.outputs.artifact }}
+          path: build/sss-web-page
       - uses: ./.github/actions/dev-image
       # exit status 3 of these two: the network, not the project's code
       - run: scripts/fetch-firefox.sh

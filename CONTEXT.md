@@ -137,6 +137,7 @@ runtime/tests/   NAME.c drivers calling qbrt_* directly; temporary, run by make 
     title.bas  `_TITLE` sets the page's title (ADR-1337; expected output from qb64pe)
     clipboard.bas  copies and pastes through Chrome's system clipboard (ADR-1709)
     start_dir.bas, keep_files.bas, keep_store.bas  files kept across reloads, the last with faults put in by scripts/web-test-keep.mjs (ADR-1067; expected output from qb64pe)
+    sss-saves/  what earlier published versions of SSS left in the browser's database, made from those pages by web-test-saves.mjs --make (ADR-1067)
     keep_ops.bas  file operations given by scripts/web-test-ops.mjs, which checks after each transaction that no stored file is lost (ADR-1067)
 apps/            the gallery and the in-repo apps
   apps.json  the gallery's manifest (ADR-1550)
@@ -284,7 +285,7 @@ scripts/         one entry a line, in order of name
   vita-vpk.sh  a program's libretro core built with make TARGET=vita, checked by vita-fp-check.sh for fused and NEON float arithmetic, linked into RetroArch as NAME.vpk, optionally with a ux0: layout; ADR-1430
   web-app.sh  an in-repo or pinned app of the manifest built for the browser; --list gives the CI matrix; ADR-1638, ADR-1639, ADR-1654
   web-build.sh  a program for the browser: the page and both builds; ADR-1066
-  web-firefox-test.sh with web-bidi.mjs, web-bidi-test.mjs  a few checks of web-ide-test.mjs and of web-run-test.mjs in headless Firefox over WebDriver BiDi, on the published IDE and the run page made from it; run by the CI job web-firefox after fetch-firefox.sh and fetch-firefox-libs.sh; ADR-1811
+  web-firefox-test.sh with web-bidi.mjs, web-bidi-test.mjs  a few checks of web-ide-test.mjs and of web-run-test.mjs in headless Firefox over WebDriver BiDi, on the published IDE and the run page made from it, and web-test-saves.mjs on SSS's page; run by the CI job web-firefox after fetch-firefox.sh and fetch-firefox-libs.sh; ADR-1811
   web-kit.sh with web-kit.mjs  the kit in build/web-kit: libraries, headers, one glue file and manifest.json, with which a Clang and LLD in a page build any program; `make TARGET=wasm web-kit`; ADR-1728
   web-kit-test.sh with web-kit-test.mjs  the kit against what emcc makes for real programs: every case linked, glue compared, the same results in headless Chrome, breaks found; ADR-1728
   web-llvm.sh  our own Clang and LLD as WebAssembly from LLVM's sources at the pinned Emscripten's commit, into build/web-llvm: `key`, `fetch`, `build`, `verify`; builds in CI only and accepts only the result whose id is in tools/web-llvm/manifest.id, .github/workflows/web-llvm.yml, which keeps the result in the Actions cache through .github/actions/web-llvm; ADR-1728
@@ -298,7 +299,7 @@ scripts/         one entry a line, in order of name
   web-runtime-link.sh  a page directory made to load a shared page.js; --storage-up N keeps the databases of an ancestor directory
   web-serve.py  serves a web build on 127.0.0.1; --proxy forwards a path to another local server
   web-site.sh  the Pages site from apps/apps.json and the built pages: gallery, one runtime/page.js, apps/NAME/; --pages DIR takes the web-app-NAME artifacts
-  web-site-test.sh  the site in headless Chrome: gallery, redirect of old SSS links, SSS at apps/sss/; ADR-1550
+  web-site-test.sh  the site in headless Chrome: gallery, redirect of old SSS links, SSS at apps/sss/; ADR-1550; web-test-saves.mjs, the saves of earlier published versions of SSS (runtime/tests/browser/sss-saves), in Firefox too; ADR-1067
   web-test.sh with web-test.mjs and web-cdp.mjs  input cases, files kept across reloads, HTTP against SSS's mock, and SSS in headless Chrome over the DevTools protocol; web-load-test.mjs loads a page with each of its files missing, cut short or silent, by web-faults.mjs, a server that does so; ADR-1067; with touches on an emulated phone screen: the touch controls' pad, mouse cases a finger can give, SSS's layout; ADR-1071; web-test-text.mjs, much console text and Stop while it is printed; ADR-1842; web-test-box.mjs, _MESSAGEBOX; ADR-1692; web-test-field.mjs, _INPUTBOX$ and _COLORCHOOSERDIALOG; ADR-1904
   web-unpublished-test.sh  the run page, the compiler and the kit are named only in an allowed list of lines and files, so that no workflow or script publishes them
   wiiu-rpx.sh  a program's libretro core built with make TARGET=wiiu, no fused multiply-add, linked into RetroArch's Wii U port as NAME.rpx and NAME.elf with RetroArch's own elf2rpl, optionally with an SD card layout; ADR-1431
