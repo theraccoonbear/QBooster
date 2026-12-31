@@ -20,7 +20,7 @@ Established for the pinned version 4.5.0:
 ### Where the files come from
 
 1. The strip of ADR-1916 has a third button, **IDE source**. It opens a box that says what is loaded, from where, how much, what the host sees, what is changed in the build, how long it takes, how much memory it needs and what the result cannot do. **Nothing is requested before Load.**
-2. The page fetches the 40 files from `https://raw.githubusercontent.com/QB64-Phoenix-Edition/QB64pe/c8c207fd4553d3bb262eb5f4fcd6327fdaeafd6b/source/`, the commit of the pin. A request has no cookies, no credentials and no referrer. The browser itself sends the network address and, as to every other site, the origin of the page; the box says so.
+2. The page fetches the 40 files from `https://raw.githubusercontent.com/QB64-Phoenix-Edition/QB64pe/c8c207fd4553d3bb262eb5f4fcd6327fdaeafd6b/source/`, the commit of the pin. A request has no cookies, no credentials and no referrer. As to every other site, the browser itself sends the network address, the origin of the page, and its own name, version and languages; the box says so.
 3. **`tools/web-ide/own-files.mjs` has the path, the size and the SHA-256 of each file**, and not a line of them. A file with another sum is asked for once more past the browser's cache, and so is one that does not come.
 4. **All or nothing.** The files are written when all of them are right. After an error, which names the file and the reason, or Stop, the browser has what it had before.
 5. This repository, its site, its artifacts and its logs have none of the files. `apps-check.sh` refuses a file with one of the sums in the site under any name, one that is packed for the Builder under its sum, and the folder by its name; `web-unpublished-test.sh` finds one that git tracks, and scripts and workflows that name the folder or the address.
@@ -29,18 +29,18 @@ Established for the pinned version 4.5.0:
 
 1. Into `/home/web_user/qb64pe-4.5.0/source`: a folder of its own in the one that the browser keeps (ADR-1067), where the IDE's Open lists it.
 2. Then the IDE is told to open `qb64pe.bas` as a file of the device is opened (ADR-1916), so it asks about unsaved text first.
-3. **What a person has changed is never replaced without a question.** When the files are there and unchanged, the button opens them at once. When some were changed, the box names them and has Open and Load the originals. The originals then take the place, and each changed file stays beside it as `NAME-copyN.EXT`. Missing files are loaded again and changed ones stay.
+3. **What a person has changed is never replaced without a question.** When the files are there and unchanged, the button opens them at once. When some were changed, the box names them and has Open and Load the originals. The originals then take the place, and each changed file stays beside it as `NAME-copyN.EXT`. That happens when the IDE opens the program, after its question about unsaved text: with Cancel all files stay as they were. Missing files are loaded again and changed ones stay.
 
 ### The build
 
-1. A program in that folder is built with the stand-ins of `tools/web-ide/standins.mjs`, the list that the page itself was built with, and with the empty procedure that some of them call. They are put into the copy that the Builder gets. **The person's files stay as they were loaded**, and no line moves, so the line of an error is right.
+1. The source in that folder is built with the stand-ins of `tools/web-ide/standins.mjs`, the list that the page itself was built with, and with the empty procedure that some of them call. They are put into the copy that the Builder gets. **The person's files stay as they were loaded**, and no line moves, so the line of an error is right. The page knows the source, also under another name, by the folder and by `ide/ide_methods.bas`, which it takes in. Any other program that a person saves there is built as it is.
 2. The insertions of ADR-1711 are not in it: they connect the IDE with a page around it, which this one does not have.
 3. A file named by `$EXEICON` goes to the Builder like one of `$EMBED` (#785).
 
 ### Before the build
 
-1. **Progress.** At every line, those of included files too, an insertion asks at most ten times a second whether to go on, and says which file and line it is at. When a program is to be made and this has taken half a second, the page's box shows it, with Stop. The answer comes after a turn of the page's events, so the page draws and hears.
-2. **Stop.** The IDE then ends its pass with the message "Stopped" at the line where it was. The next F5 begins again, by the way the IDE takes when an included file was changed. A key pressed before Stop starts nothing, the rule of ADR-1711, section 2.
+1. **Progress.** At every line, those of included files too, an insertion looks at the clock, and at most ten times a second it asks whether to go on, and says which file and line it is at. When a program is to be made and this has taken half a second, the page's box shows it, with Stop. Nothing waits by a timer for that: the look at the clock (`TIMER`) gives the page a turn when one is due, as in every program, in which it draws and hears. So the check also goes on at its pace in a tab that is not in front, where a browser lets the timers of a page end once a second at most.
+2. **Stop.** The IDE then ends its pass with the message "Stopped" at the line where it was. The next F5 begins again, by the way the IDE takes when an included file was changed. A key pressed before Stop starts nothing, the rule of ADR-1711, section 2; that includes one that still waits, as the IDE reads no key in an included file. This needs two insertions at one line in a certain order: those of one line stay in the order of `source.json`.
 3. This holds for every large program, not only for this one.
 
 ### The IDE that was built
@@ -86,4 +86,4 @@ The largest tool has 234 MB in both. No phone was measured.
 
 - A visit depends on the other project's host for this one thing, and says so when it does not answer.
 - When the pin moves (ADR-1711, section 7), the commit, the version in the folder's name and the 40 sums move with it. The folder of the old version stays in a visitor's browser.
-- The third insertion's place is the IDE's loop over the lines, which every program goes through. It costs a look at the clock for each line.
+- The third insertion's place is the IDE's loop over the lines, which every program goes through. It costs a look at the clock for each line.@COST@

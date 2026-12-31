@@ -197,7 +197,9 @@ class Ide {
   async hide() {
     if (!opt.firefox)
       await this.page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-    await this.chrome.page('about:blank');
+    const other = await this.chrome.page('about:blank');
+    if (!opt.firefox)
+      await other.send('Page.bringToFront');
     await until('a hidden page', () => this.page.eval('document.hidden'), 5000);
   }
 
@@ -1264,6 +1266,7 @@ const checks = {
       let timers = 0;
       if (hide) {
         await t.hide();
+        expect('builds before the page was hidden', (await t.commands('make')).length, before);
         timers = await t.ide('new Promise((done) => { const start = performance.now(); setTimeout(() => setTimeout(() => setTimeout(() => done(performance.now() - start), 10), 10), 10); })');
       }
       await until('the build', async () => (await t.commands('make')).length > before, 60000);
@@ -1276,7 +1279,8 @@ const checks = {
       return [ms, timers];
     };
     await t.ide("window.addEventListener('keydown', (e) => { if (e.code === 'F5') window.__f5 = performance.now(); }, true); 1");
-    await t.shows("'line 2 ");
+    await t.shows("'line 2");
+    await t.settled();
     const [seen] = await make(false), [hidden, timers] = await make(true);
     expect('three timers of 10 ms in the hidden page took a second or more', timers >= 1000 || timers, true);
     return `from F5 to the build ${seen} ms, in a hidden tab ${hidden} ms`;
@@ -2322,7 +2326,7 @@ const opened = {
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
   stopkeys: [{ '/app/main.bas': "'\n'$INCLUDE:'large.bi'\nSYSTEM\n", '/app/large.bi': 'x = x + 1\n'.repeat(30000) }, '/app/main.bas'],
-  hidden: [{ '/app/hidden.bas': Array.from({ length: 2000 }, (_, n) => `'line ${n + 1} is for a person\nx = x + ${n}\n`).join('') }, '/app/hidden.bas'],
+  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n" + 'x = x + 1\n'.repeat(30000) }, '/app/hidden.bas'],
   unsavedlarge: [{ '/app/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/app/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
@@ -2346,7 +2350,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
   let browser, tab, note = '';
   failures = [];
   try {
-    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone }) : Browser.launch(opt.chrome, { throttled: name === 'hidden' }));
+    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone, throttled: name === 'hidden' }) : Browser.launch(opt.chrome, { throttled: name === 'hidden' }));
     tab = new Ide();
     await tab.open(browser, ...(opened[name] ?? []));
     // a page that hangs answers nothing
