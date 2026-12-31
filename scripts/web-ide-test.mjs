@@ -1442,8 +1442,9 @@ const checks = {
       const ms = Math.round(await t.ide('qbrtIde.times.start - __f5'));
       if (hide)
         await t.unhide();
-      await t.click('ide-button');
-      await until('the end of the build', async () => (await t.commands('make')).at(-1) !== null, 60000);
+      expect('the output', await t.output(), 'built\n');
+      await t.press('Enter');
+      expect('the page after the program', await t.state(), 'no program|no box|0');
       await t.settled();
       return [ms, timers];
     };
@@ -2495,7 +2496,7 @@ const opened = {
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
   stopkeys: [{ '/app/main.bas': "'\n'$INCLUDE:'large.bi'\nSYSTEM\n", '/app/large.bi': 'x = x + 1\n'.repeat(30000) }, '/app/main.bas'],
-  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n" + 'x = x + 1\n'.repeat(30000) }, '/app/hidden.bas', '', { silent: true }],
+  hidden: [{ '/app/hidden.bas': "'line 1\n'line 2 \n$CONSOLE:ONLY\n" + 'x = x + 1\n'.repeat(30000) + 'PRINT "built"\nSYSTEM\n' }, '/app/hidden.bas', '', { silent: true }],
   unsavedlarge: [{ '/app/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/app/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
