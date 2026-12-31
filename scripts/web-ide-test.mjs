@@ -402,7 +402,11 @@ class Ide {
 
   async run() {
     expect('the build', await this.make(), 0);
-    await until('the program', () => this.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 60000);
+    await this.started();
+  }
+
+  started() {
+    return until('the program', () => this.ide('document.querySelectorAll("iframe").length === 1 && qbrtIde.times.started !== undefined'), 60000);
   }
 
   async inFrame(expression) {
@@ -1442,6 +1446,7 @@ const checks = {
       const ms = Math.round(await t.ide('qbrtIde.times.start - __f5'));
       if (hide)
         await t.unhide();
+      await t.started();
       expect('the output', await t.output(), 'built\n');
       await t.press('Enter');
       expect('the page after the program', await t.state(), 'no program|no box|0');
