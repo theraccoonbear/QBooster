@@ -21,6 +21,7 @@
 const FORMAT = 'QB64-PE 4.5.0, an entry of undo.bin';
 const EVERY = 1000;        // ms between two writes while the text changes
 const LIVED = 10000;       // ms after a recovery until it counts as one that worked
+const PATIENCE = 10000;    // ms that the IDE waits for the database, before it shows or gets a text
 const TRIES = 2;           // recoveries in a row that did not, after which the IDE does not get the text again
 const WIDE = 100000;       // no column is beyond this one
 
@@ -148,46 +149,53 @@ export class Unsaved {
     if (this.#root)
       return;
     this.#root = FS.cwd();
-    let mine = null, records = [], lost = null;
+    let mine = null, lost = null;
     try {
       mine = sessionStorage.getItem(place);
     } catch {
       // then the newest text comes first
     }
     try {
-      records = (await this.#ask('readonly', (store) => store.getAll())).filter(usable)
-        .sort((a, b) => (b.id === mine) - (a.id === mine) || b.time - a.time);
-      for (const { id } of records) {
-        const found = await this.#take(id);
-        if (!found)
-          continue;
-        const { r, held } = found;
-        if (this.#inFile(r)) {
-          if (held)
-            this.#remove(id);
-          else
+      await this.#timely(async (late) => {
+        const records = (await this.#ask('readonly', (store) => store.getAll())).filter(usable)
+          .sort((a, b) => (b.id === mine) - (a.id === mine) || b.time - a.time);
+        for (const { id } of records) {
+          const found = late() ? null : await this.#take(id);
+          if (!found)
+            continue;
+          if (late()) {
             this.#release(id);
-          continue;
+            continue;
+          }
+          const { r, held } = found;
+          if (this.#inFile(r)) {
+            if (held)
+              this.#remove(id);
+            else
+              this.#release(id);
+            continue;
+          }
+          const entry = r.format === FORMAT && !(r.tries >= TRIES) && checked(r.entry);
+          if (entry) {
+            const file = new Uint8Array(12 + entry.length);
+            // the oldest and the newest entry are at 13, counted from 1
+            file.set([13, 0, 0, 0, 13]);
+            file.set(entry, 12);
+            FS.writeFile(this.#root + '/settings/undo.bin', file);
+            FS.writeFile(this.#root + '/settings/autosave.bin', '');
+            this.#offered = found;
+            this.#remember(id);
+            break;
+          }
+          if (lost)
+            this.#release(id);
+          else
+            lost = found;
         }
-        const entry = r.format === FORMAT && !(r.tries >= TRIES) && checked(r.entry);
-        if (entry) {
-          const file = new Uint8Array(12 + entry.length);
-          // the oldest and the newest entry are at 13, counted from 1
-          file.set([13, 0, 0, 0, 13]);
-          file.set(entry, 12);
-          FS.writeFile(this.#root + '/settings/undo.bin', file);
-          FS.writeFile(this.#root + '/settings/autosave.bin', '');
-          this.#offered = found;
-          this.#remember(id);
-          break;
-        }
-        if (lost)
-          this.#release(id);
-        else
-          lost = found;
-      }
+      });
     } catch (e) {
-      this.#failed(e);
+      console.error('unsaved text is not read: ' + reason(e));
+      this.#panel.tell('The page could not read the text that earlier visits may have left unsaved. It stays in this browser as it is, and the IDE asks about it at the next visit that can read it. Until then save your program to a file: this browser may not keep new text either.\n' + reason(e));
     }
     if (lost)
       this.#offer(lost, `The unsaved program${called(lost.r.name)} of an earlier visit could not be recovered. Its text stays in this browser until you press Delete.`);
@@ -211,8 +219,11 @@ export class Unsaved {
       this.#tries = (Number(r.tries) || 0) + 1;
       setTimeout(() => this.#lived(), LIVED);
       try {
-        await this.#count(id, this.#tries);
-        const saved = held && typeof r.after === 'string' && await this.#take(r.after);
+        const saved = await this.#timely(async (late) => {
+          await this.#count(id, this.#tries);
+          const after = held && !late() && typeof r.after === 'string' && await this.#take(r.after);
+          return after && late() ? this.#release(after.id) : after;
+        });
         if (saved?.held && this.#place(saved.r).name) {
           const { path, name, entry, text, time } = saved.r;
           this.#saves.push({ id: saved.id, data: { path, name, entry, text, time }, over: [], dirty: false, sent: true });
@@ -223,6 +234,19 @@ export class Unsaved {
       }
     }
     FS.writeFile(file, path + '\n' + name + '\n');
+  }
+
+  // The result of work, for which the IDE waits: an error when it takes too long. Work goes on, and late() then says
+  // that nobody waits for it any more
+  #timely(work) {
+    return new Promise((done, failed) => {
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        failed(new Error(`The browser's database did not answer in ${PATIENCE / 1000} seconds.`));
+      }, PATIENCE);
+      work(() => late).then(done, failed).finally(() => clearTimeout(timer));
+    });
   }
 
   // Texts of one millisecond, or of a clock that was put back, keep their order

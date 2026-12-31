@@ -1570,6 +1570,30 @@ const checks = {
     await t.shows("'line 3 ");
   },
 
+  // Another tab keeps the database busy: the IDE starts all the same, and the text stays
+  async unsavedbusy(t) {
+    await t.type("'before");
+    await t.settled();
+    await t.stored();
+    const other = new Ide();
+    await other.open(t.chrome);
+    await other.ide(`new Promise((done, failed) => { const open = indexedDB.open('qbooster:' + new URL('.', location.href).pathname + ':unsaved');
+      open.onerror = () => failed(open.error);
+      open.onsuccess = () => { const store = open.result.transaction('texts', 'readwrite').objectStore('texts');
+        const again = () => { if (!window.__free) store.get('').onsuccess = again; done(); };
+        again(); }; })`);
+    await t.visit();
+    await until('the page to say so', async () => /could not read the text[^]*did not answer/.test(await t.state()), 30000);
+    expect('a question', await t.recovers(), false);
+    await t.click('ide-button');
+    await t.type("'after");
+    await t.shows("'after");
+    await other.ide('window.__free = true');
+    await t.settled();
+    await t.stored();
+    expect('the records', (await t.records()).map((r) => /'(before|after)/.exec(r.text)?.[1]).sort().join(), 'after,before');
+  },
+
   // A phone's browser throws a page in the background away. What was typed just before the page was hidden is there
   // when it is opened again. And a text whose recovery ends the page does so twice at most
   async discarded(t) {

@@ -21,7 +21,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 FIREFOX=$ROOT/build/firefox/firefox/firefox
 LIBS=$ROOT/build/firefox-libs/usr
 PAGE=$ROOT/build/web-apps/web-app-ide
-CHECKS=(run saved unsaved leave asks box device phone phonedevice sound)
+CHECKS=(run saved unsaved unsavedlarge unsavedbusy leave asks box device phone phonedevice sound)
 RUN_CHECKS=(boxfield)
 die() { echo "web-firefox-test: $*" >&2; exit 2; }
 SHOW=()
