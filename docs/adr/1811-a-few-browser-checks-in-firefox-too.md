@@ -14,7 +14,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 
 1. **The checks are the same, not copies.** `scripts/web-ide-test.mjs` takes `--firefox BIN` in place of `--chrome BIN`. `scripts/web-bidi.mjs` has the calls of `web-cdp.mjs` for Firefox. What a check needed the DevTools for and Firefox can do too became a call of both: text without a key, eval in the frame of a program, reload, the browser's questions, the list of requests. Checks that compose text, hold requests back or grant permissions still send the DevTools' own commands and are Chrome's only.
 2. **WebDriver BiDi, straight to Firefox.** It is the standard protocol, it goes over a WebSocket, which node has, and Firefox serves it itself (`--remote-debugging-port`). So there is no geckodriver, no package, and nothing between the check and the browser.
-3. **Fourteen checks, on the finished page.** The job `web-firefox` takes the artifact that the job `site` publishes, puts it where the site has it, and runs `scripts/web-firefox-test.sh`:
+3. **Some of the checks, on the finished page.** The job `web-firefox` takes the artifact that the job `site` publishes, puts it where the site has it, and runs `scripts/web-firefox-test.sh`:
 
    | Check | What it shows in Firefox |
    |---|---|
@@ -31,6 +31,8 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `device` | Open from this device and Download, by the mouse and by the keyboard: the browser's window for a file opens, also twice for the same file, the bytes and the name of a download on the disk, also with a space and accents (ADR-1916) |
    | `phonedevice` | the same by touch, upright and on its side: the buttons cover nothing, and the keyboard stays open |
    | `phonehelp` | the same as `help` by touch |
+   | `hidden` | F5, and then another tab in front: the program is built all the same (ADR-1929) |
+   | `own` | the IDE's own source is loaded from a stand-in for its host, changed, built and run, with the time and the memory (ADR-1929) |
    | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |
 
    `sound` is new and runs in Chrome too. The page is only the one with JSPI, as the IDE has no other.

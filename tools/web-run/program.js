@@ -6,8 +6,9 @@
 //                has come, 'output' at the first text, frame or question, and at the end 'ended' with the exit status as code, and frames true when it showed a window, 'failed' with a
 //                text when the module cannot start, or 'crashed' with a text when it stops by itself in
 //                another way than a program ends. 'leave' when Shift+Tab was pressed to leave a message box
-// From the page: { wasm, glue, args, files }: the bytes of the module and of the glue, the program's
-//                arguments, and files by absolute path that are there before it starts
+//                'command' with the text of each SHELL when the page has asked for them: it has no effect all the same
+// From the page: { wasm, glue, args, files, commands }: the bytes of the module and of the glue, the program's
+//                arguments, files by absolute path that are there before it starts, and whether to tell its commands
 //
 // It starts only in a frame with an origin of its own. Without the sandbox, any page that frames this file
 // could run a module and script with the origin of this site.
@@ -73,6 +74,8 @@
           if (ask)
             options.askLine = function (text) { output(); return ask(text); };
           options.onEnd = function (code) { end(code); tell('ended', { code: code, frames: Module.qbrtState().frames > 0 }); };
+          if (given.commands)
+            options.shell = function (line) { tell('command', { text: line }); return -1; };
           started = true;
           // it listens to the keys when this returns
           var run = start(options);

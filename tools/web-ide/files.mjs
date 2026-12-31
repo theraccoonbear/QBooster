@@ -6,6 +6,9 @@
 //   files.start();                 // the IDE runs: its folder is the current one
 //   await files.open(file);        // a File: the IDE is told, and asks about unsaved text before it takes it
 //   files.place(path);             // it takes it now: the copy is made
+//   files.give(path, data, more);  // the same for a file that the page itself has got (own.mjs); null: the one that is there;
+//                                  // more: [path, data] of others that are written with it, or not at all
+//   files.put(path, data);         // writes one at once, and keeps another one of that name
 //
 // The copy is made as late as that because the answer to the IDE's question can be a save to the same name, and
 // because nothing is to be changed when the answer is Cancel.
@@ -54,7 +57,7 @@ export class Files {
   #panel;
   #unsaved;
   #flag = '';                // the file by which the IDE knows that there is one to open, with its path
-  #waiting = new Map();      // the bytes by path, of these two:
+  #waiting = new Map();      // the files to write, [path, data] of each, by the path of the one to open, of these two:
   #asked = '';               // the one that the IDE has taken last, and may be asking about
   #newest = '';
 
@@ -89,6 +92,11 @@ export class Files {
       path = this.#beside(path);
       this.#panel.tell(`${folder} is a folder here. The file gets the name ${path}.`);
     }
+    this.give(path, data);
+  }
+
+  give(path, data, more = []) {
+    const files = data ? [...more, [path, data]] : more;
     const taken = !FS.analyzePath(this.#flag).exists, instead = !taken && this.#newest !== path ? this.#newest : '';
     if (taken)
       this.#asked = this.#newest;
@@ -96,18 +104,18 @@ export class Files {
     for (const other of this.#waiting.keys())
       if (other !== this.#asked)
         this.#waiting.delete(other);
-    this.#waiting.set(path, data);
+    this.#waiting.set(path, files);
     FS.writeFile(this.#flag, path + '\n');
-    this.#look(path, data, instead);
+    this.#look(path, files, instead);
   }
 
   // The IDE looks for the file while it waits for a key in the editor, and not in a menu or a window of its own
-  #look(path, data, instead) {
+  #look(path, files, instead) {
     setTimeout(() => {
-      if (this.#newest !== path || this.#waiting.get(path) !== data || !FS.analyzePath(this.#flag).exists)
+      if (this.#newest !== path || this.#waiting.get(path) !== files || !FS.analyzePath(this.#flag).exists)
         return;
       if (this.#panel.busy)
-        this.#look(path, data, instead);
+        this.#look(path, files, instead);
       else
         this.#panel.tell(`The IDE opens ${last(path)} when its menu or window is closed${instead && `, and not ${last(instead)}`}.`);
     }, 1500);
@@ -115,10 +123,13 @@ export class Files {
 
   // A file of this name with other content is kept beside it, as when two tabs have changed one (docs/adr/1067-*.md)
   place(path) {
-    const data = this.#waiting.get(path);
-    if (!data)
-      return;
+    const files = this.#waiting.get(path) ?? [];
     this.#waiting.delete(path);
+    for (const [name, data] of files)
+      this.put(name, data);
+  }
+
+  put(path, data) {
     if (FS.analyzePath(path).exists) {
       if (FS.isFile(FS.stat(path).mode) && equal(FS.readFile(path), data))
         return;

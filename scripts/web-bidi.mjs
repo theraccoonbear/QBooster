@@ -30,6 +30,10 @@ const PREFS = {
 // a touch screen and no mouse: BiDi has no command for it that Firefox knows
 const TOUCH = { 'dom.w3c_touch_events.enabled': 1, 'ui.primaryPointerCapabilities': 1, 'ui.allPointerCapabilities': 1 };
 
+// The timers of a tab that is not in front end once a second at most, as for a person: the remote agent turns that off,
+// but for a preference that has another value than its default
+const THROTTLED = { 'dom.min_background_timeout_value': 1001 };
+
 // the values that WebDriver gives to the keys without a character
 const KEYS = { Backspace: 0xE003, Tab: 0xE004, Enter: 0xE006, Shift: 0xE008, Control: 0xE009, Alt: 0xE00A, Escape: 0xE00C, PageUp: 0xE00E, PageDown: 0xE00F,
   End: 0xE010, Home: 0xE011, ArrowLeft: 0xE012, ArrowUp: 0xE013, ArrowRight: 0xE014, ArrowDown: 0xE015, Insert: 0xE016, Delete: 0xE017, Meta: 0xE03D,
@@ -196,13 +200,13 @@ class Tab {
 }
 
 export class Browser {
-  static async launch(firefox, { log = () => {}, width = 1280, height = 800, touch = false, limit = 60000 } = {}) {
+  static async launch(firefox, { log = () => {}, width = 1280, height = 800, touch = false, throttled = false, limit = 60000 } = {}) {
     const b = new Browser();
     Object.assign(b, { log, width, height, touch, next: 1, waiting: new Map(), handlers: [], lost: null });
     b.dir = mkdtempSync(join(tmpdir(), 'qbooster-firefox-'));
     b.downloads = join(b.dir, 'downloads');
     mkdirSync(b.downloads);
-    writeFileSync(join(b.dir, 'user.js'), Object.entries({ ...PREFS, ...(touch ? TOUCH : {}), 'browser.download.dir': b.downloads }).map(([k, v]) => `user_pref("${k}", ${JSON.stringify(v)});\n`).join(''));
+    writeFileSync(join(b.dir, 'user.js'), Object.entries({ ...PREFS, ...(touch ? TOUCH : {}), ...(throttled ? THROTTLED : {}), 'browser.download.dir': b.downloads }).map(([k, v]) => `user_pref("${k}", ${JSON.stringify(v)});\n`).join(''));
     b.proc = spawn(firefox, ['--headless', '--no-remote', '--profile', b.dir, '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LC_ALL: 'C.UTF-8' } }); // as in web-cdp.mjs
     let err = '', timer;
     const address = new Promise((res) => b.proc.stderr.on('data', (d) => {
