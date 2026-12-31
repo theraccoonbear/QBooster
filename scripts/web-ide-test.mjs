@@ -1521,7 +1521,8 @@ const checks = {
   },
 
   // A text that is not saved comes back after a reload, as it was on the screen, with its folder and name, and so
-  // does one that was saved where the browser keeps no files. One that was saved in the start folder does not
+  // does one that was saved where the browser keeps no files, and the last one when all of it was deleted. One that was
+  // saved in the start folder does not
   async unsaved(t) {
     const files = opened.unsaved[0], main = opened.unsaved[1];
     const text = async () => (await t.lines()).filter((l) => /'|"disk"/.test(l)).join('\n');
@@ -1578,7 +1579,21 @@ const checks = {
     await t.type("'five");
     await t.settled();
     await t.stored();
-    expect('records of the next text', (await t.records()).map((r) => /'five/.test(r.text) && !/'four/.test(r.text)).join(), 'true');
+    const five = async () => (await t.records()).map((r) => /'five/.test(r.text) && !/'four/.test(r.text)).join();
+    expect('records of the next text', await five(), 'true');
+    // all of it is deleted, with an empty line after it, and the page is lost
+    await t.press('Control', 'a');
+    await t.press('Delete');
+    await t.settled();
+    expect('the editor is empty', /'five/.test(await text()), false);
+    await t.press('Enter');
+    await t.settled();
+    await t.stored();
+    expect('records of an empty editor', await five(), 'true');
+    await t.visit(files);
+    expect('a question after all was deleted', await t.recovers('y'), true);
+    expect('the text before', /'five/.test(await text()), true);
+    await t.stored();
     await t.press('Alt', 'f');
     await t.settled();
     await t.press('x');

@@ -97,7 +97,8 @@ var qbrtKeyboard = ((touch, keys) => {
   // 'next' (held until the next key is up) or 'locked'. mark(m) puts a mark for
   // Pace in the queue that emit's events go to.
   class Typist {
-    // capitals: a letter is a capital one, whatever the keyboard gives (controls)
+    // capitals: a letter is a capital one, whatever the keyboard gives (controls), and with Ctrl or Alt held
+    // the key without Shift
     constructor(emit, { mark = () => {}, caps = () => false, capitals = false, onchange = () => {} } = {}) {
       Object.assign(this, { emit, mark, caps, capitals, onchange });
       this.mods = new Map();
@@ -111,6 +112,11 @@ var qbrtKeyboard = ((touch, keys) => {
 
     next() {
       return [...this.mods].filter(([, state]) => state === 'next').map(([code]) => code);
+    }
+
+    // whether a letter is now a key and no text
+    combines() {
+      return this.mods.has('ControlLeft') || this.mods.has('AltLeft');
     }
 
     lift(code) {
@@ -147,15 +153,15 @@ var qbrtKeyboard = ((touch, keys) => {
     // the characters as key presses; returns those that no key gives
     type(text) {
       const none = [];
-      if (this.capitals && !this.mods.size)
-        text = text.replace(/[a-z]/g, (c) => c.toUpperCase());
       for (const c of plain(text)) {
         const key = US.get(c);
         if (!key) {
           none.push(c);
           continue;
         }
-        const shift = /[A-Za-z]/.test(c) ? key[1] !== this.caps() : key[1];
+        const letter = /[A-Za-z]/.test(c);
+        // in capitals, no letter says that Shift is meant: with Ctrl or Alt held only the bar's Shift does
+        const shift = !letter ? key[1] : this.capitals ? !this.combines() && !this.caps() : key[1] !== this.caps();
         this.press(shift ? ['ShiftLeft', key[0]] : [key[0]]);
       }
       return none;

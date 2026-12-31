@@ -20,7 +20,7 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 ### The IDE says what is unsaved, the page keeps it, the IDE asks
 
 1. **Four insertions**, in the form of ADR-1711, section 3. After each change (I:1372) and at Exit (I:6505) the IDE tells the page, by a `SHELL` command of our own, whether there is unsaved text, with `ideundopos`, the folder and the name, or, when all is saved, the folder and the name alone, for Download (ADR-1916); and after a save (I:12778), to which file. After the answer Yes (I:545) it takes the folder and the name back.
-2. **The page** (`tools/web-ide/unsaved.mjs`) copies the entry at that place at once, since the IDE can write over it later. An empty text is not kept.
+2. **The page** (`tools/web-ide/unsaved.mjs`) copies the entry at that place at once, since the IDE can write over it later. A text of nothing but spaces, tabs and empty lines counts as an empty one: it is not kept, and the last text before it stays (#901, "What is deleted").
 3. **At the next visit** the page writes an `undo.bin` with that one entry, and `autosave.bin`, before the IDE looks for them: during its first command, `pwd`. So the question, the cursor and the bookmarks are the IDE's own. The text comes back as unsaved.
 
 ### The rules of the records
@@ -30,10 +30,10 @@ They hold after every event, in every order of events and with any number of pag
 1. **A record is deleted only when** its text
    - is in a file that the browser has stored; or
    - was refused by the person: No to the question whether to save, Delete in the page's box, or No to the recovery and then Close of the box; or
-   - has a newer one from the page that deletes it, in such a file or in a record that is stored in the same transaction; after a recovery the older record is another page's. The exception is a newer text that is empty: it is not kept, and the record goes all the same. The version of a save that the browser did not store gives way only to a newer save.
+   - has a newer one from the page that deletes it, in such a file or in a record that is stored in the same transaction; after a recovery the older record is another page's. A newer text that is empty does not count. The version of a save that the browser did not store gives way only to a newer save.
 2. **Only the page that made a record writes its text.** A recovered text gets a new record from the page that recovered it, and a page that is shown again after it was left makes new records for its text.
 3. **A page deletes a record of another page only** when a lock tells it that no open page has it, or the person presses Delete.
-4. **The unsaved text of an open page is in a record a second later**, or the page has said that it is not, or the person has deleted it in another. An empty text is not kept.
+4. **The unsaved text of an open page is in a record a second later**, or the page has said that it is not, or the person has deleted it in another. When the text is empty, the last one before it is there in its place.
 
 A text can so be offered once more than needed, but it is not lost.
 
@@ -63,7 +63,8 @@ A browser without locks: the text is offered all the same, and the page says tha
 ### What is deleted, and when
 
 - **After a save the record goes only when the browser has the file:** it is in a folder that the page keeps, and its write-back has ended without an error. Else the record stays as that of the saved version, whatever is changed, opened or refused later, until its file is stored or a newer version is saved, and the page says that the file is lost with the page and that the text is offered again. What is changed after the save has a record of its own, which names that of the saved version: who recovers the one has the other too. A record whose text is in its file at the next visit is deleted without a question.
-- **It goes when another program is opened, with New and at Exit**, after the IDE's own question whether to save.
+- **It goes when another program is opened, with New and at Exit**, after the IDE's own question whether to save. Not so that of an empty editor:
+- **When all of the text was cut or deleted, the last text stays until the page stores another one** (#901). Ctrl+A and Delete are one slip away, a cut text can be meant for another place, and only the IDE's Undo or a clipboard has it as long as the page lives. The next text that is not empty takes its place in the same transaction, as it does with a text that was selected and typed over. New, another program, a save of the empty text and Exit leave the record alone: what the person answers to then is a question about an empty text. So one who emptied the editor on purpose and left is asked about the old text at the next visit, and No, Close and the next text end that. That is the price of not losing one that was not meant to go. The text keeps its folder and name. When its file gets another name meanwhile, as when a file of the device with the same name is opened (ADR-1916), it gets that one; when the file is another program's by then, it has no name, so that a save after its recovery asks for one.
 - **The answer No deletes nothing at once.** The question comes as the page opens, and a letter typed too early, or Escape, is an answer. So the page then has a box for that text, with Download and Delete. The record goes with Delete, or, once the box is closed, when this page stores its next text.
 - A text whose recovery failed goes with Delete only.
 - These boxes stay until they are answered, also after a build and a run. On a phone too they leave most of the editor free.

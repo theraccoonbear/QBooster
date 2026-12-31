@@ -70,7 +70,7 @@ Measured by that check in CI (run 52877952764; GitHub's runners, so a guide for 
 
 | | Chrome | Firefox |
 |---|---|---|
-| the files, from the stand-in on the same machine | 3.1 s | 1.9 s |
+| from Load until the program is on the screen, the files from a stand-in on the same machine | 3.2 s | 2.0 s |
 | the IDE's check of the program, after Run | 35 s | 22 s (45 s in another run) |
 | the build | 16.5 s | 13.4 s |
 | the IDE inside is on the screen after | 0.6 s | 0.3 s |
