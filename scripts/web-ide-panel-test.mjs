@@ -101,6 +101,15 @@ const tests = {
     check('a press later', document.getElementById('ide-program').hidden, true);
   },
 
+  'a refusal is no longer in the bar after the next start'({ panel, stop, bar }) {
+    panel.run({ shell: 'x' }, {});
+    panel.say('Not started.');
+    check('the refusal', bar(), 'Stop|Not started. Stop ends the IDE inside, with all that you typed in it.');
+    panel.runInside({});
+    stop();
+    check('after a program', bar(), 'Stop|The IDE that you have built is running. Stop ends the IDE inside, with all that you typed in it.');
+  },
+
   'a message that comes while a program inside runs waits until the IDE inside is closed'({ panel, box, stop, later, bar }) {
     panel.run({ shell: 'x' }, {});
     const done = panel.buildingInside(() => {});

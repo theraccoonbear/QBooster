@@ -70,7 +70,7 @@ const STEPS = {
 };
 const at = (id) => document.getElementById(id);
 const MOMENT = 800;
-const STOPS = 'Stop ends the IDE inside, with all that you typed in it.';
+const RUNNING = 'The IDE that you have built is running.', STOPS = 'Stop ends the IDE inside, with all that you typed in it.';
 
 // A key that has closed the program may still be held: its repeats and its release are not for the IDE.
 function letGo(code) {
@@ -371,7 +371,7 @@ export class Panel {
     at('ide-program').hidden = false;
     // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
     const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
-    return this.#run(program, on, { typing, back: 'the IDE', running: program.shell ? 'The IDE that you have built is running. ' + STOPS : 'The program is running' });
+    return this.#run(program, on, { typing, back: 'the IDE', running: program.shell ? RUNNING + ' ' + STOPS : 'The program is running' });
   }
 
   runInside(program) {
@@ -379,6 +379,8 @@ export class Panel {
     if (!ide)
       return Promise.resolve(0);
     ide.frame.covered = true;
+    // what was said of a start before is no longer true after this one
+    this.#tells(ide, RUNNING);
     return this.#run(program, { started() {}, output() {} }, { below: ide, back: 'the IDE inside', running: 'The program of the IDE inside is running. Stop ends only this program.' });
   }
 
@@ -437,7 +439,7 @@ export class Panel {
       ide.cancel = null;
       if (this.#program === ide)
         this.#returns(ide);
-      this.#tells(ide, text || 'The IDE that you have built is running.');
+      this.#tells(ide, text || RUNNING);
     };
   }
 
