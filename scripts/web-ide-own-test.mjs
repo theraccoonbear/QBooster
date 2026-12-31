@@ -298,13 +298,14 @@ const tests = {
     check('a start', form({ start: 3, args: ['a'], more: 1 }), { start: 3, args: ['a'] });
     const build = (path) => ({ build: path, files: { [path]: data } });
     for (const bad of [undefined, null, 'x', {}, { build: 1, files: {} }, { build: '/a' }, { build: '/a', files: null }, { build: '/a', files: { '/b': data } }, { build: '/a', files: { '/a': 'x' } }, { build: '', files: { '/a': data } },
-      build('a.bas'), build('/'), build('/a/'), build('//a'), build('/a//b'), build('/a/../b'), build('/./a'), build('/a/..'), build('/a\0b'), build('/out/a'), build('/kit/x/a'), build('/' + 'a'.repeat(MOST.path)), build('__proto__'),
+      build('a.bas'), build('/'), build('/a/'), build('//a'), build('/a//b'), build('/a/../b'), build('/./a'), build('/a/..'), build('/a\0b'), build('__proto__'),
       { start: '1', args: [] }, { start: 1.5, args: [] }, { start: 1 }, { start: 1, args: 'a' }, { start: 1, args: [1] }, { start: 1, args: Array(MOST.args + 1).fill('') }, { start: 1, args: ['a'.repeat(MOST.text + 1)] }])
       check('refused: ' + JSON.stringify(bad)?.slice(0, 60), form(bad), null);
-    check('names like those', [build('/app/..a'), build('/outer/a')].map((r) => form(r) !== null), [true, true]);
+    check('names like those', [build('/app/..a'), build('/outer/a')].map((r) => 'files' in form(r)), [true, true]);
+    check('where the tools have files, and a long name', [build('/out/a'), build('/kit/x/a'), build('/' + 'a'.repeat(MOST.path))].map((r) => /Save it in another folder/.test(form(r).why)), [true, true, true]);
     const many = (n) => ({ build: '/0', files: Object.fromEntries(Array.from({ length: n }, (_, i) => ['/' + i, data])) });
-    check('files', [form(many(MOST.files)).files !== null, form(many(MOST.files + 1)).files], [true, null]);
-    check('bytes', [form({ build: '/a', files: { '/a': new Uint8Array(MOST.bytes) } }).files !== null, form({ build: '/a', files: { '/a': new Uint8Array(MOST.bytes), '/b': data } }).files], [true, null]);
+    check('files', [many(MOST.files), many(MOST.files + 1)].map((r) => /too large/.test(form(r).why)), [false, true]);
+    check('bytes', [{}, { '/b': data }].map((more) => /too large/.test(form({ build: '/a', files: { '/a': new Uint8Array(MOST.bytes), ...more } }).why)), [false, true]);
   },
 
   async 'a build and a start for the frame'() {

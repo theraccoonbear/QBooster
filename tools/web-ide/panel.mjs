@@ -427,7 +427,8 @@ export class Panel {
     if (!this.#key)
       return back();
     at('ide-program').focus();
-    window.addEventListener('keyup', back, { once: true, capture: true });
+    // not in the event itself, where Firefox leaves the focus as it is
+    window.addEventListener('keyup', () => setTimeout(back), { once: true, capture: true });
   }
 
   // removes a program, whether it has ended or not, and first what it has started

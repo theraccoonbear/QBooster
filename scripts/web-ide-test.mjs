@@ -2639,7 +2639,7 @@ async function runsInside(t, bar, mark) {
   await t.ide('window.__alter = null; 1');
 
   // a file that the IDE inside has
-  await t.inFrame(`{ const dir = new TextDecoder().decode(FS.readFile('/app/internal/temp/web-ide.txt')).split('\\n')[1]; FS.mkdirTree(dir); FS.writeFile(dir + '/more.bi', 'PRINT "from the file inside"\\n'); } 1`, true);
+  await t.inFrame(`{ const dir = new TextDecoder().decode(FS.readFile('/app/internal/temp/web-ide.txt')).split(/\\r?\\n/)[1]; FS.mkdirTree(dir); FS.writeFile(dir + '/more.bi', 'PRINT "from the file inside"\\n'); } 1`, true);
   await write("'$include:'more.bi'\nDO: _LIMIT 30: LOOP\n");
   await t.press('F5');
   await program(/^from the file inside/);
@@ -2689,7 +2689,7 @@ async function runsInside(t, bar, mark) {
   expect('a build without a key', (await answers()).map((a) => [a.status, a.again]).join(), '2,true');
   await t.press('Escape');
   for (const bad of ['null', '1', "{ build: 1, files: {} }", "{ build: '/app/a.bas' }", "{ build: '/app/a.bas', files: {} }", "{ build: '/app/a.bas', files: { '/app/a.bas': 'PRINT 1' } }", "{ build: 'a.bas', files: { 'a.bas': bytes('') } }",
-    "{ build: '/app/../a.bas', files: { '/app/../a.bas': bytes('') } }", "{ build: '/out/a.bas', files: { '/out/a.bas': bytes('') } }", "{ build: '', files: { '/app/a.bas': bytes('') } }", "{ start: '1', args: [] }", '{ start: 1 }', '{ start: 1, args: [1] }', '{ start: 1.5, args: [] }'])
+    "{ build: '/app/../a.bas', files: { '/app/../a.bas': bytes('') } }", "{ build: '', files: { '/app/a.bas': bytes('') } }", "{ start: '1', args: [] }", '{ start: 1 }', '{ start: 1, args: [1] }', '{ start: 1.5, args: [] }'])
     await asks(t, bad);
   await asks(t, GOOD, "'x'");
   await asks(t, '{ start: 9999, args: [] }');

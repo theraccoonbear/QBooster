@@ -20,10 +20,12 @@ export const MOST = { files: 64, bytes: 4e6, args: 100, text: 10000, path: 1000 
 const NESTED = 'An IDE inside the IDE inside is not built. Build it in the outer IDE.';
 const KEY = 'was not started: the page starts one only just after a key or a click, and yours was too long ago. Press F5 once more, and it starts at once.';
 
-// absolute, without . and .., and not where the Builder's tools have files of their own
-const plain = (path) => path.length <= MOST.path && /^(\/(?!\.\.?(\/|$))[^/\0]+)+$/.test(path) && !/^\/(out|kit|clang|w|dev|proc)\//.test(path);
+// absolute, without . and ..
+const plain = (path) => /^(\/(?!\.\.?(\/|$))[^/\0]+)+$/.test(path);
+// where the Builder's tools have files of their own
+const taken = (path) => /^\/(out|kit|clang|w|dev|proc)\//.test(path);
 
-// The request in one of its two forms, with copies of the files, or null
+// The request in one of its two forms, with copies of the files, or null. A build that has the form and is refused has why
 export function form(request) {
   if (typeof request?.build === 'string') {
     const { build, files } = request;
@@ -33,7 +35,10 @@ export function form(request) {
     if (!all.every(([path, data]) => plain(path) && data instanceof Uint8Array) || (build ? !Object.hasOwn(files, build) : all.length))
       return null;
     if (all.length > MOST.files || all.reduce((sum, [, data]) => sum + data.length, 0) > MOST.bytes)
-      return { build, files: null };
+      return { build, why: `This program is too large for the IDE inside: at most ${MOST.files} files and ${MOST.bytes / 1e6} MB together. Run it in the outer IDE.` };
+    const [bad] = all.map(([path]) => path).filter((path) => taken(path) || path.length > MOST.path);
+    if (bad)
+      return { build, why: `The page cannot build a program with a file at ${bad.slice(0, 100)}. Save it in another folder.` };
     // the program first, as sources() has it
     return { build, files: Object.fromEntries(all.sort(([a], [b]) => (b === build) - (a === build)).map(([path, data]) => [path, data.slice()])) };
   }
@@ -83,11 +88,11 @@ export class Inside {
     return { status: 2, text: text + '\n', error: null, again };
   }
 
-  async #build({ build: main, files }) {
+  async #build({ build: main, files, why }) {
     if (this.#missing || !main)
       return this.#refused(this.#missing || 'The IDE inside did not hand over its program.', false);
-    if (!files)
-      return this.#refused(`This program is too large for the IDE inside: at most ${MOST.files} files and ${MOST.bytes / 1e6} MB together. Run it in the outer IDE.`, false);
+    if (why)
+      return this.#refused(why, false);
     if (this.#own(files))
       return this.#refused(NESTED, false);
     if (!navigator.userActivation?.isActive)
