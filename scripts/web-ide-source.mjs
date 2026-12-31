@@ -9,7 +9,7 @@
 //
 // source.json, without any line of the source:
 //   files       the SHA-256 of each file that is changed
-//   insertions  { file, line, text }: text goes after that line (0: before the first)
+//   insertions  { file, line, text }: text goes after that line (0: before the first); those of one line in their order here
 //   append      the file at whose end insert.bas goes
 // standins.mjs: its STANDINS, keywords that qbooster does not translate yet, until their issues are done
 // shell-sites.txt: FILE:LINE SHA-256 of each line with a SHELL or _SHELLHIDE. A command that the IDE
@@ -84,7 +84,8 @@ for (const path of paths) {
   });
   const here = insertions.filter((i) => i.file === path);
   const count = lines.length;
-  for (const { line, text } of here.sort((a, b) => b.line - a.line)) {
+  // from the last to the first, so that the numbers stay right
+  for (const { line, text } of here.reverse().sort((a, b) => b.line - a.line)) {
     if (line > count)
       wrong.push(`${path}: no line ${line} to insert after`);
     lines.splice(line, 0, text);

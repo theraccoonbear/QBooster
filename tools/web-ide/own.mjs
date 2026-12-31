@@ -7,7 +7,7 @@
 //   own.start();                  // the IDE runs, and has changed nothing of its own files yet
 //   await own.ask();              // the button: opens the source, or a box that says what comes from where
 //   own.stop();                   // Stop while it loads; true when there was something to stop
-//   Own.has(main);                // whether a program is in the folder of the source
+//   Own.is(files);                // whether a program, the first of its files, is this source and not another one in the folder
 //   Own.build(main, files);       // the files for a build of it, with the stand-ins
 //   own.install();                // the files that the IDE which was built finds beside it
 import { FILES } from './own-files.mjs';
@@ -16,7 +16,7 @@ import { STANDINS, replacer } from './standins.mjs';
 // The commit of the version 4.5.0 (docs/adr/1711-*.md, 7), so the answer for a file is always the same one.
 // window.qbrtOwnSource: another one, for the tests
 const HOST = 'https://raw.githubusercontent.com/QB64-Phoenix-Edition/QB64pe/c8c207fd4553d3bb262eb5f4fcd6327fdaeafd6b/source/';
-const MAIN = 'qb64pe.bas', PLACE = '/qb64pe-4.5.0/source/';
+const MAIN = 'qb64pe.bas', IDE = 'ide/ide_methods.bas', PLACE = '/qb64pe-4.5.0/source/';
 const AT_ONCE = 6;
 const NAMES = Object.keys(FILES);
 const sizeOf = (names) => names.reduce((sum, name) => sum + FILES[name][0], 0);
@@ -33,6 +33,7 @@ export class Own {
   #files;
   #close = null;         // takes the box away
   #loading = null;       // the AbortController of a load
+  #asking = false;       // while the sums of the files are made
   #config = null;
 
   constructor(panel, files) {
@@ -44,8 +45,9 @@ export class Own {
     this.#config = FS.readFile(FS.cwd() + '/settings/config.ini');
   }
 
-  static has(main) {
-    return main.startsWith(folder());
+  // By what it takes in, as it may have another name
+  static is(files) {
+    return Object.keys(files)[0].startsWith(folder()) && !!files[folder() + IDE];
   }
 
   // In what is built, never in the person's files. A byte is a character on the way, and no line moves
@@ -78,8 +80,17 @@ export class Own {
   }
 
   async ask() {
-    if (this.#loading)
+    if (this.#loading || this.#asking)
       return;
+    this.#asking = true;
+    try {
+      await this.#ask();
+    } finally {
+      this.#asking = false;
+    }
+  }
+
+  async #ask() {
     this.#close?.();
     const missing = [], edited = [];
     for (const name of NAMES) {
@@ -90,7 +101,7 @@ export class Own {
         edited.push(name);
     }
     if (!missing.length && !edited.length)
-      return this.#open(null);
+      return this.#open();
     const from = (names) => `${files(names.length)}, ${mb(sizeOf(names))} MB`;
     const text = ['This is the source of the IDE itself, QB64-PE 4.5.0. Change it if you like and press F5: the IDE that you have built then runs in this page.'];
     if (edited.length)
@@ -98,13 +109,13 @@ export class Own {
     text.push((missing.length
       ? `Load fetches ${from(missing)}${missing.length === NAMES.length ? ' (0.5 MB as they are sent)' : edited.length ? ', and leaves what you have changed' : ''}`
       : `Load the originals fetches ${from(edited)}, and keeps each of yours beside it, as NAME-copy1.bas`) +
-      `. They come from ${new URL(HOST).host}, where the QB64-PE project publishes them; this site has no copy. The request says nothing about you or your programs. That server sees your network address and the name of this site. The files stay in this browser, in ${folder()}`);
+      `. They come from ${new URL(HOST).host}, where the QB64-PE project publishes them; this site has no copy. The request says nothing about you or your programs. That server sees what every site sees: your network address, the name of this site, and which browser you have, with its languages. The files stay in this browser, in ${folder()}`);
     text.push(`QBooster does not know ${STANDINS.length} words and forms of this source yet, for a window that changes its size, for the network and for colours among others. In what it builds, it puts something simple in the place of each, so what runs is not quite the unchanged program. The files stay as they were loaded.`);
     text.push('From F5 it takes about a minute, and the browser needs up to 2.5 GB of memory: a phone may not have it. The IDE that you have built cannot run programs itself.');
     const buttons = {}, press = (action) => () => { this.#close?.(); action().catch((e) => this.#panel.failed("The IDE's source", e)); };
     if (!missing.length)
-      buttons.Open = press(async () => this.#open(null));
-    buttons[missing.length ? 'Load' : 'Load the originals'] = press(() => this.#load(missing.length ? missing : edited));
+      buttons.Open = press(async () => this.#open());
+    buttons[missing.length ? 'Load' : 'Load the originals'] = press(() => this.#load(missing.length ? missing : edited, !missing.length));
     this.#close = this.#panel.offer(text.join('\n\n'), buttons, () => { this.#close = null; }, true);
   }
 
@@ -113,7 +124,11 @@ export class Own {
     return this.#loading !== null;
   }
 
-  async #load(names) {
+  // instead: they take the place of files that the person has changed. Then the IDE asks about unsaved text first, and
+  // with Cancel all of them stay as they were
+  async #load(names, instead) {
+    if (this.#loading)
+      return;
     const stop = this.#loading = new AbortController(), queue = names.slice(), got = new Map();
     const say = () => this.#panel.loading(`Loading the IDE's source: ${got.size} of ${files(names.length)}`);
     let failed = '';
@@ -137,28 +152,20 @@ export class Own {
       this.#panel.tell(`${failed} The IDE's source was not loaded, and nothing was changed.`);
     if (stop.signal.aborted)
       return;
-    let main = got.get(MAIN) ?? null;
-    if (main && !FS.analyzePath(folder() + MAIN).exists) {
-      this.#put(MAIN, main);
-      main = null;
+    const given = [...got].sort(([a], [b]) => (a === MAIN) - (b === MAIN)).map(([name, data]) => [folder() + name, data]);
+    if (instead)
+      return this.#open(given);
+    for (const [path, data] of given) {
+      FS.mkdirTree(path.replace(/\/[^/]*$/, ''));
+      this.#files.put(path, data);
     }
-    got.delete(MAIN);
-    for (const [name, data] of got)
-      this.#put(name, data);
-    this.#open(main);
+    this.#open();
   }
 
-  #put(name, data) {
-    const path = folder() + name;
-    FS.mkdirTree(path.replace(/\/[^/]*$/, ''));
-    this.#files.put(path, data);
-  }
-
-  // data, when it is to take the place of one that is there: only when the IDE has asked about unsaved text
-  #open(data) {
+  #open(given = []) {
     if (window.qbrtPage.phase !== 'running')
       return this.#panel.tell("The IDE has ended. Reload the page to open its source.");
-    this.#files.give(folder() + MAIN, data);
+    this.#files.give(folder() + MAIN, null, given);
   }
 
   // Without cookies, and without the address of this page. The browser still names the site, as with every request to

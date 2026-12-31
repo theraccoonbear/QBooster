@@ -193,6 +193,21 @@ class Ide {
     await t.enter(files);
   }
 
+  // Another tab is in front of this one, and this one again
+  async hide() {
+    if (!opt.firefox)
+      await this.page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+    await this.chrome.page('about:blank');
+    await until('a hidden page', () => this.page.eval('document.hidden'), 5000);
+  }
+
+  async unhide() {
+    await (opt.firefox ? this.page.send('browsingContext.activate', { context: this.page.context }) : this.page.send('Page.bringToFront'));
+    if (!opt.firefox)
+      await this.page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await until('a page that is seen', () => this.page.eval('!document.hidden'), 5000);
+  }
+
   // Whether the IDE asks if it is to recover a program; answer: the key for Yes or No
   async recovers(answer) {
     const asks = (await this.lines()).some((l) => /Recover program/.test(l));
@@ -1207,6 +1222,64 @@ const checks = {
     expect('Stop gives up the focus', await t.ide(`(() => { const b = document.getElementById('ide-stop');
       b.focus(); b.click(); return document.activeElement === document.body; })()`), true);
     await t.works('a stopped program');
+  },
+
+  // Stop while the IDE goes over the program (docs/adr/1929-*.md): a key that was pressed before it and waits, as the IDE
+  // reads none in an included file, starts nothing
+  async stopkeys(t) {
+    const checking = () => until('the box', async () => /^The IDE checks the program, .*: large\.bi, line [\d,]+$/.test((await t.state()).split('|')[1]), 20000);
+    const stops = async (what) => {
+      await t.click('ide-button');
+      await until('the keys to be read, ' + what, () => t.ide('!Module.qbrtState().events.some((e) => e[0] === 1)'), 20000);
+      await t.shows('Stopped');
+      // a check that began again would show its box after half a second
+      await sleep(1500);
+      expect(what, [await t.state(), (await t.commands('make')).length].join(), 'no program|no box|0,0');
+      expect('the message, ' + what, (await t.lines()).some((l) => /Stopped/.test(l)), true);
+    };
+    await t.shows('large.bi');
+    await t.press('F5');
+    await checking();
+    await t.press('F5');
+    await t.press('F11');
+    await stops('F5, then F5 and F11 that wait');
+    // the check after a change, which nobody sees, and F5 in it
+    await t.type("'");
+    await sleep(500);
+    await t.press('F5');
+    await checking();
+    await stops('F5 that waits in the check after a change');
+    await t.press('F5');
+    await checking();
+    await stops('F5 after Stop');
+    await t.works('Stop in the check');
+  },
+
+  // The check before a build in a tab that is not in front, where the browser slows the page's timers down
+  async hidden(t) {
+    const make = async (hide) => {
+      const before = (await t.commands('make')).length;
+      await t.type("'");
+      await t.press('F5');
+      let timers = 0;
+      if (hide) {
+        await t.hide();
+        timers = await t.ide('new Promise((done) => { const start = performance.now(); setTimeout(() => setTimeout(() => setTimeout(() => done(performance.now() - start), 10), 10), 10); })');
+      }
+      await until('the build', async () => (await t.commands('make')).length > before, 60000);
+      const ms = Math.round(await t.ide('qbrtIde.times.start - __f5'));
+      if (hide)
+        await t.unhide();
+      await t.click('ide-button');
+      await until('the end of the build', async () => (await t.commands('make')).at(-1) !== null, 60000);
+      await t.settled();
+      return [ms, timers];
+    };
+    await t.ide("window.addEventListener('keydown', (e) => { if (e.code === 'F5') window.__f5 = performance.now(); }, true); 1");
+    await t.shows("'line 2 ");
+    const [seen] = await make(false), [hidden, timers] = await make(true);
+    expect('three timers of 10 ms in the hidden page took a second or more', timers >= 1000 || timers, true);
+    return `from F5 to the build ${seen} ms, in a hidden tab ${hidden} ms`;
   },
 
   async again(t) {
@@ -2248,6 +2321,8 @@ const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
+  stopkeys: [{ '/app/main.bas': "'\n'$INCLUDE:'large.bi'\nSYSTEM\n", '/app/large.bi': 'x = x + 1\n'.repeat(30000) }, '/app/main.bas'],
+  hidden: [{ '/app/hidden.bas': Array.from({ length: 2000 }, (_, n) => `'line ${n + 1} is for a person\nx = x + ${n}\n`).join('') }, '/app/hidden.bas'],
   unsavedlarge: [{ '/app/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/app/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
@@ -2271,7 +2346,7 @@ for (const name of names.length ? names : Object.keys(checks).filter((n) => n !=
   let browser, tab, note = '';
   failures = [];
   try {
-    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone }) : Browser.launch(opt.chrome));
+    browser = await (opt.firefox ? Firefox.launch(opt.firefox, { touch: !!opened[name]?.[3]?.phone }) : Browser.launch(opt.chrome, { throttled: name === 'hidden' }));
     tab = new Ide();
     await tab.open(browser, ...(opened[name] ?? []));
     // a page that hangs answers nothing

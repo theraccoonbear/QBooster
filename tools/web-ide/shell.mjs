@@ -159,7 +159,7 @@ async function make(command, exe) {
       stopped = false;
       throw new BuildError('stopped', 'Stopped.');
     }
-    const ide = Own.has(main), given = sources(main, source);
+    const given = sources(main, source), ide = Own.is(given);
     const { wasm, glue, ...built } = await builder.build(main, ide ? Own.build(main, given) : given);
     page.times.built = performance.now() - start;
     page.built = built;
@@ -288,15 +288,13 @@ export function shell(line, nowait) {
     const [, run, turn, at, name] = pass;
     // or whether it will, once it has read the keys that wait
     panel.checking(run === '1' || Module.qbrtState().events.some(runs), name.split('/').pop() || 'untitled.bas', Number(at), turn === '2');
-    // the page draws and hears a press of Stop in between
-    return new Promise((go) => setTimeout(go)).then(() => {
-      if (!stopped)
-        return 0;
-      stopped = false;
-      pressed = Module.qbrtState().events.at(-1);
-      panel.checked();
-      return 1;
-    });
+    // a number and no promise, for which the IDE would wait by a timer
+    if (!stopped)
+      return 0;
+    stopped = false;
+    pressed = Module.qbrtState().events.at(-1);
+    panel.checked();
+    return 1;
   }
   if (line === 'web-ide-passed') {
     stopped = false;

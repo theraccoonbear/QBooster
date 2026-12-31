@@ -110,7 +110,7 @@ const tests = {
     await t.own.ask();
     check('requests', t.requests.length, 0);
     check('one box', t.boxes.length, 1);
-    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /network address and the name of this site/, /18 words/, /not quite the unchanged program/, /about a minute/, /2\.5 GB/, /a phone may not/, /cannot run programs itself/])
+    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /sees what every site sees: your network address, the name of this site, and which browser you have, with its languages\./, /18 words/, /not quite the unchanged program/, /about a minute/, /2\.5 GB/, /a phone may not/, /cannot run programs itself/])
       check('the box says ' + what, what.test(t.boxes[0].text), true);
     check('the buttons', Object.keys(t.boxes[0].buttons), ['Load']);
     await t.own.ask();
@@ -189,11 +189,36 @@ const tests = {
     await t.own.ask();
     await t.press('Load the originals');
     check('only these are fetched', t.requests.map((r) => r.url.split('/source/')[1]).sort(), ['ide/a.bas', 'qb64pe.bas']);
-    check('the main file waits for the answer of the IDE', t.source()['qb64pe.bas'], 'my main');
+    check('they wait for the answer of the IDE', [t.source()['qb64pe.bas'], t.source()['ide/a.bas'], t.told], ['my main', 'mine', []]);
     t.place();
     check('the files', t.source(), Object.fromEntries(Object.entries({ ...all, 'ide/a-copy1.bas': 'mine', 'qb64pe-copy1.bas': 'my main' }).sort()));
     check('told', t.told.map((l) => l.includes('is kept as')), [true, true]);
     check('and what keeps the unsaved text knows', t.moved, [[PLACE + 'ide/a.bas', PLACE + 'ide/a-copy1.bas'], [PLACE + 'qb64pe.bas', PLACE + 'qb64pe-copy1.bas']]);
+  },
+
+  async 'the originals, and Cancel at the question of the IDE'() {
+    const files = there({ 'ide/a.bas': 'mine', 'qb64pe.bas': 'my main' }), t = page(files);
+    await t.own.ask();
+    await t.press('Load the originals');
+    check('fetched', t.requests.length, 2);
+    // the next one that the IDE is told to open
+    t.kept.delete(FLAG);
+    await t.own.ask();
+    await t.press('Open');
+    t.place();
+    check('all of them are as they were', [t.source(), t.told], [{ ...all, 'ide/a.bas': 'mine', 'qb64pe.bas': 'my main' }, []]);
+  },
+
+  async 'two presses at once: one box and one load'() {
+    const t = page(there({ 'ide/a.bas': 'mine' }));
+    await Promise.all([t.own.ask(), t.own.ask()]);
+    check('boxes', t.boxes.length, 1);
+    const load = t.boxes[0].buttons['Load the originals'], before = t.loaded;
+    load();
+    load();
+    await t.until(() => t.loaded > before);
+    await new Promise((done) => setTimeout(done, 20));
+    check('requests and loads', [t.requests.length, t.loaded - before], [1, 1]);
   },
 
   async 'missing files come back, changed ones stay'() {
@@ -214,8 +239,10 @@ const tests = {
 
   'what is built'() {
     page();
-    const [main, other] = [PLACE + 'qb64pe.bas', PLACE + 'ide/a.bas'];
-    check('is in the folder', [Own.has(main), Own.has('/home/web_user/a.bas'), Own.has('/home/web_user/qb64pe-4.5.0/a.bas')], [true, false, false]);
+    const [main, other] = [PLACE + 'qb64pe.bas', PLACE + 'ide/a.bas'], methods = PLACE + 'ide/ide_methods.bas';
+    for (const [what, files, is] of [['the source', [main, methods], true], ['under another name', [PLACE + 'mine.bas', other, methods], true], ['another program in its folder', [PLACE + 'mine.bas', other], false],
+      ['a program elsewhere', ['/home/web_user/a.bas', methods], false]])
+      check('is it the IDE: ' + what, Own.is(Object.fromEntries(files.map((path) => [path, bytes('')]))), is);
     const word = STANDINS.find((s) => !s.call);
     const given = { [main]: bytes(`x = ${word.word}: a$ = "${word.word}\x93\xff"`), [other]: bytes(`y = ${word.word}\r\n`), [PLACE + 'qb64pe.ico']: bytes(word.word) };
     const before = JSON.stringify(Object.values(given).map(string));

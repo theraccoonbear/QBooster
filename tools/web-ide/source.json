@@ -24,7 +24,7 @@
     {"file":"ide/ide_methods.bas","line":6642,"text":"web_ide_place"},
     {"file":"ide/ide_methods.bas","line":12778,"text":"web_ide_written f$"},
     {"file":"ide/ide_methods.bas","line":18326,"text":"IF k = 0 AND web_ide_queued <> 0 THEN web_ide_queued = SHELL(\"web-ide-keys\")"},
-    {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_error& THEN compfailed = 0: GOTO ideerror"},
-    {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_again& THEN compfailed = 0: sendc$ = CHR$(6): GOTO sendcommand"}
+    {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_again& THEN compfailed = 0: sendc$ = CHR$(6): GOTO sendcommand"},
+    {"file":"qb64pe.bas","line":13529,"text":"IF compfailed THEN IF web_ide_error& THEN compfailed = 0: GOTO ideerror"}
   ]
 }

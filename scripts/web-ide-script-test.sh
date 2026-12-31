@@ -56,6 +56,11 @@ cmp -s "$T/want" "$T/out/main.bas"
 ok "source: stand-ins outside strings and comments, insert.bas at the end" $?
 printf 'a = 1\nadded\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
 ok "source: the insertion, and bytes that are not UTF-8 as they were" $?
+fresh; sed -i 's/"text": "added" }\]/"text": "first" }, { "file": "sub\/two.bas", "line": 0, "text": "top" }, { "file": "sub\/two.bas", "line": 1, "text": "second" }]/' "$T/data/source.json"
+copy
+printf 'top\na = 1\nfirst\nsecond\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
+ok "source: insertions at one line stay in the order of source.json" $?
+fresh; copy || exit 2
 copy
 [ $? -eq 1 ] && grep -q 'already there; nothing was changed' "$T/log" && cmp -s "$T/want" "$T/out/main.bas"
 ok "source: an output that is there is refused" $?
