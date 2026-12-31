@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Some checks of the browser IDE in headless Firefox (docs/adr/1811-*.md), on the page that the site publishes: it
-# opens, builds and runs a program, keeps files and unsaved text, asks before the page is left, takes text from a
+# opens, builds and runs a program, keeps files and unsaved text, starts when it cannot read that, asks before the page is left, takes text from a
 # phone's keyboard, is heard only after a touch, opens a file of the device and puts a download on the disk, and a
 # question, a message box, Stop and the page's buttons can be used by the keyboard alone. The checks are those of
 # scripts/web-ide-test.mjs, which Chrome passes too. One more, boxfield, is of scripts/web-run-test.mjs: a text box
@@ -21,7 +21,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 FIREFOX=$ROOT/build/firefox/firefox/firefox
 LIBS=$ROOT/build/firefox-libs/usr
 PAGE=$ROOT/build/web-apps/web-app-ide
-CHECKS=(run saved unsaved leave asks box device phone phonedevice sound own)
+CHECKS=(run saved unsaved unsavedlarge unsavedbusy leave asks box device phone phonedevice sound own)
 RUN_CHECKS=(boxfield)
 die() { echo "web-firefox-test: $*" >&2; exit 2; }
 SHOW=()

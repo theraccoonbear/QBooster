@@ -1590,14 +1590,40 @@ const checks = {
 
   // A text of 1 MB, whose result Chrome gives after the end of the transaction
   async unsavedlarge(t) {
+    await t.shows("'line 3 ", 60000);
     await t.type("'mine");
-    await t.settled();
+    await t.shows("'mine", 60000);
+    await until('the record of all the text', async () => (await t.records()).some((r) => /'mine/.test(r.text) && r.text.length > 900000), 60000);
     await t.stored();
     await t.visit(opened.unsavedlarge[0]);
-    await until('a question after a reload', () => t.recovers(), 15000);
+    await until('a question after a reload', () => t.recovers(), 30000);
     await t.recovers('y');
     await t.shows("'mine");
     await t.shows("'line 3 ");
+  },
+
+  // Another tab keeps the database busy: the IDE starts all the same, and the text stays
+  async unsavedbusy(t) {
+    await t.type("'before");
+    await t.settled();
+    await t.stored();
+    const other = new Ide();
+    await other.open(t.chrome);
+    await other.ide(`new Promise((done, failed) => { const open = indexedDB.open('qbooster:' + new URL('.', location.href).pathname + ':unsaved');
+      open.onerror = () => failed(open.error);
+      open.onsuccess = () => { const store = open.result.transaction('texts', 'readwrite').objectStore('texts');
+        const again = () => { if (!window.__free) store.get('').onsuccess = again; done(); };
+        again(); }; })`);
+    await t.visit();
+    await until('the page to say so', async () => /could not read the text[^]*did not answer/.test(await t.state()), 30000);
+    expect('a question', await t.recovers(), false);
+    await t.click('ide-button');
+    await t.type("'after");
+    await t.shows("'after");
+    await other.ide('window.__free = true');
+    await t.settled();
+    await t.stored();
+    expect('the records', (await t.records()).map((r) => /'(before|after)/.exec(r.text)?.[1]).sort().join(), 'after,before');
   },
 
   // A phone's browser throws a page in the background away. What was typed just before the page was hidden is there
