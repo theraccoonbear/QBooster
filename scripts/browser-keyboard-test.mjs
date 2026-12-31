@@ -527,10 +527,20 @@ for (const [caps, want] of [[false, ['ShiftLeft KeyA', 'ShiftLeft KeyB', 'Digit1
   const t = new kb.Typist((e) => e.type === 'keydown' && codes.push(e.code), { caps: () => caps, capitals: true });
   const got = [...'aB1 '].map((c) => { codes = []; t.type(c); return codes.join(' '); });
   check('small and capital letters in capitals, Caps Lock ' + (caps ? 'on' : 'off'), got, want);
+  // a keyboard that is asked for capitals gives C for the key C
+  for (const held of [['ControlLeft'], ['AltLeft'], ['ShiftLeft', 'ControlLeft'], ['ShiftLeft']])
+    for (const c of ['c', 'C']) {
+      codes = [];
+      for (const code of held)
+        t.modifier(code, false);
+      t.type(c + c);
+      check(`${held.join(' and ')} held for the first of ${c + c}, Caps Lock ${caps ? 'on' : 'off'}`, codes, [...held, 'KeyC', ...(caps ? [] : ['ShiftLeft']), 'KeyC']);
+    }
   codes = [];
   t.modifier('ControlLeft', false);
-  t.type('c');
-  check('not with Ctrl held, Caps Lock ' + (caps ? 'on' : 'off'), codes, caps ? ['ControlLeft', 'ShiftLeft', 'KeyC'] : ['ControlLeft', 'KeyC']);
+  t.modifier('ControlLeft', true);
+  t.type('Cc');
+  check('a locked Ctrl, Caps Lock ' + (caps ? 'on' : 'off'), codes, ['ControlLeft', 'KeyC', 'KeyC']);
 }
 
 // --- which controls a config gives -------------------------------------------

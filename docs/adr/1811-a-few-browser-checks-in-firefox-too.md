@@ -14,13 +14,15 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 
 1. **The checks are the same, not copies.** `scripts/web-ide-test.mjs` takes `--firefox BIN` in place of `--chrome BIN`. `scripts/web-bidi.mjs` has the calls of `web-cdp.mjs` for Firefox. What a check needed the DevTools for and Firefox can do too became a call of both: text without a key, eval in the frame of a program, reload, the browser's questions, the list of requests. Checks that compose text, hold requests back or grant permissions still send the DevTools' own commands and are Chrome's only.
 2. **WebDriver BiDi, straight to Firefox.** It is the standard protocol, it goes over a WebSocket, which node has, and Firefox serves it itself (`--remote-debugging-port`). So there is no geckodriver, no package, and nothing between the check and the browser.
-3. **Twelve checks, on the finished page.** The job `web-firefox` takes the artifact that the job `site` publishes, puts it where the site has it, and runs `scripts/web-firefox-test.sh`:
+3. **Fourteen checks, on the finished page.** The job `web-firefox` takes the artifact that the job `site` publishes, puts it where the site has it, and runs `scripts/web-firefox-test.sh`:
 
    | Check | What it shows in Firefox |
    |---|---|
    | `run` | the page opens by its button; a typed program is built by F5 and its output is right; a changed and an unchanged one |
    | `saved` | a saved program is there after the page is loaded again, and runs |
    | `unsaved` | a text that was not saved is offered after the page is loaded again, with its name, and is gone after Save, New and Exit (ADR-1762) |
+   | `unsavedlarge` | the same for a text of 1 MB (#935) |
+   | `unsavedbusy` | the IDE starts when another tab keeps the unsaved texts busy, says so, and the text stays |
    | `leave` | leaving with unsaved text asks first |
    | `asks` | `INPUT` in the window and on the console; Shift+Tab goes from the line to Stop (ADR-1830) |
    | `box` | `_MESSAGEBOX` by the keyboard alone, and Shift+Tab from it to Stop, which Firefox does not do by itself (ADR-1692) |
@@ -34,6 +36,8 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    `sound` is new and runs in Chrome too. The page is only the one with JSPI, as the IDE has no other.
 
    One more is of the run page (ADR-1731), `boxfield` of `scripts/web-run-test.mjs` (#922), which has the same two drivers: `_INPUTBOX$` and `_COLORCHOOSERDIALOG` (ADR-1904). A box that comes leaves the focus to the editor and typing goes on there; the first focus selects the field's text; a colour is taken as it is and typed as `#rrggbb`; Shift+Tab goes to Stop and Tab comes back to the text as it was; Stop ends a program with a box open. It needs a page whose editor stays in reach while a program runs, which the IDE's is not. The run page is not built for it: the artifact has all of it but `index.html` and `page.mjs` of `tools/web-run/`, which the script puts there.
+
+   And `capitals` of the same script (#911): the bar's Ctrl and Alt with a letter of a phone's keyboard that was asked for capitals (ADR-1779). No app that the site publishes takes such keys, so the check gives the program of the run page that setting.
 4. **The job fetches Firefox and its libraries; the image stays as it is.** `tools/firefox/firefox.ref` has the address and the SHA-256 of an extended support release, and `scripts/fetch-firefox.sh` checks the sum before it unpacks. `tools/firefox/packages.txt` lists the libraries that Firefox links and the image's stage `emscripten` lacks: `libgtk-3-0t64` and what it needs, 45 packages with exact versions, 86 MB. `scripts/fetch-firefox-libs.sh` gets them from the pinned Ubuntu snapshot that the image was built from. apt checks the signature of its index and the hash of each package. They are unpacked into `build/firefox-libs`, not installed, so no other job and no build sees them. That took 19 seconds in a trial run (52783564447), so nothing of it is cached.
 
    A download that fails is tried three times within limits. After that the step ends with status 3 and says that it was the network, so that such a red run is not taken for a failure of the project's code. A wrong signature or hash, an address that is gone, or a version that the snapshot does not have, says that instead.

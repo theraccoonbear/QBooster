@@ -7,6 +7,7 @@
 //   unsaved.keep(position, folder, name);     // a change that is not saved
 //   unsaved.written(file);                    // the IDE has written the text to this file
 //   unsaved.none(file);                       // nothing is unsaved; the file of the program, '' without one
+//   unsaved.none();                           // the text is empty: the one before it stays
 //   unsaved.moved(file, other);               // the page itself has given this file another name
 //   unsaved.placed(file);                     // and has written this one
 //   unsaved.name                              // of the program on the screen, '' when there is nothing to download
@@ -21,6 +22,7 @@
 const FORMAT = 'QB64-PE 4.5.0, an entry of undo.bin';
 const EVERY = 1000;        // ms between two writes while the text changes
 const LIVED = 10000;       // ms after a recovery until it counts as one that worked
+const PATIENCE = 10000;    // ms that the IDE waits for the database, before it shows or gets a text
 const TRIES = 2;           // recoveries in a row that did not, after which the IDE does not get the text again
 const WIDE = 100000;       // no column is beyond this one
 
@@ -68,6 +70,13 @@ function plain(entry) {
   return number(32) === lines ? text.slice(0, size) : null;
 }
 
+// Whether a text has nothing but spaces, tabs and empty lines, and whether that of an entry has
+const empty = (text) => text.every((byte) => [9, 10, 13, 32].includes(byte));
+const blank = (entry) => {
+  const text = plain(entry);
+  return !!text && empty(text);
+};
+
 // An entry for the IDE, or null. What says where something is in the text is put right: the IDE does not check it
 function checked(entry) {
   if (!(entry instanceof Uint8Array) || !plain(entry))
@@ -109,6 +118,7 @@ export class Unsaved {
   #locks = new Map();       // of the records that are this page's: what gives each lock back
   #offered = null;          // the record that the IDE asks about: { id, r, held }
   #own = null;              // the text that is not saved
+  #before = null;           // the last one, once the editor is empty: until there is another
   #file = '';               // of the program on the screen, when all of it is saved
   #saves = [];              // saved versions of which the browser may not have the file
   #declined = new Set();    // the records for which the answer was No: { id, r, held, closed }
@@ -148,46 +158,53 @@ export class Unsaved {
     if (this.#root)
       return;
     this.#root = FS.cwd();
-    let mine = null, records = [], lost = null;
+    let mine = null, lost = null;
     try {
       mine = sessionStorage.getItem(place);
     } catch {
       // then the newest text comes first
     }
     try {
-      records = (await this.#ask('readonly', (store) => store.getAll())).filter(usable)
-        .sort((a, b) => (b.id === mine) - (a.id === mine) || b.time - a.time);
-      for (const { id } of records) {
-        const found = await this.#take(id);
-        if (!found)
-          continue;
-        const { r, held } = found;
-        if (this.#inFile(r)) {
-          if (held)
-            this.#remove(id);
-          else
+      await this.#timely(async (late) => {
+        const records = (await this.#ask('readonly', (store) => store.getAll())).filter(usable)
+          .sort((a, b) => (b.id === mine) - (a.id === mine) || b.time - a.time);
+        for (const { id } of records) {
+          const found = late() ? null : await this.#take(id);
+          if (!found)
+            continue;
+          if (late()) {
             this.#release(id);
-          continue;
+            continue;
+          }
+          const { r, held } = found;
+          if (this.#inFile(r)) {
+            if (held)
+              this.#remove(id);
+            else
+              this.#release(id);
+            continue;
+          }
+          const entry = r.format === FORMAT && !(r.tries >= TRIES) && checked(r.entry);
+          if (entry) {
+            const file = new Uint8Array(12 + entry.length);
+            // the oldest and the newest entry are at 13, counted from 1
+            file.set([13, 0, 0, 0, 13]);
+            file.set(entry, 12);
+            FS.writeFile(this.#root + '/settings/undo.bin', file);
+            FS.writeFile(this.#root + '/settings/autosave.bin', '');
+            this.#offered = found;
+            this.#remember(id);
+            break;
+          }
+          if (lost)
+            this.#release(id);
+          else
+            lost = found;
         }
-        const entry = r.format === FORMAT && !(r.tries >= TRIES) && checked(r.entry);
-        if (entry) {
-          const file = new Uint8Array(12 + entry.length);
-          // the oldest and the newest entry are at 13, counted from 1
-          file.set([13, 0, 0, 0, 13]);
-          file.set(entry, 12);
-          FS.writeFile(this.#root + '/settings/undo.bin', file);
-          FS.writeFile(this.#root + '/settings/autosave.bin', '');
-          this.#offered = found;
-          this.#remember(id);
-          break;
-        }
-        if (lost)
-          this.#release(id);
-        else
-          lost = found;
-      }
+      });
     } catch (e) {
-      this.#failed(e);
+      console.error('unsaved text is not read: ' + reason(e));
+      this.#panel.tell('The page could not read the text that earlier visits may have left unsaved. It stays in this browser as it is, and the IDE asks about it at the next visit that can read it. Until then save your program to a file: this browser may not keep new text either.\n' + reason(e));
     }
     if (lost)
       this.#offer(lost, `The unsaved program${called(lost.r.name)} of an earlier visit could not be recovered. Its text stays in this browser until you press Delete.`);
@@ -211,8 +228,11 @@ export class Unsaved {
       this.#tries = (Number(r.tries) || 0) + 1;
       setTimeout(() => this.#lived(), LIVED);
       try {
-        await this.#count(id, this.#tries);
-        const saved = held && typeof r.after === 'string' && await this.#take(r.after);
+        const saved = await this.#timely(async (late) => {
+          await this.#count(id, this.#tries);
+          const after = held && !late() && typeof r.after === 'string' && await this.#take(r.after);
+          return after && late() ? this.#release(after.id) : after;
+        });
         if (saved?.held && this.#place(saved.r).name) {
           const { path, name, entry, text, time } = saved.r;
           this.#saves.push({ id: saved.id, data: { path, name, entry, text, time }, over: [], dirty: false, sent: true });
@@ -225,6 +245,19 @@ export class Unsaved {
     FS.writeFile(file, path + '\n' + name + '\n');
   }
 
+  // The result of work, for which the IDE waits: an error when it takes too long. Work goes on, and late() then says
+  // that nobody waits for it any more
+  #timely(work) {
+    return new Promise((done, failed) => {
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        failed(new Error(`The browser's database did not answer in ${PATIENCE / 1000} seconds.`));
+      }, PATIENCE);
+      work(() => late).then(done, failed).finally(() => clearTimeout(timer));
+    });
+  }
+
   // Texts of one millisecond, or of a clock that was put back, keep their order
   #now() {
     return this.#time = Math.max(Date.now(), this.#time + 1);
@@ -233,9 +266,13 @@ export class Unsaved {
   // position is where undo.bin has the text of the screen, counted from 1. It is copied here, as the IDE can
   // write over it later
   keep(position, path, name) {
+    const entry = this.#entry(position);
+    if (blank(entry))
+      return this.none();
     this.#no();
-    this.#own ??= this.#make();
-    this.#own.data = { path, name, entry: this.#entry(position), time: this.#now() };
+    this.#own ??= this.#before ?? this.#make();
+    this.#before = null;
+    this.#own.data = { path, name, entry, time: this.#now() };
     this.#own.dirty = true;
     this.#timer ||= setTimeout(() => this.#write(), EVERY);
   }
@@ -257,15 +294,23 @@ export class Unsaved {
       }
       this.#saves.push(own);
       this.#write();
-    }
+    } else if (!empty(FS.readFile(path)))
+      this.#taken(path);
     this.#settle(path);
   }
 
-  // The program is saved, or it is closed and its changes are not wanted
-  none(path = '') {
+  // The program is saved, or it is closed and its changes are not wanted. Without a path the editor is empty: all of
+  // the text was cut, and only the IDE's Undo has it, or a clipboard, as long as the page lives. So its record stays
+  // until the next text takes its place, whatever is opened or saved until then
+  none(path) {
     this.#no();
-    this.#file = path;
-    if (this.#own) {
+    this.#file = path ?? '';
+    if (this.#own && path === undefined) {
+      this.#lived();
+      this.#before = this.#own;
+      this.#own = null;
+      this.#write();
+    } else if (this.#own) {
       this.#end(this.#own);
       this.#own = null;
       this.#tries = 0;
@@ -283,10 +328,28 @@ export class Unsaved {
       this.#drop(saved);
       this.#saves.push(this.#make({ ...saved.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) }, [...(saved.sent ? [saved.id] : []), ...saved.over]));
     }
+    this.#renamed(from, to);
   }
 
   placed(path) {
+    this.#taken(path);
     this.#settle(path);
+  }
+
+  // The text before an empty editor belongs to this file, which has another name now
+  #renamed(from, to) {
+    const at = to.lastIndexOf('/'), before = this.#before;
+    if (!before || whole(before.data) !== from)
+      return;
+    before.data = { ...before.data, path: to.slice(0, at) || '/', name: to.slice(at + 1) };
+    before.dirty = true;
+    this.#write();
+  }
+
+  // or the file is another program's now. Then the text has no name, so that a save of it after its recovery asks for
+  // one and does not replace that program
+  #taken(path) {
+    this.#renamed(path, path.slice(0, path.lastIndexOf('/') + 1));
   }
 
   get name() {
@@ -373,14 +436,14 @@ export class Unsaved {
     clearTimeout(this.#timer);
     this.#timer = 0;
     const puts = [], gone = new Set(this.#gone);
-    for (const kept of [this.#own, ...this.#saves].filter((k) => k?.dirty)) {
+    for (const kept of [this.#own, this.#before, ...this.#saves].filter((k) => k?.dirty)) {
       const { data, over } = kept, text = data.text ?? plain(data.entry);
       kept.dirty = false;
       if (!text) {
         this.#failed(new Error('the backup of the IDE is not as expected'));
         continue;
       }
-      const after = kept === this.#own && this.#saves.find((s) => whole(s.data) === whole(data))?.id;
+      const after = !this.#saves.includes(kept) && this.#saves.find((s) => whole(s.data) === whole(data))?.id;
       puts.push({ kept, data, over: [...over], record: { id: kept.id, format: FORMAT, tries: this.#tries, after: after || null, ...data, text } });
       kept.sent = true;
       over.forEach((id) => gone.add(id));
@@ -391,7 +454,7 @@ export class Unsaved {
           gone.add(id);
     if (!puts.length && !gone.size)
       return;
-    this.#remember((this.#own ?? this.#saves.at(-1))?.id ?? '');
+    this.#remember((this.#own ?? this.#before ?? this.#saves.at(-1))?.id ?? '');
     this.#writes++;
     try {
       await this.#ask('readwrite', (store) => {
@@ -448,6 +511,7 @@ export class Unsaved {
     const others = [this.#offered, ...this.#declined].filter((found) => found);
     others.forEach((found) => { found.held = false; });
     this.#own &&= anew(this.#own);
+    this.#before &&= anew(this.#before);
     this.#saves = this.#saves.map(anew);
     this.#write();
     try {
@@ -601,7 +665,14 @@ export class Unsaved {
   #transaction(mode, request, once) {
     return new Promise((done, failed) => {
       const all = this.#db.transaction('texts', mode), asked = request(all.objectStore('texts'));
-      all.oncomplete = () => done(asked?.result);
+      all.oncomplete = () => {
+        // Chrome says so before it gives a large result, when commit() has ended the transaction
+        if (asked?.readyState === 'pending') {
+          asked.onsuccess = () => done(asked.result);
+          asked.onerror = () => failed(asked.error);
+        } else
+          done(asked?.result);
+      };
       all.onabort = () => failed(all.error ?? new Error('the write was given up'));
       if (once)
         all.commit?.();

@@ -1633,7 +1633,8 @@ const checks = {
   },
 
   // A text that is not saved comes back after a reload, as it was on the screen, with its folder and name, and so
-  // does one that was saved where the browser keeps no files. One that was saved in the start folder does not
+  // does one that was saved where the browser keeps no files, and the last one when all of it was deleted. One that was
+  // saved in the start folder does not
   async unsaved(t) {
     const files = opened.unsaved[0], main = opened.unsaved[1];
     const text = async () => (await t.lines()).filter((l) => /'|"disk"/.test(l)).join('\n');
@@ -1690,7 +1691,21 @@ const checks = {
     await t.type("'five");
     await t.settled();
     await t.stored();
-    expect('records of the next text', (await t.records()).map((r) => /'five/.test(r.text) && !/'four/.test(r.text)).join(), 'true');
+    const five = async () => (await t.records()).map((r) => /'five/.test(r.text) && !/'four/.test(r.text)).join();
+    expect('records of the next text', await five(), 'true');
+    // all of it is deleted, with an empty line after it, and the page is lost
+    await t.press('Control', 'a');
+    await t.press('Delete');
+    await t.settled();
+    expect('the editor is empty', /'five/.test(await text()), false);
+    await t.press('Enter');
+    await t.settled();
+    await t.stored();
+    expect('records of an empty editor', await five(), 'true');
+    await t.visit(files);
+    expect('a question after all was deleted', await t.recovers('y'), true);
+    expect('the text before', /'five/.test(await text()), true);
+    await t.stored();
     await t.press('Alt', 'f');
     await t.settled();
     await t.press('x');
@@ -1698,6 +1713,44 @@ const checks = {
     await t.press('n');
     await until('the end of the IDE', () => t.ide('qbrtPage.phase === "ended" && qbrtIde.unsaved.idle'));
     expect('records after Exit', (await t.records()).length, 0);
+  },
+
+  // A text of 1 MB, whose result Chrome gives after the end of the transaction
+  async unsavedlarge(t) {
+    await t.shows("'line 3 ", 60000);
+    await t.type("'mine");
+    await t.shows("'mine", 60000);
+    await until('the record of all the text', async () => (await t.records()).some((r) => /'mine/.test(r.text) && r.text.length > 900000), 60000);
+    await t.stored();
+    await t.visit(opened.unsavedlarge[0]);
+    await until('a question after a reload', () => t.recovers(), 30000);
+    await t.recovers('y');
+    await t.shows("'mine");
+    await t.shows("'line 3 ");
+  },
+
+  // Another tab keeps the database busy: the IDE starts all the same, and the text stays
+  async unsavedbusy(t) {
+    await t.type("'before");
+    await t.settled();
+    await t.stored();
+    const other = new Ide();
+    await other.open(t.chrome);
+    await other.ide(`new Promise((done, failed) => { const open = indexedDB.open('qbooster:' + new URL('.', location.href).pathname + ':unsaved');
+      open.onerror = () => failed(open.error);
+      open.onsuccess = () => { const store = open.result.transaction('texts', 'readwrite').objectStore('texts');
+        const again = () => { if (!window.__free) store.get('').onsuccess = again; done(); };
+        again(); }; })`);
+    await t.visit();
+    await until('the page to say so', async () => /could not read the text[^]*did not answer/.test(await t.state()), 30000);
+    expect('a question', await t.recovers(), false);
+    await t.click('ide-button');
+    await t.type("'after");
+    await t.shows("'after");
+    await other.ide('window.__free = true');
+    await t.settled();
+    await t.stored();
+    expect('the records', (await t.records()).map((r) => /'(before|after)/.exec(r.text)?.[1]).sort().join(), 'after,before');
   },
 
   // A phone's browser throws a page in the background away. What was typed just before the page was hidden is there
@@ -2163,6 +2216,7 @@ const opened = {
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],
+  unsavedlarge: [{ '/app/large.bas': Array.from({ length: 20000 }, (_, n) => `'line ${n + 1} of a program that is longer than most\n`).join('') }, '/app/large.bas'],
   link: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '', '&args=/app/strings.bas'],
   phone: [{}, '', '', { phone: true }],
   phoneagain: [{}, '', '', { phone: true }],
