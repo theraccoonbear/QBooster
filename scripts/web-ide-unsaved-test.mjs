@@ -50,6 +50,27 @@ function entry(text, other = {}) {
   return data;
 }
 
+// A request of the database, whose result cannot be read before it is there
+class Asked {
+  readyState = 'pending';
+  #result;
+  get result() {
+    if (this.readyState === 'pending')
+      throw new Error('the request has not finished');
+    return this.#result;
+  }
+  give(result) {
+    this.#result = result;
+    this.readyState = 'done';
+    this.onsuccess?.();
+  }
+  fail(error) {
+    this.error = error;
+    this.readyState = 'done';
+    this.onerror?.();
+  }
+}
+
 // The browser of one person: its database, its locks, its time, and what of it fails
 class World {
   records = new Map();
@@ -61,6 +82,9 @@ class World {
   refuse = () => null;       // (what, id): the error of a request, or null
   before = () => {};         // (what, id), before each request
   changed = () => {};        // (page, records before, records after), before a transaction is done
+  // whether the result comes after the end of a transaction that was committed, as a large one in Chrome; or an error in
+  // its place
+  late = () => false;
   begun = 0;
   writer = 0;                // how often the page of the present transaction had been left when it began
   ids = 0;
@@ -98,35 +122,40 @@ class World {
   }
 
   transaction(tab) {
-    const world = this, asked = [], all = {}, { visits } = tab, ask = (what, value) => { const r = {}; asked.push([what, value, r]); return r; };
+    const world = this, asked = [], all = {}, { visits } = tab, ask = (what, value) => { const r = new Asked(); asked.push([what, value, r]); return r; };
     let committed = false;
     world.begun++;
     all.objectStore = () => Object.fromEntries(['put', 'delete', 'get', 'getAll'].map((what) => [what, (value) => ask(what, value)]));
     all.commit = () => { committed = true; };
     world.jobs.push(async () => {
-      const after = new Map(world.records);
+      const after = new Map(world.records), slow = committed && world.late(), late = slow ? [] : null;
       for (let i = 0; i < asked.length; i++) {
         const [what, value, request] = asked[i];
         world.before(what, value?.id ?? value);
         all.error = world.refuse(what, value?.id ?? value);
         if (all.error)
           return tab.soon(() => all.onabort());
+        let result;
         if (what === 'put')
           after.set(value.id, structuredClone(value));
         else if (what === 'delete')
           after.delete(value);
         else
-          request.result = structuredClone(what === 'get' ? after.get(value) : [...after.values()]);
+          result = structuredClone(what === 'get' ? after.get(value) : [...after.values()]);
         // a page that is gone asks for no more, and then nothing of the transaction is done
         if (!committed && tab.state !== 'open')
           return tab.soon(() => { all.error = new Error('the page was left'); all.onabort(); });
-        request.onsuccess?.();
+        if (late)
+          late.push(() => (slow === true ? request.give(result) : request.fail(slow)));
+        else
+          request.give(result);
       }
       const before = world.records;
       world.records = after;
       world.writer = visits;
       world.changed(tab, before, after);
       tab.soon(() => all.oncomplete());
+      late?.forEach((give) => tab.soon(give));
     });
     return all;
   }
@@ -667,6 +696,16 @@ const tests = {
   },
 
   // The answer No
+  async 'a large text, which comes after the end of its transaction'() {
+    const world = await left('PRINT 1\n');
+    world.late = () => true;
+    const tab = await new Tab(world).start();
+    check('it is offered', [...tab.asks() ?? []], [...entry('PRINT 1\n')]);
+    check('told', tab.told, []);
+    world.late = () => new Error('it cannot be read');
+    const other = await new Tab(Object.assign(await left('PRINT 1\n'), { late: world.late })).start();
+    check('told when it does not come', other.told.join(), /does not let the page keep text[^]*it cannot be read/);
+  },
   async 'No deletes nothing at once'() {
     for (const way of ['Delete', 'Close']) {
       const world = await left('PRINT 1\n'), tab = await new Tab(world).start();
@@ -833,6 +872,7 @@ async function order(seed, say) {
         return true;
     return false;
   };
+  world.late = () => seed % 2 === 1;
   const wrong = (rule, t) => { throw new Error(`${rule}: ${JSON.stringify(t)}`); };
   let tabs = [], sessions = [];
 
