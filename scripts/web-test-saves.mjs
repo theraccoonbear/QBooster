@@ -17,7 +17,7 @@
 //   - the game is loaded again and plays STORY (a new story, or CONTINUE when the save has one), and saves:
 //     every line is still in the file, but for the number of attempts, which is one more. SSS writes that file from
 //     what it has read, so of a value that it did not read its own default would be there. That says nothing of a line
-//     that has the default: in c61dd41 only "keys" and "tutorial_done". A story is read too, or it would not go on.
+//     that has the default: in c61dd41 only "narration", "keys" and "tutorial_done". A story is read too, or it would not go on.
 // What is in the browser's database in the end is that file.
 // Prints one line per SET; exits 0 when all pass.
 import { readFileSync, writeFileSync } from 'node:fs';
