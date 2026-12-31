@@ -4,8 +4,8 @@
 //
 //   const panel = new Panel(cancel);          // cancel(what): Stop, during a 'build', a 'load' or a 'check'
 //   panel.building(); panel.progress(step, done, total); panel.idle();
-//   panel.show(text);                         // stays until Close
-//   panel.tell(text);                         // the same, below what is there, and after a build that runs
+//   panel.show(text);                         // stays until Close; comes after a load that runs
+//   panel.tell(text);                         // the same, below what is there, and after a build or a load that runs
 //   const close = panel.offer(text, { Delete() {} }, closed);  // a box of its own with these buttons and Close,
 //                                             // which stays until it is answered; closed() when it has gone
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
@@ -116,13 +116,14 @@ export class Panel {
     this.#keys();
     // the focus, and with it a phone's keyboard, stays in the IDE, or goes back there from another button; a text can
     // still be marked
-    at('ide-side').addEventListener('mousedown', (e) => {
-      if (!e.target.closest('button'))
-        return;
-      e.preventDefault();
-      if (document.activeElement?.closest('#ide-files, #ide-side'))
-        document.activeElement.blur();
-    });
+    for (const id of ['ide-files', 'ide-side'])
+      at(id).addEventListener('mousedown', (e) => {
+        if (!e.target.closest('button'))
+          return;
+        e.preventDefault();
+        if (document.activeElement?.closest('#ide-files, #ide-side'))
+          document.activeElement.blur();
+      });
     at('ide-button').addEventListener('click', () => {
       at('ide-button').blur();
       if (this.#build || this.#wait)
@@ -172,8 +173,6 @@ export class Panel {
       field.click();
     };
     for (const [id, action] of [['ide-open', choose], ['ide-download', download], ['ide-own', own]]) {
-      // the focus, and with it a phone's keyboard, stays where it is
-      at(id).addEventListener('mousedown', (e) => e.preventDefault());
       at(id).addEventListener('click', () => {
         at(id).blur();
         action();
@@ -269,6 +268,9 @@ export class Panel {
   }
 
   show(text) {
+    // a load goes on, with its Stop in the box
+    if (this.#wait === 'load')
+      return this.tell(text);
     this.#build = false;
     this.#wait = '';
     this.#box(text, 'Close', '');
