@@ -4,8 +4,9 @@
 //
 //   const panel = new Panel(cancel);          // cancel(what): Stop, during a 'build', a 'load' or a 'check'
 //   panel.building(); panel.progress(step, done, total); panel.idle();
-//   panel.tell(text, build);                  // stays until Close, below what is there; waits for the end of a build, a
-//                                             // check or a load that runs; build: true when the next build makes it untrue
+//   panel.tell(text, build);                  // stays until Close, below what is there; there once; waits for the end
+//                                             // of a build, a check, a load or a program that runs; build: true when
+//                                             // the next build makes it untrue
 //   panel.show(text, build);                  // the same, in place of what is there when nothing runs
 //   const close = panel.offer(text, { Delete() {} }, closed);  // a box of its own with these buttons and Close,
 //                                             // which stays until it is answered; closed() when it has gone
@@ -15,7 +16,7 @@
 //   panel.checking(run, name, line, second);   // where the IDE is in the program, which it reads twice; run: before a build
 //   panel.checked();                          // it has read it, or stopped
 //   panel.loading(text); panel.loaded();      // the source of the IDE is on its way
-//   panel.withdraw(text);                     // a message that the next load makes untrue
+//   panel.withdraw(text);                     // a message that is no longer true
 //   panel.device({ open(file) {}, download() {}, own() {} });  // what the three buttons do
 //   panel.opens(); panel.program(name);       // the IDE can open a file; what Download gives, '' for nothing
 //   await panel.opening(name); panel.opened(); // the IDE loads a file, in which the page can stand still: it is drawn before
@@ -91,6 +92,7 @@ export class Panel {
   #read = -Infinity;  // when the IDE last said where it is in the program, -Infinity when it is not at it
   #began = 0;         // and when it said so first
   #told = [];         // the messages that were not closed, { text, build }; the box has them when nothing is under way
+                      // and no program is over the page
   #key = '';          // the code of the key that is held on the program's page
   #program = null;    // { frame, end } while there is one: end gives its status to run()'s caller
 
@@ -290,7 +292,7 @@ export class Panel {
   #messages() {
     if (this.#build || this.#wait)
       return;
-    if (this.#told.length)
+    if (this.#told.length && !this.#program)
       this.#box(this.#told.map((m) => m.text).join('\n'), 'Close', '');
     else
       at('ide-box').hidden = true;
@@ -303,7 +305,8 @@ export class Panel {
   }
 
   tell(text, build = false) {
-    this.#told.push({ text, build });
+    if (!this.#told.some((m) => m.text === text))
+      this.#told.push({ text, build });
     this.#messages();
   }
 
@@ -345,6 +348,7 @@ export class Panel {
       // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
       const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
       const p = this.#program = { end, typing, ended: false, status: 0 };
+      this.#messages();
       const over = (text) => {
         p.ended = true;
         at('ide-stop').textContent = 'Close';
@@ -395,6 +399,7 @@ export class Panel {
     // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
     document.activeElement?.blur();
     p.typing?.focus({ preventScroll: true });
+    this.#messages();
     p.end(p.status);
   }
 

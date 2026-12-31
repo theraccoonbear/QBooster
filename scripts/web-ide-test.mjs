@@ -759,6 +759,7 @@ const checks = {
     expect('a message before the build', await t.state(), message);
     await t.run();
     expect('the output of a changed program', await t.output(), 'second\n');
+    expect('no message over the program', (await t.state()).split('|')[1], 'no box');
     const warm = await ms(t);
     await t.press('Enter');
     expect('the message after it', await t.state(), message);
@@ -2094,10 +2095,10 @@ const checks = {
       await t.shows('Save As');
       await t.choose(file('second.bas', "'second\n"));
       await until('the message with a menu open', async () => await box() === 'The IDE opens second.bas when its menu or window is closed.', 5000).catch((e) => failures.push(e.message));
-      await t.click('ide-button');
       await t.press('Escape');
       await t.shows("'second");
       await t.settled();
+      expect('the message when the file is open', await box(), 'no box');
       const named = 'mon \u{e9}t\u{e9} 1.bas';
       await t.choose(file(named, "'summer\r\n"));
       await t.shows("'summer");
