@@ -1,8 +1,8 @@
 # ADR-1929: The browser IDE loads its own source on request, builds it and runs the result
 
-- **Status:** Accepted (implemented, #929; running a program in the IDE that was built is open, #930)
+- **Status:** Accepted (implemented, #929; amended by ADR-1930: the IDE that was built runs programs)
 - **Date:** 2026-12-31
-- **Related:** #929, #930, #708, #785; ADR-1711 (amended: `$EXEICON`, the place of the stand-ins, three more insertions), ADR-1731 (amended: the commands of a program in the frame), ADR-1767, ADR-1067, ADR-1762, ADR-1811, ADR-1916
+- **Related:** #929, #930, #708, #785; ADR-1930, ADR-1711 (amended: `$EXEICON`, the place of the stand-ins, three more insertions), ADR-1731 (amended: the commands of a program in the frame), ADR-1767, ADR-1067, ADR-1762, ADR-1811, ADR-1916
 
 ## Context
 
@@ -33,8 +33,8 @@ Established for the pinned version 4.5.0:
 
 ### The build
 
-1. The source in that folder is built with the stand-ins of `tools/web-ide/standins.mjs`, the list that the page itself was built with, and with the empty procedure that some of them call. They are put into the copy that the Builder gets. **The person's files stay as they were loaded**, and no line moves, so the line of an error is right. The page knows the source, also under another name, by the folder and by `ide/ide_methods.bas`, which it takes in. Any other program that a person saves there is built as it is.
-2. The insertions of ADR-1711 are not in it: they connect the IDE with a page around it, which this one does not have.
+1. The source in that folder is built with the stand-ins of `tools/web-ide/standins.mjs`, the list that the page itself was built with, and with the empty procedure that some of them call. They are put into the copy that the Builder gets. **The person's files stay as they were loaded**, and an error has the line that it has there. The page knows the source, also under another name, by the folder and by `ide/ide_methods.bas`, which it takes in. Any other program that a person saves there is built as it is.
+2. Of the insertions of ADR-1711 it has the four that Run needs (amended by ADR-1930). The others connect the IDE with parts of the page that this one does not have.
 3. A file named by `$EXEICON` goes to the Builder like one of `$EMBED` (#785).
 
 ### Before the build
@@ -46,7 +46,7 @@ Established for the pinned version 4.5.0:
 ### The IDE that was built
 
 1. It runs in the frame of ADR-1731, with the files that it reads beside itself: those of the install that the site has anyway, the settings as they were when the page started, and the answer to its first command.
-2. **It cannot build.** It has no compiler and no file of the outer IDE. The frame tells the page the commands of this program, which have no effect. At `make` the bar over it says that an IDE inside the IDE cannot run programs, and to press Stop and use the one around it. A working Run in there is #930.
+2. **It has no compiler and no file of the outer IDE.** The page builds and shows its programs (amended by ADR-1930; before that, Run in there gave a message).
 3. Editing, the check of the syntax and the layout work.
 
 ### Memory
@@ -58,13 +58,13 @@ A tool that runs out of memory ends the build with a message that says so, and t
 - **The source on our site.** Nothing of it is committed or published by this project (ADR-1767).
 - **The release archive.** One request of a much larger file, in a format that a browser does not unpack.
 - **The tag in the address** instead of the commit. A tag can move.
-- **The insertions in it, too.** The files would no longer be the original ones, or the built program would differ from them without a word.
+- **All insertions in it, too.** Most of them speak to parts of the page that the IDE inside does not have. ADR-1930 takes four, and the box says that something is added, as it does of the stand-ins.
 
 ## Verification
 
 - `scripts/web-ide-own-test.mjs` (`make test`), without a browser: the requests and what they carry, a host that is not there, says nothing or sends something else, Stop, changed and missing files, what is built, and each stand-in.
 - The check `stopkeys`: Stop in an included file after F5 and F11 pressed more than once, with F5 and F11 in one moment with it, and in the check after a change. The check `hidden`, in both browsers: a page that is really hidden, whose timers of 10 ms take a second, gets to the build of 30,000 lines as fast as one that is seen.
-- The check `own` of `scripts/web-ide-test.mjs`, in Chrome (job `web-ide`) and Firefox (job `web-firefox`), with a server of another origin in place of the host, which serves the installed copy: all of the above in the page, an edited menu that the built IDE then shows, Stop before the build, no memory in the build, the message at F5 inside, and the text after the loss of the page. No check asks the real host.
+- The check `own` of `scripts/web-ide-test.mjs`, in Chrome (job `web-ide`) and Firefox (job `web-firefox`), with a server of another origin in place of the host, which serves the installed copy: all of the above in the page, an edited menu that the built IDE then shows, Stop before the build, no memory in the build, programs in the IDE inside (ADR-1930), and the text after the loss of the page. No check asks the real host.
 
 Measured by that check in CI (runs 52891180506 and 52894646335; GitHub's runners, so a guide for a desktop computer only):
 

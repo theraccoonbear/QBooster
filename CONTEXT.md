@@ -158,11 +158,12 @@ tools/web-run/   the page that compiles and runs BASIC by itself (index.html, pa
 tools/web-llvm/  our own Clang and LLD for that page as one program (main.cpp, CMakeLists.txt, a project beside LLVM's own, and manifest.id, the one accepted result); scripts/web-llvm.sh builds it, in CI only, and scripts/fetch-web-llvm.sh gets it from the published IDE (ADR-1728, ADR-1767)
 tools/web-ide/   the page of the QB64-PE IDE, which builds and runs the program in its editor
   source.json, standins.mjs, shell-sites.txt and insert.bas  what scripts/web-ide-source.mjs changes in a scratch copy of the source, without any of its lines
-  shell.mjs  serves the IDE's SHELL commands
+  shell.mjs with commands.mjs  serves the IDE's SHELL commands
   unsaved.mjs  keeps the text that is not saved, gives it back at the next visit (ADR-1762), and downloads the program
   files.mjs  opens a file of the person's device (ADR-1916)
   help.mjs  fetches a page of the IDE's help from its wiki when a person opens it (ADR-1770)
   own.mjs with own-files.mjs  loads the IDE's own source when asked to, for a build of it, and the sums it must have (ADR-1929)
+  inside.mjs, own-places.mjs and inside() of commands.mjs  Run in the IDE that was built from that source: the page's side, where the insertions go in a changed copy, and the frame's side (ADR-1930)
   panel.mjs  shows builds and programs, and the buttons Open from this device, Download and IDE source
   credits.html, published.txt and stage.sha256  the notices' page, and what may be published
   scripts: scripts/web-ide.sh builds it with the files of scripts/web-ide-stage.sh, scripts/web-ide-publish.sh takes from it what the site gets and scripts/web-ide-check.sh checks that in the site, scripts/web-ide-self.mjs has the page build the IDE's own source, and scripts/web-ide-log.mjs says what a failed build may show (ADR-1711, ADR-1767)
@@ -180,7 +181,7 @@ scripts/         one entry a line, in order of name
   bas-tokens.awk  a BASIC source's tokens outside strings and comments, for coverage.sh and oracle-programs.sh --keywords
   bless.sh  --check: changed cases only, --all: every case; ADR-1113
   bless-test.sh
-  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs, web-ide-files-test.mjs, web-ide-help-test.mjs and web-ide-own-test.mjs  what the IDE's page does with unsaved text, with files of the device, with a help page and with its own source, under node with stand-ins for the browser, skipped without node; ADR-1762, ADR-1916, ADR-1770, ADR-1929
+  web-ide-unsaved-test.sh with web-ide-unsaved-test.mjs, web-ide-files-test.mjs, web-ide-help-test.mjs and web-ide-own-test.mjs  what the IDE's page does with unsaved text, with files of the device, with a help page, with its own source and with the IDE built from it, under node with stand-ins for the browser, skipped without node; ADR-1762, ADR-1916, ADR-1770, ADR-1929, ADR-1930
   browser-keyboard-test.sh with browser-keyboard-test.mjs  the phone's keyboard under node, on the recordings of phone-keyboards.mjs; web-test-keyboard.mjs the same in the page, web-test-revolution.mjs a program that wants capitals; ADR-1779
   browser-files-test.sh with browser-files-test.mjs  what several tabs of a page store of their kept files, under node, in random orders; its stand-ins, browser-files-world.mjs, are used by web-ide-unsaved-test.mjs too; ADR-1067
   web-test-sound.mjs  the check of SOUND and PLAY in the page, recorded on the audio thread, for web-test.mjs; ADR-1622, ADR-1914
