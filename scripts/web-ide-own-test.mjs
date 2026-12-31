@@ -75,6 +75,7 @@ function page(files = {}, host = (path) => SOURCE[path]) {
     failed: (what, e) => t.told.push(what + ': ' + e.stack),
     loading: (text) => t.loading.push(text),
     loaded: () => t.loaded++,
+    withdraw: (text) => { t.told = t.told.filter((l) => l !== text); },
     offer(text, buttons, closed) {
       const box = { text, buttons };
       t.boxes.push(box);
@@ -159,6 +160,17 @@ const tests = {
     await t.own.ask();
     await t.press('Load');
     check('the files', [t.source(), t.told], [all, []]);
+  },
+
+  async 'what was told about a load that failed is gone when the next one begins'() {
+    const t = page({}, (path, options, n) => (path === 'ide/b.bi' && n < 3 ? 404 : SOURCE[path]));
+    await t.own.ask();
+    await t.press('Load');
+    check('told', t.told.length, 1);
+    t.told.unshift('something else');
+    await t.own.ask();
+    await t.press('Load');
+    check('the files, and what is still told', [t.source(), t.told], [all, ['something else']]);
   },
 
   async 'a host that says nothing, and Stop'() {

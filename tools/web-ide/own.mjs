@@ -35,6 +35,7 @@ export class Own {
   #close = null;         // takes the box away
   #loading = null;       // the AbortController of a load
   #asking = false;       // while the sums of the files are made
+  #failed = '';          // what was told about the load before
   #config = null;
 
   constructor(panel, files) {
@@ -159,6 +160,9 @@ export class Own {
     const stop = this.#loading = new AbortController(), queue = names.slice(), got = new Map();
     const say = () => this.#panel.loading(`Loading the IDE's source: ${got.size} of ${files(names.length)}`);
     let failed = '';
+    if (this.#failed)
+      this.#panel.withdraw(this.#failed);
+    this.#failed = '';
     say();
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       for (let name; !stop.signal.aborted && (name = queue.shift());)
@@ -176,7 +180,7 @@ export class Own {
     this.#panel.loaded();
     // all or nothing
     if (failed)
-      this.#panel.tell(`${failed} The IDE's source was not loaded, and nothing was changed.`);
+      this.#panel.tell(this.#failed = `${failed} The IDE's source was not loaded, and nothing was changed.`);
     if (stop.signal.aborted)
       return;
     const given = [...got].sort(([a], [b]) => (a === MAIN) - (b === MAIN)).map(([name, data]) => [folder() + name, data]);

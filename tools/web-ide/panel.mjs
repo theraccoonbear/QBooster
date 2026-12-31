@@ -4,8 +4,10 @@
 //
 //   const panel = new Panel(cancel);          // cancel(what): Stop, during a 'build', a 'load' or a 'check'
 //   panel.building(); panel.progress(step, done, total); panel.idle();
-//   panel.show(text);                         // stays until Close
-//   panel.tell(text);                         // the same, below what is there, and after a build that runs
+//   panel.tell(text, build);                  // stays until Close, below what is there; there once; waits for the end
+//                                             // of a build, a check, a load or a program that runs; build: true when
+//                                             // the next build makes it untrue
+//   panel.show(text, build);                  // the same, in place of what is there when nothing runs
 //   const close = panel.offer(text, { Delete() {} }, closed);  // a box of its own with these buttons and Close,
 //                                             // which stays until it is answered; closed() when it has gone
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
@@ -17,6 +19,7 @@
 //   panel.checking(run, name, line, second);   // where the IDE is in the program, which it reads twice; run: before a build
 //   panel.checked();                          // it has read it, or stopped
 //   panel.loading(text); panel.loaded();      // the source of the IDE is on its way
+//   panel.withdraw(text);                     // a message that is no longer true
 //   panel.device({ open(file) {}, download() {}, own() {} });  // what the three buttons do
 //   panel.opens(); panel.program(name);       // the IDE can open a file; what Download gives, '' for nothing
 //   await panel.opening(name); panel.opened(); // the IDE loads a file, in which the page can stand still: it is drawn before
@@ -89,9 +92,11 @@ export class Panel {
   #cancel;
   #build = false;
   #wait = '';         // what the box says is under way when there is no build: 'check' or 'load'
+  #load = '';         // how far a load is that runs, also while a build or a check has the box
   #read = -Infinity;  // when the IDE last said where it is in the program, -Infinity when it is not at it
   #began = 0;         // and when it said so first
-  #later = '';        // what to tell after the build
+  #told = [];         // the messages that were not closed, { text, build }; the box has them when nothing is under way
+                      // and no program is over the page
   #key = '';          // the code of the key that is held on the program's page
   // The program that is seen, while there is one: { frame, end, below, bar, back, ended, cancel }. end gives its status to
   // run()'s caller; below is the IDE that has started it, when that runs in a frame too; bar, what is over it: the button
@@ -124,19 +129,22 @@ export class Panel {
     this.#keys();
     // the focus, and with it a phone's keyboard, stays in the IDE, or goes back there from another button; a text can
     // still be marked
-    at('ide-side').addEventListener('mousedown', (e) => {
-      if (!e.target.closest('button'))
-        return;
-      e.preventDefault();
-      if (document.activeElement?.closest('#ide-files, #ide-side'))
-        document.activeElement.blur();
-    });
+    for (const id of ['ide-files', 'ide-side'])
+      at(id).addEventListener('mousedown', (e) => {
+        if (!e.target.closest('button'))
+          return;
+        e.preventDefault();
+        if (document.activeElement?.closest('#ide-files, #ide-side'))
+          document.activeElement.blur();
+      });
     at('ide-button').addEventListener('click', () => {
       at('ide-button').blur();
       if (this.#build || this.#wait)
         this.#cancel(this.#wait || 'build');
-      else
+      else {
+        this.#told = [];
         this.idle();
+      }
     });
   }
 
@@ -180,8 +188,6 @@ export class Panel {
       field.click();
     };
     for (const [id, action] of [['ide-open', choose], ['ide-download', download], ['ide-own', own]]) {
-      // the focus, and with it a phone's keyboard, stays where it is
-      at(id).addEventListener('mousedown', (e) => e.preventDefault());
       at(id).addEventListener('click', () => {
         at(id).blur();
         action();
@@ -215,7 +221,7 @@ export class Panel {
     if (this.#build || this.#wait)
       return;
     at('ide-status').textContent = '';
-    if (!at('ide-text').textContent)
+    if (!this.#told.length)
       at('ide-box').hidden = true;
   }
 
@@ -227,8 +233,10 @@ export class Panel {
     this.#read = now;
     if (!run || now - this.#began < 500)
       return this.#over('check');
-    if (this.#wait !== 'check')
+    if (this.#wait !== 'check') {
+      this.#begin();
       this.#box('', 'Stop', '');
+    }
     this.#wait = 'check';
     at('ide-status').textContent = `The IDE checks the program, ${second ? 'second' : 'first'} time of two: ${name}, line ${line.toLocaleString('en')}`;
   }
@@ -239,6 +247,7 @@ export class Panel {
   }
 
   loading(text) {
+    this.#load = text;
     if (this.#build || this.#wait === 'check')
       return;
     if (this.#wait !== 'load')
@@ -248,7 +257,13 @@ export class Panel {
   }
 
   loaded() {
+    this.#load = '';
     this.#over('load');
+  }
+
+  withdraw(text) {
+    this.#told = this.#told.filter((m) => m.text !== text);
+    this.#messages();
   }
 
   #over(wait) {
@@ -256,10 +271,16 @@ export class Panel {
       this.idle();
   }
 
+  // what the build before has told is no longer true; a check of the program that takes long is part of the next one
+  #begin() {
+    this.#told = this.#told.filter((m) => !m.build);
+  }
+
   building() {
     this.#read = -Infinity;
     this.#build = true;
     this.#wait = '';
+    this.#begin();
     this.#box('', 'Stop', 'Starting');
   }
 
@@ -274,23 +295,31 @@ export class Panel {
   idle() {
     this.#build = false;
     this.#wait = '';
-    at('ide-box').hidden = true;
-    if (this.#later)
-      this.show(this.#later);
-    this.#later = '';
+    // a load has its box and Stop again, and what there is to tell comes after it
+    if (this.#load)
+      return this.loading(this.#load);
+    this.#messages();
   }
 
-  show(text) {
-    this.#build = false;
-    this.#wait = '';
-    this.#box(text, 'Close', '');
-  }
-
-  tell(text) {
+  #messages() {
     if (this.#build || this.#wait)
-      this.#later += (this.#later && '\n') + text;
+      return;
+    if (this.#told.length && !this.#program)
+      this.#box(this.#told.map((m) => m.text).join('\n'), 'Close', '');
     else
-      this.#add(text);
+      at('ide-box').hidden = true;
+  }
+
+  show(text, build) {
+    if (!this.#build && !this.#wait)
+      this.#told = [];
+    this.tell(text, build);
+  }
+
+  tell(text, build = false) {
+    if (!this.#told.some((m) => m.text === text))
+      this.#told.push({ text, build });
+    this.#messages();
   }
 
   offer(text, buttons, closed, long = false) {
@@ -315,16 +344,11 @@ export class Panel {
   }
 
   unknown(command) {
-    this.#add('The IDE asked for a command that this page does not have: ' + command);
+    this.tell('The IDE asked for a command that this page does not have: ' + command);
   }
 
   failed(command, error) {
-    this.#add(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
-  }
-
-  #add(text) {
-    const before = !this.#build && !at('ide-box').hidden && at('ide-text').textContent;
-    this.show((before ? before + '\n' : '') + text);
+    this.tell(`This page failed at a command of the IDE: ${command}\n${error?.name ?? ''} ${error?.message ?? error}`);
   }
 
   run(program, on) {
@@ -348,6 +372,7 @@ export class Panel {
     return new Promise((end) => {
       const p = this.#program = { end, below, typing, back, ended: false, status: 0 };
       this.#bar(p, 'Stop', 'Starting');
+      this.#messages();
       const over = (text) => {
         p.ended = true;
         p.cancel?.();
@@ -451,6 +476,7 @@ export class Panel {
       // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
       document.activeElement?.blur();
       p.typing?.focus({ preventScroll: true });
+      this.#messages();
     }
     p.end(p.status);
   }

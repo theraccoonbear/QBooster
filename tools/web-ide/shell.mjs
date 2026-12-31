@@ -104,6 +104,7 @@ async function make(command, exe) {
     panel.idle();
     return 0;
   } catch (e) {
+    panel.idle();
     if (!(e instanceof BuildError))
       console.error(e);
     if (ide && e.text)
@@ -116,10 +117,8 @@ async function make(command, exe) {
     if (again)
       pressed = Module.qbrtState().events.at(-1);
     // the IDE shows the program's own errors, and for the rest only that the build failed
-    if (e.kind === 'program' || e.kind === 'stopped')
-      panel.idle();
-    else
-      panel.show(message);
+    if (e.kind !== 'program' && e.kind !== 'stopped')
+      panel.tell(message, true);
     return 2;
   }
 }
@@ -180,7 +179,7 @@ function serve(line, nowait) {
   if (name === 'curl' && args.includes('-o') && args.indexOf('-o') < args.length - 2)
     return help.page(args.at(-1), absolute(args[args.indexOf('-o') + 1]));
   if (name === 'xdg-open' && /(^|\/)compilelog\.txt$/.test(args[0]) && exists(args[0])) {
-    panel.show(text(args[0]));
+    panel.show(text(args[0]), true);
     return 0;
   }
   return null;

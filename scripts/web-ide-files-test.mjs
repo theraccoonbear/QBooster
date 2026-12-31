@@ -41,7 +41,7 @@ function page(files = {}, { dirs = [HOME], folders = [] } = {}) {
   globalThis.Module = { qbrtState: () => ({ storage: dirs && { dirs } }) };
   globalThis.window = { qbrtPage: { phase: 'running' } };
   globalThis.setTimeout = (fn) => timers.push(fn);
-  const panel = { busy: false, tell: (text) => told.push(text) };
+  const panel = { busy: false, tell: (text) => told.push(text), withdraw: (text) => told.includes(text) && told.splice(told.indexOf(text), 1) };
   const it = new Files(panel, { placed: (path) => placed.push(path), moved: (...paths) => moved.push(paths) });
   it.start();
   return {
@@ -204,12 +204,14 @@ const tests = {
     check('once', t.told.length, 1);
     await t.open('b.bas', 'y');
     t.later();
-    check('another one instead', t.told.slice(1), ['The IDE opens b.bas when its menu or window is closed, and not a.bas.']);
+    check('another one instead', t.told, ['The IDE opens b.bas when its menu or window is closed, and not a.bas.']);
     await t.open('c.bas', 'y');
     await t.open('d.bas', 'z');
     t.later();
-    check('two at once', t.told.slice(2), ['The IDE opens d.bas when its menu or window is closed, and not c.bas.']);
+    check('two at once', t.told, ['The IDE opens d.bas when its menu or window is closed, and not c.bas.']);
+    t.told.push('another message');
     check('and then it does', t.ide(), HOME + '/d.bas');
+    check('it says so no longer', t.told, ['another message']);
   },
 
   async 'a browser that keeps nothing'() {

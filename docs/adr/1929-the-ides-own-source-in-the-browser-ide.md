@@ -23,6 +23,8 @@ Established for the pinned version 4.5.0:
 2. The page fetches the 40 files from `https://raw.githubusercontent.com/QB64-Phoenix-Edition/QB64pe/c8c207fd4553d3bb262eb5f4fcd6327fdaeafd6b/source/`, the commit of the pin. A request has no cookies, no credentials and no referrer. As to every other site, the browser itself sends the network address, the origin of the page, and its own name, version and languages; the box says so.
 3. **`tools/web-ide/own-files.mjs` has the path, the size and the SHA-256 of each file**, and not a line of them. A file with another sum is asked for once more past the browser's cache, and so is one that does not come.
 4. **All or nothing.** The files are written when all of them are right. After an error, which names the file and the reason, or Stop, the browser has what it had before.
+
+   The box of the page shows how far the load is, with Stop, for as long as it runs. A build or a check of the program takes the box meanwhile and gives it back. A message waits for the end of the load: one that was open when it began, that of a help page or a build that failed, and also the log of the compiler that a person asks the IDE for.
 5. This repository, its site, its artifacts and its logs have none of the files. `apps-check.sh` refuses a file with one of the sums in the site under any name, one that is packed for the Builder under its sum, and the folder by its name; `web-unpublished-test.sh` finds one that git tracks, and scripts and workflows that name the folder or the address.
 
 ### Where they go
@@ -62,7 +64,7 @@ A tool that runs out of memory ends the build with a message that says so, and t
 
 ## Verification
 
-- `scripts/web-ide-own-test.mjs` (`make test`), without a browser: the requests and what they carry, a host that is not there, says nothing or sends something else, Stop, changed and missing files, what is built, and each stand-in.
+- `scripts/web-ide-own-test.mjs` (`make test`), without a browser: the requests and what they carry, a host that is not there, says nothing or sends something else, Stop, changed and missing files, what is built, and each stand-in. `scripts/web-ide-panel-test.mjs`: what shares the page's box with a load, that no message is lost then and that the load has its Stop.
 - The check `stopkeys`: Stop in an included file after F5 and F11 pressed more than once, with F5 and F11 in one moment with it, and in the check after a change. The check `hidden`, in both browsers: a page that is really hidden, whose timers of 10 ms take a second, gets to the build of 30,000 lines as fast as one that is seen.
 - The check `own` of `scripts/web-ide-test.mjs`, in Chrome (job `web-ide`) and Firefox (job `web-firefox`), with a server of another origin in place of the host, which serves the installed copy: all of the above in the page, an edited menu that the built IDE then shows, Stop before the build, no memory in the build, programs in the IDE inside (ADR-1930), and the text after the loss of the page. No check asks the real host.
 
