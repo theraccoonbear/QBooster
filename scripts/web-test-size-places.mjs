@@ -75,7 +75,7 @@ check('a bar above', place(640, 400, 1280, 880).spot, [1212, 4, 64, 32]);
 for (const [what, args, want] of [
   ['the whole window', [640, 400, 1280, 800], [[0, 0, 1280, 800], [1212, 4, 64, 32], true]],
   ['bars of 10 pixels', [640, 350, 1280, 720], [[0, 10, 1280, 700], [1212, 4, 64, 32], true]],
-  ['$RESIZE:STRETCH', [640, 400, 1280, 800, { stretch: true }], [[0, 0, 1280, 800], [1212, 4, 64, 32], true]],
+  ['$RESIZE:STRETCH', [640, 400, 1280, 800, { stretch: true }], [[0, 0, 1280, 800], [1244, 4, 32, 32], true]],
   ['a wide bar', [640, 400, 1920, 950], [[320, 75, 1280, 800], [1852, 4, 64, 32], false]],
 ]) {
   const r = place(...args);

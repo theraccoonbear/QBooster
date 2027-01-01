@@ -109,7 +109,7 @@ addToLibrary({
         box.h = qbrtWebBox(credits).y;
         at = qbrtWebFit(box, fill);
       }
-      at = qbrtWebSpot(box, at, fill, touch);
+      at = qbrtWebSpot(box, at, fill, chosen, touch);
       for (var e of [credits, mech])
         if (e)
           e.style.visibility = chosen && !qbrtWebApart(at, qbrtWebBox(e)) ? 'hidden' : '';
@@ -124,10 +124,11 @@ addToLibrary({
 
   // The place of the page's two size buttons (page.js, docs/adr/1959-*.md), beside the screen at `at` and all else
   // that can be pressed: a corner that is free. Where none is, the screen makes room for them in its box, at the side
-  // or above, whichever leaves it larger; but not in full screen, which is all the screen's: they are hidden there.
+  // or above, whichever leaves it larger. The default never gets smaller for that: then they lie over a corner of the
+  // screen (over: page.js lets them fade). In full screen, which is all the screen's, they are hidden.
   // Returns the screen's place.
   $qbrtWebSpot__deps: ['$qbrtWeb', '$qbrtWebFit', '$qbrtWebBox', '$qbrtWebApart'],
-  $qbrtWebSpot: (box, at, fill, touch) => {
+  $qbrtWebSpot: (box, at, fill, chosen, touch) => {
     var s = qbrtWeb, M = 4;
     // the one that fills the window is of no use where the screen does that anyway
     var room = s.size.room(!(s.scale > 0) && (touch || s.stretch));
@@ -153,17 +154,22 @@ addToLibrary({
             return at;
           }
         }
-    if (s.size.whole() || s.scale > 0 || touch && s.touch.view) {
+    if (s.size.whole() || !chosen && s.scale > 0) {
       s.size.put(null);
       return at;
     }
     var side = room.short + 2 * M;
-    var best = [[{ x: box.x, y: box.y, w: box.w - side, h: box.h }, true], [{ x: box.x, y: box.y + side, w: box.w, h: box.h - side }, false]]
+    var best = touch && s.touch.view ? null : [[{ x: box.x, y: box.y, w: box.w - side, h: box.h }, true], [{ x: box.x, y: box.y + side, w: box.w, h: box.h - side }, false]]
       .map(([b, up]) => ({ at: qbrtWebFit(b, fill), spot: corner(box, true, false, up) }))
-      .filter((c) => free(c.spot, c.at)).sort((a, b) => b.at.w - a.at.w)[0];
-    // none: the window is smaller than the program's, a part of which is out of sight anyway
-    s.size.put(best ? best.spot : touch ? null : corner(box, true, false, false));
-    return best ? best.at : at;
+      .filter((c) => free(c.spot, c.at) && (chosen || c.at.w >= at.w)).sort((a, b) => b.at.w - a.at.w)[0];
+    if (best) {
+      s.size.put(best.spot);
+      return best.at;
+    }
+    var over = [[true, false], [true, true], [false, false], [false, true]].map(([right, low]) => corner(box, right, low, false))
+      .find((p) => free(p, { w: 0 }));
+    s.size.put(over ? Object.assign(over, { over: true }) : null);
+    return at;
   },
 
   // A screen that fills its box has as a rule no whole number of device pixels per pixel. Then a second canvas lies
@@ -173,7 +179,7 @@ addToLibrary({
   $qbrtWebSharp: (at, on) => {
     var s = qbrtWeb, cv = s.canvas, k = at.w * (window.devicePixelRatio || 1) / s.w, n = 0;
     if (on && Math.abs(k - Math.round(k)) * s.w >= 0.5) {
-      n = Math.min(4, Math.ceil(k));
+      n = Math.ceil(k);
       // 16 million pixels at most: 64 MB
       while (n > 1 && n * n * s.w * s.h > 16e6)
         n--;
@@ -480,6 +486,7 @@ addToLibrary({
         dst[i] = 0xFF000000 | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
       }
       s.ctx.putImageData(s.image, 0, 0);
+      qbrtWebSharpen();
       s.lost = false;
       s.drawn++;
     }

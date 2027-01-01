@@ -2212,7 +2212,7 @@ const checks = {
     const at = (await t.ide('__presses')).map((p) => [p[2], p[3]]);
     expect('a press in the IDE at ' + at, at.length === 2 && at.every(([px, py]) => Math.abs(px - (x - l) * w / (r - l)) <= 1.5 && Math.abs(py - (y - u) * h / (b - u)) <= 1.5), true);
     await t.press('Control', 'Home');
-    await t.type('SCREEN 13\nLINE (0, 0)-(319, 199), 4, BF\nDO: _LIMIT 30: LOOP UNTIL INKEY$ = "q"\nSYSTEM\n');
+    await t.type('SCREEN 13\nLINE (0, 0)-(319, 199), 4, BF\nDO: _LIMIT 30: k$ = INKEY$\nIF k$ = "f" THEN _FULLSCREEN\nIF k$ = "g" THEN _FULLSCREEN OFF\nLOOP UNTIL k$ = "q"\nSYSTEM\n');
     await t.shows(/SCREEN 13/i);
 
     // by the keyboard to full screen, and there a program
@@ -2239,6 +2239,14 @@ const checks = {
     };
     expect('the sandbox', await t.ide('document.querySelector("iframe").getAttribute("sandbox")'), 'allow-scripts');
     await program('full screen', true);
+    // the program's own full screen lies over the page's, which is there again after it
+    const INNER = "[!!document.fullscreenElement, Module.qbrtState().fsMode].join()";
+    await t.press('f');
+    await until('the full screen of the program', async () => await t.ide('document.fullscreenElement?.tagName') === 'IFRAME' && await t.inFrame(INNER) === 'true,1', 5000);
+    await t.press('g');
+    await full(true);
+    expect('the program after its own full screen', await t.inFrame(INNER), 'false,0');
+    expect("the page's full screen after the program's", (await program("after the program's own full screen", true)).pressed, 'false,true');
     await press(1);
     await full(false);
     expect('the state before', (await program('after full screen', true)).pressed, 'true,false');
