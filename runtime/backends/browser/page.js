@@ -387,6 +387,173 @@
   if (window.visualViewport)
     ['resize', 'scroll'].forEach(function (type) { visualViewport.addEventListener(type, fit); });
 
+  // --- the display size (docs/adr/1959-*.md) ---
+  //
+  // Two buttons, one that fills the window with the program's screen and one for full screen; neither: the size of
+  // ADR-1066. Full screen is the whole page's, so that all that belongs to it stays there: the buttons, and of the
+  // IDE's page the program that runs. browser.js asks filled() and finds the place of the buttons. The page of the IDE
+  // has them in a place of its own (tools/web-ide/panel.mjs). config.js's filled, true or false, is what the page
+  // around a frame says (tools/web-run/program.js): there are no buttons then.
+  // Shift+F6 goes to the buttons, Escape and a press of one back to the program.
+  var display = page.display = (function () {
+    var framed = cfg.filled !== undefined, root = document.documentElement, key = 'qbooster:size:' + storageKey();
+    var view = false, unit = coarse ? 40 : 32, down = '';
+    var el = document.createElement('div');
+    el.id = 'size';
+    el.className = 'qbrt-size';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'Display size');
+
+    function button(name, path, act) {
+      var b = el.appendChild(document.createElement('button'));
+      b.type = 'button';
+      b.setAttribute('aria-label', name);
+      b.title = name + ' (Shift+F6 goes to these buttons, Escape back)';
+      b.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="' + path + '"/></svg>';
+      b.addEventListener('click', function () {
+        act();
+        back();
+      });
+      return b;
+    }
+    var fill = button('Fill the window', 'M1.5 2.5h13v11h-13zM5 8h6M6.5 6L4.5 8l2 2M9.5 6l2 2-2 2', function () {
+      var was = whole();
+      view = was || !view;
+      keep();
+      if (was)
+        document.exitFullscreen().catch(function () {});
+      changed();
+    });
+    var full = button('Full screen', 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4', function () {
+      if (whole())
+        document.exitFullscreen().catch(function () {});
+      else
+        // Escape stays the program's where the browser can do that (Firefox by this option, Chromium by lock() below):
+        // holding it leaves full screen. A phone has no such key
+        enter(coarse ? { navigationUI: 'hide' } : { navigationUI: 'hide', keyboardLock: 'browser' });
+    });
+
+    // the page has the full screen, and not the program by its own _FULLSCREEN
+    function whole() {
+      return document.fullscreenElement === root;
+    }
+
+    function enter(options) {
+      Promise.resolve(root.requestFullscreen(options)).then(function () {
+        if (navigator.keyboard && navigator.keyboard.lock)
+          navigator.keyboard.lock(['Escape']).catch(function () {});
+      }, function (e) {
+        if (options.keyboardLock && e && e.name === 'NotSupportedError')
+          enter({ navigationUI: 'hide' });
+      });
+    }
+
+    // storage can be blocked, or full: the choice is then good until the page is left
+    function keep() {
+      try {
+        if (view)
+          localStorage.setItem(key, 'view');
+        else
+          localStorage.removeItem(key);
+      } catch (e) {}
+    }
+
+    function changed() {
+      fill.setAttribute('aria-pressed', view && !whole());
+      full.setAttribute('aria-pressed', whole());
+      if (api.place)
+        api.place();
+      if (api.onchange)
+        api.onchange();
+    }
+
+    // the keyboard is the program's again
+    function back() {
+      if (el.contains(document.activeElement))
+        document.activeElement.blur();
+      if (api.back)
+        api.back();
+    }
+
+    var api = {
+      element: framed ? null : el,
+      filled: function () { return framed ? cfg.filled : view || whole(); },
+      whole: whole,
+      changed: changed,
+      // What browser.js needs for the buttons in the stage: their length and height in a row, or null. idle: the screen
+      // fills its part of the window without the first one
+      room: function (idle) {
+        fill.hidden = idle;
+        var count = !idle + !full.hidden;
+        el.hidden = !count;
+        return framed || !count || el.parentNode !== stage ? null : { long: count * unit, short: unit };
+      },
+      put: function (at) {
+        el.style.visibility = at ? '' : 'hidden';
+        if (at)
+          Object.assign(el.style, { left: at.x + 'px', top: at.y + 'px', right: 'auto', flexDirection: at.up ? 'column' : 'row' });
+      },
+      place: null, onchange: null, back: null,
+    };
+    if (framed)
+      return api;
+
+    full.hidden = !document.fullscreenEnabled || !root.requestFullscreen;
+    api.room(touch === 'on' || touch === 'auto' && coarse);
+    try {
+      view = localStorage.getItem(key) === 'view';
+    } catch (e) {}
+    var style = document.createElement('style');
+    style.textContent = '.qbrt-size { display: flex; }' +
+      '#stage > .qbrt-size { position: absolute; top: 4px; right: 4px; z-index: 1; }' +
+      '.qbrt-size[hidden], .qbrt-size > [hidden], #console:not([hidden]) ~ .qbrt-size { display: none; }' +
+      '#stage:fullscreen > .qbrt-size { display: none; }' +
+      '#size.qbrt-size > button:not([hidden]) { box-sizing: border-box; flex: none; width: ' + unit + 'px; height: ' + unit + 'px; min-height: 0; margin: 0; padding: 0;' +
+      ' display: flex; align-items: center; justify-content: center; border: 1px solid #555; border-radius: 4px; background: #222; color: #bbb;' +
+      ' cursor: pointer; touch-action: manipulation; }' +
+      '#size.qbrt-size > button[aria-pressed=true] { background: #ccc; color: #111; }' +
+      '#size.qbrt-size > button:hover { border-color: #ccc; }' +
+      '#size.qbrt-size > button:focus-visible { outline: 3px solid #6cf; outline-offset: -1px; }';
+    document.head.appendChild(style);
+    stage.appendChild(el);
+    document.addEventListener('fullscreenchange', changed);
+    changed();
+
+    // a press leaves the focus, and with it a phone's keyboard, where it is
+    el.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    // The keys on a button are not the program's; a modifier that was pressed there is let go there. Enter and Escape
+    // act when they are released, as the space bar does: the program would get the release.
+    function hear(e) {
+      if (e.type === 'keyup' && /^(Shift|Control|Alt|Meta)$/.test(e.key))
+        return;
+      e.stopPropagation();
+      if (e.key !== 'Tab' && e.key !== ' ')
+        e.preventDefault();
+      if (e.type === 'keydown') {
+        if (!e.repeat)
+          down = e.key;
+        return;
+      }
+      if (down === e.key && e.key === 'Enter')
+        e.target.click();
+      else if (down === e.key && e.key === 'Escape')
+        back();
+      down = '';
+    }
+    el.addEventListener('keydown', hear);
+    el.addEventListener('keyup', hear);
+    window.addEventListener('keydown', function (e) {
+      if (e.key !== 'F6' || !e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || page.phase !== 'running' || Module.qbrtState().box ||
+          el.parentNode !== stage || !el.offsetWidth || el.style.visibility === 'hidden')
+        return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat)
+        (fill.hidden ? full : fill).focus();
+    }, true);
+    return api;
+  })();
+
   // The site has one page.js for its apps, and an index.html that the browser kept from before the loader does
   // not go with it: get the one that does
   if (!window.qbrtLoad) {
@@ -460,6 +627,7 @@
       otherTabs: otherTabs,
       askLine: askLine,
       moreText: more,
+      size: display,
       // the console text stays only until the program shows its window
       onFirstFrame: function () {
         con.hidden = !keepConsole;

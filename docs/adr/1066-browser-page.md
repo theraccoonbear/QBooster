@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-16
 - **Related:** #66 (this decision), #40 (M5), #63, #64, #67, #275; ADR-1054, ADR-1055, ADR-1056, ADR-1057, ADR-1062, ADR-1064, ADR-1083
+- **Amended by:** ADR-1959: a person can have the screen fill the window, or the full screen
 
 ## Context
 
@@ -33,7 +34,7 @@ Facts established while building it (Emscripten 7.0.5, Chrome for Testing 159.0.
    - after a poll yield, at once, but after the page's own events (a `MessageChannel` message, which timer clamping does not delay);
    - `QBRT_WAIT_INPUT` (console `INPUT`, `LINE INPUT` and the END prompt; amended by ADR-1830, before which a read was at the end of input at once): when the person has typed a line behind the program's text. `browser.c` defines `qbrt_plat_console_line_ready` and `qbrt_plat_console_read_line` over the page's `askLine`, in place of the headless backend's reads of descriptor 0, which the layer renames under `QBRT_BROWSER_LAYER`. With the question the page gets the text of the unfinished line of output, so the prompt shows. `runtime/tests/browser/console_end.bas` checks in `web-test.sh` that END's prompt ends the program at Enter with both builds.
 6. **Frames.** The canvas has the screen's size; frames are converted from BGRA to opaque RGBA (`putImageData`). `_AUTODISPLAY` shows the display page at most every 16 ms when the program reads the clock or sleeps, as the sdl2 backend does. An automatic frame that is equal to the one before counts as shown, but is neither converted nor drawn; a canvas whose content the browser may have dropped is drawn again at the next frame: after `contextrestored`, and, as Safari has no such event, whenever the page is visible again (`visibilitychange`, `pageshow`) (#796, `--check autoframes`). The canvas is placed in the page's stage (the whole viewport, or the full-screen element):
-   - a window: the largest whole number of device pixels per screen pixel that fits (at least one), centred; `?scale=N` fixes it;
+   - a window: the largest whole number of device pixels per screen pixel that fits (at least one), centred; `?scale=N` fixes it. That is the default: two buttons of the page make it fill the window or the screen (ADR-1959);
    - `$RESIZE:STRETCH`: as large as the stage allows with the screen's aspect ratio kept;
    - `_FULLSCREEN _STRETCH`: the whole stage; `_FULLSCREEN _SQUAREPIXELS`: aspect kept, bars around; `_SMOOTH` filters in full screen only, as in the sdl2 backend;
    - a full-screen request goes to `requestFullscreen` on the stage at the next frame; a browser refuses it without a recent user gesture, so a refused request is made again at the next key or click. Escape is kept for the program where the browser has the Keyboard Lock API (`navigator.keyboard.lock(['Escape'])`); leaving full screen through the browser reports mode 0.
@@ -52,7 +53,7 @@ Facts established while building it (Emscripten 7.0.5, Chrome for Testing 159.0.
 
 - A window opens at the screen's size; a page scales the screen by a whole number to fit the viewport (`?scale=1` gives the window's size).
 - `$RESIZE:STRETCH` keeps the screen's aspect ratio in the stage; a desktop window stretches to whatever size a person drags it to.
-- Full screen needs a user gesture: a request made with none waits for the next key or click. Leaving full screen with the browser's own key or gesture sets the mode to 0 (as a desktop window manager might too). Where the Keyboard Lock API is missing (Firefox; recalled, not verified this session) Escape leaves full screen and does not reach the program.
+- Full screen needs a user gesture: a request made with none waits for the next key or click. Leaving full screen with the browser's own key or gesture sets the mode to 0 (as a desktop window manager might too). Where the Keyboard Lock API is missing (Firefox, by MDN's data of 2027-01-01) Escape leaves full screen and does not reach the program.
 - There is no close button: `_EXIT` never reports a close request; closing the tab ends the program without SYSTEM.
 - A hidden tab gets no animation frames and slow timers: the program stops between frames, and its audio queue runs dry.
 - Some key combinations never reach a page (the browser's own, such as closing the tab); the codes of those that do are the pc105 "us" codes whatever the user's layout.

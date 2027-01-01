@@ -13,7 +13,8 @@
 //     events (a message to itself, which no timer clamping delays).
 //   frames: the canvas has the screen's size; it is placed in the stage the
 //     way the sdl2 backend places the screen in its window (render() in
-//     sdl2.c), and screen_place reports that placement for _MOUSEX/_MOUSEY.
+//     sdl2.c), or as large as the person has asked for (docs/adr/1959-*.md);
+//     screen_place reports that placement for _MOUSEX/_MOUSEY.
 //   input: keydown/keyup through keys.js; pointer and wheel events on the
 //     canvas as X11 buttons (a touch on it as the left button); focus
 //     changes; gamepads by navigator.getGamepads; the touch controls
@@ -39,6 +40,7 @@ addToLibrary({
     events: [], keys: null,
     audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioLast: [], audioStarts: [], audioFrom: 0, audioSeen: -1, audioSeenAt: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
+    size: null, sharp: null,
     waitStart: null, frames: 0, drawn: 0, lost: false, finished: false, exitCode: 0,
     wheelX: 0, wheelY: 0,
     hidden: false, wake: null,
@@ -49,46 +51,165 @@ addToLibrary({
     box: null, boxAnswer: 0, boxText: null, boxKeys: null, padMute: new Map(),
   },
 
-  $qbrtWebLayout__deps: ['$qbrtWeb'],
-  $qbrtWebLayout: () => {
-    var s = qbrtWeb, st = s.stage, cv = s.canvas;
-    if (!st)
-      return;
-    var ow = st.clientWidth, oh = st.clientHeight, dpr = window.devicePixelRatio || 1;
-    var gx = 0, gy = 0, touch = s.touch && s.touch.enabled;
-    if (touch) {
-      // the touch controls take their band; the screen goes in the rest
-      var g = s.touch.layout(ow, oh);
-      gx = g.x; gy = g.y; ow = g.w; oh = g.h;
-    }
-    if (!cv || !s.w)
-      return;
-    var x = 0, y = 0, w = s.w, h = s.h;
-    if (touch && s.touch.view && s.fsMode !== 1) {
-      var v = s.touch.view(g, s.w, s.h, s.scale);
-      w = v.w; h = v.h;
-    } else if (s.fsMode === 1) {
-      w = ow; h = oh;
-    } else if (s.fsMode === 2 || s.stretch || touch && !(s.scale > 0)) {
-      // (with touch controls a window too: a phone has no room to spare)
-      // the screen's aspect ratio, as large as the stage allows
+  // Where the screen goes in the box g: fill, as large as the box allows with the screen's aspect ratio; else a
+  // window, of a whole number of device pixels per screen pixel.
+  $qbrtWebFit__deps: ['$qbrtWeb'],
+  $qbrtWebFit: (g, fill) => {
+    var s = qbrtWeb, w = s.w, h = s.h;
+    if (fill) {
       var sr = s.w / s.h;
-      if (ow / oh > sr) { h = oh; w = oh * sr; } else { w = ow; h = ow / sr; }
+      if (g.w / g.h > sr) { h = g.h; w = g.h * sr; } else { w = g.w; h = g.w / sr; }
     } else if (s.scale > 0) {
       // the page's ?scale=N: N page pixels per screen pixel
       w = s.w * s.scale; h = s.h * s.scale;
     } else {
       // a whole number of device pixels per screen pixel, at least one
-      var k = Math.max(1, Math.floor(Math.min(ow * dpr / s.w, oh * dpr / s.h)));
+      var dpr = window.devicePixelRatio || 1;
+      var k = Math.max(1, Math.floor(Math.min(g.w * dpr / s.w, g.h * dpr / s.h)));
       w = s.w * k / dpr; h = s.h * k / dpr;
     }
-    x = v ? Math.floor(v.x) : gx + Math.floor((ow - w) / 2);
-    y = v ? Math.floor(v.y) : gy + Math.floor((oh - h) / 2);
-    cv.style.left = x + 'px';
-    cv.style.top = y + 'px';
-    cv.style.width = w + 'px';
-    cv.style.height = h + 'px';
+    return { x: g.x + Math.floor((g.w - w) / 2), y: g.y + Math.floor((g.h - h) / 2), w: w, h: h };
+  },
+
+  // The box of an element of the page in the stage's pixels, no width when it is not shown
+  $qbrtWebBox__deps: ['$qbrtWeb'],
+  $qbrtWebBox: (e) => {
+    var o = qbrtWeb.stage.getBoundingClientRect(), r = e.getBoundingClientRect();
+    return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+  },
+  $qbrtWebApart: (a, b) => !a.w || !b.w || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y,
+
+  $qbrtWebLayout__deps: ['$qbrtWeb', '$qbrtWebFit', '$qbrtWebBox', '$qbrtWebApart', '$qbrtWebSpot', '$qbrtWebSharp'],
+  $qbrtWebLayout: () => {
+    var s = qbrtWeb, st = s.stage, cv = s.canvas;
+    if (!st)
+      return;
+    var box = { x: 0, y: 0, w: st.clientWidth, h: st.clientHeight }, touch = !!(s.touch && s.touch.enabled);
+    // the touch controls take their band; the screen goes in the rest
+    if (touch)
+      box = s.touch.layout(box.w, box.h);
+    if (!cv || !s.w)
+      return;
+    // the size that the person has chosen (page.js, docs/adr/1959-*.md), when the program does not have the full screen
+    var chosen = !s.fsMode && !!s.size && s.size.filled();
+    // (with touch controls a window fills its part too: a phone has no room to spare)
+    var fill = chosen || s.fsMode === 2 || s.stretch || touch && !(s.scale > 0);
+    var at;
+    if (touch && s.touch.view && s.fsMode !== 1) {
+      at = s.touch.view(box, s.w, s.h, chosen ? 0 : s.scale);
+      at = { x: Math.floor(at.x), y: Math.floor(at.y), w: at.w, h: at.h };
+    } else {
+      at = s.fsMode === 1 ? box : qbrtWebFit(box, fill);
+    }
+    if (s.size) {
+      // the page's link to the credits stays clear of a screen that fills the window; full screen has neither it nor the
+      // name of the build where they would be over the screen
+      var [credits, mech] = ['credits', 'mech'].map((id) => document.getElementById(id));
+      if (chosen && credits && !touch && !s.size.whole() && !qbrtWebApart(at, qbrtWebBox(credits))) {
+        box.h = qbrtWebBox(credits).y;
+        at = qbrtWebFit(box, fill);
+      }
+      at = qbrtWebSpot(box, at, fill, touch);
+      for (var e of [credits, mech])
+        if (e)
+          e.style.visibility = chosen && !qbrtWebApart(at, qbrtWebBox(e)) ? 'hidden' : '';
+    }
+    cv.style.left = at.x + 'px';
+    cv.style.top = at.y + 'px';
+    cv.style.width = at.w + 'px';
+    cv.style.height = at.h + 'px';
     cv.style.imageRendering = s.smooth || s.fsMode && s.fsSmooth ? 'auto' : 'pixelated';
+    qbrtWebSharp(at, chosen && !s.smooth);
+  },
+
+  // The place of the page's two size buttons (page.js, docs/adr/1959-*.md), beside the screen at `at` and all else
+  // that can be pressed: a corner that is free. Where none is, the screen makes room for them in its box, at the side
+  // or above, whichever leaves it larger; but not in full screen, which is all the screen's: they are hidden there.
+  // Returns the screen's place.
+  $qbrtWebSpot__deps: ['$qbrtWeb', '$qbrtWebFit', '$qbrtWebBox', '$qbrtWebApart'],
+  $qbrtWebSpot: (box, at, fill, touch) => {
+    var s = qbrtWeb, M = 4;
+    // the one that fills the window is of no use where the screen does that anyway
+    var room = s.size.room(!(s.scale > 0) && (touch || s.stretch));
+    if (!room)
+      return at;
+    if (s.fsMode || touch && s.touch.state && s.touch.state !== 'closed') {
+      s.size.put(null);
+      return at;
+    }
+    var taken = Array.from(document.querySelectorAll('#stage [data-control], #credits, #mech'), qbrtWebBox);
+    var free = (p, screen) => taken.concat([screen]).every((b) => qbrtWebApart(p, b));
+    // up: one button above the other
+    var corner = (b, right, low, up) => {
+      var w = up ? room.short : room.long, h = up ? room.long : room.short;
+      return { x: right ? b.x + b.w - w - M : b.x + M, y: low ? b.y + b.h - h - M : b.y + M, w: w, h: h, up: up };
+    };
+    for (var b of touch ? [{ x: 0, y: 0, w: s.stage.clientWidth, h: s.stage.clientHeight }, box] : [box])
+      for (var [right, low] of [[true, false], [true, true], [false, false], [false, true]])
+        for (var up of [false, true]) {
+          var p = corner(b, right, low, up);
+          if (free(p, at)) {
+            s.size.put(p);
+            return at;
+          }
+        }
+    if (s.size.whole() || s.scale > 0 || touch && s.touch.view) {
+      s.size.put(null);
+      return at;
+    }
+    var side = room.short + 2 * M;
+    var best = [[{ x: box.x, y: box.y, w: box.w - side, h: box.h }, true], [{ x: box.x, y: box.y + side, w: box.w, h: box.h - side }, false]]
+      .map(([b, up]) => ({ at: qbrtWebFit(b, fill), spot: corner(box, true, false, up) }))
+      .filter((c) => free(c.spot, c.at)).sort((a, b) => b.at.w - a.at.w)[0];
+    // none: the window is smaller than the program's, a part of which is out of sight anyway
+    s.size.put(best ? best.spot : touch ? null : corner(box, true, false, false));
+    return best ? best.at : at;
+  },
+
+  // A screen that fills its box has as a rule no whole number of device pixels per pixel. Then a second canvas lies
+  // over it, with each pixel drawn as n by n, and the browser makes that one smaller, smoothly: letters keep strokes
+  // of even width, and only edges are soft, by less than a device pixel (docs/adr/1959-*.md).
+  $qbrtWebSharp__deps: ['$qbrtWeb', '$qbrtWebSharpen'],
+  $qbrtWebSharp: (at, on) => {
+    var s = qbrtWeb, cv = s.canvas, k = at.w * (window.devicePixelRatio || 1) / s.w, n = 0;
+    if (on && Math.abs(k - Math.round(k)) * s.w >= 0.5) {
+      n = Math.min(4, Math.ceil(k));
+      // 16 million pixels at most: 64 MB
+      while (n > 1 && n * n * s.w * s.h > 16e6)
+        n--;
+    }
+    if (n === 1)
+      cv.style.imageRendering = 'auto';
+    if (n < 2) {
+      if (s.sharp) {
+        s.sharp.canvas.remove();
+        s.sharp = null;
+      }
+      return;
+    }
+    if (!s.sharp) {
+      var c = document.createElement('canvas');
+      c.style.cssText = 'position: absolute; pointer-events: none';
+      c.addEventListener('contextrestored', () => { s.lost = true; });
+      cv.after(c);
+      s.sharp = c.getContext('2d', { alpha: false });
+    }
+    var over = s.sharp.canvas;
+    for (var p of ['left', 'top', 'width', 'height', 'visibility'])
+      over.style[p] = cv.style[p];
+    if (over.width !== n * s.w || over.height !== n * s.h) {
+      over.width = n * s.w;
+      over.height = n * s.h;
+      s.sharp.imageSmoothingEnabled = false;
+    }
+    qbrtWebSharpen();
+  },
+
+  $qbrtWebSharpen__deps: ['$qbrtWeb'],
+  $qbrtWebSharpen: () => {
+    var s = qbrtWeb;
+    if (s.sharp)
+      s.sharp.drawImage(s.canvas, 0, 0, s.sharp.canvas.width, s.sharp.canvas.height);
   },
 
   // A pointer position as the program's window pixel. The window is the
@@ -325,7 +446,8 @@ addToLibrary({
     document.addEventListener('fullscreenchange', () => {
       if (document.fullscreenElement !== s.stage && s.fsMode) {
         s.fsMode = 0;
-        if (navigator.keyboard && navigator.keyboard.unlock)
+        // the page's own full screen can be below the program's (docs/adr/1959-*.md)
+        if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock)
           navigator.keyboard.unlock();
       }
       qbrtWebLayout();
@@ -334,7 +456,7 @@ addToLibrary({
 
   // --- the calls browser.c makes ------------------------------------------
 
-  qbrt_browser_js_present__deps: ['$qbrtWeb', '$qbrtWebLayout', '$qbrtWebFullscreen'],
+  qbrt_browser_js_present__deps: ['$qbrtWeb', '$qbrtWebLayout', '$qbrtWebFullscreen', '$qbrtWebSharpen'],
   // same: the frame is the one the canvas has
   qbrt_browser_js_present: (bgra, w, h, same) => {
     var s = qbrtWeb;
@@ -358,6 +480,7 @@ addToLibrary({
         dst[i] = 0xFF000000 | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
       }
       s.ctx.putImageData(s.image, 0, 0);
+      qbrtWebSharpen();
       s.lost = false;
       s.drawn++;
     }
@@ -1686,7 +1809,7 @@ addToLibrary({
   // --- the host loop ---------------------------------------------------------
 
   // Module.qbrtStart({ stage, canvas, args, scale, audio, touch, touchKeys, pollBudgetNs, persist, storageKey,
-  // startDir, shell, askLine, moreText, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
+  // startDir, shell, askLine, moreText, size, onFirstFrame, onEnd }): the page calls it from a user gesture, which allows the
   // AudioContext to start. args are the program's arguments after argv[0], which is
   // Module.qbrtProgram (the program's path in the file system: its directory
   // becomes the current one, as for a native program). touch is 'auto' (the
@@ -1697,6 +1820,7 @@ addToLibrary({
   // started from, its _STARTDIR$ (default the file system's current one, /). shell serves the
   // program's SHELL (qbrt_browser_js_shell; default none: SHELL has no effect), and
   // askLine its console input (qbrt_browser_js_line_ready; default none: a read is at the end of input).
+  // size is the person's choice of the display size and its buttons (page.js; default none: a window).
   // moreText takes the parts of a long unfinished line ($qbrtWebLongLines; default none: Module.print gets it whole).
   $qbrtWebStart__deps: ['$qbrtWeb', '$qbrtAudioNow', '$qbrtWebLongLines', '$qbrtWebQueue', '$qbrtWebListen', '$qbrtWebLayout', '$qbrtWebStorage', '$qbrtWebHidden', '$stringToNewUTF8', '$FS', 'malloc',
     'qbrt_browser_start', 'qbrt_browser_step', 'qbrt_browser_wait_ms', 'qbrt_browser_exit_code'],
@@ -1709,6 +1833,9 @@ addToLibrary({
     s.shell = opts.shell || null;
     s.otherTabs = opts.otherTabs || null;
     s.askLine = opts.askLine || null;
+    s.size = opts.size || null;
+    if (s.size)
+      s.size.place = () => qbrtWebLayout();
     if (opts.moreText)
       qbrtWebLongLines(opts.moreText);
     s.ctx = s.canvas.getContext('2d', { alpha: false });

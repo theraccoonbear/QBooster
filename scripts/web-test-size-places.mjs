@@ -2,7 +2,7 @@
 // functions of runtime/backends/browser/browser.js with a stand-in for the page. In a browser: scripts/web-test-size.mjs.
 //
 // usage: node scripts/web-test-size-places.mjs
-// Run by scripts/web-test.sh; exits 1 when a check fails.
+// Run by scripts/web-site-test.sh; exits 1 when a check fails.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
