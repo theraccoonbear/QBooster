@@ -30,7 +30,9 @@ RA=69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576
 # the stub: fixtures in $FIX, the release in $REL (assets.tsv, tag, notes, exists, draft), calls in $REL/calls.log.
 # $REL/fault makes calls answer badly: "CLASS every MODE" fails each call of a class once (change:
 # what alters the release but release create, which is tried once; read: the rest), "kill N" kills
-# the script after the Nth change, "match MODE ERE" picks the calls whose arguments match.
+# the script after the Nth change, "match MODE ERE" picks the calls whose arguments match, and
+# "behind N ERE" lets the next N asset lists after such a call answer as they did before it. That
+# list is $REL/before, and $REL/behind is how often it is still given.
 cat >"$T/gh" <<'EOF'
 #!/usr/bin/env bash
 # bash 3.2, as on macOS: no mapfile, and no set -u beside arrays that may be empty
@@ -57,7 +59,13 @@ serve() {
         "api repos/"*"/releases/tags/nightly"*)
             [ -f "$REL/exists" ] && [ ! -f "$REL/draft" ] || { not_found; return; }
             echo 1 ;;
-        "api repos/"*"/releases/1 "*) [ -f "$REL/exists" ] || { not_found; return; }; cat_file "$REL/assets.tsv" ;;
+        "api repos/"*"/releases/1 "*)
+            [ -f "$REL/exists" ] || { not_found; return; }
+            n=0; [ ! -f "$REL/behind" ] || read -r n <"$REL/behind"
+            if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$REL/behind"; cat_file "$REL/before"; else cat_file "$REL/assets.tsv"; fi ;;
+        "api repos/"*"/releases/assets/"*)
+            id=${args#*/releases/assets/}; load; find_id "${id%% *}" || { not_found; return; }
+            echo "${assets[i]#*$'\t'}" ;;
         "api --paginate repos/"*"/releases?per_page="*)
             if [ -f "$REL/draft" ]; then printf '1\ttrue\n'; elif [ -f "$REL/exists" ]; then printf '1\tfalse\n'; fi ;;
         "api -X DELETE repos/"*"/releases/assets/"*)
@@ -115,7 +123,9 @@ case $args in "release create "*) class=create ;; "release "* | "api -X "*) clas
 mode=''
 if [ -f "$REL/fault" ]; then
     read -r f_kind f_n f_arg <"$REL/fault"
-    if [ "$f_kind" = match ]; then
+    if [ "$f_kind" = behind ]; then
+        if [[ $args =~ $f_arg ]]; then cp "$REL/assets.tsv" "$REL/before"; echo "$f_n" >"$REL/behind"; fi
+    elif [ "$f_kind" = match ]; then
         if [[ $args =~ $f_arg ]]; then mode=$f_n; fi
     elif [ "$f_kind" = kill ]; then
         if [ "$class" != read ]; then
@@ -401,6 +411,8 @@ every() { # RELEASE CLASS MODE MIN [ARGS...]
     st=$?
     check "$name: exit" "$st" 0
     complete "$name"
+    [ "$1" != update ] || [ "$(grep -n -m 1 "DELETE .*/releases/assets/4\$" "$REL/calls.log" | cut -d: -f1)" -lt "$(grep -n -m 1 "^release upload" "$REL/calls.log" | cut -d: -f1)" ] \
+        || { echo "nightly-release-test: $name: the leftover staging asset was not removed before the uploads"; fail=1; }
     [ "$(wc -l <"$REL/fired")" -ge "$4" ] || { echo "nightly-release-test: $name: too few calls"; fail=1; }
 }
 every_all() {
@@ -505,13 +517,43 @@ stuck_first() {
 }
 
 other_all() {
-    # a list that is behind, right after the last swap, costs no new asset
+    # lists that are behind: once costs nothing, above all no new asset after the last swap
+    local call
+    for call in 'name=SHA256SUMS' '^release upload .*staging-SHA256SUMS'; do
+        setup plain; echo "behind 1 $call" >"$REL/fault"
+        out=$(go); st=$?
+        check "list behind once after $call: exit" "$st" 0
+        check "list behind once after $call: given" "$(cat "$REL/behind")" 0
+        complete "list behind once after $call"
+    done
+    setup plain; echo "behind 9 name=SHA256SUMS" >"$REL/fault"
+    out=$(go); st=$?
+    check "list stays behind the swaps: exit" "$st" 1
+    contains "list stays behind the swaps" "asset SHA256SUMS is missing after the update" "$out"
+    contains "list stays behind the swaps" "check the assets of nightly failed 5 times" "$out"
+    check "list stays behind the swaps: assets" "$(names)" "SHA256SUMS sss-android.apk sss-macos-arm64.zip "
+    setup plain; echo "behind 9 ^release upload .*staging-SHA256SUMS" >"$REL/fault"
+    out=$(go); st=$?
+    check "list stays behind the uploads: exit" "$st" 1
+    contains "list stays behind the uploads" "list the uploads to nightly failed 5 times" "$out"
+
+    # the first list still shows a live asset under its staging- name, and the uploads fail
     setup plain
-    printf '#!/usr/bin/env bash\ncase "$*" in\n    *name=SHA256SUMS) cp "$REL/assets.tsv" "$REL/before" ;;\n    "api repos/"*"/releases/1 "*)\n        if [ -f "$REL/before" ] && [ ! -f "$REL/used" ]; then : >"$REL/used"; cat "$REL/before"; echo end; exit 0; fi ;;\nesac\nexec "%s" "$@"\n' "$GH" >"$T/gh-stale"
-    chmod +x "$T/gh-stale"
-    out=$(GH=$T/gh-stale go); st=$?
-    check "stale list: given" "$([ -f "$REL/used" ] && echo yes)" yes
-    check "stale list: assets" "$(names)" "SHA256SUMS sss-android.apk sss-macos-arm64.zip "
+    printf '5\tstaging-sss-android.apk\n' >"$REL/before"; echo 1 >"$REL/behind"
+    echo "match err ^release upload" >"$REL/fault"
+    out=$(go); st=$?
+    check "live asset listed as staging: exit" "$st" 1
+    has "live asset listed as staging" 5 sss-android.apk
+    # a leftover that is gone already, and one that cannot be read
+    setup plain
+    { cat "$REL/assets.tsv"; printf '9\tstaging-sss-gone\n'; } >"$REL/before"; echo 1 >"$REL/behind"
+    out=$(go); st=$?
+    check "listed leftover that is gone: exit" "$st" 0
+    complete "listed leftover that is gone"
+    setup update; echo "match err releases/assets/4 --jq" >"$REL/fault"
+    out=$(go); st=$?
+    check "unread leftover: exit" "$st" 1
+    has "unread leftover" 4 staging-sss-macos-arm64.zip
 
     # the pause grows with the attempt
     mkdir -p "$T/bin"
@@ -528,7 +570,7 @@ other_all() {
     complete "rename, answer always lost"
 
     # a call that hangs is cut off
-    setup plain; echo "match hang actions/runs/7 " >"$REL/fault"
+    setup plain; echo "match hang actions/runs/7 --jq" >"$REL/fault"
     out=$(NIGHTLY_CALL_TIMEOUT=0.3 run --run-id 7 --no-publish --work "$T/w-fault"); st=$?
     check "hang: exit" "$st" 1
     contains "hang" "read run 7 failed 5 times" "$out"
@@ -547,10 +589,10 @@ group() { # NAME COMMAND...
     ) &
     pids+=($!)
 }
-firsts() { every_all; stuck_first; other_all; }
+firsts() { every_all; stuck_first; }
 kills_a() { kill_sweep update 1 3; kill_sweep first 1 1; }
 kills_b() { kill_sweep update 2 3; kill_sweep update 3 3; }
-others() { stuck_all; }
+others() { stuck_all; other_all; }
 pids=()
 group every firsts
 group kills-a kills_a

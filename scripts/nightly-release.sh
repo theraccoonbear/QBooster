@@ -33,6 +33,8 @@
 # publishes (one that left out the tests does nothing) gives old- assets whose name is missing
 # their name back and removes other old- and staging- assets. A draft tagged nightly with no
 # published release, as an interrupted first release leaves, is never deleted: the run stops.
+# A list may lag behind the changes: what a run expects in it is read again, and a leftover
+# staging- asset is read by its id before it is deleted.
 set -euo pipefail
 
 ROOT=${ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}
@@ -282,6 +284,37 @@ asset_named() { local l; l=$(asset_list_once) && grep -qxF "$1"$'\t'"$2" <<<"$l"
 delete_asset() { # ID NAME
     attempt "delete asset $1 ($2)" "asset_gone $1" ghc api -X DELETE "repos/$repo/releases/assets/$1" || exit 1
 }
+asset_name_once() { # ID; nothing when GitHub answers 404
+    local out
+    if out=$(ghc api "repos/$repo/releases/assets/$1" --jq '.name, "end"' 2>&1); then
+        [ "${out##*$'\n'}" = end ] || return 1
+        sed '/^end$/d' <<<"$out"
+    else
+        case $out in *'(HTTP 404)'*) return 0 ;; esac
+        echo "$out" >&2
+        return 1
+    fi
+}
+# the list, once it shows every upload
+staged_once() {
+    local l a
+    l=$(asset_list_once) || return 1
+    for a in "${assets[@]}"; do
+        [ -n "$(asset_id "$l" "staging-$a")" ] || { echo "nightly-release: staging-$a was not uploaded" >&2; return 1; }
+    done
+    printf '%s\n' "$l"
+}
+updated_once() {
+    local l a
+    l=$(asset_list_once) || return 1
+    for a in "${assets[@]}"; do
+        [ -n "$(asset_id "$l" "$a")" ] || { echo "nightly-release: asset $a is missing after the update" >&2; return 1; }
+    done
+    if grep -q -E $'\t(staging|old)-' <<<"$l"; then
+        echo "nightly-release: a staging or old asset is left after the update" >&2
+        return 1
+    fi
+}
 rename_asset() { # ID FROM TO; returns the failure, for the caller to undo what came before
     attempt "rename asset $1 ($2) to $3" "asset_named $1 $3" \
         ghc api -X PATCH "repos/$repo/releases/assets/$1" -f "name=$3" >/dev/null
@@ -322,7 +355,11 @@ while IFS=$'\t' read -r id name; do
                 delete_asset "$id" "$name"
             fi
             ;;
-        staging-*) delete_asset "$id" "$name" ;;
+        staging-*)
+            # by now it may be a live asset that a list behind still shows under this name
+            now=$(attempt "read asset $id ($name)" false asset_name_once "$id") || exit 1
+            case $now in staging-*) delete_asset "$id" "$now" ;; esac
+            ;;
     esac
 done <<<"$old"
 old=$(asset_list) || exit 1
@@ -332,7 +369,7 @@ for a in "${assets[@]}"; do
     cp "$work/out/$a" "$work/stage/staging-$a"
     upload "$work/stage/staging-$a"
 done
-new=$(asset_list) || exit 1
+new=$(attempt "list the uploads to $TAG" false staged_once) || exit 1
 
 # swap in: SHA256SUMS last, so the sums name the files that are there by then
 swap=()
@@ -340,7 +377,6 @@ for a in "${assets[@]}"; do [ "$a" = SHA256SUMS ] || swap+=("$a"); done
 swap+=(SHA256SUMS)
 for a in "${swap[@]}"; do
     sid=$(asset_id "$new" "staging-$a")
-    [ -n "$sid" ] || die "staging-$a was not uploaded: $AGAIN"
     oid=$(asset_id "$old" "$a")
     # the old file is kept until the new one has its name
     if [ -n "$oid" ]; then rename_asset "$oid" "$a" "old-$a" || exit 1; fi
@@ -366,9 +402,5 @@ attempt "move the tag $TAG" false ghc api -X PATCH "repos/$repo/git/refs/tags/$T
 attempt "edit the release notes" false ghc release edit "$TAG" -R "$repo" --prerelease --title "Nightly" \
     --notes-file "$work/notes.md" || exit 1
 
-final=$(asset_list) || exit 1
-for a in "${assets[@]}"; do
-    [ -n "$(asset_id "$final" "$a")" ] || die "asset $a is missing after the update: $AGAIN"
-done
-if grep -q -E $'\t(staging|old)-' <<<"$final"; then die "a staging or old asset is left after the update: $AGAIN"; fi
+attempt "check the assets of $TAG" false updated_once || exit 1
 echo "updated release $TAG to $sha (${#assets[@]} assets)"
