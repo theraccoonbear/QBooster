@@ -22,6 +22,9 @@
 # build/web-test/typed-pad with a pad and a button for the keyboard
 # (scripts/web-test-keyboard.mjs).
 #
+# The buttons for the display size (docs/adr/1959-*.md): scripts/web-test-size-places.mjs without a browser, and
+# scripts/web-test-size.mjs on the page of typed.bas, with a mouse and by touch.
+#
 # INPUT on the screen and INPUT$ (docs/adr/1599-*.md): the win_input_* cases of the list below, and
 # runtime/tests/browser/ask.bas, answered with keys and by the phone's keyboard, with composed
 # text and the text cursor in view.
@@ -357,6 +360,8 @@ check() { # SECONDS ARGS...: one run of web-test.mjs, counted
         failed=$((failed + 1))
     fi
 }
+# where the screen and the buttons for its size go, without a browser (docs/adr/1959-*.md)
+if timeout 60 node scripts/web-test-size-places.mjs </dev/null; then passed=$((passed + 1)); else failed=$((failed + 1)); fi
 built=$SECONDS times="built in ${SECONDS}s"
 for mech in "${MECHS[@]}"; do
     for name in "${CASES[@]}"; do
@@ -391,6 +396,16 @@ for mech in "${MECHS[@]}"; do
     check 240 --url "${base}web-test/typed/" --wasm "$mech" --check keyboard --name keyboard --touch 1 --shot "$OUT/keyboard-$mech.png"
     check 120 --url "${base}web-test/typed/" --wasm "$mech" --check keyboard --name 'keyboard on a desktop'
     check 120 --url "${base}web-test/typed-pad/" --wasm "$mech" --check keyswitch --touch 1
+    # the buttons for the display size (docs/adr/1959-*.md)
+    for args in "typed" "typed --touch 1" "typed-pad --touch 1"; do
+        # shellcheck disable=SC2086
+        set -- $args
+        if timeout 240 node scripts/web-test-size.mjs --chrome "$CHROME" --url "${base}web-test/$1/" --wasm "$mech" "${@:2}" </dev/null; then
+            passed=$((passed + 1))
+        else
+            failed=$((failed + 1))
+        fi
+    done
     # INPUT, answered with keys and by the phone's keyboard (docs/adr/1599-*.md)
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask --touch 1 --shot "$OUT/ask-$mech.png"

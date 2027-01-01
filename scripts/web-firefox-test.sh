@@ -8,13 +8,14 @@
 # One more, boxfield, is of scripts/web-run-test.mjs: a text box and a colour box beside an editor that has the focus.
 # So are capitals, Ctrl with a letter of a phone's keyboard that gives capitals, and editing: Run and Stop leave that
 # keyboard to the editor.
-# The last, saves, is of another page, SSS's: the saves that earlier published versions left in the browser are there and
-# read by the game (scripts/web-test-saves.mjs).
+# The last two, saves and sizes, are of another page, SSS's: the saves that earlier published versions left in the browser
+# are there and read by the game (scripts/web-test-saves.mjs), and the buttons for the display size with full screen, by
+# the mouse, the keyboard and touch (scripts/web-test-size.mjs, docs/adr/1959-*.md; on the IDE's page: size, phonesize).
 #
 # usage: scripts/web-firefox-test.sh [--page DIR] [--sss DIR] [--show] [NAME...]
 #   --page DIR  what scripts/web-ide-publish.sh made (default build/web-apps/web-app-ide, the artifact of the job
 #               web-ide as the job web-firefox downloads it)
-#   --sss DIR   SSS's page as scripts/sss-web.sh made it, for saves (default build/sss-web-page, where the job puts it)
+#   --sss DIR   SSS's page as scripts/sss-web.sh made it, for saves and sizes (default build/sss-web-page, where the job puts it)
 #   --show      a failed check prints the IDE's screen; not in CI, whose logs are public (#708)
 #   NAME        only these checks
 #
@@ -28,9 +29,9 @@ FIREFOX=$ROOT/build/firefox/firefox/firefox
 LIBS=$ROOT/build/firefox-libs/usr
 PAGE=$ROOT/build/web-apps/web-app-ide
 SSS=$ROOT/build/sss-web-page
-CHECKS=(run saved unsaved unsavedlarge unsavedbusy leave asks box help device phone phoneclose phonedevice phonehelp sound hidden own lookalike)
+CHECKS=(run saved unsaved unsavedlarge unsavedbusy leave asks box help device phone phoneclose phonedevice phonehelp sound hidden own lookalike size phonesize)
 RUN_CHECKS=(boxfield capitals editing)
-SAVES=1
+SAVES=1 SIZES=1
 die() { echo "web-firefox-test: $*" >&2; exit 2; }
 SHOW=()
 while :; do
@@ -44,16 +45,17 @@ while :; do
 done
 if [ $# -gt 0 ]; then
     all=" ${RUN_CHECKS[*]} "
-    CHECKS=() RUN_CHECKS=() SAVES=
+    CHECKS=() RUN_CHECKS=() SAVES='' SIZES=''
     for n in "$@"; do
         [ "$n" != saves ] || { SAVES=1; continue; }
+        [ "$n" != sizes ] || { SIZES=1; continue; }
         case "$all" in *" $n "*) RUN_CHECKS+=("$n") ;; *) CHECKS+=("$n") ;; esac
     done
 fi
 [ -x "$FIREFOX" ] || die "no Firefox in build/firefox (scripts/fetch-firefox.sh)"
 [ -d "$LIBS/lib/x86_64-linux-gnu" ] || die "no libraries in build/firefox-libs (scripts/fetch-firefox-libs.sh)"
 [ -f "$PAGE/page/index.html" ] && [ -d "$PAGE/ide/v" ] || die "$PAGE is not the published IDE (scripts/web-ide-publish.sh)"
-[ -z "$SAVES" ] || [ -f "$SSS/index.html" ] || die "$SSS is not SSS's page (scripts/sss-web.sh --build-only)"
+[ -z "$SAVES$SIZES" ] || [ -f "$SSS/index.html" ] || die "$SSS is not SSS's page (scripts/sss-web.sh --build-only)"
 for t in node python3 ldd; do command -v "$t" >/dev/null 2>&1 || die "no $t here"; done
 missing=$(LD_LIBRARY_PATH=$ROOT/build/firefox/firefox:$LIBS/lib/x86_64-linux-gnu ldd "$ROOT/build/firefox/firefox/libxul.so" | grep 'not found') && die "libraries of Firefox are in neither the image nor tools/firefox/packages.txt: $missing"
 cd "$ROOT" || exit 2
@@ -67,7 +69,7 @@ mkdir -p "$T/site/apps" && cp -r "$PAGE/page" "$T/site/apps/ide" && cp -r "$PAGE
 # the run page of scripts/web-run.sh: the IDE has all of it, packed, but these two
 run=$(cd "$T/site" && echo ide/v/*/run) || exit 2
 cp tools/web-run/{index.html,page.mjs} "$T/site/$run/" || exit 2
-[ -z "$SAVES" ] || cp -r "$SSS" "$T/site/apps/sss" || exit 2
+[ -z "$SAVES$SIZES" ] || cp -r "$SSS" "$T/site/apps/sss" || exit 2
 python3 scripts/web-serve.py --port 0 "$T/site" >"$T/server.txt" 2>"$T/server.err" </dev/null &
 server=$!
 for _ in $(seq 100); do
@@ -91,5 +93,11 @@ fi
 if [ -n "$SAVES" ]; then
     timeout 300 node scripts/web-test-saves.mjs --firefox "$FIREFOX" --url "${base}apps/sss/" runtime/tests/browser/sss-saves/*.json </dev/null
     [ $? -eq 0 ] || failed=1
+fi
+if [ -n "$SIZES" ]; then
+    for touch in 0 1; do
+        timeout 300 node scripts/web-test-size.mjs --firefox "$FIREFOX" --url "${base}apps/sss/?args=--no-telem" --touch "$touch" </dev/null
+        [ $? -eq 0 ] || failed=1
+    done
 fi
 exit $failed

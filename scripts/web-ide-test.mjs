@@ -2184,6 +2184,104 @@ const checks = {
     }
   },
 
+  // The buttons for the display size, in the strip and over a program (docs/adr/1959-*.md)
+  async size(t) {
+    const sizes = (what) => sizesOf(t, what), settled = () => sleep(400);
+    const press = async (n) => { const [l, u, r, b] = (await sizes()).buttons[n]; await t.page.mouse('mousePressed', (l + r) / 2, (u + b) / 2, 'left'); await t.page.mouse('mouseReleased', (l + r) / 2, (u + b) / 2, 'left'); await settled(); };
+    const inStrip = async (how, wide) => {
+      const s = await sizes();
+      expect(how + ': both buttons in the strip', [s.buttons.length, s.place].join(), '2,ide-files');
+      expect(how + ': they are clear of the stage, the other buttons and the link', s.buttons.every((b) => [s.stage, s.link, ...s.others].every((o) => apart(b, o))), true);
+      expect(how + ': the IDE at ' + s.canvas.map(Math.round) + ' fills the stage at ' + s.stage.map(Math.round), fills(s.canvas, s.stage, s.link), wide);
+      expect(how + ': it is in the stage and clear of the link', within(s.canvas, s.stage) && (s.whole !== '' || apart(s.canvas, s.link)), true);
+      return s;
+    };
+    const heard = (n) => t.ide('document.activeElement.id || document.activeElement.tagName').then((id) => expect('the focus ' + n, id, 'BODY'));
+    const full = (on) => until(on ? 'full screen' : 'the end of full screen', () => t.ide('(document.fullscreenElement === document.documentElement) === ' + on), 5000).then(settled);
+
+    await inStrip('default', false);
+    await press(0);
+    await inStrip('filled', true);
+    await heard('after a press');
+    await t.visit();
+    expect('the choice after a reload', (await inStrip('after a reload', true)).pressed, 'true,false');
+    await t.ide(`(() => { const q = Module.qbrtState().events, push = q.push; window.__presses = []; q.push = function (...e) { for (const x of e) if (x[0] === 4) __presses.push(x.slice(2)); return push.apply(this, e); }; return 1; })()`);
+    const { canvas: [l, u, r, b], w, h } = await sizes(), x = Math.round(l + (r - l) * 0.6), y = Math.round(u + (b - u) * 0.6);
+    await t.page.mouse('mousePressed', x, y, 'left');
+    await t.page.mouse('mouseReleased', x, y, 'left');
+    const at = (await t.ide('__presses')).map((p) => [p[2], p[3]]);
+    expect('a press in the IDE at ' + at, at.length === 2 && at.every(([px, py]) => Math.abs(px - (x - l) * w / (r - l)) <= 1.5 && Math.abs(py - (y - u) * h / (b - u)) <= 1.5), true);
+    await t.press('Control', 'Home');
+    await t.type('SCREEN 13\nLINE (0, 0)-(319, 199), 4, BF\nDO: _LIMIT 30: LOOP UNTIL INKEY$ = "q"\nSYSTEM\n');
+    await t.shows(/SCREEN 13/i);
+
+    // by the keyboard to full screen, and there a program
+    await t.press('Shift', 'F6');
+    for (let i = 0; i < 6 && await t.ide('document.activeElement.getAttribute("aria-label")') !== 'Full screen'; i++)
+      await t.page.key('keyDown', 'Tab', 'Tab', 0, { windowsVirtualKeyCode: 9 }).then(() => t.page.key('keyUp', 'Tab', 'Tab', 0, { windowsVirtualKeyCode: 9 }));
+    await t.press('Enter');
+    await full(true);
+    await heard('in full screen');
+    await inStrip('full screen', true);
+    await t.run();
+    const program = async (how, wide) => {
+      await until('the picture of the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2').catch(() => false));
+      await settled();
+      const s = await sizes(), f = await t.inFrame(FRAME);
+      expect(how + ': the buttons in the bar over the program', [s.buttons.length, s.place].join(), '2,ide-bar');
+      expect(how + ': clear of the program and of Stop', s.buttons.every((b) => [s.frame, s.stop].every((o) => apart(b, o)) && within(b, [0, 0, s.inner[0], s.inner[1]])), true);
+      expect(how + ': the program is seen', s.seen, 'IFRAME');
+      expect(how + ': none in the frame', f.buttons, 0);
+      expect(how + ': the program at ' + f.canvas.map(Math.round) + ' fills the frame', fills(f.canvas, f.stage), wide);
+      if (!wide)
+        expect(how + ': whole pixels', Math.abs(f.scale - Math.round(f.scale)) < 0.01, true);
+      return s;
+    };
+    expect('the sandbox', await t.ide('document.querySelector("iframe").getAttribute("sandbox")'), 'allow-scripts');
+    await program('full screen', true);
+    await press(1);
+    await full(false);
+    expect('the state before', (await program('after full screen', true)).pressed, 'true,false');
+    await press(0);
+    await program('default', false);
+    await press(0);
+    await program('filled', true);
+    // it has the keyboard after a press
+    await t.press('q');
+    await until('the end', async () => await t.state() === 'no program|no box|0', 5000);
+    await inStrip('after the program', true);
+    await press(0);
+    await inStrip('default again', false);
+    expect('what the browser keeps of it', await t.ide('localStorage.length'), 0);
+    await t.works('the display size');
+  },
+
+  // On a phone: one button, for full screen, as the IDE has all of its part of the page anyway
+  async phonesize(t) {
+    const tapOn = async ([l, u, r, b]) => { await t.tap((l + r) / 2, (u + b) / 2); await sleep(500); };
+    const look = async (how, place, whole) => {
+      const s = await sizesOf(t), b = s.buttons[0] ?? [0, 0, 0, 0];
+      expect(how + ': one button', [s.buttons.length, s.place, s.whole].join(), ['1', place, whole ? 'page' : ''].join());
+      expect(how + ': at ' + b.map(Math.round) + ' it is on the screen and clear of the rest', within(b, [0, 0, ...s.inner]) && b[3] - b[1] >= 36 && [s.stage, s.link, ...s.others, ...(s.frame ? [s.frame, s.stop] : [])].every((o) => place === 'ide-bar' && o !== s.frame && o !== s.stop || apart(b, o)), true);
+      return b;
+    };
+    await tapOn(await look('at the start', 'ide-files', false));
+    await tapOn(await look('full screen', 'ide-files', true));
+    await look('after it', 'ide-files', false);
+    await t.bar('open');
+    await until('the keyboard', async () => await t.ide(KEYBOARD) === 'open true');
+    await t.write('SCREEN 13\nDO: _LIMIT 30: LOOP UNTIL INKEY$ = "q"\nSYSTEM\n');
+    await t.settled();
+    await t.bar('Run');
+    await t.started();
+    await until('the picture of the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2').catch(() => false));
+    await tapOn(await look('over a program', 'ide-bar', false));
+    const b = await look('over a program in full screen', 'ide-bar', true);
+    expect('the program is seen', (await sizesOf(t)).seen, 'IFRAME');
+    await tapOn(b);
+    await look('and after it', 'ide-bar', false);
+  },
+
   // The browser takes the text and refuses the file: after a reload the text is offered
   async refusedsave(t) {
     await t.type("'only here");
@@ -2624,6 +2722,19 @@ const hears = (t) => t.inFrame(`window.__answers = []; window.__last = 1000; win
   addEventListener('message', (e) => __answers.push(e.data)); 1`, true);
 const asks = (t, request, id = '++__last') => t.inFrame(`parent.postMessage({ state: 'ask', id: ${id}, request: ${request} }, '*'); 1`, true);
 
+// For the display size (docs/adr/1959-*.md): boxes as [left, top, right, bottom]
+const apart = (a, b) => !a || !b || a[2] <= b[0] + 0.1 || b[2] <= a[0] + 0.1 || a[3] <= b[1] + 0.1 || b[3] <= a[1] + 0.1;
+const within = (a, b) => a[0] >= b[0] - 1 && a[1] >= b[1] - 1 && a[2] <= b[2] + 1 && a[3] <= b[3] + 1;
+// as wide or as high as the box, or down to the link
+const fills = (a, b, link) => Math.abs(a[2] - a[0] - b[2] + b[0]) < 1.1 || Math.abs(a[3] - a[1] - b[3] + b[1]) < 1.1 || !!link && Math.abs(a[3] - link[1]) < 1.1;
+const sizesOf = (t) => t.ide(`(() => { const at = (id) => document.getElementById(id), box = (e) => { const r = e?.getBoundingClientRect(); return r?.width && getComputedStyle(e).visibility !== 'hidden' ? [r.left, r.top, r.right, r.bottom] : null; };
+  const all = [...document.querySelectorAll('.qbrt-size button')], frame = box(document.querySelector('iframe')), s = Module.qbrtState();
+  return { buttons: all.map(box).filter(Boolean), pressed: all.map((b) => b.getAttribute('aria-pressed')).join(), place: document.querySelector('.qbrt-size')?.parentNode.id ?? '', stage: box(s.stage), canvas: box(s.canvas), w: s.w, h: s.h, link: box(at('credits')),
+    others: ['ide-open', 'ide-download', 'ide-own'].map((id) => box(at(id))), frame, stop: box(at('ide-stop')), inner: [innerWidth, innerHeight],
+    whole: document.fullscreenElement === document.documentElement ? 'page' : document.fullscreenElement ? 'other' : '', seen: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.tagName }; })()`);
+const FRAME = `(() => { const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, { canvas, stage, w } = Module.qbrtState();
+  return { canvas: box(canvas), stage: box(stage), scale: canvas.getBoundingClientRect().width * devicePixelRatio / w, buttons: document.querySelectorAll('.qbrt-size').length }; })()`;
+
 // The IDE in the frame builds and runs programs (docs/adr/1930-*.md). Leaves it on the screen; gives the figures
 async function runsInside(t, bar, mark) {
   const IDE = /^The IDE that you have built is running\. Stop ends the IDE inside, with all that you typed in it\.$/, RUNS = /^The program of the IDE inside is running\. Stop ends only this program\.$/;
@@ -2654,6 +2765,17 @@ async function runsInside(t, bar, mark) {
   await t.press('F5');
   await program(/^inside 42/);
   expect('what Stop ends, with a program of it', await bar(), RUNS);
+  // the display size is that of both (docs/adr/1959-*.md)
+  for (const wide of [true, false]) {
+    const [l, u, r, b] = (await sizesOf(t)).buttons[0];
+    await t.page.mouse('mousePressed', (l + r) / 2, (u + b) / 2, 'left');
+    await t.page.mouse('mouseReleased', (l + r) / 2, (u + b) / 2, 'left');
+    await sleep(300);
+    for (const below of [false, true]) {
+      const f = await t.inFrame(FRAME, below);
+      expect(`${below ? 'the IDE' : 'the program'} inside fills its frame`, [fills(f.canvas, f.stage), f.buttons].join(), wide + ',0');
+    }
+  }
   for (const below of [false, true])
     for (const [what, js] of [['the page', 'parent.document.title'], ['the other frame', `parent.frames[${below ? 1 : 0}].document.title`], ['storage', 'localStorage.length'], ['cookies', 'document.cookie'], ['databases', 'indexedDB.open("x")'], ['leaving the page', 'top.location = "about:blank"'], ['sending the other frame away', `parent.frames[${below ? 1 : 0}].location = "about:blank"`]])
       expect(what + ', from the ' + (below ? 'IDE' : 'program') + ' inside', await t.inFrame(`(() => { try { ${js}; return 'reached'; } catch (e) { return e.name; } })()`, below), 'SecurityError');
@@ -2826,6 +2948,7 @@ const opened = {
   phonemoves: [{}, '', '', { phone: true }],
   phonemenu: [{}, '', '', { phone: true }],
   phonesaved: [{}, '', '', { phone: true }],
+  phonesize: [{}, '', '', { phone: true }],
   sound: [{}, '', '', { phone: true }],
 };
 
