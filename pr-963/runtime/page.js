@@ -395,20 +395,23 @@
   // has them in a place of its own (tools/web-ide/panel.mjs). config.js's filled, true or false, is what the page
   // around a frame says (tools/web-run/program.js): there are no buttons then.
   // Shift+F6 goes to the buttons, Escape and a press of one back to the program.
+  // Where they have to lie over the screen they are faint, and a press there is the program's, until the mouse or a
+  // finger moves or they get the focus: they are clear then for 3 seconds, and take a press after the first 0.3.
   var display = page.display = (function () {
     var framed = cfg.filled !== undefined, root = document.documentElement, key = 'qbooster:size:' + storageKey();
-    var view = false, unit = coarse ? 40 : 32, down = '';
+    var view = false, unit = coarse ? 40 : 32, down = '', over = false, held = false, soon = 0, later = 0;
     var el = document.createElement('div');
     el.id = 'size';
     el.className = 'qbrt-size';
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', 'Display size');
 
-    function button(name, path, act) {
+    function button(name, more, path, act) {
       var b = el.appendChild(document.createElement('button'));
       b.type = 'button';
       b.setAttribute('aria-label', name);
-      b.title = name + ' (Shift+F6 goes to these buttons, Escape back)';
+      b.title = name + more + '. Shift+F6 goes to these buttons, Escape back.';
+      b.setAttribute('aria-keyshortcuts', 'Shift+F6');
       b.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="' + path + '"/></svg>';
       b.addEventListener('click', function () {
         act();
@@ -416,7 +419,7 @@
       });
       return b;
     }
-    var fill = button('Fill the window', 'M1.5 2.5h13v11h-13zM5 8h6M6.5 6L4.5 8l2 2M9.5 6l2 2-2 2', function () {
+    var fill = button('Fill the window', '', 'M1.5 2.5h13v11h-13zM5 8h6M6.5 6L4.5 8l2 2M9.5 6l2 2-2 2', function () {
       var was = whole();
       view = was || !view;
       keep();
@@ -424,7 +427,7 @@
         document.exitFullscreen().catch(function () {});
       changed();
     });
-    var full = button('Full screen', 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4', function () {
+    var full = button('Full screen', coarse ? '' : ': hold Escape to leave it', 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4', function () {
       if (whole())
         document.exitFullscreen().catch(function () {});
       else
@@ -475,6 +478,29 @@
         api.back();
     }
 
+    function wake(e) {
+      if (e && e.type !== 'pointermove')
+        held = e.type === 'pointerdown';
+      if (!over)
+        return;
+      el.classList.add('awake');
+      clearTimeout(later);
+      later = setTimeout(function rest() {
+        // the mouse is on them; a finger is not, whatever :hover says
+        if (e && e.pointerType === 'mouse' && el.matches(':hover'))
+          later = setTimeout(rest, 3000);
+        else
+          el.classList.remove('awake', 'ready');
+      }, 3000);
+      if (held) {
+        // the press that woke them stays the program's to its end
+        clearTimeout(soon);
+        soon = 0;
+      } else if (!soon) {
+        soon = setTimeout(function () { soon = 0; el.classList.add('ready'); }, 300);
+      }
+    }
+
     var api = {
       element: framed ? null : el,
       filled: function () { return framed ? cfg.filled : view || whole(); },
@@ -490,6 +516,11 @@
       },
       put: function (at) {
         el.style.visibility = at ? '' : 'hidden';
+        if (over !== !!(at && at.over)) {
+          over = !over;
+          el.classList.toggle('over', over);
+          wake();
+        }
         if (at)
           Object.assign(el.style, { left: at.x + 'px', top: at.y + 'px', right: 'auto', flexDirection: at.up ? 'column' : 'row' });
       },
@@ -512,6 +543,8 @@
       ' display: flex; align-items: center; justify-content: center; border: 1px solid #555; border-radius: 4px; background: #222; color: #bbb;' +
       ' cursor: pointer; touch-action: manipulation; }' +
       '#size.qbrt-size > button[aria-pressed=true] { background: #ccc; color: #111; }' +
+      '.qbrt-size.over:not(.awake):not(:focus-within) { opacity: 0.15; }' +
+      '#stage > .qbrt-size.over:not(.ready):not(:focus-within) { pointer-events: none; }' +
       '#size.qbrt-size > button:hover { border-color: #ccc; }' +
       '#size.qbrt-size > button:focus-visible { outline: 3px solid #6cf; outline-offset: -1px; }';
     document.head.appendChild(style);
@@ -519,6 +552,7 @@
     document.addEventListener('fullscreenchange', changed);
     changed();
 
+    ['pointermove', 'pointerdown', 'pointerup', 'pointercancel'].forEach(function (type) { window.addEventListener(type, wake, { capture: true, passive: true }); });
     // a press leaves the focus, and with it a phone's keyboard, where it is
     el.addEventListener('mousedown', function (e) { e.preventDefault(); });
     // The keys on a button are not the program's; a modifier that was pressed there is let go there. Enter and Escape
