@@ -32,7 +32,8 @@ RA=69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576
 # what alters the release but release create, which is tried once; read: the rest), "kill N" kills
 # the script after the Nth change, "match MODE ERE" picks the calls whose arguments match, and
 # "behind N ERE" lets the next N asset lists after such a call answer as they did before it. That
-# list is $REL/before, and $REL/behind is how often it is still given.
+# list is $REL/before (kept when a case has written it), and $REL/behind is how often it is still
+# given. $REL/lookup is the list in which `upload --clobber` finds the names it deletes.
 cat >"$T/gh" <<'EOF'
 #!/usr/bin/env bash
 # bash 3.2, as on macOS: no mapfile, and no set -u beside arrays that may be empty
@@ -99,6 +100,11 @@ serve() {
             set -- $args
             name=${6##*/}
             load
+            if [ -f "$REL/lookup" ]; then
+                while IFS=$'\t' read -r id old; do
+                    if [ "$old" = "$name" ] && find_id "$id"; then unset 'assets[i]'; fi
+                done <"$REL/lookup"
+            fi
             if find_name "$name"; then
                 [ "${7:-}" = --clobber ] || { echo 'gh: already_exists (HTTP 422)' >&2; return 1; }
                 unset 'assets[i]'
@@ -124,7 +130,10 @@ mode=''
 if [ -f "$REL/fault" ]; then
     read -r f_kind f_n f_arg <"$REL/fault"
     if [ "$f_kind" = behind ]; then
-        if [[ $args =~ $f_arg ]]; then cp "$REL/assets.tsv" "$REL/before"; echo "$f_n" >"$REL/behind"; fi
+        if [[ $args =~ $f_arg ]]; then
+            [ -f "$REL/before" ] || cp "$REL/assets.tsv" "$REL/before"
+            echo "$f_n" >"$REL/behind"
+        fi
     elif [ "$f_kind" = match ]; then
         if [[ $args =~ $f_arg ]]; then mode=$f_n; fi
     elif [ "$f_kind" = kill ]; then
@@ -145,7 +154,11 @@ case $mode in
     err) server_error ;;
     404) not_found ;;
     hang) sleep 3 && answer ;;
-    kill) answer >/dev/null; : >"$REL/fired"; kill -9 "$SCRIPT_PID"; exit 1 ;;
+    kill)
+        answer >/dev/null; : >"$REL/fired"; kill -9 "$SCRIPT_PID"
+        # a signal delivered late must not leave the script a failed call to act on
+        for ((i = 0; i < 500; i++)); do kill -0 "$SCRIPT_PID" 2>/dev/null || break; sleep 0.01; done
+        exit 1 ;;
     lost) answer >/dev/null; lost ;;
     empty) exit 0 ;;
     cut)
@@ -459,9 +472,9 @@ stuck() { # NAME ARGUMENTS-ERE MESSAGE-ERE
     repair "stuck $1"
 }
 stuck_all() {
-    stuck "upload" 'upload .*staging-sss-android' 'upload staging-sss-android\.apk'
+    stuck "upload" 'upload .*staging-[0-9]+-sss-android' 'upload staging-[0-9]+-sss-android\.apk'
     stuck "rename away" 'name=old-sss-macos' 'rename asset 1 \(sss-macos-arm64\.zip\) to old-sss-macos-arm64\.zip'
-    stuck "rename in" '/assets/1[0-9][0-9] -f name=sss-android' 'rename asset 1[0-9][0-9] \(staging-sss-android\.apk\) to sss-android\.apk'
+    stuck "rename in" '/assets/1[0-9][0-9] -f name=sss-android' 'rename asset 1[0-9][0-9] \(staging-[0-9]+-sss-android\.apk\) to sss-android\.apk'
     stuck "delete old" 'DELETE .*/assets/1$' 'delete asset 1 \(old-sss-macos-arm64\.zip\)'
     stuck "delete stale" 'DELETE .*/assets/2$' 'delete asset 2 \(sss-old-platform\.zip\)'
     stuck "tag" 'git/refs/tags' 'move the tag nightly'
@@ -473,7 +486,7 @@ stuck_all() {
     repair "stuck both renames"
 
     # an old- file whose name is missing gets it back before anything is uploaded
-    failing "first upload" update 'upload ' "upload staging-sss-macos-arm64\.zip $again"
+    failing "first upload" update 'upload ' "upload staging-[0-9]+-sss-macos-arm64\.zip $again"
     has "stuck first upload" 5 sss-android.apk
     repair "stuck first upload"
 
@@ -519,7 +532,7 @@ stuck_first() {
 other_all() {
     # lists that are behind: once costs nothing, above all no new asset after the last swap
     local call
-    for call in 'name=SHA256SUMS' '^release upload .*staging-SHA256SUMS'; do
+    for call in 'name=SHA256SUMS' '^release upload .*staging-[0-9]+-SHA256SUMS'; do
         setup plain; echo "behind 1 $call" >"$REL/fault"
         out=$(go); st=$?
         check "list behind once after $call: exit" "$st" 0
@@ -532,7 +545,7 @@ other_all() {
     contains "list stays behind the swaps" "asset SHA256SUMS is missing after the update" "$out"
     contains "list stays behind the swaps" "check the assets of nightly failed 5 times" "$out"
     check "list stays behind the swaps: assets" "$(names)" "SHA256SUMS sss-android.apk sss-macos-arm64.zip "
-    setup plain; echo "behind 9 ^release upload .*staging-SHA256SUMS" >"$REL/fault"
+    setup plain; echo "behind 9 ^release upload .*staging-[0-9]+-SHA256SUMS" >"$REL/fault"
     out=$(go); st=$?
     check "list stays behind the uploads: exit" "$st" 1
     contains "list stays behind the uploads" "list the uploads to nightly failed 5 times" "$out"
@@ -544,6 +557,22 @@ other_all() {
     out=$(go); st=$?
     check "live asset listed as staging: exit" "$st" 1
     has "live asset listed as staging" 5 sss-android.apk
+    # the lookup of --clobber is behind and shows a live asset under an earlier staging name
+    setup plain
+    printf '5\tstaging-sss-android.apk\n' >"$REL/lookup"
+    echo "match err ^release upload .*SHA256SUMS" >"$REL/fault"
+    out=$(go); st=$?
+    check "live asset in the upload's lookup: exit" "$st" 1
+    has "live asset in the upload's lookup" 5 sss-android.apk
+    # the list after the uploads still shows the leftovers of an earlier run instead
+    setup plain
+    printf '7\tstaging-sss-macos-arm64.zip\n8\tstaging-sss-android.apk\n9\tstaging-SHA256SUMS\n' >>"$REL/assets.tsv"
+    cp "$REL/assets.tsv" "$REL/before"
+    echo "behind 1 ^release upload .*SHA256SUMS" >"$REL/fault"
+    out=$(go); st=$?
+    check "leftovers listed after the uploads: exit" "$st" 0
+    check "leftovers listed after the uploads: given" "$(cat "$REL/behind")" 0
+    complete "leftovers listed after the uploads"
     # a leftover that is gone already, and one that cannot be read
     setup plain
     { cat "$REL/assets.tsv"; printf '9\tstaging-sss-gone\n'; } >"$REL/before"; echo 1 >"$REL/behind"

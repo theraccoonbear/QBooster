@@ -21,7 +21,7 @@
 # checkout holding tools/nightly/notes.md.in.
 #
 # The release is replaced so that a reader never sees a half-updated set: the new assets are
-# uploaded under staging- names first, then each is swapped in (the old asset is renamed to old-,
+# uploaded under names of this run alone, staging-DIGITS-NAME, first, then each is swapped in (the old asset is renamed to old-,
 # the new one renamed to its name, the old one deleted), then assets that no build produced any
 # more are removed. SHA256SUMS is swapped last.
 #
@@ -48,6 +48,9 @@ CALL_TIMEOUT=${NIGHTLY_CALL_TIMEOUT:-300}
 command -v timeout >/dev/null 2>&1 || die "the command timeout (GNU coreutils) is missing"
 ghc() { timeout -k 10 "$CALL_TIMEOUT" "$GH" "$@"; }
 AGAIN='run the failed job again (only a run that publishes repairs the release)'
+# this run's own staging names: `upload --clobber` and the check of the uploads look names up in a
+# list that may be behind, and must not find an asset of an earlier run or attempt
+STAGING=staging-$(date +%s)$RANDOM-
 
 PAUSE=${NIGHTLY_PAUSE:-10}
 TRIES=5
@@ -300,7 +303,7 @@ staged_once() {
     local l a
     l=$(asset_list_once) || return 1
     for a in "${assets[@]}"; do
-        [ -n "$(asset_id "$l" "staging-$a")" ] || { echo "nightly-release: staging-$a was not uploaded" >&2; return 1; }
+        [ -n "$(asset_id "$l" "$STAGING$a")" ] || { echo "nightly-release: $STAGING$a was not uploaded" >&2; return 1; }
     done
     printf '%s\n' "$l"
 }
@@ -366,8 +369,8 @@ old=$(asset_list) || exit 1
 
 mkdir -p "$work/stage"
 for a in "${assets[@]}"; do
-    cp "$work/out/$a" "$work/stage/staging-$a"
-    upload "$work/stage/staging-$a"
+    cp "$work/out/$a" "$work/stage/$STAGING$a"
+    upload "$work/stage/$STAGING$a"
 done
 new=$(attempt "list the uploads to $TAG" false staged_once) || exit 1
 
@@ -376,11 +379,11 @@ swap=()
 for a in "${assets[@]}"; do [ "$a" = SHA256SUMS ] || swap+=("$a"); done
 swap+=(SHA256SUMS)
 for a in "${swap[@]}"; do
-    sid=$(asset_id "$new" "staging-$a")
+    sid=$(asset_id "$new" "$STAGING$a")
     oid=$(asset_id "$old" "$a")
     # the old file is kept until the new one has its name
     if [ -n "$oid" ]; then rename_asset "$oid" "$a" "old-$a" || exit 1; fi
-    if ! rename_asset "$sid" "staging-$a" "$a"; then
+    if ! rename_asset "$sid" "$STAGING$a" "$a"; then
         # if this fails too, the next run gives the old file its name back
         if [ -n "$oid" ]; then rename_asset "$oid" "old-$a" "$a" || true; fi
         exit 1
