@@ -25,12 +25,14 @@
 # the new one renamed to its name, the old one deleted), then assets that no build produced any
 # more are removed. SHA256SUMS is swapped last.
 #
-# Every gh call is tried 5 times, NIGHTLY_PAUSE seconds (default 10) times the attempt apart.
-# After a failed change of an asset or a release the state is read again, and a change that is in
-# effect counts as done. A failed read is an error, never an empty answer; only HTTP 404 means
-# there is no published release. A run that gave up names the call, and the next one repairs what
-# it left: old- assets whose name is missing get it back, other old- and staging- assets and a
-# draft of an interrupted first release are removed.
+# A gh call gets NIGHTLY_CALL_TIMEOUT seconds (default 300) and is tried 5 times, NIGHTLY_PAUSE
+# seconds (default 10) times the attempt apart; `release create` is tried once. After a failed
+# change of an asset the list is read again, and a change that is in effect counts as done. A
+# failed read is an error, never an empty answer; only HTTP 404 means there is no published
+# release. A run that gave up names the call: run the failed job again. The next run that
+# publishes (one that left out the tests does nothing) gives old- assets whose name is missing
+# their name back and removes other old- and staging- assets. A draft tagged nightly with no
+# published release, as an interrupted first release leaves, is never deleted: the run stops.
 set -euo pipefail
 
 ROOT=${ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}
@@ -39,6 +41,11 @@ TAG=nightly
 NOTES_TEMPLATE=$ROOT/tools/nightly/notes.md.in
 
 die() { echo "nightly-release: $*" >&2; exit 1; }
+
+CALL_TIMEOUT=${NIGHTLY_CALL_TIMEOUT:-300}
+command -v timeout >/dev/null 2>&1 || die "the command timeout (GNU coreutils) is missing"
+ghc() { timeout -k 10 "$CALL_TIMEOUT" "$GH" "$@"; }
+AGAIN='run the failed job again (only a run that publishes repairs the release)'
 
 PAUSE=${NIGHTLY_PAUSE:-10}
 TRIES=5
@@ -54,7 +61,7 @@ attempt() { # WHAT CHECK COMMAND...
         # shellcheck disable=SC2086
         if $check; then return 0; fi
         if [ "$n" -ge "$TRIES" ]; then
-            echo "nightly-release: $what failed $TRIES times" >&2
+            echo "nightly-release: $what failed $TRIES times: $AGAIN" >&2
             return 1
         fi
         sleep "$((PAUSE * n))"
@@ -64,7 +71,7 @@ attempt() { # WHAT CHECK COMMAND...
 # every --jq filter below ends its answer with the line "end": an answer without it is cut or empty
 read_once() { # API-ARGS...
     local out
-    out=$("$GH" api "$@") || return 1
+    out=$(ghc api "$@") || return 1
     [ "${out##*$'\n'}" = end ] || return 1
     sed '/^end$/d' <<<"$out"
 }
@@ -140,7 +147,7 @@ fi
 # the id of the published release, or nothing when GitHub answers 404
 published_once() {
     local out
-    if out=$("$GH" api "repos/$repo/releases/tags/$TAG" --jq '.id, "end"' 2>&1); then
+    if out=$(ghc api "repos/$repo/releases/tags/$TAG" --jq '.id, "end"' 2>&1); then
         [[ $out =~ ^([0-9]+)$'\n'end$ ]] || return 1
         echo "${BASH_REMATCH[1]}"
     else
@@ -175,7 +182,7 @@ present=$(get "list the artifacts of run $run" --paginate "repos/$repo/actions/r
 download_once() { # ARTIFACT DIR
     rm -rf "$2"
     mkdir -p "$2"
-    "$GH" run download "$run" -R "$repo" -n "$1" -D "$2"
+    ghc run download "$run" -R "$repo" -n "$1" -D "$2"
 }
 
 assets=()
@@ -210,7 +217,7 @@ assets+=(SHA256SUMS)
 # release notes: the template with its @NAME@ fields filled in, and only the lines of assets present
 raw_once() { # PATH
     local out
-    out=$("$GH" api "repos/$repo/contents/$1?ref=$sha" -H 'Accept: application/vnd.github.raw') || return 1
+    out=$(ghc api "repos/$repo/contents/$1?ref=$sha" -H 'Accept: application/vnd.github.raw') || return 1
     [ -n "$out" ] || return 1
     printf '%s\n' "$out"
 }
@@ -263,8 +270,6 @@ releases_once() { # lines of ID, DRAFT
         --jq "(.[] | select(.tag_name == \"$TAG\") | [.id, .draft] | @tsv), \"end\""
 }
 releases_of_tag() { attempt "list the releases" false releases_once; }
-release_listed() { local l; l=$(releases_once) && [ -n "$l" ]; }
-release_unlisted() { local l; l=$(releases_once) && ! grep -q "^$1"$'\t' <<<"$l"; }
 
 asset_list_once() {
     read_once "repos/$repo/releases/$rid" --jq '(.assets[] | [.id, .name] | @tsv), "end"'
@@ -275,15 +280,15 @@ asset_gone() { local l; l=$(asset_list_once) && ! grep -q "^$1"$'\t' <<<"$l"; }
 asset_named() { local l; l=$(asset_list_once) && grep -qxF "$1"$'\t'"$2" <<<"$l"; }
 
 delete_asset() { # ID NAME
-    attempt "delete asset $1 ($2)" "asset_gone $1" "$GH" api -X DELETE "repos/$repo/releases/assets/$1" || exit 1
+    attempt "delete asset $1 ($2)" "asset_gone $1" ghc api -X DELETE "repos/$repo/releases/assets/$1" || exit 1
 }
 rename_asset() { # ID FROM TO; returns the failure, for the caller to undo what came before
     attempt "rename asset $1 ($2) to $3" "asset_named $1 $3" \
-        "$GH" api -X PATCH "repos/$repo/releases/assets/$1" -f "name=$3" >/dev/null
+        ghc api -X PATCH "repos/$repo/releases/assets/$1" -f "name=$3" >/dev/null
 }
 # --clobber: a repeated upload replaces what the failed one left under that name
 upload() { # FILE
-    attempt "upload ${1##*/}" false "$GH" release upload "$TAG" -R "$repo" "$1" --clobber || exit 1
+    attempt "upload ${1##*/}" false ghc release upload "$TAG" -R "$repo" "$1" --clobber || exit 1
 }
 
 rid=$(published_release) || exit 1
@@ -293,16 +298,15 @@ if [ -z "$rid" ]; then
 fi
 
 if [ -z "$rid" ]; then
-    # the first release: a draft is invisible until it holds every asset
-    while IFS=$'\t' read -r id _; do
-        [ -n "$id" ] || continue
-        attempt "delete the draft release $id" "release_unlisted $id" \
-            "$GH" api -X DELETE "repos/$repo/releases/$id" || exit 1
-    done <<<"$entries"
-    attempt "create the release $TAG" release_listed "$GH" release create "$TAG" -R "$repo" --draft --prerelease \
-        --target "$sha" --title "Nightly" --notes-file "$work/notes.md" || exit 1
+    # the first release: a draft is invisible until it holds every asset. A draft that is there
+    # already may be a release that a person hid, so it is left alone.
+    draft=$(awk -F'\t' '{ print $1; exit }' <<<"$entries")
+    [ -z "$draft" ] || die "a draft release tagged $TAG exists (id $draft) and no published one: publish or delete it at https://github.com/$repo/releases, then run the failed job again"
+    # once only: after a lost answer the list may not show the draft yet, and a second call makes a second one
+    ghc release create "$TAG" -R "$repo" --draft --prerelease --target "$sha" --title "Nightly" --notes-file "$work/notes.md" \
+        || die "create the release $TAG failed and is not repeated: delete a draft tagged $TAG at https://github.com/$repo/releases if there is one, then run the failed job again"
     for a in "${assets[@]}"; do upload "$work/out/$a"; done
-    attempt "publish the release $TAG" false "$GH" release edit "$TAG" -R "$repo" --draft=false --prerelease || exit 1
+    attempt "publish the release $TAG" false ghc release edit "$TAG" -R "$repo" --draft=false --prerelease || exit 1
     echo "created release $TAG at $sha"
     exit 0
 fi
@@ -336,7 +340,7 @@ for a in "${assets[@]}"; do [ "$a" = SHA256SUMS ] || swap+=("$a"); done
 swap+=(SHA256SUMS)
 for a in "${swap[@]}"; do
     sid=$(asset_id "$new" "staging-$a")
-    [ -n "$sid" ] || die "staging-$a was not uploaded"
+    [ -n "$sid" ] || die "staging-$a was not uploaded: $AGAIN"
     oid=$(asset_id "$old" "$a")
     # the old file is kept until the new one has its name
     if [ -n "$oid" ]; then rename_asset "$oid" "$a" "old-$a" || exit 1; fi
@@ -348,8 +352,8 @@ for a in "${swap[@]}"; do
     if [ -n "$oid" ]; then delete_asset "$oid" "old-$a"; fi
 done
 
-# assets no build of this run produced
-old=$(asset_list) || exit 1
+# assets no build of this run produced, from the list of before the uploads: a list read now may
+# still show a new asset under its staging- name, and it would be deleted
 while IFS=$'\t' read -r id name; do
     [ -n "$name" ] || continue
     keep=''
@@ -358,13 +362,13 @@ while IFS=$'\t' read -r id name; do
 done <<<"$old"
 
 # the tag moves to the run's commit; the notes follow
-attempt "move the tag $TAG" false "$GH" api -X PATCH "repos/$repo/git/refs/tags/$TAG" -f "sha=$sha" -F force=true >/dev/null || exit 1
-attempt "edit the release notes" false "$GH" release edit "$TAG" -R "$repo" --prerelease --title "Nightly" \
+attempt "move the tag $TAG" false ghc api -X PATCH "repos/$repo/git/refs/tags/$TAG" -f "sha=$sha" -F force=true >/dev/null || exit 1
+attempt "edit the release notes" false ghc release edit "$TAG" -R "$repo" --prerelease --title "Nightly" \
     --notes-file "$work/notes.md" || exit 1
 
 final=$(asset_list) || exit 1
 for a in "${assets[@]}"; do
-    [ -n "$(asset_id "$final" "$a")" ] || die "asset $a is missing after the update"
+    [ -n "$(asset_id "$final" "$a")" ] || die "asset $a is missing after the update: $AGAIN"
 done
-if grep -q -E $'\t(staging|old)-' <<<"$final"; then die "a staging or old asset is left after the update"; fi
+if grep -q -E $'\t(staging|old)-' <<<"$final"; then die "a staging or old asset is left after the update: $AGAIN"; fi
 echo "updated release $TAG to $sha (${#assets[@]} assets)"
