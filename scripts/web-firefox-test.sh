@@ -95,6 +95,11 @@ if [ -n "$SAVES" ]; then
     [ $? -eq 0 ] || failed=1
 fi
 if [ -n "$SIZES" ]; then
+    for broken in "wake --touch 1 --taps 1" "held --touch 1 --taps 1" "delay"; do
+        # shellcheck disable=SC2086
+        timeout 300 node scripts/web-test-size.mjs --firefox "$FIREFOX" --url "${base}apps/sss/?args=--no-telem" --name "broken-${broken%% *}" --broken $broken </dev/null
+        [ $? -eq 0 ] || failed=1
+    done
     for touch in 0 1; do
         timeout 300 node scripts/web-test-size.mjs --firefox "$FIREFOX" --url "${base}apps/sss/?args=--no-telem" --touch "$touch" --taps "$touch" </dev/null
         [ $? -eq 0 ] || failed=1
