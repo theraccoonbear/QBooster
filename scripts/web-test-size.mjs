@@ -89,7 +89,7 @@ const shiftF6 = async () => {
   await page.key('keyUp', 'ShiftLeft', 'Shift', 0);
 };
 const changes = (what, test) => until(what, async () => test(await look()), 5000, 50).catch(() => expect(what, false, true));
-const isWhole = (want) => changes(want ? `the full screen of the ${want}` : 'the end of the full screen', (l) => l.whole === want);
+const isWhole = (want) => changes(want ? `the full screen of the ${want}` : 'the end of the full screen', (l) => l.whole === want).then(() => page.eval(FRAMES)); // and the page has put all in its place for it
 const apart = (a, b) => a[2] <= b[0] + 0.1 || b[2] <= a[0] + 0.1 || a[3] <= b[1] + 0.1 || b[3] <= a[1] + 0.1;
 
 // Firefox keeps the layout of a tab with a size of its own; Chrome's is set over the window's
@@ -304,6 +304,7 @@ const desktop = {
     const faint = () => page.mouse('mouseMoved', w, h).then(() => changes('the buttons fade', (l) => l.faint && !l.takes)), there = () => changes('the buttons are there', (l) => !l.faint && l.takes);
     await resize(2 * w, 2 * h, 1);
     await changes('the window', (l) => near(l.stage[2], 2 * w));
+    await page.eval(FRAMES);
     await changes('the screen is as large as without the buttons', (l) => near(l.canvas[2] - l.canvas[0], 2 * w) && near(l.canvas[3] - l.canvas[1], 2 * h));
     expect('both buttons, over it', (await look()).fill && apart((await look()).fill, (await look()).canvas), false);
     await faint();

@@ -544,7 +544,7 @@
       ' cursor: pointer; touch-action: manipulation; }' +
       '#size.qbrt-size > button[aria-pressed=true] { background: #ccc; color: #111; }' +
       '.qbrt-size.over:not(.awake):not(:focus-within) { opacity: 0.15; }' +
-      '.qbrt-size.over:not(.ready):not(:focus-within) > button { pointer-events: none; }' +
+      '#stage > .qbrt-size.over:not(.ready):not(:focus-within) { pointer-events: none; }' +
       '#size.qbrt-size > button:hover { border-color: #ccc; }' +
       '#size.qbrt-size > button:focus-visible { outline: 3px solid #6cf; outline-offset: -1px; }';
     document.head.appendChild(style);
