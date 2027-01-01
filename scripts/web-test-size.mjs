@@ -35,9 +35,10 @@ const LOOK = `(() => {
     whole: document.fullscreenElement === document.documentElement ? 'page' : document.fullscreenElement === s.stage ? 'program' : '', mode: s.fsMode,
     focus: at === fill ? 'fill' : at === full ? 'full' : at === document.body ? '' : at?.tagName, dpr: devicePixelRatio, w: s.w, h: s.h };
 })()`;
-// what the program gets: keys as usage and 1 or 0, buttons as button, 1 or 0, x, y
+// What the program gets: keys as usage and 1 or 0, buttons as button, 1 or 0, x, y. A, Escape and the buttons end here,
+// so that a game stays where it is
 const RECORD = `(() => { const q = Module.qbrtState().events, push = q.push; window.__got = [];
-  q.push = function (...all) { for (const e of all) if (Array.isArray(e) && (e[0] === 1 || e[0] === 4)) __got.push(e[0] === 1 ? 'key ' + e[1] + ' ' + e[2] : ['button', e[1], e[2], e[4], e[5]].join(' ')); return push.apply(this, all); }; return 1; })()`;
+  q.push = function (...all) { for (const e of all) if (Array.isArray(e) && (e[0] === 1 || e[0] === 4)) __got.push(e[0] === 1 ? 'key ' + e[1] + ' ' + e[2] : ['button', e[1], e[2], e[4], e[5]].join(' ')); return push.apply(this, all.filter((e) => !(Array.isArray(e) && (e[0] === 4 || e[0] === 1 && (e[1] === 4 || e[1] === 41))))); }; return 1; })()`;
 
 let page;
 const look = () => page.eval(LOOK);
@@ -93,6 +94,14 @@ async function begin() {
   await until('the page to be ready', () => page.eval("window.qbrtPage && ['ready', 'error'].includes(qbrtPage.phase) && !window.__old").catch(() => false), 60000);
   await click(5, 5);
   await until('the program', () => page.eval("qbrtPage.phase === 'running' && qbrtPage.frames() > 2"), 60000);
+  // SSS begins with a full screen of its own: out of it, as by the browser's way
+  if (await page.eval('Module.qbrtState().stretch && !!Element.prototype.requestFullscreen')) {
+    await isWhole('program');
+    const l = await look();
+    expect('no buttons in the full screen of the program', [l.fill, l.full], [null, null]);
+    await page.eval('document.exitFullscreen().then(() => 1)');
+    await changes('the window after it', (l) => l.whole === '' && !l.mode);
+  }
   await page.eval(RECORD);
 }
 const plain = () => page.eval('(() => { const s = Module.qbrtState(), was = s.stretch; s.stretch = false; s.size?.place(); return was; })()');
@@ -105,8 +114,8 @@ async function placed(how) {
   if (how === 'default')
     expect(`${how}: ${k.toFixed(3)} device pixels for one`, near(k, Math.round(k), 0.01) && k > 0.99, true);
   else if (!touch)
-    // or the strip for the buttons is beside it
-    expect(`${how}: ${w.toFixed(1)} by ${h.toFixed(1)} in ${W} by ${H}`, near(w, W) || near(h, H) || !l.whole && (near(w, W - 40) || near(h, H - 40)), true);
+    // or the strip for the buttons is beside it, or the link to the credits below
+    expect(`${how}: ${w.toFixed(1)} by ${h.toFixed(1)} in ${W} by ${H}`, near(w, W) || near(h, H) || !l.whole && (near(w, W - 40) || near(h, H - 40) || l.others.some((o) => near(b, o[1]))), true);
   expect(`${how}: it is in the window`, x >= l.stage[0] - 1 && y >= l.stage[1] - 1 && r <= l.stage[2] + 1 && b <= l.stage[3] + 1, true);
   expect(`${how}: a sharp one over it`, l.sharp && l.sharp.map(Math.round), how === 'filled' && Math.abs(k - Math.round(k)) * l.w >= 0.5 && k > 1 ? l.canvas.map(Math.round) : null);
   const seen = [l.fill, l.full].filter(Boolean);
