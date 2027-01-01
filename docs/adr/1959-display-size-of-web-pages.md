@@ -32,7 +32,7 @@ What the browsers do (MDN and its browser-compat-data, read on 2027-01-01):
 3. In full screen nothing is taken from the screen: without a free corner the buttons are hidden, and the keys of item 5 above lead out.
 4. In a window smaller than the program's, a part of the screen is out of sight in the default, as before, and the buttons lie over what is at the corner. "Fill the window" shows all of it.
 5. They are hidden while the page shows the program's console, while the bar of the phone's keyboard is shown (ADR-1779), which leaves no room, and under a message box.
-6. In the IDE they are in the strip with Open from this device (ADR-1916), and while a program runs in the bar over it, beside Stop.
+6. In the IDE they are in the strip with Open from this device (ADR-1916), 32 pixels high as its buttons are, and while a program runs in the bar over it, at the other end from Stop. Shift+Tab goes from Stop to them, and Tab from Stop into the program as before.
 7. A screen that fills the window ends above the link to the credits, where it would lie under it. In full screen the link is hidden if the screen needs its place, and so is the small name of the build, in both states.
 
 ### Use
@@ -67,7 +67,7 @@ So a second canvas lies over the program's own, with each pixel drawn n by n: n 
 
 ## Limits
 
-- In a program started from the IDE the buttons are not reached by the keyboard, as Stop is not.
+- While a program runs in the IDE, the keyboard reaches the buttons only where it reaches Stop: from a question or a message box (ADR-1830, ADR-1692).
 - A program without a window has no buttons: its text fills the page anyway.
 - Not shown by the checks: a real phone, the browser's way out of full screen when Escape is held, how the text looks to a person, and the speed on an old machine.
 

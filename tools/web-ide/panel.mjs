@@ -51,7 +51,9 @@ const STYLE = `
 #ide-offers .long pre { max-height: 60vh; font: inherit; }
 #ide-program:not([hidden]) ~ #ide-side #ide-offers { display: none; }
 #ide-program { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; background: #222; }
-#ide-bar > .qbrt-size { margin-left: auto; }
+#ide-files > #size.qbrt-size > button:not([hidden]) { height: 32px; }
+/* at the end for the eye; for Tab before Stop, which stays next to the program */
+#ide-bar > .qbrt-size { order: 1; margin-left: auto; }
 #ide-program > div { display: flex; gap: 0.7em; align-items: center; padding: 0.4em; }
 #ide-screen iframe { position: absolute; width: 100%; height: 100%; border: 0; background: #000; }
 #ide-side pre { margin: 0 0 0.5em; max-height: 50vh; overflow: auto; font: 13px monospace; white-space: pre-wrap; }
@@ -393,7 +395,7 @@ export class Panel {
       this.#close();
     at('ide-program').hidden = false;
     if (SIZE)
-      at('ide-bar').append(SIZE.element);
+      at('ide-bar').prepend(SIZE.element);
     // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
     const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
     return this.#run(program, on, { typing, back: 'the IDE', running: program.shell ? RUNNING + ' ' + STOPS : 'The program is running' });

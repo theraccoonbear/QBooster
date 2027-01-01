@@ -2262,7 +2262,7 @@ const checks = {
     const look = async (how, place, whole) => {
       const s = await sizesOf(t), b = s.buttons[0] ?? [0, 0, 0, 0];
       expect(how + ': one button', [s.buttons.length, s.place, s.whole].join(), ['1', place, whole ? 'page' : ''].join());
-      expect(how + ': at ' + b.map(Math.round) + ' it is on the screen and clear of the rest', within(b, [0, 0, ...s.inner]) && b[3] - b[1] >= 36 && [s.stage, s.link, ...s.others, ...(s.frame ? [s.frame, s.stop] : [])].every((o) => place === 'ide-bar' && o !== s.frame && o !== s.stop || apart(b, o)), true);
+      expect(how + ': at ' + b.map(Math.round) + ' it is on the screen and clear of the rest', within(b, [0, 0, ...s.inner]) && b[3] - b[1] >= 32 && [s.stage, s.link, ...s.others, ...(s.frame ? [s.frame, s.stop] : [])].every((o) => place === 'ide-bar' && o !== s.frame && o !== s.stop || apart(b, o)), true);
       return b;
     };
     await tapOn(await look('at the start', 'ide-files', false));

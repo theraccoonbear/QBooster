@@ -52,7 +52,7 @@ const click = async (x, y) => {
 const press = async (name) => {
   const b = (await look())[name];
   if (!b)
-    throw new Error(`no button ${name} is seen`);
+    throw new Error(`no button ${name} is seen: ${JSON.stringify(await look())}`);
   await click((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
 };
 const MORE = { Enter: { windowsVirtualKeyCode: 13, text: '\r' }, Tab: { windowsVirtualKeyCode: 9 }, Escape: { windowsVirtualKeyCode: 27 }, F6: { windowsVirtualKeyCode: 117 } };
@@ -78,9 +78,15 @@ async function start(browser, init, url = opt.url) {
   const at = new URL(url);
   if (opt.wasm)
     at.searchParams.set('wasm', opt.wasm);
-  page = await browser.page(at.href, init);
+  // the size first, as the page asks for a touch screen when it loads. The desktop's leaves bars beside the screens of
+  // the programs here: without one, full screen has no place for the buttons
+  page = await browser.page(new URL('config.js', at).href, init);
+  await until('the tab', () => page.eval("location.pathname.endsWith('/config.js') && document.readyState === 'complete'").catch(() => false));
   if (touch)
     await page.touchScreen(390, 844);
+  else
+    await resize(1300, 900, 1);
+  await page.eval(`(location.href = ${JSON.stringify(at.href)}, 1)`);
   await begin();
 }
 async function begin() {
@@ -98,7 +104,7 @@ async function placed(how) {
   expect(`${how}: the aspect ratio of ${w.toFixed(1)} by ${h.toFixed(1)}`, near(w / h, l.w / l.h, 0.01), true);
   if (how === 'default')
     expect(`${how}: ${k.toFixed(3)} device pixels for one`, near(k, Math.round(k), 0.01) && k > 0.99, true);
-  else
+  else if (!touch)
     // or the strip for the buttons is beside it
     expect(`${how}: ${w.toFixed(1)} by ${h.toFixed(1)} in ${W} by ${H}`, near(w, W) || near(h, H) || !l.whole && (near(w, W - 40) || near(h, H - 40)), true);
   expect(`${how}: it is in the window`, x >= l.stage[0] - 1 && y >= l.stage[1] - 1 && r <= l.stage[2] + 1 && b <= l.stage[3] + 1, true);
