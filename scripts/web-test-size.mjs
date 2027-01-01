@@ -2,10 +2,10 @@
 // (docs/adr/1959-*.md). Where the screen goes at many sizes is in scripts/web-test-size-places.mjs, without a browser; the
 // IDE's page is in scripts/web-ide-test.mjs, checks size and phonesize.
 //
-// usage: node scripts/web-test-size.mjs --chrome BIN|--firefox BIN --url URL [--wasm jspi|asyncify] [--name NAME] [--touch 1]
+// usage: node scripts/web-test-size.mjs --chrome BIN|--firefox BIN --url URL [--wasm jspi|asyncify] [--name NAME] [--touch 1 [--taps 1]]
 //
 // The program can be any that takes keys and has a window. What it gets is read where the page hands it over. With
-// --touch 1 on a phone's screen, upright and on its side. Each check goes on when another has failed. Prints one line
+// --touch 1 on a phone's screen, upright and on its side, and with --taps 1 the faint buttons by touch too. Each check goes on when another has failed. Prints one line
 // for each that fails and one at the end; exits 0 when all pass.
 import { Browser as Firefox } from './web-bidi.mjs';
 import { Browser, sleep, until } from './web-cdp.mjs';
@@ -14,7 +14,7 @@ const opt = {};
 for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 if (!opt.chrome === !opt.firefox || !opt.url) {
-  console.error('usage: web-test-size.mjs --chrome BIN|--firefox BIN --url URL [--wasm jspi|asyncify] [--name NAME] [--touch 1]');
+  console.error('usage: web-test-size.mjs --chrome BIN|--firefox BIN --url URL [--wasm jspi|asyncify] [--name NAME] [--touch 1 [--taps 1]]');
   process.exit(2);
 }
 const touch = opt.touch === '1', fails = [], notes = [];
@@ -72,12 +72,19 @@ const click = async (x, y) => {
   await page.mouse('mousePressed', x, y, 'left', { buttons: 1 });
   await page.mouse('mouseReleased', x, y, 'left');
 };
-const press = async (name) => {
-  const b = (await look())[name];
-  if (!b)
-    throw new Error(`no button ${name} is seen: ${JSON.stringify(await look())}`);
-  await click((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+// the middle of a button that stays where it is: the page can still be at its layout
+const spot = async (name) => {
+  let b = null;
+  await until('a button at rest', async () => {
+    const was = JSON.stringify(b);
+    b = (await look())[name];
+    if (b && JSON.stringify(b) === was)
+      return true;
+    await page.eval(FRAMES);
+  }, 2000, 0).catch(async () => { throw new Error(`no button ${name} at rest: ${JSON.stringify(await look())}`); });
+  return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 };
+const press = async (name) => click(...await spot(name));
 const MORE = { Enter: { windowsVirtualKeyCode: 13, text: '\r' }, Tab: { windowsVirtualKeyCode: 9 }, Escape: { windowsVirtualKeyCode: 27 }, F6: { windowsVirtualKeyCode: 117 } };
 const key = async (code, name = code, mods = 0) => {
   await page.key('keyDown', code, name, mods, MORE[code]);
@@ -168,6 +175,25 @@ async function typed(how) {
   await got();
   await key('KeyA', 'a');
   expect(`${how}: a key for the program`, await got(2), ['key 4 1', 'key 4 0']);
+}
+
+// Of a window that the default fills, so that the buttons lie over the screen
+const faint = async () => {
+  if (!touch)
+    await page.mouse('mouseMoved', 300, 300);
+  await changes('the buttons fade', (l) => l.faint && !l.takes);
+};
+const there = () => changes('the buttons are there', (l) => !l.faint && l.takes);
+const PRESS = ['button 1 1', 'button 1 0'], presses = async (count) => (await got(count)).map((g) => g.split(' ').slice(0, 3).join(' '));
+async function covered() {
+  const { w, h } = await look();
+  await resize(2 * w, 2 * h, 1);
+  await changes('the window', (l) => near(l.stage[2], 2 * w));
+  await page.eval(FRAMES);
+  await changes('the screen is as large as without the buttons', (l) => near(l.canvas[2] - l.canvas[0], 2 * w) && near(l.canvas[3] - l.canvas[1], 2 * h));
+  const l = await look();
+  expect('both buttons, over it', l.fill && l.full && apart(l.fill, l.canvas), false);
+  return w;
 }
 
 const desktop = {
@@ -300,21 +326,27 @@ const desktop = {
     await typed('at the end');
   },
   async 'a window that the screen fills'() {
-    const { w, h } = await look(), at = (name) => look().then(({ [name]: [l, t, r, b] }) => [(l + r) / 2, (t + b) / 2]);
-    const faint = () => page.mouse('mouseMoved', w, h).then(() => changes('the buttons fade', (l) => l.faint && !l.takes)), there = () => changes('the buttons are there', (l) => !l.faint && l.takes);
-    await resize(2 * w, 2 * h, 1);
-    await changes('the window', (l) => near(l.stage[2], 2 * w));
-    await page.eval(FRAMES);
-    await changes('the screen is as large as without the buttons', (l) => near(l.canvas[2] - l.canvas[0], 2 * w) && near(l.canvas[3] - l.canvas[1], 2 * h));
-    expect('both buttons, over it', (await look()).fill && apart((await look()).fill, (await look()).canvas), false);
-    await faint();
-    await got();
-    const spot = await at('fill');
-    await click(...spot);
-    expect('a press on a faint button is for the program', (await got(2)).map((g) => g.split(' ').slice(0, 3).join(' ')), ['button 1 1', 'button 1 0']);
-    expect('and does nothing else', (await look()).pressed, 'false,false');
+    const w = await covered(), at = await spot('fill');
+    await page.eval("(window.__when = [], ['pointermove', 'pointerdown'].forEach((type) => addEventListener(type, () => __when.push([type, performance.now()]), true)), 1)");
+    // A press soon after the mouse came. One that a slow machine has made late says nothing: again
+    for (let left = 3, late = true; late && left; left--) {
+      await faint();
+      await got();
+      await page.eval('__when.splice(0)');
+      await page.mouse('mouseMoved', ...at);
+      await page.eval(FRAMES);
+      await click(...at);
+      const all = await presses(2), when = await page.eval('__when');
+      late = when.find(([type]) => type === 'pointerdown')?.[1] - when[0]?.[1] > 250;
+      if (!late)
+        expect('a press at once on a button that was faint is for the program', [...all, (await look()).pressed], [...PRESS, 'false,false']);
+      else if (left === 1)
+        expect('a press in time', when, 'one within 250 ms');
+      else if ((await look()).pressed !== 'false,false')
+        await press('fill');
+    }
     await there();
-    await click(...spot);
+    await click(...at);
     await changes('the button that was seen', (l) => l.pressed === 'true,false');
     expect('that press is not for the program', await got(), []);
     await press('fill');
@@ -382,6 +414,29 @@ const phone = {
     expect('no button', [l.fill, l.full], [null, null]);
     await page.eval('(Module.qbrtState().touch.close(), 1)');
     expect('and again', !!(await look()).full, true);
+  },
+  // without the controls on the screen, as they leave the buttons a place
+  async 'faint buttons by touch'() {
+    if (opt.taps !== '1')
+      return;
+    const url = new URL(opt.url);
+    url.searchParams.set('touch', '0');
+    await start(browser, '', url.href);
+    await plain();
+    await covered();
+    const at = await spot('fill');
+    await faint();
+    await got();
+    // longer than the buttons need to be there
+    await page.finger('start', 1, ...at);
+    await until('a button that takes the press', async () => (await look()).takes, 400, 30).catch(() => {});
+    expect('they take none while the finger that woke them is down', (await look()).takes, false);
+    await page.finger('end', 1);
+    expect('the first tap is for the program', [...await presses(2), (await look()).pressed], [...PRESS, 'false,false']);
+    await there();
+    await tap(...at);
+    await changes('the second tap', (l) => l.pressed === 'true,false');
+    expect('it is not for the program', await presses(0), []);
   },
 };
 

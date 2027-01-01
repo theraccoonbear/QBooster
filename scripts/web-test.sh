@@ -394,7 +394,7 @@ for mech in "${MECHS[@]}"; do
     check 120 --url "${base}web-test/typed/" --wasm "$mech" --check keyboard --name 'keyboard on a desktop'
     check 120 --url "${base}web-test/typed-pad/" --wasm "$mech" --check keyswitch --touch 1
     # the buttons for the display size (docs/adr/1959-*.md): the page's own work, which is the same with each build
-    [ "$mech" != jspi ] || for args in "typed" "typed --touch 1" "typed-pad --touch 1"; do
+    [ "$mech" != jspi ] || for args in "typed" "typed --touch 1 --taps 1" "typed-pad --touch 1"; do
         # shellcheck disable=SC2086
         set -- $args
         if timeout 240 node scripts/web-test-size.mjs --chrome "$CHROME" --url "${base}web-test/$1/" --wasm "$mech" "${@:2}" </dev/null; then

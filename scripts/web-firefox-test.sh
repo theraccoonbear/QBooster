@@ -96,7 +96,7 @@ if [ -n "$SAVES" ]; then
 fi
 if [ -n "$SIZES" ]; then
     for touch in 0 1; do
-        timeout 300 node scripts/web-test-size.mjs --firefox "$FIREFOX" --url "${base}apps/sss/?args=--no-telem" --touch "$touch" </dev/null
+        timeout 300 node scripts/web-test-size.mjs --firefox "$FIREFOX" --url "${base}apps/sss/?args=--no-telem" --touch "$touch" --taps "$touch" </dev/null
         [ $? -eq 0 ] || failed=1
     done
 fi
