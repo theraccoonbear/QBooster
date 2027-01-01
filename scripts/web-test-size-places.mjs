@@ -43,15 +43,15 @@ function place(sw, sh, ow, oh, { dpr = 1, view = false, whole = false, fsMode = 
       return c;
     },
   };
-  let spot = 'none', idle = null;
+  let spot = 'none', over = null, idle = null;
   const canvas = { ...style(), after() {} };
   Object.assign(s, { w: sw, h: sh, canvas, stage: { clientWidth: ow, clientHeight: oh, getBoundingClientRect: () => ({ left: 0, top: 0, width: ow, height: oh }) },
     fsMode, stretch, scale, touch: controls, sharp: null, smooth: false,
-    size: size ? { filled: () => view || whole, whole: () => whole, put: (p) => { spot = p; },
+    size: size ? { filled: () => view || whole, whole: () => whole, put: (p) => { spot = p; over = !!p?.over; },
       room: (i) => { idle = i; const n = !i + full; return n ? { long: n * b, short: b } : null; } } : null });
   qbrtWebLayout();
   const px = (k) => +parseFloat(canvas.style[k]).toFixed(2);
-  return { at: ['left', 'top', 'width', 'height'].map(px), spot: spot && spot !== 'none' ? [spot.x, spot.y, spot.w, spot.h] : spot, idle, sharp: made[0]?.drawn ?? null, rendering: canvas.style.imageRendering, game: controls?.L.game, link: link?.style.visibility };
+  return { at: ['left', 'top', 'width', 'height'].map(px), spot: spot && spot !== 'none' ? [spot.x, spot.y, spot.w, spot.h] : spot, over, idle, sharp: made[0]?.drawn ?? null, rendering: canvas.style.imageRendering, game: controls?.L.game, link: link?.style.visibility };
 }
 const apart = ([x, y, w, h], [x2, y2, w2, h2]) => x + w <= x2 + 0.01 || x2 + w2 <= x + 0.01 || y + h <= y2 + 0.01 || y2 + h2 <= y + 0.01;
 
@@ -71,8 +71,33 @@ for (const [sw, sh, ow, oh, dpr, want] of [
 check('a wide bar', place(640, 400, 1920, 950).spot, [1852, 4, 64, 32]);
 check('a narrow bar', place(640, 400, 1370, 800).spot, [1334, 4, 32, 64]);
 check('a bar above', place(640, 400, 1280, 880).spot, [1212, 4, 64, 32]);
-// a window that the screen would fill: whole numbers still, in what the buttons leave
-check('no room in the default', place(640, 400, 1280, 800).at, [300, 200, 640, 400]);
+// a window that the screen fills: it stays as large, and the buttons lie over its corner
+for (const [what, args, want] of [
+  ['the whole window', [640, 400, 1280, 800], [[0, 0, 1280, 800], [1212, 4, 64, 32], true]],
+  ['bars of 10 pixels', [640, 350, 1280, 720], [[0, 10, 1280, 700], [1212, 4, 64, 32], true]],
+  ['$RESIZE:STRETCH', [640, 400, 1280, 800, { stretch: true }], [[0, 0, 1280, 800], [1212, 4, 64, 32], true]],
+  ['a wide bar', [640, 400, 1920, 950], [[320, 75, 1280, 800], [1852, 4, 64, 32], false]],
+]) {
+  const r = place(...args);
+  check('no smaller in the default: ' + what, [r.at, r.spot, r.over], want);
+}
+// in every window the default is as large as without the buttons, which are there
+for (const [sw, sh] of [[640, 400], [320, 200], [640, 350], [640, 480], [960, 640], [800, 600]])
+  for (const stretch of [false, true])
+    for (const dpr of [1, 1.5]) {
+      const smaller = [], none = [];
+      for (let ow = 300; ow <= 2000; ow += 20)
+        for (let oh = 200; oh <= 1100; oh += 20) {
+          const r = place(sw, sh, ow, oh, { dpr, stretch }), was = place(sw, sh, ow, oh, { dpr, stretch, size: false });
+          if (r.at[2] !== was.at[2] || r.at[3] !== was.at[3])
+            smaller.push([ow, oh]);
+          if (!Array.isArray(r.spot) || !r.over && !apart(r.spot, r.at))
+            none.push([ow, oh]);
+        }
+      const what = `${sw} by ${sh}${stretch ? ' stretched' : ''} at ${dpr}`;
+      check(what + ': windows with another size', [smaller.length, smaller[0]], [0, null]);
+      check(what + ': windows without the buttons', [none.length, none[0]], [0, null]);
+    }
 // bars that are too narrow each, and wide enough together: the same size, beside the middle
 {
   const r = place(640, 400, 1330, 800);
@@ -96,6 +121,7 @@ for (const how of ['view', 'whole'])
 {
   const view = place(640, 400, 1280, 800, { view: true }), whole = place(640, 400, 1280, 800, { whole: true });
   check('filled without a bar: a strip for the buttons', [view.at, view.spot], [[0, 12, 1240, 775], [1244, 4, 32, 64]]);
+  check('which are not over it', view.over, false);
   check('full screen without a bar: the screen has all of it', [whole.at, whole.spot], [[0, 0, 1280, 800], null]);
   const program = place(720, 480, 1280, 800, { view: true, fsMode: 1 });
   check("the program's own full screen", [program.at, program.spot, program.sharp], [[0, 0, 1280, 800], null, null]);
@@ -112,14 +138,16 @@ for (const how of ['view', 'whole'])
 
 // over ?scale=
 check('?scale=1', place(640, 400, 1280, 800, { scale: 1 }).at, [320, 200, 640, 400]);
+check('?scale=1, filled without a bar: the way back is there', place(640, 400, 1280, 800, { scale: 1, view: true }).spot, [1244, 4, 32, 64]);
 check('?scale=1, filled', place(640, 480, 1280, 800, { scale: 1, view: true }).at, [106, 0, 1066.67, 800]);
 
-// sharp: the next whole number, at most 4, and only where the size is none
+// sharp: the next whole number, and only where the size is none
 const sharp = (...a) => { const r = place(...a); return [r.sharp, r.rendering]; };
 check('1.98 times', sharp(640, 480, 1920, 950, { view: true }), [[false, 1280, 960], 'pixelated']);
 check('1.96 device pixels at a zoom of 170%', sharp(960, 640, 1400, 552, { view: true, dpr: 1.7 }), [[false, 1920, 1280], 'pixelated']);
 check('exactly 2', sharp(640, 480, 1920, 960, { view: true }), [null, 'pixelated']);
-check('6.6 times', sharp(160, 120, 1920, 790, { view: true }), [[false, 640, 480], 'pixelated']);
+check('4.75 times', sharp(320, 200, 1920, 950, { view: true }), [[false, 1600, 1000], 'pixelated']);
+check('6.6 times', sharp(160, 120, 1920, 790, { view: true }), [[false, 1120, 840], 'pixelated']);
 check('smaller than the screen', sharp(1024, 768, 800, 400, { view: true }), [null, 'auto']);
 check('not over 16 million pixels', sharp(2560, 1440, 3000, 2000, { view: true }), [[false, 5120, 2880], 'pixelated']);
 
@@ -137,6 +165,11 @@ for (const [name, spec] of [['the pad', null], ['keys', { dpad: true, buttons: A
       check(what + ': clear', [r.at, ...Object.values(touch(w, h)).flat().filter((b) => b.w && !(b.w === r.game.w && b.h === r.game.h)).map((b) => [b.x, b.y, b.w, b.h])].every((b) => apart(r.spot, b)), true);
       check(what + ': the screen as large as without it', r.at.slice(2), was.at.slice(2));
     }
+// controls that leave the screen no bar: the button is over the screen, and over none of them
+{
+  const pad = (w, h) => ({ game: { x: 0, y: 0, w, h: h - 200 }, key: { x: 0, y: h - 200, w, h: 200 } }), r = place(640, 400, 400, 450, { touch: pad, b: 40 });
+  check('touch without a bar', [r.at, r.spot, r.over], [[0, 0, 400, 250], [356, 4, 40, 40], true]);
+}
 check('$RESIZE:STRETCH', place(640, 400, 1920, 950, { stretch: true }).idle, true);
 check('no full screen and nothing to fill', place(640, 400, 1920, 950, { stretch: true, full: false }).spot, 'none');
 

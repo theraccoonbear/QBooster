@@ -31,7 +31,7 @@ const LOOK = `(() => {
   const box = (e) => { const r = e?.getBoundingClientRect(); return r?.width && getComputedStyle(e).visibility !== 'hidden' ? [r.left, r.top, r.right, r.bottom] : null; };
   const s = Module.qbrtState(), [fill, full] = document.querySelectorAll('.qbrt-size button'), at = document.activeElement;
   return { stage: box(s.stage), canvas: box(s.canvas), sharp: box(s.sharp?.canvas), fill: box(fill), full: box(full), pressed: [fill, full].map((b) => b?.getAttribute('aria-pressed') === 'true').join(),
-    others: [...document.querySelectorAll('#stage [data-control], #credits, #mech')].map(box).filter(Boolean),
+    faint: +getComputedStyle(fill?.parentNode ?? document.body).opacity < 0.5, takes: !!fill && getComputedStyle(full.hidden ? fill : full).pointerEvents !== 'none', others: [...document.querySelectorAll('#stage [data-control], #credits, #mech')].map(box).filter(Boolean),
     whole: document.fullscreenElement === document.documentElement ? 'page' : document.fullscreenElement === s.stage ? 'program' : '', mode: s.fsMode,
     focus: at === fill ? 'fill' : at === full ? 'full' : at === document.body ? '' : at?.tagName, dpr: devicePixelRatio, w: s.w, h: s.h };
 })()`;
@@ -42,7 +42,29 @@ const RECORD = `(() => { const q = Module.qbrtState().events, push = q.push; win
 
 let page;
 const look = () => page.eval(LOOK);
-const got = async () => { await sleep(60); return page.eval('__got.splice(0)'); };
+// what it got since the last time: after that many, if any are to come, and two frames of the page
+const FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))';
+const got = async (count = 0) => {
+  await until(`${count} events`, () => page.eval(`__got.length >= ${count}`), 2000, 10).catch(() => {});
+  await page.eval(FRAMES);
+  return page.eval('__got.splice(0)');
+};
+// The pixels of the program's canvas that the one over it does not have, and a sum of all
+const SAME = `(() => { const s = Module.qbrtState(), { width: w, height: h } = s.canvas, c = s.sharp.canvas, n = c.width / w;
+  const all = (ctx) => new Uint32Array(ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height).data.buffer), a = all(s.ctx), b = all(s.sharp);
+  let other = 0, sum = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      sum = sum * 31 + a[y * w + x] | 0;
+      other += a[y * w + x] !== b[(y * n + (n >> 1)) * c.width + x * n + (n >> 1)];
+    }
+  return [other, sum]; })()`;
+// what is asked of the browser for full screen: by whom, with which keyboardLock; and of keyboard.lock()
+const ASKED = `{ window.__asked = [];
+  const was = Element.prototype.requestFullscreen, lock = navigator.keyboard?.lock;
+  if (was) Element.prototype.requestFullscreen = function (o) { __asked.push((this === document.documentElement ? 'page ' : 'program ') + (o?.keyboardLock ?? '')); return was.call(this, o); };
+  if (lock) Object.getPrototypeOf(navigator.keyboard).lock = function (keys) { __asked.push('lock ' + keys); return lock.call(this, keys); }; }`;
+const asked = async (what, ...want) => expect(what, await page.eval('__asked.splice(0)'), [...want, ...(await page.eval('!!navigator.keyboard?.lock') ? ['lock Escape'] : [])]);
 const tap = async (x, y) => { await page.finger('start', 1, x, y); await page.finger('end', 1); };
 const click = async (x, y) => {
   if (touch)
@@ -81,7 +103,7 @@ async function start(browser, init, url = opt.url) {
     at.searchParams.set('wasm', opt.wasm);
   // the size first, as the page asks for a touch screen when it loads. The desktop's leaves bars beside the screens of
   // the programs here: without one, full screen has no place for the buttons
-  page = await browser.page(new URL('config.js', at).href, init);
+  page = await browser.page(new URL('config.js', at).href, (init ?? '') + ';' + ASKED);
   await until('the tab', () => page.eval("location.pathname.endsWith('/config.js') && document.readyState === 'complete'").catch(() => false));
   if (touch)
     await page.touchScreen(390, 844);
@@ -135,8 +157,7 @@ async function mapped(how) {
   for (const [fx, fy] of touch ? [[0.25, 0.75], [0.97, 0.95]] : [[0.25, 0.75], [0.02, 0.03], [0.97, 0.98]]) {
     const at = [Math.round(x + (r - x) * fx), Math.round(y + (b - y) * fy)];
     await click(...at);
-    await sleep(touch ? 200 : 20);
-    const want = [Math.floor((at[0] - x) * w / (r - x)), Math.floor((at[1] - y) * h / (b - y))], e = (await got()).filter((g) => g.startsWith('button 1 '));
+    const want = [Math.floor((at[0] - x) * w / (r - x)), Math.floor((at[1] - y) * h / (b - y))], e = (await got(2)).filter((g) => g.startsWith('button 1 '));
     if (e.length !== 2 || !e.every((g, i) => { const [, , value, px, py] = g.split(' ').map(Number); return value === 1 - i && near(px, want[0]) && near(py, want[1]); }))
       wrong.push(`${want}: ${e}`);
   }
@@ -146,7 +167,7 @@ async function mapped(how) {
 async function typed(how) {
   await got();
   await key('KeyA', 'a');
-  expect(`${how}: a key for the program`, await got(), ['key 4 1', 'key 4 0']);
+  expect(`${how}: a key for the program`, await got(2), ['key 4 1', 'key 4 0']);
 }
 
 const desktop = {
@@ -165,6 +186,14 @@ const desktop = {
     expect('it is not smaller', l.canvas[2] - l.canvas[0] >= was.canvas[2] - was.canvas[0] - 41, true);
     await mapped('filled');
   },
+  async 'a new picture'() {
+    const [other, was] = await page.eval(SAME);
+    expect('pixels that the canvas over the screen has not', other, 0);
+    await key('KeyB', 'b');
+    let now = [];
+    await until('a new picture of the program', async () => (now = await page.eval(SAME))[1] !== was, 15000);
+    expect('the same of the new picture', now[0], 0);
+  },
   async 'after a reload'() {
     await page.eval('window.__old = 1');
     page.reload().catch(() => {});
@@ -178,15 +207,17 @@ const desktop = {
   },
   async 'full screen'() {
     for (const before of ['default', 'filled']) {
+      await page.eval('__asked.splice(0)');
       await press('full');
       await isWhole('page');
       await sleep(300);
+      await asked('the browser is asked to leave Escape to the program', 'page browser');
       const l = await placed('filled');
       expect('the buttons and the focus', [l.pressed, l.focus], ['false,true', '']);
       await mapped('full screen');
       await key('Escape');
       await sleep(500);
-      const stays = (await look()).whole === 'page', keys = await got();
+      const stays = (await look()).whole === 'page', keys = await got(stays ? 2 : 0);
       notes.push(stays ? 'Escape went to the program' : 'Escape left full screen');
       if (stays) {
         expect('Escape for the program', keys, ['key 41 1', 'key 41 0']);
@@ -242,7 +273,7 @@ const desktop = {
     await got();
     await shiftF6();
     await focus('after Shift+F6', 'fill');
-    expect('the program sees only Shift', await got(), ['key 225 1', 'key 225 0']);
+    expect('the program sees only Shift', await got(2), ['key 225 1', 'key 225 0']);
     await key('Enter');
     expect('Enter', (await look()).pressed, 'true,false');
     await focus('after Enter', '');
@@ -267,6 +298,36 @@ const desktop = {
       await focus('after it', '');
     }
     await typed('at the end');
+  },
+  async 'a window that the screen fills'() {
+    const { w, h } = await look(), at = (name) => look().then(({ [name]: [l, t, r, b] }) => [(l + r) / 2, (t + b) / 2]);
+    const faint = () => page.mouse('mouseMoved', w, h).then(() => changes('the buttons fade', (l) => l.faint && !l.takes)), there = () => changes('the buttons are there', (l) => !l.faint && l.takes);
+    await resize(2 * w, 2 * h, 1);
+    await changes('the window', (l) => near(l.stage[2], 2 * w));
+    await changes('the screen is as large as without the buttons', (l) => near(l.canvas[2] - l.canvas[0], 2 * w) && near(l.canvas[3] - l.canvas[1], 2 * h));
+    expect('both buttons, over it', (await look()).fill && apart((await look()).fill, (await look()).canvas), false);
+    await faint();
+    await got();
+    const spot = await at('fill');
+    await click(...spot);
+    expect('a press on a faint button is for the program', (await got(2)).map((g) => g.split(' ').slice(0, 3).join(' ')), ['button 1 1', 'button 1 0']);
+    expect('and does nothing else', (await look()).pressed, 'false,false');
+    await there();
+    await click(...spot);
+    await changes('the button that was seen', (l) => l.pressed === 'true,false');
+    expect('that press is not for the program', await got(), []);
+    await press('fill');
+    await changes('the default again', (l) => l.pressed === 'false,false' && near(l.canvas[2] - l.canvas[0], 2 * w));
+    await faint();
+    await shiftF6();
+    const l = await look();
+    expect('with the keyboard it is there at once', [l.focus, l.faint, l.takes], ['fill', false, true]);
+    await key('Escape');
+    await resize(1300, 900, 1);
+    await changes('the window before', (l) => near(l.stage[2], 1300));
+  },
+  async 'what they say'() {
+    expect('the titles and the key', await page.eval("[...document.querySelectorAll('.qbrt-size button')].map((b) => [b.getAttribute('aria-keyshortcuts'), /hold Escape/.test(b.title)].join())"), ['Shift+F6,false', 'Shift+F6,true']);
   },
   async 'another size of the window, and zoom'() {
     for (const how of ['default', 'filled']) {
@@ -297,9 +358,11 @@ const phone = {
       const without = await page.eval(`(() => { const e = qbrtPage.display.element, at = e.parentNode, c = Module.qbrtState().canvas, now = () => c.style.cssText; e.remove(); qbrtPage.display.place(); const was = now(); at.append(e); qbrtPage.display.place(); return was === now(); })()`);
       expect('the screen is where it is without the button', without, true);
       await got();
+      await page.eval('__asked.splice(0)');
       await press('full');
       await isWhole('page');
       await sleep(300);
+      await asked('no keys are asked for', 'page ');
       const f = await look();
       expect('the press is not for the program', (await got()).filter((g) => !g.startsWith('key')), []);
       expect('in full screen', [!!f.full, f.pressed, f.others.length > 0], [true, 'false,true', true]);
@@ -331,6 +394,15 @@ const other = {
     expect('the button', (await look()).pressed, 'true,false');
     await placed('filled');
     expect('errors', await page.eval('qbrtPage.errors'), '');
+  },
+  async 'a browser that cannot leave Escape to the program'(browser) {
+    await start(browser, "{ const was = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = function (o) { return o?.keyboardLock ? Promise.reject(new DOMException('no', 'NotSupportedError')) : was.call(this, o); }; }");
+    await plain();
+    await page.eval('__asked.splice(0)');
+    await press('full');
+    await isWhole('page');
+    await sleep(300);
+    await asked('it is asked again without', 'page browser', 'page ');
   },
   async 'no full screen for an element'(browser) {
     await start(browser, 'delete Element.prototype.requestFullscreen; Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false })');

@@ -480,7 +480,6 @@ addToLibrary({
         dst[i] = 0xFF000000 | (p & 0xFF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
       }
       s.ctx.putImageData(s.image, 0, 0);
-      qbrtWebSharpen();
       s.lost = false;
       s.drawn++;
     }

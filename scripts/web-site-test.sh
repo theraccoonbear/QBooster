@@ -92,8 +92,9 @@ for mech in jspi asyncify; do
         run 300 scripts/web-test-saves.mjs --url "${base}$SITE/apps/sss/" --wasm "$mech" runtime/tests/browser/sss-saves/*.json
     fi
     [ "$APPS" = 1 ] || continue
-    # the buttons for the display size on a game with a pad and on one with keys (docs/adr/1959-*.md)
-    for app in "sss/?args=--no-telem" "sss/?args=--no-telem --touch 1" "deepcable/ --touch 1"; do
+    # the buttons for the display size on a game with a pad and on one with keys (docs/adr/1959-*.md): the page's own
+    # work, which is the same with each build
+    [ "$mech" != jspi ] || for app in "sss/?args=--no-telem" "sss/?args=--no-telem --touch 1" "deepcable/ --touch 1"; do
         # shellcheck disable=SC2086
         run 240 scripts/web-test-size.mjs --wasm "$mech" --url "${base}site/apps/"$app
     done
