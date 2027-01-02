@@ -144,6 +144,12 @@ static const char *window_title(void) {
     return set_title ? set_title : "Untitled";
 }
 
+#if !QBRT_SDL2_MOBILE && !defined(__SWITCH__) && !defined(__vita__) && !defined(__WIIU__)
+#define WINDOW_HAS_SIZES 1 /* elsewhere the window is the display, which no program sizes */
+#else
+#define WINDOW_HAS_SIZES 0
+#endif
+
 /* The window's size, in the renderer's pixels (docs/adr/1701-*.md). The runtime
  * says what it should be (qbrt_plat_window_size) and is told every other size it
  * gets, whether from its user or from the system. The newest one waits here and not
@@ -151,8 +157,6 @@ static const char *window_title(void) {
 static int count_w = 640, count_h = 400; /* the size that the runtime counts with */
 static int told_w, told_h;               /* the last size the runtime was told, 0 when any may be told again */
 static int new_w, new_h, new_stays;      /* the size that waits, while qbrt_sdl2_resized, and its event's value */
-static int set_reached;                  /* the window has had the size last set */
-static Uint32 set_at;                    /* when that was */
 
 /* A window manager that insists on a size of its own answers each size set with
  * it. Told of that each time, the runtime would set its own again, and so on for
@@ -162,11 +166,9 @@ static Uint32 set_at;                    /* when that was */
  * slower than. */
 #define INSIST_MS 250u
 #define INSIST_TIMES 3
-
-#if !QBRT_SDL2_MOBILE && !defined(__SWITCH__) && !defined(__vita__) && !defined(__WIIU__)
-#define WINDOW_HAS_SIZES 1 /* elsewhere the window is the display, which no program sizes */
-#else
-#define WINDOW_HAS_SIZES 0
+#if WINDOW_HAS_SIZES
+static int set_reached; /* the window has had the size last set */
+static Uint32 set_at;   /* when that was */
 #endif
 
 static void size_changed(void) {
@@ -206,9 +208,13 @@ static void set_window_size(void) {
         w = (int)((int64_t)w * ww / ow);
         h = (int)((int64_t)h * wh / oh);
     }
+#if WINDOW_HAS_SIZES
     set_reached = 0;
+#endif
     SDL_SetWindowSize(win, w, h);
+#if WINDOW_HAS_SIZES
     set_at = SDL_GetTicks();
+#endif
     size_changed();
 #endif
 }
