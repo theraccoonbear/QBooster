@@ -87,8 +87,9 @@ checks both && checks jspi --wasm jspi && checks asyncify --wasm asyncify; check
 [ "$(cat "$T/both")" = "$(cat "$T/jspi" "$T/asyncify" | sort)" ]; check "web-test.sh: the two parts make the checks of the whole, each once" $?
 [ "$(grep -c -e '--wasm jspi' "$T/jspi")" -eq "$(wc -l <"$T/jspi")" ] && [ "$(wc -l <"$T/jspi")" -gt 30 ]; check "web-test.sh: --wasm jspi checks that build alone" $?
 only='web-load-test|--check nopromising'
-[ "$(sed 's/jspi/asyncify/g' "$T/jspi" | sort)" = "$(grep -vE -e "$only" "$T/asyncify")" ]; check "web-test.sh: --wasm asyncify makes the same checks of the other build" $?
+[ "$(grep -v web-test-size "$T/jspi" | sed 's/jspi/asyncify/g' | sort)" = "$(grep -vE -e "$only" "$T/asyncify")" ]; check "web-test.sh: --wasm asyncify makes the same checks of the other build" $?
 [ "$(grep -cE -e "$only" "$T/asyncify")" -eq 2 ]; check "web-test.sh: and the two that are for Asyncify alone" $?
+[ "$(grep -c web-test-size "$T/jspi")" -eq 3 ] && ! grep -q web-test-size "$T/asyncify"; check "web-test.sh: the display size is checked with JSPI alone" $?
 [ "$(grep -cE -e '--check (sss|sssnet|keepalive)( |$)|--name (curl_qb64_probe|http_queue_test)' "$T/jspi")" -eq 6 ]; check "web-test.sh: SSS and HTTP are among them" $?
 "$ROOT/scripts/web-test.sh" --wasm other </dev/null >/dev/null 2>&1; [ $? -eq 2 ]; check "web-test.sh: another build is refused" $?
 
