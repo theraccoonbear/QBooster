@@ -12,8 +12,9 @@
 #
 # Without a NAME, or by their names, it also builds and runs the C programs of
 # runtime/tests/window/ under SDL's dummy driver, without qb64pe: sdl_place
-# (_SCREENMOVE around a window's frame and in full screen) and late_sleep
-# (INPUT's last picture when a sleep comes back late).
+# (_SCREENMOVE around a window's frame and in full screen), sdl_resize (the
+# window's size and a window manager that insists on another, docs/adr/1701-*.md)
+# and late_sleep (INPUT's last picture when a sleep comes back late).
 #
 # A program writes the file "ready" when its screen is drawn and waits for the
 # file "done" (xshot makes it once the pictures are taken) before SYSTEM. Its
@@ -30,6 +31,9 @@
 # A program with a line "' place: yes" among the first four moves its window
 # (_SCREENMOVE): the window's place on the root window (-p) must be the same in
 # both. Without the line it is not compared: each opens where its library puts it.
+# A program with a line "' tolerance: N" among the first four shows one picture, whose
+# colour values may differ by at most N of 255: a filtered picture is not rounded alike
+# by two programs (resize_smooth).
 # So must the number of times it asked to be minimised (-m, _SCREENICON).
 # A program with "'> " lines is typed to: scripts/xinject.c, between xshot and the
 # program, plays them as in an input case (docs/adr/1055-*.md).
@@ -98,10 +102,10 @@ drivers=()
 if [ $# -gt 0 ]; then
     names=()
     for n in "$@"; do
-        case $n in sdl_place | late_sleep) drivers+=("$n") ;; *) names+=("$n") ;; esac
+        case $n in sdl_place | sdl_resize | late_sleep) drivers+=("$n") ;; *) names+=("$n") ;; esac
     done
 else
-    drivers=(sdl_place late_sleep)
+    drivers=(sdl_place sdl_resize late_sleep)
     names=()
     for f in conformance/window-text/*.bas; do
         n=${f##*/}
@@ -118,7 +122,8 @@ run_side() {
     [ -s "$OUT/$name-build/input.txt" ] && inject=("$OUT/xinject" "$OUT/$name-build/input.txt" --)
     (
         cd "$dir" || exit 2
-        export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 WINDOW_TEXT_BUILD=$build
+        # a $RESIZE:STRETCH window opens at the screen's size, as qb64pe's does (docs/adr/1054-*.md)
+        export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy QBRT_WINDOW_REQUIRED=1 QBRT_WINDOW_ENLARGE=0 WINDOW_TEXT_BUILD=$build
         # shellcheck disable=SC2086
         timeout "$RUN_LIMIT" "$XVFB_RUN" -a -s "-screen 0 1280x1024x24" \
             "$OUT/xshot" $SHOT_FLAGS $xflags -t "$dir/title.txt" -I "$dir/icon.txt" -p "$dir/place.txt" -m "$dir/minimise.txt" -o "$dir/pics" -l "$dir/shots.txt" "$dir/ready" "$dir/done" -- ${inject[@]+"${inject[@]}"} "$dir/prog" ${arg:+"$arg"} \
@@ -137,9 +142,22 @@ run_side() {
     return 0
 }
 
-# run_arg NAME ARG XFLAGS ICON PLACE: the verdict of one run of a program, into $OUT/NAME-TAG/verdict.txt
+# near DIR N: 0 when both sides showed one picture, of one size, with no byte more than N apart
+near() {
+    local a b
+    a=("$1"/oracle/pics/*)
+    b=("$1"/prog/pics/*)
+    [ ${#a[@]} -eq 1 ] && [ ${#b[@]} -eq 1 ] && [ "$(awk '{print $2}' "$1/oracle/set.txt")" = "$(awk '{print $2}' "$1/prog/set.txt")" ] &&
+        { cmp -l "${a[0]}" "${b[0]}" 2>&1 || true; } | awk -v n="$2" '
+            function dec(o) { return int(o / 100) * 64 + int(o % 100 / 10) * 8 + o % 10 }
+            NF != 3 { bad = 1; next }
+            { d = dec($2) - dec($3); if (d > n || d < -n) bad = 1 }
+            END { exit bad }'
+}
+
+# run_arg NAME ARG XFLAGS ICON PLACE TOLERANCE: the verdict of one run of a program, into $OUT/NAME-TAG/verdict.txt
 run_arg() {
-    local name=$1 arg=$2 xflags=$3 icon=$4 place=$5 tag dir r1 r2 m1 m2
+    local name=$1 arg=$2 xflags=$3 icon=$4 place=$5 tolerance=$6 tag dir r1 r2 m1 m2
     tag=${arg:-run}
     tag=${tag//[^A-Za-z0-9_-]/_}
     dir="$OUT/$name-$tag"
@@ -171,7 +189,7 @@ run_arg() {
             echo "FAIL $name${arg:+ [$arg]}: asked to be minimised: qb64pe $(cat "$dir/oracle/minimise.txt") times; qbooster $(cat "$dir/prog/minimise.txt") times"
         elif [ -n "$place" ] && ! cmp -s "$dir/oracle/place.txt" "$dir/prog/place.txt"; then
             echo "FAIL $name${arg:+ [$arg]}: the windows' places differ: qb64pe '$(cat "$dir/oracle/place.txt")'; qbooster '$(cat "$dir/prog/place.txt")'"
-        elif cmp -s "$dir/oracle/set.txt" "$dir/prog/set.txt"; then
+        elif cmp -s "$dir/oracle/set.txt" "$dir/prog/set.txt" || { [ -n "$tolerance" ] && near "$dir" "$tolerance"; }; then
             echo "ok   $name${arg:+ [$arg]} ($(wc -l <"$dir/oracle/set.txt") pictures, $(awk 'NR==1{print $2}' "$dir/oracle/set.txt"), title '$(head -n 1 "$dir/oracle/title.txt")'${icon:+, icon $(head -n 1 "$dir/prog/icon.txt")}${place:+, at $(cat "$dir/prog/place.txt")}$(grep -vx 0 "$dir/prog/minimise.txt" | sed 's/.*/, minimised &/'))"
         else
             echo "FAIL $name${arg:+ [$arg]}: the windows differ"
@@ -201,7 +219,7 @@ for name in ${drivers[@]+"${drivers[@]}"}; do
             echo "ok   $name ($(grep -c '^ok ' "$dir/out.txt") checks)"
         else
             echo "FAIL $name"
-            head -n 20 "$dir/out.txt" "$dir/err.txt"
+            cat "$dir/out.txt" "$dir/err.txt" | grep -v '^ok ' | head -n 40
             fail=$((fail + 1))
         fi
     fi
@@ -218,6 +236,7 @@ for name in ${names[@]+"${names[@]}"}; do
     xflags=$(sed -n "1,4s/^' xshot: //p" "$src")
     icon=$(sed -n "1,4s/^' icon: //p" "$src")
     place=$(sed -n "1,4s/^' place: //p" "$src")
+    tolerance=$(sed -n "1,4s/^' tolerance: //p" "$src")
     if [ -n "$argline" ]; then
         IFS='|' read -r -a args <<<"$argline"
     else
@@ -248,7 +267,7 @@ for name in ${names[@]+"${names[@]}"}; do
         while [ "$(jobs -r | wc -l)" -ge "$JOBS" ]; do
             wait -n
         done
-        run_arg "$name" "$arg" "$xflags" "$icon" "$place" &
+        run_arg "$name" "$arg" "$xflags" "$icon" "$place" "$tolerance" &
         verdicts+=("$OUT/$name-$tag/verdict.txt")
     done
     wait

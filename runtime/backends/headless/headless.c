@@ -415,6 +415,17 @@ void qbrt_plat_window_resize(int mode) {
     (void)mode;
 }
 
+void qbrt_plat_window_size(int w, int h) {
+    (void)w;
+    (void)h;
+}
+
+int qbrt_plat_window_enlarge(int w, int h) {
+    (void)w;
+    (void)h;
+    return 0;
+}
+
 void qbrt_plat_fullscreen_request(int mode, int smooth) {
     (void)mode;
     (void)smooth;

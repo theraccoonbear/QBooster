@@ -32,6 +32,8 @@
 #define qbrt_plat_clipboard_set_text qbrt_headless_clipboard_set_text
 #define qbrt_plat_clipboard_text qbrt_headless_clipboard_text
 #define qbrt_plat_window_resize qbrt_headless_window_resize
+#define qbrt_plat_window_size qbrt_headless_window_size
+#define qbrt_plat_window_enlarge qbrt_headless_window_enlarge
 #define qbrt_plat_fullscreen_request qbrt_headless_fullscreen_request
 #define qbrt_plat_fullscreen_mode qbrt_headless_fullscreen_mode
 #define qbrt_plat_desktop_size qbrt_headless_desktop_size
@@ -87,6 +89,7 @@ typedef struct qbrt_sdl2_frame {
 } qbrt_sdl2_frame;
 typedef struct qbrt_sdl2_input {
     qbrt_input_event *ev;
+    int size_only;      /* in, 1: fetch only a size that waits, without reading the events */
     int got;
 } qbrt_sdl2_input;
 typedef struct qbrt_sdl2_pad {
@@ -112,7 +115,8 @@ typedef struct qbrt_sdl2_move {
     int middle;         /* 1: to the middle of the display, x and y unused */
 } qbrt_sdl2_move;
 typedef struct qbrt_sdl2_size {
-    int w, h;           /* out */
+    int w, h;           /* out; op_size: in; op_enlarge: in, the screen's */
+    int times;          /* op_enlarge: out */
 } qbrt_sdl2_size;
 typedef struct qbrt_sdl2_message {
     const qbrt_dialog *d;
@@ -129,7 +133,9 @@ void qbrt_sdl2_op_move(void *move);           /* _SCREENMOVE: qbrt_sdl2_move */
 void qbrt_sdl2_op_minimise(void *unused);     /* _SCREENICON */
 void qbrt_sdl2_op_clipboard_set(void *text);  /* _CLIPBOARD$ = text$: a const char * */
 void qbrt_sdl2_op_clipboard_get(void *text);  /* _CLIPBOARD$: a char **, out: malloc'ed or NULL */
-void qbrt_sdl2_op_resize(void *mode);         /* $RESIZE:ON, STRETCH, SMOOTH: an int * */
+void qbrt_sdl2_op_resize(void *mode);         /* $RESIZE and _RESIZE, a QBRT_RESIZE_*: an int * */
+void qbrt_sdl2_op_size(void *size);           /* qbrt_sdl2_size: the window's size from the runtime */
+void qbrt_sdl2_op_enlarge(void *size);        /* qbrt_sdl2_size: qbrt_plat_window_enlarge */
 void qbrt_sdl2_op_fullscreen(void *fs);       /* qbrt_sdl2_fullscreen: a request */
 void qbrt_sdl2_op_fullscreen_mode(void *fs);  /* qbrt_sdl2_fullscreen: the mode in effect */
 void qbrt_sdl2_op_desktop(void *size);        /* qbrt_sdl2_size: the display's size, 0 without video */
@@ -155,6 +161,7 @@ void qbrt_sdl2_keep_status(int open);
 /* Written by the host operations, read by program.c between them. */
 extern int qbrt_sdl2_video;          /* 1 video started, -1 failed or shut down, 0 not tried */
 extern int qbrt_sdl2_clipboard;      /* the same for video started by _CLIPBOARD$, with no window */
+extern int qbrt_sdl2_resized;        /* a size of the window's waits for qbrt_sdl2_op_input (size_only) */
 extern int qbrt_sdl2_closes;         /* close requests not yet taken by program.c */
 extern uint64_t qbrt_sdl2_last_show; /* when the window last showed a frame */
 #endif

@@ -1,5 +1,6 @@
 ' $RESIZE:STRETCH: a resize that changes the window's shape is followed by one to the screen's shape, by the edge that moved more; _RESIZE reads -1 and _SCALEDWIDTH and _SCALEDHEIGHT are the window's size; input injected (docs/adr/1055-*.md)
 ' window
+' env: QBRT_WINDOW_ENLARGE=0
 '> wait s1
 '> resize 480 200
 '> wait s2

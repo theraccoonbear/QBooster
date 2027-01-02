@@ -93,6 +93,9 @@ int32_t qbrt_scaledheight(void);   /* _SCALEDHEIGHT */
 /* For a backend without a window of its own: how many window pixels a screen
  * pixel takes in the window that _SCALEDWIDTH and _SCALEDHEIGHT describe. */
 void qbrt_gfx_window_scale(float *x_scale, float *y_scale);
+/* Gives the window the size that the frame and the _RESIZE state ask for
+ * (docs/adr/1701-*.md), for a backend about to show a frame of automatic display. */
+void qbrt_gfx_window_settle(void);
 void qbrt_mouseshow(void);         /* _MOUSESHOW: no cursor to show headless */
 float qbrt_mousex(void);           /* _MOUSEX */
 float qbrt_mousey(void);           /* _MOUSEY */

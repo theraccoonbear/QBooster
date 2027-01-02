@@ -975,6 +975,7 @@ void qbrt_display(void) {
     if (!screen_hide) {
         autodisplay = 0;
         im = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+        qbrt_gfx_window_frame(); /* first, so that a window opens at its size */
         if (im->compatible_mode == 32)
             qbrt_plat_present_frame(im->px, im->width, im->height);
         else if (im->px8) {
@@ -987,7 +988,6 @@ void qbrt_display(void) {
             if (conv)
                 qbrt_plat_present_window(conv, tw, th);
         }
-        qbrt_gfx_window_frame();
     }
     qbrt_yield(QBRT_YIELD_FRAME);
 }

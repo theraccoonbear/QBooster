@@ -1,0 +1,5 @@
+start-1  0  320  200 scaled 320  200 
+enlarged-1  0  640  400 scaled 640  400 
+square pixels-1  0  1280  1024 scaled 1280  800 
+off-1  0  320  200 scaled 320  200 
+later 0  0  320  200 scaled 320  200 

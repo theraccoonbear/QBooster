@@ -338,6 +338,18 @@ void qbrt_plat_window_resize(int mode) {
     qbrt_browser_js_resize(mode);
 }
 
+/* The page has the say over the canvas's size (#701). */
+void qbrt_plat_window_size(int w, int h) {
+    (void)w;
+    (void)h;
+}
+
+int qbrt_plat_window_enlarge(int w, int h) {
+    (void)w;
+    (void)h;
+    return 0;
+}
+
 void qbrt_plat_fullscreen_request(int mode, int smooth) {
     qbrt_browser_js_fullscreen_request(mode, smooth);
 }
