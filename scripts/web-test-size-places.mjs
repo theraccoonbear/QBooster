@@ -1,5 +1,6 @@
 // Where browser.js puts the screen and the buttons for its size (docs/adr/1959-*.md), without a browser: the layout
 // functions of runtime/backends/browser/browser.js with a stand-in for the page. In a browser: scripts/web-test-size.mjs.
+// And the sizes that a program with $RESIZE:ON is told, and where its screen is (docs/adr/1701-*.md).
 //
 // usage: node scripts/web-test-size-places.mjs
 // Run by scripts/web-site-test.sh; exits 1 when a check fails.
@@ -12,7 +13,7 @@ globalThis.qbrtTouch = require('../runtime/backends/browser/touch.js');
 
 let lib;
 new Function('addToLibrary', readFileSync(new URL('../runtime/backends/browser/browser.js', import.meta.url), 'utf8'))((l) => { lib = l; });
-for (const name of ['qbrtWeb', 'qbrtWebFit', 'qbrtWebBox', 'qbrtWebApart', 'qbrtWebLayout', 'qbrtWebSpot', 'qbrtWebSharp', 'qbrtWebSharpen'])
+for (const name of ['qbrtWeb', 'qbrtWebFit', 'qbrtWebBox', 'qbrtWebApart', 'qbrtWebLayout', 'qbrtWebSpot', 'qbrtWebSharp', 'qbrtWebSharpen', 'qbrtWebPart', 'qbrtWebUnit', 'qbrtWebWanted', 'qbrtWebResize', 'qbrtWebResizeAgain'])
   globalThis[name] = lib['$' + name];
 const s = qbrtWeb;
 
@@ -27,7 +28,7 @@ const check = (what, got, want) => {
 
 // Lays out a screen of sw by sh in a stage of ow by oh with b pixels for a button; credits: the box of that link.
 // at: the screen's place, spot: that of the buttons, sharp: how many times the second canvas is as large
-function place(sw, sh, ow, oh, { dpr = 1, view = false, whole = false, fsMode = 0, stretch = false, scale = 0, touch = null, credits = null, b = 32, full = true, size = true } = {}) {
+function place(sw, sh, ow, oh, { dpr = 1, view = false, whole = false, fsMode = 0, stretch = false, scale = 0, touch = null, credits = null, b = 32, full = true, size = true, strip = b + 8, resizes = false } = {}) {
   const made = [];
   const style = () => ({ style: {} });
   window.devicePixelRatio = dpr;
@@ -46,8 +47,8 @@ function place(sw, sh, ow, oh, { dpr = 1, view = false, whole = false, fsMode = 
   let spot = 'none', over = null, idle = null;
   const canvas = { ...style(), after() {} };
   Object.assign(s, { w: sw, h: sh, canvas, stage: { clientWidth: ow, clientHeight: oh, getBoundingClientRect: () => ({ left: 0, top: 0, width: ow, height: oh }) },
-    fsMode, stretch, scale, touch: controls, sharp: null, smooth: false,
-    size: size ? { filled: () => view || whole, whole: () => whole, put: (p) => { spot = p; over = !!p?.over; },
+    fsMode, stretch, scale, touch: controls, sharp: null, smooth: false, resizes,
+    size: size ? { filled: () => view || whole, whole: () => whole, strip: () => strip, put: (p) => { spot = p; over = !!p?.over; },
       room: (i) => { idle = i; const n = !i + full; return n ? { long: n * b, short: b } : null; } } : null });
   qbrtWebLayout();
   const px = (k) => +parseFloat(canvas.style[k]).toFixed(2);
@@ -172,6 +173,117 @@ for (const [name, spec] of [['the pad', null], ['keys', { dpad: true, buttons: A
 }
 check('$RESIZE:STRETCH', place(640, 400, 1920, 950, { stretch: true }).idle, true);
 check('no full screen and nothing to fill', place(640, 400, 1920, 950, { stretch: true, full: false }).spot, 'none');
+
+// --- a program whose window can change its size: the sizes that it is told ---
+let timers = [];
+globalThis.setTimeout = (fn, ms) => timers.push([fn, ms]);
+globalThis.clearTimeout = (id) => { if (id) timers[id - 1] = null; };
+const events = [];
+globalThis.HEAP32 = { set: (e) => events.push(e) };
+const poll = () => { const n = events.length; lib.qbrt_browser_js_poll_input(0); return events[n] ?? null; };
+const fire = () => { const due = timers.filter(Boolean); timers = []; due.forEach(([fn]) => fn()); return due.map(([, ms]) => ms); };
+const begin = (w, h) => { timers = []; Object.assign(s, { base: { w, h }, told: [w, h], next: null, sizes: [], events: [], sizesGiven: 0, shell: null, pace: { waits: () => true } }); };
+const IDE = { resizes: true, strip: 0 };
+// what a program with a first screen of sw by sh is told in a stage of ow by oh, and the place of a screen of that size
+function told(sw, sh, ow, oh, o = {}) {
+  begin(sw, sh);
+  place(sw, sh, ow, oh, { ...IDE, ...o });
+  fire();
+  const e = poll(), size = e ? e.slice(4) : null;
+  return [size, size && place(...size, ow, oh, { ...IDE, ...o }).at];
+}
+for (const [what, args, want] of [
+  ['as large as the stage', [960, 640, 1160, 800], [[1160, 800], [0, 0, 1160, 800]]],
+  ['a zoom changes the stage only', [960, 640, 1450, 1000, { dpr: 0.8 }], [[1450, 1000], [0, 0, 1450, 1000]]],
+  ['the size that it has', [960, 640, 960, 640], [null, null]],
+  ['a stage narrower than the first screen', [960, 640, 480, 640], [[960, 1280], [0, 0, 480, 640]]],
+  ['a stage of the same shape as the first screen, and smaller', [960, 640, 480, 320], [null, null]],
+  ['?scale=2', [960, 640, 2400, 1600, { scale: 2 }], [[1200, 800], [0, 0, 2400, 1600]]],
+  ['?scale=2 in a small stage: never below the first', [960, 640, 1160, 800, { scale: 2 }], [null, null]],
+  ['a strip at the side for the buttons', [640, 400, 1280, 700, { strip: 40 }], [[1240, 700], [0, 0, 1240, 700]]],
+  ['a strip above', [640, 400, 1000, 900, { strip: 40 }], [[1000, 860], [0, 40, 1000, 860]]],
+  ['above the credits', [640, 400, 1280, 800, { credits: { x: 5, y: 780, w: 110, h: 15 } }], [[1280, 780], [0, 0, 1280, 780]]],
+  ['all of it in full screen', [640, 400, 1280, 800, { strip: 40, whole: true, credits: { x: 5, y: 780, w: 110, h: 15 } }], [[1280, 800], [0, 0, 1280, 800]]],
+  ['4 million pixels', [960, 640, 2500, 1600], [[2500, 1600], [0, 0, 2500, 1600]]],
+  ['four times as many: each twice as large', [960, 640, 5000, 3200], [[2500, 1600], [0, 0, 5000, 3200]]],
+])
+  check('told: ' + what, told(...args), want);
+{
+  const wrong = [];
+  for (let ow = 200; ow <= 6000; ow += 97)
+    for (let oh = 200; oh <= 3500; oh += 89)
+      for (const scale of [0, 1, 2, 1.5]) {
+        begin(960, 640);
+        place(960, 640, ow, oh, { ...IDE, scale });
+        const c = qbrtWebUnit(qbrtWebPart()), [w, h] = qbrtWebWanted(), at = place(w, h, ow, oh, { ...IDE, scale }).at;
+        if (w < 960 || h < 640 || w > 960 && (w * c > ow + 0.02 * c || (w + 1) * c <= ow - 0.02 * c) || h > 640 && (h * c > oh + 0.02 * c || (h + 1) * c <= oh - 0.02 * c) || w > 960 && h > 640 && w * h > 4.1e6 || (!scale || w > 960 && h > 640) && (at[2] > ow + 0.5 || at[3] > oh + 0.5))
+          wrong.push([ow, oh, scale, w, h, at]);
+      }
+  check('in every window: the largest size that fits, not below the first, seen whole', [wrong.length, wrong[0]], [0, null]);
+}
+// when it is told
+{
+  begin(960, 640);
+  const at = (ow, oh, o) => { place(s.w ?? 960, s.h ?? 640, ow, oh, { ...IDE, ...o }); };
+  s.w = 960, s.h = 640;
+  at(1100, 700);
+  at(1160, 800);
+  at(1160, 800);
+  check('not at once', [poll(), timers.filter(Boolean).length], [null, 1]);
+  check('after 100 ms', fire(), [100]);
+  s.events.push([1, 2, 3, 0, 0, 0]);
+  check('the newest only, and before a key', [poll(), poll(), poll()], [[5, 0, 0, 0, 1160, 800], [1, 2, 3, 0, 0, 0], null]);
+  // whatever it answers, it is not told anything again
+  for (const [w, h] of [[1160, 800], [640, 400], [3000, 2000], [1, 1], [960, 640]]) {
+    s.w = w, s.h = h;
+    at(1160, 800);
+    check(`the answer ${w} by ${h}`, [fire(), poll(), s.sizesGiven], [[], null, 1]);
+  }
+  at(1300, 900);
+  at(1160, 800);
+  check('back before it was told', [fire(), poll()], [[], null]);
+  at(1300, 900);
+  fire();
+  at(1160, 800);
+  check('back before it asked', [poll(), fire(), poll()], [null, [], null]);
+  for (const [what, o] of [['_RESIZE OFF', { resizes: false }], ['its own full screen', { fsMode: 1 }], ['touch controls', { touch: (w, h) => ({ game: { x: 0, y: 0, w, h: h / 2 } }) }]]) {
+    at(1300, 900);
+    at(1300, 900, o);
+    check('not with ' + what, [fire(), poll()], [[], null]);
+    at(1300, 900);
+    check('but afterwards: ' + what, [fire(), poll()], [[100], [5, 0, 0, 0, 1300, 900]]);
+    at(1160, 800);
+    fire();
+    poll();
+  }
+  at(0, 0);
+  check('not in a stage that is not shown', [fire(), poll()], [[], null]);
+  let asked = 0;
+  s.shell = { resized: () => asked++ };
+  s.w = 960, s.h = 640;
+  qbrtWebResizeAgain();
+  check('once more: by way of the size it has', [poll(), poll(), poll(), asked], [[5, 0, 0, 0, 960, 640], [5, 0, 0, 0, 1160, 800], null, 0]);
+  at(1300, 900);
+  qbrtWebResizeAgain();
+  check('not once more while a new one waits', [poll(), fire(), poll(), asked], [null, [100], [5, 0, 0, 0, 1300, 900], 1]);
+}
+// where the screen is that does not follow: as without the sizes, or larger; and when filling the window is of use
+for (const [what, args, want] of [
+  ['too small for twice', [960, 640, 1400, 900, IDE], [[220, 130, 960, 640], false]],
+  ['at twice, without room for the strip: as ever', [640, 400, 1280, 800, { ...IDE, strip: 40 }], [[0, 0, 1280, 800], false]],
+  ['at twice', [640, 400, 1400, 900, IDE], [[60, 50, 1280, 800], false]],
+  ['as large as the stage', [1160, 800, 1160, 800, IDE], [[0, 0, 1160, 800], true]],
+  ['a little smaller', [1152, 800, 1160, 800, IDE], [[4, 0, 1152, 800], true]],
+  ['larger than the stage', [1300, 900, 1160, 800, IDE], [[-70, -50, 1300, 900], false]],
+  ['without _RESIZE ON', [1160, 800, 1160, 800, {}], [[0, 0, 1160, 800], false]],
+]) {
+  begin(...(args[0] === 640 ? [640, 400] : [960, 640]));
+  const r = place(...args);
+  check('the place: ' + what, [r.at, r.idle], want);
+}
+begin(960, 640);
+check('filled, when asked for', place(960, 640, 1400, 900, { ...IDE, view: true }).at.slice(2).map(Math.round), [1350, 900]);
+check('sharp at 1.25 device pixels', [place(1160, 800, 1160, 800, { ...IDE, dpr: 1.25 }).sharp, place(1160, 800, 1160, 800, IDE).sharp], [[false, 2320, 1600], null]);
 
 console.log(`web-test-size-places: ${checks} checks, ${failures} failed`);
 process.exit(failures ? 1 : 0);

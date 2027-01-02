@@ -98,9 +98,11 @@ END SUB
 
 ' While the IDE waits for a key in the editor: -1 when the page has a file of the person's device to open
 ' (docs/adr/1916-*.md, tools/web-ide/files.mjs). It is then opened as a file is that was dropped on the window.
+' And when the page asks, tells it that the IDE is here (docs/adr/1701-*.md, tools/web-ide/commands.mjs).
 FUNCTION web_ide_open&
     DIM web_ide_file AS LONG
     IF web_ide_passing <> 0 AND idecompiling = 0 THEN web_ide_passing = 0: web_ide_file = SHELL("web-ide-passed")
+    IF _FILEEXISTS("internal/temp/web-ide.grid") THEN KILL "internal/temp/web-ide.grid": web_ide_file = SHELL("web-ide-grid")
     ' the last one was opened or, with Cancel at the question about unsaved text, not
     web_ide_device = 0
     IF _FILEEXISTS("internal/temp/web-ide.open") = 0 THEN EXIT FUNCTION

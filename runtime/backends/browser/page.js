@@ -400,6 +400,7 @@
   var display = page.display = (function () {
     var framed = cfg.filled !== undefined, root = document.documentElement, key = 'qbooster:size:' + storageKey();
     var view = false, unit = coarse ? 40 : 32, down = '', over = false, held = false, soon = 0, later = 0;
+    var finger = touch === 'on' || touch === 'auto' && coarse, own = false, above = null;
     var el = document.createElement('div');
     el.id = 'size';
     el.className = 'qbrt-size';
@@ -509,10 +510,17 @@
       // What browser.js needs for the buttons in the stage: their length and height in a row, or null. idle: the screen
       // fills its part of the window without the first one
       room: function (idle) {
-        fill.hidden = idle;
-        var count = !idle + !full.hidden;
-        el.hidden = !count;
+        own = idle;
+        var count = show();
         return framed || !count || el.parentNode !== stage ? null : { long: count * unit, short: unit };
+      },
+      // The same strip at all times, for a program whose window can change its size (docs/adr/1701-*.md): what it is told
+      // must not go by where its screen is
+      strip: function () { return framed || el.parentNode !== stage ? 0 : unit + 8; },
+      // Another program lies over the stage's and has the buttons: whether it fills the page by itself. null: none
+      cover: function (fills) {
+        above = fills;
+        show();
       },
       put: function (at) {
         el.style.visibility = at ? '' : 'hidden';
@@ -529,8 +537,16 @@
     if (framed)
       return api;
 
+    // how many of the buttons there are
+    function show() {
+      fill.hidden = above === null ? own : above || finger;
+      var count = !fill.hidden + !full.hidden;
+      el.hidden = !count;
+      return count;
+    }
+
     full.hidden = !document.fullscreenEnabled || !root.requestFullscreen;
-    api.room(touch === 'on' || touch === 'auto' && coarse);
+    api.room(finger);
     try {
       view = localStorage.getItem(key) === 'view';
     } catch (e) {}

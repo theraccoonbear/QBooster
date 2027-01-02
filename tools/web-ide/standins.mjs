@@ -5,11 +5,6 @@
 // value replaces the word, with call its arguments in parentheses too, outside strings and comments. uses is how often
 // each file of the pinned source has it.
 export const STANDINS = [
-  {"word":"_RESIZE OFF","value":"web_ide_nothing","issue":701,"uses":{"ide/ide_methods.bas":4}},
-  {"word":"_RESIZE ON","value":"web_ide_nothing","issue":701,"uses":{"ide/ide_methods.bas":2}},
-  {"word":"_RESIZE","value":"0","issue":701,"uses":{"ide/ide_methods.bas":7}},
-  {"word":"_RESIZEWIDTH","value":"0","issue":701,"uses":{"ide/ide_methods.bas":1}},
-  {"word":"_RESIZEHEIGHT","value":"0","issue":701,"uses":{"ide/ide_methods.bas":1}},
   {"word":"_WINDOWHASFOCUS","value":"-1","issue":702,"uses":{"ide/ide_methods.bas":8}},
   {"word":"_OPENHOST","value":"0","call":true,"issue":342,"uses":{"ide/ide_methods.bas":2}},
   {"word":"_OPENCONNECTION","value":"0","call":true,"issue":342,"uses":{"ide/ide_methods.bas":1}},

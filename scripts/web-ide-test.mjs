@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 import { Browser as Firefox } from './web-bidi.mjs';
 import { Browser, sleep, until } from './web-cdp.mjs';
 import { VIEW } from './web-test-keyboard.mjs';
+import { COST, resizes } from './web-test-resize.mjs';
 
 const opt = {}, names = [];
 for (let i = 2; i < process.argv.length; i++) {
@@ -79,6 +80,12 @@ const SCREEN = `(() => {
   return rows;
 })()`;
 
+// In the page: the columns and rows of the IDE, and those that its part of the page has room for: characters of 8 by 16
+// pixels, each a pixel of the page or as ?scale= says, smaller where 120 by 40 would not fit (docs/adr/1701-*.md)
+const GRID = `(() => { const s = Module.qbrtState(), g = s.stage.getBoundingClientRect(), link = document.getElementById('credits').getBoundingClientRect();
+  const w = s.stage.clientWidth, h = (!document.fullscreenElement && link.width ? link.top : g.bottom) - g.top, c = +new URLSearchParams(location.search).get('scale') || Math.min(1, w / 960, h / 640);
+  return { is: s.w / 8 + ' by ' + s.h / 16, want: Math.max(120, Math.floor(w / c / 8 + .001)) + ' by ' + Math.max(40, Math.floor(h / c / 16 + .001)) }; })()`;
+
 const SHIFTED = Object.fromEntries([...'~!@#$%^&*()_+{}|:"<>?'].map((c, i) => [c, '`1234567890-=[]\\;\',./'[i]]));
 const CODES = { ' ': 'Space', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote', ',': 'Comma', '.': 'Period', '/': 'Slash', '`': 'Backquote' };
 const codeOf = (c) => CODES[c] ?? (/^[a-z]$/.test(c) ? 'Key' + c.toUpperCase() : /^\d$/.test(c) ? 'Digit' + c : c);
@@ -91,7 +98,8 @@ class Ide {
   // args: what the IDE is started with. No address can say that, so they go in as if they were the build's.
   // query: more of the address; phone: on a phone's screen, upright
   // silent: without sound, as Firefox does not slow down the timers of a page that has it on
-  async open(browser, files = {}, args = '', query = '', { phone = false, silent = false } = {}) {
+  // plain: without ?scale=1
+  async open(browser, files = {}, args = '', query = '', { phone = false, silent = false, plain = false } = {}) {
     const t = this;
     t.phone = phone;
     t.chrome = browser;
@@ -99,7 +107,7 @@ class Ide {
     t.browser = { grant: (...permissions) => t.page.send('Browser.grantPermissions', { permissions }) };
     browser.log = (line) => t.log.push(line);
     t.requests = [];
-    t.address = opt.url + (phone ? '?' : '?scale=1') + query;
+    t.address = opt.url + (phone || plain ? '?' : '?scale=1') + query;
     t.page = await browser.page(t.address, `window.__runs = [];
       if (${JSON.stringify(args)} && window === top) {
         let config;
@@ -175,9 +183,29 @@ class Ide {
       await t.page.mouse('mousePressed', 640, 700, 'left');
       await t.page.mouse('mouseReleased', 640, 700, 'left');
     }
-    await until('the IDE', () => t.page.eval('window.qbrtPage.frames() > 0 && document.getElementById("canvas").width === 960'), 60000);
+    await until('the IDE', () => t.page.eval('window.qbrtPage.frames() > 0 && document.getElementById("canvas").width >= 960'), 60000);
     t.shown = Date.now() - start;
+    await t.grown();
     await t.settled();
+  }
+
+  // The IDE has the columns and rows that its part of the page has room for. Not while it asks whether it is to recover a
+  // program; and a phone's has always 120 by 40
+  async grown(what = 'the grid', ms = 20000) {
+    if (this.phone)
+      return;
+    let g;
+    await until(what, async () => {
+      g = await this.ide(GRID);
+      return g.is === g.want || (await this.lines()).some((l) => /Recover program/.test(l));
+    }, ms).catch((e) => { throw new Error(`${e.message}: ${g?.is}, not ${g?.want}`); });
+    return g.is;
+  }
+
+  // the browser's window gets this size; ratio: with a zoom, which makes it smaller in the page's pixels
+  resize(width, height, ratio = 1) {
+    return opt.firefox ? this.page.send('browsingContext.setViewport', { context: this.page.context, viewport: { width, height }, devicePixelRatio: ratio })
+      : this.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: ratio, mobile: false });
   }
 
   // The page again: after a reload, or, with crash, after its process has gone, as when a browser throws away a page
@@ -233,6 +261,7 @@ class Ide {
     if (asks && answer) {
       await this.press(answer);
       await this.settled();
+      await this.grown();
     }
     return asks;
   }
@@ -339,7 +368,7 @@ class Ide {
   async settled() {
     let last = [], since = Date.now();
     await until('a screen that stays', async () => {
-      const now = (await this.lines()).map((l) => l.padEnd(120)).join('');
+      const now = (await this.lines()).map((l) => l.padEnd(400)).join('');
       let changes = 0;
       for (let i = 0; i < now.length; i++)
         changes += now[i] !== last[i];
@@ -2188,23 +2217,19 @@ const checks = {
   async size(t) {
     const sizes = (what) => sizesOf(t, what), settled = () => sleep(400);
     const press = async (n) => { const [l, u, r, b] = (await sizes()).buttons[n]; await t.page.mouse('mousePressed', (l + r) / 2, (u + b) / 2, 'left'); await t.page.mouse('mouseReleased', (l + r) / 2, (u + b) / 2, 'left'); await settled(); };
-    const inStrip = async (how, wide) => {
+    const inStrip = async (how) => {
       const s = await sizes();
-      expect(how + ': both buttons in the strip', [s.buttons.length, s.place].join(), '2,ide-files');
+      // to fill the window is of no use, as the IDE takes its size (docs/adr/1701-*.md)
+      expect(how + ': one button in the strip', [s.buttons.length, s.place].join(), '1,ide-files');
       expect(how + ': they are clear of the stage, the other buttons and the link', s.buttons.every((b) => [s.stage, s.link, ...s.others].every((o) => apart(b, o))), true);
-      expect(how + ': the IDE at ' + s.canvas.map(Math.round) + ' fills the stage at ' + s.stage.map(Math.round), fills(s.canvas, s.stage, s.link), wide);
+      expect(how + ': the IDE at ' + s.canvas.map(Math.round) + ' fills the stage at ' + s.stage.map(Math.round), grown(s.canvas, s.stage, s.whole ? null : s.link), true);
       expect(how + ': it is in the stage and clear of the link', within(s.canvas, s.stage) && (s.whole !== '' || apart(s.canvas, s.link)), true);
       return s;
     };
     const heard = (n) => t.ide('document.activeElement.id || document.activeElement.tagName').then((id) => expect('the focus ' + n, id, 'BODY'));
     const full = (on) => until(on ? 'full screen' : 'the end of full screen', () => t.ide('(document.fullscreenElement === document.documentElement) === ' + on), 5000).then(settled);
 
-    await inStrip('default', false);
-    await press(0);
-    await inStrip('filled', true);
-    await heard('after a press');
-    await t.visit();
-    expect('the choice after a reload', (await inStrip('after a reload', true)).pressed, 'true,false');
+    await inStrip('default');
     await t.ide(`(() => { const q = Module.qbrtState().events, push = q.push; window.__presses = []; q.push = function (...e) { for (const x of e) if (x[0] === 4) __presses.push(x.slice(2)); return push.apply(this, e); }; return 1; })()`);
     const { canvas: [l, u, r, b], w, h } = await sizes(), x = Math.round(l + (r - l) * 0.6), y = Math.round(u + (b - u) * 0.6);
     await t.page.mouse('mousePressed', x, y, 'left');
@@ -2222,7 +2247,8 @@ const checks = {
     await t.press('Enter');
     await full(true);
     await heard('in full screen');
-    await inStrip('full screen', true);
+    await t.grown('the grid in full screen');
+    await inStrip('full screen');
     await t.run();
     const program = async (how, wide) => {
       await until('the picture of the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2').catch(() => false));
@@ -2249,19 +2275,134 @@ const checks = {
     expect("the page's full screen after the program's", (await program("after the program's own full screen", true)).pressed, 'false,true');
     await press(1);
     await full(false);
-    expect('the state before', (await program('after full screen', true)).pressed, 'true,false');
+    expect('the state before', (await program('after full screen', false)).pressed, 'false,false');
     await press(0);
-    await program('default', false);
-    await press(0);
-    await program('filled', true);
+    expect('filled', (await program('filled', true)).pressed, 'true,false');
     // it has the keyboard after a press
     await t.press('q');
     await until('the end', async () => await t.state() === 'no program|no box|0', 5000);
-    await inStrip('after the program', true);
+    await heard('after a press');
+    await t.grown('the grid after the program');
+    await inStrip('after the program');
+    await t.visit();
+    expect('the choice after a reload', (await inStrip('after a reload')).pressed, 'true,false');
+    await t.type('SCREEN 13: DO: _LIMIT 30: LOOP UNTIL INKEY$ = "q": SYSTEM\n');
+    await t.settled();
+    await t.run();
+    await program('filled after a reload', true);
     await press(0);
-    await inStrip('default again', false);
+    await program('default', false);
+    await t.press('q');
+    await until('the end', async () => await t.state() === 'no program|no box|0', 5000);
     expect('what the browser keeps of it', await t.ide('localStorage.length'), 0);
     await t.works('the display size');
+  },
+
+  // The columns and rows of the IDE follow the window (docs/adr/1701-*.md)
+  async grid(t) {
+    const seen = [], count = () => t.ide('[Module.qbrtState().sizesGiven, __again]');
+    const press = async (x, y) => { await t.page.mouse('mousePressed', x, y, 'left'); await t.page.mouse('mouseReleased', x, y, 'left'); };
+    const now = async (what, before) => {
+      const start = Date.now(), is = await t.grown('the grid ' + what);
+      seen.push(`${what} ${is}${before ? ` (${((Date.now() - start) / 1000).toFixed(1)} s, ${(await count())[1] - before[1]} again)` : ''}`);
+      await t.settled();
+      expect('the grid stays ' + what, (await t.ide(GRID)).is, is);
+      if (before)
+        expect('sizes given ' + what, (await count())[0] - before[0], 1);
+      return is.split(' by ').map(Number);
+    };
+    const resized = async (what, width, height, ratio) => { const before = await count(); await t.resize(width, height, ratio); return now(what, before); };
+    await t.ide('{ const was = Module.qbrtResizeAgain; window.__again = 0; Module.qbrtResizeAgain = () => { __again++; was(); }; } 1');
+    expect('the first screen', await t.ide('[Module.qbrtState().base.w, Module.qbrtState().base.h].join()'), '960,640');
+    const first = await now('at the start');
+    expect('more than 120 by 40 at the start', first[0] > 120 && first[1] > 40, true);
+
+    // in a large window lines and columns are there that were not
+    const [columns, rows] = await resized('at 1700 by 1000', 1700, 1000), lines = await t.lines();
+    expect('the lines and the columns of the screen', [lines.length, await t.ide('Module.qbrtState().w / 8')].join(), rows + ',' + columns);
+    expect('the end of a line past column 120', lines.some((l) => l.indexOf('the end of line 1') > 120), true);
+    const at = lines.findIndex((l) => /'line 50\b/.test(l));
+    expect('the row of line 50', at >= 40, true);
+    // a press on that line puts the cursor there, and one in the last cell is there for the program
+    const [l, u, r, b] = (await sizesOf(t)).canvas;
+    expect('a character is 8 by 16 pixels of the page', [(r - l) / columns, (b - u) / rows].join(), '8,16');
+    await press(l + 8 * (lines[at].indexOf("'line 50") + 8) + 4, u + 16 * at + 8);
+    await t.press('End');
+    await t.type(' pressed');
+    await t.shows("'line 50 pressed");
+    await t.ide(`(() => { const q = Module.qbrtState().events, push = q.push; window.__presses = []; q.push = function (...e) { for (const x of e) if (x[0] === 4) __presses.push([x[4], x[5]].join()); return push.apply(this, e); }; return 1; })()`);
+    await press(r - 1, b - 1);
+    expect('a press in the last cell', [...new Set(await t.ide('__presses'))].join(' '), new RegExp(`^${8 * columns - 1},${16 * rows - 1}$`));
+    await t.settled();
+
+    await resized('at 1100 by 700', 1100, 700);
+    await resized('at 900 by 560', 900, 560);
+    await resized('at 1280 by 800, zoomed to 125%', 1024, 640, 1.25);
+    await resized('at 1700 by 1000, zoomed to 80%', 2125, 1250, 0.8);
+    // a menu is open, or a window of the IDE: it follows at the latest when that is closed
+    let before = await count();
+    await t.press('Alt', 'f');
+    await t.settled();
+    await t.resize(1400, 900);
+    await sleep(600);
+    await t.press('Escape');
+    await now('after a menu', before);
+    before = await count();
+    await t.press('Control', 'o');
+    await t.settled();
+    await t.resize(1300, 1000);
+    await sleep(1500);
+    await t.press('Escape');
+    await now('after a dialog', before);
+
+    // in full screen and back
+    const fullscreen = async (on) => {
+      const [x, y, right, bottom] = (await sizesOf(t)).buttons.at(-1);
+      await press((x + right) / 2, (y + bottom) / 2);
+      await until(on ? 'full screen' : 'its end', () => t.ide('!!document.fullscreenElement === ' + on), 5000);
+      await sleep(300);
+      await now(on ? 'in full screen' : 'after full screen');
+    };
+    await fullscreen(true);
+    await fullscreen(false);
+
+    // during a build, and while a program runs
+    before = await count();
+    const built = (await t.commands('make')).length;
+    await t.press('F5');
+    await until('the build', async () => (await t.commands('make')).length > built, 20000);
+    await t.resize(1500, 850);
+    await t.started();
+    await t.programEnds();
+    expect('the build', (await t.commands('make')).at(-1), 0);
+    await t.resize(1450, 950);
+    await sleep(500);
+    await t.press('q');
+    await until('the end', async () => await t.state() === 'no program|no box|0', 5000);
+    await now('after a program');
+    // and then no more sizes
+    const last = await count();
+    await sleep(1000);
+    expect('sizes when nothing changes', (await count()).join(), last.join());
+    await t.ide('1');
+    for (const [w, h] of [[1280, 800], [1920, 1080], [2680, 1600], [3840, 2160]]) {
+      await resized(`at ${w} by ${h}`, w, h);
+      const cost = t.ide(COST);
+      await t.type('abcdefghijklmnopqrstuvwxyz');
+      seen.push('a frame of ' + await cost);
+    }
+    await resized('at 1280 by 800', 1280, 800);
+    await t.works('the sizes');
+    return seen.join('; ');
+  },
+
+  // A program with $RESIZE:ON, over the page (docs/adr/1701-*.md)
+  async answers(t) {
+    await t.run();
+    await until('the picture of the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2').catch(() => false));
+    const [x, y] = (await sizesOf(t)).frame;
+    return 'told ' + await resizes({ eval: (e) => t.inFrame(e), size: (w, h) => t.resize(w, h), key: (k) => t.press(k),
+      click: async (px, py) => { await t.page.mouse('mousePressed', x + px, y + py, 'left', { buttons: 1 }); await sleep(50); await t.page.mouse('mouseReleased', x + px, y + py, 'left'); } }, (f) => failures.push(f));
   },
 
   // On a phone: one button, for full screen, as the IDE has all of its part of the page anyway
@@ -2735,6 +2876,8 @@ const apart = (a, b) => !a || !b || a[2] <= b[0] + 0.1 || b[2] <= a[0] + 0.1 || 
 const within = (a, b) => a[0] >= b[0] - 1 && a[1] >= b[1] - 1 && a[2] <= b[2] + 1 && a[3] <= b[3] + 1;
 // as wide or as high as the box, or down to the link
 const fills = (a, b, link) => Math.abs(a[2] - a[0] - b[2] + b[0]) < 1.1 || Math.abs(a[3] - a[1] - b[3] + b[1]) < 1.1 || !!link && Math.abs(a[3] - link[1]) < 1.1;
+// or as many whole characters as it has room for
+const grown = (a, b, link) => { const w = b[2] - b[0] - (a[2] - a[0]), h = Math.min(b[3], link?.[1] ?? b[3]) - b[1] - (a[3] - a[1]); return w > -1 && w < 8 && h > -1 && h < 16; };
 const sizesOf = (t) => t.ide(`(() => { const at = (id) => document.getElementById(id), box = (e) => { const r = e?.getBoundingClientRect(); return r?.width && getComputedStyle(e).visibility !== 'hidden' ? [r.left, r.top, r.right, r.bottom] : null; };
   const all = [...document.querySelectorAll('.qbrt-size button')], frame = box(document.querySelector('iframe')), s = Module.qbrtState();
   return { buttons: all.map(box).filter(Boolean), pressed: all.map((b) => b.getAttribute('aria-pressed')).join(), place: document.querySelector('.qbrt-size')?.parentNode.id ?? '', stage: box(s.stage), canvas: box(s.canvas), w: s.w, h: s.h, link: box(at('credits')),
@@ -2773,7 +2916,7 @@ async function runsInside(t, bar, mark) {
   await t.press('F5');
   await program(/^inside 42/);
   expect('what Stop ends, with a program of it', await bar(), RUNS);
-  // the display size is that of both (docs/adr/1959-*.md)
+  // the display size is that of the program; the IDE fills its frame anyway (docs/adr/1959-*.md, 1701-*.md)
   for (const wide of [true, false]) {
     const [l, u, r, b] = (await sizesOf(t)).buttons[0];
     await t.page.mouse('mousePressed', (l + r) / 2, (u + b) / 2, 'left');
@@ -2781,7 +2924,7 @@ async function runsInside(t, bar, mark) {
     await sleep(300);
     for (const below of [false, true]) {
       const f = await t.inFrame(FRAME, below);
-      expect(`${below ? 'the IDE' : 'the program'} inside fills its frame`, [fills(f.canvas, f.stage), f.buttons].join(), wide + ',0');
+      expect(`${below ? 'the IDE' : 'the program'} inside fills its frame`, [(below ? grown : fills)(f.canvas, f.stage), f.buttons].join(), (below || wide) + ',0');
     }
   }
   for (const below of [false, true])
@@ -2939,6 +3082,8 @@ async function runsInside(t, bar, mark) {
 }
 const INCLUDING = { '/app/dossié/main.bas': "$CONSOLE:ONLY\n'$INCLUDE:'more/first.bi'\nSYSTEM\n", '/app/dossié/more/first.bi': "'$INCLUDE:'last.bi'\n", '/app/dossié/more/last.bi': 'PRINT "from the included file"\n' };
 const opened = {
+  grid: [{ '/app/grid.bas': `'line 1 ${'-'.repeat(130)} the end of line 1\n` + Array.from({ length: 70 }, (_, n) => `'line ${n + 2}\n`).join('') }, '/app/grid.bas', '', { plain: true }],
+  answers: [{ '/app/resize.bas': readFileSync('runtime/tests/browser/resize.bas', 'latin1') }, '/app/resize.bas'],
   file: [{ '/app/strings.bas': readFileSync('conformance/strings.bas', 'latin1') }, '/app/strings.bas'],
   include: [INCLUDING, '/app/dossié/main.bas'],
   unsaved: [{ '/app/dossié/main.bas': 'PRINT "disk"\n' }, '/app/dossié/main.bas'],

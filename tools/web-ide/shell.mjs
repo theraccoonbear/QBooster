@@ -8,7 +8,7 @@
 // has ended; times, of the last build and run in milliseconds from its make; builder; unsaved; inside, the state of
 // inside.mjs for the last IDE that was built from its own source.
 import { BuildError, Builder } from '../run/build.mjs';
-import { absolute, exists, firstError, folder, given, left, output, parse, print, program, sources, text } from './commands.mjs';
+import { Grid, absolute, exists, firstError, folder, given, left, output, parse, print, program, sources, text } from './commands.mjs';
 import { Files } from './files.mjs';
 import { Help } from './help.mjs';
 import { Inside } from './inside.mjs';
@@ -30,6 +30,7 @@ const help = new Help(panel);
 for (const type of ['keydown', 'pointerdown'])
   window.addEventListener(type, () => help.pressed(), true);
 const own = new Own(panel, files);
+const grid = new Grid();
 let stopped = false;           // Stop was pressed while the IDE goes over the program, before it asks for a build
 panel.device({
   open: (file) => files.open(file).catch((e) => panel.failed('Open from this device', e)),
@@ -166,6 +167,7 @@ function serve(line, nowait) {
     print(command, FS.cwd() + '\n');
     files.start();
     own.start();
+    grid.start();
     panel.opens();
     return unsaved.start().then(() => 0);
   }
@@ -194,6 +196,11 @@ function failed(line, e) {
 }
 
 export function shell(line, nowait) {
+  // the IDE waits for a key in the editor, and the page has asked whether it does
+  if (line === 'web-ide-grid') {
+    grid.waits();
+    return 0;
+  }
   // insert.bas asks at each look for a key, until it is 0: whether the IDE has yet to read what was pressed before
   if (line === 'web-ide-keys')
     return Module.qbrtState().events.includes(pressed) ? 1 : 0;
@@ -264,6 +271,9 @@ export function shell(line, nowait) {
     return end(failed(line, e));
   }
 }
+
+// The runtime has given the IDE another size for its window
+shell.resized = () => grid.given();
 
 // Files that another tab has changed too are not lost, and the IDE cannot know (docs/adr/1067-*.md)
 export function otherTabs(copies, older) {

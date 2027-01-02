@@ -1,7 +1,7 @@
 // Runs a page built by scripts/web-build.sh in headless Chrome and checks it
 // (scripts/web-test.sh; docs/adr/1066-*.md).
 //
-// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|revolution|sssnet|persist|keep|ops|hidden|autoframes|run|sound|qbasicsound|nopromising|keepalive|gallery|redirect
+// usage: node scripts/web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|resize|sss|deepcable|artillery|qtrek|mars-rescue|revolution|sssnet|persist|keep|ops|hidden|autoframes|run|sound|qbasicsound|nopromising|keepalive|gallery|redirect
 //            [--case FILE.bas] [--expected FILE.txt] [--shot FILE] [--touch 1]
 //            [--compare FILE [--ignore REGEX]] [--name NAME] [--other URL]
 //            [--mutate 1 [--expect-fail 1]] [--report FILE]
@@ -100,6 +100,8 @@
 //   box   _MESSAGEBOX, a box in the page (scripts/web-test-box.mjs, with --kind keys|page|line; docs/adr/1692-*.md)
 //   field  _INPUTBOX$ and _COLORCHOOSERDIALOG, a box with a field (scripts/web-test-field.mjs, with --kind desktop|page; docs/adr/1904-*.md)
 //   keyswitch  with --touch 1: typed.bas with a pad and a button for the keyboard
+//   resize  runtime/tests/browser/resize.bas: the sizes that a program with $RESIZE:ON gets when the page's changes
+//         (scripts/web-test-resize.mjs; docs/adr/1701-*.md)
 //   qtrek  without --touch: the game's screens and keys, and its high score after a reload
 //         (pinned() and qtrekHighScore() below).
 //   revolution  the quiz of the gallery with the keys of a computer or, with --touch 1, by a phone's keyboard,
@@ -121,6 +123,7 @@ import { VIEW, ask, desktop, keyboard, keySwitch, line } from './web-test-keyboa
 import { text } from './web-test-text.mjs';
 import { box } from './web-test-box.mjs';
 import { field } from './web-test-field.mjs';
+import { COST, resizes } from './web-test-resize.mjs';
 import { revolution } from './web-test-revolution.mjs';
 import { SOUND_HOOK, STILL_CLOCK, qbasicSound, sound } from './web-test-sound.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
@@ -130,7 +133,7 @@ for (let i = 2; i < process.argv.length; i += 2)
   opt[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
 for (const k of ['chrome', 'url', 'wasm', 'check'])
   if (!opt[k]) {
-    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|sss|deepcable|artillery|qtrek|mars-rescue|revolution|sssnet|persist|keep|ops|hidden|autoframes|run|sound|qbasicsound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
+    console.error('usage: web-test.mjs --chrome BIN --url URL --wasm jspi|asyncify --check case|earlykeys|title|icon|clipboard|touch|pads|touchoff|keyboard|ask|line|text|box|field|keyswitch|resize|sss|deepcable|artillery|qtrek|mars-rescue|revolution|sssnet|persist|keep|ops|hidden|autoframes|run|sound|qbasicsound|nopromising|keepalive|gallery|redirect [--case F] [--expected F] [--shot F] [--touch 1] [--mutate 1 [--expect-fail 1]] [--compare F [--ignore RE]] [--name N] [--other URL] [--report F]');
     process.exit(2);
   }
 const touch = opt.touch === '1' || opt.check === 'touch';
@@ -151,6 +154,18 @@ const logs = [];
 const say = (s) => console.log(`web-test ${what} ${opt.wasm}: ${s}`);
 let failed = false, fails = 0;
 const fail = (s) => { failed = true; fails++; say('FAIL ' + s); };
+
+async function resize(page) {
+  const on = { eval: (e) => page.eval(e), size: (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
+    key: async (k) => { const code = (/\d/.test(k) ? 'Digit' : 'Key') + k.toUpperCase(); await page.key('keyDown', code, k); await page.key('keyUp', code, k); },
+    click: async (x, y) => { await page.mouse('mousePressed', x, y, 'left', { buttons: 1 }); await sleep(50); await page.mouse('mouseReleased', x, y, 'left'); } };
+  say('told ' + await resizes(on, fail));
+  for (const k of '1234') {
+    await on.key(k);
+    await sleep(300);
+    say('a frame of ' + await page.eval(COST));
+  }
+}
 
 // After the tables below are defined: see the end of the file.
 async function main() {
@@ -209,6 +224,8 @@ async function main() {
     else if (['keyboard', 'keyswitch', 'ask', 'line'].includes(opt.check))
       await (opt.check === 'ask' ? ask : opt.check === 'line' ? line : opt.check === 'keyswitch' ? keySwitch : touch ? keyboard : desktop)(page, { say, fail,
         shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) }, touch);
+    else if (opt.check === 'resize')
+      await resize(page);
     else if (opt.check === 'box')
       await box(page, { say, fail, begin, kind: opt.kind, shot: opt.shot && ((label) => shot(page, opt.shot.replace(/(\.png)?$/, `-${label}.png`))) }, touch);
     else if (opt.check === 'field')

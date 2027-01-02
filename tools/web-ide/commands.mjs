@@ -116,10 +116,56 @@ export function firstError(messages, main, source) {
   return { line: at + 1, what: `${what} (line ${line} of the included file ${name})` };
 }
 
+// The columns and rows of the IDE follow the size of its window, which the runtime gives it (docs/adr/1701-*.md), but not
+// in its first seconds and not under a dialog: then the size is lost. So after each size this asks the IDE for a sign
+// that it waits for a key in the editor (web_ide_open& in insert.bas), and when the grid has not followed by then, it
+// gives the size once more: six times at most for each size of the page, with longer and longer pauses between. Only
+// another size of the page begins the count again, so this ends whatever the IDE does.
+//   const grid = new Grid();
+//   grid.start();     // the IDE runs: its folder is the current one
+//   grid.given();     // it has been given another size
+//   grid.waits();     // the sign
+export class Grid {
+  #flag = '';
+  #left = 0;
+  #pause = 0;
+  #timer = 0;
+
+  start() {
+    this.#flag = FS.cwd() + '/internal/temp/web-ide.grid';
+    if (this.#left)
+      this.#ask();
+  }
+
+  given() {
+    this.#left = 6;
+    this.#pause = 250;
+    this.#ask();
+  }
+
+  #ask() {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.#flag && FS.writeFile(this.#flag, ''), this.#pause);
+  }
+
+  waits() {
+    const { told, w, h } = Module.qbrtState();
+    // whole characters of 8 by 16 pixels
+    if (!this.#left || told[0] - w >= 0 && told[0] - w < 8 && told[1] - h >= 0 && told[1] - h < 16)
+      return;
+    this.#left--;
+    this.#pause *= 2;
+    Module.qbrtResizeAgain();
+    if (this.#left)
+      this.#ask();
+  }
+}
+
 // In the frame: the function that serves its commands. ask(request) sends a request to the page and gives its answer
 // (inside.mjs has both forms). A command that nothing serves is -1 and has no effect.
 export function inside(ask) {
   const programs = new Map();    // the page's number of each program that it built, by the path of its output file
+  const grid = new Grid();
 
   async function make(command, exe) {
     // without the insertions the IDE leaves no text, and the page says why
@@ -148,23 +194,31 @@ export function inside(ask) {
     const made = output(command);
     if (made)
       return make(command, made);
-    if (name === 'pwd')
+    if (name === 'pwd') {
       print(command, FS.cwd() + '\n');
+      grid.start();
+    }
     if (name === 'command' && args[0] === '-v')
       return args[1] === 'xterm' ? 0 : 1;
     return name === 'pwd' || name === 'chmod' ? 0 : -1;
   }
 
-  return (line, nowait) => {
+  const shell = (line, nowait) => {
     const failed = (e) => {
       console.error(e);
       return -1;
     };
     try {
+      if (line === 'web-ide-grid') {
+        grid.waits();
+        return 0;
+      }
       const status = serve(line, nowait);
       return status instanceof Promise ? status.catch(failed) : status;
     } catch (e) {
       return failed(e);
     }
   };
+  shell.resized = () => grid.given();
+  return shell;
 }
