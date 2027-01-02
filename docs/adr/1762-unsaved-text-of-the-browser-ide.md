@@ -33,14 +33,14 @@ They hold after every event, in every order of events and with any number of pag
    - has a newer one from the page that deletes it, in such a file or in a record that is stored in the same transaction; after a recovery the older record is another page's. A newer text that is empty does not count. The version of a save that the browser did not store gives way only to a newer save.
 2. **Only the page that made a record writes its text.** A recovered text gets a new record from the page that recovered it, and a page that is shown again after it was left makes new records for its text.
 3. **A page deletes a record of another page only** when a lock tells it that no open page has it, or the person presses Delete.
-4. **The unsaved text of an open page is in a record a second later**, or the page has said that it is not, or the person has deleted it in another. When the text is empty, the last one before it is there in its place.
+4. **The unsaved text of an open page is on its way to a record a second later**, or as soon as the writes before it have ended. It is there when its write has ended, or the page has said that it is not, or the person has deleted it in another. While the database does not answer, the page says nothing about a write that waits. When the text is empty, the last one before it is there in its place.
 
 A text can so be offered once more than needed, but it is not lost.
 
 ### Where and how often
 
 - **A database of its own in the browser**, `qbooster:` + the page's directory + `:unsaved`, beside the one of the saved files (`:files`, ADR-1067). So a preview has its own and a new version of the IDE at the same address finds it. Not `/home/web_user`: the tabs share that folder, and the person sees it in the IDE's dialogs. Nothing is sent anywhere.
-- **At most one write a second** while the text changes, and at once when the page is hidden or left, whatever write is still under way: the database does them in their order. While the text changes and a write is under way, no other is added: when it has ended, the newest text is stored, so a database that does not answer does not collect copies. A crash loses about the last second, and with a slow database what was typed during its last write. A write has the whole text twice (below).
+- **At most one write a second** while the text changes, and at once when the page is hidden or left, whatever write is still under way: the database does them in their order. While the text changes and a write is under way, no other is added: when it has ended, the newest text is stored, so a database that does not answer does not collect copies. A crash loses about the last second. With a slow database it can lose the typing of up to two writes: a text waits for the write under way, and is safe only when its own has ended. A write has the whole text twice (below).
 
 ### Several tabs
 

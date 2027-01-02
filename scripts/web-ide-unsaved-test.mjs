@@ -943,6 +943,60 @@ const tests = {
       await world.step();
     check('and is stored', world.texts(), ['v2\n']);
   },
+  async 'a text that waits for Delete in the box is stored after it'() {
+    const world = await left('PRINT 1\n'), tab = await new Tab(world).start();
+    tab.unsaved.none('');
+    world.pause = world.now + 5000;
+    tab.offers[0].buttons.Delete();
+    tab.types('v1\n');
+    await world.advance(1500);
+    check('it waits', tab.writes, 0);
+    world.pause = 0;
+    await world.step();
+    // the page is not hidden, and nothing else is typed
+    for (let s = 0; s < 20; s++) {
+      await world.advance(1000);
+      while (world.jobs.length)
+        await world.step();
+    }
+    check('the record', world.texts(), ['v1\n']);
+  },
+  async 'a text that waits is stored after all of the writes before it'() {
+    const world = new World(), tab = await new Tab(world).start();
+    world.pause = world.now + 20000;
+    tab.types('v1\n');
+    await world.advance(1100);
+    tab.types('v2\n');
+    tab.hide();
+    tab.types('v3\n');
+    await world.advance(1100);
+    check('the writes', tab.writes, 2);
+    world.pause = 0;
+    await world.step();
+    check('after the first', [tab.writes, world.texts()], [2, ['v1\n']]);
+    await world.step();
+    check('after the second', [tab.writes, world.texts()], [3, ['v2\n']]);
+    await tab.stored();
+    check('the record', world.texts(), ['v3\n']);
+  },
+  async 'after a text that waited there is one write a second again'() {
+    const world = new World(), tab = await new Tab(world).start();
+    world.pause = world.now + 20000;
+    for (const text of ['v1\n', 'v2\n']) {
+      tab.types(text);
+      await world.advance(1100);
+    }
+    world.pause = 0;
+    await tab.stored();
+    tab.types('v3\n');
+    await world.advance(1100);
+    check('the writes', tab.writes, 3);
+    tab.types('v4\n');
+    await world.step();
+    check('not as soon as the one before has ended', [tab.writes, world.texts()], [3, ['v3\n']]);
+    await world.advance(1100);
+    check('but after its second', tab.writes, 4);
+  },
   async 'a write that fails while a newer text waits'() {
     const world = new World(), tab = await new Tab(world).start();
     world.pause = world.now + 5000;

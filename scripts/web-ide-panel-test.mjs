@@ -4,7 +4,7 @@
 //
 // usage: node scripts/web-ide-panel-test.mjs
 // Run by scripts/web-ide-unsaved-test.sh; exits 1 when a check fails.
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 let checks = 0, failures = 0, name = '';
@@ -16,14 +16,17 @@ function check(what, got, want) {
   }
 }
 
-// the panel as it lies in the page, beside run/ with a stand-in for the frame of a program
+// the panel and what uses it as they lie in the page, beside run/ with stand-ins for the frame of a program and for the
+// Builder, whose builds fail
 mkdirSync('build', { recursive: true });
 const dir = mkdtempSync(resolve('build') + '/web-ide-panel-test.');
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
-for (const file of ['panel.mjs', 'files.mjs'])
+for (const file of readdirSync('tools/web-ide').filter((f) => f.endsWith('.mjs')))
   cpSync('tools/web-ide/' + file, dir + '/web-ide/' + file);
 mkdirSync(dir + '/run');
 writeFileSync(dir + '/run/frame.mjs', 'export class ProgramFrame { constructor(element, program, on) { frames.push(on); } close() {} focus() { globalThis.focused = this; } }\nexport function keepVisible() {}\n');
+writeFileSync(dir + '/run/build.mjs', `export class BuildError extends Error { constructor(kind, message) { super(message); Object.assign(this, { kind, text: '' }); } }
+export class Builder { async build() { throw new BuildError('download', 'no connection'); } }\n`);
 globalThis.window = { on: {}, addEventListener(type, fn) { this.on[type] = fn; } };
 globalThis.frames = [];
 let clock = 0;
@@ -226,6 +229,26 @@ const tests = {
     panel.building();
     panel.idle();
     check('after the next build', box(), 'open\nbelow it||Close');
+  },
+
+  async 'a build of the IDE that fails, and then its log'({ box }) {
+    const temp = '/app/internal/temp/', log = temp + 'compilelog.txt', bytes = (t) => new TextEncoder().encode(t);
+    const kept = new Map([[temp + 'web-ide.txt', bytes('\n/home/web_user\na.bas\n')], [temp + 'web-ide.bas', bytes('PRINT 1\n')]]);
+    globalThis.FS = {
+      cwd: () => '/app', analyzePath: (path) => ({ exists: kept.has(path) }), readFile: (path) => kept.get(path),
+      writeFile: (path, data, { flags } = {}) => kept.set(path, bytes((flags ? new TextDecoder().decode(kept.get(path)) : '') + data)),
+    };
+    globalThis.Module = { qbrtState: () => ({ events: [] }) };
+    globalThis.location = new URL('http://localhost/apps/ide/index.html');
+    // it makes a panel of its own in this page
+    const { shell, otherTabs } = await import(dir + '/web-ide/shell.mjs');
+    otherTabs([{ file: 'a', copy: 'b' }], false);
+    const open = 'a was also saved in another tab. That version is kept as b.\n';
+    kept.set(log, bytes('the log\n'));
+    check('the build', await shell(`make EXE=/app/a >> ${log}`), 2);
+    check('the reason', box(), open + 'no connection\n||Close');
+    check('xdg-open', await shell('xdg-open ' + log), 0);
+    check('the log, which has the reason, in its place', box(), open + 'the log\nno connection\n||Close');
   },
 
   'that the IDE opens a file later: not after the next build, and the log leaves it'({ panel, box }) {
