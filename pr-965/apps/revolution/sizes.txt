@@ -1,8 +1,8 @@
 1066 LICENSE.txt
 142042 asyncify/REVOLUTI.js
-215717 asyncify/REVOLUTI.wasm
+215751 asyncify/REVOLUTI.wasm
 335 config.js
 1142 credits.html
 6255 index.html
 138316 jspi/REVOLUTI.js
-185749 jspi/REVOLUTI.wasm
+185783 jspi/REVOLUTI.wasm
