@@ -111,7 +111,8 @@ export class Files {
     this.#look(path, files, instead);
   }
 
-  // The IDE looks for the file while it waits for a key in the editor, and not in a menu or a window of its own
+  // The IDE looks for the file while it waits for a key in the editor, and not in a menu or a window of its own. After
+  // Cancel at its question the page is not told, and the message goes with the next build
   #look(path, files, instead) {
     setTimeout(() => {
       if (this.#newest !== path || this.#waiting.get(path) !== files || !FS.analyzePath(this.#flag).exists)
@@ -119,7 +120,7 @@ export class Files {
       if (this.#panel.busy)
         this.#look(path, files, instead);
       else
-        this.#panel.tell(this.#told = `The IDE opens ${last(path)} when its menu or window is closed${instead && `, and not ${last(instead)}`}.`, true);
+        this.#panel.tell(this.#told = `The IDE opens ${last(path)} when its menu or window is closed${instead && `, and not ${last(instead)}`}.`, 'build');
     }, 1500);
   }
 
