@@ -86,9 +86,15 @@ class World {
   // whether the result comes after the end of a transaction that was committed, as a large one in Chrome; or an error in
   // its place
   late = () => false;
+  pause = 0;                 // the database does nothing before this time
+  first = new Map();         // how often the page that first had each lock had been left by then
   begun = 0;
   writer = 0;                // how often the page of the present transaction had been left when it began
   ids = 0;
+
+  get ready() {
+    return this.jobs.length > 0 && this.now >= this.pause;
+  }
 
   // the next job of the database, and what follows from it
   async step() {
@@ -116,7 +122,7 @@ class World {
     promise.finally(() => { done = true; }).catch(() => {});
     await turn();
     for (let i = 0; !done && i < 2000; i++)
-      await (this.jobs.length ? this.step() : this.advance(10));
+      await (this.ready ? this.step() : this.advance(10));
     if (!done)
       throw new Error('nothing happens any more');
     return promise;
@@ -127,7 +133,10 @@ class World {
     let committed = false;
     world.begun++;
     all.objectStore = () => Object.fromEntries(['put', 'delete', 'get', 'getAll'].map((what) => [what, (value) => ask(what, value)]));
-    all.commit = () => { committed = true; };
+    all.commit = () => {
+      committed = true;
+      tab.writes += asked.some(([what]) => what === 'put');
+    };
     world.jobs.push(async () => {
       const after = new Map(world.records), slow = committed && world.late(), late = slow ? [] : null;
       for (let i = 0; i < asked.length; i++) {
@@ -173,6 +182,8 @@ class World {
         if (world.locks.has(id))
           return Promise.resolve(fn(null));
         world.locks.set(id, tab);
+        if (!world.first.has(id))
+          world.first.set(id, tab.visits);
         return Promise.resolve(fn({})).finally(() => world.locks.get(id) === tab && world.locks.delete(id));
       },
     };
@@ -189,6 +200,7 @@ class Tab {
   offers = [];
   waiting = [];
   visits = 0;
+  writes = 0;                // its transactions that store a text, begun
   state = 'open';            // or 'left', kept by the browser for Back, or 'gone'
 
   saved = new Map();
@@ -296,7 +308,11 @@ class Tab {
 
   async comesBack() {
     this.state = 'open';
-    this.waiting.splice(0).forEach((fn) => fn());
+    // each event of the browser is over before the next
+    for (const fn of this.waiting.splice(0)) {
+      fn();
+      await turn();
+    }
     this.window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
     await turn();
   }
@@ -312,7 +328,7 @@ class Tab {
   async stored() {
     await turn();
     for (let i = 0; i < 2000 && !(this.unsaved.idle && !this.world.jobs.length); i++)
-      await (this.world.jobs.length ? this.world.step() : this.world.advance(50));
+      await (this.world.ready ? this.world.step() : this.world.advance(50));
     check('the page has stored everything', this.unsaved.idle, true);
   }
 
@@ -865,6 +881,189 @@ const tests = {
     check('folder and name', await tab.yes(), HOME + '\nx.bas\n');
     check('told', tab.told.join(), /does not let the page keep text[^]*did not answer in 10 seconds/);
   },
+  async 'a record that cannot be read is for the other tabs'() {
+    const world = await left('PRINT 1\n');
+    world.refuse = refused('get');
+    const first = await new Tab(world).start();
+    check('told', first.told.join(), /could not read the text[^]*no room/);
+    world.refuse = () => null;
+    check('another tab asks, the first is open', [...(await new Tab(world).start()).asks() ?? []], [...entry('PRINT 1\n')]);
+
+    // the page was left during the read that fails, and has the lock again when it does
+    const declined = await left('PRINT 1\n'), id = [...declined.records.keys()][0], page = await new Tab(declined).start();
+    page.unsaved.none('');
+    await page.leave();
+    await page.comesBack();
+    const failed = declined.jobs.shift(), lock = () => declined.locks.get(PLACE + ' ' + id) === page;
+    check('the lock for the first read', lock(), true);
+    await page.leave();
+    check('left', lock(), false);
+    page.state = 'open';
+    page.window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await turn();
+    declined.refuse = refused('get');
+    await failed();
+    await turn();
+    check('the lock for the second read, after the first has failed', lock(), true);
+  },
+  async 'while the database does not answer, one write waits, and then the newest text is stored'() {
+    for (const what of ['open', 'put']) {
+      const world = await left('PRINT 1\n'), tab = new Tab(world);
+      // with a database that does not open the IDE starts without an answer
+      if (what === 'open')
+        world.pause = world.now + 40000;
+      await tab.start();
+      world.pause = world.now + 20000;
+      const { writes } = tab;
+      let puts = 0;
+      world.before = (asked) => { puts += asked === 'put'; };
+      for (let n = 0; n < 10; n++) {
+        tab.types(`v${n}\n`);
+        await world.advance(1000);
+      }
+      check('writes that wait, ' + what, tab.writes - writes, what === 'open' ? 0 : 1);
+      // not hidden, and nothing is typed any more
+      await tab.stored();
+      check('the texts that were written, ' + what, puts, 2);
+      check('the records, ' + what, world.texts(), ['PRINT 1\n', 'v9\n']);
+      check('no message of a write, ' + what, tab.told.length, what === 'open' ? 1 : 0);
+    }
+    const world = new World(), tab = await new Tab(world).start();
+    world.pause = world.now + 20000;
+    tab.types('v1\n');
+    await world.advance(1500);
+    tab.types('v2\n');
+    await world.advance(1500);
+    const { writes } = tab;
+    await tab.leave();
+    check('the newest is on its way when the page is left', tab.writes, writes + 1);
+    await tab.ends();
+    world.pause = 0;
+    while (world.jobs.length)
+      await world.step();
+    check('and is stored', world.texts(), ['v2\n']);
+  },
+  async 'a text that waits for Delete in the box is stored after it'() {
+    const world = await left('PRINT 1\n'), tab = await new Tab(world).start();
+    tab.unsaved.none('');
+    world.pause = world.now + 5000;
+    tab.offers[0].buttons.Delete();
+    tab.types('v1\n');
+    await world.advance(1500);
+    check('it waits', tab.writes, 0);
+    world.pause = 0;
+    await world.step();
+    // the page is not hidden, and nothing else is typed
+    for (let s = 0; s < 20; s++) {
+      await world.advance(1000);
+      while (world.jobs.length)
+        await world.step();
+    }
+    check('the record', world.texts(), ['v1\n']);
+  },
+  async 'a text that waits is stored after all of the writes before it'() {
+    const world = new World(), tab = await new Tab(world).start();
+    world.pause = world.now + 20000;
+    tab.types('v1\n');
+    await world.advance(1100);
+    tab.types('v2\n');
+    tab.hide();
+    tab.types('v3\n');
+    await world.advance(1100);
+    check('the writes', tab.writes, 2);
+    world.pause = 0;
+    await world.step();
+    check('after the first', [tab.writes, world.texts()], [2, ['v1\n']]);
+    await world.step();
+    check('after the second', [tab.writes, world.texts()], [3, ['v2\n']]);
+    await tab.stored();
+    check('the record', world.texts(), ['v3\n']);
+  },
+  async 'after a text that waited there is one write a second again'() {
+    const world = new World(), tab = await new Tab(world).start();
+    world.pause = world.now + 20000;
+    for (const text of ['v1\n', 'v2\n']) {
+      tab.types(text);
+      await world.advance(1100);
+    }
+    world.pause = 0;
+    await tab.stored();
+    tab.types('v3\n');
+    await world.advance(1100);
+    check('the writes', tab.writes, 3);
+    tab.types('v4\n');
+    await world.step();
+    check('not as soon as the one before has ended', [tab.writes, world.texts()], [3, ['v3\n']]);
+    await world.advance(1100);
+    check('but after its second', tab.writes, 4);
+  },
+  async 'a write that fails while a newer text waits'() {
+    const world = new World(), tab = await new Tab(world).start();
+    world.pause = world.now + 5000;
+    for (const text of ['v1\n', 'v2\n']) {
+      tab.types(text);
+      await world.advance(1500);
+    }
+    world.refuse = refused('put');
+    world.pause = 0;
+    await world.step();
+    world.refuse = () => null;
+    await tab.stored();
+    check('the record', world.texts(), ['v2\n']);
+  },
+  async 'the 10 seconds of a recovery begin when the IDE has the text'() {
+    for (const [lived, tries] of [[5000, 1], [12000, 0]]) {
+      const world = await left('PRINT 1\n'), tab = await new Tab(world).start(), begun = world.now;
+      world.pause = world.now + 9000;
+      await tab.yes();
+      check('the wait', world.now - begun >= 9000 && world.now - begun < 10000, true);
+      await world.advance(lived);
+      while (world.jobs.length)
+        await world.step();
+      await tab.ends();
+      check(`the tries after ${lived} ms with the text`, [...world.records.values()].map((r) => r.tries), [tries]);
+    }
+  },
+  async 'after a wait that was too long no record is asked for, and none is kept from the other tabs'() {
+    const world = await left('PRINT 1\n'), tab = new Tab(world);
+    let gets = 0;
+    world.before = (what) => { gets += what === 'get'; };
+    world.pause = world.now + 15000;
+    await tab.start();
+    check('told', tab.told.length, 1);
+    await world.advance(6000);
+    while (world.jobs.length)
+      await world.step();
+    check('records that were asked for', gets, 0);
+
+    // a changed text with the version that was saved before, whose file the browser does not have
+    const two = new World(), maker = await new Tab(two, { storage: { error: 'no room' } }).start();
+    maker.types('v1\n');
+    maker.saves('v1\n', HOME + '/x.bas');
+    await maker.stored();
+    await maker.put('v2\n', HOME, 'x.bas');
+    await maker.ends();
+    const version = [...two.records.values()].find((r) => string(r.text) === 'v1\n').id, page = await new Tab(two).start();
+    check('the changed text is offered', [...page.asks() ?? []], [...entry('v2\n')]);
+    const { step } = two;
+    // the database pauses once the page has the lock, before it reads
+    two.step = function () {
+      if (this.locks.get(PLACE + ' ' + version) === page && !this.paused) {
+        this.paused = true;
+        this.pause = this.now + 15000;
+        return turn();
+      }
+      return step.call(this);
+    };
+    await page.yes();
+    check('told that it took too long', page.told.join(), /did not answer in 10 seconds/);
+    check('the version was asked for', two.paused, true);
+    await two.advance(6000);
+    while (two.jobs.length)
+      await two.step();
+    check('the lock of the version', two.locks.has(PLACE + ' ' + version), false);
+    check('it stays', two.texts(), ['v1\n', 'v2\n']);
+  },
   async 'No deletes nothing at once'() {
     for (const way of ['Delete', 'Close']) {
       const world = await left('PRINT 1\n'), tab = await new Tab(world).start();
@@ -1019,7 +1218,8 @@ async function order(seed, say) {
     return ((t ^ (t >>> 14)) >>> 0) % n;
   };
   const one = (list) => list[random(list.length)];
-  // given: how often its maker had been left when it made a record. What a page made before it was left is for any
+  // given: how often its maker had been left when it got the lock of a record, before the write, which can wait. What a
+  // page made before it was left is for any
   const world = new World(), locks = random(4) ? true : null, most = 1 + random(3), parents = new Map(), seen = new Set(), maker = new Map(), given = new Map(), disk = new Map(), kept = new Set(), thrown = new Set();
   say(`${most} pages, ${locks ? 'locks' : 'no locks'}`);
   const text = (parent) => { const t = `T${parents.size}\n`; parents.set(t, parent); return t; };
@@ -1041,7 +1241,7 @@ async function order(seed, say) {
       seen.add(t);
       if (!before.has(id)) {
         maker.set(id, page);
-        given.set(id, world.writer);
+        given.set(id, world.first.get(PLACE + ' ' + id) ?? world.writer);
       }
       else if (maker.get(id) !== page && string(before.get(id).text) !== t)
         wrong('2: a page wrote the text of a record of another', t);
@@ -1140,15 +1340,29 @@ async function order(seed, say) {
       }
     },
     fail() {
-      const what = one(['put', 'delete', '', '', '']);
+      const what = one(['put', 'delete', 'get', 'getAll', 'open', '', '', '', '']);
       world.refuse = what ? refused(what) : () => null;
     },
     async time() {
       await world.advance(one([10, 100, 1500, 12000]));
     },
     async database() {
-      for (let i = random(4); i >= 0; i--)
+      for (let i = random(4); i >= 0 && world.now >= world.pause; i--)
         await world.step();
+    },
+    pause() {
+      world.pause = world.now + one([2000, 8000, 15000]);
+    },
+    // for seconds, with a database that does nothing: one write at most is added to those that wait
+    async typing(tab) {
+      world.pause = Math.max(world.pause, world.now + 4000);
+      const { writes } = tab;
+      for (let n = 0; n < 3; n++) {
+        events.change(tab);
+        await world.advance(1100);
+      }
+      if (tab.writes > writes + 1)
+        wrong('a second of typing has added a write to one that waits', tab.unsafe);
     },
   };
   const visit = async (session) => {
@@ -1161,8 +1375,10 @@ async function order(seed, say) {
     say(`  ${answer} ${JSON.stringify(t)}`);
     if (answer === 'yes') {
       const [path, file] = (await tab.yes()).split('\n');
-      // with a changed text comes the version that was saved before
-      const { after } = [...world.records.values()].find((r) => string(r.text) === t && r.after) ?? {}, version = world.records.get(after);
+      // with a changed text comes the version that was saved before; two records can have the text, and the version
+      // of one can be gone; the page has the lock of the one that it got
+      const afters = [...world.records.values()].filter((r) => string(r.text) === t && world.records.has(r.after)).map((r) => r.after);
+      const version = world.records.get(afters.find((id) => world.locks.get(PLACE + ' ' + id) === tab) ?? afters[0]);
       if (version)
         tab.saved.set(string(version.text), { where: version.path + '/' + version.name });
       Object.assign(tab, { screen: t, unsafe: t, recovered: t, path: path || HOME, file });
@@ -1176,6 +1392,7 @@ async function order(seed, say) {
   // rule 4: with a browser that does everything again, each text that is to be kept has had a record, or its file
   const quiet = async () => {
     world.refuse = () => null;
+    world.pause = 0;
     for (const tab of tabs.filter((page) => page.state === 'open')) {
       if (tab.stale)
         events.files(tab);
@@ -1190,6 +1407,12 @@ async function order(seed, say) {
       for (const [i, t] of saved.entries())
         if (!seen.has(t) && !kept.has(t) && i === saved.length - 1)
           wrong('4: a saved text has had no record', t);
+    }
+    // nor does a page keep a text from the others that it has neither given to the IDE nor offered
+    for (const [id, r] of world.records) {
+      const tab = world.locks.get(PLACE + ' ' + id), t = string(r.text);
+      if (tab && maker.get(id) !== tab && t !== tab.recovered && !tab.saved.has(t) && !tab.offers.some((b) => tab.text(b) === t))
+        wrong('a page has the lock of a record that it does not use', t);
     }
   };
 
@@ -1207,7 +1430,7 @@ async function order(seed, say) {
         await visit(session);
       }
     } else {
-      const event = one(['change', 'change', 'change', 'empty', 'save', 'save', 'files', 'files', 'again', 'new', 'hide', 'leave', 'end', 'box', 'box', 'fail', 'time', 'time', 'database', 'database', 'database', 'quiet']), tab = one(open);
+      const event = one(['change', 'change', 'change', 'empty', 'save', 'save', 'files', 'files', 'again', 'new', 'hide', 'leave', 'end', 'box', 'box', 'fail', 'pause', 'typing', 'time', 'time', 'database', 'database', 'database', 'quiet']), tab = one(open);
       say(`${event} ${tabs.indexOf(tab)}`);
       await (event === 'quiet' ? quiet() : events[event](tab));
     }
