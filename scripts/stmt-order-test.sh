@@ -9,7 +9,7 @@ set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 # no operand, one, or a list of which each has a C statement of its own
-SINGLE=" DATA RESTORE _PRINTMODE _CONSOLE _CONSOLECURSOR _CONTROLCHR _FULLSCREEN _ACCEPTFILEDROP RANDOMIZE _MEMFREE "
+SINGLE=" DATA RESTORE _PRINTMODE _CONSOLE _CONSOLECURSOR _CONTROLCHR _FULLSCREEN _RESIZE _ACCEPTFILEDROP RANDOMIZE _MEMFREE "
 
 keywords() { # FILE...: "KW" or "KW KW2" of each entry with an emit hook
     awk '/^const StmtDef /{p = 1; next} /^};/{p = 0} p && !/NULL},?$/ && match($0, /\{"[^"]*", *("[^"]*"|NULL)/) {
