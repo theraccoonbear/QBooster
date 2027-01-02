@@ -126,6 +126,7 @@ export class Unsaved {
   #gone = new Set();        // ids of records to be deleted
   #timer = 0;
   #writes = 0;
+  #waits = false;           // whether there is a newer text to store when the writes under way have ended
   #time = 0;                // of the last text
   #settling = false;
   #last = '';               // the file of the last save
@@ -226,7 +227,6 @@ export class Unsaved {
       this.#own.dirty = false;
       this.#from = held ? null : id;
       this.#tries = (Number(r.tries) || 0) + 1;
-      setTimeout(() => this.#lived(), LIVED);
       try {
         const saved = await this.#timely(async (late) => {
           await this.#count(id, this.#tries);
@@ -243,6 +243,8 @@ export class Unsaved {
       }
     }
     FS.writeFile(file, path + '\n' + name + '\n');
+    if (found)
+      setTimeout(() => this.#lived(), LIVED);
   }
 
   // The result of work, for which the IDE waits: an error when it takes too long. Work goes on, and late() then says
@@ -274,7 +276,7 @@ export class Unsaved {
     this.#before = null;
     this.#own.data = { path, name, entry, time: this.#now() };
     this.#own.dirty = true;
-    this.#timer ||= setTimeout(() => this.#write(), EVERY);
+    this.#soon();
   }
 
   // The text now belongs to a saved version, which takes the place of the ones before. Its record has the text of
@@ -424,10 +426,27 @@ export class Unsaved {
       return;
     this.#tries = 0;
     this.#own.dirty = true;
-    this.#timer ||= setTimeout(() => this.#write(), EVERY);
+    this.#soon();
     if (this.#from)
       this.#count(this.#from, 0).catch((e) => this.#failed(e));
     this.#from = null;
+  }
+
+  // While the text changes, a database that is slow has one write to do, and the next one has the newest text
+  #soon() {
+    this.#timer ||= setTimeout(() => {
+      this.#timer = 0;
+      if (this.#writes)
+        this.#waits = true;
+      else
+        this.#write();
+    }, EVERY);
+  }
+
+  #wrote() {
+    this.#writes--;
+    if (!this.#writes && this.#waits)
+      this.#write();
   }
 
   // Stores what has changed and deletes what is to go, all or nothing. It waits for no write before it, as the
@@ -435,6 +454,7 @@ export class Unsaved {
   async #write() {
     clearTimeout(this.#timer);
     this.#timer = 0;
+    this.#waits = false;
     const puts = [], gone = new Set(this.#gone);
     for (const kept of [this.#own, this.#before, ...this.#saves].filter((k) => k?.dirty)) {
       const { data, over } = kept, text = data.text ?? plain(data.entry);
@@ -480,7 +500,7 @@ export class Unsaved {
       else
         this.#stays(e);
     } finally {
-      this.#writes--;
+      this.#wrote();
     }
   }
 
@@ -556,7 +576,7 @@ export class Unsaved {
         } catch (e) {
           this.#stays(e);
         } finally {
-          this.#writes--;
+          this.#wrote();
         }
       },
     }, () => {
@@ -571,11 +591,16 @@ export class Unsaved {
     const held = await this.#hold(id);
     if (held === false)
       return null;
-    const r = await this.#ask('readonly', (store) => store.get(id));
-    if (usable(r))
-      return { id, r, held: held === true };
-    this.#release(id);
-    return null;
+    const lock = this.#locks.get(id);
+    let r = null;
+    try {
+      r = await this.#ask('readonly', (store) => store.get(id));
+      return usable(r) ? { id, r, held: held === true } : null;
+    } finally {
+      // not one that the page has got since, after it was left and shown again
+      if (!usable(r) && this.#locks.get(id) === lock)
+        this.#release(id);
+    }
   }
 
   // The tries of a record, which are all that a page writes in one of another. Its text can have changed since
