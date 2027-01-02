@@ -508,6 +508,8 @@ void qbrt_fullscreen_alt_enter(void);
 /* The display page's size in pixels as the window last showed it, 0 by 0
  * before it has shown one (libqb's x_monitor, y_monitor; qbrt_window.c). */
 void qbrt_screen_shown_size(int32_t *w, int32_t *h);
+/* The user gave the window this size (QBRT_EV_RESIZE; qbrt_window.c). */
+void qbrt_window_resized(int32_t w, int32_t h);
 
 /* ---- files, environment --------------------------------------------------- */
 

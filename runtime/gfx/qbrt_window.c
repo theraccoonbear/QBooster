@@ -2,7 +2,8 @@
  * The window: _FULLSCREEN (statement and function), Alt+Enter, _SMOOTH,
  * _EXIT, _MOUSESHOW, _MOUSEX, _MOUSEY, _TITLE, _TITLE$; the file drop words,
  * _SCREENX, _SCREENY and _WINDOWHANDLE; _SCREENMOVE, _SCREENICON,
- * _SCREENEXISTS.
+ * _SCREENEXISTS; $RESIZE, _RESIZE (statement and function), _RESIZEWIDTH,
+ * _RESIZEHEIGHT, _SCALEDWIDTH and _SCALEDHEIGHT.
  *
  * sub__fullscreen, func__fullscreen, func__fullscreensmooth, func__mousex
  * and func__mousey are ports of QB64-PE 4.5.0 internal/c/libqb.cpp; the
@@ -172,8 +173,155 @@ int32_t qbrt_exit_get(void) {
     return qbrt_plat_exit_requests();
 }
 
+static void page_size(int32_t *w, int32_t *h) {
+    qbrt_img *d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
+    *w = d->text ? d->width * qbrt_gfx_fontwidth(d->font) : d->width;
+    *h = d->text ? d->height * qbrt_gfx_fontheight(d->font) : d->height;
+}
+
+/* The window's size and its resizes (docs/adr/1701-*.md), ports of libqb's
+ * GLUT_RESHAPE_FUNC and of the part of GLUT_DISPLAY_REQUEST that gives the
+ * window another size, with that size taken at once. They are kept here and not
+ * in the backend, so that a program reads the same everywhere. libqb does this
+ * when it draws a frame; here it is done when the program asks. */
+static int win_w = 640, win_h = 400;           /* display_x, display_y */
+static int win_prev_w = 640, win_prev_h = 400; /* display_x_prev, display_y_prev */
+static int frame_w, frame_h;                   /* the frame last shown, 0 before one */
+static int snapback = 1;                       /* resize_snapback: _RESIZE OFF */
+static int snapback_w = 640, snapback_h = 400; /* resize_snapback_x, resize_snapback_y */
+static int fit;                                /* resize_auto: 1 _STRETCH, 2 _SMOOTH */
+static float fit_accepted = 640.0f / 400.0f;   /* resize_auto_accept_aspect */
+static int resized, resized_w, resized_h;      /* resize_event, resize_event_x, resize_event_y */
+static int scaled_w = 640, scaled_h = 400;     /* environment_2d__screen_scaled_width, _height */
+
+/* No event when the window has that size already (win_resize_latest). */
+static void size_window(int w, int h) {
+    if (w == win_w && h == win_h)
+        return;
+    resized_w = w;
+    resized_h = h;
+    resized = 1;
+    win_prev_w = win_w;
+    win_prev_h = win_h;
+    win_w = w;
+    win_h = h;
+}
+
+/* _STRETCH and _SMOOTH: the window gets the screen's shape, by the side that the
+ * user changed most (win_resize_scaled). 1 when it had another shape. */
+static int fit_window(float ideal) {
+    float shape = (float)win_w / (float)win_h;
+    int w, h;
+    if (shape == fit_accepted || shape == ideal)
+        return 0;
+    if (win_prev_h == win_h || (win_prev_w != win_w && abs(win_prev_h - win_h) < abs(win_prev_w - win_w))) {
+        w = win_w;
+        h = (int)((float)w / ideal);
+    } else {
+        h = win_h;
+        w = (int)((float)h * ideal);
+    }
+    w = w < 1 ? 1 : w;
+    h = h < 1 ? 1 : h;
+    fit_accepted = (float)w / (float)h;
+    size_window(w, h);
+    return 1;
+}
+
+/* While automatic display is off, the frame is the last _DISPLAY's (win_resize_display). */
+static void window_settle(void) {
+    int new_frame;
+    if (!qbrt_gfx_screen_shown())
+        return;
+    qbrt_gfx_init();
+    if (qbrt_autodisplay_get())
+        page_size(&frame_w, &frame_h);
+    if (!frame_w || qbrt_plat_fullscreen_mode())
+        return;
+    new_frame = frame_w != snapback_w || frame_h != snapback_h;
+    snapback_w = frame_w;
+    snapback_h = frame_h;
+    if (fit && fit_window((float)frame_w / (float)frame_h))
+        new_frame = 0;
+    if (snapback || new_frame)
+        size_window(frame_w, frame_h);
+    scaled_w = fit ? win_w : frame_w;
+    scaled_h = fit ? win_h : frame_h;
+}
+
+void qbrt_gfx_window_frame(void) {
+    if (!qbrt_gfx_screen_shown())
+        return;
+    page_size(&frame_w, &frame_h);
+    window_settle();
+}
+
+void qbrt_window_resized(int32_t w, int32_t h) {
+    if (w < 1 || h < 1 || !qbrt_gfx_screen_shown())
+        return;
+    window_settle();
+    size_window(w, h);
+    window_settle();
+}
+
+void qbrt_gfx_window_scale(float *x_scale, float *y_scale) {
+    window_settle();
+    *x_scale = frame_w ? (float)scaled_w / (float)frame_w : 1.0f;
+    *y_scale = frame_h ? (float)scaled_h / (float)frame_h : 1.0f;
+}
+
+static void tell_resize_mode(void) {
+    qbrt_plat_window_resize(snapback ? QBRT_RESIZE_OFF : fit == 1 ? QBRT_RESIZE_STRETCH : fit == 2 ? QBRT_RESIZE_SMOOTH : QBRT_RESIZE_ON);
+}
+
 void qbrt_resize(int mode) {
-    qbrt_plat_window_resize(mode);
+    snapback = mode == QBRT_RESIZE_OFF;
+    fit = mode == QBRT_RESIZE_STRETCH ? 1 : mode == QBRT_RESIZE_SMOOTH ? 2 : 0;
+    tell_resize_mode();
+}
+
+void qbrt_resize_set(int32_t on_off, int32_t stretch_smooth) {
+    window_settle();
+    if (on_off)
+        snapback = on_off == 2;
+    fit = stretch_smooth;
+    tell_resize_mode();
+}
+
+/* func__resize: 0 under _RESIZE OFF, and the event waits for ON (win_resize_statement). */
+int32_t qbrt_resize_get(void) {
+    int was;
+    qbrt_input_pump();
+    window_settle();
+    if (snapback)
+        return 0;
+    was = resized;
+    resized = 0;
+    return -was;
+}
+
+int32_t qbrt_resizewidth(void) {
+    qbrt_input_pump();
+    window_settle();
+    return resized_w;
+}
+
+int32_t qbrt_resizeheight(void) {
+    qbrt_input_pump();
+    window_settle();
+    return resized_h;
+}
+
+int32_t qbrt_scaledwidth(void) {
+    qbrt_input_pump();
+    window_settle();
+    return scaled_w;
+}
+
+int32_t qbrt_scaledheight(void) {
+    qbrt_input_pump();
+    window_settle();
+    return scaled_h;
 }
 
 void qbrt_mouseshow(void) {
@@ -229,13 +377,11 @@ static float mouse_coord(int32_t v, int32_t place, float scale, int32_t extent, 
 /* The display page's size in pixels and where the window shows it; the size
  * is 0 while no frame of it has been shown. */
 static void shown_screen(int32_t *w, int32_t *h, int32_t *x1, int32_t *y1, float *xs, float *ys) {
-    qbrt_img *d = &qbrt_gfx_imgs[qbrt_gfx_display_index];
     int shown = qbrt_plat_screen_place(x1, y1, xs, ys);
     *w = *h = 0;
     if (!qbrt_gfx_screen_shown() || !shown)
         return;
-    *w = d->text ? d->width * qbrt_gfx_fontwidth(d->font) : d->width;
-    *h = d->text ? d->height * qbrt_gfx_fontheight(d->font) : d->height;
+    page_size(w, h);
 }
 
 void qbrt_screen_shown_size(int32_t *w, int32_t *h) {

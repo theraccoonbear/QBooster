@@ -802,7 +802,7 @@ static int bi_has_effect(const Builtin *bi) {
     static const char *const names[] = {
         "RND", "_NEWIMAGE", "_COPYIMAGE", "_LOADIMAGE", "_LOADFONT", "_CLIPBOARDIMAGE", "_KEYHIT", "_DEVICEINPUT", "INKEY$",
         "_MOUSEINPUT", "INPUT$", "_EXIT", "_FILES$", "SHELL", "_SHELLHIDE", "_OPENCLIENT", "_MESSAGEBOX", "_INPUTBOX$",
-        "_OPENFILEDIALOG$", "_SAVEFILEDIALOG$", "_SELECTFOLDERDIALOG$", "_COLORCHOOSERDIALOG", NULL};
+        "_OPENFILEDIALOG$", "_SAVEFILEDIALOG$", "_SELECTFOLDERDIALOG$", "_COLORCHOOSERDIALOG", "_RESIZE", NULL};
     for (int i = 0; names[i]; i++)
         if (!strcmp(bi->name, names[i]))
             return 1;

@@ -38,7 +38,7 @@ M4 needs a window so that a person can play SSS. CLAUDE.md allows a backend to d
    - So a `$CONSOLE:ONLY` program, a `$SCREENHIDE` program before `_SCREENSHOW`, and a program that never shows a 32-bit screen never touch the video system.
    - `$RESIZE` reaches the backend through `qbrt_plat_window_resize(mode)` (ADR-1326; at first `$RESIZE:STRETCH` alone, as `qbrt_plat_window_resize_stretch()`). The generated code calls `qbrt_resize(mode)` at startup.
    - The window opens as "Untitled" and `_TITLE` sets its title (ADR-1337; the first version used the executable's file name).
-   - Placement and scaling follow libqb as listed above, with one deliberate difference: with `$RESIZE:STRETCH`, the window opens at the largest whole multiple of the screen that fits in three quarters of the desktop, not 1:1. SSS's 320x240 would otherwise open as a postage stamp. The size is not visible to the program.
+   - Placement and scaling follow libqb as listed above, with one deliberate difference: with `$RESIZE:STRETCH`, the window opens at the largest whole multiple of the screen that fits in three quarters of the desktop, not 1:1. SSS's 320x240 would otherwise open as a postage stamp. The size is not visible to the program, whose `_RESIZE` functions count with a window of the screen's size (ADR-1701).
 4. **Full screen.** A request is applied at the next presented frame, with SDL's desktop full-screen mode. `qbrt_plat_fullscreen_mode` reports the mode in effect, so the `_FULLSCREEN` function behaves as in libqb.
 5. **Events.**
    - The window's events are read at each presented frame, at `_EXIT`, every 4 ms of `qbrt_plat_sleep_ns` (`_DELAY`, `_LIMIT`), and when `qbrt_plat_time_ns` is called (TIMER) at least 4 ms after the last read.

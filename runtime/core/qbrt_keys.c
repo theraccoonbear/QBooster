@@ -640,6 +640,7 @@ void qbrt_input_pump(void) {
             break;
         case QBRT_EV_MOUSE_MOVE: qbrt_mouse_move(ev.x, ev.y); break;
         case QBRT_EV_MOUSE_BUTTON: qbrt_mouse_button(ev.code, ev.value != 0, ev.x, ev.y); break;
+        case QBRT_EV_RESIZE: qbrt_window_resized(ev.x, ev.y); break;
         }
     }
 }

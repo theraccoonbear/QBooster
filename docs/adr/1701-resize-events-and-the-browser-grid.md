@@ -1,12 +1,12 @@
-# ADR-1701: The `_RESIZE` family: what qb64pe does (draft; the browser rule is still to be decided)
+# ADR-1701: The `_RESIZE` family: the runtime keeps the window's size (the browser rule is still to be decided)
 
-- **Status:** Draft: oracle findings only, nothing is implemented
+- **Status:** Accepted for the compiler, the runtime and the headless backend; draft for the sdl2 and browser windows
 - **Date:** 2027-01-01
 - **Related:** issues #701, #337, #316 (M6), #551; ADR-0004, ADR-1054, ADR-1055, ADR-1326, ADR-1331
 
 ## Context
 
-`_RESIZE` (a statement and a function), `_RESIZEWIDTH`, `_RESIZEHEIGHT`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` are not in qbooster yet. The cases below pin what qb64pe 4.5.0 does, blessed in the container under Xvfb without a window manager. They are in `conformance/pending/` (ADR-0004). The user's resize is made by `scripts/xinject.c`'s step `resize W H` (ADR-1055).
+`_RESIZE` (a statement and a function), `_RESIZEWIDTH`, `_RESIZEHEIGHT`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` were not in qbooster. The cases below pin what qb64pe 4.5.0 does, blessed in the container under Xvfb without a window manager. The user's resize is made by `scripts/xinject.c`'s step `resize W H` (ADR-1055).
 
 ## What qb64pe does
 
@@ -51,11 +51,11 @@ Compared by `scripts/window-text-test.sh` with a 320 by 200 screen in a window m
 - No `$RESIZE`: qb64pe's window is 320 by 200 again. qbooster's stays 500 by 300.
 - `STRETCH` and `SMOOTH`: qb64pe's window is 500 by 312 and the screen fills it, with hard edges for `STRETCH` and filtered for `SMOOTH`. qbooster's stays 500 by 300.
 
-The last two differ today, so their programs are not in `conformance/window-text/`, which has no pending cases. They are `resize_on.bas` with another `$RESIZE` line, or none.
+The last two differ until the sdl2 window follows the rules below, so their programs are not in `conformance/window-text/`, which has no pending cases. They are `resize_on.bas` with another `$RESIZE` line, or none.
 
 ### Rejected forms
 
-qbooster's `conformance/errors/` cases have no pending form, so qb64pe's messages are recorded here for the change that adds the words:
+qb64pe's messages; each form has its case (`errors/resize_*`, `resizewidth_*`, `resizeheight_*`, `scaledwidth_*`, `scaledheight_*`):
 
 | Form | Message |
 |---|---|
@@ -91,12 +91,24 @@ Seen in screenshots of the IDE in the container, its window resized with `resize
 
 ## Decision
 
-Still to be decided: the browser rule, that is, what a change of the page's size does to a program's window, its events and a text grid. Nothing else is decided here either.
+- The runtime keeps the window's size, the pending event and the on and scaling states (`runtime/gfx/qbrt_window.c`), as ports of libqb's `sub__resize`, `func__resize`, `GLUT_RESHAPE_FUNC` and the part of `GLUT_DISPLAY_REQUEST` that changes the window's size. A backend reports only what the user did, so every backend gives a program the same values.
+- libqb applies the rules when it draws a frame. The runtime applies them when the program asks for one of the five values, at `_DISPLAY`, and before and after a resize of the user's. The frame is the display page while automatic display is on, and the page that the last `_DISPLAY` showed while it is off.
+- `QBRT_EV_RESIZE` is a new event of `qbrt_plat_poll_input`, with the new size in `x` and `y`. One with the size the window already has is none.
+- `qbrt_plat_window_resize(mode)` may be called at any time, with the new mode `QBRT_RESIZE_OFF` too. The statement calls it with the state that it leaves.
+- The five functions read the input first, so they yield and are in `compiler/src/asyncify.c`.
+- The headless backend has no window. Its input script has the step `resize W H`, and its `move` steps are window pixels: with a scaling word, `_MOUSEX` and `_MOUSEY` divide them by the scale of the window that the runtime counts with.
+- A case with `' not-backend: NAME` among its first five lines is skipped on that backend, as a fail-fast case is (ADR-1655).
+
+Still to be decided: the browser rule, that is, what a change of the page's size does to a program's window, its events and a text grid.
 
 ## Consequences
 
-- ADR-1326 says that no value a program can read depends on the `$RESIZE` mode. With this family that no longer holds: `_RESIZE`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` do.
-- The headless backend does not know the input script's `resize` step yet, so these cases cannot leave `conformance/pending/` before it does.
+- ADR-1326 says that no value a program can read depends on the `$RESIZE` mode. With this family that no longer holds: `_RESIZE`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` do; ADR-1326 says so now.
+- The sdl2 and browser windows do not report the user's resizes yet. There a program reads the events of its own `SCREEN` changes and the sizes that follow from them, as on the headless backend; the window on the screen may have another size.
+- The runtime has no way yet to tell a backend the window's new size, which the return to the screen's size and the shape kept by the scaling words need in a real window. That call comes with the sdl2 window.
+- The sdl2 backend opens a `$RESIZE:STRETCH` window enlarged (ADR-1054), while the runtime counts with one of the screen's size. `win_resize_mouse_stretch` is therefore skipped on it until the two agree.
+- `win_resize_fullscreen` stays in `conformance/pending/`: the headless backend never enters full screen and has no display size (`win_fullscreen`: the request stays pending), so there are no such events to report.
+- While full screen is in effect the runtime leaves the window's size alone, as libqb does; the events of entering and leaving it belong to the window backends.
 - **Not verified:** a window manager, which may limit or refuse sizes and sends many resizes during one drag (the dev image has none), and qb64pe on Windows and macOS.
 
 ## Evidence

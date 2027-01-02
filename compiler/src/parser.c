@@ -455,6 +455,7 @@ static Expr *parse_atom(Parser *p) {
         e->text = t->text;
         memcpy(e->suffix, t->suffix, sizeof e->suffix);
         e->deft = deft_of(p, t);
+        e->has_args = e->kind == EX_CALL;
         if (e->kind == EX_CALL && !strcmp(e->text, "_MEMGET") && !e->suffix[0])
             memget_args(p, e);
         else if (e->kind == EX_CALL && !strcmp(e->text, "_CAST") && !e->suffix[0])

@@ -759,6 +759,48 @@ static void sema_acceptfiledrop(Sema *s, Stmt *st) { (void)s, (void)st; }
 
 static void emit_acceptfiledrop(Emitter *E, Stmt *st) { ex_line(E, RT("acceptfiledrop") "(%d);", st->mode); }
 
+#define RESIZE_SYNTAX "Syntax error - Reference: _RESIZE [{ON|OFF}][, {_STRETCH|_SMOOTH}]"
+
+/* _RESIZE [{ON|OFF}][, {_STRETCH|_SMOOTH}]: mode 0 no word, 1 ON, 2 OFF, and 4 _STRETCH,
+ * 8 _SMOOTH (conformance/win_resize_forms.bas, conformance/errors/resize_*) */
+static Stmt *parse_resize(Parser *p, const StmtDef *d, int line) {
+    Stmt *st = px_new_stmt(ST_EXT, line);
+    st->def = d;
+    if (px_accept_kw(p, "ON"))
+        st->mode = 1;
+    else if (px_accept_kw(p, "OFF"))
+        st->mode = 2;
+    if (!px_at_end(p) && px_accept(p, TK_COMMA)) {
+        if (px_accept_kw(p, "_STRETCH"))
+            st->mode |= 4;
+        else if (px_accept_kw(p, "_SMOOTH"))
+            st->mode |= 8;
+        else
+            fatal_at(line, RESIZE_SYNTAX);
+    }
+    if (!px_at_end(p))
+        fatal_at(line, RESIZE_SYNTAX);
+    return st;
+}
+
+/* _RESIZE, _RESIZEWIDTH, _RESIZEHEIGHT, _SCALEDWIDTH and _SCALEDHEIGHT as functions
+ * (conformance/errors/resize*_empty, scaled*_empty) */
+static void type_resize(Sema *s, Expr *e) {
+    if (e->has_args && !e->nargs)
+        fatal_at(e->line, "Expected (...)");
+    type_no_args(s, e);
+}
+
+/* The last four are no statements (conformance/errors/resizewidth_stmt). */
+static Stmt *parse_not_statement(Parser *p, const StmtDef *d, int line) {
+    (void)p, (void)d;
+    fatal_at(line, "Syntax error");
+}
+
+static void sema_resize(Sema *s, Stmt *st) { (void)s, (void)st; }
+
+static void emit_resize(Emitter *E, Stmt *st) { ex_line(E, RT("resize_set") "(%d, %d);", st->mode & 3, st->mode >> 2); }
+
 /* _DROPPEDFILE$[(index&)], also written _DROPPEDFILE */
 static void type_droppedfile(Sema *s, Expr *e) {
     if (e->nargs > 1 || (e->nargs && !e->args[0]))
@@ -1241,6 +1283,11 @@ const Builtin gfx_funcs[] = {
     {"_WINDOWHANDLE", "windowhandle", "", QT_UOFFSET, 1, type_no_args, NULL, 0},
     {"_SCREENICON", "screenicon_get", "", QT_LONG, 1, type_no_args, NULL, 0},
     {"_SCREENEXISTS", "screenexists", "", QT_LONG, 1, type_no_args, NULL, 0},
+    {"_RESIZE", "resize_get", "", QT_LONG, 1, type_resize, NULL, 0},
+    {"_RESIZEWIDTH", "resizewidth", "", QT_LONG, 1, type_resize, NULL, 0},
+    {"_RESIZEHEIGHT", "resizeheight", "", QT_LONG, 1, type_resize, NULL, 0},
+    {"_SCALEDWIDTH", "scaledwidth", "", QT_LONG, 1, type_resize, NULL, 0},
+    {"_SCALEDHEIGHT", "scaledheight", "", QT_LONG, 1, type_resize, NULL, 0},
     {"_CLIPBOARD$", "clipboard", "", QT_STRING, 1, type_no_args, NULL, 0},
     {"_CLIPBOARDIMAGE", "clipboardimage", "", QT_LONG, 1, type_no_args, NULL, 0},
     {"_SMOOTH", "smooth_get", "", QT_LONG, 1, NULL, NULL, 0},
@@ -1315,6 +1362,11 @@ const StmtDef gfx_stmts[] = {
     {"_TITLE", NULL, "title", "S", parse_title, sema_title, NULL},
     {"_ICON", NULL, NULL, NULL, parse_icon, sema_icon, emit_icon},
     {"_ACCEPTFILEDROP", NULL, NULL, NULL, parse_acceptfiledrop, sema_acceptfiledrop, emit_acceptfiledrop},
+    {"_RESIZE", NULL, NULL, NULL, parse_resize, sema_resize, emit_resize},
+    {"_RESIZEWIDTH", NULL, NULL, NULL, parse_not_statement, NULL, NULL},
+    {"_RESIZEHEIGHT", NULL, NULL, NULL, parse_not_statement, NULL, NULL},
+    {"_SCALEDWIDTH", NULL, NULL, NULL, parse_not_statement, NULL, NULL},
+    {"_SCALEDHEIGHT", NULL, NULL, NULL, parse_not_statement, NULL, NULL},
     {"_FINISHDROP", NULL, "finishdrop", "", parse_no_args, NULL, NULL},
     {"_SCREENMOVE", NULL, NULL, NULL, parse_screenmove, sema_screenmove, emit_screenmove},
     {"_SCREENICON", NULL, "screenicon", "", parse_no_args, NULL, NULL},

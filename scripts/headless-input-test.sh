@@ -7,7 +7,7 @@
 #   - while a script has steps left, sleeps are not slept, and TIMER still
 #     sees the time they asked for (conformance/delay_basic.bas's output);
 #   - every input case passes with a 100 ms grain, within the run limit;
-#   - a bad QBRT_SLEEP_GRAIN_MS is refused.
+#   - a bad QBRT_SLEEP_GRAIN_MS is refused, and a resize step without a size (docs/adr/1701-*.md).
 #
 # The compiler is make's (make --no-print-directory -s print-cc). Under make TARGET=wasm the
 # programs are built with emcc and run with node (docs/adr/1064-*.md).
@@ -73,6 +73,12 @@ check "script steps left: delay_basic's output unchanged" $?
 
 run sleeps QBRT_SLEEP_GRAIN_MS=0
 [ "$(cat "$T/status")" = 2 ] && grep -q QBRT_SLEEP_GRAIN_MS "$T/err.txt"; check "QBRT_SLEEP_GRAIN_MS=0 is refused" $?
+
+for bad in '0 200:no window width 0' '5x 200:no window width 5x' '320 -1:no window height -1' '320:cannot read resize'; do
+    printf 'resize %s\n' "${bad%%:*}" >"$T/script.txt"
+    run sleeps QBRT_INPUT="$T/script.txt"
+    [ "$(cat "$T/status")" = 1 ] && grep -q "line 1: ${bad#*:}\$" "$T/err.txt"; check "the step resize ${bad%%:*} is refused" $?
+done
 
 cases=$(grep -l "^'> " conformance/*.bas | sed 's|.*/||; s|\.bas$||')
 # shellcheck disable=SC2086
