@@ -400,3 +400,35 @@ open
 t
 RUN/sub/
 one
+== 50
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+== 51
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+== 52
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+== 53
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several

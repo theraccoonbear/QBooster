@@ -56,6 +56,10 @@ say "open, spaces at the end", _OPENFILEDIALOG$("t", "")
 say "several, spaces at the end", _OPENFILEDIALOG$("t", "", "", "", -1)
 say "save, spaces at the end", _SAVEFILEDIALOG$("t", "")
 say "open, in another directory", _OPENFILEDIALOG$("t", "sub/")
+say "several, four missing", _OPENFILEDIALOG$("t", "", "", "", -1)
+say "several, missing, | at the end", _OPENFILEDIALOG$("t", "", "", "", -1)
+say "several, missing, | at the start", _OPENFILEDIALOG$("t", "", "", "", -1)
+say "several, missing, two | between them", _OPENFILEDIALOG$("t", "", "", "", -1)
 say "dialogs that changed _CWD$", moved$
 say "end", ""
 CLOSE #1

@@ -144,8 +144,9 @@ static int is_dir(const char *path) {
 }
 
 /* Several names are separated by |; the ones that cannot be opened are dropped.
- * When that is all of them the one before the last stays, as with qb64pe
- * ("several, all missing" and "several, | in the name" in
+ * When that is all of them what is before the last | stays, back to the | before
+ * it, so "" for |a and a||b: measured from qb64pe with two, three and four names
+ * and with an empty one at each place ("several, ..." in
  * conformance/dialog-tools/answers.bas). */
 static void keep_readable(char *names) {
     char *out = names, *p = names, *before_last = names;

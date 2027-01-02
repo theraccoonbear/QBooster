@@ -27,12 +27,12 @@ dialog_answer() { # NAME CALL STATUS TEXT
 # dialog_answers NAME TOOL: answers to the calls of answers.bas, by number, as the tool writes them
 dialog_answers() {
     local n=$1 colour=$'rgb(1,20,255)\n' colour2=$'#0a0affff1212\n' black=$'#000000\n' several='one.txt|two.txt\n' missing='one.txt|none.txt|two.txt\n'
-    local gone='none.txt|gone.txt|lost.txt\n' accented='é 日.txt|one.txt\n' spaces='end  |one.txt\n'
+    local gone='none.txt|gone.txt|lost.txt\n' accented='é 日.txt|one.txt\n' spaces='end  |one.txt\n' sep='|'
     case $2 in
     kdialog)
         colour=$'#0114ff\n' colour2=$'#0aff12\n'
         several='one.txt\ntwo.txt\n' missing='one.txt\nnone.txt\ntwo.txt\n'
-        gone='none.txt\ngone.txt\nlost.txt\n' accented='é 日.txt\none.txt\n' spaces='end  \none.txt\n'
+        gone='none.txt\ngone.txt\nlost.txt\n' accented='é 日.txt\none.txt\n' spaces='end  \none.txt\n' sep='\n'
         ;;
     osascript) colour=$'1 20 255\n' colour2=$'10 255 18\n' black=$'0 0 0\n' ;;
     esac
@@ -81,6 +81,10 @@ dialog_answers() {
     dialog_answer "$n" 47 0 "$spaces"
     dialog_answer "$n" 48 0 'end  \n'
     dialog_answer "$n" 49 0 "$OUT/$n/work/sub/in.txt\n"
+    dialog_answer "$n" 50 0 "n1${sep}n2${sep}n3${sep}n4\n"
+    dialog_answer "$n" 51 0 "n1$sep\n"
+    dialog_answer "$n" 52 0 "${sep}n1\n"
+    dialog_answer "$n" 53 0 "n1$sep${sep}n2\n"
 }
 
 # dialog_args NAME: the arguments of every call, one on a line, with a newline

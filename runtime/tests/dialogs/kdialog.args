@@ -316,3 +316,35 @@ kdialog
 --getopenfilename
 --
 RUN/sub/
+== 50
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+== 51
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+== 52
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+== 53
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/

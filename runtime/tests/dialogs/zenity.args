@@ -302,3 +302,27 @@ zenity
 --file-selection
 --filename=sub/
 --title=t
+== 50
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 51
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 52
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 53
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
