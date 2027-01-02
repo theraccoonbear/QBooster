@@ -254,13 +254,13 @@ void qbrt_plat_window_size(int w, int h) {
     host(qbrt_sdl2_op_size, &sz);
 }
 
-/* QBRT_WINDOW_ENLARGE=0 opens every window at the screen's own size, as qb64pe
- * does: for comparing the two. */
+/* QBRT_WINDOW_ENLARGE=0 gives every window the size that qb64pe does: for
+ * comparing the two. */
 int qbrt_plat_window_enlarge(int w, int h) {
     const char *e = qbrt_plat_getenv("QBRT_WINDOW_ENLARGE");
     qbrt_sdl2_size sz;
     if (qbrt_sdl2_video < 0 || (e && e[0] == '0' && !e[1]))
-        return 1;
+        return 0;
     sz.w = w;
     sz.h = h;
     host(qbrt_sdl2_op_enlarge, &sz);

@@ -120,12 +120,12 @@ void qbrt_plat_window_resize(int mode);
  * SMOOTH asks for (gfx/qbrt_window.c). A window not yet open opens at the last
  * size given, 640 by 400 before the first. Never called while full screen is in
  * effect. If the window gets another size all the same, the backend reports that
- * one with QBRT_EV_RESIZE, and when the system goes on insisting on it, with value 1.
+ * one with QBRT_EV_RESIZE, and when the system goes on insisting on one, with value 1.
  * A backend with no window of its own does nothing. */
 void qbrt_plat_window_size(int w, int h);
 /* How many times the size of a w by h screen a $RESIZE:STRETCH or SMOOTH window
- * is opened at (docs/adr/1054-*.md); 1 for the screen's own size, which is what
- * qb64pe does and what a backend with no window of its own gives. */
+ * is given (docs/adr/1054-*.md), 1 for a screen that is too large for more; 0 to
+ * follow qb64pe's rules throughout, as a backend with no window of its own does. */
 int qbrt_plat_window_enlarge(int w, int h);
 
 /* _FULLSCREEN: ask for mode 0 (a window), 1 (stretched) or 2 (square
@@ -258,9 +258,10 @@ void qbrt_plat_beep(void);
  *   pixels, each 1 to 32767; also while the mode is QBRT_RESIZE_OFF, if the backend lets that
  *   happen (docs/adr/1701-*.md). value 1: the system refused the size that the runtime
  *   set instead of this one, so the runtime leaves it alone; otherwise the two would
- *   answer each other for ever. Also the display's size when full screen begins. A backend
- *   whose own clock reads the window's events hands one on at once with
- *   qbrt_window_resized, for a program that reads no input. */
+ *   answer each other for ever. The same size again with value 0: the runtime may set
+ *   its own once more. Also the display's size when full screen begins. A backend whose
+ *   own clock reads the window's events hands one on at once with qbrt_window_resized,
+ *   for a program that reads no input. */
 typedef struct qbrt_input_event {
     int type;    /* QBRT_EV_* */
     int code;

@@ -155,61 +155,149 @@ static const char *window_title(void) {
  * gets, whether from its user or from the system. The newest one waits here and not
  * in the event queue, which drops events when it is full. */
 static int count_w = 640, count_h = 400; /* the size that the runtime counts with */
-static int told_w, told_h;               /* the last size the runtime was told, 0 when any may be told again */
 static int new_w, new_h, new_stays;      /* the size that waits, while qbrt_sdl2_resized, and its event's value */
 
-/* A window manager that insists on a size of its own answers each size set with
- * it. Told of that each time, the runtime would set its own again, and so on for
- * ever. So the runtime is told to leave the window alone when the size last told comes
- * again and the window never took the one that the runtime set after it, or for the
- * INSIST_TIMES-th time in a row had that one for less than INSIST_MS, which a user is
- * slower than. */
+/* Not every size that the window gets is its user's. A window manager may refuse the
+ * size set, change it a little (to whole cells), give another one a moment later, or
+ * apply it late, so that an older size is seen first. Taken for the user's, each would
+ * make the runtime set a size again, for ever or in a window that gets smaller each
+ * time. So:
+ * - the size from before the last one set, or one set earlier, is looked at again
+ *   LATE_MS after that; if the window still has it, it stays (the event's value 1);
+ * - a size that comes instead of the one set stays at once when it is nearly that one,
+ *   else the INSIST_TIMES-th time in a row; so does the size last told when it comes
+ *   again less than INSIST_MS after the one set;
+ * - another size as soon after that may well be a user's, and stays the QUICK_TIMES-th
+ *   time in a row.
+ * LATE_MS after a size stays only because of its time or number, the runtime may try once
+ * more: a user who drags an edge is as quick. */
 #define INSIST_MS 250u
 #define INSIST_TIMES 3
+#define QUICK_TIMES 9
+#define NEARLY 16
+#define LATE_MS 400u
 #if WINDOW_HAS_SIZES
-static int set_reached; /* the window has had the size last set */
+#define SETS 4
+static struct {
+    int w, h;
+} sets[SETS];           /* the sizes set before the last one, and those around full screen */
+static unsigned n_sets;
+static int set_open;    /* a size was set and none told since */
+static int set_reached; /* the window has had it */
 static Uint32 set_at;   /* when that was */
+static int from_w, from_h; /* the window's size just before that */
+static enum { NO_CHECK, CHECK_LATE, CHECK_AGAIN } check; /* what is due at check_at */
+static Uint32 check_at;
+static int strikes, tried; /* strikes: up to QUICK_TIMES */
+static int count_set;   /* count_w and count_h are a size set, not one told */
+
+static void remember_size(int w, int h) {
+    sets[n_sets % SETS].w = w;
+    sets[n_sets++ % SETS].h = h;
+}
+
+static int old_size(int w, int h) {
+    int i;
+    if (!set_reached && w == from_w && h == from_h)
+        return 1;
+    for (i = 0; i < SETS; i++)
+        if (w == sets[i].w && h == sets[i].h)
+            return 1;
+    return 0;
+}
+
+static void tell_size(int w, int h, int stays) {
+    new_w = w;
+    new_h = h;
+    new_stays = stays;
+    qbrt_sdl2_resized = 1;
+}
+
+static int window_pixels(int *w, int *h) {
+    return win && ren && SDL_GetRendererOutputSize(ren, w, h) == 0 && *w > 0 && *h > 0;
+}
 #endif
+
+/* The program has changed its screen or the _RESIZE state. */
+static void new_sizes(void) {
+#if WINDOW_HAS_SIZES
+    strikes = tried = 0;
+#endif
+}
 
 static void size_changed(void) {
 #if WINDOW_HAS_SIZES
-    static int again;
-    int w, h;
-    if (!win || !ren || SDL_GetRendererOutputSize(ren, &w, &h) != 0 || w < 1 || h < 1)
-        return;
-    if (qbrt_sdl2_resized && w == new_w && h == new_h)
+    int w, h, nearly = 0;
+    Uint32 since = SDL_GetTicks() - set_at;
+    if (!window_pixels(&w, &h) || (qbrt_sdl2_resized && w == new_w && h == new_h))
         return;
     qbrt_sdl2_resized = 0;
     if (w == count_w && h == count_h) {
         set_reached = 1;
+        if (check == CHECK_LATE)
+            check = NO_CHECK;
         return;
     }
-    if (w != told_w || h != told_h || SDL_GetTicks() - set_at >= INSIST_MS)
-        again = 0;
-    new_stays = w == told_w && h == told_h && (!set_reached || ++again >= INSIST_TIMES);
-    new_w = w;
-    new_h = h;
-    qbrt_sdl2_resized = 1;
+    if (fs_mode) {
+        tell_size(w, h, 0);
+        return;
+    }
+    if (set_open && since < LATE_MS && old_size(w, h)) {
+        check = CHECK_LATE;
+        check_at = set_at + LATE_MS;
+        return;
+    }
+    check = NO_CHECK;
+    if (!set_open || (set_reached && since >= INSIST_MS))
+        strikes = tried = 0;
+    else if (!set_reached && abs(w - count_w) <= NEARLY && abs(h - count_h) <= NEARLY)
+        nearly = 1;
+    else
+        strikes += set_reached && (w != new_w || h != new_h) ? 1 : QUICK_TIMES / INSIST_TIMES;
+    tell_size(w, h, nearly || strikes >= QUICK_TIMES);
+    if (new_stays && !nearly && !tried) {
+        check = CHECK_AGAIN;
+        check_at = SDL_GetTicks() + LATE_MS;
+    }
 #endif
 }
 
-/* The program has changed its screen or the _RESIZE state: a size that the
- * system insisted on before is news again. */
-static void tell_again(void) {
-    told_w = told_h = 0;
-    size_changed();
+static void check_size(void) {
+#if WINDOW_HAS_SIZES
+    int w, h, again = check == CHECK_AGAIN;
+    if (check == NO_CHECK || fs_mode || qbrt_sdl2_resized || (Sint32)(SDL_GetTicks() - check_at) < 0)
+        return;
+    check = NO_CHECK;
+    if (!window_pixels(&w, &h) || (w == count_w && h == count_h) != again)
+        return;
+    tell_size(w, h, !again);
+    if (again) {
+        tried = 1;
+    } else if (set_reached && !tried) {
+        check = CHECK_AGAIN;
+        check_at = SDL_GetTicks() + LATE_MS;
+    }
+#endif
 }
 
 static void set_window_size(void) {
 #if !QBRT_SDL2_MOBILE
     int ww, wh, ow, oh, w = count_w, h = count_h;
     SDL_GetWindowSize(win, &ww, &wh);
-    if (SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && ow > 0 && oh > 0 && (ow != ww || oh != wh)) {
+    if (SDL_GetRendererOutputSize(ren, &ow, &oh) != 0 || ow < 1 || oh < 1) {
+        ow = ww;
+        oh = wh;
+    }
+    if (ow != ww || oh != wh) {
         w = (int)((int64_t)w * ww / ow);
         h = (int)((int64_t)h * wh / oh);
     }
 #if WINDOW_HAS_SIZES
+    from_w = ow;
+    from_h = oh;
+    set_open = 1;
     set_reached = 0;
+    check = NO_CHECK;
 #endif
     SDL_SetWindowSize(win, w, h);
 #if WINDOW_HAS_SIZES
@@ -221,6 +309,11 @@ static void set_window_size(void) {
 
 void qbrt_sdl2_op_size(void *arg) {
     const qbrt_sdl2_size *sz = arg;
+#if WINDOW_HAS_SIZES
+    if (count_set && (sz->w != count_w || sz->h != count_h))
+        remember_size(count_w, count_h);
+    count_set = 1;
+#endif
     count_w = sz->w;
     count_h = sz->h;
     qbrt_sdl2_resized = 0;
@@ -234,7 +327,7 @@ void qbrt_sdl2_op_enlarge(void *arg) {
 #if !QBRT_SDL2_MOBILE
     SDL_Rect r;
 #endif
-    sz->times = 1;
+    sz->times = 0;
 #if !QBRT_SDL2_MOBILE
     if (video_ready() && SDL_GetDisplayUsableBounds(0, &r) == 0) {
         int kx = r.w * 3 / 4 / sz->w, ky = r.h * 3 / 4 / sz->h;
@@ -294,10 +387,9 @@ static int window_for(int w, int h) {
         caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
         num_lock = (SDL_GetModState() & KMOD_NUM) != 0;
         SDL_GetGlobalMouseState(&pointer_gx, &pointer_gy);
-    } else if (w != tex_w || h != tex_h) {
-        tell_again();
     }
     if (!tex || w != tex_w || h != tex_h) {
+        new_sizes();
         if (tex)
             SDL_DestroyTexture(tex);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
@@ -336,6 +428,10 @@ static void apply_fullscreen(void) {
 #endif
     if (SDL_SetWindowFullscreen(win, req ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
         return;
+#if WINDOW_HAS_SIZES
+    if (!req != !fs_mode)
+        remember_size(count_w, count_h);
+#endif
     fs_mode = req;
     set_resizable(); /* the runtime gives the window its size (gfx/qbrt_window.c) */
 }
@@ -683,6 +779,7 @@ static void pump(void) {
             qbrt_sdl2_pad_event(&e);
         }
     }
+    check_size();
 #ifdef __SWITCH__
     {
         /* SDL's Switch port sends no focus events; libnx's applet hook,
@@ -706,8 +803,11 @@ void qbrt_sdl2_op_input(void *arg) {
         memset(in->ev, 0, sizeof *in->ev);
         in->ev->type = QBRT_EV_RESIZE;
         in->ev->value = new_stays;
-        in->ev->x = count_w = told_w = new_w;
-        in->ev->y = count_h = told_h = new_h;
+        in->ev->x = count_w = new_w;
+        in->ev->y = count_h = new_h;
+#if WINDOW_HAS_SIZES
+        set_open = count_set = 0;
+#endif
         return;
     }
     in->got = !in->size_only && !qbrt_sdl2_resized && evq_n != 0;
@@ -929,8 +1029,7 @@ void qbrt_sdl2_op_message(void *message) {
 void qbrt_sdl2_op_resize(void *mode) {
     resize_mode = *(int *)mode;
     set_resizable();
-    if (win)
-        tell_again();
+    new_sizes();
 }
 
 void qbrt_sdl2_op_fullscreen(void *arg) {

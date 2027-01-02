@@ -111,9 +111,12 @@ Seen in screenshots of the IDE in the container, its window resized with `resize
 - The runtime sets the window's size with `qbrt_plat_window_size(w, h)`, wherever libqb calls `glutReshapeWindow`; the backend no longer picks one itself. It is called before a frame is shown, so a window opens at its size. Headless, libretro and the browser do nothing there.
 - `SDL_WINDOWEVENT_SIZE_CHANGED` gives the newest size, in the renderer's pixels, a slot of its own: the event queue drops events when it is full. A size that the runtime counts with already, its own included, is not reported.
 - The size is handed to the runtime as `QBRT_EV_RESIZE`, or at once when the backend reads the window's events by its own clock, so that the window goes back or gets its shape also in a program that reads no input.
-- A window manager may insist on a size. When the size last reported comes again and the window never took the one the runtime set after it, or three times in a row had it for less than 250 ms, the event has value 1: the runtime then leaves the window alone and reports that size until the program changes its screen or the `_RESIZE` state. So the two cannot answer each other for ever, and the functions tell the window's real size.
+- Not every size that the window gets is its user's. A window manager may refuse the size that the runtime set, round it to whole cells, give another one a moment later, or apply it late, so that an older size is seen first. Answered each time with a correction, it could go on for ever, or make the window smaller step by step. So the backend tells sizes apart:
+  - The size from before the last one set, or one of the last four that the program set, is not reported at once. If the window still has it 400 ms after the last size was set, it is reported with value 1.
+  - Another size that comes instead of the one set is reported with value 1 at once when it is within 16 pixels of the one set, else the third time in a row. So is the size last reported when it comes again less than 250 ms after the window got the one set. A different size as soon after that is a quick user's as well as a system's, and gets value 1 only the ninth time in a row (`win_resize_scaled` has four in a row that must all be corrected). 400 ms after the third or ninth time the runtime tries once more, since a user who drags an edge is as quick as such a window manager.
+  - At value 1 the runtime leaves the window alone and reports that size until the program changes its screen or the `_RESIZE` state. So the functions tell the window's real size.
 - `_RESIZE ON` and `OFF` call `SDL_SetWindowResizable`; during full screen that waits for its end.
-- In full screen the runtime takes the display's size from the backend's event and computes the picture's. On leaving it sets the screen's size.
+- In full screen the runtime takes the display's size from the backend's event and computes the picture's. On leaving it sets the screen's size; where a `$RESIZE:STRETCH` or `:SMOOTH` window is enlarged, the enlarged size or the larger one that its user had chosen (ADR-1054).
 - The headless input script's `resize W H` gives the real window that size too, when there is one.
 - On mobile and consoles the window is the display: no size is reported.
 
@@ -123,14 +126,14 @@ Still to be decided: the browser rule, that is, what a change of the page's size
 
 - ADR-1326 says that no value a program can read depends on the `$RESIZE` mode. With this family that no longer holds: `_RESIZE`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` do; ADR-1326 says so now.
 - The browser page does not report a change of its size yet.
-- **Different from qb64pe:** a `$RESIZE:STRETCH` or `:SMOOTH` window on the sdl2 backend opens enlarged (ADR-1054), and the functions report that size: 960 by 600 for a 320 by 200 screen on a 1280 by 1024 display, where qb64pe reports 320 by 200. `_RESIZE ON` then sets the window back to the screen's size, with an event, where qb64pe's has that size already. The cases that print such sizes set `QBRT_WINDOW_ENLARGE=0`.
+- **Different from qb64pe:** a `$RESIZE:STRETCH` or `:SMOOTH` window on the sdl2 backend opens enlarged (ADR-1054), and the functions report that size: 960 by 600 for a 320 by 200 screen on a 1280 by 1024 display, where qb64pe reports 320 by 200. `_RESIZE ON` then sets the window back to the screen's size, with an event, where qb64pe's has that size already. After full screen such a window has its enlarged size or its user's again, where qb64pe's has the screen's. The cases that print such sizes set `QBRT_WINDOW_ENLARGE=0`.
 - **Different from qb64pe:** a resize away and back between two reads of the window's events (4 ms while the program waits, longer while it computes) raises no event, since only the newest size is kept.
 - `win_resize_fullscreen` and its two companions stay in `conformance/pending/`: every case of `conformance/` must pass on the headless backend, which never enters full screen and has no display size (`win_fullscreen`: the request stays pending). They pass on the sdl2 backend, and its CI job runs them by name.
 - While full screen is in effect the runtime leaves the window's size alone, as libqb does.
 - **Not verified:** qb64pe on Windows and macOS.
 - **Only a person can check,** as the dev image has no window manager and CI no desktop:
   - dragging an edge and a corner under a real window manager, with no `$RESIZE`, `:ON`, `:STRETCH` and `:SMOOTH`: many sizes in a row, and the correction during the drag;
-  - maximising, restoring and tiling or snapping, where the window manager may refuse the screen's shape or size (`runtime/tests/window/sdl_resize.c` has only stand-ins for that);
+  - maximising, restoring and tiling or snapping, where the window manager may refuse the screen's shape or size (`runtime/tests/window/sdl_resize.c` has only stand-ins for that, for rounded and for late sizes);
   - that `_RESIZE OFF` takes away the edges and the maximise button, and `ON` brings them back;
   - entering and leaving full screen under a window manager, from an enlarged and from a maximised window;
   - all of these on Wayland, macOS (where a drag holds up the program's events) and Windows, and with a scaled display.

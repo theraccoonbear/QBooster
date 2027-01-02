@@ -554,7 +554,7 @@ done
 
 if [ $# -eq 0 ]; then
     pending=$(find conformance/pending -maxdepth 1 -name '*.bas' 2>/dev/null | wc -l)
-    echo "conformance: $pending pending case(s) not run (make rt-test runs their runtime drivers)"
+    echo "conformance: $pending pending case(s) not run (make rt-test runs those with a runtime driver; ADR-0004)"
 fi
 notsplit=
 [ "$SPLIT" = 0 ] || notsplit=", $onefile not split"

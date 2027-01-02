@@ -194,11 +194,14 @@ static float fit_accepted = 640.0f / 400.0f;   /* resize_auto_accept_aspect */
 static int resized, resized_w, resized_h;      /* resize_event, resize_event_x, resize_event_y */
 static int scaled_w = 640, scaled_h = 400;     /* environment_2d__screen_scaled_width, _height */
 static int was_full;                           /* full screen was in effect when last looked at */
-/* No part of libqb: a $RESIZE:STRETCH or SMOOTH window that the backend opens at
- * a multiple of the screen's size (qbrt_plat_window_enlarge, docs/adr/1054-*.md) */
-static int enlarge;  /* still wanted: neither the user nor the statement has had a say */
-static int enlarged; /* done, so the window's size is not one that qb64pe would give */
+/* No part of libqb: a $RESIZE:STRETCH or SMOOTH window is given a multiple of the
+ * screen's size where the backend asks for that (qbrt_plat_window_enlarge,
+ * docs/adr/1054-*.md), and its user's size outlasts full screen */
+static int enlarge;  /* wanted: the scaling is $RESIZE's, and the statement has not ended it */
+static int enlarged; /* the window has such a size, which qb64pe would not give, and no user's */
 static int framed;   /* a frame has been looked at */
+static int before_w, before_h, before_insisted; /* the window before full screen */
+static float shown_ideal; /* the shape of the screen last shown outside full screen */
 /* Nor this: the system refused the size that the runtime set, so the one the window
  * has is left alone until the program changes its screen or the _RESIZE state */
 static int insisted;
@@ -250,14 +253,46 @@ static int fit_window(float ideal) {
     return 1;
 }
 
-static int enlarge_window(void) {
-    int k = enlarge ? qbrt_plat_window_enlarge(frame_w, frame_h) : 1;
-    if (k < 2 || frame_w > WINDOW_MAX / k || frame_h > WINDOW_MAX / k)
+/* The size that the program's screen asks for: its own, or a multiple of it. 0 when
+ * qb64pe's rules hold: no enlarging here. */
+static int own_size(int *w, int *h) {
+    int k = enlarge ? qbrt_plat_window_enlarge(frame_w, frame_h) : 0;
+    *w = frame_w;
+    *h = frame_h;
+    if (k < 1)
         return 0;
-    enlarged = 1;
-    if (frame_w * k != win_w || frame_h * k != win_h)
-        reshape_window(frame_w * k, frame_h * k);
+    if (frame_w <= WINDOW_MAX / k && frame_h <= WINDOW_MAX / k) {
+        *w *= k;
+        *h *= k;
+    }
     return 1;
+}
+
+static void give_own_size(int always) {
+    int w, h, k = own_size(&w, &h);
+    if (always || w != win_w || h != win_h)
+        reshape_window(w, h);
+    enlarged = k;
+}
+
+/* After full screen libqb gives the window the screen's size. An enlarged one gets
+ * its multiple, or the size its user had chosen, in the shape of the screen of now,
+ * when that is no smaller. */
+static void leave_full_screen(float ideal) {
+    int w, h, bw = before_w, bh = before_h;
+    if (own_size(&w, &h) && !enlarged) {
+        if (ideal != shown_ideal) {
+            bh = window_side((float)bw / ideal);
+            before_insisted = 0;
+        }
+        if (bw >= w && bh >= h) {
+            fit_accepted = (float)bw / (float)bh;
+            reshape_window(bw, bh);
+            insisted = before_insisted;
+            return;
+        }
+    }
+    give_own_size(1);
 }
 
 /* The size of the picture in full screen: without the bars of _SQUAREPIXELS (mode 2). */
@@ -274,9 +309,10 @@ static void scale_full_screen(int mode) {
 /* While automatic display is off, the frame is the last _DISPLAY's (win_resize_display).
  * In full screen the window's size is the display's, and a SCREEN does not change it;
  * the window that comes back after it has the size of the screen of that moment
- * (win_resize_fullscreen, win_resize_fullscreen_screen). */
+ * (win_resize_fullscreen, win_resize_fullscreen_screen; leave_full_screen). */
 static void window_settle(void) {
-    int new_frame, full;
+    int new_frame, full, w, h;
+    float ideal;
     if (!qbrt_gfx_screen_shown())
         return;
     qbrt_gfx_init();
@@ -286,6 +322,11 @@ static void window_settle(void) {
         return;
     full = qbrt_plat_fullscreen_mode();
     if (full) {
+        if (!was_full) {
+            before_w = win_w;
+            before_h = win_h;
+            before_insisted = insisted;
+        }
         was_full = 1;
         scale_full_screen(full);
         return;
@@ -293,24 +334,21 @@ static void window_settle(void) {
     new_frame = frame_w != snapback_w || frame_h != snapback_h;
     snapback_w = frame_w;
     snapback_h = frame_h;
+    ideal = (float)frame_w / (float)frame_h;
     if (was_full) {
         was_full = 0;
-        framed = 1;
-        new_frame = 0;
-        if (!enlarge_window())
-            reshape_window(frame_w, frame_h);
-    } else if ((new_frame || !framed) && enlarge_window()) {
-        new_frame = 0;
+        leave_full_screen(ideal);
+    } else if ((enlarged ? new_frame : !framed) && own_size(&w, &h)) {
+        give_own_size(0);
     } else if (insisted && !new_frame) {
-        scaled_w = fit ? win_w : frame_w;
-        scaled_h = fit ? win_h : frame_h;
-        return;
-    } else if (fit && fit_window((float)frame_w / (float)frame_h)) {
-        new_frame = 0;
+        ; /* the window stays as it is */
+    } else if (fit && fit_window(ideal)) {
+        ;
+    } else if (snapback || new_frame) {
+        give_own_size(0);
     }
     framed = 1;
-    if ((snapback || new_frame) && (frame_w != win_w || frame_h != win_h))
-        reshape_window(frame_w, frame_h);
+    shown_ideal = ideal;
     scaled_w = fit ? win_w : frame_w;
     scaled_h = fit ? win_h : frame_h;
 }
@@ -330,10 +368,15 @@ void qbrt_window_resized(int32_t w, int32_t h, int stays) {
     if (w < 1 || h < 1 || w > WINDOW_MAX || h > WINDOW_MAX || !qbrt_gfx_screen_shown())
         return;
     window_settle();
-    if (w == win_w && h == win_h) /* no event (win_resize_latest) */
+    if (w == win_w && h == win_h) { /* no event (win_resize_latest) */
+        if (!stays && insisted) {   /* but the backend asks to try again */
+            insisted = 0;
+            window_settle();
+        }
         return;
-    if (!qbrt_plat_fullscreen_mode())
-        enlarge = enlarged = 0;
+    }
+    if (!stays && !qbrt_plat_fullscreen_mode())
+        enlarged = 0;
     size_window(w, h);
     insisted = stays;
     window_settle();
@@ -353,6 +396,7 @@ void qbrt_resize(int mode) {
     snapback = mode == QBRT_RESIZE_OFF;
     fit = mode == QBRT_RESIZE_STRETCH ? 1 : mode == QBRT_RESIZE_SMOOTH ? 2 : 0;
     enlarge = fit != 0;
+    enlarged = framed = 0;
     tell_resize_mode();
 }
 

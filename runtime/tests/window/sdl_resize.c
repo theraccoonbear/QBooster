@@ -3,8 +3,10 @@
  * a size of its own, whether the window can be resized, and the enlarged window of
  * $RESIZE:STRETCH, which qb64pe does not have. SDL's dummy driver gives a window every
  * size it is told; this file's SDL_SetWindowSize stands in for a window manager that
- * does not. user() is SDL's own call, as if the window's user had done it. Needs a
- * shared libSDL2, which the dev image has. Built and run by scripts/window-text-test.sh. */
+ * does not, that rounds sizes down, or that applies them late. user() is SDL's own
+ * call, as if the window's user had done it. Each part is a process of its own, with a
+ * new window. Needs a shared libSDL2, which the dev image has. Built and run by
+ * scripts/window-text-test.sh. */
 #define _GNU_SOURCE
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -16,10 +18,20 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
 static int failed, sizes_set, resizable_set;
 static int insist_w, insist_h; /* the size the window manager wants, 0: any */
 static int flips, flip_due;    /* 1: it lets the window have the size set for a moment */
+static int wander;             /* and then another one, smaller by this each time */
+static int cell = 1;           /* it gives whole multiples of this */
+static int late;               /* it gives a size this many ms after it is set */
+static struct {
+    int w, h;
+    Uint32 due;
+} waiting[16];
+static int n_waiting;
 
 static void *real(const char *name) {
     void *f = dlsym(RTLD_NEXT, name);
@@ -43,6 +55,16 @@ static void user(int w, int h) {
 void SDLCALL SDL_SetWindowSize(SDL_Window *w, int x, int y) {
     (void)w;
     sizes_set++;
+    if (late) {
+        if (n_waiting < 16) {
+            waiting[n_waiting].w = x;
+            waiting[n_waiting].h = y;
+            waiting[n_waiting++].due = SDL_GetTicks() + (Uint32)late;
+        }
+        return;
+    }
+    x = x < cell ? cell : x / cell * cell;
+    y = y < cell ? cell : y / cell * cell;
     if (!insist_w || flips)
         user(x, y);
     if (flips)
@@ -55,12 +77,17 @@ void SDLCALL SDL_SetWindowSize(SDL_Window *w, int x, int y) {
 int SDLCALL SDL_PollEvent(SDL_Event *e) {
     int (*f)(SDL_Event *);
     *(void **)&f = real("SDL_PollEvent");
+    if (n_waiting && SDL_TICKS_PASSED(SDL_GetTicks(), waiting[0].due)) {
+        user(waiting[0].w, waiting[0].h);
+        memmove(waiting, waiting + 1, (size_t)--n_waiting * sizeof waiting[0]);
+    }
     if (f(e))
         return 1;
     if (!flip_due)
         return 0;
     flip_due = 0;
     user(insist_w, insist_h);
+    insist_w -= wander;
     return f(e);
 }
 
@@ -99,10 +126,208 @@ static void wait_ms(int ms) {
     qbrt_wait_ns((uint64_t)ms * 1000000u);
 }
 
-void qbrt_program(void) {
+static void stretch(int w, int h) {
+    qbrt_resize(QBRT_RESIZE_STRETCH);
+    screen(w, h);
+    wait_ms(40);
+}
+
+static void full_screen(int on) {
+    qbrt_fullscreen(on ? 2 : 1, 0);
+    wait_ms(40);
+}
+
+static void sizes_between(int line, const char *what, int low, int high) {
+    int ok = sizes_set >= low && sizes_set <= high;
+    printf("%s %d: %s: %d sizes set, want %d to %d\n", ok ? "ok  " : "FAIL", line, what, sizes_set, low, high);
+    if (!ok)
+        failed = 1;
+}
+#define SIZES(what, low, high) sizes_between(__LINE__, what, low, high)
+
+/* the enlarged window of a $RESIZE:STRETCH program, on a display of 1024x768 */
+static void part_full_screen(void) {
+    stretch(160, 120);
+    BOTH("160x120 opens", 640, 480);
+    full_screen(1);
+    BOTH("full screen", 1024, 768);
+    full_screen(0);
+    BOTH("back, untouched", 640, 480);
+    user(800, 600);
+    wait_ms(40);
+    full_screen(1);
+    full_screen(0);
+    BOTH("back, after the user's 800x600", 800, 600);
+    full_screen(1);
+    full_screen(0);
+    BOTH("and once more", 800, 600);
+    user(320, 240);
+    wait_ms(40);
+    BOTH("the user's 320x240", 320, 240);
+    full_screen(1);
+    full_screen(0);
+    BOTH("back, after the user's 320x240", 640, 480);
+    user(880, 660);
+    wait_ms(40);
+    full_screen(1);
+    screen(320, 200);
+    wait_ms(40);
+    full_screen(0);
+    BOTH("back to a screen of another shape", 880, 550);
+}
+
+static void part_full_screen_late(void) {
+    stretch(160, 120);
+    full_screen(1);
+    full_screen(0);
+    user(1024, 768);
+    wait_ms(100);
+    user(640, 480);
+    wait_ms(40);
+    BOTH("back, the display's size comes late", 640, 480);
+    full_screen(1);
+    full_screen(0);
+    BOTH("back again", 640, 480);
+    late = 150;
+    full_screen(1);
+    full_screen(0);
+    wait_ms(600);
+    full_screen(1);
+    full_screen(0);
+    wait_ms(600);
+    BOTH("back, each size applied late", 640, 480);
+}
+
+static void part_full_screen_first(void) {
+    qbrt_resize(QBRT_RESIZE_STRETCH);
+    screen(500, 300);
+    full_screen(1);
+    full_screen(0);
+    BOTH("500x300 that opened in full screen", 500, 300);
+}
+
+static void part_screens(void) {
+    stretch(160, 120);
+    screen(800, 500);
+    wait_ms(40);
+    BOTH("SCREEN 800x500, too large to enlarge", 800, 500);
+    screen(80, 60);
+    wait_ms(40);
+    BOTH("SCREEN 80x60", 720, 540);
+    screen(320, 200);
+    wait_ms(40);
+    BOTH("SCREEN 320x200", 640, 400);
+    user(800, 500);
+    wait_ms(40);
+    screen(160, 120);
+    wait_ms(40);
+    BOTH("SCREEN 160x120 in a window of the last one's shape", 640, 480);
+}
+
+static void part_end(void) {
+    stretch(160, 120);
+    full_screen(1);
+    qbrt_resize_set(1, 0);
+    full_screen(0);
+    BOTH("the scaling ended in full screen", 160, 120);
+}
+
+/* Super-Spaceguy-Shooter: $RESIZE:STRETCH and a screen of 320x240 */
+static void part_game(void) {
+    int i;
+    stretch(320, 240);
+    BOTH("320x240 opens", 640, 480);
+    for (i = 0; i < 2; i++) {
+        full_screen(1);
+        BOTH("full screen", 1024, 768);
+        full_screen(0);
+        BOTH("back", 640, 480);
+    }
+    user(900, 600);
+    wait_ms(40);
+    BOTH("the user's 900x600 gets the shape", 900, 675);
+    full_screen(1);
+    full_screen(0);
+    BOTH("back to it", 900, 675);
+}
+
+static void part_late(void) {
+    late = 150;
+    stretch(160, 120);
+    wait_ms(600);
+    BOTH("160x120, sizes applied late", 640, 480);
+    screen(200, 100);
+    wait_ms(600);
+    BOTH("SCREEN 200x100", 600, 300);
+    screen(160, 100);
+    wait_ms(50);
+    screen(80, 60);
+    wait_ms(50);
+    screen(160, 120);
+    wait_ms(900);
+    BOTH("three SCREENs in 100 ms", 640, 480);
+    user(800, 600);
+    wait_ms(600);
+    BOTH("the user's 800x600", 800, 600);
+}
+
+/* an edge dragged faster than INSIST_MS: the window has the screen's shape in the end */
+static void part_drag(void) {
+    int i, x, y;
+    stretch(160, 120);
+    sizes_set = 0;
+    for (i = 0; i < 10; i++) {
+        user(700 + 10 * i, 480);
+        wait_ms(40);
+    }
+    wait_ms(1000);
+    SIZES("while an edge is dragged", 1, 11);
+    SDL_GetWindowSize(window(), &x, &y);
+    CHECK("the shape at the end of it", abs(x * 3 - y * 4) <= 4, x >= 640, 1, 1);
+    CHECK("read", qbrt_resizewidth(), qbrt_resizeheight(), x, y);
+}
+
+/* a window manager that answers each size set with a smaller one than the last */
+static void part_wander(void) {
+    int x, y;
+    stretch(160, 120);
+    wait_ms(300);
+    insist_w = 800;
+    insist_h = 480;
+    flips = 1;
+    wander = 7;
+    sizes_set = 0;
+    user(810, 480);
+    wait_ms(2500);
+    SIZES("against one that gives ever smaller sizes", 1, 20);
+    SDL_GetWindowSize(window(), &x, &y);
+    CHECK("the size it ends with is no small one", x > 600 && y > 400, 0, 1, 0);
+    CHECK("read", qbrt_resizewidth(), qbrt_resizeheight(), x, y);
+}
+
+/* whole cells only: the window keeps about the size that the user gave it */
+static void part_cells(int c, int w, int h, int user_w, int user_h) {
+    int x, y, ok;
+    char what[80];
+    stretch(w, h);
+    wait_ms(500);
+    cell = c;
+    sizes_set = 0;
+    user(user_w / c * c, user_h / c * c);
+    wait_ms(1000);
+    snprintf(what, sizeof what, "%dx%d to %dx%d in cells of %d", w, h, user_w, user_h, c);
+    SIZES(what, 1, 3);
+    SDL_GetWindowSize(window(), &x, &y);
+    ok = (abs(x - user_w) <= 2 * c || abs(y - user_h) <= 2 * c) && abs(x * h - y * w) <= 2 * c * (w > h ? w : h);
+    printf("%s %d: %s: ends at %dx%d\n", ok ? "ok  " : "FAIL", __LINE__, what, x, y);
+    if (!ok)
+        failed = 1;
+    CHECK("read", qbrt_resizewidth(), qbrt_resizeheight(), x, y);
+}
+
+static void part_rules(void) {
     SDL_Rect d;
     int i, k;
-    qbrt_gfx_startup(1, 0, 1);
 
     /* $RESIZE:STRETCH: opened enlarged, and the program reads the real size */
     qbrt_resize(QBRT_RESIZE_STRETCH);
@@ -182,7 +407,7 @@ void qbrt_program(void) {
     insist_h = 320;
     sizes_set = 0;
     user(500, 320);
-    wait_ms(200);
+    wait_ms(1000);
     CHECK("sizes set against a refusal", sizes_set, 0, 1, 0);
     BOTH("the size it insists on", 500, 320);
 
@@ -198,21 +423,16 @@ void qbrt_program(void) {
     flips = 1;
     sizes_set = 0;
     user(480, 360);
-    wait_ms(400);
-    printf("%s %d: sizes set against one that flips: %d, want 2 to 4\n", sizes_set >= 2 && sizes_set <= 4 ? "ok  " : "FAIL", __LINE__, sizes_set);
-    if (sizes_set < 2 || sizes_set > 4)
-        failed = 1;
+    wait_ms(1000);
+    SIZES("against one that flips", 2, 4);
     BOTH("the size it goes back to", 480, 360);
     flips = 0;
 
     /* with STRETCH, whose correction can come out different each time */
     qbrt_resize_set(1, 1);
     sizes_set = 0;
-    wait_ms(200);
-    printf("%s %d: sizes set against a refusal of the shape: %d, want 1 to 3\n", sizes_set >= 1 && sizes_set <= 3 ? "ok  " : "FAIL", __LINE__, sizes_set);
-    if (sizes_set < 1 || sizes_set > 3)
-        failed = 1;
-
+    wait_ms(1000);
+    SIZES("against a refusal of the shape", 1, 3);
     BOTH("STRETCH in a window that cannot get the shape", 480, 360);
     CHECK("its scaled size", qbrt_scaledwidth(), qbrt_scaledheight(), 480, 360);
 
@@ -220,11 +440,11 @@ void qbrt_program(void) {
     qbrt_resize_set(1, 0);
     sizes_set = 0;
     screen(200, 150);
-    wait_ms(40);
+    wait_ms(1000);
     BOTH("a SCREEN whose size is refused", 480, 360);
     CHECK("sizes set for it", sizes_set, 0, 1, 0);
     screen(240, 150);
-    wait_ms(40);
+    wait_ms(1000);
     BOTH("another SCREEN whose size is refused", 480, 360);
 
     /* the same resize by the user again and again, each undone */
@@ -236,7 +456,46 @@ void qbrt_program(void) {
         wait_ms(300);
         REAL("undone again", 240, 150);
     }
+}
 
+static void (*const parts[])(void) = {part_rules,  part_full_screen, part_full_screen_late, part_full_screen_first,
+                                      part_screens, part_end,         part_game,             part_late,
+                                      part_drag,    part_wander};
+#define PARTS (int)(sizeof parts / sizeof parts[0])
+static const int cells[4] = {2, 4, 8, 10};
+static const int shapes[5][4] = {
+    {331, 207, 900, 511}, {331, 207, 500, 700}, {320, 240, 901, 501}, {160, 100, 333, 555}, {427, 240, 611, 611}};
+
+void qbrt_program(void) {
+    const char *part = getenv("SDL_RESIZE_PART");
+    int n;
+    if (part) {
+        n = atoi(part);
+        qbrt_gfx_startup(1, 0, 1);
+        if (n < PARTS) {
+            parts[n]();
+        } else {
+            const int *s = shapes[(n - PARTS) / 4];
+            part_cells(cells[(n - PARTS) % 4], s[0], s[1], s[2], s[3]);
+        }
+        fflush(stdout);
+        qbrt_system(failed);
+    }
+    for (n = 0; n < PARTS + 20; n++) {
+        char self[4096], number[12], cmd[4200];
+        ssize_t len = readlink("/proc/self/exe", self, sizeof self - 1);
+        if (len < 0)
+            exit(1);
+        self[len] = 0;
+        snprintf(number, sizeof number, "%d", n);
+        setenv("SDL_RESIZE_PART", number, 1);
+        snprintf(cmd, sizeof cmd, "timeout 20 '%s' </dev/null", self);
+        fflush(stdout);
+        if (system(cmd) != 0) {
+            printf("FAIL part %d\n", n);
+            failed = 1;
+        }
+    }
     printf("%s\n", failed ? "sdl_resize: FAILED" : "sdl_resize: all passed");
     qbrt_system(failed);
 }
