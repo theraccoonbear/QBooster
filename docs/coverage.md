@@ -534,12 +534,12 @@ The class platform-limited records what each target can offer, not what qbooster
 | `_NOTIFYPOPUP` | statement | [platform-limited](platforms.md#kw-notifypopup) | [dialog_statements.bas](../conformance/dialog_statements.bas) | The system's notification tool on a desktop; no effect elsewhere |
 | `_OFF` | keyword | supported | [win_fullscreen_forms.bas](../conformance/win_fullscreen_forms.bas) | Clause word of _FULLSCREEN and _ALLOWFULLSCREEN |
 | `_OPENFILEDIALOG$` | function | [platform-limited](platforms.md#kw-openfiledialog) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | The system's dialog tool on a desktop; the cancelled answer elsewhere |
-| `_RESIZE` | function, statement | missing | rejected: SUB '_RESIZE' is not defined |  |
-| `_RESIZEHEIGHT` | function | missing | rejected: Invalid variable name |  |
-| `_RESIZEWIDTH` | function | missing | rejected: Invalid variable name |  |
+| `_RESIZE` | function, statement | missing | pending: [pending/win_resize_text.bas](../conformance/pending/win_resize_text.bas); rejected: SUB '_RESIZE' is not defined |  |
+| `_RESIZEHEIGHT` | function | missing | pending: [pending/win_resize_text.bas](../conformance/pending/win_resize_text.bas); rejected: Invalid variable name |  |
+| `_RESIZEWIDTH` | function | missing | pending: [pending/win_resize_text.bas](../conformance/pending/win_resize_text.bas); rejected: Invalid variable name |  |
 | `_SAVEFILEDIALOG$` | function | [platform-limited](platforms.md#kw-savefiledialog) | [dialog_cancelled.bas](../conformance/dialog_cancelled.bas) | The system's dialog tool on a desktop; the cancelled answer elsewhere |
-| `_SCALEDHEIGHT` | function | missing | rejected: Invalid variable name |  |
-| `_SCALEDWIDTH` | function | missing | rejected: Invalid variable name |  |
+| `_SCALEDHEIGHT` | function | missing | pending: [pending/win_resize_text.bas](../conformance/pending/win_resize_text.bas); rejected: Invalid variable name |  |
+| `_SCALEDWIDTH` | function | missing | pending: [pending/win_resize_text.bas](../conformance/pending/win_resize_text.bas); rejected: Invalid variable name |  |
 | `_SCREENCLICK` | statement | [platform-limited](platforms.md#kw-screenclick) | rejected: SUB '_SCREENCLICK' is not defined | Clicks on the host desktop (desktop automation) |
 | `_SCREENEXISTS` | function | supported | [screenmove_hidden.bas](../conformance/screenmove_hidden.bas) |  |
 | `_SCREENHIDE` | function, statement | missing | rejected: SUB '_SCREENHIDE' is not defined |  |

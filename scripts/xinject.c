@@ -21,6 +21,10 @@
  *   release N        mouse button N up
  *   click N          press and release
  *   close            ask the window to close, as its close button does
+ *   resize W H       make the window W by H pixels, as a person dragging its
+ *                    edge would, and wait until the server has told the
+ *                    window's clients of that size (the program may change it
+ *                    again at once)
  * Keys, buttons and moves are real server events (XTestFake*Event), so the server keeps the
  * modifier and lock state and every client sees the same thing. Key
  * auto-repeat is turned off for the whole server, so a key held across a
@@ -298,6 +302,38 @@ static void send_close(int line) {
     XSync(dpy, False);
 }
 
+/* The size is taken from the server's ConfigureNotify, not read back from the
+ * window: a program that refuses a resize can undo it before a read sees it.
+ * The server sends none for a size the window already has. */
+static void send_resize(int w, int h, int line) {
+    XWindowAttributes wa;
+    XEvent e;
+    int t, done = 0;
+    if (w < 1 || h < 1)
+        fail("bad size%s", "", line);
+    need_window(line);
+    XSelectInput(dpy, win, StructureNotifyMask);
+    XSync(dpy, False);
+    while (XCheckTypedWindowEvent(dpy, win, ConfigureNotify, &e))
+        ;
+    if (!XGetWindowAttributes(dpy, win, &wa))
+        fail("the window went away before %s", "resize", line);
+    done = wa.width == w && wa.height == h;
+    XResizeWindow(dpy, win, (unsigned)w, (unsigned)h);
+    for (t = 0; !done && t < LIMIT_MS; t += 5) {
+        XSync(dpy, False);
+        while (!done && XCheckTypedWindowEvent(dpy, win, ConfigureNotify, &e))
+            done = e.xconfigure.width == w && e.xconfigure.height == h;
+        if (!done)
+            nap_ms(5);
+    }
+    XSelectInput(dpy, win, NoEventMask);
+    XSync(dpy, False);
+    if (!done)
+        fail("the window did not take the new size in %s ms", "10000", line);
+    nap_ms(KEY_GAP_MS);
+}
+
 static void wait_file(const char *path, int line) {
     struct stat st;
     long t, limit = LIMIT_MS;
@@ -328,6 +364,8 @@ static void run_script(FILE *f) {
             continue;
         if (!strcmp(a, "move") && n == 3)
             send_move(atoi(b), atoi(c), line);
+        else if (!strcmp(a, "resize") && n == 3)
+            send_resize(atoi(b), atoi(c), line);
         else if (n == 3)
             fail("cannot read: %s", a, line);
         else if (!strcmp(a, "press") && n == 2)

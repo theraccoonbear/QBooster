@@ -1,0 +1,4 @@
+start:-1  0  320  200 
+resized:-10  0  500  300 
+again: 0  500  300 
+screen: 320  200 scaled: 320  200 

@@ -1,0 +1,7 @@
+start-1  0  320  200 scaled 320  200 
+resized-1  0  500  300 scaled 320  200 
+same size 0  0  500  300 scaled 500  300 
+resized-1  0  440  280 scaled 500  300 
+smaller-1  0  300  200 scaled 300  200 
+resized-1  0  360  220 scaled 300  200 
+larger-1  0  480  320 scaled 480  320 

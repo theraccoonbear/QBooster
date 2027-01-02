@@ -1,0 +1,7 @@
+start 0  0  0  0 scaled 640  400 
+on 0  0  0  0 scaled 640  400 
+off 0  0  0  0 scaled 640  400 
+on, stretch 0  0  0  0 scaled 640  400 
+on, smooth 0  0  0  0 scaled 640  400 
+stretch 0  0  0  0 scaled 640  400 
+screen 0  0  0  0 scaled 640  400 
