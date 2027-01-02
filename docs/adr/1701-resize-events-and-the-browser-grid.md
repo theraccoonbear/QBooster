@@ -158,7 +158,7 @@ A page cannot give its window another size, and what it has room for is not what
 3. This is done at most six times for each size of the page, with pauses of 0.25, 0.5, 1, 2, 4 and 8 seconds, each of which begins only after a sign. Only another size of the page begins the count again. So it ends, whatever the IDE does. (`Grid` in `tools/web-ide/commands.mjs`.)
 4. The IDE that is built inside the IDE has the same: the call of `web_ide_open&` is the fifth insertion of ADR-1930. Without the insertions, in a source that was changed at those places, it gets each size once.
 
-Under a dialog the IDE turns `_RESIZE` off, and on again when it is closed. So nothing is sent then, and the size comes afterwards by the rule above, without being repeated. With a menu open it follows at once or, at the latest, when the menu is closed.
+Under a dialog the IDE has `_RESIZE` off: in CI its screen moved to the place of a program without it when a dialog came (run 53285279548, before the rule above for its place), and a size that the page got meanwhile was given once, after the dialog. So nothing is sent then, and the size comes afterwards by the rule above, without being repeated. With a menu open it follows at once or, at the latest, when the menu is closed.
 
 Seen in Chrome in CI, run 53288015840; the page has a strip of its own at the side, or above in a window that is not wider than 1.6 to 1, and the link to the credits below:
 
@@ -187,8 +187,8 @@ Seen in Chrome in CI, run 53288015840; the page has a strip of its own at the si
 - *The size in the device's pixels.* On a display with two of them for each of the page's, letters would be half as large, and zoom would do nothing.
 - *The sizes of a default that scales by whole numbers*, as for other programs: in a window of 1930 by 1290 the IDE would have 120 by 40 cells twice as large, and in one of 1900 by 1290 237 by 80 small ones.
 - *A fixed pause before the first size*, or repeating it by the clock alone: see above.
-- *A change of the IDE's own source* for it: the page adds procedures of its own to the IDE and changes nothing in it.
-- *Events with touch controls:* each turn of the phone and each opening of its keyboard would change the grid under the person's finger.
+- *A change of the IDE's own source* for it: the page's build adds lines of its own to the IDE and changes none of the IDE's for this.
+- *Events with touch controls:* each turn of the phone would change the grid, and a phone has no room for more than the 120 columns anyway.
 
 ## Consequences
 
