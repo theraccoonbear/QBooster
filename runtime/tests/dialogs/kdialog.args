@@ -181,3 +181,138 @@ kdialog
 --passivepopup=
 --
 5
+== 30
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/
+BASIC (*.bas)
+== 31
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/old.bas
+BASIC (*.bas *.txt)
+== 32
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/old.bas
+BASIC (*.bas)
+== 33
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+Text (*.txt)
+== 34
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+Text (*.txt)
+== 35
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/
+== 36
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/
+== 37
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+== 38
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/
+== 39
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/one.txt
+== 40
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/sub
+== 41
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/sub/
+== 42
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/
+== 43
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/é 日.txt
+== 44
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+== 45
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/é 日.txt
+== 46
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/
+== 47
+kdialog
+--title=t
+--getopenfilename
+--multiple
+--separate-output
+--
+RUN/
+== 48
+kdialog
+--title=t
+--getsavefilename
+--
+RUN/
+== 49
+kdialog
+--title=t
+--getopenfilename
+--
+RUN/sub/

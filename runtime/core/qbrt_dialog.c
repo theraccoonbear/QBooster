@@ -143,13 +143,18 @@ static int is_dir(const char *path) {
     return 1;
 }
 
-/* Several names are separated by |; the ones that cannot be opened are dropped. */
+/* Several names are separated by |; the ones that cannot be opened are dropped.
+ * When that is all of them the one before the last stays, as with qb64pe
+ * ("several, all missing" and "several, | in the name" in
+ * conformance/dialog-tools/answers.bas). */
 static void keep_readable(char *names) {
-    char *out = names, *p = names;
+    char *out = names, *p = names, *before_last = names;
     while (p) {
         char *bar = strchr(p, '|'), *next = bar ? bar + 1 : NULL;
-        if (bar)
+        if (bar) {
             *bar = 0;
+            before_last = p;
+        }
         if (can_open(p)) {
             size_t n = strlen(p);
             if (out != names)
@@ -159,7 +164,10 @@ static void keep_readable(char *names) {
         }
         p = next;
     }
-    *out = 0;
+    if (out != names)
+        *out = 0;
+    else
+        memmove(names, before_last, strlen(before_last) + 1);
 }
 
 /* A name to save under: in a directory that exists, with none of the

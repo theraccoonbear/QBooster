@@ -238,3 +238,165 @@ SCRIPT
 notify
 --only a title
 
+== 30
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+
+== 31
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+old.bas
+== 32
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+old.bas
+== 33
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+txt
+== 34
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+txt
+== 35
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+one
+== 36
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+one
+== 37
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+== 38
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+
+== 39
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+one.txt
+== 40
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+sub
+== 41
+osascript
+-e
+SCRIPT
+save
+t
+RUN/sub/
+
+== 42
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+
+== 43
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+one
+== 44
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+== 45
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+é 日.txt
+== 46
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+one
+== 47
+osascript
+-e
+SCRIPT
+open
+t
+RUN/
+several
+== 48
+osascript
+-e
+SCRIPT
+save
+t
+RUN/
+
+== 49
+osascript
+-e
+SCRIPT
+open
+t
+RUN/sub/
+one
