@@ -35,6 +35,8 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
    | `hidden` | F5, and then another tab in front: the program is built all the same (ADR-1929) |
    | `own` | the IDE's own source is loaded from a stand-in for its host, changed, built and run, with the time and the memory (ADR-1929), and programs are built and run in that IDE (ADR-1930) |
    | `lookalike` | a program that only has the place and a file name of that source gets nothing by it (ADR-1930) |
+   | `size` | the buttons for the display size in the strip and over a program: the whole window, full screen by the keyboard, a program in each, what is kept after a reload (ADR-1959) |
+   | `phonesize` | the same by touch: the one button for full screen, also over a program |
    | `sound` | `PLAY` is heard in a program started by touch; a page that nobody has touched stays silent |
 
    `sound` is new and runs in Chrome too. The page is only the one with JSPI, as the IDE has no other.
@@ -45,7 +47,7 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 
    And `editing` of the same script (#934): while a phone's keyboard is open, a tap on Run or Stop leaves the focus in the editor; it brings no keyboard that is closed.
 
-   The last one, `saves` (#783), is of SSS's page, which the job takes from the job `sss-web-reusable`: the saves that earlier published versions left in the browser are there and read by the game (ADR-1067). It took 30 seconds in run 52950279874.
+   The last one, `saves` (#783), is of SSS's page, which the job takes from the job `sss-web-reusable`: the saves that earlier published versions left in the browser are there and read by the game (ADR-1067). It took 30 seconds in run 52950279874. So is `sizes` (#959), the buttons for the display size on a game's page, with a mouse and on a phone's screen (`scripts/web-test-size.mjs`, ADR-1959).
 4. **The job fetches Firefox and its libraries; the image stays as it is.** `tools/firefox/firefox.ref` has the address and the SHA-256 of an extended support release, and `scripts/fetch-firefox.sh` checks the sum before it unpacks. `tools/firefox/packages.txt` lists the libraries that Firefox links and the image's stage `emscripten` lacks: `libgtk-3-0t64` and what it needs, 45 packages with exact versions, 86 MB. `scripts/fetch-firefox-libs.sh` gets them from the pinned Ubuntu snapshot that the image was built from. apt checks the signature of its index and the hash of each package. They are unpacked into `build/firefox-libs`, not installed, so no other job and no build sees them. That took 19 seconds in a trial run (52783564447), so nothing of it is cached.
 
    A download that fails is tried three times within limits. After that the step ends with status 3 and says that it was the network, so that such a red run is not taken for a failure of the project's code. A wrong signature or hash, an address that is gone, or a version that the snapshot does not have, says that instead.
@@ -70,5 +72,5 @@ What differs in Firefox: its own JSPI, on by default from 153; the events of a t
 - Firefox for Android on an emulator, which is #902, and a real phone: its keyboard, its window for a file and where it puts a download, the text that it composes, and the part of the screen that it covers, for which the checks have a stand-in (ADR-1779).
 - Sound that can be heard. The clock of the sound runs and the program's sound is given to it; nobody listens.
 - Safari, and anything on iOS.
-- The rest of the browser checks: the games, but for the saves of SSS, the other checks of the run page, files that do not come, the clipboard.
+- The rest of the browser checks: the games, but for the saves and the display size of SSS, the other checks of the run page, files that do not come, the clipboard.
 - The browser's own window of colours, which stays for a check by hand.

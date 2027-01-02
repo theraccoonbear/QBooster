@@ -8,7 +8,8 @@
 //                another way than a program ends. 'leave' when Shift+Tab was pressed to leave a message box
 //                'ask' with a number as id and a request, when shell has one for the page (docs/adr/1930-*.md),
 //                and with shell 'pressed' at each key and click in the frame, which the page does not see
-// From the page: { wasm, glue, args, files, shell }: the bytes of the module and of the glue, the program's
+// From the page: { filled }: whether the program's screen fills the frame, at any time after the next one, which has it too
+//                { wasm, glue, args, files, shell, filled }: the bytes of the module and of the glue, the program's
 //                arguments, files by absolute path that are there before it starts, and the text of a script that serves
 //                its SHELL commands: a module whose inside(ask) gives the function that does it. Without one they have no
 //                effect. ask(request) is a promise of the page's answer
@@ -41,7 +42,7 @@
   }
 
   function begin(given) {
-    window.qbrtConfig = { name: 'program', program: '/app/program', args: given.args || [], title: 'Program' };
+    window.qbrtConfig = { name: 'program', program: '/app/program', args: given.args || [], title: 'Program', filled: given.filled === true };
     // page.js asks for the glue, whose bytes the page has checked, and for the module, which goes in below
     window.qbrtLoad = function (url, read) { return Promise.resolve(/\.js$/.test(url) ? read(new Response(given.glue)) : null); };
     window.qbrtLoad.run = function (text) {
@@ -126,6 +127,12 @@
       return;
     if (e.data.wasm && e.data.glue) {
       begin(e.data);
+    } else if (typeof e.data.filled === 'boolean') {
+      // before the program there is nothing to tell: what comes with it is newer
+      if (window.qbrtConfig)
+        window.qbrtConfig.filled = e.data.filled;
+      if (window.qbrtPage)
+        window.qbrtPage.display.changed();
     } else if (asked[e.data.answer]) {
       asked[e.data.answer](e.data);
       delete asked[e.data.answer];

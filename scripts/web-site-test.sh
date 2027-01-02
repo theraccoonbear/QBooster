@@ -27,6 +27,8 @@
 #     waiting for a key; revolution: the silence and the length of its opening, its tune, an answer and
 #     E, which ends it); the gallery's grid
 #     links resolve and a third-party card's credit, licence text and credits page are served;
+#   - the buttons for the display size on SSS's page and on deepcable's, by touch too (scripts/web-test-size.mjs, and
+#     without a browser scripts/web-test-size-places.mjs; docs/adr/1959-*.md);
 #   - each of those apps that has a touch layout in the manifest, with each build, on a phone's
 #     screen (--touch 1): played by touch on its on-screen keys, in landscape and portrait, with the
 #     controls clear of the canvas (scripts/web-test-touch-keys.mjs; docs/adr/1668-*.md), or, for revolution, by the
@@ -80,6 +82,8 @@ run() { # SECONDS SCRIPT ARGS...
     fi
 }
 check() { run "$1" scripts/web-test.mjs "${@:2}"; } # SECONDS ARGS...
+# where the screen and the buttons for its size go, without a browser (docs/adr/1959-*.md)
+[ "$APPS" = 0 ] || run 60 scripts/web-test-size-places.mjs
 check 120 --url "${base}$SITE/" --wasm jspi --check gallery --shot "$OUT/gallery.png"
 for mech in jspi asyncify; do
     check 300 --url "${base}$SITE/?args=--no-telem" --wasm "$mech" --check redirect --name "old link"
@@ -88,6 +92,12 @@ for mech in jspi asyncify; do
         run 300 scripts/web-test-saves.mjs --url "${base}$SITE/apps/sss/" --wasm "$mech" runtime/tests/browser/sss-saves/*.json
     fi
     [ "$APPS" = 1 ] || continue
+    # the buttons for the display size on a game with a pad and on one with keys (docs/adr/1959-*.md): the page's own
+    # work, which is the same with each build
+    [ "$mech" != jspi ] || for app in "sss/?args=--no-telem" "sss/?args=--no-telem --touch 1" "deepcable/ --touch 1"; do
+        # shellcheck disable=SC2086
+        run 240 scripts/web-test-size.mjs --wasm "$mech" --url "${base}site/apps/"$app
+    done
     # every in-repo and pinned app of the manifest, with the check of its name in web-test.mjs
     for app in $(jq -r '.apps[] | select(.source.kind == "in-repo" or .source.kind == "pin") | .name' "$ROOT/apps/apps.json"); do
         check 180 --url "${base}site/apps/$app/" --wasm "$mech" --check "$app" --shot "$OUT/$app-$mech.png"
