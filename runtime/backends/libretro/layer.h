@@ -23,6 +23,7 @@
 #define qbrt_plat_sleep_ns qbrt_headless_sleep_ns
 #define qbrt_plat_console_read_line qbrt_headless_console_read_line
 #define qbrt_plat_console_line_ready qbrt_headless_console_line_ready
+#define qbrt_plat_screen_place qbrt_headless_screen_place
 #define qbrt_plat_poll_input qbrt_headless_poll_input
 #define qbrt_plat_key_can_arrive qbrt_headless_key_can_arrive
 #define qbrt_plat_pad_poll qbrt_headless_pad_poll

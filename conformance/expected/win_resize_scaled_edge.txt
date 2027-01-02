@@ -1,0 +1,5 @@
+start-1  0  320  200 scaled 320  200 
+lower edge-1  0  320  300 scaled 320  200 
+stretch-1  0  480  300 scaled 480  300 
+near-1  0  333  208 scaled 320  200 
+stretch-1  0  333  208 scaled 333  208 

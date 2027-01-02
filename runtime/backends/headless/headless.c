@@ -571,7 +571,8 @@ void qbrt_plat_beep(void) {
  *   focus out, focus in            the window loses or gains the focus
  *   move X Y                       the pointer moves to window pixel X, Y
  *   press N, release N, click N    mouse button N (X11's numbering)
- *   resize W H                     the user gives the window W by H pixels
+ *   resize W H                     the user gives the window W by H pixels,
+ *                                  each 1 to 32767
  *   wait FILE                      no further events until FILE exists
  *   key USAGE VALUE MODS           a platform key event as it is: the HID
  *                                  usage (0x prefix for hex), 1 pressed or
@@ -706,15 +707,15 @@ static void input_load(void) {
             continue;
         }
         if (n == 3 && !strcmp(a, "resize")) {
-            u = (int)strtol(b, &end, 10);
-            if (*end || u < 1)
+            v = strtol(b, &end, 10);
+            if (*end || v < 1 || v > 32767)
                 input_fail(path, line, "no window width", b);
-            v = strtol(c, &end, 10);
-            if (*end || v < 1)
+            m = strtol(c, &end, 10);
+            if (*end || m < 1 || m > 32767)
                 input_fail(path, line, "no window height", c);
             add_step(STEP_RESIZE, 0, NULL);
-            steps[n_steps - 1].x = u;
-            steps[n_steps - 1].y = (int)v;
+            steps[n_steps - 1].x = (int)v;
+            steps[n_steps - 1].y = (int)m;
             continue;
         }
         if (n != 2)

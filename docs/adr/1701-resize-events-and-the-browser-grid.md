@@ -33,6 +33,10 @@
 - With `$RESIZE:STRETCH` or `:SMOOTH`, or the statement's words, the screen fills the window, and `_SCALEDWIDTH` and `_SCALEDHEIGHT` are the window's size. With `ON` alone they are the screen's (`win_resize_scaled`, `win_resize_scaled_smooth`, `win_resize_event`).
 - The window keeps the screen's shape: qb64pe follows a resize that changes the shape with one of its own. When one edge moved, the other follows; when both moved, the one that moved further decides. The size computed is cut to a whole number: 501 wide gives 313 high for a 320 by 200 screen (`win_resize_scaled`). Read after both, they are one event.
 - `_RESIZE ON, _STRETCH` in a window that already has another shape changes its size at once: 640 by 480 becomes 640 by 400. `_RESIZE ON` then ends the scaling and leaves the window's size (`win_resize_scaled_late`).
+- A `SCREEN` of another shape does not give the window the new screen's size: the window keeps its width and gets the height that the new shape asks for. After `SCREEN 12` (640 by 480), `SCREEN 13` (320 by 200) leaves a window of 640 by 400, and after 800 by 600 one of 800 by 500, so the screen is shown enlarged and `_MOUSEX` and `_MOUSEY` are divided by that scale (`win_resize_screen_stretch`, `win_resize_screen_smooth`).
+- The window gets the new screen's size when it had that shape already, or the last shape that the scaling gave it: 1.6 to 1 at the start, then the shape of the last correction. So `SCREEN 12` after the start, and 800 by 600 after a user's resize that was corrected to 900 by 562, are followed exactly (the same cases).
+- The width leads there because the change is the program's own. libqb compares the window with the size it had before, and freeglut reports a program's change twice, so that both sizes are the same and its last test, the width, decides. A user's resize is reported once: when the lower edge alone moved under `ON`, a later `_RESIZE ON, _STRETCH` lets the width follow the height (`win_resize_scaled_edge`).
+- A correction that comes to the size the window already has, as at 333 by 208, still raises an event (`win_resize_scaled_edge`).
 
 ### Mouse
 
@@ -96,8 +100,9 @@ Seen in screenshots of the IDE in the container, its window resized with `resize
 - `QBRT_EV_RESIZE` is a new event of `qbrt_plat_poll_input`, with the new size in `x` and `y`. One with the size the window already has is none.
 - `qbrt_plat_window_resize(mode)` may be called at any time, with the new mode `QBRT_RESIZE_OFF` too. The statement calls it with the state that it leaves.
 - The five functions read the input first, so they yield and are in `compiler/src/asyncify.c`.
-- The headless backend has no window. Its input script has the step `resize W H`, and its `move` steps are window pixels: with a scaling word, `_MOUSEX` and `_MOUSEY` divide them by the scale of the window that the runtime counts with.
-- A case with `' not-backend: NAME` among its first five lines is skipped on that backend, as a fail-fast case is (ADR-1655).
+- The headless backend has no window. Its input script has the step `resize W H`, and its `move` steps are window pixels: with a scaling word, `_MOUSEX` and `_MOUSEY` divide them by the scale of the window that the runtime counts with. The libretro core gets the pointer as a screen pixel from its frontend, so its scale is always 1 (`scripts/libretro-test.sh`, `stretch.bas`).
+- A case with `' not-backend: NAME` among its first five lines is skipped on that backend, as a fail-fast case is (ADR-1655). Naming the headless backend there is a failure on x86-64 Linux, where every case must run.
+- A window side is at most 32767 pixels, so that the arithmetic cannot overflow: the input script refuses more, and a correction is cut to it.
 
 Still to be decided: the browser rule, that is, what a change of the page's size does to a program's window, its events and a text grid.
 
@@ -106,7 +111,8 @@ Still to be decided: the browser rule, that is, what a change of the page's size
 - ADR-1326 says that no value a program can read depends on the `$RESIZE` mode. With this family that no longer holds: `_RESIZE`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` do; ADR-1326 says so now.
 - The sdl2 and browser windows do not report the user's resizes yet. There a program reads the events of its own `SCREEN` changes and the sizes that follow from them, as on the headless backend; the window on the screen may have another size.
 - The runtime has no way yet to tell a backend the window's new size, which the return to the screen's size and the shape kept by the scaling words need in a real window. That call comes with the sdl2 window.
-- The sdl2 backend opens a `$RESIZE:STRETCH` window enlarged (ADR-1054), while the runtime counts with one of the screen's size. `win_resize_mouse_stretch` is therefore skipped on it until the two agree.
+- The sdl2 backend opens a `$RESIZE:STRETCH` window enlarged (ADR-1054), while the runtime counts with one of the screen's size. `win_resize_mouse_stretch`, `win_resize_screen_stretch` and `win_resize_screen_smooth` read the pointer and are therefore skipped on it until the two agree.
+- On the sdl2 backend `_RESIZE ON` and `OFF` do not change whether an open window can be resized: that is set when the window opens. `_RESIZE`, `_RESIZE ON` or `_RESIZE OFF` after `$RESIZE:STRETCH` ends the stretching while the window stays enlarged, so the screen sits in a part of it. Both belong to the sdl2 window's step.
 - `win_resize_fullscreen` stays in `conformance/pending/`: the headless backend never enters full screen and has no display size (`win_fullscreen`: the request stays pending), so there are no such events to report.
 - While full screen is in effect the runtime leaves the window's size alone, as libqb does; the events of entering and leaving it belong to the window backends.
 - **Not verified:** a window manager, which may limit or refuse sizes and sends many resizes during one drag (the dev image has none), and qb64pe on Windows and macOS.

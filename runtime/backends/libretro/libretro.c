@@ -286,6 +286,16 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
     auto_display(qbrt_headless_time_ns());
 }
 
+/* The frontend's pointer arrives as a screen pixel (pointer_pixel), whatever the
+ * size of the window that the program reads under $RESIZE:STRETCH (docs/adr/1701-*.md). */
+int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale) {
+    *x1 = 0;
+    *y1 = 0;
+    *x_scale = 1.0f;
+    *y_scale = 1.0f;
+    return 1;
+}
+
 int qbrt_plat_poll_input(qbrt_input_event *ev) {
     int got = 0;
     pthread_mutex_lock(&evq_mu);

@@ -194,10 +194,7 @@ static float fit_accepted = 640.0f / 400.0f;   /* resize_auto_accept_aspect */
 static int resized, resized_w, resized_h;      /* resize_event, resize_event_x, resize_event_y */
 static int scaled_w = 640, scaled_h = 400;     /* environment_2d__screen_scaled_width, _height */
 
-/* No event when the window has that size already (win_resize_latest). */
 static void size_window(int w, int h) {
-    if (w == win_w && h == win_h)
-        return;
     resized_w = w;
     resized_h = h;
     resized = 1;
@@ -207,8 +204,24 @@ static void size_window(int w, int h) {
     win_h = h;
 }
 
+/* glutReshapeWindow: freeglut calls the reshape function itself and again for the
+ * server's event, so the size before is then the new one too (win_resize_screen_stretch),
+ * and there is an event even when the window has that size already (win_resize_scaled_edge). */
+static void reshape_window(int w, int h) {
+    size_window(w, h);
+    win_prev_w = w;
+    win_prev_h = h;
+}
+
+#define WINDOW_MAX 32767 /* so that no product of two sides overflows */
+
+static int window_side(float v) {
+    return v < 1.0f ? 1 : v > (float)WINDOW_MAX ? WINDOW_MAX : (int)v;
+}
+
 /* _STRETCH and _SMOOTH: the window gets the screen's shape, by the side that the
- * user changed most (win_resize_scaled). 1 when it had another shape. */
+ * user changed most (win_resize_scaled), by its width after a change of the
+ * program's (win_resize_screen_stretch). 1 when it had another shape. */
 static int fit_window(float ideal) {
     float shape = (float)win_w / (float)win_h;
     int w, h;
@@ -216,15 +229,13 @@ static int fit_window(float ideal) {
         return 0;
     if (win_prev_h == win_h || (win_prev_w != win_w && abs(win_prev_h - win_h) < abs(win_prev_w - win_w))) {
         w = win_w;
-        h = (int)((float)w / ideal);
+        h = window_side((float)w / ideal);
     } else {
         h = win_h;
-        w = (int)((float)h * ideal);
+        w = window_side((float)h * ideal);
     }
-    w = w < 1 ? 1 : w;
-    h = h < 1 ? 1 : h;
     fit_accepted = (float)w / (float)h;
-    size_window(w, h);
+    reshape_window(w, h);
     return 1;
 }
 
@@ -243,8 +254,8 @@ static void window_settle(void) {
     snapback_h = frame_h;
     if (fit && fit_window((float)frame_w / (float)frame_h))
         new_frame = 0;
-    if (snapback || new_frame)
-        size_window(frame_w, frame_h);
+    if ((snapback || new_frame) && (frame_w != win_w || frame_h != win_h))
+        reshape_window(frame_w, frame_h);
     scaled_w = fit ? win_w : frame_w;
     scaled_h = fit ? win_h : frame_h;
 }
@@ -257,9 +268,11 @@ void qbrt_gfx_window_frame(void) {
 }
 
 void qbrt_window_resized(int32_t w, int32_t h) {
-    if (w < 1 || h < 1 || !qbrt_gfx_screen_shown())
+    if (w < 1 || h < 1 || w > WINDOW_MAX || h > WINDOW_MAX || !qbrt_gfx_screen_shown())
         return;
     window_settle();
+    if (w == win_w && h == win_h) /* no event (win_resize_latest) */
+        return;
     size_window(w, h);
     window_settle();
 }

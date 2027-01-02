@@ -1,0 +1,8 @@
+12-1  0  640  480 scaled 640  480 mouse 100  100 
+13 after 12-1  0  640  400 scaled 640  400 mouse 50  50 
+800x600-1  0  800  600 scaled 800  600 mouse 100  100 
+320x200 after it-1  0  800  500 scaled 800  500 mouse 40  40 
+same shape-1  0  640  400 scaled 640  400 mouse 100  100 
+user-1  0  900  562 scaled 900  562 mouse 71  71 
+800x600 after the user-1  0  800  600 scaled 800  600 mouse 100  100 
+13 after it-1  0  800  500 scaled 800  500 mouse 40  40 

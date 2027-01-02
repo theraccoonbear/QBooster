@@ -74,7 +74,8 @@ check "script steps left: delay_basic's output unchanged" $?
 run sleeps QBRT_SLEEP_GRAIN_MS=0
 [ "$(cat "$T/status")" = 2 ] && grep -q QBRT_SLEEP_GRAIN_MS "$T/err.txt"; check "QBRT_SLEEP_GRAIN_MS=0 is refused" $?
 
-for bad in '0 200:no window width 0' '5x 200:no window width 5x' '320 -1:no window height -1' '320:cannot read resize'; do
+for bad in '0 200:no window width 0' '5x 200:no window width 5x' '320 -1:no window height -1' '32768 200:no window width 32768' '320 32768:no window height 32768' \
+    '4294967616 200:no window width 4294967616' '320:cannot read resize'; do
     printf 'resize %s\n' "${bad%%:*}" >"$T/script.txt"
     run sleeps QBRT_INPUT="$T/script.txt"
     [ "$(cat "$T/status")" = 1 ] && grep -q "line 1: ${bad#*:}\$" "$T/err.txt"; check "the step resize ${bad%%:*} is refused" $?

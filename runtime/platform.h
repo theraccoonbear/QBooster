@@ -242,7 +242,7 @@ void qbrt_plat_beep(void);
  *   right, 8 and 9 the side buttons), value 1 pressed, 0 released, x, y the
  *   pointer's window pixel. A wheel step is a press and a release.
  * QBRT_EV_RESIZE: the window's user gave it the size x by y, in window
- *   pixels; also while the mode is QBRT_RESIZE_OFF, if the backend lets that
+ *   pixels, each 1 to 32767; also while the mode is QBRT_RESIZE_OFF, if the backend lets that
  *   happen (docs/adr/1701-*.md). */
 typedef struct qbrt_input_event {
     int type;    /* QBRT_EV_* */
