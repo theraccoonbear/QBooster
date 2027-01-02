@@ -106,8 +106,8 @@ export class Panel {
   #told = [];         // the messages that were not closed, { text, until }; the box has them when nothing is under way
                       // and no program is over the page
   #key = '';          // the code of the key that is held on the program's page
-  // The program that is seen, while there is one: { frame, end, below, bar, back, ended, cancel, pressed, since }. end gives its status to
-  // run()'s caller; below is the IDE that has started it, when that runs in a frame too; bar, what is over it: the button
+  // The program that is seen, while there is one: { frame, end, below, grows, bar, back, ended, cancel, pressed, since }. end gives its status to
+  // run()'s caller; below is the IDE that has started it, when that runs in a frame too; grows, that it is an IDE; bar, what is over it: the button
   // and a text; cancel stops the build that it waits for; pressed, that there was a key or a click in it since the last
   // one on the page and the last build; since, when it was seen again after a build or a program of it
   #program = null;
@@ -168,6 +168,12 @@ export class Panel {
         this.idle();
       }
     });
+  }
+
+  // To fill the window is of use for a program over the page, but not for the IDE inside, which takes the size of its
+  // frame by itself (docs/adr/1701-*.md)
+  #cover() {
+    SIZE?.cover(this.#program && this.#program.grows);
   }
 
   // The buttons for the display size, which the page has made
@@ -399,7 +405,7 @@ export class Panel {
       at('ide-bar').prepend(SIZE.element);
     // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
     const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
-    return this.#run(program, on, { typing, back: 'the IDE', running: program.shell ? RUNNING + ' ' + STOPS : 'The program is running' });
+    return this.#run(program, on, { typing, grows: !!program.shell, back: 'the IDE', running: program.shell ? RUNNING + ' ' + STOPS : 'The program is running' });
   }
 
   runInside(program) {
@@ -412,9 +418,10 @@ export class Panel {
     return this.#run(program, { started() {}, output() {} }, { below: ide, back: 'the IDE inside', running: 'The program of the IDE inside is running. Stop ends only this program.' });
   }
 
-  #run(program, on, { below = null, typing = null, back, running }) {
+  #run(program, on, { below = null, typing = null, grows = false, back, running }) {
     return new Promise((end) => {
-      const p = this.#program = { end, below, typing, back, ended: false, status: 0, pressed: false, since: -Infinity };
+      const p = this.#program = { end, below, typing, grows, back, ended: false, status: 0, pressed: false, since: -Infinity };
+      this.#cover();
       this.#bar(p, 'Stop', 'Starting');
       this.#messages();
       const over = (text) => {
@@ -529,6 +536,7 @@ export class Panel {
       this.#close();
     p.cancel?.();
     this.#program = p.below;
+    this.#cover();
     p.frame.close();
     if (p.below) {
       this.#bar(p.below, ...p.below.bar);

@@ -1,8 +1,8 @@
-# ADR-1701: The `_RESIZE` family: the runtime keeps the window's size (the browser rule is still to be decided)
+# ADR-1701: The `_RESIZE` family: the runtime keeps the window's size, and the browser page reports its own
 
-- **Status:** Accepted for the compiler, the runtime, the headless backend and the sdl2 window; draft for the browser window
+- **Status:** Accepted for the compiler, the runtime, the headless backend and the sdl2 window; for the browser page built, with three choices that are still to be decided
 - **Date:** 2027-01-01
-- **Related:** issues #701, #337, #316 (M6), #551; ADR-0004, ADR-1054, ADR-1055, ADR-1326, ADR-1331
+- **Related:** issues #701, #337, #316 (M6), #551; ADR-0004, ADR-1054, ADR-1055, ADR-1066, ADR-1326, ADR-1331, ADR-1711, ADR-1930, ADR-1959
 
 ## Context
 
@@ -122,12 +122,80 @@ Seen in screenshots of the IDE in the container, its window resized with `resize
 - The headless input script's `resize W H` gives the real window that size too, when there is one.
 - On mobile and consoles the window is the display: no size is reported.
 
-Still to be decided: the browser rule, that is, what a change of the page's size does to a program's window, its events and a text grid.
+### The browser page
+
+A page cannot give its window another size, and what it has room for is not what a program asks for. So the page tells a program with `$RESIZE:ON` or `_RESIZE ON` the size that it has room for, as if a person had dragged the window to it, and draws what the program makes of that.
+
+**The size** (`browser.js`, `qbrtWebPart`, `qbrtWebUnit` and `qbrtWebWanted`):
+
+1. The *part* is the stage by its layout size (`clientWidth`, `clientHeight`), less fixed strips: 40 pixels (48 on a touch device) at the side or, in a stage that is not wider than 1.6 to 1, above, where the size buttons of ADR-1959 are in the stage; and what is below the top of the link to the credits. In full screen it is all of the stage. It does not depend on where the screen is. Where nothing is left for it, it counts as not shown.
+2. The *base* is the size of the first screen that the program showed, 960 by 640 for the IDE. It never changes.
+3. The *unit* is the number of the page's pixels for one of the program's: 1, or less where the base would not fit; with `?scale=N` it is N. Where the base would fit only at less than a half, as in a stage of 1700 by 100, letters of 8 by 16 would be smaller than 4 by 8 and could not be read. There the unit is 1 again, and the stage shows the middle of a screen that it cuts off, as it did before this; "Fill the window" shows all of it.
+4. The size is the part divided by the unit, cut to whole pixels (with 0.01 added, as a quotient can come out a little too small), and never below the base.
+5. **The limit:** in a part of more than 4 million of the page's pixels the unit rises with the square root of the area, so that the program's screen stays at 4 million. In a flat or narrow part the unit cannot rise, as the base would not fit: there the long side ends at the 4 million, and the screen is in the middle of the part. A part of 5000 by 330 gives the IDE 6250 by 640. Only a base that is larger itself is over the limit. Measured in CI, run 53281901371 (headless Chrome without a graphics card, the two builds; the middle of 1.5 s of a program that draws without a pause, from the use of the program's picture to the end of `qbrt_browser_js_present`):
+
+   | Screen | Pixels | A frame, JSPI build | Asyncify build | Frames in 1.5 s |
+   |---|---|---|---|---|
+   | 960 by 640 | 0.6 million | 1.4 ms | 1.1 ms | 90, 90 |
+   | 1920 by 1080 | 2.1 million | 4.5 ms | 3.6 ms | 90, 90 |
+   | 2560 by 1600 | 4.1 million | 8.9 ms | 7.2 ms | 90, 90 |
+   | 3840 by 2160 | 8.3 million | 18.7 ms | 18.4 ms | 64, 61 |
+
+   At 4 million a frame takes about half of the 16.7 ms that there are at 60 a second, which leaves the other half to the program; at 8 million it takes more than all of them. (The next run had 6.1 and 12.6 ms for the last two with the JSPI build: the runners differ.) A window of 2560 by 1440 is below the limit, and one of 3840 by 2160 has a unit of about 1.4. Just above the limit the picture is made sharp as well, which costs as much again: 15.4 ms for a frame of the IDE of 2536 by 1568 (run 53288015840). The IDE draws only when something changes, and the blinking cursor is such a change.
+
+**When it is sent.** 100 ms after the last change, the newest size only, and only when it is another one than the last that was sent. At the start the last one is that of the first screen. It waits in a slot of its own, which the program's next read of its input finds before every key. None is sent while `_RESIZE` is off, during the program's own full screen, with touch controls or while the stage is not shown; the size of afterwards is sent if it is another one. The program's own full screen counts from the request until the browser has left it again, as both can take longer than the 100 ms. A size that waits when the program asks for it is given after a refusal and dropped otherwise. A request without a key or a click just before it is refused by the browser and repeated with each frame: such a one holds nothing back. Full screen by the page's own button makes the whole page larger and gives a size like any other change. Pinch zoom and the keyboard of a phone change only the visual viewport, which nothing here reads.
+
+**Why there can be no loop.** Nothing in the rule depends on what the program does after its first screen: not on its screen's size, nor on where the screen is, nor on whether the buttons are shown. So each change of the page gives at most one event, whatever the program answers.
+
+**Limit: the functions can tell the runtime's own window size.** The runtime gives its window the screen's size after the program's full screen, at a `SCREEN` of the program, and when `_RESIZE` goes off and on again, as qb64pe does. The page does not send its size again then, since it is not a new one. So until the page's size changes, `_RESIZEWIDTH` and `_RESIZEHEIGHT` are the screen's size and not what the page has room for. To send it again after `_RESIZE ON` would take away the reason why there can be no loop: a program that answers a size with `_RESIZE OFF`, `SCREEN` and `_RESIZE ON` would get it again after each answer, without end.
+
+**Where the screen is.** When the program's screen fits the part at the unit, it is drawn at the unit, or at the whole-number scale of ADR-1066 if that is larger and the screen still fits. Any other screen is placed as before, so a program that does not listen looks as it did. This holds too while `_RESIZE` is off for a time after a size was sent: the IDE does that while it shows a dialog, and its screen stays where it is. The second canvas of ADR-1959 makes it sharp where a pixel is not a whole number of the device's. The place of the canvas decides which pixel the mouse is on, as before.
+
+**`STRETCH` and `SMOOTH`.** The program gets the same size, and the runtime corrects it to the screen's shape, as above, so after a size from the page `_SCALEDWIDTH` and `_SCALEDHEIGHT` tell the size of the picture with the page's pixels at the unit. After the program's full screen, a `SCREEN` of its own or `_RESIZE` off and on they are the size that the runtime gives its window by the rules above, until the page's size changes, while the picture still fills the stage. It does so as before, and `_MOUSEX` and `_MOUSEY` are the screen's pixels. In a page with the buttons in the stage the picture can be larger than the reported size by their strip, since the default never gives way to them (ADR-1959).
+
+**The IDE.** Its cells are 8 by 16 pixels, so its grid is the size divided by that, and up to 7 and 15 pixels of the page stay free. By the measurements above it loses a size that comes in its first seconds: with the repeating below taken out, it had 120 by 40 still after 20 seconds (run 53281901371). No fixed pause would do, as how long the start takes depends on the machine. So the page asks the IDE for a sign:
+
+1. After each size that the IDE has got, the page writes a file, 250 ms later. `web_ide_open&` (ADR-1916), which the page's own additions to the IDE call each time it waits for a key in its editor, and only there, finds that file, deletes it and gives the command `web-ide-grid`.
+2. At that sign the grid has either followed or it will not. If the screen is not the size in whole cells, the page gives the size once more: first that of the IDE's screen, then the one wanted, since the runtime takes a size that it has already for none.
+3. This is done at most six times for each size of the page, with pauses of 0.25, 0.5, 1, 2, 4 and 8 seconds, each of which begins only after a sign. Only another size of the page begins the count again. So it ends, whatever the IDE does. (`Grid` in `tools/web-ide/commands.mjs`.)
+4. The IDE that is built inside the IDE has the same: the call of `web_ide_open&` is the fifth insertion of ADR-1930. Its place is the only optional one: in a source that was changed there, this line alone is left out, Run works, and the IDE inside gets each size once. When none of the five is made, it gets each size once too.
+
+Under a dialog the IDE has `_RESIZE` off: in CI its screen moved to the place of a program without it when a dialog came (run 53285279548, before the rule above for its place), and a size that the page got meanwhile was given once, after the dialog. So nothing is sent then, and the size comes afterwards by the rule above, without being repeated. With a menu open it follows at once or, at the latest, when the menu is closed.
+
+Seen in Chrome in CI, run 53288015840; the page has a strip of its own at the side, or above in a window that is not wider than 1.6 to 1, and the link to the credits below:
+
+| Window | Columns by rows |
+|---|---|
+| 900 by 560 | 120 by 41, letters smaller than normal |
+| 1100 by 700 | 137 by 40 |
+| 1280 by 800 | 160 by 46 |
+| the same at a zoom of 125% | 140 by 40 |
+| 1700 by 1000 | 197 by 61 |
+| the same at a zoom of 80% | 250 by 77 |
+| 1920 by 1080 | 225 by 66 |
+| 2680 by 1600 | 317 by 98, at the limit |
+| 3840 by 2160 | 329 by 94, letters 1.45 times as large |
+| a phone | 120 by 40 |
+
+**To be decided.** These three are built as follows, and each is a small change:
+
+- The grid grows in the default state too, not only with "Fill the window" or in full screen. Where the screen fills its part by itself, which for the IDE is always, "Fill the window" has no button, by ADR-1959's own rule; over a program that is run from the IDE it is there. (`full` in `qbrtWebLayout`; `cover` in `page.js`.)
+- With touch controls no size is sent, so the IDE on a phone or a tablet has 120 by 40 as before. This reaches a laptop with a touch screen too: the controls come on at the first touch and do not go off again (`start` in `touch.js`), so after a single touch the grid keeps its size for the rest of the visit. (`qbrtWebResize`.)
+- Letters have the page's normal size, and the browser's zoom makes them larger; there is no control for their size. (`qbrtWebUnit`.)
+
+**Rejected:**
+
+- *A size worked out from the screen's present size or place.* The program's answer would then change what it is told, and two that round differently would go on answering each other.
+- *The size in the device's pixels.* On a display with two of them for each of the page's, letters would be half as large, and zoom would do nothing.
+- *The sizes of a default that scales by whole numbers*, as for other programs: in a window of 1930 by 1290 the IDE would have 120 by 40 cells twice as large, and in one of 1900 by 1290 237 by 80 small ones.
+- *A fixed pause before the first size*, or repeating it by the clock alone: see above.
+- *A change of the IDE's own source* for it: the page's build adds lines of its own to the IDE and changes none of the IDE's for this.
+- *Events with touch controls:* each turn of the phone would change the grid, and a phone has no room for more than the 120 columns anyway.
 
 ## Consequences
 
 - ADR-1326 says that no value a program can read depends on the `$RESIZE` mode. With this family that no longer holds: `_RESIZE`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` do; ADR-1326 says so now.
-- The browser page does not report a change of its size yet.
+- **Different from qb64pe:** in the browser a program does not open in a window of its screen's size: with `$RESIZE:ON` it gets an event with the page's size soon after its first screen. And the window of a program that answers with another size does not become that size; the page shows the screen in the middle of its part.
 - **Different from qb64pe:** a `$RESIZE:STRETCH` or `:SMOOTH` window on the sdl2 backend opens enlarged (ADR-1054), and the functions report that size: 960 by 600 for a 320 by 200 screen on a 1280 by 1024 display, where qb64pe reports 320 by 200. `_RESIZE ON` then sets the window back to the screen's size, with an event, where qb64pe's has that size already. After full screen such a window has its enlarged size or its user's again, where qb64pe's has the screen's. The cases that print such sizes set `QBRT_WINDOW_ENLARGE=0`.
 - **Different from qb64pe:** a resize away and back between two reads of the window's events (4 ms while the program waits, longer while it computes) raises no event, since only the newest size is kept.
 - `win_resize_fullscreen` and its two companions stay in `conformance/pending/`: every case of `conformance/` must pass on the headless backend, which never enters full screen and has no display size (`win_fullscreen`: the request stays pending). They pass on the sdl2 backend, and its CI job runs them by name.
@@ -140,8 +208,9 @@ Still to be decided: the browser rule, that is, what a change of the page's size
   - maximising, restoring and tiling or snapping, where the window manager may refuse the screen's shape or size (`runtime/tests/window/sdl_resize.c` has only stand-ins for that, for rounded and for late sizes);
   - that `_RESIZE OFF` takes away the edges and the maximise button, and `ON` brings them back;
   - entering and leaving full screen under a window manager, from an enlarged and from a maximised window;
-  - all of these on Wayland, macOS (where a drag holds up the program's events) and Windows, and with a scaled display.
+  - all of these on Wayland, macOS (where a drag holds up the program's events) and Windows, and with a scaled display;
+  - in the browser: dragging the window's edge with the IDE open, how its letters look at a zoom that is not a whole number and on a display with several pixels for each of the page's, a very large display, and a tablet with a keyboard and a mouse.
 
 ## Evidence
 
-The cases named above; `scripts/xinject.c`; `scripts/window-text-test.sh`: `resize_on`, `resize_none`, `resize_off`, `resize_stretch`, `resize_smooth`, `resize_stretch_end` and `sdl_resize`; `scripts/conformance.sh` with `BACKEND=sdl2` and `QBOOSTER_INPUT_INJECT`.
+The cases named above; `scripts/xinject.c`; `scripts/window-text-test.sh`: `resize_on`, `resize_none`, `resize_off`, `resize_stretch`, `resize_smooth`, `resize_stretch_end` and `sdl_resize`; `scripts/conformance.sh` with `BACKEND=sdl2` and `QBOOSTER_INPUT_INJECT`. For the browser page: `scripts/web-test-size-places.mjs`, the rule in many windows and when a size is sent, under node; `scripts/web-test-resize.mjs` with `runtime/tests/browser/resize.bas`, a program that answers with another size each time, follows, or does not, on a page of its own in Chrome and as a program of the IDE in Chrome and Firefox; the check `grid` of `scripts/web-ide-test.mjs` in both, the IDE's columns and rows at many sizes; `scripts/web-ide-own-test.mjs`, how often a size is given again.

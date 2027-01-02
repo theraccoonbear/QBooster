@@ -27,6 +27,8 @@
  *     the canvas is the left button;
  *   - the clipboard: the program's own, offered to the system's; the system's
  *     when the user pastes (docs/adr/1709-*.md);
+ *   - the window's size, QBRT_EV_RESIZE: that of the page, for a program with
+ *     $RESIZE or _RESIZE ON (docs/adr/1701-*.md);
  *   - _MESSAGEBOX, _INPUTBOX$ and _COLORCHOOSERDIALOG: a box of the page's (docs/adr/1692-*.md, 1904-*.md); the other dialogs are
  *     answered as cancelled;
  *   - controllers: the browser's gamepads, and the touch controls (touch.js,
@@ -338,7 +340,8 @@ void qbrt_plat_window_resize(int mode) {
     qbrt_browser_js_resize(mode);
 }
 
-/* The page has the say over the canvas's size (#701). */
+/* The page has the say over the window's size: it reports the one that it has room
+ * for (docs/adr/1701-*.md), and draws a screen of any other as well. */
 void qbrt_plat_window_size(int w, int h) {
     (void)w;
     (void)h;

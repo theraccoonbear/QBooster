@@ -116,7 +116,7 @@ const tests = {
     await t.own.ask();
     check('requests', t.requests.length, 0);
     check('one box', t.boxes.length, 1);
-    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /sees what every site sees: your network address, the name of this site, and which browser you have, with its languages\./, /18 words/, /not quite the unchanged program/, /about half a minute/, /2\.5 GB/, /a phone may not/, /adds what connects an IDE with this page/, /can run programs, but cannot build the IDE once more/, /is gone when you leave it/])
+    for (const what of [/raw\.githubusercontent\.com/, /8 files/, /says nothing about you/, /sees what every site sees: your network address, the name of this site, and which browser you have, with its languages\./, /13 words/, /not quite the unchanged program/, /about half a minute/, /2\.5 GB/, /a phone may not/, /adds what connects an IDE with this page/, /can run programs, but cannot build the IDE once more/, /is gone when you leave it/])
       check('the box says ' + what, what.test(t.boxes[0].text), true);
     check('the buttons', Object.keys(t.boxes[0].buttons), ['Load']);
     await t.own.ask();
@@ -277,7 +277,8 @@ const tests = {
 
   'the places of the insertions'() {
     page();
-    check('four of source.json', KNOWN.map((p) => [p.file, p.line, /^[0-9a-f]{16}$/.test(p.sum)]), [['utilities/build.bas', 20, true], ['qb64pe.bas', 385, true], ['qb64pe.bas', 13529, true], ['qb64pe.bas', 13529, true]]);
+    check('five of source.json', KNOWN.map((p) => [p.file, p.line, /^[0-9a-f]{16}$/.test(p.sum)]), [['utilities/build.bas', 20, true], ['qb64pe.bas', 385, true], ['ide/ide_methods.bas', 1447, true], ['qb64pe.bas', 13529, true], ['qb64pe.bas', 13529, true]]);
+    check('the one of them that Run does not need', KNOWN.filter((p) => p.optional).map((p) => p.text), ['IF web_ide_open& THEN GOTO ctrlOpen']);
     const lines = ['IF a THEN', '  b = 1', 'END IF', '', 'c = 2', 'IF d THEN', '  b = 1', 'END IF'];
     const place = (line, count) => ({ file: 'qb64pe.bas', line, lines: count, sum: fingerprint(lines.slice(line - count, line)), text: 'added ' + line });
     check('found', find(lines, place(5, 1)), 5);
@@ -302,6 +303,15 @@ const tests = {
     const turned = Own.build(main, given, '');
     check('two that have changed their order', [turned.missing, turned.turned], ['', 'The IDE is not built: in qb64pe.bas, the code around line 3 of the original now comes after that around line 5. What the page adds there, for Run in the IDE inside, needs the two in their old order.']);
     given[main] = old;
+    PLACES.splice(2, 0, { file: 'ide/ide_methods.bas', line: 1, lines: 1, sum: fingerprint(['m']), text: 'grid', optional: true });
+    const all = Own.build(main, given, 'PROCEDURES');
+    check('the optional one', [Object.values(all.files).map(string)[2], all.missing], ['m\ngrid', '']);
+    given[methods] = bytes('M2\nm3');
+    const fewer = Own.build(main, given, 'PROCEDURES');
+    check('the place of the optional one is gone: the others, and no word of it', [Object.values(fewer.files).map(string), fewer.missing, fewer.turned, fewer.lines(`${main}:5: error: x\n${other}:3: error: y\n${methods}:2: error: z`)],
+      [[...Object.values(all.files).map(string).slice(0, 2), 'M2\nm3'], '', '', `${main}:4: error: x\n${other}:2: error: y\n${methods}:2: error: z`]);
+    given[methods] = bytes('m');
+    PLACES.splice(2, 1);
     given[other] = bytes('uno\ntwo');
     const without = Own.build(main, given, 'PROCEDURES');
     check('one place that is gone: none of them, and why', [Object.values(without.files).map(string), /goes after line 1 of the original utilities\/build\.bas/.test(without.missing), without.lines(main + ':9: error: x')],
@@ -415,6 +425,39 @@ const tests = {
     answer = { status: 2 };
     check('no text', [await shell(MAKE), asked.at(-1)], [2, { build: '', files: {} }]);
     check('the error of an included file', firstError('/a/x.bi:3: error: no', '/a/m.bas', bytes("1\n'$include:'x.bi'")), { line: 2, what: 'no (line 3 of the included file x.bi)' });
+  },
+
+  // the IDE inside gets a size again until its grid is that size, when it waits for a key, and at most six times
+  'the size of the IDE'() {
+    const t = page(), flag = '/app/internal/temp/web-ide.grid', { setTimeout, clearTimeout } = globalThis, state = { told: [1160, 790], w: 960, h: 640 };
+    let timers = [], again = 0;
+    globalThis.Module = { qbrtState: () => state, qbrtResizeAgain: () => again++ };
+    globalThis.setTimeout = (fn, ms) => timers.push([fn, ms]);
+    globalThis.clearTimeout = (id) => { if (id) timers[id - 1] = null; };
+    const shell = inside(async () => ({}));
+    // the pauses that end, and whether the IDE is then asked for a sign
+    const pass = () => { const due = timers.filter(Boolean); timers = []; t.kept.delete(flag); due.forEach(([fn]) => fn()); return [due.map(([, ms]) => ms), t.kept.has(flag)]; };
+    const sign = () => { t.kept.delete(flag); return shell('web-ide-grid'); };
+    shell.resized();
+    check('not before it runs', pass(), [[250], false]);
+    shell('pwd >/app/internal/temp/root.txt');
+    check('when it runs', pass(), [[250], true]);
+    check('a grid of the size before', [sign(), again], [0, 1]);
+    check('a longer pause', pass(), [[500], true]);
+    Object.assign(state, { w: 1160, h: 784 });
+    check('the grid has followed', [sign(), again, pass()], [0, 1, [[], false]]);
+    Object.assign(state, { told: [1300, 900], w: 1300, h: 800 });
+    shell.resized();
+    const pauses = [];
+    for (let n = 0; n < 20; n++) {
+      pauses.push(...pass()[0]);
+      sign();
+    }
+    check('one that never follows, or only in part', [again, pauses], [7, [250, 500, 1000, 2000, 4000, 8000]]);
+    shell.resized();
+    shell.resized();
+    check('another size of the page begins the count again', [pass(), sign(), again], [[[250], true], 0, 8]);
+    Object.assign(globalThis, { setTimeout, clearTimeout });
   },
 
   'the stand-ins'() {

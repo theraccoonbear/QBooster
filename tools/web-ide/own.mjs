@@ -58,9 +58,10 @@ export class Own {
   }
 
   // In what is built, never in the person's files: { files, missing, turned, lines }. procedures is insert.bas. Without the
-  // place of one insertion there is none of them, and missing says so, for the person. turned says that two places have
-  // changed their order: a variable would then be used above its DIM SHARED, and nothing is to be built. lines(messages)
-  // gives those of qbooster with the numbers of the person's lines. A byte is a character on the way
+  // place of one insertion there is none of them, and missing says so, for the person. Without the place of an
+  // optional one, only that one is left out. turned says that two places have changed their order: a variable would then be
+  // used above its DIM SHARED, and nothing is to be built. lines(messages) gives those of qbooster with the numbers of the
+  // person's lines. A byte is a character on the way
   static build(main, given, procedures) {
     const replace = replacer(STANDINS), decoder = new TextDecoder('utf-16le');
     const text = (data) => decoder.decode(Uint16Array.from(data));
@@ -70,6 +71,8 @@ export class Own {
     for (const place of PLACES) {
       const path = place.file === MAIN ? main : folder() + place.file;
       const line = given[path] ? find(text(given[path]).split('\n'), place) : 0;
+      if (!line && place.optional)
+        continue;
       if (!line)
         missing ||= `Run does not work in this IDE: what the page needs for it goes after line ${place.line} of the original ${place.file}, and that line is no longer there, or there twice.`;
       const before = last.get(path);
@@ -145,7 +148,7 @@ export class Own {
       ? `Load fetches ${from(missing)}${missing.length === NAMES.length ? ' (0.5 MB as they are sent)' : edited.length ? ', and leaves what you have changed' : ''}`
       : `Load the originals fetches ${from(edited)}, and keeps each of yours beside it, as NAME-copy1.bas`) +
       `. They come from ${new URL(HOST).host}, where the QB64-PE project publishes them; this site has no copy. The request says nothing about you or your programs. That server sees what every site sees: your network address, the name of this site, and which browser you have, with its languages. The files stay in this browser, in ${folder()}`);
-    text.push(`QBooster does not know ${STANDINS.length} words and forms of this source yet, for a window that changes its size, for the network and for colours among others. In what it builds, it puts something simple in the place of each, so what runs is not quite the unchanged program. So that Run works in it, it also adds what connects an IDE with this page, as in the IDE you are using. The files stay as they were loaded.`);
+    text.push(`QBooster does not know ${STANDINS.length} words and forms of this source yet, for the network and for colours among others. In what it builds, it puts something simple in the place of each, so what runs is not quite the unchanged program. So that Run works in it, it also adds what connects an IDE with this page, as in the IDE you are using. The files stay as they were loaded.`);
     text.push('From F5 it takes about half a minute on a desktop computer, and the browser needs up to 2.5 GB of memory: a phone may not have it. The IDE that you have built can run programs, but cannot build the IDE once more. What you type and save in it is gone when you leave it.');
     const buttons = {}, press = (action) => () => { this.#close?.(); action().catch((e) => this.#panel.failed("The IDE's source", e)); };
     if (!missing.length)

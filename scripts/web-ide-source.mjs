@@ -11,7 +11,8 @@
 // source.json, without any line of the source:
 //   files       the SHA-256 of each file that is changed
 //   insertions  { file, line, text }: text goes after that line (0: before the first); those of one line in their order here. Those
-//               with "inside" also go into the source that a person builds in the page; own-places.mjs has their places
+//               with "inside" also go into the source that a person builds in the page; own-places.mjs has their places.
+//               "optional" too: without its place there the others are made all the same (own.mjs)
 //   append      the file at whose end insert.bas goes
 // standins.mjs: its STANDINS, keywords that qbooster does not translate yet, until their issues are done
 // shell-sites.txt: FILE:LINE SHA-256 of each line with a SHELL or _SHELLHIDE. A command that the IDE
@@ -67,8 +68,8 @@ if (onlySites) {
 
 const { files, insertions, append } = JSON.parse(readFileSync(join(dir, 'source.json'), 'utf8'));
 // with the fewest lines above it that are in the file only once
-const places = insertions.filter((i) => i.inside && paths.includes(i.file)).map(({ file, line, text }) => {
-  const lines = read(file).split('\n'), above = (count) => ({ file, line, lines: count, sum: fingerprint(lines.slice(line - count, line)), text });
+const places = insertions.filter((i) => i.inside && paths.includes(i.file)).map(({ file, line, text, optional }) => {
+  const lines = read(file).split('\n'), above = (count) => ({ file, line, lines: count, sum: fingerprint(lines.slice(line - count, line)), text, optional });
   let count = 1;
   while (count < line && find(lines, above(count)) !== line)
     count++;

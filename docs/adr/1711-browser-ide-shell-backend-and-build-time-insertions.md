@@ -64,7 +64,7 @@ Another insertion, in `source/ide/wiki/wiki_methods.bas`, skips three tries of t
 
 ### 5. Stand-ins for missing keywords
 
-qbooster does not translate every keyword of the source yet. Until it does, the same script puts a value in place of each such keyword in the scratch copy: `_RESIZE` is 0 (#701), `_WINDOWHASFOCUS` -1 (#702), the `TCP/IP` calls 0 (#342), and so on for #329, #332, #335 and #341. `tools/web-ide/standins.mjs` has the keyword, the value, the issue and how often each file uses it; another count fails the build. **A stand-in goes when its issue is done**, and the list is empty in the end. It holds no upstream lines either.
+qbooster does not translate every keyword of the source yet. Until it does, the same script puts a value in place of each such keyword in the scratch copy: `_WINDOWHASFOCUS` is -1 (#702), the `TCP/IP` calls 0 (#342), and so on for #329, #332, #335 and #341. `tools/web-ide/standins.mjs` has the keyword, the value, the issue and how often each file uses it; another count fails the build. **A stand-in goes when its issue is done**, and the list is empty in the end. It holds no upstream lines either.
 
 ### 6. The program of the user
 

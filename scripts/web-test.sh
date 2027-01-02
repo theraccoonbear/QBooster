@@ -23,6 +23,7 @@
 # (scripts/web-test-keyboard.mjs).
 #
 # The buttons for the display size (docs/adr/1959-*.md): scripts/web-test-size.mjs on the page of typed.bas, with a mouse and by touch.
+# The sizes of the window (docs/adr/1701-*.md): runtime/tests/browser/resize.bas, in pages of many sizes.
 #
 # INPUT on the screen and INPUT$ (docs/adr/1599-*.md): the win_input_* cases of the list below, and
 # runtime/tests/browser/ask.bas, answered with keys and by the phone's keyboard, with composed
@@ -215,6 +216,7 @@ scripts/web-build.sh --touch '"pad"' runtime/tests/browser/pads.bas "$OUT/pads" 
 scripts/web-build.sh runtime/tests/browser/typed.bas "$OUT/typed" >/dev/null || die "cannot build typed for the browser"
 scripts/web-build.sh --touch '{ "pad": true, "keyboard": true }' runtime/tests/browser/typed.bas "$OUT/typed-pad" >/dev/null ||
     die "cannot build typed with a pad for the browser"
+scripts/web-build.sh runtime/tests/browser/resize.bas "$OUT/resize" >/dev/null || die "cannot build resize for the browser"
 said=$(scripts/web-build.sh --touch '{ "pad": 1 }' runtime/tests/browser/typed.bas "$OUT/typed_bad" 2>&1)
 [ $? -eq 2 ] && [ "$said" = "web-build: --touch: the touch layout: pad must be true" ] || die "web-build.sh --touch with a bad layout was not refused: $said"
 scripts/web-build.sh runtime/tests/browser/ask.bas "$OUT/ask" >/dev/null || die "cannot build ask for the browser"
@@ -403,6 +405,8 @@ for mech in "${MECHS[@]}"; do
             failed=$((failed + 1))
         fi
     done
+    # the sizes of the window for a program with $RESIZE:ON (docs/adr/1701-*.md)
+    check 120 --url "${base}web-test/resize/" --wasm "$mech" --check resize
     # INPUT, answered with keys and by the phone's keyboard (docs/adr/1599-*.md)
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask --touch 1 --shot "$OUT/ask-$mech.png"

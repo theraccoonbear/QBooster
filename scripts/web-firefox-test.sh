@@ -29,7 +29,7 @@ FIREFOX=$ROOT/build/firefox/firefox/firefox
 LIBS=$ROOT/build/firefox-libs/usr
 PAGE=$ROOT/build/web-apps/web-app-ide
 SSS=$ROOT/build/sss-web-page
-CHECKS=(run saved unsaved unsavedlarge unsavedbusy leave asks box help device phone phoneclose phonedevice phonehelp sound hidden own lookalike size phonesize)
+CHECKS=(run saved unsaved unsavedlarge unsavedbusy leave asks box help device phone phoneclose phonedevice phonehelp sound hidden own lookalike size phonesize grid answers)
 RUN_CHECKS=(boxfield capitals editing)
 SAVES=1 SIZES=1
 die() { echo "web-firefox-test: $*" >&2; exit 2; }
