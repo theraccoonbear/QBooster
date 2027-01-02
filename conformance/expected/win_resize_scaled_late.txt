@@ -1,0 +1,4 @@
+start-1  0  320  200 scaled 320  200 
+resized-1  0  640  480 scaled 320  200 
+stretch-1  0  640  400 scaled 640  400 
+on 0  0  640  400 scaled 320  200 

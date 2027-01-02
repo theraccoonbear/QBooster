@@ -17,7 +17,7 @@ Seven forms were wrong with gcc too when a builtin has state: `LINE INPUT #`, `_
 - What makes the order count:
   - a FUNCTION of the program next to anything that is not a constant;
   - a builtin that changes state, next to another operand that calls anything or can raise an error, or in two subscripts of one element, or in an operand that qb64pe evaluates more than once. An error counts because `INPUT$` and the others do nothing after one. Besides calls these raise one: a subscript of an array or of a member array, `^` whose exponent may have a fraction, and `\` and MOD, unless the divisor is a constant other than 0. Conversions to an integer do not. A plain variable next to it does not count: no builtin changes a variable. `PSET (RND * 640, y)` keeps its text, `PSET (RND * 640, RND * 480)` does not.
-- The builtins that change state (`bi_has_effect`) are RND, `INPUT$`, `INKEY$`, `_KEYHIT`, `_MOUSEINPUT`, `_DEVICEINPUT`, `_EXIT`; those that make a handle: `_NEWIMAGE`, `_COPYIMAGE`, `_LOADIMAGE`, `_LOADFONT`, `_CLIPBOARDIMAGE`, `_OPENCLIENT`; `_FILES$`, SHELL, `_SHELLHIDE` and the dialogs. TIMER, EOF, LOC and others that only read state are not in the list: they are ordered when they stand next to one that is. A builtin that gets state later is added there.
+- The builtins that change state (`bi_has_effect`) are RND, `INPUT$`, `INKEY$`, `_KEYHIT`, `_MOUSEINPUT`, `_DEVICEINPUT`, `_EXIT`, `_RESIZE`; those that make a handle: `_NEWIMAGE`, `_COPYIMAGE`, `_LOADIMAGE`, `_LOADFONT`, `_CLIPBOARDIMAGE`, `_OPENCLIENT`; `_FILES$`, SHELL, `_SHELLHIDE` and the dialogs. TIMER, EOF, LOC and others that only read state are not in the list: they are ordered when they stand next to one that is. A builtin that gets state later is added there.
 
 ## Consequences
 

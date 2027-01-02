@@ -1,0 +1,4 @@
+# a click in the middle of the frame (the format: probe.input)
+48 pointer 0 0
+50 mouse left 1
+60 mouse left 0

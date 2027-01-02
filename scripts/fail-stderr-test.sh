@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/conformance.sh: a case that fails on its exit status is followed by its stderr,
-# and a passing case prints nothing extra. The second scratch case is also the test of an error in the
+# and a passing case prints nothing extra. Also that a case cannot leave out the headless backend
+# on x86-64 Linux, where every case must run. The second scratch case is also the test of an error in the
 # selector of ON ... GOTO with no handler, which qb64pe reports at the label's line; bless.sh cannot
 # bless it, because qb64pe then asks "Continue?".
 set -u
@@ -47,4 +48,21 @@ timeout 300 scripts/conformance.sh -j 1 assert_fail </dev/null 2>&1 | grep -q "s
     echo "FAIL a passing case printed stderr"
     fail=1
 } || echo "ok   a passing case prints no stderr"
+cat >"conformance/$name.bas" <<'BAS'
+' Scratch case of scripts/fail-stderr-test.sh: names the headless backend.
+' not-backend: headless
+$CONSOLE:ONLY
+PRINT "before"
+SYSTEM
+BAS
+# no build but the headless one leaves it out, and only the reference host refuses it
+if [ "$(make --no-print-directory -s print-backend)" != headless ]; then
+    want="^pass $name"
+elif [ "$(make --no-print-directory -s print-target)-$(uname -s)-$(uname -m)" = native-Linux-x86_64 ]; then
+    want="^FAIL $name: not-backend: headless"
+else
+    want="^skip $name (not on the headless backend)"
+fi
+out=$(timeout 300 scripts/conformance.sh -j 1 "$name" </dev/null 2>&1)
+check "a case that leaves out the headless backend" "$want"
 exit $fail

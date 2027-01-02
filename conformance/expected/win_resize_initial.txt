@@ -1,0 +1,7 @@
+first 0  0  0  0 scaled 640  400 
+default 0  0  0  0 scaled 640  400 
+32-bit-1  0  320  200 scaled 320  200 
+palette-1  0  400  240 scaled 400  240 
+text-1  0  800  480 scaled 800  480 
+SCREEN 12-1  0  640  480 scaled 640  480 
+same size 0  0  640  480 scaled 640  480 

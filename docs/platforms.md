@@ -47,6 +47,8 @@ Windows builds with MinGW-w64 gcc, headless backend ([ADR-1344](adr/1344-windows
 | <a id="kw-screenclick"></a>`_SCREENCLICK`, <a id="kw-screenprint"></a>`_SCREENPRINT` | no effect | no effect | no effect | no effect | no effect | rejected when translating | #337 |
 | <a id="kw-mousemove"></a>`_MOUSEMOVE` | moves the pointer | moves the runtime's pointer as qb64pe's window does | no effect | no effect | no effect | rejected when translating | #338 |
 
+`_RESIZE`, `_RESIZEWIDTH`, `_RESIZEHEIGHT`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` read the same on every target for what the program itself does to its window, with one exception: no target reports the sizes of entering and leaving full screen yet. A resize by the user reaches the program only from the headless backend's input script so far; the desktop and browser windows do not report theirs yet (#701, [ADR-1701](adr/1701-resize-events-and-the-browser-grid.md)).
+
 ## Clipboard, dialogs, drag and drop
 
 | Keyword | Desktop | Headless | Browser | libretro | Mobile | Today | Tracked |

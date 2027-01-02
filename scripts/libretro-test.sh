@@ -18,6 +18,8 @@
 #              prompt must end at once in a core whose frontend's stdin is a
 #              pipe that never ends (--open-stdin), with the headless build's
 #              output.
+#              Then stretch.bas with stretch.input: under $RESIZE:STRETCH the
+#              pointer must be the screen's pixel (stretch.txt; docs/adr/1701-*.md).
 #   --sss      also SSS's render scenes (default: every scene in
 #              conformance/sss-render-passing.txt), with the game built by
 #              scripts/sss-game.sh: each scene runs on the headless build with
@@ -125,6 +127,19 @@ scripts/libretro-core.sh -o "$E/end_libretro.so" "$TESTS/end.bas" >"$E/core.log"
 head -c 65536 "$E/core/out.txt" | diff -u "$E/headless/out.txt" - >"$E/out.diff" ||
     { head -n 40 "$E/out.diff"; fail "end: the core's output differs from the headless build's"; efail=1; }
 [ "$efail" = 1 ] || echo "end: ok"
+
+# ---- the pointer under $RESIZE:STRETCH (docs/adr/1701-*.md) ------------------------------
+S=$OUT/stretch
+mkdir -p "$S"
+sfail=0
+scripts/libretro-core.sh -o "$S/stretch_libretro.so" "$TESTS/stretch.bas" >"$S/core.log" 2>&1 ||
+    { cat "$S/core.log"; die "the stretch core does not build"; }
+(cd "$S" && timeout 60 "$FRONTEND" --shutdown --runs 600 --save-dir . --input "$TESTS/stretch.input" \
+    "$S/stretch_libretro.so" </dev/null >out.txt 2>err.txt) ||
+    { fail "stretch: the core in the frontend exited $?: $(grep -v '^core: ' "$S/err.txt" | head -n 20)"; sfail=1; }
+head -c 65536 "$S/out.txt" | diff -u "$TESTS/stretch.txt" - >"$S/out.diff" ||
+    { head -n 40 "$S/out.diff"; fail "stretch: the program's output differs from stretch.txt"; sfail=1; }
+[ "$sfail" = 1 ] || echo "stretch: ok"
 
 # ---- the voices of SOUND and PLAY (docs/adr/1622-*.md) ------------------------------------
 # A voice started while another plays is in the audio of the runs that follow, with the other one.

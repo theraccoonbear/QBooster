@@ -142,8 +142,8 @@ typedef struct Expr {
     Conv *arg_conv;            /* per-argument conversions (user FUNCTION calls) */
     int *arg_ref;              /* per-argument: passed by reference */
     int passed;                /* builtin: bit mask of the optional arguments given */
+    int has_args;              /* EX_FIELD, and a call in an expression: written with parentheses */
     /* EX_FIELD */
-    int has_args;              /* written with parentheses */
     struct Field *field;       /* sema: the element */
     struct Udt *udt;           /* sema: the TYPE of a QT_UDT value */
     int fixlen;                /* sema: a STRING * n variable, array element or element: n */

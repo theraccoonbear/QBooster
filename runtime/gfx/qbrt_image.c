@@ -987,6 +987,7 @@ void qbrt_display(void) {
             if (conv)
                 qbrt_plat_present_window(conv, tw, th);
         }
+        qbrt_gfx_window_frame();
     }
     qbrt_yield(QBRT_YIELD_FRAME);
 }

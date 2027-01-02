@@ -82,6 +82,17 @@ int32_t qbrt_desktopheight(void);  /* _DESKTOPHEIGHT */
 int32_t qbrt_smooth_get(void);   /* _SMOOTH function: -1 after _FULLSCREEN ..., _SMOOTH */
 int32_t qbrt_exit_get(void);       /* _EXIT (func__exit) */
 void qbrt_resize(int mode);        /* $RESIZE:ON, STRETCH or SMOOTH (QBRT_RESIZE_*), at startup */
+/* _RESIZE statement (sub__resize): on_off 0 no word, 1 ON, 2 OFF; stretch_smooth
+ * 0 no word, 1 _STRETCH, 2 _SMOOTH (docs/adr/1701-*.md) */
+void qbrt_resize_set(int32_t on_off, int32_t stretch_smooth);
+int32_t qbrt_resize_get(void);     /* _RESIZE function: -1 once for the resizes since the last */
+int32_t qbrt_resizewidth(void);    /* _RESIZEWIDTH: the window's width at the last resize, 0 before one */
+int32_t qbrt_resizeheight(void);   /* _RESIZEHEIGHT */
+int32_t qbrt_scaledwidth(void);    /* _SCALEDWIDTH: the screen's width as shown in the window */
+int32_t qbrt_scaledheight(void);   /* _SCALEDHEIGHT */
+/* For a backend without a window of its own: how many window pixels a screen
+ * pixel takes in the window that _SCALEDWIDTH and _SCALEDHEIGHT describe. */
+void qbrt_gfx_window_scale(float *x_scale, float *y_scale);
 void qbrt_mouseshow(void);         /* _MOUSESHOW: no cursor to show headless */
 float qbrt_mousex(void);           /* _MOUSEX */
 float qbrt_mousey(void);           /* _MOUSEY */

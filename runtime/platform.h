@@ -101,10 +101,15 @@ void qbrt_plat_clipboard_set_text(const char *text);
  * to free(); empty when it holds no text, NULL when it cannot be reached. */
 char *qbrt_plat_clipboard_text(void);
 
-/* $RESIZE:ON, :STRETCH and :SMOOTH (the last one in effect; :OFF is the
- * default and is not reported), called once at startup. The window may be
- * resized; with STRETCH the screen is stretched to fill it, with SMOOTH
- * stretched and filtered. The screen's size does not change. */
+/* $RESIZE and the _RESIZE statement: whether the user may resize the window,
+ * and how the screen is shown in it. With ON the screen keeps its pixels, with
+ * STRETCH it is stretched to fill the window, with SMOOTH stretched and
+ * filtered; with OFF, the state at the start, the window keeps the screen's
+ * size. Called at startup for $RESIZE (never with OFF, the default) and at any
+ * time for the statement. The screen's size does not change. What a program
+ * reads of it is the runtime's (gfx/qbrt_window.c, docs/adr/1701-*.md), so a
+ * backend that cannot do one of these may ignore it. */
+#define QBRT_RESIZE_OFF 0
 #define QBRT_RESIZE_ON 1
 #define QBRT_RESIZE_STRETCH 2
 #define QBRT_RESIZE_SMOOTH 3
@@ -235,7 +240,10 @@ void qbrt_plat_beep(void);
  * QBRT_EV_MOUSE_BUTTON: code is the X11 button number (1 left, 2 middle,
  *   3 right, 4 and 5 the wheel up and down, 6 and 7 the wheel left and
  *   right, 8 and 9 the side buttons), value 1 pressed, 0 released, x, y the
- *   pointer's window pixel. A wheel step is a press and a release. */
+ *   pointer's window pixel. A wheel step is a press and a release.
+ * QBRT_EV_RESIZE: the window's user gave it the size x by y, in window
+ *   pixels, each 1 to 32767; also while the mode is QBRT_RESIZE_OFF, if the backend lets that
+ *   happen (docs/adr/1701-*.md). */
 typedef struct qbrt_input_event {
     int type;    /* QBRT_EV_* */
     int code;
@@ -244,7 +252,7 @@ typedef struct qbrt_input_event {
     int x, y;
 } qbrt_input_event;
 
-enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_FOCUS, QBRT_EV_MOUSE_MOVE, QBRT_EV_MOUSE_BUTTON };
+enum { QBRT_EV_NONE = 0, QBRT_EV_KEY, QBRT_EV_FOCUS, QBRT_EV_MOUSE_MOVE, QBRT_EV_MOUSE_BUTTON, QBRT_EV_RESIZE };
 enum { QBRT_MOD_SHIFT = 1, QBRT_MOD_CTRL = 2, QBRT_MOD_ALT = 4, QBRT_MOD_CAPS = 8, QBRT_MOD_NUM = 16 };
 
 /* Fetch the next pending input event; returns 0 when there is none. The

@@ -1,0 +1,5 @@
+start-1  0  320  200 scaled 320  200 
+size 420  260 
+two-1  0  420  260 scaled 320  200 
+back-1  0  420  260 scaled 320  200 
+same 0  0  420  260 scaled 320  200 

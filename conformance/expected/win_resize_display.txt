@@ -1,0 +1,3 @@
+before 0  0  0  0 scaled 640  400 
+after-1  0  320  200 scaled 320  200 
+resized-1  0  500  300 scaled 320  200 

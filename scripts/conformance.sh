@@ -82,9 +82,13 @@
 # runtime does not implement (ADR-0016): it must exit with status 1 and write
 # the message after "' expect: " as the first line of stderr. It runs in its
 # own empty directory, build/conformance/run/ff_NAME.
-# A failfast case whose second line is "' not-backend: NAME" is skipped when the
-# runtime is built with that backend (make print-backend): end_no_console is the
-# headless backend's stop, since a window can always take a key (ADR-1655).
+# A failfast case whose second line is "' not-backend: NAME", or a case with that line among
+# its first five, is skipped when the runtime is built with that backend (make
+# print-backend): end_no_console is the headless backend's stop, since a window can
+# always take a key (ADR-1655); win_resize_mouse_stretch needs the window to have the
+# size that the runtime counts with, which the sdl2 backend's does not yet (ADR-1701).
+# An ordinary case may not name the headless backend: on x86-64 Linux, where every case must
+# run, that is a failure, as an unmet "' requires:" is.
 #
 # A case whose header (first five lines) has "' requires: NAME..." runs only
 # where scripts/probe-platform.c reports every NAME; elsewhere it prints
@@ -305,6 +309,14 @@ case_main() { # NAME
             return
         fi
         echo "skip $name (requires$missing)"
+        return 3
+    fi
+    if grep -qx "' not-backend: $backend" <<<"$(head -n 5 "$src" | tr -d '\r')"; then
+        if [ "$reference" = 1 ] && [ "$backend" = headless ]; then
+            report_fail "$name" "not-backend: headless, but every case must run on the headless backend of this Linux x86-64 host"
+            return
+        fi
+        echo "skip $name (not on the $backend backend)"
         return 3
     fi
     if [ -z "${QBOOSTER_INPUT_INJECT:-}" ] && grep -qx "' realtime-input" <<<"$(head -n 5 "$src" | tr -d '\r')"; then

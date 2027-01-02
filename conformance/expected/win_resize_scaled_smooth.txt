@@ -1,0 +1,6 @@
+start-1  0  320  200 scaled 320  200 
+wider-1  0  480  300 scaled 480  300 
+taller-1  0  640  400 scaled 640  400 
+both, width more-1  0  400  250 scaled 400  250 
+both, height more-1  0  800  500 scaled 800  500 
+odd-1  0  501  313 scaled 501  313 

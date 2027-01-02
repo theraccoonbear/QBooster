@@ -410,6 +410,7 @@ char *qbrt_plat_clipboard_text(void) {
     return NULL;
 }
 
+/* The runtime keeps the size of the window there would be (gfx/qbrt_window.c). */
 void qbrt_plat_window_resize(int mode) {
     (void)mode;
 }
@@ -443,13 +444,13 @@ int qbrt_plat_exit_requests(void) {
     return 0;
 }
 
-/* The input script's pointer positions are screen pixels; a shown screen
- * counts as shown at once. */
+/* The input script's pointer positions are pixels of the window there would be,
+ * with the screen at its top left corner, enlarged under $RESIZE:STRETCH and
+ * SMOOTH; a shown screen counts as shown at once. */
 int qbrt_plat_screen_place(int32_t *x1, int32_t *y1, float *x_scale, float *y_scale) {
     *x1 = 0;
     *y1 = 0;
-    *x_scale = 1.0f;
-    *y_scale = 1.0f;
+    qbrt_gfx_window_scale(x_scale, y_scale);
     return 1;
 }
 
@@ -568,8 +569,10 @@ void qbrt_plat_beep(void) {
  * (docs/adr/1055-*.md): one step per line, '#' starts a comment,
  *   down NAME, up NAME, tap NAME   a key, by its X keysym name
  *   focus out, focus in            the window loses or gains the focus
- *   move X Y                       the pointer moves to screen pixel X, Y
+ *   move X Y                       the pointer moves to window pixel X, Y
  *   press N, release N, click N    mouse button N (X11's numbering)
+ *   resize W H                     the user gives the window W by H pixels,
+ *                                  each 1 to 32767
  *   wait FILE                      no further events until FILE exists
  *   key USAGE VALUE MODS           a platform key event as it is: the HID
  *                                  usage (0x prefix for hex), 1 pressed or
@@ -590,7 +593,7 @@ void qbrt_plat_beep(void) {
  * the steps come per 10 ms the program waits, not per 10 ms the host takes
  * to wake it (docs/adr/1238-*.md). */
 #define STEP_GAP_NS 10000000u
-enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP, STEP_KEY_RAW };
+enum { STEP_KEY_DOWN, STEP_KEY_UP, STEP_FOCUS, STEP_WAIT, STEP_MOVE, STEP_BUTTON_DOWN, STEP_BUTTON_UP, STEP_KEY_RAW, STEP_RESIZE };
 typedef struct {
     int kind, code, x, y;
     char *file;
@@ -703,6 +706,18 @@ static void input_load(void) {
             steps[n_steps - 1].y = atoi(c);
             continue;
         }
+        if (n == 3 && !strcmp(a, "resize")) {
+            v = strtol(b, &end, 10);
+            if (*end || v < 1 || v > 32767)
+                input_fail(path, line, "no window width", b);
+            m = strtol(c, &end, 10);
+            if (*end || m < 1 || m > 32767)
+                input_fail(path, line, "no window height", c);
+            add_step(STEP_RESIZE, 0, NULL);
+            steps[n_steps - 1].x = (int)v;
+            steps[n_steps - 1].y = (int)m;
+            continue;
+        }
         if (n != 2)
             input_fail(path, line, "cannot read", a);
         if (!strcmp(a, "press") || !strcmp(a, "release") || !strcmp(a, "click")) {
@@ -781,6 +796,12 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
         ev->type = QBRT_EV_MOUSE_MOVE;
         ev->x = pointer_x;
         ev->y = pointer_y;
+        return 1;
+    }
+    if (s->kind == STEP_RESIZE) {
+        ev->type = QBRT_EV_RESIZE;
+        ev->x = s->x;
+        ev->y = s->y;
         return 1;
     }
     if (s->kind == STEP_BUTTON_DOWN || s->kind == STEP_BUTTON_UP) {

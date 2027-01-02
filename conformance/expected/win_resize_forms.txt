@@ -1,0 +1,8 @@
+-1 
+ON-1  0  640  400 scaled 320  200 
+ON, _STRETCH-1  0  640  400 scaled 640  400 
+ON-1  0  640  400 scaled 320  200 
+ON, _SMOOTH-1  0  640  400 scaled 640  400 
+, _STRETCH-1  0  640  400 scaled 640  400 
+nothing-1  0  640  400 scaled 320  200 
+, _SMOOTH-1  0  640  400 scaled 640  400 

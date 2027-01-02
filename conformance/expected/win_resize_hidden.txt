@@ -1,0 +1,4 @@
+start 0  0  0  0 scaled 640  400 
+screen 0  0  0  0 scaled 640  400 
+statements 0  0  0  0 scaled 640  400 
+shown-1  0  320  200 scaled 320  200 
