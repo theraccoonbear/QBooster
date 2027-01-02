@@ -21,9 +21,9 @@
 # checkout holding tools/nightly/notes.md.in.
 #
 # The release is replaced so that a reader never sees a half-updated set: the new assets are
-# uploaded under names of this run alone, staging-DIGITS-NAME, first, then each is swapped in (the old asset is renamed to old-,
-# the new one renamed to its name, the old one deleted), then assets that no build produced any
-# more are removed. SHA256SUMS is swapped last.
+# uploaded under names of this run alone, staging-DIGITS-NAME, first, then each is swapped in
+# (the old asset is renamed to old-, the new one renamed to its name, the old one deleted), then
+# assets that no build produced any more are removed. SHA256SUMS is swapped last.
 #
 # A gh call gets NIGHTLY_CALL_TIMEOUT seconds (default 300) and is tried 5 times, NIGHTLY_PAUSE
 # seconds (default 10) times the attempt apart; `release create` is tried once. After a failed
