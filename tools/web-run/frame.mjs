@@ -4,6 +4,7 @@
 //   const frame = new ProgramFrame(element, { wasm, glue, args, files, shell }, on);
 //   frame.close();       // removes it, whatever the program does; nothing is called after that
 //   frame.covered = true;   // it gets no key or click, until this is false again; the program goes on
+//   frame.filled = true;    // its screen fills the frame (docs/adr/1959-*.md), until this is false again
 //   frame.focus();
 //
 // element gets the frame; the program is what program.js takes, and its wasm is moved to the frame. on has
@@ -34,6 +35,7 @@ export function keepVisible(box) {
 export class ProgramFrame {
   #frame = null;
   #started = false;
+  #filled = false;
   #program;
   #on;
 
@@ -51,6 +53,12 @@ export class ProgramFrame {
   set covered(on) {
     if (this.#frame)
       this.#frame.inert = on;
+  }
+
+  set filled(on) {
+    this.#filled = on;
+    if (this.#frame && this.#started)
+      this.#frame.contentWindow.postMessage({ filled: on }, '*');
   }
 
   focus() {
@@ -116,7 +124,7 @@ export class ProgramFrame {
         if (m?.state !== 'waiting')
           return;
         clearTimeout(limit);
-        f.contentWindow.postMessage(this.#program, '*', [this.#program.wasm.buffer]);
+        f.contentWindow.postMessage({ ...this.#program, filled: this.#filled }, '*', [this.#program.wasm.buffer]);
         this.#started = true;
         this.#program = null;
         this.#on.started();

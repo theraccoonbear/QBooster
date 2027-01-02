@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-28
 - **Related:** #731, #318 (tracker), #714, #729, #732, #733, #734, #744, #745; ADR-1062, ADR-1066, ADR-1067, ADR-1309, ADR-1711, ADR-1728, ADR-1930
+- **Amended by:** ADR-1959: the page sends the frame one more message, `{ filled }`, whether the program's screen fills it
 
 ## Context
 

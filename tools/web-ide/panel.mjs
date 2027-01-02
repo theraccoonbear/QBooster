@@ -25,6 +25,9 @@
 //   await panel.opening(name); panel.opened(); // the IDE loads a file, in which the page can stand still: it is drawn before
 //   panel.busy                                // a build runs, or the IDE reads the program and hears nothing
 //
+// The buttons for the display size (runtime/backends/browser/page.js, docs/adr/1959-*.md) are in the strip too, and while
+// a program runs in the bar over it: what they say holds for every program.
+//
 // Shift+F6 goes to the buttons of the strip and Tab to the next ones, those of the boxes too; Escape goes back to the IDE.
 //
 // A program that showed a window goes away when it ends, as its window does on a desktop. The text of a
@@ -48,6 +51,9 @@ const STYLE = `
 #ide-offers .long pre { max-height: 60vh; font: inherit; }
 #ide-program:not([hidden]) ~ #ide-side #ide-offers { display: none; }
 #ide-program { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; background: #222; }
+#ide-files > #size.qbrt-size > button:not([hidden]) { height: 32px; }
+/* at the end for the eye; for Tab before Stop, which stays next to the program */
+#ide-bar > .qbrt-size { order: 1; margin-left: auto; }
 #ide-program > div { display: flex; gap: 0.7em; align-items: center; padding: 0.4em; }
 #ide-screen iframe { position: absolute; width: 100%; height: 100%; border: 0; background: #000; }
 #ide-side pre { margin: 0 0 0.5em; max-height: 50vh; overflow: auto; font: 13px monospace; white-space: pre-wrap; }
@@ -56,7 +62,7 @@ const STYLE = `
 #ide-side button, #ide-program button { font: inherit; padding: 0.2em 1em; }`;
 const HTML = `
 <div id="ide-files"><button type="button" id="ide-open" title="Shift+F6 goes to the buttons, Escape back to the IDE" aria-keyshortcuts="Shift+F6" disabled>Open from this device</button><button type="button" id="ide-download" disabled>Download</button><button type="button" id="ide-own" title="The source of the IDE itself, to change and to run" disabled>IDE source</button><input id="ide-file" hidden></div>
-<div id="ide-program" tabindex="-1" hidden><div><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
+<div id="ide-program" tabindex="-1" hidden><div id="ide-bar"><button type="button" id="ide-stop"></button><span id="ide-state" role="status"></span></div><div id="ide-screen"></div></div>
 <div id="ide-side"><div role="status" aria-atomic="false"><div id="ide-box" hidden><pre id="ide-text"></pre><button type="button" id="ide-button"></button> <span id="ide-status"></span></div></div><div id="ide-offers" role="status"></div></div>`;
 
 // as Chrome and Firefox say it
@@ -70,6 +76,7 @@ const STEPS = {
 };
 const at = (id) => document.getElementById(id);
 const MOMENT = 800;
+const SIZE = window.qbrtPage?.display;
 const RUNNING = 'The IDE that you have built is running.', STOPS = 'Stop ends the IDE inside, with all that you typed in it.';
 
 // A key that has closed the program may still be held: its repeats and its release are not for the IDE.
@@ -141,6 +148,7 @@ export class Panel {
     for (const type of ['keydown', 'pointerdown'])
       window.addEventListener(type, () => this.pressed(), true);
     this.#keys();
+    this.#sizes();
     // the focus, and with it a phone's keyboard, stays in the IDE, or goes back there from another button; a text can
     // still be marked
     for (const id of ['ide-files', 'ide-side'])
@@ -160,6 +168,23 @@ export class Panel {
         this.idle();
       }
     });
+  }
+
+  // The buttons for the display size, which the page has made
+  #sizes() {
+    if (!SIZE)
+      return;
+    at('ide-files').append(SIZE.element);
+    SIZE.onchange = () => {
+      for (let p = this.#program; p; p = p.below)
+        p.frame.filled = SIZE.filled();
+    };
+    // after a press the keys go to the program that is seen, or to the page's bar when it has ended or waits
+    SIZE.back = () => {
+      const p = this.#program;
+      if (p)
+        (p.ended || p.cancel ? at('ide-program') : p.frame).focus();
+    };
   }
 
   // Of the buttons beside the IDE
@@ -369,6 +394,8 @@ export class Panel {
     while (this.#program)
       this.#close();
     at('ide-program').hidden = false;
+    if (SIZE)
+      at('ide-bar').prepend(SIZE.element);
     // the IDE's text element, while a phone's keyboard writes in it (docs/adr/1779-*.md)
     const typing = document.activeElement?.matches('textarea') ? document.activeElement : null;
     return this.#run(program, on, { typing, back: 'the IDE', running: program.shell ? RUNNING + ' ' + STOPS : 'The program is running' });
@@ -425,6 +452,8 @@ export class Panel {
           over(loading ? text.slice(0, -1) : MEMORY.test(text) ? NO_MEMORY : 'Internal error: the browser cannot run the compiled program: ' + text);
         },
       });
+      if (SIZE)
+        p.frame.filled = SIZE.filled();
     });
   }
 
@@ -508,6 +537,8 @@ export class Panel {
         letGo(this.#key);
       this.#key = '';
       at('ide-program').hidden = true;
+      if (SIZE)
+        at('ide-files').append(SIZE.element);
       // a hidden element keeps the focus until the next rendering, and with it keys meant for the IDE
       document.activeElement?.blur();
       p.typing?.focus({ preventScroll: true });

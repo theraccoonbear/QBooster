@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (implemented, #916)
 - **Date:** 2026-12-30
+- **Amended by:** ADR-1959: the two buttons for the display size are in the strip too
 - **Related:** #916, #692, #917, #900, #708; ADR-1711 (amended: two more insertions), ADR-1762 (amended: what the IDE says of a saved text), ADR-1067, ADR-1767, ADR-1779, ADR-1811
 
 ## Context
@@ -19,7 +20,7 @@ Read in the QB64-PE 4.5.0 source (`source/ide/ide_methods.bas`, **I**):
 ### Buttons of the page, not the option GUI Dialogs
 
 1. The page has two buttons, **Open from this device** and **Download NAME**. The IDE's own Open and Save, which show the files kept in the browser, stay as they are, and GUI Dialogs stays off. `_OPENFILEDIALOG$` and `_SAVEFILEDIALOG$` of other programs are #692.
-2. **Their place** is a strip of the page that the stage leaves free, so they cover nothing: at the right where the window is wider than 8 to 5, else at the top. The IDE's screen is 3 to 2, so that is where room is left. The strip is there from the start and does not move. A program that runs covers it.
+2. **Their place** is a strip of the page that the stage leaves free, so they cover nothing: at the right where the window is wider than 8 to 5, else at the top. The IDE's screen is 3 to 2, so that is where room is left. The strip is there from the start and does not move. A program that runs covers it; the buttons for the display size (ADR-1959) are in the bar over the program then.
 3. **They do not take the focus**, so a phone's keyboard stays open. What the browser itself does at a download is its own: Firefox on a desktop opens its list of downloads, which has the keys until it is closed.
 4. **With the keyboard**, Shift+F6 goes to the strip, Tab to the next button, those of the page's boxes too, and Escape or a press of a button, with the mouse too, goes back to the IDE. The runtime takes every other key of the page for the IDE. The IDE itself does the same for F6 with Shift as without, so nothing of it is lost.
 5. The page's messages are in a live region (`role=status`).
