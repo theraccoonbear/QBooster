@@ -1482,18 +1482,31 @@ const checks = {
 
   // Stop before a build, in an included file: a key pressed before it starts nothing, the next F5 begins again
   async stopkeys(t) {
-    const checking = () => until('the box', async () => /^The IDE checks the program, .*: large\.bi, line [\d,]+$/.test((await t.state()).split('|')[1]), 20000);
+    const CHECKS = /^The IDE checks the program, .*: large\.bi, line [\d,]+$/;
+    const checking = () => until('the box', async () => CHECKS.test((await t.state()).split('|')[1]), 20000);
     const stops = async (what, stop = () => t.click('ide-button')) => {
       await stop();
       await until('the keys to be read, ' + what, () => t.ide('!Module.qbrtState().events.some((e) => e[0] === 1)'), 20000);
       await t.shows('Stopped');
       // a check that began again would show its box after half a second
       await sleep(1500);
-      expect(what, [await t.state(), (await t.commands('make')).length].join(), 'no program|no box|0,0');
+      expect(what, [await t.state(), (await t.commands('make')).length].join(), 'no program|no box|0,' + made);
       expect('the message, ' + what, (await t.lines()).some((l) => /Stopped/.test(l)), true);
     };
     await t.shows('large.bi');
+    // F5 before the IDE has gone over the program by itself. On a quick machine it has already, and builds at once: then
+    // after a change
+    let made = 0, note = 'F5 came during the first check';
     await t.press('F5');
+    await until('a check or a build', async () => (made = (await t.commands('make')).length) || CHECKS.test((await t.state()).split('|')[1]), 20000);
+    if (made) {
+      note = 'F5 came after the first check';
+      await t.click('ide-button');
+      await until('the end of the build', async () => (await t.commands('make')).at(-1) !== null, 20000);
+      await t.settled();
+      await t.type("'");
+      await t.press('F5');
+    }
     await checking();
     await t.press('F5');
     await t.press('F11');
@@ -1525,6 +1538,7 @@ const checks = {
     await checking();
     await stops('F5 after Stop');
     await t.works('Stop in the check');
+    return note;
   },
 
   // The check before a build in a tab that is not in front, where the browser slows the page's timers down
