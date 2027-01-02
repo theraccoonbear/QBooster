@@ -123,7 +123,7 @@ import { VIEW, ask, desktop, keyboard, keySwitch, line } from './web-test-keyboa
 import { text } from './web-test-text.mjs';
 import { box } from './web-test-box.mjs';
 import { field } from './web-test-field.mjs';
-import { COST, resizes } from './web-test-resize.mjs';
+import { resizes } from './web-test-resize.mjs';
 import { revolution } from './web-test-revolution.mjs';
 import { SOUND_HOOK, STILL_CLOCK, qbasicSound, sound } from './web-test-sound.mjs';
 import { ARGS as KEY_ARGS, KEY_GAMES, keyTouch } from './web-test-touch-keys.mjs';
@@ -156,15 +156,10 @@ let failed = false, fails = 0;
 const fail = (s) => { failed = true; fails++; say('FAIL ' + s); };
 
 async function resize(page) {
-  const on = { eval: (e) => page.eval(e), size: (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
-    key: async (k) => { const code = (/\d/.test(k) ? 'Digit' : 'Key') + k.toUpperCase(); await page.key('keyDown', code, k); await page.key('keyUp', code, k); },
+  const on = { eval: (e) => page.eval(e), always: true, size: (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
+    key: async (k) => { const code = 'Key' + k.toUpperCase(); await page.key('keyDown', code, k); await page.key('keyUp', code, k); },
     click: async (x, y) => { await page.mouse('mousePressed', x, y, 'left', { buttons: 1 }); await sleep(50); await page.mouse('mouseReleased', x, y, 'left'); } };
   say('told ' + await resizes(on, fail));
-  for (const k of '1234') {
-    await on.key(k);
-    await sleep(300);
-    say('a frame of ' + await page.eval(COST));
-  }
 }
 
 // After the tables below are defined: see the end of the file.

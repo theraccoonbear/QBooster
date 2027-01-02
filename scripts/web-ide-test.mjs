@@ -2336,6 +2336,7 @@ const checks = {
     await press(r - 1, b - 1);
     expect('a press in the last cell', [...new Set(await t.ide('__presses'))].join(' '), new RegExp(`^${8 * columns - 1},${16 * rows - 1}$`));
     // it can have opened something there
+    await t.settled();
     await t.press('Escape');
     await t.settled();
 
@@ -2388,13 +2389,12 @@ const checks = {
     const last = await count();
     await sleep(1000);
     expect('sizes when nothing changes', (await count()).join(), last.join());
-    await t.ide('1');
-    for (const [w, h] of [[1280, 800], [1920, 1080], [2680, 1600], [3840, 2160]]) {
-      await resized(`at ${w} by ${h}`, w, h);
-      const cost = t.ide(COST);
-      await t.type('abcdefghijklmnopqrstuvwxyz');
-      seen.push('a frame of ' + await cost);
-    }
+    // the limit of 4 million pixels, and the time of a frame there
+    await resized('at 3840 by 2160', 3840, 2160);
+    await resized('at 2680 by 1600', 2680, 1600);
+    const cost = t.ide(COST);
+    await t.type('abcdefghijklmnopqrstuvwxyz');
+    seen.push('a frame of ' + await cost);
     await resized('at 1280 by 800', 1280, 800);
     await t.works('the sizes');
     return seen.join('; ');
@@ -2405,7 +2405,7 @@ const checks = {
     await t.run();
     await until('the picture of the program', () => t.inFrame('typeof qbrtPage === "object" && qbrtPage.frames() > 2').catch(() => false));
     const [x, y] = (await sizesOf(t)).frame;
-    return 'told ' + await resizes({ eval: (e) => t.inFrame(e), size: (w, h) => t.resize(w, h), key: (k) => t.press(k),
+    return 'told ' + await resizes({ eval: (e) => t.inFrame(e), size: (w, h) => t.resize(w, h), key: (k) => t.press(k), always: !opt.firefox,
       click: async (px, py) => { await t.page.mouse('mousePressed', x + px, y + py, 'left', { buttons: 1 }); await sleep(50); await t.page.mouse('mouseReleased', x + px, y + py, 'left'); } }, (f) => failures.push(f));
   },
 

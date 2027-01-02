@@ -132,7 +132,7 @@ A page cannot give its window another size, and what it has room for is not what
 2. The *base* is the size of the first screen that the program showed, 960 by 640 for the IDE. It never changes.
 3. The *unit* is the number of the page's pixels for one of the program's: 1, or less where the base would not fit; with `?scale=N` it is N.
 4. The size is the part divided by the unit, cut to whole pixels (with 0.01 added, as a quotient can come out a little too small), and never below the base.
-5. **The limit:** in a part of more than 4 million of the page's pixels the unit rises with the square root of the area, so that the program's screen stays at 4 million. Measured in CI, run 53281901371 (headless Chrome without a graphics card, the two builds; the middle of 1.5 s of `resize.bas`, from the use of the program's picture to the end of `qbrt_browser_js_present`):
+5. **The limit:** in a part of more than 4 million of the page's pixels the unit rises with the square root of the area, so that the program's screen stays at 4 million. Measured in CI, run 53281901371 (headless Chrome without a graphics card, the two builds; the middle of 1.5 s of a program that draws without a pause, from the use of the program's picture to the end of `qbrt_browser_js_present`):
 
    | Screen | Pixels | A frame, JSPI build | Asyncify build | Frames in 1.5 s |
    |---|---|---|---|---|
@@ -141,7 +141,7 @@ A page cannot give its window another size, and what it has room for is not what
    | 2560 by 1600 | 4.1 million | 8.9 ms | 7.2 ms | 90, 90 |
    | 3840 by 2160 | 8.3 million | 18.7 ms | 18.4 ms | 64, 61 |
 
-   At 4 million a frame takes about half of the 16.7 ms that there are at 60 a second, which leaves the other half to the program; at 8 million it takes more than all of them. A window of 2560 by 1440 is below the limit, and one of 3840 by 2160 has a unit of 1.44.
+   At 4 million a frame takes about half of the 16.7 ms that there are at 60 a second, which leaves the other half to the program; at 8 million it takes more than all of them. (The next run had 6.1 and 12.6 ms for the last two with the JSPI build: the runners differ.) A window of 2560 by 1440 is below the limit, and one of 3840 by 2160 has a unit of about 1.4. Just above the limit the picture is made sharp as well, which costs as much again: 15.4 ms for a frame of the IDE of 2536 by 1568 (run 53288015840). The IDE draws only when something changes, and the blinking cursor is such a change.
 
 **When it is sent.** 100 ms after the last change, the newest size only, and only when it is another one than the last that was sent. At the start the last one is that of the first screen. It waits in a slot of its own, which the program's next read of its input finds before every key. None is sent while `_RESIZE` is off, during the program's own full screen, with touch controls or while the stage is not shown; the size of afterwards is sent if it is another one. Pinch zoom and the keyboard of a phone change only the visual viewport, which nothing here reads.
 
@@ -151,12 +151,29 @@ A page cannot give its window another size, and what it has room for is not what
 
 **`STRETCH` and `SMOOTH`.** The program gets the same size, and the runtime corrects it to the screen's shape, as above, so `_SCALEDWIDTH` and `_SCALEDHEIGHT` tell the size of the picture with the page's pixels at the unit. The picture fills the stage as before, and `_MOUSEX` and `_MOUSEY` are the screen's pixels. In a page with the buttons in the stage the picture can be larger than the reported size by their strip, since the default never gives way to them (ADR-1959).
 
-**The IDE.** Its cells are 8 by 16 pixels, so its grid is the size divided by that, and up to 7 and 15 pixels of the page stay free. By the measurements above it loses a size that comes in its first seconds, and one under a dialog. No fixed pause would do: how long the start takes depends on the machine, and a dialog stays as long as the person likes. So the page asks the IDE for a sign:
+**The IDE.** Its cells are 8 by 16 pixels, so its grid is the size divided by that, and up to 7 and 15 pixels of the page stay free. By the measurements above it loses a size that comes in its first seconds: with the repeating below taken out, it had 120 by 40 still after 20 seconds (run 53281901371). No fixed pause would do, as how long the start takes depends on the machine. So the page asks the IDE for a sign:
 
 1. After each size that the IDE has got, the page writes a file, 250 ms later. `web_ide_open&` (ADR-1916), which the page's own additions to the IDE call each time it waits for a key in its editor, and only there, finds that file, deletes it and gives the command `web-ide-grid`.
 2. At that sign the grid has either followed or it will not. If the screen is not the size in whole cells, the page gives the size once more: first that of the IDE's screen, then the one wanted, since the runtime takes a size that it has already for none.
 3. This is done at most six times for each size of the page, with pauses of 0.25, 0.5, 1, 2, 4 and 8 seconds, each of which begins only after a sign. Only another size of the page begins the count again. So it ends, whatever the IDE does. (`Grid` in `tools/web-ide/commands.mjs`.)
 4. The IDE that is built inside the IDE has the same: the call of `web_ide_open&` is the fifth insertion of ADR-1930. Without the insertions, in a source that was changed at those places, it gets each size once.
+
+Under a dialog the IDE turns `_RESIZE` off, and on again when it is closed. So nothing is sent then, and the size comes afterwards by the rule above, without being repeated. With a menu open it follows at once or, at the latest, when the menu is closed.
+
+Seen in Chrome in CI, run 53288015840; the page has a strip of its own at the side, or above in a window that is not wider than 1.6 to 1, and the link to the credits below:
+
+| Window | Columns by rows |
+|---|---|
+| 900 by 560 | 120 by 41, letters smaller than normal |
+| 1100 by 700 | 137 by 40 |
+| 1280 by 800 | 160 by 46 |
+| the same at a zoom of 125% | 140 by 40 |
+| 1700 by 1000 | 197 by 61 |
+| the same at a zoom of 80% | 250 by 77 |
+| 1920 by 1080 | 225 by 66 |
+| 2680 by 1600 | 317 by 98, at the limit |
+| 3840 by 2160 | 329 by 94, letters 1.45 times as large |
+| a phone | 120 by 40 |
 
 **To be decided.** These three are built as follows, and each is a small change:
 

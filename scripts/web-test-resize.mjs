@@ -4,7 +4,8 @@
 // scripts/web-test-size-places.mjs, without a browser.
 //
 //   await resizes({ eval, size, key, click }, fail): eval in the page of the program; size(width, height) the browser's
-//     window; key(letter); click(x, y) at a place of the program's page
+//     window; key(letter); click(x, y) at a place of the program's page; always: size() works in full screen too, which
+//     it does not in Firefox, whose driver waits for a size that does not come
 import { sleep, until } from './web-cdp.mjs';
 
 // In the page of the program. want: what it is to be told, from the stage, the strip for the buttons and its first screen
@@ -62,10 +63,13 @@ export async function resizes(on, fail) {
 
   await on.key('f');
   await until('the full screen of the program', async () => (await look()).full, 5000);
-  await on.size(1250, 830);
+  if (on.always)
+    await on.size(1250, 830);
   await stays('another window in full screen', n);
   await on.key('w');
   await until('the end of it', async () => !(await look()).full, 5000);
+  if (!on.always)
+    await on.size(1250, 830);
   await comes('that window after full screen', ++n);
 
   // a program that does not follow is seen as ever

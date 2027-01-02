@@ -1,7 +1,6 @@
 ' $RESIZE:ON in the page (scripts/web-test-resize.mjs, docs/adr/1701-*.md). The title says how many sizes of the window
 ' came that are not the screen's own, the last of them, and the press that came last. By key: t, the screen takes that
-' size; o, always another one; i, it stays as it is; f and w, full screen and back; n and y, _RESIZE OFF and ON; 1 to 4,
-' a screen of that size, for the time of a frame
+' size; o, always another one; i, it stays as it is; f and w, full screen and back; n and y, _RESIZE OFF and ON
 $RESIZE:ON
 DIM how AS STRING, k AS STRING, n AS LONG, w AS LONG, h AS LONG, x AS LONG, y AS LONG, i AS LONG
 SCREEN _NEWIMAGE(640, 400, 32)
@@ -15,10 +14,6 @@ DO
         CASE "w": _FULLSCREEN _OFF
         CASE "n": _RESIZE OFF
         CASE "y": _RESIZE ON
-        CASE "1": SCREEN _NEWIMAGE(960, 640, 32)
-        CASE "2": SCREEN _NEWIMAGE(1920, 1080, 32)
-        CASE "3": SCREEN _NEWIMAGE(2560, 1600, 32)
-        CASE "4": SCREEN _NEWIMAGE(3840, 2160, 32)
     END SELECT
     IF _RESIZE THEN
         IF _RESIZEWIDTH <> _WIDTH OR _RESIZEHEIGHT <> _HEIGHT THEN
