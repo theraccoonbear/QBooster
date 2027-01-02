@@ -219,7 +219,7 @@ for name in ${drivers[@]+"${drivers[@]}"}; do
             echo "ok   $name ($(grep -c '^ok ' "$dir/out.txt") checks)"
         else
             echo "FAIL $name"
-            head -n 20 "$dir/out.txt" "$dir/err.txt"
+            cat "$dir/out.txt" "$dir/err.txt" | grep -v '^ok ' | head -n 40
             fail=$((fail + 1))
         fi
     fi

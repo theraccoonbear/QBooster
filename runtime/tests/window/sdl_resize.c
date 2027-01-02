@@ -5,7 +5,7 @@
  * size it is told; this file's SDL_SetWindowSize stands in for a window manager that
  * does not, that rounds sizes down, or that applies them late. user() is SDL's own
  * call, as if the window's user had done it. Each part is a process of its own, with a
- * new window. Needs a shared libSDL2, which the dev image has. Built and run by
+ * new window; a few run at a time, and their lines come in a fixed order. Needs a shared libSDL2, which the dev image has. Built and run by
  * scripts/window-text-test.sh. */
 #define _GNU_SOURCE
 #define SDL_MAIN_HANDLED
@@ -19,11 +19,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static int failed, sizes_set, resizable_set;
 static int insist_w, insist_h; /* the size the window manager wants, 0: any */
 static int flips, flip_due;    /* 1: it lets the window have the size set for a moment */
+static Uint32 flip_ms, flip_at; /* and takes it back after this long */
 static int wander;             /* and then another one, smaller by this each time */
 static int cell = 1;           /* it gives whole multiples of this */
 static int late;               /* it gives a size this many ms after it is set */
@@ -32,6 +34,7 @@ static struct {
     Uint32 due;
 } waiting[16];
 static int n_waiting;
+static char self[4096]; /* this program */
 
 static void *real(const char *name) {
     void *f = dlsym(RTLD_NEXT, name);
@@ -67,9 +70,10 @@ void SDLCALL SDL_SetWindowSize(SDL_Window *w, int x, int y) {
     y = y < cell ? cell : y / cell * cell;
     if (!insist_w || flips)
         user(x, y);
-    if (flips)
+    if (flips) {
         flip_due = 1;
-    else if (insist_w)
+        flip_at = SDL_GetTicks() + flip_ms;
+    } else if (insist_w)
         user(insist_w, insist_h);
 }
 
@@ -83,7 +87,7 @@ int SDLCALL SDL_PollEvent(SDL_Event *e) {
     }
     if (f(e))
         return 1;
-    if (!flip_due)
+    if (!flip_due || !SDL_TICKS_PASSED(SDL_GetTicks(), flip_at))
         return 0;
     flip_due = 0;
     user(insist_w, insist_h);
@@ -305,6 +309,25 @@ static void part_wander(void) {
     CHECK("read", qbrt_resizewidth(), qbrt_resizeheight(), x, y);
 }
 
+/* a window manager that takes each size set back after 300 ms */
+static void part_slow(void) {
+    qbrt_resize(QBRT_RESIZE_OFF);
+    screen(150, 100);
+    wait_ms(40);
+    insist_w = 480;
+    insist_h = 360;
+    flips = 1;
+    flip_ms = 300;
+    sizes_set = 0;
+    user(480, 360);
+    wait_ms(5000);
+    SIZES("against one that is slow to take a size back", 2, 14);
+    sizes_set = 0;
+    wait_ms(1500);
+    SIZES("after that", 0, 0);
+    BOTH("the size it goes back to slowly", 480, 360);
+}
+
 /* whole cells only: the window keeps about the size that the user gave it */
 static void part_cells(int c, int w, int h, int user_w, int user_h) {
     int x, y, ok;
@@ -408,7 +431,7 @@ static void part_rules(void) {
     sizes_set = 0;
     user(500, 320);
     wait_ms(1000);
-    CHECK("sizes set against a refusal", sizes_set, 0, 1, 0);
+    SIZES("against a refusal", 1, 3);
     BOTH("the size it insists on", 500, 320);
 
     /* one that lets the window have the size for a moment */
@@ -423,8 +446,8 @@ static void part_rules(void) {
     flips = 1;
     sizes_set = 0;
     user(480, 360);
-    wait_ms(1000);
-    SIZES("against one that flips", 2, 4);
+    wait_ms(1500);
+    SIZES("against one that flips", 2, 12);
     BOTH("the size it goes back to", 480, 360);
     flips = 0;
 
@@ -442,7 +465,7 @@ static void part_rules(void) {
     screen(200, 150);
     wait_ms(1000);
     BOTH("a SCREEN whose size is refused", 480, 360);
-    CHECK("sizes set for it", sizes_set, 0, 1, 0);
+    SIZES("against the refusal of a SCREEN", 1, 3);
     screen(240, 150);
     wait_ms(1000);
     BOTH("another SCREEN whose size is refused", 480, 360);
@@ -458,43 +481,115 @@ static void part_rules(void) {
     }
 }
 
-static void (*const parts[])(void) = {part_rules,  part_full_screen, part_full_screen_late, part_full_screen_first,
-                                      part_screens, part_end,         part_game,             part_late,
-                                      part_drag,    part_wander};
+/* the longest first, so that none is left to run alone at the end */
+static const struct {
+    const char *name;
+    void (*run)(void);
+} parts[] = {{"rules", part_rules},
+             {"slow", part_slow},
+             {"late", part_late},
+             {"wander", part_wander},
+             {"full screen, late", part_full_screen_late},
+             {"drag", part_drag},
+             {"full screen", part_full_screen},
+             {"full screen first", part_full_screen_first},
+             {"screens", part_screens},
+             {"end", part_end},
+             {"game", part_game}};
 #define PARTS (int)(sizeof parts / sizeof parts[0])
 static const int cells[4] = {2, 4, 8, 10};
 static const int shapes[5][4] = {
     {331, 207, 900, 511}, {331, 207, 500, 700}, {320, 240, 901, 501}, {160, 100, 333, 555}, {427, 240, 611, 611}};
+#define ALL (PARTS + 20)
+#define AT_ONCE 6
+#define PART_LIMIT "25" /* seconds */
+#define PART_PASSED 42  /* no status that a part which ends early has */
+
+static void run_part(int n) {
+    setvbuf(stdout, NULL, _IOLBF, 0); /* a part that crashes keeps its lines */
+    qbrt_gfx_startup(1, 0, 1);
+    if (n < PARTS) {
+        parts[n].run();
+    } else {
+        const int *s = shapes[(n - PARTS) / 4];
+        part_cells(cells[(n - PARTS) % 4], s[0], s[1], s[2], s[3]);
+    }
+    fflush(stdout);
+    qbrt_system(failed ? 1 : PART_PASSED);
+}
+
+static pid_t start_part(int n, FILE *out) {
+    char number[12];
+    pid_t pid;
+    fflush(stdout);
+    pid = fork();
+    if (pid)
+        return pid;
+    snprintf(number, sizeof number, "%d", n);
+    setenv("SDL_RESIZE_PART", number, 1);
+    dup2(fileno(out), 1);
+    dup2(fileno(out), 2);
+    execlp("timeout", "timeout", "-k", "2", PART_LIMIT, self, (char *)NULL);
+    _exit(127);
+}
+
+static void show_part(int n, FILE *out, int status) {
+    int c;
+    rewind(out);
+    while ((c = getc(out)) != EOF)
+        putchar(c);
+    fclose(out);
+    if (WIFEXITED(status) && WEXITSTATUS(status) == PART_PASSED)
+        return;
+    failed = 1;
+    printf("FAIL part ");
+    if (n < PARTS)
+        printf("%s", parts[n].name);
+    else
+        printf("cells %d, shape %d", cells[(n - PARTS) % 4], (n - PARTS) / 4);
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 124)
+        printf(": not done after " PART_LIMIT " s\n");
+    else
+        printf(": status %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
+}
 
 void qbrt_program(void) {
     const char *part = getenv("SDL_RESIZE_PART");
-    int n;
-    if (part) {
-        n = atoi(part);
-        qbrt_gfx_startup(1, 0, 1);
-        if (n < PARTS) {
-            parts[n]();
-        } else {
-            const int *s = shapes[(n - PARTS) / 4];
-            part_cells(cells[(n - PARTS) % 4], s[0], s[1], s[2], s[3]);
+    static pid_t pid[ALL];
+    static FILE *out[ALL];
+    static int status[ALL], done[ALL];
+    int n, started = 0, running = 0, shown = 0;
+    ssize_t len;
+    if (part)
+        run_part(atoi(part));
+    len = readlink("/proc/self/exe", self, sizeof self - 1);
+    if (len < 0)
+        exit(1);
+    self[len] = 0;
+    while (shown < ALL) {
+        while (running < AT_ONCE && started < ALL) {
+            out[started] = tmpfile();
+            if (!out[started] || (pid[started] = start_part(started, out[started])) < 0) {
+                printf("FAIL part %d cannot start\n", started);
+                exit(1);
+            }
+            started++;
+            running++;
         }
-        fflush(stdout);
-        qbrt_system(failed);
-    }
-    for (n = 0; n < PARTS + 20; n++) {
-        char self[4096], number[12], cmd[4200];
-        ssize_t len = readlink("/proc/self/exe", self, sizeof self - 1);
-        if (len < 0)
-            exit(1);
-        self[len] = 0;
-        snprintf(number, sizeof number, "%d", n);
-        setenv("SDL_RESIZE_PART", number, 1);
-        snprintf(cmd, sizeof cmd, "timeout 20 '%s' </dev/null", self);
-        fflush(stdout);
-        if (system(cmd) != 0) {
-            printf("FAIL part %d\n", n);
-            failed = 1;
+        {
+            int st;
+            pid_t p = wait(&st);
+            if (p < 0)
+                exit(1);
+            for (n = 0; n < started; n++)
+                if (pid[n] == p && !done[n]) {
+                    status[n] = st;
+                    done[n] = 1;
+                    running--;
+                }
         }
+        for (; shown < started && done[shown]; shown++)
+            show_part(shown, out[shown], status[shown]);
     }
     printf("%s\n", failed ? "sdl_resize: FAILED" : "sdl_resize: all passed");
     qbrt_system(failed);

@@ -167,13 +167,15 @@ static int new_w, new_h, new_stays;      /* the size that waits, while qbrt_sdl2
  * - a size that comes instead of the one set stays at once when it is nearly that one,
  *   else the INSIST_TIMES-th time in a row; so does the size last told when it comes
  *   again less than INSIST_MS after the one set;
- * - another size as soon after that may well be a user's, and stays the QUICK_TIMES-th
- *   time in a row.
+ * - another size as soon after that, or any less than QUIET_MS after it, may well be a
+ *   user's, and stays the QUICK_TIMES-th time in a row.
+ * A system that takes longer than QUIET_MS each time is not told from a user.
  * LATE_MS after a size stays only because of its time or number, the runtime may try once
  * more: a user who drags an edge is as quick. */
 #define INSIST_MS 250u
 #define INSIST_TIMES 3
 #define QUICK_TIMES 9
+#define QUIET_MS 1000u
 #define NEARLY 16
 #define LATE_MS 400u
 #if WINDOW_HAS_SIZES
@@ -248,12 +250,12 @@ static void size_changed(void) {
         return;
     }
     check = NO_CHECK;
-    if (!set_open || (set_reached && since >= INSIST_MS))
+    if (!set_open || (set_reached && since >= QUIET_MS))
         strikes = tried = 0;
     else if (!set_reached && abs(w - count_w) <= NEARLY && abs(h - count_h) <= NEARLY)
         nearly = 1;
     else
-        strikes += set_reached && (w != new_w || h != new_h) ? 1 : QUICK_TIMES / INSIST_TIMES;
+        strikes += set_reached && (since >= INSIST_MS || w != new_w || h != new_h) ? 1 : QUICK_TIMES / INSIST_TIMES;
     tell_size(w, h, nearly || strikes >= QUICK_TIMES);
     if (new_stays && !nearly && !tried) {
         check = CHECK_AGAIN;
