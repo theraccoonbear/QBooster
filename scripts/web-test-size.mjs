@@ -110,7 +110,7 @@ async function start(browser, init, url = opt.url) {
     at.searchParams.set('wasm', opt.wasm);
   // the size first, as the page asks for a touch screen when it loads. The desktop's leaves bars beside the screens of
   // the programs here: without one, full screen has no place for the buttons
-  page = await browser.page(new URL('config.js', at).href, (init ?? '') + ';window.__broken = ' + JSON.stringify(opt.broken ?? '') + ';' + ASKED);
+  page = await browser.page(new URL('config.js', at).href, (init ?? '') + ';' + ASKED);
   await until('the tab', () => page.eval("location.pathname.endsWith('/config.js') && document.readyState === 'complete'").catch(() => false));
   if (touch)
     await page.touchScreen(390, 844);

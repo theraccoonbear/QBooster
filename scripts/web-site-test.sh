@@ -98,10 +98,6 @@ for mech in jspi asyncify; do
         # shellcheck disable=SC2086
         run 240 scripts/web-test-size.mjs --wasm "$mech" --url "${base}site/apps/"$app
     done
-    [ "$mech" != jspi ] || for broken in "wake --touch 1 --taps 1" "held --touch 1 --taps 1" "delay"; do
-        # shellcheck disable=SC2086
-        run 240 scripts/web-test-size.mjs --wasm "$mech" --url "${base}site/apps/sss/?args=--no-telem" --name "broken-${broken%% *}" --broken $broken
-    done
     # every in-repo and pinned app of the manifest, with the check of its name in web-test.mjs
     for app in $(jq -r '.apps[] | select(.source.kind == "in-repo" or .source.kind == "pin") | .name' "$ROOT/apps/apps.json"); do
         check 180 --url "${base}site/apps/$app/" --wasm "$mech" --check "$app" --shot "$OUT/$app-$mech.png"

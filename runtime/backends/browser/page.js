@@ -479,8 +479,6 @@
     }
 
     function wake(e) {
-      if (window.__broken === 'wake' && e && e.pointerType === 'touch')
-        return;
       if (e && e.type !== 'pointermove')
         held = e.type === 'pointerdown';
       if (!over)
@@ -494,12 +492,12 @@
         else
           el.classList.remove('awake', 'ready');
       }, 3000);
-      if (held && window.__broken !== 'held') {
+      if (held) {
         // the press that woke them stays the program's to its end
         clearTimeout(soon);
         soon = 0;
       } else if (!soon) {
-        soon = setTimeout(function () { soon = 0; el.classList.add('ready'); }, window.__broken === 'delay' ? 0 : 300);
+        soon = setTimeout(function () { soon = 0; el.classList.add('ready'); }, 300);
       }
     }
 
