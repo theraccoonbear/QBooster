@@ -1,5 +1,6 @@
 ' $RESIZE:SMOOTH sizes the window as $RESIZE:STRETCH does; input injected (docs/adr/1055-*.md)
 ' window
+' env: QBRT_WINDOW_ENLARGE=0
 '> wait s1
 '> resize 480 200
 '> wait s2

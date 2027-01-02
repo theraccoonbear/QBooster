@@ -547,8 +547,10 @@ int qbrt_gfx_end_prompt(void) {
     {
         const uint32_t *px;
         int w, h, autodisp;
-        if (qbrt_gfx_window_page(&px, &w, &h, &autodisp))
+        if (qbrt_gfx_window_page(&px, &w, &h, &autodisp)) {
+            qbrt_gfx_window_settle();
             qbrt_plat_present_window(px, w, h);
+        }
     }
     return 1;
 }

@@ -193,11 +193,21 @@ static int fit;                                /* resize_auto: 1 _STRETCH, 2 _SM
 static float fit_accepted = 640.0f / 400.0f;   /* resize_auto_accept_aspect */
 static int resized, resized_w, resized_h;      /* resize_event, resize_event_x, resize_event_y */
 static int scaled_w = 640, scaled_h = 400;     /* environment_2d__screen_scaled_width, _height */
+static int was_full;                           /* full screen was in effect when last looked at */
+/* No part of libqb: a $RESIZE:STRETCH or SMOOTH window that the backend opens at
+ * a multiple of the screen's size (qbrt_plat_window_enlarge, docs/adr/1054-*.md) */
+static int enlarge;  /* still wanted: neither the user nor the statement has had a say */
+static int enlarged; /* done, so the window's size is not one that qb64pe would give */
+static int framed;   /* a frame has been looked at */
+/* Nor this: the system refused the size that the runtime set, so the one the window
+ * has is left alone until the program changes its screen or the _RESIZE state */
+static int insisted;
 
 static void size_window(int w, int h) {
     resized_w = w;
     resized_h = h;
     resized = 1;
+    insisted = 0;
     win_prev_w = win_w;
     win_prev_h = win_h;
     win_w = w;
@@ -211,6 +221,7 @@ static void reshape_window(int w, int h) {
     size_window(w, h);
     win_prev_w = w;
     win_prev_h = h;
+    qbrt_plat_window_size(w, h);
 }
 
 #define WINDOW_MAX 32767 /* so that no product of two sides overflows */
@@ -239,21 +250,65 @@ static int fit_window(float ideal) {
     return 1;
 }
 
-/* While automatic display is off, the frame is the last _DISPLAY's (win_resize_display). */
+static int enlarge_window(void) {
+    int k = enlarge ? qbrt_plat_window_enlarge(frame_w, frame_h) : 1;
+    if (k < 2 || frame_w > WINDOW_MAX / k || frame_h > WINDOW_MAX / k)
+        return 0;
+    enlarged = 1;
+    if (frame_w * k != win_w || frame_h * k != win_h)
+        reshape_window(frame_w * k, frame_h * k);
+    return 1;
+}
+
+/* The size of the picture in full screen: without the bars of _SQUAREPIXELS (mode 2). */
+static void scale_full_screen(int mode) {
+    float window = (float)win_w / (float)win_h, screen = (float)frame_w / (float)frame_h;
+    scaled_w = win_w;
+    scaled_h = win_h;
+    if (mode == 2 && window > screen)
+        scaled_w = window_side((float)win_h * screen);
+    else if (mode == 2 && window < screen)
+        scaled_h = window_side((float)win_w / screen);
+}
+
+/* While automatic display is off, the frame is the last _DISPLAY's (win_resize_display).
+ * In full screen the window's size is the display's, and a SCREEN does not change it;
+ * the window that comes back after it has the size of the screen of that moment
+ * (win_resize_fullscreen, win_resize_fullscreen_screen). */
 static void window_settle(void) {
-    int new_frame;
+    int new_frame, full;
     if (!qbrt_gfx_screen_shown())
         return;
     qbrt_gfx_init();
     if (qbrt_autodisplay_get())
         page_size(&frame_w, &frame_h);
-    if (!frame_w || qbrt_plat_fullscreen_mode())
+    if (!frame_w)
         return;
+    full = qbrt_plat_fullscreen_mode();
+    if (full) {
+        was_full = 1;
+        scale_full_screen(full);
+        return;
+    }
     new_frame = frame_w != snapback_w || frame_h != snapback_h;
     snapback_w = frame_w;
     snapback_h = frame_h;
-    if (fit && fit_window((float)frame_w / (float)frame_h))
+    if (was_full) {
+        was_full = 0;
+        framed = 1;
         new_frame = 0;
+        if (!enlarge_window())
+            reshape_window(frame_w, frame_h);
+    } else if ((new_frame || !framed) && enlarge_window()) {
+        new_frame = 0;
+    } else if (insisted && !new_frame) {
+        scaled_w = fit ? win_w : frame_w;
+        scaled_h = fit ? win_h : frame_h;
+        return;
+    } else if (fit && fit_window((float)frame_w / (float)frame_h)) {
+        new_frame = 0;
+    }
+    framed = 1;
     if ((snapback || new_frame) && (frame_w != win_w || frame_h != win_h))
         reshape_window(frame_w, frame_h);
     scaled_w = fit ? win_w : frame_w;
@@ -267,13 +322,20 @@ void qbrt_gfx_window_frame(void) {
     window_settle();
 }
 
-void qbrt_window_resized(int32_t w, int32_t h) {
+void qbrt_gfx_window_settle(void) {
+    window_settle();
+}
+
+void qbrt_window_resized(int32_t w, int32_t h, int stays) {
     if (w < 1 || h < 1 || w > WINDOW_MAX || h > WINDOW_MAX || !qbrt_gfx_screen_shown())
         return;
     window_settle();
     if (w == win_w && h == win_h) /* no event (win_resize_latest) */
         return;
+    if (!qbrt_plat_fullscreen_mode())
+        enlarge = enlarged = 0;
     size_window(w, h);
+    insisted = stays;
     window_settle();
 }
 
@@ -290,6 +352,7 @@ static void tell_resize_mode(void) {
 void qbrt_resize(int mode) {
     snapback = mode == QBRT_RESIZE_OFF;
     fit = mode == QBRT_RESIZE_STRETCH ? 1 : mode == QBRT_RESIZE_SMOOTH ? 2 : 0;
+    enlarge = fit != 0;
     tell_resize_mode();
 }
 
@@ -298,7 +361,15 @@ void qbrt_resize_set(int32_t on_off, int32_t stretch_smooth) {
     if (on_off)
         snapback = on_off == 2;
     fit = stretch_smooth;
+    insisted = 0;
     tell_resize_mode();
+    if (fit && !snapback)
+        return;
+    /* the window that was enlarged for the scaling goes back to the screen's size with it */
+    enlarge = 0;
+    if (enlarged && !qbrt_plat_fullscreen_mode() && (win_w != frame_w || win_h != frame_h))
+        reshape_window(frame_w, frame_h);
+    enlarged = 0;
 }
 
 /* func__resize: 0 under _RESIZE OFF, and the event waits for ON (win_resize_statement). */

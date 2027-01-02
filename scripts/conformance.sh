@@ -85,8 +85,7 @@
 # A failfast case whose second line is "' not-backend: NAME", or a case with that line among
 # its first five, is skipped when the runtime is built with that backend (make
 # print-backend): end_no_console is the headless backend's stop, since a window can
-# always take a key (ADR-1655); win_resize_mouse_stretch needs the window to have the
-# size that the runtime counts with, which the sdl2 backend's does not yet (ADR-1701).
+# always take a key (ADR-1655).
 # An ordinary case may not name the headless backend: on x86-64 Linux, where every case must
 # run, that is a failure, as an unmet "' requires:" is.
 #
@@ -96,6 +95,10 @@
 # would be skipped fails instead: there every case must run (docs/adr/1036-*.md).
 # Windows x86-64 (MinGW-w64) lacks glibc-libm, fine-sleep, posix-paths, shell and posix-files
 # and skips those cases (docs/adr/1344-*.md).
+#
+# A case of conformance/pending/ runs only when it is named, against its own expected
+# output: one that needs a real window, which the headless backend does not have, can pass
+# where there is one (win_resize_fullscreen*, in the sdl2 CI job; docs/adr/1701-*.md).
 #
 # Cases of every kind run N at a time (-j N; default QBOOSTER_JOBS, else the
 # number of CPUs). Each case writes only its own files, and its lines are
@@ -295,6 +298,10 @@ case_main() { # NAME
     local name=$1 src expected missing r status case_env fatal want_status
     src="conformance/$name.bas"
     expected="conformance/expected/$name.txt"
+    if [ ! -f "$src" ] && [ -f "conformance/pending/$name.bas" ]; then
+        src="conformance/pending/$name.bas"
+        expected="conformance/pending/expected/$name.txt"
+    fi
     if [ ! -f "$expected" ]; then
         report_fail "$name" "no expected output (run scripts/bless.sh $name)"
         return

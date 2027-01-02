@@ -1,6 +1,6 @@
 ' $RESIZE:STRETCH: SCREEN changes to another shape, to the same shape in another size, and after a resize by the user; _RESIZE, the window's sizes, the scaled sizes and the pointer at window pixel 100, 100; input injected (docs/adr/1055-*.md)
 ' window
-' not-backend: sdl2
+' env: QBRT_WINDOW_ENLARGE=0
 '> wait m1
 '> move 10 10
 '> move 100 100

@@ -44,6 +44,32 @@ static void pump(void) {
         host(qbrt_sdl2_op_pump, NULL);
 }
 
+/* Fetches the size that waits, as an event. A change of the program's own comes
+ * first: it gives the window its size, and the one that waited may be gone then. */
+static int take_size(qbrt_input_event *ev) {
+    qbrt_sdl2_input in;
+    if (!qbrt_sdl2_resized)
+        return 0;
+    qbrt_gfx_window_settle();
+    in.ev = ev;
+    in.size_only = 1;
+    host(qbrt_sdl2_op_input, &in);
+    return in.got;
+}
+
+/* Hands a new size on to the runtime at once: a program that reads no input must
+ * see its window go back to the screen's size or shape too. */
+static void pass_size(void) {
+    qbrt_input_event ev;
+    if (take_size(&ev))
+        qbrt_window_resized(ev.x, ev.y, ev.value);
+}
+
+static void pump_window(void) {
+    pump();
+    pass_size();
+}
+
 /* With no window, or a display page the window does not show (a text
  * page), the headless answer. A page the window will show counts as not
  * shown until the window has drawn it. */
@@ -70,11 +96,17 @@ int qbrt_plat_poll_input(qbrt_input_event *ev) {
     qbrt_sdl2_input in;
     if (qbrt_sdl2_video == 1) {
         in.ev = ev;
+        in.size_only = 0;
         host(qbrt_sdl2_op_input, &in);
-        if (in.got)
+        if (in.got || take_size(ev))
             return 1;
     }
-    return qbrt_headless_poll_input(ev);
+    if (!qbrt_headless_poll_input(ev))
+        return 0;
+    /* the script's "resize W H" gives the real window that size too */
+    if (ev->type == QBRT_EV_RESIZE && qbrt_sdl2_video == 1)
+        qbrt_plat_window_size(ev->x, ev->y);
+    return 1;
 }
 
 /* A window's keys can always arrive, also in the moments before the first page is shown
@@ -106,6 +138,7 @@ static void auto_display(uint64_t now) {
     if (!qbrt_gfx_window_page(&f.px, &f.w, &f.h, &autodisp) || !autodisp)
         return;
     f.pump = 0;
+    qbrt_gfx_window_settle();
     host(qbrt_sdl2_op_show, &f);
 }
 
@@ -114,7 +147,7 @@ static void pump_if_due(uint64_t now) {
         return;
     last_pump = now;
     auto_display(now);
-    pump();
+    pump_window();
 }
 
 /* A $CONSOLE:ONLY program can present a 32-bit screen too, but it has no
@@ -131,6 +164,7 @@ void qbrt_plat_present_frame(const uint32_t *bgra, int w, int h) {
     f.h = h;
     f.pump = 1;
     host(qbrt_sdl2_op_show, &f);
+    pass_size();
 }
 
 void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
@@ -140,6 +174,7 @@ void qbrt_plat_present_window(const uint32_t *bgra, int w, int h) {
     f.h = h;
     f.pump = 1;
     host(qbrt_sdl2_op_show, &f);
+    pass_size();
 }
 
 void qbrt_plat_window_show(void) {
@@ -212,6 +247,26 @@ void qbrt_plat_window_resize(int mode) {
     host(qbrt_sdl2_op_resize, &mode);
 }
 
+void qbrt_plat_window_size(int w, int h) {
+    qbrt_sdl2_size sz;
+    sz.w = w;
+    sz.h = h;
+    host(qbrt_sdl2_op_size, &sz);
+}
+
+/* QBRT_WINDOW_ENLARGE=0 opens every window at the screen's own size, as qb64pe
+ * does: for comparing the two. */
+int qbrt_plat_window_enlarge(int w, int h) {
+    const char *e = qbrt_plat_getenv("QBRT_WINDOW_ENLARGE");
+    qbrt_sdl2_size sz;
+    if (qbrt_sdl2_video < 0 || (e && e[0] == '0' && !e[1]))
+        return 1;
+    sz.w = w;
+    sz.h = h;
+    host(qbrt_sdl2_op_enlarge, &sz);
+    return sz.times;
+}
+
 void qbrt_plat_fullscreen_request(int mode, int smooth) {
     qbrt_sdl2_fullscreen fs;
     fs.mode = mode;
@@ -257,7 +312,7 @@ void qbrt_plat_sleep_ns(uint64_t ns) {
     for (now = qbrt_headless_time_ns(); now < end; now = qbrt_headless_time_ns()) {
         last_pump = now;
         auto_display(now);
-        pump();
+        pump_window();
         qbrt_headless_sleep_ns(end - now < PUMP_NS ? end - now : PUMP_NS);
     }
     /* a sleep that came back late has ended the wait: the page has not been looked at since */

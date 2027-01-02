@@ -17,7 +17,9 @@
  * own size; with $RESIZE:STRETCH (or SMOOTH, which also filters) it opens at
  * the largest whole multiple of the screen that fits in three quarters of the
  * desktop, can be resized, and the screen is stretched to fill it; with
- * $RESIZE:ON the window can be resized and the screen keeps its size.
+ * $RESIZE:ON the window can be resized and the screen keeps its size. The
+ * runtime gives the window its size (qbrt_plat_window_size) and is told the
+ * sizes that the user or the system gives it (docs/adr/1701-*.md).
  * _FULLSCREEN _STRETCH stretches to the whole
  * desktop, _FULLSCREEN _SQUAREPIXELS keeps the aspect ratio with black bars,
  * _SMOOTH filters. A full-screen request takes effect at the next presented
@@ -62,12 +64,14 @@
 
 int qbrt_sdl2_video;     /* 1 initialised, -1 failed, 0 not tried */
 int qbrt_sdl2_closes;
+int qbrt_sdl2_resized;
 uint64_t qbrt_sdl2_last_show;
 static SDL_Window *win;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h;
-static int resize_mode;  /* $RESIZE: 0 off, QBRT_RESIZE_ON, _STRETCH or _SMOOTH */
+static int resize_mode;  /* $RESIZE and _RESIZE: QBRT_RESIZE_OFF, _ON, _STRETCH or _SMOOTH */
+static int resizable;    /* the open window can be resized */
 static int fs_mode;     /* full-screen mode in effect: 0, 1 or 2 */
 static int fs_request = -1, fs_smooth;
 /* Caps Lock as X keeps it: read when the window opens, then toggled by each
@@ -140,18 +144,99 @@ static const char *window_title(void) {
     return set_title ? set_title : "Untitled";
 }
 
-/* The window size for a w x h screen when not full screen. */
-static void window_size(int w, int h, int *ww, int *wh) {
-    int k = 1;
-    SDL_Rect r;
-    if (resize_mode >= QBRT_RESIZE_STRETCH && SDL_GetDisplayUsableBounds(0, &r) == 0) {
-        int kx = r.w * 3 / 4 / w, ky = r.h * 3 / 4 / h;
-        k = kx < ky ? kx : ky;
-        if (k < 1)
-            k = 1;
+/* The window's size, in the renderer's pixels (docs/adr/1701-*.md). The runtime
+ * says what it should be (qbrt_plat_window_size) and is told every other size it
+ * gets, whether from its user or from the system. The newest one waits here and not
+ * in the event queue, which drops events when it is full. */
+static int count_w = 640, count_h = 400; /* the size that the runtime counts with */
+static int told_w, told_h;               /* the last size the runtime was told, 0 when any may be told again */
+static int new_w, new_h, new_stays;      /* the size that waits, while qbrt_sdl2_resized, and its event's value */
+static int set_reached;                  /* the window has had the size last set */
+static Uint32 set_at;                    /* when that was */
+
+/* A window manager that insists on a size of its own answers each size set with
+ * it. Told of that each time, the runtime would set its own again, and so on for
+ * ever. So the runtime is told to leave the window alone when the size last told comes
+ * again and the window never took the one that the runtime set after it, or for the
+ * INSIST_TIMES-th time in a row had that one for less than INSIST_MS, which a user is
+ * slower than. */
+#define INSIST_MS 250u
+#define INSIST_TIMES 3
+
+#if !QBRT_SDL2_MOBILE && !defined(__SWITCH__) && !defined(__vita__) && !defined(__WIIU__)
+#define WINDOW_HAS_SIZES 1 /* elsewhere the window is the display, which no program sizes */
+#else
+#define WINDOW_HAS_SIZES 0
+#endif
+
+static void size_changed(void) {
+#if WINDOW_HAS_SIZES
+    static int again;
+    int w, h;
+    if (!win || !ren || SDL_GetRendererOutputSize(ren, &w, &h) != 0 || w < 1 || h < 1)
+        return;
+    if (qbrt_sdl2_resized && w == new_w && h == new_h)
+        return;
+    qbrt_sdl2_resized = 0;
+    if (w == count_w && h == count_h) {
+        set_reached = 1;
+        return;
     }
-    *ww = w * k;
-    *wh = h * k;
+    if (w != told_w || h != told_h || SDL_GetTicks() - set_at >= INSIST_MS)
+        again = 0;
+    new_stays = w == told_w && h == told_h && (!set_reached || ++again >= INSIST_TIMES);
+    new_w = w;
+    new_h = h;
+    qbrt_sdl2_resized = 1;
+#endif
+}
+
+/* The program has changed its screen or the _RESIZE state: a size that the
+ * system insisted on before is news again. */
+static void tell_again(void) {
+    told_w = told_h = 0;
+    size_changed();
+}
+
+static void set_window_size(void) {
+#if !QBRT_SDL2_MOBILE
+    int ww, wh, ow, oh, w = count_w, h = count_h;
+    SDL_GetWindowSize(win, &ww, &wh);
+    if (SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && ow > 0 && oh > 0 && (ow != ww || oh != wh)) {
+        w = (int)((int64_t)w * ww / ow);
+        h = (int)((int64_t)h * wh / oh);
+    }
+    set_reached = 0;
+    SDL_SetWindowSize(win, w, h);
+    set_at = SDL_GetTicks();
+    size_changed();
+#endif
+}
+
+void qbrt_sdl2_op_size(void *arg) {
+    const qbrt_sdl2_size *sz = arg;
+    count_w = sz->w;
+    count_h = sz->h;
+    qbrt_sdl2_resized = 0;
+    if (win && fs_mode == 0)
+        set_window_size();
+}
+
+/* The largest whole multiple of the screen that fits in three quarters of the desktop. */
+void qbrt_sdl2_op_enlarge(void *arg) {
+    qbrt_sdl2_size *sz = arg;
+#if !QBRT_SDL2_MOBILE
+    SDL_Rect r;
+#endif
+    sz->times = 1;
+#if !QBRT_SDL2_MOBILE
+    if (video_ready() && SDL_GetDisplayUsableBounds(0, &r) == 0) {
+        int kx = r.w * 3 / 4 / sz->w, ky = r.h * 3 / 4 / sz->h;
+        sz->times = kx < ky ? kx : ky;
+        if (sz->times < 1)
+            sz->times = 1;
+    }
+#endif
 }
 
 static void destroy_window(void) {
@@ -168,18 +253,17 @@ static void destroy_window(void) {
 
 /* A window and a texture for a w x h screen; 0 when there is none. */
 static int window_for(int w, int h) {
-    int ww, wh;
     if (!video_ready())
         return 0;
     if (!win) {
-        window_size(w, h, &ww, &wh);
 #if QBRT_SDL2_MOBILE
         /* the whole screen, the system bars hidden (docs/adr/1072-*.md) */
-        win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh,
+        win = SDL_CreateWindow(window_title(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, count_w, count_h,
                                SDL_WINDOW_FULLSCREEN_DESKTOP);
 #else
         win = SDL_CreateWindow(window_title(), placed == 2 ? place_x : (int)SDL_WINDOWPOS_CENTERED,
-                               placed == 2 ? place_y : (int)SDL_WINDOWPOS_CENTERED, ww, wh, resize_mode ? SDL_WINDOW_RESIZABLE : 0);
+                               placed == 2 ? place_y : (int)SDL_WINDOWPOS_CENTERED, count_w, count_h,
+                               resize_mode ? SDL_WINDOW_RESIZABLE : 0);
 #endif
         if (!win) {
             video_fail("cannot open a window");
@@ -191,6 +275,7 @@ static int window_for(int w, int h) {
             destroy_window();
             return 0;
         }
+        resizable = resize_mode != QBRT_RESIZE_OFF;
         if (set_icon)
             SDL_SetWindowIcon(win, set_icon);
 #if !QBRT_SDL2_MOBILE
@@ -203,9 +288,8 @@ static int window_for(int w, int h) {
         caps_lock = (SDL_GetModState() & KMOD_CAPS) != 0;
         num_lock = (SDL_GetModState() & KMOD_NUM) != 0;
         SDL_GetGlobalMouseState(&pointer_gx, &pointer_gy);
-    } else if ((w != tex_w || h != tex_h) && fs_mode == 0) {
-        window_size(w, h, &ww, &wh);
-        SDL_SetWindowSize(win, ww, wh);
+    } else if (w != tex_w || h != tex_h) {
+        tell_again();
     }
     if (!tex || w != tex_w || h != tex_h) {
         if (tex)
@@ -223,6 +307,17 @@ static int window_for(int w, int h) {
     return 1;
 }
 
+/* SDL gives the window in full screen no other borders, so that waits for its end. */
+static void set_resizable(void) {
+#if WINDOW_HAS_SIZES
+    int want = resize_mode != QBRT_RESIZE_OFF;
+    if (!win || fs_mode != 0 || want == resizable)
+        return;
+    resizable = want;
+    SDL_SetWindowResizable(win, want ? SDL_TRUE : SDL_FALSE);
+#endif
+}
+
 static void apply_fullscreen(void) {
     int req = fs_request;
     if (req < 0)
@@ -235,12 +330,8 @@ static void apply_fullscreen(void) {
 #endif
     if (SDL_SetWindowFullscreen(win, req ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
         return;
-    if (req == 0 && fs_mode != 0) {
-        int ww, wh;
-        window_size(tex_w, tex_h, &ww, &wh);
-        SDL_SetWindowSize(win, ww, wh);
-    }
     fs_mode = req;
+    set_resizable(); /* the runtime gives the window its size (gfx/qbrt_window.c) */
 }
 
 /* Draws the texture into the window: libqb's screen placement (x1, y1, x2,
@@ -572,6 +663,8 @@ static void pump(void) {
             if (ren && SDL_GetRendererOutputSize(ren, &ow, &oh) == 0 && qbrt_sdl2_touch_event(&e, ow, oh, touch_mouse))
                 render();
         } else if (e.type == SDL_WINDOWEVENT) {
+            if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+                size_changed();
             if (e.window.event == SDL_WINDOWEVENT_EXPOSED || e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 render();
             else if (e.window.event == SDL_WINDOWEVENT_ENTER)
@@ -596,11 +689,22 @@ static void pump(void) {
 }
 
 /* Reads the window's events and fetches the next one (program.c,
- * qbrt_plat_poll_input). */
+ * qbrt_plat_poll_input). A size that waits comes before them and is fetched by itself. */
 void qbrt_sdl2_op_input(void *arg) {
     qbrt_sdl2_input *in = arg;
-    pump();
-    in->got = evq_n != 0;
+    if (!in->size_only)
+        pump();
+    in->got = in->size_only && qbrt_sdl2_resized;
+    if (in->got) {
+        qbrt_sdl2_resized = 0;
+        memset(in->ev, 0, sizeof *in->ev);
+        in->ev->type = QBRT_EV_RESIZE;
+        in->ev->value = new_stays;
+        in->ev->x = count_w = told_w = new_w;
+        in->ev->y = count_h = told_h = new_h;
+        return;
+    }
+    in->got = !in->size_only && !qbrt_sdl2_resized && evq_n != 0;
     if (!in->got)
         return;
     *in->ev = evq[evq_head];
@@ -818,6 +922,9 @@ void qbrt_sdl2_op_message(void *message) {
 
 void qbrt_sdl2_op_resize(void *mode) {
     resize_mode = *(int *)mode;
+    set_resizable();
+    if (win)
+        tell_again();
 }
 
 void qbrt_sdl2_op_fullscreen(void *arg) {

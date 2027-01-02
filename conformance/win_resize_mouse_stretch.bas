@@ -1,6 +1,6 @@
 ' $RESIZE:STRETCH: _MOUSEX and _MOUSEY in an enlarged window are the screen's pixels; input injected (docs/adr/1055-*.md)
 ' window
-' not-backend: sdl2
+' env: QBRT_WINDOW_ENLARGE=0
 '> wait first
 '> move 30 50
 '> tap a

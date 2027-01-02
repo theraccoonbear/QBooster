@@ -1,6 +1,6 @@
 # ADR-1701: The `_RESIZE` family: the runtime keeps the window's size (the browser rule is still to be decided)
 
-- **Status:** Accepted for the compiler, the runtime and the headless backend; draft for the sdl2 and browser windows
+- **Status:** Accepted for the compiler, the runtime, the headless backend and the sdl2 window; draft for the browser window
 - **Date:** 2027-01-01
 - **Related:** issues #701, #337, #316 (M6), #551; ADR-0004, ADR-1054, ADR-1055, ADR-1326, ADR-1331
 
@@ -20,6 +20,7 @@
 - On a text screen the sizes are pixels too, not columns and rows, and need not be a multiple of the cell (`win_resize_text`).
 - A program that answers with a `SCREEN` of exactly the window's size raises no event. One of another size, smaller or larger, sets the window to that size and raises one: the program's own change is not told apart from the user's (`win_resize_answer`).
 - Entering full screen raises an event with the display's size, leaving it one with the screen's size. In `_SQUAREPIXELS` the scaled size is that of the picture, without the bars: 1280 by 800 for a 320 by 200 screen on a 1280 by 1024 display (`win_resize_fullscreen`).
+- A `SCREEN` during full screen raises no event and leaves the window's size; the scaled size becomes the new picture's, and leaving gives the window that screen's size (`win_resize_fullscreen_screen`). Leaving also drops a size that the user gave the window before (`win_resize_fullscreen_stretch`).
 
 ### The statement
 
@@ -49,13 +50,14 @@
 
 ### The picture in the window
 
-Compared by `scripts/window-text-test.sh` with a 320 by 200 screen in a window made 500 by 300:
+Compared by `scripts/window-text-test.sh` with a 320 by 200 screen in a window made 500 by 300, or 640 by 300 with a scaling word:
 
-- `ON`: the screen is at the top left at its own size and the rest is black. qbooster's sdl2 window shows the same pixels (`window-text/resize_on`), which settles the point ADR-1326 left open.
-- No `$RESIZE`: qb64pe's window is 320 by 200 again. qbooster's stays 500 by 300.
-- `STRETCH` and `SMOOTH`: qb64pe's window is 500 by 312 and the screen fills it, with hard edges for `STRETCH` and filtered for `SMOOTH`. qbooster's stays 500 by 300.
+- `ON`: the screen is at the top left at its own size and the rest is black (`window-text/resize_on`), which settles the point ADR-1326 left open.
+- No `$RESIZE`, and `_RESIZE OFF` afterwards: the window is 320 by 200 again (`window-text/resize_none`, `resize_off`).
+- `STRETCH` and `SMOOTH`: the window is 640 by 400 and the screen fills it, with hard edges for `STRETCH` and filtered for `SMOOTH` (`window-text/resize_stretch`, `resize_smooth`).
+- `_RESIZE ON` after that leaves 640 by 400, with the screen at the top left (`window-text/resize_stretch_end`).
 
-The last two differ until the sdl2 window follows the rules below, so their programs are not in `conformance/window-text/`, which has no pending cases. They are `resize_on.bas` with another `$RESIZE` line, or none.
+qbooster's sdl2 window shows the same pixels in each but `SMOOTH`, whose filter is rounded differently: 7116 of 256000 pixels differ, by at most 5 of 255 (`resize_smooth` allows 8). At a scale that is not a whole number `STRETCH` differs a little too: in a window of 500 by 312, 87 of 156000 pixels, all where a window pixel's middle falls on the edge between two screen pixels, took the other neighbour.
 
 ### Rejected forms
 
@@ -104,19 +106,35 @@ Seen in screenshots of the IDE in the container, its window resized with `resize
 - A case with `' not-backend: NAME` among its first five lines is skipped on that backend, as a fail-fast case is (ADR-1655). Naming the headless backend there is a failure on x86-64 Linux, where every case must run.
 - A window side is at most 32767 pixels, so that the arithmetic cannot overflow: the input script refuses more, and a correction is cut to it.
 
+### The sdl2 window
+
+- The runtime sets the window's size with `qbrt_plat_window_size(w, h)`, wherever libqb calls `glutReshapeWindow`; the backend no longer picks one itself. It is called before a frame is shown, so a window opens at its size. Headless, libretro and the browser do nothing there.
+- `SDL_WINDOWEVENT_SIZE_CHANGED` gives the newest size, in the renderer's pixels, a slot of its own: the event queue drops events when it is full. A size that the runtime counts with already, its own included, is not reported.
+- The size is handed to the runtime as `QBRT_EV_RESIZE`, or at once when the backend reads the window's events by its own clock, so that the window goes back or gets its shape also in a program that reads no input.
+- A window manager may insist on a size. When the size last reported comes again and the window never took the one the runtime set after it, or three times in a row had it for less than 250 ms, the event has value 1: the runtime then leaves the window alone and reports that size until the program changes its screen or the `_RESIZE` state. So the two cannot answer each other for ever, and the functions tell the window's real size.
+- `_RESIZE ON` and `OFF` call `SDL_SetWindowResizable`; during full screen that waits for its end.
+- In full screen the runtime takes the display's size from the backend's event and computes the picture's. On leaving it sets the screen's size.
+- The headless input script's `resize W H` gives the real window that size too, when there is one.
+- On mobile and consoles the window is the display: no size is reported.
+
 Still to be decided: the browser rule, that is, what a change of the page's size does to a program's window, its events and a text grid.
 
 ## Consequences
 
 - ADR-1326 says that no value a program can read depends on the `$RESIZE` mode. With this family that no longer holds: `_RESIZE`, `_SCALEDWIDTH` and `_SCALEDHEIGHT` do; ADR-1326 says so now.
-- The sdl2 and browser windows do not report the user's resizes yet. There a program reads the events of its own `SCREEN` changes and the sizes that follow from them, as on the headless backend; the window on the screen may have another size.
-- The runtime has no way yet to tell a backend the window's new size, which the return to the screen's size and the shape kept by the scaling words need in a real window. That call comes with the sdl2 window.
-- The sdl2 backend opens a `$RESIZE:STRETCH` window enlarged (ADR-1054), while the runtime counts with one of the screen's size. `win_resize_mouse_stretch`, `win_resize_screen_stretch` and `win_resize_screen_smooth` read the pointer and are therefore skipped on it until the two agree.
-- On the sdl2 backend `_RESIZE ON` and `OFF` do not change whether an open window can be resized: that is set when the window opens. `_RESIZE`, `_RESIZE ON` or `_RESIZE OFF` after `$RESIZE:STRETCH` ends the stretching while the window stays enlarged, so the screen sits in a part of it. Both belong to the sdl2 window's step.
-- `win_resize_fullscreen` stays in `conformance/pending/`: the headless backend never enters full screen and has no display size (`win_fullscreen`: the request stays pending), so there are no such events to report.
-- While full screen is in effect the runtime leaves the window's size alone, as libqb does; the events of entering and leaving it belong to the window backends.
-- **Not verified:** a window manager, which may limit or refuse sizes and sends many resizes during one drag (the dev image has none), and qb64pe on Windows and macOS.
+- The browser page does not report a change of its size yet.
+- **Different from qb64pe:** a `$RESIZE:STRETCH` or `:SMOOTH` window on the sdl2 backend opens enlarged (ADR-1054), and the functions report that size: 960 by 600 for a 320 by 200 screen on a 1280 by 1024 display, where qb64pe reports 320 by 200. `_RESIZE ON` then sets the window back to the screen's size, with an event, where qb64pe's has that size already. The cases that print such sizes set `QBRT_WINDOW_ENLARGE=0`.
+- **Different from qb64pe:** a resize away and back between two reads of the window's events (4 ms while the program waits, longer while it computes) raises no event, since only the newest size is kept.
+- `win_resize_fullscreen` and its two companions stay in `conformance/pending/`: every case of `conformance/` must pass on the headless backend, which never enters full screen and has no display size (`win_fullscreen`: the request stays pending). They pass on the sdl2 backend, and its CI job runs them by name.
+- While full screen is in effect the runtime leaves the window's size alone, as libqb does.
+- **Not verified:** qb64pe on Windows and macOS.
+- **Only a person can check,** as the dev image has no window manager and CI no desktop:
+  - dragging an edge and a corner under a real window manager, with no `$RESIZE`, `:ON`, `:STRETCH` and `:SMOOTH`: many sizes in a row, and the correction during the drag;
+  - maximising, restoring and tiling or snapping, where the window manager may refuse the screen's shape or size (`runtime/tests/window/sdl_resize.c` has only stand-ins for that);
+  - that `_RESIZE OFF` takes away the edges and the maximise button, and `ON` brings them back;
+  - entering and leaving full screen under a window manager, from an enlarged and from a maximised window;
+  - all of these on Wayland, macOS (where a drag holds up the program's events) and Windows, and with a scaled display.
 
 ## Evidence
 
-The cases named above; `scripts/xinject.c`; `scripts/window-text-test.sh resize_on`.
+The cases named above; `scripts/xinject.c`; `scripts/window-text-test.sh`: `resize_on`, `resize_none`, `resize_off`, `resize_stretch`, `resize_smooth`, `resize_stretch_end` and `sdl_resize`; `scripts/conformance.sh` with `BACKEND=sdl2` and `QBOOSTER_INPUT_INJECT`.
