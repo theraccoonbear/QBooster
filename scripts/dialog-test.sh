@@ -27,7 +27,8 @@
 #
 # It needs what the dev image holds (qb64pe, xvfb-run, the X11 and SDL2
 # headers): scripts/dev.sh scripts/dialog-test.sh. The files of a run are in
-# build/dialogs/. Environment: QB64PE (default qb64pe on PATH), CC,
+# build/dialogs/; result.txt there is qb64pe's, for runtime/tests/dialogs/result.txt
+# after a change of answers.bas. Environment: QB64PE (default qb64pe on PATH), CC,
 # QBOOSTER_XVFB_RUN.
 set -uo pipefail
 
@@ -122,13 +123,14 @@ for tool in zenity kdialog; do
 done
 
 # scripts/dialog-osascript-test.sh has no qb64pe and compares with this file
-verdict "runtime/tests/dialogs/result.txt is what qb64pe gives" "$(diff runtime/tests/dialogs/result.txt <(dialog_result zenity-oracle) 2>&1 | head -n 10)"
+dialog_result zenity-oracle >"$OUT/result.txt"
+verdict "runtime/tests/dialogs/result.txt is what qb64pe gives" "$(diff runtime/tests/dialogs/result.txt "$OUT/result.txt" 2>&1 | head -n 10)"
 
-# 2. the choice of the tool; call 1 is an input box, call 27 a notification
+# 2. the choice of the tool; call 1 is an input box, call 27 a notification, call 30 a file dialog after the notifications
 dialog_setup both "$OUT/answers.prog" zenity kdialog notify-send
-verdict "zenity before kdialog, notify-send for a notification" \
-    "$(run both)$([ "$(tool_of both 1) $(tool_of both 27)" = "zenity notify-send" ] || echo "$(tool_of both 1) and $(tool_of both 27)")"
-dialog_args both | sed -n '/^== 27$/,$p' >"$OUT/notify-send.args"
+verdict "zenity before kdialog, notify-send for a notification only" \
+    "$(run both)$([ "$(tool_of both 1) $(tool_of both 27) $(tool_of both 30)" = "zenity notify-send zenity" ] || echo "$(tool_of both 1), $(tool_of both 27) and $(tool_of both 30)")"
+dialog_args both | sed -n '/^== 30$/q; /^== 27$/,$p' >"$OUT/notify-send.args"
 verdict "notify-send: its arguments" "$(diff runtime/tests/dialogs/notify-send.args "$OUT/notify-send.args" 2>&1 | head -n 10)"
 dialog_setup kde "$OUT/answers.prog" zenity kdialog
 verdict "kdialog before zenity on KDE" "$(run kde XDG_CURRENT_DESKTOP=KDE)$([ "$(tool_of kde 1) $(tool_of kde 27)" = "kdialog kdialog" ] || echo "$(tool_of kde 1) and $(tool_of kde 27)")"

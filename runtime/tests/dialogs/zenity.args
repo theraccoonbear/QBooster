@@ -174,3 +174,155 @@ zenity
 --notification
 --window-icon=dialog-information
 --text=--only a title\n
+== 30
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--file-filter=BASIC | *.bas
+--file-filter=* | *
+--title=t
+== 31
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=old.bas
+--file-filter=BASIC | *.bas *.txt
+--file-filter=* | *
+--title=t
+== 32
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=old.bas
+--file-filter=BASIC | *.bas
+--file-filter=* | *
+--title=t
+== 33
+zenity
+--file-selection
+--multiple
+--separator=|
+--file-filter=Text | *.txt
+--file-filter=* | *
+--title=t
+== 34
+zenity
+--file-selection
+--multiple
+--separator=|
+--file-filter=Text | *.txt
+--file-filter=* | *
+--title=t
+== 35
+zenity
+--file-selection
+--title=t
+== 36
+zenity
+--file-selection
+--title=t
+== 37
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 38
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--title=t
+== 39
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=one.txt
+--title=t
+== 40
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=sub
+--title=t
+== 41
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=sub/
+--title=t
+== 42
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--title=t
+== 43
+zenity
+--file-selection
+--filename=é 日.txt
+--title=t
+== 44
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 45
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--filename=é 日.txt
+--title=t
+== 46
+zenity
+--file-selection
+--title=t
+== 47
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 48
+zenity
+--file-selection
+--save
+--confirm-overwrite
+--title=t
+== 49
+zenity
+--file-selection
+--filename=sub/
+--title=t
+== 50
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 51
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 52
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
+== 53
+zenity
+--file-selection
+--multiple
+--separator=|
+--title=t
