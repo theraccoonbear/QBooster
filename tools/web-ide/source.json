@@ -16,7 +16,7 @@
     {"file":"ide/ide_methods.bas","line":545,"text":"web_ide_recover"},
     {"file":"ide/ide_methods.bas","line":1245,"text":"web_ide_queued = 0: web_ide_stopped = 0"},
     {"file":"ide/ide_methods.bas","line":1372,"text":"web_ide_keep"},
-    {"file":"ide/ide_methods.bas","line":1447,"inside":true,"text":"IF web_ide_open& THEN GOTO ctrlOpen"},
+    {"file":"ide/ide_methods.bas","line":1447,"inside":true,"optional":true,"text":"IF web_ide_open& THEN GOTO ctrlOpen"},
     {"file":"ide/ide_methods.bas","line":1772,"text":"IF web_ide_stopped <> 0 AND web_ide_queued <> 0 THEN GOTO specialchar"},
     {"file":"ide/ide_methods.bas","line":1772,"text":"IF web_ide_stopped THEN GOTO edReCompile"},
     {"file":"ide/ide_methods.bas","line":1773,"text":"IF web_ide_queued THEN GOTO specialchar"},

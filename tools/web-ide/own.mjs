@@ -58,9 +58,10 @@ export class Own {
   }
 
   // In what is built, never in the person's files: { files, missing, turned, lines }. procedures is insert.bas. Without the
-  // place of one insertion there is none of them, and missing says so, for the person. turned says that two places have
-  // changed their order: a variable would then be used above its DIM SHARED, and nothing is to be built. lines(messages)
-  // gives those of qbooster with the numbers of the person's lines. A byte is a character on the way
+  // place of one insertion there is none of them, and missing says so, for the person. Without the place of an
+  // optional one, only that one is left out. turned says that two places have changed their order: a variable would then be
+  // used above its DIM SHARED, and nothing is to be built. lines(messages) gives those of qbooster with the numbers of the
+  // person's lines. A byte is a character on the way
   static build(main, given, procedures) {
     const replace = replacer(STANDINS), decoder = new TextDecoder('utf-16le');
     const text = (data) => decoder.decode(Uint16Array.from(data));
@@ -70,6 +71,8 @@ export class Own {
     for (const place of PLACES) {
       const path = place.file === MAIN ? main : folder() + place.file;
       const line = given[path] ? find(text(given[path]).split('\n'), place) : 0;
+      if (!line && place.optional)
+        continue;
       if (!line)
         missing ||= `Run does not work in this IDE: what the page needs for it goes after line ${place.line} of the original ${place.file}, and that line is no longer there, or there twice.`;
       const before = last.get(path);

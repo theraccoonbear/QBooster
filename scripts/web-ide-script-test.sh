@@ -61,11 +61,13 @@ fresh; sed -i 's/"text": "added" }\]/"text": "first" }, { "file": "sub\/two.bas"
 copy
 printf 'top\na = 1\nfirst\nsecond\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
 ok "source: insertions at one line stay in the order of source.json" $?
-fresh; sed -i 's/"line": 1,/"line": 1, "inside": true,/' "$T/data/source.json"
+fresh; sed -i 's/"line": 1,/"line": 1, "inside": true, "optional": true,/' "$T/data/source.json"
 refused "a place that own-places.mjs does not have" "own-places.mjs: not the places of the insertions"
 { echo 'export const PLACES = ['; node "$SRC" --data "$T/data" --places "$T/src" </dev/null; echo '];'; } >"$T/data/own-places.mjs"
 copy && printf 'a = 1\nadded\n_SHELLHIDE "b"\ncaf\xe9$ = ""\n' | cmp -s - "$T/out/sub/two.bas"
 ok "source: the places that --places prints" $?
+grep -q '"text":"added","optional":true}' "$T/data/own-places.mjs"
+ok "source: and which of them is optional" $?
 fresh; copy || exit 2
 copy
 [ $? -eq 1 ] && grep -q 'already there; nothing was changed' "$T/log" && cmp -s "$T/want" "$T/out/main.bas"

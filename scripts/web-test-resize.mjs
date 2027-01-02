@@ -9,11 +9,11 @@
 import { sleep, until } from './web-cdp.mjs';
 
 // In the page of the program. want: what it is to be told, from the stage, the strip for the buttons and its first screen
-const LOOK = `(() => { const s = Module.qbrtState(), [n, w, h, x, y] = document.title.trim().split(/ +/).map(Number), c = s.canvas.getBoundingClientRect();
+const LOOK = `(() => { const s = Module.qbrtState(), [n, w, h, x, y, keys] = document.title.trim().split(/ +/).map(Number), c = s.canvas.getBoundingClientRect();
   let W = s.stage.clientWidth, H = s.stage.clientHeight;
   if (s.stage.querySelector('.qbrt-size')) { if (W > 1.6 * H) W -= 40; else H -= 40; }
   const unit = Math.max(Math.min(1, W / 640, H / 400), Math.sqrt(W * H / 4e6));
-  return { n, told: [w, h].join(), press: [x, y], want: [Math.max(640, Math.floor(W / unit + .01)), Math.max(400, Math.floor(H / unit + .01))].join(), given: s.sizesGiven, screen: [s.w, s.h].join(),
+  return { n, keys, told: [w, h].join(), press: [x, y], want: [Math.max(640, Math.floor(W / unit + .01)), Math.max(400, Math.floor(H / unit + .01))].join(), given: s.sizesGiven, screen: [s.w, s.h].join(),
     at: [c.left, c.top, c.width, c.height], stage: [s.stage.clientWidth, s.stage.clientHeight], full: s.fsMode, frames: s.frames }; })()`;
 
 export async function resizes(on, fail) {
@@ -33,6 +33,12 @@ export async function resizes(on, fail) {
     same(what + ': sizes that the program got', [l.n, l.given], [n, n]);
   };
   const follows = (what) => until(what, async () => { const l = await look(); return l.screen === l.want; }, 5000, 20).catch(async (e) => fail(e.message + ': ' + JSON.stringify(await look())));
+  // a key, until the program says that it has done what the key is for
+  const key = async (k) => {
+    const { keys } = await look();
+    await on.key(k);
+    await until('the program to take the key ' + k, async () => (await look()).keys > keys, 5000, 20);
+  };
   let n = 1;
   await comes('a size at the start', n);
   for (const [w, h] of [[1100, 900], [1400, 760], [700, 500]]) {
@@ -42,7 +48,7 @@ export async function resizes(on, fail) {
   await on.size(700, 500);
   await stays('the same window again', n);
 
-  await on.key('t');
+  await key('t');
   await on.size(1300, 860);
   await comes('a window of 1300 by 860', ++n);
   await follows('a screen of the size of the window');
@@ -54,26 +60,25 @@ export async function resizes(on, fail) {
     await until(`a press at ${px}, ${py}`, async () => { const { press } = await look(); return Math.abs(press[0] - px) <= 1 && Math.abs(press[1] - py) <= 1; }, 5000, 20).catch(async (e) => fail(e.message + ': ' + (await look()).press));
   }
 
-  await on.key('n');
-  await sleep(100);
+  await key('n');
   await on.size(1200, 800);
   await stays('_RESIZE OFF', n);
-  await on.key('y');
+  await key('y');
   await comes('_RESIZE ON', ++n);
 
-  await on.key('f');
+  await key('f');
   await until('the full screen of the program', async () => (await look()).full, 5000);
   if (on.always)
     await on.size(1250, 830);
   await stays('another window in full screen', n);
-  await on.key('w');
+  await key('w');
   await until('the end of it', async () => !(await look()).full, 5000);
   if (!on.always)
     await on.size(1250, 830);
   await comes('that window after full screen', ++n);
 
   // a program that does not follow is seen as ever
-  await on.key('i');
+  await key('i');
   const was = (await look()).screen;
   await on.size(1290, 850);
   await comes('a program that stays as it is', ++n);

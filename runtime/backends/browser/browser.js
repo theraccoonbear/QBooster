@@ -38,7 +38,7 @@
 addToLibrary({
   $qbrtWeb: {
     stage: null, canvas: null, ctx: null, image: null, w: 0, h: 0, shown: false,
-    stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsSmooth: 0, scale: 0,
+    stretch: false, smooth: false, fsMode: 0, fsReq: -1, fsComing: 0, fsSmooth: 0, scale: 0,
     events: [], keys: null,
     audio: null, audioEnd: 0, audioEnds: [0, 0, 0, 0, 0], audioWaiting: [[], [], [], [], null], audioLast: [], audioStarts: [], audioFrom: 0, audioSeen: -1, audioSeenAt: 0,
     pads: new Map(), padIds: 0, padEvents: [], padsHold: false, blurred: false, touch: null,
@@ -90,47 +90,61 @@ addToLibrary({
   // nothing that the program does later. So no answer of it can lead to another size.
 
   // The part of the stage that such a screen can have: without the strip for the buttons of page.js, whether they are
-  // there or not, and above the link to the credits
+  // there or not, and above the link to the credits. null where nothing is left, or the stage is not shown
   $qbrtWebPart__deps: ['$qbrtWeb', '$qbrtWebBox'],
   $qbrtWebPart: () => {
     var s = qbrtWeb, g = { x: 0, y: 0, w: s.stage.clientWidth, h: s.stage.clientHeight };
-    if (!s.size || s.size.whole())
-      return g;
-    var strip = s.size.strip(), credits = document.getElementById('credits'), link = credits && qbrtWebBox(credits);
-    if (strip && g.w > 1.6 * g.h) {
-      g.w -= strip;
-    } else if (strip) {
-      g.y = strip;
-      g.h -= strip;
+    if (s.size && !s.size.whole()) {
+      var strip = s.size.strip(), credits = document.getElementById('credits'), link = credits && qbrtWebBox(credits);
+      if (strip && g.w > 1.6 * g.h) {
+        g.w -= strip;
+      } else if (strip) {
+        g.y = strip;
+        g.h -= strip;
+      }
+      if (link && link.w)
+        g.h = Math.min(g.h, link.y - g.y);
     }
-    if (link && link.w)
-      g.h = Math.min(g.h, link.y - g.y);
-    return g;
+    return g.w > 0 && g.h > 0 ? g : null;
   },
 
   // How many of the page's pixels one of the program's has: 1, so that a browser's zoom makes letters larger; less where
-  // the first screen would not fit; ?scale=N; and more in a window of more than 4 million pixels, whose frames would take
-  // too long
+  // the first screen would not fit, but 1 again where it would take less than a half, as letters could not be read; ?scale=N;
+  // and more in a window of more than 4 million pixels, whose frames would take too long
   $qbrtWebUnit__deps: ['$qbrtWeb'],
   $qbrtWebUnit: (g) => {
-    var s = qbrtWeb, most = Math.min(g.w / s.base.w, g.h / s.base.h), c = s.scale > 0 ? s.scale : Math.min(1, most);
+    var s = qbrtWeb, most = Math.min(g.w / s.base.w, g.h / s.base.h), c = s.scale > 0 ? s.scale : most < 0.5 ? 1 : Math.min(1, most);
     return Math.max(c, Math.min(most, Math.sqrt(g.w * g.h / 4e6)));
   },
 
   // The size that goes with it, whole pixels and never below the first screen. (A quotient that is a whole number can
-  // come out a little smaller.)
-  $qbrtWebWanted__deps: ['$qbrtWeb', '$qbrtWebPart', '$qbrtWebUnit'],
-  $qbrtWebWanted: () => {
-    var g = qbrtWebPart(), c = qbrtWebUnit(g), side = (v, least) => Math.min(32767, Math.max(least, Math.floor(v / c + 0.01)));
-    return [side(g.w, qbrtWeb.base.w), side(g.h, qbrtWeb.base.h)];
+  // come out a little smaller.) In a flat or narrow part, where the first screen decides the unit, the long side ends at
+  // the 4 million pixels
+  $qbrtWebWanted__deps: ['$qbrtWeb', '$qbrtWebUnit'],
+  $qbrtWebWanted: (g) => {
+    var b = qbrtWeb.base, c = qbrtWebUnit(g);
+    var side = (v, least, other) => Math.max(least, Math.min(32767, Math.floor(v / c + 0.01), Math.floor(4e6 / other)));
+    var h = side(g.h, b.h, b.w), w = side(g.w, b.w, h);
+    return [w, h];
   },
+
+  // Whether the program has its own full screen, or goes into it or out of it, which takes the browser some time. (The
+  // page's button makes the whole page full screen, not the stage.)
+  $qbrtWebOwnFull__deps: ['$qbrtWeb'],
+  $qbrtWebOwnFull: () => !!qbrtWeb.fsMode || qbrtWeb.fsComing > 0 || document.fullscreenElement === qbrtWeb.stage,
 
   // After each change of the page or of the program's state: a new size goes to the program when it has stayed for
   // 100 ms, and only the newest. Not while _RESIZE is off, in the program's own full screen or with touch controls
-  $qbrtWebResize__deps: ['$qbrtWeb', '$qbrtWebWanted'],
+  $qbrtWebResize__deps: ['$qbrtWeb', '$qbrtWebPart', '$qbrtWebWanted', '$qbrtWebOwnFull'],
   $qbrtWebResize: () => {
-    var s = qbrtWeb, off = !s.resizes || !!s.fsMode || !!(s.touch && s.touch.enabled) || !s.stage.clientWidth || !s.stage.clientHeight;
-    var size = off ? s.told : qbrtWebWanted();
+    var s = qbrtWeb;
+    // what waits is kept until the browser has answered the request, and not given meanwhile (poll_input)
+    if (s.fsComing)
+      return;
+    var full = qbrtWebOwnFull(), part = qbrtWebPart();
+    if (full)
+      s.sizes = [];
+    var size = !s.resizes || full || !part || s.touch && s.touch.enabled ? s.told : qbrtWebWanted(part);
     if (String(size) === String(s.next || s.told))
       return;
     clearTimeout(s.sizeTimer);
@@ -143,10 +157,10 @@ addToLibrary({
   // The last size once more, for a program that has not taken it in: as of a window that goes back to its screen's size
   // and comes again, since a size that the window has already is no event. Only the page of a program that is known to
   // need it asks for this, and counts (tools/web-ide/commands.mjs)
-  $qbrtWebResizeAgain__deps: ['$qbrtWeb'],
+  $qbrtWebResizeAgain__deps: ['$qbrtWeb', '$qbrtWebOwnFull'],
   $qbrtWebResizeAgain: () => {
     var s = qbrtWeb;
-    if (s.resizes && !s.fsMode && !(s.touch && s.touch.enabled) && !s.next)
+    if (s.resizes && !qbrtWebOwnFull() && !(s.touch && s.touch.enabled) && !s.next)
       s.sizes = [[s.w, s.h], s.told];
   },
 
@@ -169,8 +183,9 @@ addToLibrary({
     // a screen of the size that the program was told, or one that fits as well, is drawn at the scale of that size, or at
     // the default's if that is larger; any other as ever. Also while _RESIZE is off for a time, as under a dialog of the
     // IDE: the screen stays where it is
-    if ((s.resizes || s.sizesGiven) && !s.stretch && !s.fsMode && !touch) {
+    if ((s.resizes || s.sizesGiven) && !s.stretch && !s.fsMode && !touch)
       part = qbrtWebPart();
+    if (part) {
       at = qbrtWebFit(box, false);
       var k = qbrtWebUnit(part), w, h;
       // (the default is never smaller than one of the device's pixels for each, which can be too large)
@@ -352,6 +367,9 @@ addToLibrary({
       return;
     var inFs = document.fullscreenElement === s.stage;
     if (req === 0) {
+      // not before the browser has answered: until then there is nothing to leave
+      if (s.fsComing)
+        return;
       s.fsReq = -1;
       if (inFs)
         document.exitFullscreen().catch(() => {});
@@ -367,7 +385,11 @@ addToLibrary({
     }
     if (!s.stage.requestFullscreen)
       return;
+    // without a key or a click the browser refuses, and each frame asks again: that must not hold back the sizes
+    var coming = navigator.userActivation && !navigator.userActivation.isActive ? 0 : 1;
+    s.fsComing += coming;
     s.stage.requestFullscreen().then(() => {
+      s.fsComing -= coming;
       if (s.fsReq === req) {
         s.fsReq = -1;
         s.fsMode = req;
@@ -377,7 +399,15 @@ addToLibrary({
       if (navigator.keyboard && navigator.keyboard.lock)
         navigator.keyboard.lock(['Escape']).catch(() => {});
       qbrtWebLayout();
-    }, () => {});
+      if (s.fsReq === 0)
+        qbrtWebFullscreen();
+    }, () => {
+      s.fsComing -= coming;
+      if (coming)
+        qbrtWebLayout();
+      if (s.fsReq === 0)
+        qbrtWebFullscreen();
+    });
   },
 
   // Ctrl+V (Command+V on a Mac), with Shift or not, and Shift+Insert: the keys
@@ -608,7 +638,7 @@ addToLibrary({
 
   qbrt_browser_js_poll_input__deps: ['$qbrtWeb'],
   qbrt_browser_js_poll_input: (out) => {
-    var s = qbrtWeb, q = s.events, size = s.sizes.shift();
+    var s = qbrtWeb, q = s.events, size = s.fsComing ? null : s.sizes.shift();
     // before every key, as what the program draws for the key may go by it
     if (size) {
       HEAP32.set([5, 0, 0, 0, size[0], size[1]], out >> 2); // QBRT_EV_RESIZE

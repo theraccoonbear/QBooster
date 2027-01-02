@@ -9,11 +9,12 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 globalThis.window = {};
+Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
 globalThis.qbrtTouch = require('../runtime/backends/browser/touch.js');
 
 let lib;
 new Function('addToLibrary', readFileSync(new URL('../runtime/backends/browser/browser.js', import.meta.url), 'utf8'))((l) => { lib = l; });
-for (const name of ['qbrtWeb', 'qbrtWebFit', 'qbrtWebBox', 'qbrtWebApart', 'qbrtWebLayout', 'qbrtWebSpot', 'qbrtWebSharp', 'qbrtWebSharpen', 'qbrtWebPart', 'qbrtWebUnit', 'qbrtWebWanted', 'qbrtWebResize', 'qbrtWebResizeAgain'])
+for (const name of ['qbrtWeb', 'qbrtWebFit', 'qbrtWebBox', 'qbrtWebApart', 'qbrtWebLayout', 'qbrtWebSpot', 'qbrtWebSharp', 'qbrtWebSharpen', 'qbrtWebPart', 'qbrtWebUnit', 'qbrtWebWanted', 'qbrtWebOwnFull', 'qbrtWebResize', 'qbrtWebResizeAgain', 'qbrtWebFullscreen'])
   globalThis[name] = lib['$' + name];
 const s = qbrtWeb;
 
@@ -36,6 +37,7 @@ function place(sw, sh, ow, oh, { dpr = 1, view = false, whole = false, fsMode = 
   const link = credits && { ...style(), getBoundingClientRect: () => rect(credits) };
   const rect = (r) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
   globalThis.document = {
+    fullscreenElement: null,
     getElementById: (id) => (id === 'credits' ? link : null),
     querySelectorAll: () => [...(link ? [credits] : []), ...(controls ? Object.values(controls.L).flat().filter((r) => r.w && r !== controls.L.game) : [])].map((r) => ({ getBoundingClientRect: () => rect(r) })),
     createElement: () => {
@@ -206,8 +208,25 @@ for (const [what, args, want] of [
   ['all of it in full screen', [640, 400, 1280, 800, { strip: 40, whole: true, credits: { x: 5, y: 780, w: 110, h: 15 } }], [[1280, 800], [0, 0, 1280, 800]]],
   ['4 million pixels', [960, 640, 2500, 1600], [[2500, 1600], [0, 0, 2500, 1600]]],
   ['four times as many: each twice as large', [960, 640, 5000, 3200], [[2500, 1600], [0, 0, 5000, 3200]]],
+  ['a small window', [960, 640, 900, 560], [[1028, 640], [0, 0, 899.5, 560]]],
+  ['the lowest at which the first is seen whole', [960, 640, 1700, 320], [[3400, 640], [0, 0, 1700, 320]]],
+  ['lower: letters of the normal size', [960, 640, 1700, 319], [[1700, 640], [0, -161, 1700, 640]]],
+  ['very low', [960, 640, 1700, 100], [[1700, 640], [0, -270, 1700, 640]]],
+  ['lower still', [960, 640, 1700, 60], [[1700, 640], [0, -290, 1700, 640]]],
+  ['very narrow', [960, 640, 100, 1700], [[960, 1700], [-430, 0, 960, 1700]]],
+  ['low, and too wide for the limit', [960, 640, 5000, 330], [[6250, 640], [888, 0, 3222.66, 330]]],
+  ['narrow, and too high for it', [960, 640, 500, 5000], [[960, 4166], [0, 1415, 500, 2169.79]]],
+  ['very low, and too wide for it', [960, 640, 9000, 100], [[6250, 640], [1375, -270, 6250, 640]]],
+  ['as high as the first screen, and too wide for it', [960, 640, 9000, 640], [[6250, 640], [1375, 0, 6250, 640]]],
+  ['a first screen over the limit', [2500, 1700, 5000, 1700], [null, null]],
+  ['and only its other side grows no more', [2500, 1700, 9000, 3000], [null, null]],
+  ['no room beside the strip', [960, 640, 30, 10, { strip: 40 }], [null, null]],
+  ['no room below the strip', [960, 640, 40, 40, { strip: 40 }], [null, null]],
+  ['no room above the credits', [960, 640, 800, 100, { credits: { x: 0, y: 0, w: 110, h: 15 } }], [null, null]],
 ])
   check('told: ' + what, told(...args), want);
+check('a screen where there is no room', [[30, 10, { strip: 40 }], [0, 0, {}], [800, 100, { credits: { x: 0, y: 0, w: 110, h: 15 } }]].map(([w, h, o]) => { begin(960, 640); return place(960, 640, w, h, { ...IDE, ...o }).at; }),
+  [[-465, -315, 960, 640], [-480, -320, 960, 640], [-80, -270, 960, 640]]);
 {
   const wrong = [];
   for (let ow = 200; ow <= 6000; ow += 97)
@@ -215,11 +234,11 @@ for (const [what, args, want] of [
       for (const scale of [0, 1, 2, 1.5]) {
         begin(960, 640);
         place(960, 640, ow, oh, { ...IDE, scale });
-        const c = qbrtWebUnit(qbrtWebPart()), [w, h] = qbrtWebWanted(), at = place(w, h, ow, oh, { ...IDE, scale }).at;
-        if (w < 960 || h < 640 || w > 960 && (w * c > ow + 0.02 * c || (w + 1) * c <= ow - 0.02 * c) || h > 640 && (h * c > oh + 0.02 * c || (h + 1) * c <= oh - 0.02 * c) || w > 960 && h > 640 && w * h > 4.1e6 || (!scale || w > 960 && h > 640) && (at[2] > ow + 0.5 || at[3] > oh + 0.5))
+        const c = qbrtWebUnit(qbrtWebPart()), [w, h] = qbrtWebWanted(qbrtWebPart()), whole = ow >= 480 && oh >= 320, at = place(w, h, ow, oh, { ...IDE, scale }).at;
+        if (w < 960 || h < 640 || w > 960 && (w * c > ow + 0.02 * c || (w + 1) * h <= 4e6 && (w + 1) * c <= ow - 0.02 * c) || h > 640 && (h * c > oh + 0.02 * c || w * (h + 1) <= 4e6 && (h + 1) * c <= oh - 0.02 * c) || w * h > 4e6 || (!scale && whole || w > 960 && h > 640) && (at[2] > ow + 0.5 || at[3] > oh + 0.5))
           wrong.push([ow, oh, scale, w, h, at]);
       }
-  check('in every window: the largest size that fits, not below the first, seen whole', [wrong.length, wrong[0]], [0, null]);
+  check('in every window: the largest size that fits, not below the first nor over 4 million pixels, seen whole where that leaves it a half', [wrong.length, wrong[0]], [0, null]);
 }
 // when it is told
 {
@@ -266,6 +285,74 @@ for (const [what, args, want] of [
   at(1300, 900);
   qbrtWebResizeAgain();
   check('not once more while a new one waits', [poll(), fire(), poll(), asked], [null, [100], [5, 0, 0, 0, 1300, 900], 1]);
+}
+// the program's own full screen, which takes the browser longer than the 100 ms; the full screen is 1920 by 1080
+{
+  let answer = null, left = 0;
+  const begins = () => {
+    begin(960, 640);
+    Object.assign(s, { fsReq: -1, fsComing: 0 });
+    left = 0;
+    place(960, 640, 1280, 760, IDE);
+    document.exitFullscreen = async () => { left++; };
+    s.stage.requestFullscreen = () => new Promise((yes, no) => { answer = { yes, no }; });
+    return given();
+  };
+  // what the program gets when 100 ms have gone, and its frames ask for the full screen again
+  const given = () => { fire(); const sizes = []; for (let e; (e = poll());) sizes.push(e.slice(4).join(' by ')); return sizes; };
+  const stage = (w, h, full) => { Object.assign(s.stage, { clientWidth: w, clientHeight: h }); document.fullscreenElement = full ? s.stage : null; qbrtWebLayout(); return given(); };
+  const asks = (mode) => { lib.qbrt_browser_js_fullscreen_request(mode, 0); qbrtWebFullscreen(); return given(); };
+  const answers = async (how) => { answer[how](); await new Promise(setImmediate); return given(); };
+  const enters = async () => { asks(1); stage(1920, 1080, true); await answers('yes'); };
+
+  check('the window', begins(), ['1280 by 760']);
+  check('slow to enter', [asks(1), stage(1920, 1080, false), stage(1920, 1080, true), await answers('yes'), s.fsMode], [[], [], [], [], 1]);
+  check('slow to leave', [asks(0), s.fsMode, left, stage(1920, 1080, true), stage(1280, 760, true), stage(1280, 760, false)], [[], 0, 1, [], [], []]);
+  await enters();
+  asks(0);
+  check('another window after it', [stage(1300, 820, true), stage(1300, 820, false)], [[], ['1300 by 820']]);
+
+  begins();
+  check('refused', [asks(1), stage(1300, 820, false), await answers('no'), s.fsMode], [[], [], ['1300 by 820'], 0]);
+  stage(1400, 900, false);
+  Object.assign(s.stage, { clientWidth: 1500 });
+  qbrtWebLayout();
+  timers.filter(Boolean).forEach(([fn]) => fn());
+  check('a size that waits for the program when it asks', [asks(1), await answers('no')], [[], ['1500 by 900']]);
+  navigator.userActivation = { isActive: false };
+  check('asked for without a key or a click', [asks(1), stage(1300, 820, false)], [[], ['1300 by 820']]);
+  await answers('no');
+  check('and refused', s.fsComing, 0);
+  delete navigator.userActivation;
+
+  begins();
+  asks(1);
+  asks(0);
+  check('no longer wanted when it comes', [left, stage(1920, 1080, true), await answers('yes'), left, s.fsMode, s.fsReq], [0, [], [], 1, 0, -1]);
+  check('and gone', [stage(1280, 760, false), stage(1300, 820, false)], [[], ['1300 by 820']]);
+  asks(1);
+  asks(0);
+  check('no longer wanted, and refused', [await answers('no'), s.fsReq, stage(1400, 820, false)], [[], -1, ['1400 by 820']]);
+
+  begins();
+  Object.assign(s.stage, { clientWidth: 1920, clientHeight: 1080 });
+  document.fullscreenElement = document.documentElement = {};
+  qbrtWebLayout();
+  check("the full screen of the page's button", given(), ['1920 by 1080']);
+
+  const again = () => { qbrtWebResizeAgain(); return given(); };
+  begins();
+  check('once more', again(), ['960 by 640', '1280 by 760']);
+  asks(1);
+  check('not once more while it comes', [again(), await answers('no')], [[], []]);
+  await enters();
+  check('nor in it', again(), []);
+  asks(0);
+  check('nor while it goes', again(), []);
+  check('but afterwards', [stage(1280, 760, false), again()], [[], ['960 by 640', '1280 by 760']]);
+  qbrtWebResizeAgain();
+  check('nor when it was asked for before', [asks(1), stage(1920, 1080, true), await answers('yes')], [[], [], []]);
+  Object.assign(s, { fsMode: 0, fsReq: -1 });
 }
 // where the screen is that does not follow: as without the sizes, or larger; and when filling the window is of use
 for (const [what, args, want] of [

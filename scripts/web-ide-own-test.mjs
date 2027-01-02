@@ -278,6 +278,7 @@ const tests = {
   'the places of the insertions'() {
     page();
     check('five of source.json', KNOWN.map((p) => [p.file, p.line, /^[0-9a-f]{16}$/.test(p.sum)]), [['utilities/build.bas', 20, true], ['qb64pe.bas', 385, true], ['ide/ide_methods.bas', 1447, true], ['qb64pe.bas', 13529, true], ['qb64pe.bas', 13529, true]]);
+    check('the one of them that Run does not need', KNOWN.filter((p) => p.optional).map((p) => p.text), ['IF web_ide_open& THEN GOTO ctrlOpen']);
     const lines = ['IF a THEN', '  b = 1', 'END IF', '', 'c = 2', 'IF d THEN', '  b = 1', 'END IF'];
     const place = (line, count) => ({ file: 'qb64pe.bas', line, lines: count, sum: fingerprint(lines.slice(line - count, line)), text: 'added ' + line });
     check('found', find(lines, place(5, 1)), 5);
@@ -302,6 +303,15 @@ const tests = {
     const turned = Own.build(main, given, '');
     check('two that have changed their order', [turned.missing, turned.turned], ['', 'The IDE is not built: in qb64pe.bas, the code around line 3 of the original now comes after that around line 5. What the page adds there, for Run in the IDE inside, needs the two in their old order.']);
     given[main] = old;
+    PLACES.splice(2, 0, { file: 'ide/ide_methods.bas', line: 1, lines: 1, sum: fingerprint(['m']), text: 'grid', optional: true });
+    const all = Own.build(main, given, 'PROCEDURES');
+    check('the optional one', [Object.values(all.files).map(string)[2], all.missing], ['m\ngrid', '']);
+    given[methods] = bytes('M2\nm3');
+    const fewer = Own.build(main, given, 'PROCEDURES');
+    check('the place of the optional one is gone: the others, and no word of it', [Object.values(fewer.files).map(string), fewer.missing, fewer.turned, fewer.lines(`${main}:5: error: x\n${other}:3: error: y\n${methods}:2: error: z`)],
+      [[...Object.values(all.files).map(string).slice(0, 2), 'M2\nm3'], '', '', `${main}:4: error: x\n${other}:2: error: y\n${methods}:2: error: z`]);
+    given[methods] = bytes('m');
+    PLACES.splice(2, 1);
     given[other] = bytes('uno\ntwo');
     const without = Own.build(main, given, 'PROCEDURES');
     check('one place that is gone: none of them, and why', [Object.values(without.files).map(string), /goes after line 1 of the original utilities\/build\.bas/.test(without.missing), without.lines(main + ':9: error: x')],
