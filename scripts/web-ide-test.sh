@@ -66,6 +66,19 @@ for n in "$@"; do [ "$n" = self ] || names+=("$n"); done
 if [ $# -eq 0 ] || [ ${#names[@]} -gt 0 ]; then
     timeout 1500 node scripts/web-ide-test.mjs --chrome "$CHROME" --url "$base" "${SHOW[@]}" "${names[@]}" </dev/null || failed=1
 fi
+mutant() { # NAME FILE REGEX TEXT CHECKS...
+    echo "mutant $1"
+    rm -rf "$T/mutant" && cp -r build/web-ide/page "$T/mutant"
+    node scripts/web-mutant.mjs "$T/mutant/$2" "$3" "$4"
+    serve "$T/mutant"
+    timeout 300 node scripts/web-ide-test.mjs --chrome "$CHROME" --url "$base" "${@:5}" </dev/null | sed 's/^/mutant: /'
+}
+if [ $# -eq 0 ]; then
+    mutant "no sizes" jspi/qb64pe.js 'resizes ?= ?mode ?> ?0' 'resizes=false' grid
+    mutant "no size again" web-ide/commands.mjs 'Module\.qbrtResizeAgain\(\);' '' grid
+    mutant "no button over a program" web-ide/panel.mjs 'SIZE\?\.cover\(' 'SIZE?.nothing?.(' size
+    serve build/web-ide/page
+fi
 if [ "$SELF" = 1 ]; then
     if timeout 600 node scripts/web-ide-self.mjs --chrome "$CHROME" --url "$base" --tree build/web-ide/tree --out "$T/built" </dev/null; then
         cp -r build/web-ide/page "$T/page" && rm "$T"/page/jspi/* && cp "$T"/built/qb64pe.{js,wasm} "$T/page/jspi/" || exit 2
