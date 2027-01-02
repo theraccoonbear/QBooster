@@ -33,14 +33,14 @@ They hold after every event, in every order of events and with any number of pag
    - has a newer one from the page that deletes it, in such a file or in a record that is stored in the same transaction; after a recovery the older record is another page's. A newer text that is empty does not count. The version of a save that the browser did not store gives way only to a newer save.
 2. **Only the page that made a record writes its text.** A recovered text gets a new record from the page that recovered it, and a page that is shown again after it was left makes new records for its text.
 3. **A page deletes a record of another page only** when a lock tells it that no open page has it, or the person presses Delete.
-4. **The unsaved text of an open page is in a record a second later**, or the page has said that it is not, or the person has deleted it in another. When the text is empty, the last one before it is there in its place.
+4. **The unsaved text of an open page is on its way to a record a second later**, or as soon as the writes before it have ended. It is there when its write has ended, or the page has said that it is not, or the person has deleted it in another. While the database does not answer, the page says nothing about a write that waits. When the text is empty, the last one before it is there in its place.
 
 A text can so be offered once more than needed, but it is not lost.
 
 ### Where and how often
 
 - **A database of its own in the browser**, `qbooster:` + the page's directory + `:unsaved`, beside the one of the saved files (`:files`, ADR-1067). So a preview has its own and a new version of the IDE at the same address finds it. Not `/home/web_user`: the tabs share that folder, and the person sees it in the IDE's dialogs. Nothing is sent anywhere.
-- **At most one write a second** while the text changes, and at once when the page is hidden or left, whatever write is still under way: the database does them in their order. A crash loses about the last second. A write has the whole text twice (below).
+- **At most one write a second** while the text changes, and at once when the page is hidden or left, whatever write is still under way: the database does them in their order. While the text changes and a write is under way, no other is added: when it has ended, the newest text is stored, so a database that does not answer does not collect copies. A crash loses about the last second. With a slow database it can lose the typing of up to two writes: a text waits for the write under way, and is safe only when its own has ended. A write has the whole text twice (below).
 
 ### Several tabs
 
@@ -52,7 +52,7 @@ A browser without locks: the text is offered all the same, and the page says tha
 
 - **The record stays** until the recovered text is stored in its place, in one transaction.
 - **A large result may come late.** Chrome says that a transaction which was ended with `commit()` is complete before it gives a result of 1 MB (#935). The page waits for the result itself. The transactions of the saved files (ADR-1067) are never ended that way: they are complete only after every result was given.
-- **The page counts the try** before the IDE gets the text, and takes it back when the page has lived for 10 seconds with it or was hidden. After two in a row that failed, the IDE starts empty, and the page offers the text itself, in a box: Download and Delete. So a text that ends the page cannot keep a person out of the IDE.
+- **The page counts the try** before the IDE gets the text, and takes it back when the page has lived for 10 seconds with it, counted from when the IDE has the text, or was hidden. After two in a row that failed, the IDE starts empty, and the page offers the text itself, in a box: Download and Delete. So a text that ends the page cannot keep a person out of the IDE.
 
 ### What a record has
 
@@ -74,7 +74,7 @@ A browser without locks: the text is offered all the same, and the page says tha
 
 A private window keeps the text as long as the browser keeps the window's data. When the browser refuses the storage or has no room, the IDE works on, and the page says that text that is not saved is not kept: once, and again only after a text could be stored in between. A write or a delete that failed is tried again with the next change and when the page is left.
 
-**No answer keeps a person out.** The IDE waits for the page at its first command and after Yes. When the read fails, or takes more than 10 seconds, the IDE starts without a question, and the page says so. It changes and deletes nothing of what it could not read, and an answer that comes later is not used: the next visit that can read it asks. After Yes the IDE gets the text all the same.
+**No answer keeps a person out.** The IDE waits for the page at its first command and after Yes. When the read fails, or takes more than 10 seconds, the IDE starts without a question, and the page says so. It changes and deletes nothing of what it could not read, and an answer that comes later is not used: the next visit that can read it asks, and so does another tab that can, as a page keeps no lock on a record that it failed to read. After Yes the IDE gets the text all the same.
 
 ## Alternatives
 

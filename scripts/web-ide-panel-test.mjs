@@ -4,7 +4,7 @@
 //
 // usage: node scripts/web-ide-panel-test.mjs
 // Run by scripts/web-ide-unsaved-test.sh; exits 1 when a check fails.
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 let checks = 0, failures = 0, name = '';
@@ -16,20 +16,24 @@ function check(what, got, want) {
   }
 }
 
-// the panel as it lies in the page, beside run/ with a stand-in for the frame of a program
+// the panel and what uses it as they lie in the page, beside run/ with stand-ins for the frame of a program and for the
+// Builder, whose builds fail
 mkdirSync('build', { recursive: true });
 const dir = mkdtempSync(resolve('build') + '/web-ide-panel-test.');
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
-cpSync('tools/web-ide/panel.mjs', dir + '/web-ide/panel.mjs');
+for (const file of readdirSync('tools/web-ide').filter((f) => f.endsWith('.mjs')))
+  cpSync('tools/web-ide/' + file, dir + '/web-ide/' + file);
 mkdirSync(dir + '/run');
 writeFileSync(dir + '/run/frame.mjs', 'export class ProgramFrame { constructor(element, program, on) { frames.push(on); } close() {} focus() { globalThis.focused = this; } }\nexport function keepVisible() {}\n');
+writeFileSync(dir + '/run/build.mjs', `export class BuildError extends Error { constructor(kind, message) { super(message); Object.assign(this, { kind, text: '' }); } }
+export class Builder { async build() { throw new BuildError('download', 'no connection'); } }\n`);
 globalThis.window = { on: {}, addEventListener(type, fn) { this.on[type] = fn; } };
 globalThis.frames = [];
 let clock = 0;
 const real = performance.now.bind(performance);
 performance.now = () => real() + clock;
 globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 1);
-const { Panel } = await import(dir + '/web-ide/panel.mjs');
+const { Panel } = await import(dir + '/web-ide/panel.mjs'), { Files } = await import(dir + '/web-ide/files.mjs');
 
 function page() {
   const elements = new Map();
@@ -126,7 +130,7 @@ const tests = {
   },
 
   'a message that is open when a load begins comes back after it'({ panel, box, press }) {
-    panel.show('first\n\nwith a blank line');
+    panel.tell('first\n\nwith a blank line');
     panel.loading('1 of 3');
     check('the load', box(), '|1 of 3|Stop');
     panel.loading('2 of 3');
@@ -142,7 +146,7 @@ const tests = {
 
   'a message during a load waits, also behind a build'({ panel, box }) {
     panel.loading('1 of 3');
-    panel.show('help');
+    panel.tell('help');
     check('the load', box(), '|1 of 3|Stop');
     panel.building();
     check('the build', box(), '|Starting|Stop');
@@ -156,7 +160,7 @@ const tests = {
 
   async 'and behind a check of the program'({ panel, box }) {
     panel.loading('1 of 3');
-    panel.show('help');
+    panel.tell('help');
     panel.checking(true, 'a.bas', 1, false);
     await long();
     panel.checking(true, 'a.bas', 1000, false);
@@ -206,21 +210,69 @@ const tests = {
     for (const reason of ['no memory\n', 'no connection\n']) {
       panel.building();
       panel.idle();
-      panel.tell(reason, true);
+      panel.tell(reason, 'log');
       check('after the build', box(), 'open\n' + reason + '||Close');
     }
     panel.building();
     panel.idle();
     check('after a good one', box(), 'open||Close');
-    panel.show('the log', true);
-    check('the log of the compiler', box(), 'the log||Close');
+  },
+
+  'the log of the compiler takes the place of the reason of the failed build alone'({ panel, box }) {
+    panel.tell('open');
+    panel.tell('no memory', 'log');
+    panel.tell('below it');
+    for (const text of ['the log', 'the log, longer', 'the log, longer']) {
+      panel.log(text);
+      check('the log', box(), 'open\nbelow it\n' + text + '||Close');
+    }
     panel.building();
     panel.idle();
-    check('after the next build', box(), 'no box');
+    check('after the next build', box(), 'open\nbelow it||Close');
+  },
+
+  async 'a build of the IDE that fails, and then its log'({ box }) {
+    const temp = '/app/internal/temp/', log = temp + 'compilelog.txt', bytes = (t) => new TextEncoder().encode(t);
+    const kept = new Map([[temp + 'web-ide.txt', bytes('\n/home/web_user\na.bas\n')], [temp + 'web-ide.bas', bytes('PRINT 1\n')]]);
+    globalThis.FS = {
+      cwd: () => '/app', analyzePath: (path) => ({ exists: kept.has(path) }), readFile: (path) => kept.get(path),
+      writeFile: (path, data, { flags } = {}) => kept.set(path, bytes((flags ? new TextDecoder().decode(kept.get(path)) : '') + data)),
+    };
+    globalThis.Module = { qbrtState: () => ({ events: [] }) };
+    globalThis.location = new URL('http://localhost/apps/ide/index.html');
+    // it makes a panel of its own in this page
+    const { shell, otherTabs } = await import(dir + '/web-ide/shell.mjs');
+    otherTabs([{ file: 'a', copy: 'b' }], false);
+    const open = 'a was also saved in another tab. That version is kept as b.\n';
+    kept.set(log, bytes('the log\n'));
+    check('the build', await shell(`make EXE=/app/a >> ${log}`), 2);
+    check('the reason', box(), open + 'no connection\n||Close');
+    check('xdg-open', await shell('xdg-open ' + log), 0);
+    check('the log, which has the reason, in its place', box(), open + 'the log\nno connection\n||Close');
+  },
+
+  'that the IDE opens a file later: not after the next build, and the log leaves it'({ panel, box }) {
+    const flag = '/app/internal/temp/web-ide.open', kept = new Set(), timers = [], { setTimeout } = globalThis;
+    globalThis.FS = { cwd: () => '/app', analyzePath: (path) => ({ exists: kept.has(path) }), writeFile: (path) => kept.add(path) };
+    const files = new Files(panel, {}), told = 'The IDE opens a.bas when its menu or window is closed.';
+    files.start();
+    globalThis.setTimeout = (fn) => timers.push(fn);
+    files.give('/home/web_user/a.bas', new Uint8Array(1));
+    globalThis.setTimeout = setTimeout;
+    timers.forEach((fn) => fn());
+    check('in a menu', box(), told + '||Close');
+    panel.log('the log');
+    check('with the log', box(), told + '\nthe log||Close');
+    // the IDE takes the file and asks about the unsaved text, and the answer is Cancel
+    kept.delete(flag);
+    panel.tell('open');
+    panel.building();
+    panel.idle();
+    check('after the next build', box(), 'open||Close');
   },
 
   async 'a check of the program that takes long'({ panel, box, press, stopped }) {
-    panel.tell('no memory', true);
+    panel.tell('no memory', 'log');
     panel.tell('open');
     panel.checking(true, 'a.bas', 1, false);
     check('a short one leaves the box', box(), 'no memory\nopen||Close');
@@ -301,22 +353,35 @@ const tests = {
     check('and after it', box(), 'no box');
   },
 
-  async 'a message in place of the others takes none that wait'({ panel, box }) {
-    panel.tell('open');
-    panel.show('help');
-    check('when nothing runs', box(), 'help||Close');
+  async 'the log takes no reason that waits'({ panel, box, stop }) {
+    const reason = (text) => {
+      panel.tell(text, 'log');
+      panel.log('the log of ' + text);
+    };
+    const both = (text) => `${text}\nthe log of ${text}||Close`;
     panel.building();
-    panel.show('in the build');
+    reason('the build');
     panel.idle();
+    check('after a build', box(), both('the build'));
     panel.checking(true, 'a.bas', 1, false);
     await long();
     panel.checking(true, 'a.bas', 1000, false);
-    panel.show('in the check');
+    reason('the check');
     panel.checked();
+    check('after a check', box(), both('the check'));
+    panel.building();
+    panel.idle();
     panel.loading('1 of 3');
-    panel.show('in the load');
+    reason('the load');
     panel.loaded();
-    check('after a build, a check and a load', box(), 'help\nin the build\nin the check\nin the load||Close');
+    check('after a load', box(), both('the load'));
+    panel.building();
+    panel.idle();
+    panel.run({}, {});
+    reason('the program');
+    check('over a program', box(), 'no box');
+    stop();
+    check('after it', box(), both('the program'));
   },
 
   'a command that nothing serves, during a build'({ panel, box, press, stopped }) {
@@ -347,7 +412,7 @@ const tests = {
 
   'a load that ends during a build'({ panel, box }) {
     panel.loading('1 of 3');
-    panel.show('help');
+    panel.tell('help');
     panel.building();
     panel.loaded();
     check('the build goes on', box(), '|Starting|Stop');
@@ -356,7 +421,7 @@ const tests = {
   },
 
   'a message that is no longer true'({ panel, box }) {
-    panel.show('not loaded');
+    panel.tell('not loaded');
     panel.tell('other');
     panel.withdraw('not loaded');
     check('the open box', box(), 'other||Close');

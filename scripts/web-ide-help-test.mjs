@@ -23,7 +23,8 @@ function page(answer, { limit, renewing = false, wiki = WIKI } = {}) {
     asked.push({ address, ...options });
     return answer(options);
   };
-  const help = new Help({ show: (text) => shown.push(text) }, limit);
+  // as the panel: tell() is below what is there, show() was in place of it
+  const help = new Help({ tell: (text) => shown.push(text), show: (text) => shown.splice(0, Infinity, text) }, limit);
   help.asks(renewing, wiki);
   return { help, kept, folders, shown, asked };
 }
@@ -82,6 +83,15 @@ const tests = {
       check(what, await t.help.page(PAGE, FILE), 1);
       check(what + ': shown', t.shown, [`The help page could not be fetched from the wiki: ${want}.\nThe help is also on the web: ${WIKI}`]);
       check(what + ': kept', [...t.kept], []);
+    }
+  },
+
+  async 'a message that is open stays'() {
+    for (const renewing of [false, true]) {
+      const t = page(async () => new Response('x', { status: 503 }), { renewing });
+      t.shown.push('There was another a.bas here. It is kept as a-copy1.bas.');
+      await t.help.page(PAGE, FILE);
+      check(renewing ? 'Update All Pages' : 'a page that fails', [t.shown.length, t.shown[0]], [2, 'There was another a.bas here. It is kept as a-copy1.bas.']);
     }
   },
 

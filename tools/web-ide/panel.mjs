@@ -4,10 +4,10 @@
 //
 //   const panel = new Panel(cancel);          // cancel(what): Stop, during a 'build', a 'load' or a 'check'
 //   panel.building(); panel.progress(step, done, total); panel.idle();
-//   panel.tell(text, build);                  // stays until Close, below what is there; there once; waits for the end
-//                                             // of a build, a check, a load or a program that runs; build: true when
-//                                             // the next build makes it untrue
-//   panel.show(text, build);                  // the same, in place of what is there when nothing runs
+//   panel.tell(text, until);                  // stays until Close, below what is there; there once; waits for the end
+//                                             // of a build, a check, a load or a program that runs; until: 'build' when
+//                                             // the next build makes it untrue, 'log' for the reason of a failed build
+//   panel.log(text);                          // the compiler's log, in place of that reason, which it has too
 //   const close = panel.offer(text, { Delete() {} }, closed);  // a box of its own with these buttons and Close,
 //                                             // which stays until it is answered; closed() when it has gone
 //   panel.unknown(command);                   // a SHELL command that nothing here serves
@@ -103,7 +103,7 @@ export class Panel {
   #load = '';         // how far a load is that runs, also while a build or a check has the box
   #read = -Infinity;  // when the IDE last said where it is in the program, -Infinity when it is not at it
   #began = 0;         // and when it said so first
-  #told = [];         // the messages that were not closed, { text, build }; the box has them when nothing is under way
+  #told = [];         // the messages that were not closed, { text, until }; the box has them when nothing is under way
                       // and no program is over the page
   #key = '';          // the code of the key that is held on the program's page
   // The program that is seen, while there is one: { frame, end, below, bar, back, ended, cancel, pressed, since }. end gives its status to
@@ -312,7 +312,7 @@ export class Panel {
 
   // what the build before has told is no longer true; a check of the program that takes long is part of the next one
   #begin() {
-    this.#told = this.#told.filter((m) => !m.build);
+    this.#told = this.#told.filter((m) => !m.until);
   }
 
   building() {
@@ -349,15 +349,16 @@ export class Panel {
       at('ide-box').hidden = true;
   }
 
-  show(text, build) {
-    if (!this.#build && !this.#wait)
-      this.#told = [];
-    this.tell(text, build);
+  // what waits has not been seen, and stays
+  log(text) {
+    if (!this.#build && !this.#wait && !this.#program)
+      this.#told = this.#told.filter((m) => m.until !== 'log');
+    this.tell(text, 'log');
   }
 
-  tell(text, build = false) {
+  tell(text, until = '') {
     if (!this.#told.some((m) => m.text === text))
-      this.#told.push({ text, build });
+      this.#told.push({ text, until });
     this.#messages();
   }
 

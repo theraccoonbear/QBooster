@@ -51,7 +51,7 @@ export class Help {
 
   async #fetch(address, file) {
     if (this.#renewing) {
-      this.#panel.show(`Update All Pages would ask the wiki for all of its pages, so it does nothing here. Each help page comes from the wiki when you open it: ${this.#wiki}`);
+      this.#panel.tell(`Update All Pages would ask the wiki for all of its pages, so it does nothing here. Each help page comes from the wiki when you open it: ${this.#wiki}`);
       return 1;
     }
     // Opening a page can need more than one, one after the other: they have the time limit together
@@ -76,7 +76,7 @@ export class Help {
       FS.writeFile(file, data);
       return 0;
     } catch (e) {
-      this.#panel.show(`The help page could not be fetched from the wiki: ${REASONS[e.name] ?? e.message}.\nThe help is also on the web: ${this.#wiki}`);
+      this.#panel.tell(`The help page could not be fetched from the wiki: ${REASONS[e.name] ?? e.message}.\nThe help is also on the web: ${this.#wiki}`);
       return 1;
     } finally {
       this.#last = performance.now();
