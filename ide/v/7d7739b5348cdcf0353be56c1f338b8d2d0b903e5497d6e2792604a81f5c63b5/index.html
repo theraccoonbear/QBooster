@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!-- The page of a program built for the browser (scripts/web-build.sh,
+     docs/adr/1066-*.md). Every URL is relative, so the directory works from
+     any path of any static server. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QBooster program</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 16px sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; background: #000; }
+  #stage:fullscreen { width: 100vw; height: 100vh; }
+  #canvas { position: absolute; outline: none; touch-action: none; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+             flex-direction: column; gap: 1em; text-align: center; cursor: pointer; }
+  #overlay[hidden], #reload[hidden] { display: none; }
+  #reload { font: inherit; padding: 0.3em 1.5em; }
+  #console { position: absolute; inset: 0; margin: 0; padding: 1em; overflow: auto; color: #ccc;
+             font: 14px monospace; white-space: pre-wrap; }
+  #console[hidden] { display: none; }
+  #console p { width: fit-content; margin: 0 0 1em; color: #999; font-family: sans-serif; }
+  #console input { font: inherit; color: #fff; background: none; border: 0; border-bottom: 1px solid #888; border-radius: 0; margin: 0;
+                   padding: 0; outline: none; min-width: 9em; max-width: 100%; box-sizing: border-box; }
+  #console input:focus { border-bottom-color: #6cf; box-shadow: 0 1px #6cf; }
+  #console input.idle { opacity: 0; }
+  /* over the program's picture only the text has a ground */
+  #stage.asking #console span, #stage.asking #console p, #stage.asking #console input { background: rgba(0, 0, 0, 0.8); }
+  #stage.asking .qbrt-keys { display: none; }
+  #way { position: absolute; top: 0.4em; right: 1.6em; padding: 0.1em 0.5em; font-size: 12px; color: #bbb; background: rgba(0, 0, 0, 0.8);
+         pointer-events: none; user-select: none; }
+  /* Safari zooms the page for a field with smaller letters */
+  @media (pointer: coarse) { #console input { font-size: 16px; } }
+  #credits { position: fixed; left: 0.5em; bottom: 0.3em; font-size: 11px; color: #777; }
+  #credits[hidden] { display: none; }
+  #mech { position: fixed; right: 0.5em; bottom: 0.3em; font-size: 11px; color: #555; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="canvas" width="1" height="1"></canvas>
+  <pre id="console" hidden></pre>
+  <div id="overlay"><div id="message">Loading…</div><button type="button" id="reload" hidden>Reload</button></div>
+</div>
+<a id="credits" href="credits.html" target="_blank" rel="noopener" hidden>Credits and licence</a>
+<div id="mech"></div>
+<!-- run in this order by the script below -->
+<template id="scripts">
+<script src="config.js"></script>
+<script src="page.js"></script>
+</template>
+<script>
+// qbrtLoad(url, read) loads a file of the page: these two scripts here, the program's in page.js. It gives what
+// read(response) gives. A download that fails, or from which nothing comes for 30 seconds, is started once more,
+// past what the browser keeps; then qbrtLoad.failed says so, with a button that loads the page again. What counts
+// is the time without anything from any of the downloads, as they wait for each other: over a slow connection all
+// of them may take minutes (docs/adr/1066-*.md). For the tests, window.qbrtPatience is another limit, in ms.
+(function () {
+  'use strict';
+  var patience = window.qbrtPatience || 30000, heard = 0;
+
+  function hear() {
+    heard = performance.now();
+  }
+
+  function once(url, read, cache) {
+    var stop = new AbortController(), silent = false;
+    hear();
+    var watch = setInterval(function () {
+      silent = performance.now() - heard > patience;
+      if (silent)
+        stop.abort();
+    }, patience / 20);
+    function follow(reader) {
+      return reader.read().then(function (part) {
+        hear();
+        return part.done || follow(reader);
+      });
+    }
+    return fetch(url, { cache: cache, signal: stop.signal }).then(function (r) {
+      hear();
+      if (!r.ok)
+        throw new Error('the server answered ' + r.status);
+      // read may go on for a while after the last byte, to compile
+      var end = follow(r.clone().body.getReader()).then(function () { clearInterval(watch); });
+      return Promise.all([read(r), end]);
+    }).then(function (got) { return got[0]; }, function (e) {
+      clearInterval(watch);
+      throw new Error(silent ? 'nothing came for ' + Math.round(patience / 1000) + ' seconds' : e instanceof TypeError ? 'the connection failed' : e.message);
+    });
+  }
+
+  window.qbrtLoad = function (url, read) {
+    return once(url, read, 'default').catch(function () {
+      // a change of the network breaks every connection, and takes a moment
+      return new Promise(function (go) { setTimeout(go, patience / 15); }).then(function () { return once(url, read, 'reload'); });
+    }).catch(function (e) {
+      throw new Error('Cannot load ' + url.replace(new URL('.', document.baseURI).href, '') + ': ' + e.message + '. Check the connection, then reload the page.');
+    });
+  };
+
+  window.qbrtLoad.run = function (text, url) {
+    var s = document.createElement('script');
+    s.textContent = text + '\n//# sourceURL=' + new URL(url, document.baseURI).href;
+    document.body.appendChild(s);
+  };
+
+  window.qbrtLoad.failed = function (e) {
+    var page = window.qbrtPage = window.qbrtPage || { errors: '' };
+    page.phase = 'error';
+    page.errors += e.message + '\n';
+    document.getElementById('message').textContent = e.message;
+    document.getElementById('overlay').hidden = false;
+    document.getElementById('reload').hidden = false;
+    document.getElementById('reload').onclick = function () { location.reload(); };
+  };
+
+  var urls = [].map.call(document.getElementById('scripts').content.querySelectorAll('script'), function (s) { return s.getAttribute('src'); });
+  Promise.all(urls.map(function (url) { return qbrtLoad(url, function (r) { return r.text(); }); })).then(function (texts) {
+    texts.forEach(function (text, i) { qbrtLoad.run(text, urls[i]); });
+  }).catch(qbrtLoad.failed);
+})();
+</script>
+</body>
+</html>
