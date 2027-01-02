@@ -2285,6 +2285,7 @@ const checks = {
     await t.grown('the grid after the program');
     await inStrip('after the program');
     await t.visit();
+    expect('a question about the program', await t.recovers('n'), true);
     expect('the choice after a reload', (await inStrip('after a reload')).pressed, 'true,false');
     await t.type('SCREEN 13: DO: _LIMIT 30: LOOP UNTIL INKEY$ = "q": SYSTEM\n');
     await t.settled();
@@ -2333,6 +2334,8 @@ const checks = {
     await t.ide(`(() => { const q = Module.qbrtState().events, push = q.push; window.__presses = []; q.push = function (...e) { for (const x of e) if (x[0] === 4) __presses.push([x[4], x[5]].join()); return push.apply(this, e); }; return 1; })()`);
     await press(r - 1, b - 1);
     expect('a press in the last cell', [...new Set(await t.ide('__presses'))].join(' '), new RegExp(`^${8 * columns - 1},${16 * rows - 1}$`));
+    // it can have opened something there
+    await t.press('Escape');
     await t.settled();
 
     await resized('at 1100 by 700', 1100, 700);

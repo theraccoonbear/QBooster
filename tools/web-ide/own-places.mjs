@@ -1,4 +1,4 @@
-// Where four of the insertions of source.json go in a person's copy of the IDE's source, so that Run works in the IDE that
+// Where five of the insertions of source.json go in a person's copy of the IDE's source, so that Run works in the IDE that
 // is built from it (docs/adr/1930-*.md). That copy may have been changed, and its editor writes every line in a layout of
 // its own. So a place is known by the lines above it: lines of them, and their fingerprint without spaces and in lower
 // case. Not one line of the source is here.
@@ -8,6 +8,7 @@
 export const PLACES = [
   {"file":"utilities/build.bas","line":20,"lines":1,"sum":"5c8be0ec7e32522f","text":"web_ide_source"},
   {"file":"qb64pe.bas","line":385,"lines":1,"sum":"6b9c1278cd450be7","text":"DIM SHARED web_ide_queued AS LONG, web_ide_device AS LONG, web_ide_passing AS LONG, web_ide_stopped AS LONG"},
+  {"file":"ide/ide_methods.bas","line":1447,"lines":2,"sum":"2d822a280a5495a2","text":"IF web_ide_open& THEN GOTO ctrlOpen"},
   {"file":"qb64pe.bas","line":13529,"lines":2,"sum":"8432c1df4533c645","text":"IF compfailed THEN IF web_ide_again& THEN compfailed = 0: sendc$ = CHR$(6): GOTO sendcommand"},
   {"file":"qb64pe.bas","line":13529,"lines":2,"sum":"8432c1df4533c645","text":"IF compfailed THEN IF web_ide_error& THEN compfailed = 0: GOTO ideerror"},
 ];

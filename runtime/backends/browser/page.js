@@ -508,9 +508,10 @@
       whole: whole,
       changed: changed,
       // What browser.js needs for the buttons in the stage: their length and height in a row, or null. idle: the screen
-      // fills its part of the window without the first one
-      room: function (idle) {
+      // fills its part of the window without the first one; controls: it has touch controls, as every other program here then
+      room: function (idle, controls) {
         own = idle;
+        finger = controls;
         var count = show();
         return framed || !count || el.parentNode !== stage ? null : { long: count * unit, short: unit };
       },
@@ -546,7 +547,7 @@
     }
 
     full.hidden = !document.fullscreenEnabled || !root.requestFullscreen;
-    api.room(finger);
+    api.room(finger, finger);
     try {
       view = localStorage.getItem(key) === 'view';
     } catch (e) {}

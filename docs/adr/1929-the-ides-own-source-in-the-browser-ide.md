@@ -60,7 +60,7 @@ A tool that runs out of memory ends the build with a message that says so, and t
 - **The source on our site.** Nothing of it is committed or published by this project (ADR-1767).
 - **The release archive.** One request of a much larger file, in a format that a browser does not unpack.
 - **The tag in the address** instead of the commit. A tag can move.
-- **All insertions in it, too.** Most of them speak to parts of the page that the IDE inside does not have. ADR-1930 takes four, and the box says that something is added, as it does of the stand-ins.
+- **All insertions in it, too.** Most of them speak to parts of the page that the IDE inside does not have. ADR-1930 takes five, and the box says that something is added, as it does of the stand-ins.
 
 ## Verification
 

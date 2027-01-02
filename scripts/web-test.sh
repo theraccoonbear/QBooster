@@ -407,12 +407,6 @@ for mech in "${MECHS[@]}"; do
     done
     # the sizes of the window for a program with $RESIZE:ON (docs/adr/1701-*.md)
     check 120 --url "${base}web-test/resize/" --wasm "$mech" --check resize
-    if [ "$mech" = jspi ]; then
-        cp -r "$OUT/resize" "$OUT/resize-none" && cp -r "$OUT/resize" "$OUT/resize-full" && ls "$OUT/resize/jspi"
-        for f in "$OUT"/resize-none/jspi/*.js; do node scripts/web-mutant.mjs "$f" 'resizes ?= ?mode ?> ?0' 'resizes=false'; done
-        for f in "$OUT"/resize-full/jspi/*.js; do node scripts/web-mutant.mjs "$f" '(![\w.]+\.resizes ?\|\|) ?!![\w.]+\.fsMode ?\|\|' '$1'; done
-        for m in none full; do timeout 120 node scripts/web-test.mjs --chrome "$CHROME" --url "${base}web-test/resize-$m/" --wasm jspi --check resize --name "mutant $m" </dev/null | sed 's/^/mutant: /'; done
-    fi
     # INPUT, answered with keys and by the phone's keyboard (docs/adr/1599-*.md)
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask
     check 120 --url "${base}web-test/ask/" --wasm "$mech" --check ask --name ask --touch 1 --shot "$OUT/ask-$mech.png"

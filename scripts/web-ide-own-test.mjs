@@ -277,7 +277,7 @@ const tests = {
 
   'the places of the insertions'() {
     page();
-    check('four of source.json', KNOWN.map((p) => [p.file, p.line, /^[0-9a-f]{16}$/.test(p.sum)]), [['utilities/build.bas', 20, true], ['qb64pe.bas', 385, true], ['qb64pe.bas', 13529, true], ['qb64pe.bas', 13529, true]]);
+    check('five of source.json', KNOWN.map((p) => [p.file, p.line, /^[0-9a-f]{16}$/.test(p.sum)]), [['utilities/build.bas', 20, true], ['qb64pe.bas', 385, true], ['ide/ide_methods.bas', 1447, true], ['qb64pe.bas', 13529, true], ['qb64pe.bas', 13529, true]]);
     const lines = ['IF a THEN', '  b = 1', 'END IF', '', 'c = 2', 'IF d THEN', '  b = 1', 'END IF'];
     const place = (line, count) => ({ file: 'qb64pe.bas', line, lines: count, sum: fingerprint(lines.slice(line - count, line)), text: 'added ' + line });
     check('found', find(lines, place(5, 1)), 5);

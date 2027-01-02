@@ -225,7 +225,7 @@ addToLibrary({
   $qbrtWebSpot: (box, at, fill, chosen, touch, full) => {
     var s = qbrtWeb, M = 4;
     // the one that fills the window is of no use where the screen does that anyway
-    var room = s.size.room(!(s.scale > 0) && (touch || s.stretch) || full);
+    var room = s.size.room(!(s.scale > 0) && (touch || s.stretch) || full, !!touch);
     if (!room)
       return at;
     if (s.fsMode || touch && s.touch.state && s.touch.state !== 'closed') {

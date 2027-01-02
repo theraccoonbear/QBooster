@@ -91,7 +91,6 @@ build() {
 
     scripts/web-run.sh --build-only --name web-ide --compiler own || die "cannot build the run page"
 
-    mkdir -p build/places && sed 's/"line":1447,/"line":1447,"inside":true,/' tools/web-ide/source.json >build/places/source.json && node scripts/web-ide-source.mjs --data build/places --places "$QB/source"
     # the source refers to files of internal/support
     node scripts/web-ide-source.mjs "$QB/source" "$DIR/tree/source" || die "the source in $QB is not the pinned one, see above"
     cp -r "$QB/internal/support" "$DIR/tree/internal/" || exit 2

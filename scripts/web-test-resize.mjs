@@ -62,7 +62,8 @@ export async function resizes(on, fail) {
 
   await on.key('f');
   await until('the full screen of the program', async () => (await look()).full, 5000);
-  await stays('full screen', n);
+  await on.size(1250, 830);
+  await stays('another window in full screen', n);
   await on.key('w');
   await until('the end of it', async () => !(await look()).full, 5000);
   await sleep(300);
