@@ -167,8 +167,9 @@ addToLibrary({
     var fill = chosen || s.fsMode === 2 || s.stretch || touch && !(s.scale > 0);
     var at, part = null, full = false;
     // a screen of the size that the program was told, or one that fits as well, is drawn at the scale of that size, or at
-    // the default's if that is larger; any other as ever
-    if (s.resizes && !s.stretch && !s.fsMode && !touch) {
+    // the default's if that is larger; any other as ever. Also while _RESIZE is off for a time, as under a dialog of the
+    // IDE: the screen stays where it is
+    if ((s.resizes || s.sizesGiven) && !s.stretch && !s.fsMode && !touch) {
       part = qbrtWebPart();
       at = qbrtWebFit(box, false);
       var k = qbrtWebUnit(part), w, h;

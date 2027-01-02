@@ -281,6 +281,8 @@ for (const [what, args, want] of [
   const r = place(...args);
   check('the place: ' + what, [r.at, r.idle], want);
 }
+begin(1160, 790);
+check('_RESIZE OFF for a time', [1, 0].map((given) => { s.sizesGiven = given; return place(1160, 784, 1160, 800, { strip: 0, credits: { x: 5, y: 790, w: 110, h: 10 } }).at[1]; }), [3, 8]);
 begin(960, 640);
 check('filled, when asked for', place(960, 640, 1400, 900, { ...IDE, view: true }).at.slice(2).map(Math.round), [1350, 900]);
 check('sharp at 1.25 device pixels', [place(1160, 800, 1160, 800, { ...IDE, dpr: 1.25 }).sharp, place(1160, 800, 1160, 800, IDE).sharp], [[false, 2320, 1600], null]);

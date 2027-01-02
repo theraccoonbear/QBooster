@@ -81,9 +81,10 @@ const SCREEN = `(() => {
 })()`;
 
 // In the page: the columns and rows of the IDE, and those that its part of the page has room for: characters of 8 by 16
-// pixels, each a pixel of the page or as ?scale= says, smaller where 120 by 40 would not fit (docs/adr/1701-*.md)
+// pixels, each a pixel of the page or as ?scale= says, smaller where 120 by 40 would not fit, and larger where there are
+// more than 4 million of them (docs/adr/1701-*.md)
 const GRID = `(() => { const s = Module.qbrtState(), g = s.stage.getBoundingClientRect(), link = document.getElementById('credits').getBoundingClientRect();
-  const w = s.stage.clientWidth, h = (!document.fullscreenElement && link.width ? link.top : g.bottom) - g.top, c = +new URLSearchParams(location.search).get('scale') || Math.min(1, w / 960, h / 640);
+  const w = s.stage.clientWidth, h = (!document.fullscreenElement && link.width ? link.top : g.bottom) - g.top, c = +new URLSearchParams(location.search).get('scale') || Math.max(Math.min(1, w / 960, h / 640), Math.sqrt(w * h / 4e6));
   return { is: s.w / 8 + ' by ' + s.h / 16, want: Math.max(120, Math.floor(w / c / 8 + .001)) + ' by ' + Math.max(40, Math.floor(h / c / 16 + .001)) }; })()`;
 
 const SHIFTED = Object.fromEntries([...'~!@#$%^&*()_+{}|:"<>?'].map((c, i) => [c, '`1234567890-=[]\\;\',./'[i]]));

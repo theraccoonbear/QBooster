@@ -11,7 +11,7 @@ import { sleep, until } from './web-cdp.mjs';
 const LOOK = `(() => { const s = Module.qbrtState(), [n, w, h, x, y] = document.title.trim().split(/ +/).map(Number), c = s.canvas.getBoundingClientRect();
   let W = s.stage.clientWidth, H = s.stage.clientHeight;
   if (s.stage.querySelector('.qbrt-size')) { if (W > 1.6 * H) W -= 40; else H -= 40; }
-  const unit = Math.min(1, W / 640, H / 400);
+  const unit = Math.max(Math.min(1, W / 640, H / 400), Math.sqrt(W * H / 4e6));
   return { n, told: [w, h].join(), press: [x, y], want: [Math.max(640, Math.floor(W / unit + .01)), Math.max(400, Math.floor(H / unit + .01))].join(), given: s.sizesGiven, screen: [s.w, s.h].join(),
     at: [c.left, c.top, c.width, c.height], stage: [s.stage.clientWidth, s.stage.clientHeight], full: s.fsMode, frames: s.frames }; })()`;
 
@@ -66,9 +66,7 @@ export async function resizes(on, fail) {
   await stays('another window in full screen', n);
   await on.key('w');
   await until('the end of it', async () => !(await look()).full, 5000);
-  await sleep(300);
-  await on.size(1210, 810);
-  await comes('after full screen', ++n);
+  await comes('that window after full screen', ++n);
 
   // a program that does not follow is seen as ever
   await on.key('i');
